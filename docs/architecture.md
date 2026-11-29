@@ -5169,19 +5169,25 @@ newest, dropped when the tab closes); its next announcement waits with
 before, its line naming why the page was no hand-off, as
 `entry-required:identifier:password-field`
 ([ADR 0085, amended 2026-11-28](adr/0085-one-item-for-native-and-sso-login.md#amendment-2026-11-28-an-identifier-page-before-the-idp-entry)).
-A flow's RP return may land on another origin of the RP's registrable site, with its
-scheme, that is not the IdP's and that the RP item matches (`ssoReturnOrigin`; never for
-a `localhost` or IP RP); every other origin stays forbidden
-([ADR 0085](adr/0085-one-item-for-native-and-sso-login.md#amendment-2026-11-18-an-rp-return-on-another-origin-of-the-same-site)).
-Such a page is read with the RP's markers learned on its own origin and then the RP
-origin's, and the RP-return judge (`judgeSsoCompletion`) judges a page of any origin a
-login of the recipe's origin may move to (`loginMoveFits`), not only of the recipe's own
-([ADR 0026, amended 2026-11-20](adr/0026-sign-in-through-identity-providers.md#amendment-2026-11-20-a-return-to-another-origin-of-the-rps-site)).
-An SSO route validates its own method
-and refuses another mapped method on the same IdP account, even through different
-connections; a native route needs no SSO method. A URL-form choice names one of at most
-100 observed entries by opaque ID and checks it again locally; no mapping or exact
-target goes to inference. Native credential origin checks are unchanged.
+A flow's RP return may land on another origin, with the RP's scheme, that is not the
+IdP's and that the RP item matches (`ssoReturnOrigin`; never for a `localhost` or IP
+RP or page): one of the RP's registrable site
+([ADR 0085](adr/0085-one-item-for-native-and-sso-login.md#amendment-2026-11-18-an-rp-return-on-another-origin-of-the-same-site)),
+or one of another site once the item's match is found, the flow going on through the
+tab's move there meanwhile (`returnOrigins`,
+[ADR 0085, amended 2026-11-29](adr/0085-one-item-for-native-and-sso-login.md#amendment-2026-11-29-an-rp-return-on-another-site-the-rp-item-matches));
+every other origin stays forbidden. Such a page is read with the RP's markers learned on
+its own origin, then that origin's own recipes' markers, then, on the RP's site only,
+the RP origin's, and the RP-return judge (`judgeSsoCompletion`) judges a page of any
+HTTPS origin (`loginMoveFits` as after a second factor), not only of the recipe's own
+([ADR 0026, amended 2026-11-20](adr/0026-sign-in-through-identity-providers.md#amendment-2026-11-20-a-return-to-another-origin-of-the-rps-site)
+and
+[2026-11-29](adr/0026-sign-in-through-identity-providers.md#amendment-2026-11-29-a-return-on-another-site-the-rp-item-matches)).
+An SSO route validates its own method and refuses another mapped method on the same IdP
+account, even through different connections; a native route needs no SSO method. A
+URL-form choice names one of at most 100 observed entries by opaque ID and checks it
+again locally; no mapping or exact target goes to inference. Native credential origin
+checks are unchanged.
 
 ## Same-tab SSO execution boundary
 

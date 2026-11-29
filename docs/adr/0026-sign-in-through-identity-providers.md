@@ -26,7 +26,9 @@ Amended on 2026-11-28 by the owner's decision (07:42 UTC,
 [amendment](#amendment-2026-11-28-an-identifier-page-before-the-idp-entry),
 [#1847](https://github.com/risu729/pateat/issues/1847)): a URL-form SSO item types its
 Username on a site's page that asks for an identifier alone before the IdP's entry, and
-that page's recipe may be generated for it.
+that page's recipe may be generated for it. Amended on 2026-11-29 by an agent
+([amendment](#amendment-2026-11-29-a-return-on-another-site-the-rp-item-matches)): a
+return may land on another site that the RP item matches.
 Researched from
 public documentation only; no real site or account has been used.
 
@@ -749,7 +751,9 @@ Decisions:
 1. **The judge judges a page of the RP's site.** The RP-return judge accepts a page of
    any origin a login of the recipe's origin may move to (`loginMoveFits`, before a
    second factor), as the native completion judge does. The extension asks it only for a
-   page `ssoReturnOrigin` admits, which also needs the RP item to match.
+   page `ssoReturnOrigin` admits, which also needs the RP item to match. Since
+   2026-11-29 it judges a page of an HTTPS origin of any site, as after a second factor
+   ([amendment below](#amendment-2026-11-29-a-return-on-another-site-the-rp-item-matches)).
 2. **Markers of the page's origin first.** The return reads the RP's native markers
    learned on the page's origin, then, on another origin of its site, the RP origin's
    own. A marker the RP-return judge learns on another origin of the site keeps that
@@ -1026,6 +1030,26 @@ person as before. On the mapped IdP's origin reached this way no SSO flow runs, 
 flow starts only from a pressed entry of the site: the IdP item's own login runs there
 as when the person opens that page. That is the agent's choice, keeping existing
 behavior, and not part of the owner's decision.
+
+## Amendment 2026-11-29: a return on another site the RP item matches
+
+Chosen by an agent for [#1847](https://github.com/risu729/pateat/issues/1847), not
+confirmed by the owner. HCP Terraform's flow from the `flow.idp.hashicorp.com` broker
+came back signed in on `app.terraform.io`, another site, and ended
+`sso-forbidden-origin`. A flow's RP return may now land on an origin of another site
+that the RP item matches, with the RP's scheme, as set out in
+[ADR 0085](0085-one-item-for-native-and-sso-login.md#amendment-2026-11-29-an-rp-return-on-another-site-the-rp-item-matches).
+It changes decision 1 of the
+[amendment of 2026-11-20 above](#amendment-2026-11-20-a-return-to-another-origin-of-the-rps-site):
+the RP-return judge judges a page of an HTTPS origin of any site, or an HTTP one for an
+HTTP recipe (`loginMoveFits` as after a second factor, as a native login's moved page is
+judged), and the extension asks it only for a page `ssoReturnOrigin` admits, which needs
+the RP item's match. Decision 2 now reads, on any other origin, the RP's markers learned
+on the page's origin, then the ones that origin's own recipes learned there, and, on
+another origin of the RP's site only, the RP origin's own last, all within the wire's 24
+targets: a same-site return also reads the page origin's own recipes' markers before the
+RP origin's, and another site's return never reads the RP origin's. The judge's change
+reaches service-backed devices only with a service release.
 
 ## Known limits 2026-11-16
 

@@ -442,7 +442,7 @@ describe("SSO completion through the real device backend and model adapters", ()
   });
   // A broker hands the tab back to the site's portal on another origin of its site, as
   // HCP's flow.idp.hashicorp.com to portal.cloud.hashicorp.com (2026-11-20).
-  it("judges a return to another origin of the RP's site, and none of another site", async () => {
+  it("judges a return to another origin of the RP's site, and none over HTTP", async () => {
     const h = await setup([{ decision: "signed-in", marker: "logout" }]);
     const portal = { ...page, origin: "https://portal.example.test" };
     expect(await h.judge({ ...h.request, observation: portal })).toMatchObject({
@@ -459,10 +459,25 @@ describe("SSO completion through the real device backend and model adapters", ()
       },
     });
     const other = await setup();
-    const elsewhere = { ...page, origin: "https://portal.elsewhere.test" };
-    expect(await other.judge({ ...other.request, observation: elsewhere })).not.toMatchObject({
+    const plain = { ...page, origin: "http://portal.elsewhere.test" };
+    expect(await other.judge({ ...other.request, observation: plain })).not.toMatchObject({
       result: { status: "signed-in" },
     });
     expect(other.calls).toEqual([]);
+  });
+  // A return to another site the RP item matches, as HCP Terraform's app.terraform.io after
+  // the flow.idp.hashicorp.com broker its identifier page handed the tab to (#1847).
+  it("judges a return to another site's HTTPS origin, keeping the marker for it only", async () => {
+    const h = await setup([{ decision: "signed-in", marker: "logout" }]);
+    const app = { ...page, origin: "https://app.elsewhere.test" };
+    expect(await h.judge({ ...h.request, observation: app })).toMatchObject({
+      kind: "result",
+      result: { status: "signed-in", change: { state: "active", revision: 2 } },
+    });
+    expect(await h.recipes.head(h.recipeId)).toMatchObject({
+      sso: {
+        layouts: [{ completion: [{ target: { by: "id", value: "logout" }, origin: app.origin }] }],
+      },
+    });
   });
 });

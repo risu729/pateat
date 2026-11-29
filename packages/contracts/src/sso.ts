@@ -96,9 +96,10 @@ export function createSsoRoutesSchema(schemas: {
                 v.strictObject({
                   target: schemas.marker,
                   /**
-                   * Another origin of the RP's site the marker was learned on, as a
-                   * broker's portal the return landed on (ADR 0026, amendment of
-                   * 2026-11-20); one without proves a sign-in on the recipe's own origin.
+                   * Another origin the marker was learned on, as a broker's portal the
+                   * return landed on (ADR 0026, amendment of 2026-11-20) or another site the
+                   * RP item matches (ADR 0085, amendment of 2026-11-29); one without proves
+                   * a sign-in on the recipe's own origin.
                    */
                   origin: v.optional(schemas.origin),
                 }),

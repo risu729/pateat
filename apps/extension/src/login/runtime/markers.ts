@@ -37,7 +37,7 @@ import {
 } from "./types";
 import { usernameReads, routesOf, generationSlotsFor } from "./generation-scope";
 import { siteCandidates } from "./choice-save";
-import { markerProof, frameKey, rawPath } from "./steps";
+import { markerProof, frameKey, rawPath, siteOf } from "./steps";
 import { send, report } from "./attempt";
 import { MAX_HINT_USERNAMES, SITE_MOVE_READINGS, SIGN_IN_RECHECK_MS } from "./constants";
 import type { Runtime } from "./state";
@@ -297,15 +297,16 @@ export async function signedInHint(
 
 /**
  * The signed-in markers of every route recipe of `recipesOrigin` that a page of
- * `pageOrigin` may show (ADR 0029's E1), within the wire's bound of 24 targets.
+ * `pageOrigin` may show (ADR 0029's E1), within the wire's bound of 24 targets, or the
+ * `bound` left of it.
  */
 export async function markerProofs(
   rt: Runtime,
   recipesOrigin: string,
   pageOrigin: string,
+  bound = 24,
 ): Promise<ReturnType<typeof markerProof>[]> {
   const proofs: ReturnType<typeof markerProof>[] = [];
-  let bound = 24;
   for (const recipe of (await routesOf(rt, recipesOrigin)) ?? []) {
     const proof = markerProof(recipe, pageOrigin);
     if (!proof.targets.length || proof.targets.length > bound) continue;
@@ -316,14 +317,34 @@ export async function markerProofs(
 }
 
 /**
- * The RP's markers an SSO return page can show: the ones its native login learned on the
- * page's own origin (ADR 0022), then, on another origin of the RP's site, the RP origin's
- * own ones too, as a same-site return completes on the RP's evidence (ADR 0085, amendment
- * of 2026-11-18; ADR 0026, amendment of 2026-11-20).
+ * The RP's markers an SSO return page can show, within the wire's bound of 24 targets: the
+ * ones its native login learned on the page's own origin (ADR 0022); on another origin, then
+ * the ones the logins of that origin's own recipes learned there, as the RP item's native
+ * login does on the site whose page handed the tab to a broker (ADR 0085, amendment of
+ * 2026-11-29); and on another origin of the RP's site, last, the RP origin's own ones, as a
+ * same-site return completes on the RP's evidence (ADR 0085, amendment of 2026-11-18; ADR
+ * 0026, amendment of 2026-11-20). The RP origin's own markers prove nothing on another
+ * site.
  */
 export async function returnMarkerProofs(rt: Runtime, rpOrigin: string, pageOrigin: string) {
-  const own = await markerProofs(rt, rpOrigin, pageOrigin);
-  return pageOrigin === rpOrigin ? own : [...own, ...(await markerProofs(rt, rpOrigin, rpOrigin))];
+  if (pageOrigin === rpOrigin) return markerProofs(rt, rpOrigin, rpOrigin);
+  const site = siteOf(rpOrigin);
+  const sources: [string, string][] = [
+    [rpOrigin, pageOrigin],
+    [pageOrigin, pageOrigin],
+    ...(site !== undefined && siteOf(pageOrigin) === site
+      ? [[rpOrigin, rpOrigin] as [string, string]]
+      : []),
+  ];
+  const proofs: ReturnType<typeof markerProof>[] = [];
+  let bound = 24;
+  for (const [recipes, page] of sources) {
+    // oxlint-disable-next-line no-await-in-loop -- each source takes what the bound leaves
+    const found = await markerProofs(rt, recipes, page, bound);
+    for (const proof of found) bound -= proof.targets.length;
+    proofs.push(...found);
+  }
+  return proofs;
 }
 
 /** Whether the document shows one of `proofs`' markers (E1); one that cannot be read does not. */

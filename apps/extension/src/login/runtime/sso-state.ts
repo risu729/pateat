@@ -89,6 +89,12 @@ export type SsoWork = {
   childEnded?: true;
   /** An RP page's reading on the return, which a page announcing meanwhile waits for. */
   reading?: Promise<void>;
+  /**
+   * The origins other than the RP's that the RP item matched when the tab reached them,
+   * each then a return of the flow, as one of another site (`ssoReturnOrigin`, ADR 0085
+   * amendment of 2026-11-29). Kept in memory only, with the flow.
+   */
+  returnOrigins?: Set<string>;
   operation?: {
     id: string;
     handle: string;

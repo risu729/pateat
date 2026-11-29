@@ -20,21 +20,38 @@ import type { SsoMapping, SsoWork } from "./sso-state";
 import type { LiveDocument } from "./types";
 
 /**
- * Where the flow's RP return may land: the RP's own origin, or another origin of its
- * registrable site that is not the selected IdP's, as a broker that hands the tab to the
- * site's portal or its own callback does (ADR 0085 amendment of 2026-11-18). The other
- * origin keeps the RP's scheme, so an https RP never returns to http, and an RP on
- * `localhost` or an IP address has no site beyond its own origin. Any other origin stays
- * forbidden.
+ * Where the flow's RP return may land: the RP's own origin; another origin of its
+ * registrable site, as a broker that hands the tab to the site's portal or its own callback
+ * does (ADR 0085 amendment of 2026-11-18); or an origin of another site that the RP item
+ * was found to match (`returnOrigins`), as the site whose identifier page handed the tab
+ * to the broker (ADR 0085 amendment of 2026-11-29). Each must be a
+ * {@link ssoReturnCandidate}, so an https RP never returns to http, and an RP on
+ * `localhost` or an IP address has no origin beyond its own. Any other origin stays
+ * forbidden. On each page, `ssoScope` checks again that the RP item matches its URL.
  */
 export function ssoReturnOrigin(work: SsoWork, origin: string) {
   if (origin === work.account.origin) return true;
+  if (!ssoReturnCandidate(work, origin)) return false;
+  if (work.returnOrigins?.has(origin)) return true;
+  const site = siteOf(work.account.origin);
+  return site !== undefined && siteOf(origin) === site;
+}
+/**
+ * Whether `origin`, another than the RP's, may be the flow's RP return once the RP item
+ * matches it: not the selected IdP's origin, with the RP's scheme, and with neither it nor
+ * the RP on `localhost` or an IP address.
+ */
+export function ssoReturnCandidate(work: SsoWork, origin: string) {
   if (origin === work.selected.origin) return false;
   const rp = URL.parse(work.account.origin);
   const url = URL.parse(origin);
-  if (!rp || !url || url.protocol !== rp.protocol || hostOnly(rp.hostname)) return false;
-  const site = siteOf(rp);
-  return site !== undefined && siteOf(url) === site;
+  return (
+    !!rp &&
+    !!url &&
+    url.protocol === rp.protocol &&
+    !hostOnly(rp.hostname) &&
+    !hostOnly(url.hostname)
+  );
 }
 /** `localhost`, an IPv4 address or an IPv6 literal, as URL canonicalizes them. */
 const hostOnly = (hostname: string) =>

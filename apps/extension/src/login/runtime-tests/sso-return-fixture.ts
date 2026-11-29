@@ -29,6 +29,11 @@ const rp = "https://rp.example.test";
 const idp = "https://idp.other.test";
 /** Another origin of the RP's site, which the RP item matches, as a broker's portal. */
 const portal = "https://portal.example.test";
+/**
+ * An origin of another site that the RP item is saved for too, as HCP Terraform's
+ * app.terraform.io beside its flow.idp.hashicorp.com broker (#1847).
+ */
+const app = "https://app.elsewhere.test";
 const rpItem = "a0000000-0000-4000-8000-000000000001";
 const idpItem = "a0000000-0000-4000-8000-000000000002";
 const snapshotId = "b0000000-0000-4000-8000-000000000001";
@@ -45,7 +50,7 @@ const connection = (id: string, itemId: string, origin: string): VaultConnection
     {
       id: itemId,
       label: "Synthetic item",
-      allowedOrigins: origin === rp ? [rp, portal] : [origin],
+      allowedOrigins: origin === rp ? [rp, portal, app] : [origin],
       groupIds: [],
       fields: [
         { id: "login.username", label: "Username", name: null, kind: "text" },
@@ -384,6 +389,7 @@ export function ssoReturnFixture(fake: ReturnType<typeof createBrowserFake>, io:
     rp,
     idp,
     portal,
+    app,
     target,
     idpRecipe,
     delivery,

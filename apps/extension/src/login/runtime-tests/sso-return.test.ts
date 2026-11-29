@@ -366,7 +366,9 @@ describe("actual SSO RP-return admission and final evidence", () => {
   it("keeps a return to another site forbidden", async () => {
     const h = harness({ ok: true, identity: "absent" }, true, "https://portal.elsewhere.test");
     await Promise.all([h.rt.sso.loaded, h.rt.confirmFill.loaded]);
-    expect(await ssoAdmit(h.rt, h.ctx)).toEqual({ ok: false, reason: "sso-forbidden-origin" });
+    // The flow ends, and the page is admitted as one with no flow.
+    expect(await ssoAdmit(h.rt, h.ctx)).toBeUndefined();
+    expect(h.work.endReason).toBe("sso-forbidden-origin");
     expect(h.work.parent?.state).not.toBe("authenticated");
     expect(h.signedIn).not.toHaveBeenCalled();
   });

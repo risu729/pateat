@@ -9,7 +9,7 @@ import { setAccountPolicy } from "../../vault/__fixtures__/policy";
 import type { Runtime } from "./state";
 import type { SsoWork } from "./sso-state";
 import { createSsoPauseIntents } from "./sso-pause";
-import { ssoChildOn, ssoCurrent, ssoReturnOrigin, ssoScope } from "./sso-scope";
+import { ssoChildOn, ssoCurrent, ssoReturnCandidate, ssoReturnOrigin, ssoScope } from "./sso-scope";
 
 const seams = vi.hoisted(() => ({
   tab: vi.fn(),
@@ -608,5 +608,26 @@ describe("where a flow's RP return may land (ADR 0085 amendment of 2026-11-18)",
     ["an IPv6 RP's other port", "https://[2001:db8::1]", idp, "https://[2001:db8::1]:8443", false],
   ])("answers %s", (_, account, selected, origin, expected) => {
     expect(ssoReturnOrigin(work(account, selected), origin)).toBe(expected);
+  });
+  // Another site the RP item matches, as HCP Terraform's app beside its broker (#1847).
+  const app = "https://app.elsewhere.test";
+  it.each([
+    ["another site's origin", rp, idp, app, true],
+    ["an http origin of an https RP", rp, idp, "http://app.elsewhere.test", false],
+    ["the IdP's origin", rp, idp, idp, false],
+    ["a localhost RP's other origin", "http://localhost:3000", idp, "http://localhost:4000", false],
+    ["an IP address beside a named RP", rp, idp, "https://192.0.2.1", false],
+    ["localhost beside a named RP", rp, idp, "https://localhost", false],
+  ])("takes %s as a return the RP item may match", (_, account, selected, origin, expected) => {
+    expect(ssoReturnCandidate(work(account, selected), origin)).toBe(expected);
+  });
+  it("answers another site's origin only once the RP item matched it", () => {
+    const flow = work(rp, idp);
+    expect(ssoReturnOrigin(flow, app)).toBe(false);
+    flow.returnOrigins = new Set([app, "http://app.elsewhere.test", idp]);
+    expect(ssoReturnOrigin(flow, app)).toBe(true);
+    // A match never makes an http page or the IdP's own origin a return.
+    expect(ssoReturnOrigin(flow, "http://app.elsewhere.test")).toBe(false);
+    expect(ssoReturnOrigin(flow, idp)).toBe(false);
   });
 });
