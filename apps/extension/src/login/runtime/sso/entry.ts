@@ -30,6 +30,7 @@ import { confirmClassifies } from "../confirm-admit";
 import { ssoEntryReaches, ssoEntryReachesOther } from "./learned-entries";
 import { handoffMiss } from "./handoff";
 import { ssoPageAllowed } from "../sso-scope";
+import { markTabMoved, reannounceMoved } from "../sso-choices";
 import type { Saved } from "../../sso-choice-model";
 import type { AdmitContext } from "../admit-context";
 import type { Runtime } from "../state";
@@ -245,6 +246,16 @@ export async function offerSso(rt: Runtime, ctx: AdmitContext) {
       )
     );
   };
+  // The tab's URL already moved off this path in place (`ssoTabLoaded`), or while this
+  // announcement was admitted (`markTabMoved`): an offer now would wait at a path the page
+  // no longer shows, so the document announces again (#1847). Nothing is awaited from the
+  // mark's test to the request, which a later URL change withdraws.
+  if (!ctx.manual) await markTabMoved(ctx);
+  if (!ctx.manual && ctx.live.tabMoved) {
+    const refusal = await ctx.refuse("page-changed");
+    reannounceMoved(rt, ctx);
+    return refusal;
+  }
   if (ctx.manual && methodOffer) ctx.manual.request.methodOffer = methodOffer;
   const requested = await rt.ssoChoices.request({
     document: ctx.document,
@@ -322,8 +333,9 @@ export async function offerSso(rt: Runtime, ctx: AdmitContext) {
     return ctx.refuse("manual-request-ended");
   // An unanswered offer's line names why it waited (`waited`), as `entry-required`, and
   // for a missing entry why the page was no hand-off, as `entry-required:identifier:fields`.
-  if (!result.ok || rt.documents.get(ctx.key) !== ctx.live)
-    return ctx.refuse(
+  // An offer the tab's URL change in place withdrew has its document announce again.
+  if (!result.ok || rt.documents.get(ctx.key) !== ctx.live) {
+    const refusal = await ctx.refuse(
       result.ok ? "stale-document" : result.reason,
       result.ok
         ? undefined
@@ -331,14 +343,21 @@ export async function offerSso(rt: Runtime, ctx: AdmitContext) {
           ? `${result.waited}:identifier:${result.handoff ?? handoff}`
           : result.waited,
     );
+    if (!result.ok && result.reason === "page-changed") reannounceMoved(rt, ctx);
+    return refusal;
+  }
   if (ctx.manual) manualChoosing(rt, ctx.live, ctx.manual, false);
   const receipt = await rt.ssoChoices.consume(result.choiceId);
   if (
     !receipt.ok ||
     !sameLoginDocument(receipt.document, ctx.document) ||
     rt.documents.get(ctx.key) !== ctx.live
-  )
-    return ctx.refuse("sso-choice-withdrawn");
+  ) {
+    // So does a choice that URL change withdrew while it was consumed (#1847).
+    const refusal = await ctx.refuse("sso-choice-withdrawn");
+    reannounceMoved(rt, ctx);
+    return refusal;
+  }
   if (receipt.selection.kind === "native") {
     rt.sso.native.set(ctx.document.tabId, {
       document: ctx.document,
