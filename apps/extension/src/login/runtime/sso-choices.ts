@@ -1,5 +1,6 @@
 import * as v from "valibot";
 import { browser, type Browser } from "wxt/browser";
+import { sameLoginDocument } from "@pateat/contracts";
 import { observedPath } from "../../observation/path";
 import { ssoCancelRequestSchema, ssoChooseRequestSchema, ssoGetRequestSchema } from "../sso-wire";
 import { terminal } from "./attempt-state";
@@ -44,10 +45,25 @@ export function ssoTabLoaded(rt: Runtime, tab: Pick<Browser.tabs.Tab, "id" | "ur
   const url = URL.parse(tab.url ?? "");
   if (top && url && url.origin === top.document.origin && observedPath(url.pathname) === top.path)
     return;
-  // Only a same-document URL change keeps the origin; another origin is a new document,
+  // A same-document URL change keeps the origin; so may a new document of the origin, whose
+  // old document then cannot answer the reconnect. Another origin is always a new document,
   // which announces itself.
   if (top && url?.origin === top.document.origin) top.tabMoved = true;
   rt.ssoChoices.documentChanged({ tabId: tab.id, frameId: 0 }, "page-changed");
+}
+
+/**
+ * Marks the announcement's top document `tabMoved` when the tab's URL, read once now,
+ * shows another path of its origin than the one it was admitted at: a change that landed
+ * while the announcement was still being admitted, before its document was recorded,
+ * marked nothing in `ssoTabLoaded` (#1847). A tab that cannot be read changes nothing.
+ */
+export async function markTabMoved(ctx: AdmitContext): Promise<void> {
+  if (ctx.live.tabMoved || ctx.document.frameId !== 0) return;
+  const tab = await browser.tabs.get(ctx.document.tabId).catch(() => undefined);
+  const url = URL.parse(tab?.url ?? "");
+  if (url?.origin === ctx.document.origin && observedPath(url.pathname) !== ctx.live.path)
+    ctx.live.tabMoved = true;
 }
 
 /**
@@ -55,18 +71,20 @@ export function ssoTabLoaded(rt: Runtime, tab: Pick<Browser.tabs.Tab, "id" | "ur
  * offer ended for that move, after its refusal is logged, so it is admitted afresh at
  * the path it now shows (#1847): the page's own policy refusal leaves its content script
  * waiting for a load that a single-page site's routing never brings. Only while the
- * document is still the tab's and no SSO flow, method choice, login or one-time request
- * runs in the tab. One request per mark: the announcement it brings is a new, unmarked
- * object, so only another URL change asks again.
+ * document is still the tab's and no SSO flow, method choice of this document, login or
+ * one-time request runs in the tab; a choice left by an earlier document, as a hand-off
+ * no login took up, does not hold it. One request per mark: the announcement it brings is
+ * a new, unmarked object, so only another URL change asks again.
  */
 export function reannounceMoved(rt: Runtime, ctx: AdmitContext): void {
   const { live } = ctx;
   const { tabId, frameId, documentId } = live.document;
   if (!live.tabMoved || ctx.manual || frameId !== 0 || rt.documents.get(ctx.key) !== live) return;
   const attempt = tabAttempt(rt, tabId);
+  const native = rt.sso.native.get(tabId);
   if (
     rt.sso.flows.has(tabId) ||
-    rt.sso.native.has(tabId) ||
+    (native && sameLoginDocument(native.document, live.document)) ||
     rt.manualStarts.has(tabId) ||
     (attempt && !terminal(attempt))
   )

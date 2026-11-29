@@ -14,8 +14,31 @@ import { manualOfferResponseSchema } from "../manual-wire";
 import type { LoginGeneration } from "../runtime/deps";
 import type { GenerationOutcome, LoginReport } from "../runtime/report";
 import type { LiveUriMatcher } from "../../vault/site-candidates";
+import type { SsoState } from "../runtime/sso-state";
 const fake = await vi.hoisted(async () => (await import("./browser-fake")).createBrowserFake());
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
+// The runtime's SSO state, and a login a test says runs in the tab, as the runtime reads it.
+const states = vi.hoisted(() => [] as SsoState[]);
+const running = vi.hoisted(() => ({ attempt: undefined as LoginAttemptMetadata | undefined }));
+vi.mock("../runtime/sso-state", async (original) => {
+  const actual = await original<typeof import("../runtime/sso-state")>();
+  return {
+    ...actual,
+    createSsoState: () => {
+      const state = actual.createSsoState();
+      states.push(state);
+      return state;
+    },
+  };
+});
+vi.mock("../runtime/hold", async (original) => {
+  const actual = await original<typeof import("../runtime/hold")>();
+  return {
+    ...actual,
+    tabAttempt: (...args: Parameters<typeof actual.tabAttempt>) =>
+      running.attempt ?? actual.tabAttempt(...args),
+  };
+});
 vi.stubEnv("MODE", "production");
 const { createRuntimeTestHarness } = await import("./harness");
 const {
@@ -87,6 +110,10 @@ async function until(check: () => boolean, maxMs = 30_000) {
     if (spent > maxMs) throw new Error("Condition not reached in fake time");
     // eslint-disable-next-line no-await-in-loop
     await vi.advanceTimersByTimeAsync(100);
+    // A real turn too: Log in now's page fingerprint (`crypto.subtle`) settles outside fake
+    // time, which a loaded machine otherwise outruns.
+    // eslint-disable-next-line no-await-in-loop
+    await new Promise((resolve) => setImmediate(resolve));
   }
 }
 
@@ -306,6 +333,7 @@ beforeEach(() => {
   fake.state.loaded = true;
   fake.state.incognito = new Set();
   fake.state.openTabs = undefined;
+  running.attempt = undefined;
   // Continue answers only once released: the site sends the tab on meanwhile.
   fake.state.onExecute = (message) => {
     const step = (message["operation"] as { step: LoginStep }).step;
@@ -770,7 +798,7 @@ describe("an SSO offer whose page changes its URL in place (#1847)", () => {
   });
 
   it.each(["before", "after"] as const)(
-    "asks no document when the tab loads a new one, %s it announces",
+    "never asks a new document of the origin, its URL event coming %s it announces",
     async (when) => {
       const s = setup();
       const { release, held } = holdCall(s.sso.describe, 2);
@@ -786,11 +814,120 @@ describe("an SSO offer whose page changes its URL in place (#1847)", () => {
       release();
       await until(() => s.refusals().some((entry) => entry.reason === "page-changed"));
       await vi.advanceTimersByTimeAsync(1_000);
-      // The gone document cannot answer, and the new one is never asked.
+      // Before: only the document the tab left is asked, which cannot answer. After: the
+      // new document replaced it, so nothing is asked.
+      const asked = delivery.mock.calls.flatMap(([, message, frame]) =>
+        (message as { type?: string }).type === "login.reconnect"
+          ? [(frame as { documentId?: string } | undefined)?.documentId]
+          : [],
+      );
+      expect(asked).toEqual(when === "before" ? ["signin-document"] : []);
       expect(fake.state.reconnects).toEqual([]);
       expect(executed()).toEqual([]);
     },
   );
+
+  it("asks again past a method choice an earlier document of the tab left", async () => {
+    const s = setup();
+    // A hand-off no login took up, as after `form-not-ready`, before the page reloaded.
+    states.at(-1)!.native.set(1, {
+      document: { origin, tabId: 1, frameId: 0, documentId: "earlier-document" },
+      account: { origin, connectionId, itemId },
+      chosen: { connectionId, itemId, saved: false, source: "match" },
+      route: "password",
+      handoff: true,
+    });
+    const { release, held } = holdCall(s.sso.describe, 2);
+    void s.announce(signIn, "signin-document");
+    await until(held);
+    await moveTab(s, `${origin}/signin/sso`);
+    await moveTab(s, signIn);
+    fake.state.onReconnect = () => s.announce(signIn, "signin-document");
+    release();
+    await until(() => executed().length === 2);
+    expect(fake.state.reconnects).toEqual([
+      { tabId: 1, frameId: 0, documentId: "signin-document" },
+    ]);
+  });
+
+  it("asks again when the URL changed while the page was still admitted", async () => {
+    const s = setup();
+    const { release, held } = holdCall(s.sso.describe, 1);
+    void s.announce(signIn, "signin-document");
+    await until(held);
+    // As a change that landed before the document was recorded: no tab event marks it.
+    fake.state.tabUrls[1] = `${origin}/signin/sso`;
+    fake.state.onReconnect = () => s.announce(`${origin}/signin/sso`, "signin-document", "plain");
+    release();
+    await until(() => fake.state.reconnects.length === 1);
+    expect(s.refusals()[0]).toMatchObject({ reason: "page-changed" });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(fake.state.reconnects).toHaveLength(1);
+  });
+
+  it("asks nothing once a login runs in the tab while the offer waits", async () => {
+    const s = setup();
+    const { release, held } = holdCall(s.sso.describe, 2);
+    void s.announce(signIn, "signin-document");
+    await until(held);
+    // A login of the tab started meanwhile, as one in a frame of the page.
+    running.attempt = { ...records()[0], state: "submit-intent" } as LoginAttemptMetadata;
+    await moveTab(s, `${origin}/signin/sso`);
+    release();
+    await until(() => s.refusals().some((entry) => entry.reason === "page-changed"));
+    running.attempt = undefined;
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(fake.state.reconnects).toEqual([]);
+    expect(executed()).toEqual([]);
+  });
+
+  it("asks nothing for a Log in now offer the URL change ends", async () => {
+    // The IdP is excluded: the automatic offer, and then the person's, wait for a choice.
+    const s = setup({
+      overrides: { excludedSites: [{ hostname: "idp.example", includeSubdomains: true }] },
+    });
+    void s.announce(signIn, "signin-document");
+    const waiting = async () => {
+      const shown = await s.methods();
+      return shown.ok ? shown.offer?.id : undefined;
+    };
+    let automatic: string | undefined;
+    await vi.waitFor(async () => expect((automatic = await waiting())).toBeDefined());
+    const offered = v.parse(
+      manualOfferResponseSchema,
+      await s.h.login.handle({ version: 1, type: "login.manual.get", tabId: 1 }, popup),
+    );
+    if (!offered.ok || !offered.targets[0]) throw new Error("No target");
+    fake.state.onReconnect = () => s.announce(signIn, "signin-document");
+    void s.h.login.handle(
+      {
+        version: 1,
+        type: "login.manual.start",
+        requestId: "manual-request",
+        document: offered.targets[0].document,
+        scope: offered.targets[0].scope,
+        connectionId,
+        itemId,
+      },
+      popup,
+    );
+    let manual: string | undefined;
+    for (let spent = 0; manual === undefined || manual === automatic; spent += 100) {
+      if (spent > 30_000) throw new Error("The person's offer did not show");
+      // oxlint-disable-next-line no-await-in-loop -- polls the popup's view in fake time
+      manual = await waiting();
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      await vi.advanceTimersByTimeAsync(100);
+      // oxlint-disable-next-line no-await-in-loop -- a real turn, as in `until`
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    const asked = fake.state.reconnects.length;
+    await moveTab(s, `${origin}/signin/sso`);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(await s.methods()).toEqual({ ok: true });
+    expect(fake.state.reconnects).toHaveLength(asked);
+    expect(executed()).toEqual([]);
+  });
 
   it("asks nothing when no offer waited for the page", async () => {
     // A Fill-only page makes no SSO offer.

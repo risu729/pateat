@@ -30,7 +30,7 @@ import { confirmClassifies } from "../confirm-admit";
 import { ssoEntryReaches, ssoEntryReachesOther } from "./learned-entries";
 import { handoffMiss } from "./handoff";
 import { ssoPageAllowed } from "../sso-scope";
-import { reannounceMoved } from "../sso-choices";
+import { markTabMoved, reannounceMoved } from "../sso-choices";
 import type { Saved } from "../../sso-choice-model";
 import type { AdmitContext } from "../admit-context";
 import type { Runtime } from "../state";
@@ -246,9 +246,11 @@ export async function offerSso(rt: Runtime, ctx: AdmitContext) {
       )
     );
   };
-  // The tab's URL already moved off this path in place (`ssoTabLoaded`): an offer now would
-  // wait at a path the page no longer shows, so the document announces again (#1847).
-  // Nothing is awaited from here to the request, which a later URL change withdraws.
+  // The tab's URL already moved off this path in place (`ssoTabLoaded`), or while this
+  // announcement was admitted (`markTabMoved`): an offer now would wait at a path the page
+  // no longer shows, so the document announces again (#1847). Nothing is awaited from the
+  // mark's test to the request, which a later URL change withdraws.
+  if (!ctx.manual) await markTabMoved(ctx);
   if (!ctx.manual && ctx.live.tabMoved) {
     const refusal = await ctx.refuse("page-changed");
     reannounceMoved(rt, ctx);

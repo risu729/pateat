@@ -919,12 +919,15 @@ The rules below are the agent's, within that decision:
   until a load, never announced again, so nothing happened until the person reloaded
   (real Chrome log, three loads). A top document that stays the tab's while the tab's
   URL moves to another path of its origin is now marked (`tabMoved`, set by
-  `ssoTabLoaded`), and an automatic offer of that announcement that ends for the move,
-  or that it was about to make, has the document announce again once its refusal is
-  logged (`login.reconnect` to that document, `reannounceMoved` in
+  `ssoTabLoaded`); a change that lands while the announcement is still being admitted,
+  before its document is recorded, is found by reading the tab once just before the
+  offer is made (`markTabMoved`). An automatic offer of that announcement that ends for
+  the move, or that it was about to make, has the document announce again once its
+  refusal is logged (`login.reconnect` to that document, `reannounceMoved` in
   `apps/extension/src/login/runtime/sso-choices.ts`), so it is admitted afresh at the
-  path it shows by then. Only where no SSO flow, method choice, login or one-time
-  request runs in the tab, never for **Log in now**, and once per URL change: the new
-  announcement is unmarked, so only another change asks again, with no timer
+  path it shows by then. Only where no SSO flow, method choice of that document, login
+  or one-time request runs in the tab (a choice an earlier document left, as an untaken
+  hand-off, does not hold it), never for **Log in now**, and once per URL change: the
+  new announcement is unmarked, so only another change asks again, with no timer
   ([ADR 0082](0082-waits-on-signals.md)). A new document announces itself, and asking
   the one the tab left fails without effect.
