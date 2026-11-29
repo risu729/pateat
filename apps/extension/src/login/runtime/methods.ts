@@ -270,7 +270,7 @@ function summary(metadata: LoginAttemptMetadata, kept: Kept): AttemptMethods {
   const used = [...kept.used];
   const best = missedLoginMethod(held, used);
   // A hand-off is the SSO method's own first page, chosen as the item's automatic SSO
-  // sign-in (ADR 0085 amendment of 2026-11-28): it passed no SSO method over.
+  // sign-in (ADR 0085 amendment of 2026-11-29): it passed no SSO method over.
   const missed = best === "sso" && metadata.ssoHandoff ? undefined : best;
   return {
     route: metadata.route,

@@ -963,11 +963,13 @@ not seen), so that item matches the origin the tab came back to.
 - **When it is found.** The item match is asynchronous, so the tab's navigation to such
   an origin no longer ends the flow at once: the flow goes on while the item is checked,
   and ends with `sso-forbidden-origin` where it does not match, as under a Host rule for
-  another host. A matched origin is kept with the flow, in memory only
-  (`returnOrigins`), so every synchronous check (`ssoReturnOrigin`) answers it as a
-  return from then on. A page of that origin admitted before the navigation's check
-  ended is checked itself first. `ssoScope` still checks the item against each page's
-  URL, as it does on the RP's own origin.
+  another host. A page of such an origin whose own admission ends the flow first is then
+  admitted as a page with no flow, as after the navigation's end, so which check ends
+  the flow never decides how the page is admitted. A matched origin is kept with the
+  flow, in memory only (`returnOrigins`), so every synchronous check (`ssoReturnOrigin`)
+  answers it as a return from then on. A page of that origin admitted before the
+  navigation's check ended is checked itself first. `ssoScope` still checks the item
+  against each page's URL, as it does on the RP's own origin.
 - **The same evidence.** The return completes only on what completes one on the RP's own
   origin (`returned`): the page's identity, a marker, or the RP-return judge, never an
   absent form. Without it, the flow ends as it would there, as `sso-return-unconfirmed`.

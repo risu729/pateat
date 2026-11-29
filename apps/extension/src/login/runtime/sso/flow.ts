@@ -419,9 +419,12 @@ export async function ssoAdmit(rt: Runtime, ctx: AdmitContext): Promise<Readines
   }
   if (ctx.document.frameId !== 0) return ctx.refuse("sso-top-document-only");
   if (work.parent?.state === "authenticated") return ctx.refuse("sso-completed");
+  // A page of any other origin ends the flow, and is then admitted as the tab's page with
+  // no flow, as when the tab's navigation there ended it first: which of the two checks
+  // ends it never decides how that page is admitted.
   if (!ssoReturnOrigin(work, ctx.document.origin) && ctx.document.origin !== work.selected.origin) {
     cancelSso(rt, ctx.document.tabId, "sso-forbidden-origin");
-    return ctx.refuse("sso-forbidden-origin");
+    return interruptedAdmit(rt, ctx);
   }
   // An IdP document the tab has left, as one asked to announce again (`leftDocument`) that
   // answers after the flow pressed its finite step, or the tab leaves while it is checked,

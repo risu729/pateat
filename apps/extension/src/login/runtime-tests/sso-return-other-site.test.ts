@@ -142,14 +142,13 @@ describe("an RP return on another site the RP item matches", () => {
         }),
       ),
     );
-    // Its page's admission alone refuses the same way.
+    // Its page's admission alone ends the flow the same way, and the page is then admitted
+    // as one with no flow, as after the navigation's own end.
     const other = await submitted();
     const page = other.page("https://other.elsewhere.test", "other-home", "/home");
-    expect(await ssoAdmit(other.rt, page.ctx)).toEqual({
-      ok: false,
-      reason: "sso-forbidden-origin",
-    });
+    expect(await ssoAdmit(other.rt, page.ctx)).toBeUndefined();
     expect(other.work.endReason).toBe("sso-forbidden-origin");
+    expect(other.work.parent?.state).not.toBe("authenticated");
   });
   it("never takes an http page of an https RP, even one the RP item matches", async () => {
     const h = await submitted();
