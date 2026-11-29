@@ -31,10 +31,14 @@ Amended on 2026-11-28 by the owner's decision (07:42 UTC,
 [below](#amendment-2026-11-28-an-identifier-page-before-the-idp-entry),
 [#1847](https://github.com/risu729/pateat/issues/1847)): a URL-form method types the
 site item's Username on a page that asks for an identifier alone before the IdP's entry
-shows, and that page's recipe may be generated for it. The owner asked for the format
-itself: keep the SSO-only format, keep a mixed account's own credentials, one readable
-value such as `[GitHub] github-user` per SSO method, and no separate provider and
-username fields or JSON. The selection and validation rules below were written in
+shows, and that page's recipe may be generated for it. Amended on 2026-11-29 by an
+agent's choice
+([below](#amendment-2026-11-29-an-rp-return-on-another-site-the-rp-item-matches),
+[#1847](https://github.com/risu729/pateat/issues/1847)): a flow's RP return may land on
+another site's origin that its RP item matches. The owner asked for the format itself:
+keep the SSO-only format, keep a mixed account's own credentials, one readable value
+such as `[GitHub] github-user` per SSO method, and no separate provider and username
+fields or JSON. The selection and validation rules below were written in
 [#1380](https://github.com/risu729/pateat/issues/1380) as proposed implementation
 details and were accepted with it. Amends
 [ADR 0026](0026-sign-in-through-identity-providers.md) (item format, which IdP item is
@@ -675,7 +679,9 @@ rather than on the broker page's origin. Such a page ended the flow with
 - **Log in now** on such a page ends a flow that only waits there, as on the RP's own
   origin.
 - The attempt keeps its RP document, since an attempt belongs to its account's origin.
-- Every other origin stays forbidden.
+- Every other origin stays forbidden, except, since 2026-11-29, an origin of another
+  site that the RP item matches
+  ([amendment below](#amendment-2026-11-29-an-rp-return-on-another-site-the-rp-item-matches)).
 - **Known limit.** A host that serves many tenants under one registrable domain but is
   missing from the public suffix list reads its tenants as one site. Only the RP item's
   URI match fences them apart there, so an item saved with a Domain rule on such a host
@@ -931,3 +937,68 @@ The rules below are the agent's, within that decision:
   new announcement is unmarked, so only another change asks again, with no timer
   ([ADR 0082](0082-waits-on-signals.md)). A new document announces itself, and asking
   the one the tab left fails without effect.
+
+## Amendment 2026-11-29: an RP return on another site the RP item matches
+
+Chosen by an agent for [#1847](https://github.com/risu729/pateat/issues/1847), not
+confirmed by the owner. In the owner's Chrome on 2026-11-29 (build of `main` at
+`0b7651b2`), HCP Terraform's `app.terraform.io/login` handed the tab off to the
+`flow.idp.hashicorp.com` broker, whose SSO flow pressed `Sign in with IBMid`; the IdP's
+own login on `login.ibm.com` signed in, and the tab came back signed in on
+`app.terraform.io/app/organizations`. The tab's move there ended the flow with
+`sso-forbidden-origin` at once (14:01:22.495), as `app.terraform.io` is another
+registrable site than the broker's, and the IdP's login ended `authenticated` 1.4
+seconds later. A sign-in that succeeded was recorded as a cancelled parent, the case the
+[same-site amendment above](#amendment-2026-11-18-an-rp-return-on-another-origin-of-the-same-site)
+set out to avoid. The broker's flow most likely ran with the same site item as the
+hand-off, saved for both origins (the agent's reading of the log; the item's URIs were
+not seen), so that item matches the origin the tab came back to.
+
+- **What is a return.** A page of another site's origin is now read as the RP's return
+  where the flow's own RP item (its connection and item, under the flow's settings)
+  matches its URL by its saved URIs (`itemMatchesUrl`), as the same-site rule already
+  required. The origin must keep the RP's scheme, so an https RP never returns to http;
+  neither the RP nor the page may be on `localhost` or an IP address; and the selected
+  IdP's origin never is one. Every other origin stays forbidden.
+- **When it is found.** The item match is asynchronous, so the tab's navigation to such
+  an origin no longer ends the flow at once: the flow goes on while the item is checked,
+  and ends with `sso-forbidden-origin` where it does not match, as under a Host rule for
+  another host. A matched origin is kept with the flow, in memory only
+  (`returnOrigins`), so every synchronous check (`ssoReturnOrigin`) answers it as a
+  return from then on. A page of that origin admitted before the navigation's check
+  ended is checked itself first. `ssoScope` still checks the item against each page's
+  URL, as it does on the RP's own origin.
+- **The same evidence.** The return completes only on what completes one on the RP's own
+  origin (`returned`): the page's identity, a marker, or the RP-return judge, never an
+  absent form. Without it, the flow ends as it would there, as `sso-return-unconfirmed`.
+  The flow types and presses nothing on such a page; it only reads it.
+- **Markers.** The return reads, within the wire's 24 targets, the markers the RP's
+  recipes learned on the page's origin, then the ones that origin's own recipes learned
+  there, as the item's native login on that site does, and, only on another origin of
+  the RP's own site, the RP origin's own markers last. Before, the two lists were
+  bounded separately and could exceed the wire's bound together.
+- **The judge.** The RP-return judge now judges a page of an HTTPS origin of any site,
+  or of an HTTP one for an HTTP recipe (`loginMoveFits` as after a second factor, as a
+  native login's moved page is judged), instead of only the recipe's own site
+  ([ADR 0026 amendment of 2026-11-29](0026-sign-in-through-identity-providers.md#amendment-2026-11-29-a-return-on-another-site-the-rp-item-matches)).
+  The device asks it only for a page it reads as a return, which needs the item's match.
+  A marker learned there keeps that origin and counts only there. The service release
+  goes with the extension's.
+- **The record.** The parent stays on the RP's own document, as on another origin of its
+  site. Its sign-in lifts the hand-off fence of the site the tab came back to, as a
+  login of that site would, so the identifier page there may hand off again after a
+  later sign-out.
+- **The hand-off's methods.** A hand-off login is the item's automatic SSO sign-in, so
+  its record no longer names a missed SSO method (`routeWhy` was `sso-not-automatic`); a
+  passkey the item holds is still named as passed over.
+- **Why not the hand-off's origin alone.** Accepting only the origin whose page handed
+  the tab off would need the tab's ended hand-off record, which a later login of that
+  origin in the tab replaces, and would miss a broker that sends the tab to another
+  site the same item is saved for without a hand-off. The item's own URIs are the rule
+  Pateat already uses to decide where an account may sign in, and the flow reads such a
+  page only.
+- **Known limit.** An item saved for several unrelated sites accepts a return on any of
+  them, still only on the page's own evidence.
+
+Checked with local tests only (`sso-return-other-site.test.ts`, `sso-scope.test.ts`,
+`methods.test.ts`, `sso-completion-backend.test.ts`), not on the real site.

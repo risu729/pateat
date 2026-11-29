@@ -20,6 +20,7 @@ import { ssoScope } from "../sso-scope";
 import type { SsoWork } from "../sso-state";
 import { ssoObservation } from "./entry";
 import { releaseChild } from "./child";
+import { liftHandoffFence } from "./handoff";
 import { watchReturn } from "./moved";
 import { cancelSso } from "./flow";
 import type { LiveDocument } from "../types";
@@ -114,8 +115,8 @@ async function completeSso(rt: Runtime, work: SsoWork, live: LiveDocument, insta
   const before = work.parent;
   const ended = parseAttemptMetadata({
     ...before,
-    // A return to another origin of the RP's site keeps the record on the RP's own
-    // document, since an attempt belongs to its account's origin.
+    // A return to another origin, of the RP's site or another the RP item matches, keeps
+    // the record on the RP's own document, since an attempt belongs to its account's origin.
     document: live.document.origin === before.account.origin ? live.document : before.document,
     state: "authenticated",
     outcome: "authenticated",
@@ -148,6 +149,10 @@ async function completeSso(rt: Runtime, work: SsoWork, live: LiveDocument, insta
     return false;
   }
   work.recorded = true;
+  // A return to another origin signed its site in too, as the site whose identifier page
+  // handed the tab to the broker: its pages in the tab may hand off again (#1847).
+  if (live.document.origin !== before.account.origin)
+    liftHandoffFence(rt, live.document.tabId, [live.document.origin]);
   reportAttempt(rt, ended, undefined);
   noteSignedIn(rt, before, ended, work.account.origin);
   countRelogin(rt, before, ended, live.incognito === true);
@@ -232,7 +237,7 @@ async function ssoEntryShown(
 }
 async function ssoMarkerShown(rt: Runtime, work: SsoWork, live: LiveDocument) {
   // Only the markers learned on the page's origin: the recipe's own by default, or another
-  // origin of its site a return landed on (ADR 0026, amendment of 2026-11-20).
+  // origin a return landed on (ADR 0026, amendment of 2026-11-20).
   const targets =
     work.recipe?.sso.layouts
       .find((entry) => entry.key === work.layout)
@@ -347,8 +352,8 @@ export async function returned(
     if (shown !== false) return shown === true ? "refused" : "unread";
   }
   // The RP's own markers, those learned on the page's origin first: a return to another
-  // origin of the RP's site shows the ones its native login learned there (ADR 0026,
-  // amendment of 2026-11-20).
+  // origin shows the ones its native login learned there (ADR 0026, amendment of
+  // 2026-11-20; ADR 0085, amendment of 2026-11-29).
   const marker = await showsMarkers(
     rt,
     live,

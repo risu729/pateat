@@ -139,6 +139,20 @@ describe("sign-in methods of a login (ADR 0055, amended 2026-11-18)", () => {
     expect(reports).toEqual([]);
   });
 
+  // HCP Terraform's identifier page, where the SSO item's hand-off typed its Username
+  // (#1847): SSO was chosen by itself, so the login names no SSO method it missed.
+  it("names no SSO miss for a hand-off, which is the SSO method's own first page", () => {
+    const { rt, reports } = runtime();
+    openMethods(rt, "h", ["sso"]);
+    const handoff = { ...ended("h", "password", "blocked"), ssoHandoff: true as const };
+    expect(takeMethods(rt, handoff)).toEqual({ route: "password", used: "none", held: "sso" });
+    // A passkey the item holds is still one it passed over.
+    openMethods(rt, "p", ["passkey", "sso"]);
+    const passkey = { ...ended("p", "password", "blocked"), ssoHandoff: true as const };
+    expect(takeMethods(rt, passkey)?.why).toBe("no-passkey-route");
+    expect(reports).toHaveLength(1);
+  });
+
   it("names why an SSO login or a later start passed over the passkey", () => {
     const { rt, reports } = runtime();
     openMethods(rt, "a", ["passkey", "sso", "password"], { passkeyRefused: true }, ["sso"]);

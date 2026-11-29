@@ -26,7 +26,13 @@ import { choiceAccount, itemMatchesUrl } from "../plan";
 import { hideUsernames } from "../markers";
 import { openPasswordWindow } from "../master-password";
 import { openMethods, type MethodMarks } from "../methods";
-import { dropSsoMappings, ssoCurrent, ssoReturnOrigin, ssoScope } from "../sso-scope";
+import {
+  dropSsoMappings,
+  ssoCurrent,
+  ssoReturnCandidate,
+  ssoReturnOrigin,
+  ssoScope,
+} from "../sso-scope";
 import { ssoPress } from "../sso-effects";
 import { ssoChild, type SsoWork } from "../sso-state";
 import { ssoObservation, inspectSsoTarget } from "./entry";
@@ -395,6 +401,16 @@ export async function ssoAdmit(rt: Runtime, ctx: AdmitContext): Promise<Readines
   await rt.sso.loaded;
   const work = rt.sso.flows.get(ctx.document.tabId);
   if (!work) return interruptedAdmit(rt, ctx);
+  // A top page of another site is the RP's return once the RP item matches it, which the
+  // tab's navigation there may not have found yet (ADR 0085 amendment of 2026-11-29).
+  if (
+    ctx.document.frameId === 0 &&
+    !ssoReturnOrigin(work, ctx.document.origin) &&
+    ssoReturnCandidate(work, ctx.document.origin)
+  ) {
+    await itemReturns(rt, work, ctx.live.url);
+    if (rt.sso.flows.get(ctx.document.tabId) !== work) return ssoAdmit(rt, ctx);
+  }
   // The person's own Log in now on the RP ends the flow, and the page is admitted as any
   // manual request is: an RP page never waits for a flow the person has moved past.
   if (ctx.manual && ctx.document.frameId === 0 && ssoReturnOrigin(work, ctx.document.origin)) {
@@ -627,12 +643,23 @@ export function ssoChildChanged(rt: Runtime, run: Execution) {
 }
 
 const tabUrl = async (tabId: number) => (await browser.tabs.get(tabId).catch(() => undefined))?.url;
-const siblingMatches = async (rt: Runtime, work: SsoWork, url: string) => {
+/**
+ * Whether the RP item matches `url`, a page of another origin than the RP's that may be its
+ * return (`ssoReturnCandidate`), as an item saved with a Domain rule matches its site's
+ * other origins or one saved for two sites matches both. An origin of another site it
+ * matches is then a return of the flow while the flow runs (`returnOrigins`, ADR 0085
+ * amendment of 2026-11-29); `ssoScope` still checks each page's URL.
+ */
+async function itemReturns(rt: Runtime, work: SsoWork, url: string) {
+  const origin = URL.parse(url)?.origin;
+  if (!origin || !ssoReturnCandidate(work, origin)) return false;
   const matched = await itemMatchesUrl(rt, work.saved, work.account, url, work.saved.catalog).catch(
     () => undefined,
   );
-  return matched !== undefined && !("reason" in matched);
-};
+  const matches = matched !== undefined && !("reason" in matched);
+  if (matches && !work.ended) (work.returnOrigins ??= new Set()).add(origin);
+  return matches;
+}
 export function installSsoLifecycle(rt: Runtime) {
   browser.tabs.onUpdated.addListener((tabId, change) => {
     const work = rt.sso.flows.get(tabId);
@@ -640,16 +667,22 @@ export function installSsoLifecycle(rt: Runtime) {
     // A tab that went on to another site ends its interrupted hold.
     if (url) releaseInterrupted(rt, tabId, url.origin);
     if (!work || !change.url) return;
-    if (!url || (!ssoReturnOrigin(work, url.origin) && url.origin !== work.selected.origin))
+    if (
+      !url ||
+      (url.origin !== work.selected.origin &&
+        !ssoReturnOrigin(work, url.origin) &&
+        !ssoReturnCandidate(work, url.origin))
+    )
       cancelSso(rt, tabId, "sso-forbidden-origin");
     // An RP page waiting after the IdP that changed its URL in place is read again.
     else if (ssoReturnMoved(rt, tabId, change.url)) return;
     // The tab reached the IdP after the press, even before any IdP page is admitted.
     else if (url.origin === work.selected.origin && !work.ended) learnPressedEntry(work);
-    // Another origin of the RP's site is a return only where the RP item matches it, as
-    // under a Domain rule; a Host-match item's flow stops there, as on any other site.
+    // Another origin is a return only where the RP item matches it: on the RP's site as
+    // under a Domain rule, and on another site once that match is found, the flow going on
+    // meanwhile. A flow whose item does not match, as under a Host rule, stops there.
     else if (url.origin !== work.account.origin)
-      void siblingMatches(rt, work, url.href).then((matches) => {
+      void itemReturns(rt, work, url.href).then((matches) => {
         if (!matches && rt.sso.flows.get(tabId) === work && !work.ended)
           cancelSso(rt, tabId, "sso-forbidden-origin");
         return undefined;

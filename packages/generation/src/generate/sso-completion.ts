@@ -76,10 +76,13 @@ export async function judgeSsoCompletion(
   // (ADR 0060 amendment of 2026-11-18).
   const observation = onStartPath(head, request.observation);
   const recipe = head.state === "active" ? head.recipe : undefined;
-  // The return lands on the RP's own origin or another origin of its registrable site, as
-  // a broker hands the tab to the site's portal (ADR 0085 amendment of 2026-11-18, ADR 0026
-  // amendment of 2026-11-20).
-  if (recipe && !loginMoveFits(recipe.origin, observation.origin, false)) return null;
+  // The return lands on the RP's own origin, another origin of its registrable site, as a
+  // broker hands the tab to the site's portal (ADR 0085 amendment of 2026-11-18, ADR 0026
+  // amendment of 2026-11-20), or another site's origin that the RP item matches, as the one
+  // whose identifier page handed the tab to the broker (ADR 0085 amendment of 2026-11-29):
+  // an HTTPS origin of any site, as a native login's moved page is judged. The device asks
+  // only for a page its RP item matches.
+  if (recipe && !loginMoveFits(recipe.origin, observation.origin, true)) return null;
   const promptVersion = await completionPromptVersion();
   const sso = recipe && isSsoDocument(recipe) ? recipe.sso : undefined;
   const layout = sso?.layouts.find((entry) => entry.key === request.layout);
@@ -167,7 +170,7 @@ export async function judgeSsoCompletion(
   // none of them is not sent to the model only for its answer to be dropped.
   const markers = layout.completion ?? [];
   // Only the markers learned on the page's origin prove anything there: the recipe's own by
-  // default, or another origin of its site a return landed on (ADR 0026, 2026-11-20).
+  // default, or another origin a return landed on (ADR 0026, 2026-11-20).
   const here = markers.filter((marker) => (marker.origin ?? recipe?.origin) === observation.origin);
   if (
     markers.length >= MAX_SSO_MARKERS &&
