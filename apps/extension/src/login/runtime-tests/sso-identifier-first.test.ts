@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import {
   parseLoginRecipe,
   type LoginAttemptMetadata,
@@ -678,6 +678,135 @@ describe("an identifier page before the IdP's entry (#1847)", () => {
     const [request] = s.generation.generate.mock.calls[0]!;
     expect(request).toMatchObject({ repair: { recipeId: stale.id, revision: 3 } });
     expect(request.slots.map((slot) => slot.id)).toEqual(["username"]);
+    expect(executed()).toEqual([]);
+  });
+});
+
+// A single-page site's routing changes the tab's URL in place soon after its load, as HCP
+// Terraform's sign-in page did (2026-11-29, #1847): the method offer the change withdrew
+// has its document announce again, so the page is read at the path it shows now.
+describe("an SSO offer whose page changes its URL in place (#1847)", () => {
+  /**
+   * Holds the `call`th read of `mock` until the returned release, as a slow vault read. The
+   * item's first description is the announcement's own, before any offer, and its second
+   * the offer's; a hand-off's third validation is the one its choice is consumed with.
+   */
+  function holdCall<R>(mock: Mock<() => Promise<R>>, call: number) {
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const answer = mock.getMockImplementation()!;
+    mock.mockImplementation(async () => {
+      if (mock.mock.calls.length === call) await released;
+      return answer();
+    });
+    return { release, held: () => mock.mock.calls.length >= call };
+  }
+  const moveTab = async (s: ReturnType<typeof setup>, url: string) => {
+    fake.state.tabUrls[1] = url;
+    await s.h.login.tabLoaded({ id: 1, url } as never);
+  };
+  const signIn = `${origin}/signin`;
+
+  it("asks the document to announce again, and the hand-off goes on at its sign-in path", async () => {
+    const s = setup();
+    const { release, held } = holdCall(s.sso.describe, 2);
+    void s.announce(signIn, "signin-document");
+    await until(held);
+    // The offer waits: the URL moves to another route and back, in the same document.
+    await moveTab(s, `${origin}/signin/sso`);
+    await moveTab(s, signIn);
+    fake.state.onReconnect = () => s.announce(signIn, "signin-document");
+    release();
+    await until(() => executed().length === 2);
+    expect(s.refusals()).toContainEqual(expect.objectContaining({ reason: "page-changed" }));
+    expect(fake.state.reconnects).toEqual([
+      { tabId: 1, frameId: 0, documentId: "signin-document" },
+    ]);
+    expect(executed().map((step) => step.kind)).toEqual(["fill", "click"]);
+    expect(records()[0]).toMatchObject({ ssoHandoff: true, state: "submit-intent" });
+    // A URL change under the running login withdraws no offer and asks nothing.
+    await moveTab(s, `${origin}/elsewhere`);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(fake.state.reconnects).toHaveLength(1);
+  });
+
+  it("asks again when the URL changes while the hand-off's choice is consumed", async () => {
+    const s = setup();
+    const { release, held } = holdCall(s.sso.validate, 3);
+    void s.announce(signIn, "signin-document");
+    await until(held);
+    expect(executed()).toEqual([]);
+    await moveTab(s, `${origin}/signin/sso`);
+    await moveTab(s, signIn);
+    fake.state.onReconnect = () => s.announce(signIn, "signin-document");
+    release();
+    await until(() => executed().length === 2);
+    expect(s.refusals()).toContainEqual(
+      expect.objectContaining({ reason: "sso-choice-withdrawn" }),
+    );
+    expect(fake.state.reconnects).toEqual([
+      { tabId: 1, frameId: 0, documentId: "signin-document" },
+    ]);
+    expect(executed().map((step) => step.kind)).toEqual(["fill", "click"]);
+  });
+
+  it("asks once per URL change, before the offer is made", async () => {
+    const s = setup();
+    const { release, held } = holdCall(s.sso.describe, 1);
+    void s.announce(signIn, "signin-document");
+    await until(held);
+    // The tab's URL moves on while the item is still read: no offer waits yet.
+    await moveTab(s, `${origin}/lookup`);
+    fake.state.onReconnect = () => s.announce(`${origin}/lookup`, "signin-document", "plain");
+    release();
+    await until(() => fake.state.reconnects.length === 1);
+    expect(s.refusals()[0]).toMatchObject({ reason: "page-changed" });
+    // Nothing asks again by itself.
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(fake.state.reconnects).toHaveLength(1);
+    expect(executed()).toEqual([]);
+  });
+
+  it.each(["before", "after"] as const)(
+    "asks no document when the tab loads a new one, %s it announces",
+    async (when) => {
+      const s = setup();
+      const { release, held } = holdCall(s.sso.describe, 2);
+      void s.announce(signIn, "signin-document");
+      await until(held);
+      fake.state.gone.add("signin-document");
+      fake.state.extracted = {};
+      if (when === "after") {
+        void s.announce(`${origin}/other`, "other-document", "plain");
+        await vi.advanceTimersByTimeAsync(0);
+      }
+      await moveTab(s, `${origin}/other`);
+      release();
+      await until(() => s.refusals().some((entry) => entry.reason === "page-changed"));
+      await vi.advanceTimersByTimeAsync(1_000);
+      // The gone document cannot answer, and the new one is never asked.
+      expect(fake.state.reconnects).toEqual([]);
+      expect(executed()).toEqual([]);
+    },
+  );
+
+  it("asks nothing when no offer waited for the page", async () => {
+    // A Fill-only page makes no SSO offer.
+    const s = setup({
+      overrides: {
+        pagePermissionDefaults: {
+          "sign-in": "fill" as const,
+          confirm: "fill" as const,
+          "personal-details": "fill" as const,
+        },
+      },
+    });
+    await s.announce(signIn, "signin-document");
+    await moveTab(s, `${origin}/signin/sso`);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(fake.state.reconnects).toEqual([]);
     expect(executed()).toEqual([]);
   });
 });

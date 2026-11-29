@@ -911,3 +911,20 @@ The rules below are the agent's, within that decision:
   and its line names why: `entry-required:identifier:<why>`, with `password-field`,
   `fields`, `no-username`, `unread`, `idp-scope`, `typed` or the refusal that fenced the
   page.
+- **A URL that changes in place** (2026-11-29,
+  [#1847](https://github.com/risu729/pateat/issues/1847), chosen by an agent). HCP
+  Terraform's sign-in page changes the tab's URL in place soon after it loads: the tab's
+  new path withdrew the waiting offer (`page-changed`), or the choice while it was
+  consumed (`sso-choice-withdrawn`), and the page's content script, holding that refusal
+  until a load, never announced again, so nothing happened until the person reloaded
+  (real Chrome log, three loads). A top document that stays the tab's while the tab's
+  URL moves to another path of its origin is now marked (`tabMoved`, set by
+  `ssoTabLoaded`), and an automatic offer of that announcement that ends for the move,
+  or that it was about to make, has the document announce again once its refusal is
+  logged (`login.reconnect` to that document, `reannounceMoved` in
+  `apps/extension/src/login/runtime/sso-choices.ts`), so it is admitted afresh at the
+  path it shows by then. Only where no SSO flow, method choice, login or one-time
+  request runs in the tab, never for **Log in now**, and once per URL change: the new
+  announcement is unmarked, so only another change asks again, with no timer
+  ([ADR 0082](0082-waits-on-signals.md)). A new document announces itself, and asking
+  the one the tab left fails without effect.

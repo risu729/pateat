@@ -188,6 +188,14 @@ export type LiveDocument = {
   moveMiss?: MoveMiss;
   /** Probe build only: how many observations of the page a login got back, for its status. */
   observations?: number;
+  /**
+   * The tab's URL left this top document's path for another of its origin while the
+   * document stayed the tab's, as a single-page site's routing in place (`ssoTabLoaded`):
+   * the SSO method offer this announcement waits for, or is about to make, ends, and the
+   * document is asked to announce again (#1847). A later announcement is a new object,
+   * without the mark.
+   */
+  tabMoved?: true;
 };
 
 export /**
