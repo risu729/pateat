@@ -11,6 +11,11 @@ import type { Runtime } from "./state";
 import { manualExecutionConflict } from "./hold";
 import { note } from "./generation";
 
+/** The tab's SSO flow runs this hop's login as its own. */
+function hopOwned(rt: Runtime, run: Execution): boolean {
+  return rt.sso.flows.get(run.metadata.document.tabId)?.childId === run.metadata.id;
+}
+
 /**
  * Whether an SSO hop's own login may still act: its parent flow runs and owns it, and the
  * flow's scope holds for its document. A scope that no longer holds, as when the tab's URL
@@ -22,8 +27,8 @@ import { note } from "./generation";
  * 2026-11-20).
  */
 async function hopScope(rt: Runtime, run: Execution): Promise<boolean> {
-  const parent = rt.sso.flows.get(run.metadata.document.tabId);
-  if (!parent || parent.childId !== run.metadata.id) return false;
+  if (!hopOwned(rt, run)) return false;
+  const parent = rt.sso.flows.get(run.metadata.document.tabId)!;
   if ((await ssoScope(rt, parent, run.live))?.()) return true;
   if (!current(rt, run) || parent.ended) return false;
   note(rt, run.live.document, run.live.url, "sso-scope-changed", "idp-step");
@@ -41,7 +46,8 @@ async function hopScope(rt: Runtime, run: Execution): Promise<boolean> {
 export async function allowed(rt: Runtime, run: Execution): Promise<Authorized | undefined> {
   if (!current(rt, run) || !rt.vars.storageHealthy || manualExecutionConflict(rt, run))
     return undefined;
-  if (ssoChild(rt.sso, run.metadata) && !(await hopScope(rt, run))) return undefined;
+  // A hop's login its flow no longer owns plans nothing; its scope is checked at the end.
+  if (ssoChild(rt.sso, run.metadata) && !hopOwned(rt, run)) return undefined;
   const snapshot = await rt.settings.handle({ version: 1, type: "settings.get" });
   if (!current(rt, run) || manualExecutionConflict(rt, run)) return undefined;
   // A watched login only reads, so newer settings stop it only when they no longer plan
@@ -104,6 +110,8 @@ export async function allowed(rt: Runtime, run: Execution): Promise<Authorized |
       return undefined;
   }
   if (manualExecutionConflict(rt, run)) return undefined;
+  // An SSO hop's login checks its flow's scope once, last, after every other await of the
+  // check, so the scope it authorizes on is the latest (ADR 0026, amendment of 2026-11-30).
   if (ssoChild(rt.sso, run.metadata) && !(await hopScope(rt, run))) return undefined;
   return {
     connection: plan.connection,

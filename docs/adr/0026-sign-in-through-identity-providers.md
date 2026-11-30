@@ -1077,3 +1077,25 @@ reaches service-backed devices only with a service release.
   settings change, as every native login does
   ([ADR 0027](0027-per-account-login-routes.md)), and the flow ends with it, even when
   the change does not touch anything the flow depends on.
+
+## Amendment 2026-11-30: one scope check per IdP policy check
+
+[#1879](https://github.com/risu729/pateat/issues/1879), chosen by an agent. In a real
+Chrome run on `2eb76fff` (2026-11-30 06:03 UTC), each IBMid step's policy check took 0.6
+to 1.2 seconds between its `ready` and `executing` lines, where HCP Terraform's own
+steps took about 0.13 seconds, and the IBMid login ended with `checkMs` 11,000. The
+difference is the flow's scope check (`ssoScope`), which an SSO hop's login made twice
+per policy check (`hopScope` in `plan-2.ts`), before and after its settings read and
+plan. Each one reads the tab, the pauses, the settings twice, the item's URIs and the
+recipe. With the mapping kept for the flow (amendment of 2026-11-22), the second check
+already did everything the first did, later.
+
+An SSO hop's login now checks its flow's scope once per policy check, last, after every
+other await of the check, so the scope it is authorized on is the latest. Before its
+settings read it only checks that the tab's flow still runs it as its own child
+(`hopOwned`), so a child no flow owns, as one a restarted worker restored, plans
+nothing. Where the plan and the scope both fail, the plan's `POLICY_CHANGED` now comes
+first, instead of the scope's `sso-scope-changed` `idp-step` line. A policy check of a
+hop's login reads the settings three times instead of five
+(`sso-mapping-cache.test.ts`), and in the synthetic SSO flow (`sso-flow.spec.ts`, 330
+vault items) it makes 37 scope checks instead of 47.
