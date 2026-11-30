@@ -204,14 +204,15 @@ about 21 ms of a 23 ms read, and one synthetic SSO sign-in read the record about
 times, three times for each settings read alone. Two reads now reuse earlier work,
 without changing what is read from disk:
 
-- A store keeps the last record it admitted or wrote. A read still reads the record
-  from IndexedDB on every call; when that record has the kept record's revision, state,
+- A store keeps the last record it admitted or wrote. A read still reads the record from
+  IndexedDB on every call; when that record has the kept record's revision, state,
   accepted record, snapshot and user, the read returns a copy of the kept record instead
-  of checking every member again. Every write through a store gives the record a new
-  revision, so a record another writer changed, such as a replacement service worker, is
-  admitted again, and one that does not admit fails the read as before. A writer outside
-  the store that changed a record but kept these members is not checked again; such
-  code is trusted extension code, from which this storage is not isolated anyway.
+  of checking every member again. Every writer gives a record a new random revision, and
+  the store refuses a write that keeps the current one, so a record another writer
+  changed, such as a replacement service worker, is admitted again, and one that does
+  not admit fails the read as before. Closing the store drops the kept record. A writer
+  outside the store that changed a record but kept these members is not checked again;
+  such code is trusted extension code, from which this storage is not isolated anyway.
 - A live session's catalog, which its crypto Worker fixes when it verifies the snapshot,
   is asked for once per session and copied for each read. Each read still checks the
   durable record before and after, and a new session asks again.

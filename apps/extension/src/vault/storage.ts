@@ -36,12 +36,13 @@ export function createIndexedDbVaultStore(options: {
   const profile = normalized.ok ? normalized.data : undefined;
   const database = createVaultDatabase(options);
   const open = () => (profile ? database.open() : Promise.reject(new Error()));
-  // The last record this store admitted or wrote. Every write gives a record a new
-  // revision, so a read that finds the same revision, state and accepted context finds
-  // that record, and returns a copy of it instead of checking every member again: a vault
-  // of a few hundred items takes tens of milliseconds to check, and a login reads its
-  // record hundreds of times (ADR 0006, amendment of 2026-11-30). Each read still reads
-  // the record from disk, so another writer's change is seen as before.
+  // The last record this store admitted or wrote. Every writer gives a record a new random
+  // revision, and a write that keeps the current one is refused, so a read that finds the
+  // same revision, state and accepted context finds that record, and returns a copy of it
+  // instead of checking every member again: a vault of a few hundred items takes tens of
+  // milliseconds to check, and a login reads its record hundreds of times (ADR 0006,
+  // amendment of 2026-11-30). Each read still reads the record from disk, so another
+  // writer's change that gives it a new revision is seen as before.
   let admittedLast: VaultEntry | undefined;
   function admit(stored: unknown, expected: BitwardenProfile): VaultResult<VaultEntry> {
     const known = admittedLast;
@@ -159,6 +160,7 @@ export function createIndexedDbVaultStore(options: {
       }
     },
     close() {
+      admittedLast = undefined;
       database.close();
     },
   };
