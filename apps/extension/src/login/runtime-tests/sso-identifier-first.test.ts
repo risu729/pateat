@@ -386,6 +386,33 @@ describe("an identifier page before the IdP's entry (#1847)", () => {
     expect(s.generation.generate).not.toHaveBeenCalled();
   });
 
+  it("watches a page announced before it renders, and hands off once its form shows (#1879)", async () => {
+    const s = setup();
+    // The page's first announcement comes before its form renders: nothing to read, then
+    // a read that finds nothing at all.
+    for (const extracted of [{}, { login: page(origin, "/signin", []) }]) {
+      fake.state.extracted = extracted;
+      // oxlint-disable-next-line no-await-in-loop -- each read is its own announcement
+      const answer = await s.announce(`${origin}/signin`, "signin-document", "plain");
+      // No offer waits for an entry the page does not show; the page watches for its
+      // recipe's first step instead.
+      expect(answer).toMatchObject({
+        ok: false,
+        reason: "form-not-ready",
+        starts: [expect.objectContaining({ path: "/signin" })],
+      });
+      // oxlint-disable-next-line no-await-in-loop -- the popup reads the tab after each one
+      expect(await s.methods()).toEqual({ ok: true });
+    }
+    expect(s.refusals()).toEqual([]);
+    // The form renders, and the page announces its first step.
+    fake.state.extracted = { login: identifierPage() };
+    void s.announce(`${origin}/signin`, "signin-document", "start");
+    await until(() => executed().length === 2);
+    expect(executed().map((step) => step.kind)).toEqual(["fill", "click"]);
+    expect(records()[0]).toMatchObject({ ssoHandoff: true });
+  });
+
   it("never types again after Back to the identifier page, until Log in now", async () => {
     const s = setup();
     void s.announce(`${origin}/signin`, "signin-document");

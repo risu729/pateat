@@ -186,8 +186,11 @@ export async function offerSso(rt: Runtime, ctx: AdmitContext) {
   const otherLabels: string[] = [];
   // Why a URL-form method that finds no entry here may not hand off instead (#1847).
   let handoff: string | undefined = "no-url-method";
+  // The page showed nothing to read yet, as a single-page app's sign-in before it renders.
+  let unrendered = false;
   if (described.data.methods.some((method) => method.form === "url")) {
     const observation = await ssoObservation(rt, ctx.live);
+    unrendered = !observation?.candidates.length;
     handoff = handoffMiss(
       rt,
       { ...ctx.document, path: ctx.live.path, manual: ctx.manual !== undefined },
@@ -222,6 +225,12 @@ export async function offerSso(rt: Runtime, ctx: AdmitContext) {
       )
         otherLabels.push(candidate.label.trim().slice(0, 128));
   }
+  // A page announced before it shows anything gets no automatic offer yet (#1879): the
+  // offer would wait for an entry the page does not show, and the page waits for this
+  // answer before it watches for its form. The page's own admission answers instead, as
+  // `form-not-ready` with its first steps, so it announces again once its form shows and
+  // the offer is decided on what it shows then.
+  if (unrendered && !ctx.manual && !ctx.start && !ctx.signIn) return undefined;
   // After the site refused this account's passkey, the chooser picks again without it.
   const refused = rt.sso.passkeyRefused.get(ctx.document.tabId);
   rt.sso.passkeyRefused.delete(ctx.document.tabId);
