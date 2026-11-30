@@ -15,7 +15,8 @@ import { ssoInspectResultSchema } from "../../sso-operation-wire";
 import { choose } from "../choice-save";
 import { offerChoice } from "../choice";
 import { frameKey, acceptedObservation, documentKey } from "../steps";
-import { saveSession, send } from "../attempt";
+import { publish, saveSession, send } from "../attempt";
+import { startsFor } from "../generation-scope";
 import { quietly } from "../session-store";
 import { itemFacts } from "../plan";
 import { listedBrowserSite, pauseOf } from "../pause";
@@ -225,19 +226,6 @@ export async function offerSso(rt: Runtime, ctx: AdmitContext) {
       )
         otherLabels.push(candidate.label.trim().slice(0, 128));
   }
-  // A page announced before it shows anything gets no automatic offer yet (#1879): the
-  // offer would wait for an entry the page does not show, and the page waits for this
-  // answer before it watches for its form. The page's own admission answers instead, as
-  // `form-not-ready` with its first steps, so it announces again once its form shows and
-  // the offer is decided on what it shows then.
-  if (unrendered && !ctx.manual && !ctx.start && !ctx.signIn) return undefined;
-  // After the site refused this account's passkey, the chooser picks again without it.
-  const refused = rt.sso.passkeyRefused.get(ctx.document.tabId);
-  rt.sso.passkeyRefused.delete(ctx.document.tabId);
-  const passkeyRefused =
-    refused?.origin === account.origin &&
-    refused.connectionId === account.connectionId &&
-    refused.itemId === account.itemId;
   // The person's own request presses by itself only an SSO method the automatic order
   // decides and its scope reaches; otherwise it opens the method offer they choose from
   // (ADR 0088 amendment of 2026-11-18). The offer ends with that request, as on its time
@@ -265,6 +253,27 @@ export async function offerSso(rt: Runtime, ctx: AdmitContext) {
     reannounceMoved(rt, ctx);
     return refusal;
   }
+  // A page announced before it shows anything gets no automatic offer yet (#1879): the
+  // offer would wait for an entry the page does not show, and the page waits for this
+  // answer before it watches for its form. It watches for its recipe's first steps and
+  // for a sign-in input instead, so it announces again once its form shows and the offer
+  // is decided on what it shows then; an offer an earlier announcement left is replaced.
+  if (unrendered && !ctx.manual && !ctx.start && !ctx.signIn) {
+    rt.ssoChoices.invalidateTab(ctx.document.tabId, "replaced");
+    const starts = await startsFor(rt, ctx.document.origin);
+    if (rt.documents.get(ctx.key) !== ctx.live) return ctx.refuse("stale-document");
+    ctx.live.state = "watching";
+    delete ctx.live.reason;
+    await publish(rt, ctx.live);
+    return { ok: false as const, reason: "form-not-ready", starts, generate: true as const };
+  }
+  // After the site refused this account's passkey, the chooser picks again without it.
+  const refused = rt.sso.passkeyRefused.get(ctx.document.tabId);
+  rt.sso.passkeyRefused.delete(ctx.document.tabId);
+  const passkeyRefused =
+    refused?.origin === account.origin &&
+    refused.connectionId === account.connectionId &&
+    refused.itemId === account.itemId;
   if (ctx.manual && methodOffer) ctx.manual.request.methodOffer = methodOffer;
   const requested = await rt.ssoChoices.request({
     document: ctx.document,

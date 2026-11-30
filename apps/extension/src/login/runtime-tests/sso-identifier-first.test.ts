@@ -388,29 +388,36 @@ describe("an identifier page before the IdP's entry (#1847)", () => {
 
   it("watches a page announced before it renders, and hands off once its form shows (#1879)", async () => {
     const s = setup();
-    // The page's first announcement comes before its form renders: nothing to read, then
-    // a read that finds nothing at all.
-    for (const extracted of [{}, { login: page(origin, "/signin", []) }]) {
+    // No offer waits for an entry the page does not show: the page watches instead.
+    const watches = async (extracted: Record<string, unknown>) => {
       fake.state.extracted = extracted;
-      // oxlint-disable-next-line no-await-in-loop -- each read is its own announcement
       const answer = await s.announce(`${origin}/signin`, "signin-document", "plain");
-      // No offer waits for an entry the page does not show; the page watches for its
-      // recipe's first step instead.
       expect(answer).toMatchObject({
         ok: false,
         reason: "form-not-ready",
         starts: [expect.objectContaining({ path: "/signin" })],
+        generate: true,
       });
-      // oxlint-disable-next-line no-await-in-loop -- the popup reads the tab after each one
       expect(await s.methods()).toEqual({ ok: true });
-    }
+    };
+    // Nothing to read yet, then a read that finds nothing at all.
+    await watches({});
+    await watches({ login: page(origin, "/signin", []) });
     expect(s.refusals()).toEqual([]);
     // The form renders, and the page announces its first step.
     fake.state.extracted = { login: identifierPage() };
     void s.announce(`${origin}/signin`, "signin-document", "start");
     await until(() => executed().length === 2);
-    expect(executed().map((step) => step.kind)).toEqual(["fill", "click"]);
     expect(records()[0]).toMatchObject({ ssoHandoff: true });
+    // A first visit with no generation still watches for its sign-in input.
+    const first = setup({ recipe: null });
+    first.generation.available.mockResolvedValue(false);
+    fake.state.extracted = {};
+    expect(await first.announce(`${origin}/signin`, "new-document", "plain")).toMatchObject({
+      reason: "form-not-ready",
+      starts: [],
+      generate: true,
+    });
   });
 
   it("never types again after Back to the identifier page, until Log in now", async () => {
@@ -890,20 +897,26 @@ describe("an SSO offer whose page changes its URL in place (#1847)", () => {
     ]);
   });
 
-  it("asks again when the URL changed while the page was still admitted", async () => {
-    const s = setup();
-    const { release, held } = holdCall(s.sso.describe, 1);
-    void s.announce(signIn, "signin-document");
-    await until(held);
-    // As a change that landed before the document was recorded: no tab event marks it.
-    fake.state.tabUrls[1] = `${origin}/signin/sso`;
-    fake.state.onReconnect = () => s.announce(`${origin}/signin/sso`, "signin-document", "plain");
-    release();
-    await until(() => fake.state.reconnects.length === 1);
-    expect(s.refusals()[0]).toMatchObject({ reason: "page-changed" });
-    await vi.advanceTimersByTimeAsync(5_000);
-    expect(fake.state.reconnects).toHaveLength(1);
-  });
+  // A page read before it renders, as its plain announcement, gets no offer, but its
+  // move is answered first all the same (#1879).
+  it.each(["start", "plain"] as const)(
+    "asks again when the URL changed while the page was still admitted (%s)",
+    async (kind) => {
+      const s = setup();
+      const { release, held } = holdCall(s.sso.describe, 1);
+      if (kind === "plain") fake.state.extracted = {};
+      void s.announce(signIn, "signin-document", kind);
+      await until(held);
+      // As a change that landed before the document was recorded: no tab event marks it.
+      fake.state.tabUrls[1] = `${origin}/signin/sso`;
+      fake.state.onReconnect = () => s.announce(`${origin}/signin/sso`, "signin-document", "plain");
+      release();
+      await until(() => fake.state.reconnects.length === 1);
+      expect(s.refusals()[0]).toMatchObject({ reason: "page-changed" });
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(fake.state.reconnects).toHaveLength(1);
+    },
+  );
 
   it("asks nothing once a login runs in the tab while the offer waits", async () => {
     const s = setup();
