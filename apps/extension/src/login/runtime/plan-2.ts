@@ -1,7 +1,7 @@
 import { browser } from "wxt/browser";
 import { ssoChild } from "./sso-state";
 import { ssoMoved } from "./sso/moved";
-import { ssoScope } from "./sso-scope";
+import { ssoCurrent, ssoScope } from "./sso-scope";
 import { onlyChoicesSince, attemptRouteChoice, handlerSlots } from "@pateat/contracts";
 import { type Execution, type Authorized } from "./types";
 import { current, change } from "./attempt";
@@ -14,6 +14,20 @@ import { note } from "./generation";
 /** The tab's SSO flow runs this hop's login as its own. */
 function hopOwned(rt: Runtime, run: Execution): boolean {
   return rt.sso.flows.get(run.metadata.document.tabId)?.childId === run.metadata.id;
+}
+
+/**
+ * Whether a policy check of an SSO hop's login may go on to its next await: the flow
+ * still owns it and the parts of its scope checked without awaiting hold (`ssoCurrent`).
+ * Where they do not, the full check (`hopScope`) says why, as it would at the end, and
+ * nothing is planned for a login no flow runs (ADR 0026, amendment of 2026-11-30).
+ */
+async function hopHolds(rt: Runtime, run: Execution): Promise<boolean> {
+  if (!ssoChild(rt.sso, run.metadata)) return true;
+  const parent = rt.sso.flows.get(run.metadata.document.tabId);
+  if (parent?.childId === run.metadata.id && ssoCurrent(rt, parent, run.live)) return true;
+  await hopScope(rt, run);
+  return false;
 }
 
 /**
@@ -46,10 +60,11 @@ async function hopScope(rt: Runtime, run: Execution): Promise<boolean> {
 export async function allowed(rt: Runtime, run: Execution): Promise<Authorized | undefined> {
   if (!current(rt, run) || !rt.vars.storageHealthy || manualExecutionConflict(rt, run))
     return undefined;
-  // A hop's login its flow no longer owns plans nothing; its scope is checked at the end.
-  if (ssoChild(rt.sso, run.metadata) && !hopOwned(rt, run)) return undefined;
+  // An SSO hop's login checks its flow's full scope once, at the end.
+  if (!(await hopHolds(rt, run))) return undefined;
   const snapshot = await rt.settings.handle({ version: 1, type: "settings.get" });
-  if (!current(rt, run) || manualExecutionConflict(rt, run)) return undefined;
+  if (!current(rt, run) || manualExecutionConflict(rt, run) || !(await hopHolds(rt, run)))
+    return undefined;
   // A watched login only reads, so newer settings stop it only when they no longer plan
   // its account on this page, as another site's saved account choice does not (ADR 0027).
   const revised =
@@ -90,7 +105,7 @@ export async function allowed(rt: Runtime, run: Execution): Promise<Authorized |
     route: attemptRouteChoice(run.metadata),
     handlerSlots: handlerSlots(run.recipe, run.metadata),
   });
-  if (manualExecutionConflict(rt, run)) return undefined;
+  if (manualExecutionConflict(rt, run) || !(await hopHolds(rt, run))) return undefined;
   if (
     !plan.ok ||
     plan.account.connectionId !== run.metadata.account.connectionId ||
