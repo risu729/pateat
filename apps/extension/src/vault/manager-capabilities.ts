@@ -1,4 +1,4 @@
-import type { LocalFieldReference } from "@pateat/bitwarden";
+import type { LocalFieldReference, LocalVaultMetadata } from "@pateat/bitwarden";
 import type { PasskeySignRequest } from "../crypto/passkey";
 import { vaultFailure } from "./record";
 import type { VaultSession } from "./manager-session";
@@ -6,6 +6,10 @@ import type { LocalVaultHandle } from "./manager-types";
 
 /** Reads and passkey signatures against the live session. */
 export function vaultCapabilities(context: VaultSession) {
+  // Each live session's catalog, which its crypto Worker fixed when it verified the
+  // session's snapshot: asked for once, then copied for each read, which still checks
+  // the durable record before and after (ADR 0006, amendment of 2026-11-30).
+  const catalogs = new WeakMap<object, LocalVaultMetadata>();
   return {
     async listFields(handle: LocalVaultHandle, itemId: string, signal?: AbortSignal) {
       try {
@@ -23,9 +27,13 @@ export function vaultCapabilities(context: VaultSession) {
       } catch {
         return vaultFailure("invalid-request");
       }
-      return context.withLiveVault(handle, (session) =>
-        context.options.host.catalog(session, signal),
-      );
+      return context.withLiveVault(handle, async (session) => {
+        const kept = catalogs.get(session);
+        if (kept) return { ok: true as const, data: structuredClone(kept) };
+        const read = await context.options.host.catalog(session, signal);
+        if (read.ok) catalogs.set(session, structuredClone(read.data));
+        return read;
+      });
     },
     /** Candidate signal for the live accepted snapshot only; it grants no field release. */
     async matchUris(handle: LocalVaultHandle, targetUrl: string, signal?: AbortSignal) {

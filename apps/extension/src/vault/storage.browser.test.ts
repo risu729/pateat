@@ -104,6 +104,45 @@ describe("vault store on native IndexedDB", () => {
     expect(await store.read()).toEqual({ ok: true, data: null });
   });
 
+  it("checks a record once per revision, and again once another store wrote it", async () => {
+    const { create, databaseName } = setup();
+    const store = create();
+    const other = create();
+    const first = activeEntry();
+    await store.compareAndSwap(null, first);
+    const read = await store.read();
+    expect(read).toEqual({ ok: true, data: first });
+    // Each read is a copy: a caller that changes one changes no later read.
+    if (read.ok && read.data?.state === "active") read.data.userKey = "changed";
+    expect(await store.read()).toEqual({ ok: true, data: first });
+    const second = { ...first, revision: "40000000-0000-4000-8000-000000000002" };
+    expect(await other.compareAndSwap(first.revision, second)).toEqual({
+      ok: true,
+      data: { revision: second.revision },
+    });
+    expect(await store.read()).toEqual({ ok: true, data: second });
+    const database = createVaultDatabase({ databaseName });
+    open.push({ close: () => database.close(), databaseName });
+    const put = async (value: unknown) =>
+      runVaultTransaction(
+        await database.open(),
+        RECORDS_STORE,
+        "readwrite",
+        database.timeout,
+        async (stores, set) => {
+          await stores(RECORDS_STORE).put(value, accountProfile.connectionId);
+          set({ ok: true, data: true });
+        },
+      );
+    // A record written outside the store that keeps the revision is not checked again: the
+    // read returns the kept copy (ADR 0006, amendment of 2026-11-30).
+    await put({ ...second, userKey: 1 });
+    expect(await store.read()).toEqual({ ok: true, data: second });
+    // One written outside the store with another revision is checked again.
+    await put({ ...second, revision: "40000000-0000-4000-8000-000000000003", userKey: 1 });
+    expect(await store.read()).toEqual({ ok: false, error: { code: "invalid-cache-record" } });
+  });
+
   it("keeps a disabled tombstone from being replaced by a stale expectation", async () => {
     const store = setup().create();
     const tombstone = disabledEntry(false);

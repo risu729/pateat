@@ -36,6 +36,21 @@ export function createIndexedDbVaultStore(options: {
   const profile = normalized.ok ? normalized.data : undefined;
   const database = createVaultDatabase(options);
   const open = () => (profile ? database.open() : Promise.reject(new Error()));
+  // The last record this store admitted or wrote. Every writer gives a record a new random
+  // revision, and a write that keeps the current one is refused, so a read that finds the
+  // same revision, state and accepted context finds that record, and returns a copy of it
+  // instead of checking every member again: a vault of a few hundred items takes tens of
+  // milliseconds to check, and a login reads its record hundreds of times (ADR 0006,
+  // amendment of 2026-11-30). Each read still reads the record from disk, so another
+  // writer's change that gives it a new revision is seen as before.
+  let admittedLast: VaultEntry | undefined;
+  function admit(stored: unknown, expected: BitwardenProfile): VaultResult<VaultEntry> {
+    const known = admittedLast;
+    if (known && sameRevision(stored, known)) return { ok: true, data: structuredClone(known) };
+    const admitted = admitVaultEntry(stored, expected);
+    admittedLast = admitted.ok ? structuredClone(admitted.data) : undefined;
+    return admitted;
+  }
   function transaction<T>(
     db: VaultConnection,
     mode: IDBTransactionMode,
@@ -68,7 +83,7 @@ export function createIndexedDbVaultStore(options: {
               set({ ok: true, data: null });
               return;
             }
-            const admitted = admitVaultEntry(stored, profile);
+            const admitted = admit(stored, profile);
             if (!admitted.ok) {
               abort(admitted.error.code);
               return;
@@ -92,9 +107,7 @@ export function createIndexedDbVaultStore(options: {
           async (store, set, abort) => {
             const current: unknown = await store.get(profile.connectionId);
             const old =
-              current === undefined
-                ? { ok: true as const, data: null }
-                : admitVaultEntry(current, profile);
+              current === undefined ? { ok: true as const, data: null } : admit(current, profile);
             if (!old.ok) {
               abort(old.error.code);
               return;
@@ -112,6 +125,7 @@ export function createIndexedDbVaultStore(options: {
               abort("storage-uncertain");
               return;
             }
+            admittedLast = structuredClone(admitted.data);
             set({ ok: true, data: { revision: admitted.data.revision } });
           },
           signal,
@@ -122,6 +136,7 @@ export function createIndexedDbVaultStore(options: {
     },
     async remove(signal) {
       if (!profile) return vaultFailure("invalid-profile");
+      admittedLast = undefined;
       try {
         return await transaction<true>(
           await open(),
@@ -145,7 +160,27 @@ export function createIndexedDbVaultStore(options: {
       }
     },
     close() {
+      admittedLast = undefined;
       database.close();
     },
   };
+}
+
+/**
+ * Whether a stored record carries `known`'s revision, state and accepted context, the
+ * members every write sets anew: then it is the record `known` was admitted from.
+ */
+function sameRevision(stored: unknown, known: VaultEntry): boolean {
+  if (!stored || typeof stored !== "object") return false;
+  const record = stored as Partial<Record<keyof VaultEntry, unknown>>;
+  if (record.revision !== known.revision || record.state !== known.state) return false;
+  const accepted = record.accepted as Partial<Record<string, unknown>> | undefined;
+  if (!known.accepted) return accepted === undefined;
+  return (
+    !!accepted &&
+    typeof accepted === "object" &&
+    accepted["recordId"] === known.accepted.recordId &&
+    accepted["snapshotId"] === known.accepted.snapshotId &&
+    accepted["userId"] === known.accepted.userId
+  );
 }

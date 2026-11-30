@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import * as v from "valibot";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import {
@@ -110,10 +111,6 @@ async function until(check: () => boolean, maxMs = 30_000) {
     if (spent > maxMs) throw new Error("Condition not reached in fake time");
     // eslint-disable-next-line no-await-in-loop
     await vi.advanceTimersByTimeAsync(100);
-    // A real turn too: Log in now's page fingerprint (`crypto.subtle`) settles outside fake
-    // time, which a loaded machine otherwise outruns.
-    // eslint-disable-next-line no-await-in-loop
-    await new Promise((resolve) => setImmediate(resolve));
   }
 }
 
@@ -295,6 +292,22 @@ const releases: (() => void)[] = [];
 
 beforeEach(() => {
   vi.setTimerTickMode("manual");
+  // Log in now's page fingerprint is a SHA-256 digest. `crypto.subtle` answers in real time,
+  // outside the fake time `until` advances, so on a loaded machine the login's bounds ran
+  // out before the digest came back; the same digest, answered at once, keeps it in step.
+  const digest = crypto.subtle.digest.bind(crypto.subtle);
+  vi.spyOn(crypto.subtle, "digest").mockImplementation(async (algorithm, data) => {
+    const name = typeof algorithm === "string" ? algorithm : algorithm.name;
+    if (name.toUpperCase() !== "SHA-256") return digest(algorithm, data);
+    const bytes = createHash("sha256")
+      .update(
+        ArrayBuffer.isView(data)
+          ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+          : new Uint8Array(data),
+      )
+      .digest();
+    return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+  });
   destinations = {};
   delivery.mockClear();
   delivery.mockImplementation(async (tabId, message, frame) => {
@@ -918,8 +931,6 @@ describe("an SSO offer whose page changes its URL in place (#1847)", () => {
       manual = await waiting();
       // oxlint-disable-next-line no-await-in-loop -- as above
       await vi.advanceTimersByTimeAsync(100);
-      // oxlint-disable-next-line no-await-in-loop -- a real turn, as in `until`
-      await new Promise((resolve) => setImmediate(resolve));
     }
     const asked = fake.state.reconnects.length;
     await moveTab(s, `${origin}/signin/sso`);
