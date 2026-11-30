@@ -62,6 +62,13 @@ describe("an SSO flow's kept mapping", () => {
     expect(await allowed(h.rt, run)).toBeUndefined();
     expect(validate).toHaveBeenCalledTimes(1);
   });
+  it("checks the flow's scope once per policy check (#1879)", async () => {
+    const { h, run, settings } = await atPasswordStep();
+    settings.mockClear();
+    expect(await allowed(h.rt, run)).toBeDefined();
+    // The policy check's own read, then the scope check's read and its final one.
+    expect(settings).toHaveBeenCalledTimes(3);
+  });
   it("does not keep a login going past a settings save that stops it", async () => {
     const { h, run } = await atPasswordStep();
     expect(await allowed(h.rt, run)).toBeDefined();
@@ -95,7 +102,7 @@ describe("an SSO flow's kept mapping", () => {
     expect(await allowed(h.rt, run)).toBeDefined();
     expect(validate).toHaveBeenCalledTimes(3);
   });
-  it("is read again under the newer revision when a choice-only save lands between two scope checks", async () => {
+  it("is read again under the newer revision when a choice-only save lands during a scope check", async () => {
     const { h, run, validate, mapped, settings, before } = await atPasswordStep();
     const chosen = {
       ...before,
@@ -105,7 +112,8 @@ describe("an SSO flow's kept mapping", () => {
         changes: [{ revision: 4, cause: "sso-mapping" as const }],
       },
     };
-    // The save lands once the first scope check read the mapping, before any notice of it.
+    // The save lands once the scope check read the mapping, before any notice of it: the
+    // check still holds, and the next one reads the mapping under the newer revision.
     validate.mockImplementationOnce(async () => {
       settings.mockImplementation(async () => structuredClone(chosen));
       validate.mockImplementation(async () => ({
@@ -114,6 +122,8 @@ describe("an SSO flow's kept mapping", () => {
       }));
       return mapped;
     });
+    expect(await allowed(h.rt, run)).toBeDefined();
+    expect(validate).toHaveBeenCalledTimes(1);
     expect(await allowed(h.rt, run)).toBeDefined();
     expect(validate).toHaveBeenCalledTimes(2);
   });

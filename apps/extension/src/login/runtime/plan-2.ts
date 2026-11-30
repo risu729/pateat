@@ -1,7 +1,7 @@
 import { browser } from "wxt/browser";
 import { ssoChild } from "./sso-state";
 import { ssoMoved } from "./sso/moved";
-import { ssoScope } from "./sso-scope";
+import { ssoCurrent, ssoScope } from "./sso-scope";
 import { onlyChoicesSince, attemptRouteChoice, handlerSlots } from "@pateat/contracts";
 import { type Execution, type Authorized } from "./types";
 import { current, change } from "./attempt";
@@ -10,6 +10,25 @@ import { signInPermission } from "./page-permission";
 import type { Runtime } from "./state";
 import { manualExecutionConflict } from "./hold";
 import { note } from "./generation";
+
+/** The tab's SSO flow runs this hop's login as its own. */
+function hopOwned(rt: Runtime, run: Execution): boolean {
+  return rt.sso.flows.get(run.metadata.document.tabId)?.childId === run.metadata.id;
+}
+
+/**
+ * Whether a policy check of an SSO hop's login may go on to its next await: the flow
+ * still owns it and the parts of its scope checked without awaiting hold (`ssoCurrent`).
+ * Where they do not, the full check (`hopScope`) says why, as it would at the end, and
+ * nothing is planned for a login no flow runs (ADR 0026, amendment of 2026-11-30).
+ */
+async function hopHolds(rt: Runtime, run: Execution): Promise<boolean> {
+  if (!ssoChild(rt.sso, run.metadata)) return true;
+  const parent = rt.sso.flows.get(run.metadata.document.tabId);
+  if (parent?.childId === run.metadata.id && ssoCurrent(rt, parent, run.live)) return true;
+  await hopScope(rt, run);
+  return false;
+}
 
 /**
  * Whether an SSO hop's own login may still act: its parent flow runs and owns it, and the
@@ -22,8 +41,8 @@ import { note } from "./generation";
  * 2026-11-20).
  */
 async function hopScope(rt: Runtime, run: Execution): Promise<boolean> {
-  const parent = rt.sso.flows.get(run.metadata.document.tabId);
-  if (!parent || parent.childId !== run.metadata.id) return false;
+  if (!hopOwned(rt, run)) return false;
+  const parent = rt.sso.flows.get(run.metadata.document.tabId)!;
   if ((await ssoScope(rt, parent, run.live))?.()) return true;
   if (!current(rt, run) || parent.ended) return false;
   note(rt, run.live.document, run.live.url, "sso-scope-changed", "idp-step");
@@ -41,9 +60,11 @@ async function hopScope(rt: Runtime, run: Execution): Promise<boolean> {
 export async function allowed(rt: Runtime, run: Execution): Promise<Authorized | undefined> {
   if (!current(rt, run) || !rt.vars.storageHealthy || manualExecutionConflict(rt, run))
     return undefined;
-  if (ssoChild(rt.sso, run.metadata) && !(await hopScope(rt, run))) return undefined;
+  // An SSO hop's login checks its flow's full scope once, at the end.
+  if (!(await hopHolds(rt, run))) return undefined;
   const snapshot = await rt.settings.handle({ version: 1, type: "settings.get" });
-  if (!current(rt, run) || manualExecutionConflict(rt, run)) return undefined;
+  if (!current(rt, run) || manualExecutionConflict(rt, run) || !(await hopHolds(rt, run)))
+    return undefined;
   // A watched login only reads, so newer settings stop it only when they no longer plan
   // its account on this page, as another site's saved account choice does not (ADR 0027).
   const revised =
@@ -84,7 +105,7 @@ export async function allowed(rt: Runtime, run: Execution): Promise<Authorized |
     route: attemptRouteChoice(run.metadata),
     handlerSlots: handlerSlots(run.recipe, run.metadata),
   });
-  if (manualExecutionConflict(rt, run)) return undefined;
+  if (manualExecutionConflict(rt, run) || !(await hopHolds(rt, run))) return undefined;
   if (
     !plan.ok ||
     plan.account.connectionId !== run.metadata.account.connectionId ||
@@ -104,6 +125,8 @@ export async function allowed(rt: Runtime, run: Execution): Promise<Authorized |
       return undefined;
   }
   if (manualExecutionConflict(rt, run)) return undefined;
+  // An SSO hop's login checks its flow's scope once, last, after every other await of the
+  // check, so the scope it authorizes on is the latest (ADR 0026, amendment of 2026-11-30).
   if (ssoChild(rt.sso, run.metadata) && !(await hopScope(rt, run))) return undefined;
   return {
     connection: plan.connection,
