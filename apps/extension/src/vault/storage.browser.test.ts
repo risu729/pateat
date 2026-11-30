@@ -138,6 +138,7 @@ describe("vault store on native IndexedDB", () => {
     // read returns the kept copy (ADR 0006, amendment of 2026-11-30).
     await put({ ...second, userKey: 1 });
     expect(await store.read()).toEqual({ ok: true, data: second });
+    // One written outside the store with another revision is checked again.
     await put({ ...second, revision: "40000000-0000-4000-8000-000000000003", userKey: 1 });
     expect(await store.read()).toEqual({ ok: false, error: { code: "invalid-cache-record" } });
   });

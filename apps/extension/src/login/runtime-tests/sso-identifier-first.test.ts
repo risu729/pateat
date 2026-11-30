@@ -295,8 +295,10 @@ beforeEach(() => {
   // Log in now's page fingerprint is a SHA-256 digest. `crypto.subtle` answers in real time,
   // outside the fake time `until` advances, so on a loaded machine the login's bounds ran
   // out before the digest came back; the same digest, answered at once, keeps it in step.
+  const digest = crypto.subtle.digest.bind(crypto.subtle);
   vi.spyOn(crypto.subtle, "digest").mockImplementation(async (algorithm, data) => {
-    if (algorithm !== "SHA-256") throw new Error("Unexpected digest algorithm");
+    const name = typeof algorithm === "string" ? algorithm : algorithm.name;
+    if (name.toUpperCase() !== "SHA-256") return digest(algorithm, data);
     const bytes = createHash("sha256")
       .update(
         ArrayBuffer.isView(data)
@@ -929,8 +931,6 @@ describe("an SSO offer whose page changes its URL in place (#1847)", () => {
       manual = await waiting();
       // oxlint-disable-next-line no-await-in-loop -- as above
       await vi.advanceTimersByTimeAsync(100);
-      // oxlint-disable-next-line no-await-in-loop -- a real turn, as in `until`
-      await new Promise((resolve) => setImmediate(resolve));
     }
     const asked = fake.state.reconnects.length;
     await moveTab(s, `${origin}/signin/sso`);
