@@ -937,6 +937,23 @@ The rules below are the agent's, within that decision:
   new announcement is unmarked, so only another change asks again, with no timer
   ([ADR 0082](0082-waits-on-signals.md)). A new document announces itself, and asking
   the one the tab left fails without effect.
+- **A page read before it renders** (2026-11-30,
+  [#1879](https://github.com/risu729/pateat/issues/1879), chosen by an agent). Once the
+  vault reads got faster, HCP Terraform's sign-in page was read before its form
+  rendered: the offer found nothing, waited with `entry-required:identifier:unread`, and
+  the page's content script, which watches for its form only from the admission's
+  answer, waited on it, so nothing happened until a worker restart (real Chrome log on
+  `e7f7a1b5`, 2026-11-30 02:40 UTC). Now an automatic announcement that is neither a
+  start nor a sign-in, whose page reads nothing (no complete observation of its path) or
+  no field, button or link at all, gets no offer. It is answered `form-not-ready` with
+  the origin's first steps and a generation offer, so the page watches for its
+  recipe's first step and for a sign-in input, announces again once either shows, and
+  the offer is decided on what it shows then; the background still decides whether
+  that announcement is generated. A page that shows only an entry, with no input, is
+  announced only while the step wait lasts (10 s), as any page offered for generation.
+  An offer an earlier announcement of the tab left is
+  replaced, as a new offer replaces it. A URL that moved meanwhile is handled first, as
+  above. **Log in now** still opens its offer.
 
 ## Amendment 2026-11-29: an RP return on another site the RP item matches
 
