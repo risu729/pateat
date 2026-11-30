@@ -949,7 +949,9 @@ The rules below are the agent's, within that decision:
   the origin's first steps and a generation offer, so the page watches for its
   recipe's first step and for a sign-in input, announces again once either shows, and
   the offer is decided on what it shows then; the background still decides whether
-  that announcement is generated. An offer an earlier announcement of the tab left is
+  that announcement is generated. A page that shows only an entry, with no input, is
+  announced only while the step wait lasts (10 s), as any page offered for generation.
+  An offer an earlier announcement of the tab left is
   replaced, as a new offer replaces it. A URL that moved meanwhile is handled first, as
   above. **Log in now** still opens its offer.
 

@@ -411,7 +411,7 @@ describe("an identifier page before the IdP's entry (#1847)", () => {
     expect(records()[0]).toMatchObject({ ssoHandoff: true });
     // A first visit with no generation still watches for its sign-in input.
     const first = setup({ recipe: null });
-    first.generation.available.mockResolvedValue(false);
+    first.generation.available.mockResolvedValue("not-connected");
     fake.state.extracted = {};
     expect(await first.announce(`${origin}/signin`, "new-document", "plain")).toMatchObject({
       reason: "form-not-ready",
