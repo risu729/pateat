@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, vi, type Mock } from "vitest";
+import { afterEach, describe, expect, it, vi, type Mock } from "vitest";
 import { v1Password } from "../../../../packages/bitwarden/src/__fixtures__/crypto";
 import {
   accepted,
@@ -221,5 +221,40 @@ describe("vault lock and key retention (ADR 0075)", () => {
 
   describe("log out and removal", () => {
     registerLogoutRemovalCases({ harness, unlocked });
+  });
+});
+
+describe("a live session's catalog", () => {
+  it("is asked of the crypto Worker once, copied for each read, and asked again for a new session", async () => {
+    const h = harness();
+    const old = await accepted(h);
+    h.store.read.mockClear();
+    const first = await h.manager.catalog(old.handle);
+    expect(first.ok).toBe(true);
+    if (!first.ok) throw new Error("Synthetic catalog failed");
+    const kept = structuredClone(first.data);
+    // A caller that changes its copy changes no later read.
+    first.data.items.length = 0;
+    expect(await h.manager.catalog(old.handle)).toEqual({ ok: true, data: kept });
+    expect(h.host.catalog).toHaveBeenCalledTimes(1);
+    // Each read still checks the durable record before and after.
+    expect(h.store.read).toHaveBeenCalledTimes(4);
+    const next = await h.manager.accept(candidate("preserve"));
+    if (!next.ok) throw new Error("Synthetic unit accept failed");
+    expect(await h.manager.catalog(old.handle)).toEqual({
+      ok: false,
+      error: { code: "stale-vault-handle" },
+    });
+    expect((await h.manager.catalog(next.data.handle)).ok).toBe(true);
+    expect(h.host.catalog).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps no failed answer", async () => {
+    const h = harness();
+    const { handle } = await accepted(h);
+    h.host.catalog.mockResolvedValueOnce({ ok: false, error: { code: "crypto-failed" } } as never);
+    expect((await h.manager.catalog(handle)).ok).toBe(false);
+    expect((await h.manager.catalog(handle)).ok).toBe(true);
+    expect(h.host.catalog).toHaveBeenCalledTimes(2);
   });
 });

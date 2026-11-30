@@ -424,7 +424,10 @@ verification. Each operation validates its input before the guard checks the han
 and durable record, calls the crypto host with that session, then checks the durable
 record and live-session identity again before returning. Field resolution retains its
 own snapshot-grant checks; batch resolution checks durable authority once before and
-once after the batch.
+once after the batch. The catalog is asked of the crypto host once per live session and
+copied for each read, and the vault store returns a copy of the record it last admitted
+when a read finds the same revision on disk
+([ADR 0006](adr/0006-atomic-local-vault-cache.md#amendment-a-record-is-admitted-once-per-revision)).
 
 Initially vault use does not write back: passwords, TOTP and counter-zero
 assertions only. Nonzero counters produce an unsupported result. Do not reset

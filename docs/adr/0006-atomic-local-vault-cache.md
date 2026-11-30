@@ -195,6 +195,30 @@ decrypting the whole item would refuse.
   field 3 value", or a card's or identity's property name) with how many more there
   are, linking to the item in the web vault.
 
+## Amendment: a record is admitted once per revision
+
+On 2026-11-30, measuring why a sign-in through SSO took minutes in the owner's
+Chrome ([#1879](https://github.com/risu729/pateat/issues/1879)), each read of the
+durable record admitted the whole record again: with 330 synthetic items that took
+about 21 ms of a 23 ms read, and one synthetic SSO sign-in read the record about 830
+times, three times for each settings read alone. Two reads now reuse earlier work,
+without changing what is read from disk:
+
+- A store keeps the last record it admitted or wrote. A read still reads the record
+  from IndexedDB on every call; when that record has the kept record's revision, state,
+  accepted record, snapshot and user, the read returns a copy of the kept record instead
+  of checking every member again. Every write through a store gives the record a new
+  revision, so a record another writer changed, such as a replacement service worker, is
+  admitted again, and one that does not admit fails the read as before. A writer outside
+  the store that changed a record but kept these members is not checked again; such
+  code is trusted extension code, from which this storage is not isolated anyway.
+- A live session's catalog, which its crypto Worker fixes when it verifies the snapshot,
+  is asked for once per session and copied for each read. Each read still checks the
+  durable record before and after, and a new session asks again.
+
+In the same measurement a settings read with its catalog took 98 ms before and 19 ms
+after, in cloud Chromium.
+
 ## Sources
 
 - [IndexedDB transaction scheduling](https://w3c.github.io/IndexedDB/#transaction-scheduling).
