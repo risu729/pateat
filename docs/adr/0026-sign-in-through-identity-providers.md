@@ -1067,13 +1067,14 @@ An SSO hop's login now checks its flow's full scope once per policy check, last,
 every other await of the check, so the scope it is authorized on is the latest. Before
 its settings read, after it and after its plan, it checks only what needs no await
 (`hopHolds`): that the tab's flow still runs it as its own child and the flow's
-synchronous scope (`ssoCurrent`). Where that fails, the full check runs at once and logs
-why, as it would at the end, so a child no flow owns, as one a restarted worker restored
-or one whose flow a settings save ended during its check, plans nothing and keeps its
-state. A policy check of a hop's login reads the settings three times instead of five
-(`sso-mapping-cache.test.ts`, `sso-watched-child.test.ts`), and in the synthetic SSO
-flow (`sso-flow.spec.ts`, 330 vault items, measured with local timers) it made 37 scope
-checks instead of 47.
+synchronous scope (`ssoCurrent`). Where that fails, the check stops there, and the full
+check runs at once to log why where its flow still runs it, as it would at the end. A
+child no flow owns, as one a restarted worker restored, or one whose flow a settings
+save ended during its check, so plans nothing and keeps its state
+(`sso-watched-child.test.ts`). A policy check of a hop's login reads the settings three
+times instead of five (`sso-mapping-cache.test.ts`); in the synthetic SSO flow
+(`sso-flow.spec.ts`, 330 vault items, counted with local instrumentation) it made 37
+scope checks instead of 47.
 
 ## Known limits 2026-11-16
 
