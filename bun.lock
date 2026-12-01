@@ -106,7 +106,7 @@
         "@ai-sdk/valibot": "3.0.86",
         "@pateat/contracts": "workspace:*",
         "@valibot/to-json-schema": "1.8.0",
-        "ai": "7.0.185",
+        "ai": "7.0.186",
         "valibot": "1.5.0",
       },
     },
@@ -144,7 +144,7 @@
 
     "@ai-sdk/anthropic": ["@ai-sdk/anthropic@4.0.112", "", { "dependencies": { "@ai-sdk/provider": "4.0.39", "@ai-sdk/provider-utils": "5.0.86" }, "peerDependencies": { "zod": "^3.25.76 || ^4.1.8" } }, "sha512-BfTaxcGe0JrRVqygBtKHDeyBT4K50B3MQ7AxQx4oBO66rYae9qw7kXSVVwG/rUwm6qyq5FKrVQRe9Iwbb0fN3A=="],
 
-    "@ai-sdk/gateway": ["@ai-sdk/gateway@4.0.158", "", { "dependencies": { "@ai-sdk/provider": "4.0.39", "@ai-sdk/provider-utils": "5.0.86", "@vercel/oidc": "3.2.0" }, "peerDependencies": { "zod": "^3.25.76 || ^4.1.8" } }, "sha512-kYAY2Ogh6T5+f0Zj87nfo37F3sV4k3fimsQVShM0no2h5FMLb/7Uflvz9I9gvcYBDEHVhHB8Yr7oOyUNRVWc3g=="],
+    "@ai-sdk/gateway": ["@ai-sdk/gateway@4.0.159", "", { "dependencies": { "@ai-sdk/provider": "4.0.39", "@ai-sdk/provider-utils": "5.0.86", "@vercel/oidc": "3.2.0" }, "peerDependencies": { "zod": "^3.25.76 || ^4.1.8" } }, "sha512-TDnLuDYTrEIGPBKSpxY0ZMXBu3VausRr4eEIx9sB70iqYJeNG2cmMaGsAJFWPF/uKyErCVbyjf/Ee+UURtFbbA=="],
 
     "@ai-sdk/provider": ["@ai-sdk/provider@4.0.39", "", { "dependencies": { "json-schema": "^0.4.0" } }, "sha512-jRvAhvW23+TeMGVCME2WGejP/TjzyDg7TplUep3t8HcEYnC2/8zqhCy9RRrjjVs1ljcygABZ8pQ21MbCRdF01w=="],
 
@@ -660,7 +660,7 @@
 
     "acorn": ["acorn@8.19.0", "", { "bin": { "acorn": "bin/acorn" } }, "sha512-oJlA3XiRm7Cyk6qFD2Jn8ak9B7jSy0qy00ADO3+8dpT0LSjFihQYv4C02LFCSYJV3Q37xYwwRy5m+IpIiUzqWw=="],
 
-    "ai": ["ai@7.0.185", "", { "dependencies": { "@ai-sdk/gateway": "4.0.158", "@ai-sdk/provider": "4.0.39", "@ai-sdk/provider-utils": "5.0.86" }, "peerDependencies": { "zod": "^3.25.76 || ^4.1.8" } }, "sha512-+35KFsrSboiWoPrq5q9hhiLiI/E11H0u2eLzI+R7SoNiI/Q93VDQMedNmFzvasmtN5ash7zHRU5d30qp1R9hxQ=="],
+    "ai": ["ai@7.0.186", "", { "dependencies": { "@ai-sdk/gateway": "4.0.159", "@ai-sdk/provider": "4.0.39", "@ai-sdk/provider-utils": "5.0.86" }, "peerDependencies": { "zod": "^3.25.76 || ^4.1.8" } }, "sha512-qxvQCpPcZqdLZ0N8tdnHW/+iym9/05wu71w7G2T4D6Drat32Y2H2zxtS7cnk6bERJVUnDvC5SNlJPxaFsMC5hw=="],
 
     "ansi-regex": ["ansi-regex@5.0.1", "", {}, "sha512-quJQXlTSUGL2LH9SUXo8VwsY4soanhgo6LNSm84E1LBcE8s3O0wpdiRzyR9z/ZZJMlMWv37qOOb9pdJlMUEKFQ=="],
 
