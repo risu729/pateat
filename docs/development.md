@@ -1348,6 +1348,10 @@ preview, then click **Copy** and paste the text into the report. It names the bu
 revision, Chrome version and the state of each connection and the Pateat service under
 pseudonyms, with no labels, emails, item names, URLs or host names
 ([architecture](architecture.md#diagnostics)). Add the steps that led to the problem.
+The form also asks when it happened in UTC, which vault items match the page (count,
+URI, match detection, and whether each holds a password, passkey or TOTP, never a
+username), the popup's state for the site and the site's recipes on `/manage`. An agent
+filing an issue uses the same headings ([AGENTS.md](../AGENTS.md)).
 
 For a problem that happened earlier, click **Download logs** on the same page, check the
 preview and click **Save file**, then attach the `.jsonl` file, or click **Copy all**

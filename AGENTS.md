@@ -122,6 +122,14 @@
 - Create GitHub issues only in phase 4, or earlier where the owner asks for them
   ([phase 4](docs/plan.md#phase-4-issues-and-work-as-needed)). Until then,
   docs/plan.md is the tracker.
+- An agent that files a bug report writes its body with the headings of
+  [the bug report form](.github/ISSUE_TEMPLATE/bug-report.yml) (`### Build`,
+  `### When`, ...), in the form's order, and fills every field with what it can check
+  itself: the build, the time in UTC, the matching vault items, the popup's state and
+  the site's recipes, and the log lines of the attempt. It writes `Not checked` for a
+  field it could not check and never leaves one out (owner, 2026-12-01 12:50 UTC, after
+  [#1892](https://github.com/risu729/pateat/issues/1892) was filed for a site no vault
+  item matched).
 - Label and close issues as in [Issue labels](docs/delivery.md#issue-labels).
 - A thread that researches something lands its findings in its own docs PR, including
   the roadmap lines they change.

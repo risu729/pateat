@@ -42,6 +42,34 @@ body:
       placeholder: https://accounts.example.com/signin/password
     validations:
       required: true
+  - type: input
+    id: when
+    attributes:
+      label: When
+      description: When it happened, in UTC, so the log lines of the attempt can be found.
+      placeholder: 2026-12-01 04:25 UTC
+    validations:
+      required: true
+  - type: textarea
+    id: items
+    attributes:
+      label: Matching vault items
+      description: >-
+        How many vault items match the page's URL (the accounts the popup lists for the site), and for each its URI, its URI match detection and whether it holds a password, a passkey or TOTP. No usernames or item names. Write `None` when no item matches, or `Not checked`.
+      placeholder: |
+        1 item: https://accounts.example.com, default match detection, password and TOTP
+    validations:
+      required: true
+  - type: textarea
+    id: site
+    attributes:
+      label: Pateat on the site
+      description: >-
+        The popup's words for the site (on, paused, outside the allowed sites), and the site's recipes on `/manage/sites/<scheme>/<host>`: each recipe's ID and revision, or `None`. Write `Not checked` for a part you did not check.
+      placeholder: |
+        Popup: on. Recipes: gen-0123abcd revision 2.
+    validations:
+      required: true
   - type: textarea
     id: steps
     attributes:
@@ -69,5 +97,6 @@ body:
     id: log
     attributes:
       label: Log
-      description: The text from settings, Diagnostics, **Copy for bug report**. Check it before posting.
+      description: >-
+        The text from settings, Diagnostics, **Copy for bug report**, then the log lines of the attempt from **Download logs** with a **Time range** around it, such as `login.refused` with its reason and `recipe.generate` with why it was skipped. Check it before posting.
       render: text
