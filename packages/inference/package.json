@@ -14,7 +14,7 @@
     "@ai-sdk/valibot": "3.0.86",
     "@pateat/contracts": "workspace:*",
     "@valibot/to-json-schema": "1.8.0",
-    "ai": "7.0.185",
+    "ai": "7.0.186",
     "valibot": "1.5.0"
   }
 }
