@@ -28,7 +28,11 @@ Amended on 2026-11-28 by the owner's decision (07:42 UTC,
 Username on a site's page that asks for an identifier alone before the IdP's entry, and
 that page's recipe may be generated for it. Amended on 2026-11-29 by an agent
 ([amendment](#amendment-2026-11-29-a-return-on-another-site-the-rp-item-matches)): a
-return may land on another site that the RP item matches.
+return may land on another site that the RP item matches. Amended on 2026-11-30 by an
+agent ([amendment](#amendment-2026-11-30-one-scope-check-per-idp-policy-check)): an IdP
+hop's login checks its flow's scope once per policy check. Amended on 2026-12-05 by an
+agent ([amendment](#amendment-2026-12-05-a-pressed-idp-step-shown-again)): a finite IdP
+step the flow pressed, shown again before its page moves on, waits.
 Researched from
 public documentation only; no real site or account has been used.
 
@@ -1075,6 +1079,33 @@ save ended during its check, plans nothing and keeps its state
 times instead of five (`sso-mapping-cache.test.ts`); in the synthetic SSO flow
 (`sso-flow.spec.ts`, 330 vault items, counted with local instrumentation) it made 37
 scope checks instead of 47.
+
+## Amendment 2026-12-05: a pressed IdP step shown again
+
+Chosen by an agent. The synthetic same-document IdP test (`sso-flow.spec.ts`) failed in
+CI twice on unrelated updates
+([run 47435094949](https://github.com/risu729/pateat/actions/runs/47435094949),
+[run 47560277717](https://github.com/risu729/pateat/actions/runs/47560277717)): the flow
+ended before the IdP's stay-signed-in page. The IdP's page answers its sign-in in place,
+changing its URL and then its content, so the same document announces twice. The first
+announcement pressed its Continue. The page's click handler then waits on its own
+request before it navigates, and when the second announcement was read before the
+navigation, it read the same Continue again. The flow refused to press it twice
+(`sso-entry-already-used`) and ended with `sso-idp-stopped`, so the next page was
+refused. The same race can end a real sign-in through an IdP whose Continue waits on the
+network before it navigates.
+
+A finite IdP step (account, continue or stay-signed-in) that the flow already pressed on
+the same document, path and target, read again before the page moves on, is not pressed
+again and ends nothing: the announcement refuses `sso-in-progress` with detail
+`idp:pressed`, and the tab's next page is read. A step that never moves the page on
+waits for the flow's own ten minutes (`sso-expired`), as any IdP page that offers no
+step does; the press is still never retried. Another step on the same document, as a
+different target, is still pressed.
+
+Checked with a local runtime test (`sso-moved.test.ts`) and the packaged synthetic flow
+(`sso-flow.spec.ts`, whose Continue request is now held until that refusal is logged),
+not on a real site.
 
 ## Known limits 2026-11-16
 

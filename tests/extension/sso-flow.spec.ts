@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { sendToBackground as send } from "./background-message";
 import { settingsRequest, setupProbe, setupRequest } from "./connection-fixture";
-import { withStoppedLoginWorker } from "./login-fixture";
+import { logs, withStoppedLoginWorker } from "./login-fixture";
 import {
   chooseExample,
   configureSso,
@@ -638,13 +638,23 @@ for (const scenario of ["same-document", "same-document-dom"] as const) {
     async () => {
       await withVaultProfile(async (open) => {
         const browser = await open();
-        const { options, evidence, idpEvents, sameDocumentTokens } = await configureSso(
-          browser,
-          scenario,
-        );
+        const { options, evidence, idpEvents, sameDocumentTokens, releaseContinue } =
+          await configureSso(browser, scenario, { holdContinue: scenario === "same-document" });
         const page = await browser.context.newPage();
         await page.goto(origins.rp + "/login");
         await chooseExample(await openSsoPopup(browser, options, page));
+        if (scenario === "same-document") {
+          // The page's URL change and its new content each announce the document. While
+          // its Continue request is still unanswered, the second announcement reads the
+          // Continue the flow already pressed: the flow waits for the next page instead of
+          // pressing it again or ending (ADR 0026, amendment of 2026-12-05).
+          await expect
+            .poll(async () => logs(browser.background, "login.refused"), { timeout: 15_000 })
+            .toContainEqual(
+              expect.objectContaining({ reason: "sso-in-progress", detail: "idp:pressed" }),
+            );
+          releaseContinue();
+        }
         try {
           await expect(page.locator("#authenticated")).toBeVisible({ timeout: 15_000 });
         } catch (error) {

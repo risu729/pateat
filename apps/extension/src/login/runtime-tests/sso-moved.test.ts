@@ -397,6 +397,24 @@ describe("the existing moved-message dispatcher for an active SSO IdP document",
       false,
     );
   });
+  it("waits, pressing nothing again, when the document announces again before it moves on from its pressed step", async () => {
+    const h = await activeIdp();
+    await h.signal();
+    await h.work.moved;
+    expect(h.work.operation?.stage).toBe("spent");
+    // The page still shows its Continue while it awaits the request its press started, as
+    // an IdP does before it navigates, and the same document announces again.
+    h.rt.hellos.set("moved-again", 1);
+    expect(await admit(h.rt, h.sender as never, h.live.token, "moved-again", 1)).toEqual({
+      ok: false,
+      reason: "sso-in-progress",
+    });
+    expect(h.work.ended).toBe(false);
+    expect(h.rt.sso.flows.get(7)).toBe(h.work);
+    expect(
+      delivery.mock.calls.filter(([, message]) => message["type"] === "login.sso.prepare"),
+    ).toHaveLength(1);
+  });
   it.each([
     "token",
     "document",

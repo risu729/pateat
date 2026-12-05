@@ -52,6 +52,16 @@ async function destinationsAllowed(
   }
   return ssoCurrent(rt, work, live);
 }
+/** What claims one press: its purpose, on one document at one path, of one target. */
+const pressKey = (purpose: string, live: LiveDocument, target: LoginTarget) =>
+  JSON.stringify([purpose, live.document.documentId, live.path, target]);
+/** Whether the flow already claimed this press, on this document and path. */
+export const ssoPressed = (
+  work: SsoWork,
+  live: LiveDocument,
+  target: LoginTarget,
+  purpose: string,
+): boolean => work.used.has(pressKey(purpose, live, target));
 /** Claim once, persist intent, then send the only command that can mutate this prepared object. */
 export async function ssoPress(
   rt: Runtime,
@@ -63,7 +73,7 @@ export async function ssoPress(
 ): Promise<boolean> {
   const atIdp = live.document.origin === work.selected.origin;
   if ((atIdp && !v.is(ssoIdpExpectationSchema, idp)) || (!atIdp && idp !== undefined)) return false;
-  const key = JSON.stringify([purpose, live.document.documentId, live.path, target]);
+  const key = pressKey(purpose, live, target);
   if (work.used.has(key)) {
     work.stopReason = "sso-entry-already-used";
     return false;
