@@ -130,10 +130,10 @@ checksum = "sha256:3a86e25cddbf8d669289f91130c59ba6b0d4a0f4726a5a1d85f26ea508069
 url = "https://nodejs.org/dist/v26.14.0/node-v26.14.0-win-x64.zip"
 
 [[tools."npm:oxlint"]]
-version = "1.94.0"
-aube = { path = ".mise/locks/npm-oxlint/1.94.0", digest = "sha256:a253bc49b893f7edcd437bab50c99b8fa79125d40299bb35205607a7ceea494d" }
+version = "1.96.0"
+aube = { path = ".mise/locks/npm-oxlint/1.96.0", digest = "sha256:e8323c3229826f87c8f78d190cad035036fd1083297788b57b42b5dac7d24bed" }
 backend = "npm:oxlint"
-specifiers = ["1.94.0"]
+specifiers = ["1.96.0"]
 
 [[tools."npm:typescript"]]
 version = "7.0.2"
