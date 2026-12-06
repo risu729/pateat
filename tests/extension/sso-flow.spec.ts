@@ -641,13 +641,19 @@ for (const scenario of ["same-document", "same-document-dom"] as const) {
         const { options, evidence, idpEvents, sameDocumentTokens, releaseContinue } =
           await configureSso(browser, scenario, { holdContinue: scenario === "same-document" });
         const page = await browser.context.newPage();
+        const continued =
+          scenario === "same-document"
+            ? page.waitForRequest(origins.idp + "/continue-effect")
+            : undefined;
         await page.goto(origins.rp + "/login");
         await chooseExample(await openSsoPopup(browser, options, page));
         if (scenario === "same-document") {
-          // The page's URL change and its new content each announce the document. While
-          // its Continue request is still unanswered, the second announcement reads the
-          // Continue the flow already pressed: the flow waits for the next page instead of
-          // pressing it again or ending (ADR 0026, amendment of 2026-12-05).
+          // The flow pressed Continue, and the page awaits that request's answer before it
+          // moves on. Its URL changes in place meanwhile, so the same document announces
+          // again and its pressed Continue is read once more: the flow waits for the next
+          // page instead of pressing it again or ending (ADR 0026, amendment of 2026-12-05).
+          await continued;
+          await page.evaluate(() => history.replaceState(null, "", location.pathname + "?held"));
           await expect
             .poll(async () => logs(browser.background, "login.refused"), { timeout: 15_000 })
             .toContainEqual(
