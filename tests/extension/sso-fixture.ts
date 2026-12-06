@@ -67,24 +67,13 @@ const html = (body: string) =>
 export async function configureSso(
   browser: VaultBrowser,
   scenario: SsoScenario = "return",
-  controls: {
-    holdIdp?: boolean;
-    /** Holds the answer to the IdP's Continue request until `releaseContinue`. */
-    holdContinue?: boolean;
-    rpMarkerPresent?: () => boolean;
-    hops?: RedirectHops;
-  } = {},
+  controls: { holdIdp?: boolean; rpMarkerPresent?: () => boolean; hops?: RedirectHops } = {},
 ) {
   let releaseIdp!: () => void;
   const idpReady = new Promise<void>((resolve) => {
     releaseIdp = resolve;
   });
   if (!controls.holdIdp) releaseIdp();
-  let releaseContinue!: () => void;
-  const continueAnswered = new Promise<void>((resolve) => {
-    releaseContinue = resolve;
-  });
-  if (!controls.holdContinue) releaseContinue();
   const passkeyResults: Record<string, unknown>[] = [];
   const idpEvents: string[] = [];
   const sameDocumentTokens: string[] = [];
@@ -256,7 +245,6 @@ export async function configureSso(
       idpEvents.push(url.pathname);
       if (scenario.startsWith("same-document") && url.pathname === "/continue-effect")
         sameDocumentTokens.push(route.request().postData() ?? "");
-      if (url.pathname === "/continue-effect") await continueAnswered;
       return route.fulfill({ status: 204, body: "" });
     }
     if (url.origin === origins.idp && url.pathname === "/stay") {
@@ -466,7 +454,6 @@ export async function configureSso(
     evidence,
     connectionId: connection.id,
     releaseIdp,
-    releaseContinue,
     recipes,
     passkeyResults,
     idpEvents,

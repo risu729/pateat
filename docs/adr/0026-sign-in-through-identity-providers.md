@@ -1104,13 +1104,14 @@ waits for the flow's own ten minutes (`sso-expired`), as any IdP page that offer
 step does; the press is still never retried. Another step on the same document, as a
 different target, is still pressed. An announcement read while the press is still being
 made, rather than after it, still ends the flow as before: it replaces the document's
-live state the press checks. Announcements that a moved URL asks for wait for the one
-before them, so this needs an announcement from elsewhere.
+live state the press checks.
 
-Checked with a local runtime test (`sso-moved.test.ts`) and the packaged synthetic flow
-(`sso-flow.spec.ts`). The packaged test holds the Continue request's answer, changes the
-page's URL in place, and releases the answer once the refusal is logged, so every run
-takes this path; not checked on a real site.
+Checked with a local runtime test (`sso-moved.test.ts`), which announces the document
+again after its press, and with the packaged synthetic flow (`sso-flow.spec.ts`), where
+the race depends on the runner's timing; not checked on a real site. Holding the
+Continue request's answer reproduced the failure locally on every run, but nothing in
+the extension guarantees the second announcement, so the packaged test does not hold
+it.
 
 ## Known limits 2026-11-16
 

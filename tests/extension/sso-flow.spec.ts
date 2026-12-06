@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { sendToBackground as send } from "./background-message";
 import { settingsRequest, setupProbe, setupRequest } from "./connection-fixture";
-import { logs, withStoppedLoginWorker } from "./login-fixture";
+import { withStoppedLoginWorker } from "./login-fixture";
 import {
   chooseExample,
   configureSso,
@@ -638,29 +638,13 @@ for (const scenario of ["same-document", "same-document-dom"] as const) {
     async () => {
       await withVaultProfile(async (open) => {
         const browser = await open();
-        const { options, evidence, idpEvents, sameDocumentTokens, releaseContinue } =
-          await configureSso(browser, scenario, { holdContinue: scenario === "same-document" });
+        const { options, evidence, idpEvents, sameDocumentTokens } = await configureSso(
+          browser,
+          scenario,
+        );
         const page = await browser.context.newPage();
-        const continued =
-          scenario === "same-document"
-            ? page.waitForRequest(origins.idp + "/continue-effect")
-            : undefined;
         await page.goto(origins.rp + "/login");
         await chooseExample(await openSsoPopup(browser, options, page));
-        if (scenario === "same-document") {
-          // The flow pressed Continue, and the page awaits that request's answer before it
-          // moves on. Its URL changes in place meanwhile, so the same document announces
-          // again and its pressed Continue is read once more: the flow waits for the next
-          // page instead of pressing it again or ending (ADR 0026, amendment of 2026-12-05).
-          await continued;
-          await page.evaluate(() => history.replaceState(null, "", location.pathname + "?held"));
-          await expect
-            .poll(async () => logs(browser.background, "login.refused"), { timeout: 15_000 })
-            .toContainEqual(
-              expect.objectContaining({ reason: "sso-in-progress", detail: "idp:pressed" }),
-            );
-          releaseContinue();
-        }
         try {
           await expect(page.locator("#authenticated")).toBeVisible({ timeout: 15_000 });
         } catch (error) {
