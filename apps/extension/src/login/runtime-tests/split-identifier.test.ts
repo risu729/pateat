@@ -58,6 +58,8 @@ describe("a login whose recipe splits the username over several inputs", () => {
     completion: [{ target: target("authenticated") }],
     maxSubmissions: 1,
   });
+  // Capital letters past F, as an id (hex) or a time (digits) in a log can contain digits.
+  const parts = ["QXRT", "KWZM", "PJHNV"];
   const bindings = [{ ...savedBinding, slots: [{ slot: "username", field: "username" as const }] }];
   const executed = () => fake.state.messages.filter((entry) => entry.type === "login.execute");
   const attempts = (report: ReturnType<typeof vi.fn<(report: LoginReport) => void>>) =>
@@ -66,7 +68,7 @@ describe("a login whose recipe splits the username over several inputs", () => {
   it("sends the fill with the username whole when the boxes can take it", async () => {
     const h = harness({ bindings }, { username: true });
     h.recipes.recipe.mockResolvedValue(split);
-    h.fields.mockImplementation(async () => "1234-5678-12345");
+    h.fields.mockImplementation(async () => parts.join("-"));
     expect(await h.hello()).toEqual({ ok: true });
     await vi.waitFor(() => expect(executed().length).toBeGreaterThan(0));
     expect(executed()[0]).toMatchObject({
@@ -79,7 +81,7 @@ describe("a login whose recipe splits the username over several inputs", () => {
     const report = vi.fn<(report: LoginReport) => void>();
     const h = harness({ bindings }, { username: true, report });
     h.recipes.recipe.mockResolvedValue(split);
-    h.fields.mockImplementation(async () => "1234-5678-123456");
+    h.fields.mockImplementation(async () => `${parts.join("-")}Y`);
     expect(await h.hello()).toEqual({ ok: true });
     await vi.waitFor(() =>
       expect(attempts(report).at(-1)).toMatchObject({
@@ -88,7 +90,8 @@ describe("a login whose recipe splits the username over several inputs", () => {
       }),
     );
     expect(executed()).toEqual([]);
-    // The value is never logged.
-    expect(JSON.stringify(report.mock.calls)).not.toContain("1234");
+    // No part of the value is ever logged.
+    const reported = JSON.stringify(report.mock.calls).toUpperCase();
+    for (const part of parts) expect(reported).not.toContain(part);
   });
 });

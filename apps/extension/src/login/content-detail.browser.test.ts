@@ -120,8 +120,9 @@ describe("the popup's fill of a personal detail (ADR 0061)", () => {
     expect(input("birth").value).toBe("");
     expect(submitted).toBe(0);
     expect(clicks).toBe(0);
-    // Nothing about the fill goes back to the background.
-    expect(JSON.stringify(sent)).not.toContain("1234");
+    // Nothing about the fill goes back to the background. The page's token is left out, as
+    // a random id can contain any of the digits.
+    expect(JSON.stringify(sent).replaceAll(token, "")).not.toContain("1234");
   });
 
   it("refuses a dangling cross-site form before selecting a radio or exposing a value", async () => {

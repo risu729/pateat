@@ -25,10 +25,13 @@ const split = parseLoginRecipe({
   ],
 });
 
+// Capital letters past F, as a stored id (hex) or time (digits) can contain any digits.
+const parts = ["QXRT", "KWZM", "PJHNV"];
+
 describe("a confirmation fill of a split identifier", () => {
   it.each([
-    ["sends a number the boxes take", "1234-5678-12345", 1],
-    ["never sends one they cannot take", "1234-5678-123456", 0],
+    ["sends an identifier the boxes take", parts.join("-"), 1],
+    ["never sends one they cannot take", `${parts.join("-")}Y`, 0],
   ] as const)("%s", async (_name, username, sent) => {
     const { h } = await authenticated({ username: true });
     configure(h, split);
@@ -42,7 +45,8 @@ describe("a confirmation fill of a split identifier", () => {
       expect(confirmations()[0]).toMatchObject({
         operation: { step: { fields: [{ slot: "username", split: [4, 4, 5] }] } },
       });
-    // The value is never logged.
-    expect(JSON.stringify(fake.state.storage)).not.toContain("5678");
+    // No part of the value is ever logged.
+    const stored = JSON.stringify(fake.state.storage).toUpperCase();
+    for (const part of parts) expect(stored).not.toContain(part);
   });
 });
