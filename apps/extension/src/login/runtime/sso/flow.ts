@@ -33,7 +33,7 @@ import {
   ssoReturnOrigin,
   ssoScope,
 } from "../sso-scope";
-import { ssoPress } from "../sso-effects";
+import { ssoPress, ssoPressed } from "../sso-effects";
 import { ssoChild, type SsoWork } from "../sso-state";
 import { ssoObservation, inspectSsoTarget } from "./entry";
 import { learnSsoEntry } from "./learned-entries";
@@ -591,6 +591,14 @@ export async function ssoAdmit(rt: Runtime, ctx: AdmitContext): Promise<Readines
     parsed.output.kind === "continue" ||
     parsed.output.kind === "stay-signed-in"
   ) {
+    // The step the flow already pressed on this document, still shown as the page answers
+    // the press, as a Continue whose page awaits its request before it moves on, is not
+    // pressed again and ends nothing: the tab's next page is read (ADR 0026, amendment of
+    // 2026-12-05).
+    if (ssoPressed(work, ctx.live, parsed.output.target, `idp-${parsed.output.kind}`)) {
+      value = undefined;
+      return ctx.refuse("sso-in-progress", "idp:pressed");
+    }
     if (!(await pauseNativeChild(rt, work))) {
       value = undefined;
       cancelSso(rt, ctx.document.tabId, "sso-native-detach-failed");
