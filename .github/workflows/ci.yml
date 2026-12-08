@@ -200,13 +200,13 @@ jobs:
           else
             # Without a readable live revision, only the main head may be released.
             head="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq .object.sha)"
-            if [[ "${head}" = "${GITHUB_SHA}" ]]; then order=ahead; else order=behind; fi
+            if [[ "${head}" == "${GITHUB_SHA}" ]]; then order=ahead; else order=behind; fi
             echo "The live revision is unreadable; releasing only the main head ${head}." >> "${GITHUB_STEP_SUMMARY}"
           fi
           case "${order}" in
             ahead) echo "release=true" >> "${GITHUB_OUTPUT}" ;;
             identical | behind)
-              if [[ "${order}" = identical && "${GITHUB_RUN_ATTEMPT}" -gt 1 ]]; then
+              if [[ "${order}" == identical && "${GITHUB_RUN_ATTEMPT}" -gt 1 ]]; then
                 # A retry after the activation: repeat the release so that the readback and
                 # the smoke checks run again (migrations and the version are idempotent).
                 echo "release=true" >> "${GITHUB_OUTPUT}"
@@ -341,7 +341,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           head="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq .object.sha)"
-          if [[ "${head}" = "${GITHUB_SHA}" ]]; then
+          if [[ "${head}" == "${GITHUB_SHA}" ]]; then
             echo "release=true" >> "${GITHUB_OUTPUT}"
           else
             echo "release=false" >> "${GITHUB_OUTPUT}"
