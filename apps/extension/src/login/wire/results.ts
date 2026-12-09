@@ -84,6 +84,7 @@ export const siteAccountResultSchema = v.variant("ok", [
 ]);
 
 export type ExecutionDetail = NonNullable<v.InferOutput<typeof executionResultSchema>["detail"]>;
+export type ExecutionFailure = NonNullable<v.InferOutput<typeof executionResultSchema>["reason"]>;
 export const executionResultSchema = v.strictObject({
   ok: v.boolean(),
   operationId: id,

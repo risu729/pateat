@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 import {
+  emptiedFill,
   fillBaseline,
   fillRejection,
   inputValueMismatch,
@@ -274,5 +275,21 @@ describe("unreadyForm", () => {
   it("checks only a form Pateat filled, so a passkey button beside an empty password is clicked", () => {
     page();
     expect(check(new Set(), [])).toBe(false);
+  });
+});
+
+describe("emptiedFill", () => {
+  it("tells a form the page set up as it loaded from one it changed later", () => {
+    const field = input('<input id="user">');
+    const loaded = { ...fillBaseline([field]), loading: false };
+    const loading = { ...loaded, loading: true };
+    const writable = () => true;
+    field.value = "00001234";
+    expect(emptiedFill([field], loading, writable)).toBeUndefined();
+    field.value = "";
+    expect(emptiedFill([field], loaded, writable)).toBe("emptied");
+    expect(emptiedFill([field], loading, writable)).toBe("loaded");
+    // A field the page hid, disabled or made read-only is not counted.
+    expect(emptiedFill([field], loading, () => false)).toBeUndefined();
   });
 });

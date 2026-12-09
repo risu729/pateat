@@ -396,6 +396,67 @@ export function registerFailureSigns({
     }
   });
 
+  test("fills a form again that the page set up once it finished loading", async () => {
+    const fixture = await startLoginFixture();
+    try {
+      await withLoginExtension(async (context, worker, id) => {
+        // The page holds its `load` with a frame that never loads and removes it on the
+        // fill's `change` event, then, as a page that writes a remembered value into its
+        // fields once loaded does (issue 1962), empties the password on the first 100 ms
+        // check after `load`.
+        let release!: () => void;
+        const released = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        await context.route(`${fixture.origin}/held-frame`, async (route) => {
+          await released;
+          await route.fulfill({ status: 204 });
+        });
+        await context.route(
+          (url) =>
+            url.origin === fixture.origin &&
+            url.pathname === "/single" &&
+            url.searchParams.has("reset-on-load"),
+          async (route) => {
+            const response = await route.fetch();
+            const body = (await response.text()).replace(
+              "</body>",
+              `<iframe id="held" src="/held-frame"></iframe><script>
+              document.getElementById('password').addEventListener('change', () => {
+                document.getElementById('held').remove();
+              }, { once: true });
+              const timer = setInterval(() => {
+                if (document.readyState !== 'complete') return;
+                clearInterval(timer);
+                document.getElementById('password').value = '';
+              }, 100);
+            </script></body>`,
+            );
+            await route.fulfill({ response, body });
+          },
+        );
+        const options = await context.newPage();
+        await configure(options, id, fixture.origin);
+        const page = await context.newPage();
+        await page.goto(`${fixture.origin}/single?reset-on-load`, { waitUntil: "commit" });
+        await expect(page.locator("#authenticated")).toBeVisible();
+        expect(await clicks(page)).toBe(1);
+        const attempts = await logs(worker, "login.attempt");
+        expect(attempts).toContainEqual(
+          expect.objectContaining({
+            state: "retryable",
+            outcome: "structural-mismatch",
+            cause: "form-changed",
+          }),
+        );
+        expect(attempts).not.toContainEqual(expect.objectContaining({ state: "reconciling" }));
+        release();
+      });
+    } finally {
+      await fixture.close();
+    }
+  });
+
   for (const [name, query, account] of [
     ["spaces", "space", "0000 1234"],
     ["hyphens", "hyphen", "0000-1234"],
