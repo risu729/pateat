@@ -5,7 +5,6 @@ import {
   composedOrder,
   composedParent,
   containsAcross,
-  flatContains,
   formOf,
   hostOf,
   readingPage,
@@ -263,8 +262,13 @@ function readLogin(document: Document, known: readonly LoginTarget[]): Observati
     );
   // While an open modal dialog asks for a password, the page behind it is no part of the
   // sign-in (`passwordModals`).
-  const modals = passwordModals(document, all);
-  const inModal = (element: Element) => modals.some((modal) => flatContains(modal, element));
+  // Only what sits in such a modal itself, never in another modal laid over it, as the
+  // `password-form-text` locator looks (ADR 0072 amendment of 2026-12-09).
+  const { open, modals } = passwordModals(document, all);
+  const inModal = (element: Element) => {
+    const modal = modals.length ? modalOf(element, open) : undefined;
+    return modal !== undefined && modals.includes(modal);
+  };
   const found = modals.length
     ? all.filter((entry) =>
         inModal(entry.kind === "candidate" ? entry.draft.element : entry.element),
@@ -428,7 +432,9 @@ function readLogin(document: Document, known: readonly LoginTarget[]): Observati
   // takes the text of such an element, whatever its form, since one observation's
   // candidates need distinct targets and the login's own control needs that text more.
   let unlocated = false;
-  // The first login-form button without a locator, for the log (`unlocatedButton`).
+  // The first login-form button without a locator found, for the log
+  // (`unlocatedButton`): required buttons first, then plain, then icon ones, each kind in
+  // the page's order.
   let buttonMiss: string | undefined;
   const missButton = (entry: (typeof required)[number], kind: UnlocatedKind) => {
     if (buttonMiss === undefined && loginForms.has(entry.form))
@@ -583,18 +589,22 @@ const unlocatedGap = (role: ObservedCandidate["role"]): LoginGap =>
 /**
  * The open modal dialogs (`openModals`) that show a described password field, in the
  * flat tree (`flatContains`), so a dialog component's slotted content counts as its
- * own, each the innermost around its field (`modalOf`): a modal that asks for the password again over a signed-in
- * settings page, such as one before a phone number change (#1666, 2026-12-09). The page
+ * own, each the innermost around its field (`modalOf`), with every open modal (`open`):
+ * a modal that asks for the password again over a signed-in settings page, such as one before a phone number change (#1666, 2026-12-09). The page
  * behind such a modal is blocked until it closes (`showModal()` makes it inert, and
  * `aria-modal="true"` declares it so), so its controls are left out of the description,
  * as another form's are: a settings page's repeated buttons never mark the dialog
- * incomplete, and none of them stands in for the dialog's own. A modal without a
+ * incomplete, and none of them stands in for the dialog's own. Neither does a control of
+ * another modal laid over it, whose innermost modal is that one. A modal without a
  * password field, such as a newsletter's email prompt, changes nothing.
  */
-function passwordModals(document: Document, found: readonly Found[]): HTMLElement[] {
+function passwordModals(
+  document: Document,
+  found: readonly Found[],
+): { open: HTMLElement[]; modals: HTMLElement[] } {
   const open = openModals(document);
-  if (!open.length) return [];
-  return [
+  if (!open.length) return { open, modals: [] };
+  const modals = [
     ...new Set(
       found.flatMap((entry) => {
         const field = entry.kind === "candidate" ? entry.draft.element : entry.field;
@@ -606,6 +616,7 @@ function passwordModals(document: Document, found: readonly Found[]): HTMLElemen
       }),
     ),
   ];
+  return { open, modals };
 }
 
 /**

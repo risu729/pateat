@@ -544,14 +544,16 @@ Decision:
 1. While an open modal dialog (a shown `aria-modal="true"` dialog or a `<dialog>`
    opened with `showModal()`) is the innermost one around a password field the
    description reads, slotted content of a dialog component counting as the dialog's,
-   the description leaves out every control and field outside such modals. The page
+   the description leaves out every control and field outside such modals, and those
+   of another modal laid over one, whose innermost modal is that other one. The page
    behind is blocked until the modal closes, so none of its controls marks the
    description incomplete or stands in for the modal's. A modal without a password
    field, such as a newsletter's email prompt, changes nothing. A button of the modal
    whose text the page behind repeats is named within the modal
    ([ADR 0072's amendment of 2026-12-09](0072-field-name-in-the-sign-in-form.md#amendment-a-button-named-by-its-text-within-a-modal-that-asks-for-the-password-2026-12-09)).
 2. The log says which button had no locator: `unlocated-button` is followed by `:` and
-   value-free codes, the first such button's kind (`required`, `plain` for a
+   value-free codes for the first such button found, required buttons before plain ones
+   before icon ones, each kind in the page's order: its kind (`required`, `plain` for a
    `type="button"` button with text, `icon`), why (`unnamed` with no text and no
    accessible name, `shared` when another control shows its text or has its name,
    `unread` otherwise) and the marks `disabled`, `shadow`, `formless` and `modal`, such

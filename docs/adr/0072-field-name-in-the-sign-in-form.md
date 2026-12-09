@@ -199,6 +199,11 @@ behind the modal shows another button with that text.
 
 - A password re-check in a modal is described completely even when the page behind it
   shows a button with the modal's text (DOM fixtures; not yet tried on the live site).
+- A password asked again over a page that is already signed in, as Reddit's before a
+  phone number change, is expected to be classified `confirm`
+  ([ADR 0035](0035-page-kinds-per-site.md)): such a page is filled at most, and its
+  "Continue" is never pressed because of this change. The modal's click fence matters
+  for a modal classified as a sign-in, such as a re-login after the session expired.
 - Two such buttons in one modal stay ambiguous, and the page stays incomplete.
 - The executor reads the page's open modals on each such click, one more query of the
   page.

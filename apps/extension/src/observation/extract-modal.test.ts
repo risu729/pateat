@@ -121,6 +121,18 @@ describe("a modal that asks for the password again over a signed-in page (#1666)
     expect(findTargets(document, go)).toEqual([]);
   });
 
+  it("leaves out a modal laid over the one that asks for the password", () => {
+    document.body.innerHTML = settings;
+    const dialog = modal(`${close}${recheck}`);
+    dialog.insertAdjacentHTML(
+      "beforeend",
+      `<div role="dialog" aria-modal="true"><button>Help</button><button>Change</button></div>`,
+    );
+    const result = extract();
+    expect(result.observation.complete).toBe(true);
+    expect(controls(result.observation)).toEqual(recheckControls());
+  });
+
   it("leaves the page as it is behind a modal that asks for no password", () => {
     document.body.innerHTML = `${settings}<div>${recheck}</div>`;
     modal(`<input id="email" type="email"><button>Subscribe</button>`);
@@ -164,7 +176,7 @@ describe("the log's detail of a login form's button without a locator (#1666)", 
     expect(extract()).toMatchObject({ gap: "unlocated-button", gapDetail: detail });
   });
 
-  it("marks a button inside a shadow tree, the first in the page's order", () => {
+  it("marks a button inside a shadow tree, the first of its kind in the page's order", () => {
     document.body.innerHTML = `<x-button></x-button><input id="pw" type="password"><button>Next</button>`;
     document
       .querySelector("x-button")!
