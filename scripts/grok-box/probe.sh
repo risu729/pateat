@@ -281,11 +281,14 @@ reach() {
 find_text() {
 	local text="$1" found
 	shift
-	found=$(timeout -k 5 100 find "$@" -xdev \( -name proc -o -name sys -o -name workspace \
-		-o -name chrome-profile -o -name pateat-probe -o -name sand-data -o -name .claude \) -prune \
-		-o -type f -size -400M ! -name '*.jsonl' ! -name '*.log' ! -name '*.db' ! -name '*.db-wal' \
-		! -name '*.sqlite*' ! -name 'probe*.sh' ! -name 'report-*.txt' -print0 2>/dev/null |
-		xargs -0 -r grep -lsF -- "$text" 2>/dev/null; echo "find exit ${PIPESTATUS[0]} (124 = cut off at 100 s)")
+	found=$(
+		timeout -k 5 100 find "$@" -xdev \( -name proc -o -name sys -o -name workspace \
+			-o -name chrome-profile -o -name pateat-probe -o -name sand-data -o -name .claude \) -prune \
+			-o -type f -size -400M ! -name '*.jsonl' ! -name '*.log' ! -name '*.db' ! -name '*.db-wal' \
+			! -name '*.sqlite*' ! -name 'probe*.sh' ! -name 'report-*.txt' -print0 2>/dev/null |
+			xargs -0 -r grep -lsF -- "$text" 2>/dev/null
+		echo "find exit ${PIPESTATUS[0]} (124 = cut off at 100 s)"
+	)
 	if [ "$(printf '%s\n' "$found" | grep -vc '^find exit')" -gt 0 ]; then
 		printf '%s\n' "$found" | grep -v '^find exit' | head -10
 	else
