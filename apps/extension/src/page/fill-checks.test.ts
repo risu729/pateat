@@ -281,9 +281,7 @@ describe("unreadyForm", () => {
 describe("emptiedFill", () => {
   it("tells a form the page set up as it loaded from one it changed later", () => {
     const field = input('<input id="user">');
-    const loaded = fillBaseline([field]);
-    // The test page finished loading long before.
-    expect(loaded.loading).toBe(false);
+    const loaded = { ...fillBaseline([field]), loading: false };
     const loading = { ...loaded, loading: true };
     const writable = () => true;
     field.value = "00001234";

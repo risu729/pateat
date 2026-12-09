@@ -1619,7 +1619,8 @@ filled input that is now empty and still writable ends the fill as `structural-m
 recipe repair path to handle a page that cleared its form, including a required input;
 it never submits the emptied form. When the document was still loading as the fill began
 (`readyState` before `complete`) and has loaded since, the page set its form up as it
-loaded, as one that writes a remembered username, or nothing, into its fields does: the
+loaded, as one that writes a remembered username, or nothing, into its fields does:
+unless a key of the page's software keyboard was pressed or it is a sign-in fill, the
 failure reports no change on the page, so the step is tried again at once within the
 attempt's retries instead of reconciling
 ([ADR 0010](adr/0010-inference-field-hints.md#amendment-2026-12-09-a-form-set-up-once-the-page-loaded)).

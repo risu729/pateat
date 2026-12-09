@@ -400,19 +400,16 @@ export function registerFailureSigns({
     const fixture = await startLoginFixture();
     try {
       await withLoginExtension(async (context, worker, id) => {
-        // The page holds its `load` with an image until the fill's `change` event, then,
-        // as a page that writes a remembered value into its fields once loaded does
-        // (issue 1962), empties the password on the first 100 ms check after `load`.
+        // The page holds its `load` with a frame that never loads and removes it on the
+        // fill's `change` event, then, as a page that writes a remembered value into its
+        // fields once loaded does (issue 1962), empties the password on the first 100 ms
+        // check after `load`.
         let release!: () => void;
         const released = new Promise<void>((resolve) => {
           release = resolve;
         });
-        await context.route(`${fixture.origin}/held-image`, async (route) => {
+        await context.route(`${fixture.origin}/held-frame`, async (route) => {
           await released;
-          await route.fulfill({ status: 204 });
-        });
-        await context.route(`${fixture.origin}/release-image`, async (route) => {
-          release();
           await route.fulfill({ status: 204 });
         });
         await context.route(
@@ -424,9 +421,9 @@ export function registerFailureSigns({
             const response = await route.fetch();
             const body = (await response.text()).replace(
               "</body>",
-              `<img alt="" src="/held-image"><script>
+              `<iframe id="held" src="/held-frame"></iframe><script>
               document.getElementById('password').addEventListener('change', () => {
-                void fetch('/release-image');
+                document.getElementById('held').remove();
               }, { once: true });
               const timer = setInterval(() => {
                 if (document.readyState !== 'complete') return;
@@ -453,6 +450,7 @@ export function registerFailureSigns({
           }),
         );
         expect(attempts).not.toContainEqual(expect.objectContaining({ state: "reconciling" }));
+        release();
       });
     } finally {
       await fixture.close();

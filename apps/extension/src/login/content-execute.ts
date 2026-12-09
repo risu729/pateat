@@ -804,7 +804,7 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
           // that structure before reading required/ARIA/feedback as a rejected value; a
           // page that set its form up as it loaded was sent nothing, so the step is retried.
           const emptied = emptiedFill(checked.inputs, baseline, writable);
-          if (emptied === "loaded" && !keyPressed) mutated = false;
+          if (emptied === "loaded" && !keyPressed && !operation.signInFill) mutated = false;
           if (emptied) return fail("structural-mismatch", "form-changed");
           const rejection = fillRejection(checked.inputs, baseline);
           if (rejection)

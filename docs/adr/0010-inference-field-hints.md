@@ -256,17 +256,22 @@ during which the site's other tabs were refused `origin-busy`
 repair could not help.
 
 Decision (an agent's, applying the existing retry rule): the fill's baseline records
-whether the document was still loading when the values went in. When the check finds a
+whether the document was still loading when the fill began. When the check finds a
 filled input emptied and still writable, and the document was loading then and has
 loaded since, the step still ends `structural-mismatch` with `form-changed`, but reports
 no change on the page (`mutation: "none"`), unless a key of the page's software keyboard
-was pressed ([ADR 0067](0067-software-keyboard-entry.md)). A preparing fill presses
-nothing and was in the same document and path throughout, so nothing went to the site;
-the attempt becomes `retryable` and fills the step again at once, within its retry
-budget (owner decision, 2026-10-12), now that the page has set its form up. A page that
-empties the field again spends the budget and ends `retry-limit`, which holds no other
-tab. An input the page emptied in a document that had already loaded when the fill
-began is handled as before.
+was pressed ([ADR 0067](0067-software-keyboard-entry.md)) or the fill is a sign-in fill
+the person may have pressed Enter in, whose retry would type nothing
+([ADR 0035](0035-page-kinds-per-site.md)). A preparing fill presses no button and no
+Enter, and stayed in one document and path; its key, `input`, `change` and blur events
+could reach the page's handlers, but a page that empties its fields as it finishes
+loading is taken as setting its form up, not as answering a submission. The attempt
+becomes `retryable` and fills the step again at once, within its retry budget (owner
+decision, 2026-10-12), now that the page has set its form up. The retry begins in a
+loaded document, so a page that empties the field again is handled as before and
+reconciles; a budget already spent ends `retry-limit`, which holds no other tab. An
+input the page emptied in a document that had already loaded when the fill began is
+handled as before.
 
 The rule names no site ([ADR 0033](0033-no-site-specific-features.md)) and adds no wait:
 `load` is a signal the fill reads, not one it waits for. A page whose script runs its
