@@ -58,6 +58,7 @@ export function notJudged(
   /** Why a page with nothing to describe did not complete the login (ADR 0029). */
   { emptyMiss }: { emptyMiss?: string } = {},
 ): false {
+  run.unjudged = reason;
   report(rt, run.live.document, {
     type: "judge",
     tabId: run.live.document.tabId,
@@ -486,11 +487,16 @@ export async function learn(
   // Connect's does (ADR 0029 amendment of 2026-11-21), and on a page that asks for a
   // one-time code with no CAPTCHA (`asksCode`): a single-page site may hide its form in the
   // same document to ask for an authenticator app's code, as Reddit's does (amendment of
-  // 2026-11-22).
+  // 2026-11-22). On a page with no sign at all (`judge`), one only hidden in a closed dialog
+  // does not count either while another modal dialog is open: the page asks something in
+  // front of it, as ANA's confirmation of the sign-in did in the step's own document after
+  // closing its sign-in dialog (amendment of 2026-12-09, #1674).
   const field =
     afterOwnStep(rt, run) || (reading?.decision === "continuing" && reading.asksCode)
       ? ("shown-input" as const)
-      : ("input" as const);
+      : reading?.decision === "judge"
+        ? ("input-unless-modal" as const)
+        : ("input" as const);
   // A hidden marker proves nothing and does not keep the page from the judge.
   const remaining = await observe(
     rt,
@@ -519,12 +525,13 @@ export async function learn(
     remaining.targets
       .slice(0, fills.length)
       .some((state) => state !== "missing" && state !== "unusable");
-  // Where only a shown sign-in input counts, one only kept hidden lets the page go to the
-  // judge, but the login then completes only on the judge's own `signed-in`, never as an
-  // undecided or optional page, as a failure page may keep its form hidden too (ADR 0029
-  // amendment of 2026-11-21). One that cannot be read counts.
+  // Where only a shown sign-in input counts, or not one hidden in a closed dialog behind
+  // another modal, one only kept hidden lets the page go to the judge, but the login then
+  // completes only on the judge's own `signed-in`, never as an undecided or optional page,
+  // as a failure page may keep its form hidden too (ADR 0029 amendments of 2026-11-21 and
+  // 2026-12-09). One that cannot be read counts.
   let hiddenField = false;
-  if (field === "shown-input" && !fieldShown && paths.includes(remaining.path) && fills.length) {
+  if (field !== "input" && !fieldShown && paths.includes(remaining.path) && fills.length) {
     // Every copy, as several hidden copies would otherwise read as none.
     const kept = await observe(
       rt,

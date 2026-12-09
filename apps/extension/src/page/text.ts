@@ -169,6 +169,19 @@ function flatParent(element: Element): Element | null | undefined {
   return [...root.querySelectorAll("slot")].find((slot) => slot.assignedNodes().includes(element));
 }
 
+/**
+ * The nearest dialog container of `element` in the flat tree ({@link flatParent}), itself
+ * included: a `<dialog>` or an element whose role is `dialog` or `alertdialog`.
+ */
+export function dialogOf(element: Element): Element | undefined {
+  for (let at: Element | null | undefined = element; at; at = flatParent(at)) {
+    const role = Element.prototype.getAttribute.call(at, "role")?.trim().toLowerCase();
+    if (at instanceof HTMLDialogElement || /^(?:alert)?dialog$/u.test(role?.split(/\s+/u)[0] ?? ""))
+      return at;
+  }
+  return undefined;
+}
+
 /** Whether the current iteration of `animation` plays toward its effect's last keyframe. */
 function forward(animation: Animation, timing: ComputedEffectTiming): boolean {
   const odd = (timing.currentIteration ?? Math.floor(timing.iterationStart ?? 0)) % 2 === 1;

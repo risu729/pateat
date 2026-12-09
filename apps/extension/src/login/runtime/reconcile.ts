@@ -469,6 +469,7 @@ export async function reconcile(
   // anything from it (ADR 0018). A stay-signed-in question after the credential went is
   // answered Yes instead, as an IdP's is, and the page after it is read as this one was
   // (ADR 0065 amendment of 2026-11-22).
+  delete run.unjudged;
   if (continued === "qualified") notJudged(rt, run, "continuation");
   else if (await pressStaySignedIn(rt, run)) return current(rt, run) ? "pressed" : undefined;
   else if (await learn(rt, run, state)) return undefined;
@@ -476,8 +477,13 @@ export async function reconcile(
   if (await toStop(rt, run)) return undefined;
   // A page that was not judged settles as unknown, whatever its signs (ADR 0029). One
   // that still showed the sign-in form (S1) without a failure that acted says so in the
-  // log, as `sign-in-shown`.
+  // log, as `sign-in-shown`, and so does one the judge gate held back for a route's sign-in
+  // input it found there, even hidden (#1674).
   const result = unproven(rt, run, "unknown");
+  const signInShown =
+    state?.decision === "unknown" ||
+    state?.decision === "rejected" ||
+    run.unjudged === "sign-in-shown";
   // A password page on the next step's path after an advance whose next step never showed
   // there is sent for repair (ADR 0041 section 4).
   const stale =
@@ -494,9 +500,7 @@ export async function reconcile(
     run,
     { type: "OBSERVED", result, document: run.live.document },
     undefined,
-    result === "unknown" && (state?.decision === "unknown" || state?.decision === "rejected")
-      ? "sign-in-shown"
-      : undefined,
+    result === "unknown" && signInShown ? "sign-in-shown" : undefined,
   );
   if (stale !== undefined) void repairLaterStep(rt, run, stale).catch(() => undefined);
   // The sign-in form shown again in the first new page after the password submission,
