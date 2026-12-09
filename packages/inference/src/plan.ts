@@ -189,17 +189,36 @@ const splitAccepts = (
   (kind === "identifier" && splitParts(page, candidate) !== undefined);
 
 /**
+ * The inputs of the secret's chosen characters `candidate` is the first of (ADR 0091), in
+ * order; undefined for any other candidate.
+ */
+export function characterMembers(
+  page: Pick<LoginObservation, "candidates">,
+  candidate: ObservedCandidate,
+): ObservedCandidate[] | undefined {
+  const characters = candidate.characters;
+  if (characters?.member !== 1) return undefined;
+  const members = page.candidates.filter((other) => other.characters?.group === characters.group);
+  return members.length === characters.of ? members : undefined;
+}
+
+/**
  * {@link slotAccepts} on this page: a password or Hidden slot may also go into a lone
- * `new-password` field of a sign-in form ({@link loneNewPassword}).
+ * `new-password` field of a sign-in form ({@link loneNewPassword}). An input of a secret's
+ * chosen characters (ADR 0091) takes only a password or Hidden slot, in its group's first
+ * input alone, whatever its role, since the page rule already read it as such an input;
+ * nothing goes into its other inputs.
  */
 export const slotAcceptsOn = (
   page: Pick<LoginObservation, "candidates">,
   kind: SemanticSlot["kind"],
   candidate: ObservedCandidate,
 ) =>
-  splitAccepts(page, kind, candidate) &&
-  (slotAccepts(kind, candidate) ||
-    ((kind === "secret" || kind === "hidden") && loneNewPassword(page, candidate)));
+  candidate.characters !== undefined
+    ? (kind === "secret" || kind === "hidden") && characterMembers(page, candidate) !== undefined
+    : splitAccepts(page, kind, candidate) &&
+      (slotAccepts(kind, candidate) ||
+        ((kind === "secret" || kind === "hidden") && loneNewPassword(page, candidate)));
 
 /** True when an observed element can carry the page action. */
 export const isActionRole = (role: ObservedCandidate["role"]) =>
@@ -496,9 +515,13 @@ export function validatePagePlan(
   // the same form there, so a form that asks for a new password alone is never signed up
   // with.
   if (
-    plan.fields.some(
-      (field) => !slotAccepts(requested.get(field.slot)!.kind, candidates.get(field.candidate)!),
-    ) &&
+    plan.fields.some((field) => {
+      const candidate = candidates.get(field.candidate)!;
+      return (
+        candidate.characters === undefined &&
+        !slotAccepts(requested.get(field.slot)!.kind, candidate)
+      );
+    }) &&
     !plan.fields.some(
       (field) =>
         requested.get(field.slot)!.kind === "identifier" &&
@@ -531,6 +554,9 @@ export function validatePagePlan(
         // An identifier split over several inputs names its first input and each part's
         // length (ADR 0089), both from the observation.
         const split = splitParts(observation, candidate)?.map((part) => part.maxLength!);
+        // A secret's chosen characters name the first input and how many there are (ADR
+        // 0091), from the observation; the positions are read on the page at fill time.
+        const characters = characterMembers(observation, candidate)?.length;
         // A field on the page's software keyboard is entered there (ADR 0067): the
         // keypad comes from the observation, never from the model.
         return {
@@ -538,6 +564,7 @@ export function validatePagePlan(
           target,
           ...(keypad ? { keypad } : {}),
           ...(split ? { split } : {}),
+          ...(characters ? { characters } : {}),
         };
       }),
     },

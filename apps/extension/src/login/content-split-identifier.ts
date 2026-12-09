@@ -35,16 +35,20 @@ export function splitFieldParts(
 
 /**
  * The fill's inputs with each split identifier's other parts after its first (ADR 0089),
- * as the page's validation is read after the fill, and the fill field each one is of.
+ * and each secret's chosen characters' other members (ADR 0091), as the page's validation
+ * is read after the fill, and the fill field each one is of.
  */
-export function withParts<Input extends Element>(
+export function withParts<Input extends Element, Part extends Element>(
   inputs: readonly Input[],
-  parts: ReadonlyMap<Element, readonly HTMLInputElement[]>,
+  groups: Iterable<readonly [Element, readonly Part[] | { readonly members: readonly Part[] }]>,
 ): {
-  inputs: (Input | HTMLInputElement)[];
+  inputs: (Input | Part)[];
   fieldOf: (at: number | undefined) => number | undefined;
 } {
-  const all = (input: Input): (Input | HTMLInputElement)[] => [...(parts.get(input) ?? [input])];
+  const parts = new Map(
+    [...groups].map(([first, group]) => [first, "members" in group ? group.members : group]),
+  );
+  const all = (input: Input): (Input | Part)[] => [...(parts.get(input) ?? [input])];
   const fields = inputs.flatMap((input, field) => all(input).map(() => field));
   return {
     inputs: inputs.flatMap(all),

@@ -1,10 +1,11 @@
 import {
+  charactersMismatch,
   splitMismatch,
   valueMismatch,
   type LoginObservation,
   type ValueMismatch,
 } from "@pateat/contracts";
-import { splitParts, type PagePlan } from "./plan";
+import { characterMembers, splitParts, type PagePlan } from "./plan";
 
 export { valueShapeOf, type ShapeableValue } from "@pateat/contracts";
 
@@ -12,7 +13,9 @@ export { valueShapeOf, type ShapeableValue } from "@pateat/contracts";
  * Checks a validated plan against the real slot values before anything is filled.
  * Runs locally only; values never leave the trusted side. A mismatch means the
  * mapping is wrong or the page would reject the value, so the caller must not fill.
- * A split identifier's value is compared with its parts together (ADR 0089).
+ * A split identifier's value is compared with its parts together (ADR 0089), and a
+ * secret's chosen characters only by whether the value has more characters than the page
+ * asks for (ADR 0091): the positions are read on the page at fill time.
  */
 export function checkPlanValues(
   observation: LoginObservation,
@@ -27,15 +30,22 @@ export function checkPlanValues(
     // An identifier split over several inputs is checked against all of them, as the
     // extension splits it (ADR 0089).
     const parts = splitParts(observation, candidate);
-    const reason = parts
-      ? splitMismatch(
-          value,
-          parts.map((part) => part.maxLength!),
-        )
-      : valueMismatch(
-          { type: candidate.role, maxLength: candidate.maxLength, minLength: candidate.minLength },
-          value,
-        );
+    const members = characterMembers(observation, candidate);
+    const reason = members
+      ? charactersMismatch(value, members.length)
+      : parts
+        ? splitMismatch(
+            value,
+            parts.map((part) => part.maxLength!),
+          )
+        : valueMismatch(
+            {
+              type: candidate.role,
+              maxLength: candidate.maxLength,
+              minLength: candidate.minLength,
+            },
+            value,
+          );
     if (reason) return { ok: false, slot: field.slot, reason };
   }
   return { ok: true };

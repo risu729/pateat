@@ -1,3 +1,4 @@
+import { CHARACTER_MEMBERS } from "./login/characters";
 import { detailLength } from "./login/details";
 import { SPLIT_PART_LENGTH, SPLIT_PARTS } from "./login/split";
 import {
@@ -190,11 +191,40 @@ export const observedCandidateSchema = v.pipe(
         ),
       }),
     ),
+    // One input or select of a secret's chosen characters (ADR 0091), on a login page's
+    // description only: the group, this input's place in it from 1 and how many inputs it
+    // has. The position the page names next to it is never sent: it changes on every
+    // visit. The inputs stay candidates of their own.
+    characters: v.optional(
+      v.strictObject({
+        group: identifier,
+        member: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(CHARACTER_MEMBERS.max)),
+        of: v.pipe(
+          v.number(),
+          v.integer(),
+          v.minValue(CHARACTER_MEMBERS.min),
+          v.maxValue(CHARACTER_MEMBERS.max),
+        ),
+      }),
+    ),
   }),
   v.check(
     (candidate) =>
       candidate.keypad === undefined || (fillRoles as readonly string[]).includes(candidate.role),
     "Only a fill-role field has a keypad",
+  ),
+  v.check(
+    (candidate) =>
+      candidate.characters === undefined ||
+      ((((candidate.role === "password" || candidate.role === "tel") &&
+        candidate.maxLength === 1) ||
+        (candidate.role === "select" && candidate.maxLength === undefined)) &&
+        candidate.keypad === undefined &&
+        candidate.split === undefined &&
+        candidate.autocomplete !== "one-time-code" &&
+        candidate.characters.member <= candidate.characters.of &&
+        ["id", "name", "test-id", "data-test"].includes(candidate.target.by)),
+    "A chosen character is a password or tel input of 1 character or a select, located by an attribute",
   ),
   v.check(
     (candidate) =>
@@ -293,6 +323,10 @@ export const loginObservationSchema = v.pipe(
     "A split group needs each of its parts once, in order and in one form",
   ),
   v.check(
+    (observation) => characterGroupsWhole(observation.candidates),
+    "A chosen characters group needs each of its inputs once, in order, in one form and of one kind",
+  ),
+  v.check(
     (observation) =>
       unique(observation.candidates.map((candidate) => JSON.stringify(candidate.target))),
     "Duplicate candidate targets",
@@ -369,6 +403,29 @@ function splitGroupsWhole(candidates: readonly ObservedCandidate[]): boolean {
           part.split!.part === at + 1 &&
           part.split!.of === parts.length &&
           part.group === parts[0]!.group,
+      ),
+  );
+}
+
+/**
+ * Whether every chosen characters group of these candidates (ADR 0091) lists its inputs 1
+ * to `of` once each, in page order, in one form (or all outside every form), each with
+ * the same `of`, all selects or all inputs.
+ */
+function characterGroupsWhole(candidates: readonly ObservedCandidate[]): boolean {
+  const groups = Map.groupBy(
+    candidates.filter((candidate) => candidate.characters !== undefined),
+    (candidate) => candidate.characters!.group,
+  );
+  return [...groups.values()].every(
+    (members) =>
+      members.length === members[0]!.characters!.of &&
+      members.every(
+        (member, at) =>
+          member.characters!.member === at + 1 &&
+          member.characters!.of === members.length &&
+          member.group === members[0]!.group &&
+          (member.role === "select") === (members[0]!.role === "select"),
       ),
   );
 }
@@ -510,11 +567,12 @@ export const customFieldSlotDescriptions = {
  * inputs, so a number input counts only with the autocomplete hint. A select is never one,
  * whatever its `autocomplete` says, since no code is chosen from a list. A part of an
  * identifier split over several inputs (`split`, ADR 0089) is never one either, whatever
- * its type, as that rule is kept apart from a code's (owner, 2026-11-21).
+ * its type, as that rule is kept apart from a code's (owner, 2026-11-21), nor is an input of
+ * a secret's chosen characters (`characters`, ADR 0091).
  */
 export function isCodeField(candidate: ObservedCandidate): boolean {
   if (!(fillRoles as readonly string[]).includes(candidate.role)) return false;
-  if (candidate.split !== undefined) return false;
+  if (candidate.split !== undefined || candidate.characters !== undefined) return false;
   return (
     candidate.autocomplete === "one-time-code" ||
     ((candidate.inputMode === "numeric" ||
@@ -544,9 +602,12 @@ export function splitCodeInputs(
     inputs.length <= 8 &&
     inputs.includes(field) &&
     inputs.every((input) => input.target.by !== "text");
+  // An input of a secret's chosen characters is no digit of a code (ADR 0091).
   const typed = page.candidates.filter(
     (candidate) =>
-      candidate.group === field.group && (fillRoles as readonly string[]).includes(candidate.role),
+      candidate.group === field.group &&
+      (fillRoles as readonly string[]).includes(candidate.role) &&
+      candidate.characters === undefined,
   );
   const inputs = typed.filter((candidate) => isCodeField(candidate));
   if (located(inputs) && inputs.every((input) => input.maxLength === 1)) return inputs;

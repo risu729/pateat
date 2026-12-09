@@ -1,6 +1,7 @@
 import { latinWord } from "./account-list";
 import { visible } from "./code-submission";
 import { findKeypad, keypadField } from "./keypad";
+import { characterMember } from "./chosen-characters";
 import { autocompleteTokens } from "./targets";
 import { collapseText, readBehindModal, renderedText } from "./text";
 import { elementProperty } from "./form-native";
@@ -334,7 +335,8 @@ function showsPassword(document: Document): boolean {
 /**
  * The shown inputs that the executor would type a one-time code into, in page order. As
  * the login's `codeInput`, the service's `isCodeField`: a numeric input without a
- * `maxlength`, which only a judge's code fills (ADR 0027 amendment of 2026-11-07), is none.
+ * `maxlength`, which only a judge's code fills (ADR 0027 amendment of 2026-11-07), is none,
+ * nor is an input of a secret's chosen characters (ADR 0091).
  */
 export function shownCodeInputs(document: Document): HTMLInputElement[] {
   // The attributes first, as they cost less.
@@ -344,7 +346,8 @@ export function shownCodeInputs(document: Document): HTMLInputElement[] {
         ((input.inputMode === "numeric" || input.type === "tel" || input.type === "number") &&
           input.maxLength >= 1 &&
           input.maxLength <= 10)) &&
-      writableInput(input),
+      writableInput(input) &&
+      !characterMember(input),
   );
 }
 

@@ -1,4 +1,5 @@
 import { observedAutocompleteTokens, observedInputModes } from "@pateat/contracts";
+import { characterMember } from "../page/chosen-characters";
 import { autocompleteTokens } from "../page/targets";
 import type { LoginSecretKind } from "./wire";
 
@@ -31,10 +32,14 @@ export function shortNumericInput(input: SecretInput): boolean {
 /**
  * An input a code goes into as the service's `isCodeField` reads one: marked
  * `autocomplete="one-time-code"`, or a short numeric field. A page that shows one is a
- * code page (ADR 0027).
+ * code page (ADR 0027). An input of a secret's chosen characters never is (ADR 0091).
  */
 export function codeInput(input: SecretInput): boolean {
-  return autocompleteTokens(input).includes("one-time-code") || shortNumericInput(input);
+  return (
+    (autocompleteTokens(input).includes("one-time-code") || shortNumericInput(input)) &&
+    // The background has no DOM: there an input is only described, never a page's element.
+    !(typeof Element !== "undefined" && input instanceof Element && characterMember(input))
+  );
 }
 
 /** The `autocomplete` tokens a page's description names (observation/extract-candidates.ts). */

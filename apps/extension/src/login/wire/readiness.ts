@@ -10,7 +10,7 @@ import { path } from "./primitives";
 /**
  * Elements a step needs before it can run: each target matches exactly one element that
  * is a writable input (`fill`; a writable input or a select for a `detail` handler's fill,
- * ADR 0061), an enabled visible button (`click`) or simply present. No targets means the
+ * ADR 0061, or a secret's chosen characters, ADR 0091), an enabled visible button (`click`) or simply present. No targets means the
  * path alone is enough.
  */
 export const loginReadinessSchema = v.strictObject({
@@ -89,10 +89,11 @@ export function loginReadiness(step: LoginStep): LoginReadiness {
       : [];
   return {
     path: step.path,
-    // A split date's part may be a select (ADR 0061); Enter goes into a field (ADR 0064).
+    // A split date's part may be a select (ADR 0061), and so may a secret's chosen
+    // character (ADR 0091); Enter goes into a field (ADR 0064).
     require:
       step.kind === "fill"
-        ? step.fields.some((field) => isDetailSlot(field.slot))
+        ? step.fields.some((field) => isDetailSlot(field.slot) || field.characters !== undefined)
           ? "settable"
           : "writable"
         : step.kind === "click" && step.press === "enter"

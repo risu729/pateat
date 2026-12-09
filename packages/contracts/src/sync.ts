@@ -278,6 +278,8 @@ export const loginOutcomeCauseSchema = v.picklist([
   "fields-shared",
   "fields-split",
   "split-mismatch",
+  "characters-mismatch",
+  "characters-refused",
   "secret-refused",
   "unsupported-input",
   "code-watch-failed",

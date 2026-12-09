@@ -10,6 +10,7 @@ import { authorizeConfirmation } from "./confirm-fill";
 import { cancelConfirm, confirmBusy, forgetConfirmTab } from "./confirm-state";
 import {
   CHOICE_ONLY_CAUSES,
+  chosenCharacters,
   keypadStep,
   sameLoginDocument,
   validateLoginOperation,
@@ -20,6 +21,7 @@ import {
 import { browser } from "wxt/browser";
 import {
   authorizeSchema,
+  charactersRequestSchema,
   destinationCheckSchema,
   detailAuthorizeSchema,
   keypadPressSchema,
@@ -479,6 +481,37 @@ export async function handle(rt: Runtime, message: unknown, sender: Sender): Pro
       stepIndex: found.operation.stepIndex,
     });
     return true;
+  }
+  // The characters of a secret at the positions the page names now (ADR 0091): once per
+  // field and operation, within the bounds of `chosenCharacters`, never the whole value.
+  const characters = v.safeParse(charactersRequestSchema, message);
+  if (characters.success) {
+    const request = characters.output;
+    const found = await operationRun(rt, request, sender);
+    const held = found && rt.chosenSecrets.get(found.run.metadata.id);
+    const value = held?.values.get(request.slot);
+    held?.values.delete(request.slot);
+    const filling = found?.operation.step;
+    const field =
+      filling?.kind === "fill"
+        ? filling.fields.find((entry) => entry.slot === request.slot)
+        : undefined;
+    if (
+      !found ||
+      value === undefined ||
+      held?.operationId !== found.operation.operationId ||
+      found.operation.signInFill ||
+      field?.characters !== request.positions.length ||
+      !validateLoginOperation(
+        found.operation,
+        found.run.metadata,
+        found.document,
+        found.run.metadata.policyRevision,
+      )
+    )
+      return { ok: false };
+    const chosen = chosenCharacters(value, request.positions);
+    return chosen ? { ok: true, characters: chosen } : { ok: false };
   }
   const authorization = v.safeParse(authorizeSchema, message);
   if (!authorization.success) return undefined;

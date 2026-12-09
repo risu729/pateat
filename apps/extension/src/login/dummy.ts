@@ -45,6 +45,7 @@ const PROBE_PATHS = [
   "/shared-input",
   "/keypad",
   "/keypad-position",
+  "/characters",
 ];
 /** Where every synthetic recipe starts, which a fixture document watches for. */
 export function probeStarts(origin: string): LoginRecipeStart[] {
@@ -218,8 +219,37 @@ function keypadRecipe(origin: string, path: string, keypad: LoginKeypadTarget): 
     maxSubmissions: 1,
   });
 }
+/**
+ * A page that asks for three chosen characters of the password and three of a Hidden field,
+ * each in its own input or select under the position it names (ADR 0091).
+ */
+function charactersRecipe(origin: string, path: string): LoginRecipe {
+  return parseLoginRecipe({
+    version: 1,
+    id: "demo-characters",
+    revision: 1,
+    origin,
+    pageKind: "sign-in",
+    slots: ["password", "security-code"],
+    steps: [
+      {
+        kind: "fill",
+        path,
+        fields: [
+          { slot: "password", target: target("pw1"), characters: 3 },
+          { slot: "security-code", target: target("code1"), characters: 3 },
+        ],
+      },
+      { kind: "click", path, target: target("login"), purpose: "submit" },
+    ],
+    completion: [{ target: target("authenticated") }],
+    rejection: target("rejected"),
+    maxSubmissions: 1,
+  });
+}
 export function probeRecipe(origin: string, path: string): LoginRecipe | undefined {
   if (!PROBE_PATHS.includes(path)) return undefined;
+  if (path === "/characters") return charactersRecipe(origin, path);
   if (path === "/keypad") return keypadRecipe(origin, path, target("keypad"));
   // From the input up through its label to the form, then the form's second child.
   if (path === "/keypad-position")
@@ -393,6 +423,7 @@ export const DEMO_PROBE_ACCOUNT: ProbeAccount = {
     { slot: "branch", fieldId: "branch" },
     { slot: "account", fieldId: "username" },
     { slot: "password", fieldId: "password" },
+    { slot: "security-code", fieldId: "security-code" },
   ],
 };
 /** The account's mappings for `slots`, the slots of the route a login tries. */
@@ -413,7 +444,8 @@ export function probeBinding(
  * Synthetic origin grant for the loopback fixture only. Live provider URI matching
  * supplies production origins; this never derives an origin from vault data. A bundled
  * demo item also gets a synthetic TOTP field in the copy, which a `totp` handler fills
- * (ADR 0027).
+ * (ADR 0027), and a synthetic Hidden field, whose chosen characters a page asks for (ADR
+ * 0091).
  */
 export function grantProbeOrigin(
   catalog: VaultCatalog,
@@ -426,6 +458,17 @@ export function grantProbeOrigin(
   if (item && !item.allowedOrigins.includes(origin)) item.allowedOrigins.push(origin);
   if (connection?.provider === "dummy" && item && !item.fields.some((field) => field.id === "totp"))
     item.fields.push({ id: "totp", label: "TOTP", name: null, kind: "otp" });
+  if (
+    connection?.provider === "dummy" &&
+    item &&
+    !item.fields.some((field) => field.id === "security-code")
+  )
+    item.fields.push({
+      id: "security-code",
+      label: "Security Code",
+      name: "Security Code",
+      kind: "hidden",
+    });
   return granted;
 }
 
@@ -439,6 +482,7 @@ export function resolveDummyField(
   if (fieldId === "branch") return "007";
   if (fieldId === "username") return "00001234";
   if (fieldId === "password") return "Pateat-synthetic-only!";
+  if (fieldId === "security-code") return "86420";
   // A fixed synthetic code; the probe vault holds no TOTP secret.
   if (fieldId === "totp") return "012345";
   return undefined;

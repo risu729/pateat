@@ -46,12 +46,14 @@ export {
   authorizeSchema,
   keypadPressSchema,
   destinationCheckSchema,
+  charactersRequestSchema,
   detailAuthorizeSchema,
 } from "./wire/messages";
 export { commandSchema } from "./wire/commands";
 export {
   destinationAnswerSchema,
   type DestinationAnswer,
+  charactersAnswerSchema,
   listMissSchema,
   type ListMissReport,
   chooseResultSchema,

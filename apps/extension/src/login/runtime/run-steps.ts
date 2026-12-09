@@ -388,6 +388,9 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       part?: DatePart;
       shortYear?: true;
     }[] = [];
+    // The secrets of chosen characters fields (ADR 0091), which the page gets only the
+    // characters of, at the positions it names (`login.characters`).
+    const chosen = new Map<string, string>();
     let expected: { username: string } | undefined;
     let list: ({ username: string; others: string[] } & Record<string, unknown>) | undefined;
     let response: unknown;
@@ -511,7 +514,12 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
                   run.metadata.account.itemId,
                   reference.fieldId,
                 );
-          values.push({ slot: field.slot, value, ...(secret ? { secret } : {}) });
+          if (field.characters !== undefined) chosen.set(field.slot, value);
+          values.push({
+            slot: field.slot,
+            value: field.characters === undefined ? value : "",
+            ...(secret ? { secret } : {}),
+          });
         }
         // A step that fills a secret but no username, such as a password page for a
         // remembered account, must not show another account (owner decision,
@@ -676,6 +684,11 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       // whole time to authorize and run the step (ADR 0026, amendment of 2026-11-21).
       const delivered = deliverLoginOperation(operation);
       run.operation = delivered;
+      if (chosen.size)
+        rt.chosenSecrets.set(run.metadata.id, {
+          operationId: delivered.operationId,
+          values: chosen,
+        });
       const execute = () =>
         send(rt, run.live, {
           type: "login.execute",
@@ -726,6 +739,9 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
           : await timed(rt, run, "commandMs", execute);
     } finally {
       for (const entry of values) entry.value = "";
+      if (rt.chosenSecrets.get(run.metadata.id)?.values === chosen)
+        rt.chosenSecrets.delete(run.metadata.id);
+      chosen.clear();
       if (expected) expected.username = "";
       if (list) {
         list.username = "";

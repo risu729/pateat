@@ -10,6 +10,7 @@ import { registerCodes } from "./login-cases/codes";
 import { registerForms } from "./login-cases/forms";
 import { registerLifecycle } from "./login-cases/lifecycle";
 import { registerFailureSigns } from "./login-cases/failure-signs";
+import { registerCharacters } from "./login-cases/characters";
 import type { ProbeChrome } from "./login-cases/context";
 
 async function configure(
@@ -204,6 +205,17 @@ registerPrimaryLogin({
   send,
   configure,
   inactiveTab,
+  clicks,
+});
+
+registerCharacters({
+  test,
+  expect,
+  logs,
+  withLoginExtension,
+  startLoginFixture,
+  send,
+  configure,
   clicks,
 });
 

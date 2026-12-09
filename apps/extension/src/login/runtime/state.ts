@@ -94,6 +94,14 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
   const keypadPresses = new Map<string, KeypadPress>();
 
   /**
+   * By attempt ID, the secrets of the chosen characters fields (ADR 0091) of the fill
+   * operation being delivered, by slot, which the page asks the characters of at its
+   * positions (`login.characters`) instead of getting the value. Each is given once and
+   * dropped once the operation answers. Kept in memory only.
+   */
+  const chosenSecrets = new Map<string, { operationId: string; values: Map<string, string> }>();
+
+  /**
    * By attempt ID, the document each new login of this worker began in; a resumed or
    * recovered one has none, so it never counts as unsubmitted (ADR 0066).
    */
@@ -535,6 +543,7 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
     sso: createSsoState(),
     attempts,
     keypadPresses,
+    chosenSecrets,
     begunIn,
     effects,
     passwordFills,

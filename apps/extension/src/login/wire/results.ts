@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import { listClickSchema, logoutTargetSchema } from "@pateat/contracts";
+import { CHARACTER_MEMBERS, listClickSchema, logoutTargetSchema } from "@pateat/contracts";
 import { entryMisses, type ListMiss } from "../../page/account-list";
 import { alertMisses } from "../../page/sign-in-state";
 import { hostList, href, id, targetCheckSchema, targetStateSchema } from "./primitives";
@@ -25,6 +25,22 @@ export const destinationAnswerSchema = v.variant("ok", [
   }),
 ]);
 export type DestinationAnswer = v.InferOutput<typeof destinationAnswerSchema>;
+/**
+ * The background's answer to `login.characters` (ADR 0091): the characters of the field's
+ * secret at the positions asked, in order, each one UTF-16 unit; or none, when a bound of
+ * `chosenCharacters` does not hold or the operation no longer holds the field.
+ */
+export const charactersAnswerSchema = v.variant("ok", [
+  v.strictObject({
+    ok: v.literal(true),
+    characters: v.pipe(
+      v.array(v.pipe(v.string(), v.length(1))),
+      v.minLength(CHARACTER_MEMBERS.min),
+      v.maxLength(CHARACTER_MEMBERS.max),
+    ),
+  }),
+  v.strictObject({ ok: v.literal(false) }),
+]);
 
 const listCount = v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(5000));
 const buttonFound = v.picklist(["none", "missing", "one", "many"]);
@@ -132,7 +148,10 @@ export const executionResultSchema = v.strictObject({
    * `password` handler's click, its text no longer names the password, ADR 0048), the form
    * changed before a click, an `assert` did not hold, the step was sent values it does not
    * fill, two of its fields name the same input, its fields are in different forms, a
-   * split identifier's inputs are not the ones its recipe field names (ADR 0089), an
+   * split identifier's inputs are not the ones its recipe field names (ADR 0089), a
+   * secret's chosen characters are not asked in as many inputs as its recipe field names,
+   * or at positions the page names one each of (`characters-mismatch`), or the background
+   * refused to give the characters at those positions (`characters-refused`, ADR 0091), an
    * input refused its secret, the page's inputs have no value setter, a code field's
    * submission watch could not start, the form or the clicked button would send the form
    * off the document's origin to a destination the background did not allow, or the
@@ -157,6 +176,8 @@ export const executionResultSchema = v.strictObject({
       "fields-shared",
       "fields-split",
       "split-mismatch",
+      "characters-mismatch",
+      "characters-refused",
       "secret-refused",
       "unsupported-input",
       "code-watch-failed",

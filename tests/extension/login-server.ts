@@ -1,6 +1,7 @@
 import { createServer, type Server } from "node:http";
 import { randomUUID } from "node:crypto";
 import { credentialFailurePage } from "./credential-failure-fixture";
+import { charactersPage } from "./characters-fixture";
 import { html } from "./login-html";
 import {
   identityPage,
@@ -110,7 +111,7 @@ export async function startLoginFixture(
       });
       return;
     }
-    const failurePage = credentialFailurePage(fixtureUrl);
+    const failurePage = credentialFailurePage(fixtureUrl) ?? charactersPage(fixtureUrl, password);
     if (failurePage !== undefined) {
       response.writeHead(200, {
         "content-type": "text/html; charset=utf-8",

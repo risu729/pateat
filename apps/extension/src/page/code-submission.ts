@@ -1,5 +1,6 @@
 import { observedAutocompleteTokens, type LoginTarget } from "@pateat/contracts";
 import { acceptsSecret } from "../login/inputs";
+import { characterMember } from "./chosen-characters";
 import { observedPath } from "../observation/path";
 import { autocompleteTokens, findTargets, visible } from "./targets";
 import { nodeProperty } from "./form-native";
@@ -67,7 +68,10 @@ export function splitCodeInputs(
   usable: (input: HTMLInputElement) => boolean,
 ): HTMLInputElement[] | undefined {
   if (length < 6 || length > 8) return undefined;
-  const inputs = inputsOf(formOf(first), first.ownerDocument);
+  // An input of a secret's chosen characters is no digit of a code (ADR 0091).
+  const inputs = inputsOf(formOf(first), first.ownerDocument).filter(
+    (input) => !characterMember(input),
+  );
   if (first.maxLength === 1) {
     const digits = inputs.filter(
       (input) => input.maxLength === 1 && acceptsSecret(input, "otp") && usable(input),
@@ -90,7 +94,9 @@ export function splitCodeOf(
   input: HTMLInputElement,
   usable: (input: HTMLInputElement) => boolean,
 ): HTMLInputElement[] | undefined {
-  const inputs = inputsOf(formOf(input), input.ownerDocument);
+  const inputs = inputsOf(formOf(input), input.ownerDocument).filter(
+    (other) => !characterMember(other),
+  );
   const digits = inputs.filter(
     (other) => other.maxLength === 1 && acceptsSecret(other, "otp") && usable(other),
   );

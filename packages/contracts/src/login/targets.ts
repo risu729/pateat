@@ -1,5 +1,6 @@
 import * as v from "valibot";
 import { parseSiteUrl, recipeSlotIdSchema } from "../settings";
+import { charactersCountSchema } from "./characters";
 import { splitLengthsSchema } from "./split";
 
 export const loginIdentifierSchema = v.pipe(
@@ -259,10 +260,26 @@ const fields = v.pipe(
          * it by the page rule and fills them all or none.
          */
         split: v.optional(splitLengthsSchema),
+        /**
+         * Chosen characters of a secret (ADR 0091): how many one-character inputs or
+         * selects the page asks the characters in. `target` names the first one by an
+         * attribute, never by its text, which holds the position that changes on every
+         * visit; the extension finds the others and reads their positions on the page at
+         * fill time, and only the characters at those positions reach the page.
+         */
+        characters: v.optional(charactersCountSchema),
       }),
       v.check(
         (field) => field.keypad === undefined || field.split === undefined,
         "A split field is never entered on a keypad",
+      ),
+      v.check(
+        (field) =>
+          field.characters === undefined ||
+          (field.keypad === undefined &&
+            field.split === undefined &&
+            ["id", "name", "test-id", "data-test"].includes(field.target.by)),
+        "Chosen characters are named by an attribute, never on a keypad or split",
       ),
     ),
   ),
@@ -297,6 +314,10 @@ export const loginStepSchema = v.variant("kind", [
     v.check(
       (step) => step.effect === "prepare" || step.fields.every((field) => !field.split),
       "A split field is filled by a preparing fill",
+    ),
+    v.check(
+      (step) => step.effect === "prepare" || step.fields.every((field) => !field.characters),
+      "Chosen characters are filled by a preparing fill",
     ),
   ),
   v.pipe(

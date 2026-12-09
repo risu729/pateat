@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { characterPositionsSchema } from "@pateat/contracts";
 import { entryMisses, otherMisses } from "../../page/account-list";
 import { id, path } from "./primitives";
 import { loginReadinessSchema, shownLaterSchema, startMissSchema } from "./readiness";
@@ -249,6 +250,23 @@ export const destinationCheckSchema = v.strictObject({
   attemptId: id,
   operationId: id,
   destination: v.pipe(v.string(), v.maxLength(8192)),
+});
+
+/**
+ * Asks for the characters of a fill field's secret at the positions the page names now
+ * (ADR 0091), once per field and operation. The background answers with
+ * `charactersAnswerSchema` only while the operation is the attempt's own, still
+ * authorized and holds that field, and only within the bounds of `chosenCharacters`; the
+ * whole value never reaches the page.
+ */
+export const charactersRequestSchema = v.strictObject({
+  version: v.literal(1),
+  type: v.literal("login.characters"),
+  token: id,
+  attemptId: id,
+  operationId: id,
+  slot: id,
+  positions: characterPositionsSchema,
 });
 
 /** Authorizes only the destinations of a pending popup detail fill, never a login step. */
