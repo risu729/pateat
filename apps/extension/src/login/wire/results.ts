@@ -262,6 +262,12 @@ export const extractResultSchema = v.variant("ok", [
     /** Why the observation is incomplete; for diagnostics only. */
     gap: v.optional(v.picklist(observationGaps)),
     /**
+     * With `unlocated-button`, which button had no locator and why, as codes only
+     * (#1666); the log's `detail` reads `unlocated-button:` and this, within its 64
+     * characters.
+     */
+    gapDetail: v.optional(v.pipe(v.string(), v.regex(/^[a-z0-9][a-z0-9.-]{0,46}$/u))),
+    /**
      * A signed-in page's description left out a disabled field that may not be a sign-in
      * field: only `signed-in` completes the page (ADR 0029).
      */

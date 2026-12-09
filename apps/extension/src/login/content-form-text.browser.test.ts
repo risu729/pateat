@@ -141,3 +141,47 @@ describe("a click on a button named by its text within the sign-in form", () => 
     expect(header).not.toHaveBeenCalled();
   });
 });
+
+describe("a click on a button named by its text within a modal that asks for a password (#1666)", () => {
+  /** A password re-check in a modal over a page whose own button shows the same text. */
+  async function modalPage() {
+    document.body.innerHTML = `<main><button type="button" id="behind">Sign in</button></main>
+      <dialog id="recheck"><input id="password" type="password">
+        <button type="button" id="go">Sign in</button></dialog>`;
+    const dialog = document.querySelector<HTMLDialogElement>("#recheck")!;
+    dialog.showModal();
+    const clicked: string[] = [];
+    const click = (event: Event) => clicked.push((event.currentTarget as Element).id);
+    for (const button of document.querySelectorAll("button"))
+      button.addEventListener("click", click);
+    uninstall = installLoginContent();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(await execute("fill")).toMatchObject({ ok: true, mutation: "possible" });
+    return { dialog, clicked, click };
+  }
+
+  it("presses the modal's button, never the one behind it", async () => {
+    const { clicked } = await modalPage();
+    expect(await execute("click")).toMatchObject({ ok: true, mutation: "possible" });
+    expect(clicked).toEqual(["go"]);
+  });
+
+  it("presses nothing in another modal than the filled input's", async () => {
+    const { dialog, clicked, click } = await modalPage();
+    // The filled modal closes and another sign-in modal opens in its place.
+    dialog.close();
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<dialog id="other"><input type="password"><button type="button" id="later">Sign in</button></dialog>`,
+    );
+    document.querySelector<HTMLDialogElement>("#other")!.showModal();
+    document.querySelector("#later")!.addEventListener("click", click);
+    expect(await execute("click")).toMatchObject({
+      ok: false,
+      reason: "structural-mismatch",
+      detail: "target-missing",
+      mutation: "none",
+    });
+    expect(clicked).toEqual([]);
+  });
+});

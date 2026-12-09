@@ -1,6 +1,6 @@
 import type { LoginTarget } from "@pateat/contracts";
 import { comparableAccounts, fillShowsOther, formAccounts } from "../page/accounts";
-import { isButton } from "../page/text";
+import { isButton, modalOf, openModals } from "../page/text";
 import { clickElement, pressElement, submitForm } from "../page/script-url-click";
 import { findTargets } from "../page/targets";
 import { closestAcross, containsAcross, formOf, inputsOf, queryAll } from "../page/shadow";
@@ -844,10 +844,14 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
       const fills = context.filled;
       // A button named by its text within the sign-in form is pressed only in a form this
       // attempt filled, never another's that became the only match, as when the filled
-      // form's password was hidden or retyped (ADR 0072 amendment of 2026-11-17).
+      // form's password was hidden or retyped (ADR 0072 amendment of 2026-11-17); one
+      // outside every form only in the open modal dialog of an input this attempt filled
+      // (amendment of 2026-12-09).
       if (
         step.target.by === "password-form-text" &&
-        !(form && formInputs.some((input) => fills.has(input)))
+        !(form
+          ? formInputs.some((input) => fills.has(input))
+          : filledInModal(element, formInputs, fills))
       )
         return fail("structural-mismatch", "target-missing");
       const choices = context.chosen;
@@ -932,4 +936,22 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
         : fail("timeout");
   })();
   answerExecution(run, command, respond, () => ({ before, siblingsBefore }), answered);
+}
+
+/**
+ * Whether `element`, outside every form, sits in an open modal dialog that is also the
+ * innermost around one of `inputs` this attempt filled (`modalOf`, ADR 0072 amendment of
+ * 2026-12-09).
+ */
+function filledInModal(
+  element: Element,
+  inputs: readonly HTMLInputElement[],
+  fills: { has: (input: HTMLInputElement) => boolean },
+): boolean {
+  const open = openModals(element.ownerDocument);
+  const modal = modalOf(element, open);
+  return (
+    modal !== undefined &&
+    inputs.some((input) => fills.has(input) && modalOf(input, open) === modal)
+  );
 }

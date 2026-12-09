@@ -94,6 +94,36 @@ describe("findTargets", () => {
     expect(ids(findTargets(document, target))).toEqual(["x"]);
   });
 
+  it("matches a button outside every form by its text only in a modal that asks for a password (#1666)", () => {
+    const target = { by: "password-form-text", value: "Continue" } as const;
+    page(
+      `<main><button id="behind">Continue</button></main>
+      <dialog id="modal"><input type="password"><button id="cancel" type="button">Cancel</button>
+        <button id="go" type="button" disabled>Continue</button></dialog>`,
+    );
+    const modal = document.querySelector<HTMLDialogElement>("#modal")!;
+    // A dialog that is not modal, or none, names no button outside every form.
+    modal.show();
+    expect(findTargets(document, target)).toEqual([]);
+    modal.close();
+    modal.showModal();
+    // The modal's own button, disabled until the password is typed, never the one behind.
+    expect(ids(findTargets(document, target))).toEqual(["go"]);
+    // Nor a nested modal's that holds no password, which sits in front of the field.
+    const nested = document.createElement("div");
+    nested.innerHTML = `<div role="dialog" aria-modal="true"><button id="inner">Continue</button></div>`;
+    modal.append(nested);
+    expect(ids(findTargets(document, target))).toEqual(["go"]);
+    nested.remove();
+    // A password for a new account, or a hidden one, makes no sign-in modal.
+    modal.querySelector("input")!.setAttribute("autocomplete", "new-password");
+    expect(findTargets(document, target)).toEqual([]);
+    modal.querySelector("input")!.removeAttribute("autocomplete");
+    modal.querySelector("input")!.hidden = true;
+    expect(findTargets(document, target)).toEqual([]);
+    expect(ids(findTargets(document, target, { hidden: true }))).toEqual(["go"]);
+  });
+
   it("matches links to the page's own origin by their exact path, never script links", () => {
     page(
       `<a id="a" href="/my?tab=1#top">A</a><a id="b" href="/my/">B</a>

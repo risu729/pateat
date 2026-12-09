@@ -5,19 +5,29 @@ import {
   composedOrder,
   composedParent,
   containsAcross,
+  flatContains,
   formOf,
+  hostOf,
   readingPage,
 } from "../page/shadow";
 import { clickLayers } from "../page/overlaid-control";
 import { redactsPath } from "./path";
-import { buttonText, fieldName, isButton, isScriptButton } from "../page/text";
+import {
+  buttonText,
+  controlName,
+  fieldName,
+  isButton,
+  isScriptButton,
+  modalOf,
+  openModals,
+} from "../page/text";
 import type { ObservationGap, ObservationResult, Draft, Found } from "./extract-types";
 import { withGap, observe } from "./extract-observe";
 import { withSplitParts } from "./extract-split";
 import { characterSelects, withCharacterMembers } from "./extract-characters";
 import { fieldLabel } from "./extract-labels";
-import { maxCandidates, landmarks, fillTypes, presence } from "./extract-controls";
-import { locators, locatorIndex, locate } from "./extract-locators";
+import { maxCandidates, landmarks, fillTypes, presence, enabled } from "./extract-controls";
+import { locators, locatorIndex, locate, type LocatorIndex } from "./extract-locators";
 import {
   autocomplete,
   siteSearch,
@@ -222,7 +232,7 @@ function readLogin(document: Document, known: readonly LoginTarget[]): Observati
   // The selects of a secret's chosen characters are candidates (ADR 0091); any other
   // select is still a control the executor cannot act on.
   const selects = characterSelects(document);
-  const found = describeAll(document, keypads)
+  const all = describeAll(document, keypads)
     .map((entry): Found => {
       if (entry.kind !== "unsupported" || !(entry.element instanceof HTMLSelectElement))
         return entry;
@@ -251,6 +261,15 @@ function readLogin(document: Document, known: readonly LoginTarget[]): Observati
             keys.has(entry.draft.element))
         ),
     );
+  // While an open modal dialog asks for a password, the page behind it is no part of the
+  // sign-in (`passwordModals`).
+  const modals = passwordModals(document, all);
+  const inModal = (element: Element) => modals.some((modal) => flatContains(modal, element));
+  const found = modals.length
+    ? all.filter((entry) =>
+        inModal(entry.kind === "candidate" ? entry.draft.element : entry.element),
+      )
+    : all;
   // A site search box outside every form, as in a navigation bar beside a sign-in form, is
   // no field of the sign-in, so it never draws that bar's other controls into the
   // description (LeetCode, 2026-11-07).
@@ -399,7 +418,8 @@ function readLogin(document: Document, known: readonly LoginTarget[]): Observati
     )
   )
     for (const { element, label } of clickLayers(formlessArea ?? document))
-      scripted.push({ form: null, draft: { element, role: "button", label, overlaid: true } });
+      if (!modals.length || inModal(element))
+        scripted.push({ form: null, draft: { element, role: "button", label, overlaid: true } });
 
   // Links and script buttons without a locator are left out without flawing their form.
   // A `role="button"` element or pointer tab stop is named by its text only inside a login
@@ -408,6 +428,12 @@ function readLogin(document: Document, known: readonly LoginTarget[]): Observati
   // takes the text of such an element, whatever its form, since one observation's
   // candidates need distinct targets and the login's own control needs that text more.
   let unlocated = false;
+  // The first login-form button without a locator, for the log (`unlocatedButton`).
+  let buttonMiss: string | undefined;
+  const missButton = (entry: (typeof required)[number], kind: UnlocatedKind) => {
+    if (buttonMiss === undefined && loginForms.has(entry.form))
+      buttonMiss = unlocatedButton(entry.draft.element, entry.form, kind, index, inModal);
+  };
   // A login form's native button that nothing else names alone is named by its accessible
   // name, which a route step's click may press (ADR 0048 amendment of 2026-10-23), or
   // with `formText` by its text within the sign-in form (ADR 0072 amendment of
@@ -429,7 +455,10 @@ function readLogin(document: Document, known: readonly LoginTarget[]): Observati
         formText: formText && entry.draft.role === "button" && loginForms.has(entry.form),
       });
       if (!target) unlocated = true;
-      if (!target && !optional) flaw(entry.form, unlocatedGap(entry.draft.role));
+      if (!target && !optional) {
+        flaw(entry.form, unlocatedGap(entry.draft.role));
+        if (entry.draft.role === "button") missButton(entry, "required");
+      }
       return target ? [{ ...entry, target }] : [];
     });
   const keep = <Entry extends (typeof required)[number]>(entries: Entry[]) =>
@@ -477,8 +506,10 @@ function readLogin(document: Document, known: readonly LoginTarget[]): Observati
     if (
       !locatedSubmitBefore(entry) &&
       !plainButtonsFound.some((button) => button.draft === entry.draft)
-    )
+    ) {
       flaw(entry.form, "unlocated-button");
+      missButton(entry, "plain");
+    }
   const iconsFound = located(icons, { optional: true });
   const submitting = new Set(
     [...requiredFound, ...plainButtonsFound]
@@ -486,8 +517,10 @@ function readLogin(document: Document, known: readonly LoginTarget[]): Observati
       .map((entry) => entry.form),
   );
   for (const entry of icons)
-    if (!submitting.has(entry.form) && !iconsFound.some((icon) => icon.draft === entry.draft))
+    if (!submitting.has(entry.form) && !iconsFound.some((icon) => icon.draft === entry.draft)) {
       flaw(entry.form, "unlocated-button");
+      missButton(entry, "icon");
+    }
   const described = keep([...requiredFound, ...plainButtonsFound]);
   for (const [form, causes] of flawed)
     if (loginForms.has(form)) for (const cause of causes) gaps.add(cause);
@@ -513,7 +546,10 @@ function readLogin(document: Document, known: readonly LoginTarget[]): Observati
   // out, as controls the executor cannot act on (ADR 0091).
   const characters = withCharacterMembers(document, withSplitParts(document, chosen));
   const finalGap = characters.unmarked.size > 0 ? (gap ?? "unsupported-control") : gap;
-  return withGap(observe(document, characters.chosen, finalGap === undefined), finalGap);
+  const result = withGap(observe(document, characters.chosen, finalGap === undefined), finalGap);
+  return result.ok && finalGap === "unlocated-button" && buttonMiss
+    ? { ...result, gapDetail: buttonMiss }
+    : result;
 }
 
 /**
@@ -543,3 +579,77 @@ const unlocatedGap = (role: ObservedCandidate["role"]): LoginGap =>
     : role === "checkbox"
       ? "unlocated-checkbox"
       : "unlocated-button";
+
+/**
+ * The open modal dialogs (`openModals`) that show a described password field, in the
+ * flat tree (`flatContains`), so a dialog component's slotted content counts as its
+ * own, each the innermost around its field (`modalOf`): a modal that asks for the password again over a signed-in
+ * settings page, such as one before a phone number change (#1666, 2026-12-09). The page
+ * behind such a modal is blocked until it closes (`showModal()` makes it inert, and
+ * `aria-modal="true"` declares it so), so its controls are left out of the description,
+ * as another form's are: a settings page's repeated buttons never mark the dialog
+ * incomplete, and none of them stands in for the dialog's own. A modal without a
+ * password field, such as a newsletter's email prompt, changes nothing.
+ */
+function passwordModals(document: Document, found: readonly Found[]): HTMLElement[] {
+  const open = openModals(document);
+  if (!open.length) return [];
+  return [
+    ...new Set(
+      found.flatMap((entry) => {
+        const field = entry.kind === "candidate" ? entry.draft.element : entry.field;
+        const modal =
+          field instanceof HTMLInputElement && field.type === "password"
+            ? modalOf(field, open)
+            : undefined;
+        return modal ? [modal] : [];
+      }),
+    ),
+  ];
+}
+
+/**
+ * How a login form's button without a locator was counted: `required` (any button the
+ * form needs named), `plain` (a `type="button"` button with text and no located submit
+ * before it, `plainFormButton`) or `icon` (an icon button in a form with no other located
+ * button, `iconButton`).
+ */
+type UnlocatedKind = "required" | "plain" | "icon";
+
+/**
+ * Why a login form's button had no locator, as a value-free code for the log's `detail`
+ * after `unlocated-button:` (ADR 0019, #1666): its kind (`UnlocatedKind`), then
+ * `unnamed` when it shows no text and has no accessible name, `shared` when another
+ * control shows its text or has its name, or `unread` otherwise (redaction would change
+ * it, it holds a number, or the rule for its kind of control refuses it), then the marks
+ * that apply: `disabled`, `shadow` inside a shadow tree, `formless` outside every form,
+ * `modal` inside an open modal dialog that asks for the password. Never its text, name
+ * or attributes.
+ */
+function unlocatedButton(
+  element: HTMLElement,
+  form: HTMLFormElement | null,
+  kind: UnlocatedKind,
+  index: LocatorIndex,
+  inModal: (element: Element) => boolean,
+): string {
+  const text = buttonText(element);
+  const name = controlName(element);
+  const count = (key: string, value: string | undefined) =>
+    value === undefined ? 0 : (index.get(key)!.get(value) ?? 0);
+  const why =
+    text === undefined && name === undefined
+      ? "unnamed"
+      : count("text", text) + count("script-text", text) + count("role-text", text) > 1 ||
+          count("accessible-name", name) > 1
+        ? "shared"
+        : "unread";
+  return [
+    kind,
+    why,
+    ...(enabled(element) ? [] : ["disabled"]),
+    ...(hostOf(element) ? ["shadow"] : []),
+    ...(form === null ? ["formless"] : []),
+    ...(inModal(element) ? ["modal"] : []),
+  ].join(".");
+}

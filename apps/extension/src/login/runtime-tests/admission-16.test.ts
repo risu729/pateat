@@ -759,12 +759,14 @@ describe("production login document admission", () => {
       h.recipes.starts.mockResolvedValue(startsOf([]));
       expect(service.generate).not.toHaveBeenCalled();
 
-      // The extractor's gap says why, without page text (ADR 0019).
+      // The extractor's gap says why, with which button it was (#1666), without page text
+      // (ADR 0019).
       fake.state.extracted = {
         login: {
           ...loginPage,
           observation: { ...loginPage.observation, complete: false },
           gap: "unlocated-button",
+          gapDetail: "required.shared.disabled.formless.modal",
         },
       };
       vi.useFakeTimers({ toFake: ["setTimeout"], shouldAdvanceTime: true });
@@ -781,7 +783,7 @@ describe("production login document admission", () => {
           origin,
           outcome: "skipped",
           reason: "incomplete-observation",
-          detail: "unlocated-button",
+          detail: "unlocated-button:required.shared.disabled.formless.modal",
         }),
       );
       expect(service.generate).not.toHaveBeenCalled();

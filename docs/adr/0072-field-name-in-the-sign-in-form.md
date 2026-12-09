@@ -159,3 +159,52 @@ step was incomplete and the password was never filled.
 - **Make the page-wide `text` locator prefer a login form's button**: it changes what
   every stored text locator matches, so a recipe made before could press another button.
 - **`within` for forms**: a form often has no `id` or `name` to name it by, as United's.
+
+## Amendment: a button named by its text within a modal that asks for the password (2026-12-09)
+
+Status: an agent's choice, made while fixing
+[#1666](https://github.com/risu729/pateat/issues/1666); not yet decided by the owner.
+
+### Context
+
+On 2026-12-09, signed in on Reddit's account settings in the owner's Chrome (build
+`9220065`), choosing to change the phone number opened a modal over the blurred page
+that asks for the password again: one empty password field, "Forgot password?",
+"Cancel", "Continue" (disabled until the field is typed in) and a close icon. The log
+read `recipe.generate` `skipped` `incomplete-observation` `unlocated-button`. The site's
+markup could not be read, so the fix was built on DOM fixtures of such modals. A
+password field outside every form leaves the modal's buttons outside every form too, so
+the decision above, which looks only in forms, cannot name "Continue" when the page
+behind the modal shows another button with that text.
+
+### Decision
+
+1. **The locator.** A `password-form-text` locator also matches a shown native button
+   outside every form whose innermost open modal dialog (a shown `aria-modal="true"`
+   dialog or a `<dialog>` opened with `showModal()`, slotted content of a dialog
+   component counting as the dialog's) is also the innermost open modal around a shown
+   password input outside every form that is not marked `new-password`. A button behind
+   that modal, in another modal, or in a modal nested inside it without such an input
+   never matches.
+2. **When the extractor gives it.** As before: only to a login form's native button,
+   here one of the fields outside every form, as its last locator, when the lookup
+   returns exactly that button.
+3. **Execution.** The click acts only when the button's innermost open modal is also the
+   innermost one around an input this attempt filled; otherwise it fails
+   `target-missing` and presses nothing, so another sign-in modal's button never stands
+   in once the filled modal closes.
+4. **Deployment.** The service already accepts the locator; nothing changes there.
+
+### Consequences
+
+- A password re-check in a modal is described completely even when the page behind it
+  shows a button with the modal's text (DOM fixtures; not yet tried on the live site).
+- Two such buttons in one modal stay ambiguous, and the page stays incomplete.
+- The executor reads the page's open modals on each such click, one more query of the
+  page.
+
+### Alternatives
+
+- **`within` the modal**: a dialog component's host often carries no `id` or `name`, and
+  slotted content is not in the host's shadow tree, which `within` searches.
+- **Leave the page incomplete**: the re-check is never filled.

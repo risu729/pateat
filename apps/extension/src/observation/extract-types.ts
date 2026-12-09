@@ -41,6 +41,12 @@ export type ObservationResult =
       readonly observation: LoginObservation;
       readonly gap?: ObservationGap;
       /**
+       * With `unlocated-button`, which button of a login form had no locator and why, as
+       * value-free codes (`unlocatedButton` in `extract-login.ts`, #1666); the log's
+       * `detail` reads `unlocated-button:` and this. Never sent to the service.
+       */
+      readonly gapDetail?: string;
+      /**
        * A signed-in page's description leaves out a disabled field that may not be a
        * sign-in field. The page is judged, but completes only on `signed-in` (owner,
        * 2026-10-12, ADR 0029). Never sent to the service.
