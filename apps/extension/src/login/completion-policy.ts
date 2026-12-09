@@ -155,8 +155,9 @@ export function settleCompletion({
   disabledLeftOut?: boolean;
   /**
    * A route's sign-in input is kept hidden on the page, in a new document after the
-   * login's own step (ADR 0029 amendment of 2026-11-21): only the judge's `signed-in`
-   * completes it.
+   * login's own step (ADR 0029 amendment of 2026-11-21), on a page that asks for a code
+   * (amendment of 2026-11-22) or in a closed dialog behind another modal dialog
+   * (amendment of 2026-12-09): only the judge's `signed-in` completes it.
    */
   hiddenField?: boolean;
   /**

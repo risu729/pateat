@@ -133,8 +133,8 @@ it, completes the login unconfirmed; see
 
 Amended on 2026-12-09 (an agent's choice, a fix of the judge gate against this ADR's own
 `judge` decision, [#1674](https://github.com/risu729/pateat/issues/1674)): on a page
-with no sign, a route's sign-in input that is only hidden while an open modal dialog
-that does not hold it shows does not keep the page from the judge; see
+with no sign, a route's sign-in input that is only hidden in a closed dialog while
+another modal dialog is open does not keep the page from the judge; see
 [the amendment below](#amendment-a-modal-dialog-in-front-of-a-hidden-sign-in-form-2026-12-09).
 
 Date: 2026-10-12
@@ -1303,24 +1303,33 @@ its line. The site's public page and script, read on 2026-12-09, mark both dialo
 Decision (agent's, a fix of the gate against this ADR's own decision for `judge`):
 
 - When the sign-in state reads `judge` (no S1 to S5 and no evidence), a route's sign-in
-  input counts for the judge gate unless it is not shown while an open modal dialog that
-  does not hold it shows (`input-unless-modal`, `modalElsewhere` in
+  input counts for the judge gate unless it is not shown, its own nearest dialog
+  container is closed, and an open modal dialog that does not hold it shows
+  (`input-unless-modal`, `closedBehindModal` in
   `apps/extension/src/page/target-state.ts`, read in `learn` in
-  `apps/extension/src/login/runtime/judge.ts`). An open modal dialog is one the
-  2026-10-13 rule reads (`openModals` in `apps/extension/src/page/text.ts`): a shown
-  element with `aria-modal="true"` and the role `dialog` or `alertdialog`, or a
-  `<dialog>` opened with `showModal()`. The page asks the person something in front of
-  the form, so it goes to the judge. This holds in the step's own document and for
+  `apps/extension/src/login/runtime/judge.ts`). Its dialog container is the nearest
+  `<dialog>` or element with the role `dialog` or `alertdialog` around it in the flat
+  tree, through slots and shadow roots (`dialogOf` and `flatContains` in
+  `apps/extension/src/page/text.ts`); it is closed when it is not shown or is marked
+  `aria-modal="false"`. An open modal dialog is one the 2026-10-13 rule reads
+  (`openModals`): a shown element with `aria-modal="true"` and the role `dialog` or
+  `alertdialog`, or a `<dialog>` opened with `showModal()`. The page closed the dialog
+  that asked for the sign-in and asks the person something else in front of it, so it
+  goes to the judge. A form hidden outside a dialog is not exempt, as one a page hides
+  after a failure while a consent dialog it opened before the submit stays open (from
+  the code review). This holds in the step's own document and for
   watched logins, as the amendment of 2026-11-22 does for a code page.
 - Such a page completes the login only on the judge's own `signed-in`, never on an
   undecided or `optional` answer (`notCompleted` `hidden-field`, amendment of
-  2026-11-21). A page that asks to confirm the sign-in is a `challenge`
-  ([ADR 0065](0065-optional-pages-after-a-sign-in.md) decision 1): the login is left to
-  the person, watched ([ADR 0027](0027-per-account-login-routes.md)), and nothing is
-  pressed.
-- Every other reading keeps the earlier rule, and so does a page with a hidden form and
-  no such modal: in the step's own document a form that hides itself again after a
-  failure, or while the site answers, is still the sign-in page.
+  2026-11-21); `optional` ends it `challenge`, and `rejected` ends it
+  `credential-rejected`, as on any judged page. A page that asks to confirm the sign-in
+  is a `challenge` ([ADR 0065](0065-optional-pages-after-a-sign-in.md) decision 1): the
+  login is left to the person, watched ([ADR 0027](0027-per-account-login-routes.md)),
+  and nothing is pressed.
+- Every other reading keeps the earlier rule, and so does a page with a hidden form
+  outside a closed dialog or with no other modal open: in the step's own document a form
+  that hides itself again after a failure, or while the site answers, is still the
+  sign-in page.
 - A result that settles as unknown on a page the gate held back for a route's sign-in
   input it found there, even hidden, names `sign-in-shown` as its `cause`, as one that
   shows the input (S1) does (`unjudged` in
@@ -1329,8 +1338,10 @@ Decision (agent's, a fix of the gate against this ADR's own decision for `judge`
 Not chosen (the agent's): reading a shown input behind such a modal as not shown for S1
 too, which would change the failure rules F1 and F2 on a page that shows its failure in
 a modal in front of the form; a hit test at the input's center, as a hidden input has no
-box; and counting no input inside any closed dialog, which would also change the owner's
-rule of 2026-11-21 for watched logins.
+box; lifting the rule for any hidden input while any modal dialog is open, the first
+version of this fix, which also sends a failure page whose form hides outside a dialog;
+and counting no input inside a closed dialog when no other modal is open, which would
+change the owner's rule of 2026-11-21 for watched logins.
 
 Consequences: the person's own press of the confirmation's button does not complete the
 login. ANA signs in in the same document, on the same path, without a new document, and

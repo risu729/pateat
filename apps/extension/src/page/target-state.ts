@@ -10,8 +10,8 @@ import { codeFieldSource } from "./code-source";
 import { isClickLayer, showsStep } from "./overlaid-control";
 import { visible } from "./code-submission";
 import { autocompleteTokens, findTargets } from "./targets";
-import { closestAcross, containsAcross } from "./shadow";
-import { openModals } from "./text";
+import { closestAcross } from "./shadow";
+import { dialogOf, flatContains, openModals, shown as rendered } from "./text";
 import {
   controlContent,
   controlName,
@@ -154,12 +154,23 @@ export function passwordChoice(
   return text !== undefined && namesPasswordChoice(text);
 }
 /**
- * Whether an open modal dialog that does not hold `element` shows ({@link openModals}): the
- * page asks the person something in front of it, as ANA's confirmation of the sign-in
- * does in front of its closed sign-in dialog (ADR 0029 amendment of 2026-12-09, #1674).
+ * Whether `element` sits in a closed dialog while another modal dialog is open: its nearest
+ * dialog container in the flat tree ({@link dialogOf}) is not shown or is marked
+ * `aria-modal="false"`, and an open modal dialog ({@link openModals}) that does not hold
+ * it in the flat tree shows. The page asks the person something in front of the sign-in
+ * dialog it closed, as ANA's confirmation of the sign-in does (ADR 0029 amendment of
+ * 2026-12-09, #1674). A form hidden outside a dialog, as one a page hides after a failure
+ * while a consent dialog stays open, is not.
  */
-function modalElsewhere(element: Element): boolean {
-  return openModals(element.ownerDocument).some((modal) => !containsAcross(modal, element));
+function closedBehindModal(element: Element): boolean {
+  const dialog = dialogOf(element);
+  if (
+    !dialog ||
+    (rendered(dialog) &&
+      Element.prototype.getAttribute.call(dialog, "aria-modal")?.trim().toLowerCase() !== "false")
+  )
+    return false;
+  return openModals(element.ownerDocument).some((modal) => !flatContains(modal, element));
 }
 /** Whether a target names its element by its accessible name, which a fragment link may be. */
 const byName = (target: LoginMarkerTarget) => target.by === "accessible-name";
@@ -170,8 +181,8 @@ const byName = (target: LoginMarkerTarget) => target.by === "accessible-name";
  * `described-writable` or `described-clickable`, a writable input or a clickable button
  * that is also visible as the page's description reads it; with `password-choice`, a shown
  * control that names the password choice, {@link passwordChoice}, ADR 0048; with
- * `input-unless-modal`, such an input shown or not, unless it is not shown while an open
- * modal dialog that does not hold it shows ({@link modalElsewhere}); with
+ * `input-unless-modal`, such an input shown or not, unless it is not shown and sits in a
+ * closed dialog while another modal dialog is open ({@link closedBehindModal}); with
  * `totp-code`, a writable input whose page does not say its code was sent,
  * {@link codeFieldSource}, ADR 0027 amendment of 2026-11-17; with `watched-totp-code`, an
  * empty writable input whose page names an authenticator app, same amendment); without
@@ -203,7 +214,7 @@ export function targetState(
     (require === "input" && !signInInput(element)) ||
     (require === "shown-input" && !(signInInput(element) && shown)) ||
     (require === "input-unless-modal" &&
-      !(signInInput(element) && (shown || !modalElsewhere(element)))) ||
+      !(signInInput(element) && (shown || !closedBehindModal(element)))) ||
     (require === "password-choice" && !passwordChoice(element, { fragment })) ||
     (require === "authenticator-choice" && !authenticatorChoice(element)) ||
     (require === "totp-code" && !(writable(element) && codeFieldSource(element) !== "sent")) ||

@@ -379,6 +379,83 @@ describe("a sign-in form kept hidden after the submit (ADR 0029)", () => {
       expect(status()).not.toMatchObject([{ state: "authenticated" }]);
     }, 20_000);
 
+    it.each([
+      ["completes on the judge's signed-in", "signed-in", "authenticated", "authenticated"],
+      [
+        "rejects the password on the judge's rejected",
+        "rejected",
+        "blocked",
+        "credential-rejected",
+      ],
+      [
+        "ends challenge, not signed in, on the judge's optional",
+        "optional",
+        "watching",
+        "challenge",
+      ],
+    ] as const)(
+      "%s",
+      async (_label, verdict, state, outcome) => {
+        confirms(true);
+        const { h, judge, report } = start(withoutMarker, { verdict });
+        expect(await h.hello()).toEqual({ ok: true });
+        await vi.waitFor(() => expect(status()).toMatchObject([{ state, outcome }]), {
+          timeout: 15_000,
+        });
+        expect(judge).toHaveBeenCalledTimes(1);
+        if (verdict === "optional")
+          expect(report).toHaveBeenCalledWith(
+            expect.objectContaining({ type: "judge", verdict, notCompleted: "hidden-field" }),
+          );
+      },
+      20_000,
+    );
+
+    it.each([
+      ["sends a watched login's later page with such a modal to the judge", true],
+      ["keeps a watched login's later page without one from the judge", false],
+    ])(
+      "%s",
+      async (_label, modal) => {
+        let calls = 0;
+        const { h, judge, report } = start(withoutMarker, () =>
+          (calls += 1) === 1 ? { verdict: "challenge" } : { verdict: "signed-in" },
+        );
+        confirms(true);
+        expect(await h.hello()).toEqual({ ok: true });
+        await vi.waitFor(() => expect(status()).toMatchObject([{ state: "watching" }]), {
+          timeout: 15_000,
+        });
+        // The person's own later page keeps the closed sign-in dialog, with or without
+        // another modal dialog open in front of it.
+        fake.state.modal = modal;
+        fake.state.gone.add("synthetic-document");
+        await h.hello({ documentId: "theirs" }, false);
+        if (modal) {
+          await vi.waitFor(() => expect(status()).toMatchObject([{ state: "authenticated" }]), {
+            timeout: 15_000,
+          });
+          expect(judge).toHaveBeenCalledTimes(2);
+        } else {
+          await vi.waitFor(
+            () =>
+              expect(report).toHaveBeenCalledWith(
+                expect.objectContaining({
+                  type: "judge",
+                  verdict: "not-sent",
+                  reason: "sign-in-shown",
+                  watched: true,
+                }),
+              ),
+            { timeout: 15_000 },
+          );
+          expect(judge).toHaveBeenCalledTimes(1);
+          expect(status()).toMatchObject([{ state: "watching" }]);
+        }
+      },
+      30_000,
+    );
+
     it("keeps the page from the judge without such a modal", async () => {
       confirms(false);
       const { h, judge, report } = start(withoutMarker, { verdict: "challenge" });

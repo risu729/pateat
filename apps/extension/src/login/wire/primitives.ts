@@ -42,8 +42,8 @@ export type TargetState = v.InferOutput<typeof targetStateSchema>;
  * marked `one-time-code` (`input`, shown or not) or such an input shown (`shown-input`),
  * so another page's element with the same locator, as a code input, is never taken for a
  * sign-in field; `input-unless-modal` takes such an input shown or not, unless it is not
- * shown while an open modal dialog that does not hold it shows (ADR 0029 amendment of
- * 2026-12-09); `present` takes any element. With
+ * shown and sits in a closed dialog while another modal dialog that does not hold it is
+ * open (ADR 0029 amendment of 2026-12-09); `present` takes any element. With
  * `described-writable` and `described-clickable`, the writable input or the clickable button
  * must also be visible as the page's description reads it: not hidden from assistive
  * technology, transparent unless it fades in, tiny or moved before the page's start

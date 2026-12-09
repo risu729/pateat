@@ -166,6 +166,54 @@ describe("targetState", () => {
       (document.getElementById("confirm") as HTMLDialogElement).close();
       expect(targetState(document, field, "input-unless-modal")).toBe("unique");
     });
+
+    it("counts a form hidden outside a dialog while a page-wide modal is open", () => {
+      // A consent dialog open since before the submit, and a form the page hid after a
+      // failure: still the sign-in page.
+      page(`<form style="display:none"><input id="member" autocomplete="username"></form>
+        <div role="dialog" aria-modal="true"><p>Cookies</p><button>Accept</button></div>`);
+      expect(targetState(document, field, "input-unless-modal")).toBe("unique");
+      // A dialog that shows and is not marked non-modal is open, not closed.
+      page(`<div role="dialog"><form><input id="member" autocomplete="username"
+        style="display:none"></form></div>${confirmDialog}`);
+      expect(targetState(document, field, "input-unless-modal")).toBe("unique");
+      // One marked `aria-modal="false"` is closed, as ANA's script marks it.
+      page(`<div role="dialog" aria-modal="false"><form><input id="member"
+        autocomplete="username" style="display:none"></form></div>${confirmDialog}`);
+      expect(targetState(document, field, "input-unless-modal")).toBe("unusable");
+    });
+
+    describe("in the flat tree", () => {
+      const host = (tag: string, shadow: string, light: string) => {
+        const element = document.createElement(tag);
+        element.attachShadow({ mode: "open" }).innerHTML = shadow;
+        element.innerHTML = light;
+        document.body.append(element);
+      };
+
+      it("finds a closed dialog a slotted form sits in", () => {
+        page(confirmDialog);
+        host(
+          "sign-in-dialog",
+          `<div role="dialog" aria-hidden="true" style="display:none"><slot></slot></div>`,
+          `<form><input id="member" autocomplete="username"></form>`,
+        );
+        expect(targetState(document, field, "input-unless-modal")).toBe("unusable");
+      });
+
+      it("counts a form an open modal holds through its slot", () => {
+        // The modal's dialog is in its shadow root; the closed dialog with the form is
+        // slotted into it.
+        page("");
+        host(
+          "confirm-dialog",
+          `<div role="dialog" aria-modal="true"><slot></slot></div>`,
+          `<div role="dialog" style="display:none"><form><input id="member"
+            autocomplete="username"></form></div>`,
+        );
+        expect(targetState(document, field, "input-unless-modal")).toBe("unique");
+      });
+    });
   });
 
   it("names the check that decided each state, as codes", () => {

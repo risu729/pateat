@@ -113,8 +113,9 @@ export function createBrowserFake() {
      */
     hiddenInputs: new Set<string>(),
     /**
-     * Whether an open modal dialog that holds none of `hiddenInputs` shows: those are then
-     * unusable for `input-unless-modal` too (ADR 0029 amendment of 2026-12-09).
+     * Whether `hiddenInputs` sit in a closed dialog while another modal dialog that holds
+     * none of them is open: those are then unusable for `input-unless-modal` too (ADR 0029
+     * amendment of 2026-12-09).
      */
     modal: false,
     /**
