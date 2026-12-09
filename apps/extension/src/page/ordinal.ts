@@ -43,13 +43,14 @@ export function ordinalPosition(text: string): number | undefined {
  * characters`, `the eighth character`), a numbered character, letter or digit, also in
  * the plural and as a list (`character 3`, `Character #3`, `Characters 2, 5 and 8`,
  * `letters 3 and 7`, `digits 1-4`), or `3文字目` and `3桁目`. A number before the word, as
- * in `8 characters long`, and a 0 after it, as in `digits 0-9`, name no position.
+ * in `8 characters long`, a 0 after it, as in `digits 0-9`, and a number past the
+ * position cap, as in `remaining characters 140`, name no position.
  */
 export function mentionsPosition(text: string): boolean {
   const plain = text.normalize("NFKC").toLowerCase();
   return (
     /\b\d{1,2}(?:st|nd|rd|th)\b/u.test(plain) ||
-    /\b(?:character|letter|digit)s? ?(?:#|no\.|number)? ?[1-9]/u.test(plain) ||
+    /\b(?:character|letter|digit)s? ?(?:#|no\.|number)? ?(?:[1-9]|1\d|20)(?!\d)/u.test(plain) ||
     /\d ?(?:文字目|桁目)/u.test(plain) ||
     new RegExp(`\\b(?:${ordinalWords.join("|")}) (?:character|letter|digit)`, "u").test(plain)
   );

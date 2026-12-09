@@ -1424,8 +1424,9 @@ frame apart, or chooses the select's one matching option, and clears the charact
 however the step ends. A request from the operation's own document uses up its field
 even when it is malformed, so the fill then fails `characters-refused`. A step that was
 given characters is never retried in the same visit: a page that clears its inputs as it
-loads ends it at once as cancelled (`form-changed`), with no reconciling, as nothing was
-pressed. Nothing about the positions is kept across pages, and no log holds a position,
+loads ends it at once as cancelled (`form-changed`), with no reconciling, when no keypad
+key was pressed; after a key press it reconciles, as any emptied fill does, and is not
+retried. Nothing about the positions is kept across pages, and no log holds a position,
 a length or a character. While a page shows a group, marked or not, and also one asking
 for positions 1 to n, its description carries no title, heading, header or nearby text
 that names a position (`mentionsPosition`: an ordinal, or a numbered character, letter
@@ -1660,8 +1661,8 @@ unless a key of the page's software keyboard was pressed or it is a sign-in fill
 failure reports no change on the page, so the step is tried again at once within the
 attempt's retries instead of reconciling
 ([ADR 0010](adr/0010-inference-field-hints.md#amendment-2026-12-09-a-form-set-up-once-the-page-loaded)).
-A fill whose page was given a secret's chosen characters instead ends at once as
-cancelled (`form-changed`), with no reconciling and no retry
+A fill whose page was given a secret's chosen characters, with no keypad key pressed,
+instead ends at once as cancelled (`form-changed`), with no reconciling and no retry
 ([ADR 0091](adr/0091-chosen-characters-of-a-secret.md)).
 A click is not made, and the attempt ends
 `structural-mismatch` and moves to reconciling, when the page emptied a shown input that

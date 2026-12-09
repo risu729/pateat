@@ -89,6 +89,8 @@ describe("mentionsPosition", () => {
     "Use letters a-z and digits 0-9",
     "Enter the 6-digit code",
     "Characters from your security code",
+    "Remaining characters 140",
+    "Maximum characters 25",
   ])("finds none in %j", (text) => {
     expect(mentionsPosition(text)).toBe(false);
   });

@@ -100,26 +100,27 @@ common at UK banks, so it is a general page rule
    `select`, located by `id`, `name`, `test-id` or `data-test`. A position is never
    sent: any label, placeholder or description of a member that names one is dropped
    (`mentionsPosition`). That check finds an ordinal (`2nd`, `eighth character`), a
-   numbered character, letter or digit, also in the plural and as a list
-   (`character 3`, `Character #3`, `Characters 2, 5 and 8`, `letters 3 and 7`), and
-   `3文字目` or `3桁目`, but not a number before the word (`8 characters long`) or a 0
-   after it (`digits 0-9`). Agent's choice: while the page shows a group, so are the
-   page's title, its `h1` to `h3` headings, its header text and the texts near its code
-   field or buttons that name a position. Such a group is found by the rule of 1 with
-   positions 1 to n accepted, as a login finds it (5.2), whether it is marked or not: a
-   group of selects that cannot be marked, or one that asks for positions 1 to n on
-   some visit, names its positions as a marked one does. The inputs of a group that is
-   not marked stay ordinary candidates, and drop a label, placeholder or description
-   that names a position too. Agent's choice: the first member's label becomes the
-   text that labels the group by layout (`groupLabel`, as in ADR 0089), such as "Please
-   enter the indicated characters from your Security Code", unless that text names a
-   position. The member's own label (`PIN Seeds`) does not tell which secret is asked. A
-   select member becomes a `select` candidate. Agent's choice: a group of selects that
-   cannot be marked is left out and makes the description incomplete
-   (`unsupported-control`). The contract (`observedCandidateSchema`) accepts the mark
-   only on a `password` or `tel` field of `maxLength` 1, or a `select`, located by an
-   attribute. Every group must list its members 1 to `of` once each, in order, in one
-   form, and all inputs or all selects.
+   numbered character, letter or digit, also in the plural and as a list (`character 3`,
+   `Character #3`, `Characters 2, 5 and 8`, `letters 3 and 7`), and `3文字目` or
+   `3桁目`, but not a number before the word (`8 characters long`) or a 0 after it
+   (`digits 0-9`), nor a number past the position cap of 20 or followed by another digit
+   (`remaining characters 140`). Agent's choice: while the page shows a group, so are
+   the page's title, its `h1` to `h3` headings, its header text and the texts near its
+   code field or buttons that name a position. Such a group is found by the rule of 1
+   with positions 1 to n accepted, as a login finds it (5.2), whether it is marked or
+   not: a group of selects that cannot be marked, or one that asks for positions 1 to n
+   on some visit, names its positions as a marked one does. The inputs of a group that
+   is not marked stay ordinary candidates, and drop a label, placeholder or description
+   that names a position too. Agent's choice: the first member's label becomes the text
+   that labels the group by layout (`groupLabel`, as in ADR 0089), such as "Please enter
+   the indicated characters from your Security Code", unless that text names a position.
+   The member's own label (`PIN Seeds`) does not tell which secret is asked. A select
+   member becomes a `select` candidate. Agent's choice: a group of selects that cannot
+   be marked is left out and makes the description incomplete (`unsupported-control`).
+   The contract (`observedCandidateSchema`) accepts the mark only on a `password` or
+   `tel` field of `maxLength` 1, or a `select`, located by an attribute. Every group
+   must list its members 1 to `of` once each, in order, in one form, and all inputs or
+   all selects.
 3. **The plan.** A plan maps a `password` (`secret`) or Hidden slot to a group's first
    member only, and any other mapping into a group is refused (`incompatible-role`).
    Generation's instructions say: "Elements with characters each take one character of a
@@ -182,11 +183,13 @@ common at UK banks, so it is a general page rule
    6. Agent's choice: a step whose page was given characters is never retried in the
       same visit. A page that clears its inputs as it loads makes a fill step retry when
       nothing reached it ([ADR 0010](0010-inference-field-hints.md)); once characters
-      did, the step ends at once as cancelled (`cancelled`, `form-changed`). Nothing was
-      pressed, so the login is blocked without reconciling a possible submission, and it
-      does not fill again, so a page cannot get other positions by clearing its inputs.
-      A page that clears an input later, not as it loads, has changed its form, as for
-      any fill.
+      did, the step ends at once as cancelled (`cancelled`, `form-changed`) when no
+      keypad key of the step was pressed, so the login is blocked without reconciling a
+      possible submission. After a key press, which may have submitted
+      ([ADR 0067](0067-software-keyboard-entry.md)), it reconciles as any emptied fill
+      does. Either way it does not fill again, so a page cannot get other positions by
+      clearing its inputs. A page that clears an input later, not as it loads, has
+      changed its form, as for any fill.
 
    No log line, problem line ([ADR 0066](0066-problem-lines-sent-to-the-service.md)) or
    login record holds a position, a length or a character, only the fixed codes above. A

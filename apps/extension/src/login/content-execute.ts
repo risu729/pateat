@@ -772,11 +772,12 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
           // A page that cleared a filled, still writable input changed its form. Repair
           // that structure before reading required/ARIA/feedback as a rejected value; a
           // page that set its form up as it loaded was sent nothing, so the step is retried.
-          // One that was given chosen characters, which nothing submitted, ends at once and
-          // is never filled again in this visit: a retry would let it ask for other
-          // positions (ADR 0091).
+          // One that was given chosen characters, with no key pressed that could have
+          // submitted (ADR 0067), ends at once and is never filled again in this visit: a
+          // retry would let it ask for other positions (ADR 0091).
           const emptied = emptiedFill(checked.inputs, baseline, writable);
-          if (emptied === "loaded" && answered.length) return fail("cancelled", "form-changed");
+          if (emptied === "loaded" && answered.length && !keyPressed)
+            return fail("cancelled", "form-changed");
           if (emptied === "loaded" && !keyPressed && !operation.signInFill) mutated = false;
           if (emptied) return fail("structural-mismatch", "form-changed");
           const rejection = fillRejection(checked.inputs, baseline);
