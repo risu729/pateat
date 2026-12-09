@@ -137,9 +137,13 @@ export function fieldLabel(
  * The label of an identifier split over several inputs (ADR 0089): the text that labels
  * the inputs' nearest common ancestor by layout, by the rule `fieldLabel` reads a field's
  * nearby text with, as `以下の欄に、お客さま番号を入力してください。` above a row of three
- * boxes. A checkbox beside the group does not stop it.
+ * boxes. A checkbox beside the group does not stop it. A secret's chosen characters (ADR
+ * 0091) are labelled so too, as "Please enter the indicated characters from your Log on
+ * Password" above Santander's three inputs.
  */
-export function groupLabel(inputs: readonly HTMLInputElement[]): string | undefined {
+export function groupLabel(
+  inputs: readonly (HTMLInputElement | HTMLSelectElement)[],
+): string | undefined {
   let ancestor: Element | null = inputs[0] ?? null;
   while (ancestor && !inputs.every((input) => containsAcross(ancestor!, input)))
     ancestor = composedParent(ancestor);

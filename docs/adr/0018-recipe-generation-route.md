@@ -74,6 +74,12 @@ Amended on 2026-11-28 by [ADR 0090](0090-click-layers-named-by-overlaid-text.md)
 over it, and its click step carries that text as `shows`, which the layer must still
 show when it is clicked.
 
+Amended on 2026-12-09 by [ADR 0091](0091-chosen-characters-of-a-secret.md) (owner, 16:25
+UTC, implemented): a plan maps a password or Hidden slot to the first input of a
+secret's chosen characters only, and its validated fill field carries `characters`, how
+many inputs the group has; the value check asks only that the value has more characters
+than that.
+
 Date: 2026-10-11
 
 ## Context

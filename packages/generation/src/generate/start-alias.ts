@@ -55,7 +55,7 @@ function firstPage(steps: readonly LoginStep[], start: string): LoginStep[] | un
 /**
  * Each element a layout's first page names, with the roles its candidate may have: every
  * variant's fill fields and clicks, and the passkey route's button. A field for the TOTP
- * code or a personal detail, a passkey-only layout and a layout of another kind than a
+ * code, a personal detail or a secret's chosen characters, a passkey-only layout and a layout of another kind than a
  * sign-in form are never compared.
  */
 function firstPageElements(
@@ -89,7 +89,14 @@ function firstPageElements(
       }
       if (step.kind !== "fill") return [];
       for (const field of step.fields) {
-        if (field.slot === TOTP_HANDLER_SLOT || isDetailSlot(field.slot)) return [];
+        // A secret's chosen characters (ADR 0091) are never compared either: their page
+        // names other positions on every visit (agent's choice).
+        if (
+          field.slot === TOTP_HANDLER_SLOT ||
+          isDetailSlot(field.slot) ||
+          field.characters !== undefined
+        )
+          return [];
         elements.push({
           target: field.target,
           keypad: field.keypad,

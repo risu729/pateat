@@ -97,6 +97,11 @@ Amended on 2026-11-21 by [ADR 0089](0089-identifiers-split-over-several-inputs.m
 counts as one input, which changes the "Not covered" line on a text input beside
 another.
 
+Amended on 2026-12-09 by [ADR 0091](0091-chosen-characters-of-a-secret.md) (owner, 16:25
+UTC, implemented): a login page's description marks each input of a secret's chosen
+characters with `characters: { group, member, of }`, never the position the page names
+next to it, and labels the group's first input by the sentence above the group.
+
 Date: 2026-10-11
 
 ## Context

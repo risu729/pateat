@@ -8,8 +8,13 @@ extend-exclude = [
 ]
 
 [default]
-# Abbreviated commit hashes.
-extend-ignore-re = ["\\b[0-9a-f]{7,12}\\b"]
+# Abbreviated commit hashes; English ordinal suffixes (`2nd`, `st|nd|rd|th`, `"nd"`).
+extend-ignore-re = [
+  "\\b[0-9a-f]{7,12}\\b",
+  "\\b\\d+nd\\b",
+  "\\bst\\W{1,4}nd\\W{1,4}rd\\b",
+  "[\"']nd[\"']",
+]
 
 [default.extend-identifiers]
 OTPs = "OTPs"

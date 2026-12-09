@@ -140,6 +140,7 @@ owner the reason when the amendment changes a recorded owner instruction.
 - [0088: A one-time login from the popup](adr/0088-popup-manual-login.md)
 - [0089: An identifier split over several inputs](adr/0089-identifiers-split-over-several-inputs.md)
 - [0090: A click layer named by the text laid over it](adr/0090-click-layers-named-by-overlaid-text.md)
+- [0091: Chosen characters of a secret](adr/0091-chosen-characters-of-a-secret.md)
 
 This layout follows the useful separation in
 [Kogane ADR 0041](https://github.com/risu729/kogane/blob/main/docs/adr/0041-documentation-scope.md),

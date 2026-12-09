@@ -25,6 +25,13 @@ export const questionSchema = v.union([
 ]);
 export type AskedQuestion = v.InferOutput<typeof questionSchema>;
 export type LoginSecretKind = (typeof loginSecretKinds)[number];
+/**
+ * Whether a secret of this kind may give chosen characters (ADR 0091): a password or a
+ * Hidden field. The background gives no other value's characters, and the page fills no
+ * other value into a group.
+ */
+export const characterSecret = (secret: LoginSecretKind | undefined) =>
+  secret === "password" || secret === "hidden";
 export const path = v.pipe(v.string(), v.minLength(1), v.maxLength(300));
 /** One target's state: no element, exactly one usable element, several, or one unusable. */
 export const targetStateSchema = v.picklist(["missing", "unique", "ambiguous", "unusable"]);

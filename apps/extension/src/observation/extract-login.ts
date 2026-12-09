@@ -14,6 +14,8 @@ import { buttonText, fieldName, isButton, isScriptButton } from "../page/text";
 import type { ObservationGap, ObservationResult, Draft, Found } from "./extract-types";
 import { withGap, observe } from "./extract-observe";
 import { withSplitParts } from "./extract-split";
+import { characterSelects, withCharacterMembers } from "./extract-characters";
+import { fieldLabel } from "./extract-labels";
 import { maxCandidates, landmarks, fillTypes, presence } from "./extract-controls";
 import { locators, locatorIndex, locate } from "./extract-locators";
 import {
@@ -164,7 +166,8 @@ function loginFormsOf(
  * incomplete result names its first cause in `loginGaps` order as `gap`, for the log
  * only. A page without a field is refused, and so is one where nothing can be located.
  * Each part of an identifier split over several inputs carries `split` (`withSplitParts`,
- * ADR 0089). As on every observed page, a path segment that may carry a token is sent as
+ * ADR 0089), and each input or select of a secret's chosen characters `characters`
+ * (`withCharacterMembers`, ADR 0091), whose selects are described too. As on every observed page, a path segment that may carry a token is sent as
  * `REDACTED_PATH_SEGMENT` (`observedPath`, ADR 0039); on such a page an ID, name or test
  * ID that may be a token locates nothing.
  *
@@ -216,30 +219,46 @@ function readLogin(document: Document, known: readonly LoginTarget[]): Observati
   // sees it, as a code field may wait there for a timer (`describeSignedIn`). A read-only
   // field that only shows a value the page put there, as a sign-in again shows the
   // account's number above an empty password field, is no field to fill (`shownValue`).
-  const found = describeAll(document, keypads).filter(
-    (entry) =>
-      !(
-        entry.kind === "unsupported" &&
-        entry.field &&
-        (filled(entry.field) ||
-          shownValue(entry.field, keypads) ||
-          (entry.field.matches(":disabled") && presence(entry.field) === "faint"))
-      ) &&
-      !(
-        entry.kind === "candidate" &&
-        ((entry.draft.keypad &&
-          entry.draft.element instanceof HTMLInputElement &&
-          filled(entry.draft.element)) ||
-          keys.has(entry.draft.element))
-      ),
-  );
+  // The selects of a secret's chosen characters are candidates (ADR 0091); any other
+  // select is still a control the executor cannot act on.
+  const selects = characterSelects(document);
+  const found = describeAll(document, keypads)
+    .map((entry): Found => {
+      if (entry.kind !== "unsupported" || !(entry.element instanceof HTMLSelectElement))
+        return entry;
+      if (!selects.has(entry.element)) return entry;
+      const label = fieldLabel(entry.element, keys);
+      return {
+        kind: "candidate",
+        form: entry.form,
+        draft: { element: entry.element, role: "select", ...(label ? { label } : {}) },
+      };
+    })
+    .filter(
+      (entry) =>
+        !(
+          entry.kind === "unsupported" &&
+          entry.field &&
+          (filled(entry.field) ||
+            shownValue(entry.field, keypads) ||
+            (entry.field.matches(":disabled") && presence(entry.field) === "faint"))
+        ) &&
+        !(
+          entry.kind === "candidate" &&
+          ((entry.draft.keypad &&
+            entry.draft.element instanceof HTMLInputElement &&
+            filled(entry.draft.element)) ||
+            keys.has(entry.draft.element))
+        ),
+    );
   // A site search box outside every form, as in a navigation bar beside a sign-in form, is
   // no field of the sign-in, so it never draws that bar's other controls into the
   // description (LeetCode, 2026-11-07).
   const fieldForms = new Set(
     found.flatMap((entry) => {
       const field = entry.kind === "candidate" ? entry.draft.element : entry.field;
-      return ((entry.kind === "candidate" && fillTypes[entry.draft.role]) ||
+      return ((entry.kind === "candidate" &&
+        (fillTypes[entry.draft.role] || entry.draft.role === "select")) ||
         (entry.kind === "unsupported" && entry.field)) &&
         !(entry.form === null && field && siteSearch(field))
         ? [entry.form]
@@ -490,7 +509,11 @@ function readLogin(document: Document, known: readonly LoginTarget[]): Observati
     ...kept(links, { optional: true }).slice(0, Math.max(0, maxCandidates - buttons.length)),
   ];
   if (chosen.length === 0) return { ok: false, reason: unlocated ? "no-locator" : "no-candidates" };
-  return withGap(observe(document, withSplitParts(document, chosen), gap === undefined), gap);
+  // A chosen characters group of selects the description cannot mark leaves its selects
+  // out, as controls the executor cannot act on (ADR 0091).
+  const characters = withCharacterMembers(document, withSplitParts(document, chosen));
+  const finalGap = characters.unmarked.size > 0 ? (gap ?? "unsupported-control") : gap;
+  return withGap(observe(document, characters.chosen, finalGap === undefined), finalGap);
 }
 
 /**

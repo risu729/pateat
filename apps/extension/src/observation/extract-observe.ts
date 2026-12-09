@@ -6,6 +6,8 @@ import type { ObservationGap, ObservationResult, Draft, Chosen } from "./extract
 import { landmarks } from "./extract-controls";
 import { bounded, uncutText, visibleText, language } from "./extract-text";
 import { nearCodeTexts, nearButtonTexts } from "./extract-near-text";
+import { mentionsPosition } from "../page/ordinal";
+import { characterGroups } from "../page/chosen-characters";
 
 /** A described result marked with why it is incomplete, if it is. */
 export const withGap = (
@@ -59,17 +61,26 @@ export function observe(
     },
   );
 
+  // A page that asks for chosen characters of a secret names their positions anew on every
+  // visit; no text of it that names one is described (ADR 0091), whether its group is
+  // marked or not, as one asking for positions 1, 2, 3... or of selects it cannot mark.
+  const asksCharacters =
+    candidates.some((candidate) => candidate.characters) ||
+    characterGroups(document, true).length > 0;
+  const positionFree = (text: string | undefined) =>
+    text !== undefined && !(asksCharacters && mentionsPosition(text)) ? text : undefined;
   const pageTitle = uncutText(document.title);
-  const title = pageTitle && hide(pageTitle);
+  const title = positionFree(pageTitle && hide(pageTitle));
   const headings = [
     ...new Set(
       queryAll(document, "h1, h2, h3").flatMap((heading) => {
         const text = visibleText(heading);
-        const hidden = text && hide(text);
+        const hidden = positionFree(text && hide(text));
         return hidden ? [hidden] : [];
       }),
     ),
   ].slice(0, maxHeadings);
+  const headerText = positionFree(header);
   // A split code's first input comes first in page order.
   const codeAt = near ? candidates.findIndex(isCodeField) : -1;
   const code = candidates[codeAt];
@@ -78,7 +89,7 @@ export function observe(
   // beside its placeholders, such as a timer or one typed character in a box of its own,
   // says nothing about the code or the button.
   const keepNear = (raw: string) => {
-    const text = hide(raw);
+    const text = positionFree(hide(raw));
     return text !== undefined &&
       !repeated.has(text) &&
       (text.replace(/\[(?:email|masked|number)\]/gu, "").match(/\p{L}/gu)?.length ?? 0) >= 2
@@ -118,7 +129,7 @@ export function observe(
     language: language(texts),
     ...(title ? { title } : {}),
     ...(headings.length ? { headings } : {}),
-    ...(header ? { headerText: header } : {}),
+    ...(headerText ? { headerText } : {}),
     ...(nearCode.length ? { nearCode } : {}),
     ...(nearButtons.length ? { nearButtons } : {}),
     complete,

@@ -14,6 +14,12 @@ kept apart from [ADR 0027](0027-per-account-login-routes.md)'s split code inputs
 [ADR 0061](0061-personal-details-during-a-login.md)'s split values. The points marked
 "agent's choice" below go beyond the owner's answer and are not confirmed by the owner.
 
+Related on 2026-12-09: [ADR 0091](0091-chosen-characters-of-a-secret.md) (owner, 16:25
+UTC, implemented) reuses this ADR's naming rule (one stem and the numbers 1, 2, 3…) for
+a group of one-character inputs or selects that take chosen characters of a secret, and
+the same layout label for its first input; such inputs (`maxlength` 1) are never parts
+here.
+
 Date: 2026-11-21
 
 ## Context

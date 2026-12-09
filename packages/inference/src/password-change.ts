@@ -82,8 +82,13 @@ export function passwordChangeForm(
   page: Pick<LoginObservation, "candidates">,
   group: string | undefined,
 ): { current: string | undefined } | undefined {
+  // An input of a secret's chosen characters takes one character, never a whole password
+  // (ADR 0091), so it is none of a password change's inputs.
   const passwords = page.candidates.filter(
-    (candidate) => candidate.role === "password" && candidate.group === group,
+    (candidate) =>
+      candidate.role === "password" &&
+      candidate.group === group &&
+      candidate.characters === undefined,
   );
   const readings = new Map(passwords.map((candidate) => [candidate, fieldReading(candidate)]));
   if (

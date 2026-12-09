@@ -126,7 +126,13 @@ export function loginSecretKind(
   fieldId: string,
 ): LoginSecretKind | undefined {
   if (connection.provider === "dummy")
-    return fieldId === "password" ? "password" : fieldId === "totp" ? "otp" : undefined;
+    return fieldId === "password"
+      ? "password"
+      : fieldId === "totp"
+        ? "otp"
+        : fieldId === "security-code"
+          ? "hidden"
+          : undefined;
   if (connection.provider !== "bitwarden") return undefined;
   const field = connection.items
     .find((item) => item.id === itemId)

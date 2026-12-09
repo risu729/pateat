@@ -26,6 +26,7 @@ import {
 import { namedSecretSlots, passwordChangeForm } from "./password-change";
 import {
   actionPurpose,
+  characterMembers,
   isActionRole,
   namesPasskey,
   registersPasskey,
@@ -48,9 +49,15 @@ const slotOption = (slot: SemanticSlot) => `s:${slot.id}`;
 /**
  * What a question shows of an element: never its locator. The first input of an
  * identifier split over several inputs (`parts`, ADR 0089) shows the length of all its
- * parts together, as the value goes into them without its spaces and hyphens.
+ * parts together, as the value goes into them without its spaces and hyphens. The first
+ * input of a secret's chosen characters (`members`, ADR 0091) says it takes the value one
+ * character per input, and the others that they belong to it.
  */
-const describeElement = (candidate: ObservedCandidate, parts?: readonly ObservedCandidate[]) => ({
+const describeElement = (
+  candidate: ObservedCandidate,
+  parts?: readonly ObservedCandidate[],
+  members?: readonly ObservedCandidate[],
+) => ({
   role: candidate.role,
   ...(candidate.label === undefined ? {} : { label: candidate.label }),
   ...(candidate.placeholder === undefined ? {} : { placeholder: candidate.placeholder }),
@@ -69,6 +76,17 @@ const describeElement = (candidate: ObservedCandidate, parts?: readonly Observed
           ? {}
           : { split: `part ${candidate.split.part} of ${candidate.split.of} of one value` }),
       }),
+  // The inputs of a secret's chosen characters (ADR 0091): the first one takes the value,
+  // the others none.
+  ...(members
+    ? {
+        characters: `the first of ${members.length} inputs that each take one character of a secret at a position the page chooses`,
+      }
+    : candidate.characters === undefined
+      ? {}
+      : {
+          characters: `input ${candidate.characters.member} of ${candidate.characters.of} for characters of one secret`,
+        }),
   ...(candidate.inputMode === undefined ? {} : { inputMode: candidate.inputMode }),
 });
 const untrusted =
@@ -148,7 +166,11 @@ const text = {
  */
 export function buildFieldQuestions(observation: LoginObservation, slots: readonly SemanticSlot[]) {
   const describe = (candidate: ObservedCandidate) =>
-    describeElement(candidate, splitParts(observation, candidate));
+    describeElement(
+      candidate,
+      splitParts(observation, candidate),
+      characterMembers(observation, candidate),
+    );
   const form: Questions = {};
   for (const candidate of observation.candidates) {
     const fits = slots.filter((slot) => slotAcceptsOn(observation, slot.kind, candidate));

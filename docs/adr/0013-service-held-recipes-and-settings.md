@@ -60,6 +60,13 @@ Amended on 2026-11-18 by
 (owner, 2026-11-19 01:37 UTC): a recipe starts on the other paths in its `starts` too
 ([Recipe lookup](#recipe-lookup)).
 
+Amended on 2026-12-09 by [ADR 0091](0091-chosen-characters-of-a-secret.md) (owner, 16:25
+UTC, implemented): a fill field of a secret's chosen characters takes a password or
+Hidden value, and one character of it goes into each member of its group, a `password`
+or `tel` input of `maxlength` 1 or a select; so one character of the login password may
+go into such a `tel` input or select ([Fill restrictions](#fill-restrictions)). Whole
+values keep the rules below.
+
 Date: 2026-10-10
 
 ## Context

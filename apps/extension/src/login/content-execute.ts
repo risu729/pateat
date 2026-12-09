@@ -1,5 +1,5 @@
 import type { LoginTarget } from "@pateat/contracts";
-import { comparableAccounts, fillShowsNone, fillShowsOther, formAccounts } from "../page/accounts";
+import { comparableAccounts, fillShowsOther, formAccounts } from "../page/accounts";
 import { isButton } from "../page/text";
 import { clickElement, pressElement, submitForm } from "../page/script-url-click";
 import { findTargets } from "../page/targets";
@@ -56,18 +56,24 @@ import { sendMessage } from "../messaging/protocol";
 import { destinationRefusal as refusedDestination } from "./destination-refusal";
 import { acceptsSecret, maskedSecret } from "./inputs";
 import { splitFieldParts, splitFits, typeSplit, withParts } from "./content-split-identifier";
+import {
+  askCharacters,
+  characterFields,
+  characterTakes,
+  fieldAccepts,
+  typeCharacters,
+} from "./content-characters";
 import { chooseFor } from "../page/choice-radio";
 import { stopSiteValues } from "../page/site-values";
 import { type ExecutionDetail, type ExecutionFailure, type TargetState, signInSlot } from "./wire";
 import type { ContentSession } from "./content-session";
 import type { ExecuteCommand, Respond } from "./content-command";
+import { answerExecution } from "./content-execute-answer";
+import { accountChecks } from "./content-account-check";
 import {
   pagePath,
-  switchFinder,
-  switchTimeoutMs,
   accountWaitMs,
   accountReserveMs,
-  clearTyped,
   matches,
   submitButton,
   accountQuietMs,
@@ -79,7 +85,6 @@ import {
   enter,
   pause,
   fillSettleMs,
-  loadOrLimit,
 } from "./content-dom";
 
 /** Runs one native login operation and answers it once it ended. */
@@ -88,7 +93,9 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
   let before: TargetState[] | undefined;
   // And those of another layout's next step on the same path (ADR 0060).
   let siblingsBefore: TargetState[][] | undefined;
-  void (async () => {
+  // The chosen characters the background gave (ADR 0091), cleared however the step ends.
+  const answered: string[][] = [];
+  const run = (async () => {
     const operation = command.operation;
     const nativeCancelled = () => context.sso.cancelled(operation.attemptId);
     let mutated = false;
@@ -155,66 +162,8 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
       context.forgetAttempt();
       context.filledAttempt = operation.attemptId;
     }
-    // The page shows another account: its switch, the recipe's or the page's own (ADR
-    // 0078), is clicked only by `login.switch`, once the background has recorded it.
-    const otherAccount = (switches: {
-      accountSwitch?: LoginTarget | undefined;
-      otherSwitch?: true | undefined;
-    }) => {
-      const find = switchFinder(switches);
-      const found = find?.() ?? [];
-      const element = found.length === 1 ? found[0] : undefined;
-      if (find && element instanceof HTMLElement) {
-        context.pendingSwitch = {
-          operationId: operation.operationId,
-          attemptId: operation.attemptId,
-          element,
-          find,
-          path: pagePath(),
-          expiresAt: Date.now() + switchTimeoutMs,
-        };
-        return { ...fail("wrong-account"), switchable: true as const };
-      }
-      return fail("wrong-account");
-    };
-    const nothingShown = (deferred: NonNullable<typeof context.deferredAccount>) =>
-      fillShowsNone(document, deferred);
-    /**
-     * Before a click or Enter's own checks: while a fill left its account check to it
-     * (`deferredAccount`) and the page still shows no identifier and has not loaded, waits
-     * for `load`, at most `accountWaitMs` and until `accountReserveMs` before the operation
-     * expires (ADR 0082), or the document's cancel. A wait that ran out goes on.
-     */
-    const deferredLoad = async () => {
-      const deferred = context.deferredAccount;
-      if (!deferred || document.readyState === "complete" || !nothingShown(deferred))
-        return undefined;
-      await loadOrLimit(
-        context.waits.signal,
-        Math.max(0, Math.min(accountWaitMs, operation.expiresAt - accountReserveMs - Date.now())),
-      );
-      if (nativeCancelled()) return fail("cancelled", "document-cancelled");
-      if (Date.now() >= operation.expiresAt) return fail("cancelled", "operation-expired");
-      if (step.path !== pagePath()) return fail("cancelled", "page-changed");
-      return undefined;
-    };
-    /**
-     * The check a fill left to this click or Enter, run with no wait just before the press:
-     * on another account the values the fill typed are cleared and nothing is pressed. It
-     * is used up by a submitting press or once the page shows an identifier; an advance
-     * on a page that still shows none leaves it for the next press.
-     */
-    const deferredOther = (submit: boolean) => {
-      const deferred = context.deferredAccount;
-      if (!deferred) return undefined;
-      if (!submit && nothingShown(deferred)) return undefined;
-      context.deferredAccount = undefined;
-      const other = fillShowsOther(document, deferred);
-      deferred.username = "";
-      if (!other) return undefined;
-      clearTyped(deferred.inputs);
-      return otherAccount(deferred);
-    };
+    // The account the page shows, and the check a fill left to the next press (ADR 0049).
+    const { otherAccount, deferredLoad, deferredOther } = accountChecks(context, operation, fail);
     // With an advance whose next step is on its path, that step's elements just before
     // the click or the first input; the answer reports them (ADR 0013).
     const measureNext = () => {
@@ -344,9 +293,14 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
       // date's part may be a select (ADR 0061); every other value goes into an input.
       const secretOf = (index: number) =>
         command.values.find((entry) => entry.slot === step.fields[index]!.slot)?.secret;
-      // A username or password never goes into a code input (issue #1413).
+      // A username or password never goes into a code input (issue #1413). A secret's
+      // chosen characters go into inputs or selects (ADR 0091).
       const usable = (input: Element | undefined, index: number) =>
-        (step.fields[index]!.keypad ? keyable(input) : takes(input, secretOf(index))) &&
+        (step.fields[index]!.keypad
+          ? keyable(input)
+          : step.fields[index]!.characters
+            ? characterTakes(input)
+            : takes(input, secretOf(index))) &&
         !(signInSlot(step.fields[index]!.slot) && codeMarked(input)) &&
         !(operation.signInFill && codeMarked(input));
       if (inputs.some((input, index) => !usable(input, index)))
@@ -355,6 +309,11 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
       // each as the recipe says (ADR 0089).
       const parts = splitFieldParts(step.fields, inputs);
       if (!parts) return fail("structural-mismatch", "split-mismatch");
+      // And a secret's chosen characters, with the positions the page names (ADR 0091).
+      const groups = characterFields(step.fields, inputs);
+      if (!groups) return fail("structural-mismatch", "characters-mismatch");
+      const accepts = (input: Control, index: number, secret: ReturnType<typeof secretOf>) =>
+        fieldAccepts(step.fields[index]!, input, secret);
       // Each field's keypad, which holds the keys, shown or not yet.
       const keypadOf = (index: number) => {
         const field = step.fields[index]!;
@@ -386,7 +345,7 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
       if (writableInputs.some((input) => formOf(input) !== form))
         return fail("structural-mismatch", "fields-split");
       // Every input the values go in, a split identifier's parts included (ADR 0089).
-      const checked = withParts(writableInputs, parts);
+      const checked = withParts(writableInputs, [...parts, ...groups.entries()]);
       // The form sends its values only to this document's origin, or to a destination
       // the background allows (ADR 0051); a passive fill's, through any submitter too.
       const fillDestinations = () =>
@@ -401,8 +360,9 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
       if (
         step.fields.some(
           (field, index) =>
-            !acceptsSecret(
+            !accepts(
               writableInputs[index]!,
+              index,
               command.values.find((entry) => entry.slot === field.slot)!.secret,
             ),
         )
@@ -486,7 +446,7 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
             )
           : parts.has(input)
             ? splitFits(parts.get(input)!, value.value)
-            : fitsControl(input, value);
+            : groups.has(input) || fitsControl(input, value);
       // Every value must fit its input before anything is filled (ADR 0010).
       if (
         step.fields.some(
@@ -498,6 +458,10 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
         )
       )
         return fail("value-mismatch");
+      // Only the characters at the positions the page names now, from the background; none
+      // fills nothing (ADR 0091).
+      const characters = await askCharacters(groups, answered, context.token, operation);
+      if (!(characters instanceof Map)) return fail("value-mismatch", characters.detail);
       // A keypad that already shows its keys must show exactly one for each character of
       // its value before anything is typed, in any field (ADR 0067). One that
       // opens when its field is pressed is checked once it opens.
@@ -559,7 +523,7 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
             current[0] !== input ||
             !usable(input, index) ||
             formOf(input) !== form ||
-            !acceptsSecret(input, value.secret) ||
+            !accepts(input, index, value.secret) ||
             !fits(input, value)
           )
             return fail(
@@ -571,7 +535,8 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
                   : "field-changed",
             );
           const own = parts.get(input);
-          const all = own ?? [input];
+          const group = groups.get(input);
+          const all = own ?? group?.members ?? [input];
           if (
             operation.signInFill &&
             passiveKeeps(window, operation, all, value.secret, () =>
@@ -715,7 +680,8 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
             )
               return fail("cancelled", "field-changed");
             if (input instanceof HTMLInputElement) context.filled.add(input);
-            for (const part of own ?? []) context.filled.add(part);
+            for (const part of own ?? group?.members ?? [])
+              if (part instanceof HTMLInputElement) context.filled.add(part);
             // The code goes in now; the page's own reaction is measured from here. The
             // page may change between characters, so each one repeats the checks. A
             // split date's select gets its option instead (ADR 0061), and a split
@@ -730,9 +696,9 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
                 const now = matches(field.target);
                 return now.length !== 1 ||
                   now[0] !== input ||
-                  !takes(input, value.secret) ||
+                  !usable(input, index) ||
                   formOf(input) !== form ||
-                  !acceptsSecret(input, value.secret) ||
+                  !accepts(input, index, value.secret) ||
                   !fits(input, value)
                   ? "field-changed"
                   : undefined;
@@ -747,9 +713,12 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
                   typing,
                   (part) => writable(part) && formOf(part) === form,
                 )
-              : enter(input, value, setter, typing, (option) =>
-                  context.chosen.push([input as HTMLSelectElement, option]),
-                ));
+              : group
+                ? typeCharacters(group, characters.get(input)!, setter, typing, context.chosen)
+                : enter(input, value, setter, typing, (option) =>
+                    context.chosen.push([input as HTMLSelectElement, option]),
+                  ));
+            characters.get(input)?.fill("");
             if (stopped && code?.submitted()) return fail("submitted");
             // A value the page kept a character of out is never submitted.
             if (stopped && !taken(input, stopped)) {
@@ -803,7 +772,12 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
           // A page that cleared a filled, still writable input changed its form. Repair
           // that structure before reading required/ARIA/feedback as a rejected value; a
           // page that set its form up as it loaded was sent nothing, so the step is retried.
+          // One that was given chosen characters, with no key pressed that could have
+          // submitted (ADR 0067), ends at once and is never filled again in this visit: a
+          // retry would let it ask for other positions (ADR 0091).
           const emptied = emptiedFill(checked.inputs, baseline, writable);
+          if (emptied === "loaded" && answered.length && !keyPressed)
+            return fail("cancelled", "form-changed");
           if (emptied === "loaded" && !keyPressed && !operation.signInFill) mutated = false;
           if (emptied) return fail("structural-mismatch", "form-changed");
           const rejection = fillRejection(checked.inputs, baseline);
@@ -956,37 +930,6 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
       : pagePath() !== step.path
         ? fail("timeout", "page-changed")
         : fail("timeout");
-  })()
-    // A thrown execution may already have mutated the page. Never advertise a safe retry.
-    .then(
-      (result) =>
-        respond({
-          ...result,
-          ...(before && (result.ok || ("reason" in result && result.reason === "captcha"))
-            ? { before }
-            : {}),
-          ...(siblingsBefore && (result.ok || ("reason" in result && result.reason === "captcha"))
-            ? { siblingsBefore }
-            : {}),
-          operationId: command.operation.operationId,
-          documentId: command.operation.document.documentId,
-        }),
-      () =>
-        respond({
-          ok: false,
-          reason: "cancelled",
-          detail: "threw",
-          mutation: "possible",
-          operationId: command.operation.operationId,
-          documentId: command.operation.document.documentId,
-        }),
-    )
-    .finally(() => {
-      for (const entry of command.values) entry.value = "";
-      if (command.account) command.account.username = "";
-      if (command.list) {
-        command.list.username = "";
-        command.list.others.fill("");
-      }
-    });
+  })();
+  answerExecution(run, command, respond, () => ({ before, siblingsBefore }), answered);
 }

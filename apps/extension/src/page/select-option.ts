@@ -9,6 +9,7 @@
 
 import type { DatePart } from "@pateat/contracts";
 import { blurElement, focusElement, focusedElement } from "./focus";
+import { choosableOptions } from "./options";
 
 const selectedIndex = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "selectedIndex");
 
@@ -43,18 +44,6 @@ function optionDigits(text: string): string | undefined {
 function valueDigits(option: HTMLOptionElement): string | undefined {
   const digits = optionDigits(option.value);
   return digits?.startsWith("-") ? undefined : digits;
-}
-
-/** The options a person could choose: enabled, shown, and not in a disabled group. */
-function choosableOptions(select: HTMLSelectElement): HTMLOptionElement[] {
-  return [...select.options].filter((option) => {
-    const group = option.parentElement;
-    return !(
-      option.disabled ||
-      option.hidden ||
-      (group instanceof HTMLOptGroupElement && group.disabled)
-    );
-  });
 }
 
 /**

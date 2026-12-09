@@ -182,6 +182,8 @@ export const generationInstructions = [
   "with no group, the action is the button after them in page order that submits them.",
   "Elements with split are the parts of one identifier typed in turn into consecutive",
   "inputs without its spaces and hyphens: map its slot to part 1 alone, never another part.",
+  "Elements with characters each take one character of a secret at a position the page",
+  "chooses: map the password or hidden slot whose secret the label names to member 1 alone.",
   "Use only candidate and slot IDs from the input.",
   "Never name a button that registers, creates, adds or sets up a passkey or security key,",
   "or one the plan uses, as passkeyButton.",
