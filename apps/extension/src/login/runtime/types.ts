@@ -367,6 +367,12 @@ export type Execution = {
    * amendment of 2026-11-04). Kept in memory only.
    */
   emptyJudged?: string;
+  /**
+   * Why the latest page was not sent to the judge (`recipe.judge` `not-sent`), so a result
+   * that settles as unknown there names `sign-in-shown` as its cause also when only a
+   * route's sign-in input kept hidden held the page back (#1674). In memory only.
+   */
+  unjudged?: string;
   /** How many times that document was asked so (`DESCRIBED_WATCHES`). In memory only. */
   emptyWatches?: { documentId: string; count: number };
   /**

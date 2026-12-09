@@ -10,7 +10,8 @@ import { codeFieldSource } from "./code-source";
 import { isClickLayer, showsStep } from "./overlaid-control";
 import { visible } from "./code-submission";
 import { autocompleteTokens, findTargets } from "./targets";
-import { closestAcross } from "./shadow";
+import { closestAcross, containsAcross } from "./shadow";
+import { openModals } from "./text";
 import {
   controlContent,
   controlName,
@@ -152,6 +153,14 @@ export function passwordChoice(
   const text = controlText(element);
   return text !== undefined && namesPasswordChoice(text);
 }
+/**
+ * Whether an open modal dialog that does not hold `element` shows ({@link openModals}): the
+ * page asks the person something in front of it, as ANA's confirmation of the sign-in
+ * does in front of its closed sign-in dialog (ADR 0029 amendment of 2026-12-09, #1674).
+ */
+function modalElsewhere(element: Element): boolean {
+  return openModals(element.ownerDocument).some((modal) => !containsAcross(modal, element));
+}
 /** Whether a target names its element by its accessible name, which a fragment link may be. */
 const byName = (target: LoginMarkerTarget) => target.by === "accessible-name";
 /**
@@ -161,6 +170,8 @@ const byName = (target: LoginMarkerTarget) => target.by === "accessible-name";
  * `described-writable` or `described-clickable`, a writable input or a clickable button
  * that is also visible as the page's description reads it; with `password-choice`, a shown
  * control that names the password choice, {@link passwordChoice}, ADR 0048; with
+ * `input-unless-modal`, such an input shown or not, unless it is not shown while an open
+ * modal dialog that does not hold it shows ({@link modalElsewhere}); with
  * `totp-code`, a writable input whose page does not say its code was sent,
  * {@link codeFieldSource}, ADR 0027 amendment of 2026-11-17; with `watched-totp-code`, an
  * empty writable input whose page names an authenticator app, same amendment); without
@@ -191,6 +202,8 @@ export function targetState(
     (require === "shown" && !shown) ||
     (require === "input" && !signInInput(element)) ||
     (require === "shown-input" && !(signInInput(element) && shown)) ||
+    (require === "input-unless-modal" &&
+      !(signInInput(element) && (shown || !modalElsewhere(element)))) ||
     (require === "password-choice" && !passwordChoice(element, { fragment })) ||
     (require === "authenticator-choice" && !authenticatorChoice(element)) ||
     (require === "totp-code" && !(writable(element) && codeFieldSource(element) !== "sent")) ||

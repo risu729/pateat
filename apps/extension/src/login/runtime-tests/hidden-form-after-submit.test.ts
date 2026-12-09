@@ -35,6 +35,7 @@ describe("a sign-in form kept hidden after the submit (ADR 0029)", () => {
     fake.state.unobservable = new Set();
     fake.state.disabled = new Set();
     fake.state.hiddenInputs = new Set();
+    fake.state.modal = false;
     fake.state.awaited = { ok: true };
     fake.state.onAwait = undefined;
     fake.state.executeReply = undefined;
@@ -291,7 +292,113 @@ describe("a sign-in form kept hidden after the submit (ADR 0029)", () => {
       );
       expect(status()).not.toMatchObject([{ state: "authenticated" }]);
       expect(judge).not.toHaveBeenCalled();
+      // The result that settles says why, though no sign-in input shows (#1674).
+      await vi.waitFor(
+        () =>
+          expect(report).toHaveBeenCalledWith(
+            expect.objectContaining({
+              type: "attempt",
+              outcome: "unknown-submit",
+              settled: true,
+              cause: "sign-in-shown",
+            }),
+          ),
+        { timeout: 6_000 },
+      );
     },
     10_000,
   );
+
+  describe("a modal dialog in front of the form its own document hid (#1674)", () => {
+    // ANA (2026-12-09): the submit's document closed its sign-in dialog, whose inputs stay
+    // hidden in it, and opened a modal dialog that asks to confirm the sign-in, with no
+    // sign of ADR 0029 (ADR 0029 amendment of 2026-12-09).
+    const confirmPage = {
+      ...signedInPage,
+      observation: {
+        ...signedInPage.observation,
+        candidates: [
+          { id: "c1", role: "button", target: target("cancel"), label: "Cancel" },
+          { id: "c2", role: "button", target: target("confirm"), label: "Log in" },
+        ],
+      },
+    };
+    function confirms(modal: boolean) {
+      fake.state.signs = {
+        password: false,
+        code: false,
+        captcha: false,
+        invalid: false,
+        alert: false,
+      };
+      fake.state.onExecute = async (message) => {
+        const step = (message["operation"] as { step: { kind: string } }).step;
+        if (step.kind !== "click") return;
+        fake.state.present = new Set(["password", "cancel", "confirm"]);
+        fake.state.hiddenInputs = new Set(["password"]);
+        fake.state.modal = modal;
+        fake.state.extracted = { "signed-in": confirmPage };
+      };
+    }
+
+    it("sends the page to the judge, whose challenge leaves it to the person", async () => {
+      confirms(true);
+      const { h, judge, report } = start(withoutMarker, { verdict: "challenge" });
+      expect(await h.hello()).toEqual({ ok: true });
+      await vi.waitFor(() => expect(status()).toMatchObject([{ state: "watching" }]), {
+        timeout: 15_000,
+      });
+      expect(judge).toHaveBeenCalledTimes(1);
+      expect(report).toHaveBeenCalledWith(
+        expect.objectContaining({ type: "judge", verdict: "challenge" }),
+      );
+      expect(report).not.toHaveBeenCalledWith(
+        expect.objectContaining({ type: "judge", reason: "sign-in-shown" }),
+      );
+    }, 20_000);
+
+    it("completes it only on the judge's own signed-in, never undecided", async () => {
+      confirms(true);
+      const { h, judge, report } = start(withoutMarker, {
+        verdict: "unclear",
+        reason: "daily-limit",
+      });
+      expect(await h.hello()).toEqual({ ok: true });
+      await vi.waitFor(
+        () =>
+          expect(report).toHaveBeenCalledWith(
+            expect.objectContaining({
+              type: "judge",
+              verdict: "unclear",
+              notCompleted: "hidden-field",
+            }),
+          ),
+        { timeout: 15_000 },
+      );
+      expect(judge).toHaveBeenCalledTimes(1);
+      expect(status()).not.toMatchObject([{ state: "authenticated" }]);
+    }, 20_000);
+
+    it("keeps the page from the judge without such a modal", async () => {
+      confirms(false);
+      const { h, judge, report } = start(withoutMarker, { verdict: "challenge" });
+      expect(await h.hello()).toEqual({ ok: true });
+      await vi.waitFor(
+        () =>
+          expect(report).toHaveBeenCalledWith(
+            expect.objectContaining({
+              type: "attempt",
+              outcome: "unknown-submit",
+              settled: true,
+              cause: "sign-in-shown",
+            }),
+          ),
+        { timeout: 15_000 },
+      );
+      expect(report).toHaveBeenCalledWith(
+        expect.objectContaining({ type: "judge", verdict: "not-sent", reason: "sign-in-shown" }),
+      );
+      expect(judge).not.toHaveBeenCalled();
+    }, 20_000);
+  });
 });

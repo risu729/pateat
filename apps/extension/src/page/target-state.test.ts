@@ -120,6 +120,54 @@ describe("targetState", () => {
     expect(targetState(document, field, "shown-input")).toBe("unique");
   });
 
+  describe("a sign-in input hidden while another modal dialog shows (#1674)", () => {
+    // ANA (2026-12-09): the page closes its sign-in dialog, whose inputs stay in it, and
+    // opens a modal dialog that asks to confirm the sign-in (ADR 0029 amendment of
+    // 2026-12-09).
+    const field = { by: "id", value: "member" } as const;
+    const signInDialog = (open: boolean) => `<div role="dialog"
+        ${open ? 'aria-modal="true"' : 'aria-hidden="true" style="display:none"'}>
+        <form><input id="member" autocomplete="username"></form>
+      </div>`;
+    const confirmDialog = `<div role="dialog" aria-modal="true">
+        <h3>Before you sign in</h3><button>Cancel</button><button>Log in</button>
+      </div>`;
+
+    it("does not count it behind an open modal that does not hold it", () => {
+      page(signInDialog(false) + confirmDialog);
+      expect(targetState(document, field, "input")).toBe("unique");
+      expect(targetState(document, field, "input-unless-modal")).toBe("unusable");
+    });
+
+    it("counts it, hidden, without such a modal", () => {
+      page(signInDialog(false));
+      expect(targetState(document, field, "input-unless-modal")).toBe("unique");
+      // A modal that is not shown is not open.
+      page(
+        signInDialog(false) +
+          confirmDialog.replace('aria-modal="true"', 'aria-modal="true" hidden'),
+      );
+      expect(targetState(document, field, "input-unless-modal")).toBe("unique");
+    });
+
+    it("counts it when the open modal holds it, or when it shows", () => {
+      page(`<div role="dialog" aria-modal="true">
+          <form><input id="member" autocomplete="username" style="display:none"></form>
+        </div>`);
+      expect(targetState(document, field, "input-unless-modal")).toBe("unique");
+      page(`<form><input id="member" autocomplete="username"></form>${confirmDialog}`);
+      expect(targetState(document, field, "input-unless-modal")).toBe("unique");
+    });
+
+    it("does not count it behind a dialog opened with showModal()", () => {
+      page(`${signInDialog(false)}<dialog id="confirm"><button>Log in</button></dialog>`);
+      (document.getElementById("confirm") as HTMLDialogElement).showModal();
+      expect(targetState(document, field, "input-unless-modal")).toBe("unusable");
+      (document.getElementById("confirm") as HTMLDialogElement).close();
+      expect(targetState(document, field, "input-unless-modal")).toBe("unique");
+    });
+  });
+
   it("names the check that decided each state, as codes", () => {
     const check = (html: string, require: TargetRequirement = "described-writable") => {
       page(html);

@@ -131,6 +131,12 @@ step's own document and on its sign-in path with the route's sign-in inputs gone
 it, completes the login unconfirmed; see
 [the amendment below](#amendment-a-page-with-nothing-to-describe-completes-unconfirmed-2026-11-28).
 
+Amended on 2026-12-09 (an agent's choice, a fix of the judge gate against this ADR's own
+`judge` decision, [#1674](https://github.com/risu729/pateat/issues/1674)): on a page
+with no sign, a route's sign-in input that is only hidden while an open modal dialog
+that does not hold it shows does not keep the page from the judge; see
+[the amendment below](#amendment-a-modal-dialog-in-front-of-a-hidden-sign-in-form-2026-12-09).
+
 Date: 2026-10-12
 
 ## Context
@@ -1277,3 +1283,59 @@ as the password step of an identifier-first recipe, is not corrected.
 Not chosen: reading the click layers of ADR 0090 as markers on the signed-in page
 (the stable ones show on the sign-in page too), and leaving the result unknown (every
 Endeavour login then ends unknown and the next one in the tab is fill-only).
+
+## Amendment: a modal dialog in front of a hidden sign-in form (2026-12-09)
+
+Context: on ANA (`https://www.ana.co.jp/ja/jp/`, Real Chrome on build 9220065,
+2026-12-09 21:53 UTC, [#1674](https://github.com/risu729/pateat/issues/1674)) Pateat
+pressed ログイン in the site's sign-in dialog. In the same document and on the same
+path, the site closed that dialog, whose inputs (`#member_no`, `#member_password`) stay
+in it hidden, and opened another modal dialog, 「会員ログインされる方へ」, that asks to
+confirm the sign-in with 中止する and ログイン and a check box
+「次回以降、この確認画面を表示しない」. The sign-in state read no sign (`judge`), but
+the judge gate counted the route's sign-in inputs even hidden in the step's own document
+(amendment of 2026-11-21), so the page was not sent (`recipe.judge` `not-sent`
+`sign-in-shown`) and the result settled as unknown (`unknown-submit`) with no cause on
+its line. The site's public page and script, read on 2026-12-09, mark both dialogs
+`role="dialog"`; its modal script sets `aria-modal="true"` on the dialog it opens and
+`aria-hidden="true"` with `aria-modal="false"` on the others.
+
+Decision (agent's, a fix of the gate against this ADR's own decision for `judge`):
+
+- When the sign-in state reads `judge` (no S1 to S5 and no evidence), a route's sign-in
+  input counts for the judge gate unless it is not shown while an open modal dialog that
+  does not hold it shows (`input-unless-modal`, `modalElsewhere` in
+  `apps/extension/src/page/target-state.ts`, read in `learn` in
+  `apps/extension/src/login/runtime/judge.ts`). An open modal dialog is one the
+  2026-10-13 rule reads (`openModals` in `apps/extension/src/page/text.ts`): a shown
+  element with `aria-modal="true"` and the role `dialog` or `alertdialog`, or a
+  `<dialog>` opened with `showModal()`. The page asks the person something in front of
+  the form, so it goes to the judge. This holds in the step's own document and for
+  watched logins, as the amendment of 2026-11-22 does for a code page.
+- Such a page completes the login only on the judge's own `signed-in`, never on an
+  undecided or `optional` answer (`notCompleted` `hidden-field`, amendment of
+  2026-11-21). A page that asks to confirm the sign-in is a `challenge`
+  ([ADR 0065](0065-optional-pages-after-a-sign-in.md) decision 1): the login is left to
+  the person, watched ([ADR 0027](0027-per-account-login-routes.md)), and nothing is
+  pressed.
+- Every other reading keeps the earlier rule, and so does a page with a hidden form and
+  no such modal: in the step's own document a form that hides itself again after a
+  failure, or while the site answers, is still the sign-in page.
+- A result that settles as unknown on a page the gate held back for a route's sign-in
+  input it found there, even hidden, names `sign-in-shown` as its `cause`, as one that
+  shows the input (S1) does (`unjudged` in
+  `apps/extension/src/login/runtime/reconcile.ts`).
+
+Not chosen (the agent's): reading a shown input behind such a modal as not shown for S1
+too, which would change the failure rules F1 and F2 on a page that shows its failure in
+a modal in front of the form; a hit test at the input's center, as a hidden input has no
+box; and counting no input inside any closed dialog, which would also change the owner's
+rule of 2026-11-21 for watched logins.
+
+Consequences: the person's own press of the confirmation's button does not complete the
+login. ANA signs in in the same document, on the same path, without a new document, and
+the watch reads only a new document, another route (ADR 0027 amendment of 2026-10-25), a
+page that described nothing (amendment of 2026-11-04) or a changed code field (amendment
+of 2026-11-17), so it does not read that page again. A later page of the site keeps the
+closed sign-in dialog with its inputs hidden, which a watched login still counts, so
+without E1 or E2 that page is not sent to the judge either. Both are left to the owner.
