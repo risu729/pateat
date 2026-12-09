@@ -10,8 +10,8 @@ import { codeFieldSource } from "./code-source";
 import { isClickLayer, showsStep } from "./overlaid-control";
 import { visible } from "./code-submission";
 import { autocompleteTokens, findTargets } from "./targets";
-import { closestAcross } from "./shadow";
-import { dialogOf, flatContains, openModals, shown as rendered } from "./text";
+import { closestAcross, flatContains } from "./shadow";
+import { dialogOf, openModals, shown as rendered } from "./text";
 import {
   controlContent,
   controlName,

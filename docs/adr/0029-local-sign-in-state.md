@@ -1309,8 +1309,9 @@ Decision (agent's, a fix of the gate against this ADR's own decision for `judge`
   `apps/extension/src/page/target-state.ts`, read in `learn` in
   `apps/extension/src/login/runtime/judge.ts`). Its dialog container is the nearest
   `<dialog>` or element with the role `dialog` or `alertdialog` around it in the flat
-  tree, through slots and shadow roots (`dialogOf` and `flatContains` in
-  `apps/extension/src/page/text.ts`); it is closed when it is not shown or is marked
+  tree, through slots and shadow roots (`dialogOf` in `apps/extension/src/page/text.ts`,
+  and `flatContains` in `apps/extension/src/page/shadow.ts` for whether a modal holds
+  it); it is closed when it is not shown or is marked
   `aria-modal="false"`. An open modal dialog is one the 2026-10-13 rule reads
   (`openModals`): a shown element with `aria-modal="true"` and the role `dialog` or
   `alertdialog`, or a `<dialog>` opened with `showModal()`. The page closed the dialog
