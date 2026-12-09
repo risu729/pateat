@@ -590,7 +590,8 @@ const unlocatedGap = (role: ObservedCandidate["role"]): LoginGap =>
  * The open modal dialogs (`openModals`) that show a described password field, in the
  * flat tree (`flatContains`), so a dialog component's slotted content counts as its
  * own, each the innermost around its field (`modalOf`), with every open modal (`open`):
- * a modal that asks for the password again over a signed-in settings page, such as one before a phone number change (#1666, 2026-12-09). The page
+ * a modal that asks for the password again over a signed-in settings page, such as one
+ * before a phone number change (#1666, 2026-12-09). The page
  * behind such a modal is blocked until it closes (`showModal()` makes it inert, and
  * `aria-modal="true"` declares it so), so its controls are left out of the description,
  * as another form's are: a settings page's repeated buttons never mark the dialog
