@@ -57,6 +57,7 @@ export {
   chooseResultSchema,
   siteAccountResultSchema,
   type ExecutionDetail,
+  type ExecutionFailure,
   executionResultSchema,
   AWAIT_MISSES,
   type AwaitMiss,

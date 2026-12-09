@@ -36,6 +36,8 @@ export interface FillBaseline {
   readonly texts: ReadonlySet<string>;
   /** Per filled input: whether it was marked invalid, and its custom validity message. */
   readonly inputs: readonly { ariaInvalid: boolean; customError: string }[];
+  /** Whether the document was still loading (`readyState` before `complete`). */
+  readonly loading: boolean;
 }
 
 const validityFlags = [
@@ -98,7 +100,29 @@ export function fillBaseline(inputs: readonly FilledControl[]): FillBaseline {
       ariaInvalid: ariaInvalid(input),
       customError: input.validity.customError ? input.validationMessage : "",
     })),
+    loading: (inputs[0]?.ownerDocument ?? document).readyState !== "complete",
   };
+}
+
+/**
+ * Whether the page emptied a filled input that is still `writable` once a preparing fill's
+ * handlers ran: its form changed, and nothing reads the emptied value as rejected (ADR
+ * 0010 amendment of 2026-11-07). `loaded` when the document finished loading since
+ * `baseline` was read, as a page that writes a remembered username, or nothing, into its
+ * fields once loaded does: nothing went to the site, so the fill may run again (ADR 0010
+ * amendment of 2026-12-09).
+ */
+export function emptiedFill(
+  inputs: readonly FilledControl[],
+  baseline: FillBaseline,
+  writable: (input: HTMLInputElement) => boolean,
+): "emptied" | "loaded" | undefined {
+  const emptied = inputs.some(
+    (input) => input instanceof HTMLInputElement && input.value === "" && writable(input),
+  );
+  if (!emptied) return undefined;
+  const loaded = (inputs[0]?.ownerDocument ?? document).readyState === "complete";
+  return baseline.loading && loaded ? "loaded" : "emptied";
 }
 
 /** The fixed codes {@link fillRejection} returns. */

@@ -18,7 +18,9 @@ slots with these hints too
 
 Amended on 2026-11-07 with fixed fill-rejection diagnostics (implementation detail;
 see below). Amended the same day for cleared filled inputs and for the owner's
-03:45 UTC separator-insertion decision, implemented below.
+03:45 UTC separator-insertion decision, implemented below. Amended on 2026-12-09 for a
+form the page sets up once it has loaded (an agent's fix of
+[issue 1962](https://github.com/risu729/pateat/issues/1962), below).
 
 Date: 2026-10-10
 
@@ -237,3 +239,37 @@ covers, such as hiragana into katakana or `-` into `ー`, is now refused. The ch
 after the last character and again after `change` and blur, together with the
 `maxlength` limit and the separator exception above. No site-specific rule or wait is
 added.
+
+## Amendment 2026-12-09: a form set up once the page loaded
+
+[Issue 1962](https://github.com/risu729/pateat/issues/1962): on 2026-12-09 at 13:08 UTC
+in the owner's Chrome, a bank's identifier page (a Temenos Connect sign-in) got its
+username from a preparing fill before the document had loaded. The page's own script
+checks `document.readyState` every 100 ms and, once it is `complete`, writes the value
+of its remember-me cookie into the field: empty without the cookie. The fill's check
+after its handlers ran found the filled input empty and still writable and ended the
+step `structural-mismatch` with `form-changed`, as the amendment of 2026-11-07 says.
+Because Pateat had typed into the page, the failure reported a possible change, so the
+attempt reconciled for 150 seconds, settled as unknown and was watched for 10 minutes,
+during which the site's other tabs were refused `origin-busy`
+([ADR 0022](0022-login-attempts-per-tab-and-origin.md)). The recipe was right, so a
+repair could not help.
+
+Decision (an agent's, applying the existing retry rule): the fill's baseline records
+whether the document was still loading when the values went in. When the check finds a
+filled input emptied and still writable, and the document was loading then and has
+loaded since, the step still ends `structural-mismatch` with `form-changed`, but reports
+no change on the page (`mutation: "none"`), unless a key of the page's software keyboard
+was pressed ([ADR 0067](0067-software-keyboard-entry.md)). A preparing fill presses
+nothing and was in the same document and path throughout, so nothing went to the site;
+the attempt becomes `retryable` and fills the step again at once, within its retry
+budget (owner decision, 2026-10-12), now that the page has set its form up. A page that
+empties the field again spends the budget and ends `retry-limit`, which holds no other
+tab. An input the page emptied in a document that had already loaded when the fill
+began is handled as before.
+
+The rule names no site ([ADR 0033](0033-no-site-specific-features.md)) and adds no wait:
+`load` is a signal the fill reads, not one it waits for. A page whose script runs its
+reset after the fill's check has passed, as one that sets its form up more than half a
+second after the values went in, is still caught only by the check before the click,
+which reconciles as before.

@@ -22,7 +22,13 @@ import {
   visible,
   watchCodeSubmission,
 } from "../page/code-submission";
-import { fillBaseline, fillRejection, inputValueMismatch, unreadyForm } from "../page/fill-checks";
+import {
+  emptiedFill,
+  fillBaseline,
+  fillRejection,
+  inputValueMismatch,
+  unreadyForm,
+} from "../page/fill-checks";
 import {
   clickDestinations,
   formDestinations,
@@ -52,7 +58,7 @@ import { acceptsSecret, maskedSecret } from "./inputs";
 import { splitFieldParts, splitFits, typeSplit, withParts } from "./content-split-identifier";
 import { chooseFor } from "../page/choice-radio";
 import { stopSiteValues } from "../page/site-values";
-import { type ExecutionDetail, type TargetState, signInSlot } from "./wire";
+import { type ExecutionDetail, type ExecutionFailure, type TargetState, signInSlot } from "./wire";
 import type { ContentSession } from "./content-session";
 import type { ExecuteCommand, Respond } from "./content-command";
 import {
@@ -88,19 +94,7 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
     let mutated = false;
     // A key of the page's keypad was pressed (ADR 0067).
     let keyPressed = false;
-    const fail = (
-      reason:
-        | "structural-mismatch"
-        | "timeout"
-        | "cancelled"
-        | "wrong-account"
-        | "value-mismatch"
-        | "fill-rejected"
-        | "submitted"
-        | "captcha",
-      detail?: ExecutionDetail,
-      fieldIndex?: number,
-    ) => ({
+    const fail = (reason: ExecutionFailure, detail?: ExecutionDetail, fieldIndex?: number) => ({
       ok: false,
       reason,
       ...(fieldIndex === undefined ? {} : { fieldIndex }),
@@ -807,13 +801,11 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
           if (checked.inputs.some((input) => !input.isConnected))
             return fail("structural-mismatch", "form-replaced");
           // A page that cleared a filled, still writable input changed its form. Repair
-          // that structure before reading required/ARIA/feedback as a rejected value.
-          if (
-            checked.inputs.some(
-              (input) => input instanceof HTMLInputElement && input.value === "" && writable(input),
-            )
-          )
-            return fail("structural-mismatch", "form-changed");
+          // that structure before reading required/ARIA/feedback as a rejected value; a
+          // page that set its form up as it loaded was sent nothing, so the step is retried.
+          const emptied = emptiedFill(checked.inputs, baseline, writable);
+          if (emptied === "loaded" && !keyPressed) mutated = false;
+          if (emptied) return fail("structural-mismatch", "form-changed");
           const rejection = fillRejection(checked.inputs, baseline);
           if (rejection)
             return fail("fill-rejected", rejection.detail, checked.fieldOf(rejection.fieldIndex));
