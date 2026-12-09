@@ -7,6 +7,7 @@ import { landmarks } from "./extract-controls";
 import { bounded, uncutText, visibleText, language } from "./extract-text";
 import { nearCodeTexts, nearButtonTexts } from "./extract-near-text";
 import { mentionsPosition } from "../page/ordinal";
+import { characterGroups } from "../page/chosen-characters";
 
 /** A described result marked with why it is incomplete, if it is. */
 export const withGap = (
@@ -61,8 +62,11 @@ export function observe(
   );
 
   // A page that asks for chosen characters of a secret names their positions anew on every
-  // visit; no text of it that names one is described (ADR 0091).
-  const asksCharacters = candidates.some((candidate) => candidate.characters);
+  // visit; no text of it that names one is described (ADR 0091), whether its group is
+  // marked or not, as one asking for positions 1, 2, 3... or of selects it cannot mark.
+  const asksCharacters =
+    candidates.some((candidate) => candidate.characters) ||
+    characterGroups(document, true).length > 0;
   const positionFree = (text: string | undefined) =>
     text !== undefined && !(asksCharacters && mentionsPosition(text)) ? text : undefined;
   const pageTitle = uncutText(document.title);

@@ -1,7 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseLoginRecipe, type LocalSettings, type LoginStep } from "@pateat/contracts";
+import type { Runtime } from "../runtime/state";
 const fake = await vi.hoisted(async () => (await import("./browser-fake")).createBrowserFake());
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
+// Each runtime the harness creates, so a test can read the values it still holds.
+const runtimes = vi.hoisted(() => [] as Runtime[]);
+vi.mock("../runtime/state", async (original) => {
+  const actual = await original<typeof import("../runtime/state")>();
+  return {
+    ...actual,
+    createRuntimeState: (...args: Parameters<typeof actual.createRuntimeState>) => {
+      const rt = actual.createRuntimeState(...args);
+      runtimes.push(rt);
+      return rt;
+    },
+  };
+});
 vi.stubEnv("MODE", "production");
 const { createRuntimeTestHarness } = await import("./harness");
 const { origin, sender, target, recipe, savedBinding, harness, realTime } =
@@ -166,13 +180,19 @@ describe("the worker's answer to a page's chosen characters request (ADR 0091)",
     expect(answers).toEqual([{ ok: false }, { ok: false }, { ok: false }]);
   });
 
-  it("refuses a request after the step ended", async () => {
+  it("drops the value once the step ended, and refuses a request then", async () => {
     let filling: Operation | undefined;
+    let held: Map<string, string> | undefined;
     const h = await started(async (_h, operation) => {
       filling = operation;
+      held = runtimes.at(-1)!.chosenSecrets.values().next().value?.values;
     });
     // The fill answered and the click ran.
     await vi.waitFor(() => expect(attempts()).toMatchObject([{ stepIndex: 1 }]));
+    // The worker held the value while the page filled, and holds nothing once it answered.
+    expect(held).toBeDefined();
+    expect(held!.size).toBe(0);
+    expect(runtimes.at(-1)!.chosenSecrets.size).toBe(0);
     expect(await ask(h, filling!, [2, 5, 9])).toEqual({ ok: false });
   });
 
@@ -198,7 +218,7 @@ describe("the worker's answer to a page's chosen characters request (ADR 0091)",
     expect(answers).toEqual([answer]);
   });
 
-  it("gives a sign-in fill no characters, and leaves its field out", async () => {
+  it("leaves a sign-in fill's chosen characters field out, so its page gets no characters", async () => {
     const answers: unknown[] = [];
     await started(
       async (h, operation) => {

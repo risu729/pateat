@@ -1421,12 +1421,17 @@ the value's characters, none past its end) and answers only those characters, on
 only for a password or Hidden field; a refusal fills nothing and presses nothing
 (`value-mismatch`, `characters-refused`). The content script then types each character a
 frame apart, or chooses the select's one matching option, and clears the characters
-however the step ends. A step that was given characters is never retried in the same
-visit: a page that clears its inputs as it loads makes it reconcile instead. Nothing
-about the positions is kept across pages, and no log holds a position, a length or a
-character. While a page shows a group, its description carries no title, heading, header
-or nearby text that names a position. A fill-only login, a sign-in fill, a confirmation
-fill and the popup's **Fill** never fill such a field.
+however the step ends. A request from the operation's own document uses up its field
+even when it is malformed, so the fill then fails `characters-refused`. A step that was
+given characters is never retried in the same visit: a page that clears its inputs as it
+loads ends it at once as cancelled (`form-changed`), with no reconciling, as nothing was
+pressed. Nothing about the positions is kept across pages, and no log holds a position,
+a length or a character. While a page shows a group, marked or not, and also one asking
+for positions 1 to n, its description carries no title, heading, header or nearby text
+that names a position (`mentionsPosition`: an ordinal, or a numbered character, letter
+or digit such as `Characters 2, 5 and 8` or `Character #3`), and no member keeps a
+label, placeholder or description that names one. A fill-only login, a sign-in fill, a
+confirmation fill and the popup's **Fill** never fill such a field.
 
 Native inputs and buttons must not match the browser's `:disabled` pseudo-class before
 being filled, entered through a software keypad or clicked. A disabled fieldset disables
@@ -1655,6 +1660,9 @@ unless a key of the page's software keyboard was pressed or it is a sign-in fill
 failure reports no change on the page, so the step is tried again at once within the
 attempt's retries instead of reconciling
 ([ADR 0010](adr/0010-inference-field-hints.md#amendment-2026-12-09-a-form-set-up-once-the-page-loaded)).
+A fill whose page was given a secret's chosen characters instead ends at once as
+cancelled (`form-changed`), with no reconciling and no retry
+([ADR 0091](adr/0091-chosen-characters-of-a-secret.md)).
 A click is not made, and the attempt ends
 `structural-mismatch` and moves to reconciling, when the page emptied a shown input that
 this document's fills wrote to since the last click, or, for a submitting click, when a

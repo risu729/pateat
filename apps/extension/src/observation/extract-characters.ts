@@ -42,7 +42,9 @@ function withoutPositions(draft: Draft): Draft {
  * (`groupLabel`) as its label, as the sentence "Please enter the indicated characters from
  * your Security Code" tells which secret it asks for while each input's own label, as
  * "PIN Seeds", does not. `unmarked` holds the selects of a group that does not count,
- * which the description cannot show.
+ * which the description cannot show. The inputs of a group that is not marked, as one
+ * asking for positions 1, 2, 3... or one not every member of which counts, stay ordinary
+ * candidates without a text that names a position either.
  */
 export function withCharacterMembers(
   document: Document,
@@ -82,10 +84,20 @@ export function withCharacterMembers(
       });
     }
   }
+  // Every group's inputs, those asking for positions 1, 2, 3... too (`characterGroups`).
+  const members = new Set<Element>(
+    characterGroups(document, true).flatMap((group) => group.members),
+  );
   return {
     chosen: chosen
       .filter((entry) => !unmarked.has(entry.draft.element))
-      .map((entry) => marked.get(entry.draft.element) ?? entry),
+      .map(
+        (entry) =>
+          marked.get(entry.draft.element) ??
+          (members.has(entry.draft.element)
+            ? { ...entry, draft: withoutPositions(entry.draft) }
+            : entry),
+      ),
     unmarked,
   };
 }

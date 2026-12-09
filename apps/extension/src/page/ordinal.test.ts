@@ -67,6 +67,14 @@ describe("mentionsPosition", () => {
     "character 3 of your password",
     "パスワードの3文字目",
     "the eighth character",
+    "Enter characters 2, 5 and 8 of your password",
+    "Characters 2, 5 and 8",
+    "Letters 3 and 7",
+    "Character #3",
+    "character no. 4",
+    "Digits 1 and 4 of your PIN",
+    "the third digit",
+    "ＣＨＡＲＡＣＴＥＲ　３",
   ])("finds a position in %j", (text) => {
     expect(mentionsPosition(text)).toBe(true);
   });
@@ -76,6 +84,11 @@ describe("mentionsPosition", () => {
     "First time here?",
     "3 characters",
     "MW Seeds",
+    "Your password must be 8 characters long",
+    "At least 8 characters, 1 digit and 1 letter",
+    "Use letters a-z and digits 0-9",
+    "Enter the 6-digit code",
+    "Characters from your security code",
   ])("finds none in %j", (text) => {
     expect(mentionsPosition(text)).toBe(false);
   });

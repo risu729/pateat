@@ -203,12 +203,16 @@ function groupAt(
   return positions && { members, positions };
 }
 
-/** Every group of the form or of no form (`null`), in page order. */
-function groupsOf(form: HTMLFormElement | null, document: Document): CharacterGroup[] {
+/** Every group of `form` or of no form (`null`), in page order; `fromStart` as in `groupAt`. */
+function groupsOf(
+  form: HTMLFormElement | null,
+  document: Document,
+  fromStart = false,
+): CharacterGroup[] {
   const controls = sequence(form, document);
   const groups: CharacterGroup[] = [];
   for (let at = 0; at < controls.length; at += 1) {
-    const group = groupAt(controls, at);
+    const group = groupAt(controls, at, fromStart);
     if (!group) continue;
     groups.push(group);
     at += group.members.length - 1;
@@ -216,14 +220,19 @@ function groupsOf(form: HTMLFormElement | null, document: Document): CharacterGr
   return groups;
 }
 
-/** Every chosen characters group the page shows (`groupAt`), by form, in page order. */
-export function characterGroups(document: Document): CharacterGroup[] {
+/**
+ * Every chosen characters group the page shows (`groupAt`), by form, in page order. With
+ * `fromStart`, a group whose positions are 1, 2, 3... counts too, as for the page's
+ * description, which names no position of any group: a page that draws its positions
+ * anew may ask for the first ones on some visit (ADR 0091).
+ */
+export function characterGroups(document: Document, fromStart = false): CharacterGroup[] {
   const forms = new Set(
     queryAll(document, "input, select")
       .filter(characterCandidate)
       .map((control) => formOf(control)),
   );
-  return [...forms].flatMap((form) => groupsOf(form, document));
+  return [...forms].flatMap((form) => groupsOf(form, document, fromStart));
 }
 
 /**

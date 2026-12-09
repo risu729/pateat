@@ -38,16 +38,20 @@ export function ordinalPosition(text: string): number | undefined {
 }
 
 /**
- * Whether `text` mentions a position anywhere, as `the 2nd and 5th characters` does, so a
- * page's description never carries a position that changes on every visit (ADR 0091).
+ * Whether `text` mentions a position anywhere, so a page's description never carries a
+ * position that changes on every visit (ADR 0091): an ordinal (`the 2nd and 5th
+ * characters`, `the eighth character`), a numbered character, letter or digit, also in
+ * the plural and as a list (`character 3`, `Character #3`, `Characters 2, 5 and 8`,
+ * `letters 3 and 7`, `digits 1-4`), or `3文字目` and `3桁目`. A number before the word, as
+ * in `8 characters long`, and a 0 after it, as in `digits 0-9`, name no position.
  */
 export function mentionsPosition(text: string): boolean {
   const plain = text.normalize("NFKC").toLowerCase();
   return (
     /\b\d{1,2}(?:st|nd|rd|th)\b/u.test(plain) ||
-    /\b(?:character|letter) \d/u.test(plain) ||
+    /\b(?:character|letter|digit)s? ?(?:#|no\.|number)? ?[1-9]/u.test(plain) ||
     /\d ?(?:文字目|桁目)/u.test(plain) ||
-    new RegExp(`\\b(?:${ordinalWords.join("|")}) (?:character|letter)`, "u").test(plain)
+    new RegExp(`\\b(?:${ordinalWords.join("|")}) (?:character|letter|digit)`, "u").test(plain)
   );
 }
 

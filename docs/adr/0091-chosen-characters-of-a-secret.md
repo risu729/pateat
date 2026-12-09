@@ -99,9 +99,18 @@ common at UK banks, so it is a general page rule
    marked only when every member is a chosen candidate of role `password`, `tel` or
    `select`, located by `id`, `name`, `test-id` or `data-test`. A position is never
    sent: any label, placeholder or description of a member that names one is dropped
-   (`mentionsPosition`). Agent's choice: while a group is marked, so are the page's
-   title, its `h1` to `h3` headings, its header text and the texts near its code field
-   or buttons that name a position. Agent's choice: the first member's label becomes the
+   (`mentionsPosition`). That check finds an ordinal (`2nd`, `eighth character`), a
+   numbered character, letter or digit, also in the plural and as a list
+   (`character 3`, `Character #3`, `Characters 2, 5 and 8`, `letters 3 and 7`), and
+   `3文字目` or `3桁目`, but not a number before the word (`8 characters long`) or a 0
+   after it (`digits 0-9`). Agent's choice: while the page shows a group, so are the
+   page's title, its `h1` to `h3` headings, its header text and the texts near its code
+   field or buttons that name a position. Such a group is found by the rule of 1 with
+   positions 1 to n accepted, as a login finds it (5.2), whether it is marked or not: a
+   group of selects that cannot be marked, or one that asks for positions 1 to n on
+   some visit, names its positions as a marked one does. The inputs of a group that is
+   not marked stay ordinary candidates, and drop a label, placeholder or description
+   that names a position too. Agent's choice: the first member's label becomes the
    text that labels the group by layout (`groupLabel`, as in ADR 0089), such as "Please
    enter the indicated characters from your Security Code", unless that text names a
    position. The member's own label (`PIN Seeds`) does not tell which secret is asked. A
@@ -155,7 +164,11 @@ common at UK banks, so it is a general page rule
       field and operation (agent's choice), and drops the value at the step's end.
       Agent's choice: it holds the value only when the field's secret is the item's
       password or a Hidden field, so a request for any other value's characters is
-      refused, whatever the content script checked.
+      refused, whatever the content script checked. Agent's choice: a request from the
+      running operation's own document uses up its field before the rest is checked, so
+      a malformed one, as with another count of positions, leaves that field no
+      characters for the operation, and the fill fails `characters-refused`: the safe
+      side.
    4. If the worker refuses, nothing is filled and nothing is pressed: the step fails
       `value-mismatch` with the detail `characters-refused`. A character a member cannot
       take (no single matching option in a select) is a plain `value-mismatch`.
@@ -168,9 +181,12 @@ common at UK banks, so it is a general page rule
       however the step ends.
    6. Agent's choice: a step whose page was given characters is never retried in the
       same visit. A page that clears its inputs as it loads makes a fill step retry when
-      nothing reached it; once characters did, the step reconciles instead, as after a
-      key press on a keypad ([ADR 0067](0067-software-keyboard-entry.md)), so a page
-      cannot get other positions by clearing its inputs.
+      nothing reached it ([ADR 0010](0010-inference-field-hints.md)); once characters
+      did, the step ends at once as cancelled (`cancelled`, `form-changed`). Nothing was
+      pressed, so the login is blocked without reconciling a possible submission, and it
+      does not fill again, so a page cannot get other positions by clearing its inputs.
+      A page that clears an input later, not as it loads, has changed its form, as for
+      any fill.
 
    No log line, problem line ([ADR 0066](0066-problem-lines-sent-to-the-service.md)) or
    login record holds a position, a length or a character, only the fixed codes above. A
@@ -181,7 +197,8 @@ common at UK banks, so it is a general page rule
    positions a page asked is stored, logged or compared across pages or visits. So a
    page that asks different positions on every visit learns more characters with each
    visit, and can learn the whole secret over several visits; within one visit, a step
-   that was given characters is not retried (5.6), so a retry does not give it more.
+   that was given characters ends without a retry (5.6), so a retry does not give it
+   more.
    That page is the site the secret belongs to (its origin matches the item's URI),
    which today receives the whole password in an ordinary field, so the risk does not
    grow.
@@ -228,6 +245,9 @@ Known misses:
   member; otherwise the fill fails `value-mismatch` before anything is typed.
 - On a visit that asks a group of `tel` inputs for positions 1 to n, the page's sign-in
   state reads them as code inputs, as it reads any group it would not mark.
+- A text that names positions in another form, as `characters two and five` or in a
+  language other than English and Japanese, is not found by `mentionsPosition` and
+  stays in the description.
 - The select form is tested only on synthetic pages. No real site was available.
 
 ## Alternatives

@@ -13,11 +13,12 @@ import { chooseOption } from "../page/select-option";
 import { sendMessage } from "../messaging/protocol";
 import { formOf } from "../page/shadow";
 import { choosable, writable } from "../page/target-state";
-import { charactersAnswerSchema } from "./wire";
-
-export { characterSecret } from "./wire";
+import { acceptsSecret } from "./inputs";
+import { characterSecret, charactersAnswerSchema, type LoginSecretKind } from "./wire";
 
 type FillField = Extract<LoginStep, { kind: "fill" }>["fields"][number];
+/** A chosen characters field's group, by its first input, with the field's slot. */
+type FieldGroup = CharacterGroup & { slot: string };
 
 /**
  * How a secret's chosen characters are filled (ADR 0091): the content script finds the
@@ -33,21 +34,32 @@ export const characterTakes = (element: Element | undefined) =>
   writable(element) || choosable(element);
 
 /**
- * Each chosen characters field's group with its positions, by its first input, or
- * undefined when one is not found as many inputs as its recipe field names, so nothing is
- * filled (`characters-mismatch`).
+ * Whether `secret` may go into `input` as `field`'s value: a chosen characters field's
+ * only as a password or Hidden value (`characterSecret`), any other's as `acceptsSecret`
+ * says.
+ */
+export const fieldAccepts = (
+  field: FillField,
+  input: CharacterControl,
+  secret: LoginSecretKind | undefined,
+) => (field.characters ? characterSecret(secret) : acceptsSecret(input, secret));
+
+/**
+ * Each chosen characters field's group with its positions and slot, by its first input, in
+ * field order, or undefined when one is not found as many inputs as its recipe field
+ * names, so nothing is filled (`characters-mismatch`).
  */
 export function characterFields(
   fields: readonly FillField[],
   inputs: readonly (Element | undefined)[],
-): Map<Element, CharacterGroup> | undefined {
-  const found = new Map<Element, CharacterGroup>();
-  for (const [index, { characters }] of fields.entries()) {
+): Map<Element, FieldGroup> | undefined {
+  const found = new Map<Element, FieldGroup>();
+  for (const [index, { characters, slot }] of fields.entries()) {
     if (characters === undefined) continue;
     const first = inputs[index];
     const group = first && characterGroupFrom(first);
     if (!first || group?.members.length !== characters) return undefined;
-    found.set(first, group);
+    found.set(first, { ...group, slot });
   }
   return found;
 }
@@ -88,37 +100,37 @@ export function charactersFit(group: CharacterGroup, characters: readonly string
 
 /**
  * Asks the background for the characters at each field's positions, one request per
- * field, and answers them by first input; `refused` when the background gave none for a
- * field, as for a position past the value's end (`characters-refused`), and `unfit` when
- * one does not fit its input or select (`charactersFit`). Every answer is added to
- * `given`, which the caller clears however its step ends.
+ * field in field order, and answers them by first input. Nothing is filled on a failure:
+ * `characters-refused` when the background gave none for a field, as for a position past
+ * the value's end, and no detail when one does not fit its input or select
+ * (`charactersFit`), each a `value-mismatch`. Every answer is added to `given`, which the
+ * caller clears however its step ends.
  */
 export async function askCharacters(
-  fields: readonly FillField[],
-  inputs: readonly (Element | undefined)[],
-  groups: ReadonlyMap<Element, CharacterGroup>,
+  groups: ReadonlyMap<Element, FieldGroup>,
   given: string[][],
-  operation: { token: string; attemptId: string; operationId: string },
-): Promise<Map<Element, string[]> | "refused" | "unfit"> {
+  token: string,
+  operation: { attemptId: string; operationId: string },
+): Promise<Map<Element, string[]> | { detail: "characters-refused" | undefined }> {
   const answered = new Map<Element, string[]>();
-  for (const [index, field] of fields.entries()) {
-    const group = inputs[index] && groups.get(inputs[index]);
-    if (!group) continue;
+  for (const [first, group] of groups) {
     const answer = v.safeParse(
       charactersAnswerSchema,
       // eslint-disable-next-line no-await-in-loop
       await sendMessage("login", {
         version: 1,
         type: "login.characters",
-        ...operation,
-        slot: field.slot,
+        token,
+        attemptId: operation.attemptId,
+        operationId: operation.operationId,
+        slot: group.slot,
         positions: group.positions,
       }),
     );
-    if (!answer.success || !answer.output.ok) return "refused";
+    if (!answer.success || !answer.output.ok) return { detail: "characters-refused" };
     given.push(answer.output.characters);
-    if (!charactersFit(group, answer.output.characters)) return "unfit";
-    answered.set(group.members[0]!, answer.output.characters);
+    if (!charactersFit(group, answer.output.characters)) return { detail: undefined };
+    answered.set(first, answer.output.characters);
   }
   return answered;
 }

@@ -1,5 +1,5 @@
 import type { LoginTarget } from "@pateat/contracts";
-import { comparableAccounts, fillShowsNone, fillShowsOther, formAccounts } from "../page/accounts";
+import { comparableAccounts, fillShowsOther, formAccounts } from "../page/accounts";
 import { isButton } from "../page/text";
 import { clickElement, pressElement, submitForm } from "../page/script-url-click";
 import { findTargets } from "../page/targets";
@@ -59,8 +59,8 @@ import { splitFieldParts, splitFits, typeSplit, withParts } from "./content-spli
 import {
   askCharacters,
   characterFields,
-  characterSecret,
   characterTakes,
+  fieldAccepts,
   typeCharacters,
 } from "./content-characters";
 import { chooseFor } from "../page/choice-radio";
@@ -69,13 +69,11 @@ import { type ExecutionDetail, type ExecutionFailure, type TargetState, signInSl
 import type { ContentSession } from "./content-session";
 import type { ExecuteCommand, Respond } from "./content-command";
 import { answerExecution } from "./content-execute-answer";
+import { accountChecks } from "./content-account-check";
 import {
   pagePath,
-  switchFinder,
-  switchTimeoutMs,
   accountWaitMs,
   accountReserveMs,
-  clearTyped,
   matches,
   submitButton,
   accountQuietMs,
@@ -87,7 +85,6 @@ import {
   enter,
   pause,
   fillSettleMs,
-  loadOrLimit,
 } from "./content-dom";
 
 /** Runs one native login operation and answers it once it ended. */
@@ -165,66 +162,8 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
       context.forgetAttempt();
       context.filledAttempt = operation.attemptId;
     }
-    // The page shows another account: its switch, the recipe's or the page's own (ADR
-    // 0078), is clicked only by `login.switch`, once the background has recorded it.
-    const otherAccount = (switches: {
-      accountSwitch?: LoginTarget | undefined;
-      otherSwitch?: true | undefined;
-    }) => {
-      const find = switchFinder(switches);
-      const found = find?.() ?? [];
-      const element = found.length === 1 ? found[0] : undefined;
-      if (find && element instanceof HTMLElement) {
-        context.pendingSwitch = {
-          operationId: operation.operationId,
-          attemptId: operation.attemptId,
-          element,
-          find,
-          path: pagePath(),
-          expiresAt: Date.now() + switchTimeoutMs,
-        };
-        return { ...fail("wrong-account"), switchable: true as const };
-      }
-      return fail("wrong-account");
-    };
-    const nothingShown = (deferred: NonNullable<typeof context.deferredAccount>) =>
-      fillShowsNone(document, deferred);
-    /**
-     * Before a click or Enter's own checks: while a fill left its account check to it
-     * (`deferredAccount`) and the page still shows no identifier and has not loaded, waits
-     * for `load`, at most `accountWaitMs` and until `accountReserveMs` before the operation
-     * expires (ADR 0082), or the document's cancel. A wait that ran out goes on.
-     */
-    const deferredLoad = async () => {
-      const deferred = context.deferredAccount;
-      if (!deferred || document.readyState === "complete" || !nothingShown(deferred))
-        return undefined;
-      await loadOrLimit(
-        context.waits.signal,
-        Math.max(0, Math.min(accountWaitMs, operation.expiresAt - accountReserveMs - Date.now())),
-      );
-      if (nativeCancelled()) return fail("cancelled", "document-cancelled");
-      if (Date.now() >= operation.expiresAt) return fail("cancelled", "operation-expired");
-      if (step.path !== pagePath()) return fail("cancelled", "page-changed");
-      return undefined;
-    };
-    /**
-     * The check a fill left to this click or Enter, run with no wait just before the press:
-     * on another account the values the fill typed are cleared and nothing is pressed. It
-     * is used up by a submitting press or once the page shows an identifier; an advance
-     * on a page that still shows none leaves it for the next press.
-     */
-    const deferredOther = (submit: boolean) => {
-      const deferred = context.deferredAccount;
-      if (!deferred) return undefined;
-      if (!submit && nothingShown(deferred)) return undefined;
-      context.deferredAccount = undefined;
-      const other = fillShowsOther(document, deferred);
-      deferred.username = "";
-      if (!other) return undefined;
-      clearTyped(deferred.inputs);
-      return otherAccount(deferred);
-    };
+    // The account the page shows, and the check a fill left to the next press (ADR 0049).
+    const { otherAccount, deferredLoad, deferredOther } = accountChecks(context, operation, fail);
     // With an advance whose next step is on its path, that step's elements just before
     // the click or the first input; the answer reports them (ADR 0013).
     const measureNext = () => {
@@ -374,7 +313,7 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
       const groups = characterFields(step.fields, inputs);
       if (!groups) return fail("structural-mismatch", "characters-mismatch");
       const accepts = (input: Control, index: number, secret: ReturnType<typeof secretOf>) =>
-        step.fields[index]!.characters ? characterSecret(secret) : acceptsSecret(input, secret);
+        fieldAccepts(step.fields[index]!, input, secret);
       // Each field's keypad, which holds the keys, shown or not yet.
       const keypadOf = (index: number) => {
         const field = step.fields[index]!;
@@ -521,13 +460,8 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
         return fail("value-mismatch");
       // Only the characters at the positions the page names now, from the background; none
       // fills nothing (ADR 0091).
-      const characters = await askCharacters(step.fields, inputs, groups, answered, {
-        token: context.token,
-        attemptId: operation.attemptId,
-        operationId: operation.operationId,
-      });
-      if (characters === "refused") return fail("value-mismatch", "characters-refused");
-      if (characters === "unfit") return fail("value-mismatch");
+      const characters = await askCharacters(groups, answered, context.token, operation);
+      if (!(characters instanceof Map)) return fail("value-mismatch", characters.detail);
       // A keypad that already shows its keys must show exactly one for each character of
       // its value before anything is typed, in any field (ADR 0067). One that
       // opens when its field is pressed is checked once it opens.
@@ -838,11 +772,12 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
           // A page that cleared a filled, still writable input changed its form. Repair
           // that structure before reading required/ARIA/feedback as a rejected value; a
           // page that set its form up as it loaded was sent nothing, so the step is retried.
-          // A page that was given chosen characters is never retried within this visit, as
-          // after a key press: a retry would let it ask for other positions (ADR 0091).
+          // One that was given chosen characters, which nothing submitted, ends at once and
+          // is never filled again in this visit: a retry would let it ask for other
+          // positions (ADR 0091).
           const emptied = emptiedFill(checked.inputs, baseline, writable);
-          if (emptied === "loaded" && !keyPressed && !answered.length && !operation.signInFill)
-            mutated = false;
+          if (emptied === "loaded" && answered.length) return fail("cancelled", "form-changed");
+          if (emptied === "loaded" && !keyPressed && !operation.signInFill) mutated = false;
           if (emptied) return fail("structural-mismatch", "form-changed");
           const rejection = fillRejection(checked.inputs, baseline);
           if (rejection)

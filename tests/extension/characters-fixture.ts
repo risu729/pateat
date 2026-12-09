@@ -28,7 +28,7 @@ function draw(length: number, random: () => number): number[] {
 }
 
 /** The positions `/characters` asks for at `url`, of the password and of the security code. */
-export function charactersPositions(url: URL, password: string): [number[], number[]] {
+function charactersPositions(url: URL, password: string): [number[], number[]] {
   const random = seeded(Number(url.searchParams.get("seed") ?? 1));
   const positions: [number[], number[]] = [
     url.searchParams.has("first") ? [1, 2, 3] : draw(Math.min(password.length, 20), random),

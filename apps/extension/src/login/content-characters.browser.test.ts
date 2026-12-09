@@ -52,6 +52,7 @@ beforeEach(() => {
 afterEach(() => {
   uninstall?.();
   uninstall = undefined;
+  vi.restoreAllMocks();
   vi.useRealTimers();
   document.body.innerHTML = "";
 });
@@ -174,5 +175,21 @@ describe("a secret's chosen characters fill", () => {
     await install(selects((value) => "ABCDEFGHIJ"[Number(value)]!));
     expect(await fill()).toMatchObject({ ok: false, reason: "value-mismatch" });
     expect(typed()).toEqual(["", "", ""]);
+  });
+
+  it("ends at once, as a cancel that fills nothing again, once the page emptied an input as it loaded", async () => {
+    await install(["2nd", "5th", "9th"]);
+    // Browser Mode has already loaded; the fill starts while the page still loads, and the
+    // page clears the first input as it finishes loading, after the characters went in.
+    const ready = vi.spyOn(document, "readyState", "get").mockReturnValue("loading");
+    document.getElementById("pw3")!.addEventListener("change", () => {
+      ready.mockReturnValue("complete");
+      (document.getElementById("pw1") as HTMLInputElement).value = "";
+    });
+    // A step that was sent nothing would be retried (`mutation: "none"`); this one was
+    // given characters, so it neither reconciles as a possible submission nor retries.
+    expect(await fill()).toMatchObject({ ok: false, reason: "cancelled", detail: "form-changed" });
+    expect(requests()).toHaveLength(1);
+    expect(typed()).toEqual(["", "5", "9"]);
   });
 });

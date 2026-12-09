@@ -109,9 +109,36 @@ describe("a secret's chosen characters on a login page", () => {
     });
   });
 
-  it("marks no group whose positions are every one from the first", () => {
-    const observation = observe(santander(["1st", "2nd", "3rd"], ["1st", "2nd", "3rd"]));
+  it("describes no heading that names positions only by number", () => {
+    const observation = observe(
+      `<h1>Log on</h1><h2>Characters 2, 5 and 8</h2>${santander(["2nd", "5th", "8th"], ["1st", "2nd", "6th"])}`,
+    );
+    expect(observation.headings).toEqual(["Log on"]);
+  });
+
+  it("marks no group whose positions are every one from the first, and describes none of them", () => {
+    document.title = "Enter the 1st, 2nd and 3rd characters";
+    const tel = santander(["1st", "2nd", "3rd"], ["1st", "2nd", "3rd"]).replaceAll(
+      /type="password"(.*?)>/gsu,
+      (_, rest: string) => `type="tel"${rest} aria-describedby="hint">`,
+    );
+    const observation = observe(
+      `<h1>Log on</h1><h2>Characters 1, 2 and 3</h2><p id="hint">Character 1 of 3</p>${tel}`,
+    );
     expect(observation.candidates.some((candidate) => candidate.characters)).toBe(false);
+    expect(observation.title).toBeUndefined();
+    expect(observation.headings).toEqual(["Log on"]);
+    const members = observation.candidates.filter((candidate) => candidate.role === "tel");
+    expect(members).toHaveLength(6);
+    expect(members.every((member) => member.description === undefined)).toBe(true);
+    expect(JSON.stringify(observation)).not.toMatch(/\b\d+(?:st|nd|rd|th)\b|Character \d/u);
+  });
+
+  it("describes no heading that names a position next to selects it cannot mark", () => {
+    const page = selects([1, 2, 3]).replace("<p>", '<input id="user" autocomplete="username"><p>');
+    const observation = observe(`<h1>Log on</h1><h2>Characters 1, 2 and 3</h2>${page}`);
+    expect(observation.headings).toEqual(["Log on"]);
+    expect(JSON.stringify(observation)).not.toMatch(/Character \d/u);
   });
 
   it("shows a group of selects as select candidates without the position each names", () => {
