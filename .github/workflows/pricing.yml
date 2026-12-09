@@ -1,10 +1,10 @@
 name: Pricing
 # Reads Claude's public pricing page daily into the committed rates (ADR 0014) and
 # proposes any change as a pull request, merged like any other once CI passes.
-on:
+"on":
   schedule:
     - cron: "41 2 * * *"
-  workflow_dispatch:
+  workflow_dispatch: {}
 concurrency:
   group: pricing
   cancel-in-progress: false
@@ -39,9 +39,11 @@ jobs:
           REPO: ${{ github.repository }}
           BRANCH: pricing/claude-rates
           FILE: packages/inference/src/providers/claude-pricing.json
-        run: |
+        run: |-
           set -euo pipefail
-          open_pr=$(gh pr list -R "${REPO}" --head "${BRANCH}" --base main --state open --json number,isCrossRepository --jq 'map(select(.isCrossRepository | not))[0].number // empty')
+          open_pr=$(gh pr list -R "${REPO}" --head "${BRANCH}" --base main --state open \
+            --json number,isCrossRepository \
+            --jq 'map(select(.isCrossRepository | not))[0].number // empty')
           echo "open-pr=${open_pr}" >> "${GITHUB_OUTPUT}"
           if git diff --quiet -- "${FILE}"; then
             echo "The rates are unchanged."
@@ -60,9 +62,12 @@ jobs:
           retention-days: 1
   propose:
     name: Propose the change
-    needs: [refresh]
+    needs:
+      - refresh
     # Runs only when there is something to open, update or close.
-    if: ${{ vars.BOT_APP_CLIENT_ID != '' && (needs.refresh.outputs.changed == 'true' || needs.refresh.outputs.open-pr != '') }}
+    if: >-
+      ${{ vars.BOT_APP_CLIENT_ID != '' && (needs.refresh.outputs.changed == 'true' ||
+      needs.refresh.outputs.open-pr != '') }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions: {}
@@ -94,7 +99,11 @@ jobs:
           OPEN_PR: ${{ needs.refresh.outputs.open-pr }}
           FILE: packages/inference/src/providers/claude-pricing.json
           LOCAL: claude-pricing.json
-        run: |
+          PR_BODY: >-
+            The scheduled pricing workflow read new rates from
+            https://platform.claude.com/docs/en/about-claude/pricing.md (ADR 0014). Check the diff
+            against the page, then merge once CI passes.
+        run: |-
           set -euo pipefail
           open_pr="${OPEN_PR}"
           if [[ "${CHANGED}" != "true" ]]; then
@@ -113,9 +122,11 @@ jobs:
             fi
           elif gh api "repos/${REPO}/git/ref/heads/${BRANCH}" >/dev/null 2>&1; then
             # No open proposal uses the branch: restart it from this main commit.
-            gh api -X PATCH "repos/${REPO}/git/refs/heads/${BRANCH}" -f sha="${BASE_SHA}" -F force=true >/dev/null
+            gh api -X PATCH "repos/${REPO}/git/refs/heads/${BRANCH}" -f sha="${BASE_SHA}" \
+              -F force=true >/dev/null
           else
-            gh api -X POST "repos/${REPO}/git/refs" -f ref="refs/heads/${BRANCH}" -f sha="${BASE_SHA}" >/dev/null
+            gh api -X POST "repos/${REPO}/git/refs" -f ref="refs/heads/${BRANCH}" \
+              -f sha="${BASE_SHA}" >/dev/null
           fi
           # The contents API commits as the bot App, and GitHub signs that commit. An open
           # proposal gets a new commit on top, so it is never left without changes. The new
@@ -128,5 +139,5 @@ jobs:
           if [[ -z "${open_pr}" ]]; then
             gh pr create -R "${REPO}" --head "${BRANCH}" --base main \
               --title "chore(inference): refresh Claude rates from the pricing page" \
-              --body "The scheduled pricing workflow read new rates from https://platform.claude.com/docs/en/about-claude/pricing.md (ADR 0014). Check the diff against the page, then merge once CI passes."
+              --body "${PR_BODY}"
           fi

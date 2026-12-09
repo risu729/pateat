@@ -5,8 +5,11 @@ labels:
 body:
   - type: markdown
     attributes:
-      value: |
-        Read [Before reporting a bug](https://github.com/risu729/pateat/blob/main/CONTRIBUTING.md#before-reporting-a-bug) first: much of what looks like a bug is recorded as intended. Issues are public; never include passwords, one-time codes, TOTP secrets, tokens or vault records. Write in English.
+      value: >-
+        Read [Before reporting a
+        bug](https://github.com/risu729/pateat/blob/main/CONTRIBUTING.md#before-reporting-a-bug)
+        first: much of what looks like a bug is recorded as intended. Issues are public; never
+        include passwords, one-time codes, TOTP secrets, tokens or vault records. Write in English.
   - type: checkboxes
     id: checked
     attributes:
@@ -55,8 +58,10 @@ body:
     attributes:
       label: Matching vault items
       description: >-
-        How many vault items match the page's URL (the accounts the popup lists for the site), and for each its URI, its URI match detection and whether it holds a password, a passkey or TOTP. No usernames or item names. Write `None` when no item matches, or `Not checked`.
-      placeholder: |
+        How many vault items match the page's URL (the accounts the popup lists for the site), and
+        for each its URI, its URI match detection and whether it holds a password, a passkey or
+        TOTP. No usernames or item names. Write `None` when no item matches, or `Not checked`.
+      placeholder: |-
         1 item: https://accounts.example.com, default match detection, password and TOTP
     validations:
       required: true
@@ -65,8 +70,10 @@ body:
     attributes:
       label: Pateat on the site
       description: >-
-        The popup's words for the site (on, paused, outside the allowed sites), and the site's recipes on `/manage/sites/<scheme>/<host>`: each recipe's ID and revision, or `None`. Write `Not checked` for a part you did not check.
-      placeholder: |
+        The popup's words for the site (on, paused, outside the allowed sites), and the site's
+        recipes on `/manage/sites/<scheme>/<host>`: each recipe's ID and revision, or `None`. Write
+        `Not checked` for a part you did not check.
+      placeholder: |-
         Popup: on. Recipes: gen-0123abcd revision 2.
     validations:
       required: true
@@ -74,7 +81,7 @@ body:
     id: steps
     attributes:
       label: Steps
-      placeholder: |
+      placeholder: |-
         1. Open the page with one matching item.
         2. Wait 20 seconds.
     validations:
@@ -83,7 +90,8 @@ body:
     id: actual
     attributes:
       label: What happened
-      description: Quote the popup's and the toolbar badge's words exactly, and say what was filled or pressed.
+      description: >-
+        Quote the popup's and the toolbar badge's words exactly, and say what was filled or pressed.
     validations:
       required: true
   - type: textarea
@@ -98,5 +106,7 @@ body:
     attributes:
       label: Log
       description: >-
-        The text from settings, Diagnostics, **Copy for bug report**, then the log lines of the attempt from **Download logs** with a **Time range** around it, such as `login.refused` with its reason and `recipe.generate` with why it was skipped. Check it before posting.
+        The text from settings, Diagnostics, **Copy for bug report**, then the log lines of the
+        attempt from **Download logs** with a **Time range** around it, such as `login.refused` with
+        its reason and `recipe.generate` with why it was skipped. Check it before posting.
       render: text
