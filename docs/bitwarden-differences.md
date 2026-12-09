@@ -455,9 +455,10 @@ Accepted by the owner on 2026-12-09
   password at positions it names, such as the 1st, 2nd and 8th; it fills whole values
   only. Pateat reads the positions on the page at fill time, and the worker sends the
   page only the characters at those positions, from the item's password or a Hidden
-  field. It fills nothing when the page asks for every character, for one past the
-  value's end, or for more than 4. Such pages would otherwise always be left to the
-  person.
+  field. It fills nothing when the page asks for as many characters as the value has,
+  for one past the value's end, or in more than 4 inputs; a page that asks for the 1st,
+  2nd and 3rd characters of a longer value gets those three. Such pages would otherwise
+  always be left to the person.
 
 ## Waits during a fill
 

@@ -85,8 +85,10 @@ common at UK banks, so it is a general page rule
      an optional `the` before and `character` or `letter` after, `character N`,
      `letter N`, `N文字目` and `N桁目`. It reads nothing else, so `digit 1` (common on
      code inputs), `3 characters` and `1st line of address` are no positions.
-   - The positions differ and increase in page order. They are not exactly 1 to n,
-     which is a whole value. No member is marked `one-time-code`.
+   - The positions differ and increase in page order. When the page is read to find
+     groups (its description, and whether an input is a code input), they are not
+     exactly 1 to n, which are a whole value's boxes. No member is marked
+     `one-time-code`.
 
    Any other case is no group, and the page is treated as before. Group members are
    never code inputs (`codeInput`, `shownCodeInputs`, `splitCodeInputs`, `splitCodeOf`,
@@ -97,16 +99,18 @@ common at UK banks, so it is a general page rule
    marked only when every member is a chosen candidate of role `password`, `tel` or
    `select`, located by `id`, `name`, `test-id` or `data-test`. A position is never
    sent: any label, placeholder or description of a member that names one is dropped
-   (`mentionsPosition`). Agent's choice: the first member's label becomes the text that
-   labels the group by layout (`groupLabel`, as in ADR 0089), such as "Please enter the
-   indicated characters from your Security Code", unless that text names a position. The
-   member's own label (`PIN Seeds`) does not tell which secret is asked. A select member
-   becomes a `select` candidate. Agent's choice: a group of selects that cannot be
-   marked is left out and makes the description incomplete (`unsupported-control`). The
-   contract (`observedCandidateSchema`) accepts the mark only on a `password` or `tel`
-   field of `maxLength` 1, or a `select`, located by an attribute. Every group must list
-   its members 1 to `of` once each, in order, in one form, and all inputs or all
-   selects.
+   (`mentionsPosition`). Agent's choice: while a group is marked, so are the page's
+   title, its `h1` to `h3` headings, its header text and the texts near its code field
+   or buttons that name a position. Agent's choice: the first member's label becomes the
+   text that labels the group by layout (`groupLabel`, as in ADR 0089), such as "Please
+   enter the indicated characters from your Security Code", unless that text names a
+   position. The member's own label (`PIN Seeds`) does not tell which secret is asked. A
+   select member becomes a `select` candidate. Agent's choice: a group of selects that
+   cannot be marked is left out and makes the description incomplete
+   (`unsupported-control`). The contract (`observedCandidateSchema`) accepts the mark
+   only on a `password` or `tel` field of `maxLength` 1, or a `select`, located by an
+   attribute. Every group must list its members 1 to `of` once each, in order, in one
+   form, and all inputs or all selects.
 3. **The plan.** A plan maps a `password` (`secret`) or Hidden slot to a group's first
    member only, and any other mapping into a group is refused (`incompatible-role`).
    Generation's instructions say: "Elements with characters each take one character of a
@@ -133,9 +137,15 @@ common at UK banks, so it is a general page rule
    1. The worker keeps the value in memory for this operation only and sends the page
       an empty value in its place, so the whole secret never reaches the page's process.
    2. The content script finds the group again from the first member by the rule of 1
-      and reads its positions. It fills nothing when the group's size is not the
-      recipe's (`structural-mismatch`, `characters-mismatch`). It then sends only the
-      positions to the worker (`login.characters`).
+      and reads its positions. Agent's choice: here positions 1 to n are a group too.
+      The owner-approved proposal took a page that asks for them as a whole value's
+      page, but a page that draws its positions anew may draw the first ones on some
+      visit, and a recipe field with `characters` already says the inputs take chosen
+      characters. The worker's bound "fewer positions than the value's characters" still
+      keeps every character of the value from the page, which was that rule's intent. It
+      fills nothing when it finds no group from the first member, or one of another size
+      than the recipe's (`structural-mismatch`, `characters-mismatch`). It then sends
+      only the positions to the worker (`login.characters`).
    3. The worker checks the request against the running operation. It must come from
       the same tab, frame and document, for a field with `characters`, with as many
       positions as the field names, and not in a sign-in fill. It then checks the
@@ -143,14 +153,24 @@ common at UK banks, so it is a general page rule
       the value's characters, none past its end, and each character one UTF-16 unit
       (`chosenCharacters`). It answers only the characters at those positions, once per
       field and operation (agent's choice), and drops the value at the step's end.
+      Agent's choice: it holds the value only when the field's secret is the item's
+      password or a Hidden field, so a request for any other value's characters is
+      refused, whatever the content script checked.
    4. If the worker refuses, nothing is filled and nothing is pressed: the step fails
       `value-mismatch` with the detail `characters-refused`. A character a member cannot
       take (no single matching option in a select) is a plain `value-mismatch`.
    5. Otherwise the content script types each character into its input as a field is
       typed ([typing](../architecture.md#background-execution)), one frame apart, with
       the field's checks after every wait and each member still in the group. For a
-      select, it chooses the one option whose value or text is that character. The
-      characters are cleared from memory after typing.
+      select, it chooses the one option whose value is that character and whose text is
+      that character too or empty (agent's choice, so an index value is never taken for
+      the character it happens to equal). The characters are cleared from memory
+      however the step ends.
+   6. Agent's choice: a step whose page was given characters is never retried in the
+      same visit. A page that clears its inputs as it loads makes a fill step retry when
+      nothing reached it; once characters did, the step reconciles instead, as after a
+      key press on a keypad ([ADR 0067](0067-software-keyboard-entry.md)), so a page
+      cannot get other positions by clearing its inputs.
 
    No log line, problem line ([ADR 0066](0066-problem-lines-sent-to-the-service.md)) or
    login record holds a position, a length or a character, only the fixed codes above. A
@@ -158,11 +178,13 @@ common at UK banks, so it is a general page rule
    over and over to a bank that locks accounts.
 6. **No bound kept across pages (the owner's condition).** The bounds are judged only
    from the current page's controls and the current value. Nothing about which
-   positions a page asked is stored, logged or compared across pages or visits. A page
-   that asks different positions on every visit can learn the whole secret over several
-   visits. That page is the site the secret belongs to (its origin matches the item's
-   URI), which today receives the whole password in an ordinary field, so the risk does
-   not grow.
+   positions a page asked is stored, logged or compared across pages or visits. So a
+   page that asks different positions on every visit learns more characters with each
+   visit, and can learn the whole secret over several visits; within one visit, a step
+   that was given characters is not retried (5.6), so a retry does not give it more.
+   That page is the site the secret belongs to (its origin matches the item's URI),
+   which today receives the whole password in an ordinary field, so the risk does not
+   grow.
 7. **Fills that only fill.** Agent's choice: a fill-only login, a sign-in fill and a
    confirmation fill ([ADR 0035](0035-page-kinds-per-site.md)) and the popup's **Fill**
    ([ADR 0088](0088-popup-manual-login.md)) never fill chosen characters. `fillOnlyStep`
@@ -187,7 +209,8 @@ common at UK banks, so it is a general page rule
   (`loginOutcomeCauseSchema`).
 - A split TOTP of six one-digit inputs, ADR 0089's split identifiers, and a postal code
   in two inputs are not groups. A group of tel inputs labelled `1st`, `2nd`, `3rd` is
-  no group (positions 1 to n) and stays a code input.
+  no group (positions 1 to n) when the page is read, and stays a code input; only a
+  login's fill of a recipe field with `characters` takes such inputs as a group.
 - The synthetic test vault's demo account gains a Hidden field, Security Code, for the
   end-to-end page `/characters`.
 
@@ -199,6 +222,12 @@ Known misses:
 - A group of more than 4 controls, or of controls named other than as stem and 1, 2,
   3…, is no group.
 - `type="text"` one-character inputs are never members.
+- Selects whose option values are indexes rather than the characters (`value="0"` for
+  `A`), and selects that offer one letter case only (`A` to `Z` for a password with
+  `a`), cannot take the characters. An index value of two digits makes the select no
+  member; otherwise the fill fails `value-mismatch` before anything is typed.
+- On a visit that asks a group of `tel` inputs for positions 1 to n, the page's sign-in
+  state reads them as code inputs, as it reads any group it would not mark.
 - The select form is tested only on synthetic pages. No real site was available.
 
 ## Alternatives
