@@ -10,11 +10,11 @@
     "./clef-models": "./src/providers/clef-models.ts"
   },
   "dependencies": {
-    "@ai-sdk/anthropic": "4.0.115",
-    "@ai-sdk/valibot": "3.0.88",
+    "@ai-sdk/anthropic": "4.0.116",
+    "@ai-sdk/valibot": "3.0.89",
     "@pateat/contracts": "workspace:*",
     "@valibot/to-json-schema": "1.8.1",
-    "ai": "7.1.1",
+    "ai": "7.1.2",
     "valibot": "1.5.0"
   }
 }
