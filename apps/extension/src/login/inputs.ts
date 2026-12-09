@@ -37,7 +37,7 @@ export function shortNumericInput(input: SecretInput): boolean {
 export function codeInput(input: SecretInput): boolean {
   return (
     (autocompleteTokens(input).includes("one-time-code") || shortNumericInput(input)) &&
-    // The background has no DOM: there an input is only described, never a page's element.
+    // Node unit tests have no DOM, and there an input is only described, never an element.
     !(typeof Element !== "undefined" && input instanceof Element && characterMember(input))
   );
 }

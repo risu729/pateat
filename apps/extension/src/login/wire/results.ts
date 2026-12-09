@@ -148,10 +148,11 @@ export const executionResultSchema = v.strictObject({
    * `password` handler's click, its text no longer names the password, ADR 0048), the form
    * changed before a click, an `assert` did not hold, the step was sent values it does not
    * fill, two of its fields name the same input, its fields are in different forms, a
-   * split identifier's inputs are not the ones its recipe field names (ADR 0089), a
-   * secret's chosen characters are not asked in as many inputs as its recipe field names,
-   * or at positions the page names one each of (`characters-mismatch`), or the background
-   * refused to give the characters at those positions (`characters-refused`, ADR 0091), an
+   * split identifier's inputs are not the ones its recipe field names (ADR 0089), no
+   * group of a secret's chosen characters, each input with one position the page names,
+   * is found from the first input its recipe field names, or the group found has another
+   * number of inputs (`characters-mismatch`), or the background refused to give the
+   * characters at those positions (`characters-refused`, ADR 0091), an
    * input refused its secret, the page's inputs have no value setter, a code field's
    * submission watch could not start, the form or the clicked button would send the form
    * off the document's origin to a destination the background did not allow, or the

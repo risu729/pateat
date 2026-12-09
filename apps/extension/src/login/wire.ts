@@ -10,6 +10,7 @@ export {
   loginSecretKinds,
   type AskedQuestion,
   type LoginSecretKind,
+  characterSecret,
   targetStateSchema,
   type TargetState,
   targetRequirementSchema,

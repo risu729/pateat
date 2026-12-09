@@ -24,6 +24,7 @@ import {
   type AwaitMiss,
   type LoginSecretKind,
   type AskedQuestion,
+  characterSecret,
 } from "../wire";
 import { timed, withholdSpans } from "./spans";
 import { methodUsed } from "./methods";
@@ -514,7 +515,10 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
                   run.metadata.account.itemId,
                   reference.fieldId,
                 );
-          if (field.characters !== undefined) chosen.set(field.slot, value);
+          // Only a password's or a Hidden field's characters are ever given (ADR 0091); the
+          // page's request for another value's is refused, as none is held for it.
+          if (field.characters !== undefined && characterSecret(secret))
+            chosen.set(field.slot, value);
           values.push({
             slot: field.slot,
             value: field.characters === undefined ? value : "",

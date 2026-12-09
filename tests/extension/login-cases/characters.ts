@@ -38,7 +38,7 @@ export function registerCharacters({
 >): void {
   for (const [kind, query] of [
     ["inputs", ""],
-    ["selects", "?select"],
+    ["selects", "&select"],
   ] as const) {
     test(`types only the characters at the positions the page names, in ${kind}, and clicks Log on once (ADR 0091)`, async () => {
       const fixture = await startLoginFixture();
@@ -46,11 +46,12 @@ export function registerCharacters({
         await withLoginExtension(async (context, _worker, id) => {
           const options = await context.newPage();
           await configure(options, id, fixture.origin);
-          // Two loads draw other positions; each gets its own characters.
+          // Two visits whose seeds draw other positions; each gets its own characters.
+          const asked: number[][][] = [];
           /* eslint-disable no-await-in-loop */
-          for (let load = 0; load < 2; load += 1) {
+          for (const seed of [1, 2]) {
             const page = await context.newPage();
-            await page.goto(`${fixture.origin}/characters${query}`);
+            await page.goto(`${fixture.origin}/characters?seed=${seed}${query}`);
             await expect(page.locator("#authenticated")).toBeVisible();
             expect(await clicks(page)).toBe(1);
             const [password, code] = await page.evaluate(filled);
@@ -60,6 +61,7 @@ export function registerCharacters({
             expect(code!.map((entry) => entry.value)).toEqual(
               code!.map((entry) => [...SECURITY_CODE][entry.position - 1]),
             );
+            asked.push([password!, code!].map((group) => group.map((entry) => entry.position)));
             const status = JSON.stringify(
               await send(options, { version: 1, type: "login.probe.status" }),
             );
@@ -69,12 +71,33 @@ export function registerCharacters({
             await page.close();
           }
           /* eslint-enable no-await-in-loop */
+          expect(asked[0]).not.toEqual(asked[1]);
         });
       } finally {
         await fixture.close();
       }
     });
   }
+
+  test("types the 1st, 2nd and 3rd characters when a visit asks for them (ADR 0091)", async () => {
+    const fixture = await startLoginFixture();
+    try {
+      await withLoginExtension(async (context, _worker, id) => {
+        const options = await context.newPage();
+        await configure(options, id, fixture.origin);
+        const page = await context.newPage();
+        await page.goto(`${fixture.origin}/characters?first`);
+        await expect(page.locator("#authenticated")).toBeVisible();
+        expect(await clicks(page)).toBe(1);
+        const [password] = await page.evaluate(filled);
+        expect(password).toEqual(
+          [1, 2, 3].map((position) => ({ position, value: [...PASSWORD][position - 1] })),
+        );
+      });
+    } finally {
+      await fixture.close();
+    }
+  });
 
   test("a position past the secret's end fills nothing and clicks nothing (ADR 0091)", async () => {
     const fixture = await startLoginFixture();
@@ -93,8 +116,7 @@ export function registerCharacters({
         const attempts = await logs(worker, "login.attempt");
         expect(attempts.map((entry) => entry["cause"])).toEqual(["characters-refused"]);
         expect(JSON.stringify(attempts)).not.toContain(SECURITY_CODE);
-        // Cover the click the attempt would have made next.
-        await page.waitForTimeout(500);
+        // The attempt ended before its click.
         expect(await clicks(page)).toBe(0);
         const groups = await page.evaluate(filled);
         expect(groups.flat().map((entry) => entry.value)).toEqual(Array(6).fill(""));

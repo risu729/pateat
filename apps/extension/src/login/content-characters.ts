@@ -13,7 +13,9 @@ import { chooseOption } from "../page/select-option";
 import { sendMessage } from "../messaging/protocol";
 import { formOf } from "../page/shadow";
 import { choosable, writable } from "../page/target-state";
-import { charactersAnswerSchema, type LoginSecretKind } from "./wire";
+import { charactersAnswerSchema } from "./wire";
+
+export { characterSecret } from "./wire";
 
 type FillField = Extract<LoginStep, { kind: "fill" }>["fields"][number];
 
@@ -29,10 +31,6 @@ type FillField = Extract<LoginStep, { kind: "fill" }>["fields"][number];
 /** Whether a member can be filled: a writable input, or a select a person can choose in. */
 export const characterTakes = (element: Element | undefined) =>
   writable(element) || choosable(element);
-
-/** Whether a secret of this kind may give chosen characters: a password or a Hidden field. */
-export const characterSecret = (secret: LoginSecretKind | undefined) =>
-  secret === "password" || secret === "hidden";
 
 /**
  * Each chosen characters field's group with its positions, by its first input, or
@@ -64,10 +62,14 @@ export function sameGroup(group: CharacterGroup): boolean {
   );
 }
 
-/** The option of `select` a person chooses for `character`: the one whose value or text is it. */
+/**
+ * The option of `select` a person chooses for `character`: the one whose value is it and
+ * whose text is it too or empty. An option whose text says another character, as a select
+ * whose values are indexes (`value="3"` for `D`), is never chosen for its value.
+ */
 function characterOption(select: HTMLSelectElement, character: string) {
   const options = choosableOptions(select).filter(
-    (option) => option.value === character || option.text.trim() === character,
+    (option) => option.value === character && [character, ""].includes(option.text.trim()),
   );
   return options.length === 1 ? options[0] : undefined;
 }
@@ -88,12 +90,14 @@ export function charactersFit(group: CharacterGroup, characters: readonly string
  * Asks the background for the characters at each field's positions, one request per
  * field, and answers them by first input; `refused` when the background gave none for a
  * field, as for a position past the value's end (`characters-refused`), and `unfit` when
- * one does not fit its input or select (`charactersFit`).
+ * one does not fit its input or select (`charactersFit`). Every answer is added to
+ * `given`, which the caller clears however its step ends.
  */
 export async function askCharacters(
   fields: readonly FillField[],
   inputs: readonly (Element | undefined)[],
   groups: ReadonlyMap<Element, CharacterGroup>,
+  given: string[][],
   operation: { token: string; attemptId: string; operationId: string },
 ): Promise<Map<Element, string[]> | "refused" | "unfit"> {
   const answered = new Map<Element, string[]>();
@@ -112,6 +116,7 @@ export async function askCharacters(
       }),
     );
     if (!answer.success || !answer.output.ok) return "refused";
+    given.push(answer.output.characters);
     if (!charactersFit(group, answer.output.characters)) return "unfit";
     answered.set(group.members[0]!, answer.output.characters);
   }

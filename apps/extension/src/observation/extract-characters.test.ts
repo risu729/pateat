@@ -41,6 +41,7 @@ const selects = (positions: number[]) => `<form id="logon">
 
 afterEach(() => {
   document.body.innerHTML = "";
+  document.title = "";
 });
 
 const observe = (html: string): LoginObservation => {
@@ -90,6 +91,22 @@ describe("a secret's chosen characters on a login page", () => {
     const second = observe(santander(["4th", "6th", "8th"], ["1st", "3rd", "5th"]));
     expect(second).toEqual(first);
     expect(JSON.stringify(first)).not.toMatch(/\b\d+(?:st|nd|rd|th)\b/u);
+  });
+
+  it("describes no title or heading that names a position, and keeps the others", () => {
+    document.title = "Enter the 2nd, 5th and 8th characters";
+    const page = (heading: string) =>
+      `<h1>Log on</h1><h2>${heading}</h2><h3>Second step</h3>${santander(["2nd", "5th", "8th"], ["1st", "2nd", "6th"])}`;
+    const observation = observe(page("Characters 2, 5 and 8: the 2nd, 5th and 8th"));
+    expect(observation.title).toBeUndefined();
+    expect(observation.headings).toEqual(["Log on", "Second step"]);
+    expect(JSON.stringify(observation)).not.toMatch(/\b\d+(?:st|nd|rd|th)\b/u);
+    // A page without a group keeps such texts, as they name no secret's characters.
+    document.title = "The 2nd step";
+    expect(observe("<h1>Step 1st of 2</h1><form><input name='q'></form>")).toMatchObject({
+      title: "The 2nd step",
+      headings: ["Step 1st of 2"],
+    });
   });
 
   it("marks no group whose positions are every one from the first", () => {

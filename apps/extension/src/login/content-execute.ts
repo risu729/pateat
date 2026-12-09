@@ -96,6 +96,8 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
   let before: TargetState[] | undefined;
   // And those of another layout's next step on the same path (ADR 0060).
   let siblingsBefore: TargetState[][] | undefined;
+  // The chosen characters the background gave (ADR 0091), cleared however the step ends.
+  const answered: string[][] = [];
   const run = (async () => {
     const operation = command.operation;
     const nativeCancelled = () => context.sso.cancelled(operation.attemptId);
@@ -519,8 +521,9 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
         return fail("value-mismatch");
       // Only the characters at the positions the page names now, from the background; none
       // fills nothing (ADR 0091).
-      const characters = await askCharacters(step.fields, inputs, groups, {
-        ...{ token: context.token, attemptId: operation.attemptId },
+      const characters = await askCharacters(step.fields, inputs, groups, answered, {
+        token: context.token,
+        attemptId: operation.attemptId,
         operationId: operation.operationId,
       });
       if (characters === "refused") return fail("value-mismatch", "characters-refused");
@@ -835,8 +838,11 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
           // A page that cleared a filled, still writable input changed its form. Repair
           // that structure before reading required/ARIA/feedback as a rejected value; a
           // page that set its form up as it loaded was sent nothing, so the step is retried.
+          // A page that was given chosen characters is never retried within this visit, as
+          // after a key press: a retry would let it ask for other positions (ADR 0091).
           const emptied = emptiedFill(checked.inputs, baseline, writable);
-          if (emptied === "loaded" && !keyPressed && !operation.signInFill) mutated = false;
+          if (emptied === "loaded" && !keyPressed && !answered.length && !operation.signInFill)
+            mutated = false;
           if (emptied) return fail("structural-mismatch", "form-changed");
           const rejection = fillRejection(checked.inputs, baseline);
           if (rejection)
@@ -989,5 +995,5 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
         ? fail("timeout", "page-changed")
         : fail("timeout");
   })();
-  answerExecution(run, command, respond, () => ({ before, siblingsBefore }));
+  answerExecution(run, command, respond, () => ({ before, siblingsBefore }), answered);
 }

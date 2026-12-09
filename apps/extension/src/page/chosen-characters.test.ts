@@ -75,6 +75,15 @@ describe("chosen characters groups", () => {
     expect(characterGroupFrom(document.getElementById("C1__QUE_PIN2")!)).toBeUndefined();
   });
 
+  it("finds a recipe field's group at the first positions, which it never marks", () => {
+    // A visit may ask for the 1st, 2nd and 3rd characters: no group on its own, but the
+    // group a recipe field names, whose value the background never gives whole.
+    document.body.innerHTML = santander(["1st", "2nd", "3rd"]);
+    expect(groupsOf(document.body.innerHTML)).toMatchObject([{ positions: [1, 2, 6] }]);
+    const first = document.getElementById("C1__QUE_MW1")!;
+    expect(characterGroupFrom(first)?.positions).toEqual([1, 2, 3]);
+  });
+
   it.each([
     ["a position the page does not name", ["1st", "", "8th"]],
     ["two positions for one input", ["1st", "2nd 3rd", "8th"]],

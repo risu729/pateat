@@ -4,42 +4,68 @@ import { html } from "./login-html";
 export const SECURITY_CODE = "86420";
 
 /**
+ * A generator of numbers in [0, 1) fixed by `seed` (mulberry32), so a page's positions are
+ * the same on every load of one URL and differ between seeds.
+ */
+function seeded(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let mixed = Math.imul(state ^ (state >>> 15), state | 1);
+    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61);
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4_294_967_296;
+  };
+}
+
+/** Three distinct positions of a value of `length` characters in order, never 1, 2 and 3. */
+function draw(length: number, random: () => number): number[] {
+  for (;;) {
+    const picked = new Set<number>();
+    while (picked.size < 3) picked.add(1 + Math.floor(random() * length));
+    const positions = [...picked].toSorted((a, b) => a - b);
+    if (positions.join() !== "1,2,3") return positions;
+  }
+}
+
+/** The positions `/characters` asks for at `url`, of the password and of the security code. */
+export function charactersPositions(url: URL, password: string): [number[], number[]] {
+  const random = seeded(Number(url.searchParams.get("seed") ?? 1));
+  const positions: [number[], number[]] = [
+    url.searchParams.has("first") ? [1, 2, 3] : draw(Math.min(password.length, 20), random),
+    draw(SECURITY_CODE.length, random),
+  ];
+  if (url.searchParams.has("past")) positions[1][2] = SECURITY_CODE.length + 1;
+  return positions;
+}
+
+/**
  * `/characters`: a page that asks for chosen characters of a secret (ADR 0091), laid out
  * as Santander International's step 2 is: under the sentence that names the secret, one
  * column per character with its position ("1st", "8th") in a heading row of plain text
  * above an input of `maxlength` 1 whose own visually hidden label is the same for every
  * column. It asks for three characters of the password and three of the security code at
- * positions it draws anew on every load, never all from the first. `?select` asks in
- * selects of single characters instead of password inputs, and `?past` asks for a
- * position of the security code past its end. The Log on button counts its clicks and
- * records whether every input held its character, then shows the account or the
- * rejection.
+ * positions drawn from `?seed` (1 when absent), never all from the first, so other seeds
+ * stand for other visits (`charactersPositions`). `?first` asks for the password's 1st,
+ * 2nd and 3rd characters, `?select` asks in selects of single characters instead of
+ * password inputs, and `?past` asks for a position of the security code past its end. The
+ * Log on button counts its clicks and records whether every input held its character,
+ * then shows the account or the rejection.
  */
 export function charactersPage(url: URL, password: string): string | undefined {
   if (url.pathname !== "/characters") return undefined;
   const select = url.searchParams.has("select");
-  const past = url.searchParams.has("past");
+  const [passwordPositions, codePositions] = charactersPositions(url, password);
   return html(
     `<h1>Log on</h1><form id="logon"><div id="groups"></div><button id="login" type="button">Log on</button></form>`,
     `const password = ${JSON.stringify(password)};
     const code = ${JSON.stringify(SECURITY_CODE)};
     const ordinal = (n) => n + ([, 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th');
-    // Three distinct positions in order, never 1, 2 and 3.
-    function draw(length) {
-      for (;;) {
-        const picked = new Set();
-        while (picked.size < 3) picked.add(1 + Math.floor(Math.random() * length));
-        const positions = [...picked].sort((a, b) => a - b);
-        if (positions.join() !== '1,2,3') return positions;
-      }
-    }
     const characters = [];
     for (let at = 0x21; at <= 0x7e; at++) characters.push(String.fromCharCode(at));
     const groups = [
-      { id: 'pw', name: 'C1__LOGIN[1].SEEDEDMW', secret: 'Log on Password', label: 'MW Seeds', value: password, positions: draw(Math.min(password.length, 20)) },
-      { id: 'code', name: 'C1__LOGIN[1].SEEDEDPIN', secret: 'Security Code', label: 'PIN Seeds', value: code, positions: draw(code.length) },
+      { id: 'pw', name: 'C1__LOGIN[1].SEEDEDMW', secret: 'Log on Password', label: 'MW Seeds', value: password, positions: ${JSON.stringify(passwordPositions)} },
+      { id: 'code', name: 'C1__LOGIN[1].SEEDEDPIN', secret: 'Security Code', label: 'PIN Seeds', value: code, positions: ${JSON.stringify(codePositions)} },
     ];
-    if (${past}) groups[1].positions[2] = code.length + 1;
     const root = document.getElementById('groups');
     for (const group of groups) {
       const sentence = document.createElement('div');

@@ -146,10 +146,17 @@ export function memberPosition(member: CharacterControl): number | undefined {
 
 /**
  * The positions of a group's members, when the page names one for each, all different
- * and increasing in page order, and not exactly 1, 2, 3...: inputs that ask for every
- * character from the first take a whole value, not chosen characters.
+ * and increasing in page order. When the page is read to find groups (`fromStart` false),
+ * not exactly 1, 2, 3...: inputs that ask for every character from the first are a whole
+ * value's boxes, as a short code split one character per box. A login that fills a recipe
+ * field known to take chosen characters (`fromStart` true) accepts them, as a page that
+ * chooses its positions anew may ask for the first ones; the background still never gives
+ * a value's every character (`chosenCharacters`).
  */
-function positionsOf(members: readonly CharacterControl[]): number[] | undefined {
+function positionsOf(
+  members: readonly CharacterControl[],
+  fromStart: boolean,
+): number[] | undefined {
   const positions: number[] = [];
   for (const member of members) {
     const position = memberPosition(member);
@@ -157,17 +164,21 @@ function positionsOf(members: readonly CharacterControl[]): number[] | undefined
     if (positions.length > 0 && position <= positions.at(-1)!) return undefined;
     positions.push(position);
   }
-  return positions.every((position, at) => position === at + 1) ? undefined : positions;
+  return fromStart || positions.some((position, at) => position !== at + 1) ? positions : undefined;
 }
 
 /**
  * The group that starts at `controls[at]`, or undefined: that control and the ones right
  * after it whose name (else id) has the same stem and the numbers 1, 2, 3... in order, 2
  * to 4 of them, all inputs or all selects, each a member (`characterCandidate`) a person
- * could fill, with the positions of `positionsOf`. A run of such names longer than four,
- * or one with another control, is no group.
+ * could fill, with the positions of `positionsOf` (`fromStart` as there). A run of such
+ * names longer than four, or one with another control, is no group.
  */
-function groupAt(controls: readonly CharacterControl[], at: number): CharacterGroup | undefined {
+function groupAt(
+  controls: readonly CharacterControl[],
+  at: number,
+  fromStart = false,
+): CharacterGroup | undefined {
   const first = controls[at];
   const name = first && numbered(first);
   if (!name || name.number !== "1") return undefined;
@@ -188,7 +199,7 @@ function groupAt(controls: readonly CharacterControl[], at: number): CharacterGr
     )
   )
     return undefined;
-  const positions = positionsOf(members);
+  const positions = positionsOf(members, fromStart);
   return positions && { members, positions };
 }
 
@@ -218,13 +229,15 @@ export function characterGroups(document: Document): CharacterGroup[] {
 /**
  * The group whose first member is `first`, found from it by the same rule as
  * `characterGroups`, with the positions the page names now, as a login finds the other
- * inputs of a recipe field that names only the first one.
+ * inputs of a recipe field that names only the first one. The recipe already says the
+ * field takes chosen characters, so positions 1, 2, 3... are a group here too
+ * (`positionsOf`).
  */
 export function characterGroupFrom(first: Element): CharacterGroup | undefined {
   if (!characterCandidate(first)) return undefined;
   const controls = sequence(formOf(first), first.ownerDocument);
   const at = controls.indexOf(first);
-  return at < 0 ? undefined : groupAt(controls, at);
+  return at < 0 ? undefined : groupAt(controls, at, true);
 }
 
 /**

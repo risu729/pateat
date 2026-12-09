@@ -6,7 +6,8 @@ import type { TargetState } from "./wire";
  * operation and document it is for, and the next step's elements measured before the
  * effect (`measured`) when it succeeded or left a click to the person under a CAPTCHA. A
  * thrown execution may already have mutated the page, so it never advertises a safe
- * retry. The command's values are cleared either way.
+ * retry. The command's values and the chosen characters given for it (`characters`, ADR
+ * 0091) are cleared either way.
  */
 export function answerExecution(
   run: Promise<{ ok: boolean; reason?: string }>,
@@ -16,6 +17,7 @@ export function answerExecution(
     before?: TargetState[] | undefined;
     siblingsBefore?: TargetState[][] | undefined;
   },
+  characters: readonly string[][] = [],
 ): void {
   void run
     .then(
@@ -42,6 +44,7 @@ export function answerExecution(
     )
     .finally(() => {
       for (const entry of command.values) entry.value = "";
+      for (const given of characters) given.fill("");
       if (command.account) command.account.username = "";
       if (command.list) {
         command.list.username = "";
