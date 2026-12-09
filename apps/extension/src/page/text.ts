@@ -1,5 +1,12 @@
 import { elementProperty, nodeProperty } from "./form-native";
-import { closestAcross, composedParent, queryAll, shadowRootOf, treeOf } from "./shadow";
+import {
+  closestAcross,
+  composedParent,
+  flatContains,
+  queryAll,
+  shadowRootOf,
+  treeOf,
+} from "./shadow";
 
 /** Elements whose text is never page text: code, styles, raw markup and control contents. */
 const textless = new Set([
@@ -48,6 +55,22 @@ export function openModals(document: Document): HTMLElement[] {
           (element instanceof HTMLDialogElement ||
             /^(?:alert)?dialog$/u.test(attribute(element, "role")?.split(/\s+/u)[0] ?? "")))) &&
       shown(element),
+  );
+}
+
+/**
+ * The innermost of `modals` (by default the document's {@link openModals}) that holds
+ * `element` as the page renders it, slotted content included (`flatContains`), or
+ * `undefined` outside every one. Two elements with the same modal sit in one dialog,
+ * neither behind the other.
+ */
+export function modalOf(
+  element: Element,
+  modals: readonly HTMLElement[] = openModals(elementProperty(element, "ownerDocument")),
+): HTMLElement | undefined {
+  const around = modals.filter((modal) => flatContains(modal, element));
+  return around.find((outer) =>
+    around.every((inner) => inner === outer || !flatContains(outer, inner)),
   );
 }
 

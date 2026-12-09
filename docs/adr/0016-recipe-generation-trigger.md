@@ -525,3 +525,43 @@ is known by, with the exclusions of the
 The group rule and how the parts are filled are ADR 0089's. The "Not covered" line above
 still holds for a text input beside any other text input that is not part of such a
 group.
+
+## Amendment 2026-12-09: the page behind a modal that asks for a password
+
+Status: an agent's choice, made while fixing
+[#1666](https://github.com/risu729/pateat/issues/1666); not yet decided by the owner.
+
+On 2026-12-09, signed in on Reddit's account settings in the owner's Chrome (build
+`9220065`), a modal that asks for the password again before a phone number change was
+not sent: `recipe.generate` `skipped` `incomplete-observation` `unlocated-button`. The
+site's markup could not be read. In DOM fixtures of such a modal, a password field
+outside every form drew every control outside a form on the page into the login form's
+description, so the settings page's repeated buttons behind the modal (two "Change"
+buttons, say) named no button alone and the page was incomplete.
+
+Decision:
+
+1. While an open modal dialog (a shown `aria-modal="true"` dialog or a `<dialog>`
+   opened with `showModal()`) is the innermost one around a password field the
+   description reads, slotted content of a dialog component counting as the dialog's,
+   the description leaves out every control and field outside such modals, and those
+   of another modal laid over one, whose innermost modal is that other one. The page
+   behind is blocked until the modal closes, so none of its controls marks the
+   description incomplete or stands in for the modal's. A modal without a password
+   field, such as a newsletter's email prompt, changes nothing. A button of the modal
+   whose text the page behind repeats is named within the modal
+   ([ADR 0072's amendment of 2026-12-09](0072-field-name-in-the-sign-in-form.md#amendment-a-button-named-by-its-text-within-a-modal-that-asks-for-the-password-2026-12-09)).
+2. The log says which button had no locator: `unlocated-button` is followed by `:` and
+   value-free codes for the first such button found, required buttons before plain ones
+   before icon ones, each kind in the page's order: its kind (`required`, `plain` for a
+   `type="button"` button with text, `icon`), why (`unnamed` with no text and no
+   accessible name, `shared` when another control shows its text or has its name,
+   `unread` otherwise) and the marks `disabled`, `shadow`, `formless` and `modal`, such
+   as `unlocated-button:required.shared.formless`
+   ([architecture](../architecture.md#local-log)). It never holds the button's text,
+   name or attributes, so the next real-Chrome run of a page whose markup cannot be read
+   says what to fix.
+
+Not covered: a textless button that is not `type="button"` and has no accessible name in
+the modal's own form, such as a close icon, still marks the page incomplete
+(`unlocated-button:required.unnamed.modal`), as it may be the form's submit.

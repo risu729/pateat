@@ -273,6 +273,42 @@ export function containsAcross(ancestor: Node, node: Node): boolean {
   return false;
 }
 
+/**
+ * The slot of a shadow tree on `node`'s parent that shows `node`, open or closed: a
+ * closed tree's `assignedSlot` reads `null`, so its slots are asked instead.
+ */
+function slotOf(node: Element | Text): HTMLSlotElement | null {
+  const open = Reflect.get(
+    node instanceof Element ? Element.prototype : Text.prototype,
+    "assignedSlot",
+    node,
+  ) as HTMLSlotElement | null;
+  if (open) return open;
+  const parent = nodeProperty(node, "parentElement");
+  const root = parent && shadowRootOf(parent);
+  if (!root) return null;
+  return (
+    selectAll<HTMLSlotElement>(root, "slot").find((slot) => slot.assignedNodes().includes(node)) ??
+    null
+  );
+}
+
+/**
+ * `ancestor.contains(node)` in the flat tree, as the page renders it: a node of a shadow
+ * tree below `ancestor` counts, and so does one a slot inside `ancestor` shows, as a
+ * dialog component's slotted content renders in the `<dialog>` of its shadow tree.
+ */
+export function flatContains(ancestor: Node, node: Node): boolean {
+  for (let at: Node | null = node; at;) {
+    if (at === ancestor) return true;
+    const slot: HTMLSlotElement | null =
+      at instanceof Element || at instanceof Text ? slotOf(at) : null;
+    const parent: Node | null = slot ?? nodeProperty(at, "parentNode");
+    at = parent instanceof ShadowRoot ? parent.host : parent;
+  }
+  return false;
+}
+
 /** The tree that holds `element`, where the IDs it references resolve. */
 export const treeOf = (element: Element) =>
   Node.prototype.getRootNode.call(element) as Document | ShadowRoot;

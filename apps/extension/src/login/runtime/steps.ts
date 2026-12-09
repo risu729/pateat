@@ -209,19 +209,30 @@ export function outcomeFields(answer: GenerationOutcome | EntryGenerationOutcome
 /**
  * A page's description as generation may send it (ADR 0016), or why not as a value-free
  * code for the log's `detail` (ADR 0019): `invalid-observation` when it fails its check,
- * the extractor's `gap` when it is incomplete (`incomplete` without one), and for a
+ * the extractor's `gap` when it is incomplete (`incomplete` without one), followed by `:`
+ * and its `gapDetail` when it has one (`unlocated-button:required.shared`), and for a
  * complete one `origin-changed` or `path-changed` when it describes another origin or path
  * than expected, or `list-mismatch` when `list` is given and the description lists
  * accounts on a page not announced as a list, or none on one that was.
  */
 export function acceptedObservation(
-  described: { readonly observation: unknown; readonly gap?: string | undefined },
+  described: {
+    readonly observation: unknown;
+    readonly gap?: string | undefined;
+    readonly gapDetail?: string | undefined;
+  },
   expected: { readonly origin: string; readonly path: string; readonly list?: boolean },
 ): { observation: LoginObservation } | { detail: string } {
   const parsed = v.safeParse(loginObservationSchema, described.observation);
   if (!parsed.success) return { detail: "invalid-observation" };
   const observation = parsed.output;
-  if (!observation.complete) return { detail: described.gap ?? "incomplete" };
+  if (!observation.complete)
+    return {
+      detail:
+        described.gap && described.gapDetail
+          ? `${described.gap}:${described.gapDetail}`
+          : (described.gap ?? "incomplete"),
+    };
   if (observation.origin !== expected.origin) return { detail: "origin-changed" };
   if (observation.path !== expected.path) return { detail: "path-changed" };
   if (expected.list !== undefined && (observation.accounts !== undefined) !== expected.list)

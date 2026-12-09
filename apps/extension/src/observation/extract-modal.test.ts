@@ -1,0 +1,189 @@
+import type { LoginObservation } from "@pateat/contracts";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { findTargets } from "../page/targets";
+import { extractLoginObservation } from "./extract";
+
+/** Closed shadow roots, which a content script reaches through `dom.openOrClosedShadowRoot`. */
+const closedRoots = vi.hoisted(() => new WeakMap<Element, ShadowRoot>());
+vi.mock("wxt/browser", () => ({
+  browser: {
+    dom: {
+      openOrClosedShadowRoot: (element: HTMLElement) =>
+        closedRoots.get(element) ?? element.shadowRoot,
+    },
+  },
+}));
+
+// Synthetic pages modelled on a password re-check over a signed-in settings page (#1666,
+// 2026-12-09: a modal with "Verify your password", one password field, "Forgot
+// password?", "Cancel", a "Continue" disabled until the field is typed in, and an X close
+// icon; the site's markup could not be read, so each variant is a hypothesis of it).
+const settings = `<main><h1>Account settings</h1>
+  <button>Change</button><button>Change</button>
+  <button>Email address</button><button>Phone Number</button>
+  <button aria-label="More"><svg width="16" height="16"></svg></button></main>`;
+const close = `<button aria-label="Close"><svg width="16" height="16"></svg></button>`;
+const recheck = `<h2>Verify your password</h2>
+  <label for="pw">Password *</label><input id="pw" type="password">
+  <a href="/password">Forgot password?</a>
+  <button type="button">Cancel</button><button type="button" disabled>Continue</button>`;
+
+afterEach(() => {
+  document.body.innerHTML = "";
+});
+
+const extract = () => {
+  const result = extractLoginObservation();
+  if (!result.ok) throw new Error(`no observation: ${result.reason}`);
+  return result;
+};
+const controls = (observation: LoginObservation) =>
+  observation.candidates.map(({ role, target }) => [role, target]);
+/** A `<dialog>` of `html` opened with `showModal()`, in `root` or the document's body. */
+const modal = (html: string, root: Document | ShadowRoot = document) => {
+  const dialog = document.createElement("dialog");
+  dialog.innerHTML = html;
+  (root instanceof Document ? root.body : root).append(dialog);
+  dialog.showModal();
+  return dialog;
+};
+const recheckControls = (cancel = "text", go = "text") => [
+  ["button", { by: "accessible-name", value: "Close" }],
+  ["password", { by: "id", value: "pw" }],
+  ["button", { by: cancel, value: "Cancel" }],
+  ["button", { by: go, value: "Continue" }],
+];
+
+describe("a modal that asks for the password again over a signed-in page (#1666)", () => {
+  it("describes the modal alone, so the page behind it never marks it incomplete", () => {
+    // Without a modal, every control outside a form counts for the fields outside one,
+    // and the settings page's repeated "Change" names no button alone.
+    document.body.innerHTML = `${settings}<div>${close}${recheck}</div>`;
+    expect(extract()).toMatchObject({
+      observation: { complete: false },
+      gap: "unlocated-button",
+      gapDetail: "required.shared.formless",
+    });
+    for (const open of [
+      () => modal(`${close}${recheck}`),
+      () => {
+        document.body.insertAdjacentHTML(
+          "beforeend",
+          `<div role="dialog" aria-modal="true">${close}${recheck}</div>`,
+        );
+      },
+    ]) {
+      document.body.innerHTML = settings;
+      open();
+      const result = extract();
+      expect(result.gap).toBeUndefined();
+      expect(result.observation.complete).toBe(true);
+      expect(controls(result.observation)).toEqual(recheckControls());
+    }
+  });
+
+  it("reads a dialog component's slotted content and shadow controls as the modal's", () => {
+    for (const mode of ["open", "closed"] as const) {
+      // Not right under the body, where a closed root on an undefined element would be
+      // another extension's overlay (ADR 0070).
+      document.body.innerHTML = `${settings}<div><x-modal><h2>Verify your password</h2>
+        <x-input id="field"></x-input><x-button id="cancel">Cancel</x-button>
+        <x-button id="go" disabled>Continue</x-button></x-modal></div>`;
+      document.querySelector("#field")!.attachShadow({
+        mode: "open",
+      }).innerHTML = `<label for="pw">Password *</label><input id="pw" type="password">`;
+      for (const host of document.querySelectorAll("x-button"))
+        host.attachShadow({
+          mode: "open",
+        }).innerHTML = `<button ${host.hasAttribute("disabled") ? "disabled" : ""}><slot></slot></button>`;
+      const component = document.querySelector("x-modal")!;
+      const root = component.attachShadow({ mode });
+      if (mode === "closed") closedRoots.set(component, root);
+      modal(`<header>${close}</header><slot></slot>`, root);
+      const result = extract();
+      expect(result.observation.complete, mode).toBe(true);
+      expect(controls(result.observation), mode).toEqual(recheckControls());
+    }
+  });
+
+  it("names the modal's buttons within it when the page behind shows the same texts", () => {
+    document.body.innerHTML = `${settings}<div><button>Cancel</button><button>Continue</button></div>`;
+    const dialog = modal(`${close}${recheck}`);
+    const result = extract();
+    expect(result.observation.complete).toBe(true);
+    expect(controls(result.observation)).toEqual(
+      recheckControls("password-form-text", "password-form-text"),
+    );
+    const go = { by: "password-form-text", value: "Continue" } as const;
+    expect(findTargets(document, go)).toEqual([dialog.querySelector("[disabled]")]);
+    // Once the modal closes, the button behind never stands in for it.
+    dialog.close();
+    expect(findTargets(document, go)).toEqual([]);
+  });
+
+  it("leaves out a modal laid over the one that asks for the password", () => {
+    document.body.innerHTML = settings;
+    const dialog = modal(`${close}${recheck}`);
+    dialog.insertAdjacentHTML(
+      "beforeend",
+      `<div role="dialog" aria-modal="true"><button>Help</button><button>Change</button></div>`,
+    );
+    const result = extract();
+    expect(result.observation.complete).toBe(true);
+    expect(controls(result.observation)).toEqual(recheckControls());
+  });
+
+  it("leaves the page as it is behind a modal that asks for no password", () => {
+    document.body.innerHTML = `${settings}<div>${recheck}</div>`;
+    modal(`<input id="email" type="email"><button>Subscribe</button>`);
+    expect(extract()).toMatchObject({
+      observation: { complete: false },
+      gap: "unlocated-button",
+      gapDetail: "required.shared.formless",
+    });
+  });
+});
+
+describe("the log's detail of a login form's button without a locator (#1666)", () => {
+  it.each([
+    // An icon button may be the form's only, script-run submit.
+    [
+      `<form><input id="pw" type="password"><button type="button"><svg width="16" height="16"></svg></button></form>`,
+      "icon.unnamed",
+      false,
+    ],
+    // A button with text that a second one of the form repeats, with no submit before it.
+    [
+      `<form><input id="pw" type="password"><button type="button">Next</button><button type="button">Next</button></form>`,
+      "plain.shared",
+      false,
+    ],
+    // A submit whose text redaction would change, disabled until the field is typed in.
+    [
+      `<form><input id="pw" type="password"><button disabled>taro@example.com</button></form>`,
+      "required.unread.disabled",
+      false,
+    ],
+    // A textless submit beside the modal's located one, in the modal's form.
+    [
+      `<form><button><svg width="16" height="16"></svg></button><input id="pw" type="password"><button>Continue</button></form>`,
+      "required.unnamed.modal",
+      true,
+    ],
+  ] as const)("%s", (html, detail, inModal) => {
+    if (inModal) modal(html);
+    else document.body.innerHTML = html;
+    expect(extract()).toMatchObject({ gap: "unlocated-button", gapDetail: detail });
+  });
+
+  it("marks a button inside a shadow tree, the first of its kind in the page's order", () => {
+    document.body.innerHTML = `<x-button></x-button><input id="pw" type="password"><button>Next</button>`;
+    document
+      .querySelector("x-button")!
+      .attachShadow({ mode: "open" }).innerHTML = `<button>Next</button>`;
+    expect(extract()).toMatchObject({
+      gap: "unlocated-button",
+      gapDetail: "required.shared.shadow.formless",
+    });
+  });
+});
