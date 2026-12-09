@@ -185,6 +185,11 @@ Related on 2026-11-21: [ADR 0089](0089-identifiers-split-over-several-inputs.md)
 an identifier split over several inputs by its own rule, apart from the split code
 inputs here ([below](#amendment-2026-11-21-an-identifier-split-over-several-inputs)).
 
+Related on 2026-12-09: [ADR 0091](0091-chosen-characters-of-a-secret.md) (owner, 16:25
+UTC, implemented) fills a few characters of a secret at positions the page names, one
+per input or select, by its own rule. An input of such a group is never a code input,
+here or in the split code inputs' rule.
+
 Date: 2026-10-11
 
 ## Context

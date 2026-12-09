@@ -446,6 +446,19 @@ Accepted by the owner on 2026-10-23
   without submitting when a character has no single key or the field does not take a
   press. Such pages would otherwise always be left to the person.
 
+## Chosen characters of a secret
+
+Accepted by the owner on 2026-12-09
+([ADR 0091](adr/0091-chosen-characters-of-a-secret.md)).
+
+- The official extension has no rule for a page that asks for a few characters of a
+  password at positions it names, such as the 1st, 2nd and 8th; it fills whole values
+  only. Pateat reads the positions on the page at fill time, and the worker sends the
+  page only the characters at those positions, from the item's password or a Hidden
+  field. It fills nothing when the page asks for every character, for one past the
+  value's end, or for more than 4. Such pages would otherwise always be left to the
+  person.
+
 ## Waits during a fill
 
 Accepted by the owner on 2026-11-03 ([ADR 0082](adr/0082-waits-on-signals.md)).
