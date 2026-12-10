@@ -273,6 +273,7 @@ export function createLoginReporter(logger: Pick<ReturnType<typeof createLogger>
             reason: report.reason,
             takenOver: report.takenOver,
             watched: report.watched,
+            rejudge: report.rejudge,
             completed: report.completed,
             disabledLeftOut: report.disabledLeftOut,
             notCompleted: report.notCompleted,

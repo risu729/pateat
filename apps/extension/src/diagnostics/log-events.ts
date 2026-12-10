@@ -517,6 +517,9 @@ export const LOG_EVENTS = {
       reason: "code",
       takenOver: "flag",
       watched: "flag",
+      // A page judged afresh for this login, keeping nothing (ADR 0029, amended 2026-12-10).
+      // Kept on the device: the problems contract leaves it out.
+      rejudge: "flag",
       completed: "flag",
       disabledLeftOut: "flag",
       notCompleted: "code",

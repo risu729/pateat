@@ -104,3 +104,44 @@ describe("a login's login.attempt line", () => {
     expect(v.is(problemEntrySchema, { seq: 1, ...line })).toBe(true);
   });
 });
+
+describe("a login's recipe.judge line", () => {
+  // As ANA's sign-in on 2026-12-10: the service was sent `rejudge`, but the device's line
+  // left it out, so the closed-dialog rule could not be told from the logs.
+  it("says when the page was judged afresh with rejudge", () => {
+    const log = vi.fn(async () => undefined);
+    createLoginReporter({ log })({
+      type: "judge",
+      tabId: 7,
+      origin: "https://member.example",
+      recipeId: "gen-0123",
+      recipeRevision: 2,
+      route: "password",
+      verdict: "signed-in",
+      rejudge: true,
+    } satisfies LoginReport);
+    expect(log).toHaveBeenCalledWith(
+      "recipe.judge",
+      expect.objectContaining({ verdict: "signed-in", rejudge: true }),
+      expect.anything(),
+    );
+  });
+
+  // The problems contract does not know `rejudge`; a service refuses a line with it.
+  it("keeps rejudge on the device, so a judge problem line passes any service", () => {
+    const line = problemLine({
+      time: 1_795_000_000_000,
+      level: "warn",
+      event: "recipe.judge",
+      fields: {
+        origin: "https://member.example",
+        route: "password",
+        verdict: "unclear",
+        reason: "timeout",
+        rejudge: true,
+      },
+    });
+    expect(line?.fields).not.toHaveProperty("rejudge");
+    expect(v.is(problemEntrySchema, { seq: 1, ...line })).toBe(true);
+  });
+});
