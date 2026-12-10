@@ -889,18 +889,15 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
       ...(listMiss ? { listMiss } : {}),
     });
 
-  // Each new document of the tab resumes the attempt; only a change is news.
-  reportAttempt(
-    rt,
-    metadata,
-    ctx.recipe,
-    resumedPolicy,
-    ctx.previous &&
-      metadata.state === ctx.previous.state &&
-      metadata.outcome === ctx.previous.outcome
-      ? { repeat: true }
-      : {},
-  );
+  // Each new document of the tab resumes the attempt; only a change is news. A login that
+  // had already ended is not logged again: a restarted worker's reconnect admits its tab's
+  // page at every start (ADR 0019 amendment of 2026-12-10).
+  const unchanged =
+    ctx.previous !== undefined &&
+    metadata.state === ctx.previous.state &&
+    metadata.outcome === ctx.previous.outcome;
+  if (!(unchanged && terminal(metadata)))
+    reportAttempt(rt, metadata, ctx.recipe, resumedPolicy, unchanged ? { repeat: true } : {});
 
   // A page that resumes a login stopped after a submission while it still holds the site
   // (ADR 0022) does nothing, and says why once (ADR 0019).

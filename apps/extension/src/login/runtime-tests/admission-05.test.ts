@@ -465,7 +465,8 @@ describe("production login document admission", () => {
       }
     });
     it("logs once per page why a page that resumes a login held after a submission does nothing", async () => {
-      // The resumed attempt is unchanged, so its own line is debug (ADR 0019).
+      // The resumed attempt had ended and is unchanged, so it logs no line of its own
+      // (ADR 0019 amendment of 2026-12-10).
       const report = vi.fn<(report: LoginReport) => void>();
       holdClicks(origin);
       const h = twoSites({ report });
@@ -507,10 +508,7 @@ describe("production login document admission", () => {
           { type: "refused", tabId: 1, origin, reason: "duplicate-document" },
           page,
         ]);
-        expect(entries.filter((entry) => entry.type === "attempt")).toEqual([
-          expect.objectContaining({ state: "blocked", outcome: "challenge", repeat: true }),
-          expect.objectContaining({ state: "blocked", outcome: "challenge", repeat: true }),
-        ]);
+        expect(entries.filter((entry) => entry.type === "attempt")).toEqual([]);
         expect(at(origin)).toMatchObject({ id: record!.id, outcome: "challenge" });
         // A login that stopped before any submission is not the hold's case: a restarted
         // worker resumes it in its own page without this line.
@@ -521,6 +519,49 @@ describe("production login document admission", () => {
         report.mockClear();
         expect(await again.hello()).toEqual({ ok: true });
         expect(report).not.toHaveBeenCalledWith(expect.objectContaining({ reason: "not-started" }));
+      } finally {
+        fake.browser.tabs.query = query;
+      }
+    });
+    it("logs nothing again when a restarted worker readmits the page an ended login stays in", async () => {
+      // A watch that ran out leaves the login blocked with its unknown result; the worker's
+      // reconnect at each start admits the tab's page again (ADR 0019, 2026-12-10).
+      const report = vi.fn<(report: LoginReport) => void>();
+      holdClicks(origin);
+      const h = twoSites({ report });
+      expect(await h.hello()).toEqual({ ok: true });
+      await vi.waitFor(() => expect(at(origin)).toMatchObject({ state: "submit-intent" }));
+      const [record] = stored();
+      const query = fake.browser.tabs.query;
+      fake.browser.tabs.query = async () => [{ id: 1 }] as never;
+      try {
+        const ended = {
+          ...record!,
+          state: "blocked",
+          outcome: "unknown-submit",
+          mutationIntent: undefined,
+          ...idle,
+          changedAt: Date.now() - 60 * 60_000,
+        };
+        fake.state.storage["pateat.login-attempts.v5"] = [ended];
+        fake.state.onExecute = undefined;
+        const restarted = twoSites({ report });
+        report.mockClear();
+        fake.state.messages = [];
+        expect(await restarted.hello({ documentId: record!.document.documentId })).toEqual({
+          ok: true,
+        });
+        expect(report).not.toHaveBeenCalledWith(expect.objectContaining({ type: "attempt" }));
+        // The page still learns that its login ended.
+        expect(fake.state.messages).toContainEqual(
+          expect.objectContaining({ type: "login.status", state: "blocked" }),
+        );
+        expect(at(origin)).toMatchObject({
+          id: record!.id,
+          state: "blocked",
+          outcome: "unknown-submit",
+          changedAt: ended.changedAt,
+        });
       } finally {
         fake.browser.tabs.query = query;
       }

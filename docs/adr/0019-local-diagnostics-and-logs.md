@@ -33,6 +33,9 @@ Amended on 2026-11-07 for
 provisional until their final result; see
 [the dated amendment](#amendment-a-watched-result-has-one-final-problem-line-2026-11-07).
 Implemented with runtime and diagnostics regression coverage; CI validates the change.
+Amended on 2026-12-10 (see
+[the dated amendment](#amendment-a-resumed-login-that-had-ended-is-not-logged-again-2026-12-10),
+implemented, local tests only).
 
 Date: 2026-10-11
 
@@ -687,3 +690,20 @@ No credentials, page text or additional identifiers are logged.
 The badge still follows ADR 0038: it displays the unknown result while it is watched,
 then the later authenticated result if the site completes. The log level does not
 change that display.
+
+## Amendment: a resumed login that had ended is not logged again (2026-12-10)
+
+A login's record stays while its tab is open, also after the login ended. At each start,
+the worker asks the pages of the tabs holding such a record to announce again
+(`login.reconnect`), since a restarted worker knows none of them; each page then resumes
+the record. A resumed attempt whose state and outcome did not change was logged as a
+`debug` `login.attempt` line (above, "logins that did not finish"). The worker stops
+whenever it is idle, so a tab left open after its login ended logged the same line at
+every start: from 2026-12-09 23:04 to 2026-12-10 03:04 UTC, one ANA tab whose login had
+ended `blocked` with `unknown-submit` hours before logged about 85 identical lines, one
+every 1 to 5 minutes.
+
+A resumed login that had already ended (`authenticated` or `blocked`) whose state and
+outcome did not change is no longer logged. A login still running or watched keeps its
+`debug` line for each new page. The page is still told that its login ended, and the
+record is still stored, keeping its `changedAt`, as before.

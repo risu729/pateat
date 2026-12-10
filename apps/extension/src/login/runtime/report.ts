@@ -185,7 +185,10 @@ export type LoginReport = (
       settled?: true;
       /** The login is watched for its result (ADR 0027): its watch has not ended. */
       watched?: true;
-      /** A new document of the tab resumed the attempt without changing its state or outcome. */
+      /**
+       * A new document of the tab resumed the attempt without changing its state or outcome.
+       * A resumed login that had already ended is not reported (ADR 0019, 2026-12-10).
+       */
       repeat?: true;
       /**
        * Nothing was submitted yet, and the login is still in the document it began in, so
