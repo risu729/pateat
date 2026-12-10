@@ -615,4 +615,49 @@ describe("a verification page with one matching account (amended 2026-12-10)", (
       ]),
     );
   });
+
+  it("reads the tab's next page for E1 when the fill's end finds the page gone", async () => {
+    const { h, reports } = page({ first: "first-user", other: "other-user" }, { uris: only() });
+    // The verification shows no signed-in marker, so its signs are read a second apart.
+    fake.state.present = new Set(["password", "login"]);
+    // Once the fill went in, the next reading of the usernames waits, so the end row's
+    // reading of the page starts only after the person left it.
+    let gate: Promise<void> | undefined;
+    let open!: () => void;
+    const read = h.fields.getMockImplementation()!;
+    h.fields.mockImplementation(async (...args) => {
+      if (gate && args[0].fieldId === "login.username") await gate;
+      return read(...args);
+    });
+    fake.state.onExecute = async () => {
+      gate = new Promise((resolve) => {
+        open = resolve;
+      });
+    };
+    await announceShown(h);
+    await vi.waitFor(() => expect(confirmations()).toHaveLength(1));
+    await vi.waitFor(() =>
+      expect(
+        h.fields.mock.calls.filter(([entry]) => entry.fieldId === "login.username").length,
+      ).toBeGreaterThanOrEqual(3),
+    );
+    // The person submits the form; the tab's next page shows the signed-in marker.
+    await h.login.handle(
+      { version: 1, type: "login.document.person-submitted", token: "synthetic-token" },
+      sender({ documentId: "confirmation-document" }),
+    );
+    fake.state.pageUrl = `${fake.state.pageUrl.replace(/\/confirm$/, "")}/done`;
+    fake.state.observedPath = "/done";
+    fake.state.present = new Set(["authenticated"]);
+    await h.hello({ documentId: "done" }, false);
+    open();
+    await vi.waitFor(() =>
+      expect(reports.filter((entry) => entry.type === "confirm-left")).toEqual([
+        expect.objectContaining({ personSubmitted: true, nextE1: true }),
+      ]),
+    );
+    expect(reports).toContainEqual(
+      expect.objectContaining({ detail: "confirm-filled", accountSource: "only" }),
+    );
+  }, 15_000);
 });

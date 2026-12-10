@@ -212,8 +212,9 @@ type ConfirmVisit = {
   /** The person submitted the page's form themselves (a trusted `submit` event). */
   submitted: boolean;
   /**
-   * Once the page was logged `confirm-unsupported`: resolves after that entry is written, to
-   * whether the tab's next page is read for E1 (neither its own E1 nor E2 showed).
+   * Once the page was logged `confirm-unsupported` or with a confirmation fill's rows:
+   * resolves after the latest entry is written, to whether the tab's next page is read for
+   * E1 (neither its own E1 nor E2 showed in the latest row that read the page).
    */
   logged?: Promise<boolean>;
   /** The page's last `shown` report on this path, for an entry logged after it. */
