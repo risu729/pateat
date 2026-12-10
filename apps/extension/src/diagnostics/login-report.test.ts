@@ -48,6 +48,34 @@ describe("a login's login.attempt line", () => {
     );
   });
 
+  // An ended login's page that a restarted worker admits again, as every few minutes for
+  // hours on an ANA tab (2026-12-10): one debug line per document (ADR 0019).
+  it("logs a resumed ended login's repeat once per document", () => {
+    const log = vi.fn(async () => undefined);
+    const report = {
+      type: "attempt",
+      tabId: 7,
+      origin: "https://member.example",
+      recipeId: "gen-0123",
+      recipeRevision: 2,
+      route: "password",
+      state: "blocked",
+      stepIndex: 2,
+      stepCount: 2,
+      outcome: "unknown-submit",
+      repeat: true,
+    } satisfies LoginReport;
+    const reporter = createLoginReporter({ log });
+    reporter(report);
+    reporter({ ...report, logged: true });
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith(
+      "login.attempt",
+      expect.objectContaining({ state: "blocked", outcome: "unknown-submit" }),
+      expect.objectContaining({ level: "debug" }),
+    );
+  });
+
   // A service deployed before this build refuses a line with a field it does not know
   // (`problemEntrySchema`), and the server may deploy after the build reaches a device.
   it("keeps the methods on the device, so a failed login's line passes any service", () => {

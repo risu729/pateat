@@ -41,7 +41,7 @@ import { dropMethods, openMethods } from "./methods";
 import { clearChoice, offerChoice } from "./choice";
 import { type Readiness, type Execution } from "./types";
 import { listClick, showsNow } from "./markers";
-import { note, recipeInUse, retryAfterSync, choicesSaved } from "./generation";
+import { note, markNoted, recipeInUse, retryAfterSync, choicesSaved } from "./generation";
 import { tabAttempt, recordFor, heldForLogin, showHeld } from "./hold";
 import { signInPermission } from "./page-permission";
 import { endManual, manualAuthorizationCurrent } from "./manual-scope";
@@ -889,15 +889,27 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
       ...(listMiss ? { listMiss } : {}),
     });
 
-  // Each new document of the tab resumes the attempt; only a change is news. A login that
-  // had already ended is not logged again: a restarted worker's reconnect admits its tab's
-  // page at every start (ADR 0019 amendment of 2026-12-10).
+  // Each new document of the tab resumes the attempt; only a change is news. A login
+  // that had ended never changes, and a restarted worker's reconnect admits its tab's page
+  // again at every start: the local log keeps one line per document (ADR 0019 amendment of
+  // 2026-12-10), and the report still goes to the rest.
   const unchanged =
     ctx.previous !== undefined &&
     metadata.state === ctx.previous.state &&
     metadata.outcome === ctx.previous.outcome;
-  if (!(unchanged && terminal(metadata)))
-    reportAttempt(rt, metadata, ctx.recipe, resumedPolicy, unchanged ? { repeat: true } : {});
+  const ended = unchanged && terminal(metadata);
+  const logged =
+    ended &&
+    markNoted(rt, `${ctx.document.tabId} ${ctx.document.documentId}`, `attempt ${metadata.id}`);
+  // Kept for the worker's next start.
+  if (ended && !logged) void quietly(rt, () => saveSession(rt));
+  reportAttempt(
+    rt,
+    metadata,
+    ctx.recipe,
+    resumedPolicy,
+    unchanged ? { repeat: true, ...(logged ? { logged: true as const } : {}) } : {},
+  );
 
   // A page that resumes a login stopped after a submission while it still holds the site
   // (ADR 0022) does nothing, and says why once (ADR 0019).

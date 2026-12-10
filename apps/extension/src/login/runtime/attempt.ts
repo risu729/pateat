@@ -92,6 +92,8 @@ export const reportAttempt = (
   flags: {
     settled?: true;
     repeat?: true;
+    /** The repeat's document already logged it, as before a worker restart. */
+    logged?: true;
     /** A completion corrected (ADR 0029, amended 2026-11-03): its times went with it. */
     corrected?: true;
     stop?: StopCause;

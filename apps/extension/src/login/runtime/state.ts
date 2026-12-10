@@ -336,7 +336,10 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
   /** Overrides being persisted cannot authorize an announcement that arrives meanwhile. */
   const bindingActivating = new Set<number>();
 
-  /** Reasons already logged, by tab, document and path; stored with the asks. */
+  /**
+   * Reasons already logged, by tab, document and path, and ended logins already logged,
+   * by tab and document; stored with the asks.
+   */
   const noted = new Map<string, Set<string>>();
 
   /**
