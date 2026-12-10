@@ -35,7 +35,9 @@ provisional until their final result; see
 Implemented with runtime and diagnostics regression coverage; CI validates the change.
 Amended on 2026-12-10 (see
 [the dated amendment](#amendment-a-resumed-login-that-had-ended-is-logged-once-per-document-2026-12-10),
-implemented, local tests only).
+implemented, local tests only), and extended the same day to every unchanged resume (see
+[its extension](#extended-to-every-unchanged-resume-2026-12-10), implemented, local
+tests only).
 
 Date: 2026-10-11
 
@@ -713,3 +715,20 @@ result and the login records, which handle repeats as before, so a first result 
 device never recorded is still recorded from a repeat. The page is still told that its
 login ended, and the record is still stored, keeping its `changedAt`. A login still
 running or watched logs its repeat for each admission, as before.
+
+### Extended to every unchanged resume (2026-12-10)
+
+A login that has not ended can also stay in one document: one whose result settled as
+unknown waits in `reconciling` while its page is open. A check of the build with the
+rule above, in the owner's Chrome on 2026-12-10, showed the same noise for such a login:
+a tab whose login was `reconciling` with `unknown-submit` logged the same `debug`
+`login.attempt` line again after each worker start, at 04:01:51, 04:04:07, 04:04:48 and
+04:05:47 UTC.
+
+Every resume that changes neither the state nor the outcome is now logged once per
+document, whether its login ended or not. This replaces the last sentence above. The
+document's entry names the attempt with its state, outcome and step, and keeps only the
+last one logged: a later step on a single-document site, another state or outcome, and
+a return to an earlier one in the same document are each logged once more, and a resume
+that changed the state or outcome is always logged. The report still goes to every
+other consumer, as above.

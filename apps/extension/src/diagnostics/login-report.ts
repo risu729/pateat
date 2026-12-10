@@ -495,7 +495,7 @@ export function createLoginReporter(logger: Pick<ReturnType<typeof createLogger>
                   : "debug",
           },
         );
-      // A page a restarted worker admitted again logged its ended login already.
+      // A page a restarted worker admitted again logged its resumed login already.
       else if (!report.logged)
         void logger.log(
           "login.attempt",

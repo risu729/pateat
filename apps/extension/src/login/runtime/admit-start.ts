@@ -889,20 +889,24 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
       ...(listMiss ? { listMiss } : {}),
     });
 
-  // Each new document of the tab resumes the attempt; only a change is news. A login
-  // that had ended never changes, and a restarted worker's reconnect admits its tab's page
-  // again at every start: the local log keeps one line per document (ADR 0019 amendment of
-  // 2026-12-10), and the report still goes to the rest.
+  // Each new document of the tab resumes the attempt; only a change is news. A restarted
+  // worker's reconnect admits the tab's page again at every start, so the local log keeps
+  // a repeat only when its state, outcome or step differs from the document's last one
+  // (ADR 0019 amendment of 2026-12-10); the report still goes to the rest.
   const unchanged =
     ctx.previous !== undefined &&
     metadata.state === ctx.previous.state &&
     metadata.outcome === ctx.previous.outcome;
-  const ended = unchanged && terminal(metadata);
   const logged =
-    ended &&
-    markNoted(rt, `${ctx.document.tabId} ${ctx.document.documentId}`, `attempt ${metadata.id}`);
+    unchanged &&
+    markNoted(
+      rt,
+      `${ctx.document.tabId} ${ctx.document.documentId}`,
+      `attempt ${metadata.id} ${metadata.state} ${metadata.outcome ?? ""} ${metadata.stepIndex}`,
+      true,
+    );
   // Kept for the worker's next start.
-  if (ended && !logged) void quietly(rt, () => saveSession(rt));
+  if (unchanged && !logged) void quietly(rt, () => saveSession(rt));
   reportAttempt(
     rt,
     metadata,
