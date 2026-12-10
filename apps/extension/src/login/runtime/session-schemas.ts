@@ -52,7 +52,7 @@ export const ASK_FILLS_KEY = "session:pateat.login-ask-fills.v1";
 export const RELOGINS_KEY = "session:pateat.login-relogins.v1";
 
 /**
- * Refusal reasons already logged, by tab, document and path, and ended logins already
+ * Refusal reasons already logged, by tab, document and path, and resumed logins already
  * logged, by tab and document, so a page that announces again after a worker restart
  * does not log the same line as news (ADR 0019).
  */

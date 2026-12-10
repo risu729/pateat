@@ -811,15 +811,30 @@ describe("production login document admission", () => {
           expect(judges()).toHaveLength(before.judges);
           expect(reads()).toHaveLength(before.reads);
           // The resumed login is logged only as a quiet repeat.
-          expect(
+          const resumed = (from: number) =>
             report.mock.calls
-              .slice(reported)
-              .flatMap(([value]) => (value.type === "attempt" ? [value] : [])),
-          ).toEqual([
+              .slice(from)
+              .flatMap(([value]) => (value.type === "attempt" ? [value] : []));
+          expect(resumed(reported)).toEqual([
             expect.objectContaining({
               state: "reconciling",
               outcome: "unknown-submit",
               repeat: true,
+            }),
+          ]);
+          expect(resumed(reported)[0]).not.toHaveProperty("logged");
+          // A later restart's reconnect of the same document reports it again, and the
+          // local log leaves it out: it logged it once (ADR 0019 amendment of 2026-12-10).
+          const again = harness(unsaved, { allowedOrigins: [], uris, username: true, report });
+          again.recipes.recipe.mockResolvedValue(generated);
+          const later = report.mock.calls.length;
+          expect(await again.hello()).toEqual({ ok: true });
+          expect(resumed(later)).toEqual([
+            expect.objectContaining({
+              state: "reconciling",
+              outcome: "unknown-submit",
+              repeat: true,
+              logged: true,
             }),
           ]);
           expect(status()).toMatchObject([
