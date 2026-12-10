@@ -96,6 +96,9 @@ describe("a sign-in form kept hidden after the submit (ADR 0029)", () => {
     h.recipes.recipe.mockResolvedValue(chosen);
     return { h, judge, report };
   }
+  /** Whether each judge request went with `rejudge`, its eleventh argument. */
+  const rejudged = (judge: ReturnType<typeof start>["judge"]) =>
+    judge.mock.calls.map((call) => (call as unknown[])[10] === true);
   /** On the submit, the page shows a sign-out button and keeps the password input hidden. */
   function signsIn(h: ReturnType<typeof harness>, newDocument: boolean) {
     fake.state.onExecute = async (message) => {
@@ -111,19 +114,37 @@ describe("a sign-in form kept hidden after the submit (ADR 0029)", () => {
     };
   }
 
-  it("sends the new page to the judge and completes on its answer", async () => {
-    const { h, judge } = start(withoutMarker);
-    signsIn(h, true);
-    expect(await h.hello()).toEqual({ ok: true });
-    await vi.waitFor(
-      () =>
-        expect(status()).toMatchObject([
-          { state: "authenticated", document: { documentId: "signed-in" } },
-        ]),
-      { timeout: 6_000 },
-    );
-    expect(judge).toHaveBeenCalledTimes(1);
-  }, 10_000);
+  it.each([
+    ["", false],
+    [", with `rejudge` when it is in a closed dialog", true],
+  ])(
+    "sends the new page to the judge and completes on its answer%s",
+    async (_label, dialog) => {
+      // A page with no sign whose closed dialog keeps the form hidden is judged afresh (ADR
+      // 0029 amendment of 2026-12-10); one hidden outside every dialog as before.
+      fake.state.closedDialog = dialog;
+      if (dialog)
+        fake.state.signs = {
+          password: false,
+          code: false,
+          captcha: false,
+          invalid: false,
+          alert: false,
+        };
+      const { h, judge } = start(withoutMarker);
+      signsIn(h, true);
+      expect(await h.hello()).toEqual({ ok: true });
+      await vi.waitFor(
+        () =>
+          expect(status()).toMatchObject([
+            { state: "authenticated", document: { documentId: "signed-in" } },
+          ]),
+        { timeout: 6_000 },
+      );
+      expect(rejudged(judge)).toEqual([dialog]);
+    },
+    10_000,
+  );
 
   it("completes on a marker whose field is only hidden in the new page, without the judge", async () => {
     const { h, judge } = start(marked);
@@ -349,9 +370,11 @@ describe("a sign-in form kept hidden after the submit (ADR 0029)", () => {
       await vi.waitFor(() => expect(status()).toMatchObject([{ state: "watching" }]), {
         timeout: 15_000,
       });
-      expect(judge).toHaveBeenCalledTimes(1);
+      // Judged afresh, so no kept judgement of its path answers it, and none is kept (ADR
+      // 0029 amendment of 2026-12-10).
+      expect(rejudged(judge)).toEqual([true]);
       expect(report).toHaveBeenCalledWith(
-        expect.objectContaining({ type: "judge", verdict: "challenge" }),
+        expect.objectContaining({ type: "judge", verdict: "challenge", rejudge: true }),
       );
       expect(report).not.toHaveBeenCalledWith(
         expect.objectContaining({ type: "judge", reason: "sign-in-shown" }),
@@ -460,14 +483,29 @@ describe("a sign-in form kept hidden after the submit (ADR 0029)", () => {
       30_000,
     );
 
-    it.each([
-      ["outside a dialog", false],
-      ["in a closed dialog", true],
-    ])(
+    it("sends the page with no modal and its form in a closed dialog with `rejudge`, and completes on signed-in", async () => {
+      // ANA in real Chrome (2026-12-10): no confirmation showed, and the sign-in dialog, the
+      // confirmation and the two-step dialog were all closed, the inputs hidden in the
+      // first, while the page was signed in (ADR 0029 amendment of 2026-12-10).
+      confirms(false);
+      fake.state.closedDialog = true;
+      const { h, judge } = start(withoutMarker);
+      signsIn(h, false);
+      expect(await h.hello()).toEqual({ ok: true });
+      await vi.waitFor(() => expect(status()).toMatchObject([{ state: "authenticated" }]), {
+        timeout: 15_000,
+      });
+      expect(rejudged(judge)).toEqual([true]);
+      // Nothing waits for a modal to close.
+      expect(fake.state.messages.filter((entry) => entry.type === "login.extract.watch")).toEqual(
+        [],
+      );
+    }, 20_000);
+
+    it.each([["outside a dialog", false]])(
       "keeps the page from the judge without such a modal, its form hidden %s",
       async (_label, closedDialog) => {
-        // An unwatched login keeps the rule of 2026-12-09: only another modal dialog in front
-        // of the closed one lets the page go (ADR 0029 amendment of 2026-12-10).
+        // A form hidden outside every dialog still counts, as a failure page may hide it.
         confirms(false);
         fake.state.closedDialog = closedDialog;
         const { h, judge, report } = start(withoutMarker, { verdict: "challenge" });
@@ -544,9 +582,6 @@ describe("a sign-in form kept hidden after the submit (ADR 0029)", () => {
       fake.state.closedDialog = true;
       fake.state.extracted = { "signed-in": signedInPage };
     }
-    /** Whether each judge request went with `rejudge`, its eleventh argument. */
-    const rejudged = (judge: ReturnType<typeof start>["judge"]) =>
-      judge.mock.calls.map((call) => (call as unknown[])[10] === true);
     const described = (h: ReturnType<typeof harness>) =>
       h.login.handle(
         { version: 1, type: "login.document.described", token: "synthetic-token" },
@@ -567,9 +602,8 @@ describe("a sign-in form kept hidden after the submit (ADR 0029)", () => {
       });
       expect(judge).toHaveBeenCalledTimes(2);
       expect(judge.mock.calls[1]![3]).toEqual(signedInPage.observation);
-      // The first page, unwatched, is judged as before; the page the person acted on goes
-      // with `rejudge`, as its path was judged a challenge.
-      expect(rejudged(judge)).toEqual([false, true]);
+      // Both pages keep the form in the closed dialog: both are judged afresh.
+      expect(rejudged(judge)).toEqual([true, true]);
       expect(report).toHaveBeenCalledWith(
         expect.objectContaining({
           type: "judge",
@@ -598,7 +632,7 @@ describe("a sign-in form kept hidden after the submit (ADR 0029)", () => {
       });
       expect(judge).toHaveBeenCalledTimes(2);
       expect(judge.mock.calls[1]![3]).toEqual(signedInPage.observation);
-      expect(rejudged(judge)).toEqual([false, true]);
+      expect(rejudged(judge)).toEqual([true, true]);
     }, 30_000);
 
     it("reads a later document whose closed dialog keeps the form hidden and completes on signed-in", async () => {
@@ -610,12 +644,12 @@ describe("a sign-in form kept hidden after the submit (ADR 0029)", () => {
         timeout: 15_000,
       });
       expect(judge).toHaveBeenCalledTimes(2);
-      expect(rejudged(judge)).toEqual([false, true]);
+      expect(rejudged(judge)).toEqual([true, true]);
       // No modal stood in front of the form there: nothing waits for one to close.
       expect(watches()).toHaveLength(1);
     }, 30_000);
 
-    it("sends no `rejudge` for a later document on a path never judged a challenge", async () => {
+    it("sends no `rejudge` for a later document off the route's sign-in paths", async () => {
       const { h, judge } = await watched();
       closes();
       const welcome = {
@@ -629,7 +663,7 @@ describe("a sign-in form kept hidden after the submit (ADR 0029)", () => {
       await vi.waitFor(() => expect(status()).toMatchObject([{ state: "authenticated" }]), {
         timeout: 15_000,
       });
-      expect(rejudged(judge)).toEqual([false, false]);
+      expect(rejudged(judge)).toEqual([true, false]);
     }, 30_000);
 
     it.each([
@@ -758,29 +792,48 @@ describe("a sign-in form kept hidden after the submit (ADR 0029)", () => {
       expect(status()).toMatchObject([{ state: "watching" }]);
     }, 30_000);
 
-    it("keeps an unwatched login's page whose marker shows beside a form in a closed dialog from the judge", async () => {
-      // The rule of 2026-12-09 holds there: with no other modal open, the input counts.
-      fake.state.signs = noSign;
-      const { h, judge, report } = start(marked);
-      fake.state.onExecute = async (message) => {
-        const step = (message["operation"] as { step: { kind: string } }).step;
-        if (step.kind !== "click") return;
-        fake.state.present = new Set(["logout", "password"]);
-        fake.state.hiddenInputs = new Set(["password"]);
-        fake.state.closedDialog = true;
-        fake.state.extracted = { "signed-in": signedInPage };
-      };
-      expect(await h.hello()).toEqual({ ok: true });
-      await vi.waitFor(
-        () =>
-          expect(report).toHaveBeenCalledWith(
-            expect.objectContaining({ type: "judge", verdict: "not-sent", reason: "marker-shown" }),
-          ),
-        { timeout: 15_000 },
-      );
-      expect(judge).not.toHaveBeenCalled();
-      expect(status()).not.toMatchObject([{ state: "authenticated" }]);
-    }, 20_000);
+    it.each([
+      ["sends it with `rejudge` and completes on signed-in", true],
+      ["keeps it from the judge, its form hidden outside a dialog", false],
+    ])(
+      "an unwatched login's page whose marker shows without proving the sign-in: %s",
+      async (_label, closedDialog) => {
+        // Watched or not, a page whose form a closed dialog keeps hidden is judged afresh
+        // (ADR 0029 amendment of 2026-12-10).
+        fake.state.signs = noSign;
+        const { h, judge, report } = start(marked);
+        fake.state.onExecute = async (message) => {
+          const step = (message["operation"] as { step: { kind: string } }).step;
+          if (step.kind !== "click") return;
+          fake.state.present = new Set(["logout", "password"]);
+          fake.state.hiddenInputs = new Set(["password"]);
+          fake.state.closedDialog = closedDialog;
+          fake.state.extracted = { "signed-in": signedInPage };
+        };
+        expect(await h.hello()).toEqual({ ok: true });
+        if (closedDialog) {
+          await vi.waitFor(() => expect(status()).toMatchObject([{ state: "authenticated" }]), {
+            timeout: 15_000,
+          });
+          expect(rejudged(judge)).toEqual([true]);
+          return;
+        }
+        await vi.waitFor(
+          () =>
+            expect(report).toHaveBeenCalledWith(
+              expect.objectContaining({
+                type: "judge",
+                verdict: "not-sent",
+                reason: "marker-shown",
+              }),
+            ),
+          { timeout: 15_000 },
+        );
+        expect(judge).not.toHaveBeenCalled();
+        expect(status()).not.toMatchObject([{ state: "authenticated" }]);
+      },
+      20_000,
+    );
 
     it("asks one document at most three times in all", async () => {
       const { h, judge } = await watched();

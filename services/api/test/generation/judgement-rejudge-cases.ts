@@ -97,6 +97,28 @@ export function registerJudgementRejudgeCases({
     expect(state.sent).toHaveLength(calls + 1);
   });
 
+  it("keeps no row, so the next login's page of the path is judged afresh too", async () => {
+    // ANA's sign-in path shows its confirmation and its signed-in page; each login's page
+    // there goes with `rejudge`, so neither answers the other (ADR 0029 amendment of
+    // 2026-12-10).
+    const device = await owner();
+    const change = await twoPageRecipe(device);
+    const calls = state.sent.length;
+    state.replies.push(judgeReply({ decision: "signed-in", marker: "logout" }));
+    expect((await rejudged(device, change.recipeId)).body).toEqual({
+      version: 1,
+      status: "signed-in",
+    });
+    state.replies.push(judgeReply({ decision: "challenge" }));
+    expect((await rejudged(device, change.recipeId)).body).toEqual({
+      version: 1,
+      status: "challenge",
+    });
+    expect(state.sent).toHaveLength(calls + 2);
+    expect(await kept(device)).toEqual([]);
+    expect(await head(device, change.recipeId)).toBe(2);
+  });
+
   it.each(["signed-in", "rejected", "unclear", "challenge"])(
     "answers from no row kept `%s`",
     async (verdict) => {
