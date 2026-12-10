@@ -554,6 +554,11 @@ export async function learn(
   // in the tab's page: the page is read again once that modal closes (amendment of
   // 2026-12-10).
   let behindModal = false;
+  // Whether such an input is one the gate did not count as hidden in a closed dialog, on a
+  // watched login's page: a marker that shows there without proving the sign-in, as its
+  // `absent` input counts hidden, does not keep the page from the judge (amendment of
+  // 2026-12-10).
+  let closedDialogField = false;
   if (field !== "input" && !fieldShown && paths.includes(remaining.path) && fills.length) {
     // Every copy, as several hidden copies would otherwise read as none.
     const kept = await observe(
@@ -566,6 +571,10 @@ export async function learn(
     if (!current(rt, run)) return true;
     const found = (state: string) => state !== "missing" && state !== "unusable";
     hiddenField = kept === undefined || kept.targets.some(found);
+    closedDialogField =
+      field === "input-unless-closed-dialog" &&
+      kept !== undefined &&
+      kept.targets.some((state, index) => found(state) && remaining.targets[index] === "unusable");
     if (
       kept?.targets.some(found) &&
       (field === "input-unless-modal" || field === "input-unless-closed-dialog") &&
@@ -609,13 +618,14 @@ export async function learn(
   )
     return notSent("sign-in-shown");
   // A marker shows, but the completion check did not prove the sign-in: more than one
-  // match, or an element it needs gone is there.
-  if (
-    remaining.targets
-      .slice(fills.length)
-      .some((state) => state === "unique" || state === "ambiguous")
-  )
-    return notSent("marker-shown");
+  // match, or an element it needs gone is there. On a watched login's page whose route
+  // input is only hidden in a closed dialog, the page goes to the judge with `rejudge`,
+  // which the service judges though a marker shows, and the login completes only on the
+  // judge's own `signed-in` (`hiddenField`, ADR 0029 amendment of 2026-12-10).
+  const markerShown = remaining.targets
+    .slice(fills.length)
+    .some((state) => state === "unique" || state === "ambiguous");
+  if (markerShown && !closedDialogField) return notSent("marker-shown");
   const described = await describeForJudge(rt, run, remaining.path);
   if (!described) return true;
   // A page that cannot be described completely is not sent and does not count. One that
@@ -650,14 +660,19 @@ export async function learn(
   const { observation, disabledLeftOut, inputLeftOut, usernameShape: shape } = described;
   // A watched login's page of a path its judge found a challenge on, read after the person
   // acted on that page: in the same document once its modal closed, or in a later document.
-  // A kept `challenge` does not answer it, as ANA's signed-in page keeps the inputs of its
-  // confirmation's page (ADR 0029 amendment of 2026-12-10). The watch's own page limit
-  // bounds it.
+  // No kept judgement answers it, as ANA's signed-in page keeps the inputs of its
+  // confirmation's page; nor does one whose marker shows without proving the sign-in while
+  // its route input is hidden in a closed dialog keep it from the judge. Either is judged
+  // afresh for this login, and the service keeps nothing of it, so this login's
+  // `challenged` alone remembers it (ADR 0029 amendment of 2026-12-10). The watch's own
+  // page limit bounds it.
   const challengedOn = (run.challenged ?? []).filter((entry) => entry.path === observation.path);
   const rejudge =
-    run.metadata.watch !== undefined &&
-    challengedOn.length > 0 &&
-    (reopened || !challengedOn.some((entry) => entry.documentId === run.live.document.documentId));
+    (markerShown && closedDialogField) ||
+    (run.metadata.watch !== undefined &&
+      challengedOn.length > 0 &&
+      (reopened ||
+        !challengedOn.some((entry) => entry.documentId === run.live.document.documentId)));
   // A watched code page that does not name an authenticator app is the person's: no
   // handler the judge could learn there would be entered. One with no sign of a sign-in
   // going on whose words name one, as ImmiAccount's page with only a plain text code

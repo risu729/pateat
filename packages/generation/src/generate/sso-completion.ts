@@ -31,7 +31,7 @@ import {
   roleConfig,
   unavailable,
 } from "./responses";
-import { JUDGEMENTS_PER_RECIPE_DAY, staleHead, utcDayStart } from "./policy";
+import { JUDGEMENTS_PER_RECIPE_DAY, judgementsToday, staleHead, utcDayStart } from "./policy";
 import { markWritten } from "./layout";
 import { onStartPath } from "./start-alias";
 import { ssoMarkerUnit } from "../units";
@@ -193,8 +193,7 @@ export async function judgeSsoCompletion(
       kept = await backend.judgement(judgedPage);
       const judged = judgedAnswer(kept, now);
       if (judged) return judged;
-      return (await backend.judgementsSince(recipeId, utcDayStart(now))) >=
-        JUDGEMENTS_PER_RECIPE_DAY
+      return (await judgementsToday(backend, recipeId, now)) >= JUDGEMENTS_PER_RECIPE_DAY
         ? "judgement-limit"
         : undefined;
     },

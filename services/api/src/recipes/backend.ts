@@ -1,6 +1,6 @@
 import type { GenerationBackend } from "@pateat/generation";
 import type { WorkersAiBinding } from "@pateat/inference";
-import { and, count, eq, gt, gte, inArray, lt, notInArray, or, sql } from "drizzle-orm";
+import { and, count, eq, gt, gte, inArray, isNotNull, lt, notInArray, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import type { DeviceScope } from "../auth";
 import {
@@ -10,7 +10,7 @@ import {
   logUnsent,
   type RequestTrace,
 } from "../claude/calls";
-import { generationAttempts, pageJudgements, recipeRepairs } from "../db/schema";
+import { generationAttempts, inferenceLog, pageJudgements, recipeRepairs } from "../db/schema";
 import {
   hasRecipeByteRoom,
   hasRecipeRoom,
@@ -170,7 +170,26 @@ export function d1Backend(
         );
       return judged?.value ?? 0;
     },
-    recordJudgement: async (key, now, stale, inputs, rejudge = false) => {
+    // A page judged again for a watched login keeps no row of its own (ADR 0029 amendment of
+    // 2026-12-10): its model call's request log row, which carries `rejudge`, counts it.
+    rejudgesSince: async (recipeId, since) => {
+      const [rejudged] = await db
+        .select({ value: count() })
+        .from(inferenceLog)
+        .where(
+          and(
+            eq(inferenceLog.ownerId, ownerId),
+            eq(inferenceLog.recipeId, recipeId),
+            eq(inferenceLog.role, "judge"),
+            gte(inferenceLog.createdAt, since),
+            isNotNull(inferenceLog.modelId),
+            sql`json_extract(${inferenceLog.request}, '$.rejudge') = 1`,
+          ),
+        );
+      return rejudged?.value ?? 0;
+    },
+    recordRejudge: async () => {},
+    recordJudgement: async (key, now, stale, inputs) => {
       const [taken] = await db.batch([
         db
           .insert(pageJudgements)
@@ -187,14 +206,11 @@ export function d1Backend(
               pageJudgements.codeSource,
             ],
             set: { judgedAt: now, verdict: null, inputs },
-            // `is not` holds for a row kept without inputs too. With `rejudge`, a `challenge`
-            // row of any inputs (ADR 0029 amendment of 2026-12-10).
+            // `is not` holds for a row kept without inputs too.
             setWhere: sql`${inArray(pageJudgements.verdict, ["partial", "optional"])} or (${inArray(
               pageJudgements.verdict,
               ["challenge", "unclear"],
-            )} and ${pageJudgements.inputs} is not ${inputs})${
-              rejudge ? sql` or ${eq(pageJudgements.verdict, "challenge")}` : sql``
-            }`,
+            )} and ${pageJudgements.inputs} is not ${inputs})`,
           }),
         db
           .delete(pageJudgements)
@@ -211,8 +227,7 @@ export function d1Backend(
           ),
       ]);
       // An insert, or a retaken `partial` or `optional` row or a `challenge` or `unclear`
-      // one of other inputs, or with `rejudge` a `challenge` one; none while another
-      // request's row is there.
+      // one of other inputs; none while another request's row is there.
       return taken.meta.changes === 1;
     },
     keepVerdict: async (key, verdict, inputs) => {

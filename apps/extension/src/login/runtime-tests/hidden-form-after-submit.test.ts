@@ -639,6 +639,128 @@ describe("a sign-in form kept hidden after the submit (ADR 0029)", () => {
       30_000,
     );
 
+    it.each([
+      ["sends it with `rejudge` and completes on the judge's signed-in", true],
+      ["keeps it from the judge, its form hidden outside a dialog", false],
+    ])(
+      "a watched page whose marker shows without proving the sign-in: %s",
+      async (_label, closedDialog) => {
+        let calls = 0;
+        const { h, judge, report } = start(marked, () =>
+          (calls += 1) === 1 ? { verdict: "challenge" } : { verdict: "signed-in" },
+        );
+        // The submit's page asks for something else on another path: the login is left to
+        // the person, with no challenge on the sign-in path.
+        fake.state.onExecute = async (message) => {
+          const step = (message["operation"] as { step: { kind: string } }).step;
+          if (step.kind !== "click") return;
+          fake.state.present = new Set();
+          fake.state.extracted = {
+            "signed-in": {
+              ...signedInPage,
+              observation: { ...confirmPage.observation, path: "/verify" },
+            },
+          };
+          fake.state.observedPath = "/verify";
+          fake.state.gone.add("synthetic-document");
+          setTimeout(() => void h.hello({ documentId: "asked" }, false), 0);
+          throw new Error("Could not establish connection. Receiving end does not exist.");
+        };
+        expect(await h.hello()).toEqual({ ok: true });
+        await vi.waitFor(() => expect(status()).toMatchObject([{ state: "watching" }]), {
+          timeout: 15_000,
+        });
+        // The person's own later page: the marker shows, and the password input its
+        // `absent` names is hidden, in the closed sign-in dialog or outside any dialog.
+        fake.state.present = new Set(["logout", "password"]);
+        fake.state.hiddenInputs = new Set(["password"]);
+        fake.state.closedDialog = closedDialog;
+        fake.state.extracted = { "signed-in": signedInPage };
+        fake.state.signs = noSign;
+        fake.state.observedPath = "/signin";
+        fake.state.gone.add("asked");
+        await h.hello({ documentId: "theirs" }, false);
+        if (closedDialog) {
+          await vi.waitFor(() => expect(status()).toMatchObject([{ state: "authenticated" }]), {
+            timeout: 15_000,
+          });
+          expect(rejudged(judge)).toEqual([false, true]);
+          expect(report).toHaveBeenCalledWith(
+            expect.objectContaining({
+              type: "judge",
+              verdict: "signed-in",
+              watched: true,
+              rejudge: true,
+            }),
+          );
+        } else {
+          await vi.waitFor(
+            () =>
+              expect(report).toHaveBeenCalledWith(
+                expect.objectContaining({
+                  type: "judge",
+                  verdict: "not-sent",
+                  reason: "marker-shown",
+                }),
+              ),
+            { timeout: 15_000 },
+          );
+          expect(judge).toHaveBeenCalledTimes(1);
+          expect(status()).toMatchObject([{ state: "watching" }]);
+        }
+      },
+      30_000,
+    );
+
+    it("leaves such a page watched on the judge's undecided answer", async () => {
+      let calls = 0;
+      const { h, judge, report } = start(marked, () =>
+        (calls += 1) === 1 ? { verdict: "challenge" } : { verdict: "unclear", reason: "busy" },
+      );
+      confirms();
+      expect(await h.hello()).toEqual({ ok: true });
+      await vi.waitFor(() => expect(status()).toMatchObject([{ state: "watching" }]), {
+        timeout: 15_000,
+      });
+      closes();
+      fake.state.present = new Set(["logout", "password"]);
+      await described(h);
+      await vi.waitFor(() => expect(judge).toHaveBeenCalledTimes(2), { timeout: 15_000 });
+      await vi.waitFor(
+        () =>
+          expect(report).toHaveBeenCalledWith(
+            expect.objectContaining({ type: "judge", verdict: "unclear", rejudge: true }),
+          ),
+        { timeout: 15_000 },
+      );
+      await quiet();
+      expect(status()).toMatchObject([{ state: "watching" }]);
+    }, 30_000);
+
+    it("keeps an unwatched login's page whose marker shows beside a form in a closed dialog from the judge", async () => {
+      // The rule of 2026-12-09 holds there: with no other modal open, the input counts.
+      fake.state.signs = noSign;
+      const { h, judge, report } = start(marked);
+      fake.state.onExecute = async (message) => {
+        const step = (message["operation"] as { step: { kind: string } }).step;
+        if (step.kind !== "click") return;
+        fake.state.present = new Set(["logout", "password"]);
+        fake.state.hiddenInputs = new Set(["password"]);
+        fake.state.closedDialog = true;
+        fake.state.extracted = { "signed-in": signedInPage };
+      };
+      expect(await h.hello()).toEqual({ ok: true });
+      await vi.waitFor(
+        () =>
+          expect(report).toHaveBeenCalledWith(
+            expect.objectContaining({ type: "judge", verdict: "not-sent", reason: "marker-shown" }),
+          ),
+        { timeout: 15_000 },
+      );
+      expect(judge).not.toHaveBeenCalled();
+      expect(status()).not.toMatchObject([{ state: "authenticated" }]);
+    }, 20_000);
+
     it("asks one document at most three times in all", async () => {
       const { h, judge } = await watched();
       // The modal stays open, and each reading of the page fails to describe it, so no

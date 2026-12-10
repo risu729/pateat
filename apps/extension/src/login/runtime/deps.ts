@@ -246,9 +246,12 @@ export interface LoginGeneration {
      */
     beside?: true,
     /**
-     * A watched login's page read after the person acted on a page of the same path that
-     * this login's judge found a challenge: a kept `challenge` row does not answer it (ADR
-     * 0029 amendment of 2026-12-10).
+     * A watched login's page that a kept judgement or a marker would answer wrongly: read
+     * after the person acted on a page of the same path that this login's judge found a
+     * challenge, or whose marker shows without proving the sign-in while a route input is
+     * hidden in a closed dialog. The service judges it afresh for this login only and keeps
+     * nothing of it, within the recipe's judgements of the day (ADR 0029 amendment of
+     * 2026-12-10).
      */
     rejudge?: true,
   ): Promise<{

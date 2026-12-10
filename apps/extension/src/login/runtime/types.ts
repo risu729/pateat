@@ -387,7 +387,8 @@ export type Execution = {
    * The documents and described paths of this login's pages its judge found a challenge
    * (`challenge`, or the service's `judged-challenge`), carried to the login's later
    * documents: a watched login's page of such a path read after the person acted on it is
-   * judged again (`rejudge`, ADR 0029 amendment of 2026-12-10). In memory only.
+   * judged again (`rejudge`, ADR 0029 amendment of 2026-12-10). In memory only, and the
+   * only memory of it: the service keeps nothing of a page judged again.
    */
   challenged?: { documentId: string; path: string }[];
   /**

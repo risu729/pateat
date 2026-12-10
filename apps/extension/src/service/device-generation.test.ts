@@ -512,6 +512,44 @@ describe("generation on a device without a pairing (ADR 0040)", () => {
     expect(await backend.attemptedSince(key, 999)).toBe(true);
   });
 
+  it("counts the pages judged again for a watched login, which keep no judgement", async () => {
+    // A record kept before them has none, and keeps its judgements (ADR 0029 amendment of
+    // 2026-12-10).
+    const day = 24 * 60 * 60 * 1000;
+    const { backend } = setup({
+      record: {
+        version: 1,
+        attempts: [],
+        repairs: [],
+        judgements: [
+          {
+            recipeId: "gen_synthetic",
+            branch: "",
+            revision: 2,
+            origin: page.origin,
+            path: "/home",
+            promptVersion: "v2",
+            verdict: "challenge",
+            inputs: "a1",
+            at: day,
+          },
+        ],
+        layoutUses: [],
+      },
+    });
+    expect(await backend.rejudgesSince("gen_synthetic", 0)).toBe(0);
+    await backend.recordRejudge("gen_synthetic", day + 1_000);
+    await backend.recordRejudge("gen_synthetic", day + 2_000);
+    await backend.recordRejudge("gen_other", day + 2_000);
+    expect(await backend.rejudgesSince("gen_synthetic", day)).toBe(2);
+    expect(await backend.rejudgesSince("gen_synthetic", day + 1_500)).toBe(1);
+    expect(await backend.judgementsSince("gen_synthetic", day)).toBe(1);
+    // Entries a day old go with the next one.
+    await backend.recordRejudge("gen_synthetic", 3 * day);
+    expect(await backend.rejudgesSince("gen_synthetic", 0)).toBe(1);
+    expect(await backend.rejudgesSince("gen_other", 0)).toBe(0);
+  });
+
   it("writes a recipe only over the revision it expects", async () => {
     const { generation, backend } = setup({ replies: [plan] });
     const answer = await generation.generateRecipe(DEVICE_GENERATION_ORIGIN, "", request);
