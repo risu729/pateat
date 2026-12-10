@@ -461,12 +461,13 @@ export function note(
 
 /**
  * Marks `id` logged for `key` (its tab first, as `<tabId> ...`, so closing the tab drops
- * it), keeping the 256 keys used last; whether it was already. The caller saves the
- * session when it was not, so a restarted worker knows it (ADR 0019).
+ * it), keeping the 256 keys used last; whether it was already. With `only`, the key keeps
+ * no other id. The caller saves the session when it was not, so a restarted worker knows
+ * it (ADR 0019).
  */
-export function markNoted(rt: Runtime, key: string, id: string): boolean {
-  const ids = rt.noted.get(key) ?? new Set<string>();
-  const repeat = ids.has(id);
+export function markNoted(rt: Runtime, key: string, id: string, only = false): boolean {
+  const repeat = rt.noted.get(key)?.has(id) === true;
+  const ids = (!only && rt.noted.get(key)) || new Set<string>();
   ids.add(id);
   rt.noted.delete(key);
   rt.noted.set(key, ids);

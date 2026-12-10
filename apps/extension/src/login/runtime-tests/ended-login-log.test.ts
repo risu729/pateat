@@ -69,8 +69,8 @@ describe("a resumed login that had ended", () => {
     fake.browser.tabs.query = async () => [{ id: 1 }] as never;
   });
 
-  it("logs a blocked unknown result once per document, however often the worker restarts", async () => {
-    // The click never answers, so the login is left with its record.
+  /** A login whose click never answers, so it is left with its record, as stored. */
+  const submitted = async () => {
     fake.state.onExecute = (message) =>
       (message["operation"] as { step: { kind: string } }).step.kind === "click"
         ? new Promise(() => undefined)
@@ -78,15 +78,21 @@ describe("a resumed login that had ended", () => {
     expect(await started().hello()).toEqual({ ok: true });
     await vi.waitFor(() => expect(at()).toMatchObject({ state: "submit-intent" }));
     fake.state.onExecute = undefined;
-    // Its watch ran out an hour ago: it ended blocked with its unknown result.
-    const ended = {
+    return {
       ...at()!,
-      state: "blocked",
-      outcome: "unknown-submit",
       mutationIntent: undefined,
       operationId: undefined,
       operationKind: undefined,
       operationEffect: undefined,
+    };
+  };
+
+  it("logs a blocked unknown result once per document, however often the worker restarts", async () => {
+    // Its watch ran out an hour ago: it ended blocked with its unknown result.
+    const ended = {
+      ...(await submitted()),
+      state: "blocked",
+      outcome: "unknown-submit",
       changedAt: Date.now() - 60 * 60_000,
     };
     fake.state.storage["pateat.login-attempts.v5"] = [ended];
@@ -113,6 +119,53 @@ describe("a resumed login that had ended", () => {
       outcome: "unknown-submit",
       changedAt: ended.changedAt,
     });
+  });
+
+  it("logs a same-document resume again once its state, outcome or step changed", async () => {
+    const record = {
+      ...(await submitted()),
+      state: "blocked",
+      changedAt: Date.now() - 60 * 60_000,
+    };
+    const { documentId } = record.document;
+    /** A restart that finds the record as `changes` leave it, and the page announcing. */
+    const resume = async (changes: object) => {
+      fake.state.storage["pateat.login-attempts.v5"] = [{ ...record, ...changes }];
+      expect(await restart().hello({ documentId })).toEqual({ ok: true });
+      return attempts();
+    };
+    const fresh = [{ repeat: true, logged: undefined }];
+    const quiet = [{ repeat: true, logged: true }];
+    const unknown = { outcome: "unknown-submit", stepIndex: 1 };
+    expect(await resume(unknown)).toEqual(fresh);
+    expect(await resume(unknown)).toEqual(quiet);
+    // Another outcome, and the first one again, are each logged once more.
+    expect(await resume({ ...unknown, outcome: "challenge" })).toEqual(fresh);
+    expect(await resume(unknown)).toEqual(fresh);
+    expect(await resume(unknown)).toEqual(quiet);
+    // So is a later step of a single-document site.
+    expect(await resume({ ...unknown, stepIndex: 2 })).toEqual(fresh);
+    expect(await resume({ ...unknown, stepIndex: 2 })).toEqual(quiet);
+  });
+
+  it("logs a watched login once per document, however often the worker restarts", async () => {
+    const record = await submitted();
+    const since = Date.now() - 60_000;
+    // The site asked for a code a minute ago, and the login watches the page for it.
+    fake.state.storage["pateat.login-attempts.v5"] = [
+      {
+        ...record,
+        state: "watching",
+        outcome: "challenge",
+        watch: { since, documentId: record.document.documentId, pages: 0 },
+      },
+    ];
+    const hello = { documentId: record.document.documentId };
+    expect(await restart().hello(hello, false)).toEqual({ ok: true });
+    expect(attempts()).toEqual([{ repeat: true, logged: undefined }]);
+    expect(await restart().hello(hello, false)).toEqual({ ok: true });
+    expect(attempts()).toEqual([{ repeat: true, logged: true }]);
+    expect(at()).toMatchObject({ state: "watching", outcome: "challenge" });
   });
 
   it("logs a frame's signed-in login once per document, however often the worker restarts", async () => {

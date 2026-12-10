@@ -727,6 +727,8 @@ a tab whose login was `reconciling` with `unknown-submit` logged the same `debug
 
 Every resume that changes neither the state nor the outcome is now logged once per
 document, whether its login ended or not. This replaces the last sentence above. The
-document's entry names the attempt with its state and outcome, so a later resume in the
-same document after a change is logged again, and a resume that changed the state or
-outcome is always logged. The report still goes to every other consumer, as above.
+document's entry names the attempt with its state, outcome and step, and keeps only the
+last one logged: a later step on a single-document site, another state or outcome, and
+a return to an earlier one in the same document are each logged once more, and a resume
+that changed the state or outcome is always logged. The report still goes to every
+other consumer, as above.
