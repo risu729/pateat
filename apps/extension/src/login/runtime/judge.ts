@@ -299,6 +299,9 @@ export function watchDescribed(
   run.emptyWatches = { documentId: document.documentId, count: asked + 1 };
   run.emptyJudged = document.documentId;
   delete run.described;
+  // A later watch replaces the document's earlier one.
+  if (modals) run.modalWatch = { documentId: document.documentId };
+  else delete run.modalWatch;
   void send(rt, run.live, {
     type: "login.extract.watch",
     timeoutMs: Math.min(Math.ceil(left), DESCRIBED_WATCH_MAX_MS),
@@ -473,6 +476,11 @@ export async function learn(
 ): Promise<boolean> {
   const { recipe, metadata } = run;
   const { operationId } = metadata;
+  // This document said its modal in front of the closed sign-in dialog closed: its page is
+  // one the person acted on (ADR 0029 amendment of 2026-12-10). Read once.
+  const reopened =
+    run.modalWatch?.fired === true && run.modalWatch.documentId === run.live.document.documentId;
+  if (reopened) delete run.modalWatch;
   // A login watched at its stop has no step in flight; its watch's pages are judged as any
   // watched login's are (ADR 0036, ADR 0027).
   const stopWatched = watchedAtStop(metadata);
@@ -640,6 +648,16 @@ export async function learn(
   delete run.described;
   watchModals();
   const { observation, disabledLeftOut, inputLeftOut, usernameShape: shape } = described;
+  // A watched login's page of a path its judge found a challenge on, read after the person
+  // acted on that page: in the same document once its modal closed, or in a later document.
+  // A kept `challenge` does not answer it, as ANA's signed-in page keeps the inputs of its
+  // confirmation's page (ADR 0029 amendment of 2026-12-10). The watch's own page limit
+  // bounds it.
+  const challengedOn = (run.challenged ?? []).filter((entry) => entry.path === observation.path);
+  const rejudge =
+    run.metadata.watch !== undefined &&
+    challengedOn.length > 0 &&
+    (reopened || !challengedOn.some((entry) => entry.documentId === run.live.document.documentId));
   // A watched code page that does not name an authenticator app is the person's: no
   // handler the judge could learn there would be entered. One with no sign of a sign-in
   // going on whose words name one, as ImmiAccount's page with only a plain text code
@@ -688,6 +706,7 @@ export async function learn(
       verdict,
       ...detail,
       ...(watchedPage ? { watched: true as const } : {}),
+      ...(rejudge ? { rejudge: true as const } : {}),
       ...(disabledLeftOut ? { disabledLeftOut: true as const } : {}),
       ...(beside ? { beside: true as const } : {}),
       ...timed,
@@ -718,9 +737,26 @@ export async function learn(
       disabledLeftOut ? true : undefined,
       undefined,
       judged.slots,
-      ...(beside ? [true as const] : []),
+      ...(rejudge
+        ? [beside ? (true as const) : undefined, true as const]
+        : beside
+          ? [true as const]
+          : []),
     )
     .finally(spin.stop);
+  // A page judged a challenge is one the person may act on (ADR 0029 amendment of
+  // 2026-12-10).
+  if (
+    (verdict === "challenge" || reason === "judged-challenge") &&
+    !(run.challenged ?? []).some(
+      (entry) =>
+        entry.documentId === run.live.document.documentId && entry.path === observation.path,
+    )
+  )
+    run.challenged = [
+      ...(run.challenged ?? []).slice(-7),
+      { documentId: run.live.document.documentId, path: observation.path },
+    ];
   // The judge's pairings of the page's secret questions with the account's fields, kept
   // for the popup to propose, never to fill from (ADR 0061).
   const paired = pairedQuestions(remaining.path, questions, judged.offers);

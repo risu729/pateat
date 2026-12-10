@@ -590,6 +590,11 @@ export type LoginReport = (
       /** A page of a watched login, judged from the watch's own pages (ADR 0027). */
       watched?: true;
       /**
+       * The page went with `rejudge`: a watched login's page of a path its judge found a
+       * challenge on, read after the person acted on it (ADR 0029 amendment of 2026-12-10).
+       */
+      rejudge?: true;
+      /**
        * The judge could not decide a page with no sign and no evidence, or found it an
        * optional page after the sign-in, so the login completed on it (ADR 0029, ADR 0065);
        * with `not-sent` `no-candidates`, a page of click layers only completed it

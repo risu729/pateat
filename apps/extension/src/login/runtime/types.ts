@@ -378,6 +378,19 @@ export type Execution = {
   /** How many times that document was asked so (`DESCRIBED_WATCHES`). In memory only. */
   emptyWatches?: { documentId: string; count: number };
   /**
+   * The top document asked to say once a modal dialog in front of the route's closed
+   * sign-in dialog closes, and whether it said so (`fired`): its page, read again then, is
+   * one the person acted on (ADR 0029 amendment of 2026-12-10). In memory only.
+   */
+  modalWatch?: { documentId: string; fired?: true };
+  /**
+   * The documents and described paths of this login's pages its judge found a challenge
+   * (`challenge`, or the service's `judged-challenge`), carried to the login's later
+   * documents: a watched login's page of such a path read after the person acted on it is
+   * judged again (`rejudge`, ADR 0029 amendment of 2026-12-10). In memory only.
+   */
+  challenged?: { documentId: string; path: string }[];
+  /**
    * The first handler, in entry order, on the path the latest handler reading was of
    * that this login has not run yet and that the page did not show as it needs, with why
    * (`not-shown`, #1381). It is logged only once the login leaves the page to the person,

@@ -335,6 +335,9 @@ export async function handle(rt: Runtime, message: unknown, sender: Sender): Pro
     )
       return undefined;
     delete run.emptyJudged;
+    // A modal in front of the closed sign-in dialog closed: the page the person acted on
+    // is read (ADR 0029 amendment of 2026-12-10).
+    if (run.modalWatch?.documentId === document.documentId) run.modalWatch.fired = true;
     run.described = document.documentId;
     if (describedHere(run)) void drive(rt, run);
     return undefined;

@@ -131,6 +131,10 @@ export async function judgeCompletion(
   // A page that still shows the route's sign-in form beside another form (ADR 0061): judged
   // though it shows a route fill field, for a `detail` handler only.
   const beside = request.beside === true;
+  // A watched login's page read again after the person acted on a page of the path its
+  // judge found a challenge: a kept `challenge` does not answer it (ADR 0029 amendment of
+  // 2026-12-10).
+  const rejudge = request.rejudge === true;
   // Each layout (ADR 0060), and each branch of a chooser layout, is judged on its own; its
   // limit per day is the recipe's.
   const judgedBranch = branch;
@@ -165,6 +169,7 @@ export async function judgeCompletion(
         observation,
         ...(stop ? { stop } : {}),
         ...(beside ? { beside } : {}),
+        ...(rejudge ? { rejudge } : {}),
       },
       recipe: { recipeId, branch: judgedBranch, baseRevision: head.revision },
     }) satisfies UnsentRequest;
@@ -267,16 +272,21 @@ export async function judgeCompletion(
    * its description missed the field, as a code field not yet drawn (ADR 0029 amendment of
    * 2026-11-06). So is a page judged `unclear`: another page of the same path may ask for a
    * step with an input, as EPOS Net's puzzle and its card security code page share one
-   * path (ADR 0029 amendment of 2026-11-11).
+   * path (ADR 0029 amendment of 2026-11-11). With `retake` (a request's `rejudge`), a page
+   * kept `challenge` is judged again whatever its inputs: a watched login reads it after
+   * the person acted on that challenge, as ANA's signed-in page on the path of its
+   * confirmation, whose flight search form stays (ADR 0029 amendment of 2026-12-10).
    */
   const inputs = await judgedInputs(observation);
   const judgedAnswer = (
     judged: KeptJudgement | undefined,
+    retake = rejudge,
   ): GenerationUnavailableReason | undefined => {
     if (
       !judged ||
       (judged.verdict === "partial" && !partial) ||
       judged.verdict === "optional" ||
+      (judged.verdict === "challenge" && retake) ||
       ((judged.verdict === "challenge" || judged.verdict === "unclear") && judged.inputs !== inputs)
     )
       return undefined;
@@ -319,7 +329,8 @@ export async function judgeCompletion(
     device: request.deviceModel,
     // Each revision, origin, path and code source is judged once per judge prompt version,
     // and a recipe 20 times a UTC day (ADR 0027), counting a stop's pages and those beside
-    // the sign-in form.
+    // the sign-in form. A page judged again for `rejudge` once those are spent gets its kept
+    // answer, as without it (ADR 0029 amendment of 2026-12-10).
     gate: async (now) => {
       const stale = staleHead(await backend.readHead(recipeId), head.revision);
       if (stale) return stale;
@@ -328,7 +339,7 @@ export async function judgeCompletion(
       if (judged) return judged;
       return (await backend.judgementsSince(recipeId, utcDayStart(now))) >=
         JUDGEMENTS_PER_RECIPE_DAY
-        ? "judgement-limit"
+        ? (judgedAnswer(kept, false) ?? "judgement-limit")
         : undefined;
     },
     // A request the role refuses before sending gives the slot back, as a generation
@@ -345,13 +356,14 @@ export async function judgeCompletion(
           now,
           { expired: utcDayStart(now), versions: [usualVersion, stopVersion, besideVersion] },
           inputs,
+          rejudge,
         )
       ) {
         retaken =
           kept?.verdict === "challenge" || kept?.verdict === "unclear" ? kept.verdict : undefined;
         return undefined;
       }
-      return judgedAnswer(await backend.judgement(judgedPage)) ?? "judgement-unanswered";
+      return judgedAnswer(await backend.judgement(judgedPage), false) ?? "judgement-unanswered";
     },
     invoke: (model) =>
       createCompletionJudge({ model, ...roleConfig })({

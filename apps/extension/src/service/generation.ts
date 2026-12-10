@@ -519,6 +519,7 @@ export function createLoginGeneration(options: {
       stop?: true,
       slots: readonly SemanticSlot[] = [],
       beside?: true,
+      rejudge?: true,
     ) {
       if (route === "sso") return { verdict: "unclear", reason: "sso-needs-dedicated-judgement" };
       const connection = await connected();
@@ -541,6 +542,7 @@ export function createLoginGeneration(options: {
           ...(partial ? { partial } : {}),
           ...(stop ? { stop } : {}),
           ...(beside ? { beside } : {}),
+          ...(rejudge ? { rejudge } : {}),
         },
       );
       const result: RecipeCompletionResult | undefined =

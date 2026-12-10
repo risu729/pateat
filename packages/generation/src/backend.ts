@@ -339,7 +339,8 @@ export interface GenerationBackend {
    * Records a page's judgement at `now`, unanswered, with the digest of the inputs its
    * description shows: a new row, one whose verdict was `partial` or `optional`, or one
    * kept `challenge` or `unclear` for a description with other inputs (or none recorded),
-   * which takes today's slot again. With it, forgets the recipe's rows judged before `expired` whose
+   * which takes today's slot again, and with `rejudge` one kept `challenge` whatever its
+   * inputs (ADR 0029 amendment of 2026-12-10). With it, forgets the recipe's rows judged before `expired` whose
    * revision is below `revision` or whose prompt version is none of `versions`. Both
    * happen in one write; a row with any other verdict, or an unanswered one, is left as
    * it is. Returns whether this request took the row: false when another request's row
@@ -350,6 +351,7 @@ export interface GenerationBackend {
     now: number,
     stale: { expired: number; versions: readonly string[] },
     inputs: string,
+    rejudge?: boolean,
   ): Promise<boolean>;
   /**
    * Keeps the page's verdict on its row, and with `inputs` its inputs' digest; a failure

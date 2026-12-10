@@ -831,6 +831,10 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
   )
     run.siblingsInPlace = before.siblingsInPlace;
 
+  // The paths this login's judge found a challenge on carry to its later documents, so a
+  // watched login's page of one is judged again (ADR 0029 amendment of 2026-12-10).
+  if (before?.challenged && before.metadata.id === metadata.id) run.challenged = before.challenged;
+
   if (!manualCurrent()) {
     rt.begunIn.delete(metadata.id);
     rt.repromptTyped.delete(metadata.id);

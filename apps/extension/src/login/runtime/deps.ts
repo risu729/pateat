@@ -245,6 +245,12 @@ export interface LoginGeneration {
      * 0061).
      */
     beside?: true,
+    /**
+     * A watched login's page read after the person acted on a page of the same path that
+     * this login's judge found a challenge: a kept `challenge` row does not answer it (ADR
+     * 0029 amendment of 2026-12-10).
+     */
+    rejudge?: true,
   ): Promise<{
     /**
      * `retry` for a temporary refusal before any model call, which gives the page back:

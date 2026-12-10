@@ -480,17 +480,19 @@ export function createDeviceGenerationBackend(options: {
         (entry) => entry.recipeId === recipeId && entry.at >= since,
       ).length;
     },
-    async recordJudgement(judged, at, stale, inputs) {
+    async recordJudgement(judged, at, stale, inputs, rejudge = false) {
       // Whether this request took the row: not while another request's row is there.
       let taken = false;
       await change((record) => {
         const held = record.judgements.find(sameJudgement(judged));
         // A `partial` or `optional` verdict, or `challenge` or `unclear` for other inputs,
-        // takes today's slot again; any other stays.
+        // takes today's slot again, and with `rejudge` any `challenge` (ADR 0029 amendment of
+        // 2026-12-10); any other stays.
         taken =
           !held ||
           held.verdict === "partial" ||
           held.verdict === "optional" ||
+          (rejudge && held.verdict === "challenge") ||
           ((held.verdict === "challenge" || held.verdict === "unclear") && held.inputs !== inputs);
         const judgements = taken
           ? [

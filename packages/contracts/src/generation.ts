@@ -562,6 +562,15 @@ export const recipeCompletionRequestSchema = v.pipe(
      * `detail` handler from it. Never with `stop`.
      */
     beside: v.optional(v.literal(true)),
+    /**
+     * A watched login reads the page again after the person acted on a page of the same
+     * path that this login's judge found a challenge (`challenge` or `judged-challenge`):
+     * in the same document once a modal dialog in front of the route's closed sign-in
+     * dialog closed, or in a later document of the watch (ADR 0029 amendment of
+     * 2026-12-10). A row kept `challenge` for the path does not answer it: the page is
+     * judged again, within the recipe's judgements of the day, unless those are spent.
+     */
+    rejudge: v.optional(v.literal(true)),
     /** The device makes the model calls with its own key (ADR 0040). */
     deviceModel: v.optional(deviceModelSchema),
   }),

@@ -544,6 +544,9 @@ describe("a sign-in form kept hidden after the submit (ADR 0029)", () => {
       fake.state.closedDialog = true;
       fake.state.extracted = { "signed-in": signedInPage };
     }
+    /** Whether each judge request went with `rejudge`, its eleventh argument. */
+    const rejudged = (judge: ReturnType<typeof start>["judge"]) =>
+      judge.mock.calls.map((call) => (call as unknown[])[10] === true);
     const described = (h: ReturnType<typeof harness>) =>
       h.login.handle(
         { version: 1, type: "login.document.described", token: "synthetic-token" },
@@ -564,8 +567,16 @@ describe("a sign-in form kept hidden after the submit (ADR 0029)", () => {
       });
       expect(judge).toHaveBeenCalledTimes(2);
       expect(judge.mock.calls[1]![3]).toEqual(signedInPage.observation);
+      // The first page, unwatched, is judged as before; the page the person acted on goes
+      // with `rejudge`, as its path was judged a challenge.
+      expect(rejudged(judge)).toEqual([false, true]);
       expect(report).toHaveBeenCalledWith(
-        expect.objectContaining({ type: "judge", verdict: "signed-in", watched: true }),
+        expect.objectContaining({
+          type: "judge",
+          verdict: "signed-in",
+          watched: true,
+          rejudge: true,
+        }),
       );
     }, 30_000);
 
@@ -578,8 +589,26 @@ describe("a sign-in form kept hidden after the submit (ADR 0029)", () => {
         timeout: 15_000,
       });
       expect(judge).toHaveBeenCalledTimes(2);
+      expect(rejudged(judge)).toEqual([false, true]);
       // No modal stood in front of the form there: nothing waits for one to close.
       expect(watches()).toHaveLength(1);
+    }, 30_000);
+
+    it("sends no `rejudge` for a later document on a path never judged a challenge", async () => {
+      const { h, judge } = await watched();
+      closes();
+      const welcome = {
+        ...signedInPage,
+        observation: { ...signedInPage.observation, path: "/welcome" },
+      };
+      fake.state.extracted = { "signed-in": welcome };
+      fake.state.observedPath = "/welcome";
+      fake.state.gone.add("synthetic-document");
+      await h.hello({ documentId: "theirs" }, false);
+      await vi.waitFor(() => expect(status()).toMatchObject([{ state: "authenticated" }]), {
+        timeout: 15_000,
+      });
+      expect(rejudged(judge)).toEqual([false, false]);
     }, 30_000);
 
     it.each([

@@ -170,7 +170,7 @@ export function d1Backend(
         );
       return judged?.value ?? 0;
     },
-    recordJudgement: async (key, now, stale, inputs) => {
+    recordJudgement: async (key, now, stale, inputs, rejudge = false) => {
       const [taken] = await db.batch([
         db
           .insert(pageJudgements)
@@ -187,11 +187,14 @@ export function d1Backend(
               pageJudgements.codeSource,
             ],
             set: { judgedAt: now, verdict: null, inputs },
-            // `is not` holds for a row kept without inputs too.
+            // `is not` holds for a row kept without inputs too. With `rejudge`, a `challenge`
+            // row of any inputs (ADR 0029 amendment of 2026-12-10).
             setWhere: sql`${inArray(pageJudgements.verdict, ["partial", "optional"])} or (${inArray(
               pageJudgements.verdict,
               ["challenge", "unclear"],
-            )} and ${pageJudgements.inputs} is not ${inputs})`,
+            )} and ${pageJudgements.inputs} is not ${inputs})${
+              rejudge ? sql` or ${eq(pageJudgements.verdict, "challenge")}` : sql``
+            }`,
           }),
         db
           .delete(pageJudgements)
@@ -208,7 +211,8 @@ export function d1Backend(
           ),
       ]);
       // An insert, or a retaken `partial` or `optional` row or a `challenge` or `unclear`
-      // one of other inputs; none while another request's row is there.
+      // one of other inputs, or with `rejudge` a `challenge` one; none while another
+      // request's row is there.
       return taken.meta.changes === 1;
     },
     keepVerdict: async (key, verdict, inputs) => {
