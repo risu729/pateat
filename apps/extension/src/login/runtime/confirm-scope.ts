@@ -17,7 +17,7 @@ import { pagePermission } from "./page-permission";
 import { probeMode } from "./constants";
 import { manualPending } from "./manual-scope";
 import { confirmPickFor, endConfirmPick } from "./confirm-pick-scope";
-import { hasConfirmAuthentication, type ConfirmWork } from "./confirm-state";
+import { confirmScopeKey, hasConfirmAuthentication, type ConfirmWork } from "./confirm-state";
 import { openPasswordWindow } from "./master-password";
 import { settleConfirmFill } from "./not-started";
 import { LOGIN_STEP_WAIT_MS } from "../wire";
@@ -51,8 +51,8 @@ function authorityCurrent(rt: Runtime, work: ConfirmWork): boolean {
     const flow = rt.sso.flows.get(live.document.tabId);
     return confirmPickFor(rt, live) === pick && (!flow || flow.ended === true);
   }
-  // The account the page shows holds until the person presses **Fill**, a login of the
-  // tab's origin is recorded or an SSO flow runs in the tab.
+  // The account the page shows, or its only matching account, holds until the person
+  // presses **Fill**, a login of the tab's origin is recorded or an SSO flow runs in the tab.
   if (work.shown) {
     const flow = rt.sso.flows.get(live.document.tabId);
     return (
@@ -130,11 +130,14 @@ async function snapshotFor(rt: Runtime, work: ConfirmWork) {
 
 /**
  * Eligibility is checked for the authenticated account, or the account the person chose
- * with **Fill**; never by a default or another popup choice.
+ * with **Fill**; never by a default or another popup choice. The page's only matching
+ * account (amended 2026-12-10) is that no longer once the settings or a vault's snapshot
+ * changed since it was found (`confirmScopeKey`), as a sync may have added another.
  */
 export async function confirmAccount(rt: Runtime, work: ConfirmWork) {
   const snapshot = await snapshotFor(rt, work);
   if (!snapshot) return;
+  if (work.shown === "only" && work.onlyScope !== confirmScopeKey(snapshot)) return;
   const { account } = work;
   const scoped = await liveScope(rt, snapshot, work.live, account);
   if ("reason" in scoped || !confirmCurrent(rt, work)) return;

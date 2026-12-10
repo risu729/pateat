@@ -1,4 +1,4 @@
-import { renderedText, shown as rendered } from "./text";
+import { readBehindModal, renderedText, shown as rendered } from "./text";
 import { closestAcross, inputsOf, queryAll } from "./shadow";
 import { autocompleteTokens } from "./targets";
 import { findKeypad } from "./keypad";
@@ -216,18 +216,43 @@ export const fillShowsNone = (document: Document, fill: FillAccount) =>
   comparableAccounts(formAccounts(document, fill.form, fill.inputs), fill.username, fill)
     ?.length === 0;
 
-/** Where a page's own account is not read: its header, navigation, contacts and echoes. */
-const notShownAccount = [
-  'a[href^="mailto:" i], address, footer, header, nav, output',
-  "[role~='banner' i], [role~='navigation' i], [role~='contentinfo' i]",
+/** A page's header and navigation, where a search box is no account field. */
+const pageChrome = "header, nav, [role~='banner' i], [role~='navigation' i]";
+
+/** Never a page's own account: its contacts, footer, outputs, editable text and echoes. */
+const notAccount = [
+  'a[href^="mailto:" i], address, footer, output',
+  "[role~='contentinfo' i]",
   "[contenteditable]:not([contenteditable='false' i])",
   // Live regions and status messages can echo what the person typed.
   ...["alert", "status", "log", "marquee", "timer"].map((role) => `[role~='${role}' i]`),
   "[aria-live]:not([aria-live='off' i])",
 ].join(", ");
 
-/** A page's header and navigation, where a search box is no account field. */
-const pageChrome = "header, nav, [role~='banner' i], [role~='navigation' i]";
+/** Where a page's own account is not read: its header, navigation, contacts and echoes. */
+const notShownAccount = `${pageChrome}, ${notAccount}`;
+
+/**
+ * Whether the page's header or navigation, read behind an open modal dialog as ADR 0029's
+ * E2 reads it, shows another account than `username` ({@link showsOtherAccount}): only
+ * their rendered text, never a mail link, an address, a footer, an output, editable text
+ * or a live region there, nor an input's value. Checked for a fill for a verification
+ * page's only matching account (ADR 0035, amended 2026-12-10), whose form and headings
+ * are compared as every fill's are ({@link fillShowsOther}).
+ */
+export function chromeShowsOther(
+  document: Document,
+  username: string,
+  { masked }: { masked: boolean },
+): boolean {
+  const options = { everyElement: true, skip: notAccount };
+  const text = readBehindModal(document, () =>
+    queryAll(document, pageChrome)
+      .slice(0, headingLimit)
+      .map((landmark) => (renderedText(landmark, readLimit, options) ?? "").slice(0, readLimit)),
+  ).join(" ");
+  return showsOtherAccount(shownAccounts(text), username, { masked });
+}
 
 /** A field the person types text into: a text-like input, a textarea or editable text. */
 const typedField = [

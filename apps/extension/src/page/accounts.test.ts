@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
   accountText,
+  chromeShowsOther,
   formAccounts,
   showsOtherAccount,
   shownAccounts,
@@ -290,5 +291,53 @@ describe("shownPasskeyAccount (ADR 0028 amendment of 2026-11-17)", () => {
 
   it("reads no form when several show and none holds the focus", () => {
     expect(read(`<form><p>a@example.com</p></form><form><p>Other</p></form>`)).toBeUndefined();
+  });
+});
+
+describe("chromeShowsOther (ADR 0035, amended 2026-12-10)", () => {
+  const other = (html: string, username = "me@example.com", masked = true) => {
+    document.body.innerHTML = html;
+    return chromeShowsOther(document, username, { masked });
+  };
+
+  it("compares the header and navigation with the username", () => {
+    expect(other("<header>other@example.com</header>")).toBe(true);
+    expect(other('<div role="navigation">o***@example.com</div>')).toBe(true);
+    expect(other("<header>me@example.com</header>")).toBe(false);
+    expect(other("<nav>M***@EXAMPLE.COM</nav>")).toBe(false);
+    // Either one that fits is enough, as for every fill.
+    expect(other("<header>other@example.com</header><nav>me@example.com</nav>")).toBe(false);
+  });
+
+  it("reads nothing outside the header and navigation", () => {
+    expect(other("<main><h1>other@example.com</h1></main><p>other@example.com</p>")).toBe(false);
+  });
+
+  it("reads the header behind an open modal dialog", () => {
+    const behind = `<div aria-hidden="true"><header>other@example.com</header></div>
+      <div role="dialog" aria-modal="true"><p>Confirm your password</p></div>`;
+    expect(other(behind)).toBe(true);
+    // Without an open modal, a hidden header shows nothing.
+    expect(other(`<div aria-hidden="true"><header>other@example.com</header></div>`)).toBe(false);
+  });
+
+  it("skips contacts, footers, outputs, editable text, live regions and input values", () => {
+    expect(
+      other(`<header><a href="mailto:help@example.com">help@example.com</a>
+        <address>info@example.com</address><footer>legal@example.com</footer>
+        <output>typed@example.com</output><div contenteditable>draft@example.com</div>
+        <p role="status">typed@example.com</p><p aria-live="polite">typed@example.com</p>
+        <input type="search" value="typed@example.com"></header>`),
+    ).toBe(false);
+  });
+
+  it("compares only identifiers of the username's kind", () => {
+    expect(other("<nav>Card ****9999</nav>", "12345678")).toBe(true);
+    expect(other("<nav>Card ****5678</nav>", "12345678")).toBe(false);
+    // A masked number counts only for a step that fills a masked secret.
+    expect(other("<nav>Card ****9999</nav>", "12345678", false)).toBe(false);
+    // A plain handle is never compared with an address, nor an address with a number.
+    expect(other("<header>other@example.com</header>", "u-handle")).toBe(false);
+    expect(other("<header>Card ****9999</header>")).toBe(false);
   });
 });

@@ -375,6 +375,27 @@ Decided by the owner on 2026-10-23
   out, clicking a logout control the page names in plain words or one its model finds,
   then logs in with the picked item.
 
+## Verification pages
+
+Decided by the owner on 2026-11-22 and 2026-12-10
+([ADR 0035](adr/0035-page-kinds-per-site.md#amendment-2026-12-10-a-verification-with-one-matching-account)).
+
+- The official extension's "Autofill on page load" is off by default; once turned on, it
+  fills login information whenever a page matching a login's URI loads, whatever kind of
+  page it is, so also a password check on a page where the person is already signed in
+  ([Bitwarden help](https://bitwarden.com/help/auto-fill-browser/#on-page-load), checked
+  2026-12-10). It presses no button (above), and it never fills an item marked with
+  re-prompt on page load ([above](#master-password-re-prompt)). The help page does not
+  say which of several matching logins it fills on page load.
+- Pateat tells such a page apart from a sign-in page (a `confirm` or `unclear` recipe)
+  and fills it by itself only with an account it can tie to the page: the tab's own
+  Pateat login, the one matching account whose username the page shows, or the page's
+  only matching account when nothing on the page names another one. It never fills an
+  item that asks for the master password on the site there, and it presses nothing.
+  Otherwise the person picks the account with the popup's **Fill**. Filling a
+  verification page is on by default (`confirm: fill`); the person still presses the
+  page's button.
+
 ## TOTP keys in custom fields
 
 Pateat's side is `isTotpSeed` in `packages/bitwarden/src/totp.ts` and

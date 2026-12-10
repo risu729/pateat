@@ -193,17 +193,17 @@ usual passkey checks.
 
 Pauses, allowed sites, private-window settings and vault limits still apply.
 
-Under **Verification while signed in**, **Fill only** uses the account whose Pateat
-login finished successfully in this same tab and browser session. It never chooses
-another account. A login under the sign-in pages' **Fill only**, where you pressed the
-buttons yourself, never enables it. **Off** leaves the page alone. Pateat fills only
-ordinary empty, untouched fields; buttons, authentication codes, software keyboards and
-fields that advance or submit as you type stay with you. Review the form and press its
-button yourself. Passkey re-verification stays with the browser in either mode. An item
-that asks for the master password asks again for each verification page, and fills that
-page once you enter it. If a master password window for another account is already
-open, Pateat asks for this account after it closes. If you close the window, Pateat
-leaves that page to you.
+Under **Verification while signed in**, **Fill only** uses, in a tab Pateat logged you
+in to, the account whose Pateat login finished successfully in this same tab and browser
+session, never another account. A login under the sign-in pages' **Fill only**, where
+you pressed the buttons yourself, never enables it. **Off** leaves the page alone.
+Pateat fills only ordinary empty, untouched fields; buttons, authentication codes,
+software keyboards and fields that advance or submit as you type stay with you. Review
+the form and press its button yourself. Passkey re-verification stays with the browser
+in either mode. An item that asks for the master password asks again for each
+verification page, and fills that page once you enter it. If a master password window
+for another account is already open, Pateat asks for this account after it closes. If
+you close the window, Pateat leaves that page to you.
 
 On a verification page Pateat did not log you in to, such as after you signed in
 yourself, the popup shows **Fill** instead of **Log in now** while
@@ -221,11 +221,24 @@ otherwise Pateat leaves that page to you. If no answer came back, as when a limi
 reached, the popup says why, and pressing **Fill** again sends the page again. **Fill**
 remembers no account and changes no setting; press it again to fill again.
 
+In a tab without Pateat's login, Pateat also fills such a page by itself, once and
+pressing nothing, when the page's header or navigation shows the username of exactly one
+of its matching accounts, or when only one account in your vaults matches the page at
+all. It does not do so when a vault is unavailable or an item could not be checked, when
+the item asks for the master password on the site, on a paused site, in an embedded
+form, or while a login, **Fill**, **Log in now** or account switch runs in the tab; your
+own **Fill** or **Log in now** takes over from it. When only one account matches and the
+page shows an email address or masked number of another account, Pateat leaves the page
+to you. Pateat cannot tell a page signed in to an account you have not saved, or one
+that shows only a plain user name, such as `u/name`, so check the account before you
+press the page's button.
+
 A new verification page may be described to make a recipe, even when filling is off. A
 restarted extension worker does not replay an uncertain fill; a reloaded page is a new
-page. After a browser restart, Pateat needs a newly confirmed login in the tab before
-verification autofill can run. **Other personal-detail forms** are not filled yet.
-Personal details asked during a login follow the **Sign-in pages** setting.
+page. After a browser restart, Pateat needs a newly confirmed login in the tab before it
+fills a verification page with that login's account. **Other personal-detail forms** are
+not filled yet. Personal details asked during a login follow the **Sign-in pages**
+setting.
 
 ### Private windows
 

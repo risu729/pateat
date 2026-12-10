@@ -95,8 +95,9 @@ const documentOf = (live: LiveDocument) => `${live.document.tabId} ${live.docume
  * `confirm-fill-kept` when it kept every value it found, `confirm-fill-stopped` when it
  * stopped. A fill that ends before the page reported its first step shown logs its rows at
  * its end, `unshown` and without the page's fields, and again with them once it does. Each
- * names whose account fills (`accountSource`): the tab's confirmed login's, or the person's
- * **Fill** pick's.
+ * names whose account fills (`accountSource`): the tab's confirmed login's, the person's
+ * **Fill** pick's, the one account the page shows (`shown`) or the page's only matching
+ * account (`only`).
  */
 export function noteConfirmFill(
   rt: Runtime,
