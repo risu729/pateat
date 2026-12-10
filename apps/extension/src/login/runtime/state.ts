@@ -337,7 +337,7 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
   const bindingActivating = new Set<number>();
 
   /**
-   * Reasons already logged, by tab, document and path, and ended logins already logged,
+   * Reasons already logged, by tab, document and path, and resumed logins already logged,
    * by tab and document; stored with the asks.
    */
   const noted = new Map<string, Set<string>>();
