@@ -2338,7 +2338,8 @@ concurrent requests can overshoot it by the owner's call slots, and deleting the
 log resets it; the spend stops still apply. A login sends at most 2 such requests after
 each effect step, counting its taken-over handlers' steps, and 2 in its watch, so 4 with
 one submit step and no handler; a request may make more than one model call (another
-model, or the standard speed after a fast call), all within the recipe's 20 a day
+model, or the standard speed after a fast call), each counting toward the recipe's 20 a
+day, which bounds them apart from the overshoot above
 ([ADR 0029 amendment of 2026-12-10](adr/0029-local-sign-in-state.md#amendment-a-closed-sign-in-dialog-2026-12-10)).
 Leaving the origin without a confirmed sign-in ends it the same way where it stopped,
 not `left-origin`, so its first step showing again later in the tab is no logout either

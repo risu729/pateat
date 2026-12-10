@@ -1450,9 +1450,12 @@ Decision (owner; the parts marked as the agent's are its design within that deci
   challenge on, and a worker restart does not change it. A page whose route inputs are
   not hidden in a closed dialog (shown, hidden outside every dialog, or in several
   copies) or that is off the route's sign-in paths never carries it. Where the route's
-  hidden inputs could not be read, one the gate read unusable under the closed-dialog
-  rule counts as in a closed dialog, so such a page is never judged and kept without
-  the flag.
+  hidden inputs could not be read, one read unusable under the closed-dialog rule (the
+  gate's reading, or in a new document after the login's own step one asked then), a
+  passkey button aside, counts as in a closed dialog, so such a page is never judged and
+  kept without the flag; that reading is also unusable for a disabled input or a target
+  that is no input, which errs toward the strict path, judged afresh and completing only
+  on `signed-in`.
 - The service judges a request with `rejudge` afresh, for that login only
   (`judgeCompletion` in `packages/generation/src/generate/completion.ts`): the recipe's
   markers do not make it `not-judgeable` (the route's fill fields still do, and on a
@@ -1467,10 +1470,12 @@ Decision (owner; the parts marked as the agent's are its design within that deci
   verdict kept from either would answer the other on a later login: a kept `challenge`
   would answer the signed-in page `judged-challenge`, and a kept `signed-in` would
   answer the next login's confirmation `judged-signed-in`, which ends an unwatched login
-  `unknown` instead of watched `challenge`: the login is then no longer watched when the
-  person presses, and the modal watch reads the page again only for a watched login. A
-  marker learned there would list the path's sign-in inputs as `absent`, which
-  the closed dialog keeps, so it would never prove the sign-in either.
+  `unknown` instead of `challenge`: the settled login is still watched and the modal
+  watch reads the page again once the person presses, but that page, on the same path
+  with the same inputs, is answered from the kept `signed-in` row as undecided, which
+  never completes a page whose form a closed dialog hides. A marker learned there would
+  list the path's sign-in inputs as `absent`, which the closed dialog keeps, so it would
+  never prove the sign-in either.
 - It is bounded with the recipe's 20 judgements a UTC day (`JUDGEMENTS_PER_RECIPE_DAY`):
   the day's count is now the rows judged and kept (`judgementsSince`) and the pages
   judged afresh (`rejudgesSince`), read by every judge gate, the SSO judge's too
@@ -1489,8 +1494,9 @@ Decision (owner; the parts marked as the agent's are its design within that deci
   counting the steps of the handlers it takes over (at most `MAX_ENTERED_HANDLERS`, 4),
   and 2 in its watch (`MAX_JUDGED_PAGES`), so a login with one submit step and no
   handler sends at most 4 such requests, an identifier step before it at most 2 more.
-  One request may make more than one model call, as below; every call of every login
-  stays within the recipe's 20 judgements of the day.
+  One request may make more than one model call, as below; every call counts toward the
+  recipe's 20 judgements of the day, which bounds them apart from the overruns the next
+  bullet names.
 - The service's count is of model calls, not requests, and is written once the call
   ended: a request whose refused call goes on to the owner's next configured model, or
   whose fast call goes on at the standard speed (ADR 0014), counts once for each, which

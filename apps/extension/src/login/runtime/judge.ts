@@ -559,12 +559,14 @@ export async function learn(
     if (!current(rt, run)) return true;
     const found = (state: string) => state !== "missing" && state !== "unusable";
     hiddenField = kept === undefined || kept.targets.some(found);
-    // The route inputs found hidden; where they could not be read, those the gate read
-    // unusable under the closed-dialog rule, so such a page is never judged and kept
-    // without `rejudge`.
+    // The route inputs found hidden; where they could not be read, every one but a passkey
+    // button, so one read `unusable` under the closed-dialog rule below counts as in a
+    // closed dialog and such a page is never judged and kept without `rejudge`. That
+    // reading is also `unusable` for a disabled input or a target that is no input,
+    // which errs toward the strict path: judged afresh, completing only on `signed-in`.
     const hiddenAt = (index: number) =>
       kept === undefined
-        ? field === "input-unless-closed-dialog" && remaining.targets[index] === "unusable"
+        ? !passkeyButton(rt, run, fills[index]!)
         : found(kept.targets[index] ?? "missing");
     if (noSign && fills.some((_, index) => hiddenAt(index))) {
       // Where the gate read the closed-dialog rule, its answer; otherwise, in a new
