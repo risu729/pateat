@@ -1406,13 +1406,18 @@ Decision (owner):
   `apps/extension/src/login/content-dom.ts`). It is asked after the page was described
   and before the judge's answer, so a press of the person's while the judge reads the
   page is not missed, and it reports at once when no modal dialog is open by the time it
-  is asked. The document checks at each change of the page
-  ([ADR 0082](0082-waits-on-signals.md)), never on a timer, for at most the watch's time
-  left (10 minutes, `WATCH_MS`, less the time since the watch began). Once the report
-  comes while the login is watched, the page is read once more as the tab's next page,
-  in the document the watch began in too, and judged as the watch's pages are. One
-  document is asked at most `DESCRIBED_WATCHES` (3) times in all, for nothing to
-  describe and for a modal together, and the judged pages count against the watch's 2.
+  is asked. It records the modal dialogs open when it is asked and waits for one of
+  those to close: if the confirmation already closed by then and another, unrelated
+  modal dialog is open, it waits for that one instead, which the person may never close,
+  and the page is then read again only on a later document or route of the watch; that
+  wait is still bounded by the watch's time as below. The document checks at each change
+  of the page ([ADR 0082](0082-waits-on-signals.md)), never on a timer, for at most the
+  watch's time left (10 minutes, `WATCH_MS`, less the time since the watch began). Once
+  the report comes while the login is watched, the page is read once more as the tab's
+  next page, in the document the watch began in too, and judged as the watch's pages
+  are. One document is asked at most `DESCRIBED_WATCHES` (3) times in all, for nothing
+  to describe and for a modal together, and the judged pages count against the watch's
+  2.
 - So that the owner's decision takes effect where a kept judgement or a marker would
   answer the page wrongly (the agent's design), a watched login's page read under
   `input-unless-closed-dialog` whose route sign-in input of its path is hidden in a

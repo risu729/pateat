@@ -1,5 +1,6 @@
 import { completionPromptVersion } from "@pateat/inference";
-import { expect, it } from "vitest";
+import { env } from "cloudflare:workers";
+import { expect, it, vi } from "vitest";
 import { judgedInputs } from "@pateat/generation";
 import type { PageJudgementContext, Device } from "./context";
 
@@ -182,4 +183,74 @@ export function registerJudgementRejudgeCases({
     });
     expect(state.sent).toHaveLength(calls + 1);
   });
+
+  /**
+   * Fills the recipe's day with `count` more kept rows once the request's first room check
+   * read its pages judged afresh, so its gate finds the day spent.
+   */
+  function fillAfterFirstCheck(device: Device, recipeId: string, count: number) {
+    const prepare = env.DB.prepare.bind(env.DB);
+    let filled = false;
+    const fill = async () => {
+      for (let index = 0; index < count; index++)
+        // oxlint-disable-next-line no-await-in-loop -- Synthetic rows, inserted in order.
+        await seed(device, recipeId, 2, `/p${index}`, dayStart() + index);
+    };
+    return vi.spyOn(env.DB, "prepare").mockImplementation((query) => {
+      const statement = prepare(query);
+      if (filled || !query.includes("'$.rejudge'")) return statement;
+      const bind = statement.bind.bind(statement);
+      statement.bind = (...values: unknown[]) => {
+        const bound = bind(...values);
+        for (const method of ["all", "raw", "first"] as const) {
+          const run = (bound[method] as (...args: unknown[]) => Promise<unknown>).bind(bound);
+          (bound as unknown as Record<string, unknown>)[method] = async (...args: unknown[]) => {
+            const result = await run(...args);
+            if (!filled) {
+              filled = true;
+              await fill();
+            }
+            return result;
+          };
+        }
+        return bound;
+      };
+      return statement;
+    });
+  }
+
+  it.each([
+    ["`not-judgeable` while a marker shows", "marker", "not-judgeable"],
+    ["from its kept row", "kept", "judged-challenge"],
+    ["`judgement-limit` without one", "none", "judgement-limit"],
+  ] as const)(
+    "answers a request whose day filled after its first room check as without the flag: %s",
+    async (_label, page, reason) => {
+      const device = await owner();
+      const change = await twoPageRecipe(device);
+      let revision = 2;
+      if (page === "marker") {
+        state.replies.push(judgeReply({ decision: "signed-in", marker: "logout" }));
+        expect((await complete(device, change.recipeId, 2)).body).toMatchObject({
+          status: "signed-in",
+          change: { revision: 3 },
+        });
+        revision = 3;
+      }
+      if (page === "kept") await keptChallenge(device, change.recipeId);
+      const calls = state.sent.length;
+      // The day's 20, with the row a marker's or a kept challenge's judgement left.
+      const spy = fillAfterFirstCheck(device, change.recipeId, page === "none" ? 20 : 19);
+      try {
+        expect((await rejudged(device, change.recipeId, revision)).body).toEqual({
+          version: 1,
+          status: "unavailable",
+          reason,
+        });
+      } finally {
+        spy.mockRestore();
+      }
+      expect(state.sent).toHaveLength(calls);
+    },
+  );
 }
