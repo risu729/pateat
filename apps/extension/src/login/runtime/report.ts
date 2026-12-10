@@ -188,6 +188,12 @@ export type LoginReport = (
       /** A new document of the tab resumed the attempt without changing its state or outcome. */
       repeat?: true;
       /**
+       * The repeat of a login that had ended, whose document already logged it, as when a
+       * restarted worker admits the page again: the local log leaves it out (ADR 0019,
+       * amended 2026-12-10).
+       */
+      logged?: true;
+      /**
        * Nothing was submitted yet, and the login is still in the document it began in, so
        * the page is the one it started on or the same document after a fill (ADR 0066).
        */

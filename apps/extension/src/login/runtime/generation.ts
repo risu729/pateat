@@ -440,16 +440,7 @@ export function note(
   candidates?: number,
 ): void {
   const key = `${document.tabId} ${document.documentId} ${new URL(url).pathname}`;
-  const reasons = rt.noted.get(key) ?? new Set<string>();
-  const id = `${reason} ${detail ?? ""}`;
-  const repeat = reasons.has(id);
-  reasons.add(id);
-  rt.noted.delete(key);
-  rt.noted.set(key, reasons);
-  for (const old of rt.noted.keys()) {
-    if (rt.noted.size <= 256) break;
-    rt.noted.delete(old);
-  }
+  const repeat = markNoted(rt, key, `${reason} ${detail ?? ""}`);
   // Kept for the worker's next start. A repeat changes nothing worth storing, and
   // ordinary browsing logs only at debug.
   if (!repeat && !unrelated) void quietly(rt, () => saveSession(rt));
@@ -466,6 +457,24 @@ export function note(
     // The refused page's own URL, which may not be the tab's admitted page yet.
     url: document.frameId === 0 ? url : undefined,
   });
+}
+
+/**
+ * Marks `id` logged for `key` (its tab first, as `<tabId> ...`, so closing the tab drops
+ * it), keeping the 256 keys used last; whether it was already. The caller saves the
+ * session when it was not, so a restarted worker knows it (ADR 0019).
+ */
+export function markNoted(rt: Runtime, key: string, id: string): boolean {
+  const ids = rt.noted.get(key) ?? new Set<string>();
+  const repeat = ids.has(id);
+  ids.add(id);
+  rt.noted.delete(key);
+  rt.noted.set(key, ids);
+  for (const old of rt.noted.keys()) {
+    if (rt.noted.size <= 256) break;
+    rt.noted.delete(old);
+  }
+  return repeat;
 }
 
 /**
