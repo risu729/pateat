@@ -3,7 +3,8 @@
 # server.ts starts it under a unique project name; nothing in it is persistent.
 services:
   vaultwarden:
-    image: ghcr.io/dani-garcia/vaultwarden:1.37.5@sha256:4fe17f415f90087377d37c755e0ea3cf189dcc6794e49cdd2a9adbb4937d9e1f
+    image: >-
+      ghcr.io/dani-garcia/vaultwarden:1.37.5@sha256:4fe17f415f90087377d37c755e0ea3cf189dcc6794e49cdd2a9adbb4937d9e1f
     environment:
       # Each run starts from an empty database, which `down -v` discards.
       I_REALLY_WANT_VOLATILE_STORAGE: "true"
@@ -20,9 +21,11 @@ services:
     ports:
       # Plain HTTP on a random loopback port, which `docker compose port` reports.
       - 127.0.0.1::80
-    depends_on: [mailpit]
+    depends_on:
+      - mailpit
   mailpit:
-    image: ghcr.io/axllent/mailpit:v1.34.1@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
+    image: >-
+      ghcr.io/axllent/mailpit:v1.34.1@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
     ports:
       # Only the HTTP API is published; Vaultwarden reaches SMTP on the compose network.
       - 127.0.0.1::8025

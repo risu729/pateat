@@ -5,7 +5,7 @@ name: Extension release
 # GitHub Release; its source is the tag's own archive (docs/delivery.md#extension-releases).
 # Nothing here uploads to the Chrome Web Store or uses a signing key.
 
-on:
+"on":
   push:
     branches:
       - main
@@ -30,7 +30,9 @@ jobs:
   release-please:
     name: Release PR
     # Skipped until the release environment's bot App is set up (docs/delivery.md).
-    if: ${{ github.repository_owner == 'risu729' && github.ref == 'refs/heads/main' && !inputs.dry-run && vars.BOT_APP_CLIENT_ID != '' }}
+    if: >-
+      ${{ github.repository_owner == 'risu729' && github.ref == 'refs/heads/main' && !inputs.dry-run
+      && vars.BOT_APP_CLIENT_ID != '' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions: {}
@@ -59,7 +61,8 @@ jobs:
           manifest-file: .release-please-manifest.json
   pack:
     name: Pack
-    needs: [release-please]
+    needs:
+      - release-please
     # A dry run packs whatever branch it was started on; otherwise only a merged release PR.
     if: ${{ !cancelled() && (inputs.dry-run || needs.release-please.outputs.created == 'true') }}
     runs-on: ubuntu-26.04
@@ -93,7 +96,7 @@ jobs:
         env:
           EXPECTED: ${{ needs.release-please.outputs.tag }}
           PACKED: ${{ steps.pack.outputs.tag }}
-        run: |
+        run: |-
           if [[ "${PACKED}" != "${EXPECTED}" ]]; then
             echo "::error::Packed ${PACKED}, but release-please tagged ${EXPECTED}."
             exit 1
@@ -102,7 +105,7 @@ jobs:
         working-directory: work/extension-release
         env:
           VERSION: ${{ steps.pack.outputs.version }}
-        run: |
+        run: |-
           {
             echo "### Pateat ${VERSION} from ${PATEAT_REVISION}"
             echo
@@ -120,8 +123,12 @@ jobs:
           retention-days: 14
   publish:
     name: Publish release
-    needs: [release-please, pack]
-    if: ${{ !cancelled() && needs.pack.result == 'success' && needs.release-please.outputs.created == 'true' }}
+    needs:
+      - release-please
+      - pack
+    if: >-
+      ${{ !cancelled() && needs.pack.result == 'success' && needs.release-please.outputs.created ==
+      'true' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
@@ -138,7 +145,7 @@ jobs:
           path: work/extension-release/
       - name: Verify the packed files
         working-directory: work/extension-release
-        run: |
+        run: |-
           sha256sum --check --strict SHA256SUMS
           # The release text names the commit and tag it was packed for.
           grep -qF "/commit/${REVISION})" notes.md
@@ -147,7 +154,7 @@ jobs:
         working-directory: work/extension-release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
+        run: |-
           # release-please wrote the changelog as the draft's text; the file list follows it.
           gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json body --jq .body > body.md
           { cat body.md; echo; echo '---'; echo; cat notes.md; } > release.md
@@ -155,5 +162,6 @@ jobs:
             "pateat-${VERSION}-chrome.zip" SHA256SUMS
           gh release edit "${TAG}" --repo "${GITHUB_REPOSITORY}" --notes-file release.md \
             --title "Pateat ${VERSION}" --draft=false --latest
-          echo "Released: $(gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json url --jq .url)" \
+          echo "Released: $(gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json url \
+            --jq .url)" \
             >> "${GITHUB_STEP_SUMMARY}"
