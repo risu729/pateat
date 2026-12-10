@@ -5141,14 +5141,20 @@ tab's URL, SSO-only items and items without a username included, whether the pag
 its username or not
 ([amended 2026-12-10](adr/0035-page-kinds-per-site.md#amendment-2026-12-10-a-verification-with-one-matching-account)).
 Nothing fills when a vault is unavailable or an item's URIs could not all be checked, or
-for an item that asks for the master password on the site. The only item's fill
+for an item that asks for the master password on the site. The only item must also be
+the only one that matches: an item this device may not use (excluded, not selected,
+waiting for a custom-field review, with every field excluded, or quarantined) that
+matches the page, or may, counts too, and a connection this device does not use, whose
+items are never matched, rules the only item out (`leftOutItems` and
+`disabledConnections` of `findLiveSiteCandidates`). The only item's fill
 (`confirm:only`) stops once the settings revision or a vault connection's snapshot or
 state differs from the one its lookup read before and after matching, and its content
-script answers `wrong-account` when the page's form, headings, header or navigation
-(read behind an open modal) show an email address or masked number of the username's
-kind and none fits it. Either fill gives way to the person's **Fill**, **Log in now** or
-account switch once that press is accepted, and none starts while such a press is
-checked.
+script answers `wrong-account` when the page's form, or its outermost header and
+navigation landmarks (up to 4,000 characters in all) and first eight headings, read
+behind an open modal, show an email address or masked number of the username's kind and
+none fits it. The two fills share one claim per document, path and step. Either fill
+gives way to the person's **Fill**, **Log in now** or account switch once that press is
+accepted, and none starts while such a press is checked.
 
 The page's answer carries the origin's first steps, as a `logged-in` answer does.
 Confirmation filling leaves the authenticated login journal intact.

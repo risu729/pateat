@@ -683,6 +683,18 @@ test.each([
     "me@example.com",
     false,
   ],
+  [
+    "another address in a heading behind an open modal",
+    '<main aria-hidden="true"><h1>Settings for other@example.com</h1></main><div role="dialog" aria-modal="true"><form>INPUT</form></div>',
+    "me@example.com",
+    false,
+  ],
+  [
+    "another address in a header after nine navigation bars",
+    `${"<nav>Menu</nav>".repeat(9)}<header>other@example.com</header>`,
+    "me@example.com",
+    false,
+  ],
   ["another masked number in the navigation", "<nav>Card ****9999</nav>", "12345678", false],
   ["its own address in the header", "<header>me@example.com</header>", "me@example.com", true],
   [

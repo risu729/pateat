@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
   accountText,
-  chromeShowsOther,
+  pageShowsOther,
   formAccounts,
   showsOtherAccount,
   shownAccounts,
@@ -294,10 +294,10 @@ describe("shownPasskeyAccount (ADR 0028 amendment of 2026-11-17)", () => {
   });
 });
 
-describe("chromeShowsOther (ADR 0035, amended 2026-12-10)", () => {
+describe("pageShowsOther (ADR 0035, amended 2026-12-10)", () => {
   const other = (html: string, username = "me@example.com", masked = true) => {
     document.body.innerHTML = html;
-    return chromeShowsOther(document, username, { masked });
+    return pageShowsOther(document, username, { masked });
   };
 
   it("compares the header and navigation with the username", () => {
@@ -309,8 +309,29 @@ describe("chromeShowsOther (ADR 0035, amended 2026-12-10)", () => {
     expect(other("<header>other@example.com</header><nav>me@example.com</nav>")).toBe(false);
   });
 
-  it("reads nothing outside the header and navigation", () => {
-    expect(other("<main><h1>other@example.com</h1></main><p>other@example.com</p>")).toBe(false);
+  it("reads the first headings, but no other text outside the header and navigation", () => {
+    expect(other("<main><p>other@example.com</p></main><p>other@example.com</p>")).toBe(false);
+    expect(other("<main><h1>Settings for other@example.com</h1></main>")).toBe(true);
+    // Past the first eight headings, as every fill's comparison reads them.
+    expect(other(`${"<h2>Section</h2>".repeat(8)}<h3>other@example.com</h3>`)).toBe(false);
+  });
+
+  it("reads headings behind an open modal dialog", () => {
+    expect(
+      other(`<main aria-hidden="true"><h1>Settings for other@example.com</h1></main>
+        <div role="dialog" aria-modal="true"><form><input type="password"></form></div>`),
+    ).toBe(true);
+  });
+
+  it("reads every outermost landmark within its bound, however many there are", () => {
+    // Nine navigation bars before the header no longer push it out of what is read.
+    const navs = "<nav>Menu</nav>".repeat(9);
+    expect(other(`${navs}<header>other@example.com</header>`)).toBe(true);
+    // A landmark inside another is read once, with it.
+    expect(other("<header><nav>me@example.com</nav></header><nav>Menu</nav>")).toBe(false);
+    // What is read is bounded in all, not per landmark.
+    const long = `<nav>${"word ".repeat(1000)}</nav>`;
+    expect(other(`${long}<header>other@example.com</header>`)).toBe(false);
   });
 
   it("reads the header behind an open modal dialog", () => {

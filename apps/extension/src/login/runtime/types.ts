@@ -548,6 +548,11 @@ type GenerationScope = {
   catalog: VaultCatalog;
   /** Every enabled connection answered and every item's URI rules were evaluated. */
   complete: boolean;
+  /**
+   * An item that matches the page (or may) was left out as one this device may not use,
+   * or a connection was not searched as one it does not use (`findLiveSiteCandidates`).
+   */
+  leftOut?: true;
 };
 
 export /** The items that matched a page and the settings they were matched under. */

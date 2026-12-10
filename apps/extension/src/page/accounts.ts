@@ -1,5 +1,5 @@
 import { readBehindModal, renderedText, shown as rendered } from "./text";
-import { closestAcross, inputsOf, queryAll } from "./shadow";
+import { closestAcross, composedParent, inputsOf, queryAll } from "./shadow";
 import { autocompleteTokens } from "./targets";
 import { findKeypad } from "./keypad";
 import { presence } from "./presence";
@@ -233,24 +233,42 @@ const notAccount = [
 const notShownAccount = `${pageChrome}, ${notAccount}`;
 
 /**
- * Whether the page's header or navigation, read behind an open modal dialog as ADR 0029's
- * E2 reads it, shows another account than `username` ({@link showsOtherAccount}): only
- * their rendered text, never a mail link, an address, a footer, an output, editable text
- * or a live region there, nor an input's value. Checked for a fill for a verification
- * page's only matching account (ADR 0035, amended 2026-12-10), whose form and headings
- * are compared as every fill's are ({@link fillShowsOther}).
+ * Whether the page's header, navigation or first headings, read behind an open modal
+ * dialog as ADR 0029's E2 reads the page, show another account than `username`
+ * ({@link showsOtherAccount}): only their rendered text, never a mail link, an address, a
+ * footer, an output, editable text or a live region there, nor an input's value. Only the
+ * outermost header and navigation landmarks are read, as one inside another is read with
+ * it, up to `readLimit` characters in all, and the first `headingLimit` headings up to
+ * `headingReadLimit` each. Checked for a fill for a verification page's only matching
+ * account (ADR 0035, amended 2026-12-10), whose form and the headings it shows are
+ * compared as every fill's are ({@link fillShowsOther}); a modal hides the page's
+ * headings from that comparison.
  */
-export function chromeShowsOther(
+export function pageShowsOther(
   document: Document,
   username: string,
   { masked }: { masked: boolean },
 ): boolean {
   const options = { everyElement: true, skip: notAccount };
-  const text = readBehindModal(document, () =>
-    queryAll(document, pageChrome)
+  const read = (root: Element, limit: number) =>
+    (renderedText(root, limit, options) ?? "").slice(0, limit);
+  const text = readBehindModal(document, () => {
+    const parts: string[] = [];
+    let left = readLimit;
+    for (const landmark of queryAll(document, pageChrome)) {
+      if (left <= 0) break;
+      const parent = composedParent(landmark);
+      if (parent && closestAcross(parent, pageChrome)) continue;
+      const part = read(landmark, left);
+      left -= part.length;
+      parts.push(part);
+    }
+    const headings = queryAll(document, "h1, h2, h3")
+      .filter((heading) => !closestAcross(heading, notAccount))
       .slice(0, headingLimit)
-      .map((landmark) => (renderedText(landmark, readLimit, options) ?? "").slice(0, readLimit)),
-  ).join(" ");
+      .map((heading) => read(heading, headingReadLimit));
+    return [...parts, ...headings].join(" ");
+  });
   return showsOtherAccount(shownAccounts(text), username, { masked });
 }
 

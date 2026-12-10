@@ -224,14 +224,18 @@ remembers no account and changes no setting; press it again to fill again.
 In a tab without Pateat's login, Pateat also fills such a page by itself, once and
 pressing nothing, when the page's header or navigation shows the username of exactly one
 of its matching accounts, or when only one account in your vaults matches the page at
-all. It does not do so when a vault is unavailable or an item could not be checked, when
-the item asks for the master password on the site, on a paused site, in an embedded
-form, or while a login, **Fill**, **Log in now** or account switch runs in the tab; your
-own **Fill** or **Log in now** takes over from it. When only one account matches and the
-page shows an email address or masked number of another account, Pateat leaves the page
-to you. Pateat cannot tell a page signed in to an account you have not saved, or one
-that shows only a plain user name, such as `u/name`, so check the account before you
-press the page's button.
+all. That count includes items Pateat may not use, such as an excluded item, one outside
+your selected folders or collections, or one whose custom fields you have not reviewed
+yet, and it never applies while you have a vault connection Pateat does not use.
+It does not fill when a vault is unavailable or an item could not be checked, when the
+item asks for the master password on the site, on a paused site, in an embedded form,
+while a login, **Fill**, **Log in now** or account switch runs in the tab, or while the
+tab still holds a Pateat login of the site, also one restored after a browser restart;
+your own **Fill** or **Log in now** takes over from it. When only one account matches
+and the page shows an email address or masked number of another account, Pateat leaves
+the page to you. Pateat cannot tell a page signed in to an account you have not saved,
+or one that shows only a plain user name, such as `u/name`, so check the account before
+you press the page's button.
 
 A new verification page may be described to make a recipe, even when filling is off. A
 restarted extension worker does not replay an uncertain fill; a reloaded page is a new

@@ -194,6 +194,7 @@ export async function generationSlotsFor(
   }
   let { candidates } = scope;
   let topComplete = true;
+  let leftOut = scope.leftOutItems > 0 || scope.disabledConnections > 0;
   // A frame's item must match the URL the tab shows now as well, as for every fill
   // (ADR 0017, ADR 0086), so a page of another site that embeds the frame gets nothing.
   if (framed && candidates.length) {
@@ -212,6 +213,7 @@ export async function generationSlotsFor(
     }
     const tabOrigin = new URL(tabUrl!).origin;
     topComplete = !top.unavailableConnections.length && !top.incompleteItems.length;
+    leftOut ||= top.leftOutItems > 0 || top.disabledConnections > 0;
     candidates = candidates.filter(
       (candidate) =>
         top.candidates.some(
@@ -321,6 +323,7 @@ export async function generationSlotsFor(
     catalog: snapshot.catalog,
     // An item that could not be checked might have another username.
     complete: topComplete && !scope.unavailableConnections.length && !scope.incompleteItems.length,
+    ...(leftOut ? { leftOut: true as const } : {}),
   };
 }
 

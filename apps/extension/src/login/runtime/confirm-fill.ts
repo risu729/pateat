@@ -121,8 +121,20 @@ export async function authorizeConfirmation(
  */
 export type ConfirmFillEnd = "filled" | "kept" | "stopped" | "asked" | "claimed";
 
+/**
+ * The claim of a step's fill on the document and path: the login's or the press's own, and
+ * one claim for a fill in a tab without Pateat's login, whether for the account the page
+ * shows or for its only matching account, so neither fills a page the other filled, also
+ * after a worker restart.
+ */
 const claimOf = (work: ConfirmWork, recipe: LoginRecipe, index: number) =>
-  JSON.stringify([work.id, work.live.document, work.live.path, recipe.id, index]);
+  JSON.stringify([
+    work.shown ? "shown" : work.id,
+    work.live.document,
+    work.live.path,
+    recipe.id,
+    index,
+  ]);
 
 // Variants are alternatives; reads and claims must stop before another can act.
 /* eslint-disable no-await-in-loop */

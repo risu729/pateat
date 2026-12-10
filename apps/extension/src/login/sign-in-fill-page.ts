@@ -5,7 +5,7 @@ import { fillOnlyStep } from "@pateat/contracts";
 import { pageChange } from "../page/page-change";
 import { fillUntouched, fillWrote } from "../page/fill-edits";
 import { showsMaskedNumber, showsUsername } from "../page/sign-in-state";
-import { chromeShowsOther } from "../page/accounts";
+import { pageShowsOther } from "../page/accounts";
 import type { commandSchema } from "./wire/commands";
 import type { LoginReadiness } from "./wire/readiness";
 import type { FormDestination } from "../page/form-destination";
@@ -54,9 +54,9 @@ export function shownAccountGone(
  */
 export const CONFIRM_ONLY_ATTEMPT_ID = `${CONFIRM_ATTEMPT_PREFIX}only`;
 /**
- * Whether a fill for the page's only matching account must not go in: the page's header
- * or navigation shows another account than its username (`chromeShowsOther`); its form
- * and headings are compared as every fill's are. A fill without a username, or with one
+ * Whether a fill for the page's only matching account must not go in: the page's header,
+ * navigation or first headings, read behind an open modal dialog, show another account
+ * than its username (`pageShowsOther`); its form is compared as every fill's is. A fill without a username, or with one
  * of a kind no identifier is compared with, as a plain handle, compares nothing. The
  * username is dropped when it refuses.
  */
@@ -67,7 +67,7 @@ export function onlyAccountOther(
   masked: boolean,
 ): boolean {
   if (operation.attemptId !== CONFIRM_ONLY_ATTEMPT_ID || !command.account?.username) return false;
-  if (!chromeShowsOther(document, command.account.username, { masked })) return false;
+  if (!pageShowsOther(document, command.account.username, { masked })) return false;
   command.account.username = "";
   return true;
 }

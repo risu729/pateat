@@ -32,7 +32,8 @@ export type ShownConfirmAccount = {
  * the page's own URL count, and every one of them is compared, so two items with the
  * same username leave the page to the person. When only one item matches the page at all
  * (amended 2026-12-10), it is the account whether the page shows its username or not
- * (`only`), and an item without a username counts too; the settings and vault snapshots
+ * (`only`), and an item without a username counts too, unless a matching item this device
+ * may not use or a vault it does not search was left out; the settings and vault snapshots
  * its scope was found with must not change meanwhile (`scopeKey`). None when no account
  * or more than one is found, when the one found asks for the master password on the page,
  * when a vault is unavailable or an item's URIs could not all be checked, when a username
@@ -54,9 +55,16 @@ export async function shownConfirmAccount(
   const scope = await generationSlotsFor(rt, live).catch(() => undefined);
   if (!scope?.complete) return undefined;
   const after = await read();
-  // The only item, counted the way the shown account's items are, without a frame's.
+  // The only item, counted the way the shown account's items are. Any matching item this
+  // device may not use, or a vault it does not search, may be the page's account instead
+  // (`leftOut`). A top document's scope has no frame-only items today (only a frame's or a
+  // selected account's has); the check guards that should it change.
   const only =
-    scope.items.length === 1 && !scope.frameOnly?.length && before !== undefined && before === after
+    scope.items.length === 1 &&
+    !scope.leftOut &&
+    !scope.frameOnly?.length &&
+    before !== undefined &&
+    before === after
       ? scope.items[0]
       : undefined;
   const reads = usernameReads(rt, { ...scope, frameOnly: [] });

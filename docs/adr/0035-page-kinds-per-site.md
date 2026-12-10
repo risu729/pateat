@@ -1056,26 +1056,39 @@ press):
   switch running or being checked in the tab.
 - The lookup's scope is complete (no vault unavailable, no item whose URIs could not all
   be checked) and holds exactly one item, counted as that rule counts the page's
-  matching items against the tab's current URL (URI matching with equivalent domains,
-  item eligibility, quarantine), and no item that matches only a frame. An SSO-only item
-  counts as an item, and an item without a username is the one account too
-  (`shownConfirmAccount` in `apps/extension/src/login/runtime/confirm-shown.ts`).
+  matching items against the tab's current URL (URI matching with equivalent domains),
+  and no item that matches only a frame. An SSO-only item counts as an item, and an item
+  without a username is the one account too (`shownConfirmAccount` in
+  `apps/extension/src/login/runtime/confirm-shown.ts`). A top document's scope never
+  holds frame-only items today (only a frame's or a selected account's does), so that
+  check only guards against a later change.
+- Any other item that matches the page, or whose URIs could not all be checked, prevents
+  the fill even when this device may not use it: one excluded, outside the selected
+  folders, collections or items, waiting for its custom fields to be reviewed, with
+  every field excluded, or quarantined. So does any vault connection this device does
+  not use, whose items are never matched (`leftOutItems` and `disabledConnections` of
+  `findLiveSiteCandidates` in `apps/extension/src/vault/site-candidates.ts`).
 - The item does not ask for the master password on the site.
 - Precedence: the tab's own login, then the account whose username the page shows
   (`shown`, as before), then the page's only matching account (`only`). With several
   matching accounts the rule of 2026-11-22 applies unchanged.
 - The lookup reads the settings revision and each vault connection's snapshot ID and
-  state before and after matching, and the fill stops (`account`) once they differ from
-  what it read, so an item that a sync added meanwhile is noticed (`confirmScopeKey` in
-  `confirm-state.ts`, checked by `confirmAccount` in `confirm-scope.ts`).
+  state before and after matching, finds no account when they differ, and the fill stops
+  once they differ from what it read, so an item that a sync added meanwhile is noticed
+  (`confirmScopeKey` in `confirm-state.ts`, checked by every `confirmAccount` in
+  `confirm-scope.ts`). It logs `stoppedAt` `account` when the change is found before the
+  fill reads its step, and `plan` or `changed` once it is filling the step.
 - The fill's attempt ID is `confirm:only`. Its content script answers `wrong-account`
-  and fills nothing when the page's form or headings, as every fill compares them, or
-  its header or navigation, read behind an open modal dialog as E2 reads them, show an
-  email address or a masked identifier of the username's kind and none of them fits the
-  item's username (`onlyAccountOther` in
-  `apps/extension/src/login/sign-in-fill-page.ts`, `chromeShowsOther` in
-  `apps/extension/src/page/accounts.ts`); mail links, addresses, footers, outputs,
-  editable text and live regions there are not read.
+  and fills nothing when the page's form, as every fill compares it, or its outermost
+  header and navigation landmarks (up to 4,000 characters in all) and first eight
+  headings, read behind an open modal dialog as E2 reads them, show an email address or
+  a masked identifier of the username's kind and none of them fits the item's username
+  (`onlyAccountOther` in `apps/extension/src/login/sign-in-fill-page.ts`,
+  `pageShowsOther` in `apps/extension/src/page/accounts.ts`); mail links, addresses,
+  footers, outputs, editable text and live regions there are not read.
+- A fill for the account the page shows and one for its only matching account share one
+  claim per document, path and step, so neither fills a page the other filled, also
+  after a worker restart.
 - Everything else is the shown fill's: once per document and path, values already in
   the page are kept, nothing is pressed, it gives way to the person's own **Fill**,
   **Log in now** or account switch, and its log rows carry `accountSource` `only`, never
