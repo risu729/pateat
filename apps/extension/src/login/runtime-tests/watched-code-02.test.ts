@@ -295,6 +295,40 @@ describe("an authenticator app's code page the person reaches in a new document"
     expect(codeFills()).toHaveLength(1);
   });
 
+  it("judges a code page drawn again in a later document as before, and types the code it learns", async () => {
+    // The first code page was judged a challenge without a handler; its later document is
+    // judged as any watched page, with no `rejudge`, so the service keeps the `totp`
+    // handler the watch enters (ADR 0029 amendment of 2026-12-10).
+    vi.useFakeTimers();
+    let otp = 0;
+    const { h, report, generation } = start(async (...args) => {
+      args[4]?.();
+      const { path } = args[3] as { path: string };
+      if (path !== "/otp") return { verdict: "challenge" };
+      otp += 1;
+      return otp === 1 ? { verdict: "challenge" } : { verdict: "challenge", recipe: coded };
+    });
+    h.recipes.recipe.mockResolvedValue(chosen);
+    expect(await h.hello()).toEqual({ ok: true });
+    await until(() => status()?.[0]?.["state"] === "watching");
+    open("/otp", true);
+    await h.hello({ documentId: "otp" }, false);
+    await until(() => judgedPaths(generation).length === 2);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(codeFills()).toHaveLength(0);
+    open("/otp", true);
+    await h.hello({ documentId: "otp-again" }, false);
+    await until(() => codeFills().length > 0);
+    expect(judgedPaths(generation)).toEqual(["/push", "/otp", "/otp"]);
+    expect(generation.judge.mock.calls.map((call) => (call as unknown[])[10])).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    expect(codeFills()).toHaveLength(1);
+    expect(handlerReports(report)).toContainEqual([1, "totp", "entered"]);
+  });
+
   const appAuth = {
     kind: "totp" as const,
     path: "/app-auth",

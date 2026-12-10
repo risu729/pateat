@@ -580,6 +580,27 @@ describe("a sign-in form kept hidden after the submit (ADR 0029)", () => {
       );
     }, 30_000);
 
+    it("reads the page again when its modal closes while the judge is still answering", async () => {
+      // The report comes while the first page is judged: the login reads the page once
+      // it is watched, as the run's end does for a report it holds.
+      const { h, judge } = start(withoutMarker);
+      judge.mockImplementation(async (...args) => {
+        args[4]?.();
+        if (judge.mock.calls.length > 1) return { verdict: "signed-in" };
+        closes();
+        await described(h);
+        return { verdict: "challenge" };
+      });
+      confirms();
+      expect(await h.hello()).toEqual({ ok: true });
+      await vi.waitFor(() => expect(status()).toMatchObject([{ state: "authenticated" }]), {
+        timeout: 15_000,
+      });
+      expect(judge).toHaveBeenCalledTimes(2);
+      expect(judge.mock.calls[1]![3]).toEqual(signedInPage.observation);
+      expect(rejudged(judge)).toEqual([false, true]);
+    }, 30_000);
+
     it("reads a later document whose closed dialog keeps the form hidden and completes on signed-in", async () => {
       const { h, judge } = await watched();
       closes();

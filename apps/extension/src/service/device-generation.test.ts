@@ -444,6 +444,7 @@ describe("generation on a device without a pairing (ADR 0040)", () => {
           },
         ],
         layoutUses: [],
+        rejudges: [],
       },
     });
     const key = {
@@ -503,6 +504,7 @@ describe("generation on a device without a pairing (ADR 0040)", () => {
         repairs: [{ recipeId: "gen_synthetic", revision: 1, at: 1_000 }],
         judgements: [],
         layoutUses: [],
+        rejudges: [],
       },
     });
     expect(await backend.repairedSince("gen_synthetic", "native", 1_000)).toBe(true);
@@ -513,30 +515,19 @@ describe("generation on a device without a pairing (ADR 0040)", () => {
   });
 
   it("counts the pages judged again for a watched login, which keep no judgement", async () => {
-    // A record kept before them has none, and keeps its judgements (ADR 0029 amendment of
-    // 2026-12-10).
+    // ADR 0029 amendment of 2026-12-10.
     const day = 24 * 60 * 60 * 1000;
-    const { backend } = setup({
-      record: {
-        version: 1,
-        attempts: [],
-        repairs: [],
-        judgements: [
-          {
-            recipeId: "gen_synthetic",
-            branch: "",
-            revision: 2,
-            origin: page.origin,
-            path: "/home",
-            promptVersion: "v2",
-            verdict: "challenge",
-            inputs: "a1",
-            at: day,
-          },
-        ],
-        layoutUses: [],
-      },
-    });
+    const { backend } = setup();
+    const key: JudgementKey = {
+      recipeId: "gen_synthetic",
+      branch: "",
+      revision: 2,
+      origin: page.origin,
+      path: "/home",
+      promptVersion: "v2",
+      codeSource: "",
+    };
+    await backend.recordJudgement(key, day, { expired: 0, versions: ["v2"] }, "a1");
     expect(await backend.rejudgesSince("gen_synthetic", 0)).toBe(0);
     await backend.recordRejudge("gen_synthetic", day + 1_000);
     await backend.recordRejudge("gen_synthetic", day + 2_000);

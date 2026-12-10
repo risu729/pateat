@@ -343,9 +343,14 @@ export async function judgeCompletion(
         const judged = judgedAnswer(kept);
         if (judged) return judged;
       }
-      return (await judgementsToday(backend, recipeId, now)) >= JUDGEMENTS_PER_RECIPE_DAY
-        ? "judgement-limit"
-        : undefined;
+      if ((await judgementsToday(backend, recipeId, now)) < JUDGEMENTS_PER_RECIPE_DAY)
+        return undefined;
+      if (!rejudge) return "judgement-limit";
+      // A page to judge afresh whose day filled since the request began is answered as
+      // without the flag: a marker shown stops it, then its kept row answers.
+      if (shown(markers)) return "not-judgeable";
+      kept = await backend.judgement(judgedPage);
+      return judgedAnswer(kept) ?? "judgement-limit";
     },
     // A request the role refuses before sending gives the slot back, as a generation
     // attempt does (ADR 0027); a `partial` or `optional` row judged again, or a

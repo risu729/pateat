@@ -590,10 +590,10 @@ export type LoginReport = (
       /** A page of a watched login, judged from the watch's own pages (ADR 0027). */
       watched?: true;
       /**
-       * The page went with `rejudge`: a watched login's page of a path its judge found a
-       * challenge on, read after the person acted on it, or one whose marker shows without
-       * proving the sign-in while a route input is hidden in a closed dialog (ADR 0029
-       * amendment of 2026-12-10).
+       * The page went with `rejudge`: a watched login's page whose route input is hidden in
+       * a closed dialog, of a path its judge found a challenge on and read after the person
+       * acted on it, or whose marker shows without proving the sign-in (ADR 0029 amendment
+       * of 2026-12-10).
        */
       rejudge?: true;
       /**

@@ -1414,23 +1414,35 @@ Decision (owner):
   document is asked at most `DESCRIBED_WATCHES` (3) times in all, for nothing to
   describe and for a modal together, and the judged pages count against the watch's 2.
 - So that the owner's decision takes effect where a kept judgement or a marker would
-  answer the page wrongly (the agent's design), two kinds of a watched login's page go
-  to the judge with `rejudge`. One is a page read after the person acted on a page of
-  the same path that this login's judge found a challenge (`challenge`, or the service's
-  `judged-challenge`): in the same document once its modal watch above reported, or in
-  a later document of the login on that path. The login keeps only the documents and
-  described paths of its pages judged so (`challenged`, in memory, carried to its later
-  documents, at most 8), and whether the document's modal watch reported
-  (`modalWatch`). The other is a page read under `input-unless-closed-dialog` whose
-  signed-in marker shows but does not prove the sign-in (more than one match, or an
-  element its `absent` lists is there, as the marker check counts a hidden input) while
-  a route sign-in input of its path is hidden in a closed dialog, read as one element
-  the gate did not count (`closedDialogField` in `learn`): it is no longer held back as
-  `marker-shown`. Either completes the login only on the judge's own `signed-in`
-  (`hidden-field`, as above for the second kind, and for the first wherever the input is
-  hidden); anything else leaves it watched. A first judgement, an unwatched login's
-  page, another path, an input hidden outside every dialog, and a re-read of the same
-  document for another reason never carry it.
+  answer the page wrongly (the agent's design), a watched login's page read under
+  `input-unless-closed-dialog` whose route sign-in input of its path is hidden in a
+  closed dialog, read as one element the gate did not count (`closedDialogField` in
+  `learn`), goes to the judge with `rejudge` in two cases. One is a page read after the
+  person acted on a page of the same path that this login's judge found a challenge
+  (`challenge`, or the service's `judged-challenge`): in the same document once its
+  modal watch above reported, or in a later document of the login on that path. The
+  login keeps only the documents and described paths of its pages judged so
+  (`challenged`, carried to its later documents, at most 8), and whether the document's
+  modal watch reported (`modalWatch`). The other is a page whose signed-in marker shows
+  but does not prove the sign-in (more than one match, or an element its `absent` lists
+  is there, as the marker check counts a hidden input): it is no longer held back as
+  `marker-shown`, even as the watch's first judged page. Either completes the login only
+  on the judge's own `signed-in` (`hidden-field`); an `optional`, undecided or
+  `challenge` answer leaves it watched, and `rejected` ends it `credential-rejected` as
+  on any watched page. An unwatched login's page, a page whose route inputs are not
+  hidden in a closed dialog (shown, hidden outside every dialog, or in several copies),
+  a code page, whose judgement must keep the `totp` handler the watch enters (ADR 0027
+  amendment of 2026-11-17), a page beside the sign-in form, judged for a `detail`
+  handler, and, for the first case, a first judgement of the path, another path, or a
+  re-read of the same document for another reason never carry it; a code page whose
+  marker shows is still held back as `marker-shown`.
+- `challenged` and `modalWatch` live in the service worker's memory, as the watch's
+  report of a page that described nothing does (ADR 0027 amendment of 2026-11-04): a
+  worker restart forgets them. After one, a modal that closes is no longer reported, so
+  the page is read again only on a later document or route of the watch, and a page of a
+  path judged a challenge before the restart goes without `rejudge`, so a kept
+  `challenge` answers it and the login stays watched. This fails closed: the login is
+  not completed, and the person goes on by hand.
 - The service judges a request with `rejudge` afresh, for that login only
   (`judgeCompletion` in `packages/generation/src/generate/completion.ts`): the recipe's
   markers do not make it `not-judgeable` (the route's fill fields still do, and on a
@@ -1448,14 +1460,24 @@ Decision (owner):
   such call with its request for a year: the recipe's `judge` rows of the day with a
   model and `rejudge` in their request (`inference_log`, read in
   `services/api/src/recipes/backend.ts`), with no new table or migration. A device
-  without a pairing keeps no log, so it keeps the time of each in its own generation
-  record for a day (`rejudges` in `apps/extension/src/service/device-generation.ts`,
-  `recordRejudge`). The service checks for room before it reads the page and again in
-  the gate, in the owner's call slot; once the day's judgements are spent, the request
-  is answered as without the flag: from the kept row, `not-judgeable` for a marker
-  shown, or `judgement-limit`. Only a watch's pages carry it, and a watch sends at most
-  2 pages to the judge, so a watched login costs at most 2 model calls this way, within
-  the recipe's bound of the day.
+  without a pairing keeps no log, so it keeps the time of each request in its own
+  generation record for a day, before its call (`rejudges` in
+  `apps/extension/src/service/device-generation.ts`, `recordRejudge`). The service
+  checks for room before it reads the page and again in the gate, in the owner's call
+  slot; once the day's judgements are spent, by then or meanwhile, the request is
+  answered as without the flag: `not-judgeable` for a marker shown, else from the kept
+  row, else `judgement-limit`. Only a watch's pages carry it, and a watch sends at most
+  2 pages to the judge, so a watched login sends at most 2 such requests, within the
+  recipe's bound of the day.
+- The service's count is of model calls, not requests, and is written once the call
+  ended: a request whose refused call goes on to the owner's next configured model, or
+  whose fast call goes on at the standard speed (ADR 0014), counts once for each, which
+  only spends the day sooner; and requests that run at once, up to the owner's call
+  slots (ADR 0018), can each find the same room and pass the bound together, as the kept
+  rows' count can, whose row is written in `beforeSend` after the gate. The owner's
+  deletion of the request log on the manage page (`DELETE /manage/api/request-log`)
+  deletes those rows, so it resets the day's count of pages judged afresh; the kept
+  rows' count and the owner's spend stops (ADR 0014) still apply.
 - Nothing is kept because the path shows two states: ANA's confirmation of the sign-in,
   a challenge, and its signed-in page, on the same path with the same inputs. A verdict
   kept from the page judged afresh would answer the next login's confirmation: a kept

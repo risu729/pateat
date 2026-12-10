@@ -658,21 +658,6 @@ export async function learn(
   delete run.described;
   watchModals();
   const { observation, disabledLeftOut, inputLeftOut, usernameShape: shape } = described;
-  // A watched login's page of a path its judge found a challenge on, read after the person
-  // acted on that page: in the same document once its modal closed, or in a later document.
-  // No kept judgement answers it, as ANA's signed-in page keeps the inputs of its
-  // confirmation's page; nor does one whose marker shows without proving the sign-in while
-  // its route input is hidden in a closed dialog keep it from the judge. Either is judged
-  // afresh for this login, and the service keeps nothing of it, so this login's
-  // `challenged` alone remembers it (ADR 0029 amendment of 2026-12-10). The watch's own
-  // page limit bounds it.
-  const challengedOn = (run.challenged ?? []).filter((entry) => entry.path === observation.path);
-  const rejudge =
-    (markerShown && closedDialogField) ||
-    (run.metadata.watch !== undefined &&
-      challengedOn.length > 0 &&
-      (reopened ||
-        !challengedOn.some((entry) => entry.documentId === run.live.document.documentId)));
   // A watched code page that does not name an authenticator app is the person's: no
   // handler the judge could learn there would be entered. One with no sign of a sign-in
   // going on whose words name one, as ImmiAccount's page with only a plain text code
@@ -690,6 +675,27 @@ export async function learn(
       (handler) => handler.kind === "detail" && handler.path === observation.path,
     );
   if (besideCandidate && !beside) return notSent("sign-in-shown");
+  // A watched login's page whose route input is only hidden in a closed dialog, and either
+  // read after the person acted on a page of its path this login's judge found a challenge
+  // on (in the same document once its modal closed, or in a later document) or showing a
+  // marker that does not prove the sign-in. No kept judgement answers it, as ANA's
+  // signed-in page keeps the inputs of its confirmation's page, and no marker keeps it from
+  // the judge: it is judged afresh for this login, the service keeps nothing of it, and
+  // this login's `challenged` alone remembers the challenge (ADR 0029 amendment of
+  // 2026-12-10). Never a code page, whose judgement must keep the `totp` handler the
+  // watch enters, nor one beside the sign-in form, judged for a `detail` handler. The
+  // watch's own page limit bounds it.
+  const challengedOn = (run.challenged ?? []).filter((entry) => entry.path === observation.path);
+  const rejudge =
+    closedDialogField &&
+    !codePage &&
+    !beside &&
+    (markerShown ||
+      (challengedOn.length > 0 &&
+        (reopened ||
+          !challengedOn.some((entry) => entry.documentId === run.live.document.documentId))));
+  // A code page whose marker shows keeps the earlier rule.
+  if (markerShown && !rejudge) return notSent("marker-shown");
   const left = pagesLeft(run.metadata, operationId);
   await change(rt, run, { type: "JUDGING", operationId });
   if (!current(rt, run)) return true;
@@ -820,7 +826,8 @@ export async function learn(
     ...candidate,
     again,
     disabledLeftOut,
-    hiddenField,
+    // A page judged afresh completes only on the judge's own `signed-in`.
+    hiddenField: hiddenField || rejudge,
     passkeyButton: run.metadata.passkeyButton === true,
     // Only an optional page must still be on its path: an undecided one keeps ADR 0029's
     // rule, as on a single-page app that routes on while it is judged.
