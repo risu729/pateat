@@ -695,6 +695,12 @@ test.each([
     "me@example.com",
     false,
   ],
+  [
+    "another address in a header after a long navigation bar",
+    `<nav>${"word ".repeat(1000)}</nav><header>other@example.com</header>`,
+    "me@example.com",
+    false,
+  ],
   ["another masked number in the navigation", "<nav>Card ****9999</nav>", "12345678", false],
   ["its own address in the header", "<header>me@example.com</header>", "me@example.com", true],
   [

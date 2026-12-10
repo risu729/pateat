@@ -329,9 +329,15 @@ describe("pageShowsOther (ADR 0035, amended 2026-12-10)", () => {
     expect(other(`${navs}<header>other@example.com</header>`)).toBe(true);
     // A landmark inside another is read once, with it.
     expect(other("<header><nav>me@example.com</nav></header><nav>Menu</nav>")).toBe(false);
-    // What is read is bounded in all, not per landmark.
+    // A long menu before the header does not hide it: headers are read first, and each
+    // landmark only up to its share.
     const long = `<nav>${"word ".repeat(1000)}</nav>`;
-    expect(other(`${long}<header>other@example.com</header>`)).toBe(false);
+    expect(other(`${long}<header>other@example.com</header>`)).toBe(true);
+    expect(other(`${long}<nav>other@example.com</nav>`)).toBe(true);
+    expect(other(`<nav>${"word ".repeat(1000)}other@example.com</nav>`)).toBe(false);
+    // What is read is bounded in all, too, after the header.
+    expect(other(`${long.repeat(4)}<nav>other@example.com</nav>`)).toBe(false);
+    expect(other(`${long.repeat(4)}<header>other@example.com</header>`)).toBe(true);
   });
 
   it("reads the header behind an open modal dialog", () => {

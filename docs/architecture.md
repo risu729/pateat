@@ -5149,11 +5149,11 @@ vault connection turned off for Pateat on this device is not searched. The only 
 fill (`confirm:only`) stops once the settings revision or a vault connection's snapshot
 or state differs from the one its lookup read before and after matching, and its content
 script answers `wrong-account` when the page's form, or its outermost header and
-navigation landmarks (up to 4,000 characters in all) and first eight headings, read
-behind an open modal, show an email address or masked number of the username's kind and
-none fits it. The two fills share one claim per document, path and step. Either fill
-gives way to the person's **Fill**, **Log in now** or account switch once that press is
-accepted, and none starts while such a press is checked.
+navigation landmarks (headers first, each up to 1,000 characters and 4,000 in all) and
+first eight headings, read behind an open modal, show an email address or masked number
+of the username's kind and none fits it. The two fills share one claim per document,
+path and step. Either fill gives way to the person's **Fill**, **Log in now** or account
+switch once that press is accepted, and none starts while such a press is checked.
 
 The page's answer carries the origin's first steps, as a `logged-in` answer does.
 Confirmation filling leaves the authenticated login journal intact.

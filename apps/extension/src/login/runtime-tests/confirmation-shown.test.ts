@@ -5,10 +5,28 @@
 import { describe, expect, it, vi } from "vitest";
 const fake = await vi.hoisted(async () => (await import("./browser-fake")).createBrowserFake());
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
+/** Whether the verification's account lookup (`shownConfirmAccount`) is running. */
+const lookup = vi.hoisted(() => ({ running: false }));
+vi.mock("../runtime/confirm-shown", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../runtime/confirm-shown")>();
+  return {
+    ...actual,
+    shownConfirmAccount: async (...args: Parameters<typeof actual.shownConfirmAccount>) => {
+      lookup.running = true;
+      try {
+        return await actual.shownConfirmAccount(...args);
+      } finally {
+        lookup.running = false;
+      }
+    },
+  };
+});
 vi.stubEnv("MODE", "production");
 const { pickFixture } = await import("./confirmation-pick-fixture");
 const {
   otherItemId,
+  offConnectionId,
+  offItemId,
   connectionId,
   popup,
   confirmations,
@@ -437,6 +455,34 @@ describe("a verification page with one matching account (amended 2026-12-10)", (
     );
   });
 
+  it("fills it beside a matching item in a vault turned off for Pateat, which is not searched", async () => {
+    const uris = vi.fn<typeof both>(async (connection, url) =>
+      connection === offConnectionId
+        ? {
+            ok: true as const,
+            data: uriMatch({
+              targetOrigin: new URL(url).origin,
+              candidates: [{ itemId: offItemId, matches: [{ uriIndex: 0, match: 0 }] }],
+            }),
+          }
+        : only()(connection, url),
+    );
+    const { h, reports } = page(
+      { first: "first-user", other: "other-user" },
+      { uris, offAccount: true },
+    );
+    await announceShown(h);
+    await vi.waitFor(() => expect(confirmations()).toHaveLength(1));
+    expect(confirmations()[0]?.operation.attemptId).toBe("confirm:only");
+    expect(passwordReads(h)).toEqual([otherItemId]);
+    expect(uris.mock.calls.map(([connection]) => connection)).not.toContain(offConnectionId);
+    await vi.waitFor(() =>
+      expect(reports).toContainEqual(
+        expect.objectContaining({ detail: "confirm-filled", accountSource: "only" }),
+      ),
+    );
+  });
+
   it("names the account the page shows when it shows the only item's username", async () => {
     const { h } = page(
       { first: "first-user", other: "other-user", shown: "other-user" },
@@ -689,8 +735,9 @@ describe("a verification page with one matching account (amended 2026-12-10)", (
     let h!: H;
     let changed = false;
     const uris: typeof both = async (connection, url) => {
-      // Only the lookup's own match, which its settings reads come before and after.
-      if (!changed && new Error("stack").stack?.includes("shownConfirmAccount")) {
+      // Only the lookup's own match, which its settings reads come before and after; the
+      // verification's log signs match the page too.
+      if (!changed && lookup.running) {
         changed = true;
         h.settings.revision += 1;
       }

@@ -7,6 +7,8 @@ import { presence } from "./presence";
 const readLimit = 4000;
 const headingLimit = 8;
 const headingReadLimit = 300;
+/** What one header or navigation landmark adds to `readLimit` for `pageShowsOther`. */
+const landmarkReadLimit = 1000;
 /**
  * An email address, possibly masked: `my2@example.com`, `m***@example.com`. It must not
  * continue a word or a URL (`tarō@…`, `https://user@host`), and its parts are bounded so
@@ -218,6 +220,8 @@ export const fillShowsNone = (document: Document, fill: FillAccount) =>
 
 /** A page's header and navigation, where a search box is no account field. */
 const pageChrome = "header, nav, [role~='banner' i], [role~='navigation' i]";
+/** The page chrome that names the page's own header, read before its navigation. */
+const banner = "header, [role~='banner' i]";
 
 /** Never a page's own account: its contacts, footer, outputs, editable text and echoes. */
 const notAccount = [
@@ -238,8 +242,9 @@ const notShownAccount = `${pageChrome}, ${notAccount}`;
  * ({@link showsOtherAccount}): only their rendered text, never a mail link, an address, a
  * footer, an output, editable text or a live region there, nor an input's value. Only the
  * outermost header and navigation landmarks are read, as one inside another is read with
- * it, up to `readLimit` characters in all, and the first `headingLimit` headings up to
- * `headingReadLimit` each. Checked for a fill for a verification page's only matching
+ * it: headers first, then navigation, each up to `landmarkReadLimit` characters and
+ * `readLimit` in all, so one long menu does not hide the header; and the first
+ * `headingLimit` headings up to `headingReadLimit` each. Checked for a fill for a verification page's only matching
  * account (ADR 0035, amended 2026-12-10), whose form and the headings it shows are
  * compared as every fill's are ({@link fillShowsOther}); a modal hides the page's
  * headings from that comparison.
@@ -255,11 +260,15 @@ export function pageShowsOther(
   const text = readBehindModal(document, () => {
     const parts: string[] = [];
     let left = readLimit;
-    for (const landmark of queryAll(document, pageChrome)) {
-      if (left <= 0) break;
+    const outermost = queryAll(document, pageChrome).filter((landmark) => {
       const parent = composedParent(landmark);
-      if (parent && closestAcross(parent, pageChrome)) continue;
-      const part = read(landmark, left);
+      return !parent || !closestAcross(parent, pageChrome);
+    });
+    const headers = outermost.filter((landmark) => landmark.matches(banner));
+    const menus = outermost.filter((landmark) => !landmark.matches(banner));
+    for (const landmark of [...headers, ...menus]) {
+      if (left <= 0) break;
+      const part = read(landmark, Math.min(left, landmarkReadLimit));
       left -= part.length;
       parts.push(part);
     }

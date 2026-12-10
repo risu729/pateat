@@ -1080,12 +1080,13 @@ press):
   fill reads its step, and `plan` or `changed` once it is filling the step.
 - The fill's attempt ID is `confirm:only`. Its content script answers `wrong-account`
   and fills nothing when the page's form, as every fill compares it, or its outermost
-  header and navigation landmarks (up to 4,000 characters in all) and first eight
-  headings, read behind an open modal dialog as E2 reads them, show an email address or
-  a masked identifier of the username's kind and none of them fits the item's username
-  (`onlyAccountOther` in `apps/extension/src/login/sign-in-fill-page.ts`,
-  `pageShowsOther` in `apps/extension/src/page/accounts.ts`); mail links, addresses,
-  footers, outputs, editable text and live regions there are not read.
+  header and navigation landmarks (headers first, each up to 1,000 characters and 4,000
+  in all, so a long menu does not hide the header) and first eight headings, read behind
+  an open modal dialog as E2 reads them, show an email address or a masked identifier of
+  the username's kind and none of them fits the item's username (`onlyAccountOther` in
+  `apps/extension/src/login/sign-in-fill-page.ts`, `pageShowsOther` in
+  `apps/extension/src/page/accounts.ts`); mail links, addresses, footers, outputs,
+  editable text and live regions there are not read.
 - A fill for the account the page shows and one for its only matching account share one
   claim per document, path and step, so neither fills a page the other filled, also
   after a worker restart.
