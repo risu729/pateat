@@ -364,7 +364,9 @@ export type Execution = {
   /**
    * The top document whose judged page described nothing (`no-candidates`), as a page
    * still loading, and which was asked to say when it shows something (ADR 0027
-   * amendment of 2026-11-04). Kept in memory only.
+   * amendment of 2026-11-04), or whose page showed a modal dialog in front of the route's
+   * sign-in input hidden in a closed dialog and was asked to say when that modal closes
+   * (ADR 0029 amendment of 2026-12-10). Kept in memory only.
    */
   emptyJudged?: string;
   /**

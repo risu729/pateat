@@ -16,6 +16,7 @@ import {
 } from "../page/form-destination";
 import { nextFrame } from "../page/frames";
 import { pageChange } from "../page/page-change";
+import { openModals } from "../page/text";
 import { awaitFillChange } from "./sign-in-fill-page";
 import { documentLoaded, navigationStatus } from "../page/document-load";
 import { settled } from "../page/quiet";
@@ -62,6 +63,7 @@ import {
   showsNothing,
   describesNothing,
   describesNothingYet,
+  modalsStillOpen,
 } from "./content-dom";
 import { executeNative } from "./content-execute";
 import { codePageDigest } from "../page/code-page";
@@ -618,13 +620,15 @@ export function createContentListener(context: ContentSession) {
     if (command.type === "login.extract.watch") {
       // Reads the page at once and again at each change of it (ADR 0082), at most once per
       // `checkGapMs` as the page watch does, until a page after the sign-in would describe
-      // something there, or with `layers` shows only click layers; then says so once (ADR
-      // 0027 amendment of 2026-11-04, ADR 0029 amendment of 2026-11-28).
+      // something there, or with `layers` shows only click layers, or with `modals` one of
+      // the modal dialogs open now closed; then says so once (ADR 0027 amendment of
+      // 2026-11-04, ADR 0029 amendments of 2026-11-28 and 2026-12-10).
       context.describedWatch?.abort();
       const watching = new AbortController();
       context.describedWatch = watching;
       const until = Date.now() + command.timeoutMs;
       const stopped = () => context.cancelled || watching.signal.aborted;
+      const modals = command.modals ? openModals(document) : [];
       void (async () => {
         // Each reading waits for the change before it, as the other waits here do.
         /* eslint-disable no-await-in-loop */
@@ -635,11 +639,15 @@ export function createContentListener(context: ContentSession) {
           // `signIn` reading's `blank` (ADR 0026, amendment of 2026-11-20).
           // With `layers`, a page of click layers only is reported too, as it may complete
           // the login unconfirmed (ADR 0029 amendment of 2026-11-28).
-          const empty = command.shown
-            ? showsNothing()
-            : command.layers
-              ? describesNothingYet()
-              : describesNothing();
+          // With `modals`, until one of the modal dialogs open when it began closes, or at
+          // once when none was open any more (ADR 0029 amendment of 2026-12-10).
+          const empty = command.modals
+            ? modalsStillOpen(modals)
+            : command.shown
+              ? showsNothing()
+              : command.layers
+                ? describesNothingYet()
+                : describesNothing();
           if (stopped()) return;
           if (!empty) {
             await sendMessage("login", {

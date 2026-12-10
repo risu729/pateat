@@ -277,12 +277,16 @@ async function emptyPageCompleted(
  * again. The document checks at each change of the page (ADR 0082), never on a timer.
  * With `layers`, for a page that missed completing the login only for showing no click
  * layers, it says so also once it shows only click layers (ADR 0029 amendment of
- * 2026-11-28).
+ * 2026-11-28). With `modals`, for a page whose route's sign-in input is hidden in a closed
+ * dialog behind an open modal dialog, it says so instead once one of the modal dialogs
+ * open then closes, as the person's press of a button in ANA's confirmation of the sign-in
+ * signs in within the same document (ADR 0029 amendment of 2026-12-10, #1674). Each
+ * document is asked so at most `DESCRIBED_WATCHES` times in all.
  */
 export function watchDescribed(
   rt: Runtime,
   run: Execution,
-  { layers = false }: { layers?: boolean } = {},
+  { layers = false, modals = false }: { layers?: boolean; modals?: boolean } = {},
 ): void {
   const { document } = run.live;
   if (document.frameId !== 0) return;
@@ -299,6 +303,7 @@ export function watchDescribed(
     type: "login.extract.watch",
     timeoutMs: Math.min(Math.ceil(left), DESCRIBED_WATCH_MAX_MS),
     ...(layers ? { layers: true as const } : {}),
+    ...(modals ? { modals: true as const } : {}),
   }).catch(() => undefined);
 }
 
@@ -490,13 +495,19 @@ export async function learn(
   // 2026-11-22). On a page with no sign at all (`judge`), one only hidden in a closed dialog
   // does not count either while another modal dialog is open: the page asks something in
   // front of it, as ANA's confirmation of the sign-in did in the step's own document after
-  // closing its sign-in dialog (amendment of 2026-12-09, #1674).
+  // closing its sign-in dialog (amendment of 2026-12-09, #1674). On such a page of a watched
+  // login, whose pages are the person's, one only hidden in a closed dialog does not count
+  // whether or not another modal dialog is open, as ANA's page once the person pressed
+  // ログイン in that confirmation, or a later page that keeps the closed dialog from its
+  // static HTML (amendment of 2026-12-10).
   const field =
     afterOwnStep(rt, run) || (reading?.decision === "continuing" && reading.asksCode)
       ? ("shown-input" as const)
-      : reading?.decision === "judge"
-        ? ("input-unless-modal" as const)
-        : ("input" as const);
+      : reading?.decision !== "judge"
+        ? ("input" as const)
+        : metadata.watch === undefined
+          ? ("input-unless-modal" as const)
+          : ("input-unless-closed-dialog" as const);
   // A hidden marker proves nothing and does not keep the page from the judge.
   const remaining = await observe(
     rt,
@@ -528,9 +539,13 @@ export async function learn(
   // Where only a shown sign-in input counts, or not one hidden in a closed dialog behind
   // another modal, one only kept hidden lets the page go to the judge, but the login then
   // completes only on the judge's own `signed-in`, never as an undecided or optional page,
-  // as a failure page may keep its form hidden too (ADR 0029 amendments of 2026-11-21 and
-  // 2026-12-09). One that cannot be read counts.
+  // as a failure page may keep its form hidden too (ADR 0029 amendments of 2026-11-21,
+  // 2026-12-09 and 2026-12-10). One that cannot be read counts.
   let hiddenField = false;
+  // Whether such an input sits in a closed dialog with an open modal dialog in front of it,
+  // in the tab's page: the page is read again once that modal closes (amendment of
+  // 2026-12-10).
+  let behindModal = false;
   if (field !== "input" && !fieldShown && paths.includes(remaining.path) && fills.length) {
     // Every copy, as several hidden copies would otherwise read as none.
     const kept = await observe(
@@ -541,10 +556,33 @@ export async function learn(
       { hidden: fills.map(() => true) },
     );
     if (!current(rt, run)) return true;
-    hiddenField =
-      kept === undefined ||
-      kept.targets.some((state) => state !== "missing" && state !== "unusable");
+    const found = (state: string) => state !== "missing" && state !== "unusable";
+    hiddenField = kept === undefined || kept.targets.some(found);
+    if (
+      kept?.targets.some(found) &&
+      (field === "input-unless-modal" || field === "input-unless-closed-dialog") &&
+      run.live.document.frameId === 0
+    ) {
+      // Where the gate already asked about a modal, its answer; otherwise asked now.
+      const modal =
+        field === "input-unless-modal"
+          ? remaining
+          : await observe(
+              rt,
+              run,
+              fills,
+              fills.map(() => "input-unless-modal" as const),
+            );
+      if (!current(rt, run)) return true;
+      behindModal =
+        modal !== undefined &&
+        kept.targets.some((state, index) => found(state) && modal.targets[index] === "unusable");
+    }
   }
+  /** Asks the tab's page to say once the modal in front of the form closes. */
+  const watchModals = () => {
+    if (behindModal) watchDescribed(rt, run, { modals: true });
+  };
   // One on a route path of a password login without a chooser or a stop, read on the
   // recipe's own origin, in the tab's page or a frame of it (ADR 0086), may stand beside
   // another form that asks for a detail, which is judged on its own (ADR 0061); a failure
@@ -590,11 +628,17 @@ export async function learn(
       watchDescribed(rt, run, { layers: miss === "layers" });
       return notJudged(rt, run, described.unsent, { emptyMiss: miss });
     }
+    watchModals();
     return notSent(besideCandidate ? "sign-in-shown" : described.unsent);
   }
   // A page described here is read as it is now: a report of it showing something is moot.
+  // One with a modal dialog in front of the route's closed sign-in form is asked, before
+  // the judge's answer, to say once that modal closes, so a press of the person's while the
+  // judge reads it is not missed: the page is then read again while the login is watched
+  // (ADR 0029 amendment of 2026-12-10).
   delete run.emptyJudged;
   delete run.described;
+  watchModals();
   const { observation, disabledLeftOut, inputLeftOut, usernameShape: shape } = described;
   // A watched code page that does not name an authenticator app is the person's: no
   // handler the judge could learn there would be entered. One with no sign of a sign-in

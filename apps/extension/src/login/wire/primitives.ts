@@ -43,7 +43,10 @@ export type TargetState = v.InferOutput<typeof targetStateSchema>;
  * so another page's element with the same locator, as a code input, is never taken for a
  * sign-in field; `input-unless-modal` takes such an input shown or not, unless it is not
  * shown and sits in a closed dialog while another modal dialog that does not hold it is
- * open (ADR 0029 amendment of 2026-12-09); `present` takes any element. With
+ * open (ADR 0029 amendment of 2026-12-09); `input-unless-closed-dialog` takes it shown or
+ * not, unless it is not shown and sits in a closed dialog, whether or not another modal
+ * dialog is open, for a watched login's page (amendment of 2026-12-10); `present` takes
+ * any element. With
  * `described-writable` and `described-clickable`, the writable input or the clickable button
  * must also be visible as the page's description reads it: not hidden from assistive
  * technology, transparent unless it fades in, tiny or moved before the page's start
@@ -77,6 +80,7 @@ export const targetRequirementSchema = v.picklist([
   "input",
   "shown-input",
   "input-unless-modal",
+  "input-unless-closed-dialog",
   "password-choice",
   "authenticator-choice",
   "totp-code",

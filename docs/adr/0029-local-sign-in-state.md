@@ -137,6 +137,12 @@ with no sign, a route's sign-in input that is only hidden in a closed dialog whi
 another modal dialog is open does not keep the page from the judge; see
 [the amendment below](#amendment-a-modal-dialog-in-front-of-a-hidden-sign-in-form-2026-12-09).
 
+Amended on 2026-12-10 (owner, 「閉じた入力枠は数えない」, the two consequences that
+amendment left to the owner): for a watched login a route's sign-in input only hidden in
+a closed dialog does not count, and a page whose modal dialog stands in front of such a
+dialog is read again in the same document once that modal closes; see
+[the amendment below](#amendment-a-watched-login-and-a-closed-sign-in-dialog-2026-12-10).
+
 Date: 2026-10-12
 
 ## Context
@@ -1350,4 +1356,82 @@ the watch reads only a new document, another route (ADR 0027 amendment of 2026-1
 page that described nothing (amendment of 2026-11-04) or a changed code field (amendment
 of 2026-11-17), so it does not read that page again. A later page of the site keeps the
 closed sign-in dialog with its inputs hidden, which a watched login still counts, so
-without E1 or E2 that page is not sent to the judge either. Both are left to the owner.
+without E1 or E2 that page is not sent to the judge either. Both are left to the owner,
+who decided them on 2026-12-10 (amendment below).
+
+## Amendment: a watched login and a closed sign-in dialog (2026-12-10)
+
+Context: after the amendment of 2026-12-09, a login on ANA
+([#1674](https://github.com/risu729/pateat/issues/1674)) ends `challenge` on the site's
+confirmation of the sign-in and is watched
+([ADR 0027](0027-per-account-login-routes.md)): the person goes on by hand. Its two
+consequences kept that watch from ever completing once the person pressed ログイン in
+the confirmation. The site signs in within the same document, on the same path, so
+nothing read the page again; and a page that keeps the closed sign-in dialog with its
+inputs hidden, in that document once the confirmation closed or in a later one whose
+static HTML holds the dialog, has no other modal open, so the hidden inputs still
+counted and the page was not sent to the judge (`recipe.judge` `not-sent`
+`sign-in-shown`). The owner chose 「閉じた入力枠は数えない」 (a closed input frame does
+not count) on 2026-12-10, with both parts below. Both are general page rules
+([ADR 0033](0033-no-site-specific-features.md)); ANA is the example that showed them.
+
+Decision (owner):
+
+- For a watched login (the login has a watch,
+  [ADR 0027](0027-per-account-login-routes.md); its later pages are the person's), on a
+  page whose sign-in state reads `judge`, a route's sign-in input counts for the judge
+  gate unless it is not shown and its own nearest dialog container is closed, whether or
+  not another modal dialog is open (`input-unless-closed-dialog`, `inClosedDialog` in
+  `apps/extension/src/page/target-state.ts`, read in `learn` in
+  `apps/extension/src/login/runtime/judge.ts`). The dialog container and when it is
+  closed are as in the amendment of 2026-12-09 (`dialogOf`: not shown, or marked
+  `aria-modal="false"`). Such a page completes the login only on the judge's own
+  `signed-in` (`notCompleted` `hidden-field`, amendment of 2026-11-21), never on an
+  undecided or `optional` answer: a watched login never completes on an undecided one,
+  and an `optional` one leaves it watched. `rejected` ends it `credential-rejected` as
+  on any watched page. Nothing else changes: an input hidden outside every dialog still
+  counts, as a failure page may hide its form; an input that shows always counts; an
+  unwatched login keeps the rule of 2026-12-09, which needs another modal dialog open in
+  front of the closed one; and the other readings keep theirs (`unknown` and `rejected`
+  are never sent, and a `continuing` code page keeps the rule of 2026-11-22).
+- When the judge gate lets a page in the tab's top document through because a route's
+  sign-in input there is hidden in a closed dialog and an open modal dialog that does
+  not hold it shows (the rule of 2026-12-09, or of this amendment with such a modal
+  found by a second reading with `input-unless-modal`), the page is asked, as a page
+  that described nothing is (ADR 0027 amendment of 2026-11-04), to say once one of the
+  modal dialogs open then closes: `login.extract.watch` with `modals`, answered by
+  `login.document.described` (`watchDescribed` in `judge.ts`, `modalsStillOpen` in
+  `apps/extension/src/login/content-dom.ts`). It is asked after the page was described
+  and before the judge's answer, so a press of the person's while the judge reads the
+  page is not missed, and it reports at once when no modal dialog is open by the time it
+  is asked. The document checks at each change of the page
+  ([ADR 0082](0082-waits-on-signals.md)), never on a timer, for at most the watch's time
+  left (10 minutes, `WATCH_MS`, less the time since the watch began). Once the report
+  comes while the login is watched, the page is read once more as the tab's next page,
+  in the document the watch began in too, and judged as the watch's pages are. One
+  document is asked at most `DESCRIBED_WATCHES` (3) times in all, for nothing to
+  describe and for a modal together, and the judged pages count against the watch's 2.
+
+Why `judge` only (the agent's choice within the owner's decision): both pages of ANA's
+case read `judge`, since a hidden input is neither S1 (a shown sign-in input) nor S2 (a
+shown password input), so the narrowest rule fixes both. A page with S1 to S5 shows a
+sign of a sign-in going on that the closed dialog does not explain away, and an
+unwatched login's own step may have failed with its form hidden in a dialog it closed,
+which the judge must not complete undecided; the closed-dialog rule is read only where a
+person goes on by hand.
+
+Not chosen (the agent's): reading the page again at a set time after the challenge,
+which [ADR 0082](0082-waits-on-signals.md) rules out; a new message for the modal watch
+beside `login.extract.watch`, which would repeat its bound, its per-document count and
+its way back into the watch; asking every judged page in a closed dialog to watch its
+modals, which would read a page with no modal open again for any change; and counting no
+input in a closed dialog for an unwatched login, which would complete the login's own
+step on a failure that closes its dialog.
+
+Consequences: a watched login on such a page completes when the person's press signs in,
+in the same document or a later one, on the judge's `signed-in`. The judge's kept answer
+for a path is not changed by this amendment: a page of the same path judged `challenge`
+before, with the same inputs, is answered `judged-challenge` without a model call
+([amendment of 2026-11-06](#amendment-a-challenge-is-judged-again-for-other-inputs-2026-11-06)),
+so a signed-in page whose description shows the same inputs as the confirmation's, on
+the same path, stays watched. Whether ANA's does is not checked yet.

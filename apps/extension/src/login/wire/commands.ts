@@ -343,7 +343,9 @@ export const commandSchema = v.variant("type", [
    * `login.document.described`, when a page after the sign-in (`signed-in`) would describe
    * something, checking at each change of the page (ADR 0082) for up to `timeoutMs`, or,
    * with `layers`, when it shows only click layers too (ADR 0029 amendment of 2026-11-28).
-   * A later watch replaces it; it answers at once and never mutates.
+   * With `modals`, it reports instead once a modal dialog open when it began closes (ADR
+   * 0029 amendment of 2026-12-10). A later watch replaces it; it answers at once and never
+   * mutates.
    */
   v.strictObject({
     version: v.literal(1),
@@ -358,6 +360,12 @@ export const commandSchema = v.variant("type", [
      * of 2026-11-20).
      */
     shown: v.optional(v.literal(true)),
+    /**
+     * Reports once one of the modal dialogs open when the watch began (`openModals`) is
+     * no longer open, or at once when none is: the worker found a route's sign-in input
+     * hidden in a closed dialog behind one (ADR 0029 amendment of 2026-12-10).
+     */
+    modals: v.optional(v.literal(true)),
   }),
   /**
    * While a login is watched in this document (ADR 0027 amendment of 2026-11-17): answers

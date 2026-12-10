@@ -602,9 +602,13 @@ export type LoginReport = (
        */
       disabledLeftOut?: true;
       /**
-       * Why an undecided answer that would have completed the login did not: the page's
-       * description left out a disabled field (ADR 0029), or the login stopped before the
-       * password its item lacks, which an undecided answer never completes (ADR 0036).
+       * Why an undecided or optional answer that would have completed the login did not:
+       * the page's description left out a disabled field (ADR 0029), a route's sign-in
+       * input is kept hidden on it (`hidden-field`: in a new document after the login's own
+       * step, on a code page, in a closed dialog behind another modal dialog or, for a
+       * watched login, in any closed dialog; ADR 0029 amendments of 2026-11-21, 2026-11-22,
+       * 2026-12-09 and 2026-12-10), or the login stopped before the password its item
+       * lacks, which an undecided answer never completes (ADR 0036).
        */
       notCompleted?: "disabled-left-out" | "hidden-field" | "password-empty";
       /**

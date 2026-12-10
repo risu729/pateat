@@ -161,3 +161,67 @@ describe("the watch for a page that shows nothing yet (`shown`)", () => {
     expect(reports()).toHaveLength(1);
   });
 });
+
+// ADR 0029 amendment of 2026-12-10: a watched login's page whose modal dialog stands in
+// front of the route's closed sign-in dialog, as ANA's confirmation of the sign-in (#1674).
+describe("the watch for a modal dialog to close (`modals`)", () => {
+  const confirmation = `<div id="sign-in" role="dialog" aria-hidden="true" aria-modal="false"
+      style="display:none"><form><input id="member" autocomplete="username"></form></div>
+    <div id="confirm" role="dialog" aria-modal="true"><p>Before you sign in</p>
+      <button type="button">Cancel</button><button type="button">Log in</button></div>`;
+  const watch = (token: string, timeoutMs = 60_000) =>
+    command({ version: 1, type: "login.extract.watch", token, timeoutMs, modals: true });
+
+  it("says once that the modal closed, in the same document", async () => {
+    const token = await open(confirmation);
+    expect(watch(token)).toEqual({ ok: true });
+    // Other changes of the page, even ones a page after the sign-in would describe, say
+    // nothing while the modal stays open.
+    document.body.append(Object.assign(document.createElement("p"), { textContent: "Hello" }));
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(reports()).toEqual([]);
+    const confirm = document.getElementById("confirm")!;
+    confirm.setAttribute("aria-modal", "false");
+    confirm.style.display = "none";
+    await vi.advanceTimersByTimeAsync(200);
+    expect(reports()).toEqual([{ version: 1, type: "login.document.described", token }]);
+    document.body.append(document.createElement("p"));
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(reports()).toHaveLength(1);
+  });
+
+  it("says so once the modal is removed, or a dialog opened with showModal() closes", async () => {
+    let token = await open(confirmation);
+    watch(token);
+    document.getElementById("confirm")!.remove();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(reports()).toHaveLength(1);
+    uninstall?.();
+    sent.length = 0;
+    token = await open(`<dialog id="confirm"><button type="button">Log in</button></dialog>`);
+    const dialog = document.getElementById("confirm") as HTMLDialogElement;
+    dialog.showModal();
+    watch(token);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(reports()).toEqual([]);
+    dialog.close();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(reports()).toEqual([{ version: 1, type: "login.document.described", token }]);
+  });
+
+  it("says it at once when no modal is open any more", async () => {
+    const token = await open(confirmation.replace('aria-modal="true"', 'aria-modal="false"'));
+    watch(token);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reports()).toHaveLength(1);
+  });
+
+  it("says nothing once its time ran out", async () => {
+    const token = await open(confirmation);
+    watch(token, 1_000);
+    await vi.advanceTimersByTimeAsync(1_500);
+    document.getElementById("confirm")!.remove();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(reports()).toEqual([]);
+  });
+});
