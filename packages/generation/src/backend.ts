@@ -336,13 +336,13 @@ export interface GenerationBackend {
   /** How many of the recipe's pages were judged since `since`. */
   judgementsSince(recipeId: string, since: number): Promise<number>;
   /**
-   * How many of the recipe's pages were judged again for a watched login (`rejudge`, ADR
-   * 0029 amendment of 2026-12-10) since `since`: judgements nothing keeps, which count
+   * How many of the recipe's pages were judged afresh (`rejudge`, ADR 0029 amendment of
+   * 2026-12-10) since `since`: judgements nothing keeps, which count
    * toward the recipe's judgements of the day.
    */
   rejudgesSince(recipeId: string, since: number): Promise<number>;
   /**
-   * Counts a page judged again for a watched login at `now`, before its model call. The
+   * Counts a page judged afresh (`rejudge`) at `now`, before its model call. The
    * service counts the call's request log row instead, so writes nothing here; a device,
    * which keeps no log, keeps the time.
    */

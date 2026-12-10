@@ -170,7 +170,7 @@ export function d1Backend(
         );
       return judged?.value ?? 0;
     },
-    // A page judged again for a watched login keeps no row of its own (ADR 0029 amendment of
+    // A page judged afresh (`rejudge`) keeps no row of its own (ADR 0029 amendment of
     // 2026-12-10): its model call's request log row, which carries `rejudge`, counts it.
     rejudgesSince: async (recipeId, since) => {
       const [rejudged] = await db

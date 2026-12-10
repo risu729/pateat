@@ -172,8 +172,9 @@ function inClosedDialog(element: Element): boolean {
  * dialog is open: an open modal dialog ({@link openModals}) that does not hold it in the
  * flat tree shows. The page asks the person something in front of the sign-in dialog it
  * closed, as ANA's confirmation of the sign-in does (ADR 0029 amendment of 2026-12-09,
- * #1674). A form hidden outside a dialog, as one a page hides after a failure while a
- * consent dialog stays open, is not.
+ * #1674), so it is asked to report once that modal closes (amendment of 2026-12-10). A
+ * form hidden outside a dialog, as one a page hides after a failure while a consent dialog
+ * stays open, is not.
  */
 function closedBehindModal(element: Element): boolean {
   return (
@@ -193,8 +194,8 @@ const byName = (target: LoginMarkerTarget) => target.by === "accessible-name";
  * `input-unless-modal`, such an input shown or not, unless it is not shown and sits in a
  * closed dialog while another modal dialog is open ({@link closedBehindModal}); with
  * `input-unless-closed-dialog`, such an input shown or not, unless it is not shown and
- * sits in a closed dialog ({@link inClosedDialog}), as a watched login reads it (ADR 0029
- * amendment of 2026-12-10); with
+ * sits in a closed dialog ({@link inClosedDialog}), as the judge gate reads a page with no
+ * sign (ADR 0029 amendment of 2026-12-10); with
  * `totp-code`, a writable input whose page does not say its code was sent,
  * {@link codeFieldSource}, ADR 0027 amendment of 2026-11-17; with `watched-totp-code`, an
  * empty writable input whose page names an authenticator app, same amendment); without

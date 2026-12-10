@@ -131,11 +131,14 @@ export async function judgeCompletion(
   // A page that still shows the route's sign-in form beside another form (ADR 0061): judged
   // though it shows a route fill field, for a `detail` handler only.
   const beside = request.beside === true;
-  // A watched login's page that a kept judgement or a marker would answer wrongly, as one
-  // read after the person acted on a challenge of its path (ADR 0029 amendment of
-  // 2026-12-10): judged afresh for this login only, and kept nowhere, while the recipe's
-  // judgements of the UTC day leave room; once they are spent, it is answered as without
-  // the flag. Never for a stop's page or one beside the sign-in form, judged for a handler.
+  // A page whose route input the extension found only hidden in a closed dialog, with no
+  // code field that names its code's source, watched or not: its path shows two states,
+  // as a sign-in's confirmation and the signed-in page that share their path and inputs,
+  // which a kept judgement or a marker would answer wrongly (ADR 0029 amendment of
+  // 2026-12-10). It is judged afresh for this login only, and kept nowhere, while the
+  // recipe's judgements of the UTC day leave room; once they are spent, it is answered as
+  // without the flag. Never for a stop's page or one beside the sign-in form, judged for a
+  // handler.
   const rejudge =
     request.rejudge === true &&
     !stop &&
@@ -208,8 +211,8 @@ export async function judgeCompletion(
     return unsent(unavailable("not-judgeable"), loginPaths);
   // The checks use the stored recipe, never the request: a page that still shows one of
   // the password route's fill fields, of any variant and on any path, or a signed-in
-  // marker is not judged; a page judged again for a watched login is judged with a marker
-  // shown, which there did not prove the sign-in (ADR 0029 amendment of 2026-12-10). The
+  // marker is not judged; a page judged afresh (`rejudge`) is judged with a marker shown,
+  // which there did not prove the sign-in (ADR 0029 amendment of 2026-12-10). The
   // request never names the variant the login ran. The passkey route starts beside that
   // form, so the form counts for it too; and a page on its sign-in paths that still shows
   // its button is not judged either: its passkey exchange may still be running, as the
@@ -280,8 +283,8 @@ export async function judgeCompletion(
    * its description missed the field, as a code field not yet drawn (ADR 0029 amendment of
    * 2026-11-06). So is a page judged `unclear`: another page of the same path may ask for a
    * step with an input, as EPOS Net's puzzle and its card security code page share one
-   * path (ADR 0029 amendment of 2026-11-11). A page judged again for a watched login
-   * (`rejudge`) is answered by no kept judgement (ADR 0029 amendment of 2026-12-10).
+   * path (ADR 0029 amendment of 2026-11-11). A page judged afresh (`rejudge`) is answered
+   * by no kept judgement (ADR 0029 amendment of 2026-12-10).
    */
   const inputs = await judgedInputs(observation);
   const judgedAnswer = (
@@ -333,7 +336,7 @@ export async function judgeCompletion(
     device: request.deviceModel,
     // Each revision, origin, path and code source is judged once per judge prompt version,
     // and a recipe 20 times a UTC day (ADR 0027), counting a stop's pages and those beside
-    // the sign-in form and the pages judged again for a watched login, which read no kept
+    // the sign-in form and the pages judged afresh (`rejudge`), which read no kept
     // judgement (ADR 0029 amendment of 2026-12-10).
     gate: async (now) => {
       const stale = staleHead(await backend.readHead(recipeId), head.revision);
@@ -358,7 +361,7 @@ export async function judgeCompletion(
     // new verdict.
     // Rows of older revisions or judges go once their day is over. A row another request
     // wrote since the gate stops this one unsent, so a page is never judged twice at once
-    // (ADR 0018): it answers as that row does. A page judged again for a watched login
+    // (ADR 0018): it answers as that row does. A page judged afresh (`rejudge`)
     // takes no row, and only counts toward the day's judgements.
     beforeSend: async (now) => {
       if (rejudge) {
@@ -422,7 +425,7 @@ export async function judgeCompletion(
     // A request the role refused locally, as one too large, was never sent.
     return outcome.calls === 0 ? unsent(answer, loginPaths) : answer;
   }
-  // A page judged again for a watched login keeps nothing: no verdict on the path's row,
+  // A page judged afresh (`rejudge`) keeps nothing: no verdict on the path's row,
   // no handler, no marker and no revision (ADR 0029 amendment of 2026-12-10). Its answer
   // is this login's alone; a signed-in answer on a page that still shows the login's own
   // elements is refused, as below.

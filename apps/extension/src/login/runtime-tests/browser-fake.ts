@@ -120,9 +120,9 @@ export function createBrowserFake() {
     modal: false,
     /**
      * Whether `hiddenInputs` sit in a closed dialog with no other modal dialog open: those
-     * are then unusable for `input-unless-closed-dialog`, a watched login's requirement,
-     * but not for `input-unless-modal` (ADR 0029 amendment of 2026-12-10). `modal` implies
-     * a closed dialog too.
+     * are then unusable for `input-unless-closed-dialog`, the judge gate's requirement on a
+     * page with no sign, but not for `input-unless-modal` (ADR 0029 amendment of
+     * 2026-12-10). `modal` implies a closed dialog too.
      */
     closedDialog: false,
     /**
