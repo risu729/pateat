@@ -549,8 +549,8 @@ type GenerationScope = {
   /** Every enabled connection answered and every item's URI rules were evaluated. */
   complete: boolean;
   /**
-   * An item that matches the page (or may) was left out as one this device may not use,
-   * or a connection was not searched as one it does not use (`findLiveSiteCandidates`).
+   * An item that matches the page (or may) was left out as one this device may not use
+   * (`findLiveSiteCandidates`). A connection this device does not use is never searched.
    */
   leftOut?: true;
 };

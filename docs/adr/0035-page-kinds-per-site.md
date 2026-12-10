@@ -1065,9 +1065,9 @@ press):
 - Any other item that matches the page, or whose URIs could not all be checked, prevents
   the fill even when this device may not use it: one excluded, outside the selected
   folders, collections or items, waiting for its custom fields to be reviewed, with
-  every field excluded, or quarantined. So does any vault connection this device does
-  not use, whose items are never matched (`leftOutItems` and `disabledConnections` of
-  `findLiveSiteCandidates` in `apps/extension/src/vault/site-candidates.ts`).
+  every field excluded, or quarantined (`leftOutItems` of `findLiveSiteCandidates` in
+  `apps/extension/src/vault/site-candidates.ts`). A vault connection turned off for
+  Pateat on this device is not searched, as for every other lookup.
 - The item does not ask for the master password on the site.
 - Precedence: the tab's own login, then the account whose username the page shows
   (`shown`, as before), then the page's only matching account (`only`). With several
@@ -1098,7 +1098,9 @@ Known limits: a page signed in to an account the vault does not hold is filled w
 one account it does hold, and a page that names the account only as a plain handle, as
 Reddit's `u/name`, or with a username of another kind than the item's (an address for an
 item whose username is a handle) cannot be told apart; the site then rejects the
-password, and nothing is pressed. An item without a username is never compared. This is
+password, and nothing is pressed. An item without a username is never compared. An item
+in a vault connection turned off for Pateat on this device is never matched, so it does
+not stop the fill of the one account in the vaults Pateat uses. This is
 narrower than the site default rejected above: it needs exactly one matching item in a
 complete scope, never a default the person saved for several, and refuses a page that
 names another account.

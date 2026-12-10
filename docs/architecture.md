@@ -5144,11 +5144,10 @@ Nothing fills when a vault is unavailable or an item's URIs could not all be che
 for an item that asks for the master password on the site. The only item must also be
 the only one that matches: an item this device may not use (excluded, not selected,
 waiting for a custom-field review, with every field excluded, or quarantined) that
-matches the page, or may, counts too, and a connection this device does not use, whose
-items are never matched, rules the only item out (`leftOutItems` and
-`disabledConnections` of `findLiveSiteCandidates`). The only item's fill
-(`confirm:only`) stops once the settings revision or a vault connection's snapshot or
-state differs from the one its lookup read before and after matching, and its content
+matches the page, or may, counts too (`leftOutItems` of `findLiveSiteCandidates`); a
+vault connection turned off for Pateat on this device is not searched. The only item's
+fill (`confirm:only`) stops once the settings revision or a vault connection's snapshot
+or state differs from the one its lookup read before and after matching, and its content
 script answers `wrong-account` when the page's form, or its outermost header and
 navigation landmarks (up to 4,000 characters in all) and first eight headings, read
 behind an open modal, show an email address or masked number of the username's kind and

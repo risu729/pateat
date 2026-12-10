@@ -226,7 +226,7 @@ pressing nothing, when the page's header or navigation shows the username of exa
 of its matching accounts, or when only one account in your vaults matches the page at
 all. That count includes items Pateat may not use, such as an excluded item, one outside
 your selected folders or collections, or one whose custom fields you have not reviewed
-yet, and it never applies while you have a vault connection Pateat does not use.
+yet. A vault you turned off for Pateat is not searched.
 It does not fill when a vault is unavailable or an item could not be checked, when the
 item asks for the master password on the site, on a paused site, in an embedded form,
 while a login, **Fill**, **Log in now** or account switch runs in the tab, or while the

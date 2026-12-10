@@ -45,8 +45,6 @@ export type LiveSiteCandidates =
        * caller that needs the page's only matching item can tell one is left out.
        */
       leftOutItems: number;
-      /** Connections not searched because this device does not use them. */
-      disabledConnections: number;
     }
   | { ok: false; reason: "invalid-url" | "url-too-long" };
 
@@ -100,7 +98,6 @@ export async function findLiveSiteCandidates(input: {
   const incompleteItems: IncompleteSiteItem[] = [];
   const unavailableConnections: { connectionId: string; reason: string }[] = [];
   let leftOutItems = 0;
-  let disabledConnections = 0;
   for (const connection of catalog.connections) {
     // A paired device waits for its first settings sync before searching any vault.
     if (catalog.settingsSyncPending) {
@@ -108,10 +105,7 @@ export async function findLiveSiteCandidates(input: {
       continue;
     }
     const use = connectionUse(settings, catalog, connection.id);
-    if (use === "disabled") {
-      disabledConnections += 1;
-      continue;
-    }
+    if (use === "disabled") continue;
     // Its synced exclusions may be meant for this account; it is not searched without them.
     if (use === "account-ambiguous") {
       unavailableConnections.push({ connectionId: connection.id, reason: use });
@@ -198,6 +192,5 @@ export async function findLiveSiteCandidates(input: {
     incompleteItems,
     unavailableConnections,
     leftOutItems,
-    disabledConnections,
   };
 }
