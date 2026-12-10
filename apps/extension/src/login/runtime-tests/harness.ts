@@ -79,6 +79,8 @@ export function createRuntimeTestHarness(fake: ReturnType<typeof createBrowserFa
     maxSubmissions: 1,
   });
   const userId = "70000000-0000-4000-8000-000000000001";
+  const offConnectionId = "off-connection";
+  const offItemId = "80000000-0000-4000-8000-0000000000f1";
   const savedBinding: SavedLoginBinding = {
     recipeId: recipe.id,
     origin,
@@ -160,6 +162,11 @@ export function createRuntimeTestHarness(fake: ReturnType<typeof createBrowserFa
       quarantined?: boolean;
       /** Adds a second connection of the same provider account, which shares its policy. */
       duplicateAccount?: boolean;
+      /**
+       * Adds a connection of another provider account that this device does not use, as
+       * one turned off for Pateat: it has no account policy. Its one item has a password.
+       */
+      offAccount?: boolean;
       /** The device is paired and waits for its first settings sync (ADR 0023). */
       settingsSyncPending?: boolean;
       /** Adds a login username field to the item. */
@@ -406,6 +413,38 @@ export function createRuntimeTestHarness(fake: ReturnType<typeof createBrowserFa
                   },
                 ]
               : []),
+            ...(live.offAccount
+              ? [
+                  {
+                    id: offConnectionId,
+                    label: "Turned off for Pateat",
+                    provider: "bitwarden",
+                    server: "cloud-us",
+                    userId: "70000000-0000-4000-8000-000000000002",
+                    snapshotId: current.current,
+                    state: "ready" as const,
+                    groups: [],
+                    items: [
+                      {
+                        id: offItemId,
+                        label: "Item in a vault turned off",
+                        allowedOrigins: [],
+                        groupIds: [],
+                        evidence: liveEvidence,
+                        revisionDate: liveRevisionDate,
+                        fields: [
+                          {
+                            id: "login.password",
+                            label: "Password",
+                            name: null,
+                            kind: "hidden" as const,
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                ]
+              : []),
           ],
         },
       })),
@@ -559,6 +598,8 @@ export function createRuntimeTestHarness(fake: ReturnType<typeof createBrowserFa
     userId,
     savedBinding,
     otherItemId,
+    offConnectionId,
+    offItemId,
     uriMatch,
     liveAccountPolicy,
     liveItemPolicy,

@@ -1,5 +1,5 @@
-import { renderedText, shown as rendered } from "./text";
-import { closestAcross, inputsOf, queryAll } from "./shadow";
+import { readBehindModal, renderedText, shown as rendered } from "./text";
+import { closestAcross, composedParent, inputsOf, queryAll } from "./shadow";
 import { autocompleteTokens } from "./targets";
 import { findKeypad } from "./keypad";
 import { presence } from "./presence";
@@ -7,6 +7,8 @@ import { presence } from "./presence";
 const readLimit = 4000;
 const headingLimit = 8;
 const headingReadLimit = 300;
+/** What one header or navigation landmark adds to `readLimit` for `pageShowsOther`. */
+const landmarkReadLimit = 1000;
 /**
  * An email address, possibly masked: `my2@example.com`, `m***@example.com`. It must not
  * continue a word or a URL (`tarō@…`, `https://user@host`), and its parts are bounded so
@@ -216,18 +218,68 @@ export const fillShowsNone = (document: Document, fill: FillAccount) =>
   comparableAccounts(formAccounts(document, fill.form, fill.inputs), fill.username, fill)
     ?.length === 0;
 
-/** Where a page's own account is not read: its header, navigation, contacts and echoes. */
-const notShownAccount = [
-  'a[href^="mailto:" i], address, footer, header, nav, output',
-  "[role~='banner' i], [role~='navigation' i], [role~='contentinfo' i]",
+/** A page's header and navigation, where a search box is no account field. */
+const pageChrome = "header, nav, [role~='banner' i], [role~='navigation' i]";
+/** The page chrome that names the page's own header, read before its navigation. */
+const banner = "header, [role~='banner' i]";
+
+/** Never a page's own account: its contacts, footer, outputs, editable text and echoes. */
+const notAccount = [
+  'a[href^="mailto:" i], address, footer, output',
+  "[role~='contentinfo' i]",
   "[contenteditable]:not([contenteditable='false' i])",
   // Live regions and status messages can echo what the person typed.
   ...["alert", "status", "log", "marquee", "timer"].map((role) => `[role~='${role}' i]`),
   "[aria-live]:not([aria-live='off' i])",
 ].join(", ");
 
-/** A page's header and navigation, where a search box is no account field. */
-const pageChrome = "header, nav, [role~='banner' i], [role~='navigation' i]";
+/** Where a page's own account is not read: its header, navigation, contacts and echoes. */
+const notShownAccount = `${pageChrome}, ${notAccount}`;
+
+/**
+ * Whether the page's header, navigation or first headings, read behind an open modal
+ * dialog as ADR 0029's E2 reads the page, show another account than `username`
+ * ({@link showsOtherAccount}): only their rendered text, never a mail link, an address, a
+ * footer, an output, editable text or a live region there, nor an input's value. Only the
+ * outermost header and navigation landmarks are read, as one inside another is read with
+ * it: headers first, then navigation, each up to `landmarkReadLimit` characters and
+ * `readLimit` in all, so one long menu does not hide the header; and the first
+ * `headingLimit` headings up to `headingReadLimit` each. Checked for a fill for a verification page's only matching
+ * account (ADR 0035, amended 2026-12-10), whose form and the headings it shows are
+ * compared as every fill's are ({@link fillShowsOther}); a modal hides the page's
+ * headings from that comparison.
+ */
+export function pageShowsOther(
+  document: Document,
+  username: string,
+  { masked }: { masked: boolean },
+): boolean {
+  const options = { everyElement: true, skip: notAccount };
+  const read = (root: Element, limit: number) =>
+    (renderedText(root, limit, options) ?? "").slice(0, limit);
+  const text = readBehindModal(document, () => {
+    const parts: string[] = [];
+    let left = readLimit;
+    const outermost = queryAll(document, pageChrome).filter((landmark) => {
+      const parent = composedParent(landmark);
+      return !parent || !closestAcross(parent, pageChrome);
+    });
+    const headers = outermost.filter((landmark) => landmark.matches(banner));
+    const menus = outermost.filter((landmark) => !landmark.matches(banner));
+    for (const landmark of [...headers, ...menus]) {
+      if (left <= 0) break;
+      const part = read(landmark, Math.min(left, landmarkReadLimit));
+      left -= part.length;
+      parts.push(part);
+    }
+    const headings = queryAll(document, "h1, h2, h3")
+      .filter((heading) => !closestAcross(heading, notAccount))
+      .slice(0, headingLimit)
+      .map((heading) => read(heading, headingReadLimit));
+    return [...parts, ...headings].join(" ");
+  });
+  return showsOtherAccount(shownAccounts(text), username, { masked });
+}
 
 /** A field the person types text into: a text-like input, a textarea or editable text. */
 const typedField = [

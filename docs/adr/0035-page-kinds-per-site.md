@@ -91,6 +91,12 @@ Amended a third time on 2026-11-22 by the owner (15:07 UTC,
 tab without Pateat's login, a verification page that shows the username of exactly one
 of its matching accounts is filled with that account automatically, pressing nothing.
 
+Amended on 2026-12-10 by the owner (05:43 UTC,
+[below](#amendment-2026-12-10-a-verification-with-one-matching-account)): such a page is
+also filled automatically, pressing nothing, when only one account matches it at all,
+unless the page shows an email address or masked number of another account. Implemented
+on a branch, synthetic tests only; not yet checked on Reddit.
+
 Date: 2026-10-12
 
 ## Context
@@ -1029,6 +1035,78 @@ Decision (owner, 2026-11-22 15:07 UTC, 「ユーザー名で決まる時」 on a
 Not chosen: filling every verification of a signed-in site with the site default, which
 could put one account's secret into a page signed in as another; and filling only after
 the person's **Fill**, which is how it was.
+
+## Amendment 2026-12-10: a verification with one matching account
+
+Context: a verification asks for the password on a page where the person is already
+signed in, as the Phone Number dialog of Reddit's `/settings/account`. In a tab without
+Pateat's login, the rule of 2026-11-22 above filled it only when the page showed the
+username of exactly one matching account; otherwise the page logged
+`confirm-unsupported` and waited for the popup's **Fill**, also when only one account
+matched it.
+
+Decision (owner, 2026-12-10 05:43 UTC, 「1件なら自動入力」 on a decision card: with the
+conditions below, fill only, automatically, even when the page shows no name, never
+press):
+
+- Everything the rule of 2026-11-22 requires still holds: a top document only, on whose
+  path a `confirm` or `unclear` recipe starts with a safe `prepare` fill, which Pateat
+  may fill there (page setting `fill`), on a site not paused, in a tab without a login
+  record of the page's origin, and with no login, **Fill**, **Log in now** or account
+  switch running or being checked in the tab.
+- The lookup's scope is complete (no vault unavailable, no item whose URIs could not all
+  be checked) and holds exactly one item, counted as that rule counts the page's
+  matching items against the tab's current URL (URI matching with equivalent domains),
+  and no item that matches only a frame. An SSO-only item counts as an item, and an item
+  without a username is the one account too (`shownConfirmAccount` in
+  `apps/extension/src/login/runtime/confirm-shown.ts`). A top document's scope never
+  holds frame-only items today (only a frame's or a selected account's does), so that
+  check only guards against a later change.
+- Any other item that matches the page, or whose URIs could not all be checked, prevents
+  the fill even when this device may not use it: one excluded, outside the selected
+  folders, collections or items, waiting for its custom fields to be reviewed, with
+  every field excluded, or quarantined (`leftOutItems` of `findLiveSiteCandidates` in
+  `apps/extension/src/vault/site-candidates.ts`). A vault connection turned off for
+  Pateat on this device is not searched, as for every other lookup.
+- The item does not ask for the master password on the site.
+- Precedence: the tab's own login, then the account whose username the page shows
+  (`shown`, as before), then the page's only matching account (`only`). With several
+  matching accounts the rule of 2026-11-22 applies unchanged.
+- The lookup reads the settings revision and each vault connection's snapshot ID and
+  state before and after matching, finds no account when they differ, and the fill stops
+  once they differ from what it read, so an item that a sync added meanwhile is noticed
+  (`confirmScopeKey` in `confirm-state.ts`, checked by every `confirmAccount` in
+  `confirm-scope.ts`). It logs `stoppedAt` `account` when the change is found before the
+  fill reads its step, and `plan` or `changed` once it is filling the step.
+- The fill's attempt ID is `confirm:only`. Its content script answers `wrong-account`
+  and fills nothing when the page's form, as every fill compares it, or its outermost
+  header and navigation landmarks (headers first, each up to 1,000 characters and 4,000
+  in all, so a long menu does not hide the header) and first eight headings, read behind
+  an open modal dialog as E2 reads them, show an email address or a masked identifier of
+  the username's kind and none of them fits the item's username (`onlyAccountOther` in
+  `apps/extension/src/login/sign-in-fill-page.ts`, `pageShowsOther` in
+  `apps/extension/src/page/accounts.ts`); mail links, addresses, footers, outputs,
+  editable text and live regions there are not read.
+- A fill for the account the page shows and one for its only matching account share one
+  claim per document, path and step, so neither fills a page the other filled, also
+  after a worker restart.
+- Everything else is the shown fill's: once per document and path, values already in
+  the page are kept, nothing is pressed, it gives way to the person's own **Fill**,
+  **Log in now** or account switch, and its log rows carry `accountSource` `only`, never
+  the account.
+
+Known limits: a page signed in to an account the vault does not hold is filled with the
+one account it does hold, and a page that names the account only as a plain handle, as
+Reddit's `u/name`, or with a username of another kind than the item's (an address for an
+item whose username is a handle) cannot be told apart; the site then rejects the
+password, and nothing is pressed. An item without a username is never compared. An item
+in a vault connection turned off for Pateat on this device is never matched, so it does
+not stop the fill of the one account in the vaults Pateat uses. This is
+narrower than the site default rejected above: it needs exactly one matching item in a
+complete scope, never a default the person saved for several, and refuses a page that
+names another account.
+
+Not chosen: keeping the page for the popup's **Fill** only, which is how it was.
 
 ## Amendment 2026-11-23: a custom field in a sign-in's password input
 

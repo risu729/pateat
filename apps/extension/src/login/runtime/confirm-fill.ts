@@ -33,6 +33,7 @@ import { accountDestinationRefusal } from "./plan";
 import {
   CONFIRM_ATTEMPT_PREFIX,
   CONFIRM_PICK_ATTEMPT_PREFIX,
+  CONFIRM_ONLY_ATTEMPT_ID,
   CONFIRM_SHOWN_ATTEMPT_ID,
 } from "../sign-in-fill-page";
 import type { Runtime } from "./state";
@@ -120,8 +121,20 @@ export async function authorizeConfirmation(
  */
 export type ConfirmFillEnd = "filled" | "kept" | "stopped" | "asked" | "claimed";
 
+/**
+ * The claim of a step's fill on the document and path: the login's or the press's own, and
+ * one claim for a fill in a tab without Pateat's login, whether for the account the page
+ * shows or for its only matching account, so neither fills a page the other filled, also
+ * after a worker restart.
+ */
 const claimOf = (work: ConfirmWork, recipe: LoginRecipe, index: number) =>
-  JSON.stringify([work.id, work.live.document, work.live.path, recipe.id, index]);
+  JSON.stringify([
+    work.shown ? "shown" : work.id,
+    work.live.document,
+    work.live.path,
+    recipe.id,
+    index,
+  ]);
 
 // Variants are alternatives; reads and claims must stop before another can act.
 /* eslint-disable no-await-in-loop */
@@ -173,9 +186,12 @@ export async function fillConfirmation(
     const operation: LoginOperation = {
       version: 1,
       // The person's press may replace a value Pateat put in the page; a login's may not.
-      attemptId: work.shown
-        ? CONFIRM_SHOWN_ATTEMPT_ID
-        : (work.pick ? CONFIRM_PICK_ATTEMPT_PREFIX : CONFIRM_ATTEMPT_PREFIX) + work.id,
+      attemptId:
+        work.shown === "only"
+          ? CONFIRM_ONLY_ATTEMPT_ID
+          : work.shown
+            ? CONFIRM_SHOWN_ATTEMPT_ID
+            : (work.pick ? CONFIRM_PICK_ATTEMPT_PREFIX : CONFIRM_ATTEMPT_PREFIX) + work.id,
       operationId: newId(),
       document: work.live.document,
       policyRevision: work.policyRevision,

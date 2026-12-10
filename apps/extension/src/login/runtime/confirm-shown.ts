@@ -1,14 +1,28 @@
 // The account a verification page shows, in a tab without Pateat's login (ADR 0035,
 // amended 2026-11-22): the page is filled automatically only when it shows the username
-// of exactly one of its matching accounts.
+// of exactly one of its matching accounts, or, amended 2026-12-10, when only one account
+// matches it at all.
 import * as v from "valibot";
 import { itemAsksForMasterPassword } from "@pateat/contracts";
 import { stateResultSchema } from "../wire";
 import { send } from "./attempt";
 import { generationSlotsFor, usernameReads } from "./generation-scope";
+import { confirmScopeKey } from "./confirm-state";
 import { MAX_HINT_USERNAMES } from "./constants";
 import type { LiveDocument } from "./types";
 import type { Runtime } from "./state";
+
+/** The account a verification page in a tab without Pateat's login is filled with. */
+export type ShownConfirmAccount = {
+  account: { origin: string; connectionId: string; itemId: string };
+  /**
+   * `shown` when the page shows its username, `only` when it is the page's only matching
+   * account and the page does not show its username or it has none.
+   */
+  source: "shown" | "only";
+  /** For `only`: the `confirmScopeKey` its scope was found with. */
+  scopeKey?: string;
+};
 
 /**
  * The one matching account whose username the page shows in its header or navigation,
@@ -16,21 +30,46 @@ import type { Runtime } from "./state";
  * once, as ADR 0029's E2 reads it: each account's username is read from the vault,
  * sent to the page's content script for its comparison and dropped. Only items matching
  * the page's own URL count, and every one of them is compared, so two items with the
- * same username leave the page to the person. None when no account or more than one
- * matches, when the one that does asks for the master password on the page, when a vault
- * is unavailable or an item's URIs could not all be checked, when a username cannot be
- * read or the page does not answer, when more than `MAX_HINT_USERNAMES` accounts would be
- * read, or once `here` no longer finds the document on its path.
+ * same username leave the page to the person. When only one item matches the page at all
+ * (amended 2026-12-10), it is the account whether the page shows its username or not
+ * (`only`), and an item without a username counts too, unless a matching item this device
+ * may not use was left out; the settings and vault snapshots
+ * its scope was found with must not change meanwhile (`scopeKey`). None when no account
+ * or more than one is found, when the one found asks for the master password on the page,
+ * when a vault is unavailable or an item's URIs could not all be checked, when a username
+ * cannot be read or the page does not answer, when more than `MAX_HINT_USERNAMES` accounts
+ * would be read, or once `here` no longer finds the document on its path.
  */
 export async function shownConfirmAccount(
   rt: Runtime,
   live: LiveDocument,
   here: () => LiveDocument | undefined,
-): Promise<{ origin: string; connectionId: string; itemId: string } | undefined> {
+): Promise<ShownConfirmAccount | undefined> {
+  const read = async () => {
+    const snapshot = await rt.settings
+      .handle({ version: 1, type: "settings.get" })
+      .catch(() => undefined);
+    return snapshot?.ok ? confirmScopeKey(snapshot) : undefined;
+  };
+  const before = await read();
   const scope = await generationSlotsFor(rt, live).catch(() => undefined);
   if (!scope?.complete) return undefined;
+  const after = await read();
+  // The only item, counted the way the shown account's items are. Any matching item this
+  // device may not use may be the page's account instead (`leftOut`); a vault turned off
+  // for Pateat is not searched. A top document's scope has no frame-only items today
+  // (only a frame's or a selected account's has); the check guards that should it change.
+  const only =
+    scope.items.length === 1 &&
+    !scope.leftOut &&
+    !scope.frameOnly?.length &&
+    before !== undefined &&
+    before === after
+      ? scope.items[0]
+      : undefined;
   const reads = usernameReads(rt, { ...scope, frameOnly: [] });
-  if (!reads.length || reads.length > MAX_HINT_USERNAMES) return undefined;
+  if (reads.length > MAX_HINT_USERNAMES) return undefined;
+  if (!reads.length && !only) return undefined;
   const shown: { connectionId: string; itemId: string }[] = [];
   // Serial reads through the shared vault host and of one page, as for E2.
   /* eslint-disable no-await-in-loop */
@@ -58,10 +97,24 @@ export async function shownConfirmAccount(
   }
   /* eslint-enable no-await-in-loop */
   const [one] = shown;
-  if (shown.length !== 1 || !one || !here()) return undefined;
+  const found =
+    shown.length === 1 && one
+      ? { ...one, source: "shown" as const }
+      : !shown.length && only
+        ? { connectionId: only.connection.id, itemId: only.item.id, source: "only" as const }
+        : undefined;
+  if (!found || !here()) return undefined;
   const item = scope.items.find(
-    (entry) => entry.connection.id === one.connectionId && entry.item.id === one.itemId,
+    (entry) => entry.connection.id === found.connectionId && entry.item.id === found.itemId,
   )?.item;
   if (!item || itemAsksForMasterPassword(scope.settings, item, live.url)) return undefined;
-  return { origin: live.document.origin, ...one };
+  return {
+    account: {
+      origin: live.document.origin,
+      connectionId: found.connectionId,
+      itemId: found.itemId,
+    },
+    source: found.source,
+    ...(found.source === "only" && after !== undefined ? { scopeKey: after } : {}),
+  };
 }

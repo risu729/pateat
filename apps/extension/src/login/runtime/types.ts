@@ -212,8 +212,9 @@ type ConfirmVisit = {
   /** The person submitted the page's form themselves (a trusted `submit` event). */
   submitted: boolean;
   /**
-   * Once the page was logged `confirm-unsupported`: resolves after that entry is written, to
-   * whether the tab's next page is read for E1 (neither its own E1 nor E2 showed).
+   * Once the page was logged `confirm-unsupported` or with a confirmation fill's rows:
+   * resolves after the latest entry is written, to whether the tab's next page is read for
+   * E1 (neither its own E1 nor E2 showed in the latest row that read the page).
    */
   logged?: Promise<boolean>;
   /** The page's last `shown` report on this path, for an entry logged after it. */
@@ -547,6 +548,11 @@ type GenerationScope = {
   catalog: VaultCatalog;
   /** Every enabled connection answered and every item's URI rules were evaluated. */
   complete: boolean;
+  /**
+   * An item that matches the page (or may) was left out as one this device may not use
+   * (`findLiveSiteCandidates`). A connection this device does not use is never searched.
+   */
+  leftOut?: true;
 };
 
 export /** The items that matched a page and the settings they were matched under. */

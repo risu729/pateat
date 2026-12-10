@@ -38,12 +38,13 @@ export const TAB_CLAIMS = 64;
 export const DECLINED_KEPT = 16;
 /** How a document's confirmation fill on a path ended, for the popup (ADR 0038). */
 export type ConfirmOutcome = "confirm-filled" | "confirm-fill-kept" | "confirm-fill-stopped";
-/** Whose account a confirmation fill uses, as its log entries name it, never the account. */
 /**
- * Whose account fills a verification page: the tab's confirmed login's, the person's
- * **Fill** pick's, or the one account whose username the page shows (amended 2026-11-22).
+ * Whose account fills a verification page, as its log entries name it, never the account:
+ * the tab's confirmed login's, the person's **Fill** pick's, the one account whose username
+ * the page shows (amended 2026-11-22), or the page's only matching account (amended
+ * 2026-12-10).
  */
-export type ConfirmAccountSource = "login" | "pick" | "shown";
+export type ConfirmAccountSource = "login" | "pick" | "shown" | "only";
 /**
  * A master password the confirmation's own window accepted for `attemptId connectionId`:
  * it fills the document once, on the path and with the recipe it was asked for, before it
@@ -52,7 +53,28 @@ export type ConfirmAccountSource = "login" | "pick" | "shown";
 export type ConfirmGrant = { grant: string; path: string; recipeId: string; expires: number };
 /** Whose account a confirmation work fills, for its log rows. */
 export const sourceOf = (work: Pick<ConfirmWork, "pick" | "shown">): ConfirmAccountSource =>
-  work.pick ? "pick" : work.shown ? "shown" : "login";
+  work.pick ? "pick" : work.shown === "only" ? "only" : work.shown ? "shown" : "login";
+
+/**
+ * What a fill for the page's only matching account (amended 2026-12-10) found its scope
+ * with: the settings revision and each vault connection's snapshot and state. Any sync
+ * replaces a snapshot ID, so an item a sync added meanwhile is noticed, as for a login's
+ * single match (`choice-save.ts`).
+ */
+export const confirmScopeKey = (snapshot: {
+  snapshot: { revision: number };
+  catalog: {
+    connections: readonly {
+      id: string;
+      snapshotId?: string | undefined;
+      state?: string | undefined;
+    }[];
+  };
+}): string =>
+  JSON.stringify([
+    snapshot.snapshot.revision,
+    snapshot.catalog.connections.map((entry) => [entry.id, entry.snapshotId, entry.state]),
+  ]);
 
 export type ConfirmWork = {
   live: LiveDocument;
@@ -66,9 +88,12 @@ export type ConfirmWork = {
   pick?: ConfirmPick;
   /**
    * In place of both, in a tab without Pateat's login: the page shows the username of
-   * this one matching account (ADR 0035, amended 2026-11-22).
+   * this one matching account (`username`, ADR 0035, amended 2026-11-22), or it is the
+   * page's only matching account (`only`, amended 2026-12-10).
    */
-  shown?: true;
+  shown?: "username" | "only";
+  /** For `only`: the `confirmScopeKey` its lookup found the one account with. */
+  onlyScope?: string;
   topDocumentId: string | undefined;
   policyRevision?: number;
   snapshotId?: string;
@@ -301,7 +326,10 @@ export function confirmBusy(rt: Runtime, tabId?: number): boolean {
   return tabId === undefined ? rt.confirmFill.work.size > 0 : rt.confirmFill.work.has(tabId);
 }
 
-/** A fill in the tab other than one for the account the page shows, which yields. */
+/**
+ * A fill in the tab other than one for the account the page shows or its only matching
+ * account, which yields.
+ */
 export function confirmBusyBesideShown(rt: Runtime, tabId: number): boolean {
   const work = rt.confirmFill.work.get(tabId);
   return work !== undefined && !work.shown;
@@ -309,8 +337,8 @@ export function confirmBusyBesideShown(rt: Runtime, tabId: number): boolean {
 
 /**
  * The person's own **Fill**, **Log in now** or account switch in the tab stops a fill
- * Pateat started for the account the page shows (ADR 0035, amended 2026-11-22), rather
- * than being refused for it. Called once the press is accepted, in the same step that
+ * Pateat started for the account the page shows (ADR 0035, amended 2026-11-22) or for its
+ * only matching account (amended 2026-12-10), rather than being refused for it. Called once the press is accepted, in the same step that
  * registers it, so a press refused for another reason leaves that fill at work.
  */
 export function yieldShownFill(rt: Runtime, tabId: number): void {

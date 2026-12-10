@@ -143,7 +143,9 @@ async function fill(
     listener(message, { id: "synthetic-extension" }, (reply) => {
       answer = reply;
     });
-  await vi.waitFor(() => expect(answer).toBeDefined());
+  // A fill compared with an account the form does not show waits for the page to settle
+  // (`accountQuietMs`) first.
+  await vi.waitFor(() => expect(answer).toBeDefined(), { timeout: 5_000 });
   return answer;
 }
 const input = (id: string) => document.getElementById(id) as HTMLInputElement;
@@ -658,3 +660,96 @@ test.each([
     expect(input("password").value).toBe(value);
   },
 );
+
+const passwordInput = '<label>Password<input id="password" type="password"></label>';
+test.each([
+  ["another address in the header", "<header>other@example.com</header>", "me@example.com", false],
+  [
+    "another masked address in the navigation",
+    "<nav>o***@example.com</nav>",
+    "me@example.com",
+    false,
+  ],
+  [
+    "another address in the form",
+    "<form><p>other@example.com</p>INPUT</form>",
+    "me@example.com",
+    false,
+  ],
+  ["another address in a heading", "<h2>other@example.com</h2>", "me@example.com", false],
+  [
+    "another address in the header behind an open modal",
+    '<div aria-hidden="true"><header>other@example.com</header></div><div role="dialog" aria-modal="true"><form>INPUT</form></div>',
+    "me@example.com",
+    false,
+  ],
+  [
+    "another address in a heading behind an open modal",
+    '<main aria-hidden="true"><h1>Settings for other@example.com</h1></main><div role="dialog" aria-modal="true"><form>INPUT</form></div>',
+    "me@example.com",
+    false,
+  ],
+  [
+    "another address in a header after nine navigation bars",
+    `${"<nav>Menu</nav>".repeat(9)}<header>other@example.com</header>`,
+    "me@example.com",
+    false,
+  ],
+  [
+    "another address in a header after a long navigation bar",
+    `<nav>${"word ".repeat(1000)}</nav><header>other@example.com</header>`,
+    "me@example.com",
+    false,
+  ],
+  ["another masked number in the navigation", "<nav>Card ****9999</nav>", "12345678", false],
+  ["its own address in the header", "<header>me@example.com</header>", "me@example.com", true],
+  [
+    "its own address masked in the header",
+    "<header>m***@example.com</header>",
+    "me@example.com",
+    true,
+  ],
+  ["its own number masked in the navigation", "<nav>Card ****5678</nav>", "12345678", true],
+  [
+    "a contact address in the header",
+    '<header><a href="mailto:help@example.com">help@example.com</a></header>',
+    "me@example.com",
+    true,
+  ],
+  ["a contact address in the footer", "<footer>help@example.com</footer>", "me@example.com", true],
+  ["an address beside a handle username", "<header>other@example.com</header>", "u-handle", true],
+  ["no address", "<header>Settings</header>", "me@example.com", true],
+] as const)(
+  "a fill for the page's only matching account with %s (ADR 0035, amended 2026-12-10)",
+  async (_name, page, username, fills) => {
+    // The form holds the password input, so its own text is compared apart from the page's.
+    await install(
+      page.includes("INPUT")
+        ? page.replace("INPUT", passwordInput)
+        : `${page}<form>${passwordInput}</form>`,
+    );
+    expect(
+      await fill("password", {
+        slot: "password",
+        secret: "password",
+        value: "Synthetic-only!",
+        attemptId: "confirm:only",
+        account: { username },
+      }),
+    ).toMatchObject(fills ? { ok: true } : { ok: false, reason: "wrong-account" });
+    expect(input("password").value).toBe(fills ? "Synthetic-only!" : "");
+  },
+);
+
+test("a fill for the page's only matching account without a username compares nothing", async () => {
+  await install(`<header>other@example.com</header>${passwordInput}`);
+  expect(
+    await fill("password", {
+      slot: "password",
+      secret: "password",
+      value: "Synthetic-only!",
+      attemptId: "confirm:only",
+    }),
+  ).toMatchObject({ ok: true });
+  expect(input("password").value).toBe("Synthetic-only!");
+});

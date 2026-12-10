@@ -38,6 +38,13 @@ export type LiveSiteCandidates =
       incompleteItems: IncompleteSiteItem[];
       /** Connections whose live snapshot could not answer; never treated as "no match". */
       unavailableConnections: { connectionId: string; reason: string }[];
+      /**
+       * Items that match the page, or whose rules could not all be evaluated, but that this
+       * device may not use: excluded, outside the selected folders, collections or items,
+       * waiting for a custom-field review, with every field excluded, or quarantined. Never a candidate; counted so a
+       * caller that needs the page's only matching item can tell one is left out.
+       */
+      leftOutItems: number;
     }
   | { ok: false; reason: "invalid-url" | "url-too-long" };
 
@@ -90,6 +97,7 @@ export async function findLiveSiteCandidates(input: {
   const candidates: LiveSiteCandidate[] = [];
   const incompleteItems: IncompleteSiteItem[] = [];
   const unavailableConnections: { connectionId: string; reason: string }[] = [];
+  let leftOutItems = 0;
   for (const connection of catalog.connections) {
     // A paired device waits for its first settings sync before searching any vault.
     if (catalog.settingsSyncPending) {
@@ -146,8 +154,12 @@ export async function findLiveSiteCandidates(input: {
       !connection.quarantinedItemIds?.includes(itemId) &&
       getItemEligibility(settings, catalog, connection.id, itemId).eligible;
     const incomplete = new Map<string, Set<string>>();
+    const leftOut = new Set<string>();
     const note = (itemId: string, reason: string) => {
-      if (!eligible(itemId)) return;
+      if (!eligible(itemId)) {
+        leftOut.add(itemId);
+        return;
+      }
       incomplete.getOrInsertComputed(itemId, () => new Set<string>()).add(reason);
     };
     // Pateat matches only http and https URIs, so a non-web scheme or malformed URI never
@@ -160,7 +172,10 @@ export async function findLiveSiteCandidates(input: {
     for (const [itemId, reasons] of incomplete)
       incompleteItems.push({ connectionId: connection.id, itemId, reasons: [...reasons] });
     for (const entry of result.data.candidates) {
-      if (!eligible(entry.itemId)) continue;
+      if (!eligible(entry.itemId)) {
+        leftOut.add(entry.itemId);
+        continue;
+      }
       candidates.push({
         connectionId: connection.id,
         itemId: entry.itemId,
@@ -168,6 +183,14 @@ export async function findLiveSiteCandidates(input: {
         matches: entry.matches,
       });
     }
+    leftOutItems += leftOut.size;
   }
-  return { ok: true, origin: parsed.origin, candidates, incompleteItems, unavailableConnections };
+  return {
+    ok: true,
+    origin: parsed.origin,
+    candidates,
+    incompleteItems,
+    unavailableConnections,
+    leftOutItems,
+  };
 }

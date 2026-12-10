@@ -82,6 +82,8 @@ describe("live provider URI candidates", () => {
       ],
       incompleteItems: [],
       unavailableConnections: [],
+      // The quarantined and the excluded item match too, but this device may not use them.
+      leftOutItems: 2,
     });
     expect(match).toHaveBeenCalledWith("live", url, undefined);
     expect(value.connections[0]!.items[0]!.allowedOrigins).toEqual([]);
@@ -198,6 +200,7 @@ describe("live provider URI candidates", () => {
       candidates: [],
       incompleteItems: [],
       unavailableConnections: [],
+      leftOutItems: 0,
     });
     const locked = catalog("locked");
     expect(
@@ -240,6 +243,7 @@ describe("live provider URI candidates", () => {
       candidates: [],
       incompleteItems: [],
       unavailableConnections: [{ connectionId: "live", reason }],
+      leftOutItems: 0,
     });
   });
 
@@ -274,6 +278,8 @@ describe("live provider URI candidates", () => {
         },
       ],
       unavailableConnections: [],
+      // The excluded and the quarantined item may match as well.
+      leftOutItems: 2,
     });
   });
 

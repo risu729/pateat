@@ -37,7 +37,7 @@ import {
   settleConfirmFill,
 } from "./not-started";
 import { manualPending } from "./manual-scope";
-import { shownConfirmAccount } from "./confirm-shown";
+import { shownConfirmAccount, type ShownConfirmAccount } from "./confirm-shown";
 import { confirmPickFor, endConfirmPick, type ConfirmPick } from "./confirm-pick-scope";
 import { explicitlyPicked } from "./page-permission";
 import { recordFor, tabAttempt } from "./hold";
@@ -186,13 +186,10 @@ export async function admitConfirm(rt: Runtime, ctx: AdmitContext): Promise<Read
 
 /**
  * What was found of the account a document shows on a path, once per document, path and
- * recipe: being read, nothing, or the one account, kept until the document's next
- * announcement takes it. The latest `SHOWN_LOOKS_MAX` are kept.
+ * recipe: being read, nothing, or the one account and how it was found, kept until the
+ * document's next announcement takes it. The latest `SHOWN_LOOKS_MAX` are kept.
  */
-type ShownLook =
-  | "looking"
-  | "none"
-  | { account: { origin: string; connectionId: string; itemId: string } };
+type ShownLook = "looking" | "none" | ShownConfirmAccount;
 const SHOWN_LOOKS_MAX = 256;
 const shownLooks = new WeakMap<Runtime, Map<string, ShownLook>>();
 function rememberLook(rt: Runtime, key: string, look: ShownLook | undefined): void {
@@ -209,14 +206,15 @@ function rememberLook(rt: Runtime, key: string, look: ShownLook | undefined): vo
 
 /**
  * A verification page in a tab without Pateat's login (ADR 0035, amended 2026-11-22):
- * when the page shows the username of exactly one of its matching accounts, that account
- * fills the page's recipe once, as a login's confirmation fill does, pressing nothing and
- * never asking for the master password. The account is read once per document, path and
- * recipe, in the background after the page first announces there, so its answer is not
- * delayed; once found, the document is asked to announce again, and that announcement
- * starts the fill. A paused site, a running login, account switch or **Fill** press, and
- * a fill that ended there leave the page to the popup's **Fill**. Undefined when it does
- * not fill; the caller's answer follows.
+ * when the page shows the username of exactly one of its matching accounts, or, amended
+ * 2026-12-10, when only one account matches it at all, that account fills the page's
+ * recipe once, as a login's confirmation fill does, pressing nothing and never asking for
+ * the master password. The account is read once per document, path and recipe, in the
+ * background after the page first announces there, so its answer is not delayed; once
+ * found, the document is asked to announce again, and that announcement starts the fill.
+ * A paused site, a running login, account switch or **Fill** press, and a fill that ended
+ * there leave the page to the popup's **Fill**. Undefined when it does not fill; the
+ * caller's answer follows.
  */
 export async function admitConfirmShown(
   rt: Runtime,
@@ -234,8 +232,8 @@ export async function admitConfirmShown(
   // Its fill ended on this path: the page's rows and status say so, as for a login's.
   const endedBy = confirmEndedBy(rt, ctx.live);
   const ended = confirmEnded(rt, ctx.live);
-  if (endedBy === "shown" && ended) {
-    noteConfirmFill(rt, ctx.live, ctx.shown, visit, "shown");
+  if ((endedBy === "shown" || endedBy === "only") && ended) {
+    noteConfirmFill(rt, ctx.live, ctx.shown, visit, endedBy);
     ctx.live.state = "watching";
     ctx.live.reason = ended;
     await publish(rt, ctx.live);
@@ -283,13 +281,19 @@ export async function admitConfirmShown(
   const look = shownLooks.get(rt)?.get(key);
   if (typeof look === "object") {
     rememberLook(rt, key, "none");
-    noteConfirmFill(rt, ctx.live, ctx.shown, visit, "shown");
+    noteConfirmFill(rt, ctx.live, ctx.shown, visit, look.source);
     runConfirmWork(
       rt,
       ctx,
-      { live: ctx.live, id: "shown", account: look.account, shown: true },
+      {
+        live: ctx.live,
+        id: look.source,
+        account: look.account,
+        shown: look.source === "only" ? "only" : "username",
+        ...(look.scopeKey === undefined ? {} : { onlyScope: look.scopeKey }),
+      },
       recipe,
-      confirmationGenerationKey("shown", ctx.live),
+      confirmationGenerationKey(look.source, ctx.live),
     );
     return answer(rt, ctx, "confirm-fill", visit);
   }
@@ -303,7 +307,7 @@ export async function admitConfirmShown(
     // A press or login that took the tab meanwhile is not disturbed by an announcement;
     // the account is read again once the page is free.
     if (held()) return drop();
-    rememberLook(rt, key, { account });
+    rememberLook(rt, key, account);
     await reconnect().catch(() => rememberLook(rt, key, undefined));
     return undefined;
   })().catch(() => rememberLook(rt, key, undefined));
@@ -435,7 +439,10 @@ type ConfirmEnd =
 function runConfirmWork(
   rt: Runtime,
   ctx: AdmitContext,
-  authority: Pick<ConfirmWork, "live" | "id" | "account" | "parent" | "pick" | "shown">,
+  authority: Pick<
+    ConfirmWork,
+    "live" | "id" | "account" | "parent" | "pick" | "shown" | "onlyScope"
+  >,
   recipe: LoginRecipe | undefined,
   generationKey: string,
   done?: (end: ConfirmEnd) => void,

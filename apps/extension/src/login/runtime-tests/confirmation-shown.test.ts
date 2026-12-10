@@ -1,13 +1,32 @@
 // A verification page in a tab without Pateat's login (ADR 0035, amended 2026-11-22): it
 // is filled automatically only when it shows the username of exactly one of its matching
-// accounts, never for an item that asks for the master password, and nothing is pressed.
+// accounts, or, amended 2026-12-10, when only one account matches it at all, never for an
+// item that asks for the master password, and nothing is pressed.
 import { describe, expect, it, vi } from "vitest";
 const fake = await vi.hoisted(async () => (await import("./browser-fake")).createBrowserFake());
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
+/** Whether the verification's account lookup (`shownConfirmAccount`) is running. */
+const lookup = vi.hoisted(() => ({ running: false }));
+vi.mock("../runtime/confirm-shown", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../runtime/confirm-shown")>();
+  return {
+    ...actual,
+    shownConfirmAccount: async (...args: Parameters<typeof actual.shownConfirmAccount>) => {
+      lookup.running = true;
+      try {
+        return await actual.shownConfirmAccount(...args);
+      } finally {
+        lookup.running = false;
+      }
+    },
+  };
+});
 vi.stubEnv("MODE", "production");
 const { pickFixture } = await import("./confirmation-pick-fixture");
 const {
   otherItemId,
+  offConnectionId,
+  offItemId,
   connectionId,
   popup,
   confirmations,
@@ -20,6 +39,14 @@ const {
   offers,
   clicks,
   both,
+  uriMatch,
+  itemId,
+  liveItemPolicy,
+  liveAccountPolicy,
+  setPause,
+  sender,
+  authenticated,
+  press,
 } = pickFixture(fake);
 
 type H = ReturnType<typeof start>["h"];
@@ -362,5 +389,424 @@ describe("a verification page that shows one matching account's username", () =>
         expect.stringMatching(/^confirm:pick:/),
       ]),
     );
+  });
+});
+
+/** Only the other item matches the site's pages, and `extra` items too. */
+const only =
+  (extra: string[] = []): typeof both =>
+  async (_connection, url) => ({
+    ok: true as const,
+    data: uriMatch({
+      targetOrigin: new URL(url).origin,
+      candidates: [otherItemId, ...extra].map((id) => ({
+        itemId: id,
+        matches: [{ uriIndex: 0, match: 0 }],
+      })),
+    }),
+  });
+/** The page's own requests to announce again, as the lookup sends once it found an account. */
+const reconnects = () =>
+  fake.state.reconnects.filter((entry) => entry.documentId === "confirmation-document");
+
+describe("a verification page with one matching account (amended 2026-12-10)", () => {
+  it("fills it when the page shows no username, pressing nothing", async () => {
+    const { h, reports } = page({ first: "first-user", other: "other-user" }, { uris: only() });
+    await announceShown(h);
+    await vi.waitFor(() => expect(confirmations()).toHaveLength(1));
+    await settled(h);
+    expect(confirmations()[0]).toMatchObject({
+      operation: {
+        attemptId: "confirm:only",
+        signInFill: true,
+        step: { kind: "fill", effect: "prepare" },
+      },
+      // The content script compares the username with what the page shows, and drops it.
+      account: { username: "other-user" },
+    });
+    expect(passwordReads(h)).toEqual([otherItemId]);
+    expect(clicks()).toEqual([]);
+    await vi.waitFor(() =>
+      expect(reports).toContainEqual(
+        expect.objectContaining({ detail: "confirm-filled", accountSource: "only" }),
+      ),
+    );
+    expect(JSON.stringify(reports)).not.toContain(otherItemId);
+    // Once per document and path.
+    await announceShown(h);
+    await settled(h);
+    expect(confirmations()).toHaveLength(1);
+  });
+
+  it("fills an item without a username", async () => {
+    const { h, reports } = page(
+      { first: "first-user", other: "" },
+      { uris: only(), otherUsername: false },
+    );
+    await announceShown(h);
+    await vi.waitFor(() => expect(confirmations()).toHaveLength(1));
+    expect(confirmations()[0]?.operation.attemptId).toBe("confirm:only");
+    expect(confirmations()[0]).not.toHaveProperty("account");
+    expect(passwordReads(h)).toEqual([otherItemId]);
+    await vi.waitFor(() =>
+      expect(reports).toContainEqual(
+        expect.objectContaining({ detail: "confirm-filled", accountSource: "only" }),
+      ),
+    );
+  });
+
+  it("fills it beside a matching item in a vault turned off for Pateat, which is not searched", async () => {
+    const uris = vi.fn<typeof both>(async (connection, url) =>
+      connection === offConnectionId
+        ? {
+            ok: true as const,
+            data: uriMatch({
+              targetOrigin: new URL(url).origin,
+              candidates: [{ itemId: offItemId, matches: [{ uriIndex: 0, match: 0 }] }],
+            }),
+          }
+        : only()(connection, url),
+    );
+    const { h, reports } = page(
+      { first: "first-user", other: "other-user" },
+      { uris, offAccount: true },
+    );
+    await announceShown(h);
+    await vi.waitFor(() => expect(confirmations()).toHaveLength(1));
+    expect(confirmations()[0]?.operation.attemptId).toBe("confirm:only");
+    expect(passwordReads(h)).toEqual([otherItemId]);
+    expect(uris.mock.calls.map(([connection]) => connection)).not.toContain(offConnectionId);
+    await vi.waitFor(() =>
+      expect(reports).toContainEqual(
+        expect.objectContaining({ detail: "confirm-filled", accountSource: "only" }),
+      ),
+    );
+  });
+
+  it("names the account the page shows when it shows the only item's username", async () => {
+    const { h } = page(
+      { first: "first-user", other: "other-user", shown: "other-user" },
+      { uris: only() },
+    );
+    await announceShown(h);
+    await vi.waitFor(() => expect(confirmations()).toHaveLength(1));
+    expect(confirmations()[0]?.operation.attemptId).toBe("confirm:shown");
+  });
+
+  const ssoOnly = "80000000-0000-4000-8000-000000000003";
+  type Case = [
+    name: string,
+    live: NonNullable<Live> & { uris: NonNullable<NonNullable<Live>["uris"]>; unmatched?: true },
+    settings: Parameters<typeof start>[0],
+  ];
+  it.each<Case>([
+    [
+      "beside an SSO-only item",
+      {
+        uris: only([ssoOnly]),
+        extraItems: [{ id: ssoOnly, custom: [{ name: "SSO", kind: "text" }], note: true }],
+      },
+      {},
+    ],
+    [
+      "when another item's URIs could not all be checked",
+      {
+        uris: async (_connection, url) => ({
+          ok: true,
+          data: uriMatch({
+            targetOrigin: new URL(url).origin,
+            candidates: [{ itemId: otherItemId, matches: [{ uriIndex: 0, match: 0 }] }],
+            unavailableItemIds: [itemId],
+          }),
+        }),
+      },
+      {},
+    ],
+    [
+      "when another vault connection is unavailable",
+      {
+        duplicateAccount: true,
+        uris: async (connection, url) => {
+          if (connection !== connectionId) throw new Error("unavailable");
+          return only()(connection, url);
+        },
+      },
+      {},
+    ],
+    [
+      "when the vault account is ambiguous",
+      { uris: only(), unmatched: true },
+      { itemPolicies: [liveItemPolicy(otherItemId, { server: "cloud-eu" })] },
+    ],
+    [
+      "when it asks for the master password on the site",
+      { uris: only(), otherReprompt: true, askMasterPassword: vi.fn() },
+      listed,
+    ],
+  ])("fills nothing %s", async (_name, live, settings) => {
+    const uris = vi.fn(live.uris);
+    const { unmatched, ...options } = live;
+    const { h } = page(
+      { first: "first-user", other: "other-user" },
+      { ...options, uris },
+      settings,
+    );
+    await announceShown(h);
+    // The lookup matched the page's URL, unless no vault may be searched.
+    if (!unmatched)
+      await vi.waitFor(() => expect(uris.mock.calls.length).toBeGreaterThanOrEqual(2));
+    await settled(h);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(reconnects()).toEqual([]);
+    expect(confirmations()).toEqual([]);
+    expect(passwordReads(h)).toEqual([]);
+  });
+
+  it.each([
+    ["a paused site", "paused"],
+    ["a page where confirm is off", "off"],
+    ["a frame", "frame"],
+  ] as const)("fills nothing on %s", async (_name, kind) => {
+    const { h } = page(
+      { first: "first-user", other: "other-user" },
+      { uris: only() },
+      kind === "off"
+        ? {
+            pagePermissionDefaults: {
+              "sign-in": "auto",
+              confirm: "off",
+              "personal-details": "fill",
+            },
+          }
+        : {},
+    );
+    if (kind === "paused") expect(await setPause(h, true)).toMatchObject({ ok: true });
+    if (kind === "frame") {
+      fake.state.onReconnect = undefined;
+      await h.login.handle(
+        { version: 1, type: "login.document.ready", token: "synthetic-token" },
+        sender({
+          frameId: 2,
+          documentId: "confirmation-frame",
+          tab: { id: 1, incognito: false, url: `${fake.state.pageUrl}` },
+        }),
+      );
+    } else await announceShown(h);
+    await settled(h);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(reconnects()).toEqual([]);
+    expect(confirmations()).toEqual([]);
+    expect(passwordReads(h)).toEqual([]);
+  });
+
+  it("fills nothing in a tab with a login record of the origin", async () => {
+    const { h: first } = await authenticated({ uris: only() });
+    // The record stays, but a restarted browser lost its proof: it lends no account.
+    fake.state.session = {};
+    fake.state.openTabs = [1];
+    const { h } = page({ first: "first-user", other: "other-user" }, { uris: only() });
+    void first;
+    await announceShown(h);
+    await settled(h);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(reconnects()).toEqual([]);
+    expect(confirmations()).toEqual([]);
+    expect(passwordReads(h)).toEqual([]);
+  });
+
+  it("stops when the settings changed after the account was found", async () => {
+    const { h, reports } = page({ first: "first-user", other: "other-user" }, { uris: only() });
+    fake.state.onReconnect = async () => {
+      // A sync, or any settings change, may have added a second account meanwhile.
+      h.settings.revision += 1;
+      return announceShown(h);
+    };
+    await announceShown(h);
+    await vi.waitFor(() =>
+      expect(reports).toContainEqual(
+        expect.objectContaining({
+          detail: "confirm-fill-stopped",
+          accountSource: "only",
+          stoppedAt: "account",
+        }),
+      ),
+    );
+    expect(confirmations()).toEqual([]);
+    expect(passwordReads(h)).toEqual([]);
+  });
+
+  it("leaves the page to the tab's own login", async () => {
+    const { h } = await authenticated({ uris: only([itemId]) });
+    configure(h, cached());
+    await announce(h);
+    await vi.waitFor(() => expect(confirmations()).toHaveLength(1));
+    expect(confirmations()[0]?.operation.attemptId).not.toMatch(/^confirm:(?:only|shown)$/);
+  });
+
+  it("gives way to the person's own Fill press", async () => {
+    const { h } = page({ first: "first-user", other: "other-user" }, { uris: only() });
+    let ready!: (value: { ok: boolean }) => void;
+    fake.state.awaited = new Promise((resolve) => {
+      ready = resolve;
+    }) as never;
+    await announceShown(h);
+    await vi.waitFor(() =>
+      expect(fake.state.messages.some((entry) => entry.type === "login.await")).toBe(true),
+    );
+    fake.state.awaited = { ok: true };
+    expect(await press(h)).toMatchObject({ ok: true });
+    ready({ ok: true });
+    await vi.waitFor(() =>
+      expect(confirmations().map((entry) => entry.operation.attemptId)).toEqual([
+        expect.stringMatching(/^confirm:pick:/),
+      ]),
+    );
+  });
+
+  it("reads the tab's next page for E1 when the fill's end finds the page gone", async () => {
+    const { h, reports } = page({ first: "first-user", other: "other-user" }, { uris: only() });
+    // The verification shows no signed-in marker, so its signs are read a second apart.
+    fake.state.present = new Set(["password", "login"]);
+    // Once the fill went in, the next reading of the usernames waits, so the end row's
+    // reading of the page starts only after the person left it.
+    let gate: Promise<void> | undefined;
+    let open!: () => void;
+    const read = h.fields.getMockImplementation()!;
+    h.fields.mockImplementation(async (...args) => {
+      if (gate && args[0].fieldId === "login.username") await gate;
+      return read(...args);
+    });
+    fake.state.onExecute = async () => {
+      gate = new Promise((resolve) => {
+        open = resolve;
+      });
+    };
+    await announceShown(h);
+    await vi.waitFor(() => expect(confirmations()).toHaveLength(1));
+    await vi.waitFor(() =>
+      expect(
+        h.fields.mock.calls.filter(([entry]) => entry.fieldId === "login.username").length,
+      ).toBeGreaterThanOrEqual(3),
+    );
+    // The person submits the form; the tab's next page shows the signed-in marker.
+    await h.login.handle(
+      { version: 1, type: "login.document.person-submitted", token: "synthetic-token" },
+      sender({ documentId: "confirmation-document" }),
+    );
+    fake.state.pageUrl = `${fake.state.pageUrl.replace(/\/confirm$/, "")}/done`;
+    fake.state.observedPath = "/done";
+    fake.state.present = new Set(["authenticated"]);
+    await h.hello({ documentId: "done" }, false);
+    open();
+    await vi.waitFor(() =>
+      expect(reports.filter((entry) => entry.type === "confirm-left")).toEqual([
+        expect.objectContaining({ personSubmitted: true, nextE1: true }),
+      ]),
+    );
+    expect(reports).toContainEqual(
+      expect.objectContaining({ detail: "confirm-filled", accountSource: "only" }),
+    );
+  }, 15_000);
+
+  it.each<[string, Parameters<typeof start>[0], Live]>([
+    ["an excluded item", { itemPolicies: [liveItemPolicy(itemId, { excluded: true })] }, {}],
+    [
+      "an item outside the selected ones",
+      {
+        accountPolicies: [liveAccountPolicy({ selection: { mode: "selected", groups: [] } })],
+        itemPolicies: [liveItemPolicy(otherItemId, { selected: true })],
+      },
+      {},
+    ],
+    ["a quarantined item", {}, { quarantined: true }],
+  ])("fills nothing when %s matches the page too", async (_name, settings, live) => {
+    const uris = vi.fn(both);
+    const { h } = page({ first: "first-user", other: "other-user" }, { ...live, uris }, settings);
+    await announceShown(h);
+    await vi.waitFor(() => expect(uris.mock.calls.length).toBeGreaterThanOrEqual(2));
+    await settled(h);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(reconnects()).toEqual([]);
+    expect(confirmations()).toEqual([]);
+    expect(passwordReads(h)).toEqual([]);
+  });
+
+  it("fills nothing when the settings change while the lookup matches the page", async () => {
+    let h!: H;
+    let changed = false;
+    const uris: typeof both = async (connection, url) => {
+      // Only the lookup's own match, which its settings reads come before and after; the
+      // verification's log signs match the page too.
+      if (!changed && lookup.running) {
+        changed = true;
+        h.settings.revision += 1;
+      }
+      return only()(connection, url);
+    };
+    ({ h } = page({ first: "first-user", other: "other-user" }, { uris }));
+    await announceShown(h);
+    await vi.waitFor(() => expect(changed).toBe(true));
+    await settled(h);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(reconnects()).toEqual([]);
+    expect(confirmations()).toEqual([]);
+    expect(passwordReads(h)).toEqual([]);
+  });
+
+  it("stops when a vault sync replaced the snapshot after the account was found", async () => {
+    let h!: H;
+    // The vault answers for its current snapshot, as after a sync.
+    const uris: typeof both = async (_connection, url) => ({
+      ok: true,
+      data: uriMatch({
+        snapshotId: h.snapshot.current,
+        targetOrigin: new URL(url).origin,
+        candidates: [{ itemId: otherItemId, matches: [{ uriIndex: 0, match: 0 }] }],
+      }),
+    });
+    let reports: ReturnType<typeof page>["reports"];
+    ({ h, reports } = page({ first: "first-user", other: "other-user" }, { uris }));
+    fake.state.onReconnect = async () => {
+      h.snapshot.current = "b0000000-0000-4000-8000-0000000000ff";
+      return announceShown(h);
+    };
+    await announceShown(h);
+    await vi.waitFor(() =>
+      expect(reports).toContainEqual(
+        expect.objectContaining({
+          detail: "confirm-fill-stopped",
+          accountSource: "only",
+          stoppedAt: "account",
+        }),
+      ),
+    );
+    expect(confirmations()).toEqual([]);
+    expect(passwordReads(h)).toEqual([]);
+  });
+
+  it("never fills a page for its only account once it was filled for the account it showed", async () => {
+    const first = page(
+      { first: "first-user", other: "other-user", shown: "other-user" },
+      { uris: only() },
+    );
+    await announceShown(first.h);
+    await vi.waitFor(() => expect(confirmations()).toHaveLength(1));
+    await settled(first.h);
+    expect(confirmations()[0]?.operation.attemptId).toBe("confirm:shown");
+    // After a worker restart the same page no longer shows the username: its lookup finds
+    // the only account, whose fill finds the step claimed already.
+    fake.state.openTabs = [1];
+    const { h } = page({ first: "first-user", other: "other-user" }, { uris: only() });
+    let announced = false;
+    fake.state.onReconnect = async () => {
+      const answer = await announceShown(h);
+      announced = true;
+      return answer;
+    };
+    await announceShown(h);
+    await vi.waitFor(() => expect(announced).toBe(true));
+    await settled(h);
+    expect(confirmations()).toHaveLength(1);
+    expect(passwordReads(h)).toEqual([]);
   });
 });

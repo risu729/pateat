@@ -68,7 +68,7 @@ export function noteNotStarted(
   const before = visit.logged;
   const read = unshown ? Promise.resolve({}) : confirmSigns(rt, live);
   visit.logged = read.then(async (signs: { e1?: boolean; e2?: boolean }) => {
-    await before?.catch(() => undefined);
+    const earlier = await before?.catch(() => undefined);
     report(rt, live.document, {
       ...refused,
       recipeId: visit.recipe.id,
@@ -79,6 +79,10 @@ export function noteNotStarted(
       ...(unshown ? { unshown: true as const } : {}),
       url: live.url,
     });
+    // A row that read nothing, as one logged `unshown` or a fill's end row whose page the
+    // person left before its first reading, keeps what the visit's earlier rows read, so
+    // the tab's next page is still read for E1 (`leaveConfirm`).
+    if (signs.e1 === undefined) return earlier ?? false;
     // Read as the `signedIn` hint false: the page was read and neither shows, E2 also
     // when it was not read.
     return signs.e1 === false && signs.e2 !== true;
@@ -95,8 +99,9 @@ const documentOf = (live: LiveDocument) => `${live.document.tabId} ${live.docume
  * `confirm-fill-kept` when it kept every value it found, `confirm-fill-stopped` when it
  * stopped. A fill that ends before the page reported its first step shown logs its rows at
  * its end, `unshown` and without the page's fields, and again with them once it does. Each
- * names whose account fills (`accountSource`): the tab's confirmed login's, or the person's
- * **Fill** pick's.
+ * names whose account fills (`accountSource`): the tab's confirmed login's, the person's
+ * **Fill** pick's, the one account the page shows (`shown`) or the page's only matching
+ * account (`only`).
  */
 export function noteConfirmFill(
   rt: Runtime,

@@ -422,8 +422,9 @@ export async function admitRecipe(rt: Runtime, ctx: AdmitContext): Promise<Readi
       return { ok: false, reason: "entry", starts };
     }
     // A recipe generated as `confirm` or `unclear` starts on this path: a verification
-    // while signed in, which Pateat does not fill yet. The page is neither logged in to
-    // nor sent for generation again, and the page only watches (ADR 0035).
+    // while signed in, which a tab without Pateat's login fills only for the account the
+    // page shows or its only matching account (`admitConfirmShown`); otherwise the page is
+    // neither logged in to nor sent for generation again, and only watches (ADR 0035).
     const confirm =
       ctx.recipe ||
       ((ctx.document.frameId !== 0 || ctx.live.topUrl) && !manualPending(rt, ctx.live))
@@ -441,7 +442,8 @@ export async function admitRecipe(rt: Runtime, ctx: AdmitContext): Promise<Readi
       if (permission.permission !== "fill")
         return pageOff(rt, ctx.live, confirm, permission.source, ctx.shown?.amount);
       const visit = confirmPage(rt, ctx.live, confirm);
-      // The page shows the username of one matching account (ADR 0035, amended 2026-11-22).
+      // The page shows the username of one matching account (ADR 0035, amended 2026-11-22),
+      // or only one account matches it (amended 2026-12-10).
       const shown = await admitConfirmShown(rt, ctx, confirm, visit);
       if (shown) return shown;
       ctx.notStarted("confirm-unsupported", visit);

@@ -681,7 +681,7 @@ for (const [name, policy] of [
     }
   });
 }
-test("a page whose recipe was generated as a verification only watches, and logs what it showed and how the person left it (ADR 0035)", async () => {
+test("a page whose recipe was generated as a verification is filled with the only matching account, pressing nothing, and logs what it showed and how the person left it (ADR 0035)", async () => {
   const fixture = await startLoginFixture(0, { password: "test_password" });
   const service = await startSyncService();
   try {
@@ -732,9 +732,10 @@ test("a page whose recipe was generated as a verification only watches, and logs
         await page.goto(`${site}/account`);
         await page.goto(`${site}/confirm-transfer`);
         await expect(page.locator("#confirm-password")).toBeVisible();
-        // Nothing is filled or pressed there; the person confirms the transfer themselves.
-        await page.waitForTimeout(2_000);
-        await expect(page.locator("#confirm-password")).toHaveValue("");
+        // In a tab without Pateat's login, the vault's only matching account fills it
+        // (ADR 0035, amended 2026-12-10); nothing is pressed, and the person confirms the
+        // transfer themselves.
+        await expect(page.locator("#confirm-password")).toHaveValue("test_password");
         await page.locator("#confirm").click();
         await expect(page.locator("#authenticated")).toBeVisible();
         expect(await send(options, { version: 1, type: "login.probe.status" })).toMatchObject({
@@ -767,23 +768,26 @@ test("a page whose recipe was generated as a verification only watches, and logs
             }),
           ]);
         const logged = await entries();
+        // The fill's check carries what the page showed, and whose account filled it, never
+        // the account. A `confirm-unsupported` row may come first, as the page announced
+        // before the account was found.
         expect(
           logged.filter(
-            (entry) =>
-              entry["event"] === "login.refused" && entry["detail"] === "confirm-unsupported",
+            (entry) => entry["event"] === "login.refused" && entry["detail"] === "confirm-fill",
           ),
-        ).toEqual([
+        ).toContainEqual(
           expect.objectContaining({
             reason: "not-started",
             recipe: "synthetic-confirm",
             recipeRevision: 1,
             pageKind: "confirm",
+            accountSource: "only",
             amount: true,
             e1: false,
             previousUrl: "/account",
             url: "/confirm-transfer",
           }),
-        ]);
+        );
         // No value or page text is logged.
         const text = JSON.stringify(logged);
         for (const absent of ["1,200", "Confirm", "test_password"])
@@ -913,31 +917,43 @@ test("a synced confirmation recipe fills the authenticated encrypted-vault accou
           .poll(confirmRows)
           .toEqual([confirmRow("confirm-fill"), confirmRow("confirm-filled")]);
         expect(JSON.stringify(await entries())).not.toContain("test_password");
+        // The other tab, without a login of its own, is filled with the vault's only
+        // matching account instead, pressing nothing (ADR 0035, amended 2026-12-10).
         const elsewhere = await browser.context.newPage();
         await elsewhere.goto(`${site}/confirm-access`);
+        await expect(elsewhere.locator("#verification-password")).toHaveValue("test_password");
         await expect
           .poll(() => send(options, { version: 1, type: "login.probe.status" }))
           .toMatchObject({
             documents: [
               expect.objectContaining({ reason: "confirm-filled" }),
-              expect.objectContaining({ state: "watching" }),
+              expect.objectContaining({ reason: "confirm-filled" }),
             ],
           });
-        await expect(elsewhere.locator("#verification-password")).toHaveValue("");
         expect(
           await elsewhere.evaluate(() => (window as unknown as { effects: unknown }).effects),
         ).toEqual({ clicks: 0, enters: 0, submits: 0 });
         expect(fixture.evidence(runId)).toMatchObject({ posts: 1, allMatched: true });
-        // The other tab, with no confirmed login, logs `confirm-unsupported` instead, and
-        // no row of a confirmation fill of its own.
+        // Its rows name the only account as the fill's source, never the account; a
+        // `confirm-unsupported` row may come first, as the page announced before the account
+        // was found.
         const rows = async () =>
           (await entries()).filter(
             (entry) =>
-              entry["event"] === "login.refused" && String(entry["detail"]).startsWith("confirm-"),
+              entry["event"] === "login.refused" &&
+              String(entry["detail"]).startsWith("confirm-fill") &&
+              entry["unshown"] === undefined,
           );
         await expect
-          .poll(async () => (await rows()).map((entry) => entry["detail"]))
-          .toEqual(["confirm-fill", "confirm-filled", "confirm-unsupported"]);
+          .poll(async () =>
+            (await rows()).map((entry) => [entry["detail"], entry["accountSource"]]),
+          )
+          .toEqual([
+            ["confirm-fill", "login"],
+            ["confirm-filled", "login"],
+            ["confirm-fill", "only"],
+            ["confirm-filled", "only"],
+          ]);
       },
       { args: ["--ignore-certificate-errors"] },
     );
