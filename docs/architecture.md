@@ -4619,9 +4619,9 @@ steady-state API calls carry no cookie.
   verifies the `Cf-Access-Jwt-Assertion` JWT itself: signature against the team JWKS,
   configured audience tag and issuer, and expiry. It never trusts the plain identity
   headers. The owner key is the issuer plus the token subject, not the email address.
-  The runtime's `ctx.access` cannot replace this check: Static Assets put a router Worker
-  in front that does not pass it on (owner agreed to keep this verification, 2026-12-10
-  05:25 UTC; [research](research/2026-12-10-workers-ctx-access.md)).
+  The runtime's `ctx.access` cannot replace this check: Static Assets put a router
+  Worker in front that does not pass it on (owner agreed to keep this verification,
+  2026-12-10 05:25 UTC; [research](research/2026-12-10-workers-ctx-access.md)).
   Verification uses Hono's JWT utility with the team JWKS, allowing only RS256; Hono's
   JWK middleware reads only `Bearer` values, and a dedicated JWT library would need its
   own owner decision. Tokens without an expiry or a user subject, such as service
