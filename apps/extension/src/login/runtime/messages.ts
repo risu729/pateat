@@ -319,8 +319,10 @@ export async function handle(rt: Runtime, message: unknown, sender: Sender): Pro
   }
   const described = v.safeParse(describedSchema, message);
   if (described.success) {
-    // The document whose judged page described nothing now shows something: it is read
-    // once more as the tab's next page (ADR 0027 amendment of 2026-11-04).
+    // The document whose judged page described nothing now shows something, or whose
+    // modal in front of the route's closed sign-in dialog closed: it is read once more as
+    // the tab's next page (ADR 0027 amendment of 2026-11-04, ADR 0029 amendment of
+    // 2026-12-10).
     const document = await identify(rt, sender);
     // Or an SSO flow's RP page that waits for its signed-in view (ADR 0026, 2026-11-20).
     if (document && ssoDescribed(rt, document, described.output.token)) return undefined;
@@ -333,6 +335,9 @@ export async function handle(rt: Runtime, message: unknown, sender: Sender): Pro
     )
       return undefined;
     delete run.emptyJudged;
+    // A modal in front of the closed sign-in dialog closed: the page the person acted on
+    // is read (ADR 0029 amendment of 2026-12-10).
+    if (run.modalWatch?.documentId === document.documentId) run.modalWatch.fired = true;
     run.described = document.documentId;
     if (describedHere(run)) void drive(rt, run);
     return undefined;

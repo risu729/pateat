@@ -141,9 +141,10 @@ export const routedHere = (run: Execution) =>
 
 /**
  * Whether a watched login's top document, whose judged page described nothing as a page
- * still loading does, has since shown something to describe while the watch still lasts:
- * that page is read once as the tab's next page (ADR 0027 amendment of 2026-11-04), in
- * the document the watch began in or a later one.
+ * still loading does, has since shown something to describe while the watch still lasts,
+ * or whose modal dialog in front of the route's closed sign-in dialog has since closed
+ * (ADR 0029 amendment of 2026-12-10): that page is read once as the tab's next page (ADR
+ * 0027 amendment of 2026-11-04), in the document the watch began in or a later one.
  */
 export const describedHere = (run: Execution) =>
   run.live.document.frameId === 0 &&

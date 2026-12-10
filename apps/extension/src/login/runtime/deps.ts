@@ -245,6 +245,15 @@ export interface LoginGeneration {
      * 0061).
      */
     beside?: true,
+    /**
+     * A watched login's page whose route input is hidden in a closed dialog, which a kept
+     * judgement or a marker would answer wrongly: read after the person acted on a page of
+     * the same path that this login's judge found a challenge, or whose marker shows
+     * without proving the sign-in; never a code page or one beside the sign-in form. The
+     * service judges it afresh for this login only and keeps nothing of it, within the
+     * recipe's judgements of the day (ADR 0029 amendment of 2026-12-10).
+     */
+    rejudge?: true,
   ): Promise<{
     /**
      * `retry` for a temporary refusal before any model call, which gives the page back:

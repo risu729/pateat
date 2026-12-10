@@ -718,6 +718,24 @@ describe("page judgement contracts (ADR 0027)", () => {
       expect(v.is(recipeCompletionRequestSchema, invalid)).toBe(false);
   });
 
+  it("marks a page judged again after the person acted on a challenge only as true (ADR 0029)", () => {
+    // Amendment of 2026-12-10: a watched login's page of a path its judge found a challenge.
+    const request = {
+      version: 1,
+      revision: 2,
+      route: "password",
+      branch: "1000",
+      observation,
+      slots: [],
+    };
+    expect(v.is(recipeCompletionRequestSchema, { ...request, rejudge: true })).toBe(true);
+    expect(
+      v.is(recipeCompletionRequestSchema, { ...request, route: "passkey", rejudge: true }),
+    ).toBe(true);
+    for (const rejudge of [false, "true"])
+      expect(v.is(recipeCompletionRequestSchema, { ...request, rejudge })).toBe(false);
+  });
+
   it("carries the account's slots as a generation request does (owner 2026-10-23)", () => {
     const request = { version: 1, revision: 2, route: "password", branch: "1000", observation };
     const accountSlots = [

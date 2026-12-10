@@ -364,7 +364,9 @@ export type Execution = {
   /**
    * The top document whose judged page described nothing (`no-candidates`), as a page
    * still loading, and which was asked to say when it shows something (ADR 0027
-   * amendment of 2026-11-04). Kept in memory only.
+   * amendment of 2026-11-04), or whose page showed a modal dialog in front of the route's
+   * sign-in input hidden in a closed dialog and was asked to say when that modal closes
+   * (ADR 0029 amendment of 2026-12-10). Kept in memory only.
    */
   emptyJudged?: string;
   /**
@@ -375,6 +377,20 @@ export type Execution = {
   unjudged?: string;
   /** How many times that document was asked so (`DESCRIBED_WATCHES`). In memory only. */
   emptyWatches?: { documentId: string; count: number };
+  /**
+   * The top document asked to say once a modal dialog in front of the route's closed
+   * sign-in dialog closes, and whether it said so (`fired`): its page, read again then, is
+   * one the person acted on (ADR 0029 amendment of 2026-12-10). In memory only.
+   */
+  modalWatch?: { documentId: string; fired?: true };
+  /**
+   * The documents and described paths of this login's pages its judge found a challenge
+   * (`challenge`, or the service's `judged-challenge`), carried to the login's later
+   * documents: a watched login's page of such a path read after the person acted on it is
+   * judged again (`rejudge`, ADR 0029 amendment of 2026-12-10). In memory only, and the
+   * only memory of it: the service keeps nothing of a page judged again.
+   */
+  challenged?: { documentId: string; path: string }[];
   /**
    * The first handler, in entry order, on the path the latest handler reading was of
    * that this login has not run yet and that the page did not show as it needs, with why

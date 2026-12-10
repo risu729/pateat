@@ -1,6 +1,7 @@
 import { sameLoginTarget, type LoginMarkerTarget, type LoginTarget } from "@pateat/contracts";
 import { autocompleteTokens, findTargets } from "../page/targets";
 import { closestAcross, formOf, queryAll, readingPage, shadowRoots } from "../page/shadow";
+import { openModals } from "../page/text";
 import {
   choosable,
   clickable,
@@ -332,6 +333,16 @@ export function describesNothingYet(): boolean {
   } catch {
     return true;
   }
+}
+/**
+ * Whether every one of `modals`, the page's open modal dialogs when a watch began, is still
+ * open ({@link openModals}): a watched login's page read again once one closes, as ANA's
+ * confirmation of the sign-in in front of its closed sign-in dialog (ADR 0029 amendment of
+ * 2026-12-10, #1674). None open never waits.
+ */
+export function modalsStillOpen(modals: readonly HTMLElement[]): boolean {
+  const open = openModals(document);
+  return modals.length > 0 && modals.every((modal) => open.includes(modal));
 }
 /**
  * Whether the page shows nothing yet, as a page still rendering in place (ADR 0026,

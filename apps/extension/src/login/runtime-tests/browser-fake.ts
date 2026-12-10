@@ -119,6 +119,13 @@ export function createBrowserFake() {
      */
     modal: false,
     /**
+     * Whether `hiddenInputs` sit in a closed dialog with no other modal dialog open: those
+     * are then unusable for `input-unless-closed-dialog`, a watched login's requirement,
+     * but not for `input-unless-modal` (ADR 0029 amendment of 2026-12-10). `modal` implies
+     * a closed dialog too.
+     */
+    closedDialog: false,
+    /**
      * Present elements that a step's wait counts as usable but the page's description does
      * not see: hidden from assistive technology, transparent, tiny or off-screen, as a
      * password input an email form keeps for the browser.
@@ -289,6 +296,9 @@ export function createBrowserFake() {
                     state.disabled.has(value)) ||
                   ([undefined, "present", "input"].includes(require) === false &&
                     (require !== "input-unless-modal" || state.modal) &&
+                    (require !== "input-unless-closed-dialog" ||
+                      state.modal ||
+                      state.closedDialog) &&
                     state.hiddenInputs.has(value)) ||
                   (require?.startsWith("described-") === true && state.faint.has(value)) ||
                   (require === "totp-code" && state.codeSent.has(value)) ||

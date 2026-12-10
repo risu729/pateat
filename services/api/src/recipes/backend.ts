@@ -1,6 +1,6 @@
 import type { GenerationBackend } from "@pateat/generation";
 import type { WorkersAiBinding } from "@pateat/inference";
-import { and, count, eq, gt, gte, inArray, lt, notInArray, or, sql } from "drizzle-orm";
+import { and, count, eq, gt, gte, inArray, isNotNull, lt, notInArray, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import type { DeviceScope } from "../auth";
 import {
@@ -10,7 +10,7 @@ import {
   logUnsent,
   type RequestTrace,
 } from "../claude/calls";
-import { generationAttempts, pageJudgements, recipeRepairs } from "../db/schema";
+import { generationAttempts, inferenceLog, pageJudgements, recipeRepairs } from "../db/schema";
 import {
   hasRecipeByteRoom,
   hasRecipeRoom,
@@ -170,6 +170,25 @@ export function d1Backend(
         );
       return judged?.value ?? 0;
     },
+    // A page judged again for a watched login keeps no row of its own (ADR 0029 amendment of
+    // 2026-12-10): its model call's request log row, which carries `rejudge`, counts it.
+    rejudgesSince: async (recipeId, since) => {
+      const [rejudged] = await db
+        .select({ value: count() })
+        .from(inferenceLog)
+        .where(
+          and(
+            eq(inferenceLog.ownerId, ownerId),
+            eq(inferenceLog.recipeId, recipeId),
+            eq(inferenceLog.role, "judge"),
+            gte(inferenceLog.createdAt, since),
+            isNotNull(inferenceLog.modelId),
+            sql`json_extract(${inferenceLog.request}, '$.rejudge') = 1`,
+          ),
+        );
+      return rejudged?.value ?? 0;
+    },
+    recordRejudge: async () => {},
     recordJudgement: async (key, now, stale, inputs) => {
       const [taken] = await db.batch([
         db

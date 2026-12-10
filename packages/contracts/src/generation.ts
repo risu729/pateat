@@ -562,6 +562,21 @@ export const recipeCompletionRequestSchema = v.pipe(
      * `detail` handler from it. Never with `stop`.
      */
     beside: v.optional(v.literal(true)),
+    /**
+     * A watched login's page that a kept judgement or a marker would answer wrongly (ADR
+     * 0029 amendment of 2026-12-10): read again after the person acted on a page of the
+     * same path that this login's judge found a challenge (`challenge` or
+     * `judged-challenge`), in the same document once its modal dialog closed or in a later
+     * document of the watch; or one whose marker shows without proving the sign-in. Either
+     * has a route sign-in input hidden in a closed dialog, and is never a code page. The
+     * service judges it afresh for this login only: no kept judgement answers it, the
+     * recipe's markers do not keep it from the judge (its route fill fields still do), and
+     * nothing of its answer is kept.
+     * It counts toward the recipe's judgements of the day; once those are spent, the
+     * request is answered as without the flag. Never with `stop` or `beside`, which it
+     * leaves without effect.
+     */
+    rejudge: v.optional(v.literal(true)),
     /** The device makes the model calls with its own key (ADR 0040). */
     deviceModel: v.optional(deviceModelSchema),
   }),

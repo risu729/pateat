@@ -137,6 +137,14 @@ with no sign, a route's sign-in input that is only hidden in a closed dialog whi
 another modal dialog is open does not keep the page from the judge; see
 [the amendment below](#amendment-a-modal-dialog-in-front-of-a-hidden-sign-in-form-2026-12-09).
 
+Amended on 2026-12-10 (owner, 「閉じた入力枠は数えない」, the two consequences that
+amendment left to the owner): for a watched login a route's sign-in input only hidden in
+a closed dialog does not count, and a page whose modal dialog stands in front of such a
+dialog is read again in the same document once that modal closes, and judged afresh for
+that login, with nothing kept, though the service kept the path a challenge or a marker
+shows; see
+[the amendment below](#amendment-a-watched-login-and-a-closed-sign-in-dialog-2026-12-10).
+
 Date: 2026-10-12
 
 ## Context
@@ -1350,4 +1358,179 @@ the watch reads only a new document, another route (ADR 0027 amendment of 2026-1
 page that described nothing (amendment of 2026-11-04) or a changed code field (amendment
 of 2026-11-17), so it does not read that page again. A later page of the site keeps the
 closed sign-in dialog with its inputs hidden, which a watched login still counts, so
-without E1 or E2 that page is not sent to the judge either. Both are left to the owner.
+without E1 or E2 that page is not sent to the judge either. Both are left to the owner,
+who decided them on 2026-12-10 (amendment below).
+
+## Amendment: a watched login and a closed sign-in dialog (2026-12-10)
+
+Context: after the amendment of 2026-12-09, a login on ANA
+([#1674](https://github.com/risu729/pateat/issues/1674)) ends `challenge` on the site's
+confirmation of the sign-in and is watched
+([ADR 0027](0027-per-account-login-routes.md)): the person goes on by hand. Its two
+consequences kept that watch from ever completing once the person pressed ログイン in
+the confirmation. The site signs in within the same document, on the same path, so
+nothing read the page again; and a page that keeps the closed sign-in dialog with its
+inputs hidden, in that document once the confirmation closed or in a later one whose
+static HTML holds the dialog, has no other modal open, so the hidden inputs still
+counted and the page was not sent to the judge (`recipe.judge` `not-sent`
+`sign-in-shown`). The owner chose 「閉じた入力枠は数えない」 (a closed input frame does
+not count) on 2026-12-10, with both parts below. Both are general page rules
+([ADR 0033](0033-no-site-specific-features.md)); ANA is the example that showed them.
+
+Decision (owner):
+
+- For a watched login (the login has a watch,
+  [ADR 0027](0027-per-account-login-routes.md); its later pages are the person's), on a
+  page whose sign-in state reads `judge`, a route's sign-in input counts for the judge
+  gate unless it is not shown and its own nearest dialog container is closed, whether or
+  not another modal dialog is open (`input-unless-closed-dialog`, `inClosedDialog` in
+  `apps/extension/src/page/target-state.ts`, read in `learn` in
+  `apps/extension/src/login/runtime/judge.ts`). The dialog container and when it is
+  closed are as in the amendment of 2026-12-09 (`dialogOf`: not shown, or marked
+  `aria-modal="false"`). Such a page completes the login only on the judge's own
+  `signed-in` (`notCompleted` `hidden-field`, amendment of 2026-11-21), never on an
+  undecided or `optional` answer: a watched login never completes on an undecided one,
+  and an `optional` one leaves it watched. `rejected` ends it `credential-rejected` as
+  on any watched page. Nothing else changes: an input hidden outside every dialog still
+  counts, as a failure page may hide its form; an input that shows always counts; an
+  unwatched login keeps the rule of 2026-12-09, which needs another modal dialog open in
+  front of the closed one; and the other readings keep theirs (`unknown` and `rejected`
+  are never sent, and a `continuing` code page keeps the rule of 2026-11-22).
+- When the judge gate lets a page in the tab's top document through because a route's
+  sign-in input there is hidden in a closed dialog and an open modal dialog that does
+  not hold it shows (the rule of 2026-12-09, or of this amendment with such a modal
+  found by a second reading with `input-unless-modal`), the page is asked, as a page
+  that described nothing is (ADR 0027 amendment of 2026-11-04), to say once one of the
+  modal dialogs open then closes: `login.extract.watch` with `modals`, answered by
+  `login.document.described` (`watchDescribed` in `judge.ts`, `modalsStillOpen` in
+  `apps/extension/src/login/content-dom.ts`). It is asked after the page was described
+  and before the judge's answer, so a press of the person's while the judge reads the
+  page is not missed, and it reports at once when no modal dialog is open by the time it
+  is asked. It records the modal dialogs open when it is asked and waits for one of
+  those to close: if the confirmation already closed by then and another, unrelated
+  modal dialog is open, it waits for that one instead, which the person may never close,
+  and the page is then read again only on a later document or route of the watch; that
+  wait is still bounded by the watch's time as below. The document checks at each change
+  of the page ([ADR 0082](0082-waits-on-signals.md)), never on a timer, for at most the
+  watch's time left (10 minutes, `WATCH_MS`, less the time since the watch began). Once
+  the report comes while the login is watched, the page is read once more as the tab's
+  next page, in the document the watch began in too, and judged as the watch's pages
+  are. One document is asked at most `DESCRIBED_WATCHES` (3) times in all, for nothing
+  to describe and for a modal together, and the judged pages count against the watch's
+  2.
+- So that the owner's decision takes effect where a kept judgement or a marker would
+  answer the page wrongly (the agent's design), a watched login's page read under
+  `input-unless-closed-dialog` whose route sign-in input of its path is hidden in a
+  closed dialog, read as one element the gate did not count (`closedDialogField` in
+  `learn`), goes to the judge with `rejudge` in two cases. One is a page read after the
+  person acted on a page of the same path that this login's judge found a challenge
+  (`challenge`, or the service's `judged-challenge`): in the same document once its
+  modal watch above reported, or in a later document of the login on that path. The
+  login keeps only the documents and described paths of its pages judged so
+  (`challenged`, carried to its later documents, at most 8), and whether the document's
+  modal watch reported (`modalWatch`). The other is a page whose signed-in marker shows
+  but does not prove the sign-in (more than one match, or an element its `absent` lists
+  is there, as the marker check counts a hidden input): it is no longer held back as
+  `marker-shown`, even as the watch's first judged page. Either completes the login only
+  on the judge's own `signed-in` (`hidden-field`); an `optional`, undecided or
+  `challenge` answer leaves it watched, and `rejected` ends it `credential-rejected` as
+  on any watched page. An unwatched login's page, a page whose route inputs are not
+  hidden in a closed dialog (shown, hidden outside every dialog, or in several copies),
+  a code page, whose judgement must keep the `totp` handler the watch enters (ADR 0027
+  amendment of 2026-11-17), a page beside the sign-in form, judged for a `detail`
+  handler, and, for the first case, a first judgement of the path, another path, or a
+  re-read of the same document for another reason never carry it; a code page whose
+  marker shows is still held back as `marker-shown`.
+- `challenged` and `modalWatch` live in the service worker's memory, as the watch's
+  report of a page that described nothing does (ADR 0027 amendment of 2026-11-04): a
+  worker restart forgets them. After one, a modal that closes is no longer reported, so
+  the page is read again only on a later document or route of the watch, and a page of a
+  path judged a challenge before the restart goes without `rejudge`, so a kept
+  `challenge` answers it and the login stays watched. This fails closed: the login is
+  not completed, and the person goes on by hand.
+- The service judges a request with `rejudge` afresh, for that login only
+  (`judgeCompletion` in `packages/generation/src/generate/completion.ts`): the recipe's
+  markers do not make it `not-judgeable` (the route's fill fields still do, and on a
+  sign-in path its sign-in targets); no kept row answers it, whatever its verdict; the
+  model is called; and nothing of it is kept: no `page_judgements` row is written or
+  changed, no handler or marker is learned, and no recipe revision is written. A
+  `signed-in` answer on a page that still shows the login's own elements is refused as
+  `invalid-output`, as without the flag. A stop's page and a page beside the sign-in
+  form, judged for a handler, ignore the flag.
+- It is bounded with the recipe's 20 judgements a UTC day (`JUDGEMENTS_PER_RECIPE_DAY`):
+  the day's count is now the rows judged and kept (`judgementsSince`) and the pages
+  judged afresh (`rejudgesSince`), read by every judge gate, the SSO judge's too
+  (`judgementsToday` in `packages/generation/src/generate/policy.ts`). The kept rows
+  could not count these, so the service reuses its request log, which already holds each
+  such call with its request for a year: the recipe's `judge` rows of the day with a
+  model and `rejudge` in their request (`inference_log`, read in
+  `services/api/src/recipes/backend.ts`), with no new table or migration. A device
+  without a pairing keeps no log, so it keeps the time of each request in its own
+  generation record for a day, before its call (`rejudges` in
+  `apps/extension/src/service/device-generation.ts`, `recordRejudge`). The service
+  checks for room before it reads the page and again in the gate, in the owner's call
+  slot; once the day's judgements are spent, by then or meanwhile, the request is
+  answered as without the flag: `not-judgeable` for a marker shown, else from the kept
+  row, else `judgement-limit`. Only a watch's pages carry it, and a watch sends at most
+  2 pages to the judge, so a watched login sends at most 2 such requests, within the
+  recipe's bound of the day.
+- The service's count is of model calls, not requests, and is written once the call
+  ended: a request whose refused call goes on to the owner's next configured model, or
+  whose fast call goes on at the standard speed (ADR 0014), counts once for each, which
+  only spends the day sooner; and requests that run at once, up to the owner's call
+  slots (ADR 0018), can each find the same room and pass the bound together, as the kept
+  rows' count can, whose row is written in `beforeSend` after the gate. The owner's
+  deletion of the request log on the manage page (`DELETE /manage/api/request-log`)
+  deletes those rows, so it resets the day's count of pages judged afresh; the kept
+  rows' count and the owner's spend stops (ADR 0014) still apply.
+- Nothing is kept because the path shows two states: ANA's confirmation of the sign-in,
+  a challenge, and its signed-in page, on the same path with the same inputs. A verdict
+  kept from the page judged afresh would answer the next login's confirmation: a kept
+  `signed-in` would make it `judged-signed-in`, which ends an unwatched login `unknown`
+  instead of watched `challenge`, so the person's press would never be read again, as
+  before the amendment of 2026-12-09. A marker learned there would list the path's
+  sign-in inputs as `absent`, which the closed dialog keeps, so it would never prove the
+  sign-in either. The login's own `challenged` is the only memory of what it judged.
+
+Why `judge` only (the agent's choice within the owner's decision): both pages of ANA's
+case read `judge`, since a hidden input is neither S1 (a shown sign-in input) nor S2 (a
+shown password input), so the narrowest rule fixes both. A page with S1 to S5 shows a
+sign of a sign-in going on that the closed dialog does not explain away, and an
+unwatched login's own step may have failed with its form hidden in a dialog it closed,
+which the judge must not complete undecided; the closed-dialog rule is read only where a
+person goes on by hand.
+
+Not chosen (the agent's): keeping the verdict of a page judged afresh on the path's row,
+which an earlier draft of this amendment did and which made the next login's
+confirmation `judged-signed-in`, as above; keying such a verdict apart, which needs
+something that tells the two pages apart, and their inputs do not; a table or column of
+its own for the day's count, which needs a migration and its own purge where the request
+log already keeps each call with its flag; leaving pages judged afresh out of the day's
+count, which would let a recipe's watched logins call the model without a daily bound;
+and letting the marker check pass a closed dialog's hidden inputs as gone, which would
+complete the login on the marker alone, without the judge's own `signed-in` the owner's
+decision requires. Also not chosen: reading the page again at a set time after the
+challenge, which [ADR 0082](0082-waits-on-signals.md) rules out; adding buttons or text
+to the digest of a judged page's inputs, which would judge again a challenge page whose
+labels change on each login, with a model call each time; a new message for the modal
+watch beside `login.extract.watch`, which would repeat its bound, its per-document count
+and its way back into the watch; asking every judged page in a closed dialog to watch
+its modals, which would read a page with no modal open again for any change; and
+counting no input in a closed dialog for an unwatched login, which would complete the
+login's own step on a failure that closes its dialog.
+
+Consequences: a watched login on such a page completes when the person's press signs in,
+in the same document or a later one, on the judge's `signed-in`, though ANA's signed-in
+page keeps the inputs of its confirmation's page (its flight search form), which without
+`rejudge` would be answered `judged-challenge` from the kept row
+([amendment of 2026-11-06](#amendment-a-challenge-is-judged-again-for-other-inputs-2026-11-06)),
+and though a marker learned before shows beside the closed dialog's hidden inputs. Each
+such login pays its model calls again, since nothing of them is kept: a recipe's
+signed-in page reached this way teaches it no marker, and its next login's confirmation
+is still answered `judged-challenge` from the kept row. Once the recipe's judgements of
+the day are spent, such a page leaves the login watched until the watch ends. An older
+service refuses a request with an unknown field (its schema is strict) with a 400, which
+the extension reads as `unclear` (`unexpected-response`) and which leaves a watched
+login watched: a build ahead of the service only misses the fix, and the service deploys
+from `main` with it
+([compatibility before release](../development.md#compatibility-before-release)).

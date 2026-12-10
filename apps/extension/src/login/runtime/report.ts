@@ -590,6 +590,13 @@ export type LoginReport = (
       /** A page of a watched login, judged from the watch's own pages (ADR 0027). */
       watched?: true;
       /**
+       * The page went with `rejudge`: a watched login's page whose route input is hidden in
+       * a closed dialog, of a path its judge found a challenge on and read after the person
+       * acted on it, or whose marker shows without proving the sign-in (ADR 0029 amendment
+       * of 2026-12-10).
+       */
+      rejudge?: true;
+      /**
        * The judge could not decide a page with no sign and no evidence, or found it an
        * optional page after the sign-in, so the login completed on it (ADR 0029, ADR 0065);
        * with `not-sent` `no-candidates`, a page of click layers only completed it
@@ -602,9 +609,13 @@ export type LoginReport = (
        */
       disabledLeftOut?: true;
       /**
-       * Why an undecided answer that would have completed the login did not: the page's
-       * description left out a disabled field (ADR 0029), or the login stopped before the
-       * password its item lacks, which an undecided answer never completes (ADR 0036).
+       * Why an undecided or optional answer that would have completed the login did not:
+       * the page's description left out a disabled field (ADR 0029), a route's sign-in
+       * input is kept hidden on it (`hidden-field`: in a new document after the login's own
+       * step, on a code page, in a closed dialog behind another modal dialog or, for a
+       * watched login, in any closed dialog; ADR 0029 amendments of 2026-11-21, 2026-11-22,
+       * 2026-12-09 and 2026-12-10), or the login stopped before the password its item
+       * lacks, which an undecided answer never completes (ADR 0036).
        */
       notCompleted?: "disabled-left-out" | "hidden-field" | "password-empty";
       /**

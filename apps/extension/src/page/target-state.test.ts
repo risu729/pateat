@@ -183,6 +183,40 @@ describe("targetState", () => {
       expect(targetState(document, field, "input-unless-modal")).toBe("unusable");
     });
 
+    describe("for a watched login, in any closed dialog (ADR 0029 amendment of 2026-12-10)", () => {
+      it("does not count it in a closed dialog, with or without another modal open", () => {
+        page(signInDialog(false));
+        expect(targetState(document, field, "input")).toBe("unique");
+        expect(targetState(document, field, "input-unless-modal")).toBe("unique");
+        expect(targetState(document, field, "input-unless-closed-dialog")).toBe("unusable");
+        page(signInDialog(false) + confirmDialog);
+        expect(targetState(document, field, "input-unless-closed-dialog")).toBe("unusable");
+        // A dialog that shows but is marked non-modal is closed, as ANA's script marks it.
+        page(`<div role="dialog" aria-modal="false"><form><input id="member"
+          autocomplete="username" style="display:none"></form></div>`);
+        expect(targetState(document, field, "input-unless-closed-dialog")).toBe("unusable");
+        page(`<dialog><form><input id="member" autocomplete="username"></form></dialog>`);
+        expect(targetState(document, field, "input-unless-closed-dialog")).toBe("unusable");
+      });
+
+      it("counts it hidden outside a dialog, hidden in an open dialog, or shown", () => {
+        // A form a failure page hides, with or without a modal open.
+        page(`<form style="display:none"><input id="member" autocomplete="username"></form>`);
+        expect(targetState(document, field, "input-unless-closed-dialog")).toBe("unique");
+        page(`<form style="display:none"><input id="member" autocomplete="username"></form>
+          ${confirmDialog}`);
+        expect(targetState(document, field, "input-unless-closed-dialog")).toBe("unique");
+        page(`<div role="dialog"><form><input id="member" autocomplete="username"
+          style="display:none"></form></div>`);
+        expect(targetState(document, field, "input-unless-closed-dialog")).toBe("unique");
+        page(signInDialog(true));
+        expect(targetState(document, field, "input-unless-closed-dialog")).toBe("unique");
+        // A code input is never a sign-in field.
+        page(`<div role="dialog"><input id="member" autocomplete="one-time-code"></div>`);
+        expect(targetState(document, field, "input-unless-closed-dialog")).toBe("unusable");
+      });
+    });
+
     describe("in the flat tree", () => {
       const host = (tag: string, shadow: string, light: string) => {
         const element = document.createElement(tag);

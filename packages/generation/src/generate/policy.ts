@@ -13,6 +13,18 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** Judgements per recipe per UTC day, whatever the path (owner, ADR 0027). */
 export const JUDGEMENTS_PER_RECIPE_DAY = 20;
 export const utcDayStart = (now: number) => now - (now % DAY_MS);
+/**
+ * The recipe's judgements of the UTC day of `now`: the pages judged and kept, and those
+ * judged again for a watched login, which nothing keeps (ADR 0029 amendment of 2026-12-10).
+ */
+export async function judgementsToday(backend: GenerationBackend, recipeId: string, now: number) {
+  const since = utcDayStart(now);
+  const [judged, rejudged] = await Promise.all([
+    backend.judgementsSince(recipeId, since),
+    backend.rejudgesSince(recipeId, since),
+  ]);
+  return judged + rejudged;
+}
 
 /**
  * One generated recipe per origin and start path, so devices generating together

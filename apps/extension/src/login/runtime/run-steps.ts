@@ -142,9 +142,11 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
   // does not read it again (ADR 0027 amendment of 2026-10-25).
   const routed = routedHere(run);
   // So is a document of the login once it shows something after its judged page described
-  // nothing, as a page still loading does (ADR 0027 amendment of 2026-11-04); in memory
-  // only. In the watch's own document its path is recorded too, as a route's, so a route
-  // reported with it is not read again.
+  // nothing, as a page still loading does (ADR 0027 amendment of 2026-11-04), or once a
+  // modal dialog in front of the route's closed sign-in dialog closed, as ANA's
+  // confirmation of the sign-in (ADR 0029 amendment of 2026-12-10); in memory only. In the
+  // watch's own document its path is recorded too, as a route's, so a route reported with
+  // it is not read again.
   const described = describedHere(run);
   if (described) delete run.described;
   const { watch } = run.metadata;

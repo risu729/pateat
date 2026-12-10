@@ -444,6 +444,7 @@ describe("generation on a device without a pairing (ADR 0040)", () => {
           },
         ],
         layoutUses: [],
+        rejudges: [],
       },
     });
     const key = {
@@ -503,6 +504,7 @@ describe("generation on a device without a pairing (ADR 0040)", () => {
         repairs: [{ recipeId: "gen_synthetic", revision: 1, at: 1_000 }],
         judgements: [],
         layoutUses: [],
+        rejudges: [],
       },
     });
     expect(await backend.repairedSince("gen_synthetic", "native", 1_000)).toBe(true);
@@ -510,6 +512,33 @@ describe("generation on a device without a pairing (ADR 0040)", () => {
     // The record's other windows stay too.
     const { at: _at, ...key } = attempt;
     expect(await backend.attemptedSince(key, 999)).toBe(true);
+  });
+
+  it("counts the pages judged again for a watched login, which keep no judgement", async () => {
+    // ADR 0029 amendment of 2026-12-10.
+    const day = 24 * 60 * 60 * 1000;
+    const { backend } = setup();
+    const key: JudgementKey = {
+      recipeId: "gen_synthetic",
+      branch: "",
+      revision: 2,
+      origin: page.origin,
+      path: "/home",
+      promptVersion: "v2",
+      codeSource: "",
+    };
+    await backend.recordJudgement(key, day, { expired: 0, versions: ["v2"] }, "a1");
+    expect(await backend.rejudgesSince("gen_synthetic", 0)).toBe(0);
+    await backend.recordRejudge("gen_synthetic", day + 1_000);
+    await backend.recordRejudge("gen_synthetic", day + 2_000);
+    await backend.recordRejudge("gen_other", day + 2_000);
+    expect(await backend.rejudgesSince("gen_synthetic", day)).toBe(2);
+    expect(await backend.rejudgesSince("gen_synthetic", day + 1_500)).toBe(1);
+    expect(await backend.judgementsSince("gen_synthetic", day)).toBe(1);
+    // Entries a day old go with the next one.
+    await backend.recordRejudge("gen_synthetic", 3 * day);
+    expect(await backend.rejudgesSince("gen_synthetic", 0)).toBe(1);
+    expect(await backend.rejudgesSince("gen_other", 0)).toBe(0);
   });
 
   it("writes a recipe only over the revision it expects", async () => {
