@@ -39,6 +39,9 @@ describe("an authenticator app's code page the person reaches in a new document"
     fake.state.gone = new Set();
     fake.state.extracted = {};
     fake.state.signs = undefined;
+    fake.state.hiddenInputs = new Set();
+    fake.state.modal = false;
+    fake.state.closedDialog = false;
     // The password's submission shows the push approval page.
     fake.state.onExecute = async (message) => {
       const step = (message["operation"] as { step: LoginStep }).step;
@@ -297,8 +300,9 @@ describe("an authenticator app's code page the person reaches in a new document"
 
   it("judges a code page drawn again in a later document as before, and types the code it learns", async () => {
     // The first code page was judged a challenge without a handler; its later document is
-    // judged as any watched page, with no `rejudge`, so the service keeps the `totp`
-    // handler the watch enters (ADR 0029 amendment of 2026-12-10).
+    // judged as any watched page. Its path is no sign-in path, so no closed sign-in dialog
+    // makes it a page judged afresh: it goes with no `rejudge`, and the service keeps the
+    // `totp` handler the watch enters (ADR 0029 amendment of 2026-12-10).
     vi.useFakeTimers();
     let otp = 0;
     const { h, report, generation } = start(async (...args) => {
@@ -413,6 +417,96 @@ describe("an authenticator app's code page the person reaches in a new document"
     expect(
       report.mock.calls.some(([value]) => value.type === "judge" && value.takenOver === true),
     ).toBe(false);
+  });
+
+  describe("a code dialog in front of the closed sign-in dialog (#1674)", () => {
+    // ANA's document holds a two-step dialog beside its sign-in dialog: once the sign-in
+    // dialog closes, its inputs stay hidden in it while the code dialog asks for an
+    // authenticator app's code in a plain text input, which reads `judge`. Its words say
+    // where the code comes from, so it is judged as before, never afresh, watched or not,
+    // and the `totp` handler learned there is kept and taken over (ADR 0029 amendment of
+    // 2026-12-10).
+    const dialogCode = {
+      kind: "totp" as const,
+      path: "/signin",
+      field: target("authenticationCode"),
+      target: target("submit"),
+    };
+    const dialogCoded = parseLoginRecipe({ ...plain, revision: 2, handlers: [dialogCode] });
+    function codeDialog() {
+      fake.state.pageUrl = `${origin}/signin`;
+      fake.state.observedPath = "/signin";
+      fake.state.present = new Set(["password", "authenticationCode", "submit"]);
+      fake.state.hiddenInputs = new Set(["password"]);
+      fake.state.closedDialog = true;
+      fake.state.modal = true;
+      fake.state.appCode = new Set(["authenticationCode"]);
+      fake.state.signs = noSign;
+      fake.state.extracted = {
+        "signed-in": {
+          ok: true,
+          observation: {
+            version: 1,
+            origin,
+            path: "/signin",
+            language: "en",
+            complete: true,
+            ...pages["/app-auth"]!.observation,
+          },
+        },
+      };
+    }
+    const flags = (generation: ReturnType<typeof start>["generation"]) =>
+      generation.judge.mock.calls.map((call) => (call as unknown[])[10]);
+
+    it("judges an unwatched login's code dialog without `rejudge` and types the code it learns", async () => {
+      vi.useFakeTimers();
+      fake.state.onExecute = async (message) => {
+        const step = (message["operation"] as { step: LoginStep }).step;
+        if (step.kind === "click" && step.target.value === "login") codeDialog();
+      };
+      const { h, report, generation } = start(async (...args) => {
+        args[4]?.();
+        return { verdict: "challenge", recipe: dialogCoded };
+      });
+      expect(await h.hello()).toEqual({ ok: true });
+      await until(() => codeFills().length > 0);
+      expect(judgedPaths(generation)).toEqual(["/signin"]);
+      expect(flags(generation)).toEqual([undefined]);
+      expect(
+        report.mock.calls.some(
+          ([value]) =>
+            value.type === "judge" && value.takenOver === true && value.watched === undefined,
+        ),
+      ).toBe(true);
+      expect(handlerReports(report)).toContainEqual([0, "totp", "entered"]);
+      await until(() => clicks("submit") === 1);
+    });
+
+    it("judges a watched login's code dialog without `rejudge` and types the code it learns", async () => {
+      vi.useFakeTimers();
+      const { h, report, generation } = start(async (...args) => {
+        args[4]?.();
+        const { path } = args[3] as { path: string };
+        return path === "/signin"
+          ? { verdict: "challenge", recipe: dialogCoded }
+          : { verdict: "challenge" };
+      });
+      expect(await h.hello()).toEqual({ ok: true });
+      await until(() => status()?.[0]?.["state"] === "watching");
+      codeDialog();
+      await h.hello({ documentId: "two-step" }, false);
+      await until(() => codeFills().length > 0);
+      expect(judgedPaths(generation)).toEqual(["/push", "/signin"]);
+      expect(flags(generation)).toEqual([undefined, undefined]);
+      expect(
+        report.mock.calls.some(
+          ([value]) => value.type === "judge" && value.watched === true && value.takenOver === true,
+        ),
+      ).toBe(true);
+      expect(handlerReports(report)).toContainEqual([0, "totp", "entered"]);
+      await until(() => clicks("submit") === 1);
+    });
   });
 
   it("judges a signed-in page on a known handler's path without a handler miss", async () => {

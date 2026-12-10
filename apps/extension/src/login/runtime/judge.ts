@@ -559,7 +559,14 @@ export async function learn(
     if (!current(rt, run)) return true;
     const found = (state: string) => state !== "missing" && state !== "unusable";
     hiddenField = kept === undefined || kept.targets.some(found);
-    if (noSign && kept?.targets.some(found)) {
+    // The route inputs found hidden; where they could not be read, those the gate read
+    // unusable under the closed-dialog rule, so such a page is never judged and kept
+    // without `rejudge`.
+    const hiddenAt = (index: number) =>
+      kept === undefined
+        ? field === "input-unless-closed-dialog" && remaining.targets[index] === "unusable"
+        : found(kept.targets[index] ?? "missing");
+    if (noSign && fills.some((_, index) => hiddenAt(index))) {
       // Where the gate read the closed-dialog rule, its answer; otherwise, in a new
       // document after the login's own step, asked now.
       const dialog =
@@ -574,7 +581,7 @@ export async function learn(
       if (!current(rt, run)) return true;
       const inDialog = (target: { targets: readonly string[] } | undefined) =>
         target !== undefined &&
-        kept.targets.some((state, index) => found(state) && target.targets[index] === "unusable");
+        fills.some((_, index) => hiddenAt(index) && target.targets[index] === "unusable");
       closedDialogField = inDialog(dialog);
       if (closedDialogField && run.live.document.frameId === 0) {
         const modal = await observe(
@@ -671,10 +678,13 @@ export async function learn(
   // shows two states, as ANA's confirmation of the sign-in and its signed-in page share
   // their path and inputs, so no kept judgement answers it and no marker keeps it from the
   // judge. It is judged afresh for this login, and the service keeps nothing of it (ADR
-  // 0029 amendment of 2026-12-10). Never a code page, whose judgement must keep the `totp`
-  // handler the watch enters, nor one beside the sign-in form, judged for a `detail`
-  // handler. The step's and the watch's page limits bound it.
-  const rejudge = closedDialogField && !codePage && !beside;
+  // 0029 amendment of 2026-12-10). Never a page with a code field whose words say where
+  // its code comes from, watched or not, as ANA's two-step dialog in front of the closed
+  // sign-in dialog: its judgement keeps the `totp` handler a login takes over, and the
+  // service keys it by that code source, so it never answers the path's pages without a
+  // code field. A page beside the sign-in form never gets here, as its route input shows.
+  // The step's and the watch's page limits bound it.
+  const rejudge = closedDialogField && codeSource === "";
   // A code page whose marker shows keeps the earlier rule.
   if (markerShown && !rejudge) return notSent("marker-shown");
   const left = pagesLeft(run.metadata, operationId);
@@ -739,11 +749,7 @@ export async function learn(
       disabledLeftOut ? true : undefined,
       undefined,
       judged.slots,
-      ...(rejudge
-        ? [beside ? (true as const) : undefined, true as const]
-        : beside
-          ? [true as const]
-          : []),
+      ...(rejudge ? [undefined, true as const] : beside ? [true as const] : []),
     )
     .finally(spin.stop);
   // The judge's pairings of the page's secret questions with the account's fields, kept

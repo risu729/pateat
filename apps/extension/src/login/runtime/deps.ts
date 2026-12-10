@@ -248,7 +248,8 @@ export interface LoginGeneration {
     /**
      * A page with no sign whose route input is hidden in a closed dialog, watched or not,
      * which a kept judgement or a marker would answer wrongly, as its path shows two
-     * states; never a code page or one beside the sign-in form. The service judges it
+     * states; never one with a code field whose words say where its code comes from
+     * (`judgedCodeSource`), nor one beside the sign-in form. The service judges it
      * afresh for this login only and keeps nothing of it, within the recipe's judgements of
      * the day (ADR 0029 amendment of 2026-12-10).
      */

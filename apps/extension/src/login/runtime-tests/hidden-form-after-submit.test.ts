@@ -502,33 +502,62 @@ describe("a sign-in form kept hidden after the submit (ADR 0029)", () => {
       );
     }, 20_000);
 
-    it.each([["outside a dialog", false]])(
-      "keeps the page from the judge without such a modal, its form hidden %s",
-      async (_label, closedDialog) => {
-        // A form hidden outside every dialog still counts, as a failure page may hide it.
+    it.each([
+      ["unclear", undefined, undefined],
+      ["optional", "watching", "challenge"],
+      ["rejected", "blocked", "credential-rejected"],
+    ] as const)(
+      "never completes the page with no modal and its form in a closed dialog on the judge's %s",
+      async (verdict, state, outcome) => {
+        // Judged afresh, it completes only on the judge's own `signed-in`, as a failure that
+        // closes its dialog may keep the form hidden in it (ADR 0029 amendment of 2026-12-10).
         confirms(false);
-        fake.state.closedDialog = closedDialog;
-        const { h, judge, report } = start(withoutMarker, { verdict: "challenge" });
+        fake.state.closedDialog = true;
+        const { h, judge, report } = start(withoutMarker, { verdict });
         expect(await h.hello()).toEqual({ ok: true });
         await vi.waitFor(
           () =>
             expect(report).toHaveBeenCalledWith(
-              expect.objectContaining({
-                type: "attempt",
-                outcome: "unknown-submit",
-                settled: true,
-                cause: "sign-in-shown",
-              }),
+              expect.objectContaining({ type: "judge", verdict, rejudge: true }),
             ),
           { timeout: 15_000 },
         );
-        expect(report).toHaveBeenCalledWith(
-          expect.objectContaining({ type: "judge", verdict: "not-sent", reason: "sign-in-shown" }),
-        );
-        expect(judge).not.toHaveBeenCalled();
+        if (state)
+          await vi.waitFor(() => expect(status()).toMatchObject([{ state, outcome }]), {
+            timeout: 15_000,
+          });
+        if (verdict !== "rejected")
+          expect(report).toHaveBeenCalledWith(
+            expect.objectContaining({ type: "judge", verdict, notCompleted: "hidden-field" }),
+          );
+        expect(rejudged(judge)).toEqual([true]);
+        expect(status()).not.toMatchObject([{ state: "authenticated" }]);
       },
       20_000,
     );
+
+    it("keeps the page from the judge without such a modal, its form hidden outside a dialog", async () => {
+      // A form hidden outside every dialog still counts, as a failure page may hide it.
+      confirms(false);
+      const { h, judge, report } = start(withoutMarker, { verdict: "challenge" });
+      expect(await h.hello()).toEqual({ ok: true });
+      await vi.waitFor(
+        () =>
+          expect(report).toHaveBeenCalledWith(
+            expect.objectContaining({
+              type: "attempt",
+              outcome: "unknown-submit",
+              settled: true,
+              cause: "sign-in-shown",
+            }),
+          ),
+        { timeout: 15_000 },
+      );
+      expect(report).toHaveBeenCalledWith(
+        expect.objectContaining({ type: "judge", verdict: "not-sent", reason: "sign-in-shown" }),
+      );
+      expect(judge).not.toHaveBeenCalled();
+    }, 20_000);
   });
 
   describe("a watched login's page with its sign-in dialog closed (#1674)", () => {

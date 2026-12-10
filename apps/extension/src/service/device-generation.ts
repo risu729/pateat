@@ -118,8 +118,8 @@ const recordSchema = v.strictObject({
   layoutUses: v.array(
     v.strictObject({ recipeId: syncRecipeIdSchema, layout: textSchema, at: timeSchema }),
   ),
-  // The pages judged again for a watched login, which keep no judgement (ADR 0029
-  // amendment of 2026-12-10).
+  // The pages judged afresh (`rejudge`), which keep no judgement (ADR 0029 amendment of
+  // 2026-12-10).
   rejudges: v.array(v.strictObject({ recipeId: syncRecipeIdSchema, at: timeSchema })),
 });
 type DeviceGenerationRecord = v.InferOutput<typeof recordSchema>;

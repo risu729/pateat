@@ -1433,16 +1433,26 @@ Decision (owner; the parts marked as the agent's are its design within that deci
   for a page that described nothing: a worker restart forgets them, and the page is then
   read again only on a later document or route of the watch, which fails closed.
 - (The agent's design.) Every page with `closedDialogField` goes to the judge with
-  `rejudge`, watched or not, unless it is a code page, whose judgement must keep the
-  `totp` handler the watch enters (ADR 0027 amendment of 2026-11-17), or a page beside
-  the sign-in form, judged for a `detail` handler; a page whose signed-in marker shows
-  but does not prove the sign-in (more than one match, or an element its `absent` lists
-  is there, as the marker check counts a hidden input) is no longer held back as
-  `marker-shown` there, while a code page whose marker shows still is. The flag depends
-  on the page alone, so the login keeps no memory of the paths its judge found a
+  `rejudge`, watched or not, unless the words around its code field say where its code
+  comes from (`judgedCodeSource` not empty, ADR 0027 amendments of 2026-11-17 and
+  2026-11-22), as a two-step dialog open in front of the closed sign-in dialog does
+  (ANA's page holds `#two-step-verification`, whose plain text code input reads
+  `judge`): such a code page keeps its rule, watched or not, since its judgement keeps
+  the `totp` handler a login takes over, and the service keys a kept judgement by that
+  code source, so it never answers the path's pages without a code field. A code field
+  whose words name neither source, or both, has an empty code source, the key of the
+  path's other pages, so it goes with `rejudge`. A page beside the sign-in form never
+  has `closedDialogField`, since its route input shows. A page whose signed-in marker
+  shows but does not prove the sign-in (more than one match, or an element its `absent`
+  lists is there, as the marker check counts a hidden input) is no longer held back as
+  `marker-shown` there, while such a code page whose marker shows still is. The flag
+  depends on the page alone, so the login keeps no memory of the paths its judge found a
   challenge on, and a worker restart does not change it. A page whose route inputs are
   not hidden in a closed dialog (shown, hidden outside every dialog, or in several
-  copies) or that is off the route's sign-in paths never carries it.
+  copies) or that is off the route's sign-in paths never carries it. Where the route's
+  hidden inputs could not be read, one the gate read unusable under the closed-dialog
+  rule counts as in a closed dialog, so such a page is never judged and kept without
+  the flag.
 - The service judges a request with `rejudge` afresh, for that login only
   (`judgeCompletion` in `packages/generation/src/generate/completion.ts`): the recipe's
   markers do not make it `not-judgeable` (the route's fill fields still do, and on a
@@ -1457,8 +1467,9 @@ Decision (owner; the parts marked as the agent's are its design within that deci
   verdict kept from either would answer the other on a later login: a kept `challenge`
   would answer the signed-in page `judged-challenge`, and a kept `signed-in` would
   answer the next login's confirmation `judged-signed-in`, which ends an unwatched login
-  `unknown` instead of watched `challenge`, so the person's press would never be read
-  again. A marker learned there would list the path's sign-in inputs as `absent`, which
+  `unknown` instead of watched `challenge`: the login is then no longer watched when the
+  person presses, and the modal watch reads the page again only for a watched login. A
+  marker learned there would list the path's sign-in inputs as `absent`, which
   the closed dialog keeps, so it would never prove the sign-in either.
 - It is bounded with the recipe's 20 judgements a UTC day (`JUDGEMENTS_PER_RECIPE_DAY`):
   the day's count is now the rows judged and kept (`judgementsSince`) and the pages
@@ -1474,11 +1485,12 @@ Decision (owner; the parts marked as the agent's are its design within that deci
   checks for room before it reads the page and again in the gate, in the owner's call
   slot; once the day's judgements are spent, by then or meanwhile, the request is
   answered as without the flag: `not-judgeable` for a marker shown, else from the kept
-  row, else `judgement-limit`. A login judges at most 2 pages after each effect step and
-  2 in its watch (`MAX_JUDGED_PAGES`), so a login with one submit step sends at most 4
-  such requests on such a path, each a model call while the recipe's day has room; with
-  an identifier step before it, whose pages may also keep the form in a closed dialog,
-  at most 2 more.
+  row, else `judgement-limit`. A login judges at most 2 pages after each effect step,
+  counting the steps of the handlers it takes over (at most `MAX_ENTERED_HANDLERS`, 4),
+  and 2 in its watch (`MAX_JUDGED_PAGES`), so a login with one submit step and no
+  handler sends at most 4 such requests, an identifier step before it at most 2 more.
+  One request may make more than one model call, as below; every call of every login
+  stays within the recipe's 20 judgements of the day.
 - The service's count is of model calls, not requests, and is written once the call
   ended: a request whose refused call goes on to the owner's next configured model, or
   whose fast call goes on at the standard speed (ADR 0014), counts once for each, which
@@ -1500,7 +1512,12 @@ Not chosen (the agent's): reading the rule for watched logins only, with a memor
 paths a login's judge found a challenge on deciding `rejudge` (`challenged`), which the
 first version of this amendment did: the real-Chrome check found the step's own
 signed-in page held at `sign-in-shown`, and a kept verdict of that page would still
-answer a later login's confirmation; removing `input-unless-modal`, which still tells
+answer a later login's confirmation; exempting only a watched login's code page, as
+that version did, which sent an unwatched login's code dialog in front of the closed
+sign-in dialog with `rejudge`, so its `totp` handler was never learned; exempting only
+an authenticator app's code page, which would judge a sent code's page afresh each time
+though its kept row, keyed by `sent`, answers no other page of the path; removing
+`input-unless-modal`, which still tells
 the modal watch whether a modal stands in front, where a new reading of the open modals
 would repeat it; keeping the verdict of a page judged afresh on the path's row, which
 made the next login's confirmation `judged-signed-in`, as above; keying such a verdict
@@ -1527,10 +1544,11 @@ the closed dialog's hidden inputs. Each login on such a path pays its judged pag
 model calls, since nothing of them is kept: the path's signed-in page teaches the recipe
 no marker, and a challenge there teaches it no handler, so a passkey or password button
 on a page that keeps the form hidden in a closed dialog is left to the person; a code
-page keeps its rule. Once the recipe's judgements of the day are spent, such a page is
-answered as without the flag, which completes nothing: the login is left watched, or
-unsettled. An older service refuses a request with an unknown field (its schema is
-strict) with a 400, which the extension reads as `unclear` (`unexpected-response`),
-which completes nothing either: a build ahead of the service only misses the fix, and
-the service deploys from `main` with it
+page whose words say where its code comes from keeps its rule, and the `totp` handler
+learned there is taken over, watched or not. Once the recipe's judgements of the day
+are spent, such a page is answered as without the flag, which completes nothing: the
+login is left watched, or unsettled. An older service refuses a request with an
+unknown field (its schema is strict) with a 400, which the extension reads as `unclear`
+(`unexpected-response`), which completes nothing either: a build ahead of the service
+only misses the fix, and the service deploys from `main` with it
 ([compatibility before release](../development.md#compatibility-before-release)).

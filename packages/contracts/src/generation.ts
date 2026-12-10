@@ -564,9 +564,11 @@ export const recipeCompletionRequestSchema = v.pipe(
     beside: v.optional(v.literal(true)),
     /**
      * A page with no sign of a sign-in going on whose route sign-in input is hidden in a
-     * closed dialog, watched or not, and not a code page (ADR 0029 amendment of
-     * 2026-12-10): its path shows two states, as a dialog's confirmation of the sign-in and
-     * the signed-in page, so a kept judgement or a marker would answer it wrongly. The
+     * closed dialog, watched or not, with no code field whose words say where its code
+     * comes from (`judgedCodeSource`, ADR 0029 amendment of 2026-12-10): its path shows two
+     * states, as a dialog's confirmation of the sign-in and the signed-in page, so a kept
+     * judgement or a marker would answer it wrongly. A page with such a code field keeps
+     * its rule, as the service keys its judgement by that code source. The
      * service judges it afresh for this login only: no kept judgement answers it, the
      * recipe's markers do not keep it from the judge (its route fill fields still do), and
      * nothing of its answer is kept. It counts toward the recipe's judgements of the day;
