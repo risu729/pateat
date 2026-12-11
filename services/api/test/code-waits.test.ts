@@ -58,7 +58,7 @@ function mail(overrides: Partial<CodeOffer> = {}): CodeOffer {
     recipient: "person@example.com",
     sender: "no-reply@luma.com",
     authenticatedDomain: "luma.com",
-    codes: [{ value: "123456", length: 6 }],
+    codes: [{ value: "123456", display: "123456" }],
     links: [],
     ...overrides,
   };
@@ -382,12 +382,12 @@ describe("matching mail", () => {
 
   it.each([
     ["a receive time that is no ISO timestamp", { receivedAt: "yesterday" }],
-    ["a code with a letter", { codes: [{ value: "12345a", length: 6 }] }],
-    ["a code whose length is wrong", { codes: [{ value: "123456", length: 5 }] }],
-    ["a code too short", { codes: [{ value: "123", length: 3 }] }],
+    ["a code with a letter", { codes: [{ value: "12345a", display: "12345a" }] }],
+    ["a code without a display", { codes: [{ value: "123456", display: "" }] }],
+    ["a code too short", { codes: [{ value: "123", display: "123" }] }],
     [
       "too many codes",
-      { codes: Array.from({ length: 21 }, () => ({ value: "123456", length: 6 })) },
+      { codes: Array.from({ length: 21 }, () => ({ value: "123456", display: "123456" })) },
     ],
     [
       "a link too long",
@@ -395,7 +395,7 @@ describe("matching mail", () => {
     ],
     ["a request hash that is no SHA-256", { requestSha256: "a".repeat(63) }],
     ["an empty operation ID", { operationId: "" }],
-    ["a recipient too long", { recipient: `${"x".repeat(320)}@example.com` }],
+    ["a recipient too long", { recipient: `${"x".repeat(4096)}@example.com` }],
   ])("matches nothing for an offer with %s, and stores no result", async (_, change) => {
     const device = await enrollOwner();
     const wait = await register(device);
@@ -420,8 +420,8 @@ describe("matching mail", () => {
       "mail with two codes",
       {
         codes: [
-          { value: "123456", length: 6 },
-          { value: "654321", length: 6 },
+          { value: "123456", display: "123456" },
+          { value: "654321", display: "654321" },
         ],
       },
     ],
@@ -446,8 +446,8 @@ describe("matching mail", () => {
     const device = await enrollOwner();
     const wait = await register(device);
     const codes = [
-      { value: "123456", length: 6 },
-      { value: "123456", length: 6 },
+      { value: "123456", display: "123456" },
+      { value: "123456", display: "123456" },
     ];
     expect(await offer(device, mail({ codes }))).toBe("handled");
     expect(await readyCode(device, wait)).toMatchObject({ kind: "code", value: "123456" });
@@ -457,8 +457,8 @@ describe("matching mail", () => {
     const device = await enrollOwner();
     const wait = await register(device, { codeLength: 6 });
     const codes = [
-      { value: "2026", length: 4 },
-      { value: "445566", length: 6 },
+      { value: "2026", display: "2026" },
+      { value: "445566", display: "445566" },
     ];
     expect(await offer(device, mail({ codes }))).toBe("handled");
     expect(await readyCode(device, wait)).toMatchObject({ kind: "code", value: "445566" });
@@ -648,7 +648,9 @@ describe("ambiguity, spoiling and receipts", () => {
     const device = await enrollOwner();
     const wait = await register(device);
     expect(await offer(device, mail())).toBe("handled");
-    expect(await offer(device, mail({ codes: [{ value: "999999", length: 6 }] }))).toBe("handled");
+    expect(await offer(device, mail({ codes: [{ value: "999999", display: "999999" }] }))).toBe(
+      "handled",
+    );
     expect(await peek(device, wait.id)).toEqual({ status: "spoiled" });
     // A further source for it is the person's, as for an ambiguous wait.
     expect(await offer(device, mail())).toBe("not_applicable");
@@ -661,7 +663,7 @@ describe("ambiguity, spoiling and receipts", () => {
     const stub = codeWaitsOf(exports.CodeWaits, device.ownerId);
     const results = await Promise.all([
       stub.offer(mail()),
-      stub.offer(mail({ codes: [{ value: "999999", length: 6 }] })),
+      stub.offer(mail({ codes: [{ value: "999999", display: "999999" }] })),
     ]);
     expect(results).toEqual(["handled", "handled"]);
     expect(await peek(device, wait.id)).toEqual({ status: "spoiled" });
@@ -700,14 +702,14 @@ describe("ambiguity, spoiling and receipts", () => {
     expect(await peek(device, wait.id)).toMatchObject({ status: "ready" });
   });
 
-  it("answers not_applicable for a known operation with another request hash", async () => {
+  it("rejects a known operation with another request hash", async () => {
     const device = await enrollOwner();
     const waits = codeWaitsOf(exports.CodeWaits, device.ownerId);
     const source = mail();
     expect(await offer(device, source)).toBe("not_applicable");
     const wait = await register(device);
     const changed = { ...source, requestSha256: "b".repeat(64), receivedAt: soon() };
-    expect(await offer(device, changed)).toBe("not_applicable");
+    expect(await offer(device, changed)).toBe("rejected");
     expect(await peek(device, wait.id)).toEqual({ status: "waiting" });
     expect(await waits.receipt(source.operationId, changed.requestSha256)).toBe("not_found");
     expect(await waits.receipt(source.operationId, source.requestSha256)).toBe("not_applicable");
@@ -723,7 +725,7 @@ describe("storage and expiry", () => {
     await offer(device, mail({ codes: [], links: [{ url, host: "luma.com" }] }));
     await offer(
       device,
-      mail({ authenticatedDomain: "example.org", codes: [{ value: "731942", length: 6 }] }),
+      mail({ authenticatedDomain: "example.org", codes: [{ value: "731942", display: "731942" }] }),
     );
     const stored = await runInDurableObject(
       codeWaitsOf(exports.CodeWaits, device.ownerId),

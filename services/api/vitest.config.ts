@@ -42,6 +42,8 @@ export default defineConfig({
           ACCESS_AUD: "pateat-test-audience",
           OIDC_ISSUER: "https://pateat.invalid",
           OIDC_SIGNING_KEYS: oidcSigningKeys,
+          // A synthetic owner ID no test owner has; FumiOffer tests set their own owner's.
+          FUMI_OWNER_ID: "fumi-test-owner-absent",
           // A synthetic extension ID; Pateat's own is listed only in production.
           PAIRING_EXTENSION_IDS: ["abcdefghijklmnopabcdefghijklmnop"],
         },

@@ -4397,17 +4397,24 @@ browser's own handling would differ.
 Implementation module ownership is described in the
 [development workflow](development.md#workspace-and-tasks).
 
-Use one optional Cloudflare Worker and D1 for private settings/recipe revisions
-and inference. Do not add queues, further Durable Objects, browser rendering,
-vector search, or an agent framework without a demonstrated need. The one Durable
-Object, `CodeWaits` (one per owner, SQLite storage), holds a login's wait for a code or
-sign-in link sent to the person and answers the extension's held request when one
-arrives ([ADR 0092](adr/0092-codes-and-links-sent-to-the-person.md)); a value is kept
-only encrypted to the wait's key and never reaches D1. Use bound SQL
-parameters through the approved Drizzle integration, with Hono for API routing
-and middleware. Owner scope, conditional revision writes and D1 batch behavior
-remain explicit application responsibilities. The current Worker implements the
-sync, pairing and device management routes, the recipe generation routes of
+Use one optional Cloudflare Worker and D1 for private settings/recipe revisions and
+inference. Do not add queues, further Durable Objects, browser rendering, vector search,
+or an agent framework without a demonstrated need. The one Durable Object, `CodeWaits`
+(one per owner, SQLite storage), holds a login's wait for a code or sign-in link sent to
+the person and answers the extension's held request when one arrives
+([ADR 0092](adr/0092-codes-and-links-sent-to-the-person.md)); a value is kept only
+encrypted to the wait's key and never reaches D1. fumi, the owner's mail and SMS
+archive, offers it each mail or SMS that carries a code or sign-in link through the
+Worker's `FumiOffer` entrypoint over a Service Binding: the owner `FUMI_OWNER_ID` (an
+optional secret; unset, `FumiOffer` takes nothing) names gets them, and a mail of
+another domain or an SMS that names the site only in words is matched by a model check
+(Clef first, then Claude) that sees the site, the title, the sender and the text with
+every code and link masked, within at most 3,500 ms of fumi's 5,000
+([API](../services/api/README.md#fumioffer)). Use bound SQL parameters through the
+approved Drizzle integration, with Hono for API routing and middleware. Owner scope,
+conditional revision writes and D1 batch behavior remain explicit application
+responsibilities. The current Worker implements the sync, pairing and device management
+routes, the recipe generation routes of
 [ADR 0018](adr/0018-recipe-generation-route.md) and a payment page's card judgement
 (`POST /v1/card-forms`, ADR 0035 amendment of 2026-12-11), with their limits and the
 [ADR 0012](adr/0012-inference-request-log.md) request log with each request's times, and
@@ -4422,7 +4429,8 @@ use in `recipe_layout_uses` and which call made each part of a recipe in
 
 The owner part `codeSenders` holds at most 300 senders learned for a site's codes, each
 `{ site, channel, sender, learnedAt }`: the site's registrable domain, `email` with the
-lowercase domain that passed DMARC, or `sms` with the trimmed sender the phone reported
+lowercase authenticated domain fumi offers (the From domain with an aligned DKIM
+signature), or `sms` with the trimmed sender the phone reported
 (at most 32 characters), and the ISO 8601 instant it was learned. There is one entry per
 site, channel and sender, ignoring case (`codeSenderKey`); `learnCodeSender` replaces an
 entry learned again in place with its new instant and, past 300 entries or 32 KiB of

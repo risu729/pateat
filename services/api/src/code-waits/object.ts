@@ -7,8 +7,14 @@ import type {
 } from "@pateat/contracts";
 import { DurableObject } from "cloudflare:workers";
 import * as v from "valibot";
-import { matchOffer, type MatchedValue, type MatchedWait } from "./match";
-import { codeOfferSchema, type CodeOffer, type CodeOfferResult } from "./offer";
+import { matchOffer, needsModelCheck, type MatchedValue, type MatchedWait } from "./match";
+import {
+  codeOfferSchema,
+  type CodeOffer,
+  type CodeOfferResult,
+  type ModelQuestion,
+  type StoredOfferResult,
+} from "./offer";
 import { importWaitKey, sealValue } from "./seal";
 
 /** How long a wait lasts from its registration (ADR 0092). */
@@ -28,6 +34,7 @@ type WaitRow = {
   id: string;
   device_id: string;
   site: string;
+  title: string;
   channel: "email" | "sms" | "any";
   kind: "code" | "link";
   code_length: number | null;
@@ -42,6 +49,17 @@ type WaitRow = {
 };
 
 export type CodeWaitRegistration = CodeWaitCreated | "limit" | "bad_key";
+
+/** What the match reads of a stored wait. */
+const matchedWait = (row: WaitRow): MatchedWait => ({
+  site: row.site,
+  channel: row.channel,
+  kind: row.kind,
+  codeLength: row.code_length,
+  since: row.since,
+  expires: row.expires,
+  senders: JSON.parse(row.senders) as CodeWaitSenders,
+});
 
 /**
  * One owner's waits for a code or link sent to the person (ADR 0092), addressed by
@@ -229,7 +247,7 @@ export class CodeWaits extends DurableObject<Env> {
 
   #receipt(operationId: string) {
     return this.ctx.storage.sql
-      .exec<{ request_sha256: string; result: CodeOfferResult }>(
+      .exec<{ request_sha256: string; result: StoredOfferResult }>(
         "SELECT request_sha256, result FROM receipts WHERE operation_id = ?",
         operationId,
       )
@@ -240,47 +258,77 @@ export class CodeWaits extends DurableObject<Env> {
    * The stored result of an earlier offer, for fumi's `receipt()`; `not_found` for an
    * operation not offered, or offered with another request hash.
    */
-  receipt(operationId: string, requestSha256: string): CodeOfferResult | "not_found" {
+  receipt(operationId: string, requestSha256: string): StoredOfferResult | "not_found" {
     const row = this.#receipt(operationId);
     return row?.request_sha256 === requestSha256 ? row.result : "not_found";
   }
 
-  /**
-   * Gives a mail or SMS to the one wait it matches (ADR 0092, Matching): `handled` when
-   * exactly one wait matches, `not_applicable` otherwise. Two or more matching waits are
-   * all made ambiguous; a matching wait that already holds a value is spoiled. A repeated
-   * operation answers its stored result without matching again, and the same
-   * `operationId` with another request hash answers `not_applicable` without matching or
-   * storing anything. A source that fails `codeOfferSchema` matches nothing. Each wait is
-   * matched with the learned senders it was registered with. No other call runs until it
-   * is done, so two offers never both see a wait as waiting.
-   */
-  async offer(source: CodeOffer): Promise<CodeOfferResult> {
-    const checked = v.safeParse(codeOfferSchema, source);
-    if (!checked.success) return "not_applicable";
-    return this.ctx.blockConcurrencyWhile(() => this.#offer(checked.output));
+  #liveWaits(now: number) {
+    return this.ctx.storage.sql
+      .exec<WaitRow>("SELECT * FROM waits WHERE expires > ?", now)
+      .toArray()
+      .map((row) => ({ row, wait: matchedWait(row) }));
   }
 
-  async #offer(source: CodeOffer): Promise<CodeOfferResult> {
+  /**
+   * The waits the model check must be asked about before `offer(source)` (ADR 0092,
+   * Matching, step 3): each live wait that `source` matches by every rule but its sender,
+   * and only when some wait it could match can still take it (one that is neither
+   * ambiguous nor spoiled). None for a source that fails `codeOfferSchema`, or whose
+   * operation already has a result, so a repeated offer asks no model.
+   */
+  modelQuestions(source: CodeOffer): ModelQuestion[] {
+    const checked = v.safeParse(codeOfferSchema, source);
+    if (!checked.success || this.#receipt(source.operationId)) return [];
+    const waits = this.#liveWaits(Date.now());
+    const asked = waits.filter(({ wait }) => needsModelCheck(wait, checked.output));
+    const open = (state: State) => state === "waiting" || state === "ready";
+    if (
+      !asked.length ||
+      ![...asked, ...waits.filter(({ wait }) => matchOffer(wait, checked.output))].some(({ row }) =>
+        open(row.state),
+      )
+    )
+      return [];
+    return asked.map(({ row }) => ({ waitId: row.id, site: row.site, title: row.title }));
+  }
+
+  /**
+   * Gives a mail or SMS to the one wait it matches (ADR 0092, Matching): `handled` when
+   * exactly one wait matches, `not_applicable` otherwise. `modelSaidYes` lists the waits
+   * the model check answered `yes` for; a wait it did not answer for, or answered
+   * otherwise, is not matched by step 3. Two or more matching waits are all made
+   * ambiguous; a matching wait that already holds a value is spoiled. A repeated operation
+   * answers its stored result without matching again, and the same `operationId` with
+   * another request hash answers `rejected` (fumi's protocol: a changed body under an
+   * operation is refused) without matching or storing anything. A new operation whose
+   * attempt expired (`expiresAt`, fumi's `attempt.expiresAt`) answers `retryable_error`
+   * with no effect, as fumi's protocol asks of a strict receiver just before its claim. A
+   * source that fails `codeOfferSchema` matches nothing. Each wait is matched with the
+   * learned senders it was registered with. No other call runs until it is done, so two
+   * offers never both see a wait as waiting.
+   */
+  async offer(
+    source: CodeOffer,
+    options: { modelSaidYes?: readonly string[]; expiresAt?: number } = {},
+  ): Promise<CodeOfferResult> {
+    const checked = v.safeParse(codeOfferSchema, source);
+    if (!checked.success) return "not_applicable";
+    return this.ctx.blockConcurrencyWhile(() => this.#offer(checked.output, options));
+  }
+
+  async #offer(
+    source: CodeOffer,
+    options: { modelSaidYes?: readonly string[]; expiresAt?: number },
+  ): Promise<CodeOfferResult> {
     const stored = this.#receipt(source.operationId);
-    if (stored)
-      return stored.request_sha256 === source.requestSha256 ? stored.result : "not_applicable";
+    if (stored) return stored.request_sha256 === source.requestSha256 ? stored.result : "rejected";
     const now = Date.now();
-    const rows = this.ctx.storage.sql
-      .exec<WaitRow>("SELECT * FROM waits WHERE expires > ?", now)
-      .toArray();
+    if (options.expiresAt !== undefined && now >= options.expiresAt) return "retryable_error";
+    const said = new Set(options.modelSaidYes ?? []);
     const matches: { row: WaitRow; value: MatchedValue }[] = [];
-    for (const row of rows) {
-      const wait: MatchedWait = {
-        site: row.site,
-        channel: row.channel,
-        kind: row.kind,
-        codeLength: row.code_length,
-        since: row.since,
-        expires: row.expires,
-        senders: JSON.parse(row.senders) as CodeWaitSenders,
-      };
-      const value = matchOffer(wait, source);
+    for (const { row, wait } of this.#liveWaits(now)) {
+      const value = matchOffer(wait, source, said.has(row.id));
       if (value) matches.push({ row, value });
     }
     const result = await this.#give(matches, source);
@@ -298,7 +346,7 @@ export class CodeWaits extends DurableObject<Env> {
   async #give(
     matches: { row: WaitRow; value: MatchedValue }[],
     source: CodeOffer,
-  ): Promise<CodeOfferResult> {
+  ): Promise<StoredOfferResult> {
     const forget = (id: string, state: State) => {
       this.ctx.storage.sql.exec("UPDATE waits SET state = ?, value = NULL WHERE id = ?", state, id);
       this.#wake(id);

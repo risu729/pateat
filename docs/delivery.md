@@ -160,7 +160,15 @@ The owner decided these on 2026-10-11, following the kogane repository:
   `cf workers secrets update <NAME> --worker pateat-api --type secret_text --text <value>`;
   cf refuses the update without `--type secret_text`. With several accounts visible to
   the login, cf also needs `CLOUDFLARE_ACCOUNT_ID`. Versions created by routine releases
-  keep the secrets.
+  keep the secrets. `FUMI_OWNER_ID`, the owner whose code waits fumi's offers go to
+  ([ADR 0092](adr/0092-codes-and-links-sent-to-the-person.md)), is optional and not
+  declared in `cloudflare.config.ts`: a release sends each declared secret as an
+  `inherit` binding, which the API refuses for a secret the Worker does not hold, while
+  cf deploy keeps undeclared secrets (`keepSecrets`). Releases therefore do not need it,
+  and `FumiOffer` stays inert (`not_applicable`) until the owner sets it to their owner
+  ID with that update command
+  (`cf workers secrets update FUMI_OWNER_ID --worker pateat-api ...`); a value that
+  names no owner keeps it inert too.
 - Delivery: the `Deploy tested server` job of `ci.yml` releases automatically after
   `CI Check` passes on a main push (the owner chose this single workflow on
   2026-10-12; it replaced a separate `deploy-server.yml` started by `workflow_run`).

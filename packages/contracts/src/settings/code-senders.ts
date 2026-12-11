@@ -18,9 +18,9 @@ export const codeSiteSchema = v.pipe(
 );
 
 /**
- * A mail sender: the domain that passed DMARC, as a lowercase host name with no trailing
- * dot, such as `anthropic.com` or `mail.example.com`; never an IP address or a bare public
- * suffix.
+ * A mail sender: the authenticated domain fumi offers (the From domain with an aligned
+ * DKIM signature), as a lowercase host name with no trailing dot, such as `anthropic.com`
+ * or `mail.example.com`; never an IP address or a bare public suffix.
  */
 export const codeEmailSenderSchema = v.pipe(
   v.string(),
