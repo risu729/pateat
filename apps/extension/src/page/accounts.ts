@@ -172,16 +172,14 @@ export function formAccounts(
 ): string[] {
   const identifier = /user|mail|login|account|ident/iu;
   const submitted = inputsOf(form, document).flatMap((input) => {
-    if (
-      !(
-        input.type !== "password" &&
-        (input.type === "hidden" || input.readOnly || input.matches(":disabled")) &&
-        input.value &&
-        (input.type === "email" ||
-          autocompleteTokens(input).some((token) => token === "username" || token === "email") ||
-          identifier.test(`${input.name} ${input.id}`))
-      )
-    )
+    if (!(
+      input.type !== "password" &&
+      (input.type === "hidden" || input.readOnly || input.matches(":disabled")) &&
+      input.value &&
+      (input.type === "email" ||
+        autocompleteTokens(input).some((token) => token === "username" || token === "email") ||
+        identifier.test(`${input.name} ${input.id}`))
+    ))
       return [];
     const found = shownAccounts(input.value).filter((entry) => !entry.includes("*"));
     if (found.length || input.type === "hidden" || !input.readOnly) return found;

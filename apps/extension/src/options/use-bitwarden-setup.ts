@@ -84,12 +84,14 @@ export function useBitwardenSetup({
   // Whether the running sign-in, and so its challenge, is that add.
   const adding = useRef(false);
   const draft = useRef({ name, email });
+  // oxlint-disable-next-line react/refs -- reply handlers of older renders read the latest draft
   draft.current = { name, email };
   const passwordInput = useRef<HTMLInputElement>(null);
   const codeInput = useRef<HTMLInputElement>(null);
   const regionSelect = useRef<HTMLSelectElement>(null);
   const statusOutput = useRef<HTMLOutputElement>(null);
   const catalogChanged = useRef(onCatalogChanged);
+  // oxlint-disable-next-line react/refs -- the effects call the latest callback
   catalogChanged.current = onCatalogChanged;
   function clearSecrets() {
     setPassword("");
@@ -161,7 +163,7 @@ export function useBitwardenSetup({
       client.close();
     };
     // This lifetime belongs to the exact client; metadata loads are never automatic retries.
-    // oxlint-disable-next-line react/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [client]);
   /** `endsAdd`: the reply answers this page's add, so its read is the add's last chance. */
   async function receive(result: SetupReply, epoch: number, endsAdd = false) {

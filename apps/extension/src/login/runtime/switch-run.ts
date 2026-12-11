@@ -288,6 +288,7 @@ export async function runSwitch(
         rt.picked.delete(tab.id);
         void quietly(rt, () => saveSession(rt));
       }
+      // oxlint-disable-next-line no-await-in-loop -- each forget rewrites the persisted records this loop walks
       await forget(rt, key).catch(() => undefined);
     }
   const page = top();

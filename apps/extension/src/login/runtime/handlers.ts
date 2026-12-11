@@ -389,6 +389,7 @@ export async function enterHandler(
     )
       detailPicks.set(
         entry.index,
+        // oxlint-disable-next-line no-await-in-loop -- the shown handlers are checked one after another, as before
         await detailInput(rt, run, entry.handler, (wait) => detailWaits.set(entry.index, wait)),
       );
   if (!current(rt, run)) return true;
