@@ -54,7 +54,7 @@ export async function sealValue(
   };
 }
 
-/** The extension's side of `sealValue`, for tests; the extension's own comes later. */
+/** The extension's side of `sealValue`, for tests; the extension's own is `openCodeWaitValue`. */
 export async function openValue(
   privateKey: CryptoKey,
   waitId: string,

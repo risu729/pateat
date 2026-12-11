@@ -4367,6 +4367,31 @@ use in `recipe_layout_uses` and which call made each part of a recipe in
 `recipe_unit_sources` ([recipe layouts](#recipe-layouts)), as described in
 [its README](../services/api/README.md).
 
+The extension's side of a wait (`apps/extension/src/service/code-waits.ts`, not used by
+logins yet) sends only the page's registrable domain (none for an IP address,
+`localhost` or a bare public suffix), its title, the channel, the kind, a code length
+within the contract's bounds and the public half of a P-256 ECDH key made for that wait.
+The private key cannot be exported and is kept only in the worker's memory, by wait ID,
+never in storage; acknowledging or removing the wait forgets it, and a wait whose key a
+restarted worker no longer holds ends `lost`, upon which the caller removes it. Only
+each live wait's ID is recorded in `chrome.storage.session` (`pateat.code-waits.v1`), so
+the background removes the waits a stopped worker left when it starts
+(`removeLeftoverCodeWaits`); ending a wait without its key sends `DELETE`. The held
+`GET` is asked again at once on `waiting`, with a 28-second request bound under Chrome's
+30 seconds, and a `keepAlive` the caller gives keeps the worker up meanwhile; a network
+failure or 5xx is retried, at once and then after pauses of 0.5 to 2 seconds that only
+spread the attempts, and five in a row end the wait. Only a `waiting` the service held
+for at least half its 25 seconds starts that count again, as one the runtime cut short,
+such as from an overloaded object, comes back at once. A wait sends at most two requests
+for each 25 seconds from its registration to a minute past its expiry, plus the five
+failures, and ends `too-many-requests` past that. While `navigator.onLine` is false it
+sends nothing and waits for the `online` event, bounded by the expiry. A `ready` value
+is opened on the device and checked against the contract, the wait's kind and, unless
+the wait is on `any`, its channel. `recipientFits` compares its recipient with the
+item's username after trimming and ignoring case: `fits`, `differs`, or `unknown` when
+either is not an email address, such as an SMS's number or a handle; nothing of the
+value is logged.
+
 Initial human service authentication uses Cloudflare Access, validated through a
 supported integration or verified JWT, not an untrusted email header. Access-free
 OIDC/passkey authentication is a later adapter. Self-hosting is the target, but
