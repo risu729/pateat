@@ -158,7 +158,11 @@ export const executionResultSchema = v.strictObject({
    * off the document's origin to a destination the background did not allow, or the
    * background could not decide that now (ADR 0051). A rejected fill names typing refusal,
    * the input validity flag, a new ARIA mark, new alert/status feedback, or form validation;
-   * only fixed codes leave the content script (ADR 0010).
+   * only fixed codes leave the content script (ADR 0010). A fill of a code sent to the
+   * person (ADR 0092) is refused, before anything is typed, when no watch of the person's
+   * typing ran in the document (`code-unwatched`), the person typed into the code's inputs
+   * or its input holds a value (`code-typed`, also between its characters), or the page's
+   * words no longer say the code was sent (`code-not-sent`).
    */
   detail: v.optional(
     v.picklist([
@@ -202,6 +206,9 @@ export const executionResultSchema = v.strictObject({
       "alert-shown",
       "status-shown",
       "form-invalid",
+      "code-unwatched",
+      "code-typed",
+      "code-not-sent",
     ]),
   ),
   /** Zero-based index in the fill step's fields, when a field rejected the fill. */

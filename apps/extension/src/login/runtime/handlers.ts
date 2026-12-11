@@ -22,7 +22,7 @@ import { type LoginReport } from "./report";
 import { detailInput, asksAnotherQuestion, forgetDetail, offerDetails } from "./detail-fill";
 import { popupDetailFill } from "./detail-popup";
 import { allowed } from "./plan-2";
-import { registerSentCode } from "./sent-code";
+import { registerSentCode, sentCodeSubmitted } from "./sent-code";
 import type { Runtime } from "./state";
 
 /**
@@ -573,6 +573,8 @@ export async function codeSubmitted(rt: Runtime, run: Execution): Promise<boolea
     run.metadata.operationKind !== "click"
   )
     return false;
+  // The page submitted the code Pateat typed, as its click would have (ADR 0092).
+  sentCodeSubmitted(rt, run, run.metadata.stepIndex);
   // Held as after the click: a page that shows "Verifying" with the button still there
   // is neither judged nor settled while it verifies.
   run.heldClick = run.metadata.stepIndex;

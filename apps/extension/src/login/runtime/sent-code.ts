@@ -21,7 +21,8 @@ import { exportedSettings } from "../../service/settings-sync";
 import { loginUsernameFieldId } from "../vault";
 import { SENT_CODE_WATCH_MAX_MS, titleReplySchema } from "../wire";
 import { change, current, report, send } from "./attempt";
-import { terminal } from "./attempt-state";
+import { idle, terminal } from "./attempt-state";
+import { codeStep } from "./steps";
 import type { LoginReport } from "./report";
 import type { Authorized, Execution } from "./types";
 import type { Runtime } from "./state";
@@ -32,24 +33,37 @@ import type { Runtime } from "./state";
 // checks the address it was sent to against the item's username, and types it. Nothing of
 // the code, its sender, its recipient or the page's title is logged.
 
+/** The sender a code the model check matched would teach (ADR 0092, Learned senders). */
+type SentCodeLearn = { site: string; channel: "email" | "sms"; sender: string };
+
 /** One login's wait, in memory only (`Runtime.sentCodes`). */
 export type SentCodeWait = {
   handle: CodeWaitHandle;
   /** Ends the held request: the login ended, or the person typed into the code input. */
   controller: AbortController;
   registeredAt: number;
-  /** The wait's answer once asked; a code it brought is read again on a retried fill. */
+  /** The document the person's typing is watched in (`login.sent-code.watch`). */
+  watched?: string;
+  /**
+   * The wait's answer while the fill asks for it; dropped once read, so neither the code,
+   * its recipient nor its sender stays after its fill, nor after the wait ends.
+   */
   result?: Promise<CodeWaitResult>;
-  /** The person typed into the code input during the wait. */
+  /** The person typed into the code input during the wait, or after the code came. */
   typed?: true;
   /** A code of the wait was opened, so its end acknowledges it rather than removes it. */
   opened?: true;
-  /** The code went to the page. */
+  /** The code went to the page: no later fill types it again. */
   delivered?: true;
-  /** The wait ended on the service; the entry stays for what the login's end learns. */
+  /** The wait ended on the service. */
   ended?: true;
-  /** The sender a code that matched through the model check teaches once the login completes. */
-  learn?: { site: string; channel: "email" | "sms"; sender: string };
+  /** The sender the typed code would teach, until the step that submits the code. */
+  candidate?: SentCodeLearn;
+  /**
+   * The same once Pateat submitted its own typed code: taught only if the login's next
+   * state after the submission's result is `authenticated` (`sentCodeChanged`).
+   */
+  learn?: SentCodeLearn;
 };
 
 type CodeWaitReport = Extract<LoginReport, { type: "code-wait" }>;
@@ -115,6 +129,7 @@ export async function registerSentCode(
   rt: Runtime,
   run: Execution,
 ): Promise<SentCodeWait | undefined> {
+  sweepSentCodes(rt);
   const known = rt.sentCodes.get(run.metadata.id);
   if (known && !known.ended) return known;
   const channel = sentCodeChannel(run.recipe);
@@ -197,12 +212,19 @@ export async function sentCodeValue(
     );
     return undefined;
   };
-  // A restarted worker holds no wait, nor its key: the code is the person's.
-  if (!wait || wait.ended || !rt.codeWaits || !field) {
-    reportWait(rt, run, "ended", { reason: "lost" });
-    return leave("code-wait-lost");
+  // A restarted worker holds no wait, nor its key: the code is the person's. A code already
+  // typed is not typed again.
+  if (!wait || wait.ended || wait.delivered || !rt.codeWaits || !field) {
+    reportWait(rt, run, "ended", { reason: wait?.delivered ? "delivered" : "lost" });
+    return leave(wait?.delivered ? "code-wait-delivered" : "code-wait-lost");
   }
-  if (!wait.result) {
+  if (wait.typed) {
+    reportWait(rt, run, "typed", { waitedMs: Math.max(0, Date.now() - wait.registeredAt) });
+    return leave("code-typed");
+  }
+  // The person's typing is watched in the document the code goes to, also when the login
+  // goes on in a new one while it waits.
+  if (wait.watched !== run.live.document.documentId) {
     const left = wait.handle.expires + CODE_WAIT_CLOCK_SLACK_MS - Date.now();
     const watched = await send(rt, run.live, {
       type: "login.sent-code.watch",
@@ -212,12 +234,16 @@ export async function sentCodeValue(
     });
     if (!current(rt, run)) return undefined;
     if ((watched as { ok?: unknown } | undefined)?.ok !== true) return leave("code-field-gone");
-    wait.result = rt.codeWaits.awaitCodeWait(wait.handle, { signal: wait.controller.signal });
+    wait.watched = run.live.document.documentId;
   }
+  wait.result ??= rt.codeWaits.awaitCodeWait(wait.handle, { signal: wait.controller.signal });
   const result = await wait.result;
+  // A login that goes on in another run reads the same answer there.
   if (!current(rt, run) || terminal(run.metadata)) return undefined;
+  delete wait.result;
   const waitedMs = Math.max(0, Date.now() - wait.registeredAt);
   if (wait.typed) {
+    forgetResult(result);
     reportWait(rt, run, "typed", { waitedMs });
     return leave("code-typed");
   }
@@ -228,6 +254,7 @@ export async function sentCodeValue(
   }
   wait.opened = true;
   if (result.kind !== "code") {
+    forgetResult(result);
     reportWait(rt, run, "ended", { reason: "unreadable", waitedMs });
     return leave("code-wait-unreadable");
   }
@@ -243,16 +270,20 @@ export async function sentCodeValue(
         fieldId,
       })
       .catch(() => undefined);
-  if (!current(rt, run)) return undefined;
+  if (!current(rt, run)) {
+    forgetResult(result);
+    return undefined;
+  }
   const fits = username ? recipientFits(result.recipient, username) : "unknown";
   username = "";
   if (fits === "differs") {
+    forgetResult(result);
     reportWait(rt, run, "recipient-differs", { via: result.via, waitedMs });
     return leave("recipient-differs");
   }
   const site = registrableSite(run.recipe.origin);
   if (result.via === "model" && result.sender && site)
-    wait.learn = { site, channel: result.channel, sender: result.sender };
+    wait.candidate = { site, channel: result.channel, sender: result.sender };
   reportWait(rt, run, "arrived", {
     channel: result.channel,
     via: result.via,
@@ -260,52 +291,178 @@ export async function sentCodeValue(
     waitedMs,
   });
   wait.delivered = true;
-  return result.value;
+  const { value } = result;
+  forgetResult(result);
+  return value;
+}
+
+/**
+ * The document refused to type the sent code (ADR 0092): the person typed into its inputs,
+ * no watch of their typing ran there, or the page no longer says a code was sent, as after
+ * the person switched it to an authenticator app's code. The page is left to them as
+ * `challenge`, and the code teaches nothing. False for another failure.
+ */
+export async function sentCodeRefused(
+  rt: Runtime,
+  run: Execution,
+  operation: LoginOperation,
+  output: { detail?: string | undefined; mutation: "none" | "possible" },
+): Promise<boolean> {
+  const { detail } = output;
+  if (detail !== "code-typed" && detail !== "code-not-sent" && detail !== "code-unwatched")
+    return false;
+  const wait = rt.sentCodes.get(run.metadata.id);
+  if (wait) {
+    delete wait.candidate;
+    delete wait.learn;
+  }
+  if (detail === "code-typed") reportWait(rt, run, "typed");
+  else reportWait(rt, run, "ended", { reason: detail.slice("code-".length) });
+  await change(
+    rt,
+    run,
+    {
+      type: "VALUE_REJECTED",
+      operationId: operation.operationId,
+      document: run.live.document,
+      stage: output.mutation === "none" ? "before-fill" : "after-fill",
+      challenge: true,
+    },
+    undefined,
+    detail,
+  );
+  return true;
+}
+
+/** Blanks what a wait's answer carried, once nothing reads it any more. */
+function forgetResult(result: CodeWaitResult): void {
+  if ("status" in result) return;
+  if (result.kind === "code") result.value = "";
+  else result.url = "";
+  result.recipient = "";
+  if (result.sender !== undefined) result.sender = "";
 }
 
 /**
  * The person typed into the code input while the login waited (ADR 0092): the wait is
  * stopped, and the login, once its fill reads why, removes it and leaves the input to them.
- * A wait that already brought its code is not stopped.
+ * After the code came, a later fill types nothing, and the code, which the person may have
+ * changed, teaches no sender.
  */
 export function sentCodeTyped(rt: Runtime, run: Execution): void {
   const wait = rt.sentCodes.get(run.metadata.id);
-  if (!wait || wait.ended || wait.delivered || wait.typed) return;
+  if (!wait || wait.ended || wait.typed) return;
   wait.typed = true;
-  wait.controller.abort();
+  delete wait.candidate;
+  delete wait.learn;
+  if (!wait.delivered) wait.controller.abort();
+}
+
+/**
+ * The step at `index`, a `sent-code` handler's fill that submits or its button, submitted
+ * the code Pateat typed (ADR 0092): the sender it would teach is taught if the login's next
+ * result is `authenticated`. Any other submission teaches nothing.
+ */
+export function sentCodeSubmitted(rt: Runtime, run: Execution, index: number): void {
+  const wait = rt.sentCodes.get(run.metadata.id);
+  if (!wait?.candidate) return;
+  const handler = attemptPlan(run.recipe, run.metadata)?.[index]?.handler;
+  if (
+    wait.delivered &&
+    handler !== undefined &&
+    run.recipe.handlers?.[handler]?.kind === "sent-code" &&
+    codeStep(run.recipe, run.metadata, index) !== undefined
+  )
+    wait.learn = wait.candidate;
+  delete wait.candidate;
+}
+
+/**
+ * The login waits for the person, as for a CAPTCHA, after its code was typed: whatever
+ * signs in then, the code teaches no sender (ADR 0092).
+ */
+export function sentCodeLeft(rt: Runtime, run: Execution): void {
+  const wait = rt.sentCodes.get(run.metadata.id);
+  if (!wait) return;
+  delete wait.candidate;
+  delete wait.learn;
+}
+
+/** The states a login passes from its code's submission to its result. */
+const toResult = new Set(["awaiting-result", "reconciling", "authenticated"]);
+/** And from the code's fill to its submission, a retried click included. */
+const toSubmission = new Set([
+  "ready",
+  "executing",
+  "submit-intent",
+  "retryable",
+  "awaiting-result",
+  "reconciling",
+]);
+
+/**
+ * After each change of a login with a wait (ADR 0092): a sender is taught only when the
+ * login reaches `authenticated` straight from the submission of the code Pateat typed, so
+ * a code refused, shown again, never typed or left to the person, or a login that went on
+ * to another step, teaches nothing. A login that ended or is left to the person ends its
+ * wait (`settleSentCode`).
+ */
+export async function sentCodeChanged(rt: Runtime, run: Execution): Promise<void> {
+  const wait = rt.sentCodes.get(run.metadata.id);
+  if (!wait) return;
+  const { state } = run.metadata;
+  if (wait.learn && (!toResult.has(state) || idle(run.metadata))) delete wait.learn;
+  if (wait.candidate && (!toSubmission.has(state) || idle(run.metadata))) delete wait.candidate;
+  if (terminal(run.metadata) || idle(run.metadata)) await settleSentCode(rt, run);
 }
 
 /**
  * Ends the login's wait on the service once the login is over or left to the person:
- * acknowledged when a code of it was opened, else removed. A completed login that typed a
- * code which matched through the model check learns its sender first (ADR 0092, Learned
- * senders). The entry goes once the login has ended for good.
+ * acknowledged when a code of it was opened, else removed, and the entry goes. A completed
+ * login whose own typed code was its last submission learns the code's sender (ADR 0092,
+ * Learned senders).
  */
-export async function settleSentCode(rt: Runtime, run: Execution): Promise<void> {
+async function settleSentCode(rt: Runtime, run: Execution): Promise<void> {
   const wait = rt.sentCodes.get(run.metadata.id);
   if (!wait) return;
-  if (!wait.ended) {
-    wait.ended = true;
-    wait.controller.abort();
-    const end = wait.opened ? rt.codeWaits?.ackCodeWait : rt.codeWaits?.removeCodeWait;
-    void end?.(wait.handle);
-  }
-  if (run.metadata.state === "authenticated" && !run.metadata.unconfirmed && wait.learn) {
-    const learn = wait.learn;
-    delete wait.learn;
-    await learnSender(rt, run, learn);
-  }
-  if (terminal(run.metadata)) rt.sentCodes.delete(run.metadata.id);
+  const learn =
+    run.metadata.state === "authenticated" && !run.metadata.unconfirmed ? wait.learn : undefined;
+  forgetSentCode(rt, run.metadata.id);
+  if (learn) await learnSender(rt, run, learn);
 }
 
-/** Drops a closed tab's wait: it is removed on the service, as nothing types its code. */
+/**
+ * Drops a login's wait once its login left `rt.attempts` or ended: removed on the service,
+ * or acknowledged when a code of it was opened, as nothing types its code; with it go the
+ * answer it held and any sender it would teach.
+ */
 export function forgetSentCode(rt: Runtime, attemptId: string): void {
   const wait = rt.sentCodes.get(attemptId);
+  if (!wait) return;
   rt.sentCodes.delete(attemptId);
-  if (!wait || wait.ended) return;
+  delete wait.result;
+  delete wait.candidate;
+  delete wait.learn;
+  if (wait.ended) return;
+  wait.ended = true;
   wait.controller.abort();
   const end = wait.opened ? rt.codeWaits?.ackCodeWait : rt.codeWaits?.removeCodeWait;
   void end?.(wait.handle);
+}
+
+/**
+ * Drops the waits of logins that are gone: neither run in a tab nor kept, not yet ended,
+ * in the tabs' records, as after a path that let its login go without ending it.
+ */
+export function sweepSentCodes(rt: Runtime): void {
+  if (!rt.sentCodes.size) return;
+  const live = new Set([
+    ...[...rt.attempts.values()].map((run) => run.metadata.id),
+    ...[...rt.persisted.values()]
+      .filter((metadata) => !terminal(metadata) && !idle(metadata))
+      .map((metadata) => metadata.id),
+  ]);
+  for (const id of [...rt.sentCodes.keys()]) if (!live.has(id)) forgetSentCode(rt, id);
 }
 
 /**
@@ -314,11 +471,7 @@ export function forgetSentCode(rt: Runtime, attemptId: string): void {
  * model call. A sender the list refuses, or one that would push the settings document over
  * its cap, is not learned; the log says why, never the sender.
  */
-async function learnSender(
-  rt: Runtime,
-  run: Execution,
-  learn: NonNullable<SentCodeWait["learn"]>,
-): Promise<void> {
+async function learnSender(rt: Runtime, run: Execution, learn: SentCodeLearn): Promise<void> {
   const entry = v.safeParse(codeSenderSchema, {
     ...learn,
     sender: learn.channel === "email" ? learn.sender.toLowerCase() : learn.sender.trim(),

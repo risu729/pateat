@@ -66,7 +66,7 @@ import { confirmPickStart } from "./confirm-pick";
 import { probeMode } from "./constants";
 import { type Sender, type Execution } from "./types";
 import { change, send, current, saveSession, report, inProgress, unsubmitted } from "./attempt";
-import { forgetSentCode, sentCodeTyped } from "./sent-code";
+import { forgetSentCode, sentCodeTyped, sweepSentCodes } from "./sent-code";
 import { popupChoice, popupStatus, pickFor, clearChoice, defaultChosenFor } from "./choice";
 import {
   pauseFor,
@@ -771,9 +771,12 @@ export function forgetTab(rt: Runtime, tabId: number, closed = false): void {
   const storedAtDrop =
     gone && [...rt.persisted.values()].find((metadata) => metadata.id === gone.metadata.id);
   if (gone) rt.continuations.delete(gone.metadata.id);
-  // A closed tab's wait for a sent code is removed: nothing types its code (ADR 0092).
+  // A closed tab's wait for a sent code is removed: nothing types its code (ADR 0092). A
+  // replaced tab's login goes on in the new tab with its wait; any other wait whose login
+  // is gone goes too.
   if (gone && closed) forgetSentCode(rt, gone.metadata.id);
   rt.attempts.delete(tabId);
+  sweepSentCodes(rt);
   rt.effects.delete(tabId);
   rt.passkeyPages.delete(tabId);
   rt.signInUrls.delete(tabId);

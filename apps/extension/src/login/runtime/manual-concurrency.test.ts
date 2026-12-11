@@ -70,6 +70,7 @@ function harness() {
     switchesRunning: new Set(),
     switchStates: new Map(),
     attempts: new Map(),
+    sentCodes: new Map(),
     persisted: new Map(),
     effects: new Map(),
     continuations: new Map(),

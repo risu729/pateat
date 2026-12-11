@@ -389,9 +389,9 @@ export const commandSchema = v.variant("type", [
   /**
    * While the login waits for a code sent to the person (ADR 0092): reports once, with
    * `login.document.code-typed`, when the person types into the code input `target` on
-   * `path`, or into another input of its form, by a trusted event, for up to `timeoutMs`.
-   * It never reads a value. A later watch, the login's next command to fill or click, or
-   * its end stops it.
+   * `path`, or into another of the code's text inputs, by a trusted event, for up to
+   * `timeoutMs`. It never reads a value. A later watch, or the login's end or watch, stops
+   * it; the document keeps whether the person typed, and refuses the code's fill if so.
    */
   v.strictObject({
     version: v.literal(1),

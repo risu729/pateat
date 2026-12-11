@@ -22,7 +22,7 @@ import {
 } from "./text";
 
 /** An input of a kind Pateat fills, whether or not it is shown or can be written now. */
-function textInput(element: Element | undefined): element is HTMLInputElement {
+export function textInput(element: Element | undefined): element is HTMLInputElement {
   return (
     element instanceof HTMLInputElement &&
     !["hidden", "file", "submit", "button", "image", "reset", "checkbox", "radio"].includes(

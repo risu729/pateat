@@ -757,10 +757,12 @@ export type LoginReport = (
       /**
        * A login's wait for a code sent to the person (ADR 0092). `registered`, or
        * `unavailable` and `failed` with `reason`, when it is registered; `arrived` when
-       * the code came, with `via`; `typed` when the person typed into the code input,
-       * `recipient-differs` when the code was sent to another address, and `ended` with
-       * the wait's status as `reason` (`expired`, `ambiguous`, `spoiled`, `gone`, `lost` or
-       * a request's failure) when it brought no code; `learned` or `not-learned` with
+       * the code came, with `via`; `typed` when the person typed into the code's inputs,
+       * or the document refused the code because they had, `recipient-differs` when the
+       * code was sent to another address, and `ended` with the wait's status as `reason`
+       * (`expired`, `ambiguous`, `spoiled`, `gone`, `lost` or a request's failure) when it
+       * brought no code, `delivered` for a fill retried after the code went in, or
+       * `not-sent` or `unwatched` when the document refused the code (ADR 0092); `learned` or `not-learned` with
        * `reason` for the sender a code taught. `waitedMs` is how long the code took.
        * Never a code, a sender, a recipient or a title.
        */

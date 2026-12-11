@@ -8,6 +8,7 @@ import { clearChoice } from "./choice";
 import { manualHeldElsewhere, tabAttempt, recordFor } from "./hold";
 import { terminal, passiveFillWaiting } from "./attempt-state";
 import { forget } from "./session-store";
+import { forgetSentCode } from "./sent-code";
 import { MANUAL_START_MS, endManual, manualTimedOut, type ManualStart } from "./manual-scope";
 import { cancelSso, ssoWaiting } from "./sso/flow";
 import { endConfirmPick } from "./confirm-pick-scope";
@@ -285,6 +286,7 @@ async function startManual(rt: Runtime, request: ManualStartRequest): Promise<Ma
       }
       // Remove only the idle run before the storage write yields; an observer must not wake it meanwhile.
       if (rt.attempts.get(tabId)?.metadata.id === recorded.id) rt.attempts.delete(tabId);
+      forgetSentCode(rt, recorded.id);
       if (rt.effects.get(tabId)?.attemptId === recorded.id) rt.effects.delete(tabId);
       rt.continuations.delete(recorded.id);
       await forget(rt, recordKey(tabId, live.document.origin));

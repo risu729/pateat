@@ -19,6 +19,7 @@ import { pageOff, recordedFillShows } from "./sign-in-fill";
 import { probeRecipe } from "../dummy";
 import { explicitlyPicked, pagePermission } from "./page-permission";
 import { terminal } from "./attempt-state";
+import { forgetSentCode } from "./sent-code";
 import { admitConfirm, offersConfirmGeneration } from "./confirm-admit";
 import { admitRecipe } from "./admit-recipe";
 import type { AdmitContext } from "./admit-context";
@@ -166,6 +167,7 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
     const own = rt.attempts.get(tabId);
     const recipe = own?.metadata.id === released.id ? own.recipe : undefined;
     if (rt.attempts.get(tabId)?.metadata.id === released.id) rt.attempts.delete(tabId);
+    forgetSentCode(rt, released.id);
     const unpicked = rt.picked.get(tabId)?.attemptId === released.id && rt.picked.delete(tabId);
     // The page that showed the rejection is never filled with an account again: the site
     // just refused what was filled there.
@@ -220,6 +222,8 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
     const run = rt.attempts.get(tabId);
     const own = run?.metadata.id === watchedLogin.id ? run : undefined;
     if (own) rt.attempts.delete(tabId);
+    // Nor does a wait for a code sent to the person outlive it (ADR 0092).
+    forgetSentCode(rt, watchedLogin.id);
     if (rt.picked.get(tabId)?.attemptId === watchedLogin.id) rt.picked.delete(tabId);
     // The tab must keep asking after a restart, so its ask is stored first.
     rt.stoppedAsks.add(watchedKey);
@@ -296,6 +300,7 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
       type: "POLICY_CHANGED",
     });
     if (own) rt.attempts.delete(ctx.document.tabId);
+    forgetSentCode(rt, ctx.recorded.id);
     reportAttempt(rt, ended, own?.recipe, { cause: "paused" });
     try {
       await forget(rt, recordKey(ctx.document.tabId, ctx.recorded.account.origin));
@@ -367,6 +372,7 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
     const released = ctx.recorded;
     if (rt.attempts.get(ctx.document.tabId)?.metadata.id === released.id)
       rt.attempts.delete(ctx.document.tabId);
+    forgetSentCode(rt, released.id);
     if (rt.picked.get(ctx.document.tabId)?.attemptId === released.id) {
       rt.picked.delete(ctx.document.tabId);
       void quietly(rt, () => saveSession(rt));
@@ -423,6 +429,7 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
     const released = ctx.recorded;
     if (rt.attempts.get(ctx.document.tabId)?.metadata.id === released.id)
       rt.attempts.delete(ctx.document.tabId);
+    forgetSentCode(rt, released.id);
     if (rt.picked.get(ctx.document.tabId)?.attemptId === released.id)
       rt.picked.delete(ctx.document.tabId);
     rt.stoppedAsks.add(ctx.askKey);

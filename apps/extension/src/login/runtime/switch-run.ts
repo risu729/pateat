@@ -21,6 +21,7 @@ import { report, send, spinning, saveSession } from "./attempt";
 import { type LiveDocument } from "./types";
 import { SWITCH_CHECK_MS, SWITCH_POLL_MS, SWITCH_SETTLE_MS, SWITCH_QUIET_MS } from "./constants";
 import { quietly, forget } from "./session-store";
+import { forgetSentCode } from "./sent-code";
 import { startsFor } from "./generation-scope";
 import type { Runtime } from "./state";
 
@@ -282,6 +283,7 @@ export async function runSwitch(
   for (const [key, entry] of rt.persisted)
     if (before.has(entry.id) && entry.document.tabId === tab.id) {
       if (rt.attempts.get(tab.id)?.metadata.id === entry.id) rt.attempts.delete(tab.id);
+      forgetSentCode(rt, entry.id);
       if (rt.picked.get(tab.id)?.attemptId === entry.id) {
         rt.picked.delete(tab.id);
         void quietly(rt, () => saveSession(rt));

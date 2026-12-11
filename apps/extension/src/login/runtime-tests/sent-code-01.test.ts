@@ -418,6 +418,77 @@ describe("codes sent to the person (ADR 0092)", () => {
     expect(codeFills()).toEqual([]);
   });
 
+  describe("a login that goes without ending its wait", () => {
+    it("removes the wait of a login its paused site stops on the code page", async () => {
+      onClick({});
+      let pausedTill: number | undefined;
+      const { waits, handle } = codeWaits(stopped);
+      // The site is paused as its password page's button is pressed.
+      const clicked = fake.state.onExecute!;
+      fake.state.onExecute = async (message, tabId) => {
+        await clicked(message, tabId);
+        pausedTill = Date.now() + 60_000;
+      };
+      const h = harness(
+        {},
+        {
+          passkeys: noPasskey,
+          codeWaits: waits,
+          pauses: {
+            until: async () => pausedTill,
+            pause: async () => pausedTill,
+            resume: async () => false,
+            clearIncognito: async () => undefined,
+          },
+        },
+      );
+      h.recipes.recipe.mockResolvedValue(sent);
+      expect(await h.hello()).toEqual({ ok: true });
+      await vi.waitFor(() => expect(clicks("login")).toBe(1));
+      expect(waits.registerCodeWait).toHaveBeenCalledTimes(1);
+      fake.state.pageUrl = `${origin}/verify`;
+      fake.state.observedPath = "/verify";
+      fake.state.present = new Set(toCode.present);
+      expect(await h.hello({ documentId: "code-page" })).toEqual({ ok: false, reason: "paused" });
+      expect(waits.removeCodeWait).toHaveBeenCalledWith(handle);
+      expect(waits.awaitCodeWait).not.toHaveBeenCalled();
+      expect(codeFills()).toEqual([]);
+    }, 10_000);
+
+    it("leaves no wait once a watched login's first step shows again", async () => {
+      vi.useFakeTimers();
+      onClick({ login: toCode, confirm: toHome });
+      const { waits, handle } = codeWaits(stopped);
+      const report = vi.fn<(report: LoginReport) => void>();
+      const h = harness({}, { passkeys: noPasskey, report, codeWaits: waits });
+      h.recipes.recipe.mockResolvedValue(sent);
+      expect(await h.hello()).toEqual({ ok: true });
+      await until(() => waits.awaitCodeWait.mock.calls.length === 1);
+      await h.login.handle(
+        { version: 1, type: "login.document.code-typed", token: "synthetic-token" },
+        sender(),
+      );
+      await until(settled("watching", "challenge"));
+      // The code expired, and the person is back at the sign-in form.
+      fake.state.pageUrl = `${origin}/signin`;
+      fake.state.observedPath = "/signin";
+      fake.state.present = new Set(["password", "login"]);
+      await h.hello({ documentId: "back-at-start" });
+      await until(() =>
+        report.mock.calls.some(
+          ([value]) => value.type === "attempt" && value.outcome === "challenge-abandoned",
+        ),
+      );
+      // The tab fills its form again without pressing anything, so no new wait either.
+      expect(waits.registerCodeWait).toHaveBeenCalledTimes(1);
+      expect(waits.removeCodeWait).toHaveBeenCalledTimes(1);
+      expect(waits.removeCodeWait).toHaveBeenCalledWith(handle);
+      expect(waits.awaitCodeWait.mock.calls[0]![1]?.signal?.aborted).toBe(true);
+      expect(waits.ackCodeWait).not.toHaveBeenCalled();
+      expect(codeFills()).toEqual([]);
+    });
+  });
+
   describe("learning senders", () => {
     it("learns the sender of a code the model check matched once the login completes", async () => {
       onClick({ login: toCode, confirm: toHome });
@@ -458,7 +529,17 @@ describe("codes sent to the person (ADR 0092)", () => {
       10_000,
     );
 
-    it("learns nothing when the login does not complete", async () => {
+    /** The person signs in on the watched page by themselves: the site's home shows. */
+    async function personCompletes(h: ReturnType<typeof harness>) {
+      fake.state.pageUrl = `${origin}/home`;
+      fake.state.observedPath = "/home";
+      fake.state.present = new Set(["logout"]);
+      fake.state.extracted = { "signed-in": homePage };
+      await h.hello({ documentId: "person-home" }, false);
+      await until(settled("authenticated"), 60_000);
+    }
+
+    it("learns nothing from a code shown again, even once the person signs in", async () => {
       vi.useFakeTimers();
       onClick({ login: toCode, confirm: toCode });
       const { waits } = codeWaits(async () => code({ via: "model" }));
@@ -469,6 +550,59 @@ describe("codes sent to the person (ADR 0092)", () => {
       fake.state.pageUrl = `${origin}/verify`;
       await h.hello({ documentId: "again" }, false);
       await until(settled("watching", "challenge"), 5_000);
+      await until(() => waits.ackCodeWait.mock.calls.length === 1);
+      // The person types a code of their own, and the watched login completes.
+      await personCompletes(h);
+      expect(learnedSenders(h)).toBe(0);
+      expect(h.settings.settings.codeSenders ?? []).toEqual([]);
+    });
+
+    it("learns nothing when the document refused to type the code and the person signed in", async () => {
+      vi.useFakeTimers();
+      onClick({ login: toCode, confirm: toHome });
+      const clicked = fake.state.onExecute!;
+      fake.state.onExecute = async (message, tabId) => {
+        await clicked(message, tabId);
+        const fills = (message["values"] as { slot: string }[] | undefined) ?? [];
+        // The person typed into the code's form just before the code went in.
+        fake.state.executeReply = fills.some((value) => value.slot === "sent-code")
+          ? { ok: false, reason: "value-mismatch", detail: "code-typed", mutation: "none" }
+          : undefined;
+      };
+      const { waits, handle } = codeWaits(async () => code({ via: "model" }));
+      const report = vi.fn<(report: LoginReport) => void>();
+      const h = harness({}, { passkeys: noPasskey, report, codeWaits: waits });
+      h.recipes.recipe.mockResolvedValue(sent);
+      expect(await h.hello()).toEqual({ ok: true });
+      await until(settled("watching", "challenge"), 10_000);
+      expect(codeFills()).toHaveLength(1);
+      expect(clicks("confirm")).toBe(0);
+      expect(waits.ackCodeWait).toHaveBeenCalledWith(handle);
+      expect(waitReports(report)).toEqual(["registered", "arrived", "typed"]);
+      await personCompletes(h);
+      expect(learnedSenders(h)).toBe(0);
+    });
+
+    it("learns nothing when the code's fill failed and the page then signed in", async () => {
+      vi.useFakeTimers();
+      onClick({ login: toCode });
+      const clicked = fake.state.onExecute!;
+      fake.state.onExecute = async (message, tabId) => {
+        await clicked(message, tabId);
+        const fills = (message["values"] as { slot: string }[] | undefined) ?? [];
+        if (!fills.some((value) => value.slot === "sent-code")) return;
+        // The fill timed out, so the code may or may not be in.
+        fake.state.executeReply = { ok: false, reason: "timeout", mutation: "possible" };
+      };
+      const { waits } = codeWaits(async () => code({ via: "model" }));
+      const h = harness({}, { passkeys: noPasskey, codeWaits: waits });
+      h.recipes.recipe.mockResolvedValue(sent);
+      expect(await h.hello()).toEqual({ ok: true });
+      await until(settled("reconciling"), 10_000);
+      // The person submits the page, which signs in.
+      await personCompletes(h);
+      expect(codeFills()).toHaveLength(1);
+      expect(clicks("confirm")).toBe(0);
       await until(() => waits.ackCodeWait.mock.calls.length === 1);
       expect(learnedSenders(h)).toBe(0);
     });

@@ -248,8 +248,8 @@ export function createContentListener(context: ContentSession) {
         .then(respond, () => respond({ ok: false }));
       return true;
     }
-    // The watch of a sent code's input ends when Pateat fills or clicks, or the login ends
-    // (ADR 0092).
+    // The watch of a sent code's input runs until the login ends, its bound or the person's
+    // typing; the code's fill reads what it saw (ADR 0092).
     if (command.type === "login.sent-code.watch") {
       watchSentCode(context, command, respond);
       return false;
@@ -394,6 +394,8 @@ export function createContentListener(context: ContentSession) {
       // A finished login keeps watching: its first step showing again logs in again.
       // A new login in this document, as after a pick, watches for its own end.
       if (command.state === "executing") context.ended = false;
+      // A login that left the page to the person types no sent code into it (ADR 0092).
+      if (command.state === "watching") stopSentCodeWatch(context);
       if (!context.ended && (command.state === "authenticated" || command.state === "blocked")) {
         context.ended = true;
         // An ended login reads no page again here (ADR 0027 amendment of 2026-11-04).
@@ -808,7 +810,6 @@ export function createContentListener(context: ContentSession) {
       );
       return false;
     }
-    stopSentCodeWatch(context);
     executeNative(context, command, respond);
     return true;
   };
