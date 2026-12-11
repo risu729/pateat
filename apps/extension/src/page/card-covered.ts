@@ -1,5 +1,6 @@
 import {
   borderAt,
+  boxDrawsAt,
   contentKind,
   COVERING,
   drawsBox,
@@ -12,7 +13,6 @@ import {
   outlined,
   paintsBox,
   pseudoBox,
-  pseudoDraws,
   pseudoShown,
   shadowReach,
 } from "./card-paint";
@@ -101,11 +101,15 @@ const drawsItself = new Set([
  * Whether `element`, of computed `style` and border box `rect`, drawn at `opacity`, draws
  * generated content at `point`: its own `content` of more than white space, in place of
  * what it holds, over its box; a list item's marker, wherever it lies; or a `::before` or
- * `::after` that draws ({@link pseudoDraws}). A pseudo-element's box is not read here,
- * as it is for an element around the input ({@link pseudoDrawsAt}): one that draws counts
- * over the whole of the element's box, and, where clicks at the point
- * found the element (`found`), at a point outside its box too, which only such a
- * pseudo-element can hold.
+ * `::after` shown ({@link pseudoShown}) that draws there, read inside the element's box
+ * or, where clicks at the point found the element (`found`), outside it too, which only
+ * such a pseudo-element can draw at. Its text, image, counter or quote draws there; a box
+ * draws where {@link pseudoBox} places it, by its style ({@link boxDrawsAt}), as for an
+ * element around the input ({@link pseudoDrawsAt}), though for an element that does not
+ * hold the input it draws over it whatever their order of painting. So an underline that
+ * an element over a whole field draws along its edge counts only along that edge. A box
+ * it cannot place counts at any such point where it draws by its style at all ({@link
+ * drawsBox}).
  */
 function generatedAt(
   element: Element,
@@ -127,9 +131,17 @@ function generatedAt(
       return true;
   }
   if (!within && !found) return false;
-  return ["::before", "::after"].some((pseudo) =>
-    pseudoDraws(view.getComputedStyle(element, pseudo), opacity),
-  );
+  const zoom = zoomOf(element);
+  return (["::before", "::after"] as const).some((pseudo) => {
+    const own = view.getComputedStyle(element, pseudo);
+    const shown = pseudoShown(own, opacity);
+    if (!shown) return false;
+    if (shown.kind === "content") return true;
+    const box = pseudoBox(element, own, style, rect, zoom);
+    if (!box) return drawsBox(own, shown.opacity);
+    const scale = zoom * (Number.parseFloat(own.zoom) || 1);
+    return boxDrawsAt(own, box, point, shown.opacity, scale);
+  });
 }
 
 /**
@@ -144,13 +156,25 @@ function drawsBackdrop(element: Element, view: Window): boolean {
 }
 
 /**
+ * How far inside the edge of its box, in CSS pixels, a point may lie and the text a box
+ * holds not count there, as layout places a box at fractions of a pixel: a narrow field's
+ * floating label whose box ends half a pixel below the top of the square a check reads.
+ */
+const TEXT_EDGE_PX = 1;
+
+/** Whether `point` lies in `rect` within {@link TEXT_EDGE_PX} of one of its edges. */
+const edgeOf = (rect: Box, point: Point) =>
+  inside(rect, point) && !inside(grown(rect, -TEXT_EDGE_PX), point);
+
+/**
  * Whether `element`, found at `point` over `input` (by clicks there with `found`; else by
  * its box holding the point), draws there as the check reads it. A top-layer `::backdrop`
  * that draws ({@link drawsBackdrop}) does. Otherwise only an element drawn at an opacity
  * ({@link drawnOpacity}, read down to the element it shares with the input) of at least
  * {@link COVERING} may, and it does when it is an SVG or MathML element, draws content of
  * its own ({@link drawsItself}: an image, a canvas, a video, a frame or a form control),
- * holds text of its own, or draws by its own style there: an outline at the point
+ * holds text of its own (but at a point within {@link TEXT_EDGE_PX} inside the edge of
+ * its box: {@link edgeOf}), or draws by its own style there: an outline at the point
  * ({@link outlineAt}); inside its border box, a background, border image, filter,
  * backdrop filter or column rule ({@link paintsBox}), a side of its border by which the
  * point lies ({@link borderAt}) or an inset box shadow's band inside a side by which it
@@ -172,10 +196,11 @@ function drawsAt(
   if (opacity < COVERING) return false;
   if (element.namespaceURI !== "http://www.w3.org/1999/xhtml" || drawsItself.has(element.localName))
     return true;
-  for (const node of element.childNodes)
-    if (node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) return true;
-  const style = view.getComputedStyle(element);
   const rect = Element.prototype.getBoundingClientRect.call(element);
+  if (!edgeOf(rect, point))
+    for (const node of element.childNodes)
+      if (node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) return true;
+  const style = view.getComputedStyle(element);
   const zoom = zoomOf(element);
   if (outlineAt(rect, style, point, opacity, zoom)) return true;
   if (
@@ -194,7 +219,11 @@ function drawsAt(
  * drawsAt}), as a full-page container of notices that lets clicks through, or the notched
  * outline of a text field drawn after its input; or it is one of the input's labels, or
  * inside one, and neither it nor any element from it up to the label has a background
- * ({@link noBackground}), as a floating label drawn over an input's edge.
+ * ({@link noBackground}), as a floating label drawn over an input's edge. The walk up
+ * stops at the first element that holds the input, whose background is drawn under it,
+ * as a label drawn as a filled text field around its input and a ripple over it all;
+ * an element found around the input itself, as one drawn over an input below it at a
+ * negative `z-index` ({@link holderDrawsAt}), has its background read.
  */
 function mayLieOver(
   element: Element,
@@ -207,8 +236,12 @@ function mayLieOver(
   const label = labels.find((entry) => entry === element || entry.contains(element));
   if (!label) return !drawsAt(element, point, input, view, found);
   // The label and each element of it from the one found up to it.
-  for (let at: Element | null = element; at; at = at === label ? null : at.parentElement)
+  // Found itself around the input, as it is drawn over an input below it, it is read whole.
+  const holds = containsAcross(element, input);
+  for (let at: Element | null = element; at; at = at === label ? null : at.parentElement) {
+    if (!holds && containsAcross(at, input)) break;
     if (!noBackground(view.getComputedStyle(at))) return false;
+  }
   return true;
 }
 
@@ -306,18 +339,10 @@ function pseudoDrawsAt(
   if (!after) return false;
   if (shown.kind === "content") return true;
   const { opacity } = shown;
-  const box = pseudoBox(style, around, rect, zoom);
+  const box = pseudoBox(holder, style, around, rect, zoom);
   if (!box) return paintsBox(style, opacity);
   const scale = zoom * (Number.parseFloat(style.zoom) || 1);
-  if (outlineAt(box, style, point, opacity, scale)) return true;
-  if (inside(box, point))
-    return (
-      paintsBox(style, opacity) ||
-      borderAt(style, box, point, opacity, scale) ||
-      insetShadowAt(style, box, point, opacity, scale)
-    );
-  const reach = shadowReach(style.boxShadow, opacity, scale);
-  return reach !== undefined && inside(grown(box, reach), point);
+  return boxDrawsAt(style, box, point, opacity, scale);
 }
 
 /**

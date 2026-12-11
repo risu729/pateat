@@ -4118,7 +4118,7 @@ pixels inside the viewport with their centre in it, not clipped by their own cli
 their containing blocks up to the top layer, not covered at their centre nor around it,
 read with every element made hit-testable so an overlay of `pointer-events: none`
 counts, where only an element that draws nothing at the point read or a label of the
-input without a background may lie over it, judged by what it draws there (a border only
+input without a background over it may lie there, judged by what it draws (a border only
 along its side, an inset shadow only in its bands inside its edges, an outer shadow only
 past its box, nothing drawn at an opacity or alpha under 0.5, an element around the
 input only by its outline and by what a `::before` or `::after` painted after the input

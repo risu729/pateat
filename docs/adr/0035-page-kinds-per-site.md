@@ -1767,13 +1767,20 @@ yet; the popup preselects only the only card or the one the page's digits decide
   `pointer-events: none` is found too; each element found over the input there must draw
   nothing at that point, as a transparent container of notices over the page or a text
   field's notched outline drawn after its input, or be one of the input's labels, or
-  inside one, with a fully transparent background and no background image, as a floating
-  label (`apps/extension/src/page/card-covered.ts`). An element is judged by what it
+  inside one, where neither it nor any element up to the label has a background colour
+  that is not fully transparent or a background image, as a floating label; that walk up
+  stops at the first element that holds the input, whose background lies under it, as a
+  label drawn as a filled text field around its input with a ripple laid over it all,
+  but a label found around the input itself, drawn over an input below it, is read whole
+  (`apps/extension/src/page/card-covered.ts`). An element is judged by what it
   draws at the point (`apps/extension/src/page/card-paint.ts`): one drawn at an opacity
   under 0.5, its own and those of the elements around it down to the one it shares with
   the input multiplied, draws nothing,
   nor does a colour whose alpha at that opacity is under 0.5, as a focus overlay at 0.12
-  or a shadow of `rgba(0, 0, 0, .175)`; otherwise text of its own, an image, canvas,
+  or a shadow of `rgba(0, 0, 0, .175)`; otherwise text of its own (but at a point less
+  than a pixel inside the edge of its box, as layout places a box at fractions of a
+  pixel, so a narrow field's floating label whose box ends half a pixel into the square
+  read does not count), an image, canvas,
   video, frame or form control, or an SVG or MathML element draws, and so do, inside its
   border box, a background colour or image, a border image, a filter, a backdrop filter
   or a column rule; a side of its border only along that side, within its width; an
@@ -1784,9 +1791,13 @@ yet; the popup preselects only the only card or the one the page's digits decide
   lies; its own `content` of more than white space, a list marker, a top-layer
   `::backdrop`, and a `::before` or `::after` that draws (content of more than white
   space, as a clearfix's `" "` or a no-break space is not, or a box that draws; never
-  one hidden, or scaled to nothing along an axis by its `transform` or `scale`), whose
-  box is not read: over the element's whole box, and at a point outside it where clicks
-  found the element. An outer box shadow draws only past its element's box. An element
+  one hidden, or scaled to nothing along an axis by its `transform` or `scale`), read
+  inside the element's box, and at a point outside it where clicks found the element:
+  its text, image, counter or quote wherever it lies, and its box where it is placed and
+  draws, read as for an element around the input below but whatever their paint order,
+  so the underline that an overlay laid over a whole field draws by its pseudo-elements
+  along the field's edge counts only there; a box it cannot place counts at any such
+  point where it draws at all. An outer box shadow draws only past its box. An element
   around the input, found over it there by a pseudo-element drawn over it, draws there
   only by what it draws over what it holds: its own background, border, inset shadow,
   text and content as a form control lie under the input and do not count, but its
@@ -1796,9 +1807,11 @@ yet; the popup preselects only the only card or the one the page's digits decide
   it lies, and otherwise its box, read from its computed offsets, size and margins in
   the element's padding box where it is absolutely placed in a positioned element (or
   one that holds fixed boxes, or fixed in the latter) and neither is transformed but for
-  a translation, by its background over that box, a side of its border or an inset
-  shadow's band by which the point lies, its outline, or an outer shadow past it; a box
-  it cannot read so counts over all of the element's box where it paints a background,
+  a translation, moved back by how far the element is scrolled (but for the root element
+  and the document's scrolling element, whose scrolling is the viewport's), by its
+  background over that box, a side of its border or an inset shadow's band by which the
+  point lies, its outline, or an outer shadow past it; a box it cannot read so counts at
+  any point where clicks found the element when it paints a background,
   an image, a filter or a column rule, and is left out where it draws only lines or
   shadows. So a text field's underline, a control's own background drawn by its
   `::before` under a positioned input, and a focus ring around the input do not cover

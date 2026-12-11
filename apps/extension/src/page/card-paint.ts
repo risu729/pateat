@@ -273,6 +273,31 @@ export function outlineAt(
   return inside(grown(rect, offset + width), point) && !inside(grown(rect, offset), point);
 }
 
+/**
+ * Whether a box of computed `style` and border box `box`, drawn at `opacity` and at CSS
+ * `zoom`, draws at `point` by its style: its outline ({@link outlineAt}); inside the box,
+ * a background, border image, filter or column rule ({@link paintsBox}), a side of its
+ * border ({@link borderAt}) or an inset shadow's band ({@link insetShadowAt}) by which the
+ * point lies; outside it, an outer box shadow that reaches the point ({@link shadowReach}).
+ */
+export function boxDrawsAt(
+  style: CSSStyleDeclaration,
+  box: Box,
+  point: Point,
+  opacity: number,
+  zoom: number,
+): boolean {
+  if (outlineAt(box, style, point, opacity, zoom)) return true;
+  if (inside(box, point))
+    return (
+      paintsBox(style, opacity) ||
+      borderAt(style, box, point, opacity, zoom) ||
+      insetShadowAt(style, box, point, opacity, zoom)
+    );
+  const reach = shadowReach(style.boxShadow, opacity, zoom);
+  return reach !== undefined && inside(grown(box, reach), point);
+}
+
 /** A CSS string's escapes (`\a0 `, `\"`) read as the characters they stand for. */
 const unescaped = (text: string) =>
   text.replace(/\\(?:([\da-f]{1,6})\s?|(.))/giu, (_, hex?: string, char?: string) =>
@@ -360,17 +385,22 @@ const unmoved = (style: CSSStyleDeclaration) =>
   [style.translate, style.rotate, style.scale].every((value) => value === "" || value === "none");
 
 /**
- * The border box of a `::before` or `::after` of computed `style`, of an element of
- * computed `around`, border box `rect` and CSS `zoom` (`zoomOf`) that is its
- * containing block: one absolutely placed in a positioned element, or one that holds fixed
- * boxes ({@link holdsFixed}), or fixed in the latter. Its computed `left`, `top`, `width`
- * and `height` (the used values, in pixels, Chromium gives a placed box) and margins place
- * it from the element's padding box, moved by its translation. `undefined` where that does
- * not read it: it is not so placed, the element or it is transformed otherwise ({@link
- * unmoved}), a length is not in pixels, or its `right` or `bottom` disagree with that box
- * beyond {@link LAYOUT_ROUNDING_PX}, as when it is over-constrained.
+ * The border box of a `::before` or `::after` of computed `style`, of `element`, of
+ * computed `around`, border box `rect` and CSS `zoom` (`zoomOf`), that is its containing
+ * block: one absolutely placed in a positioned element, or one that holds fixed boxes
+ * ({@link holdsFixed}), or fixed in the latter. Its computed `left`, `top`, `width` and
+ * `height` (the used values, in pixels, Chromium gives a placed box) and margins place it
+ * from the element's padding box, moved by its translation and back by how far the
+ * element is scrolled, as such a box moves with what a scroll container holds
+ * (`scrollLeft` is 0 or less in one scrolled from the right, and reads the same way). The
+ * root element's and the document's scrolling element's scrolling is the viewport's,
+ * which moves their box already. `undefined` where that does not read it: it is not so
+ * placed, the element or it is transformed otherwise ({@link unmoved}), a length is not
+ * in pixels, or its `right` or `bottom` disagree with that box beyond {@link
+ * LAYOUT_ROUNDING_PX}, as when it is over-constrained.
  */
 export function pseudoBox(
+  element: Element,
   style: CSSStyleDeclaration,
   around: CSSStyleDeclaration,
   rect: Box,
@@ -386,7 +416,19 @@ export function pseudoBox(
     const value = style.getPropertyValue(name);
     return /^-?[\d.]+(?:e-?\d+)?px$/u.test(value) ? Number.parseFloat(value) * own : Number.NaN;
   };
-  const padding = shrunk(rect, borderWidths(around, zoom));
+  // Read past a form's controls named as these properties.
+  const read = <T>(of: object, name: string) => Reflect.get(of, name, element) as T;
+  const { documentElement, scrollingElement } = read<Document>(Node.prototype, "ownerDocument");
+  const viewport = element === documentElement || element === scrollingElement;
+  // Scroll offsets are in the element's own CSS pixels, before its zoom.
+  const scrollX = viewport ? 0 : read<number>(Element.prototype, "scrollLeft") * zoom;
+  const scrollY = viewport ? 0 : read<number>(Element.prototype, "scrollTop") * zoom;
+  const padding = grown(shrunk(rect, borderWidths(around, zoom)), {
+    left: scrollX,
+    top: scrollY,
+    right: -scrollX,
+    bottom: -scrollY,
+  });
   const [dx, dy] = translation(style.transform)!;
   // From the padding box's start along an axis to its end, the box's two edges.
   const axis = (start: "left" | "top", end: "right" | "bottom", size: "width" | "height") => {

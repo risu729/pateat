@@ -318,9 +318,10 @@ it, or, when the page shows no digits, when only one of your cards matches the c
 brand it shows. Choose a card and press **Fill**: Pateat fills the card into the page
 once and presses nothing. It fills nothing when an input is hidden, nearly transparent,
 covered (also by something drawn over it that lets clicks through, by an outline or
-shadow drawn over it, or by a label with a background; something drawn over it at less
-than half opacity, such as a faint focus highlight, does not count, nor does a focus
-ring or an underline drawn along its edges) or cannot be scrolled into view, when the
+shadow drawn over it, or by a label with a background drawn over it; something drawn
+over it at less than half opacity, such as a faint focus highlight, does not count, nor
+does a focus ring or an underline drawn along its edges, or the background of a label
+drawn around it as a filled text field) or cannot be scrolled into view, when the
 page around a frame that holds an input hides that frame behind something, makes it
 nearly transparent, masks it or clips it to a shape other than a rectangle, when the
 site is paused, or when the form would send the card to

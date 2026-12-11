@@ -420,6 +420,141 @@ describe("what else counts as drawn over a card input", () => {
     }
   });
 
+  it("reads where a pseudo-element of a box over the input is placed", () => {
+    // A text field's outline laid over it, of lines drawn by pseudo-elements, as Vuetify's.
+    const outline = `<style>
+      .field, .field *, .field ::before, .field ::after { box-sizing: border-box }
+      .field { position: relative; width: var(--width); font: 16px sans-serif }
+      .field.filled { background: rgb(0 0 0 / 0.04) }
+      .field input { display: block; width: 100%; padding: 24px 16px 6px; border: 0; margin: 0; background: transparent; font: inherit }
+      .outline { position: absolute; top: 0; left: 0; display: flex; width: 100%; height: 100%; contain: layout; pointer-events: none; --border: 1px; --shown: 0.38 }
+      .focused .outline { color: rgb(25 118 210); --shown: 1 }
+      .error .outline { color: rgb(176 0 32); --shown: 1 }
+      .lined .outline::before { content: ""; position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0 solid currentColor; border-bottom-width: var(--border); opacity: var(--shown) }
+      .lined .outline::after { content: ""; position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0 solid; border-bottom-width: 2px; transform: scaleX(0) }
+      .lined.focused .outline::after { transform: scaleX(1) }
+      .outlined.focused .outline { --border: 2px }
+      .start, .notch::before, .notch::after, .end { border: 0 solid; opacity: var(--shown) }
+      .start { flex: 0 0 12px; border-width: var(--border) 0 var(--border) var(--border) }
+      .notch { position: relative; flex: none; max-width: calc(100% - 24px) }
+      .notch::before, .notch::after { content: ""; position: absolute; top: 0; left: 0; width: 100%; height: 100% }
+      .notch::before { border-top-width: var(--border); opacity: 0 }
+      .notch::after { bottom: 0; border-bottom-width: var(--border) }
+      .notch label { display: block; padding: 0 4px; font-size: 12px; transform: translateY(-50%) }
+      .end { flex: 1; border-width: var(--border) var(--border) var(--border) 0 }
+    </style>`;
+    const outlined = `<div class="start"></div><div class="notch"><label for="number">Expiry date</label></div><div class="end"></div>`;
+    const fills: [string, string][] = [];
+    for (const width of [300, 90])
+      for (const state of ["", "focused", "error", "focused error"]) {
+        for (const variant of ["lined filled", "lined"])
+          fills.push([
+            `${variant} ${state} at ${width}px`,
+            `${outline}<div class="field ${variant} ${state}" style="--width: ${width}px"><input id="number"><div class="outline"></div></div>`,
+          ]);
+        fills.push([
+          `outlined ${state} at ${width}px`,
+          `${outline}<div class="field outlined ${state}" style="--width: ${width}px"><input id="number"><div class="outline">${outlined}</div></div>`,
+        ]);
+      }
+    for (const [label, html] of fills) {
+      document.body.innerHTML = `<div style="padding: 40px">${html}</div>`;
+      expect(cardControlShown(input()), label).toBe(true);
+    }
+    const placed = (pseudo: string) =>
+      `<style>.cover::after { content: ""; position: absolute; ${pseudo} }</style>${over("inset: 0; pointer-events: none")}`;
+    const refuses: [string, string][] = [
+      [
+        "a background over the middle",
+        placed("left: 0; top: 10px; width: 300px; height: 20px; background: white"),
+      ],
+      [
+        "a border reaching the middle",
+        placed(
+          "left: 0; top: 0; width: 300px; height: 100%; border-top: 30px solid white; box-sizing: border-box",
+        ),
+      ],
+      [
+        "an outline over the middle",
+        placed("left: 0; top: 0; width: 10px; height: 10px; outline: 200px solid white"),
+      ],
+      [
+        "a shadow reaching the middle",
+        placed("left: 0; bottom: 0; width: 300px; height: 2px; box-shadow: 0 0 0 30px white"),
+      ],
+      // Generated text counts wherever its box lies.
+      ["text placed beside the middle", placed('content: "4242"; right: 0; bottom: 0')],
+      // A pseudo-element in flow is not placed: it counts over the whole box.
+      [
+        "a line in flow",
+        `<style>.cover::after { content: ""; display: block; height: 100%; border-bottom: 2px solid black; box-sizing: border-box }</style>${over("inset: 0; pointer-events: none")}`,
+      ],
+    ];
+    for (const [label, html] of refuses) {
+      document.body.innerHTML = html;
+      expect(cardControlShown(input()), label).toBe(false);
+    }
+  });
+
+  it("fills a label drawn as a filled text field around its input, under a ripple over it", () => {
+    // As MDC's filled text field: the label draws the field, a ripple and a line over it.
+    const filled = `<style>
+      .mdc { position: relative; display: inline-flex; box-sizing: border-box; width: 300px; height: 56px; padding: 0 16px; overflow: hidden; background: whitesmoke; border-radius: 4px 4px 0 0 }
+      .ripple { position: absolute; inset: 0; pointer-events: none }
+      .ripple::before, .ripple::after { content: ""; position: absolute; top: -50%; left: -50%; width: 200%; height: 200%; border-radius: 50%; background: rgb(0 0 0 / 0.87); opacity: 0; pointer-events: none }
+      .focused .ripple::before { opacity: 0.12 }
+      .floating { position: absolute; left: 16px; top: 50%; transform: translateY(-106%) scale(0.75); transform-origin: left top; pointer-events: none; font: 16px sans-serif; white-space: nowrap }
+      .mdc input { width: 100%; height: 100%; box-sizing: border-box; padding: 20px 0 6px; border: 0; margin: 0; background: none; font: 16px sans-serif }
+      .line { position: absolute; left: 0; bottom: 0; width: 100% }
+      .line::before { content: ""; position: absolute; left: 0; bottom: 0; width: 100%; border-bottom: 1px solid rgb(0 0 0 / 0.42) }
+      .line::after { content: ""; position: absolute; left: 0; bottom: 0; width: 100%; border-bottom: 2px solid #6200ee; transform: scaleX(0) }
+      .focused .line::after { transform: scaleX(1) }
+    </style>`;
+    const fills: [string, string][] = [];
+    for (const state of ["", " focused"])
+      fills.push([
+        `a filled text field${state}`,
+        `${filled}<label class="mdc${state}"><span class="ripple"></span><span class="floating" id="floating">Card number</span><input id="number" aria-labelledby="floating"><span class="line"></span></label>`,
+      ]);
+    fills.push([
+      "a label with a background and a box over it all",
+      `<label style="position: relative; display: block; width: 300px; padding: 8px; background: #f5f5f5">Card number${field}<span style="position: absolute; inset: 0; pointer-events: none"></span></label>`,
+    ]);
+    for (const [label, html] of fills) {
+      document.body.innerHTML = html;
+      expect(cardControlShown(input()), label).toBe(true);
+    }
+    const refuses: [string, string][] = [
+      [
+        "a box with a background in the label",
+        `<label style="position: relative; display: block; width: 300px">Card number${field}<span style="position: absolute; inset: 0; background: white; pointer-events: none"></span></label>`,
+      ],
+      [
+        "a label with a background over an input below it",
+        `<label style="display: block; width: 300px; background: white">${field.replace("margin: 0", "margin: 0; position: relative; z-index: -1")}</label>`,
+      ],
+    ];
+    for (const [label, html] of refuses) {
+      document.body.innerHTML = html;
+      expect(cardControlShown(input()), label).toBe(false);
+    }
+  });
+
+  it("reads text in a box that reaches the square read by under a pixel as beside it", () => {
+    // A narrow field's label, its box ending `overlap` pixels below the top of the square
+    // the check reads around the input's middle (8 pixels each way, its points 3.5 off).
+    for (const [overlap, shown] of [
+      [0.5, true],
+      [2, false],
+    ] as const) {
+      document.body.innerHTML = `<div style="position: relative; width: 300px">${field}
+        <div id="label" style="position: absolute; left: 0; top: 0; width: 100%; overflow: hidden; font: 12px/12px sans-serif">Expiry date</div></div>`;
+      const middle = input().getBoundingClientRect().height / 2;
+      document.getElementById("label")!.style.height = `${middle - 3.5 + overlap}px`;
+      expect(cardControlShown(input()), `${overlap}px`).toBe(shown);
+    }
+  });
+
   it("reads a border, an outline and a box shadow at the CSS zoom they are drawn at", () => {
     // The input drawn 300 by 40 pixels, its middle points 16.5 to 23.5 pixels down: each
     // line drawn 15 pixels at a zoom of 0.5, and 21 at a zoom of 1.5.
@@ -572,6 +707,42 @@ describe("what an element around a card input draws over it", () => {
     for (const [label, html] of cases) {
       document.body.innerHTML = html;
       expect(cardControlShown(input()), label).toBe(false);
+    }
+  });
+
+  it("places a pseudo-element of an element around the input as it scrolls", () => {
+    // Scrolled 350 pixels down: a box placed 400 pixels down the content is over the
+    // input, and one at its top is past it, though an empty `::before` over the whole view
+    // finds the element over the input; a form's control named as that offset does not
+    // hide it.
+    for (const [tag, named] of [
+      ["div", ""],
+      ["form", `<input type="hidden" name="scrollTop">`],
+    ])
+      for (const [top, shown] of [
+        ["400px", false],
+        ["0", true],
+      ] as const) {
+        document.body.innerHTML = `<style>
+            #around::before { content: ""; position: absolute; left: 0; right: 0; top: 350px; height: 200px }
+            #around::after { content: ""; position: absolute; left: 0; right: 0; top: ${top}; height: 60px; background: white }
+          </style>
+          <${tag} id="around" style="position: relative; overflow: auto; width: 320px; height: 200px">
+            <div style="height: 400px"></div>${field.replace("margin: 0", "margin: 10px 0; display: block")}<div style="height: 600px"></div>${named}</${tag}>`;
+        Element.prototype.scrollTo.call(document.getElementById("around"), 0, 350);
+        expect(cardControlShown(input()), `${tag} ${top}`).toBe(shown);
+      }
+    // Scrolled from the right, 400 pixels left of where it starts: a box placed 400 pixels
+    // left of the start is over the input, and one at the start is past it.
+    for (const [left, shown] of [
+      ["-400px", false],
+      ["0", true],
+    ] as const) {
+      document.body.innerHTML = `<style>#around::after { content: ""; position: absolute; left: ${left}; top: 0; width: 300px; height: 60px; background: white }</style>
+        <div id="around" dir="rtl" style="position: relative; overflow: auto; width: 320px; height: 100px">
+          <div style="position: relative; width: 1000px; height: 60px">${field.replace("margin: 0", "margin: 0; position: absolute; left: 300px; top: 10px; width: 280px")}</div></div>`;
+      document.getElementById("around")!.scrollLeft = -400;
+      expect(cardControlShown(input()), left).toBe(shown);
     }
   });
 });
