@@ -248,10 +248,12 @@ export const observedCandidateSchema = v.pipe(
 );
 
 /**
- * Proposed sanitized pre-fill observation for inference. It carries structure and
- * bounded labels only: no values, hidden inputs, raw HTML, query strings or media.
+ * A page's sanitized description, with every rule of {@link loginObservationSchema} but the
+ * one that it shows candidates or a list of accounts. A payment page's top document whose
+ * card inputs are all in frames has neither (ADR 0035 amendment of 2026-12-11): its card
+ * request lists the frames instead (`cardFormRequestSchema`).
  */
-export const loginObservationSchema = v.pipe(
+export const pageObservationSchema = v.pipe(
   v.strictObject({
     version: v.literal(1),
     origin: loginOriginSchema,
@@ -284,7 +286,8 @@ export const loginObservationSchema = v.pipe(
     /**
      * The entries of a list of accounts on a page without fields (ADR 0028), as their
      * redacted text, such as `Taro [email] Last used`. Only such a page may have no
-     * candidates: its other controls are context for judging it.
+     * candidates (`loginObservationSchema`; a payment page's top document that lists frames
+     * is the other, `cardFormRequestSchema`): its other controls are context for judging it.
      */
     accounts: v.optional(v.pipe(v.array(observedText), v.minLength(1), v.maxLength(8))),
     /**
@@ -300,10 +303,6 @@ export const loginObservationSchema = v.pipe(
       (observation.accounts !== undefined &&
         observation.accountEntries <= observation.accounts.length),
     "Account entries need a list of accounts",
-  ),
-  v.check(
-    (observation) => observation.candidates.length > 0 || observation.accounts !== undefined,
-    "An observation needs candidates or an account list",
   ),
   v.check(
     (observation) => observation.nearCode === undefined || observation.candidates.some(isCodeField),
@@ -385,6 +384,18 @@ export const loginObservationSchema = v.pipe(
           role === "button",
       ),
     "Accessible-name and password-form text locators apply only to buttons",
+  ),
+);
+
+/**
+ * Proposed sanitized pre-fill observation for inference. It carries structure and
+ * bounded labels only: no values, hidden inputs, raw HTML, query strings or media.
+ */
+export const loginObservationSchema = v.pipe(
+  pageObservationSchema,
+  v.check(
+    (observation) => observation.candidates.length > 0 || observation.accounts !== undefined,
+    "An observation needs candidates or an account list",
   ),
 );
 

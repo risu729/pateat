@@ -800,9 +800,11 @@ the tab's page or `frame` for one frame's own page, described as a login page is
 its title, headings and inputs only (no `headerText`, `nearCode`, `nearButtons` or
 `accounts`); only a `top` document lists `frames`, up to 16, each
 `{ id: "frame:<n>", origin?, title?, elementId?, name?, box: { x, y, width, height },
-headings?, nearText? }` as the top page shows the frame element. No text of the
-description, a frame's included, may hold a number (`\p{Number}`): the device hides
-each as `[number]`, as on a signed-in page. Any other body is 400.
+headings?, nearText? }` as the top page shows the frame element. A `top` document that
+lists frames may have no candidates, as a page whose card inputs are all in frames; any
+other document needs at least one. No text of the description, a frame's included, may
+hold a number (`\p{Number}`): the device hides each as `[number]`, as on a signed-in
+page. Any other body is 400.
 
 It answers 200 `{ version: 1, status: "judged", details, frames? }`, where each detail
 is `{ candidate, field, format?, part? }` with `field` one of `card-number`,
@@ -815,8 +817,10 @@ device's own key. The role refuses an answer as `invalid-output` with the check'
 when a candidate or frame is not the request's or is named twice, an input is one the
 detail's fill rule does not admit (a holder name only in a text input, a brand only in a
 select, a card number's digit group only with a `maxlength`), a format or part does not
-fit the detail, a split value's parts make no value, or the inputs are not one form
-(`group`) holding a card number and an expiry date or security code (`card-group`).
+fit the detail, a split value's parts make no value, or the inputs are in more than one
+form (`group`, `several-forms`). One document may name any card detail alone, since a
+payment service may put the number, expiry date and code each in its own frame; the
+device judges whether the page's documents make a card (`cardFormComplete`).
 
 Every call goes to Claude with the owner's judge models, never Clef. The owner's card
 judgements are counted per UTC day from the request log's `card-form` rows that called a

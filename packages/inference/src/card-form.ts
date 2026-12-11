@@ -6,7 +6,6 @@ import {
   detailFormatFits,
   detailPartFormatFits,
   detailPartsFit,
-  type CardDetail,
   type CardFormDetail,
   type CardFrameRole,
   type DetailFormat,
@@ -104,9 +103,11 @@ export const cardFormInstructions = [
   "format; an expiry date's month and year are part month and year, with format mm, or m",
   "when the page writes the month without a leading zero, and yy or yyyy for the year; a",
   "select, whose options are not shown here, takes mm and yyyy. Name only the inputs of",
-  "one payment form that asks for the card's number with its expiry date or security",
-  "code; never a sign-in, address, coupon, gift card, points, bank account or search",
-  "input, nor one for another card than the one being paid with.",
+  "one payment form that asks for a card, all in one form of the document; never a",
+  "sign-in, address, coupon, gift card, points, bank account or search input, nor one for",
+  "another card than the one being paid with. A payment service may put the card's",
+  "number, expiry date and code each in a frame of its own: name a document's card",
+  "inputs even when the rest of the card is in another document.",
   "On a top document, frames lists each frame of the input that holds or may hold card",
   "inputs, with its role. Judge a frame only from its origin, which the browser gives",
   "and no page can change, its element's title, elementId, name and box, and the",
@@ -129,8 +130,10 @@ export type CardFormJudgement = { details: CardFormDetail[]; frames?: CardFrameJ
  * Why a card judgement was refused as `invalid-output`: a candidate or frame the request
  * does not hold or named twice, an input the detail's fill rule does not admit (the codes
  * of `detailFieldRefusal`), a format or part the detail does not take, a split value whose
- * parts make no value, a detail named twice, or inputs that are not one form with a card
- * number and an expiry date or security code (`card-group`).
+ * parts make no value, a detail named twice, or inputs in more than one form of the
+ * document (`several-forms`). Whether the inputs make a card, a number with an expiry date
+ * or security code, is not judged here: a payment service may put each in its own frame,
+ * so the device judges it over the page's documents (`cardFormComplete`).
  */
 export type CardFormRejection =
   | "unknown-candidate"
@@ -145,7 +148,7 @@ export type CardFormRejection =
   | "part"
   | "parts"
   | "duplicate-field"
-  | "card-group"
+  | "several-forms"
   | "unknown-frame"
   | "duplicate-frame";
 
@@ -212,8 +215,10 @@ function checkedDetail(
 /**
  * Checks a card judgement's answer against the request (ADR 0035 amendment of 2026-12-11):
  * each input once, each detail once (whole, or as one split value whose parts make one),
- * every input in one form that holds a card number and its expiry date or security code,
- * and each frame one of the request's, once. Any failure refuses the whole answer.
+ * every input in one form of the document, and each frame one of the request's, once. Any
+ * card detail may be named alone, as a frame that holds only the code; the device judges
+ * whether the page's documents together make a card (`cardFormComplete`). Any failure
+ * refuses the whole answer.
  */
 export function validateCardForm(
   page: Pick<LoginObservation, "candidates">,
@@ -230,7 +235,6 @@ export function validateCardForm(
     details.push(checked.detail);
     fields.push(checked.field);
   }
-  const named = new Set<CardDetail>();
   for (const [field, entries] of Map.groupBy(details, (detail) => detail.field)) {
     const split = entries.filter((entry) => entry.part !== undefined);
     if (split.length === 0 ? entries.length > 1 : split.length !== entries.length)
@@ -251,15 +255,8 @@ export function validateCardForm(
       );
       if (parts.length < 2 || !detailPartsFit(field, parts)) return refuse("parts");
     }
-    named.add(field);
   }
-  if (
-    details.length > 0 &&
-    (!named.has("card-number") ||
-      !(named.has("card-expiry") || named.has("card-code")) ||
-      new Set(fields.map((field) => field.group)).size !== 1)
-  )
-    return refuse("card-group");
+  if (new Set(fields.map((field) => field.group)).size > 1) return refuse("several-forms");
   const frames = answer.frames ?? [];
   if (frames.some((frame) => !frameIds.includes(frame.frame))) return refuse("unknown-frame");
   if (new Set(frames.map((frame) => frame.frame)).size !== frames.length)

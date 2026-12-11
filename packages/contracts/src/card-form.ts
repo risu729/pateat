@@ -7,7 +7,7 @@ import {
 } from "./generation";
 import { MAX_DETAIL_PARTS } from "./login/details";
 import { loginOriginSchema } from "./login/targets";
-import { loginObservationSchema, observedTextSchema, type LoginObservation } from "./observation";
+import { observedTextSchema, pageObservationSchema, type LoginObservation } from "./observation";
 import { cardExpiryFormatSchema, detailPartFormatSchema, type LoginDetail } from "./settings";
 
 // The card judgement of a payment page (ADR 0035 amendment of 2026-12-11): which inputs of
@@ -36,6 +36,10 @@ export const cardFrameRoleSchema = v.picklist([
   "unclear",
 ]);
 export type CardFrameRole = v.InferOutput<typeof cardFrameRoleSchema>;
+
+/** Whether a frame of this role is filled: one of the page's own site or its payment service. */
+export const cardFrameFillable = (role: CardFrameRole | undefined): boolean =>
+  role === "same-site" || role === "payment-provider";
 
 /** The most frames one top page's description holds. */
 export const MAX_CARD_FRAMES = 16;
@@ -105,14 +109,15 @@ export function cardFormTexts(
  * the tab's top document (`top`) or one frame's own (`frame`, as ADR 0086 describes a
  * frame's page), described as a login page is, with its title, headings and inputs only,
  * every number hidden. A top document's description also lists its frame elements
- * (`frames`); a frame's never does. With `deviceModel` the device makes the model calls
- * with its own key (ADR 0040).
+ * (`frames`), and then may have no inputs of its own, as a page whose card inputs are all
+ * in frames; a frame's never lists frames and always has inputs. With `deviceModel` the
+ * device makes the model calls with its own key (ADR 0040).
  */
 export const cardFormRequestSchema = v.pipe(
   v.strictObject({
     version: v.literal(1),
     document: v.picklist(["top", "frame"]),
-    observation: loginObservationSchema,
+    observation: pageObservationSchema,
     frames: v.optional(
       v.pipe(v.array(cardFrameSchema), v.minLength(1), v.maxLength(MAX_CARD_FRAMES)),
     ),
@@ -121,6 +126,10 @@ export const cardFormRequestSchema = v.pipe(
   v.check(
     (request) => request.frames === undefined || request.document === "top",
     "Only a top document lists frames",
+  ),
+  v.check(
+    (request) => request.observation.candidates.length > 0 || request.frames !== undefined,
+    "A payment page's description needs inputs or frames",
   ),
   v.check(
     (request) =>
@@ -177,7 +186,10 @@ export const cardFormAbstentionSchema = v.picklist([
  * The answer to a card judgement: the document's card inputs, and for a top document each
  * frame's role, which the device keeps (nothing is stored on the service); an abstention, a
  * failure, or why the model was not called. A top document whose card inputs are all in
- * frames has no details of its own.
+ * frames has no details of its own. One document's details need not make a card: a payment
+ * service may put the number, expiry and code each in its own frame, so whether a page's
+ * card inputs are complete is judged on the device over its documents
+ * ({@link cardFormComplete}).
  */
 export const cardFormResultSchema = v.pipe(
   v.variant("status", [
@@ -228,3 +240,33 @@ export const cardFormResultSchema = v.pipe(
 );
 export type CardFormResult = v.InferOutput<typeof cardFormResultSchema>;
 export type CardFormAbstention = v.InferOutput<typeof cardFormAbstentionSchema>;
+
+/**
+ * One document of a payment page as the device has judged it: the top document, or a
+ * frame's own with the role the top page's judgement gave the frame (for a nested frame,
+ * its outermost frame of another site's; none when the top page's judgement named none),
+ * and the card details its own judgement named.
+ */
+export type JudgedCardDocument = {
+  details: readonly Pick<CardFormDetail, "field">[];
+} & ({ document: "top" } | { document: "frame"; role: CardFrameRole | undefined });
+
+/**
+ * Whether a payment page's judged documents make one card form (ADR 0035 amendment of
+ * 2026-12-11): across the top document and the frames whose role may be filled
+ * ({@link cardFrameFillable}), a card number with an expiry date or security code, and no
+ * detail named in more than one of them, which would be two forms. A split value's parts
+ * are always in one document, as each document's judgement is checked on its own. Frames
+ * that may not be filled count for nothing, so a card completed only by an `unclear` or
+ * `unrelated` frame is not complete.
+ */
+export function cardFormComplete(documents: readonly JudgedCardDocument[]): boolean {
+  const named = new Map<CardDetail, number>();
+  for (const judged of documents) {
+    if (judged.document === "frame" && !cardFrameFillable(judged.role)) continue;
+    for (const field of new Set(judged.details.map((detail) => detail.field)))
+      named.set(field, (named.get(field) ?? 0) + 1);
+  }
+  if ([...named.values()].some((count) => count > 1)) return false;
+  return named.has("card-number") && (named.has("card-expiry") || named.has("card-code"));
+}

@@ -212,19 +212,55 @@ describe("card judgement of a payment page (ADR 0035 amendment of 2026-12-11)", 
     });
     replies.push(
       JSON.stringify({
-        result: { decision: "card-form", details: [{ candidate: "c1", field: "card-number" }] },
+        result: { decision: "card-form", details: [{ candidate: "c1", field: "card-brand" }] },
       }),
     );
     expect(await judge(device, { document: "frame", observation: page })).toEqual({
       version: 1,
       status: "failed",
       error: "invalid-output",
-      rejection: { check: "plan", reason: "card-group" },
+      rejection: { check: "plan", reason: "not-input" },
     });
     expect((await logOf(device.ownerId)).map((row) => row["outcome"])).toEqual([
       "abstained",
       "invalid-output",
     ]);
+  });
+
+  it("answers a frame's single card input, and a top page whose card inputs are all in frames", async () => {
+    const device = await owner();
+    // A payment service's frame that holds only the number, as Stripe Elements shows it.
+    replies.push(
+      JSON.stringify({
+        result: { decision: "card-form", details: [{ candidate: "c1", field: "card-number" }] },
+      }),
+    );
+    expect(await judge(device, { document: "frame", observation: page })).toEqual({
+      version: 1,
+      status: "judged",
+      details: [{ candidate: "c1", field: "card-number" }],
+    });
+    const bare = { ...page, candidates: [] };
+    replies.push(
+      JSON.stringify({
+        result: {
+          decision: "card-form",
+          details: [],
+          frames: [{ frame: "frame:1", role: "payment-provider" }],
+        },
+      }),
+    );
+    expect(await judge(device, { document: "top", observation: bare, frames: [frame] })).toEqual({
+      version: 1,
+      status: "judged",
+      details: [],
+      frames: [{ frame: "frame:1", role: "payment-provider" }],
+    });
+    // With neither inputs nor frames there is nothing to judge.
+    expect((await post(device, { version: 1, document: "top", observation: bare })).status).toBe(
+      400,
+    );
+    expect(sent).toHaveLength(2);
   });
 
   it("stops at the owner's daily count of card judgements, counted from the log", async () => {

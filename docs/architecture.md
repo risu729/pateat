@@ -3908,18 +3908,23 @@ distinct from real-account proof.
 
 A payment page's card inputs are judged by their own role, `card-form`
 ([ADR 0035, amended 2026-12-11](adr/0035-page-kinds-per-site.md#implementation-of-the-card-judgement)),
-on the same three paths as generation: the service with the owner's credential, a
-paired device's own key through the service, and an unpaired device's own key. It
-writes no recipe. One request describes one document, the tab's top page or one frame's
-own page, with every number of its texts hidden; the top page's also lists its frame
-elements as the top page shows them (origin, title, ID, name, box and the text around),
-never a frame's own text. The answer names the document's card inputs by candidate ID
-in the judge's `details` shape and, for the top page, each listed frame's role
-(`same-site`, `payment-provider`, `unrelated` or `unclear`). The role's checks refuse an
-answer whose inputs are not one form with a card number and an expiry date or code. The
-owner's judgements are counted per UTC day, from the request log on the service and in
-`pateat.device-generation.v1` on an unpaired device. Nothing triggers it yet; the
-extension has only its transport (`apps/extension/src/service/card-form.ts`).
+on the same three paths as generation: the service with the owner's credential, a paired
+device's own key through the service, and an unpaired device's own key. It writes no
+recipe. One request describes one document, the tab's top page or one frame's own page,
+with every number of its texts hidden; the top page's also lists its frame elements as
+the top page shows them (origin, title, ID, name, box and the text around), never a
+frame's own text. The answer names the document's card inputs by candidate ID in the
+judge's `details` shape and, for the top page, each listed frame's role (`same-site`,
+`payment-provider`, `unrelated` or `unclear`). A top page that lists frames may have no
+inputs of its own. The role's checks refuse an answer whose inputs are not the
+document's or are in more than one of its forms, but one document may name any card
+detail alone, since a payment service may put the number, expiry date and code each in
+its own frame; whether the page holds a card, a number with an expiry date or code
+across the top page and the frames whose role is filled, is judged on the device
+(`cardFormComplete`). The owner's judgements are counted per UTC day, from the request
+log on the service and in `pateat.device-generation.v1` on an unpaired device. Nothing
+triggers it yet; the extension has only its transport
+(`apps/extension/src/service/card-form.ts`).
 
 Split inference into independently configured recipe generation/repair and
 finite selection/classification roles. Adapters may share an underlying provider

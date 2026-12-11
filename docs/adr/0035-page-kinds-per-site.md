@@ -1271,26 +1271,44 @@ recipe columns. The extension has only the typed call
 - One request describes one document: the tab's top page or one frame's own page. Only
   the top page's lists frames, each as the top page shows the frame element (current
   origin, title, ID, name, box, and the headings and text around it), never the frame's
-  own text. The answer names card inputs in the judge's `details` shape
-  (`card-number`, its digit groups as parts; `card-expiry` with a format, or `month` and
-  `year` parts; `card-code`; and two new details, `card-name` and `card-brand`) and,
-  for the top page, each frame's `role`. The model may abstain.
+  own text. A top page that lists frames may have no inputs of its own, as a page whose
+  card inputs are all in frames (the contract's `pageObservationSchema` is the login
+  page's description without its rule that a page shows inputs or accounts); a request
+  with neither inputs nor frames is refused. The answer names card inputs in the judge's
+  `details` shape (`card-number`, its digit groups as parts; `card-expiry` with a
+  format, or `month` and `year` parts; `card-code`; and two new details, `card-name` and
+  `card-brand`) and, for the top page, each frame's `role`. The model may abstain.
 - No text of the description may hold a number: the contract refuses any `\p{Number}`,
   so the device must hide numbers as it does on a signed-in page (`withoutNumbers`), and
   the request carries no `headerText`, `nearCode`, `nearButtons` or accounts.
 - The role's local checks refuse the whole answer when a candidate or frame is unknown
   or named twice, an input is not one the detail's fill rule admits, a format or part
-  does not fit, the parts make no value, or the inputs are not one form holding a card
-  number and an expiry date or code.
+  does not fit, the parts make no value, a detail is named twice, or the inputs are in
+  more than one form of the document (`several-forms`). One document's answer may name
+  any card detail alone: a payment service may split the card over several frames, as
+  Stripe Elements puts the number, expiry date and code each in a `js.stripe.com` frame,
+  so a rule that each document holds a number with an expiry date or code would refuse
+  every such page.
+- Whether the page holds a card (the
+  [decision](#amendment-2026-12-11-card-details-on-payment-forms-decisions-so-far)'s
+  local rule of an input group with a number and an expiry or code) is judged on the
+  device over its documents: `cardFormComplete` in `packages/contracts/src/card-form.ts`
+  takes the judged documents (the top page's, and each frame's with the role the top
+  page's judgement gave it) and is true when the top page and the frames whose role is
+  filled (`same-site` or `payment-provider`, `cardFrameFillable`) together name a card
+  number with an expiry date or code, and no detail in two of them, which would be two
+  forms. A frame that is not filled counts for nothing. Nothing calls it yet; the
+  device's part that sends pages and fills them will.
 - Every call goes to Claude, never Clef
   ([ADR 0083](0083-clef-first-for-sign-in-forms.md) answers sign-in forms only).
 
 The agent's choices, not confirmed by the owner:
 
 - The role uses the owner's judge models; there is no separate model setting.
-- At most 50 card judgements per owner per UTC day, wherever the page was judged
-  (`CARD_FORM_JUDGEMENTS_PER_DAY`), answered `unavailable` `card-form-limit` past it.
-  The service counts the day's `card-form` log rows that called a model; an unpaired
+- The daily count of 50 card judgements per owner per UTC day is the agent's own choice,
+  not the owner's: the owner set no number. It is `CARD_FORM_JUDGEMENTS_PER_DAY`,
+  counted wherever the page was judged and answered `unavailable` `card-form-limit` past
+  it. The service counts the day's `card-form` log rows that called a model; an unpaired
   device counts in `pateat.device-generation.v1`.
 - Migration `0043_inference_log_card_form` rebuilds `inference_log` so its role `CHECK`
   admits `card-form`; the owner dashboard counts the role on its own.
@@ -1298,6 +1316,6 @@ The agent's choices, not confirmed by the owner:
   answer schema leaves them out (its prompt version is unchanged), and no sign-in fill
   rule fills them. A brand is admitted in a select only, a holder name in a text input
   only.
-- The rule that the inputs are one form refuses a page whose card number, expiry date
-  and code are each in their own frame, as Stripe Elements shows them; delivery 4's
-  next part has to decide how such frames are judged together.
+- The rule that a page holds a card (a number with an expiry date or code) is judged
+  over the page's filled documents on the device, not within each document, and a detail
+  named in two filled documents makes the page incomplete rather than picking one.

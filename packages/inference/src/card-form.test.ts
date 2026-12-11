@@ -179,18 +179,55 @@ describe("card judgement (ADR 0035 amendment of 2026-12-11)", () => {
       [{ candidate: "c1", field: "card-number", part: "1" }, whole[1], whole[2]],
       "parts",
     ],
-    ["a number alone", [whole[0]], "card-group"],
-    [
-      "an expiry and a code without a number",
-      [whole[1], whole[2], { candidate: "c7", field: "card-name" }],
-      "card-group",
-    ],
   ])("refuses %s", async (_name, details, reason) => {
     expect(await judge(cardForm(details)).judge(top())).toMatchObject({
       status: "failed",
       error: "invalid-output",
       detail: reason,
     });
+  });
+
+  it("takes any card detail alone, as a payment service's frame holding only one", async () => {
+    // Stripe Elements shows the number, expiry date and code each in its own frame.
+    const alone = [[whole[0]], [whole[1]], [whole[2]], [whole[1], whole[2]]];
+    const judged = await Promise.all(
+      alone.map((details) =>
+        judge(cardForm(details)).judge({ document: "frame", observation: paymentPage }),
+      ),
+    );
+    expect(judged).toMatchObject(alone.map((details) => ({ status: "ok", value: { details } })));
+    // A top page's own holder name, beside the frames that hold the rest.
+    const { judge: run } = judge(
+      cardForm(
+        [{ candidate: "c7", field: "card-name" }],
+        [{ frame: "frame:1", role: "payment-provider" }],
+      ),
+    );
+    expect(await run(top(paymentPage, [frame]))).toMatchObject({
+      status: "ok",
+      value: {
+        details: [{ candidate: "c7", field: "card-name" }],
+        frames: [{ frame: "frame:1", role: "payment-provider" }],
+      },
+    });
+  });
+
+  it("judges a top page with frames and no inputs of its own", async () => {
+    const bare = { ...paymentPage, candidates: [] };
+    const { model, judge: run } = judge(
+      cardForm([], [{ frame: "frame:1", role: "payment-provider" }]),
+    );
+    expect(await run(top(bare, [frame]))).toMatchObject({
+      status: "ok",
+      value: { details: [], frames: [{ frame: "frame:1", role: "payment-provider" }] },
+    });
+    // Without frames, a page with no inputs is no request; a frame's document always has some.
+    expect(await run(top(bare))).toMatchObject({ status: "failed", error: "invalid-request" });
+    expect(await run({ document: "frame", observation: bare })).toMatchObject({
+      status: "failed",
+      error: "invalid-request",
+    });
+    expect(model.doGenerateCalls).toHaveLength(1);
   });
 
   it("refuses inputs that are not one form", async () => {
@@ -202,7 +239,7 @@ describe("card judgement (ADR 0035 amendment of 2026-12-11)", () => {
     };
     expect(await judge(cardForm(whole)).judge(top(page))).toMatchObject({
       status: "failed",
-      detail: "card-group",
+      detail: "several-forms",
     });
   });
 
