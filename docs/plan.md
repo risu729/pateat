@@ -1393,8 +1393,11 @@ names items the owner mentioned and gates still open on 2026-10-11.
   page ends `challenge`). It has the same priority as signing in through an identity
   provider (owner, 2026-10-12 14:01 UTC). Designed on 2026-12-11 with SMS codes as
   [ADR 0092](adr/0092-codes-and-links-sent-to-the-person.md), whose service side
-  (delivery 2, `CodeWaits` and `/v1/code-waits`) is built and tested with synthetic
-  offers; the rest is not implemented: fumi,
+  (delivery 2, `CodeWaits` and `/v1/code-waits`) and the extension's wait (delivery 3)
+  are built and tested with synthetic offers; the rest is not implemented. Mail from
+  another domain than the site's goes to the model for codes only, and a sender that
+  gave a working code is learned, with no settings page (owner, 2026-12-11 05:42 UTC).
+  fumi,
   the owner's mail and SMS archive, offers each received mail or SMS with its extracted
   codes and links to the service, which holds it for the login waiting on that site;
   first a code sent after the password (`sent-code` handler), then the email-only
