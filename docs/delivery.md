@@ -65,7 +65,8 @@ Rules and their reasons:
 - Linux jobs pin `ubuntu-26.04`; `CI Check` only compares results and runs on
   `ubuntu-slim`.
 - `.github/actions/setup` holds the mise install (`jdx/mise-action` with the pinned mise
-  version and `--locked`) and, with `browser: "true"`, the browser install, for every
+  version, which runs `mise install --locked` because `mise.lock` exists) and, with
+  `browser: "true"`, the browser install, for every
   job in `ci.yml`, `pricing.yml` and `release.yml` that runs mise; the first `mise run`
   or `mise exec` of the job then makes the frozen aube install. Jobs call it as
   `uses: $/.github/actions/setup`, GitHub's
