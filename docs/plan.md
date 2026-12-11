@@ -3340,7 +3340,11 @@ does one under an animation that holds the opacity at 0 for the rest of its iter
 fade-out that then holds, a carousel's slide hidden until its next cycle) or finished at
 0. Labels come from `aria-labelledby`, `aria-label`, `<label>`, the text next to a field
 (the preceding table cell, `<dt>` or sibling, at most three levels up, never across
-another control or its label), then `title`; image `alt` names buttons, including
+another control or its label), then `title`, and last the `<th>` or `<dt>` right before
+the field's innermost `<td>` or `<dd>` at any depth, when that cell holds no other field
+to type in and no form lies between
+([ADR 0016, 2026-12-11](adr/0016-recipe-generation-trigger.md#amendment-2026-12-11-a-field-named-only-by-its-table-cells-header));
+image `alt` names buttons, including
 `<input type="image">`. A text, email, tel, number or password field also gets a
 `description`: the rendered text of the elements its `aria-describedby` names, such as
 `半角数字3桁` under a branch number field, left out when it equals the label. Error

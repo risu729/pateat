@@ -70,7 +70,7 @@ afterEach(() => {
 });
 
 describe("extractLoginObservation", () => {
-  registerLoginReaders({ page, observe, summary });
+  registerLoginReaders({ page, shadow, observe, summary });
   registerLoginLocators({ page, observe, summary });
   registerLoginCandidates({ page, shadow, observe, summary });
   registerLoginVisibility({ page, shadow, observe, summary });
