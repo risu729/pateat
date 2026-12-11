@@ -1870,5 +1870,5 @@ The agent's choices, not confirmed by the owner:
 - Punycode is decoded by punycode.js (Mathias Bynens, MIT; `toUnicode`), imported as
   `punycode/punycode.js` so that Node's deprecated core module is never resolved in its
   place, rather than by a decoder of the extension's own; the decoded name is shown only
-  when the browser encodes it back to the same host. Adopting the library awaits the
-  owner's approval ([development](../development.md#dependency-policy)).
+  when the browser encodes it back to the same host. The owner approved the library on
+  2026-12-11 ([development](../development.md#dependency-policy)).
