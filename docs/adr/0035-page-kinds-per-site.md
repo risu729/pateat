@@ -12,7 +12,8 @@ implemented ([delivery 1](#implementation-of-delivery-1),
 not. Its card part is being designed: the owner's answers so far are in the
 [amendment of 2026-12-11](#amendment-2026-12-11-card-details-on-payment-forms-decisions-so-far),
 and its judgement of card inputs, the device's descriptions of a payment page, and when
-the worker sends a page, what it keeps and each tab's state are built; filling is not.
+the worker sends a page, what it keeps and each tab's state, and the popup's card
+section with its **Fill** are built; the keyboard shortcut and default cards are not.
 Deliveries 2 and 3 conservatively leave code inputs and software keyboards to the
 person. Delivery 3's session scope and conservative input limits are recorded below.
 Amends [ADR 0012](0012-inference-request-log.md) (retention of evaluation rows) and
@@ -1165,8 +1166,9 @@ on 2026-12-11. The judgement of card inputs
 ([below](#implementation-of-the-card-judgement)), the device's descriptions of a payment
 page and its local hint ([below](#implementation-of-the-page-descriptions)), and when
 the worker sends a page, the judgements it keeps and each tab's state
-([below](#implementation-of-the-triggers-and-the-kept-judgements)) are built; nothing
-fills a card yet.
+([below](#implementation-of-the-triggers-and-the-kept-judgements)), and the popup's card
+section and its **Fill** ([below](#implementation-of-the-popups-fill)) are built. The
+keyboard shortcut and default cards are not built yet.
 
 Decisions (owner, 2026-12-11, on decision cards after a subagent-reviewed proposal; the
 keyboard shortcut below widens the first one):
@@ -1520,7 +1522,8 @@ The agent's choices, not confirmed by the owner:
 
 The third part sends payment pages for the judgement, keeps what it answered on the
 device and tells the popup, through each tab's state, what each document of the page is.
-Nothing fills a card yet, and the popup does not read the state yet.
+The popup's section and its **Fill** read that state
+([below](#implementation-of-the-popups-fill)).
 
 - Every https document watches for the local hint
   (`apps/extension/src/login/content-card-hint.ts`) at the page's own signals (ADR
@@ -1667,3 +1670,115 @@ The agent's choices, not confirmed by the owner:
   path.
 - `card.form` lines stay on the device
   ([`LOCAL_ONLY_EVENTS`](../../packages/contracts/src/problems.ts)).
+
+### Implementation of the popup's Fill
+
+The fourth part shows the tab's card form in the popup and fills a card item when the
+person presses **Fill** there. The keyboard shortcut and default cards are not built
+yet; the popup preselects only the only card or the one the page's digits decide.
+
+- The popup asks `card.state` when it opens, so the section shows at once, then
+  `card.ensure` (trigger B), and reads the state again every second while a judgement
+  runs. The worker answers both with the popup's section
+  (`apps/extension/src/login/card-section.ts`, `cardSectionSchema`) instead of the raw
+  state: the top page's host and registrable domain, each document it fills with the
+  card details it takes there (the top one first), the card items it may use and the
+  one it chooses, and the reasons nothing can be filled. The section shows under "This
+  page" whether or not the settings hide the page's status
+  (`apps/extension/src/popup/site-card.tsx`), and none shows on an excluded site, one
+  the allowed sites leave out, a page that is not https or shows no card form, or a
+  page only the popup asked about until it holds a card form. The registrable domain
+  is shown first and large, decoded when the browser gives it as Punycode
+  (`apps/extension/src/popup/unicode-host.ts`, RFC 3492) with the Punycode beside it.
+  Each destination reads as "Card number, Security code → js.pay.example". The reasons
+  are neutral: a judgement running, no card item, a locked vault, no AI, the AI not
+  answering, the day's or month's count used, the site paused or a private window,
+  `personal-details` off for the page or a frame's host, the page's inputs not read, no
+  complete card form, and a frame Pateat does not fill (one judged `unclear` always; an
+  `unrelated` one or one without an origin only when the page holds no complete form,
+  so an advertisement beside a checkout is not named). When the site's matching login
+  items are listed and none matches, the section also says the vault holds no account
+  for the site.
+- The cards are every connection's active items with a card number that the synced
+  policy allows with `card.number`, by the last successful fill on this device, then by
+  name. The last fill is kept per connection and item ID with its time in
+  `pateat.card-uses.v1` (`storage.local`, trusted contexts, 200 items;
+  `apps/extension/src/login/card-uses.ts`), never synced or sent. One card is chosen
+  for the person only when it is the only one, or when the page's last four digits, or
+  with none its one brand, beside the card number's input name exactly one card
+  (`cardHints` answered by the document that holds the number, `card.hints`; then
+  `rankCards` over the cards' numbers and brands read on the device, never a re-prompt
+  card's). Otherwise none is chosen and **Fill** waits for the person's pick.
+- **Fill** (`card.fill`, from the popup only) names the tab, the top document the
+  section was for and the card item; the worker
+  (`apps/extension/src/login/card-fill.ts`) reads the tab's state for that document
+  again and refuses with `page-changed` when it is gone, `not-ready` when the page
+  holds no complete form, a judgement runs, a look stopped, or the top page or a
+  document to fill is excluded, not allowed, not https or has `personal-details` off,
+  `not-a-card` for an item it may not use and `unavailable` for a locked vault. An item
+  with Bitwarden's re-prompt asks for the master password at every fill, on any site,
+  in the account chooser's window
+  ([ADR 0021](0021-account-choice-outside-settings.md)); after it, the state and the
+  settings are read again. Only the card's fields the documents' inputs take are read,
+  each allowed by the policy.
+- The worker sends each document to fill (the top one and each frame filled by its
+  role) its inputs by locator, with the judged origin and path and a bound of 15
+  seconds (`CARD_FILL_WAIT_MS`), and no value (`card.fill.document`, by frame and
+  document ID). Each document checks before it asks for a value
+  (`apps/extension/src/login/content-card-fill.ts`): https, its origin and path, each
+  input found once and one its detail goes into (never one marked `username`, `email`,
+  `current-password`, `new-password` or `one-time-code`), all in one form or none, each
+  shown (`apps/extension/src/page/card-shown.ts`: rendered, not `inert`, opacity above
+  0 with every element around it, at least 8 by 8 CSS pixels once the elements around
+  it clip it, and not covered at its centre, read with `elementFromPoint` once the first
+  input is scrolled into view), a frame's document showing in the tab's page
+  (`watchFrameShown`, [ADR 0086](0086-logins-in-frames-like-top-pages.md)), and no form
+  or submit button around the inputs, a hidden one included, sending them where the
+  page refuses (`formDestinations`, `submitterDestinations`; a `javascript:` action is
+  the page's own). It then sends the worker its destinations off its own origin and
+  each input's `maxlength` (`card.fill.authorize`); the worker allows a destination
+  only on https and the document's or the top page's registrable domain, and answers
+  the values only once every document of the fill asked, and the tab, its state and
+  the settings are still those of the fill. A document that cannot fill stops the
+  others before they get a value, and one that filled is told to take its values back
+  (`card.fill.clear`). Each document gets only its own inputs' values.
+- The values are made in the worker by ADR 0061's rules (`detailValue`,
+  `detailFieldValues`): the number's digits cut into its digit groups by each group's
+  `maxlength`, the expiry date in the judged format or its month and year parts (a
+  part without a format: a year in two digits in a two-character input, else four), the
+  security code, the holder's name trimmed (`card-name`, into one text input) and the
+  brand as `card.brand` names it (`card-brand`). The document puts the brand in by its
+  text, never by its place: the one select option, or the one radio button of the
+  group its `name` locates, whose label, image text, title or value names that brand
+  and no other, in English or Japanese (`apps/extension/src/page/card-brand.ts`). Text
+  is typed as the confirm fill types it (`typeValue`), replacing what the input held,
+  and selects are chosen with `chooseOption`. Inputs and destinations are checked again
+  before each input.
+- After the fill the document waits for the page's first change, bounded by 500 ms
+  (`CARD_FILL_SETTLE_MS`), and then watches the form until it is submitted, the
+  document is left, or 10 minutes pass (`CARD_FILL_WATCH_MS`). An input replaced, a new
+  destination, or the page emptying the values takes the values back, except in inputs
+  the person edited, and reports `form-changed` (`card.fill.changed` once the fill was
+  answered). A page that marks a value invalid is only noted.
+- Each document and each fill logs a `card.fill` line
+  ([architecture](../architecture.md#local-log)): the document's kind and origin, the
+  details filled as codes, the outcome and reason codes, the documents and frames
+  filled, whether the master password was asked and the time; never a value or a
+  digit. These lines stay on the device, like `card.form`.
+
+The agent's choices, not confirmed by the owner:
+
+- The section is made in the worker and answers `card.state` and `card.ensure` in place
+  of the raw state, so the vault catalog and the page's digits stay in the worker.
+- Card values reach a document only in the worker's answer to that document's
+  `card.fill.authorize`, after every document of the fill passed its checks, rather
+  than in the fill's command.
+- A number's digit groups are cut by each input's live `maxlength`, and a group without
+  one fills nothing. The brand is matched by text only.
+- An excluded site, or one the allowed sites leave out, shows no card section, since
+  the pause row says why Pateat does nothing there.
+- The first input is scrolled into view at once when its centre is outside the
+  viewport; an input whose centre is still outside it is not tested for a cover.
+- The post-fill watch lasts at most 10 minutes; the person's edits are never taken back.
+- The re-prompt uses the account chooser's window with its login wording.
+- Punycode is decoded by the extension's own RFC 3492 decoder, not a library.

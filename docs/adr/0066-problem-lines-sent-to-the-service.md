@@ -319,5 +319,9 @@ event beside the passkey reports: their origins name the shops the person pays o
 which the owner kept off the service when choosing to order cards by their last use on
 the device rather than per site (ADR 0035, 04:55 UTC). The service's own request log
 already records each judgement the service made. The service refuses such a line too.
+The popup's card fill
+([ADR 0035](0035-page-kinds-per-site.md#implementation-of-the-popups-fill)) logs
+`card.fill` lines, a document that filled nothing as `warn`; they stay local for the
+same reason.
 
 Not confirmed by the owner (the agent's choice): keeping these lines local.
