@@ -126,7 +126,10 @@ two days because only the log showed it).
 ### Not interrupting a login
 
 - A page that may start a login (an announcement carrying a start path) waits up to five
-  seconds for a check already in progress, then continues with the snapshot it has.
+  seconds for a check already in progress, then continues with the snapshot it has
+  (past the two-minute limit up to five seconds more, as the
+  [amendment of 2026-12-11](#amendment-2026-12-11-past-the-limit-a-replacement-keeps-new-pages-out)
+  describes).
 - While a login attempt is active, a check does not replace the vault. It skips `/sync`
   when it can tell beforehand, or drops the response afterwards, and records
   `deferred`; a deferred check is due again after ten seconds instead of a minute. An
@@ -146,7 +149,9 @@ two days because only the log showed it).
   [amendment of 2026-11-27](#amendment-2026-11-27-brief-skips-keep-the-deferral-clock-why-a-sync-waits-is-logged).
 - The replacement (accept and policy adoption) holds every new page announcement and
   passkey request until it finishes, without a time limit. The hold is taken with no
-  await after the last check that nothing is starting.
+  await after the last check that nothing is starting (past the two-minute limit it is
+  taken while pages are still inside, and becomes the replacement's only once they left,
+  as the amendment of 2026-12-11 describes).
 
 ### After no item matches
 
@@ -390,6 +395,16 @@ Once a run of deferrals is past the limit:
    those inside to leave. Then the replacement applies under that hold. When one still
    holds the vault after five seconds, the hold is given back, the pages waiting enter,
    and the check defers as before (`blockedBy: "pages"`, `overLimit: true`).
+3. After such a wait in vain, the connection's checks defer for pages as before the
+   limit, without fetching the vault, for one minute (`VAULT_DRAIN_RETRY_MS`); then step
+   2 is tried again. The wait is remembered in memory only, and forgotten when the run
+   of deferrals ends.
+4. A deferral for pages logs how many held the vault (`holders`) and how long the
+   earliest of them had held it (`heldMs`), on the device only, so the log tells one
+   hold that never ends from a stream of short ones.
+5. A passkey-only page's lookup of the passkeys its items hold no longer takes a hold of
+   its own: only an admission asks for it, and the admission already holds the vault. A
+   second hold would wait behind the replacement that waits for the admission.
 
 Before the limit nothing changes.
 
@@ -399,9 +414,15 @@ Before the limit nothing changes.
   coming, unless a single page or passkey request holds the vault for over five seconds
   at every try.
 - Past the limit, a page that announces during the wait waits up to five seconds more,
-  once per check (every ten seconds while a run defers).
+  on top of its wait for a running check, so a page that may start a login can wait
+  about ten seconds and then for the replacement. A passkey request spends that wait out
+  of its own ten-second budget. A flow that stops the automatic check (a password
+  sign-in, disabling or forgetting a vault) may also wait up to five seconds for it.
+- Each wait that fails costs one full `/sync` that is dropped, and one five-second stall
+  of new pages; step 3 limits both to about once a minute while one hold stays, such as
+  a passkey chooser left open (up to two minutes).
 - A page or request that never leaves the vault still keeps every change out; the log
-  shows it as above.
+  shows it with a growing `heldMs`.
 
 ## Sources
 

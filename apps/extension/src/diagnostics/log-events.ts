@@ -124,10 +124,13 @@ export const LOG_EVENTS = {
       item: "item",
       revised: "time",
       // What held a deferred replacement, for how long and whether past the two-minute
-      // limit, and why a check was skipped while a found change waits (#1819).
+      // limit, how many pages held the vault and for how long the earliest had, and why a
+      // check was skipped while a found change waits (#1819).
       blockedBy: "code",
       deferredMs: "count",
       overLimit: "flag",
+      holders: "count",
+      heldMs: "count",
       reason: "code",
       pending: "flag",
     },
