@@ -239,8 +239,12 @@ and sent to the service share their checks. Existing callers keep importing from
 `log.ts`.
 
 `mise.toml` owns exact tool versions and installation. Tool lockfiles use format version
-3 and mise's default `generate` lockfile mode, rebuilding them from current requests
-while reusing unchanged artifacts. The repository-wide tasks live in the root
+5 and mise's default `generate` lockfile mode, rebuilding them from current requests
+while reusing unchanged artifacts. Format 5 records the source repository of each npm
+tool that publishes provenance (`[tools."npm:oxlint".provenance]`, written by
+`mise install`, not `mise lock`): later installs, including the next version an update
+moves to, must show npm provenance from that repository, and format 5 keeps the pin
+when the pinned entries are gone. The repository-wide tasks live in the root
 `tasks.toml`, which the root `mise.toml` loads with `[task_config] includes` (owner
 decision, 2026-10-12); each project's tasks stay in its own `mise.toml`. Use native
 workspace mise tasks, not package.json scripts or wrapper scripts that duplicate the
@@ -287,8 +291,10 @@ everything else `paranoid` turns on, `allowBuilds` and `advisoryBloomCheck` stil
 apply, so only those two scripts run, just without the jail. Never set this variable in
 CI, in `mise.toml` or on a machine whose kernel has Landlock.
 
-`min_version` in the root `mise.toml` is 2026.10.19, the first release in which
-`lockfile_mode` defaults to `generate`, so `mise.toml` does not set it. Raise
+`min_version` in the root `mise.toml` is 2026.11.15, the first release that reads
+lockfile format 5 (older releases refuse the lockfile). It is also past 2026.10.19, the
+first release in which `lockfile_mode` defaults to `generate`, so `mise.toml` does not
+set it. Raise
 `min_version` whenever the repository relies on a newer mise default or feature,
 instead of keeping a default-equal setting for older releases (owner decision,
 2026-11-17 02:55 UTC). This replaces the 2026-10-13 decision to hold it at 2026.10.8
