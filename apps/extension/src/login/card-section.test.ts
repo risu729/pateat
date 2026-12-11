@@ -277,6 +277,42 @@ describe("the popup's card section", () => {
     expect(lone?.reasons).toEqual([{ code: "frame-not-filled", host: "ads.example" }]);
   });
 
+  it("is not ready while a frame to fill is on an excluded site or one not allowed", async () => {
+    const provider = state();
+    provider.documents.push({
+      ...provider.documents[0]!,
+      document: "frame",
+      frameId: 3,
+      documentId: "pay-1",
+      origin: "https://js.pay.example",
+      path: "/elements",
+      frame: "frame:1",
+      signature: "pay",
+    });
+    provider.frames.push({
+      id: "frame:1",
+      frameId: 3,
+      documentId: "pay-1",
+      origin: "https://js.pay.example",
+      judged: "payment-provider",
+      role: "payment-provider",
+      fillable: true,
+    });
+    expect(await setup().section(7, provider, true)).toMatchObject({ ready: true, reasons: [] });
+    for (const settings of [
+      { excludedSites: [{ hostname: "pay.example", includeSubdomains: true }] },
+      {
+        allowedSitesEnabled: true,
+        allowedSites: [{ hostname: "shop.example.test", includeSubdomains: false }],
+      },
+    ])
+      // oxlint-disable-next-line no-await-in-loop -- one settings at a time
+      expect(await setup({ settings }).section(7, provider, true)).toMatchObject({
+        ready: false,
+        reasons: [{ code: "frame-not-filled", host: "js.pay.example" }],
+      });
+  });
+
   it("shows nothing on an excluded site, a non-payment page or one only the popup asked about", async () => {
     const excluded = setup({
       settings: { excludedSites: [{ hostname: "shop.example.test", includeSubdomains: false }] },

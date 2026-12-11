@@ -128,8 +128,10 @@ export type CardFillRequest = Omit<v.InferOutput<typeof cardFillRequestSchema>, 
 export const cardFillFailureSchema = v.picklist([
   /** The tab shows another page or document, or a frame changed, since the section. */
   "page-changed",
-  /** The page holds no card form Pateat may fill now. */
+  /** The page holds no card form Pateat may fill now, or another **Fill** runs in the tab. */
   "not-ready",
+  /** Automatic login is paused on the site (ADR 0062). */
+  "site-paused",
   /** The item is no card Pateat may use. */
   "not-a-card",
   /** The vault is locked, or the card could not be read. */
@@ -327,6 +329,7 @@ export function cardFillFailureText(reason: CardFillFailure, t: TFunction): stri
   return {
     "page-changed": () => t("The page changed, so nothing was filled. Press Fill again."),
     "not-ready": () => t("This page shows no card form Pateat can fill now."),
+    "site-paused": () => t("Pateat is paused on this site, so nothing was filled."),
     "not-a-card": () => t("Pateat cannot use this card item. Choose another one."),
     unavailable: () => t("Pateat cannot read this card now. Unlock the vault and try again."),
     unreadable: () => t("This card item holds no card number Pateat can use."),

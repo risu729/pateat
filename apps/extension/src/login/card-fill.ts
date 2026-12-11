@@ -17,6 +17,7 @@ import * as v from "valibot";
 import { browser, type Browser } from "wxt/browser";
 import { senderDocumentOrigin } from "../messaging/sender";
 import { cardBrandOf } from "../page/card-hints";
+import type { PauseState } from "./pause";
 import type { MasterPasswordAnswer } from "./reprompt";
 import { cardStatePage, type CardDocumentState, type CardTabState } from "./card-form-state";
 import { cardEnsureSchema, cardPageSchema, cardStateRequestSchema } from "./card-form-wire";
@@ -87,6 +88,11 @@ type CardValues = Partial<Record<string, string>>;
 type FillDocument = {
   state: CardDocumentState;
   inputs: CardFillInput[];
+  /**
+   * Its inputs' values, made when it asked for them and held until every document of the
+   * fill has its own; then answered and dropped.
+   */
+  values?: (CardFillValue | null)[] | undefined;
   authorized: boolean;
   /** The details its values filled, known once it was answered. */
   filled: CardDetail[];
@@ -99,7 +105,10 @@ type RunningFill = {
   topOrigin: string;
   documents: Map<string, FillDocument>;
   values: CardValues;
-  /** Resolves true once every document asked for its values, false when one cannot. */
+  /**
+   * Resolves true once every document asked for its values and each has its own, false
+   * when one cannot.
+   */
   ready: Promise<boolean>;
   settle(ok: boolean): void;
   /** Whether the tab, its state and the settings still allow the fill. */
@@ -242,11 +251,21 @@ export function createCardFill(options: {
     signal: AbortSignal;
   }) => Promise<MasterPasswordAnswer>;
   report(line: CardFillLine): void;
+  /**
+   * What pauses automatic login of the page (`pauseOf`, ADR 0062), read again at **Fill**
+   * as the person's own request reads it.
+   */
+  pause(
+    live: { url: string; incognito?: boolean | undefined },
+    kinds: { private?: false },
+  ): Promise<PauseState | undefined>;
   send?: (
     target: { tabId: number; frameId: number; documentId: string },
     message: unknown,
   ) => Promise<unknown>;
-  tab?(tabId: number): Promise<{ url?: string | undefined } | undefined>;
+  tab?(
+    tabId: number,
+  ): Promise<{ url?: string | undefined; incognito?: boolean | undefined } | undefined>;
   now?(): number;
   waitMs?: number;
 }) {
@@ -265,6 +284,8 @@ export function createCardFill(options: {
   /** Each tab's page that showed a card hint, by the URL its state is kept for. */
   const hinted = new Map<number, string>();
   const fills = new Map<string, RunningFill>();
+  /** The tabs a **Fill** runs in: one at a time in each. */
+  const filling = new Set<number>();
   const sections = createCardSections({
     settings,
     fields: options.fields,
@@ -312,8 +333,32 @@ export function createCardFill(options: {
     return values;
   }
 
-  /** The popup's **Fill**. */
+  /** Whether automatic login is paused on the tab's page, as the person's own request reads it. */
+  async function paused(tabId: number, url: string): Promise<boolean> {
+    const shown = await tab(tabId).catch(() => undefined);
+    const pause = await options
+      .pause({ url, incognito: shown?.incognito }, { private: false })
+      .catch((): PauseState => ({ unreadable: true }));
+    return pause !== undefined;
+  }
+
+  /** The popup's **Fill**: one at a time in a tab, a second refused while the first runs. */
   async function fill(
+    request: v.InferOutput<typeof cardFillRequestSchema>,
+  ): Promise<CardFillResponse> {
+    if (filling.has(request.tabId)) {
+      options.report({ tabId: request.tabId, outcome: "not-ready", reason: "filling" });
+      return { ok: false, reason: "not-ready" };
+    }
+    filling.add(request.tabId);
+    try {
+      return await fillOnce(request);
+    } finally {
+      filling.delete(request.tabId);
+    }
+  }
+
+  async function fillOnce(
     request: v.InferOutput<typeof cardFillRequestSchema>,
   ): Promise<CardFillResponse> {
     const started = now();
@@ -342,16 +387,17 @@ export function createCardFill(options: {
       .catch(() => undefined);
     if (!snapshot?.ok) return fail("unavailable");
     const policy = snapshot.snapshot.settings;
+    // The top page and each document to fill: https, a site neither excluded nor left out
+    // by the allowed sites (ADR 0077), and `personal-details` not `off` for its host.
     const allowedHere = (url: string) =>
       URL.parse(url)?.protocol === "https:" &&
+      !isSiteExcluded(policy, url) &&
+      isSiteAllowed(policy, url) &&
       resolvePagePermission(policy, url, "personal-details")?.permission !== "off";
-    if (
-      isSiteExcluded(policy, state.top.page) ||
-      !isSiteAllowed(policy, state.top.page) ||
-      !allowedHere(state.top.page) ||
-      documents.some((entry) => !allowedHere(entry.origin))
-    )
+    if (!allowedHere(state.top.page) || documents.some((entry) => !allowedHere(entry.origin)))
       return fail("not-ready");
+    // A pause set since the section was made (ADR 0062).
+    if (await paused(tabId, state.top.page)) return fail("site-paused");
     const connection = snapshot.catalog.connections.find(
       (entry) => entry.id === request.connectionId,
     );
@@ -452,6 +498,7 @@ export function createCardFill(options: {
           .catch(() => undefined);
         const revision = snapshot?.ok ? snapshot.snapshot.revision : -1;
         return (
+          !(await paused(tabId, state!.top.page)) &&
           cardStatePage(shown?.url) === state!.top.page &&
           latest !== undefined &&
           JSON.stringify(
@@ -490,6 +537,7 @@ export function createCardFill(options: {
       );
       clearTimeout(bound);
       fills.delete(fillId);
+      for (const entry of running.documents.values()) entry.values = undefined;
       const done = results.filter(({ result }) => result.ok);
       for (const { entry, result } of results) {
         const filled = running.documents.get(entry.documentId)!.filled;
@@ -582,14 +630,19 @@ export function createCardFill(options: {
       running.settle(false);
       return { ok: false };
     }
-    entry.authorized = true;
-    if ([...running.documents.values()].every((other) => other.authorized)) running.settle(true);
-    if (!(await running.ready)) return { ok: false };
+    // Its values are made now: one whose inputs cannot take the card stops the fill before
+    // any document gets a value.
     const values = documentValues(entry.inputs, parsed.output.lengths, running.values);
     if (!values) {
       running.settle(false);
       return { ok: false };
     }
+    entry.values = values;
+    entry.authorized = true;
+    if ([...running.documents.values()].every((other) => other.authorized)) running.settle(true);
+    const ready = await running.ready;
+    entry.values = undefined;
+    if (!ready) return { ok: false };
     entry.filled = CARD_DETAIL_ORDER.filter((detail) =>
       entry.inputs.some((input, at) => values[at] !== null && input.field === detail),
     );

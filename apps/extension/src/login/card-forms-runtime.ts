@@ -56,6 +56,7 @@ export function createCardFormsRuntime(options: {
     uses: createCardUses(trustedRecord(CARD_USES_KEY)),
     askMasterPassword: options.askMasterPassword,
     report: options.reportFill,
+    pause: options.pause,
   });
   browser.tabs.onUpdated.addListener((tabId, change) => {
     if (change.url !== undefined) cardFill.tabUpdated(tabId, change.url);

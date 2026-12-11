@@ -44,6 +44,8 @@ export const cardEn = {
     "The page changed, so nothing was filled. Press Fill again.",
   "This page shows no card form Pateat can fill now.":
     "This page shows no card form Pateat can fill now.",
+  "Pateat is paused on this site, so nothing was filled.":
+    "Pateat is paused on this site, so nothing was filled.",
   "Pateat cannot use this card item. Choose another one.":
     "Pateat cannot use this card item. Choose another one.",
   "Pateat cannot read this card now. Unlock the vault and try again.":

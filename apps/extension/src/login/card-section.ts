@@ -376,9 +376,15 @@ export function createCardSections(options: {
       if (frame.reason !== "unclear" && state.complete) continue;
       add("frame-not-filled", frame.origin ? hostOf(frame.origin) : undefined);
     }
+    // A document to fill on a site the exclusions or the allowed sites leave out (ADR
+    // 0077) keeps the whole card out, as **Fill** refuses it.
+    const outside = documents.filter(
+      (entry) => isSiteExcluded(settings, entry.origin) || !isSiteAllowed(settings, entry.origin),
+    );
+    for (const entry of outside) add("frame-not-filled", hostOf(entry.origin));
     const { cards, locked } = cardChoices(settings, response.catalog);
     if (!cards.length) add(locked ? "vault-locked" : "no-card");
-    const ready = state.complete && !state.pending && cards.length > 0;
+    const ready = state.complete && !state.pending && cards.length > 0 && !outside.length;
     const judgedCard = destinations.length > 0;
     if (!ready && !state.pending && !reasons.length && (hinted || judgedCard)) add("incomplete");
     if (!ready && !((state.pending && hinted) || (reasons.length && (hinted || judgedCard))))

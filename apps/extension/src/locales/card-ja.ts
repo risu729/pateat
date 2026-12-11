@@ -13,7 +13,7 @@ export const cardJa = {
   "Punycode: {{host}}": "Punycode 表記：{{host}}",
   "Where Pateat fills": "Pateat が入力する先",
   "Card to fill": "入力するカード",
-  "{{account}} · asks for the master password": "{{account}}・マスターパスワードを確認",
+  "{{account}} · asks for the master password": "{{account}}・入力時にマスターパスワードが必要",
   "Filled the card details. Check them, then submit the form yourself.":
     "カード情報を入力しました。内容を確認してから、フォームを送信してください。",
   "The vault holds no account for this site.": "このサイトのアカウントは保管庫にありません。",
@@ -38,7 +38,7 @@ export const cardJa = {
     "このサイトでは「ログイン以外の個人情報フォーム」がオフのため、カードを入力しません。",
   "Pateat could not read this page's inputs.": "このページの入力欄を読み取れませんでした。",
   "Pateat found no complete card form on this page.":
-    "このページにはそろったカードフォームが見つかりませんでした。",
+    "このページには必要な項目がそろったカードフォームが見つかりませんでした。",
   "Pateat does not fill the frame from {{host}} on this page.":
     "このページにある {{host}} のフレームには入力しません。",
   "Pateat does not fill a frame on this page that has no address of its own.":
@@ -47,6 +47,8 @@ export const cardJa = {
     "ページが変わりました。何も入力していません。もう一度「入力」を押してください。",
   "This page shows no card form Pateat can fill now.":
     "このページには、今 Pateat が入力できるカードフォームがありません。",
+  "Pateat is paused on this site, so nothing was filled.":
+    "このサイトでは Pateat が一時停止中のため、何も入力していません。",
   "Pateat cannot use this card item. Choose another one.":
     "このカードのアイテムは使えません。ほかのカードを選んでください。",
   "Pateat cannot read this card now. Unlock the vault and try again.":

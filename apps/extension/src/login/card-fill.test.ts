@@ -2,6 +2,7 @@ import { createDefaultSettings, type LocalSettings, type VaultCatalog } from "@p
 import { describe, expect, it, vi } from "vitest";
 import type { CardDocumentState, CardTabState } from "./card-form-state";
 import type { CardFillInput } from "./card-fill-wire";
+import type { PauseState } from "./pause";
 
 vi.mock("wxt/browser", () => ({ browser: { tabs: {}, runtime: {} } }));
 
@@ -214,7 +215,7 @@ function state(overrides: Partial<CardTabState> = {}): CardTabState {
 
 type DocumentAnswer = (
   message: { fillId: string; inputs: CardFillInput[] },
-  authorize: (destinations?: string[]) => Promise<unknown>,
+  authorize: (destinations?: string[], lengths?: number[]) => Promise<unknown>,
 ) => Promise<unknown>;
 
 function setup(
@@ -225,6 +226,7 @@ function setup(
     answers?: Record<string, DocumentAnswer>;
     url?: string;
     reprompt?: "verified" | "closed";
+    pause?: PauseState;
   } = {},
 ) {
   const vaults = options.catalog ?? catalog();
@@ -237,6 +239,8 @@ function setup(
   const sent: { documentId: string; type: string }[] = [];
   const notes: unknown[][] = [];
   const askMasterPassword = vi.fn(async () => options.reprompt ?? "verified");
+  let pause = options.pause;
+  const pauseOf = vi.fn(async () => pause);
   const fill = createCardFill({
     cardForms: {
       handle: async () => ({ version: 1, ok: true, state: tabState }),
@@ -259,20 +263,24 @@ function setup(
     uses: { all: async () => new Map(), note: async (...args) => void notes.push(args) },
     askMasterPassword,
     report: (line) => lines.push(line),
+    pause: pauseOf,
     tab: async () => ({ url }),
     send: async (target, message) => {
       const typed = message as { type: string; fillId: string; inputs: CardFillInput[] };
       sent.push({ documentId: target.documentId, type: typed.type });
       if (typed.type !== "card.fill.document") return { ok: true };
       const entry = tabState!.documents.find((doc) => doc.documentId === target.documentId)!;
-      const authorize = async (destinations: string[] = []) => {
+      const authorize = async (
+        destinations: string[] = [],
+        lengths = typed.inputs.map(() => -1),
+      ) => {
         const grant = await fill.handle(
           {
             version: 1,
             type: "card.fill.authorize",
             fillId: typed.fillId,
             destinations,
-            lengths: typed.inputs.map(() => -1),
+            lengths,
           },
           {
             tab: { id: TAB } as never,
@@ -312,6 +320,8 @@ function setup(
     sent,
     notes,
     askMasterPassword,
+    pauseOf,
+    setPause: (next: PauseState | undefined) => (pause = next),
     setState: (next: CardTabState | undefined) => (tabState = next),
     navigate: (next: string) => (url = next),
   };
@@ -514,5 +524,114 @@ describe("the popup's card Fill", () => {
     await expect(run.press()).resolves.toMatchObject({ ok: true });
     expect(stranger).toEqual({ ok: false });
     expect(second).toEqual({ ok: false });
+  });
+
+  it("gives no document its values when another's inputs cannot take the card", async () => {
+    // The provider's frame splits the number into three groups of an American Express
+    // card's shape, which 16 digits do not fit; the top document asked first.
+    const split = state();
+    split.documents[1] = {
+      ...split.documents[1]!,
+      judgement: {
+        outcome: "judged",
+        source: "call",
+        details: [1, 2, 3].map((part) => detail(`n${part}`, "card-number", { part })),
+      },
+    };
+    const run = setup({
+      state: split,
+      answers: {
+        "pay-1": async (_message, authorize) => {
+          const grant = (await authorize([], [4, 6, 5])) as { ok: boolean };
+          return grant.ok ? { ok: true } : { ok: false, reason: "not-authorized" };
+        },
+      },
+    });
+    await expect(run.press()).resolves.toEqual({ ok: false, reason: "not-filled" });
+    expect(run.got.get("pay-1")).toEqual({ ok: false });
+    expect(run.got.get("top-1")).toEqual({ ok: false });
+    expect(run.sent.map((entry) => entry.type)).not.toContain("card.fill.clear");
+    expect(run.notes).toEqual([]);
+  });
+
+  it("runs one Fill at a time in a tab and refuses a second until the first ends", async () => {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let asked!: () => void;
+    const asking = new Promise<void>((resolve) => (asked = resolve));
+    const run = setup({
+      answers: {
+        "pay-1": async (_message, authorize) => {
+          asked();
+          await held;
+          const grant = (await authorize()) as { ok: boolean };
+          return grant.ok ? { ok: true } : { ok: false, reason: "not-authorized" };
+        },
+      },
+    });
+    const first = run.press();
+    await asking;
+    await expect(run.press()).resolves.toEqual({ ok: false, reason: "not-ready" });
+    expect(run.lines.at(-1)).toMatchObject({ outcome: "not-ready", reason: "filling" });
+    release();
+    await expect(first).resolves.toMatchObject({ ok: true });
+    // Once it ended, the tab takes the next one.
+    await expect(run.press()).resolves.toMatchObject({ ok: true });
+    expect(run.sent.filter((entry) => entry.documentId === "pay-1")).toHaveLength(2);
+  });
+
+  it("reads the site's pause again at Fill, and while the documents check theirs", async () => {
+    const paused = setup({ pause: { until: Number.MAX_SAFE_INTEGER } });
+    await expect(paused.press()).resolves.toEqual({ ok: false, reason: "site-paused" });
+    expect(paused.reads).toEqual([]);
+    expect(paused.sent).toEqual([]);
+    // The person's own Fill is answered in a private window, as their popup is.
+    expect(paused.pauseOf).toHaveBeenCalledWith(
+      { url: `${SHOP}/checkout`, incognito: undefined },
+      { private: false },
+    );
+    // Paused after the documents were sent: none gets its values.
+    const later = setup({
+      answers: {
+        "pay-1": async (_message, authorize) => {
+          later.setPause({ until: Number.MAX_SAFE_INTEGER });
+          const grant = (await authorize()) as { ok: boolean };
+          return grant.ok ? { ok: true } : { ok: false, reason: "not-authorized" };
+        },
+      },
+    });
+    await expect(later.press()).resolves.toEqual({ ok: false, reason: "page-changed" });
+    expect(later.got.get("top-1")).toEqual({ ok: false });
+    expect(later.got.get("pay-1")).toEqual({ ok: false });
+  });
+
+  it("fills no frame on a site the exclusions or the allowed sites leave out", async () => {
+    const excluded = setup({
+      settings: {
+        excludedSites: [{ hostname: "pay.example", includeSubdomains: true }],
+      } as never,
+    });
+    await expect(excluded.press()).resolves.toEqual({ ok: false, reason: "not-ready" });
+    expect(excluded.reads).toEqual([]);
+    expect(excluded.sent).toEqual([]);
+    const notAllowed = setup({
+      settings: {
+        allowedSitesEnabled: true,
+        allowedSites: [{ hostname: "shop.example.test", includeSubdomains: false }],
+      } as never,
+    });
+    await expect(notAllowed.press()).resolves.toEqual({ ok: false, reason: "not-ready" });
+    expect(notAllowed.sent).toEqual([]);
+    // With the provider allowed too, the card is filled.
+    const allowed = setup({
+      settings: {
+        allowedSitesEnabled: true,
+        allowedSites: [
+          { hostname: "shop.example.test", includeSubdomains: false },
+          { hostname: "pay.example", includeSubdomains: true },
+        ],
+      } as never,
+    });
+    await expect(allowed.press()).resolves.toMatchObject({ ok: true });
   });
 });
