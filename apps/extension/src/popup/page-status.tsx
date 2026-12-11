@@ -180,6 +180,8 @@ const SENT_NOT_TAKEN: Record<string, string> = {
   "not-learnable": "the recipe has no step that types the username on its first page",
   "repair-not-due":
     "the recipe was sent to learn the button that sends the email less than 3 days ago",
+  "repair-abstained": "the AI was asked to learn the button that sends the email, but named none",
+  "repair-failed": "the AI was asked to learn the button that sends the email, but named none",
 };
 
 /** A refusal the badge shows as a failure, in plain words. */

@@ -833,8 +833,12 @@ only "the vault item has neither a password nor a passkey". So:
 - A start page asked for an item with a `username` slot and no `password` slot goes to
   Claude without asking Clef, as a passkey-only page does: only Claude names the
   `sent` route's button. This also covers the page's first generation, so such a
-  recipe has the route from the start.
+  recipe has the route from the start. The service sees only the slots, so a start page
+  asked for an item with a passkey and no password, an SSO hand-off's username alone, or
+  an item whose password the account may not fill goes to Claude too, at Claude's cost;
+  and a page also matched by an item with a password still goes to Clef first.
 - When the `sent` route's repair is not sent, the refusal's detail is
   `sent-not-taken:repair-<outcome>`: `repair-not-due` (popup: the recipe was sent to
   learn the button less than 3 days ago), `repair-not-sent`, or the answer's outcome
-  when the repair got no recipe back.
+  when the repair got no recipe back (`repair-abstained` and `repair-failed`: the popup
+  says the AI was asked but named no button).
