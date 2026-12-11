@@ -58,6 +58,42 @@ describe("each tab's card state (ADR 0035 amendment of 2026-12-11)", () => {
     expect(await failed.get(1)).toBeUndefined();
   });
 
+  it("reads each tab's entry on its own, and keeps a lost call as interrupted", async () => {
+    const pending: CardTabState = {
+      ...state(2),
+      pending: true,
+      documents: [
+        {
+          document: "top",
+          frameId: 0,
+          documentId: "top-2",
+          origin: "https://shop.example.test",
+          path: "/checkout",
+          signature: "1:0",
+          sends: 2,
+          judgement: { outcome: "pending" },
+        },
+      ],
+    };
+    const store = createCardTabStore({
+      getValue: async () => [
+        { tabId: 1, state: { version: 2 } },
+        { tabId: 2, state: pending },
+        { tabId: 3, state: state(3) },
+      ],
+      setValue: async () => {},
+    });
+    expect(await store.get(1)).toBeUndefined();
+    expect(await store.get(3)).toEqual(state(3));
+    expect(await store.get(2)).toEqual({
+      ...pending,
+      pending: false,
+      documents: [
+        { ...pending.documents[0], judgement: { outcome: "failed", reason: "interrupted" } },
+      ],
+    });
+  });
+
   it("is kept for the tab's URL without its query and fragment, and holds no value", () => {
     expect(cardStatePage("https://shop.example.test/pay?card=1#top")).toBe(
       "https://shop.example.test/pay",

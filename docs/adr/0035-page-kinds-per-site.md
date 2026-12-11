@@ -1532,8 +1532,10 @@ Nothing fills a card yet, and the popup does not read the state yet.
   a hint first shows and when an input with a hint shows that did not before. The tab's
   top document, once the worker asked it (`card.ask`) or it showed a hint itself, also
   tells when a shown frame element appears that it did not show before. A same-document
-  move to another path counts as a new page. A plain-http document does not watch: the
-  worker sends https pages only.
+  move to another path counts as a new page, and so does a document the browser restores
+  from its back/forward cache (`pageshow` with `persisted`), whose state the worker
+  dropped when the tab left it. A plain-http document does not watch: the worker sends
+  https pages only.
 - Trigger A, the page: a `card.page` with a hint from any document of the tab starts a
   look at the tab's page. A hint in a frame makes the worker ask the top document to
   report itself (`card.ask`, answered by a `card.page` whose browser-given sender names
@@ -1541,69 +1543,91 @@ Nothing fills a card yet, and the popup does not read the state yet.
   `card.ensure` with the tab's ID (from the popup only, which the popup is to send when
   it opens) asks the top document the same way and looks at the page whatever it shows;
   a page with neither inputs nor frames is not sent (`nothing`). `card.ensure` answers
-  once the look and its calls ended; `card.state` answers the state as it is. The worker
-  makes the calls and keeps their results, so closing the popup loses nothing.
-- Each look checks the send conditions first, in this order, and keeps the first that
-  fails as the state's `blocked` reason: an https top page (`not-https`), readable
-  settings (`settings-unavailable`), an active card item with a card number of a
-  connection the synced policy uses and that the policy allows (`getItemEligibility`;
-  `vault-locked` when none is allowed while a vault is locked, else `no-card`), a top
-  site no exclusion covers (`site-excluded`) that the allowed sites allow
-  (`site-not-allowed`, [ADR 0077](0077-allowed-sites.md)) and that is not paused
-  (`site-paused`, `private-window`, `pause-unreadable`,
-  [ADR 0062](0062-log-in-again-after-a-logout.md)), `personal-details` not `off` for the
-  top page's host (`personal-details-off`), a pairing or a key of the device's own
-  (`not-connected`, [ADR 0040](0040-running-without-the-service.md)) and no daily count
-  reached (`card-form-limit`). Then the top document is described (`card.describe`); a
+  once the look it started, or the next look of a look already running, ended, never
+  after later ones; `card.state` answers the state as it is. The worker makes the calls
+  and keeps their results, so closing the popup loses nothing.
+- Each look checks the send conditions first, before it asks the page anything, in this
+  order, and keeps the first that fails as the state's `blocked` reason: an https top
+  page (`not-https`), readable settings (`settings-unavailable`), an active card item
+  with a card number of a connection the synced policy uses and that the policy allows
+  (`getItemEligibility`; `vault-locked` when none is allowed while a vault is locked,
+  else `no-card`), a top site no exclusion covers (`site-excluded`) that the allowed
+  sites allow (`site-not-allowed`, [ADR 0077](0077-allowed-sites.md)) and that is not
+  paused (`site-paused`, `private-window`, `pause-unreadable`,
+  [ADR 0062](0062-log-in-again-after-a-logout.md), read for the tab's own window), and
+  `personal-details` not `off` for the top page's host (`personal-details-off`) and a
+  pairing or a key of the device's own (`not-connected`,
+  [ADR 0040](0040-running-without-the-service.md)). A state blocked before the page was
+  asked names no top document. Then the top document is described (`card.describe`); a
   description that fails is the `blocked` reason too (`nothing`, `no-answer` and the
-  others of `describeCardDocument`).
-- The top document is judged first. Then each bound frame whose role is filled
-  (`cardFrameFillRoles` over the top page's judgement: `same-site` or
+  others of `describeCardDocument`). The daily count is no send condition: kept
+  judgements still show while it is reached, and only calls stop (below).
+- The top document is judged first. Only once it is judged, each bound frame whose role
+  is filled (`cardFrameFillRoles` over the top page's judgement: `same-site` or
   `payment-provider`), whose origin is https and whose host allows `personal-details`,
-  is described and judged on its own, those frames at once. A frame whose role is not
-  filled (`unrelated`, `unclear`, none) is never sent, nor read. A frame without inputs
-  is left out; one whose host has `personal-details` `off` or that is not https is
-  described locally but kept as `not-sent` with that reason.
+  is described and judged on its own, those frames at once. A top page that abstained,
+  or whose call gave no judgement, sends no frame, one of its own site included, and
+  fills none (`no-role`). A frame whose role is not filled (`unrelated`, `unclear`,
+  none) is never sent, nor read. A frame without inputs is left out; one whose host has
+  `personal-details` `off` or that is not https is described locally but kept as
+  `not-sent` with that reason.
 - The calls go through `apps/extension/src/service/card-form.ts`: the paired service, or
   without a pairing the device's own key (ADR 0040), kept alive while they run. A call
   for a document whose call with the same description is still running is joined. Each
-  tab runs one look at a time; a trigger while it runs joins it, and a page change heard
-  meanwhile makes it look once more when it ends.
+  tab runs one look at a time; a trigger while it runs makes it look once more when it
+  ends, and a popup's trigger is not replaced by a page's. A run makes at most four
+  looks (`MAX_LOOKS_PER_RUN`); a page change heard during its last one is let go, and
+  the page's next report starts a new run.
+- A page is judged again only when it changes (owner): a document whose description
+  lists the same inputs and frames (by the digest of their keys, below) as at its last
+  look in the same top document keeps its last outcome, a judgement with the frames'
+  roles it named (an `unclear` one too), an abstention, or a call that gave no
+  judgement. Only a document no call was made for (`not-sent`) or whose call the worker
+  lost (`interrupted`) is sent again.
 - The device keeps judgements in `pateat.card-forms.v1` (`storage.local`, trusted
   contexts only; `apps/extension/src/login/card-form-cache.ts`), one per origin, path
   (as the description carries it, token segments as `[id]`) and kind of document (`top`
-  or `frame`), at most 200, the oldest stored going first. An entry holds each input the
-  judged description listed by its role and locator, each frame by its browser-given
-  origin and its element's `id`, `name` and `title`, the role the judgement named for
-  each frame, and the details by input; never a value or the page's text. It covers a
-  later description only when every input and frame of it is one the judgement
-  described, each named by a key no other input or frame shares; then its details and
-  roles are read in the new description's IDs, and no call is made. A frame or input it
-  did not describe makes the page not judged, and it is sent again; a frame added later
-  never takes a judged frame's role. A frame judged `unclear` is not kept, so a page
-  that shows it is judged again at its next change or load. An abstention is kept like a
-  judgement. A call that `failed`, was `unavailable` or `skipped` is not kept: it is
-  made again only once the document's description lists other inputs or frames (a page
-  change), never for the same ones. `card-form-limit` and `daily-limit` stop every call
-  until the next UTC day, `monthly-limit` until the next UTC month; meanwhile pages are
-  kept as `card-form-limit`. A document gets at most four calls
-  (`MAX_SENDS_PER_DOCUMENT`), then `send-limit`.
+  or `frame`), at most 200, the oldest stored going first. An entry holds the locators
+  that name each input the judged description listed (its role and locator) and each
+  frame (its browser-given origin and its element's `id`, `name` and `title`), the role
+  the judgement named for each frame, and the details by input; never a value. A read
+  waits for the writes started before it. It covers a later description only when every
+  input and frame of it is one the judgement described, each named by a key no other
+  input or frame shares; then its details and roles are read in the new description's
+  IDs, and no call is made. A frame or input it did not describe makes the page not
+  judged, and it is sent again; a frame added later never takes a judged frame's role. A
+  frame judged `unclear` is not kept, so a page loaded again that shows it is judged
+  again. An abstention is kept like a judgement. A call that `failed`, was `unavailable`
+  or `skipped` is not kept. `card-form-limit` and `daily-limit` stop every call until
+  the next UTC day, `monthly-limit` until the next UTC month; meanwhile a document no
+  kept judgement covers is `not-sent` with `card-form-limit`. A document gets at most
+  four calls (`MAX_SENDS_PER_DOCUMENT`, then `send-limit`), and an origin and path at
+  most eight calls an hour, whatever its documents (`MAX_CALLS_PER_PATH`, then
+  `path-limit`), so reloading a page or swapping its path does not drain the count.
+  When no call may be made, a judgement or abstention the document had stays, and only
+  the line says why.
 - Each tab's state (`apps/extension/src/login/card-form-state.ts`, `cardTabStateSchema`,
   in `storage.session` under `pateat.card-form-tabs.v1`, at most 100 tabs) is kept for
   its top document and the tab's URL without its query and fragment: what started it
   (`page` or `popup`), whether a call runs (`pending`), the `blocked` reason, each
   document described (top or frame, its frame ID, document ID, origin and path, the
-  frame element it is shown by, the digest of its description, its calls, and its
-  judgement: `judged` with each detail's candidate, field, format or part and locator,
-  from a `call` or the `cache`; `abstained`; `pending`; or `failed`, `unavailable`,
-  `skipped` or `not-sent` with a reason), each frame element of the latest top
-  description bound to its frame (frame ID, document ID, origin, `parent`, the judged
-  role, the role it is filled by, `fillable`, and why not: `unclear`, `unrelated`,
-  `no-origin` or `no-role`), and whether the filled documents make one card form
-  (`complete`, `cardFormComplete`). A state is answered only while the tab shows the
-  same URL, and is dropped when the tab moves to another URL or closes. A restarted
-  worker reads it back without its pending calls, which were lost with the old worker,
-  so those documents are sent again at the next look.
+  frame element it is shown by, the digest of its description, its calls, for a judged
+  top document the frames' roles by key, and its judgement: `judged` with each detail's
+  candidate, field, format or part and locator, from a `call` or the `cache`;
+  `abstained`; `pending`; or `failed`, `unavailable`, `skipped` or `not-sent` with a
+  reason), each frame element of the latest top description bound to its frame (frame
+  ID, document ID, origin, `parent`, the judged role, the role it is filled by,
+  `fillable`, and why not: `unclear`, `unrelated`, `no-origin` or `no-role`), and
+  whether the filled documents make one card form (`complete`, `cardFormComplete`). A
+  state is answered only while the tab shows the same URL; the fill is to read it only
+  for the top document it fills (`state` with the document's ID), so a state another
+  document of the same URL left, as before a reload, fills nothing. It is dropped when
+  the tab moves to another page or closes, and a look still running for the page the tab
+  left publishes nothing, whether a state was kept for it or not. A page's report in a
+  private window, where only the popup is answered, never replaces the state the popup
+  left. A restarted worker reads each tab's entry on its own, a damaged one holding no
+  state, and keeps a document whose call the old worker was making as `failed` with
+  `interrupted` and its calls counted, so it is sent again at the next look.
 - Each document judged or not sent, and each look's result, logs a `card.form` line
   ([architecture](../architecture.md#local-log)) with codes and counts only. These lines
   stay on the device, like passkey reports, even as warnings
@@ -1613,9 +1637,9 @@ Nothing fills a card yet, and the popup does not read the state yet.
 The agent's choices, not confirmed by the owner:
 
 - A frame whose role is not filled is not sent for its own judgement, and frames are
-  sent after the top page's judgement, not with it. The popup's trigger sends the same
-  frames as a page's hint does: those the top page's judgement lets be filled that show
-  inputs, whether they show a hint or not.
+  sent after the top page's judgement, not with it, and only when it judged the page.
+  The popup's trigger sends the same frames as a page's hint does: those the top page's
+  judgement lets be filled that show inputs, whether they show a hint or not.
 - Whether a judgement covers a page is read by input and frame (an input's role and
   locator; a frame's origin, `id`, `name` and `title`), and an input the page no longer
   shows leaves the judgement covering it, without its detail.
@@ -1626,12 +1650,13 @@ The agent's choices, not confirmed by the owner:
   `personal-details` permission and https.
 - The top document reports frames only after the worker asked it or it showed a hint;
   the watch reads a document at most every 500 ms and only an https one; the worker
-  waits a second at most for the top document's report; four calls per document; the
-  daily and monthly limits stop calls until the next UTC day or month; 100 tabs of state
-  and 200 kept judgements.
+  waits a second at most for the top document's report; four calls per document, eight
+  per origin and path an hour, four looks per run; the daily and monthly limits stop
+  calls until the next UTC day or month; 100 tabs of state and 200 kept judgements.
 - The judgements are kept on the device only, never on the service, so another device
-  judges a page again. The time the daily or monthly count stops calls until is kept in
-  the worker's memory: a restarted worker may make one more call, which is answered
-  `card-form-limit` again.
+  judges a page again. The time the daily or monthly count stops calls until, and each
+  origin and path's calls, are kept in the worker's memory: a restarted worker may make
+  one more call, which is answered `card-form-limit` again, or up to eight more for a
+  path.
 - `card.form` lines stay on the device
   ([`LOCAL_ONLY_EVENTS`](../../packages/contracts/src/problems.ts)).

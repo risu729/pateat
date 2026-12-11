@@ -142,6 +142,21 @@ describe("card hints (ADR 0035 amendment of 2026-12-11)", () => {
     expect(await reports(2)).toHaveLength(2);
   });
 
+  it("counts a document restored from the back/forward cache as a new page", async () => {
+    document.body.innerHTML = `<label>Card number <input id="number"></label>`;
+    watch();
+    await reports(1);
+    // A page shown again from the document's first load reports nothing new.
+    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: false }));
+    await looked();
+    expect(sent).toHaveLength(1);
+    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    expect(await reports(2)).toEqual([
+      expect.objectContaining({ hint: true }),
+      { channel: "card", version: 1, type: "card.page", hint: true },
+    ]);
+  });
+
   it("watches only an https document", async () => {
     document.body.innerHTML = `<label>Card number <input id="number"></label>`;
     watch({ secure: false });

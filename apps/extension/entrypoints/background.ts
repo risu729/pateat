@@ -46,11 +46,7 @@ import {
 } from "../src/vault/timeout";
 import { followLanguagePreference, i18n } from "../src/i18n";
 import { createLoginBadge, LOGIN_BADGE_KEY, setActionBadge } from "../src/login/badge";
-import { createCardFrameReports } from "../src/login/card-form-describe";
-import { createCardForms } from "../src/login/card-forms";
-import { CARD_FORM_CACHE_KEY, createCardFormCache } from "../src/login/card-form-cache";
-import { CARD_FORM_TABS_KEY, createCardTabStore } from "../src/login/card-form-state";
-import { createCardFormService } from "../src/service/card-form";
+import { createCardFormsRuntime } from "../src/login/card-forms-runtime";
 import {
   countedOrigin,
   createCountScope,
@@ -907,26 +903,14 @@ export default defineBackground(() => {
   }
   // ADR 0035 amendment of 2026-12-11: payment pages' card judgements, on the paths of
   // generation (ADR 0040), kept on the device and per tab for the popup.
-  const cardForms = createCardForms({
-    reports: createCardFrameReports(),
+  const cardForms = createCardFormsRuntime({
     settings,
     pause: login.pauseOf,
-    connected: () => generationService.connection().then((connection) => connection !== undefined),
-    judge: createCardFormService({
-      service: generationService,
-      transport: {
-        judgeCardForm: (origin, ...request) =>
-          keepAlive(generationRequests(origin).judgeCardForm(origin, ...request)),
-      },
-    }).judge,
-    cache: createCardFormCache(trustedRecord(CARD_FORM_CACHE_KEY)),
-    tabs: createCardTabStore(sessionValue(CARD_FORM_TABS_KEY)),
+    service: generationService,
+    judgeCardForm: (origin, ...request) =>
+      keepAlive(generationRequests(origin).judgeCardForm(origin, ...request)),
     report: diagnosticsLog.cardForm,
   });
-  browser.tabs.onUpdated.addListener((tabId, change) => {
-    if (change.url !== undefined) void cardForms.tabUpdated(tabId, change.url);
-  });
-  browser.tabs.onRemoved.addListener((tabId) => void cardForms.tabRemoved(tabId));
   listenForBackgroundMessages({
     settings: (request) =>
       settings.handle(request).then((response) => {

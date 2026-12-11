@@ -32,7 +32,9 @@ const treeEvents = ["load", "animationend", "transitionend", "toggle"] as const;
  * never at set times (ADR 0082): a DOM change in the document or one of its shadow trees,
  * one of {@link treeEvents}, a same-document URL change or a custom element defined, at
  * the next frame and at most once per {@link CARD_HINT_GAP_MS}. A same-document URL
- * change to another path is a new page: what it showed before counts as new again.
+ * change to another path is a new page: what it showed before counts as new again, and so
+ * is a document the browser restores from its back/forward cache (`pageshow` with
+ * `persisted`), whose state the worker dropped when the tab left it.
  * `secure` limits it to https documents, the only ones the worker sends; a test page
  * served over http names it. Returns the cleanup.
  */
@@ -78,14 +80,18 @@ export function installCardHintWatch(
         });
     }
   };
+  /** Counts everything the document shows as not reported yet. */
+  const forget = () => {
+    inputs = new WeakSet();
+    frames = new WeakSet();
+    engaged = false;
+  };
   function check(): void {
     if (cancelled) return;
     watchTrees();
     if (view.location.pathname !== path) {
       path = view.location.pathname;
-      inputs = new WeakSet();
-      frames = new WeakSet();
-      engaged = false;
+      forget();
     }
     const hinted = cardHintInputs(document);
     const freshInput = hinted.some((input) => !inputs.has(input));
@@ -119,6 +125,15 @@ export function installCardHintWatch(
   view.addEventListener("popstate", schedule, windowOptions);
   view.addEventListener(ELEMENT_DEFINED, schedule, windowOptions);
   navigation?.addEventListener("currententrychange", schedule, windowOptions);
+  view.addEventListener(
+    "pageshow",
+    (event) => {
+      if (!event.persisted) return;
+      forget();
+      schedule();
+    },
+    windowOptions,
+  );
   // The worker asks the tab's top document to report itself, as when a frame showed a hint
   // or the popup opened.
   const listener: Parameters<typeof browser.runtime.onMessage.addListener>[0] = (

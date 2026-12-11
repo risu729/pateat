@@ -6,6 +6,8 @@ import {
   coveredJudgement,
   createCardFormCache,
   descriptionSignature,
+  frameRolesByKey,
+  frameRolesIn,
   type CardFormCacheEntry,
 } from "./card-form-cache";
 
@@ -169,6 +171,60 @@ describe("the device's card judgements (ADR 0035 amendment of 2026-12-11)", () =
       reason: "ambiguous",
     });
     expect((stored as { entries: unknown[] }).entries).toHaveLength(CARD_FORM_CACHE_LIMIT);
+  });
+
+  it("reads a judgement whose write is still landing once it landed", async () => {
+    let land: () => void = () => undefined;
+    let stored: unknown;
+    const cache = createCardFormCache({
+      read: async () => stored,
+      write: (value) =>
+        new Promise<void>((resolve) => {
+          land = () => {
+            stored = value;
+            resolve();
+          };
+        }),
+    });
+    const storing = cache.store(cacheEntry(top(), judged, 1));
+    const found = cache.find("top", "https://shop.example.test", "/checkout");
+    // The write starts, and the read waits for it.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    land();
+    await storing;
+    expect((await found)?.result).toMatchObject({ outcome: "judged" });
+  });
+
+  it("keeps frame roles by key, unclear ones too, and reads them in a new description's IDs", () => {
+    const roles = frameRolesByKey(top(), [
+      { frame: "frame:1", role: "payment-provider" },
+      { frame: "frame:2", role: "unclear" },
+    ]);
+    expect(roles).toEqual([
+      { key: expect.any(String), role: "payment-provider" },
+      { key: expect.any(String), role: "unclear" },
+    ]);
+    // The same frames listed in another order keep their roles under their new IDs.
+    const swapped = top(undefined, [
+      frame("frame:1", "https://ads.example"),
+      frame("frame:2", "https://js.pay.example"),
+    ]);
+    expect(frameRolesIn(swapped, roles)).toEqual([
+      { frame: "frame:1", role: "unclear" },
+      { frame: "frame:2", role: "payment-provider" },
+    ]);
+    // A frame another frame's key shares names none; a new frame has none.
+    const twin = [
+      frame("frame:1", "https://js.pay.example"),
+      frame("frame:2", "https://js.pay.example"),
+    ];
+    expect(
+      frameRolesByKey(top(undefined, twin), [{ frame: "frame:1", role: "same-site" }]),
+    ).toEqual([]);
+    expect(frameRolesIn(top(undefined, twin), roles)).toEqual([]);
+    expect(frameRolesIn(top(undefined, [frame("frame:1", "https://new.example")]), roles)).toEqual(
+      [],
+    );
   });
 
   it("reads damaged contents as no judgement and a failed write as none kept", async () => {

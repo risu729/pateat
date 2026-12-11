@@ -629,8 +629,9 @@ when the popup opens on a page not judged yet that shows inputs. Such a page nee
 tied to a login: a guest checkout, which no vault item's URI matches and which no recipe
 or login reaches, is sent too. It is sent only with a card item the synced vault policy
 allows, over https, on an allowed site that is not excluded or paused, and with
-`personal-details` not `off` for the top page's host; a frame's own page goes only when
-the top page's judgement lets the frame be filled and its host allows
-`personal-details`. No value of the vault or the page is sent: the description hides
-every number of the page's text. The conditions above for recipe generation are
-unchanged.
+`personal-details` not `off` for the top page's host; a frame's own page goes only once
+the top page is judged, when that judgement lets the frame be filled (a frame of the
+page's own site too) and its host allows `personal-details`. A page is sent again only
+when it changes, and at most eight calls an hour go for one origin and path. No value
+of the vault or the page is sent: the description hides every number of the page's
+text. The conditions above for recipe generation are unchanged.

@@ -104,6 +104,52 @@ export function descriptionSignature(request: Pick<CardFormRequest, "observation
   return `${keys.length}:${hash.toString(16).padStart(8, "0")}`;
 }
 
+/** One frame's role by its key ({@link frameKey}), as the tab's state keeps a judgement's. */
+export type CardFrameRoleByKey = { key: string; role: CardFrameRole };
+
+/** The keys of `request`'s frames that name one frame each, by that frame. */
+function uniqueFrameKeys(request: Pick<CardFormRequest, "frames">) {
+  const counts = new Map<string, number>();
+  const keyed = (request.frames ?? []).map((frame) => {
+    const key = frameKey(frame);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+    return { frame, key };
+  });
+  return keyed.filter(({ key }) => counts.get(key) === 1);
+}
+
+/**
+ * The roles a judgement of `request` named for its frames (`roles`, by the request's frame
+ * IDs), by each frame's key, so a later description of the page, whose IDs may differ,
+ * reads them back ({@link frameRolesIn}). A frame whose key another frame of the request
+ * shares names no single frame and is left out; an `unclear` one is kept.
+ */
+export function frameRolesByKey(
+  request: Pick<CardFormRequest, "frames">,
+  roles: readonly { frame: string; role: CardFrameRole }[],
+): CardFrameRoleByKey[] {
+  const byId = new Map(roles.map((entry) => [entry.frame, entry.role]));
+  return uniqueFrameKeys(request).flatMap(({ frame, key }) => {
+    const role = byId.get(frame.id);
+    return role ? [{ key, role }] : [];
+  });
+}
+
+/**
+ * The roles `kept` holds by key ({@link frameRolesByKey}), in `request`'s frame IDs: a
+ * frame of the request whose key is not kept, or that another frame shares, has none.
+ */
+export function frameRolesIn(
+  request: Pick<CardFormRequest, "frames">,
+  kept: readonly CardFrameRoleByKey[] | undefined,
+): { frame: string; role: CardFrameRole }[] {
+  const roles = new Map((kept ?? []).map((entry) => [entry.key, entry.role]));
+  return uniqueFrameKeys(request).flatMap(({ frame, key }) => {
+    const role = roles.get(key);
+    return role ? [{ frame: frame.id, role }] : [];
+  });
+}
+
 /** One card detail the device fills, with the input it names in the current description. */
 export type CardDocumentDetail = Omit<CardFormDetail, "candidate"> & {
   candidate: string;
@@ -233,8 +279,13 @@ export function createCardFormCache(record: Pick<TrustedRecord<unknown>, "read" 
   const same = (entry: CardFormCacheEntry, document: string, origin: string, path: string) =>
     entry.document === document && entry.origin === origin && entry.path === path;
   return {
-    /** The judgement kept for this kind of document on this origin and path, if any. */
+    /**
+     * The judgement kept for this kind of document on this origin and path, if any, once
+     * the writes started before it landed.
+     */
     async find(document: "top" | "frame", origin: string, path: string) {
+      // A judgement stored a moment ago is read, not the memory from before its write.
+      await writes;
       const kept = await load().catch(() => undefined);
       return kept?.find((entry) => same(entry, document, origin, path));
     },
