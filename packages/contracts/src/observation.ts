@@ -343,7 +343,8 @@ export const pageObservationSchema = v.pipe(
     "Account entries need a list of accounts",
   ),
   v.check(
-    (observation) => observation.nearCode === undefined || observation.candidates.some(isCodeField),
+    (observation) =>
+      observation.nearCode === undefined || firstCodeField(observation) !== undefined,
     "Text near a code field needs a code field",
   ),
   v.check(
@@ -680,6 +681,22 @@ export function splitCodeInputs(
     typed.every(unmarkedDigit)
     ? typed
     : undefined;
+}
+
+/**
+ * The page's first code field: the first input {@link isCodeField} accepts, or else the
+ * first input of a code split into one input per digit ({@link splitCodeInputs}), as
+ * SNAR's six `inputmode="numeric"` inputs without `maxlength` or `autocomplete` are (ADR
+ * 0027 amendment of 2026-12-11): its texts tell where the code comes from, as a single
+ * code field's do. Undefined on a page with neither.
+ */
+export function firstCodeField(page: {
+  candidates: ObservedCandidate[];
+}): ObservedCandidate | undefined {
+  return (
+    page.candidates.find(isCodeField) ??
+    page.candidates.find((candidate) => splitCodeInputs(page, candidate)?.[0] === candidate)
+  );
 }
 
 /**

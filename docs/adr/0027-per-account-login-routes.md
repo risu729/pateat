@@ -2510,3 +2510,11 @@ separate rule for sent codes):
 - It is one rule for every code a handler types (`totp` and `sent-code`): the service's
   `splitCodeInputs` and the extension's `splitCodeInputs`, which reads the inputs as the
   page's description shows them, change together.
+- The words that say where the code comes from (`codeSourceOf`, amendment of
+  2026-11-17) are read around the first input of such a split code too, as around a
+  single code field: the page description sends the texts near it (`nearCode`), and the
+  service reads the judged page's code source from them (`firstCodeField`). On
+  2026-12-11 at 17:22 UTC, on `hrbrain-recruit.snar.jp/tfaMailLogin.aspx` on build
+  `89ae74a6`, the split was taken but the handler was still refused with `words-unsent`:
+  the description found no code field there, so it sent no `nearCode`, and the service
+  read no code source.
