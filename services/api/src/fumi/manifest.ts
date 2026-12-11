@@ -1,8 +1,10 @@
 // Pateat's owner manifest for fumi (fumi's docs/plugins.md, `fumi-offer-v1`): the match
 // rule and the offer fields Pateat asks fumi's owner to adopt, published by
-// `FumiOffer.manifest()` as exact bytes and their SHA-256, which fumi's
-// `GET /api/admin/routing/owner-manifest/pateat` reads, checks and pins. Adoption is the
-// fumi owner's step; nothing here grants a field.
+// `FumiOffer.manifest()` as exact bytes and their SHA-256. Adoption is the fumi owner's
+// step; once adopted, fumi reads this every 5 minutes and pins new bytes by itself only
+// when their `version` is above the pinned one (fumi's ADR 0015), so every change to the
+// manifest raises `version`; the test "gives every published manifest its own version"
+// holds each version's SHA-256.
 
 /** The plugin ID fumi's adoption and every owner request name. */
 export const FUMI_PLUGIN_ID = "pateat";
