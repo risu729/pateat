@@ -11,8 +11,8 @@ implemented ([delivery 1](#implementation-of-delivery-1),
 [delivery 3](#implementation-of-delivery-3)); personal-data autofill in delivery 4 is
 not. Its card part is being designed: the owner's answers so far are in the
 [amendment of 2026-12-11](#amendment-2026-12-11-card-details-on-payment-forms-decisions-so-far),
-and only its judgement of card inputs and the device's descriptions of a payment page
-are built.
+and its judgement of card inputs, the device's descriptions of a payment page, and when
+the worker sends a page, what it keeps and each tab's state are built; filling is not.
 Deliveries 2 and 3 conservatively leave code inputs and software keyboards to the
 person. Delivery 3's session scope and conservative input limits are recorded below.
 Amends [ADR 0012](0012-inference-request-log.md) (retention of evaluation rows) and
@@ -1161,10 +1161,12 @@ revoked once this is deployed.
 payment method" form, reached after the login, gets nothing. Its card inputs are in a
 frame of `shop.oracle.com` inside `cloud.oracle.com`. Filling a card item there is the
 card part of delivery 4 (`personal-details`). All the proposal's questions were answered
-on 2026-12-11. Only the judgement of card inputs
-([below](#implementation-of-the-card-judgement)) and the device's descriptions of a
-payment page and its local hint ([below](#implementation-of-the-page-descriptions)) are
-built; nothing calls them yet.
+on 2026-12-11. The judgement of card inputs
+([below](#implementation-of-the-card-judgement)), the device's descriptions of a payment
+page and its local hint ([below](#implementation-of-the-page-descriptions)), and when
+the worker sends a page, the judgements it keeps and each tab's state
+([below](#implementation-of-the-triggers-and-the-kept-judgements)) are built; nothing
+fills a card yet.
 
 Decisions (owner, 2026-12-11, on decision cards after a subagent-reviewed proposal; the
 keyboard shortcut below widens the first one):
@@ -1259,7 +1261,8 @@ All the card questions of the proposal are answered; building it is the next ste
 ### Implementation of the card judgement
 
 The first part is the judgement of a payment page's card inputs, on the service and the
-devices, with nothing on the device that calls it yet. Its new role, `card-form`
+devices; the [third part](#implementation-of-the-triggers-and-the-kept-judgements)
+calls it. Its new role, `card-form`
 (`packages/inference/src/card-form.ts`), is reached at `POST /v1/card-forms`
 (`packages/generation/src/card-form.ts`, `services/api/src/routes/card-forms.ts`;
 request and answer shapes in
@@ -1334,8 +1337,8 @@ frame named `same-site` only when it is of the page's site (`cardFormResultFits`
   page's judgement gave it) and is true when the top page and the frames whose role is
   filled (`same-site` or `payment-provider`, `cardFrameFillable`) together name a card
   number with an expiry date or code, and no detail in two of them, which would be two
-  forms. A frame that is not filled counts for nothing. Nothing calls it yet; the
-  device's part that sends pages and fills them will.
+  forms. A frame that is not filled counts for nothing. The tab's card state reads it
+  ([third part](#implementation-of-the-triggers-and-the-kept-judgements)).
 - Every call goes to Claude, never Clef
   ([ADR 0083](0083-clef-first-for-sign-in-forms.md) answers sign-in forms only).
 
@@ -1373,7 +1376,8 @@ The agent's choices, not confirmed by the owner:
 
 The second part is the device's description of one document of a payment page, ready
 for the judgement's call, and the local hint that says a document is worth describing.
-Nothing sends a description or reads the hint yet; the part that sends pages will.
+The [third part](#implementation-of-the-triggers-and-the-kept-judgements) reads the hint
+and sends the descriptions.
 
 - The hint (`apps/extension/src/observation/card-words.ts`, `showsCardHint`) is a shown,
   enabled text, email, tel, number or password input or single-choice select of the
@@ -1511,3 +1515,155 @@ The agent's choices, not confirmed by the owner:
   frames inside it no role when it is their outermost frame of another site.
 - A frame counts as of the page's site only on the page's scheme or on `https:`.
 - The report limits: 16 a second in a frame, 64 nonces a description in the worker.
+
+### Implementation of the triggers and the kept judgements
+
+The third part sends payment pages for the judgement, keeps what it answered on the
+device and tells the popup, through each tab's state, what each document of the page is.
+Nothing fills a card yet, and the popup does not read the state yet.
+
+- Every https document watches for the local hint
+  (`apps/extension/src/login/content-card-hint.ts`) at the page's own signals (ADR
+  0082): a DOM change in the document or a shadow tree, a stylesheet or frame loading, a
+  CSS animation or transition ending, a popover toggling, a same-document URL change or
+  a custom element defined, read at the next frame and at most once per 500 ms
+  (`CARD_HINT_GAP_MS`, a gap between reads, never a wait for the page). It tells the
+  worker (`card.page` on the `card` channel, carrying only whether it shows a hint) when
+  a hint first shows and when an input with a hint shows that did not before. The tab's
+  top document, once the worker asked it (`card.ask`) or it showed a hint itself, also
+  tells when a shown frame element appears that it did not show before. A same-document
+  move to another path counts as a new page, and so does a document the browser restores
+  from its back/forward cache (`pageshow` with `persisted`), whose state the worker
+  dropped when the tab left it. A plain-http document does not watch: the worker sends
+  https pages only.
+- Trigger A, the page: a `card.page` with a hint from any document of the tab starts a
+  look at the tab's page. A hint in a frame makes the worker ask the top document to
+  report itself (`card.ask`, answered by a `card.page` whose browser-given sender names
+  the top document), waiting for that report at most a second. Trigger B, the popup:
+  `card.ensure` with the tab's ID (from the popup only, which the popup is to send when
+  it opens) asks the top document the same way and looks at the page whatever it shows;
+  a page with neither inputs nor frames is not sent (`nothing`). `card.ensure` answers
+  once the look it started, or the next look of a look already running, ended, never
+  after later ones; `card.state` answers the state as it is. The worker makes the calls
+  and keeps their results, so closing the popup loses nothing.
+- Each look checks the send conditions first, before it asks the page anything, in this
+  order, and keeps the first that fails as the state's `blocked` reason: an https top
+  page (`not-https`), readable settings (`settings-unavailable`), an active card item
+  with a card number of a connection the synced policy uses and that the policy allows
+  (`getItemEligibility`; `vault-locked` when none is allowed while a vault is locked,
+  else `no-card`), a top site no exclusion covers (`site-excluded`) that the allowed
+  sites allow (`site-not-allowed`, [ADR 0077](0077-allowed-sites.md)) and that is not
+  paused (`site-paused`, `private-window`, `pause-unreadable`,
+  [ADR 0062](0062-log-in-again-after-a-logout.md), read for the tab's own window), and
+  `personal-details` not `off` for the top page's host (`personal-details-off`) and a
+  pairing or a key of the device's own (`not-connected`,
+  [ADR 0040](0040-running-without-the-service.md)). A state blocked before the page was
+  asked names no top document. Then the top document is described (`card.describe`); a
+  description that fails is the `blocked` reason too (`nothing`, `no-answer` and the
+  others of `describeCardDocument`). The daily count is no send condition: kept
+  judgements still show while it is reached, and only calls stop (below).
+- The top document is judged first. Only once it is judged, each bound frame whose role
+  is filled (`cardFrameFillRoles` over the top page's judgement: `same-site` or
+  `payment-provider`), whose origin is https and whose host allows `personal-details`,
+  is described and judged on its own, those frames at once. A top page that abstained,
+  or whose call gave no judgement, sends no frame, one of its own site included, and
+  fills none (`no-role`). A frame whose role is not filled (`unrelated`, `unclear`,
+  none) is never sent, nor read. A frame without inputs is left out; one whose host has
+  `personal-details` `off` or that is not https is described locally but kept as
+  `not-sent` with that reason.
+- The calls go through `apps/extension/src/service/card-form.ts`: the paired service, or
+  without a pairing the device's own key (ADR 0040), kept alive while they run. A call
+  for a document whose call with the same description is still running is joined. Each
+  tab runs one look at a time; a trigger while it runs makes it look once more when it
+  ends, and a popup's trigger is not replaced by a page's. A run makes at most four
+  looks (`MAX_LOOKS_PER_RUN`); a page change heard during its last one is let go, and
+  the page's next report starts a new run, but a popup's trigger heard then gets one
+  look more, so the popup is answered by a look of its own.
+- A page is judged again only when it changes (owner): a document whose description
+  lists the same inputs and frames (by the digest of their keys, below) as at its last
+  look in the same top document keeps its last outcome, a judgement with the frames'
+  roles it named (an `unclear` one too), an abstention, or a call that gave no
+  judgement. Only a document no call was made for (`not-sent`) or whose call the worker
+  lost (`interrupted`) is sent again. A look that a send condition or the top
+  document's description stops (`vault-locked`, `not-connected`, `no-answer` and the
+  others) changes no document's outcome or calls: the worker keeps each document's last
+  outcome in memory by tab and document ID while the tab shows the same page (at most 32
+  documents a tab), and a blocked state of the same top document keeps the documents
+  and frames the tab's state had, but is never `complete`.
+- The device keeps judgements in `pateat.card-forms.v1` (`storage.local`, trusted
+  contexts only; `apps/extension/src/login/card-form-cache.ts`), one per origin, path
+  (as the description carries it, token segments as `[id]`) and kind of document (`top`
+  or `frame`), at most 200, the oldest stored going first. An entry holds the locators
+  that name each input the judged description listed (its role and locator) and each
+  frame (its browser-given origin and its element's `id`, `name` and `title`), the role
+  the judgement named for each frame, and the details by input; never a value. A read
+  waits for the writes started before it, a second at most (`CARD_FORM_WRITE_WAIT_MS`),
+  then reads the judgements as they were before a write that did not land. It covers a
+  later description only when every input and frame of it is one the judgement
+  described, each named by a key no other input or frame shares; then its details and
+  roles are read in the new description's IDs, and no call is made. A frame or input it
+  did not describe makes the page not judged, and it is sent again; a frame added later
+  never takes a judged frame's role. A frame judged `unclear` is not kept, so a page
+  loaded again that shows it is judged again. An abstention is kept like a judgement. A
+  call that `failed`, was `unavailable` or `skipped` is not kept. `card-form-limit` and
+  `daily-limit` stop every call until the next UTC day, `monthly-limit` until the next
+  UTC month; meanwhile a document no kept judgement covers is `not-sent` with
+  `card-form-limit`. A document gets at most four calls (`MAX_SENDS_PER_DOCUMENT`, then
+  `send-limit`), and an origin and path at most eight calls an hour, whatever its
+  documents (`MAX_CALLS_PER_PATH`, then `path-limit`), so reloading a page or swapping
+  its path does not drain the count. When no call may be made, a judgement or abstention
+  the document had stays, and only the line says why.
+- Each tab's state (`apps/extension/src/login/card-form-state.ts`, `cardTabStateSchema`,
+  in `storage.session` under `pateat.card-form-tabs.v1`, at most 100 tabs) is kept for
+  its top document and the tab's URL without its query and fragment: what started it
+  (`page` or `popup`), whether a call runs (`pending`), the `blocked` reason, each
+  document described (top or frame, its frame ID, document ID, origin and path, the
+  frame element it is shown by, the digest of its description, its calls, for a judged
+  top document the frames' roles by key, and its judgement: `judged` with each detail's
+  candidate, field, format or part and locator, from a `call` or the `cache`;
+  `abstained`; `pending`; or `failed`, `unavailable`, `skipped` or `not-sent` with a
+  reason), each frame element of the latest top description bound to its frame (frame
+  ID, document ID, origin, `parent`, the judged role, the role it is filled by,
+  `fillable`, and why not: `unclear`, `unrelated`, `no-origin` or `no-role`), and
+  whether the filled documents make one card form (`complete`, `cardFormComplete`). A
+  state is answered only while the tab shows the same URL; the fill is to read it only
+  for the top document it fills (`state` with the document's ID), so a state another
+  document of the same URL left, as before a reload, fills nothing. It is dropped when
+  the tab moves to another page or closes, and a look still running for the page the tab
+  left publishes nothing, whether a state was kept for it or not. A page's report in a
+  private window, where only the popup is answered, never replaces the state the popup
+  left. A restarted worker reads each tab's entry on its own, a damaged one holding no
+  state, and keeps a document whose call the old worker was making as `failed` with
+  `interrupted` and its calls counted, so it is sent again at the next look.
+- Each document judged or not sent, and each look's result, logs a `card.form` line
+  ([architecture](../architecture.md#local-log)) with codes and counts only. These lines
+  stay on the device, like passkey reports, even as warnings
+  ([ADR 0066](0066-problem-lines-sent-to-the-service.md)): their origins name the shops
+  the person pays on.
+
+The agent's choices, not confirmed by the owner:
+
+- A frame whose role is not filled is not sent for its own judgement, and frames are
+  sent after the top page's judgement, not with it, and only when it judged the page.
+  The popup's trigger sends the same frames as a page's hint does: those the top page's
+  judgement lets be filled that show inputs, whether they show a hint or not.
+- Whether a judgement covers a page is read by input and frame (an input's role and
+  locator; a frame's origin, `id`, `name` and `title`), and an input the page no longer
+  shows leaves the judgement covering it, without its detail.
+- The popup's trigger is answered in a private window while automatic login is off
+  there, as the person's own passkey request is (ADR 0062 E); a page's hint there is not
+  sent. A timed pause, an exclusion and the allowed sites stop both. The send conditions
+  read the top page's site rules and pause only; a frame's host is checked for its
+  `personal-details` permission and https.
+- The top document reports frames only after the worker asked it or it showed a hint;
+  the watch reads a document at most every 500 ms and only an https one; the worker
+  waits a second at most for the top document's report; four calls per document, eight
+  per origin and path an hour, four looks per run; the daily and monthly limits stop
+  calls until the next UTC day or month; 100 tabs of state and 200 kept judgements.
+- The judgements are kept on the device only, never on the service, so another device
+  judges a page again. The time the daily or monthly count stops calls until, and each
+  origin and path's calls, are kept in the worker's memory: a restarted worker may make
+  one more call, which is answered `card-form-limit` again, or up to eight more for a
+  path.
+- `card.form` lines stay on the device
+  ([`LOCAL_ONLY_EVENTS`](../../packages/contracts/src/problems.ts)).

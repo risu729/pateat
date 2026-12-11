@@ -277,6 +277,37 @@ describe("background messages", () => {
     expect(worker.areas.card).toHaveBeenCalledTimes(1);
   });
 
+  it("answers a tab's card hint from a content script, its state from the popup (ADR 0035)", async () => {
+    const hint = { version: 1, type: "card.page", hint: true };
+    expect(await worker.send(content, "card", hint)).toEqual({
+      area: "card",
+      request: hint,
+      sender: content,
+    });
+    expect(await worker.send(popup, "card", hint)).toBeUndefined();
+    // The fake carries one sender at a time, so each send waits for the one before.
+    const sends = ["card.ensure", "card.state"].flatMap((type) => {
+      const request = { version: 1, type, tabId: 7 };
+      return [popup, content, options, otherExtension].map((sender) => ({ sender, request }));
+    });
+    const answers: unknown[] = [];
+    for (const { sender, request } of sends)
+      // oxlint-disable-next-line no-await-in-loop -- the fake delivers one at a time
+      answers.push(await worker.send(sender, "card", request));
+    // Only the popup reads a tab's card state, never a page or another extension page.
+    expect(answers).toEqual([
+      expect.objectContaining({ area: "card", request: sends[0]!.request }),
+      undefined,
+      undefined,
+      undefined,
+      expect.objectContaining({ area: "card", request: sends[4]!.request }),
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    expect(worker.areas.card).toHaveBeenCalledTimes(3);
+  });
+
   it("sends no error back when a handler fails", async () => {
     worker.areas.login.mockRejectedValueOnce(new Error("synthetic vault secret"));
     const ready = { version: 1, type: "login.document.ready", token: "t" };

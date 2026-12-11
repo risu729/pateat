@@ -46,7 +46,7 @@ import {
 } from "../src/vault/timeout";
 import { followLanguagePreference, i18n } from "../src/i18n";
 import { createLoginBadge, LOGIN_BADGE_KEY, setActionBadge } from "../src/login/badge";
-import { createCardFrameReports } from "../src/login/card-form-describe";
+import { createCardFormsRuntime } from "../src/login/card-forms-runtime";
 import {
   countedOrigin,
   createCountScope,
@@ -672,6 +672,7 @@ export default defineBackground(() => {
     loginBadge.replaced(added, removed);
     siteCounter.removed(removed);
     showCount(added);
+    void cardForms.tabRemoved(removed);
     void signIns.replaced(added, removed).catch(() => {});
   });
   // Saving bumps the revision every login attempt checks; never stop a running login with it.
@@ -902,7 +903,16 @@ export default defineBackground(() => {
     diagnosticsLog.settingsChanged("saved");
     void recipeSync.sync();
   }
-  const cardFrameReports = createCardFrameReports();
+  // ADR 0035 amendment of 2026-12-11: payment pages' card judgements, on the paths of
+  // generation (ADR 0040), kept on the device and per tab for the popup.
+  const cardForms = createCardFormsRuntime({
+    settings,
+    pause: login.pauseOf,
+    service: generationService,
+    judgeCardForm: (origin, ...request) =>
+      keepAlive(generationRequests(origin).judgeCardForm(origin, ...request)),
+    report: diagnosticsLog.cardForm,
+  });
   listenForBackgroundMessages({
     settings: (request) =>
       settings.handle(request).then((response) => {
@@ -935,9 +945,7 @@ export default defineBackground(() => {
       passkeyChooser.handle(request, sender)?.catch(() => ({ ok: false })),
     login: (request, sender) =>
       login.handle(request, sender).catch(() => ({ ok: false, reason: "runtime-unavailable" })),
-    // The frames' nonces that tell a described payment page's frame elements apart (ADR
-    // 0035 amendment of 2026-12-11); nothing describes a page yet.
-    card: (request, sender) => cardFrameReports.report(request, sender),
+    card: (request, sender) => cardForms.handle(request, sender),
     passkeyCreate: (request, sender) =>
       passkeyCreate
         .handle(request, sender)

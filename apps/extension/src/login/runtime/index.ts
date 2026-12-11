@@ -156,6 +156,14 @@ export function createLoginRuntime(settings: SettingsRuntime, options: LoginRunt
       await ssoVaultChanged(rt);
       await rt.ssoChoices?.vaultStateMayChange();
     },
+    /**
+     * What pauses automatic login of a page (ADR 0062), as a payment page's card judgement
+     * reads it before sending the page (ADR 0035 amendment of 2026-12-11).
+     */
+    pauseOf: (
+      live: { url: string; incognito?: boolean | undefined },
+      kinds: { private?: false } = {},
+    ) => pauseOf(rt, live, kinds),
     settingsChanged: (source: "synced" | "saved", cause?: SettingsChangeCause) =>
       settingsChanged(rt, source, cause),
     siteCount,

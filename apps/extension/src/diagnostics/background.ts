@@ -6,6 +6,7 @@ import type { VaultTimeoutReport } from "../vault/timeout";
 import type { SignInStep } from "../connections/runtime";
 import type { RefreshReport } from "../connections/sessions";
 import type { SetupReply } from "../connections/types";
+import type { CardFormLine } from "../login/card-forms";
 import type { PasskeyCreateReport } from "../passkeys/create";
 import type { PasskeyRequestReport } from "../passkeys/runtime";
 import type { LoginRecordSent } from "../service/login-records";
@@ -445,6 +446,23 @@ export function createDiagnosticsLog(options: {
     passkeyCreate(report: PasskeyCreateReport) {
       const { tabId, ...fields } = report;
       void logger.log("passkey.create", fields, { source: { tabId, origin: report.origin } });
+    },
+    /**
+     * A payment page's card judgement (ADR 0035 amendment of 2026-12-11): warn for a call
+     * that failed, debug for a judgement the device kept and for a page or document not
+     * sent, else info.
+     */
+    cardForm(line: CardFormLine) {
+      const { tabId, ...fields } = line;
+      void logger.log("card.form", fields, {
+        source: { tabId, origin: line.origin ?? "" },
+        level:
+          line.outcome === "failed"
+            ? "warn"
+            : line.outcome === "not-sent" || line.source === "cache"
+              ? "debug"
+              : "info",
+      });
     },
     /** The page's log requests; never rejects. */
     async handle(

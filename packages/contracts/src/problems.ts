@@ -54,10 +54,11 @@ export type ProblemFieldKind = keyof typeof PROBLEM_FIELD_KINDS;
 
 /**
  * Local log events that never leave the device (ADR 0066): passkey reports, whose RP IDs
- * name the sites a passkey was asked for or made on. {@link PROBLEM_EVENT_FIELDS} lists
- * none of them, so the service refuses them too.
+ * name the sites a passkey was asked for or made on, and a payment page's card judgement
+ * (ADR 0035 amendment of 2026-12-11), whose origins name the shops the person pays on.
+ * {@link PROBLEM_EVENT_FIELDS} lists none of them, so the service refuses them too.
  */
-export const LOCAL_ONLY_EVENTS = ["passkey.request", "passkey.create"] as const;
+export const LOCAL_ONLY_EVENTS = ["passkey.request", "passkey.create", "card.form"] as const;
 /**
  * The flags that keep a line on the device (ADR 0066): each line of a fill-only login of a
  * tab that asks (ADR 0062 B), and each line of the IdP's own login inside an SSO flow,

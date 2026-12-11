@@ -34,7 +34,7 @@ const hidden = (raw: string | null | undefined) => {
  * as a frame's page counts as shown (ADR 0086). A tracking pixel or an unrendered frame
  * says nothing of a payment form.
  */
-const frameShown = (frame: HTMLElement) =>
+export const cardFrameShown = (frame: HTMLElement) =>
   frame.checkVisibility({ visibilityProperty: true }) &&
   frame.clientWidth > 1 &&
   frame.clientHeight > 1;
@@ -77,7 +77,7 @@ function contentOrigin(
 /**
  * The top page's frame elements for its card judgement (ADR 0035 amendment of 2026-12-11,
  * 「トップ側だけで判定」), in page order, shadow trees included, up to 16: each shown
- * `<iframe>` or `<frame>` (`frameShown`) as `frame:1`, `frame:2`…, with its `title`, `id`
+ * `<iframe>` or `<frame>` (`cardFrameShown`) as `frame:1`, `frame:2`…, with its `title`, `id`
  * and `name`, its box in CSS pixels of the top page's viewport, the up to three nearest
  * shown headings before it in page order (none inside a live region) and up to three
  * short texts around it (`nearFrameTexts`) that repeat neither its title nor those
@@ -116,7 +116,7 @@ export function describeCardFrames(document: Document): {
             );
           continue;
         }
-        if (!frameShown(element)) continue;
+        if (!cardFrameShown(element)) continue;
         const own = element.getBoundingClientRect();
         const box = { x: own.x + offset.x, y: own.y + offset.y };
         const title = hidden(element.title);

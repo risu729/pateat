@@ -21,7 +21,7 @@ export interface BackgroundProtocol {
   "passkey-chooser"(request: unknown): unknown;
   /** `login.*`, from the login content script, the popup and the probe build's controls. */
   login(request: unknown): unknown;
-  /** `card.*`, from the content script of a frame its top page describes (ADR 0035). */
+  /** `card.*`, from the login content script and the popup (ADR 0035). */
   card(request: unknown): unknown;
   /** `passkey.*`, from the passkey relay and the probe build's controls. */
   passkey(request: unknown): unknown;

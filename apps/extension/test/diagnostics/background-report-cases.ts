@@ -391,4 +391,45 @@ export function registerBackgroundReportCases() {
     });
     vi.restoreAllMocks();
   });
+
+  it("logs a payment page's card judgement as codes and counts (ADR 0035)", async () => {
+    const log = createDiagnosticsLog({
+      build: { version: "0.1.0", revision: "1c42ad3" },
+      settings: async () => {
+        throw new Error("not needed");
+      },
+      recipeCache: async () => undefined,
+      connections: async () => ({ ok: true, kind: "status", connections: [] }),
+      databaseName: `log-test-${crypto.randomUUID()}`,
+      scope: { addEventListener: () => undefined } as never,
+    });
+    for (const level of ["debug", "info", "warn"] as const)
+      vi.spyOn(console, level).mockImplementation(() => undefined);
+    await log.logger.enableDebug();
+    const lines = async () =>
+      (await log.logger.entries()).filter((entry) => entry.event === "card.form");
+    const origin = "https://shop.example.test";
+    const base = { tabId: 4, origin, trigger: "page" as const, document: "top" as const };
+    log.cardForm({ ...base, outcome: "judged", source: "call", details: 3, frames: 2, ms: 900 });
+    log.cardForm({ ...base, outcome: "judged", source: "cache", details: 3, frames: 2 });
+    log.cardForm({ ...base, outcome: "failed", reason: "timeout", source: "call", ms: 30_000 });
+    log.cardForm({ tabId: 4, origin, trigger: "popup", outcome: "not-sent", reason: "no-card" });
+    await vi.waitFor(async () => expect(await lines()).toHaveLength(4));
+    expect(
+      (await lines()).map(({ level, fields }) => ({ level, outcome: fields["outcome"] })),
+    ).toEqual([
+      { level: "info", outcome: "judged" },
+      { level: "debug", outcome: "judged" },
+      { level: "warn", outcome: "failed" },
+      { level: "debug", outcome: "not-sent" },
+    ]);
+    expect((await lines())[2]!.fields).toMatchObject({
+      document: "top",
+      trigger: "page",
+      reason: "timeout",
+      source: "call",
+      ms: 30_000,
+    });
+    vi.restoreAllMocks();
+  });
 }
