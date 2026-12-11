@@ -159,9 +159,48 @@ const HELD_PASSKEY = new Set([
   "later-start",
 ]);
 
+/**
+ * Why a login of a vault item with a username and neither a password nor a passkey did not
+ * take the `sent` route, which types the username and presses the button that makes the
+ * site send a code or a sign-in link (ADR 0092), by the `sent-not-taken:<why>` detail.
+ */
+const SENT_NOT_TAKEN: Record<string, string> = {
+  "tab-not-shown": "the tab was not the one shown in its window",
+  frame: "the sign-in form is in a frame",
+  relogin: "this was an automatic login again after a logout",
+  resumed: "the login was already running",
+  paused: "automatic login is paused on this site",
+  "later-start": "the login started on a later page",
+  chooser: "the page lists accounts to choose from",
+  "sso-handoff": "the login hands on to a single sign-on provider",
+  "sign-in-fill": "Pateat only fills this page",
+  "method-picked": "another way to sign in was picked",
+  "passkey-browser-site":
+    "Pateat leaves passkey requests on this site to the browser, as listed in its settings",
+  "fill-only": "Pateat only fills this page",
+  "passkey-unknown": "the vault could not tell whether the item holds a passkey",
+  "route-unfit": "the recipe's email step does not fit this item",
+  "window-unfocused": "the window was not the focused one",
+  "not-learnable": "the recipe has no step that types the username on its first page",
+};
+
 /** A refusal the badge shows as a failure, in plain words. */
 function refusalText(refused: NonNullable<Status["refused"]>, t: TFunction): string {
   const { reason, detail } = refused;
+  if (reason === "no-route" && detail?.startsWith("sent-not-taken:")) {
+    const why = detail.slice("sent-not-taken:".length);
+    const because = Object.hasOwn(SENT_NOT_TAKEN, why)
+      ? t(SENT_NOT_TAKEN[why] ?? why)
+      : why.startsWith("repair-")
+        ? t("the recipe was not sent to learn the button that sends the email ({{why}})", {
+            why: why.slice("repair-".length),
+          })
+        : why;
+    return t(
+      "the vault item has only a username, and Pateat did not have the site send a sign-in email: {{because}}",
+      { because },
+    );
+  }
   if (reason === "no-route" && detail?.startsWith("password-empty")) {
     const why = detail.slice("password-empty:".length);
     const text = t(

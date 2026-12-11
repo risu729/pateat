@@ -51,8 +51,9 @@ import { signInPermission } from "./page-permission";
 import { listedBrowserSite } from "./pause";
 import type { Runtime } from "./state";
 import { bindingReviewSnapshot } from "./binding-review";
-import { itemFacts, passkeyHeld, passwordHeld } from "./item-facts";
-import { defaultUsernameHeld, usernameHeld, windowFocused } from "./sent-route";
+import { itemFacts } from "./item-facts";
+import { windowFocused } from "./sent-route";
+import { sentItemOf, sentMissBefore, sentNotTaken } from "./sent-miss";
 import type { BindingIssue } from "./binding-review-state";
 
 /**
@@ -457,6 +458,8 @@ export async function planFor(
     paused?: boolean;
     /** The page may take the `sent` route (`sentRouteAllowed`, ADR 0092 delivery 8). */
     sent?: boolean;
+    /** Why it may not, for the log (`sentRouteMiss`), when `sent` is unset. */
+    sentMiss?: string;
   } = {},
 ) {
   snapshot = await bindingReviewSnapshot(rt, snapshot, live, recipe, request.route !== undefined);
@@ -743,9 +746,12 @@ export async function planFor(
   // Last, the `sent` route, for an item with a username and neither a password nor any
   // passkey, on a page the person opened (ADR 0092, delivery 8). Never on a site whose
   // passkey requests go to the browser (ADR 0007), whose passkeys the vault does not hold.
-  if (!password.ok && request.sent && !handoff && !signInFill && !explicitMethod && !browserSite) {
-    const sent = await sentPlan(password);
-    if (sent) return sent;
+  if (!password.ok) {
+    // Why the `sent` route was not taken, in place of the refusal (ADR 0092, 2026-12-11).
+    const miss = sentMissBefore(request, { handoff, signInFill, explicitMethod, browserSite });
+    const sent = miss === undefined ? await sentPlan(password) : await sentCandidate(miss);
+    if (sent && "ok" in sent) return sent;
+    if (sent) return sentNotTaken(password, sent.miss);
   }
   // A paused site never hands a login on to the browser's passkey sign-in: an item
   // without a password stops before anything, pressing nothing (ADR 0062).
@@ -757,38 +763,40 @@ export async function planFor(
     };
   return password;
   /**
-   * The `sent` route's plan for an item that fits it (ADR 0092, delivery 8): a username the
-   * account may fill holds a value; the item's password field holds none, whether or not
-   * the account may fill it; a vault search, made also where the page's passkey requests are
-   * not answered, found no passkey (`passkeyHeld`, fail closed); and the tab's window is the
-   * focused one. On a recipe without the route whose start page types the username, the
-   * password route's refusal instead names `sent` as the route the recipe lacks (ADR 0058
-   * A). Undefined otherwise.
+   * The `sent` route's plan for an item that fits it (`sentItemOf`, ADR 0092 delivery 8)
+   * in a focused window; on a recipe without the route, the refusal names `sent` as the
+   * route it lacks (ADR 0058 A); otherwise why not (`miss`), or undefined.
    */
   async function sentPlan(
     refused: Extract<Awaited<ReturnType<typeof passwordPlan>>, { ok: false }>,
   ) {
+    const item = await sentItem();
+    if (!item.held) return item.miss === undefined ? undefined : { miss: item.miss };
+    const { resolved, known, username } = item;
+    if (item.has) {
+      if (!sentRouteFits(recipe, known, username)) return { miss: "route-unfit" };
+      if (!(await windowFocused(live.document.tabId))) return { miss: "window-unfocused" };
+      return { ...resolved, facts: known };
+    }
+    if (refused.reason !== "no-route" || "unfit" in refused) return undefined;
+    return heldRouteMissing(recipe, { ...known, passkey: false }, passkeyPage, username) === "sent"
+      ? { ...refused, unfit: "sent" as const }
+      : { miss: "not-learnable" };
+  }
+  /** `miss` for an item the `sent` route would fit, read without a passkey search. */
+  async function sentCandidate(miss: string) {
+    const item = await sentItem(false);
+    return item.held || item.miss !== undefined ? { miss } : undefined;
+  }
+  /** The chosen item as the `sent` route reads it (`sentItemOf`), or why it could not. */
+  async function sentItem(passkeys = true) {
     const resolved = await resolveRoute({ route: "sent" });
-    if (!resolved.ok || "fillOnly" in resolved) return undefined;
+    if (!resolved.ok) return { held: false as const, miss: `account-${resolved.reason}` };
+    if ("fillOnly" in resolved) return { held: false as const, miss: "fill-only" };
     const known = facts ?? (await factsOf(resolved));
     facts = known;
-    const has = recipeHasRoute(recipe, "sent");
-    const username = has
-      ? usernameHeld(resolved.connection, resolved.account, resolved.binding.slots)
-      : defaultUsernameHeld(resolved.connection, resolved.account);
-    if (!username || known.password || passwordHeld(resolved.connection, resolved.account.itemId))
-      return undefined;
-    const passkey = await passkeyHeld(rt, { ...resolved.account, origin: live.document.origin });
-    if (passkey !== false) return undefined;
-    if (has)
-      return sentRouteFits(recipe, known, username) && (await windowFocused(live.document.tabId))
-        ? { ...resolved, facts: known }
-        : undefined;
-    return refused.reason === "no-route" &&
-      !("unfit" in refused) &&
-      heldRouteMissing(recipe, { ...known, passkey }, passkeyPage, username) === "sent"
-      ? { ...refused, unfit: "sent" as const }
-      : undefined;
+    const item = await sentItemOf(rt, live.document.origin, recipe, resolved, known, passkeys);
+    return item.held ? { ...item, resolved, known } : item;
   }
   /**
    * The first password variant that fits, or why none does. A saved binding is first tried

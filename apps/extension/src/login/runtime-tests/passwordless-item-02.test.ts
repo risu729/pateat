@@ -928,11 +928,13 @@ describe("an item without a password, up to its password (ADR 0036)", () => {
         live: { passkeys: vi.fn(async () => ({ passkey: false, discoverable: false })) },
       });
       expect(await h.hello()).toEqual({ ok: false, reason: "no-route" });
+      // Its username could go the `sent` way, but only a generated recipe is repaired to
+      // learn the button (ADR 0092, ADR 0058 A), and the log says so.
       expect(report).toHaveBeenCalledWith(
         expect.objectContaining({
           type: "refused",
           reason: "no-route",
-          detail: "password-empty:no-passkey",
+          detail: "sent-not-taken:repair-not-generated",
         }),
       );
       expect(executed()).toEqual([]);
