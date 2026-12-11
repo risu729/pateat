@@ -357,6 +357,41 @@ describe("a card's holder name and brand outside a payment form", () => {
   });
 });
 
+describe("a card brand's radio group (ADR 0035 amendment of 2026-12-11)", () => {
+  const brands: ObservedCandidate = {
+    id: "c2",
+    role: "radio-group",
+    label: "Card Type",
+    target: { by: "name", value: "cardType" },
+    group: "pay",
+  };
+  const withBrands = {
+    ...request,
+    observation: { ...request.observation, candidates: [input("c1", "text"), brands] },
+  };
+
+  it("is described on a payment page only, by its radio buttons' name alone", () => {
+    expect(v.is(cardFormRequestSchema, withBrands)).toBe(true);
+    // A login page's description never holds one: no step or handler sets it.
+    expect(v.is(loginObservationSchema, withBrands.observation)).toBe(false);
+    const described = (candidate: ObservedCandidate) =>
+      v.is(cardFormRequestSchema, {
+        ...withBrands,
+        observation: { ...withBrands.observation, candidates: [candidate] },
+      });
+    expect(described(brands)).toBe(true);
+    expect(described({ ...brands, target: { by: "id", value: "cardType" } })).toBe(false);
+    expect(
+      described({
+        ...brands,
+        target: { by: "name", value: "cardType", within: [{ by: "id", value: "host" }] },
+      }),
+    ).toBe(false);
+    expect(described({ ...brands, autocomplete: "cc-type" })).toBe(false);
+    expect(described({ ...brands, maxLength: 4 })).toBe(false);
+  });
+});
+
 describe("a card's holder name and brand inputs", () => {
   const button = input("b", "button");
   it("go only where a payment form's card judgement names them", () => {
@@ -364,6 +399,16 @@ describe("a card's holder name and brand inputs", () => {
     expect(detailFieldRefusal({ detail: "card-name" }, input("n", "tel"))).toBe("not-input");
     expect(detailFieldRefusal({ detail: "card-brand" }, input("s", "select"))).toBeUndefined();
     expect(detailFieldRefusal({ detail: "card-brand" }, input("t", "text"))).toBe("not-input");
+    // A card brand's radio buttons, as "Card Type" with Visa, Mastercard and JCB.
+    const brands: ObservedCandidate = {
+      id: "r",
+      role: "radio-group",
+      target: { by: "name", value: "cardType" },
+    };
+    expect(detailFieldRefusal({ detail: "card-brand" }, brands)).toBeUndefined();
+    for (const detail of ["card-number", "card-expiry", "card-code", "card-name"] as const)
+      expect(detailFieldRefusal({ detail }, brands)).toBe("not-input");
+    expect(detailFieldRefusal({ detail: "card-expiry", part: "month" }, brands)).toBe("not-input");
     // No sign-in page's detail handler takes them.
     expect(detailInputRefusal({ detail: "card-name" }, input("n", "text"), button)).toBe(
       "not-input",

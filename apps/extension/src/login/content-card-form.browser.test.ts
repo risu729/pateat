@@ -1,0 +1,157 @@
+import * as v from "valibot";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cardDescribedSchema } from "./card-form-wire";
+import { installCardFormContent } from "./content-card-form";
+
+// ADR 0035 amendment of 2026-12-11: a document describes itself for the card judgement, and
+// a frame of the top page reports the nonce that page posted it. Synthetic pages.
+
+type Listener = (
+  message: unknown,
+  sender: { id: string; tab?: object },
+  respond: (value: unknown) => void,
+) => boolean | undefined;
+const { sent, listeners } = vi.hoisted(() => ({
+  sent: [] as { channel: string; message: Record<string, unknown> }[],
+  listeners: [] as Listener[],
+}));
+
+vi.mock("wxt/browser", () => ({
+  browser: {
+    runtime: {
+      id: "synthetic-extension",
+      onMessage: {
+        addListener: (listener: Listener) => listeners.push(listener),
+        removeListener: (listener: Listener) => listeners.splice(listeners.indexOf(listener), 1),
+      },
+    },
+  },
+}));
+vi.mock("../messaging/protocol", () => ({
+  sendMessage: async (channel: string, message: Record<string, unknown>) => {
+    sent.push({ channel, message });
+    return undefined;
+  },
+}));
+
+const cleanups: (() => void)[] = [];
+beforeEach(() => {
+  sent.length = 0;
+  listeners.length = 0;
+});
+afterEach(() => {
+  for (const cleanup of cleanups.splice(0)) cleanup();
+  document.body.innerHTML = "";
+});
+
+/** The answer this document's listeners give to `message` from `sender`. */
+function ask(
+  message: unknown,
+  sender: { id: string; tab?: object } = { id: "synthetic-extension" },
+) {
+  let answer: unknown;
+  for (const listener of [...listeners]) listener(message, sender, (value) => (answer = value));
+  return answer;
+}
+const describeMessage = { version: 1, type: "card.describe" };
+
+/** A frame of this page, loaded, with the content script installed in it. */
+async function frameWith(html: string, top: Window | null = window): Promise<HTMLIFrameElement> {
+  const frame = document.createElement("iframe");
+  frame.style.cssText = "width: 400px; height: 80px";
+  frame.title = "Card details";
+  const loaded = new Promise((resolve) => frame.addEventListener("load", resolve, { once: true }));
+  frame.srcdoc = html;
+  document.body.append(frame);
+  await loaded;
+  cleanups.push(installCardFormContent(frame.contentWindow!, { top }));
+  return frame;
+}
+
+/** Waits until the frames' content scripts heard every posted message. */
+const posted = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+describe("card.describe (ADR 0035 amendment of 2026-12-11)", () => {
+  it("describes the top page with its frame elements and posts each frame a nonce", async () => {
+    document.body.innerHTML = `<h2>Payment</h2><form><label>Name on card <input id="holder"></label></form>`;
+    await frameWith(`<input name="cardnumber">`);
+    cleanups.push(installCardFormContent(window, { top: window }));
+    const answer = ask(describeMessage);
+    const parsed = v.parse(cardDescribedSchema, answer);
+    if (!parsed.ok || !parsed.frames) throw new Error("no description");
+    expect(parsed.document).toBe("top");
+    expect(parsed.observation.candidates.map((candidate) => candidate.target)).toEqual([
+      { by: "id", value: "holder" },
+    ]);
+    expect(parsed.frames).toEqual([
+      expect.objectContaining({ id: "frame:1", title: "Card details", headings: ["Payment"] }),
+    ]);
+    await posted();
+    // The frame's content script reports the nonce, and only that, on the card channel.
+    expect(sent).toEqual([
+      {
+        channel: "card",
+        message: { version: 1, type: "card.frame", nonce: parsed.frames[0]!.nonce },
+      },
+    ]);
+    // The nonce is new each time.
+    const again = v.parse(cardDescribedSchema, ask(describeMessage));
+    expect(again.ok && again.frames?.[0]?.nonce).not.toBe(parsed.frames[0]!.nonce);
+  });
+
+  it("describes a frame's own page by its inputs, and nothing without inputs", async () => {
+    document.body.innerHTML = `<label>Card number <input id="n"></label>`;
+    const other = document.createElement("iframe");
+    document.body.append(other);
+    cleanups.push(installCardFormContent(window, { top: other.contentWindow }));
+    expect(ask(describeMessage)).toMatchObject({
+      ok: true,
+      document: "frame",
+      observation: { candidates: [{ target: { by: "id", value: "n" } }] },
+    });
+    document.body.innerHTML = `<p>Nothing to fill</p>`;
+    expect(ask(describeMessage)).toEqual({ ok: false, reason: "nothing" });
+  });
+
+  it("answers the worker only, and nothing but card.describe", () => {
+    document.body.innerHTML = `<input autocomplete="cc-number" id="n">`;
+    cleanups.push(installCardFormContent(window, { top: window }));
+    expect(ask(describeMessage, { id: "synthetic-extension", tab: {} })).toBeUndefined();
+    expect(ask(describeMessage, { id: "other-extension" })).toBeUndefined();
+    expect(ask({ ...describeMessage, type: "card.fill" })).toBeUndefined();
+    expect(ask(describeMessage)).toMatchObject({ ok: true, document: "top" });
+  });
+});
+
+describe("a frame's nonce report", () => {
+  const nonce = "6f1c2a1e-8a64-4b38-9a3c-0d2f5a7e9b10";
+
+  it("reports only a trusted message from the top page, once", async () => {
+    const frame = await frameWith(`<p>Frame</p>`);
+    const view = frame.contentWindow! as Window & { eval(code: string): unknown };
+    // A script of the frame's page can neither post as the top page nor forge the event.
+    view.eval(`postMessage({ pateat: "card-frame", nonce: "${nonce}" }, "*")`);
+    view.dispatchEvent(
+      new MessageEvent("message", { data: { pateat: "card-frame", nonce }, source: window }),
+    );
+    await posted();
+    expect(sent).toEqual([]);
+    // The top page's window posts what is no nonce.
+    view.postMessage({ pateat: "card-frame", nonce: "not-a-nonce" }, "*");
+    await posted();
+    expect(sent).toEqual([]);
+    // The top page's window posts it: reported once, however often posted.
+    const fromTop = () => frame.contentWindow!.postMessage({ pateat: "card-frame", nonce }, "*");
+    fromTop();
+    fromTop();
+    await posted();
+    expect(sent).toEqual([{ channel: "card", message: { version: 1, type: "card.frame", nonce } }]);
+  });
+
+  it("reports nothing in a frame nested deeper than the top page's own frames", async () => {
+    const outer = await frameWith(`<p>Outer</p>`, document.createElement("iframe").contentWindow);
+    outer.contentWindow!.postMessage({ pateat: "card-frame", nonce }, "*");
+    await posted();
+    expect(sent).toEqual([]);
+  });
+});

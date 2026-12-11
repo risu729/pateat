@@ -803,7 +803,9 @@ request log as recipe generation. `POST /v1/card-forms` takes
 `{ version: 1, document, observation, frames?, deviceModel? }`: `document` is `top` for
 the tab's page or `frame` for one frame's own page, described as a login page is with
 its title, headings and inputs only (no `headerText`, `nearCode`, `nearButtons` or
-`accounts`); only a `top` document lists `frames`, up to 16, each
+`accounts`), whose inputs may include a `radio-group` (the radio buttons of one `name`,
+located by that `name`, which no other description holds); only a `top` document lists
+`frames`, up to 16, each
 `{ id: "frame:<n>", origin?, title?, elementId?, name?, box: { x, y, width, height },
 headings?, nearText? }` as the top page shows the frame element. A `top` document that
 lists frames may have no candidates, as a page whose card inputs are all in frames; any
@@ -826,10 +828,11 @@ frame `{ frame, role }` with `role` `same-site`, `payment-provider`, `unrelated`
 or `model-call` for a device's own key. The role refuses an answer as `invalid-output`
 with the check's code when a candidate or frame is not the request's or is named twice,
 an input is one the detail's fill rule does not admit (a holder name only in a text
-input, a brand only in a select, a card number's digit group only with a `maxlength`),
-an input's `autocomplete` names another detail (`autocomplete`: another card field's, or
-a personal-data one such as `postal-code`, `tel` or `bday`, though a holder name's input
-may be `name`, `cc-given-name` or `cc-family-name`; a sign-in one is `sign-in-field`), a
+input, a brand only in a select or radio group, a card number's digit group only with a
+`maxlength`), an input's `autocomplete` names another detail (`autocomplete`: another
+card field's, or a personal-data one such as `postal-code`, `tel` or `bday`, though a
+holder name's input may be `name`, `cc-given-name` or `cc-family-name`; a sign-in one is
+`sign-in-field`), a
 format or part does not fit the detail, a split value's parts make no value, the inputs
 are in more than one form (`group`, `several-forms`), or a frame whose `origin` is
 neither the page's nor of the page's registrable domain is named `same-site`

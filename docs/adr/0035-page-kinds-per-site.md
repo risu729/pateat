@@ -11,7 +11,8 @@ implemented ([delivery 1](#implementation-of-delivery-1),
 [delivery 3](#implementation-of-delivery-3)); personal-data autofill in delivery 4 is
 not. Its card part is being designed: the owner's answers so far are in the
 [amendment of 2026-12-11](#amendment-2026-12-11-card-details-on-payment-forms-decisions-so-far),
-and only its judgement of card inputs is built.
+and only its judgement of card inputs and the device's descriptions of a payment page
+are built.
 Deliveries 2 and 3 conservatively leave code inputs and software keyboards to the
 person. Delivery 3's session scope and conservative input limits are recorded below.
 Amends [ADR 0012](0012-inference-request-log.md) (retention of evaluation rows) and
@@ -1160,8 +1161,10 @@ revoked once this is deployed.
 payment method" form, reached after the login, gets nothing. Its card inputs are in a
 frame of `shop.oracle.com` inside `cloud.oracle.com`. Filling a card item there is the
 card part of delivery 4 (`personal-details`). All the proposal's questions were answered
-on 2026-12-11. Only the judgement of card inputs is built
-([below](#implementation-of-the-card-judgement)); nothing calls it yet.
+on 2026-12-11. Only the judgement of card inputs
+([below](#implementation-of-the-card-judgement)) and the device's descriptions of a
+payment page and its local hint ([below](#implementation-of-the-page-descriptions)) are
+built; nothing calls them yet.
 
 Decisions (owner, 2026-12-11, on decision cards after a subagent-reviewed proposal; the
 keyboard shortcut below widens the first one):
@@ -1360,7 +1363,78 @@ The agent's choices, not confirmed by the owner:
   the extension's detail session and popup messages take those only, so a recipe or
   settings document that names `card-name` or `card-brand` is refused. The card
   judgement has its own list (`cardDetailSchema`). No sign-in fill rule fills them. A
-  brand is admitted in a select only, a holder name in a text input only.
+  brand is admitted in a select or a radio group only, a holder name in a text input
+  only.
 - The rule that a page holds a card (a number with an expiry date or code) is judged
   over the page's filled documents on the device, not within each document, and a detail
   named in two filled documents makes the page incomplete rather than picking one.
+
+### Implementation of the page descriptions
+
+The second part is the device's description of one document of a payment page, ready
+for the judgement's call, and the local hint that says a document is worth describing.
+Nothing sends a description or reads the hint yet; the part that sends pages will.
+
+- The hint (`apps/extension/src/observation/card-words.ts`, `showsCardHint`) is a
+  shown, enabled text, email, tel, number or password input or single-choice select of
+  the document whose `autocomplete` names a card field (`cc-*`), or, unless it names a
+  sign-in field, whose own texts (its label as the description reads it, `aria-label`
+  included, placeholder, `name`, `id`, `data-testid`, `data-test`) hold a card word:
+  card number, `cardnumber`, `ccnum`, `pan`, expiry, expiration, `exp`, `mm/yy`, CVC,
+  CVV, CVN, CSC, security code, cardholder, name on card and the like, or カード番号,
+  有効期限, セキュリティコード, カード名義 or 名義人. English words are matched as whole
+  words after NFKC, case folding and splitting at `camelCase`, digits and punctuation,
+  so `pan` is no part of `company` and `exp` none of `export`; Japanese ones anywhere.
+  An input whose texts also name ポイント, 会員, ギフト, マイナンバー, 口座, `gift` or
+  `IC` as a word is no hint. No list of payment-provider hosts is read
+  ([ADR 0033](0033-no-site-specific-features.md)).
+- A document's description (`extractCardObservation`) holds its title, headings and the
+  inputs that may take a card's detail: shown, enabled text, email, tel, number and
+  password inputs that are no site search, single-choice selects (an expiry month or
+  year) and radio groups, never a button, link, checkbox or text area, and none of a
+  login page's own descriptions of an input. Every number of its texts is hidden
+  (`withoutNumbers`), each input is located as a signed-in page's field is (an
+  attribute holding no email address, long number or token, an `autocomplete` token or
+  its visible name), and a text locator with a number, or an input without a locator,
+  is left out. Inputs that hint at a card come first; the description is incomplete,
+  and so refused by the judgement, only when one of them has no locator or is past the
+  48 candidates it holds.
+- A radio group (`radio-group`, a new candidate role of a payment page's description
+  only; a login page's description refuses it) is the native radio buttons of one
+  `name` that no other element carries, all in one form, at least two of them shown
+  and one enabled, located by that `name` and labelled by its `<fieldset>`'s
+  `<legend>`, a radio group's `aria-label` or the text that labels the buttons by
+  layout, as Oracle's "Card Type" over its Visa, Mastercard, Amex and JCB buttons. Its
+  choices are not described, as a select's options are not. The judgement admits it
+  for `card-brand` only, and its prompt says so.
+- The top document also describes its frame elements
+  (`apps/extension/src/observation/extract-card-frames.ts`): each rendered `<iframe>` or
+  `<frame>` whose viewport is more than a pixel each way, up to 16 in page order, as
+  `frame:1`, `frame:2`…, with its `title`, `id` and `name`, its box in the top page's
+  viewport, the three nearest shown headings before it and up to three short texts
+  around it, each with its numbers hidden, all read from the top page's side.
+- The worker sends `card.describe` to one document by its `documentId`
+  (`apps/extension/src/login/card-form-describe.ts`, `describeCardDocument`; the
+  content side in `content-card-form.ts`), which answers its description and, from the
+  top document, its frame elements. Chrome has no `runtime.getFrameId` that maps a frame
+  element to the frame it shows ([ADR 0086](0086-logins-in-frames-like-top-pages.md)),
+  so the top document's content script posts each frame element's window a new random
+  nonce, and the content script of a frame whose parent is the top page reports a
+  trusted message from the top page's window to the worker (`card.frame` on the `card`
+  channel). The worker takes the frame's ID, document and origin from the browser's
+  sender of that report, which no page can change; a nonce two frames reported, which
+  only the top page's own script could make, names neither. It waits for the reports
+  and at most one second (`CARD_FRAME_REPORT_MS`, a bound,
+  [ADR 0082](0082-waits-on-signals.md)), and leaves out of the request a frame element
+  no frame reported, as one still loading, rather than send it without an origin, which
+  would let the judgement call any frame of another site `same-site`. The result is the
+  request for `apps/extension/src/service/card-form.ts` and, for each listed frame
+  element, the frame ID, document and origin it shows.
+
+The agent's choices, not confirmed by the owner:
+
+- The frame's origin comes from the sender of the frame's own report rather than from
+  `webNavigation.getAllFrames`, which would need a new `webNavigation` permission and
+  still could not tell which element shows which frame.
+- The words, the exclusions beyond the decision's (`gift`, and `IC` matched as a word),
+  the one-second bound and the rule that a radio group's choices are not described.

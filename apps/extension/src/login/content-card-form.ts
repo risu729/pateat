@@ -1,0 +1,92 @@
+import * as v from "valibot";
+import { browser } from "wxt/browser";
+import { sendMessage } from "../messaging/protocol";
+import { extractCardObservation } from "../observation/extract-card";
+import { describeCardFrames } from "../observation/extract-card-frames";
+import { cardDescribeSchema, cardFrameMessageSchema, type CardDescribed } from "./card-form-wire";
+
+/** How many nonces a frame remembers having reported, so it reports each once. */
+const MAX_REPORTED = 64;
+
+/**
+ * This document's description for the card judgement (ADR 0035 amendment of 2026-12-11),
+ * as `card.describe` answers it. A frame's document describes its own inputs; the tab's top
+ * document describes its own and its frame elements (`describeCardFrames`), and posts each
+ * frame a new nonce (`card-frame`) that the frame's content script reports to the worker,
+ * whose sender tells the worker which frame, document and origin the element shows. The
+ * frame elements stay in `frames`, by their IDs, until the next description.
+ */
+export function cardDocumentDescription(
+  view: Window,
+  frames: Map<string, WeakRef<HTMLElement>>,
+  top: Window | null = view.top,
+): CardDescribed {
+  const result = extractCardObservation(view.document);
+  if (!result.ok) return { ok: false, reason: result.reason };
+  const { observation } = result;
+  if (top !== view)
+    return observation.candidates.length
+      ? { ok: true, document: "frame", observation }
+      : { ok: false, reason: "nothing" };
+  const shown = describeCardFrames(view.document);
+  frames.clear();
+  const posted = shown.frames.flatMap((frame, at) => {
+    const element = shown.elements[at]!;
+    const target =
+      element instanceof HTMLIFrameElement || element instanceof HTMLFrameElement
+        ? element.contentWindow
+        : null;
+    if (!target) return [];
+    const nonce = crypto.randomUUID();
+    target.postMessage({ pateat: "card-frame", nonce }, "*");
+    frames.set(frame.id, new WeakRef(element));
+    return [{ ...frame, nonce }];
+  });
+  if (!observation.candidates.length && !posted.length) return { ok: false, reason: "nothing" };
+  return { ok: true, document: "top", observation, ...(posted.length ? { frames: posted } : {}) };
+}
+
+/**
+ * Answers the worker's `card.describe` in this document ({@link cardDocumentDescription}),
+ * and, in a frame of the tab's top page, reports each nonce that page posts it to the
+ * worker (`card.frame`): only a trusted message whose source is the top page's window, so
+ * neither a script of this page nor a frame inside it can make one. `top` is the tab's top
+ * window, which a test run in a frame names. Returns the cleanup.
+ */
+export function installCardFormContent(
+  view: Window = window,
+  { top = view.top }: { top?: Window | null } = {},
+): () => void {
+  const frames = new Map<string, WeakRef<HTMLElement>>();
+  const listener: Parameters<typeof browser.runtime.onMessage.addListener>[0] = (
+    message,
+    sender,
+    respond,
+  ) => {
+    if (sender.id !== browser.runtime.id || sender.tab) return false;
+    if (!v.is(cardDescribeSchema, message)) return false;
+    respond(cardDocumentDescription(view, frames, top));
+    return false;
+  };
+  const reported = new Set<string>();
+  const onMessage = (event: MessageEvent) => {
+    if (!event.isTrusted || top === view || view.parent !== top) return;
+    if (event.source !== top) return;
+    const parsed = v.safeParse(cardFrameMessageSchema, event.data);
+    if (!parsed.success || reported.has(parsed.output.nonce)) return;
+    // A page posting nonces of its own fills no more than a few.
+    if (reported.size >= MAX_REPORTED) reported.clear();
+    reported.add(parsed.output.nonce);
+    void sendMessage("card", {
+      version: 1,
+      type: "card.frame",
+      nonce: parsed.output.nonce,
+    }).catch(() => undefined);
+  };
+  browser.runtime.onMessage.addListener(listener);
+  view.addEventListener("message", onMessage);
+  return () => {
+    browser.runtime.onMessage.removeListener(listener);
+    view.removeEventListener("message", onMessage);
+  };
+}

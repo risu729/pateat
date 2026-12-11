@@ -71,8 +71,19 @@ export function nearCodeTexts(
   return nearTexts([field], keep, errors);
 }
 
+/**
+ * Up to three short texts the top page shows around one of its frame elements, for the
+ * card judgement to tell what the frame is (ADR 0035 amendment of 2026-12-11): read as
+ * {@link nearCodeTexts} reads them around a code field, from the frame element's parents
+ * in the top page alone, never from the frame's own document.
+ */
+export const nearFrameTexts = (
+  frame: HTMLElement,
+  keep: (text: string) => string | undefined,
+): string[] => nearTexts([frame], keep, []);
+
 /** Headings, as the page's outline and assistive technology read them. */
-const headingElements = "h1, h2, h3, h4, h5, h6, [role~='heading' i]";
+export const headingElements = "h1, h2, h3, h4, h5, h6, [role~='heading' i]";
 
 /** Headings read for the code field's own part of the page. */
 const maxPartHeadings = 3;

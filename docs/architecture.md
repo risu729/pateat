@@ -3951,10 +3951,21 @@ counted per UTC day, each once before its first model call whatever fallbacks it
 in `card_form_judgements` on the service (deleted with the owner's request log) and in
 `pateat.device-generation.v1` on an unpaired device; a paired device's own key is
 checked against the count on its request's first pass only, so a request it paid calls
-for is never refused for it. Nothing triggers it yet; the extension has only its
-transport (`apps/extension/src/service/card-form.ts`), which keeps a judged answer only
-when its inputs and frames are the request's own and a `same-site` frame is of the
-page's site (`cardFormResultFits`). Sign-in
+for is never refused for it. Nothing triggers it yet. The extension has its transport
+(`apps/extension/src/service/card-form.ts`), which keeps a judged answer only when its
+inputs and frames are the request's own and a `same-site` frame is of the page's site
+(`cardFormResultFits`), and the request's making
+([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-page-descriptions)):
+the worker asks one document by its `documentId` to describe itself (`card.describe`).
+The document describes its shown inputs, single-choice selects and radio groups (a
+`radio-group` candidate, located by its buttons' shared `name` and taken for a card's
+brand only) with every number hidden; the top document also describes its shown frame
+elements from its own side and posts each frame a nonce that the frame's content
+script reports to the worker (`card.frame`), whose browser-given sender names the
+frame, its document and its current origin. A frame element no frame reported within
+the one-second bound is left out. A local hint (`showsCardHint`: a `cc-*` token or a
+card word in an input's own texts, read in the document that holds it) will decide
+when a document is described. Sign-in
 recipes, the synced detail links and the sign-in judge take the sign-in details only
 (`signInDetailSchema`), never a card's holder name or brand.
 

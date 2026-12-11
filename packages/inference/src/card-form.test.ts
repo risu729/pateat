@@ -106,6 +106,34 @@ describe("card judgement (ADR 0035 amendment of 2026-12-11)", () => {
     });
   });
 
+  it("takes a card brand's radio group for the brand only", async () => {
+    // Oracle's "Card Type" with Visa, Mastercard, Amex and JCB radio buttons, synthetic.
+    const brands = input("c14", "radio-group", {
+      label: "Card Type",
+      target: { by: "name", value: "cardType" },
+    });
+    const page = { ...paymentPage, candidates: [...paymentPage.candidates, brands] };
+    const { judge: run } = judge(cardForm([...whole, { candidate: "c14", field: "card-brand" }]));
+    expect(await run(top(page))).toMatchObject({
+      status: "ok",
+      value: { details: [...whole, { candidate: "c14", field: "card-brand" }] },
+    });
+    const refused = await Promise.all(
+      ["card-number", "card-code", "card-name"].map((field) =>
+        judge(cardForm([{ candidate: "c14", field }])).judge(top(page)),
+      ),
+    );
+    expect(refused).toMatchObject(
+      Array.from({ length: 3 }, () => ({
+        status: "failed",
+        error: "invalid-output",
+        detail: "not-input",
+      })),
+    );
+    // The model is told what a radio group is.
+    expect(cardFormInstructions).toContain("radio-group");
+  });
+
   it("makes a split number and an expiry in two selects one value each", async () => {
     const { judge: run } = judge(
       cardForm([

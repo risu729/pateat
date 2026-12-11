@@ -46,6 +46,7 @@ import {
 } from "../src/vault/timeout";
 import { followLanguagePreference, i18n } from "../src/i18n";
 import { createLoginBadge, LOGIN_BADGE_KEY, setActionBadge } from "../src/login/badge";
+import { createCardFrameReports } from "../src/login/card-form-describe";
 import {
   countedOrigin,
   createCountScope,
@@ -899,6 +900,7 @@ export default defineBackground(() => {
     diagnosticsLog.settingsChanged("saved");
     void recipeSync.sync();
   }
+  const cardFrameReports = createCardFrameReports();
   listenForBackgroundMessages({
     settings: (request) =>
       settings.handle(request).then((response) => {
@@ -931,6 +933,9 @@ export default defineBackground(() => {
       passkeyChooser.handle(request, sender)?.catch(() => ({ ok: false })),
     login: (request, sender) =>
       login.handle(request, sender).catch(() => ({ ok: false, reason: "runtime-unavailable" })),
+    // The frames' nonces that tell a described payment page's frame elements apart (ADR
+    // 0035 amendment of 2026-12-11); nothing describes a page yet.
+    card: (request, sender) => cardFrameReports.report(request, sender),
     passkeyCreate: (request, sender) =>
       passkeyCreate
         .handle(request, sender)
