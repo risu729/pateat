@@ -14,5 +14,7 @@ describe("unicodeHost", () => {
     expect(unicodeHost("shop.example.com")).toBe("shop.example.com");
     expect(unicodeHost("xn--.example")).toBe("xn--.example");
     expect(unicodeHost("xn--zz!!.example")).toBe("xn--zz!!.example");
+    // A label that decodes to ASCII only is not an encoded name.
+    expect(unicodeHost("xn--abc-.example")).toBe("xn--abc-.example");
   });
 });

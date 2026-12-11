@@ -1682,23 +1682,23 @@ yet; the popup preselects only the only card or the one the page's digits decide
   runs. The worker answers both with the popup's section
   (`apps/extension/src/login/card-section.ts`, `cardSectionSchema`) instead of the raw
   state: the top page's host and registrable domain, each document it fills with the
-  card details it takes there (the top one first), the card items it may use and the
-  one it chooses, and the reasons nothing can be filled. The section shows under "This
-  page" whether or not the settings hide the page's status
+  card details it takes there (the top one first), the card items it may use and the one
+  it chooses, and the reasons nothing can be filled. The section shows under "This page"
+  whether or not the settings hide the page's status
   (`apps/extension/src/popup/site-card.tsx`), and none shows on an excluded site, one
-  the allowed sites leave out, a page that is not https or shows no card form, or a
-  page only the popup asked about until it holds a card form. The registrable domain
-  is shown first and large, decoded when the browser gives it as Punycode
-  (`apps/extension/src/popup/unicode-host.ts`, RFC 3492) with the Punycode beside it.
-  Each destination reads as "Card number, Security code → js.pay.example". The reasons
-  are neutral: a judgement running, no card item, a locked vault, no AI, the AI not
-  answering, the day's or month's count used, the site paused or a private window,
-  `personal-details` off for the page or a frame's host, the page's inputs not read, no
-  complete card form, and a frame Pateat does not fill (one judged `unclear` always; an
-  `unrelated` one or one without an origin only when the page holds no complete form,
-  so an advertisement beside a checkout is not named). When the site's matching login
-  items are listed and none matches, the section also says the vault holds no account
-  for the site.
+  the allowed sites leave out, a page that is not https or shows no card form, or a page
+  only the popup asked about until it holds a card form. The registrable domain is shown
+  first and large, decoded when the browser gives it as Punycode
+  (`apps/extension/src/popup/unicode-host.ts`, with punycode.js) with the Punycode
+  beside it. Each destination reads as "Card number, Security code → js.pay.example".
+  The reasons are neutral: a judgement running, no card item, a locked vault, no AI, the
+  AI not answering, the day's or month's count used, the site paused or a private
+  window, `personal-details` off for the page or a frame's host, the page's inputs not
+  read, no complete card form, and a frame Pateat does not fill (one judged `unclear`
+  always; an `unrelated` one or one without an origin only when the page holds no
+  complete form, so an advertisement beside a checkout is not named). When the site's
+  matching login items are listed and none matches, the section also says the vault
+  holds no account for the site.
 - The cards are every connection's active items with a card number that the synced
   policy allows with `card.number`, by the last successful fill on this device, then by
   name. The last fill is kept per connection and item ID with its time in
@@ -1781,4 +1781,6 @@ The agent's choices, not confirmed by the owner:
   viewport; an input whose centre is still outside it is not tested for a cover.
 - The post-fill watch lasts at most 10 minutes; the person's edits are never taken back.
 - The re-prompt uses the account chooser's window with its login wording.
-- Punycode is decoded by the extension's own RFC 3492 decoder, not a library.
+- Punycode is decoded by punycode.js (Mathias Bynens, MIT), imported as
+  `punycode/punycode.js` so that Node's deprecated core module is never resolved in its
+  place, rather than by a decoder of the extension's own.

@@ -1,3 +1,4 @@
+import { accountPolicy, type LocalSettings, type VaultAccount } from "@pateat/contracts";
 import * as v from "valibot";
 
 /** At most one revision check per connection per minute, however many pages open. */
@@ -273,6 +274,27 @@ export type VaultApplyHold = {
   ready(): Promise<boolean>;
   take(): Promise<(() => void) | undefined>;
 };
+
+/**
+ * The connections automatic sync checks: a disabled account is left out (ADR 0023), and
+ * one whose account is not known yet waits for its first sync by hand.
+ */
+export async function autoSyncedConnections(deps: {
+  configurations(): Promise<readonly { profile: { connectionId: string } }[]>;
+  account(connectionId: string): Promise<VaultAccount | undefined>;
+  settings(): Promise<LocalSettings>;
+}): Promise<string[]> {
+  const [configurations, settings] = await Promise.all([deps.configurations(), deps.settings()]);
+  const enabled = await Promise.all(
+    configurations.map(async (configuration) => {
+      const id = configuration.profile.connectionId;
+      const account = await deps.account(id).catch(() => undefined);
+      const use = account && accountPolicy(settings, account);
+      return use?.ok && use.policy?.enabled ? [id] : [];
+    }),
+  );
+  return enabled.flat();
+}
 
 export function createVaultAutoSync(deps: {
   records: VaultSyncRecords;

@@ -1,7 +1,6 @@
 import { createVaultSsoSource } from "../src/login/sso-vault";
 import { ssoVaultNotices } from "../src/login/sso-notices";
-import { BITWARDEN_READ_PROTOCOL } from "@pateat/bitwarden";
-import { accountPolicy, type SettingsChangeCause } from "@pateat/contracts";
+import type { SettingsChangeCause } from "@pateat/contracts";
 import { browser } from "wxt/browser";
 import { defineBackground } from "wxt/utils/define-background";
 import { createProbeCatalog } from "../src/login/dummy";
@@ -47,8 +46,6 @@ import {
 import { followLanguagePreference, i18n } from "../src/i18n";
 import { createLoginBadge, LOGIN_BADGE_KEY, setActionBadge } from "../src/login/badge";
 import { createCardFormsRuntime } from "../src/login/card-forms-runtime";
-import { createCardFill } from "../src/login/card-fill";
-import { CARD_USES_KEY, createCardUses } from "../src/login/card-uses";
 import {
   countedOrigin,
   createCountScope,
@@ -110,10 +107,12 @@ import {
 import { createServiceTransport } from "../src/service/transport";
 import { createDiagnosticsHandler } from "../src/diagnostics/status";
 import { createDiagnosticsLog } from "../src/diagnostics/background";
+import { workerDiagnosticsFacts } from "../src/diagnostics/worker-facts";
 import { listenForBackgroundMessages, requestType } from "../src/messaging/background";
 import {
   VAULT_SYNC_ALARM,
   VAULT_SYNC_ALARM_MINUTES,
+  autoSyncedConnections,
   createVaultAutoSync,
   createVaultSyncRecords,
   type VaultSyncResult,
@@ -477,23 +476,12 @@ export default defineBackground(() => {
   // minutes; the full sync and its replacement wait for logins and passkey requests.
   const vaultSync = createVaultAutoSync({
     records: vaultSyncRecords,
-    async connections() {
-      const [configurations, snapshot] = await Promise.all([
-        connections.registry.list(),
-        settings.read(),
-      ]);
-      // A disabled account is left out of automatic sync (ADR 0023); one whose account is
-      // not known yet waits for its first sync by hand.
-      const enabled = await Promise.all(
-        configurations.map(async (configuration) => {
-          const id = configuration.profile.connectionId;
-          const account = await connections.account(id).catch(() => undefined);
-          const use = account && accountPolicy(snapshot.settings, account);
-          return use?.ok && use.policy?.enabled ? [id] : [];
-        }),
-      );
-      return enabled.flat();
-    },
+    connections: () =>
+      autoSyncedConnections({
+        configurations: () => connections.registry.list(),
+        account: (connectionId) => connections.account(connectionId),
+        settings: async () => (await settings.read()).settings,
+      }),
     // A stopped worker would leave a refresh claimed and require password sign-in (ADR 0008).
     // A sync opens the next snapshot with the vault's key, so it waits for the timeout's check.
     run: (connectionId, hold) =>
@@ -678,8 +666,7 @@ export default defineBackground(() => {
     loginBadge.replaced(added, removed);
     siteCounter.removed(removed);
     showCount(added);
-    void cardForms.tabRemoved(removed);
-    cardFill.tabRemoved(removed);
+    cardForms.tabReplaced(removed);
     void signIns.replaced(added, removed).catch(() => {});
   });
   // Saving bumps the revision every login attempt checks; never stop a running login with it.
@@ -736,58 +723,47 @@ export default defineBackground(() => {
       facts,
     );
   };
+  // What both sources' passkey requests share.
+  const passkeyOptions = {
+    extensionId: browser.runtime.id,
+    pagePermission: login.passkeyPagePermission,
+    chooser: passkeyChooser,
+    // ADR 0007: "Always for this site" hands the hostname's requests to the browser.
+    browserSite: passkeyBrowserSite,
+    addBrowserSite,
+    // ADR 0027: a running login's passkey request is answered with its own item.
+    loginAccount: login.loginAccount,
+    // ADR 0036 amendment of 2026-11-17: so is one of a login that moved to the page.
+    movedLogin: login.movedLogin,
+    // ADR 0029: the login logs whether the page asked for a passkey after a step.
+    requested: login.passkeyRequested,
+    // ADR 0022: a login whose tab moves to a quiet page after an answer completes.
+    answered: passkeyAnswered,
+    // ADR 0035: a re-verification after Pateat's login in the tab is handed on.
+    reverification: login.passkeyReverification,
+    // ADR 0063: a site that asks every time opens the chooser with no default; so does a
+    // paused site's own request, and one the relogin guard holds (ADR 0062).
+    defaultUnset: passkeyDefaultUnset,
+    // ADR 0034: the page's own conditional request waits for the login of its page.
+    conditional: login.conditionalRequest,
+    // The open vault is not replaced while a passkey request is looked up or signed.
+    hold: () => vaultSync.enter(false),
+  };
   const passkeys = passkeyProbe
     ? createPasskeyRuntime(passkeyProbe.source, {
-        extensionId: browser.runtime.id,
+        ...passkeyOptions,
         timeoutMs: passkeyProbe.timeoutMs,
         policy: passkeyProbe.policy,
-        pagePermission: login.passkeyPagePermission,
-        chooser: passkeyChooser,
-        browserSite: passkeyBrowserSite,
-        addBrowserSite,
         remember: passkeyProbe.remember,
-        loginAccount: login.loginAccount,
-        movedLogin: login.movedLogin,
-        requested: login.passkeyRequested,
-        answered: passkeyAnswered,
-        // ADR 0063: a site that asks every time opens the chooser with no default; so does a
-        // paused site's own request, and one the relogin guard holds (ADR 0062).
-        defaultUnset: passkeyDefaultUnset,
-        reverification: login.passkeyReverification,
-        conditional: login.conditionalRequest,
-        hold: () => vaultSync.enter(false),
       })
     : createPasskeyRuntime(vaultPasskeys, {
-        extensionId: browser.runtime.id,
+        ...passkeyOptions,
         relatedOrigins,
-        pagePermission: login.passkeyPagePermission,
         // ADR 0007: presence and verification as the profile's setting says, read per request.
         policy: () => readPasskeyPolicy(async () => (await settings.read()).settings),
         // Only the local log keeps it; the page never learns why.
         report: diagnosticsLog.passkey,
-        chooser: passkeyChooser,
-        // ADR 0007: "Always for this site" hands the hostname's requests to the browser.
-        browserSite: passkeyBrowserSite,
-        addBrowserSite,
         remember: rememberPasskey,
-        // ADR 0027: a running login's passkey request is answered with its own item.
-        loginAccount: login.loginAccount,
-        // ADR 0036 amendment of 2026-11-17: so is one of a login that moved to the page.
-        movedLogin: login.movedLogin,
-        // ADR 0029: the login logs whether the page asked for a passkey after a step.
-        requested: login.passkeyRequested,
-        // ADR 0022: a login whose tab moves to a quiet page after an answer completes.
-        answered: passkeyAnswered,
-        // ADR 0034: the page's own conditional request waits for the login of its page.
-        // ADR 0035: a re-verification after Pateat's login in the tab is handed on.
-        reverification: login.passkeyReverification,
-        // ADR 0063: a site that asks every time opens the chooser with no default; so does a
-        // paused site's own request, and one the relogin guard holds (ADR 0062).
-        defaultUnset: passkeyDefaultUnset,
-        // ADR 0034: the page's own conditional request waits for the login of its page.
-        conditional: login.conditionalRequest,
-        // The open vault is not replaced while a passkey request is looked up or signed.
-        hold: () => vaultSync.enter(false),
       });
   passkeyActive = passkeys.active;
   // ADR 0007: a registration listing the vault's passkey right after a Pateat sign-in in the
@@ -804,25 +780,8 @@ export default defineBackground(() => {
 
   // Value-free per-device state for bug reports (ADR 0019).
   const diagnostics = createDiagnosticsHandler({
-    build: {
-      version: browser.runtime.getManifest().version,
-      revision: PATEAT_BUILD_REVISION,
-      mode: import.meta.env.MODE,
-      bitwardenSdk: PATEAT_BITWARDEN_SDK_VERSION,
-      bitwardenProtocol: `client ${BITWARDEN_READ_PROTOCOL.clientVersion}, Device-Type ${BITWARDEN_READ_PROTOCOL.deviceType}`,
-    },
+    ...workerDiagnosticsFacts(),
     pseudonym: diagnosticsLog.pseudonyms,
-    platform: async () => {
-      const { os, arch } = await browser.runtime.getPlatformInfo();
-      return { os, arch };
-    },
-    permissions: () => browser.permissions.getAll(),
-    declaredOrigins: browser.runtime.getManifest().host_permissions ?? [],
-    // The probe build declares loopback HTTP only.
-    hasAllSiteAccess: () =>
-      browser.permissions.contains({
-        origins: browser.runtime.getManifest().host_permissions ?? [],
-      }),
     connections: {
       status: () => connections.service.status(),
       check: async (connectionId) => (await vaultSyncRecords.read()).connections[connectionId],
@@ -841,8 +800,6 @@ export default defineBackground(() => {
       return response.state;
     },
     serviceOrigin: async () => (await service.connection())?.origin,
-    hasSiteAccess: (origin) =>
-      browser.permissions.contains({ origins: [`https://${new URL(origin).hostname}/*`] }),
     async serviceDevice(origin) {
       const connection = await service.connection();
       // Paired again meanwhile, or rejected by a sync since the page's own read.
@@ -850,7 +807,6 @@ export default defineBackground(() => {
         ? serviceTransport.device(connection.origin, connection.credential)
         : undefined;
     },
-    fetch: (input, init) => fetch(input, init),
     settings: async () => (await settings.read()).settings,
     logSnapshot: () => logger.snapshot(),
     storage: {
@@ -911,7 +867,8 @@ export default defineBackground(() => {
     void recipeSync.sync();
   }
   // ADR 0035 amendment of 2026-12-11: payment pages' card judgements, on the paths of
-  // generation (ADR 0040), kept on the device and per tab for the popup.
+  // generation (ADR 0040), kept on the device and per tab for the popup, with the popup's
+  // card section and its Fill.
   const cardForms = createCardFormsRuntime({
     settings,
     pause: login.pauseOf,
@@ -919,21 +876,10 @@ export default defineBackground(() => {
     judgeCardForm: (origin, ...request) =>
       keepAlive(generationRequests(origin).judgeCardForm(origin, ...request)),
     report: diagnosticsLog.cardForm,
-  });
-  // The popup's card section and its Fill (ADR 0035 amendment of 2026-12-11), in front of
-  // the card judgement's own messages.
-  const cardFill = createCardFill({
-    cardForms,
-    settings,
     fields: loginFields,
-    uses: createCardUses(trustedRecord(CARD_USES_KEY)),
     askMasterPassword,
-    report: diagnosticsLog.cardFill,
+    reportFill: diagnosticsLog.cardFill,
   });
-  browser.tabs.onUpdated.addListener((tabId, change) => {
-    if (change.url !== undefined) cardFill.tabUpdated(tabId, change.url);
-  });
-  browser.tabs.onRemoved.addListener((tabId) => cardFill.tabRemoved(tabId));
   listenForBackgroundMessages({
     settings: (request) =>
       settings.handle(request).then((response) => {
@@ -966,7 +912,7 @@ export default defineBackground(() => {
       passkeyChooser.handle(request, sender)?.catch(() => ({ ok: false })),
     login: (request, sender) =>
       login.handle(request, sender).catch(() => ({ ok: false, reason: "runtime-unavailable" })),
-    card: (request, sender) => cardFill.handle(request, sender),
+    card: (request, sender) => cardForms.handle(request, sender),
     passkeyCreate: (request, sender) =>
       passkeyCreate
         .handle(request, sender)

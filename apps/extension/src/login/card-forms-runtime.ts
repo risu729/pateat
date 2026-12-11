@@ -3,26 +3,35 @@ import { trustedRecord, sessionValue } from "../storage";
 import { createCardFormService } from "../service/card-form";
 import type { ServiceConnection } from "../service/runtime";
 import type { ServiceTransport } from "../service/transport";
+import { createCardFill } from "./card-fill";
 import { createCardFrameReports } from "./card-form-describe";
 import { CARD_FORM_CACHE_KEY, createCardFormCache } from "./card-form-cache";
 import { CARD_FORM_TABS_KEY, createCardTabStore } from "./card-form-state";
 import { createCardForms } from "./card-forms";
+import { CARD_USES_KEY, createCardUses } from "./card-uses";
 
 type CardFormsOptions = Parameters<typeof createCardForms>[0];
+type CardFillOptions = Parameters<typeof createCardFill>[0];
 
 /**
- * The worker's card judgement as the background wires it (ADR 0035 amendment of
+ * The worker's card judgement and the popup's card section with its Fill as the background
+ * wires them (ADR 0035 amendment of
  * 2026-12-11): calls on the paths of generation (ADR 0040), the paired service or the
  * device's own key, with judgements kept in `pateat.card-forms.v1` and each tab's state in
- * `storage.session`, following the tabs' moves and closings.
+ * `storage.session`, following the tabs' moves and closings. The card section and its
+ * Fill answer the `card` area in front of the judgement's own messages.
  */
 export function createCardFormsRuntime(options: {
-  settings: CardFormsOptions["settings"];
+  settings: CardFormsOptions["settings"] & CardFillOptions["settings"];
   pause: CardFormsOptions["pause"];
   /** The paired service, or without a pairing the device's own route (ADR 0040). */
   service: { connection(): Promise<ServiceConnection | undefined> };
   judgeCardForm: ServiceTransport["judgeCardForm"];
   report: CardFormsOptions["report"];
+  /** The login's field sources, which also hold the vault's cards. */
+  fields: CardFillOptions["fields"];
+  askMasterPassword: NonNullable<CardFillOptions["askMasterPassword"]>;
+  reportFill: CardFillOptions["report"];
 }) {
   const { service } = options;
   const cardForms = createCardForms({
@@ -40,5 +49,25 @@ export function createCardFormsRuntime(options: {
     if (change.url !== undefined) void cardForms.tabUpdated(tabId, change.url);
   });
   browser.tabs.onRemoved.addListener((tabId) => void cardForms.tabRemoved(tabId));
-  return cardForms;
+  const cardFill = createCardFill({
+    cardForms,
+    settings: options.settings,
+    fields: options.fields,
+    uses: createCardUses(trustedRecord(CARD_USES_KEY)),
+    askMasterPassword: options.askMasterPassword,
+    report: options.reportFill,
+  });
+  browser.tabs.onUpdated.addListener((tabId, change) => {
+    if (change.url !== undefined) cardFill.tabUpdated(tabId, change.url);
+  });
+  browser.tabs.onRemoved.addListener((tabId) => cardFill.tabRemoved(tabId));
+  return {
+    /** The background's `card` area (see `createCardFill`). */
+    handle: cardFill.handle,
+    /** A tab Chrome replaced with a new ID: its card state goes with the old one. */
+    tabReplaced(removed: number): void {
+      void cardForms.tabRemoved(removed);
+      cardFill.tabRemoved(removed);
+    },
+  };
 }
