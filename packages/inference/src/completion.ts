@@ -8,8 +8,8 @@ import {
   fillRoles,
   isLoginTarget,
   isStepTarget,
-  loginDetailSchema,
   loginMarkerTargetSchema,
+  signInDetailSchema,
   sameLoginTarget,
   totpCodeRefusal,
   loginObservationSchema,
@@ -24,6 +24,7 @@ import {
   type DetailPart,
   type DetailPartFormat,
   type LoginDetail,
+  type SignInDetail,
   type LoginFieldTarget,
   type LoginMarkerTarget,
   type LoginObservation,
@@ -86,7 +87,9 @@ export const judgedPageSchema = v.strictObject({
             v.array(
               v.strictObject({
                 field: reference,
-                value: loginDetailSchema,
+                // A sign-in page's details only: a card's holder name and brand are a payment
+                // form's (ADR 0035 amendment of 2026-12-11).
+                value: signInDetailSchema,
                 format: v.optional(
                   v.picklist([...detailFormatSchema.options, ...detailPartFormatSchema.options]),
                 ),
@@ -400,7 +403,7 @@ function detailInputs(
   details:
     | {
         field: string;
-        value: LoginDetail;
+        value: SignInDetail;
         format?: DetailFormat | DetailPartFormat | undefined;
         part?: (typeof judgedParts)[number] | undefined;
         slot?: number | undefined;
@@ -433,12 +436,12 @@ function detailInputs(
   const dropped: string[] = [];
   const fields: DetailField[] = [];
   // A split value's parts, by detail, kept in the place of its first input.
-  const split = new Map<LoginDetail, { at: number; parts: DetailPart[] }>();
+  const split = new Map<SignInDetail, { at: number; parts: DetailPart[] }>();
   const questions: { field: LoginFieldTarget; slot: string; shown: string }[] = [];
   const seen = new Set<string>();
   // The details a split input of was dropped: the rest of that value is dropped with it, so
   // a birth date never goes in without the year the judge named (ADR 0061).
-  const incomplete = new Set<LoginDetail>();
+  const incomplete = new Set<SignInDetail>();
   /** Keeps `entry` as a field or a part, or says why not. */
   const consider = (
     entry: NonNullable<typeof details>[number],

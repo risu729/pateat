@@ -16,6 +16,7 @@ import { API_HEADERS, apiError } from "./http";
 import { limitIdentity, limitOwner } from "./limits";
 import { message } from "./pages";
 import { traceRequest } from "./request-timing";
+import { cardFormRoutes } from "./routes/card-forms";
 import { codeWaitRoutes } from "./routes/code-waits";
 import { deviceRoutes } from "./routes/device";
 import { manageApiRoutes } from "./routes/manage-api";
@@ -170,6 +171,8 @@ export const app = new Hono<ApiEnv>()
   .all("/v1/code-waits", methodNotAllowed("POST"))
   .all("/v1/code-waits/:id", methodNotAllowed("GET, DELETE"))
   .all("/v1/code-waits/:id/ack", methodNotAllowed("POST"))
+  .route("/v1/card-forms", cardFormRoutes)
+  .all("/v1/card-forms", methodNotAllowed("POST"))
   .route("/v1/settings", settingsRoutes)
   .all("/v1/settings", methodNotAllowed("GET, PUT"))
   .route("/v1/recipes", recipeRoutes)

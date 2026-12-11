@@ -33,6 +33,8 @@ const observedText = v.pipe(
   v.maxLength(120),
   v.regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u),
 );
+/** One observed text, as a candidate's label or a heading is. */
+export { observedText as observedTextSchema };
 /** The header and navigation text of a signed-in page (ADR 0029), up to 1,000 characters. */
 const observedHeaderText = v.pipe(
   v.string(),
@@ -135,6 +137,24 @@ export const observedInputModes = [
   "email",
   "url",
 ] as const;
+/**
+ * Autofill field names (WHATWG HTML) for a payment card's details: its holder's name and
+ * its parts, number, expiry date and its parts, security code and brand. A payment page's
+ * card judgement checks the inputs the model names against them (ADR 0035 amendment of
+ * 2026-12-11).
+ */
+export const cardAutocompleteTokens = [
+  "cc-name",
+  "cc-given-name",
+  "cc-additional-name",
+  "cc-family-name",
+  "cc-number",
+  "cc-exp",
+  "cc-exp-month",
+  "cc-exp-year",
+  "cc-csc",
+  "cc-type",
+] as const;
 /** The autofill field names an observation carries, besides `off`. */
 export const observedAutocompleteTokens = [
   "username",
@@ -143,6 +163,7 @@ export const observedAutocompleteTokens = [
   "new-password",
   "one-time-code",
   ...personalDataAutocompleteTokens,
+  ...cardAutocompleteTokens,
 ] as const;
 
 /** One allowlisted, value-free page element. The ID is local to this observation. */
@@ -246,10 +267,12 @@ export const observedCandidateSchema = v.pipe(
 );
 
 /**
- * Proposed sanitized pre-fill observation for inference. It carries structure and
- * bounded labels only: no values, hidden inputs, raw HTML, query strings or media.
+ * A page's sanitized description, with every rule of {@link loginObservationSchema} but the
+ * one that it shows candidates or a list of accounts. A payment page's top document whose
+ * card inputs are all in frames has neither (ADR 0035 amendment of 2026-12-11): its card
+ * request lists the frames instead (`cardFormRequestSchema`).
  */
-export const loginObservationSchema = v.pipe(
+export const pageObservationSchema = v.pipe(
   v.strictObject({
     version: v.literal(1),
     origin: loginOriginSchema,
@@ -282,7 +305,8 @@ export const loginObservationSchema = v.pipe(
     /**
      * The entries of a list of accounts on a page without fields (ADR 0028), as their
      * redacted text, such as `Taro [email] Last used`. Only such a page may have no
-     * candidates: its other controls are context for judging it.
+     * candidates (`loginObservationSchema`; a payment page's top document that lists frames
+     * is the other, `cardFormRequestSchema`): its other controls are context for judging it.
      */
     accounts: v.optional(v.pipe(v.array(observedText), v.minLength(1), v.maxLength(8))),
     /**
@@ -298,10 +322,6 @@ export const loginObservationSchema = v.pipe(
       (observation.accounts !== undefined &&
         observation.accountEntries <= observation.accounts.length),
     "Account entries need a list of accounts",
-  ),
-  v.check(
-    (observation) => observation.candidates.length > 0 || observation.accounts !== undefined,
-    "An observation needs candidates or an account list",
   ),
   v.check(
     (observation) => observation.nearCode === undefined || observation.candidates.some(isCodeField),
@@ -383,6 +403,18 @@ export const loginObservationSchema = v.pipe(
           role === "button",
       ),
     "Accessible-name and password-form text locators apply only to buttons",
+  ),
+);
+
+/**
+ * Proposed sanitized pre-fill observation for inference. It carries structure and
+ * bounded labels only: no values, hidden inputs, raw HTML, query strings or media.
+ */
+export const loginObservationSchema = v.pipe(
+  pageObservationSchema,
+  v.check(
+    (observation) => observation.candidates.length > 0 || observation.accounts !== undefined,
+    "An observation needs candidates or an account list",
   ),
 );
 
@@ -733,7 +765,8 @@ export function totpCodeRefusal(
 /**
  * The input roles each detail's fill rule admits; `card-code` also limits the length, and
  * a value written with `/` or `-` never goes into a number input, which takes digits only.
- * A split date's part may also be a select; nothing else is.
+ * A split date's part may also be a select, and a card's brand is only ever one; a card's
+ * holder name goes into a text input only.
  */
 function admitsDetail(
   {
@@ -756,6 +789,8 @@ function admitsDetail(
         (field.maxLength === 3 || field.maxLength === 4))
     );
   if (detail === "secret-answer") return field.role === "text" || field.role === "password";
+  if (detail === "card-brand") return field.role === "select";
+  if (detail === "card-name") return field.role === "text";
   if (detail === "card-number" || detail === "pin")
     return ["password", "text", "tel", "number"].includes(field.role);
   return ["text", "tel", "number"].includes(field.role);
@@ -793,6 +828,30 @@ export function detailInputRefusal(
   field: ObservedCandidate,
   button: ObservedCandidate,
 ): string | undefined {
+  // A card's holder name and brand are only a payment form's (ADR 0035 amendment of
+  // 2026-12-11): no sign-in page's handler fills them.
+  if (entry.detail === "card-name" || entry.detail === "card-brand") return "not-input";
+  const refusal = detailFieldRefusal(entry, field);
+  if (refusal) return refusal;
+  if (button.role !== "button") return "submit-not-button";
+  if (button.group !== field.group) return "submit-other-form";
+  return undefined;
+}
+
+/**
+ * Why `field` may not take `entry`, as {@link detailInputRefusal} says without a button:
+ * the input checks a payment form's card inputs share with a `detail` handler's (ADR 0035
+ * amendment of 2026-12-11), which no button submits.
+ */
+export function detailFieldRefusal(
+  entry: {
+    detail: LoginDetail;
+    format?: DetailFormat | DetailPartFormat | undefined;
+    part?: DatePart | number | undefined;
+    length?: number | undefined;
+  },
+  field: ObservedCandidate,
+): string | undefined {
   const admitted = admitsDetail(entry, field);
   if (!admitted) return "not-input";
   if (field.target.by === "text") return "text-locator";
@@ -818,8 +877,6 @@ export function detailInputRefusal(
           : 2;
     if (field.maxLength !== undefined && field.maxLength < needed) return "too-short";
   }
-  if (button.role !== "button") return "submit-not-button";
-  if (button.group !== field.group) return "submit-other-form";
   return undefined;
 }
 

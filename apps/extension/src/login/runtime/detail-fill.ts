@@ -14,7 +14,7 @@ import {
   detailLinkSchema,
   type DetailLink,
   type LoginFieldTarget,
-  type LoginDetail,
+  type SignInDetail,
   type LoginAccount,
   type LoginDocument,
   type LoginRecipe,
@@ -57,7 +57,7 @@ import type { Runtime } from "./state";
 export const refusalKey = (
   _rt: Runtime,
   owner: DetailOwner,
-  detail: LoginDetail,
+  detail: SignInDetail,
   field?: DetailSourceField,
 ) => detailKey(owner, detail, field);
 
@@ -70,7 +70,7 @@ export function proposedLink(
   _rt: Runtime,
   connection: VaultConnectionMetadata,
   owner: DetailOwner,
-  detail: LoginDetail,
+  detail: SignInDetail,
   source: { itemId: string; fieldId: string },
 ): DetailLink | undefined {
   const item = connection.items.find((entry) => entry.id === source.itemId);
@@ -120,7 +120,7 @@ export function detailSource(
   catalog: VaultCatalog,
   connection: VaultConnectionMetadata,
   owner: DetailOwner,
-  detail: Exclude<LoginDetail, "secret-answer">,
+  detail: Exclude<SignInDetail, "secret-answer">,
 ): { itemId: string; fieldId: string; proposed?: DetailLink } | undefined {
   const link = savedDetailLink(settings, owner, detail);
   // A refused link's value is not filled again, from its field or as the only one.
@@ -437,9 +437,9 @@ export async function offerDetails(
 export function filledDetails(
   _rt: Runtime,
   run: Execution,
-): { handler: number; detail: LoginDetail; field?: DetailSourceField }[] {
+): { handler: number; detail: SignInDetail; field?: DetailSourceField }[] {
   return run.metadata.handlers.flatMap(
-    (entry): { handler: number; detail: LoginDetail; field?: DetailSourceField }[] => {
+    (entry): { handler: number; detail: SignInDetail; field?: DetailSourceField }[] => {
       const handler = run.recipe.handlers?.[entry.index];
       if (handler?.kind !== "detail" || entry.field === undefined) return [];
       const field = handler.fields[entry.field];
@@ -514,7 +514,7 @@ export const sameLink = (
   _rt: Runtime,
   link: DetailLink,
   owner: DetailOwner,
-  detail: LoginDetail,
+  detail: SignInDetail,
   field?: DetailSourceField,
 ) =>
   sameDetailOwner(link, owner) &&
@@ -681,7 +681,7 @@ export async function readDetail(
   rt: Runtime,
   login: LoginAccount,
   connection: VaultConnectionMetadata,
-  detail: LoginDetail,
+  detail: SignInDetail,
   itemId: string,
   fieldId: string,
 ): Promise<[string, ...string[]] | undefined> {

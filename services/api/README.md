@@ -22,7 +22,7 @@ credential step adds `token` (that step) and, once it sent the model request, `m
 request refused at the credential step or by the role's local checks reports `token`
 alone. Parse it by metric name, as Cloudflare may add entries; no `Timing-Allow-Origin`
 is sent. Contracts live in `packages/contracts/src/sync.ts`, `pairing.ts`, `manage.ts`,
-`generation.ts` and `code-waits.ts`.
+`generation.ts`, `card-form.ts` and `code-waits.ts`.
 
 | Route | Purpose |
 | --- | --- |
@@ -40,6 +40,7 @@ is sent. Contracts live in `packages/contracts/src/sync.ts`, `pairing.ts`, `mana
 | `POST /v1/recipes/:recipeId/use` | Mark an active recipe used because a login started on one of its revisions; 204, or 404 |
 | `POST /v1/recipes/:recipeId/entry-block` | Block an entry recipe's head revision whose press led nowhere, for every device of the owner; 204, 400 for a recipe that is no entry, or 404 |
 | `POST /v1/recipes/:recipeId/page-sample` | Log a repeat login's signed-in page for evaluation, without a model call; 201 when kept, 204 when a sample of the recipe and branch is from the last 30 days |
+| `POST /v1/card-forms` | Judge one document of a payment page: its card inputs and, for the top document, what each frame is ([card judgement](#card-judgement)); nothing is stored but the request log row |
 | `GET /v1/device` | The calling device's paired time, the owner's live recipe count and settings revision, and whether recipe generation would run now, for the diagnostics page |
 | `DELETE /v1/device` | Revoke the calling device's own credential |
 | `POST /v1/device/problems` | Keep the calling device's `warn` and `error` local log lines, and `info` lines that say why Pateat did nothing, as it lets them leave (ADR 0066), each line checked on its own; 204, or 429 past the owner's 2,000 lines in 24 hours |
@@ -73,7 +74,7 @@ is sent. Contracts live in `packages/contracts/src/sync.ts`, `pairing.ts`, `mana
 | `PUT /manage/api/preferences` | Save `{ version: 1, theme }`; the last write wins |
 | `GET /manage/api/logins?origin=...&outcome=...&beforeAt=...&beforeId=...` | The owner's retained login records, newest first by service time and ID, 50 at a time: site, result/cause, recipe/revision, extension build and recorded durations only. Optional `origin` is an exact canonical HTTP(S) origin; `outcome` is a login result code. Both cursor fields are required together (`beforeAt` is an integer epoch millisecond time, `beforeId` a UUID); invalid or unknown query fields are 400. The response has `entries` and `next` (the last returned time and ID when more exist, otherwise null). Filters run before the limit; records older than the one-year retention boundary are excluded. No request bodies, paths or vault values are returned |
 | `GET /manage/api/request-log` | How many request log rows (`entries`), login result codes (`outcomes`), login records (`logins`) and problem lines (`problems`) the owner has, and the oldest one's time (`oldestAt`, null when none) |
-| `DELETE /manage/api/request-log` | Delete every request log row, login result code, login record and problem line of the owner, and clear `device_id` and `log_id` of the owner's `recipe_unit_sources` rows, and nothing else; answers how many (`deleted`, `outcomes`, `logins`, `problems`) |
+| `DELETE /manage/api/request-log` | Delete every request log row, login result code, login record and problem line of the owner and the day's card judgement count (`card_form_judgements`), and clear `device_id` and `log_id` of the owner's `recipe_unit_sources` rows, and nothing else; answers how many (`deleted`, `outcomes`, `logins`, `problems`) |
 | `GET /manage/api/problems` | The owner's newest 200 problem lines, newest first, with each device's label (ADR 0066) |
 | `GET /manage/api/claude` | The Claude Console values for this owner and their saved WIF identifiers; 404 `not_paired` without a paired device |
 | `PUT /manage/api/claude` | Replace the owner's four WIF identifiers |
@@ -687,10 +688,11 @@ failures (agent's choices, not confirmed by the owner).
 
 Rows older than one year are deleted whenever a request is logged and on every
 `GET /v1/recipes`, because routine releases do not apply cron triggers.
-`DELETE /manage/api/request-log` deletes all of the owner's rows and clears `device_id`
-and `log_id` of the owner's `recipe_unit_sources` rows, which keep the model, prompt
-version, build, revision, digest and time; a call still running then logs its row
-afterwards.
+`DELETE /manage/api/request-log` deletes all of the owner's rows, and the owner's
+`card_form_judgements` rows, so the day's count of card judgements starts again
+([card judgement](#card-judgement)), and clears `device_id` and `log_id` of the owner's
+`recipe_unit_sources` rows, which keep the model, prompt version, build, revision,
+digest and time; a call still running then logs its row afterwards.
 
 `POST /v1/recipes/:recipeId/outcome` takes
 `{ version: 1, revision, branch, outcome, cause?, step }`: how the first login of that
@@ -791,6 +793,66 @@ SELECT datetime(logged_at / 1000, 'unixepoch') AS at, event, level,
 FROM problem_log ORDER BY created_at DESC, seq DESC LIMIT 50;
 ```
 
+## Card judgement
+
+The card judgement of a payment page
+([ADR 0035 amendment of 2026-12-11](../../docs/adr/0035-page-kinds-per-site.md#amendment-2026-12-11-card-details-on-payment-forms-decisions-so-far)),
+in `packages/generation/src/card-form.ts` (`judgeCardForm`) and
+`src/routes/card-forms.ts`, through the same backend, owner call slots, spend stops and
+request log as recipe generation. `POST /v1/card-forms` takes
+`{ version: 1, document, observation, frames?, deviceModel? }`: `document` is `top` for
+the tab's page or `frame` for one frame's own page, described as a login page is with
+its title, headings and inputs only (no `headerText`, `nearCode`, `nearButtons` or
+`accounts`); only a `top` document lists `frames`, up to 16, each
+`{ id: "frame:<n>", origin?, title?, elementId?, name?, box: { x, y, width, height },
+headings?, nearText? }` as the top page shows the frame element. A `top` document that
+lists frames may have no candidates, as a page whose card inputs are all in frames; any
+other document needs at least one, and no candidate carries a login page's `split`,
+`characters`, `keypad` or `overlaid`. No text of the description, a frame's included and
+the value of a `text`, `label`, `accessible-name` or `password-form-text` locator, may
+hold a number (`\p{Number}`): the device hides each as `[number]`, as on a signed-in
+page. Any other body is 400.
+
+It answers 200 `{ version: 1, status: "judged", details, frames? }`, where each detail
+is `{ candidate, field, format?, part? }` with `field` one of `card-number`,
+`card-expiry`, `card-code`, `card-name` and `card-brand`, `part` a card number's digit
+group from 1 (no `format`) or an expiry date's `month` (`mm`, `m`) or `year` (`yy`,
+`yyyy`; a select's keeps the model's, `yyyy` when it named none, as the device matches
+its options by four digits or two), `format` only for `card-expiry` (a whole date's
+`mmyy`, `mm/yy`, `mmyyyy` or `mm/yyyy`), `frames` only for a `top` document, and each
+frame `{ frame, role }` with `role` `same-site`, `payment-provider`, `unrelated` or
+`unclear`; or `abstained` with `no-card-form`, `ambiguous`, `insufficient-evidence` or
+`unsafe-instructions`; `failed` (with `rejection` for `invalid-output`); `unavailable`;
+or `model-call` for a device's own key. The role refuses an answer as `invalid-output`
+with the check's code when a candidate or frame is not the request's or is named twice,
+an input is one the detail's fill rule does not admit (a holder name only in a text
+input, a brand only in a select, a card number's digit group only with a `maxlength`),
+an input's `autocomplete` names another detail (`autocomplete`: another card field's, or
+a personal-data one such as `postal-code`, `tel` or `bday`, though a holder name's input
+may be `name`, `cc-given-name` or `cc-family-name`; a sign-in one is `sign-in-field`), a
+format or part does not fit the detail, a split value's parts make no value, the inputs
+are in more than one form (`group`, `several-forms`), or a frame whose `origin` is
+neither the page's nor of the page's registrable domain is named `same-site`
+(`frame-site`). One document may name any card detail alone, since a payment service may
+put the number, expiry date and code each in its own frame; the device judges whether
+the page's documents make a card (`cardFormComplete`).
+
+Every call goes to Claude with the owner's judge models, never Clef. The owner's card
+judgement requests are counted per UTC day in `card_form_judgements`, one row each
+written just before its first model call, the device's own key's included, however many
+calls a refusal's fallback or fast mode's retry made; a request answered without a call
+writes none, and the owner's earlier days' rows go with the next one written. Past
+`CARD_FORM_JUDGEMENTS_PER_DAY` (50) a request answers `unavailable` `card-form-limit`
+without a call. A device's own key is checked against the count on the request's first
+pass only (`deviceModel.responses` empty): once the device has paid for a call, its
+request is never refused for the count. Deleting the request log
+(`DELETE /manage/api/request-log`) deletes the owner's rows there too, so the day's
+count starts again. Its log rows have role `card-form` (migration
+`0043_inference_log_card_form` rebuilds `inference_log` for the role's `CHECK` and
+creates `card_form_judgements`), no recipe columns, and the request as sent
+(`{ instructions, document, observation, frames? }`). Nothing else is stored: the device
+keeps the answer.
+
 ## Codes and links sent to the person
 
 [ADR 0092](../../docs/adr/0092-codes-and-links-sent-to-the-person.md), in
@@ -861,8 +923,8 @@ seven days.
 ## Model calls a device makes with its own key
 
 [ADR 0040](../../docs/adr/0040-running-without-the-service.md), in
-`src/claude/calls.ts`. `POST /v1/recipes/generate` (recipes and entry requests) and
-`POST /v1/recipes/:recipeId/completion` take an optional
+`src/claude/calls.ts`. `POST /v1/recipes/generate` (recipes and entry requests),
+`POST /v1/recipes/:recipeId/completion` and `POST /v1/card-forms` take an optional
 `deviceModel: { responses }` (at most 6) from a device that holds its own Anthropic API
 key. The route runs as usual, but where it would call the model it answers 200
 `{ version: 1, status: "model-call", call: { index, headers, body } }`: the Messages

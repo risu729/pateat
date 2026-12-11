@@ -22,12 +22,16 @@ describe("how the popup names a personal detail (ADR 0061)", () => {
     expect(detailName("pin", en)).toBe("your PIN");
     expect(detailName("secret-answer", en)).toBe("the answer to your secret question");
     expect(detailName("member-id", en)).toBe("your member or customer number");
+    expect(detailName("card-name", en)).toBe("the name on your card");
+    expect(detailName("card-brand", en)).toBe("your card's brand");
   });
 
   it("names them in Japanese (ADR 0043)", () => {
     expect(detailName("birth-date", ja, "yyyymm")).toBe("生年月");
     expect(detailName("card-code", ja)).toBe("カードのセキュリティコード");
     expect(detailName("pin", ja)).toBe("暗証番号");
+    expect(detailName("card-name", ja)).toBe("カードの名義");
+    expect(detailName("card-brand", ja)).toBe("カードのブランド");
   });
 });
 

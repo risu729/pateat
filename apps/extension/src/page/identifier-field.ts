@@ -186,16 +186,6 @@ export function groupNamed(group: readonly HTMLInputElement[]): boolean {
  */
 const fieldNames: ReadonlySet<string> = new Set([
   ...observedAutocompleteTokens,
-  "cc-name",
-  "cc-given-name",
-  "cc-additional-name",
-  "cc-family-name",
-  "cc-number",
-  "cc-exp",
-  "cc-exp-month",
-  "cc-exp-year",
-  "cc-csc",
-  "cc-type",
   "transaction-currency",
   "transaction-amount",
   "language",

@@ -3927,6 +3927,37 @@ mappings ([SSO choice](#local-sso-choice-boundary)), the same-tab coordinator an
 IdP behavior now integrate those contracts; packaged and independent checks remain
 distinct from real-account proof.
 
+A payment page's card inputs are judged by their own role, `card-form`
+([ADR 0035, amended 2026-12-11](adr/0035-page-kinds-per-site.md#implementation-of-the-card-judgement)),
+on the same three paths as generation: the service with the owner's credential, a paired
+device's own key through the service, and an unpaired device's own key. It writes no
+recipe. One request describes one document, the tab's top page or one frame's own page,
+with every number of its texts hidden, a text locator's value included, and none of a
+login page's own descriptions of an input (split parts, chosen characters, keypads,
+click layers); the top page's also lists its frame elements as the top page shows them
+(origin, title, ID, name, box and the text around), never a frame's own text. The answer
+names the document's card inputs by candidate ID in the judge's `details` shape and, for
+the top page, each listed frame's role (`same-site`, `payment-provider`, `unrelated` or
+`unclear`). A top page that lists frames may have no inputs of its own. Observations
+carry the card autofill field names (`cc-*`), and the role's checks refuse an answer
+whose inputs are not the document's, are in more than one of its forms or carry an
+`autocomplete` of another detail (another card field's, a personal-data or a sign-in
+one), or that calls a frame whose origin is of another registrable domain `same-site`,
+but one document may name any card detail alone, since a payment service may put the
+number, expiry date and code each in its own frame; whether the page holds a card, a
+number with an expiry date or code across the top page and the frames whose role is
+filled, is judged on the device (`cardFormComplete`). The owner's judgement requests are
+counted per UTC day, each once before its first model call whatever fallbacks it made,
+in `card_form_judgements` on the service (deleted with the owner's request log) and in
+`pateat.device-generation.v1` on an unpaired device; a paired device's own key is
+checked against the count on its request's first pass only, so a request it paid calls
+for is never refused for it. Nothing triggers it yet; the extension has only its
+transport (`apps/extension/src/service/card-form.ts`), which keeps a judged answer only
+when its inputs and frames are the request's own and a `same-site` frame is of the
+page's site (`cardFormResultFits`). Sign-in
+recipes, the synced detail links and the sign-in judge take the sign-in details only
+(`signInDetailSchema`), never a card's holder name or brand.
+
 Split inference into independently configured recipe generation/repair and
 finite selection/classification roles. Adapters may share an underlying provider
 but keep their contracts and model settings distinct. Selection sees only
@@ -4376,8 +4407,9 @@ only encrypted to the wait's key and never reaches D1. Use bound SQL
 parameters through the approved Drizzle integration, with Hono for API routing
 and middleware. Owner scope, conditional revision writes and D1 batch behavior
 remain explicit application responsibilities. The current Worker implements the
-sync, pairing and device management routes and the recipe generation routes of
-[ADR 0018](adr/0018-recipe-generation-route.md), with their limits and the
+sync, pairing and device management routes, the recipe generation routes of
+[ADR 0018](adr/0018-recipe-generation-route.md) and a payment page's card judgement
+(`POST /v1/card-forms`, ADR 0035 amendment of 2026-12-11), with their limits and the
 [ADR 0012](adr/0012-inference-request-log.md) request log with each request's times, and
 keeps the result codes devices send for the first login of each recipe revision
 ([first login results](#first-login-results-on-the-service)) in `login_outcomes`, a

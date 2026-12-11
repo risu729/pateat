@@ -1,5 +1,6 @@
 import {
   ssoGenerationRequestSchema,
+  cardFormRequestSchema,
   DEFAULT_MODEL_CONFIG,
   DEVICE_MODEL_URL,
   MAX_ACTIVE_RECIPE_BYTES,
@@ -26,7 +27,9 @@ import {
   generateSso,
   generateRecipe,
   generateLogout,
+  judgeCardForm,
   judgeCompletion,
+  modelRoleOf,
   nextAttempt,
   pageJudgementVerdicts,
   judgementCodeSources,
@@ -121,6 +124,9 @@ const recordSchema = v.strictObject({
   // The pages judged afresh (`rejudge`), which keep no judgement (ADR 0029 amendment of
   // 2026-12-10).
   rejudges: v.array(v.strictObject({ recipeId: syncRecipeIdSchema, at: timeSchema })),
+  // The payment pages sent for the card judgement, which keep no judgement here (ADR 0035
+  // amendment of 2026-12-11): the worker keeps the answers.
+  cardForms: v.array(v.strictObject({ at: timeSchema })),
 });
 type DeviceGenerationRecord = v.InferOutput<typeof recordSchema>;
 
@@ -137,6 +143,7 @@ const empty = (): DeviceGenerationRecord => ({
   judgements: [],
   layoutUses: [],
   rejudges: [],
+  cardForms: [],
 });
 const sameJudgement = (key: JudgementKey) => (entry: JudgementKey) =>
   entry.recipeId === key.recipeId &&
@@ -212,6 +219,7 @@ export function createDeviceGenerationBackend(options: {
         judgements: last(changed.judgements),
         layoutUses: last(changed.layoutUses),
         rejudges: last(changed.rejudges),
+        cardForms: last(changed.cardForms),
       });
       return true;
     });
@@ -325,7 +333,9 @@ export function createDeviceGenerationBackend(options: {
       };
 
       let last: Extract<GenerationCallResult<T>, { status: "called" }> | undefined;
-      for (const attempt of roleChoices(DEFAULT_MODEL_CONFIG, call.role).flatMap(choiceAttempts)) {
+      for (const attempt of roleChoices(DEFAULT_MODEL_CONFIG, modelRoleOf(call.role)).flatMap(
+        choiceAttempts,
+      )) {
         const next = last === undefined ? "ask" : nextAttempt(last, attempt);
         if (next === "skip") continue;
         if (next === "stop") break;
@@ -502,6 +512,16 @@ export function createDeviceGenerationBackend(options: {
         ],
       }));
     },
+    async cardFormsSince(since) {
+      return (await current()).cardForms.filter((entry) => entry.at >= since).length;
+    },
+    recordCardForm(at, expired) {
+      // Only the UTC day's count is read, so earlier days' entries go.
+      return change((record) => ({
+        ...record,
+        cardForms: [...record.cardForms.filter((entry) => entry.at >= expired), { at }],
+      }));
+    },
     async recordJudgement(judged, at, stale, inputs) {
       // Whether this request took the row: not while another request's row is there.
       let taken = false;
@@ -558,7 +578,10 @@ export function createDeviceGenerationBackend(options: {
 }
 
 type Requests = SsoTransport &
-  Pick<ServiceTransport, "generateRecipe" | "generateEntry" | "generateLogout" | "judgeCompletion">;
+  Pick<
+    ServiceTransport,
+    "generateRecipe" | "generateEntry" | "generateLogout" | "judgeCompletion" | "judgeCardForm"
+  >;
 
 /**
  * The generation routes' answers for this device's own requests, as the transport gives
@@ -602,6 +625,11 @@ export function createDeviceGeneration(backend: GenerationBackend): Requests {
       run(async () => {
         const parsed = v.safeParse(completionRequestSchema, request);
         return parsed.success ? judgeCompletion(backend, recipeId, parsed.output) : undefined;
+      }),
+    judgeCardForm: (_origin, _credential, request) =>
+      run(async () => {
+        const parsed = v.safeParse(cardFormRequestSchema, request);
+        return parsed.success ? judgeCardForm(backend, parsed.output) : undefined;
       }),
   };
 }

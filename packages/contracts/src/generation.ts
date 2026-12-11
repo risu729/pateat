@@ -131,6 +131,11 @@ export const generationUnavailableReasonSchema = v.picklist([
    * This device already asked to repair the recipe this UTC day (ADR 0041).
    */
   "repair-limit",
+  /**
+   * The owner's payment pages were judged `CARD_FORM_JUDGEMENTS_PER_DAY` times this UTC
+   * day (ADR 0035 amendment of 2026-12-11).
+   */
+  "card-form-limit",
 ]);
 export const generationFailureSchema = v.picklist([
   "incomplete-observation",

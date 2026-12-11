@@ -10,10 +10,10 @@ import {
   customFieldReference,
   resolveDetailSourceField,
   detailLinkSchema,
-  loginDetailSchema,
+  signInDetailSchema,
   type DetailLink,
   type LoginFieldTarget,
-  type LoginDetail,
+  type SignInDetail,
   type LocalSettings,
   type VaultCatalog,
 } from "@pateat/contracts";
@@ -344,7 +344,7 @@ export async function guessCard<T extends { itemId: string }>(
 export async function showDetails<T extends DetailCandidate>(
   rt: Runtime,
   offer: DetailOffer,
-  detail: LoginDetail,
+  detail: SignInDetail,
   snapshot: { settings: LocalSettings; revision: number },
   catalog: VaultCatalog,
   candidates: T[],
@@ -501,7 +501,7 @@ export async function popupDetail(rt: Runtime, tabId: number): Promise<DetailRes
       });
   }
   const kept = rt.pendingDetails.get(tabId) ?? [];
-  const label = (detail: LoginDetail, itemId: string, field: DetailLink["source"]["field"]) => {
+  const label = (detail: SignInDetail, itemId: string, field: DetailLink["source"]["field"]) => {
     const item = found.connection.items.find((entry) => entry.id === itemId);
     const fieldId = item && resolveDetailSourceField(field, item.fields);
     return {
@@ -511,7 +511,7 @@ export async function popupDetail(rt: Runtime, tabId: number): Promise<DetailRes
     };
   };
   // One row per detail; a secret question's answers, one link per question, share one.
-  const links = loginDetailSchema.options.flatMap((detail) => {
+  const links = signInDetailSchema.options.flatMap((detail) => {
     const waiting = kept
       .filter((entry) => sameLink(rt, entry.link, found.owner, detail))
       .map((entry) => entry.link);
@@ -775,7 +775,7 @@ export async function popupDetailFill(
 export async function popupDetailRemove(
   rt: Runtime,
   tabId: number,
-  detail: LoginDetail,
+  detail: SignInDetail,
 ): Promise<DetailRemoveResponse> {
   const page = await popupPage(rt, tabId);
   await rt.vars.sessionLoaded;

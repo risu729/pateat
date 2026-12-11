@@ -214,7 +214,7 @@ export function registerLoginReaders({
     }
   });
 
-  it("keeps personal-data autocomplete tokens, which mark a sign-up form", () => {
+  it("keeps personal-data and card autocomplete tokens, which mark a sign-up or payment form", () => {
     page(
       `<form id="f">
         <input id="last" autocomplete="family-name">
@@ -231,7 +231,7 @@ export function registerLoginReaders({
       "bday",
       "username",
       "new-password",
-      undefined,
+      "cc-number",
       undefined,
     ]);
   });

@@ -21,8 +21,11 @@ import {
   recipeHeads,
 } from "./db/schema";
 
-/** Request log roles, with an account switch's logout (ADR 0063) apart from generation. */
-const ROLES = ["generate", "judge", "logout"] as const;
+/**
+ * Request log roles, with an account switch's logout (ADR 0063) apart from generation, and
+ * a payment page's card judgement (ADR 0035 amendment of 2026-12-11).
+ */
+const ROLES = ["generate", "judge", "logout", "card-form"] as const;
 type Role = (typeof ROLES)[number];
 const SLOWEST = 10;
 const LATEST_PER_CODE = 20;

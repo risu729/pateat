@@ -1,5 +1,6 @@
 import { toJsonSchema } from "@valibot/to-json-schema";
 import { describe, expect, it } from "vitest";
+import { cardFormAnswerSchema, cardFormInstructions, cardFormPromptVersion } from "./card-form";
 import {
   completionBesideInstructions,
   completionBesidePromptVersion,
@@ -58,6 +59,11 @@ describe("prompt versions", () => {
       await promptVersion(accountListGenerationInstructions, schema),
     );
     expect(await accountListGenerationPromptVersion()).not.toBe(version);
+    // A payment page's card judgement (ADR 0035 amendment of 2026-12-11) has its own.
+    expect(await cardFormPromptVersion()).toBe(
+      await promptVersion(cardFormInstructions, JSON.stringify(toJsonSchema(cardFormAnswerSchema))),
+    );
+    expect(await cardFormPromptVersion()).not.toBe(await completionPromptVersion());
   });
 
   it("changes when the instruction text or the response format changes", async () => {

@@ -1,7 +1,7 @@
 import {
   type DetailLink,
   type LoginFieldTarget,
-  type LoginDetail,
+  type SignInDetail,
   type LoginAccountBinding,
   type LoginChoiceAccount,
   type LoginAttemptMetadata,
@@ -243,7 +243,7 @@ type ListOffer = {
 
 export /** A saved link's field that a login reads only after the master password (ADR 0061). */
 type DetailWait = {
-  detail: LoginDetail;
+  detail: SignInDetail;
   itemId: string;
   fieldId: string;
   /** The waiting field's inputs, so its fill goes to that field and no other. */
