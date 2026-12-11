@@ -68,8 +68,8 @@ export const serviceEn = {
     "Use a profile name of up to 64 characters without control characters.",
   "Enter a name for the new profile.": "Enter a name for the new profile.",
   "Settings profile": "Settings profile",
-  "A profile holds site exclusions, allowed sites, page behavior, sites that ask for the master password and saved accounts. Devices that share one share them; account bindings are shared by every profile.":
-    "A profile holds site exclusions, allowed sites, page behavior, sites that ask for the master password and saved accounts. Devices that share one share them; account bindings are shared by every profile.",
+  "A profile holds site exclusions, allowed sites, page behavior, sites that ask for the master password, saved accounts and default cards. Devices that share one share them; account bindings are shared by every profile.":
+    "A profile holds site exclusions, allowed sites, page behavior, sites that ask for the master password, saved accounts and default cards. Devices that share one share them; account bindings are shared by every profile.",
   "New profile with this device's site settings": "New profile with this device's site settings",
   "New profile name": "New profile name",
   "Replace this device's site settings with {{profile}}'s?":

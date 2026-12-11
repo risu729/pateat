@@ -657,7 +657,7 @@ test("asks which profile to use before pairing an owner's further device", async
   await expect
     .element(page.getByRole("group", { name: "Settings profile", exact: true }))
     .toHaveAccessibleDescription(
-      "A profile holds site exclusions, allowed sites, page behavior, sites that ask for the master password and saved accounts. Devices that share one share them; account bindings are shared by every profile. Choose a profile for this device.",
+      "A profile holds site exclusions, allowed sites, page behavior, sites that ask for the master password, saved accounts and default cards. Devices that share one share them; account bindings are shared by every profile. Choose a profile for this device.",
     );
   await expect
     .element(page.getByRole("radio", { name: "Local browser", exact: true }))
@@ -874,6 +874,34 @@ test.each<[Partial<LocalSettings>, string]>([
     .toHaveAccessibleDescription(
       `This device's site exclusions (0), allowed sites (0), sites that ask for the master password (0) and saved accounts (0) are removed and Local browser's are used instead. Account bindings are kept. ${sentence} To keep them, create a new profile from this device instead.`,
     );
+  expect(client.pair).toHaveBeenCalledOnce();
+  await warning.getByRole("button", { name: "Pair and replace", exact: true }).click();
+  expect(client.pair).toHaveBeenLastCalledWith(ORIGIN, "Chrome", { profileId: LOCAL_PROFILE });
+});
+
+// Settings that cannot be read may hold any of these, so the warning names them uncounted.
+test("warns without counts when this device's settings cannot be read", async () => {
+  const client = mockClient();
+  client.pair.mockResolvedValueOnce(profileRequired);
+  const settingsClient = {
+    getSettings: vi.fn(async () => ({ ok: false, error: "storage-unavailable" })),
+  } as unknown as SettingsClient;
+  await render(
+    <ServiceConnection client={client} pollMs={60_000} settingsClient={settingsClient} />,
+  );
+  await submitPair();
+  await page.getByRole("radio", { name: "Local browser", exact: true }).click();
+  await page.getByRole("button", { name: "Pair this device", exact: true }).click();
+  const warning = page.getByRole("group", {
+    name: "Replace this device's site settings with Local browser's?",
+    exact: true,
+  });
+  await expect
+    .element(warning)
+    .toHaveAccessibleDescription(
+      "This device's site exclusions, allowed sites, page behavior, sites that ask for the master password and saved accounts are removed and Local browser's are used instead. Account bindings are kept. Your default cards are replaced too. To keep them, create a new profile from this device instead.",
+    );
+  expect(settingsClient.getSettings).toHaveBeenCalledOnce();
   expect(client.pair).toHaveBeenCalledOnce();
   await warning.getByRole("button", { name: "Pair and replace", exact: true }).click();
   expect(client.pair).toHaveBeenLastCalledWith(ORIGIN, "Chrome", { profileId: LOCAL_PROFILE });

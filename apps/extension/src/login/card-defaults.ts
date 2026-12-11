@@ -15,7 +15,8 @@ import type { CardTabState } from "./card-form-state";
 // amendment of 2026-12-11): the worker sets or clears the default card of the tab's site,
 // the top page's registrable domain as the tab's card state holds it, never a site the
 // popup names, or the one for all sites. Either is bound to the top document the popup's
-// section was for. Only the card item's provider account and item ID are stored.
+// section was for, which must be https. Only the card item's provider account and item ID
+// are stored.
 
 /** The settings store's trusted write, as the background holds it. */
 export interface CardDefaultSettings {
@@ -44,13 +45,14 @@ export function createCardDefaults(options: {
     const { tabId, documentId, scope, card } = parsed.output;
     const state = await options.state(tabId, documentId).catch(() => undefined);
     if (!state) return { ok: false, reason: "page-changed" };
+    // Either default is set only from an https top page (`page-changed` otherwise).
     const page = URL.parse(state.top.page);
     const site =
-      scope === "all"
-        ? "all"
-        : page?.protocol === "https:"
-          ? cardDefaultSite(page.origin)
-          : undefined;
+      page?.protocol !== "https:"
+        ? undefined
+        : scope === "all"
+          ? "all"
+          : cardDefaultSite(page.origin);
     if (!site) return { ok: false, reason: "page-changed" };
     let refused: CardDefaultResponse | undefined;
     let reference: CardItemReference | undefined;

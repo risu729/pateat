@@ -108,8 +108,9 @@ describe("the popup's default card of a site", () => {
   });
 
   it("stores and clears the default card for all sites, on any page of the section", async () => {
-    // A page without a site of its own still takes the default for all sites.
-    const run = setup({ page: "http://192.0.2.1/pay" });
+    // An https page without a registrable domain still takes the default for all sites.
+    const run = setup({ page: "https://github.io/pay" });
+    expect(await run.ask(visa)).toEqual({ ok: false, reason: "page-changed" });
     expect(await run.ask(visa, "top-1", "all")).toEqual({ ok: true });
     expect(run.stored().settings.cardDefault).toEqual(reference("visa"));
     expect(run.stored().settings).not.toHaveProperty("cardSiteDefaults");
@@ -184,6 +185,20 @@ describe("the popup's default card of a site", () => {
       ok: false,
       reason: "page-changed",
     });
+  });
+
+  it("refuses the default for all sites from a page that is not https", async () => {
+    const runs = ["http://shop.example/pay", "http://192.0.2.1/pay", "file:///pay.html"].map(
+      (page) => setup({ page }),
+    );
+    const answers = await Promise.all(
+      runs.flatMap((run) => [run.ask(visa, "top-1", "all"), run.ask(null, "top-1", "all")]),
+    );
+    expect(answers).toEqual(Array(6).fill({ ok: false, reason: "page-changed" }));
+    for (const run of runs) {
+      expect(run.stored().revision).toBe(3);
+      expect(run.saved).not.toHaveBeenCalled();
+    }
   });
 
   it("refuses a new site once the list is full, but changes a listed one", async () => {

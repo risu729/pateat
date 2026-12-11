@@ -2085,11 +2085,11 @@ the owner's order. The keyboard shortcut, which reads the same choice, is not bu
   `card.default` (tab, the section's top document, `scope` `site` or `all`, and the
   card, or none), which only the popup may send; the worker
   (`apps/extension/src/login/card-defaults.ts`) refuses with `page-changed` when the
-  tab's card state for that document is gone, takes the site for `site` from that state
-  (`page-changed` too when it is not https), and in the settings store's queue checks
-  that the card is one the section would list (`not-a-card` otherwise) before it writes
-  the reference, with the change cause `card-default`. A default already as asked writes
-  nothing.
+  tab's card state for that document is gone or its top page is not https, for either
+  scope, takes the site for `site` from that state, and in the settings store's queue
+  checks that the card is one the section would list (`not-a-card` otherwise) before it
+  writes the reference, with the change cause `card-default`. A default already as asked
+  writes nothing.
 - Pairing with an existing profile replaces this device's default cards as its other
   site settings, so the pairing warning counts them too: "Your default card for all
   sites and your default cards for 3 sites are replaced too.", or the sentence for only

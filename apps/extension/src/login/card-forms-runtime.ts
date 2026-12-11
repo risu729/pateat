@@ -22,7 +22,7 @@ type CardFillOptions = Parameters<typeof createCardFill>[0];
  * device's own key, with judgements kept in `pateat.card-forms.v1` and each tab's state in
  * `storage.session`, following the tabs' moves and closings. The card section and its
  * Fill answer the `card` area in front of the judgement's own messages, and so does the
- * popup's default card of a site (`card.default`).
+ * popup's default card of the tab's site or of all sites (`card.default`).
  */
 export function createCardFormsRuntime(options: {
   settings: CardFormsOptions["settings"] & CardFillOptions["settings"] & CardDefaultSettings;

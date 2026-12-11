@@ -576,7 +576,7 @@ export function ServiceConnection({
               <legend className="mb-1.5 p-0 text-sm font-semibold">{t("Settings profile")}</legend>
               <p id="sync-service-profile-hint" className="m-0 text-sm text-ink-muted">
                 {t(
-                  "A profile holds site exclusions, allowed sites, page behavior, sites that ask for the master password and saved accounts. Devices that share one share them; account bindings are shared by every profile.",
+                  "A profile holds site exclusions, allowed sites, page behavior, sites that ask for the master password, saved accounts and default cards. Devices that share one share them; account bindings are shared by every profile.",
                 )}
               </p>
               {profiles.map((profile) => (

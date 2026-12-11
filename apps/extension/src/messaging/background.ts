@@ -30,7 +30,7 @@ export interface BackgroundAreas {
    * frame a described frame element shows; `card.page`, from a tab's content script, a
    * card hint shown; `card.ensure` and `card.state`, from the popup, a tab's card section;
    * `card.fill`, the popup's **Fill**; `card.default`, the popup's default card of the
-   * tab's site; and during a fill `card.fill.authorize` and
+   * tab's site or of all sites; and during a fill `card.fill.authorize` and
    * `card.fill.changed`, from a tab's content script.
    */
   card(request: unknown, sender: Sender): unknown;

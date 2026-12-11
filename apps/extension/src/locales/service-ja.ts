@@ -70,8 +70,8 @@ export const serviceJa = {
     "プロファイル名は制御文字を含まない 64 文字以内で入力してください。",
   "Enter a name for the new profile.": "新しいプロファイルの名前を入力してください。",
   "Settings profile": "設定プロファイル",
-  "A profile holds site exclusions, allowed sites, page behavior, sites that ask for the master password and saved accounts. Devices that share one share them; account bindings are shared by every profile.":
-    "プロファイルには除外サイト、許可サイト、ページでの動作、マスターパスワードを求めるサイト、保存したアカウントが入っています。同じプロファイルを使うデバイスどうしで共有されます。フィールドの対応付けはすべてのプロファイルで共通です。",
+  "A profile holds site exclusions, allowed sites, page behavior, sites that ask for the master password, saved accounts and default cards. Devices that share one share them; account bindings are shared by every profile.":
+    "プロファイルには除外サイト、許可サイト、ページでの動作、マスターパスワードを求めるサイト、保存したアカウント、既定のカードが入っています。同じプロファイルを使うデバイスどうしで共有されます。フィールドの対応付けはすべてのプロファイルで共通です。",
   "New profile with this device's site settings":
     "このデバイスのサイト設定で新しいプロファイルを作成",
   "New profile name": "新しいプロファイルの名前",

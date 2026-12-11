@@ -82,14 +82,14 @@ These limits apply to Pateat only and do not change anything in Bitwarden.
 4. If the service already holds settings, choose a **Settings profile**: an existing
    one, or **New profile with this device's site settings** with a **New profile name**.
    A profile holds the sites paused until turned back on, the allowed sites, the sites
-   that ask for the master password, the default accounts, page behavior and whether
-   Pateat logs in automatically in private windows. Devices sharing a profile share
-   these choices.
+   that ask for the master password, the default accounts, the default cards, page
+   behavior and whether Pateat logs in automatically in private windows. Devices sharing
+   a profile share these choices.
    Choosing an existing profile replaces this device's own lists with the profile's.
    Pateat asks first (**Pair and replace**) when this device has paused sites, allowed
-   sites, sites that ask for the master password or default accounts, has **Log in
-   automatically only on allowed sites** on, or has changed page behavior defaults or
-   site rules.
+   sites, sites that ask for the master password, default accounts or default cards, has
+   **Log in automatically only on allowed sites** on, or has changed page behavior
+   defaults or site rules.
 
 When pairing succeeds, the page says **This device is paired.** Pateat then syncs its
 profile's settings and the recipes from the service and keeps a copy on this device.
