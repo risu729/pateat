@@ -53,7 +53,7 @@ jobs:
           permission-contents: write # for the release PR branch, the tag and the draft release
           permission-pull-requests: write # for the release PR
       - name: Update the release PR, or tag and draft a merged one
-        uses: googleapis/release-please-action@21a2b05a5faf3c5fea4996318c611f7d506ce848 # v5.0.1
+        uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
         id: release
         with:
           token: ${{ steps.github-app.outputs.token }}
