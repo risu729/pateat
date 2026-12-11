@@ -149,6 +149,43 @@ describe("what a start page's repair writes", () => {
     ).toMatchObject({ kind: "added" });
   });
 
+  describe("the button that sends a code or link (ADR 0092, delivery 8)", () => {
+    const emailOnly = (extra: Partial<LoginRecipe> = {}) => {
+      const answer = route("Continue", { completion: undefined, maxSubmissions: 1, ...extra });
+      answer.slots = ["username"];
+      answer.steps = answer.steps.slice(0, 2);
+      return answer;
+    };
+    const magic = { path: "/signin", target: text("Email me a sign-in link") };
+
+    it("merges an added send button into the layout, which is then no same page", () => {
+      const stored = recipe([route("Next"), 1000], [emailOnly(), 2000]);
+      const written = repairWrite(stored, emailOnly({ sent: magic }), { createdAt: 3000 });
+      expect(written).toMatchObject({ kind: "merged", layout: "2000" });
+      if (written.kind === "same") throw new Error("expected a write");
+      expect(written.recipe.layouts[1]).toMatchObject({ key: "2000", sent: magic });
+      expect(v.is(loginRecipeDocumentSchema, written.recipe)).toBe(true);
+      // The layout that has it now writes nothing, as does an answer that leaves it out.
+      expect(repairWrite(written.recipe, emailOnly({ sent: magic }), { createdAt: 4000 })).toEqual({
+        kind: "same",
+        layout: "2000",
+      });
+      expect(repairWrite(written.recipe, emailOnly(), { createdAt: 4000 })).toEqual({
+        kind: "same",
+        layout: "2000",
+      });
+    });
+
+    it("writes nothing for an identifier-first Continue named as the send button", () => {
+      const stored = recipe([route("Next"), 1000]);
+      const answer = route("Next", { sent: { path: "/signin", target: text("Next") } });
+      expect(repairWrite(stored, answer, { createdAt: 2000 })).toEqual({
+        kind: "same",
+        layout: "1000",
+      });
+    });
+  });
+
   it("replaces the least recently used layout when three are held", () => {
     const stored = recipe([route("one"), 1000], [route("two"), 2000], [route("three"), 3000]);
     // The oldest layout was used yesterday; the second one never.

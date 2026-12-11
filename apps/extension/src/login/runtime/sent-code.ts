@@ -15,6 +15,7 @@ import {
   learnedCodeWaitSenders,
   recipientFits,
   type CodeWaitHandle,
+  type CodeWaitKind,
   type CodeWaitResult,
 } from "../../service/code-waits";
 import { exportedSettings } from "../../service/settings-sync";
@@ -44,6 +45,17 @@ export type SentCodeWait = {
   /** The channel the wait asks for, and the login's registrable site, for the popup. */
   channel: CodeWaitChannel;
   site?: string;
+  /**
+   * What the wait was registered for: a code, a link, or either before the `sent` route's
+   * next page is known (ADR 0092, delivery 8).
+   */
+  kind: CodeWaitKind;
+  /**
+   * The login reached a page that only says a sign-in link was sent: the wait now brings
+   * the link the login opens in its tab, and is kept while the login is watched there
+   * (`sent-link.ts`).
+   */
+  link?: true;
   /** The tab the wait was registered in, whose badge shows it (ADR 0092). */
   tabId: number;
   /** Ends the held request: the login ended, or the person typed into the code input. */
@@ -91,7 +103,7 @@ export type SentCodeWait = {
 
 type CodeWaitReport = Extract<LoginReport, { type: "code-wait" }>;
 
-function reportWait(
+export function reportWait(
   rt: Runtime,
   run: Execution,
   outcome: CodeWaitReport["outcome"],
@@ -123,14 +135,37 @@ export function sentCodeChannel(recipe: LoginRecipe): "email" | "sms" | "any" | 
 }
 
 /**
+ * What a login's wait asks for (ADR 0092): on the `sent` route (delivery 8), a `link` when
+ * the recipe knows only a page that says a link was sent, a `code` of its `sent-code`
+ * handlers' channel when it knows only code pages, and either (`any`) when it knows both or
+ * neither yet, as on its first run, where the press comes before the judge names the next
+ * page. A link comes only by email, so an `any` wait is on `email` only when every code
+ * page names email too, and otherwise on `any` channel, so a link page beside an SMS code
+ * page still gets its link. On another route, a code of the `sent-code` handlers' channel.
+ * Undefined for a login on another route whose recipe has no `sent-code` handler.
+ */
+export function sentWaitOf(
+  run: Pick<Execution, "recipe" | "metadata">,
+): { kind: CodeWaitKind; channel: CodeWaitChannel } | undefined {
+  const codes = sentCodeChannel(run.recipe);
+  if (run.metadata.route !== "sent")
+    return codes === undefined ? undefined : { kind: "code", channel: codes };
+  const links = (run.recipe.handlers ?? []).some((handler) => handler.kind === "link");
+  if (links && codes === undefined) return { kind: "link", channel: "email" };
+  if (codes !== undefined && !links) return { kind: "code", channel: codes };
+  return { kind: "any", channel: codes === "email" ? "email" : "any" };
+}
+
+/**
  * Whether the plan step at `index` is the click that leads to a `sent-code` handler's page
  * (ADR 0092, "When it is registered"): the route's last step that submits, as a password
- * page's submit, in a login that may enter the handler after it. A fill-only login, a
- * sign-in fill and a hand-off never reach it.
+ * page's submit, in a login that may enter the handler after it, or the `sent` route's
+ * press, which makes the site send its mail (delivery 8). A fill-only login, a sign-in
+ * fill and a hand-off never reach it.
  */
 export function leadsToSentCode(run: Execution, index: number): boolean {
   if (
-    sentCodeChannel(run.recipe) === undefined ||
+    sentWaitOf(run) === undefined ||
     run.metadata.fillOnly === true ||
     run.metadata.signInFill === true ||
     run.metadata.ssoHandoff === true
@@ -156,8 +191,9 @@ export async function registerSentCode(
   const known = rt.sentCodes.get(run.metadata.id);
   // A wait the person stopped stays, so its handler leaves the page to them (ADR 0092).
   if (known && (!known.ended || known.stopped)) return known;
-  const channel = sentCodeChannel(run.recipe);
-  if (!rt.codeWaits || channel === undefined) return undefined;
+  const asked = sentWaitOf(run);
+  if (!rt.codeWaits || asked === undefined) return undefined;
+  const { kind, channel } = asked;
   const titled = v.safeParse(
     titleReplySchema,
     await send(rt, run.live, { type: "login.title" }).catch(() => undefined),
@@ -170,7 +206,7 @@ export async function registerSentCode(
     origin: run.recipe.origin,
     title: titled.success ? titled.output.title : "",
     channel,
-    kind: "code",
+    kind,
     ...(site && settings?.ok
       ? { senders: learnedCodeWaitSenders(settings.snapshot.settings.codeSenders, site) }
       : {}),
@@ -195,6 +231,7 @@ export async function registerSentCode(
   const wait: SentCodeWait = {
     handle: registration.handle,
     channel,
+    kind,
     ...(site ? { site } : {}),
     tabId: run.live.document.tabId,
     controller: new AbortController(),
@@ -309,7 +346,9 @@ export async function sentCodeValue(
     return leave(`code-wait-${reason}`);
   }
   wait.opened = true;
-  if (result.kind !== "code") {
+  // An `any` wait's value brings the code the page asks for, when the source held one.
+  const code = result.kind === "code" ? result.value : result.kind === "any" ? result.value : null;
+  if (code === null) {
     noticeSentCode(rt, wait, unusedNotice(wait, result, "unreadable"));
     forgetResult(result);
     reportWait(rt, run, "ended", { reason: "unreadable", waitedMs });
@@ -358,7 +397,7 @@ export async function sentCodeValue(
   });
   wait.delivered = true;
   wait.came = result.channel;
-  const { value } = result;
+  const value = code;
   forgetResult(result);
   return value;
 }
@@ -409,10 +448,14 @@ export async function sentCodeRefused(
 }
 
 /** Blanks what a wait's answer carried, once nothing reads it any more. */
-function forgetResult(result: CodeWaitResult): void {
+export function forgetResult(result: CodeWaitResult): void {
   if ("status" in result) return;
   if (result.kind === "code") result.value = "";
-  else result.url = "";
+  else if (result.kind === "link") result.url = "";
+  else {
+    if (result.value !== null) result.value = "";
+    if (result.url !== null) result.url = "";
+  }
   result.recipient = "";
   if (result.sender !== undefined) result.sender = "";
 }
@@ -488,7 +531,10 @@ export async function sentCodeChanged(rt: Runtime, run: Execution): Promise<void
   const { state } = run.metadata;
   if (wait.learn && (!toResult.has(state) || idle(run.metadata))) delete wait.learn;
   if (wait.candidate && (!toSubmission.has(state) || idle(run.metadata))) delete wait.candidate;
-  if (terminal(run.metadata) || idle(run.metadata)) await settleSentCode(rt, run);
+  // A wait that brings a sign-in link stays while its login is watched on the link's page,
+  // which the person cannot fill (ADR 0092, delivery 8); it ends with the login.
+  const linkWatched = wait.link === true && !terminal(run.metadata) && state === "watching";
+  if ((terminal(run.metadata) || idle(run.metadata)) && !linkWatched) await settleSentCode(rt, run);
 }
 
 /**

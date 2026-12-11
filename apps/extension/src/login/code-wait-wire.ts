@@ -12,11 +12,20 @@ export const codeWaitChannelSchema = v.picklist(["email", "sms", "any"]);
 export type CodeWaitChannel = v.InferOutput<typeof codeWaitChannelSchema>;
 
 /**
- * The code the tab's login waits for: its channel and when the service ends the wait, in
- * epoch milliseconds by the service's clock.
+ * What a wait brings besides a code (ADR 0092, delivery 8): a sign-in link sent by email
+ * (`link`), or a code or link before the `sent` route's next page is known (`any`).
+ * Absent for a code.
+ */
+export const codeWaitShownKindSchema = v.picklist(["link", "any"]);
+export type CodeWaitShownKind = v.InferOutput<typeof codeWaitShownKindSchema>;
+
+/**
+ * The code or link the tab's login waits for: its channel, what it brings, and when the
+ * service ends the wait, in epoch milliseconds by the service's clock.
  */
 export const codeWaitShownSchema = v.strictObject({
   channel: codeWaitChannelSchema,
+  kind: v.optional(codeWaitShownKindSchema),
   expires: v.pipe(v.number(), v.integer(), v.minValue(0)),
 });
 export type CodeWaitShown = v.InferOutput<typeof codeWaitShownSchema>;
@@ -44,9 +53,13 @@ export const CODE_NOTICE_REASONS = [
 export const codeNoticeReasonSchema = v.picklist(CODE_NOTICE_REASONS);
 export type CodeNoticeReason = v.InferOutput<typeof codeNoticeReasonSchema>;
 
-/** A code that came for the site and was not typed, shown once in the popup. */
+/**
+ * A code that came for the site and was not typed, or a sign-in link that was not opened
+ * (`kind` `link`, ADR 0092, delivery 8), shown once in the popup.
+ */
 export const codeNoticeSchema = v.strictObject({
   channel: codeWaitChannelSchema,
+  kind: v.optional(v.literal("link")),
   reason: codeNoticeReasonSchema,
 });
 export type CodeNotice = v.InferOutput<typeof codeNoticeSchema>;

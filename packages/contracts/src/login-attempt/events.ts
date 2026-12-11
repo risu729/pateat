@@ -1,6 +1,5 @@
 import * as v from "valibot";
 import { loginDocumentSchema } from "../login/account";
-import { loginRouteSchema } from "../login/targets";
 import { recipeLayoutKeySchema } from "../login/route-schema";
 import {
   integer,
@@ -285,7 +284,8 @@ export const loginAttemptEventSchema = v.variant("type", [
    */
   v.strictObject({
     type: v.literal("ROUTE"),
-    route: loginRouteSchema,
+    // A login never switches to or from the `sent` route (ADR 0092, delivery 8).
+    route: v.picklist(["password", "passkey"]),
     steps: v.pipe(integer(MAX_ATTEMPT_STEPS), v.minValue(1)),
   }),
   /**

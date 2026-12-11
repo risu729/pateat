@@ -63,6 +63,8 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
 
   let probeTotp = false;
 
+  let probeNoPassword = false;
+
   // The probe's own step wait; undefined, as always in production, for the full one.
   let probeStepWaitMs: number | undefined = undefined;
 
@@ -632,6 +634,7 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
       account,
       probePasskey,
       probeTotp,
+      probeNoPassword,
       probeStepWaitMs,
       reviewTimer,
       remembered,
@@ -655,6 +658,8 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
       account: ProbeAccount;
       probePasskey: "discoverable" | "second-factor" | undefined;
       probeTotp: boolean;
+      /** The synthetic item holds no password (`password: "empty"`, ADR 0092). */
+      probeNoPassword: boolean;
       probeStepWaitMs: number | undefined;
       reviewTimer: ReturnType<typeof setInterval> | undefined;
       remembered: number;

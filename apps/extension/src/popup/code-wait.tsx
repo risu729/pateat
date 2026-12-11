@@ -2,9 +2,10 @@ import type { TFunction } from "i18next";
 import { useEffect, useState } from "react";
 import type { CodeNotice, CodeNoticeReason, CodeWaitShown } from "../login/code-wait-wire";
 
-// The popup's lines about a code sent to the person (ADR 0092, delivery 7): what the
-// tab's login waits for and how long it still waits, and, once, that a code came for the
-// site and was not typed. Neither ever shows the code, its sender or its recipient.
+// The popup's lines about a code or sign-in link sent to the person (ADR 0092, deliveries 7
+// and 8): what the tab's login waits for and how long it still waits, and, once, that a
+// code came for the site and was not typed, or a link and was not opened. Neither ever
+// shows the code, its sender or its recipient.
 
 const MINUTE_MS = 60_000;
 
@@ -23,9 +24,14 @@ export function codeWaitMinutes(expires: number, now: number): number {
   return Math.max(1, Math.ceil((expires - now) / MINUTE_MS));
 }
 
+/** The line of a wait for a sign-in link, or for either (ADR 0092, delivery 8). */
+const WAITING_LINK = { link: "popupLinkWait", any: "popupCodeOrLinkWait" } as const;
+
 /** "Waiting for the code sent by email — 9 minutes left", in the popup's language. */
 export function codeWaitText(wait: CodeWaitShown, now: number, t: TFunction): string {
-  return t(WAITING[wait.channel], { count: codeWaitMinutes(wait.expires, now) });
+  return t(wait.kind ? WAITING_LINK[wait.kind] : WAITING[wait.channel], {
+    count: codeWaitMinutes(wait.expires, now),
+  });
 }
 
 /** The notice's sentence, by the code's channel. */
@@ -48,8 +54,25 @@ const NOTICE_REASONS = {
   ended: "the login ended before Pateat could type it, as when its tab was closed",
 } as const satisfies Record<CodeNoticeReason, string>;
 
+/**
+ * Why a sign-in link was not opened (ADR 0092, delivery 8); the reasons a link never has,
+ * as typing, read as a code's.
+ */
+const LINK_NOTICE_REASONS = {
+  ...NOTICE_REASONS,
+  unreadable: "it could not be read as a sign-in link for this site",
+  spoiled: "more than one code or link arrived for this login",
+  ambiguous: "it matched more than one login waiting for a code or link",
+  unwatched: "the page changed before Pateat could open it",
+  ended: "the login ended before Pateat could open it, as when its tab was closed",
+} as const satisfies Record<CodeNoticeReason, string>;
+
 /** "A code arrived by email but Pateat did not type it: …", in the popup's language. */
 export function codeNoticeText(notice: CodeNotice, t: TFunction): string {
+  if (notice.kind === "link")
+    return t("A sign-in link arrived by email but Pateat did not open it: {{why}}.", {
+      why: t(LINK_NOTICE_REASONS[notice.reason]),
+    });
   return t(NOTICE[notice.channel], { why: t(NOTICE_REASONS[notice.reason]) });
 }
 

@@ -65,6 +65,41 @@ describe("the code wait's line", () => {
   });
 });
 
+describe("a wait for a sign-in link (ADR 0092, delivery 8)", () => {
+  it("says it waits for the link, or for a code or link, in both languages", () => {
+    const link = { channel: "email", kind: "link", expires: minutes(9) } as const;
+    const any = { channel: "any", kind: "any", expires: minutes(1) } as const;
+    expect(codeWaitText(link, now, en)).toBe(
+      "Waiting for the sign-in link sent by email — 9 minutes left",
+    );
+    expect(codeWaitText(any, now, en)).toBe(
+      "Waiting for the code or sign-in link sent to you — 1 minute left",
+    );
+    expect(codeWaitText(link, now, ja)).toBe(
+      "メールで届くログイン用リンクを待っています（残り 9 分）",
+    );
+    expect(codeWaitText(any, now, ja)).toBe(
+      "届くコードかログイン用リンクを待っています（残り 1 分）",
+    );
+  });
+
+  it("says a link came and was not opened, and why, for every reason in both languages", () => {
+    expect(codeNoticeText({ channel: "email", kind: "link", reason: "unwatched" }, en)).toBe(
+      "A sign-in link arrived by email but Pateat did not open it: the page changed before Pateat could open it.",
+    );
+    for (const t of [en, ja]) {
+      const texts = CODE_NOTICE_REASONS.map((reason) =>
+        codeNoticeText({ channel: "email", kind: "link", reason }, t),
+      );
+      expect(new Set(texts).size).toBe(CODE_NOTICE_REASONS.length);
+      for (const text of texts) {
+        expect(text).not.toContain("{{");
+        expect(text).not.toMatch(/\btype\b|入力しません/u);
+      }
+    }
+  });
+});
+
 describe("the notice of a code that came and was not typed", () => {
   it("says the channel and why, never more", () => {
     expect(codeNoticeText({ channel: "email", reason: "recipient-differs" }, en)).toBe(

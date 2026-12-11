@@ -58,7 +58,14 @@ export const codeWaitSendersSchema = v.strictObject({
 });
 
 export const codeWaitChannelSchema = v.picklist(["email", "sms", "any"]);
-export const codeWaitKindSchema = v.picklist(["code", "link"]);
+/**
+ * `code` and `link` wait for that kind of value only. `any` is the `sent` route's wait,
+ * registered before the press that sends a mail when the recipe does not yet know whether
+ * the next page asks for a code or says a link was sent (ADR 0092, delivery 8): the source
+ * gives it its one code, its one link, or both, sealed together, and the page the login
+ * reaches takes the one it asks for.
+ */
+export const codeWaitKindSchema = v.picklist(["code", "link", "any"]);
 
 export const codeWaitRequestSchema = v.pipe(
   v.strictObject({
@@ -122,6 +129,19 @@ const codeWaitSourceFields = {
 export const codeWaitPlainValueSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("code"), value: v.string(), ...codeWaitSourceFields }),
   v.strictObject({ kind: v.literal("link"), url: v.string(), ...codeWaitSourceFields }),
+  /**
+   * An `any` wait's value: the source's one code and its one link, each `null` when the
+   * source gives none, never both (ADR 0092, delivery 8).
+   */
+  v.pipe(
+    v.strictObject({
+      kind: v.literal("any"),
+      value: v.nullable(v.string()),
+      url: v.nullable(v.string()),
+      ...codeWaitSourceFields,
+    }),
+    v.check((any) => any.value !== null || any.url !== null, "An any value holds a code or link"),
+  ),
 ]);
 
 export const codeWaitStatusSchema = v.variant("status", [

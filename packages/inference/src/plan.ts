@@ -24,6 +24,7 @@ import {
 import * as v from "valibot";
 import type { AccountListRejection } from "./account-list";
 import type { CardFormRejection } from "./card-form";
+import { sendButtonOf } from "./send-button";
 
 /**
  * A role's proposal for the observed page, expressed in observation-local candidate
@@ -640,6 +641,8 @@ export type PageAlternative = Pick<PagePlan, "fields" | "action">;
 export type GeneratedPagePlan = PagePlan & {
   alternatives?: PageAlternative[] | undefined;
   passkeyButton?: string | undefined;
+  /** The button that sends a sign-in code or link, the `sent` route's (ADR 0092). */
+  sendButton?: string | undefined;
 };
 /**
  * A validated page plan whose alternatives become the password route's other variants and
@@ -651,6 +654,9 @@ export type ValidatedGeneratedPage = ValidatedPagePlan & {
   passkeyButton?: string;
   passkeyTarget?: LoginTarget;
   passkeyOnly?: true;
+  /** Kept by `sendButtonOf` (ADR 0092, delivery 8). */
+  sendButton?: string;
+  sendTarget?: LoginTarget;
 };
 export type GeneratedPageRejection =
   | PlanRejection
@@ -711,6 +717,7 @@ export function redactGeneratedPage(
     ...(draft.accountSwitch === undefined ? {} : { accountSwitch: candidate(draft.accountSwitch) }),
     ...(draft.alternatives === undefined ? {} : { alternatives: draft.alternatives.map(set) }),
     ...(draft.passkeyButton === undefined ? {} : { passkeyButton: candidate(draft.passkeyButton) }),
+    ...(draft.sendButton === undefined ? {} : { sendButton: candidate(draft.sendButton) }),
   };
 }
 
@@ -771,11 +778,12 @@ function passkeyButtonOf(
  * A plan stored without alternatives (none answered, or dropped on another page) takes
  * its action's purpose from {@link actionPurpose}, not from the model.
  *
- * Only a start page keeps alternatives and a passkey button (ADR 0027). On another page
- * (`startPage` false) the alternatives are still checked but dropped, as is the passkey
- * button, and the slots are named from the first set alone, so a stored name never
- * depends on a set that is not stored. `carried` holds the names the owner's saved
- * bindings give the request's custom-field slots ({@link carriedSlotNames}).
+ * Only a start page keeps alternatives, a passkey button (ADR 0027) and a button that
+ * sends a code or link (`sendButtonOf`, ADR 0092). On another page (`startPage` false) the
+ * alternatives are still checked but dropped, as are those buttons, and the slots are
+ * named from the first set alone, so a stored name never depends on a set that is not
+ * stored. `carried` holds the names the owner's saved bindings give the request's
+ * custom-field slots ({@link carriedSlotNames}).
  */
 export function validateGeneratedPage(
   observation: LoginObservation,
@@ -820,7 +828,7 @@ export function validateGeneratedPage(
       },
     };
   }
-  const { passkeyButton, ...answered } = draft;
+  const { passkeyButton, sendButton, ...answered } = draft;
   // With alternatives every set submits, so only a lone set's purpose is read from the page.
   const sets = answered.alternatives?.length
     ? answered
@@ -846,18 +854,16 @@ export function validateGeneratedPage(
       },
     };
   }
-  const passkey = passkeyButtonOf(
-    observation,
-    [validated.plan, ...(validated.plan.alternatives ?? [])],
-    passkeyButton,
-  );
-  return { ok: true, plan: { ...validated.plan, ...passkey } };
+  const kept = [validated.plan, ...(validated.plan.alternatives ?? [])];
+  const passkey = passkeyButtonOf(observation, kept, passkeyButton);
+  const send = sendButtonOf(observation, kept, sendButton, passkey?.passkeyButton);
+  return { ok: true, plan: { ...validated.plan, ...passkey, ...send } };
 }
 
 function validateGeneratedSets(
   observation: LoginObservation,
   slots: readonly SemanticSlot[],
-  draft: Omit<GeneratedPagePlan, "passkeyButton">,
+  draft: Omit<GeneratedPagePlan, "passkeyButton" | "sendButton">,
   startPage: boolean,
   carried: ReadonlyMap<string, string>,
 ): { ok: true; plan: ValidatedGeneratedPage } | { ok: false; reason: GeneratedPageRejection } {

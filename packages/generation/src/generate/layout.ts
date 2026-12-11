@@ -162,6 +162,7 @@ export function buildLoginLayout(
     ...(alternatives.length ? { alternatives: alternatives.map((entry) => entry.steps) } : {}),
     ...(value.switchTarget ? { accountSwitch: value.switchTarget } : {}),
     ...(passkey ? { passkey } : {}),
+    ...(value.sendTarget && startPage ? { sent: value.sendTarget } : {}),
     ...(value.passkeyOnly && startPage ? { passkeyOnly: true } : {}),
     pageKind: page.pageKind,
     ...(page.replacesLast ? { replacesLast: true } : {}),

@@ -39,6 +39,7 @@ const PROBE_PATHS = [
   "/totp",
   "/totp-typed",
   "/sent-code",
+  "/sent-link",
   "/identifier-first",
   "/identifier-swap",
   "/method-choice",
@@ -48,9 +49,15 @@ const PROBE_PATHS = [
   "/keypad-position",
   "/characters",
 ];
-/** Where every synthetic recipe starts, which a fixture document watches for. */
-export function probeStarts(origin: string): LoginRecipeStart[] {
-  return PROBE_PATHS.map((path) => {
+/**
+ * Where every synthetic recipe starts, which a fixture document watches for. The
+ * `/sent-link` start is listed only for a probe item without a password, the one item that
+ * takes its `sent` route (ADR 0092, delivery 8), so a probe of any other item keeps every
+ * other start within the wire's bound of 32.
+ */
+export function probeStarts(origin: string, noPassword = false): LoginRecipeStart[] {
+  const paths = noPassword ? PROBE_PATHS : PROBE_PATHS.filter((path) => path !== "/sent-link");
+  return paths.map((path) => {
     const recipe = probeRecipe(origin, path)!;
     return { path: recipe.steps[0]!.path, steps: recipeStartSteps(recipe) };
   });
@@ -144,6 +151,30 @@ function sentCodeRecipe(origin: string, path: string): LoginRecipe {
     ],
     completion: [{ target: target("authenticated") }],
     rejection: target("rejected"),
+    maxSubmissions: 1,
+  });
+}
+/**
+ * An email-only page whose Continue makes the site email a sign-in link (ADR 0092, delivery
+ * 8): the `sent` route types the `username` into `#email` and presses `#continue`, and the
+ * page after it only says a link was sent (a `link` handler), where the login opens the link
+ * its wait brings.
+ */
+function sentLinkRecipe(origin: string, path: string): LoginRecipe {
+  return parseLoginRecipe({
+    version: 1,
+    id: "demo-sent-link",
+    revision: 1,
+    origin,
+    pageKind: "sign-in",
+    slots: ["username"],
+    steps: [
+      { kind: "fill", path, fields: [{ slot: "username", target: target("email") }] },
+      { kind: "click", path, target: target("continue"), purpose: "submit" },
+    ],
+    sent: { path, target: target("continue") },
+    handlers: [{ kind: "link", path: "/sent-link-page" }],
+    completion: [{ target: target("authenticated") }],
     maxSubmissions: 1,
   });
 }
@@ -293,6 +324,7 @@ export function probeRecipe(origin: string, path: string): LoginRecipe | undefin
   if (path === "/totp" || path === "/totp-typed")
     return totpRecipe(origin, path, path === "/totp-typed");
   if (path === "/sent-code") return sentCodeRecipe(origin, path);
+  if (path === "/sent-link") return sentLinkRecipe(origin, path);
   if (path === "/identifier-first") return identifierFirstRecipe(origin, path);
   if (path === "/identifier-swap") return identifierFirstRecipe(origin, path, true);
   if (path === "/credential-failure" || path === "/identifier-failure") {

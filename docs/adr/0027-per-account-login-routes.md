@@ -2463,3 +2463,15 @@ implementation first suggested; an agent's choice, not confirmed by the owner). 
 on the `passkey` route keeps that route's handling of its click (held while its button
 shows, its rejection rule, no fallback to the password) and its one submission, with no
 stop to keep a second for the answer.
+
+## Amendment 2026-12-11: codes and links sent to the person
+
+[ADR 0092](0092-codes-and-links-sent-to-the-person.md) adds a `sent-code` handler beside
+`totp` (delivery 6) and a fourth route, `sent`, tried last: passkey, SSO, password,
+`sent` (delivery 8). An item takes `sent` only when it holds a username and neither a
+password nor any passkey, and only on a page the person opened. The route types the
+`username` that the `password` route's first variant types on the start page, then
+presses the recipe's `sent` button, which makes the site send a code or a sign-in link.
+Its next page is a `sent-code` page or a `link` page, which has no element and which
+only a `sent` login reads. The `link` fact is no item fact: the link comes from the
+login's wait, as a sent code does.

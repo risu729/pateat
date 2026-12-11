@@ -71,6 +71,19 @@ describe("a code wait on the badge", () => {
     expect(h.view()).toMatchObject({ text: "", title: "Pateat" });
   });
 
+  it("names a sign-in link, or a code or link, by the wait's kind (ADR 0092, delivery 8)", async () => {
+    const h = harness();
+    h.badge.codeWait(tabId, { channel: "email", kind: "link", expires: Date.now() + 10 * 60_000 });
+    await h.flush();
+    expect(h.view()).toMatchObject(WAITING);
+    expect(h.view().title).toMatch(
+      /^Pateat: waiting for the sign-in link sent by email, until \d\d:\d\d\. Click to stop waiting\.$/u,
+    );
+    h.badge.codeWait(tabId, { channel: "any", kind: "any", expires: Date.now() + 10 * 60_000 });
+    await h.flush();
+    expect(h.view().title).toContain("waiting for the code or sign-in link sent to you");
+  });
+
   it("stands below a waiting choice and a spin, and over a pause and a result", async () => {
     const h = harness();
     h.badge.observe(failed);

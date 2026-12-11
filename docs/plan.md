@@ -1397,8 +1397,10 @@ names items the owner mentioned and gates still open on 2026-10-11.
   synced list of learned senders that a wait sends (delivery 4), `FumiOffer` with the
   model check (delivery 5), the `sent-code` handler with its judge side, which learns
   senders (delivery 6), and the badge and popup with the popup's stop and the notice of
-  a code not typed (delivery 7) are built and tested with synthetic offers, synthetic
-  pages and a fake service only; the `sent` route (delivery 8) is not implemented.
+  a code not typed (delivery 7), and the `sent` route with generation of its first step,
+  the judge's `link` and the opening of a sign-in link in the login's tab (delivery 8)
+  are built and tested with synthetic offers, synthetic pages and a fake service only.
+  Every delivery is built; none has met real mail, SMS, a real site or a real model.
   `FumiOffer` takes nothing until the owner sets `FUMI_OWNER_ID` and fumi's owner
   deploys fumi's side and adopts Pateat's manifest. Mail from another domain than the
   site's goes to the model for codes only, and a sender that gave a working code is

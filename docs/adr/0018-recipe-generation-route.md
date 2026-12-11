@@ -555,3 +555,13 @@ slot into such a group, and only to its first part; the plan check refuses any o
 each part's `maxlength` from the description, and a click that presses Enter in the
 group's form names its last part. The value check compares the value without its spaces
 and hyphens with the parts together.
+
+## Amendment 2026-12-11: the email-only first step
+
+[ADR 0092](0092-codes-and-links-sent-to-the-person.md) (delivery 8) lets the plan of a
+start page name `sendButton`, the button that sends a code or sign-in link to the
+account's address, such as "Continue with email" or "Email me a sign-in link". It is
+kept as the recipe's `sent` route when the page's first set types the built-in
+`username` slot, and otherwise dropped without failing the page, as a passkey button is.
+On an email-only page it is the plan's own action, so the `password` route and the
+`sent` route share the click. A later page never brings one.

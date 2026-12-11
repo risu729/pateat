@@ -72,7 +72,10 @@ export function startPathFor(recipe: StoredLoginRecipe, path: string): string {
 export function projectionStartPath(recipe: LoginRecipe | LoginChooserRecipe): string {
   return "chooser" in recipe ? recipe.chooser.path : recipe.steps[0]!.path;
 }
-/** A route with every path that is `from` in its steps, variants, passkey and handlers `to`. */
+/**
+ * A route with every path that is `from` in its steps, variants, passkey and `sent` buttons
+ * and handlers `to`.
+ */
 function routeOnPath<Route extends LoginRouteBody>(route: Route, from: string, to: string): Route {
   const at = <Entry extends { path: string }>(entry: Entry): Entry =>
     entry.path === from ? { ...entry, path: to } : entry;
@@ -88,6 +91,7 @@ function routeOnPath<Route extends LoginRouteBody>(route: Route, from: string, t
         }
       : {}),
     ...(route.passkey ? { passkey: at(route.passkey) } : {}),
+    ...(route.sent ? { sent: at(route.sent) } : {}),
     ...(route.handlers ? { handlers: route.handlers.map(at) } : {}),
   };
 }

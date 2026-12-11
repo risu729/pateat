@@ -53,7 +53,7 @@ type Kept = {
 
 /** What an ended login's record and warning name. */
 export type AttemptMethods = {
-  route: "password" | "passkey" | "sso";
+  route: "password" | "passkey" | "sso" | "sent";
   /** `loginMethodList` of what the login used before it completed. */
   used: string;
   /** `loginMethodList` of what its item holds. */

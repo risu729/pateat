@@ -771,10 +771,16 @@ export type LoginReport = (
       origin: string;
       recipeId: string;
       recipeRevision: number;
+      /**
+       * Besides a code's: `link` when the login waits on a page that says a sign-in link
+       * was sent, and `opened` once the link opened in its tab (ADR 0092, delivery 8).
+       */
       outcome:
         | "registered"
         | "unavailable"
         | "failed"
+        | "link"
+        | "opened"
         | "arrived"
         | "typed"
         | "recipient-differs"
@@ -800,7 +806,9 @@ export type LoginReport = (
        * item lacks what the handler needs, including a `totp` handler's code field;
        * `code-used` when the login already types a TOTP code; `no-code-wait` when a
        * `sent-code` handler's login has no wait for the code (ADR 0092), as with no paired
-       * service or after the worker restarted; `no-room` when the attempt's
+       * service or after the worker restarted; `link-wait` when a `link` handler's page is
+       * left to the person, watched, while its wait brings the sign-in link the login opens
+       * (ADR 0092, delivery 8); `no-room` when the attempt's
        * budget is spent, or the login is at its stop before a missing password (ADR 0036);
        * for a `detail` handler (ADR 0061), `detail-manual` when its inputs ask only for
        * details Pateat never fills, `detail-unlinked` when no usable vault field is linked
@@ -823,6 +831,7 @@ export type LoginReport = (
         | "missing-fact"
         | "code-used"
         | "no-code-wait"
+        | "link-wait"
         | "no-room"
         | "detail-manual"
         | "detail-unlinked"

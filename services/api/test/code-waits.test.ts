@@ -3,7 +3,14 @@ import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { app } from "../src/app";
-import { linkHostFits, mailStep, textNamesSite } from "../src/code-waits/match";
+import {
+  linkHostFits,
+  mailStep,
+  matchOffer,
+  needsModelCheck,
+  textNamesSite,
+  type MatchedWait,
+} from "../src/code-waits/match";
 import type { CodeOffer } from "../src/code-waits/offer";
 import { openValue, sealValue } from "../src/code-waits/seal";
 import { codeWaitsOf } from "../src/routes/code-waits";
@@ -22,7 +29,7 @@ async function waitKey() {
 type WaitInput = {
   site?: string;
   channel?: "email" | "sms" | "any";
-  kind?: "code" | "link";
+  kind?: "code" | "link" | "any";
   codeLength?: number;
   senders?: { email: string[]; sms: string[] };
 };
@@ -658,6 +665,71 @@ describe("matching links", () => {
     const device = await enrollOwner();
     await register(device, { kind: "link" });
     expect(await offer(device, mail({ codes: [], links: urls.map(link) }))).toBe("not_applicable");
+  });
+});
+
+describe("matching a code or a link (ADR 0092, delivery 8)", () => {
+  const link = (url: string) => ({ url, host: URL.parse(url)?.hostname ?? "" });
+  const verify = link("https://luma.com/auth/verify?token=synthetic");
+  const wait: MatchedWait = {
+    site: "luma.com",
+    channel: "any",
+    kind: "any",
+    codeLength: null,
+    since: 0,
+    expires: Number.MAX_SAFE_INTEGER,
+    senders: learned(),
+  };
+
+  it("gives an any wait the site's mail's code and link together", async () => {
+    const device = await enrollOwner();
+    const registered = await register(device, { kind: "any" });
+    expect(await offer(device, mail({ links: [verify] }))).toBe("handled");
+    expect(await readyCode(device, registered)).toMatchObject({
+      kind: "any",
+      value: "123456",
+      url: "https://luma.com/auth/verify?token=synthetic",
+      channel: "email",
+      via: "site",
+    });
+  });
+
+  it("gives the link alone, or the code alone, when the source holds one", () => {
+    expect(matchOffer(wait, mail({ codes: [], links: [verify] }))).toEqual({
+      kind: "any",
+      value: null,
+      url: "https://luma.com/auth/verify?token=synthetic",
+      via: "site",
+    });
+    expect(matchOffer(wait, mail())).toEqual({
+      kind: "any",
+      value: "123456",
+      url: null,
+      via: "site",
+    });
+    expect(matchOffer(wait, mail({ codes: [], links: [] }))).toBeUndefined();
+  });
+
+  it("takes only a code from an SMS, and no link through the model check", () => {
+    const text = "Your Luma code is 123456 https://luma.com/auth/verify?token=synthetic";
+    expect(matchOffer(wait, sms(text, { links: [verify] }))).toEqual({
+      kind: "any",
+      value: "123456",
+      url: null,
+      via: "site",
+    });
+    const unknown = mail({ authenticatedDomain: "mailer.example", links: [verify] });
+    expect(needsModelCheck(wait, unknown)).toBe(true);
+    expect(matchOffer(wait, unknown, true)).toEqual({
+      kind: "any",
+      value: "123456",
+      url: null,
+      via: "model",
+    });
+    // A link alone from such mail never reaches the model.
+    const linkOnly = mail({ authenticatedDomain: "mailer.example", codes: [], links: [verify] });
+    expect(needsModelCheck(wait, linkOnly)).toBe(false);
+    expect(matchOffer(wait, linkOnly, true)).toBeUndefined();
   });
 });
 

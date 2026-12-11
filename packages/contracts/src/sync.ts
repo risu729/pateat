@@ -412,13 +412,14 @@ export const loginRecordSchema = v.pipe(
     commandMs: loginPart,
     /**
      * Which sign-in method the login used, beside those its item holds (ADR 0055, amendment
-     * of 2026-11-18): the route it ran (`password`, `passkey` or `sso`), what it used before
+     * of 2026-11-18): the route it ran (`password`, `passkey`, `sso`, or `sent` for a code or
+     * link sent to the person, ADR 0092), what it used before
      * it completed (`loginMethodList`, as `passkey`, `password`, `passkey.password` or
      * `none`), the item's methods, and why it did not use the best of them, when it did
      * not. All of `route`, `used` and `held`, or none when the device kept none, as for a
      * login that a restarted worker resumed.
      */
-    route: v.optional(v.picklist(["password", "passkey", "sso"])),
+    route: v.optional(v.picklist(["password", "passkey", "sso", "sent"])),
     used: v.optional(loginUsedMethodsSchema),
     held: v.optional(loginHeldMethodsSchema),
     routeWhy: v.optional(loginMethodWhySchema),

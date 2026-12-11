@@ -1,12 +1,12 @@
 import * as v from "valibot";
 import { codeNoticeReasonSchema, codeWaitChannelSchema, type CodeNotice } from "./code-wait-wire";
 
-// Codes that came for a login's wait and were not typed (ADR 0092, "What the person
-// sees"): fumi does not notify the person of a source the service claimed, so the popup
-// says once, on a page of the site, that one came. Only the site, the channel, why it was
-// not typed and when are kept, never the code, its sender or its recipient, in
-// `storage.session` so a worker that stops between the code and the popup's opening still
-// has it; never sent anywhere.
+// Codes that came for a login's wait and were not typed, and sign-in links that were not
+// opened (ADR 0092, "What the person sees", delivery 8): fumi does not notify the person of
+// a source the service claimed, so the popup says once, on a page of the site, that one
+// came. Only the site, the channel, why it was not typed and when are kept, never the code,
+// its sender or its recipient, in `storage.session` so a worker that stops between the code
+// and the popup's opening still has it; never sent anywhere.
 
 /** The notices waiting for a popup of their site. */
 export const CODE_NOTICES_KEY = "session:pateat.code-notices.v1";
@@ -21,6 +21,8 @@ const storedSchema = v.pipe(
       /** The registrable domain of the login's site. */
       site: v.pipe(v.string(), v.minLength(1), v.maxLength(253)),
       channel: codeWaitChannelSchema,
+      /** A sign-in link that was not opened (ADR 0092, delivery 8); absent for a code. */
+      kind: v.optional(v.literal("link")),
       reason: codeNoticeReasonSchema,
       /** When the code was found not typed, in epoch milliseconds. */
       at: v.pipe(v.number(), v.integer(), v.minValue(0)),
@@ -62,7 +64,13 @@ export function createCodeNotices(
       return change((notices) => ({
         next: [
           ...notices.filter((entry) => entry.site !== site),
-          { site, channel: notice.channel, reason: notice.reason, at: now() },
+          {
+            site,
+            channel: notice.channel,
+            ...(notice.kind ? { kind: notice.kind } : {}),
+            reason: notice.reason,
+            at: now(),
+          },
         ].slice(-MAX_CODE_NOTICES),
         result: undefined,
       }));
@@ -73,7 +81,11 @@ export function createCodeNotices(
         const found = notices.find((entry) => entry.site === site);
         return {
           next: notices.filter((entry) => entry.site !== site),
-          result: found && { channel: found.channel, reason: found.reason },
+          result: found && {
+            channel: found.channel,
+            ...(found.kind ? { kind: found.kind } : {}),
+            reason: found.reason,
+          },
         };
       });
     },

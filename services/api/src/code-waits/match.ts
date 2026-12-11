@@ -10,7 +10,11 @@ import type { CodeOffer } from "./offer";
  */
 export type MatchedVia = "site" | "learned" | "model";
 
-type MatchedCode = { kind: "code"; value: string } | { kind: "link"; url: string };
+type MatchedCode =
+  | { kind: "code"; value: string }
+  | { kind: "link"; url: string }
+  /** An `any` wait's code and link, at least one of them (ADR 0092, delivery 8). */
+  | { kind: "any"; value: string | null; url: string | null };
 
 /** The code or link a source gives a wait, before it is sealed with its source. */
 export type MatchedValue = MatchedCode & { via: MatchedVia };
@@ -19,7 +23,7 @@ export type MatchedValue = MatchedCode & { via: MatchedVia };
 export type MatchedWait = {
   site: string;
   channel: "email" | "sms" | "any";
-  kind: "code" | "link";
+  kind: "code" | "link" | "any";
   codeLength: number | null;
   since: number;
   expires: number;
@@ -139,9 +143,9 @@ function sourceFits(
     if (wait.channel === "sms" || offer.authenticatedDomain === null) return undefined;
     const step = mailStep(offer.authenticatedDomain, wait);
     if (step !== undefined) return step;
-    return modelSaidYes && wait.kind === "code" ? "model" : undefined;
+    return modelSaidYes && wait.kind !== "link" ? "model" : undefined;
   }
-  if (wait.kind !== "code" || wait.channel === "email") return undefined;
+  if (wait.kind === "link" || wait.channel === "email") return undefined;
   if (textNamesSite(offer.text ?? "", wait.site)) return "site";
   if (senderLearned(offer.sender, wait)) return "learned";
   return modelSaidYes && !hasWebOtpLine(offer.text ?? "") ? "model" : undefined;
@@ -155,24 +159,43 @@ function siteLink(url: string, wait: MatchedWait): string | undefined {
   return linkHostFits(parsed.hostname, wait) ? parsed.href : undefined;
 }
 
-/**
- * The one code or link `offer` holds for `wait`. "One" counts distinct values: the same
- * code twice, or one link written two ways that normalize to the same URL, is one.
- */
-function valueOf(wait: MatchedWait, offer: CodeOffer): MatchedCode | undefined {
-  if (wait.kind === "code") {
-    const codes = new Set(
-      offer.codes
-        .filter((code) => wait.codeLength === null || code.value.length === wait.codeLength)
-        .map((code) => code.value),
-    );
-    const [code] = codes;
-    return codes.size === 1 && code !== undefined ? { kind: "code", value: code } : undefined;
-  }
+/** The one code of the wait's length `offer` holds, if exactly one. */
+function oneCode(wait: MatchedWait, offer: CodeOffer): string | undefined {
+  const codes = new Set(
+    offer.codes
+      .filter((code) => wait.codeLength === null || code.value.length === wait.codeLength)
+      .map((code) => code.value),
+  );
+  const [code] = codes;
+  return codes.size === 1 ? code : undefined;
+}
+
+/** The one link of the wait's site `offer` holds, if exactly one. */
+function oneLink(wait: MatchedWait, offer: CodeOffer): string | undefined {
   const links = new Set(offer.links.map((link) => siteLink(link.url, wait)));
   links.delete(undefined);
   const [url] = links;
-  return links.size === 1 && url !== undefined ? { kind: "link", url } : undefined;
+  return links.size === 1 ? url : undefined;
+}
+
+/**
+ * The one code or link `offer` holds for `wait`. "One" counts distinct values: the same
+ * code twice, or one link written two ways that normalize to the same URL, is one. An
+ * `any` wait (ADR 0092, delivery 8) takes the one code and the one link together, each
+ * by its own rule, and a link only from mail that met step 1 or 2 of the mail check
+ * (`linkAllowed`), never through the model.
+ */
+function valueOf(wait: MatchedWait, offer: CodeOffer, linkAllowed = true): MatchedCode | undefined {
+  if (wait.kind === "code") {
+    const code = oneCode(wait, offer);
+    return code === undefined ? undefined : { kind: "code", value: code };
+  }
+  const url = offer.channel === "mail" && linkAllowed ? oneLink(wait, offer) : undefined;
+  if (wait.kind === "link") return url === undefined ? undefined : { kind: "link", url };
+  const code = oneCode(wait, offer);
+  return code === undefined && url === undefined
+    ? undefined
+    : { kind: "any", value: code ?? null, url: url ?? null };
 }
 
 /** Whether fumi's receive time of `offer` is inside the wait. */
@@ -193,7 +216,7 @@ export function matchOffer(
 ): MatchedValue | undefined {
   if (!inWindow(wait, offer)) return undefined;
   const via = sourceFits(wait, offer, modelSaidYes);
-  const value = via && valueOf(wait, offer);
+  const value = via && valueOf(wait, offer, via !== "model");
   return value && via ? { ...value, via } : undefined;
 }
 
@@ -201,12 +224,12 @@ export function matchOffer(
  * Whether `offer` matches `wait` by every rule but the sender (the time, the channel, the
  * kind and the one code of the wait's length), fails steps 1 and 2, and reaches step 3,
  * which asks the model: mail of an authenticated domain that is neither the site nor
- * learned, or an SMS without a WebOTP line. Only a code wait is ever asked about, so
- * ordinary mail and every link cost no model call.
+ * learned, or an SMS without a WebOTP line. Only a code wait, or an `any` wait for its
+ * code alone, is ever asked about, so ordinary mail and every link cost no model call.
  */
 export function needsModelCheck(wait: MatchedWait, offer: CodeOffer): boolean {
-  if (wait.kind !== "code" || !inWindow(wait, offer) || sourceFits(wait, offer, false))
+  if (wait.kind === "link" || !inWindow(wait, offer) || sourceFits(wait, offer, false))
     return false;
   if (sourceFits(wait, offer, true) !== "model") return false;
-  return valueOf(wait, offer) !== undefined;
+  return valueOf(wait, offer, false) !== undefined;
 }

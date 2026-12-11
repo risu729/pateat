@@ -413,6 +413,7 @@ function startRuntime(rt: Runtime) {
         rt.vars.account = parsed.account ?? DEMO_PROBE_ACCOUNT;
         rt.vars.probePasskey = parsed.passkey;
         rt.vars.probeTotp = parsed.totp === true;
+        rt.vars.probeNoPassword = parsed.password === "empty";
         rt.vars.probeStepWaitMs = parsed.stepWaitMs;
       }
       if (stored === undefined) return;

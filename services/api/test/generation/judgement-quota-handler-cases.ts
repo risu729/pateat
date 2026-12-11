@@ -1,4 +1,5 @@
 import { completionPromptVersion } from "@pateat/inference";
+import { builtInLoginSlots } from "@pateat/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { judgedInputs } from "@pateat/generation";
 import type { PageJudgementContext, Device } from "./context";
@@ -707,6 +708,71 @@ export function registerJudgementQuotaHandlerCases({
         device.ownerId,
       );
       expect(JSON.stringify(all)).not.toContain("012345");
+    });
+
+    it("learns an email-only page's send button and a link page after the sent route's press (ADR 0092)", async () => {
+      const device = await owner();
+      const start = observation("/login", [
+        element("email", "email", "Email"),
+        element("continue", "button", "Continue with email"),
+      ]);
+      state.replies.push({
+        text: JSON.stringify({
+          result: {
+            decision: "plan",
+            pageKind: "sign-in",
+            irreversible: "no",
+            fields: [{ slot: "username", candidate: "email" }],
+            action: { candidate: "continue", purpose: "advance" },
+            sendButton: "continue",
+          },
+        }),
+      });
+      const generated = await post(device, "/v1/recipes/generate", {
+        version: 1,
+        observation: start,
+        slots: [builtInLoginSlots.username],
+        signedIn: false,
+      });
+      expect(generated.status).toBe(200);
+      const first = (await generated.json()) as {
+        status: string;
+        change: { recipeId: string; recipe: never };
+      };
+      expect(route(first.change.recipe).sent).toEqual({
+        path: "/login",
+        target: { by: "id", value: "continue" },
+      });
+      const sentPage = {
+        ...observation("/login/check", [element("resend", "button", "Resend")]),
+        headings: ["Check your email"],
+      };
+      const judged = async (named: "sent" | "password") => {
+        state.replies.push(judgeReply({ decision: "challenge", link: true }));
+        const response = await post(device, `/v1/recipes/${first.change.recipeId}/completion`, {
+          version: 1,
+          slots: [],
+          revision: 1,
+          route: named,
+          observation: { ...sentPage, path: named === "sent" ? "/login/check" : "/login/other" },
+        });
+        return (await response.json()) as { status: string; change?: { recipe: never } };
+      };
+      // A password login's page that says a link was sent keeps no handler.
+      expect((await judged("password")).change).toBeUndefined();
+      const answer = await judged("sent");
+      expect(answer.status).toBe("challenge");
+      expect(route(answer.change!.recipe).handlers).toEqual([
+        { kind: "link", path: "/login/check" },
+      ]);
+      const logged = await rows(
+        "SELECT result FROM inference_log WHERE owner_id = ? AND role = 'judge' ORDER BY created_at",
+        device.ownerId,
+      );
+      expect(logged.map((row) => JSON.parse(String(row.result)))).toEqual([
+        { decision: "challenge", link: true },
+        { decision: "challenge", link: true },
+      ]);
     });
   });
 }

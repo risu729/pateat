@@ -900,7 +900,12 @@ WebOTP line names another host is never asked about). A code wait takes the one 
 code of `codeLength` (any length without one); a link wait, from mail that passed step 1
 or 2 only, the one distinct `https` link, by its normalized URL, whose host's
 registrable domain is the site or a learned `email` sender itself and that has no user
-name or password, and it is given that normalized URL. Exactly one matching wait is
+name or password, and it is given that normalized URL. An `any` wait, a `sent` login's
+before its next page is known
+([ADR 0092, delivery 8](../../docs/adr/0092-codes-and-links-sent-to-the-person.md#delivery-8-the-sent-route-and-the-link-page)),
+takes both by those rules, a link only from mail that passed step 1 or 2, and matches
+when it gets at least one; the model check is asked about it only for its code. Exactly
+one matching wait is
 given the value (`handled`); two or more become `ambiguous` (`not_applicable`); a
 matching wait that already holds a value becomes `spoiled` (`handled`), and one already
 ambiguous or spoiled stays the person's (`not_applicable`), so fumi still tells the
@@ -917,7 +922,9 @@ the object is never reset.
 
 The value is stored only sealed to the wait's key: an ephemeral P-256 ECDH key,
 HKDF-SHA-256 with the wait ID as salt and `pateat code-wait v1` as info, and AES-256-GCM
-over `{ kind: "code", value }` or `{ kind: "link", url }` with the source's `recipient`,
+over `{ kind: "code", value }`, `{ kind: "link", url }` or, for an `any` wait,
+`{ kind: "any", value, url }` (each `null` when the source gave none) with the source's
+`recipient`,
 `sender` and `channel` (`email` or `sms`) and the matching step that let it through
 (`via`: `site` for the site's own mail or an SMS that names it, WebOTP included,
 `learned` for a learned sender, `model` for the model check, from which the extension

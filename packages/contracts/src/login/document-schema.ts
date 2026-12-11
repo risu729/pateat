@@ -548,7 +548,7 @@ export function chooserRoute(
   if (click === "other-shown") {
     const shown = recipe.chooser.afterOther;
     if (!shown || shown.steps[0]!.path !== recipe.chooser.path) return undefined;
-    const { alternatives: _alternatives, passkey: _passkey, ...rest } = shown;
+    const { alternatives: _alternatives, passkey: _passkey, sent: _sent, ...rest } = shown;
     const parsed = v.safeParse(loginRecipeSchema, {
       ...rest,
       id: recipe.id,
@@ -568,8 +568,8 @@ export function chooserRoute(
         : recipe.chooser.other;
   if (!target) return undefined;
   const branch = chooserBranch(recipe, chooserClickBranch(click));
-  // A branch never starts a login, so it has no alternatives or passkey route.
-  const { alternatives: _alternatives, passkey: _passkey, ...rest } = branch ?? {};
+  // A branch never starts a login, so it has no alternatives, passkey or `sent` route.
+  const { alternatives: _alternatives, passkey: _passkey, sent: _sent, ...rest } = branch ?? {};
   const parsed = v.safeParse(loginRecipeSchema, {
     ...rest,
     version: 1,

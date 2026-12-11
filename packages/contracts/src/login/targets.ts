@@ -370,9 +370,10 @@ export const stepTargetCount = (step: v.InferOutput<typeof loginStepSchema>) =>
 /**
  * Ways a start page offers to sign in (ADR 0027); one is chosen from the item's facts
  * when a login starts. `password` runs the recipe's steps; `passkey` clicks the start
- * page's passkey sign-in button.
+ * page's passkey sign-in button; `sent` types the username and presses the button that
+ * sends a code or sign-in link (ADR 0092, delivery 8).
  */
-export const loginRouteSchema = v.picklist(["password", "passkey"]);
+export const loginRouteSchema = v.picklist(["password", "passkey", "sent"]);
 
 export type LoginTarget = v.InferOutput<typeof loginTargetSchema>;
 export type LoginMarkerTarget = v.InferOutput<typeof loginMarkerTargetSchema>;

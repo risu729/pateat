@@ -6,6 +6,7 @@ import {
   type LoginRecipe,
   variantsOf,
   passkeyStep,
+  sentRouteSteps,
   type LoginRoute,
   TOTP_HANDLER_SLOT,
   SENT_CODE_HANDLER_SLOT,
@@ -19,7 +20,10 @@ import { detailFieldInputs } from "./details";
  * `variant` indexes the password route's variants: 0 is the recipe's own `slots` and
  * `steps`, 1 to 3 its `alternatives`. The `passkey` route has no variants.
  */
-export type LoginRouteChoice = { route: "password"; variant: number } | { route: "passkey" };
+export type LoginRouteChoice =
+  | { route: "password"; variant: number }
+  | { route: "passkey" }
+  | { route: "sent" };
 /** One identifier set of the password route: the slots it fills and its steps. */
 export type PasswordVariant = { slots: string[]; steps: LoginStep[] };
 /** The password route's variants in order: the recipe's own, then its alternatives. */
@@ -60,13 +64,15 @@ export function routeSteps(
 ): LoginStep[] {
   if (choice.route === "passkey")
     return [recipe.passkey ? passkeyStep(recipe.passkey) : requestStep(recipe, from)];
+  if (choice.route === "sent") return sentRouteSteps(recipe);
   return passwordVariants(recipe)[choice.variant]?.steps ?? [];
 }
 /**
  * The slots the chosen route fills; a binding for a login on it covers exactly these. The
- * `passkey` route fills none.
+ * `passkey` route fills none, and the `sent` route the `username` alone (ADR 0092).
  */
 export function routeSlots(recipe: LoginRecipe, choice: LoginRouteChoice): string[] {
+  if (choice.route === "sent") return sentRouteSteps(recipe).length ? ["username"] : [];
   return choice.route === "password" ? (passwordVariants(recipe)[choice.variant]?.slots ?? []) : [];
 }
 /** Every slot of every route and variant, each once, in order. */
@@ -78,6 +84,10 @@ export function recipeSlots(recipe: LoginRecipe): string[] {
  * one is a sign-in page of the route, whichever variant ran, so it is not judged.
  */
 export function routeFillTargets(recipe: LoginRecipe, route: LoginRoute): LoginTarget[] {
+  if (route === "sent")
+    return sentRouteSteps(recipe).flatMap((step) =>
+      step.kind === "fill" ? step.fields.map((field) => field.target) : [],
+    );
   if (route !== "password") return [];
   const targets = passwordVariants(recipe).flatMap((variant) =>
     variant.steps.flatMap((step) =>
@@ -94,6 +104,7 @@ export function routeFillTargets(recipe: LoginRecipe, route: LoginRoute): LoginT
  */
 export function routePaths(recipe: LoginRecipe, route: LoginRoute): string[] {
   if (route === "passkey") return [recipe.passkey?.path ?? recipe.steps[0]!.path];
+  if (route === "sent") return recipe.sent ? [recipe.sent.path] : [];
   return [
     ...new Set(
       passwordVariants(recipe).flatMap((variant) => variant.steps.map((step) => step.path)),
@@ -110,6 +121,8 @@ export function routePaths(recipe: LoginRecipe, route: LoginRoute): string[] {
  */
 export function routeSignInTargets(recipe: LoginRecipe, route: LoginRoute): LoginTarget[] {
   const fills = routeFillTargets(recipe, "password");
+  // The `sent` route's start page still shows the username it typed (ADR 0092).
+  if (route === "sent") return routeFillTargets(recipe, "sent");
   if (route !== "passkey" || !recipe.passkey) return fills;
   const button = recipe.passkey.target;
   return [button, ...fills.filter((target) => !sameLoginTarget(target, button))];
@@ -189,9 +202,51 @@ export function passwordOnly(
  * (ADR 0053); every other recipe has it.
  */
 export function recipeHasRoute(recipe: LoginRecipe, route: LoginRoute): boolean {
+  if (route === "sent") return sentRouteSteps(recipe).length > 0 && !sentButtonLeadsOn(recipe);
   return route === "passkey"
     ? recipe.passkey !== undefined
     : route === "password" && passwordVariants(recipe).length > 0;
+}
+/**
+ * Whether the recipe shows that its `sent` button leads on to another page of a route
+ * instead of sending a code or link (ADR 0092, delivery 8): a password variant clicks it on
+ * its path and has another step after that click, as an identifier-first page's Continue
+ * before its password page. Such a recipe offers no `sent` route.
+ */
+export function sentButtonLeadsOn(
+  recipe: Pick<LoginRecipe, "steps" | "alternatives" | "sent">,
+): boolean {
+  const { sent } = recipe;
+  if (!sent) return false;
+  return [recipe.steps, ...(recipe.alternatives ?? []).map((variant) => variant.steps)].some(
+    (steps) =>
+      steps.some(
+        (step, index) =>
+          index < steps.length - 1 &&
+          step.kind === "click" &&
+          step.path === sent.path &&
+          sameLoginTarget(step.target, sent.target),
+      ),
+  );
+}
+/**
+ * Whether a `sent` button could be learned on the recipe's start page (ADR 0092, delivery
+ * 8): the recipe has no `sent` route, its first password variant types a `username` on its
+ * start path before its first effect, as the route would, and that first effect is no
+ * `advance` with more steps after it, as an identifier-first page's Continue, which a
+ * repair would only name again as the button.
+ */
+function sentRouteLearnable(recipe: LoginRecipe): boolean {
+  const { steps } = recipe;
+  const path = steps[0]?.path;
+  const first = steps.findIndex((step) => loginStepEffect(step) !== "prepare");
+  return (
+    path !== undefined &&
+    !recipe.passkeyOnly &&
+    !recipeHasRoute(recipe, "sent") &&
+    !(first !== -1 && first < steps.length - 1 && loginStepEffect(steps[first]!) === "advance") &&
+    sentRouteSteps({ ...recipe, sent: { path, target: { by: "id", value: "" } } }).length > 0
+  );
 }
 /**
  * Whether `layout` is the page a click on `button`'s passkey button leads to, where the
@@ -278,6 +333,19 @@ export function chooseLoginRoute(
   return variant === -1 ? undefined : { route: "password", variant };
 }
 /**
+ * Whether a new login takes the `sent` route (ADR 0092, delivery 8), tried last, after
+ * the passkey, SSO and password routes: the recipe has it, and the item holds a username
+ * (`username`) but neither a password nor a passkey, discoverable or not. Where the page
+ * may start it is the runtime's to check: each press makes the site send a mail.
+ */
+export function sentRouteFits(
+  recipe: LoginRecipe,
+  facts: Pick<LoginItemFacts, "password" | "passkey">,
+  username: boolean,
+): boolean {
+  return username && !facts.password && !facts.passkey && recipeHasRoute(recipe, "sent");
+}
+/**
  * The route the item would take that the recipe lacks (ADR 0058 A), for a new login whose
  * plan found no route from the item's facts: `passkey` when the item holds a discoverable
  * passkey, the page is one the passkey scripts run on (`passkeyPage`, ADR 0050) and the
@@ -285,13 +353,18 @@ export function chooseLoginRoute(
  * `password` variant of the recipe fills a `password` slot: a passkey-only recipe, or a
  * layout learned on a one-time-code page that shares the sign-in form's path and asks
  * for the code alone, which an item without its TOTP secret cannot run (an agent's
- * choice, 2026-11-17, #1676). A recipe generated again for the page may have that route.
- * A passkey that is not discoverable never counts.
+ * choice, 2026-11-17, #1676); else `sent` when the item holds a username on a page that may
+ * take that route (`username`), neither a password nor any passkey (`passkey` false, as a
+ * vault search found, never merely unknown), and the recipe lacks the route but types the
+ * username on its start page (ADR 0092, delivery 8). A recipe generated again for the page
+ * may have that route. A passkey that is not discoverable never counts for `passkey`.
  */
 export function heldRouteMissing(
   recipe: LoginRecipe,
-  facts: Pick<LoginItemFacts, "password" | "discoverablePasskey">,
+  facts: Pick<LoginItemFacts, "password" | "discoverablePasskey"> &
+    Partial<Pick<LoginItemFacts, "passkey">>,
   passkeyPage: boolean,
+  username = false,
 ): LoginRoute | undefined {
   if (facts.discoverablePasskey && passkeyPage && !recipeHasRoute(recipe, "passkey"))
     return "passkey";
@@ -300,6 +373,8 @@ export function heldRouteMissing(
       (step) => step.kind === "fill" && step.fields.some((field) => field.slot === "password"),
     );
   if (facts.password && !passwordVariants(recipe).some(fillsPassword)) return "password";
+  if (username && !facts.password && facts.passkey === false && sentRouteLearnable(recipe))
+    return "sent";
   return undefined;
 }
 /**
@@ -462,6 +537,8 @@ export function handoffStopOrMiss(
  * (ADR 0027 amendment of 2026-10-23): nothing is clicked.
  */
 export function handlerSteps(handler: LoginHandler, field = 0): LoginStep[] {
+  // A `link` page has no step: the login opens the link in its tab (ADR 0092).
+  if (handler.kind === "link") return [];
   if (handler.kind === "totp" || handler.kind === "sent-code") {
     const code = [
       {
@@ -518,6 +595,8 @@ export const handlerFact = {
   authenticator: "totp",
   // The code comes from the login's wait (ADR 0092), not from the item.
   "sent-code": undefined,
+  // The link comes from the login's wait too, and no step opens it (ADR 0092).
+  link: undefined,
   detail: undefined,
 } as const satisfies Record<LoginHandler["kind"], keyof LoginItemFacts | undefined>;
 /** The field a fill of `fieldId` reads: a Linked field's built-in source, or the field itself. */
