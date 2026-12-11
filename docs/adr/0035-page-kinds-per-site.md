@@ -1348,8 +1348,9 @@ frame named `same-site` only when it is of the page's site (`cardFormResultFits`
 The agent's choices, not confirmed by the owner:
 
 - The role uses the owner's judge models; there is no separate model setting.
-- The daily count of 50 card judgements per owner per UTC day is the agent's own choice,
-  not the owner's: the owner set no number. It is `CARD_FORM_JUDGEMENTS_PER_DAY`,
+- The daily count is 100 card judgements per owner per UTC day, set by the owner on
+  2026-12-11 (15:44 UTC) in place of the agent's first choice of 50. It is
+  `CARD_FORM_JUDGEMENTS_PER_DAY`,
   counted wherever the page was judged and answered `unavailable` `card-form-limit` past
   it. It counts requests, each once just before its first model call, however many
   calls a refusal's fallback or fast mode's retry at the standard speed made: the
