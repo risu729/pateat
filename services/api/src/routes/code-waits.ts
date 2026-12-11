@@ -6,9 +6,19 @@ import type { CodeWaits } from "../code-waits/object";
 import { apiError } from "../http";
 import { jsonBody, requireJsonBody, validate } from "../validation";
 
+/**
+ * The Worker's `CodeWaits` namespace, from `ctx.exports`: no binding names it, because a
+ * binding to a class that no deploy has provisioned yet refuses the version upload.
+ */
+export function codeWaitsNamespace(ctx: object): DurableObjectNamespace<CodeWaits> {
+  return (ctx as { exports: Cloudflare.Exports }).exports.CodeWaits;
+}
+
 /** The owner's `CodeWaits` object; every wait of the owner's devices lives in it. */
-export function codeWaitsOf(env: Env, ownerId: string): DurableObjectStub<CodeWaits> {
-  const namespace = env.CODE_WAITS as DurableObjectNamespace<CodeWaits>;
+export function codeWaitsOf(
+  namespace: DurableObjectNamespace<CodeWaits>,
+  ownerId: string,
+): DurableObjectStub<CodeWaits> {
   return namespace.get(namespace.idFromName(ownerId));
 }
 
@@ -32,7 +42,10 @@ const waitParam = validate("param", v.strictObject({ id: v.pipe(v.string(), v.uu
 export const codeWaitRoutes = new Hono<ApiEnv>()
   .post("/", requireJsonBody, jsonBody(codeWaitRequestSchema), async (c) => {
     const { ownerId, deviceId } = c.get("scope");
-    const created = await codeWaitsOf(c.env, ownerId).register(deviceId, c.req.valid("json"));
+    const created = await codeWaitsOf(codeWaitsNamespace(c.executionCtx), ownerId).register(
+      deviceId,
+      c.req.valid("json"),
+    );
     if (created === "bad_key") return apiError(c, 400, { error: "bad_request" });
     if (created === "limit") return apiError(c, 429, { error: "code_wait_limit" });
     return c.json(created, 201);
@@ -46,7 +59,10 @@ export const codeWaitRoutes = new Hono<ApiEnv>()
     const { ownerId, deviceId } = c.get("scope");
     let status: CodeWaitStatus | null;
     try {
-      status = await codeWaitsOf(c.env, ownerId).hold(deviceId, c.req.valid("param").id);
+      status = await codeWaitsOf(codeWaitsNamespace(c.executionCtx), ownerId).hold(
+        deviceId,
+        c.req.valid("param").id,
+      );
     } catch (error) {
       if (!holdCutShort(error)) throw error;
       status = { status: "waiting" };
@@ -56,12 +72,18 @@ export const codeWaitRoutes = new Hono<ApiEnv>()
   /** The device received the value; the object forgets it with the wait. */
   .post("/:id/ack", waitParam, async (c) => {
     const { ownerId, deviceId } = c.get("scope");
-    const removed = await codeWaitsOf(c.env, ownerId).remove(deviceId, c.req.valid("param").id);
+    const removed = await codeWaitsOf(codeWaitsNamespace(c.executionCtx), ownerId).remove(
+      deviceId,
+      c.req.valid("param").id,
+    );
     return removed ? c.body(null, 204) : apiError(c, 404, { error: "not_found" });
   })
   /** The login ended. */
   .delete("/:id", waitParam, async (c) => {
     const { ownerId, deviceId } = c.get("scope");
-    const removed = await codeWaitsOf(c.env, ownerId).remove(deviceId, c.req.valid("param").id);
+    const removed = await codeWaitsOf(codeWaitsNamespace(c.executionCtx), ownerId).remove(
+      deviceId,
+      c.req.valid("param").id,
+    );
     return removed ? c.body(null, 204) : apiError(c, 404, { error: "not_found" });
   });

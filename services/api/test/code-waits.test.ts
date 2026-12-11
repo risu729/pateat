@@ -1,6 +1,6 @@
 import type { CodeWaitStatus } from "@pateat/contracts";
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
-import { env } from "cloudflare:workers";
+import { env, exports } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { app } from "../src/app";
 import { domainFits, textNamesSite } from "../src/code-waits/match";
@@ -76,15 +76,15 @@ function sms(text: string, overrides: Partial<CodeOffer> = {}): CodeOffer {
 }
 
 const offer = (device: Device, source: CodeOffer, options = NO_SETTINGS) =>
-  codeWaitsOf(env, device.ownerId).offer(source, options);
+  codeWaitsOf(exports.CodeWaits, device.ownerId).offer(source, options);
 
 /** Resolves once `count` GETs are held on the wait: the signal to offer or remove after. */
 const held = (device: Device, id: string, count = 1) =>
-  codeWaitsOf(env, device.ownerId).whenHeld(id, count);
+  codeWaitsOf(exports.CodeWaits, device.ownerId).whenHeld(id, count);
 
 /** The wait's state now: the DO answers at once when it has one, else after a 0 ms bound. */
 const peek = (device: Device, id: string) =>
-  codeWaitsOf(env, device.ownerId).hold(device.deviceId, id, 0);
+  codeWaitsOf(exports.CodeWaits, device.ownerId).hold(device.deviceId, id, 0);
 
 async function readyCode(device: Device, wait: { id: string; privateKey: CryptoKey }) {
   const status = await peek(device, wait.id);
@@ -135,7 +135,11 @@ describe("code waits", () => {
     const device = await enrollOwner();
     const wait = await register(device);
     const started = Date.now();
-    const status = await codeWaitsOf(env, device.ownerId).hold(device.deviceId, wait.id, 50);
+    const status = await codeWaitsOf(exports.CodeWaits, device.ownerId).hold(
+      device.deviceId,
+      wait.id,
+      50,
+    );
     expect(status).toEqual({ status: "waiting" });
     expect(Date.now() - started).toBeGreaterThanOrEqual(50);
   });
@@ -183,12 +187,19 @@ describe("code waits", () => {
         },
       };
       const namespace = { idFromName: (name: string) => name, get: () => stub };
-      return { ...env, CODE_WAITS: namespace as unknown as Env["CODE_WAITS"] };
+      const ctx = {
+        waitUntil: () => {},
+        passThroughOnException: () => {},
+        props: {},
+        exports: { CodeWaits: namespace },
+      };
+      return ctx as unknown as ExecutionContext;
     };
-    const hold = (device: Device, failing: Env) =>
+    const hold = (device: Device, failing: ExecutionContext) =>
       app.request(
         `https://pateat.invalid/v1/code-waits/${crypto.randomUUID()}`,
         { headers: { Authorization: `Bearer ${device.token}` } },
+        env,
         failing,
       );
 
@@ -336,7 +347,7 @@ describe("matching mail", () => {
     const source = mail(change);
     expect(await offer(device, source)).toBe("not_applicable");
     expect(await peek(device, wait.id)).toEqual({ status: "waiting" });
-    const waits = codeWaitsOf(env, device.ownerId);
+    const waits = codeWaitsOf(exports.CodeWaits, device.ownerId);
     expect(await waits.receipt(source.operationId, source.requestSha256)).toBe("not_found");
   });
 
@@ -533,7 +544,7 @@ describe("ambiguity, spoiling and receipts", () => {
   it("gives one of two concurrent offers and spoils the wait with the other", async () => {
     const device = await enrollOwner();
     const wait = await register(device);
-    const stub = codeWaitsOf(env, device.ownerId);
+    const stub = codeWaitsOf(exports.CodeWaits, device.ownerId);
     const results = await Promise.all([
       stub.offer(mail(), NO_SETTINGS),
       stub.offer(mail({ codes: [{ value: "999999", length: 6 }] }), NO_SETTINGS),
@@ -545,7 +556,7 @@ describe("ambiguity, spoiling and receipts", () => {
   it("spoils a held wait whose value cannot be sealed, without resetting the object", async () => {
     const device = await enrollOwner();
     const wait = await register(device);
-    const stub = codeWaitsOf(env, device.ownerId);
+    const stub = codeWaitsOf(exports.CodeWaits, device.ownerId);
     await runInDurableObject(stub, (_, state) => {
       state.storage.sql.exec("UPDATE waits SET public_key = '{}' WHERE id = ?", wait.id);
     });
@@ -560,7 +571,7 @@ describe("ambiguity, spoiling and receipts", () => {
 
   it("answers a repeated offer with its stored result", async () => {
     const device = await enrollOwner();
-    const waits = codeWaitsOf(env, device.ownerId);
+    const waits = codeWaitsOf(exports.CodeWaits, device.ownerId);
     const source = mail();
     expect(await waits.receipt(source.operationId, source.requestSha256)).toBe("not_found");
     expect(await offer(device, source)).toBe("not_applicable");
@@ -577,7 +588,7 @@ describe("ambiguity, spoiling and receipts", () => {
 
   it("answers not_applicable for a known operation with another request hash", async () => {
     const device = await enrollOwner();
-    const waits = codeWaitsOf(env, device.ownerId);
+    const waits = codeWaitsOf(exports.CodeWaits, device.ownerId);
     const source = mail();
     expect(await offer(device, source)).toBe("not_applicable");
     const wait = await register(device);
@@ -600,10 +611,13 @@ describe("storage and expiry", () => {
       device,
       mail({ authenticatedDomain: "example.org", codes: [{ value: "731942", length: 6 }] }),
     );
-    const stored = await runInDurableObject(codeWaitsOf(env, device.ownerId), (_, state) => [
-      ...state.storage.sql.exec("SELECT * FROM waits").toArray(),
-      ...state.storage.sql.exec("SELECT * FROM receipts").toArray(),
-    ]);
+    const stored = await runInDurableObject(
+      codeWaitsOf(exports.CodeWaits, device.ownerId),
+      (_, state) => [
+        ...state.storage.sql.exec("SELECT * FROM waits").toArray(),
+        ...state.storage.sql.exec("SELECT * FROM receipts").toArray(),
+      ],
+    );
     const dump = JSON.stringify(stored);
     expect(dump).toContain("ciphertext");
     for (const clear of ["synthetic-secret", "731942", "person@example.com", "no-reply@luma.com"])
@@ -614,7 +628,7 @@ describe("storage and expiry", () => {
     const device = await enrollOwner();
     const wait = await register(device);
     await offer(device, mail());
-    const stub = codeWaitsOf(env, device.ownerId);
+    const stub = codeWaitsOf(exports.CodeWaits, device.ownerId);
     const shift = (by: number) =>
       runInDurableObject(stub, (_, state) => {
         state.storage.sql.exec("UPDATE waits SET since = since - ?1, expires = expires - ?1", by);
@@ -642,7 +656,7 @@ describe("storage and expiry", () => {
   it("sets its alarm to the expiry, then to the hour the expired wait is kept", async () => {
     const device = await enrollOwner();
     const wait = await register(device);
-    const stub = codeWaitsOf(env, device.ownerId);
+    const stub = codeWaitsOf(exports.CodeWaits, device.ownerId);
     const alarm = () => runInDurableObject(stub, (_, state) => state.storage.getAlarm());
     expect(await alarm()).toBe(wait.expires);
     const shifted = 11 * 60 * 1000;

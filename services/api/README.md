@@ -790,15 +790,15 @@ FROM problem_log ORDER BY created_at DESC, seq DESC LIMIT 50;
 ## Codes and links sent to the person
 
 [ADR 0092](../../docs/adr/0092-codes-and-links-sent-to-the-person.md), in
-`src/code-waits/` and `src/routes/code-waits.ts`. Each owner has one `CodeWaits`
-Durable Object (binding `CODE_WAITS`, `idFromName(ownerId)`, SQLite storage); D1 holds
-nothing of it. `POST /v1/code-waits` takes `{ site, title, channel, kind, codeLength?,
-publicKey }`: the page's registrable domain (lowercase, Public Suffix List with its
-private section, no IP address), its title (at most 300 characters), `email`, `sms` or
-`any`, `code` or `link`, the code's length (4 to 10, code waits only) and the public
-P-256 ECDH JWK the extension made for this wait. The object stamps `since` with its own
-clock; `expires` is ten minutes later. A wait is the registering device's, and an owner
-holds at most 8 live waits.
+`src/code-waits/` and `src/routes/code-waits.ts`. Each owner has one `CodeWaits` Durable
+Object (`ctx.exports.CodeWaits`, no binding, `idFromName(ownerId)`, SQLite storage); D1
+holds nothing of it. `POST /v1/code-waits` takes
+`{ site, title, channel, kind, codeLength?, publicKey }`: the page's registrable domain
+(lowercase, Public Suffix List with its private section, no IP address), its title (at
+most 300 characters), `email`, `sms` or `any`, `code` or `link`, the code's length (4 to
+10, code waits only) and the public P-256 ECDH JWK the extension made for this wait. The
+object stamps `since` with its own clock; `expires` is ten minutes later. A wait is the
+registering device's, and an owner holds at most 8 live waits.
 
 `offer(source, { senderDomains, smsSenders })` is a plain RPC method; fumi reaches it
 through `FumiOffer`, which is not built yet, so only tests call it. It first checks both
