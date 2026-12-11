@@ -744,9 +744,11 @@ recipe must still match. Broken built-in fields and changed recipe slots stay ou
 this repair. Recipe and pairing mutation epochs and the vault's current open snapshot
 are checked synchronously at the final settings mutation, after its asynchronous
 authorization reads. The service keeps
-excluded sites, allowed sites, site defaults and the synced vault policy per settings
-profile, and bindings, personal-detail links (`detailLinks`,
-[ADR 0061](adr/0061-personal-details-during-a-login.md)), SSO mappings
+excluded sites, allowed sites, site defaults, default cards (`cardSiteDefaults`,
+`cardDefault`,
+[ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-default-cards)) and the
+synced vault policy per settings profile, and bindings, personal-detail links
+(`detailLinks`, [ADR 0061](adr/0061-personal-details-during-a-login.md)), SSO mappings
 (`ssoMappings`, [ADR 0085](adr/0085-one-item-for-native-and-sso-login.md)) and learned
 code senders and keywords (`codeSenders`,
 [ADR 0092](adr/0092-codes-and-links-sent-to-the-person.md#learned-senders-and-keywords))
@@ -954,7 +956,7 @@ vocabulary contains login operations only.
 
 ### Choice-only revisions
 
-Every settings revision records its cause. Four causes write only a choice the person
+Every settings revision records its cause. Five causes write only a choice the person
 made, or a fact a completed login taught, which nothing already authorized depends on:
 a hostname chosen "Always for this
 site" in the passkey chooser (`passkey-browser-site`,
@@ -967,7 +969,11 @@ mapping saved or removed (`sso-mapping`,
 which a running login or flow never reads again and an open offer compares itself, and
 a code sender learned for a site (`code-sender`,
 [ADR 0092](adr/0092-codes-and-links-sent-to-the-person.md#delivery-6-the-sent-code-handler)),
-which only a later wait reads. All four are written at once, with no session buffer and
+which only a later wait reads, and a site's default card set or cleared in the popup
+(`card-default`,
+[ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-default-cards)), which
+only chooses the card the popup offers and no login or fill reads. All five are written
+at once, with no session buffer and
 no wait for a running login. A
 login, an open offer (a login's account choice being saved, a binding review, a
 confirmation, a detail fill from the popup or a vault passkey picked in the chooser) or
@@ -4147,13 +4153,20 @@ a letter or a stroke beside one of another script, as `〇` beside a digit, nor 
 can pass for a slash between two, as `ノ` in `1ノ2`, and no combining mark; else in
 Punycode alone), each host to fill, once (decoded by the same rule, its Punycode beside
 it), with the card details its documents take, the allowed card items with a
-number ordered by their last fill on this device (`pateat.card-uses.v1`), the one card
-chosen when it is the only one or the page's last four digits or brand decide it, and
-neutral reasons nothing can be filled. It shows under "This page" whatever
-`popupPageSection` says. Only a press of **Fill** (`card.fill`) fills a card: the worker
-checks the state, the settings and the item again, asks a re-prompt card's master
-password every time, reads the site's pause again, refuses a document on a site the
-exclusions or the allowed sites leave out, runs one **Fill** at a time per tab, and
+number ordered by their last fill on this device (`pateat.card-uses.v1`), the card
+chosen for the person and why (`apps/extension/src/login/card-choice.ts`, `chooseCard`:
+the only card, else the site's default, else the one card the page's last four digits
+or brand decide, else the default for all sites; none, marked as a conflict, when the
+site's default and the digits' card differ), the person's default cards among the cards,
+and neutral reasons nothing can be filled. The section's "Use as default for this site"
+sends `card.default` (popup only), and the worker writes the card's provider account
+and item ID for the top page's registrable domain, or clears it
+([default cards](adr/0035-page-kinds-per-site.md#implementation-of-the-default-cards)).
+It shows under "This page" whatever `popupPageSection` says. Only a press of **Fill**
+(`card.fill`) fills a card: the worker checks the state, the settings and the item
+again, asks a re-prompt card's master password every time, reads the site's pause
+again, refuses a document on a site the exclusions or the allowed sites leave out, runs
+one **Fill** at a time per tab, and
 sends each document its inputs without values (`card.fill.document`), one document after
 another so no two scroll the tab at once. Each document checks its inputs are found
 once, fit their detail, sit in one form, show once scrolled into view (at least 8 by 8
