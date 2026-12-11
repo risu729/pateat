@@ -1268,8 +1268,9 @@ writes no recipe (`GenerationCall` is a union keyed on its role: generation and 
 sign-in judge name a recipe, `card-form` none), so its request log rows have no recipe
 columns. The extension has only the typed call
 (`apps/extension/src/service/card-form.ts`), which keeps a judged answer only when its
-inputs and frames are the request's own, each once, and frames only for a top page
-(`cardFormResultFits`); any other answer is `failed` `unexpected-response`.
+inputs and frames are the request's own, each once, frames only for a top page, and a
+frame named `same-site` only when it is of the page's site (`cardFormResultFits`, with
+`cardFrameRoleFits`); any other answer is `failed` `unexpected-response`.
 
 - One request describes one document: the tab's top page or one frame's own page. Only
   the top page's lists frames, each as the top page shows the frame element (current
@@ -1306,14 +1307,17 @@ inputs and frames are the request's own, each once, and frames only for a top pa
 - The role's local checks refuse the whole answer when a candidate or frame is unknown
   or named twice, an input is not one the detail's fill rule admits, an input's
   `autocomplete` names another detail (`autocomplete`: another card field's, as `cc-csc`
-  for the number, or a personal-data token such as `name`, `postal-code`, `tel` or
-  `bday`; a sign-in token, `username`, `email`, `current-password`, `new-password` or
+  for the number, or a personal-data token such as `postal-code`, `tel` or `bday`; a
+  sign-in token, `username`, `email`, `current-password`, `new-password` or
   `one-time-code`, is `sign-in-field`; an expiry date's month or year part may carry its
-  own token or `cc-exp`), a format or part does not fit, the parts make no value, a
-  detail is named twice, the inputs are in more than one form of the document
-  (`several-forms`), or a frame whose origin's registrable domain (tldts, private
-  suffixes included, as `registrableSite` reads it) is not the page's is named
-  `same-site` (`frame-site`); a frame of another site may only be `payment-provider`,
+  own token or `cc-exp`, and a holder name's input `cc-name`, `name`, `cc-given-name` or
+  `cc-family-name`, as checkouts often mark their one name input), a format or part does
+  not fit, the parts make no value, a detail is named twice, the inputs are in more than
+  one form of the document (`several-forms`), or a frame whose origin is not the page's
+  and whose registrable domain (tldts, private suffixes included, as `registrableSite`
+  reads it) is not the page's is named `same-site` (`frame-site`; a frame at the page's
+  own origin is `same-site` even on an IP address or `localhost`, which have no
+  registrable domain); a frame of another site may only be `payment-provider`,
   `unrelated` or `unclear`, and one without an origin any role. One document's answer
   may name any card detail alone: a payment service may split the card over several
   frames, as Stripe Elements puts the number, expiry date and code each in a

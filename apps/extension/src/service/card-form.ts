@@ -54,8 +54,8 @@ export function createCardFormService(options: {
       if (answer.kind === "failed") return { outcome: "failed", reason: answer.error };
       const { result } = answer;
       if (result.status === "judged") {
-        // Kept only when it names the request's own inputs and frames, each once, and frames
-        // only for a top document.
+        // Kept only when it names the request's own inputs and frames, each once, frames
+        // only for a top document, and a `same-site` frame only of the page's site.
         if (!cardFormResultFits(request, result))
           return { outcome: "failed", reason: "unexpected-response" };
         return {

@@ -824,10 +824,11 @@ with the check's code when a candidate or frame is not the request's or is named
 an input is one the detail's fill rule does not admit (a holder name only in a text
 input, a brand only in a select, a card number's digit group only with a `maxlength`),
 an input's `autocomplete` names another detail (`autocomplete`: another card field's, or
-a personal-data one such as `postal-code`, `tel` or `bday`; a sign-in one is
-`sign-in-field`), a format or part does not fit the detail, a split value's parts make
-no value, the inputs are in more than one form (`group`, `several-forms`), or a frame
-whose `origin`'s registrable domain is not the page's is named `same-site`
+a personal-data one such as `postal-code`, `tel` or `bday`, though a holder name's input
+may be `name`, `cc-given-name` or `cc-family-name`; a sign-in one is `sign-in-field`), a
+format or part does not fit the detail, a split value's parts make no value, the inputs
+are in more than one form (`group`, `several-forms`), or a frame whose `origin` is
+neither the page's nor of the page's registrable domain is named `same-site`
 (`frame-site`). One document may name any card detail alone, since a payment service may
 put the number, expiry date and code each in its own frame; the device judges whether
 the page's documents make a card (`cardFormComplete`).

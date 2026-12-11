@@ -272,6 +272,20 @@ describe("the card judgement's answer, against its request", () => {
     expect(cardFormResultFits(inFrame, framed)).toBe(false);
   });
 
+  it("fits a frame named the page's own only when it is of the page's site", () => {
+    const own = { ...frame, id: "frame:2", origin: "https://pay.shop.example.test" };
+    const page = { ...request, frames: [frame, own] };
+    const named = (id: string) => ({
+      details: [],
+      frames: [{ frame: id, role: "same-site" as const }],
+    });
+    expect(cardFormResultFits(page, named("frame:2"))).toBe(true);
+    expect(cardFormResultFits(page, named("frame:1"))).toBe(false);
+    expect(
+      cardFormResultFits(page, { details: [], frames: [{ frame: "frame:1", role: "unclear" }] }),
+    ).toBe(true);
+  });
+
   it("calls a frame of another site never the page's own", () => {
     const page = "https://shop.example.test";
     expect(cardFrameRoleFits(page, { origin: "https://pay.shop.example.test" }, "same-site")).toBe(
@@ -292,6 +306,16 @@ describe("the card judgement's answer, against its request", () => {
     ).toBe(false);
     // A frame without an origin, as `about:blank`, is judged from the top page only.
     expect(cardFrameRoleFits(page, {}, "same-site")).toBe(true);
+    // A host with no registrable domain is its own site only at the page's own origin.
+    for (const origin of ["http://127.0.0.1:8080", "http://localhost:3000", "https://[::1]"]) {
+      expect(cardFrameRoleFits(origin, { origin }, "same-site")).toBe(true);
+      expect(
+        cardFrameRoleFits(origin, { origin: "https://js.payments.example" }, "same-site"),
+      ).toBe(false);
+    }
+    expect(
+      cardFrameRoleFits("http://127.0.0.1:8080", { origin: "http://127.0.0.2:8080" }, "same-site"),
+    ).toBe(false);
   });
 });
 

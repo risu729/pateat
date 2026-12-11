@@ -3932,7 +3932,8 @@ in `card_form_judgements` on the service (deleted with the owner's request log) 
 checked against the count on its request's first pass only, so a request it paid calls
 for is never refused for it. Nothing triggers it yet; the extension has only its
 transport (`apps/extension/src/service/card-form.ts`), which keeps a judged answer only
-when its inputs and frames are the request's own (`cardFormResultFits`). Sign-in
+when its inputs and frames are the request's own and a `same-site` frame is of the
+page's site (`cardFormResultFits`). Sign-in
 recipes, the synced detail links and the sign-in judge take the sign-in details only
 (`signInDetailSchema`), never a card's holder name or brand.
 

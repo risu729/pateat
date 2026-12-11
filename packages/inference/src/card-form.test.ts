@@ -270,7 +270,8 @@ describe("card judgement (ADR 0035 amendment of 2026-12-11)", () => {
     ["the number's input marked as the code's", "c13", "cc-csc", "card-number"],
     ["the code's input marked as the number's", "c6", "cc-number", "card-code"],
     ["the name's input marked as a postal code", "c7", "postal-code", "card-name"],
-    ["the name's input marked as a person's name", "c7", "name", "card-name"],
+    ["the name's input marked as the code's", "c7", "cc-csc", "card-name"],
+    ["the number's input marked as a person's name", "c13", "name", "card-number"],
     ["the number's input marked as a phone number", "c13", "tel", "card-number"],
     ["the number's input marked as a birthday", "c13", "bday", "card-number"],
     ["the expiry's input marked as its month", "c5", "cc-exp-month", "card-expiry"],
@@ -347,6 +348,20 @@ describe("card judgement (ADR 0035 amendment of 2026-12-11)", () => {
     };
     expect(await judge(cardForm(whole)).judge(top(dated))).toMatchObject({ status: "ok" });
   });
+
+  it.each(["name", "cc-given-name", "cc-family-name"] as const)(
+    "takes a holder name's input marked as a person's name (%s), as checkouts mark it",
+    async (autocomplete) => {
+      const page: LoginObservation = {
+        ...paymentPage,
+        candidates: paymentPage.candidates.map((candidate) =>
+          candidate.id === "c7" ? { ...candidate, autocomplete } : candidate,
+        ),
+      };
+      const details = [...whole, { candidate: "c7", field: "card-name" }];
+      expect(await judge(cardForm(details)).judge(top(page))).toMatchObject({ status: "ok" });
+    },
+  );
 
   it("refuses a frame of another site named the page's own", async () => {
     const sameSite = { ...frame, id: "frame:2", origin: "https://pay.shop.example.test" };

@@ -167,11 +167,13 @@ type AnsweredDetail = Extract<Answer["result"], { decision: "card-form" }>["deta
 
 /**
  * The `autocomplete` tokens an input of each card detail may carry, besides none and `off`
- * (WHATWG HTML's card field names): its own, or for an expiry date's month or year that
- * part's or the whole date's. Any other the description shows, another card detail's or a
- * personal or sign-in detail's (`postal-code`, `tel`, `email`, `current-password`…), says
- * the input is not the one the model named (the owner's choice for ADR 0035's amendment of
- * 2026-12-11: the local rules check the inputs the AI names).
+ * (WHATWG HTML's card field names): its own, for an expiry date's month or year that
+ * part's or the whole date's, and for a holder name also `name`, `cc-given-name` or
+ * `cc-family-name`, which checkouts often put on their one name input. Any other the
+ * description shows, another card detail's or a personal or sign-in detail's
+ * (`postal-code`, `tel`, `email`, `current-password`…), says the input is not the one the
+ * model named (the owner's choice for ADR 0035's amendment of 2026-12-11: the local rules
+ * check the inputs the AI names).
  */
 function autocompleteFits(
   field: CardDetail,
@@ -185,12 +187,18 @@ function autocompleteFits(
       : part === "year"
         ? token === "cc-exp-year" || token === "cc-exp"
         : token === "cc-exp";
+  if (field === "card-name")
+    return (
+      token === "cc-name" ||
+      token === "name" ||
+      token === "cc-given-name" ||
+      token === "cc-family-name"
+    );
   return (
     token ===
     {
       "card-number": "cc-number",
       "card-code": "cc-csc",
-      "card-name": "cc-name",
       "card-brand": "cc-type",
     }[field]
   );
@@ -259,8 +267,8 @@ function checkedDetail(
  * Checks a card judgement's answer against the request (ADR 0035 amendment of 2026-12-11):
  * each input once, each detail once (whole, or as one split value whose parts make one),
  * every input in one form of the document, and each frame one of the request's, once, and
- * `same-site` only when its origin, where the browser gave one, is of the page's own
- * registrable domain (`cardFrameRoleFits`). Any card detail may be named alone, as a frame
+ * `same-site` only when its origin, where the browser gave one, is the page's or of the
+ * page's own registrable domain (`cardFrameRoleFits`). Any card detail may be named alone, as a frame
  * that holds only the code; the device judges whether the page's documents together make
  * a card (`cardFormComplete`). Any failure refuses the whole answer.
  */

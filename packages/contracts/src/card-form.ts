@@ -63,8 +63,9 @@ export const cardFrameFillable = (role: CardFrameRole | undefined): boolean =>
  * Whether a frame of the top page of `pageOrigin` may have `role` (ADR 0035 amendment of
  * 2026-12-11): a frame whose origin the browser gave is `same-site` only when that origin's
  * registrable domain (public and private suffixes, as `registrableSite` reads them) is the
- * page's. A frame of another site is a payment service's, unrelated or unclear; one
- * without an origin, as `about:blank`, may have any role.
+ * page's, or that origin is the page's own, as on an IP address or a host with no
+ * registrable domain. A frame of another site is a payment service's, unrelated or
+ * unclear; one without an origin, as `about:blank`, may have any role.
  */
 export function cardFrameRoleFits(
   pageOrigin: string,
@@ -72,6 +73,7 @@ export function cardFrameRoleFits(
   role: CardFrameRole,
 ): boolean {
   if (frame.origin === undefined || role !== "same-site") return true;
+  if (frame.origin === pageOrigin) return true;
   const site = registrableSite(pageOrigin);
   return site !== undefined && registrableSite(frame.origin) === site;
 }
@@ -326,7 +328,8 @@ export type CardFormAbstention = v.InferOutput<typeof cardFormAbstentionSchema>;
 /**
  * Whether a judged answer fits the request it answers, as the device checks it before
  * keeping it (ADR 0035 amendment of 2026-12-11): each input one of the request's candidates,
- * once, and frames only for a top document, each one of the request's, once. The service
+ * once, and frames only for a top document, each one of the request's, once, and named
+ * `same-site` only when it is of the page's site ({@link cardFrameRoleFits}). The service
  * checks the same, and more, before it answers (`validateCardForm`).
  */
 export function cardFormResultFits(
@@ -340,7 +343,12 @@ export function cardFormResultFits(
     candidates.every((id) => request.observation.candidates.some((entry) => entry.id === id)) &&
     (result.frames === undefined || request.document === "top") &&
     new Set(frames).size === frames.length &&
-    frames.every((id) => (request.frames ?? []).some((frame) => frame.id === id))
+    (result.frames ?? []).every((named) => {
+      const frame = (request.frames ?? []).find((entry) => entry.id === named.frame);
+      return (
+        frame !== undefined && cardFrameRoleFits(request.observation.origin, frame, named.role)
+      );
+    })
   );
 }
 
