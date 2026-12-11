@@ -195,6 +195,12 @@ not implemented): a code page whose code was sent by email or SMS gives a `sent-
 handler, which types the code fumi offered for that login, and an item with neither a
 password nor a passkey gets a `sent` route, tried last.
 
+Amended on 2026-12-11 (owner, option A of a decision card at 06:13 UTC; implemented):
+on the `passkey` route, a passkey button that shows but cannot be pressed gets the
+account identifier first, typed with the recipe's leading `password` route fills, and is
+then pressed once it can be
+([A passkey button that waits for the identifier](#amendment-2026-12-11-a-passkey-button-that-waits-for-the-identifier)).
+
 Date: 2026-10-11
 
 ## Context
@@ -277,7 +283,9 @@ whether or not they hold a value; the two flags fix that (owner, 13:42 UTC).
    SSO), and recorded:
    1. `passkey`, if the recipe has that route and the item has a discoverable passkey;
       its button's click may go on with a layout that asks for the account first
-      ([amendment of 2026-11-18](#amendment-2026-11-18-a-passkey-button-before-the-account));
+      ([amendment of 2026-11-18](#amendment-2026-11-18-a-passkey-button-before-the-account)),
+      and a button that waits for the account identifier gets it typed first
+      ([amendment of 2026-12-11](#amendment-2026-12-11-a-passkey-button-that-waits-for-the-identifier));
    2. `sso`, if the item has it. An SSO item never uses `password` (ADR 0026);
    3. `password`, if the item has a password and its binding fills one variant.
 
@@ -2358,3 +2366,96 @@ Decision:
 - `acceptsSecret` still takes a `one-time-code` input or a detail's text input with a
   `maxlength` of 0; no recipe names one, as its form is flawed, and the fill's length
   check refuses the value if one did.
+
+## Amendment 2026-12-11: a passkey button that waits for the identifier
+
+On JRE ID's sign-in (`/idcs/contents/login`, a single-page site with two views on the
+same path), the passkey view has an account input
+(`<input type="text" name="id" autocomplete="username">`), a button
+"パスキーでログインする" that keeps its `disabled` attribute until that input holds
+text, and a button "パスワードでログインする" that goes on to the password view. With an
+account typed, the passkey button calls `navigator.credentials.get` (RP ID
+`id.jreast.co.jp`, one allowed credential, modal mediation). The password view has a
+small enabled "パスキーでログインする", inputs `name=id` and `name=password`, and a
+disabled "ログインする". The stored recipe has one layout: a `prepare` fill of the
+`username` slot into `name=id`, then an `advance` click on "パスワードでログインする",
+both on the start path; its `passkey` button is "パスキーでログインする" on that path,
+its completion "ログアウト", and its `maxSubmissions` 1.
+
+In the owner's log of 2026-12-11 the login took the `passkey` route (one click on the
+recipe's button, `routeSteps`) and ended `retry-limit` with `unsubmitted` after 32,880
+ms: the click waited three times for a button it could press (the step wait of 10 s,
+then two retries; the readiness miss was `not-clickable`), and nothing typed the
+account. The
+[amendment of 2026-11-18](#amendment-2026-11-18-a-passkey-button-before-the-account)
+does not apply: it handles a button whose click leads to another layout that asks for
+the account, while this button needs the account before its click, on one layout.
+
+Decision (owner, option A of a decision card, 2026-12-11 06:13 UTC; the details below
+the first point are the agent's choice):
+
+- **Identifier first.** On the `passkey` route, when the recipe's passkey button shows
+  on the page but cannot be pressed (its readiness check finds the one element and reads
+  `not-clickable`, as for a `disabled` button; never `missing`, several matches or a
+  `hidden` attribute), Pateat first types the account identifier with the recipe's
+  leading `password` route steps, then waits for the button until it can be pressed,
+  bounded by the usual step wait (ADR 0082), presses it once, and the page's passkey
+  request is answered with the login's item, as on any `passkey` login. The value is the
+  item's own identifier, read as the `password` route reads it.
+- **Which steps.** The leading `fill` steps of the recipe's own steps (variant 0 of the
+  `password` route) on the button's path that only prepare (no effect, no software
+  keyboard, no chosen characters) and fill neither the `password` nor a TOTP code
+  (`identifierFirstSteps`). None on a recipe with alternatives or a passkey-only one.
+  The account's plan on that variant must hold for the login's own account (connection
+  and item), and its binding must read none of the item's password, a TOTP code or a
+  concealed custom field into the slots those steps fill (`readsSecret`, scoped to those
+  slots). That check is made again by the policy check before every step (`allowed`),
+  since a recipe revised meanwhile, a vault resync that changes a field's kind or a
+  worker that restarted could change it, and each of those fills' fields is checked
+  again before its value is read (the `password` or `totp` slot, or a field that is the
+  item's password, a TOTP code or a concealed field). Either ends the login as a policy
+  refusal (`POLICY_CHANGED`, cause `plan`, reason `identifier-secret`) without typing.
+  The policy check also runs before the click and the passkey answer, so such a change
+  after the identifier was typed refuses the press too. A field counts as a secret as
+  the fill itself classes it (`loginSecretKind`), and also by the binding's slot name.
+- **When.** In state `ready` at the route's only step, with nothing in flight, nothing
+  submitted, no handler entered, no stop, no later start, no chooser, not a fill-only or
+  sign-in fill login, not settled, and in the tab's page (not a frame). The button is
+  observed once before its wait, so a button already shown disabled costs no step wait;
+  one that only shows disabled when its wait runs out (`not-clickable`) is observed
+  again then and gets the identifier if it still cannot be pressed; one that became
+  pressable by then gets nothing typed, its wait fails as any step's does, and the
+  step's retry presses it. An enabled button is pressed without typing anything, and
+  every other login waits for the button as before.
+- **Record.** The attempt event `IDENTIFIER_FIRST` names the number of those steps. The
+  login stays on the `passkey` route: its plan is those fills, then the button's click
+  (`identifierFirst` in the attempt, `attemptPlan`), and its binding is the `password`
+  variant 0's (`attemptFillRoute`). The fills prepare, so they spend no submission; the
+  click is the route's one submission, as before. A login that goes back to the
+  `password` route drops the mark and runs that route's own steps.
+- **After the press.** Unchanged: a button that still shows, disabled or not, is held as
+  the `passkey` route's click is (rule 3), never pressed twice, and the route never
+  falls back to typing the password.
+- **With the button's layout.** The two combine: when the press leads to another
+  layout that asks for the account first, the
+  [amendment of 2026-11-18](#amendment-2026-11-18-a-passkey-button-before-the-account)
+  switches to it as on any `passkey` login. Its checks take the button's click where it
+  now is, after the identifier's fills
+  (step `identifierFirst` of `identifierFirst + 1`), and `IDENTIFIER_LAYOUT` drops the
+  mark, so the layout runs its own steps with its own binding, which reads no secret at
+  all. The identifier may be typed twice, once on
+  each page, and nothing more is submitted than either rule alone allows: the fills
+  spend no submission, and the layout's budget holds the click's (an agent's choice).
+- **Log.** The attempt line of the change names it `routeChange: identifier-first`, with
+  the route still `passkey`; the login record's `used` stays `passkey` once the page's
+  request is answered.
+
+This is a general page rule ([ADR 0033](0033-no-site-specific-features.md)); no site is
+named in the code.
+
+Not chosen: switching to the `password` route with a stop just past the identifier and
+the button's click, as the amendment of 2026-11-18 does after its layout's Continue (the
+implementation first suggested; an agent's choice, not confirmed by the owner). Staying
+on the `passkey` route keeps that route's handling of its click (held while its button
+shows, its rejection rule, no fallback to the password) and its one submission, with no
+stop to keep a second for the answer.

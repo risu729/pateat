@@ -5,6 +5,7 @@ import {
   routeSlots,
   routeSteps,
   passwordOnly,
+  identifierFirstSteps,
   type LoginRouteChoice,
 } from "../login/routes";
 import {
@@ -29,6 +30,19 @@ export function attemptRouteChoice(
   if (metadata.route === "sso") throw new Error("SSO parent has no native execution route");
   // The schema requires a variant for the password route.
   return { route: metadata.route, variant: metadata.variant ?? 0 };
+}
+
+/**
+ * The route whose binding a running login fills with: its own, but the `password` route's
+ * variant 0 for a `passkey` login that types its identifier before its button, whose fills
+ * are that variant's (`identifierFirst`, ADR 0027 amendment of 2026-12-11).
+ */
+export function attemptFillRoute(
+  metadata: Pick<LoginAttemptMetadata, "route" | "variant" | "identifierFirst">,
+): LoginRouteChoice {
+  return metadata.route === "passkey" && metadata.identifierFirst !== undefined
+    ? { route: "password", variant: 0 }
+    : attemptRouteChoice(metadata);
 }
 
 /**
@@ -67,7 +81,7 @@ export function attemptPlan(
   recipe: LoginRecipe,
   metadata: Pick<
     LoginAttemptMetadata,
-    "route" | "variant" | "handlers" | "startStep" | "startPartial"
+    "route" | "variant" | "handlers" | "startStep" | "startPartial" | "identifierFirst"
   >,
 ): { step: LoginStep; handler?: number }[] | undefined {
   // A login that started with its step's password alone fills only that there.
@@ -83,6 +97,16 @@ export function attemptPlan(
     attemptRouteChoice(metadata),
     from,
   ).map((step) => ({ step }));
+  // A `passkey` login whose button waits for the identifier types it first (ADR 0027
+  // amendment of 2026-12-11); a recipe whose steps no longer start so runs nothing.
+  if (metadata.route === "passkey" && metadata.identifierFirst !== undefined) {
+    if (identifierFirstSteps(recipe) < metadata.identifierFirst) return undefined;
+    plan.unshift(
+      ...passwordVariants(recipe)[0]!
+        .steps.slice(0, metadata.identifierFirst)
+        .map((step) => ({ step })),
+    );
+  }
   if (metadata.route === "password" && metadata.startStep !== undefined && metadata.startPartial) {
     const step = started(plan[metadata.startStep]?.step);
     if (!step) return undefined;

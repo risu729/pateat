@@ -854,7 +854,7 @@ export function bridgeAnswer(rt: Runtime, run: Execution): number | undefined {
 export async function fallBack(
   rt: Runtime,
   run: Execution,
-  cause: Exclude<RouteChange, "page-request" | "passkey-button">,
+  cause: Exclude<RouteChange, "page-request" | "passkey-button" | "identifier-first">,
 ): Promise<void> {
   if (!current(rt, run) || terminal(run.metadata)) return;
   run.passkeyFailed = true;

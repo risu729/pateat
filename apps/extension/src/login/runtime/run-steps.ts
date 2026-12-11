@@ -62,6 +62,7 @@ import { submittedByPage, codeSubmitted } from "./handlers";
 import { listOf, listReadiness, listUsernames, listButtons } from "./markers";
 import { waitFor } from "./reconcile";
 import { switchLayout, siblingsAt } from "./continuation";
+import { identifierSecret, typeIdentifierFirst } from "./identifier-first";
 import { continueBefore, replaceableClick } from "./continue-before";
 import { detailFill, reportDetail } from "./detail-fill";
 import { pause } from "./session-store";
@@ -253,6 +254,10 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       // A final advance click also watches for a password input opening beside its
       // disabled button, whose page then replaces it (ADR 0018 amendment of 2026-11-03).
       const revealing = !onList && replaceableClick(rt, run, upcoming);
+      // A passkey button shown disabled until the identifier is typed gets it first, with
+      // the recipe's leading fills (ADR 0027 amendment of 2026-12-11).
+      if (!onList && (await typeIdentifierFirst(rt, run))) continue;
+      if (!current(rt, run) || run.metadata.state !== "ready") return;
       let miss: AwaitMiss | undefined;
       const waited = await timed(rt, run, "awaitMs", () =>
         waitFor(
@@ -281,6 +286,10 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
           run.metadata.state === "ready" &&
           (await codeSubmitted(rt, run))
         )
+          continue;
+        if (!current(rt, run) || run.metadata.state !== "ready") return;
+        // So does one that only became disabled while its wait ran (same amendment).
+        if (miss === "not-clickable" && !onList && (await typeIdentifierFirst(rt, run, miss)))
           continue;
         if (!current(rt, run) || run.metadata.state !== "ready") return;
         // Another layout's step may show where the layouts part (ADR 0060).
@@ -465,6 +474,12 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
             );
             return;
           }
+          // An identifier typed before a passkey button never reads a secret (ADR 0027
+          // amendment of 2026-12-11), whatever the policy check missed.
+          if (
+            await identifierSecret(rt, run, authorized.connection, operation.stepIndex, reference)
+          )
+            return;
           // Vault reads are serial so a denial stops before any later field is released.
           // The `totp` slot always fills a code made from its field, never the raw value.
           const code = field.slot === TOTP_HANDLER_SLOT;

@@ -26,6 +26,8 @@ export type CustomAccountVariant =
   | "uri"
   /** As `uri`, and the login also stores the TOTP key `bitwardenTotpSecret` (./totp). */
   | "uri-totp"
+  /** As `uri`, and the login also stores the synthetic FIDO2 credential of `passkey`. */
+  | "uri-passkey"
   /** A relying party and exact provider account, plus an unrelated saved default. */
   | "sso"
   /** The same provider uses exact URI matching for the login path. */
@@ -68,13 +70,14 @@ export function rawCustomAccount(
       ? { ...cipher.login, password: legacyUsername }
       : variant === "passkey"
         ? { ...cipher.login, fido2Credentials: [fidoCredential] }
-        : variant === "uri" || variant === "uri-totp"
+        : variant === "uri" || variant === "uri-totp" || variant === "uri-passkey"
           ? {
               ...cipher.login,
               uris: [
                 { uri: uriCiphertexts.uri, uriChecksum: uriCiphertexts.checksum, match: null },
               ],
               ...(variant === "uri-totp" ? { totp: totpCiphertext } : {}),
+              ...(variant === "uri-passkey" ? { fido2Credentials: [fidoCredential] } : {}),
             }
           : cipher.login;
   const data = JSON.parse(cipher.data) as Record<string, unknown>;
