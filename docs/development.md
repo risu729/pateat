@@ -258,7 +258,11 @@ runs their build scripts, then `mise run install`, because aube 2.7.0 rewrote `b
 into a form its own frozen install refused
 ([ADR 0032](adr/0032-aube-package-manager.md)); the fixes released in aube 2.7.1 are not
 checked here yet ([lockfile gaps](research/2026-10-12-aube-lockfile-gaps.md)). Renovate
-updates `bun.lock` with Bun too.
+updates `bun.lock` with Bun too. `bunfig.toml` holds Bun to the same 24-hour release
+age as aube: with `minimumReleaseAge = "1d"`, `bun add`, `bun update` and Renovate's
+lock updates resolve only versions published at least a day ago, transitive ones
+included, while versions `bun.lock` already pins install as locked. It exempts
+`@risu729/tsconfigs`, which the shared Renovate preset updates right after a release.
 
 `paranoid: true` runs the `esbuild` and `workerd` install scripts in aube's build jail,
 which on Linux needs Landlock and seccomp in the kernel. Where either is missing, every
