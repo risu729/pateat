@@ -7,15 +7,15 @@ export const codeWaitJa = {
     "Pateat：SMS で届くコードを {{time}} まで待っています。クリックすると待つのをやめられます。",
   "Pateat: waiting for the code sent by email or SMS, until {{time}}. Click to stop waiting.":
     "Pateat：メールか SMS で届くコードを {{time}} まで待っています。クリックすると待つのをやめられます。",
-  popupCodeWaitEmail_one: "メールで届くコードを待っています(残り {{count}} 分)",
-  popupCodeWaitEmail_other: "メールで届くコードを待っています(残り {{count}} 分)",
-  popupCodeWaitSms_one: "SMS で届くコードを待っています(残り {{count}} 分)",
-  popupCodeWaitSms_other: "SMS で届くコードを待っています(残り {{count}} 分)",
-  popupCodeWaitAny_one: "メールか SMS で届くコードを待っています(残り {{count}} 分)",
-  popupCodeWaitAny_other: "メールか SMS で届くコードを待っています(残り {{count}} 分)",
+  popupCodeWaitEmail_one: "メールで届くコードを待っています（残り {{count}} 分）",
+  popupCodeWaitEmail_other: "メールで届くコードを待っています（残り {{count}} 分）",
+  popupCodeWaitSms_one: "SMS で届くコードを待っています（残り {{count}} 分）",
+  popupCodeWaitSms_other: "SMS で届くコードを待っています（残り {{count}} 分）",
+  popupCodeWaitAny_one: "メールか SMS で届くコードを待っています（残り {{count}} 分）",
+  popupCodeWaitAny_other: "メールか SMS で届くコードを待っています（残り {{count}} 分）",
   "Stop waiting": "待つのをやめる",
   "Pateat no longer waits for a code on this page.":
-    "このページで Pateat が待っているコードはありません。",
+    "このページでは、Pateat はもうコードを待っていません。",
   "Pateat could not stop waiting. Try again.":
     "Pateat は待つのをやめられませんでした。もう一度お試しください。",
   "A code arrived by email but Pateat did not type it: {{why}}.":
@@ -32,9 +32,9 @@ export const codeWaitJa = {
     "コードを待っている複数のログインに当てはまりました",
   "you typed in the code field": "コードの入力欄に入力がありました",
   "the page no longer asked for a code sent to you":
-    "ページが送信されたコードを求めなくなっていました",
+    "ページが、送られてきたコードを求めなくなっていました",
   "the page changed before Pateat could type it": "Pateat が入力する前にページが変わりました",
-  "you stopped waiting for it": "コードを待つのをやめました",
+  "you stopped waiting for it": "「待つのをやめる」ボタンが押されました",
   "the login ended before Pateat could type it, as when its tab was closed":
-    "Pateat が入力する前にログインが終わりました (タブを閉じた場合など)",
+    "Pateat が入力する前にログインが終わりました（タブを閉じた場合など）",
 } satisfies Record<keyof typeof codeWaitEn, string>;

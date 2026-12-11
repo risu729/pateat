@@ -325,6 +325,11 @@ export const statusRequestSchema = v.strictObject({
   version: v.literal(1),
   type: v.literal("login.status.get"),
   tabId,
+  /**
+   * The origin of the page the popup shows, which a notice of a code that was not typed
+   * must share its site with to be given (ADR 0092); without it none is.
+   */
+  pageOrigin: v.optional(v.pipe(v.string(), v.maxLength(2048))),
 });
 /** A state, outcome or reason as the log names it. */
 const code = v.pipe(v.string(), v.maxLength(200));
@@ -456,6 +461,11 @@ export const pauseResponseSchema = v.variant("ok", [
     ok: v.literal(true),
     /** While paused: when the pause ends, in epoch milliseconds. */
     until: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
+    /**
+     * The code the tab's login waits for (ADR 0092), so the popup offers to stop it also
+     * while the settings hide the page section; only `login.pause.get` sends it.
+     */
+    codeWait: v.optional(codeWaitShownSchema),
   }),
   v.strictObject({ ok: v.literal(false), reason: v.picklist(["no-site", "storage-unavailable"]) }),
 ]);
@@ -470,7 +480,7 @@ export interface ChoiceClient {
   get(tabId: number): Promise<ChoiceResponse>;
   pick(request: PickRequest): Promise<PickResponse>;
   /** What Pateat did on the tab's page, for the popup's page section (ADR 0038). */
-  status(tabId: number): Promise<StatusResponse>;
+  status(tabId: number, pageOrigin: string): Promise<StatusResponse>;
   /** Logs the tab out of its site and in again with another account (ADR 0063). */
   switchTo(request: SwitchRequest): Promise<SwitchResponse>;
   /** Pauses automatic login of the tab's site, or resumes it (ADR 0062). */
@@ -497,10 +507,10 @@ export function createChoiceClient(send: (message: unknown) => Promise<unknown>)
         pickResponseSchema,
         await send({ version: 1, type: "login.choice.pick", ...request }),
       ),
-    status: async (tab) =>
+    status: async (tab, pageOrigin) =>
       v.parse(
         statusResponseSchema,
-        await send({ version: 1, type: "login.status.get", tabId: tab }),
+        await send({ version: 1, type: "login.status.get", tabId: tab, pageOrigin }),
       ),
     switchTo: async (request) =>
       v.parse(

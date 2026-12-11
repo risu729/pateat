@@ -36,13 +36,13 @@ describe("the code wait's line", () => {
 
   it("says the channel and the time left in Japanese", () => {
     expect(codeWaitText({ channel: "email", expires: minutes(9) }, now, ja)).toBe(
-      "メールで届くコードを待っています(残り 9 分)",
+      "メールで届くコードを待っています（残り 9 分）",
     );
     expect(codeWaitText({ channel: "sms", expires: minutes(1) }, now, ja)).toBe(
-      "SMS で届くコードを待っています(残り 1 分)",
+      "SMS で届くコードを待っています（残り 1 分）",
     );
     expect(codeWaitText({ channel: "any", expires: minutes(3) }, now, ja)).toBe(
-      "メールか SMS で届くコードを待っています(残り 3 分)",
+      "メールか SMS で届くコードを待っています（残り 3 分）",
     );
   });
 

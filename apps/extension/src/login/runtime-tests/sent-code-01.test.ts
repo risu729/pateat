@@ -154,7 +154,7 @@ describe("codes sent to the person (ADR 0092)", () => {
         answer(options?.signal),
       ),
       ackCodeWait: vi.fn<CodeWaits["ackCodeWait"]>(async () => undefined),
-      removeCodeWait: vi.fn<CodeWaits["removeCodeWait"]>(async () => undefined),
+      removeCodeWait: vi.fn<CodeWaits["removeCodeWait"]>(async () => false),
     };
     return { waits, handle };
   }

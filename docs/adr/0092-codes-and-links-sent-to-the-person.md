@@ -429,7 +429,9 @@ Chosen by an agent while building delivery 7 where this ADR is silent; not confi
 the owner. No setting and no page was added (owner, 2026-12-11).
 
 - **When it shows**: from the wait's registration (just before the click that leads to
-  the code page) until a code is typed, the person types or stops it, or the wait ends.
+  the code page) until the held request answers (a code came, or why none will), the
+  person types or stops it, or the wait ends. A code that came is no longer waited for,
+  so the badge and Stop go before the fill checks its recipient and types it.
 - **The badge**: `✉` in white on blue `#0369a1` for every channel, titled "Pateat:
   waiting for the code sent by email, until 14:05. Click to stop waiting." (or "by SMS",
   "by email or SMS"), with the service's `expires` as a local clock time, so the title
@@ -441,19 +443,27 @@ the owner. No setting and no page was added (owner, 2026-12-11).
   `chrome.storage.session`, so a restarted worker, which holds no wait, draws the badge
   again without it. It goes by itself at `expires`, a bound.
 - **The popup** says "Waiting for the code sent by email — 9 minutes left" ("by SMS",
-  "by email or SMS"; Japanese "メールで届くコードを待っています(残り 9 分)") in the
+  "by email or SMS"; Japanese "メールで届くコードを待っています（残り 9 分）") in the
   "This page" section, in place of "Logging in…". The worker sends the channel and
-  `expires` with the page status (`codeWait` of `login.status.get`); the popup rounds
-  the minutes left up, never below one, and redraws them with one timer to the next
-  change of the count. That timer only redraws the text; nothing waits on it, and the
-  popup's existing status reads every second draw it as well. With the section hidden by
-  the `popupPageSection` setting the popup shows neither the wait nor the notice; the
-  badge still shows the wait, and the person can type the code, which stops it.
-- **Stop waiting** (`login.code-wait.stop`) removes the wait on the service at once and
-  aborts the held request. The login's fill then reads `stopped` and ends `challenge`
-  with the page left as it is (`code-wait-stopped`), at once while it holds the wait,
-  else when it reaches the code page; it registers no second wait. The log line is
-  `login.code-wait` `ended` with the reason `stopped`.
+  `expires` with the page status (`codeWait` of `login.status.get`), and stops sending
+  it a minute's clock slack after `expires`, when the held request ends anyway; the
+  popup rounds the minutes left up, never below one. The status reads every second only
+  give the wait and its expiry; one display timer redraws the minutes left, to the next
+  change of the count, and nothing waits on it. With the section hidden by the
+  `popupPageSection` setting the wait's line and Stop waiting still show, from the
+  `codeWait` of `login.pause.get` the popup reads then, as the wait is what the tab does
+  now and the badge's tooltip offers to stop it; the notice does not.
+- **Stop waiting** (`login.code-wait.stop`, answered only to the popup page) removes the
+  wait on the service at once and aborts the held request. The login's fill then reads
+  `stopped` and ends `challenge` with the page left as it is (`code-wait-stopped`), at
+  once while it holds the wait, else when it reaches the code page; it registers no
+  second wait. The log line is `login.code-wait` `ended` with the reason `stopped`. Once
+  a code came, Stop answers `no-wait` and the code is typed; the person typing while the
+  fill reads the item's username still leaves the page to them, typing nothing and
+  teaching no sender. `DELETE /v1/code-waits/:id` answers `{ given }`, whether the
+  service had given the wait a code, so a code that came while the person stopped the
+  wait or typed, whose answer the aborted request lost, or as its tab closed, is still
+  told.
 - **The notice** says "A code arrived by email but Pateat did not type it: <why>." with
   one of: another address than the item's username, a value that could not be read as a
   code of the wait, a second source (`spoiled`), a source two waits matched
@@ -465,8 +475,12 @@ the owner. No setting and no page was added (owner, 2026-12-11).
   code is never shown; whether to show it stays undecided. The notice is kept per
   registrable site in `chrome.storage.session` (`pateat.code-notices.v1`: site, channel,
   reason and time only, at most 32), given to one status read of a page of that site and
-  then dropped, or dropped after 10 minutes; the popup keeps it on screen while it stays
-  open.
+  then dropped, or dropped after 10 minutes. The popup sends the origin of the page it
+  shows with `login.status.get` (`pageOrigin`), and the notice is given only when that
+  page is of the site of the tab's page then, so no read the popup drops takes it; the
+  popup keeps it on screen while it stays open on a page of that site. A login whose
+  fill reads an answer, then stops being the current run while it reads the username,
+  tells it as the login's end does (`ended`).
 
 ## Delivery
 

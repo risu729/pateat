@@ -14,6 +14,7 @@ import { Button } from "../options/button";
 import type { ReactNode } from "react";
 import { normalizeHostname } from "@pateat/contracts";
 import type { StatusResponse } from "../login/choice-wire";
+import type { CodeWaitShown } from "../login/code-wait-wire";
 import { DESCRIBED_WATCH_MAX_MS } from "../login/wire/constants";
 import { codeNoticeText, codeWaitText, useCodeWaitClock } from "./code-wait";
 
@@ -500,6 +501,7 @@ const ICONS = {
  */
 export function PageStatusSection({
   status,
+  codeWait: hiddenCodeWait,
   inPrivate = false,
   children,
   onOpenDiagnostics,
@@ -507,6 +509,11 @@ export function PageStatusSection({
   busy = false,
 }: {
   status: Status | undefined;
+  /**
+   * The code the tab's login waits for while the settings hide the page's status (ADR
+   * 0092): its line and Stop still show, as it is what the tab does now.
+   */
+  codeWait?: CodeWaitShown | undefined;
   children?: ReactNode;
   /** Stops the code the tab's login waits for (ADR 0092), offered while it waits. */
   onStopCodeWait?: (() => void) | undefined;
@@ -517,14 +524,21 @@ export function PageStatusSection({
   onOpenDiagnostics?: (() => void) | undefined;
 }) {
   const { t } = useTranslation(undefined, { i18n });
-  // Redrawn as the wait's minutes left change; the status reads draw it in between.
-  const now = useCodeWaitClock(status?.codeWait?.expires);
+  const codeWait = status ? status.codeWait : hiddenCodeWait;
+  // The display timer redraws the wait's minutes left as they change; the status reads
+  // only give the wait and its expiry.
+  const now = useCodeWaitClock(codeWait?.expires);
+  const lines: StatusLine[] = status
+    ? pageStatusLines(status, t, inPrivate, now)
+    : codeWait
+      ? [{ id: "code-wait", tone: "busy", text: codeWaitText(codeWait, now, t) }]
+      : [];
   return (
     <section className="popup-section" aria-labelledby="popup-page-heading">
       <h2 id="popup-page-heading">{t("This page")}</h2>
-      {status && (
+      {(status || lines.length > 0) && (
         <ul id="popup-page-status" className="popup-lines" aria-live="polite">
-          {pageStatusLines(status, t, inPrivate, now).map((line) => {
+          {lines.map((line) => {
             const Icon = ICONS[line.tone];
             return (
               <li
@@ -539,7 +553,7 @@ export function PageStatusSection({
           })}
         </ul>
       )}
-      {status?.codeWait && onStopCodeWait && (
+      {codeWait && onStopCodeWait && (
         <Button
           id="popup-stop-code-wait"
           type="button"

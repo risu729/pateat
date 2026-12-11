@@ -1,5 +1,5 @@
 import { registrableSite } from "@pateat/contracts/site";
-import type { CodeWaitResult } from "../../service/code-waits";
+import { CODE_WAIT_CLOCK_SLACK_MS, type CodeWaitResult } from "../../service/code-waits";
 import type {
   CodeNotice,
   CodeNoticeReason,
@@ -14,9 +14,12 @@ import type { Runtime } from "./state";
 // a notice, once, of a code the service gave the wait that was not typed. Nothing here
 // holds the code, its sender or its recipient.
 
-/** Whether the wait still waits for its code. */
+/**
+ * Whether the wait still waits for its code: none came yet (`arrived`, which also covers a
+ * code the fill is about to type), and it was neither ended, stopped nor typed over.
+ */
 function waiting(wait: SentCodeWait): boolean {
-  return !wait.ended && !wait.delivered && !wait.stopped && !wait.typed;
+  return !wait.ended && !wait.arrived && !wait.delivered && !wait.stopped && !wait.typed;
 }
 
 /**
@@ -57,6 +60,18 @@ export function unusedNotice(
 }
 
 /**
+ * What the popup says when the service, removing the wait, said it had given the wait a
+ * code that nothing here read, as one that came while the person stopped the wait or typed,
+ * or as its tab closed: the wait's channel, as the code's own is sealed.
+ */
+export function givenNotice(wait: Pick<SentCodeWait, "channel" | "stopped" | "typed">): CodeNotice {
+  return {
+    channel: wait.channel,
+    reason: wait.stopped ? "stopped" : wait.typed ? "typed" : "ended",
+  };
+}
+
+/**
  * Keeps the notice for the popup of the wait's site, once per wait: fumi does not notify
  * the person of a source the service claimed (ADR 0092).
  */
@@ -71,22 +86,32 @@ export function noticeSentCode(
   void rt.codeNotices.add(wait.site, notice).catch(() => undefined);
 }
 
-/** The code the tab's running login waits for, for the popup (ADR 0092). */
+/**
+ * The code the tab's running login waits for, for the popup (ADR 0092): none once the held
+ * request would have ended at the wait's expiry and its clock slack, as the badge, which
+ * goes at the expiry, no longer shows it either.
+ */
 export function sentCodeShown(rt: Runtime, tabId: number): CodeWaitShown | undefined {
   const run = rt.attempts.get(tabId);
   const wait = run && rt.sentCodes.get(run.metadata.id);
-  return wait && waiting(wait)
+  return wait && waiting(wait) && Date.now() <= wait.handle.expires + CODE_WAIT_CLOCK_SLACK_MS
     ? { channel: wait.channel, expires: wait.handle.expires }
     : undefined;
 }
 
-/** The notice of a code that came for the page's site and was not typed, given once. */
+/**
+ * The notice of a code that came for the page's site and was not typed, given once: only
+ * when the popup asked for the page it shows (`shownOrigin`) and that page is of the same
+ * site as the tab's page now, so a notice is never taken by a read the popup drops.
+ */
 export async function sentCodeNotice(
   rt: Runtime,
   pageOrigin: string,
+  shownOrigin: string | undefined,
 ): Promise<CodeNotice | undefined> {
   const site = registrableSite(pageOrigin);
-  return site ? rt.codeNotices.take(site).catch(() => undefined) : undefined;
+  if (!site || !shownOrigin || registrableSite(shownOrigin) !== site) return undefined;
+  return rt.codeNotices.take(site).catch(() => undefined);
 }
 
 /**
@@ -105,6 +130,13 @@ export function stopSentCode(rt: Runtime, tabId: number): CodeWaitStopResponse {
   delete wait.learn;
   wait.ended = true;
   wait.controller.abort();
-  void rt.codeWaits?.removeCodeWait(wait.handle);
+  // A code the service gave the wait as the person stopped it is told, as fumi does not.
+  void rt.codeWaits
+    ?.removeCodeWait(wait.handle)
+    .then((given) => {
+      if (given) noticeSentCode(rt, wait, givenNotice(wait));
+      return undefined;
+    })
+    .catch(() => undefined);
   return { ok: true };
 }

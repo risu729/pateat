@@ -132,6 +132,13 @@ export const codeWaitStatusSchema = v.variant("status", [
   v.strictObject({ status: v.literal("expired") }),
 ]);
 
+/**
+ * The answer to `DELETE /v1/code-waits/:id`: whether the wait held a code or link the
+ * service had given it (`ready`), which the device then never read, so it can tell the
+ * person that one came.
+ */
+export const codeWaitRemovedSchema = v.strictObject({ given: v.boolean() });
+
 export type CodeWaitRequest = v.InferOutput<typeof codeWaitRequestSchema>;
 export type CodeWaitSenders = v.InferOutput<typeof codeWaitSendersSchema>;
 export type CodeWaitPublicKey = v.InferOutput<typeof codeWaitPublicKeySchema>;
@@ -139,3 +146,4 @@ export type CodeWaitCreated = v.InferOutput<typeof codeWaitCreatedSchema>;
 export type SealedCodeWaitValue = v.InferOutput<typeof sealedCodeWaitValueSchema>;
 export type CodeWaitPlainValue = v.InferOutput<typeof codeWaitPlainValueSchema>;
 export type CodeWaitStatus = v.InferOutput<typeof codeWaitStatusSchema>;
+export type CodeWaitRemoved = v.InferOutput<typeof codeWaitRemovedSchema>;

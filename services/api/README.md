@@ -47,7 +47,7 @@ is sent. Contracts live in `packages/contracts/src/sync.ts`, `pairing.ts`, `mana
 | `POST /v1/code-waits` | Register a wait for a code or link sent to the person ([codes and links](#codes-and-links-sent-to-the-person)); 201 with `id` and `expires`, or 429 `code_wait_limit` past 8 live waits |
 | `GET /v1/code-waits/:id` | Held until the calling device's wait has a code or link, is ambiguous, spoiled or expired, or 25 seconds pass (`waiting`); 404 for another device's wait |
 | `POST /v1/code-waits/:id/ack` | The device received the value; the wait and its value are deleted; 204, or 404 |
-| `DELETE /v1/code-waits/:id` | The login ended; the wait is deleted; 204, or 404 |
+| `DELETE /v1/code-waits/:id` | The login ended; the wait is deleted; 200 with `given`, whether it held a code or link the service had given it, or 404 |
 | `POST /pair` | Create a device for the signed-in owner from an allowed extension; 201 with the credential, once. An owner's later device names `profileId` or a `newProfile` name; otherwise 409 `profile_required` with the profiles |
 | `GET /extension/profiles` | The owner's profiles, for the extension's profile editor; host-wide Access, and an allowlisted extension `Origin` or, as Chrome sends an extension's `GET`, no `Origin` with `Sec-Fetch-Site: none` and `Sec-Fetch-Mode: cors`; otherwise 403 `extension_not_allowed` |
 | `GET`, `PUT /extension/profiles/:profileId/settings` | Read or replace another profile like `/manage/api/profiles/:profileId/settings`, with the same guards; `PUT` always needs an allowlisted extension `Origin` |
@@ -927,10 +927,12 @@ code, link, recipient or sender is logged. A held `GET` is woken by any change t
 wait (a value, ambiguity, spoiling, removal); 25 seconds, or the wait's expiry if
 sooner, is only its bound. A hold the runtime cuts short (the object restarted, was
 evicted or is overloaded: an error with `retryable` or `overloaded` set) answers
-`waiting` like the bound, without an error log, and the extension asks again. The
-object's alarm forgets an expired wait's value at its expiry, keeps the wait an hour
-more so its `GET` answers `expired`, then deletes it, and deletes results older than
-seven days.
+`waiting` like the bound, without an error log, and the extension asks again. `DELETE`
+answers `{ given }`: true when the wait was `ready`, so a device that stopped holding
+its `GET` as the value came (the person stopped the wait or typed) can tell the person a
+code came, as fumi does not for a source the service claimed. The object's alarm forgets
+an expired wait's value at its expiry, keeps the wait an hour more so its `GET` answers
+`expired`, then deletes it, and deletes results older than seven days.
 
 ### FumiOffer
 

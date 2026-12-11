@@ -1,4 +1,8 @@
-import { codeWaitRequestSchema, type CodeWaitStatus } from "@pateat/contracts";
+import {
+  codeWaitRequestSchema,
+  type CodeWaitRemoved,
+  type CodeWaitStatus,
+} from "@pateat/contracts";
 import { Hono } from "hono";
 import * as v from "valibot";
 import type { ApiEnv } from "../auth";
@@ -79,12 +83,17 @@ export const codeWaitRoutes = new Hono<ApiEnv>()
     );
     return removed ? c.body(null, 204) : apiError(c, 404, { error: "not_found" });
   })
-  /** The login ended. */
+  /**
+   * The login ended. Answers whether the service had given the wait a code or link, so a
+   * device that stopped holding it as one came can tell the person.
+   */
   .delete("/:id", waitParam, async (c) => {
     const { ownerId, deviceId } = c.get("scope");
     const removed = await codeWaitsOf(codeWaitsNamespace(c.executionCtx), ownerId).remove(
       deviceId,
       c.req.valid("param").id,
     );
-    return removed ? c.body(null, 204) : apiError(c, 404, { error: "not_found" });
+    return removed
+      ? c.json(removed satisfies CodeWaitRemoved)
+      : apiError(c, 404, { error: "not_found" });
   });

@@ -257,7 +257,7 @@ export async function handle(rt: Runtime, message: unknown, sender: Sender): Pro
     const pauseState = v.safeParse(pauseStateRequestSchema, message);
     if (pauseState.success) return pauseStateFor(rt, pauseState.output.tabId);
     const asked = v.safeParse(statusRequestSchema, message);
-    if (asked.success) return popupStatus(rt, asked.output.tabId);
+    if (asked.success) return popupStatus(rt, asked.output.tabId, asked.output.pageOrigin);
     const stopWait = v.safeParse(codeWaitStopRequestSchema, message);
     if (stopWait.success) return stopSentCode(rt, stopWait.output.tabId);
     const pick = v.safeParse(pickRequestSchema, message);

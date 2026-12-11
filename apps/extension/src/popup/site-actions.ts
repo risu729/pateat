@@ -410,7 +410,11 @@ export function createSiteActions({
       if (response.ok) setNotice({ tone: "success" });
       else
         say((translate) => translate("Pateat no longer waits for a code on this page."), "success");
-      await queryClient.invalidateQueries({ queryKey: ["popup", "page-status", tabId] });
+      await Promise.all(
+        ["page-status", "pause-state"].map((query) =>
+          queryClient.invalidateQueries({ queryKey: ["popup", query, tabId] }),
+        ),
+      );
     } catch {
       say((translate) => translate("Pateat could not stop waiting. Try again."), "error");
     } finally {

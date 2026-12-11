@@ -140,7 +140,8 @@ function fakeCodeWaits({ hold = false } = {}) {
       };
     keys.delete(id);
     held.get(id)?.resolve();
-    return { status: action === "ack" || method === "DELETE" ? 204 : 405 };
+    if (method === "DELETE") return { status: 200, body: { given: false } };
+    return { status: action === "ack" ? 204 : 405 };
   };
   return { seen, handle };
 }

@@ -2,11 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseLoginRecipe } from "@pateat/contracts";
 import type { CodeWaitHandle, CodeWaitResult, CodeWaits } from "../../service/code-waits";
 import type { LoginReport } from "../runtime/report";
+import { createLoginBadge, memoryBadgeStorage, setActionBadge } from "../badge";
 const fake = await vi.hoisted(async () => (await import("./browser-fake")).createBrowserFake());
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
 vi.stubEnv("MODE", "production");
 const { createRuntimeTestHarness } = await import("./harness");
-const { origin, target, recipe, harness } = createRuntimeTestHarness(fake);
+const { origin, target, recipe, sender, harness } = createRuntimeTestHarness(fake);
 
 // What the person sees of a login's wait for a code sent to them (ADR 0092, delivery 7):
 // the tab's badge and the popup's page section while it waits, the popup's stop of it, and
@@ -146,7 +147,7 @@ describe("the badge and popup of a code wait (ADR 0092)", () => {
         answer(options?.signal),
       ),
       ackCodeWait: vi.fn<CodeWaits["ackCodeWait"]>(async () => undefined),
-      removeCodeWait: vi.fn<CodeWaits["removeCodeWait"]>(async () => undefined),
+      removeCodeWait: vi.fn<CodeWaits["removeCodeWait"]>(async () => false),
     };
     return { waits, handle };
   }
@@ -160,15 +161,36 @@ describe("the badge and popup of a code wait (ADR 0092)", () => {
     url: "chrome-extension://synthetic-extension/popup.html",
   };
   type Popup = { login: { handle(message: unknown, sender: unknown): Promise<unknown> } };
-  const pageStatus = async (h: Popup) =>
-    (await h.login.handle({ version: 1, type: "login.status.get", tabId: 1 }, popupSender)) as {
+  /** The popup's status read of tab 1, for the page it shows (`pageOrigin`). */
+  const pageStatus = async (h: Popup, pageOrigin: string | null = origin) =>
+    (await h.login.handle(
+      {
+        version: 1,
+        type: "login.status.get",
+        tabId: 1,
+        ...(pageOrigin === null ? {} : { pageOrigin }),
+      },
+      popupSender,
+    )) as {
       ok: boolean;
       codeWait?: unknown;
       codeNotice?: unknown;
     };
   const stop = (h: Popup) =>
     h.login.handle({ version: 1, type: "login.code-wait.stop", tabId: 1 }, popupSender);
-  const badgeText = () => fake.state.badges[1]?.text;
+  const badgeText = (tabId = 1) => fake.state.badges[tabId]?.text;
+  /** A promise the test resolves itself, as a held request or a vault read it holds. */
+  function gate<T>() {
+    let open = (_value: T) => {};
+    const promise = new Promise<T>((resolve) => {
+      open = resolve;
+    });
+    return { promise, open: (value: T) => open(value) };
+  }
+  const learnedSenders = (h: ReturnType<typeof harness>) =>
+    h.store.update.mock.calls.filter(([, cause]) => cause === "code-sender").length;
+  const waitReports = (report: { mock: { calls: [LoginReport][] } }) =>
+    report.mock.calls.flatMap(([value]) => (value.type === "code-wait" ? [value] : []));
 
   it("shows the wait on the badge and in the popup, and the popup's stop leaves the page to the person", async () => {
     onClick({ login: toCode, confirm: toHome });
@@ -314,5 +336,184 @@ describe("the badge and popup of a code wait (ADR 0092)", () => {
     expect(after.codeWait).toBeUndefined();
     expect(after.codeNotice).toBeUndefined();
     expect(badgeText()).not.toBe("✉");
+  });
+  /**
+   * A login whose code comes at once and whose username read waits for `read`, the window
+   * between the code's arrival and its fill; `reading` turns true once the read starts.
+   */
+  function heldRecipientRead(
+    options: {
+      report?: (report: LoginReport) => void;
+      answer?: () => Promise<CodeWaitResult>;
+    } = {},
+  ) {
+    onClick({ login: toCode, confirm: toHome });
+    const { waits } = codeWaits(options.answer ?? (async () => code({ via: "model" })));
+    const h = harness(
+      {},
+      {
+        passkeys: noPasskey,
+        codeWaits: waits,
+        username: true,
+        ...(options.report ? { report: options.report } : {}),
+      },
+    );
+    const read = gate<string>();
+    const reading = { started: false };
+    h.fields.mockImplementation(async ({ fieldId }) => {
+      if (fieldId !== "login.username") return "synthetic-secret";
+      // The sign-in form's own fill reads it before the wait; only the recipient's is held.
+      if (!waits.awaitCodeWait.mock.calls.length) return "person@example.com";
+      reading.started = true;
+      return read.promise;
+    });
+    h.recipes.recipe.mockResolvedValue(sent);
+    return { h, waits, read, reading };
+  }
+
+  it("hides the wait once its code came, and typing during the recipient read types nothing", async () => {
+    const report = vi.fn<(report: LoginReport) => void>();
+    const { h, read, reading } = heldRecipientRead({ report });
+    expect(await h.hello()).toEqual({ ok: true });
+    await until(() => reading.started);
+    // The code came: neither the badge nor the popup offers to stop the wait any more, and
+    // a Stop sent from a popup that still showed it answers that nothing waits.
+    expect(badgeText()).not.toBe("✉");
+    expect((await pageStatus(h)).codeWait).toBeUndefined();
+    expect(await stop(h)).toEqual({ ok: false, reason: "no-wait" });
+    await h.login.handle(
+      { version: 1, type: "login.document.code-typed", token: "synthetic-token" },
+      sender(),
+    );
+    read.open("person@example.com");
+    await until(settled("watching", "challenge"));
+    expect(codeFills()).toEqual([]);
+    expect(clicks("confirm")).toBe(0);
+    expect(learnedSenders(h)).toBe(0);
+    expect((await pageStatus(h)).codeNotice).toEqual({ channel: "email", reason: "typed" });
+    expect(waitReports(report).map((entry) => entry.outcome)).toEqual(["registered", "typed"]);
+  });
+
+  it("tells the popup the login ended when its tab closes during the recipient read", async () => {
+    const { h, waits, read, reading } = heldRecipientRead();
+    expect(await h.hello()).toEqual({ ok: true });
+    await until(() => reading.started);
+    for (const listener of fake.state.removed) listener(1);
+    read.open("person@example.com");
+    await until(() => waits.ackCodeWait.mock.calls.length === 1);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(codeFills()).toEqual([]);
+    expect(learnedSenders(h)).toBe(0);
+    expect((await pageStatus(h)).codeNotice).toEqual({ channel: "email", reason: "ended" });
+  });
+
+  it("types nothing when a code still came for a wait the person stopped first", async () => {
+    onClick({ login: toCode, confirm: toHome });
+    // The held request did not see the abort in time and brings the code anyway.
+    const { waits } = codeWaits(
+      (signal) =>
+        new Promise((resolve) =>
+          signal?.addEventListener("abort", () => resolve(code({ via: "model" })), {
+            once: true,
+          }),
+        ),
+    );
+    const h = harness({}, { passkeys: noPasskey, codeWaits: waits });
+    h.recipes.recipe.mockResolvedValue(sent);
+    expect(await h.hello()).toEqual({ ok: true });
+    await until(() => waits.awaitCodeWait.mock.calls.length === 1);
+    expect(await stop(h)).toEqual({ ok: true });
+    await until(settled("watching", "challenge"));
+    expect(codeFills()).toEqual([]);
+    expect(clicks("confirm")).toBe(0);
+    expect(learnedSenders(h)).toBe(0);
+    expect((await pageStatus(h)).codeNotice).toEqual({ channel: "email", reason: "stopped" });
+  });
+
+  it("tells the popup of a code the service gave the wait as the person stopped it", async () => {
+    onClick({ login: toCode, confirm: toHome });
+    const { waits, handle } = codeWaits(stopped);
+    // The aborted request lost the answer; the service says it had one.
+    waits.removeCodeWait.mockResolvedValue(true);
+    const h = harness({}, { passkeys: noPasskey, codeWaits: waits });
+    h.recipes.recipe.mockResolvedValue(sent);
+    expect(await h.hello()).toEqual({ ok: true });
+    await until(() => waits.awaitCodeWait.mock.calls.length === 1);
+    expect(await stop(h)).toEqual({ ok: true });
+    await until(settled("watching", "challenge"));
+    expect(waits.removeCodeWait).toHaveBeenCalledExactlyOnceWith(handle);
+    expect(codeFills()).toEqual([]);
+    // Only a read for a page of the site takes it: not one that names no page, nor one for
+    // a page of another site, which the popup would drop.
+    expect((await pageStatus(h, null)).codeNotice).toBeUndefined();
+    expect((await pageStatus(h, "https://other.test")).codeNotice).toBeUndefined();
+    expect((await pageStatus(h)).codeNotice).toEqual({ channel: "email", reason: "stopped" });
+    expect((await pageStatus(h)).codeNotice).toBeUndefined();
+  });
+
+  it.each([
+    ["typed", "the person typed"],
+    ["ended", "its tab closed"],
+  ] as const)(
+    "tells the popup of a code the service gave a wait ended as %s (%s)",
+    async (reason, _why) => {
+      onClick({ login: toCode, confirm: toHome });
+      const { waits } = codeWaits(stopped);
+      waits.removeCodeWait.mockResolvedValue(true);
+      const h = harness({}, { passkeys: noPasskey, codeWaits: waits });
+      h.recipes.recipe.mockResolvedValue(sent);
+      expect(await h.hello()).toEqual({ ok: true });
+      await until(() => waits.awaitCodeWait.mock.calls.length === 1);
+      if (reason === "typed")
+        await h.login.handle(
+          { version: 1, type: "login.document.code-typed", token: "synthetic-token" },
+          sender(),
+        );
+      else for (const listener of fake.state.removed) listener(1);
+      await until(() => waits.removeCodeWait.mock.calls.length === 1);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(codeFills()).toEqual([]);
+      expect((await pageStatus(h)).codeNotice).toEqual({ channel: "email", reason });
+    },
+  );
+
+  it("clears the badge of the tab Chrome replaced the wait's tab with", async () => {
+    const tabBadge = createLoginBadge({ setBadge: setActionBadge, storage: memoryBadgeStorage() });
+    onClick({ login: toCode, confirm: toHome });
+    const answer = gate<CodeWaitResult>();
+    const { waits } = codeWaits(() => answer.promise);
+    const h = harness({}, { passkeys: noPasskey, codeWaits: waits, badge: tabBadge });
+    h.recipes.recipe.mockResolvedValue(sent);
+    expect(await h.hello()).toEqual({ ok: true });
+    await until(() => waits.awaitCodeWait.mock.calls.length === 1);
+    expect(badgeText()).toBe("✉");
+    // Chrome discards the tab: the badge moves to its new ID, and so does the wait.
+    tabBadge.replaced(2, 1);
+    for (const listener of fake.state.replaced) listener(2, 1);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(badgeText(2)).toBe("✉");
+    answer.open({ status: "expired" });
+    await until(() => badgeText(2) !== "✉");
+  });
+
+  it("answers a stop only to the popup", async () => {
+    onClick({ login: toCode, confirm: toHome });
+    const { waits } = codeWaits(stopped);
+    const h = harness({}, { passkeys: noPasskey, codeWaits: waits });
+    h.recipes.recipe.mockResolvedValue(sent);
+    expect(await h.hello()).toEqual({ ok: true });
+    await until(() => waits.awaitCodeWait.mock.calls.length === 1);
+    const message = { version: 1, type: "login.code-wait.stop", tabId: 1 };
+    const answers = await Promise.all(
+      [
+        sender(),
+        { id: "synthetic-extension", url: "chrome-extension://synthetic-extension/options.html" },
+        { id: "another-extension", url: "chrome-extension://another-extension/popup.html" },
+      ].map((from) => h.login.handle(message, from)),
+    );
+    for (const answer of answers) expect(answer).not.toEqual({ ok: true });
+    expect(waits.removeCodeWait).not.toHaveBeenCalled();
+    expect(badgeText()).toBe("✉");
+    expect(await pageStatus(h)).toMatchObject({ codeWait: { channel: "email" } });
   });
 });

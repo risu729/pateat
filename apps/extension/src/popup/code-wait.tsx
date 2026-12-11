@@ -79,12 +79,19 @@ export function useCodeWaitClock(expires: number | undefined): number {
 }
 
 /**
- * The notice of a code that came and was not typed, kept while the popup is open: the
- * worker gives it to one status read only, so it shows once (ADR 0092).
+ * The notice of a code that came and was not typed, kept while the popup is open on a page
+ * of the same site: the worker gives it to one status read only, so it shows once (ADR
+ * 0092). `site` is the registrable site of the page the popup shows; on another, the kept
+ * notice is dropped.
  */
-export function useKeptCodeNotice(notice: CodeNotice | undefined): CodeNotice | undefined {
-  const [kept, setKept] = useState<CodeNotice>();
+export function useKeptCodeNotice(
+  notice: CodeNotice | undefined,
+  site: string | undefined,
+): CodeNotice | undefined {
+  const [kept, setKept] = useState<{ site: string; notice: CodeNotice }>();
   // Kept as it is read, so the next read without it still shows it.
-  if (notice && notice !== kept) setKept(notice);
-  return notice ?? kept;
+  if (notice && site && (kept?.notice !== notice || kept.site !== site)) setKept({ site, notice });
+  else if (!notice && kept && kept.site !== site) setKept(undefined);
+  if (notice) return notice;
+  return kept && kept.site === site ? kept.notice : undefined;
 }

@@ -1,11 +1,13 @@
 import { expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
+import { createDefaultSettings } from "../../../packages/contracts/src/index";
 import type { PopupPageContext } from "./context";
 
 // The page section while the tab's login waits for a code sent to the person, and once a
 // code came that was not typed (ADR 0092, delivery 7). Synthetic statuses only; no code
 // ever reaches the popup.
 export function registerPopupCodeWaitCases({
+  saved,
   store,
   mount,
   POLL_MS,
@@ -98,5 +100,33 @@ export function registerPopupCodeWaitCases({
     expect(choices.status.mock.calls.length).toBeGreaterThan(1);
     expect(lineText("code-notice")).toBe(said);
     expect(document.querySelector("#popup-stop-code-wait")).toBeNull();
+  });
+  test("with the page section hidden, the wait and its Stop still show (ADR 0092)", async () => {
+    const hidden = { ...createDefaultSettings(), popupPageSection: false };
+    const { client } = store(saved(0, hidden));
+    const choices = onPage({ recipe: "page", login: { state: "executing" } });
+    const expires = Date.now() + 4 * 60_000 + 30_000;
+    choices.pauseState.mockResolvedValue({ ok: true, codeWait: { channel: "any", expires } });
+    fakePolls();
+    await mount(client, "https://bank.example/verify", choices);
+    await expect
+      .poll(() => lineText("code-wait"))
+      .toBe("Waiting for the code sent by email or SMS — 5 minutes left");
+    // Only the wait: the page's status is never asked for.
+    expect(pageLines()).toEqual([
+      ["popup-page-code-wait", "Waiting for the code sent by email or SMS — 5 minutes left"],
+    ]);
+    expect(choices.status).not.toHaveBeenCalled();
+    expect(page.getByRole("link", { name: "Open the detailed log" }).query()).toBeNull();
+    choices.stopCodeWait.mockImplementation(async () => {
+      choices.pauseState.mockResolvedValue({ ok: true });
+      return { ok: true };
+    });
+    await page.getByRole("button", { name: "Stop waiting" }).click();
+    expect(choices.stopCodeWait).toHaveBeenCalledExactlyOnceWith(7);
+    // The pause state is read again at once, and the wait is gone with its section.
+    await expect.poll(() => document.querySelector("#popup-stop-code-wait")).toBeNull();
+    expect(document.querySelector("#popup-page-code-wait")).toBeNull();
+    expect(page.getByRole("heading", { name: "This page" }).query()).toBeNull();
   });
 }

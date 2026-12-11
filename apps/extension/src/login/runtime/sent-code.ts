@@ -27,7 +27,7 @@ import type { LoginReport } from "./report";
 import type { Authorized, Execution } from "./types";
 import type { Runtime } from "./state";
 import type { CodeWaitChannel } from "../code-wait-wire";
-import { noticeSentCode, showSentCode, unusedNotice } from "./sent-code-shown";
+import { givenNotice, noticeSentCode, showSentCode, unusedNotice } from "./sent-code-shown";
 
 // A login's wait for a code sent to the person by email or SMS (ADR 0092, delivery 6): it
 // is registered just before the click that leads to a `sent-code` handler's page, or on
@@ -56,6 +56,11 @@ export type SentCodeWait = {
    * its recipient nor its sender stays after its fill, nor after the wait ends.
    */
   result?: Promise<CodeWaitResult>;
+  /**
+   * The held request answered: the wait no longer waits, so the badge and the popup's Stop
+   * go at once, before the fill reads the answer (ADR 0092).
+   */
+  arrived?: true;
   /** The person typed into the code input during the wait, or after the code came. */
   typed?: true;
   /** A code of the wait was opened, so its end acknowledges it rather than removes it. */
@@ -267,9 +272,13 @@ export async function sentCodeValue(
   if (!wait.result) {
     const held = rt.codeWaits.awaitCodeWait(wait.handle, { signal: wait.controller.signal });
     wait.result = held;
-    // An answer nothing reads, as when the tab closes meanwhile, is still told once.
+    // An answer nothing reads, as when the tab closes meanwhile, is still told once. Once
+    // it came the wait no longer waits: a Stop then answers `no-wait`.
     void held.then((answer) => {
-      if (wait.result === held) wait.unread = unusedNotice(wait, answer);
+      if (wait.result !== held) return undefined;
+      wait.unread = unusedNotice(wait, answer);
+      wait.arrived = true;
+      showSentCode(rt, wait, false);
       return undefined;
     });
   }
@@ -281,7 +290,8 @@ export async function sentCodeValue(
   // Whatever came, the wait is no longer awaited.
   showSentCode(rt, wait, false);
   const waitedMs = Math.max(0, Date.now() - wait.registeredAt);
-  if (wait.typed || wait.stopped) {
+  // The person typed or stopped the wait before the code could be typed: the page is theirs.
+  const unused = () => {
     noticeSentCode(rt, wait, unusedNotice(wait, result, wait.typed ? "typed" : "stopped"));
     forgetResult(result);
     if (wait.stopped) {
@@ -290,7 +300,8 @@ export async function sentCodeValue(
     }
     reportWait(rt, run, "typed", { waitedMs });
     return leave("code-typed");
-  }
+  };
+  if (wait.typed || wait.stopped) return unused();
   if ("status" in result) {
     noticeSentCode(rt, wait, unusedNotice(wait, result));
     const reason = result.status === "failed" ? result.error : result.status;
@@ -317,9 +328,17 @@ export async function sentCodeValue(
       })
       .catch(() => undefined);
   if (!current(rt, run)) {
+    // Nothing types the code now: the popup is told, by the login's end when it still runs,
+    // as another run of it may read the answer again, else at once.
+    const notice = unusedNotice(wait, result);
+    if (rt.sentCodes.get(run.metadata.id) === wait) wait.unread = notice;
+    else noticeSentCode(rt, wait, notice);
     forgetResult(result);
     return undefined;
   }
+  // The person typed in the code's inputs while the username was read: no code goes in, and
+  // none teaches a sender.
+  if (wait.typed || wait.stopped) return unused();
   const fits = username ? recipientFits(result.recipient, username) : "unknown";
   username = "";
   if (fits === "differs") {
@@ -505,8 +524,19 @@ export function forgetSentCode(rt: Runtime, attemptId: string): void {
   if (wait.ended) return;
   wait.ended = true;
   wait.controller.abort();
-  const end = wait.opened ? rt.codeWaits?.ackCodeWait : rt.codeWaits?.removeCodeWait;
-  void end?.(wait.handle);
+  if (wait.opened) {
+    void rt.codeWaits?.ackCodeWait(wait.handle);
+    return;
+  }
+  // A code the service gave the wait as its held request was ended, as by the person's
+  // typing or a closed tab, is told too (ADR 0092).
+  void rt.codeWaits
+    ?.removeCodeWait(wait.handle)
+    .then((given) => {
+      if (given) noticeSentCode(rt, wait, givenNotice(wait));
+      return undefined;
+    })
+    .catch(() => undefined);
 }
 
 /**

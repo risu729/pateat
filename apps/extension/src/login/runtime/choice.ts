@@ -219,7 +219,11 @@ export async function popupChoice(rt: Runtime, tabId: number): Promise<ChoiceRes
  * has a recipe, and for which path; the page's state as this worker last saw it; and the
  * tab's last login and model request on that origin. Never a value, recipe step or query.
  */
-export async function popupStatus(rt: Runtime, tabId: number): Promise<StatusResponse> {
+export async function popupStatus(
+  rt: Runtime,
+  tabId: number,
+  shownOrigin?: string,
+): Promise<StatusResponse> {
   const live = rt.documents.get(frameKey({ tabId, frameId: 0 }));
   // The tab's own URL, since its page may not have announced yet.
   const tab = await browser.tabs.get(tabId).catch(() => undefined);
@@ -274,7 +278,7 @@ export async function popupStatus(rt: Runtime, tabId: number): Promise<StatusRes
   // A code the tab's login waits for, and one that came for the site and was not typed,
   // which the popup is told once (ADR 0092).
   const codeWait = sentCodeShown(rt, tabId);
-  const codeNotice = await sentCodeNotice(rt, pageOrigin);
+  const codeNotice = await sentCodeNotice(rt, pageOrigin, shownOrigin);
   const pageState = shown && {
     ...(shown.state ? { state: shown.state } : {}),
     ...(shown.reason ? { reason: shown.reason } : {}),

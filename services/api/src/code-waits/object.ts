@@ -232,17 +232,23 @@ export class CodeWaits extends DurableObject<Env> {
     return this.#status(after, Date.now()) ?? ({ status: "waiting" } satisfies CodeWaitStatus);
   }
 
-  /** Removes a wait: `ack` once its value was received, `remove` when its login ended. */
-  async remove(deviceId: string, id: string): Promise<boolean> {
-    const removed = this.ctx.storage.sql.exec(
-      "DELETE FROM waits WHERE id = ? AND device_id = ?",
-      id,
-      deviceId,
-    ).rowsWritten;
-    if (removed === 0) return false;
+  /**
+   * Removes a wait: `ack` once its value was received, `remove` when its login ended.
+   * `null` for an unknown wait or another device's; else whether the wait held a value the
+   * service had given it (`ready`), as one that came while the device stopped holding it.
+   */
+  async remove(deviceId: string, id: string): Promise<{ given: boolean } | null> {
+    const [removed] = this.ctx.storage.sql
+      .exec<{ state: State }>(
+        "DELETE FROM waits WHERE id = ? AND device_id = ? RETURNING state",
+        id,
+        deviceId,
+      )
+      .toArray();
+    if (!removed) return null;
     this.#wake(id);
     await this.#schedule(Date.now());
-    return true;
+    return { given: removed.state === "ready" };
   }
 
   #receipt(operationId: string) {

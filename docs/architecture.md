@@ -710,12 +710,14 @@ passkey". While the tab's login waits for a code sent to the person ([ADR
 0092](adr/0092-codes-and-links-sent-to-the-person.md#delivery-7-the-badge-and-popup),
 `apps/extension/src/popup/code-wait.tsx`), the login's line says what it waits for and
 the minutes left from the wait's `expires`, as "Waiting for the code sent by email — 9
-minutes left", redrawn by one timer when the count changes, and a **Stop waiting**
-button (`login.code-wait.stop`) removes the wait and ends the login `challenge`; a code
-that came for the site and was not typed is said once, with why and never the code, its
-sender or recipient, from a notice the worker keeps per site in `chrome.storage.session`
-for at most 10 minutes. A `no-route` refusal of an item without a password says why its
-login could not go on without one, by each `password-empty:<why>`
+minutes left", redrawn by one display timer when the count changes, and a **Stop
+waiting** button (`login.code-wait.stop`) removes the wait and ends the login
+`challenge`; both go once a code came, and both show also while the settings hide the
+page section. A code that came for the site and was not typed is said once, with why
+and never the code, its sender or recipient, from a notice the worker keeps per site in
+`chrome.storage.session` for at most 10 minutes and gives only to a status read whose
+page (`pageOrigin`) is of that site. A `no-route` refusal of an item without a password
+says why its login could not go on without one, by each `password-empty:<why>`
 ([ADR 0036](adr/0036-passkey-after-the-identifier.md), `later-start` of
 [ADR 0049](adr/0049-start-at-a-later-step.md)), and, outside a frame for an item that
 holds a passkey, that the passkey signs in only when it needs no username and the page
