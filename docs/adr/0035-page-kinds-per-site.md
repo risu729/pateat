@@ -1201,6 +1201,25 @@ Out of scope of the frame rule: a top page that draws a card form itself, or a s
 `about:blank` frame of the top's origin that does, can collect the number without any
 frame; the popup shows the top site prominently for that reason.
 
-Still to ask: which pages are sent for the card judgement, what an `unclear` frame
-offers, remembering the last card used on a site, and a keyboard shortcut like the
+- Which pages are sent (04:51 UTC, 「両方」): a page is sent for the card judgement
+  when it opens and shows a local hint (an input marked `cc-*`, or card words such as
+  カード番号, 有効期限, セキュリティコード, card number or CVC in an input's texts, read
+  in the frame that holds it; no list of payment-provider hosts), and otherwise when the
+  popup opens on a page not judged yet that shows inputs. Rejected: hints only, which
+  misses Japanese shops whose inputs show only 「0000 0000 0000 0000」, and the popup
+  only. A page is sent only with at least one card item the synced vault policy allows,
+  on an allowed site that is not excluded or paused, over https. Hints are read at page
+  changes, not after a fixed wait (ADR 0082). The worker makes the call and keeps its
+  result, so closing the popup loses nothing. A judgement is kept per origin and path; a
+  frame or input group it does not cover counts as not judged, and a frame added later
+  never inherits a role. Pages not tied to a login, such as a guest checkout, are sent
+  too, which widens [ADR 0016](0016-recipe-generation-trigger.md)'s pages
+  observed.
+- An `unclear` frame (04:51 UTC, 「入れず判定し直す」): Pateat fills nothing there, not
+  even the expiry or name, and the popup says why. `unclear` is not kept, so the page is
+  judged again when it changes. Rejected: the person approving the pair of sites once,
+  which would bring back the rule the AI judgement replaced and lets a frame aim for
+  `unclear`, and confirming each time.
+
+Still to ask: remembering the last card used on a site, and a keyboard shortcut like the
 official `autofill_card`.
