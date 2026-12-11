@@ -60,8 +60,9 @@ describe("unicodeHost", () => {
       "abc한글.kr",
       "paypal決済.com",
       "ㄅpay.tw",
-      // A Han or Bopomofo character that passes for a digit, a letter or a stroke beside
-      // a digit, a hyphen or Hangul, and a kana or Han slash beside a digit.
+      // A Han or Bopomofo character that passes for a digit, a letter, a stroke or a
+      // punctuation mark beside a digit, a hyphen or Hangul, and a kana or Han slash
+      // between two digits or hyphens.
       "123〇6.cn",
       "36〇.cn",
       "0120一456.jp",
@@ -72,8 +73,11 @@ describe("unicodeHost", () => {
       "乙00.jp",
       "1ㄧ2.tw",
       "한〇.kr",
+      "丶1.jp",
+      "1二3.jp",
       "1ノ2.jp",
-      "丿1.jp",
+      "1-ン-2.jp",
+      "0丿0.jp",
     ]) {
       const ascii = new URL(`https://${host}/`).hostname;
       expect(ascii, host).toContain("xn--");
@@ -107,6 +111,14 @@ describe("unicodeHost", () => {
       "ソニー.jp",
       "ノート-24.jp",
       "工ㄅ.tw",
+      // A kana or Han slash beside a digit or a hyphen on one side only, as Chromium
+      // shows it.
+      "カード-ソニー.jp",
+      "ラーメン-東京.jp",
+      "マンション123.jp",
+      "パン-1.jp",
+      "ソ-1.jp",
+      "丿1.jp",
     ]) {
       const ascii = new URL(`https://${host}/`).hostname;
       expect(unicodeHost(ascii), host).toBe(host);

@@ -372,6 +372,34 @@ describe("the popup's card Fill in a document", () => {
     expect(sent).toEqual([]);
   });
 
+  it("takes the values back when a cover is drawn over an input while it is typed", async () => {
+    // A cover that lets clicks through is read by the whole check once the input is typed.
+    for (const events of ["auto", "none"]) {
+      document.body.innerHTML = `<form><div style="position: relative">
+          <input id="number" type="tel" style="width: 200px; height: 24px"></div>
+        <input id="cvc" type="text" maxlength="3"></form>`;
+      const number = typed(window, "number");
+      number.addEventListener(
+        "input",
+        () =>
+          number.insertAdjacentHTML(
+            "afterend",
+            `<div style="position: absolute; inset: 0; background: white; pointer-events: ${events}"></div>`,
+          ),
+        { once: true },
+      );
+      // oxlint-disable-next-line no-await-in-loop -- one page at a time
+      const { result } = await install(window, TOP).fill([
+        { field: "card-number", target: byId("number") },
+        { field: "card-code", target: byId("cvc") },
+      ]);
+      expect(result, events).toEqual({ ok: false, reason: "field-changed" });
+      expect(value(window, "number"), events).toBe("");
+      expect(value(window, "cvc"), events).toBe("");
+      for (const cleanup of cleanups.splice(0)) cleanup();
+    }
+  });
+
   it("refuses an input scrolling cannot bring into view, and fills nothing", async () => {
     const tall = `<div style="height: 3000px"></div>`;
     const cases: [string, string, () => void][] = [

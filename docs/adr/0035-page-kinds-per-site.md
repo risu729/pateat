@@ -1698,10 +1698,12 @@ yet; the popup preselects only the only card or the one the page's digits decide
   (`xn--googe-en1h.com`, `goog丨e.com`), and so does one where a character that can pass
   for a digit, a letter or a stroke stands beside a character of another script, as an
   ASCII digit or hyphen: the Han and Bopomofo ones Chromium's IDN spoof checker lists
-  (`一 ㄧ 丨 乛 七 丅 十 〇 ㄒ ㄚ ㄟ ㄨ ㄩ ㄈ ㆺ ㆳ 工 ㆲ 讠 丁`, with `口` and `乙`
-  added) beside anything but Han, kana or Bopomofo, and its slashes
-  (`ノ ン ソ ゾ 丶 乀 乁 丿`) beside anything but Han or kana (`xn--1236-ix3c.cn`,
-  `123〇6.cn`; `xn--0120456-8t3k.jp`, `0120一456.jp`). Any other letter, as a non-ASCII
+  (`一 ㄧ 丨 乛 七 丅 十 〇 ㄒ ㄚ ㄟ ㄨ ㄩ ㄈ ㆺ ㆳ 工 ㆲ 讠 丁 丶`, the ideographs it
+  reads Kangxi radicals as, `亅 二 亠 冖 宀 巛`, with `口` and `乙` added) beside
+  anything but Han, kana or Bopomofo on either side, and, as Chromium, its slashes
+  (`ノ ン ソ ゾ 丶 乀 乁 丿`) between two of anything but Han or kana
+  (`xn--1236-ix3c.cn`, `123〇6.cn`; `xn--0120456-8t3k.jp`, `0120一456.jp`; `1ノ2.jp`),
+  so `マンション123.jp` and `パン-1.jp` show decoded. Any other letter, as a non-ASCII
   Latin one (`gıthub.com`, `pɑypal.com`), a Cyrillic or Lisu one that can pass for a
   Latin one (`xn--pple-43d.com`, `аpple.com` with a Cyrillic `а`), or one of any other
   script, keeps the name in Punycode, and the ASCII host is shown alone. Each
@@ -1763,108 +1765,136 @@ yet; the popup preselects only the only card or the one the page's digits decide
   each shadow root for that one task makes every element and pseudo-element hit-testable
   (`*, ::before, ::after { pointer-events: auto !important }`), so an overlay of
   `pointer-events: none` is found too; each element found over the input there must draw
-  nothing (no text of its own, no background colour or image, visible border or outline,
-  border image, box shadow, filter, backdrop filter, column rule, own `content`, list
-  marker, `::before` or `::after` content, top-layer `::backdrop` that draws or shadow
-  tree, and no image, canvas, video, frame or form control), as a transparent container
-  of notices over the page, or be one of the input's labels, or inside one, with a fully
-  transparent background and no background image, as a floating label
-  (`apps/extension/src/page/card-covered.ts`). While the sheet applies, the check also
-  walks the document and each shadow root it reads, one query and a computed style per
-  element, for what clicks cannot find there: an element still of `pointer-events: none`
-  (its own `style` attribute's or an `@layer`'s `!important`, or a transition with
-  `allow-discrete`) or `inert` whose box holds one of those points and that draws by the
-  same rules (a label of the input as above); an outline drawn at a point, also one of
-  an element around the input, which is drawn over what that element holds; an outer box
-  shadow reaching a point past its element's box (by its spread, larger offset and
-  blur); and a top-layer element's `::backdrop` that draws, unless the input is inside
-  that element. But for the backdrop and an outline around the input, each counts only
-  when it may be drawn over the input, as the paint order reads roughly: one in the top
-  layer is over an input outside it, else the higher `z-index` level of the stacking
-  context they share, a positioned element over one in flow at the same level, and the
-  later in tree order at the same level and kind, but for an outline, drawn after
-  everything in flow at its level; an element hidden, drawn at an opacity of 0 or of no
-  box is left out. The page cannot change what the check reads, but it can learn that
-  the check ran from the transition events of such an `allow-discrete` transition. So
-  Pateat refuses an input it finds hidden or covered by these checks, and no clip of any
-  shape leaves less of it; the checks are defence in depth, since the page's own scripts
-  can read a filled value anyway, and a page set on hiding an input can still do so.
-  Known gaps: text shadows; a `drop-shadow()` filter's shadow past its element's box; a
-  pseudo-element placed outside its element's box that keeps `pointer-events: none`;
-  custom scrollbars; another extension's closed overlay, read only by its host (a page
-  can attach such a tree to its own element right under `<body>`); a paint order the
-  rough reading above gets wrong; and a cover drawn after the check, while the value is
-  typed; an element's `overflow` clips only an input whose chain of containing blocks
-  passes through it (a fixed one's only through a transformed, filtered, `perspective`,
-  `preserve-3d`, paint- or layout-contained element, or one whose `will-change` names
-  such a property or `contain`), so a fixed dialog that scrolls itself over a page whose
-  `<body>` does not scroll is filled, and the root element's `overflow`, or `<body>`'s
-  while the root's is `visible` and neither applies containment, clips along the
-  viewport; an element of `display: contents`, which has no box, neither clips it nor
-  draws it at its opacity; the walk up ends at an open modal dialog, popover or
-  fullscreen element, which the top layer draws apart from the elements around it; an
-  input the elements around it clip away along an axis the person cannot scroll is not
-  scrolled to; one that `content-visibility: auto` skips out of view counts as rendered
-  until it is scrolled to), a frame's document showing in the tab's page
-  (`watchFrameShown`, [ADR 0086](0086-logins-in-frames-like-top-pages.md), here with the
-  observer's visibility tracking, `trackVisibility` with its least `delay` of 100 ms:
-  shown only once read and while Chromium reads the frame's root element as uncovered,
-  untransformed and opaque; a root element with no box, as of absolutely placed content,
-  is never read as visible, so its frame shows while it intersects; a browser without
-  the tracking never shows a frame), a frame's viewport at least 8 by 8 CSS pixels
-  holding each input whole, and each input of a frame, once in view, showing whole in
-  the tab's view as the same observer reads the input itself, asked afresh after the
-  scroll by observing the input and the root element anew: the part of the input in view
-  (its `intersectionRect`) is its whole box within a pixel's rounding and at least 8 by
-  8 CSS pixels, and either the input's own reading is visible or it lies inside the part
-  of the root element in view read as visible. When it does not show, the input is
-  scrolled into the tab's view, which scrolls the pages around the frame, and read once
-  more. The visibility tracking does not see the page around a frame clip it with
-  `overflow` or `clip-path`; the input's area does, from inside a frame of another
-  origin too, wherever the input lies against the root element's box (absolutely placed
-  content, a short root element, or content scrolling past a root element as tall as the
-  viewport), but only by the clip's bounding box, and neither sees a mask (`mask-image`,
-  `-webkit-mask-box-image`) around the frame. So each frame element around the document,
-  up to the tab's top page, must show its frame (`frameElementShown`): rendered and
-  drawn as an input must be wherever it lies against the viewport (not `inert`, an
-  opacity of at least 0.5 with every element around it, through no SVG filter or mask,
-  at least 8 by 8 CSS pixels once clipped), and neither it nor any element around it up
-  to the top layer clipped by a `clip-path` other than an `inset()` (Chromium computes
-  `rect()` and `xywh()` to one) or a reference box alone; a polygon, circle, ellipse,
-  path or SVG clip path refuses it. A frame reads those frame elements itself where each
-  page around it is of its own origin (`elementsShown`), and the worker asks the tab's
-  top document for the rest: before a frame's document gets its values, the worker sends
-  the top document `card.fill.frame` with the frame element's ID from its last
-  description, and the top document's content script, which holds that element and reads
-  each frame element up from it (each in a page of the top page's origin, as the
-  description walked them), answers with a new nonce it posts the frame only when they
-  all show their frames; the frame reports it (`card.frame`) and the worker gives the
-  values only when that report comes from the frame and document it fills, by the fill's
-  15-second bound (`apps/extension/src/login/card-fill-frame.ts`). A top document that
-  does not answer, does not hold the element or reads it as hidden, or a report from
-  another document or none, fills no frame and takes back what the documents before it
-  filled. This is read once per frame, just before its values are given; a page that
-  masks the frame later, while the frame types, is not seen. The input's own visibility
-  counts what the frame draws over it, as a card brand icon or a floating label, as
-  covering it, so it is needed only where the root element's reading cannot vouch for
-  the input's part of the frame, and only for an input the frame's own cover check above
-  (which finds an overlay of `pointer-events: none`) passed first. The document also
-  checks that no form or submit button around the inputs, a hidden one included, sends
-  them where the page refuses (`formDestinations`, `submitterDestinations`; a
-  `javascript:` action is the page's own). It then sends the worker its destinations off
-  its own origin and each input's `maxlength` (`card.fill.authorize`); the worker allows
-  a destination only on https and the document's or the top page's registrable domain,
-  and answers the values only once every document of the fill asked, and the tab, its
-  state, the settings and the site's pause are still those of the fill, read again for
-  each document after the first when its turn comes. Each document's values are made
-  when it asks; one whose inputs cannot take them, as digit groups the number does not
-  fit, stops the fill before any document gets a value. The documents check and fill one
-  after another, in the state's order with the top one first, so no two scroll the tab
-  at once: each is sent its command once the one before asked for its values or
-  answered, and gets its values, once every document asked, only after the one before
-  answered having filled. A document that cannot fill stops the others before they get a
-  value, the later ones unasked, and one that filled is told to take its values back
-  (`card.fill.clear`). Each document gets only its own inputs' values.
+  nothing at that point, as a transparent container of notices over the page or a text
+  field's notched outline drawn after its input, or be one of the input's labels, or
+  inside one, with a fully transparent background and no background image, as a floating
+  label (`apps/extension/src/page/card-covered.ts`). An element is judged by what it
+  draws at the point: one drawn at an opacity under 0.5, its own and those of the
+  elements around it down to the one it shares with the input multiplied, draws nothing,
+  nor does a colour whose alpha at that opacity is under 0.5, as a focus overlay at 0.12
+  or a shadow of `rgba(0, 0, 0, .175)`; otherwise text of its own, an image, canvas,
+  video, frame or form control, or an SVG or MathML element draws, and so do, inside its
+  border box, a background colour or image, a border image, an inset box shadow, a
+  filter, a backdrop filter or a column rule; a side of its border only along that side,
+  within its width (rounded corners read as square); an outline where it lies; its own
+  `content`, a list marker, a top-layer `::backdrop`, and a `::before` or `::after` that
+  draws (content other than an empty string, or a box that draws), whose box is not
+  read: over the element's whole box, and at a point outside it where clicks found the
+  element. An outer box shadow draws only past its element's box. A shadow host found
+  there whose tree the check reads (open, or closed through
+  `dom.openOrClosedShadowRoot`) is read through: its root's `elementsFromPoint` at the
+  point, each element of its tree judged the same way down to the input or the host, a
+  nested host's tree in turn, and then the host by its own style, as a component that
+  shows a slotted input under its outline; a host whose tree is not read, as another
+  extension's closed overlay, by its own style alone. While the sheet applies, the check
+  also walks the document and each shadow root it reads, one query and a computed style
+  per element, for what clicks cannot find there: an element still of
+  `pointer-events: none` (its own `style` attribute's or an `@layer`'s `!important`, or
+  a transition with `allow-discrete`) or `inert` whose box holds one of those points and
+  that draws there by the same rules (a label of the input as above); an outline drawn
+  at a point, also one of an element around the input, which is drawn over what that
+  element holds; an outer box shadow reaching a point past its element's box (each side
+  by its spread and blur less its offset towards the other side, as the top by spread +
+  blur − y offset); and a top-layer element's `::backdrop` that draws, unless the input
+  is inside that element or the element is a modal dialog opened before the input's. But
+  for the backdrop and an outline around the input, each counts only when it may be
+  drawn over the input, as the paint order reads roughly: one in the top layer is over
+  an input outside it, but for a modal dialog under the input's (clicks reached the
+  input, so its dialog is the modal one opened last, which blocks every other), else the
+  higher `z-index` level of the stacking context they share, a positioned element over
+  one in flow at the same level, and the later in tree order at the same level and kind,
+  but for an outline, drawn after everything in flow at its level; an element hidden,
+  drawn at an opacity under 0.5 as above or of no box is left out, and so is an outline
+  or a shadow whose colour does not cover. The page cannot change what the check reads,
+  but it can learn that the check ran from the transition events of such an
+  `allow-discrete` transition. The whole check runs as each input is brought into view
+  and once its value is typed; between the characters typed it reads only what clicks
+  find, as the page has them, without the sheet and the walk, as adopting the sheet
+  restyles the whole page twice and the walk reads every element (together about 40 to
+  70 ms on a page of 16,000 elements in Chromium, for each character, against about
+  3 ms for the clicks alone). So Pateat refuses an input it
+  finds hidden or covered by these checks, and no clip of any shape leaves less of it;
+  the checks are defence in depth, since the page's own scripts can read a filled value
+  anyway, and a page set on hiding an input can still do so. Known gaps: text shadows; a
+  `drop-shadow()` filter's shadow past its element's box; a pseudo-element placed
+  outside its element's box that keeps `pointer-events: none`; the border of a rotated
+  or skewed element, read along its bounding box; custom scrollbars; another extension's
+  closed overlay, read only by its host's own style (a page can attach such a tree to
+  its own element right under `<body>`); a paint order the rough reading above gets
+  wrong; and a cover drawn after the check, while the value is typed: one that lets
+  clicks through is found only once the value is typed, which takes the values back, and
+  one drawn after that is not; an element's `overflow` clips only an input whose chain
+  of containing blocks passes through it (a fixed one's only through a transformed,
+  filtered, `perspective`, `preserve-3d`, paint- or layout-contained element, or one
+  whose `will-change` names such a property or `contain`), so a fixed dialog that
+  scrolls itself over a page whose `<body>` does not scroll is filled, and the root
+  element's `overflow`, or `<body>`'s while the root's is `visible` and neither applies
+  containment, clips along the viewport; an element of `display: contents`, which has no
+  box, neither clips it nor draws it at its opacity; the walk up ends at an open modal
+  dialog, popover or fullscreen element, which the top layer draws apart from the
+  elements around it; an input the elements around it clip away along an axis the person
+  cannot scroll is not scrolled to; one that `content-visibility: auto` skips out of
+  view counts as rendered until it is scrolled to), a frame's document showing in the
+  tab's page (`watchFrameShown`, [ADR 0086](0086-logins-in-frames-like-top-pages.md),
+  here with the observer's visibility tracking, `trackVisibility` with its least `delay`
+  of 100 ms: shown only once read and while Chromium reads the frame's root element as
+  uncovered, untransformed and opaque; a root element with no box, as of absolutely
+  placed content, is never read as visible, so its frame shows while it intersects; a
+  browser without the tracking never shows a frame), a frame's viewport at least 8 by 8
+  CSS pixels holding each input whole, and each input of a frame, once in view, showing
+  whole in the tab's view as the same observer reads the input itself, asked afresh
+  after the scroll by observing the input and the root element anew: the part of the
+  input in view (its `intersectionRect`) is its whole box within a pixel's rounding and
+  at least 8 by 8 CSS pixels, and either the input's own reading is visible or it lies
+  inside the part of the root element in view read as visible. When it does not show,
+  the input is scrolled into the tab's view, which scrolls the pages around the frame,
+  and read once more. The visibility tracking does not see the page around a frame clip
+  it with `overflow` or `clip-path`; the input's area does, from inside a frame of
+  another origin too, wherever the input lies against the root element's box (absolutely
+  placed content, a short root element, or content scrolling past a root element as tall
+  as the viewport), but only by the clip's bounding box, and neither sees a mask
+  (`mask-image`, `-webkit-mask-box-image`) around the frame. So each frame element
+  around the document, up to the tab's top page, must show its frame
+  (`frameElementShown`): rendered and drawn as an input must be wherever it lies against
+  the viewport (not `inert`, an opacity of at least 0.5 with every element around it,
+  through no SVG filter or mask, at least 8 by 8 CSS pixels once clipped), and neither
+  it nor any element around it up to the top layer clipped by a `clip-path` other than
+  an `inset()` (Chromium computes `rect()` and `xywh()` to one) or a reference box
+  alone; a polygon, circle, ellipse, path or SVG clip path refuses it. A frame reads
+  those frame elements itself where each page around it is of its own origin
+  (`elementsShown`), and the worker asks the tab's top document for the rest: before a
+  frame's document gets its values, the worker sends the top document `card.fill.frame`
+  with the frame element's ID from its last description, and the top document's content
+  script, which holds that element and reads each frame element up from it (each in a
+  page of the top page's origin, as the description walked them), answers with a new
+  nonce it posts the frame only when they all show their frames; the frame reports it
+  (`card.frame`) and the worker gives the values only when that report comes from the
+  frame and document it fills, by the fill's 15-second bound
+  (`apps/extension/src/login/card-fill-frame.ts`). A top document that does not answer,
+  does not hold the element or reads it as hidden, or a report from another document or
+  none, fills no frame and takes back what the documents before it filled. This is read
+  once per frame, just before its values are given; a page that masks the frame later,
+  while the frame types, is not seen. The input's own visibility counts what the frame
+  draws over it, as a card brand icon or a floating label, as covering it, so it is
+  needed only where the root element's reading cannot vouch for the input's part of the
+  frame, and only for an input the frame's own cover check above (which finds an overlay
+  of `pointer-events: none`) passed first. The document also checks that no form or
+  submit button around the inputs, a hidden one included, sends them where the page
+  refuses (`formDestinations`, `submitterDestinations`; a `javascript:` action is the
+  page's own). It then sends the worker its destinations off its own origin and each
+  input's `maxlength` (`card.fill.authorize`); the worker allows a destination only on
+  https and the document's or the top page's registrable domain, and answers the values
+  only once every document of the fill asked, and the tab, its state, the settings and
+  the site's pause are still those of the fill, read again for each document after the
+  first when its turn comes. Each document's values are made when it asks; one whose
+  inputs cannot take them, as digit groups the number does not fit, stops the fill
+  before any document gets a value. The documents check and fill one after another, in
+  the state's order with the top one first, so no two scroll the tab at once: each is
+  sent its command once the one before asked for its values or answered, and gets its
+  values, once every document asked, only after the one before answered having filled. A
+  document that cannot fill stops the others before they get a value, the later ones
+  unasked, and one that filled is told to take its values back (`card.fill.clear`). Each
+  document gets only its own inputs' values.
 - The values are made in the worker by ADR 0061's rules (`detailValue`,
   `detailFieldValues`): the number's digits cut into its digit groups by each group's
   `maxlength`, the expiry date in the judged format or its month and year parts (a
@@ -1915,7 +1945,11 @@ The agent's choices, not confirmed by the owner:
   the pause row says why Pateat does nothing there.
 - Each input is scrolled into view at once, in turn, when part of it is outside the
   viewport, and one that still does not show there fills nothing; while another input is
-  filled, the others are checked only as rendered.
+  filled, the others are checked only as rendered. Between the characters typed into an
+  input, its cover check reads only what clicks find, as the page has them; the whole
+  check runs before it is typed and once it is, so a cover that lets clicks through,
+  drawn while it is typed, takes the values back once it is typed rather than stopping
+  the typing.
 - A second **Fill** in a tab while one runs is refused with `busy`.
 - A frame's input must lie whole inside the frame's viewport and show whole in the
   tab's view as the observer reads the input itself, read afresh after each scroll; one
@@ -1925,9 +1959,14 @@ The agent's choices, not confirmed by the owner:
   nothing, nor one drawn through an SVG filter or a mask image, whose effect cannot be
   read, or whose text is fully transparent.
 - What lies over an input is read with every element made hit-testable, and only an
-  element that draws nothing, or a label of the input without a background, may lie
-  over it, so a transparent container of notices that lets clicks through over the whole
-  page does not stop a fill, while an opaque one, or a label with a background, does.
+  element that draws nothing where the input is read, or a label of the input without a
+  background, may lie over it, so a transparent container of notices that lets clicks
+  through over the whole page, a text field's notched outline whose border runs along
+  the input's edge, or a focus overlay drawn at an opacity under 0.5 does not stop a
+  fill, while an opaque one, or a label with a background, does. A shadow tree found
+  over the input is read through when the check can read it, so a component that wraps
+  its input fills, and another extension's closed overlay is read by its host's own
+  style alone.
 - A frame's document gets its values only once the tab's top document vouched for its
   frame element and each one around it (`card.fill.frame`), read once per frame just
   before its values are given rather than before each input, and only once the frame

@@ -4100,8 +4100,9 @@ from that state in the worker (`apps/extension/src/login/card-section.ts`,
 with the section: the top page's registrable domain (shown decoded, with its Punycode
 beside it, only when each label holds nothing but one CJK language's scripts and ASCII
 digits and hyphens, no ASCII letter among them, no character that can pass for a digit,
-a letter or a stroke beside one of another script, as `〇` beside a digit, and no
-combining mark; else in Punycode alone), each document to fill with its card details and
+a letter or a stroke beside one of another script, as `〇` beside a digit, nor one that
+can pass for a slash between two, as `ノ` in `1ノ2`, and no combining mark; else in
+Punycode alone), each document to fill with its card details and
 host (decoded by the same rule, its Punycode beside it), the allowed card items with a
 number ordered by their last fill on this device (`pateat.card-uses.v1`), the one card
 chosen when it is the only one or the page's last four digits or brand decide it, and
@@ -4116,10 +4117,14 @@ once, fit their detail, sit in one form, show once scrolled into view (at least 
 pixels inside the viewport with their centre in it, not clipped by their own clip or
 their containing blocks up to the top layer, not covered at their centre nor around it,
 read with every element made hit-testable so an overlay of `pointer-events: none`
-counts, where only an element that draws nothing or a label of the input without a
-background may lie over it, and where an element still of `pointer-events: none` or
-`inert`, an outline, an outer box shadow or a top-layer backdrop that clicks cannot find
-but that may be drawn over them refuses them too
+counts, where only an element that draws nothing at the point read or a label of the
+input without a background may lie over it, judged by what it draws there (a border only
+along its side, an outer shadow only past its box, nothing drawn at an opacity or alpha
+under 0.5), a shadow tree found there read through when it can be read, and where an
+element still of `pointer-events: none` or `inert`, an outline, an outer box shadow or a
+top-layer backdrop (not an earlier modal dialog's) that clicks cannot find but that may
+be drawn over them refuses them too; between the characters typed only what clicks find
+is read, and the whole check runs again once an input is typed
 (`apps/extension/src/page/card-covered.ts`; defence in depth, since the page's scripts
 can read a filled value anyway, with the gaps the ADR lists), drawn at an opacity of at
 least 0.5 with every element around them and through no SVG filter or mask, their text

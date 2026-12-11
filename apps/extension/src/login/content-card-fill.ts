@@ -26,7 +26,7 @@ import { watchFrameShown, type FrameShown } from "../page/frame-shown";
 import { nextFrame } from "../page/frames";
 import { pageChange } from "../page/page-change";
 import { chooseOption, optionFor } from "../page/select-option";
-import { composedParent, formOf, shadowRootOf, shadowRoots } from "../page/shadow";
+import { composedParent, formOf, readingPage, shadowRootOf, shadowRoots } from "../page/shadow";
 import { choosable, writable } from "../page/target-state";
 import { autocompleteTokens, findTargets } from "../page/targets";
 import {
@@ -212,9 +212,10 @@ type Before =
 type FillChecks = {
   /**
    * The inputs, destinations and frame are still those checked: each input rendered, and
-   * with `at` that one shown in the viewport now.
+   * with `at` that one shown in the viewport now; without `unseen`, as between the
+   * characters typed into it, read only by what clicks find over it (`cardControlShown`).
    */
-  unchanged(at?: number): boolean;
+  unchanged(at?: number, options?: { unseen?: boolean }): boolean;
   /** Brings the input at `at` into view and reads whether it shows; `radio` to choose. */
   shows(at: number, radio?: HTMLInputElement): Promise<boolean>;
   destinations(): FormDestination[];
@@ -394,21 +395,26 @@ export async function fillDocument(
     ];
     const before = destinations();
     if (before.some((entry) => entry.kind === "refused")) return fail("form-destination");
-    const unchanged = (current?: number) =>
-      pageCurrent() &&
-      command.inputs.every((input, at) => {
-        const now = find(input);
-        return (
-          now !== undefined &&
-          now.element === elements[at] &&
-          fits(input, now) &&
-          (at === current && now.kind !== "radios"
-            ? cardControlShown(now.element, { whole }) && (!frame || inFrameArea(frame, now))
-            : rendered(now))
-        );
-      }) &&
-      (!frame || frame.shown()) &&
-      JSON.stringify(destinations()) === JSON.stringify(before);
+    // One reading of the page: each closed root is asked for once.
+    const unchanged = (current?: number, { unseen = true } = {}) =>
+      readingPage(
+        () =>
+          pageCurrent() &&
+          command.inputs.every((input, at) => {
+            const now = find(input);
+            return (
+              now !== undefined &&
+              now.element === elements[at] &&
+              fits(input, now) &&
+              (at === current && now.kind !== "radios"
+                ? cardControlShown(now.element, { whole, unseen }) &&
+                  (!frame || inFrameArea(frame, now))
+                : rendered(now))
+            );
+          }) &&
+          (!frame || frame.shown()) &&
+          JSON.stringify(destinations()) === JSON.stringify(before),
+      );
     const answer = await sendMessage("card", {
       version: 1,
       type: "card.fill.authorize",
@@ -628,19 +634,22 @@ async function enterValues(
         continue;
       }
       if (value.kind !== "text") return stopped("value-unfit");
+      // The whole cover check runs as the input is brought into view and once it is
+      // typed; between, only what clicks find over it is read again, as walking the whole
+      // page for each character is slow on a large one.
       // eslint-disable-next-line no-await-in-loop
       if (!(await checks.shows(at))) return stopped("input-hidden");
-      if (!checks.unchanged(at)) return stopped("field-changed");
+      if (!checks.unchanged(at, { unseen: false })) return stopped("field-changed");
       filled.push({ kind: "input", element: located.element });
       // The person pressed Fill: a value already in the input is replaced, as Bitwarden's
       // own fill does.
       // eslint-disable-next-line no-await-in-loop
       const typed = await typeValue(located.element, value.value, setter, {
-        between: () => (checks.unchanged(at) ? undefined : "field-changed"),
+        between: () => (checks.unchanged(at, { unseen: false }) ? undefined : "field-changed"),
       });
       value.value = "";
       if (typed === "refused") return stopped("value-unfit");
-      if (typed) return stopped("field-changed");
+      if (typed || !checks.unchanged(at)) return stopped("field-changed");
     }
     const inputs = filled.flatMap((entry) => (entry.kind === "radios" ? [] : [entry.element]));
     const baseline = fillBaseline(inputs);

@@ -1,7 +1,14 @@
 import { type Point, uncovered } from "./card-covered";
-import { type Box, holdsFixed, inTopLayer, transparent } from "./card-style";
+import {
+  type Box,
+  drawnOpacity,
+  drawnThrough,
+  holdsFixed,
+  MIN_CARD_INPUT_OPACITY,
+  transparent,
+} from "./card-style";
 import type { FrameReading } from "./frame-shown";
-import { closestAcross, composedParent } from "./shadow";
+import { closestAcross, readingPage } from "./shadow";
 
 // Whether a payment form's input shows to the person, as the popup's card fill reads it
 // before it puts a card's detail in (ADR 0035 amendment of 2026-12-11): stricter than the
@@ -11,71 +18,6 @@ import { closestAcross, composedParent } from "./shadow";
 
 /** The fewest CSS pixels each way a card input's visible box has. */
 export const MIN_CARD_INPUT_PX = 8;
-
-/**
- * The least opacity a card input is drawn at, together with every element around it: a
- * nearly transparent input is one the person cannot read.
- */
-export const MIN_CARD_INPUT_OPACITY = 0.5;
-
-/** The product of the `opacity()` functions of a computed `filter`. */
-function filterOpacity(filter: string): number {
-  let amount = 1;
-  for (const [, argument = ""] of filter.matchAll(/opacity\(([^)]*)\)/gu)) {
-    const text = argument.trim();
-    if (!text) continue;
-    const number = Number.parseFloat(text);
-    if (!Number.isFinite(number)) continue;
-    amount *= Math.min(1, Math.max(0, text.endsWith("%") ? number / 100 : number));
-  }
-  return amount;
-}
-
-/** The mask properties whose image, other than `none`, may hide what it masks. */
-const maskImages = ["mask-image", "-webkit-mask-image", "-webkit-mask-box-image-source"];
-
-/**
- * Whether an element of computed `style` draws itself and what it holds through an effect
- * whose result cannot be read: an SVG filter (`url()` in its `filter`) or a mask image,
- * either of which can make it fully transparent.
- */
-function unreadableEffect(style: CSSStyleDeclaration): boolean {
-  return (
-    style.filter.includes("url(") ||
-    maskImages.some((property) => {
-      const value = style.getPropertyValue(property);
-      return value !== "" && value !== "none";
-    })
-  );
-}
-
-/**
- * The elements `element` is drawn through, itself first, across shadow trees: each
- * element around it up to the first in the top layer ({@link inTopLayer}), leaving out
- * those of `display: contents`, which have no box to clip, place or draw it with.
- */
-function* drawnThrough(element: Element, view: Window) {
-  for (let at: Element | null = element; at; at = composedParent(at)) {
-    const style = view.getComputedStyle(at);
-    if (at === element || style.display !== "contents") yield { at, style };
-    if (inTopLayer(at)) return;
-  }
-}
-
-/**
- * The opacity `element` is drawn at: its own `opacity` and `filter` `opacity()` values
- * multiplied by those of every element it is drawn through ({@link drawnThrough}); 0 when
- * one of them has an SVG filter or a mask ({@link unreadableEffect}).
- */
-function drawnOpacity(element: Element, view: Window): number {
-  let amount = 1;
-  for (const { style } of drawnThrough(element, view)) {
-    if (unreadableEffect(style)) return 0;
-    const own = Number.parseFloat(style.opacity);
-    amount *= (Number.isFinite(own) ? own : 1) * filterOpacity(style.filter);
-  }
-  return amount;
-}
 
 /**
  * Whether the text `element` shows is drawn fully transparent, its `color` or its
@@ -366,8 +308,15 @@ function probePoints(box: Box, view: Window): Point[] {
  * of that box each way inside the viewport, and neither covered by another element nor
  * clipped away at that centre or around it ({@link uncovered}, at {@link probePoints}).
  * With `whole`, as for an input of a frame, its whole box also lies inside the viewport.
+ * Without `unseen`, as while a value is typed, the cover check reads only what clicks at
+ * those points find, and leaves out its walk of the whole page for what they cannot.
  */
-export function cardControlShown(element: Element, { whole = false } = {}): boolean {
+export function cardControlShown(element: Element, { whole = false, unseen = true } = {}): boolean {
+  // One reading of the page: each closed root is asked for once.
+  return readingPage(() => shownNow(element, whole, unseen));
+}
+
+function shownNow(element: Element, whole: boolean, unseen: boolean): boolean {
   const view = element.ownerDocument.defaultView;
   const box = renderedBox(element, false);
   if (!view || !box) return false;
@@ -385,7 +334,7 @@ export function cardControlShown(element: Element, { whole = false } = {}): bool
     const rect = element.getBoundingClientRect();
     if (rect.left < 0 || rect.top < 0 || rect.right > width || rect.bottom > height) return false;
   }
-  return uncovered(element, probePoints(box, view), view);
+  return uncovered(element, probePoints(box, view), view, { unseen });
 }
 
 /**

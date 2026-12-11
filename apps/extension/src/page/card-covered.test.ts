@@ -132,13 +132,70 @@ describe("what else counts as drawn over a card input", () => {
     expect(cardControlShown(input())).toBe(false);
   });
 
-  it("refuses another extension's overlay host over the input, by the host's own box", () => {
+  it("refuses another extension's overlay host over the input that draws by its own style", () => {
     // Its closed shadow tree is left out of every reading, but the host itself is found.
     for (const events of ["none", "none !important"]) {
-      document.body.innerHTML = `<div style="position: relative; width: 300px">${field}</div><div id="overlay" style="position: absolute; left: 0; top: 0; width: 300px; height: 40px; pointer-events: ${events}"></div>`;
+      document.body.innerHTML = `<div style="position: relative; width: 300px">${field}</div><div id="overlay" style="position: absolute; left: 0; top: 0; width: 300px; height: 40px; background: white; pointer-events: ${events}"></div>`;
       const host = document.getElementById("overlay")!;
       closedRoots.set(host, host.attachShadow({ mode: "closed" }));
       expect(cardControlShown(input()), events).toBe(false);
+    }
+  });
+
+  it("refuses what a shadow tree found over the input draws there, nested trees too", () => {
+    const wrap = `<div style="position: relative; width: 300px">${field}<div id="host" style="position: absolute; inset: 0"></div></div>`;
+    for (const mode of ["open", "closed"] as const) {
+      document.body.innerHTML = wrap;
+      const host = document.getElementById("host")!;
+      const root = host.attachShadow({ mode });
+      closedRoots.set(host, root);
+      root.innerHTML = `<div id="inner" style="position: absolute; inset: 0"></div>`;
+      const inner = root.getElementById("inner")!.attachShadow({ mode });
+      closedRoots.set(root.getElementById("inner")!, inner);
+      inner.innerHTML = `<div style="height: 40px; background: white; pointer-events: none"></div>`;
+      expect(cardControlShown(input()), mode).toBe(false);
+    }
+    // A component that wraps the input it shows through its slot, with a layer over it.
+    document.body.innerHTML = `<x-field id="host" style="display: block; width: 300px">${field}</x-field>`;
+    const root = document.getElementById("host")!.attachShadow({ mode: "open" });
+    root.innerHTML = `<div style="position: relative"><slot></slot><div style="position: absolute; inset: 0; background: white; pointer-events: none"></div></div>`;
+    expect(cardControlShown(input())).toBe(false);
+  });
+
+  it("refuses a cover by what it draws at the input: a border, generated text, or opacity", () => {
+    const cases: [string, string][] = [
+      [
+        "a border over the input's middle",
+        over("inset: 0; border-top: 30px solid white; pointer-events: none"),
+      ],
+      [
+        "a pseudo-element's text",
+        `<style>#cover::after { content: "4242 4242"; position: absolute; inset: 0; pointer-events: none }</style>
+        <div id="cover" style="position: relative; width: 300px">${field}</div>`,
+      ],
+      [
+        "a pseudo-element of a box found over the input",
+        `<style>#cover::before { content: ""; display: block; height: 40px; background: white }</style>
+        ${field}<div id="cover" style="position: absolute; left: 0; top: 0; width: 300px; pointer-events: none"></div>`,
+      ],
+      [
+        "a background of an alpha of 0.6",
+        cover("pointer-events: none; background: rgb(255 255 255 / 0.6)"),
+      ],
+      ["a cover drawn at an opacity of 0.6", cover("pointer-events: none; opacity: 0.6")],
+      // An opacity around both the cover and the input draws both alike.
+      [
+        "a cover inside a translucent box with the input",
+        `<div style="position: relative; width: 300px; opacity: 0.6">${field}<div style="position: absolute; inset: 0; background: white; pointer-events: none"></div></div>`,
+      ],
+      [
+        "a box shadow offset up onto the input",
+        `<div style="width: 300px">${field.replace("margin: 0", "margin: 0; display: block")}<div style="margin-top: 24px; height: 100px; background: white; box-shadow: 0 -16px 48px black"></div></div>`,
+      ],
+    ];
+    for (const [label, html] of cases) {
+      document.body.innerHTML = html;
+      expect(cardControlShown(input()), label).toBe(false);
     }
   });
 
@@ -210,5 +267,133 @@ describe("what else counts as drawn over a card input", () => {
     closedRoots.set(host, root);
     root.innerHTML = `<div style="position: fixed; right: 0; bottom: 0; width: 40px; height: 40px; background: orange"></div>`;
     expect(cardControlShown(input())).toBe(true);
+  });
+
+  it("fills under a text field's outline, a faint overlay, a focus ring or an empty ::after", () => {
+    const cases: [string, string][] = [
+      // A notched outline drawn after the input, its 1px border away from the middle.
+      [
+        "an outlined text field's fieldset",
+        `<div style="position: relative; display: inline-flex; width: 300px">
+          <label for="number" style="position: absolute; left: 0; top: 0; transform: translate(14px, 10px); pointer-events: none">Card number</label>
+          ${field.replace("margin: 0", "margin: 0; border: 0; background: none; padding: 8px 14px")}
+          <fieldset aria-hidden="true" style="position: absolute; inset: -5px 0 0; margin: 0; padding: 0 8px; border: 1px solid rgb(0 0 0 / 0.23); border-radius: 4px; pointer-events: none; min-width: 0">
+            <legend style="width: auto; height: 11px; padding: 0; font-size: 0.75em; visibility: hidden; max-width: 0.01px; white-space: nowrap"><span>Card number</span></legend>
+          </fieldset></div>`,
+      ],
+      // A notched outline of three boxes, the last growing to the end, of borders only.
+      [
+        "a notched outline of three boxes",
+        `<div style="position: relative; width: 300px">
+          <div style="position: absolute; inset: 0; display: flex; pointer-events: none">
+            <div style="width: 12px; border: 1px solid #999; border-right: none"></div>
+            <div style="border-bottom: 1px solid #999"><label for="number" style="position: relative; top: 12px">Card</label></div>
+            <div style="flex-grow: 1; border: 1px solid #999; border-left: none"></div>
+          </div>${field.replace("margin: 0", "margin: 0; border: 0; background: transparent; padding: 0 16px")}</div>`,
+      ],
+      // A fill field's focus overlay, transparent at rest and faint once focused.
+      ...["0", "0.12"].map((opacity): [string, string] => [
+        `a focus overlay at an opacity of ${opacity}`,
+        `<div style="position: relative; width: 300px; background: #eee">
+          <div style="position: absolute; inset: 0; pointer-events: none; background: rgb(0 0 0 / 0.87); opacity: ${opacity}"></div>
+          <div><label for="number">Card number</label>${field.replace("margin: 0", "margin: 0; border: 0; background: transparent")}</div></div>`,
+      ]),
+      [
+        "a focus ring of an outer box shadow",
+        `<div style="position: relative; width: 300px">${field}<span style="position: absolute; inset: 0; box-shadow: 0 0 0 3px blue; pointer-events: none"></span></div>`,
+      ],
+      [
+        "a full-page container with an empty ::after",
+        `<style>.notices::after { content: ""; display: table; clear: both }</style>
+        <div class="notices" style="position: fixed; inset: 0; pointer-events: none"></div>${field}`,
+      ],
+      [
+        "a background of an alpha of 0.3",
+        cover("pointer-events: none; background: rgb(255 255 255 / 0.3)"),
+      ],
+      // A summary card's soft shadow 24px below the input.
+      [
+        "a faint shadow below",
+        `<div style="width: 360px">${field.replace("margin: 0", "margin: 0; display: block")}<div style="margin-top: 24px; height: 200px; background: white; border-radius: 8px; box-shadow: 0 1rem 3rem rgb(0 0 0 / 0.175)">Order summary</div></div>`,
+      ],
+      [
+        "a dark shadow offset away from the input",
+        `<div style="width: 300px">${field.replace("margin: 0", "margin: 0; display: block")}<div style="margin-top: 24px; height: 100px; background: white; box-shadow: 0 16px 48px black"></div></div>`,
+      ],
+    ];
+    for (const [label, html] of cases) {
+      document.body.innerHTML = html;
+      expect(cardControlShown(input()), label).toBe(true);
+    }
+  });
+
+  it("fills beside a shadow host that draws nothing over the input", () => {
+    const host = (
+      style: string,
+      mode: ShadowRootMode,
+      tag = "div",
+      parent: Element = document.body,
+    ) => {
+      const element = document.createElement(tag);
+      element.setAttribute("style", style);
+      parent.append(element);
+      const root = element.attachShadow({ mode });
+      closedRoots.set(element, root);
+      return root;
+    };
+    const full = "position: fixed; inset: 0; z-index: 2147483647; pointer-events: none";
+    // Another extension's full-page overlay, its toast in a corner.
+    for (const [label, style, mode, tag, parent] of [
+      ["closed", full, "closed", "div", document.body],
+      ["open", full, "open", "div", document.body],
+      [
+        "!important",
+        full.replaceAll(";", " !important;") + " !important",
+        "closed",
+        "div",
+        document.body,
+      ],
+      ["an undefined element on <html>", full, "open", "x-overlay", document.documentElement],
+    ] as const) {
+      document.body.innerHTML = field;
+      const root = host(style, mode, tag, parent);
+      root.innerHTML = `<div style="position: absolute; right: 10px; bottom: 10px; width: 100px; height: 40px; background: #333; pointer-events: auto">Saved</div>`;
+      expect(cardControlShown(input()), label).toBe(true);
+      root.host.remove();
+    }
+    // An open tree on a div of no box, holding a transparent full-page layer.
+    document.body.innerHTML = field;
+    host("", "open").innerHTML =
+      `<div style="position: fixed; inset: 0; pointer-events: none"></div>`;
+    expect(cardControlShown(input()), "a transparent layer").toBe(true);
+    // A component that wraps the input it shows through its slot, its outline drawn over it.
+    for (const mode of ["open", "closed"] as const) {
+      document.body.innerHTML = `<x-field id="field" style="display: block; width: 300px">${field.replace("margin: 0", "margin: 0; border: 0; background: transparent")}</x-field>`;
+      const element = document.getElementById("field")!;
+      const root = element.attachShadow({ mode });
+      closedRoots.set(element, root);
+      root.innerHTML = `<div style="position: relative"><slot></slot><div style="position: absolute; inset: 0; pointer-events: none; display: flex"><div style="width: 12px; border: 1px solid #999; border-right: 0"></div><div style="flex-grow: 1; border: 1px solid #999; border-left: 0"></div></div></div>`;
+      expect(cardControlShown(input()), mode).toBe(true);
+    }
+  });
+
+  it("fills a dialog opened over another modal dialog", () => {
+    for (const backdrop of ["", "dialog::backdrop { background: rgb(0 0 0 / 0.5) }"]) {
+      document.body.innerHTML = `<style>${backdrop}</style><dialog id="cart" style="width: 500px; height: 300px">Cart <button>Close</button></dialog><dialog id="pay" style="padding: 24px">${field}</dialog>`;
+      (document.getElementById("cart") as HTMLDialogElement).showModal();
+      (document.getElementById("pay") as HTMLDialogElement).showModal();
+      expect(cardControlShown(input()), backdrop).toBe(true);
+    }
+  });
+
+  it("reads only what clicks find as the page has them without the sheet and the walk", () => {
+    // As between the characters typed: the whole check runs before and after.
+    for (const events of ["none", "none !important"]) {
+      document.body.innerHTML = cover(`pointer-events: ${events}`);
+      expect(cardControlShown(input()), events).toBe(false);
+      expect(cardControlShown(input(), { unseen: false }), events).toBe(true);
+    }
+    document.body.innerHTML = cover("");
+    expect(cardControlShown(input(), { unseen: false })).toBe(false);
   });
 });
