@@ -2498,6 +2498,14 @@ rule for sent codes):
   but `off` or `one-time-code`. Any other shown, writable text input in the form still
   refuses it, and so does a part of a phone number, birth date, postal code or card
   marked by its `autocomplete`.
+- The handler's field, the first input, must still pass the code rule on its own: marked
+  `one-time-code`, or, unmarked, the shape the judge may name (`judgedCodeInput`: a text
+  input with no `inputmode` or `text` or `numeric`, no `maxlength` or 6 to 10, no
+  `autocomplete` but `off`), as SNAR's is. Six unmarked `tel` or `number` inputs are still
+  refused (`not-code-field`), although the page description reads them as a split.
+- The page digest of judged inputs (ADR 0029) now reads such inputs as one split code
+  rather than a code input, so a page kept before, as SNAR's `challenge` row, is judged
+  again once.
 - It is one rule for every code a handler types (`totp` and `sent-code`): the service's
   `splitCodeInputs` and the extension's `splitCodeInputs`, which reads the inputs as the
   page's description shows them, change together.
