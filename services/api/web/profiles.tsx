@@ -107,7 +107,8 @@ export function ProfilesPage({ client }: { client: ManageClient }) {
       <p className="text-sm text-ink-muted">
         A profile holds site exclusions, allowed sites, page behavior, sites that ask for the master
         password, saved accounts and default cards. Each device uses one, chosen when it pairs or on
-        the Devices page. Account bindings, personal-detail links and SSO mappings are shared by every profile.
+        the Devices page. Account bindings, personal-detail links and SSO mappings are shared by
+        every profile.
       </p>
       <SuccessNotice id="profiles-notice" message={notice} />
       {failed?.error && (
