@@ -1,0 +1,240 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { parseLoginRecipe, type SavedLoginBinding, type LoginStep } from "@pateat/contracts";
+import type { LoginReport } from "../runtime/report";
+const fake = await vi.hoisted(async () => (await import("./browser-fake")).createBrowserFake());
+vi.mock("wxt/browser", () => ({ browser: fake.browser }));
+vi.stubEnv("MODE", "production");
+const { createRuntimeTestHarness } = await import("./harness");
+const { origin, target, recipe, savedBinding, harness } = createRuntimeTestHarness(fake);
+
+// A sign-in page whose passkey button stays disabled until the account identifier is typed,
+// beside a button that goes on to the password, as a single-page sign-in showed on
+// 2026-12-11 (ADR 0027 amendment of 2026-12-11). Synthetic names and values only.
+describe("a passkey button that waits for the identifier (ADR 0027)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    for (const listener of fake.state.removed.splice(0))
+      for (const tabId of [1, 2]) listener(tabId);
+    fake.state.awaitReply = undefined;
+  });
+  beforeEach(() => {
+    fake.state.storage = {};
+    fake.state.session = {};
+    fake.state.badges = {};
+    fake.state.reconnects = [];
+    fake.state.onReconnect = undefined;
+    fake.state.messages = [];
+    fake.state.granted = true;
+    fake.state.pageUrl = `${origin}${SIGN_IN}`;
+    fake.state.onExecute = undefined;
+    fake.state.tabUrls = {};
+    fake.state.incognito = new Set();
+    fake.state.observed = ["unique", "missing"];
+    fake.state.observedPath = SIGN_IN;
+    fake.state.unusable = new Set();
+    fake.state.disabled = new Set();
+    fake.state.unobservable = new Set();
+    fake.state.awaited = { ok: true };
+    fake.state.onAwait = undefined;
+    fake.state.executeReply = undefined;
+    fake.state.gone = new Set();
+    fake.state.extracted = {};
+    fake.state.signs = undefined;
+    fake.state.loaded = true;
+    fake.state.ambiguous = new Set();
+  });
+  const SIGN_IN = "/idcs/login";
+  const button = { by: "text" as const, value: "Sign in with a passkey" };
+  const choosePassword = { by: "text" as const, value: "Sign in with a password" };
+  const layout = (overrides: Record<string, unknown> = {}) =>
+    parseLoginRecipe({
+      ...recipe,
+      id: "synthetic-identifier-first",
+      revision: 2,
+      slots: ["username"],
+      steps: [
+        {
+          kind: "fill",
+          path: SIGN_IN,
+          fields: [{ slot: "username", target: target("account") }],
+          effect: "prepare",
+        },
+        { kind: "click", path: SIGN_IN, target: choosePassword, purpose: "advance" },
+      ],
+      passkey: { path: SIGN_IN, target: button },
+      maxSubmissions: 1,
+      ...overrides,
+    });
+  const status = () =>
+    fake.state.storage["pateat.login-attempts.v5"] as Record<string, unknown>[] | undefined;
+  const executed = () =>
+    fake.state.messages
+      .filter((entry) => entry.type === "login.execute")
+      .map((entry) => {
+        const step = (entry as unknown as { operation: { step: LoginStep } }).operation.step;
+        return step.kind === "fill"
+          ? `fill:${step.fields.map((field) => field.target.value).join(",")}`
+          : `${step.kind}:${step.kind === "click" ? step.target.value : ""}`;
+      });
+  /**
+   * The page shows the account input and both buttons, the passkey button disabled while
+   * `disabled`; typing the account enables it, and its click asks for the passkey, which
+   * `answered` answers. `firstWait` answers the button's first wait instead.
+   */
+  const shows = (
+    disabled: boolean,
+    answered?: () => void,
+    firstWait?: { ok: boolean; reason?: string; miss?: string },
+  ) => {
+    fake.state.present = new Set(["account", choosePassword.value, button.value]);
+    fake.state.disabled = new Set(disabled ? [button.value] : []);
+    let waits = 0;
+    fake.state.awaitReply = (readiness) => {
+      const targets = (readiness as unknown as { targets: { value: string }[] }).targets;
+      if (firstWait && targets.some((entry) => entry.value === button.value) && waits++ === 0)
+        return firstWait;
+      const ready = targets.every(
+        (entry) => fake.state.present!.has(entry.value) && !fake.state.disabled.has(entry.value),
+      );
+      // A wait that runs out says why, as the content script does.
+      return ready ? { ok: true } : { ok: false, reason: "timeout", miss: "not-clickable" };
+    };
+    fake.state.onExecute = async (message) => {
+      const step = (message["operation"] as { step: LoginStep }).step;
+      if (step.kind === "fill") fake.state.disabled = new Set();
+      if (step.kind === "click" && step.target.value === button.value) answered?.();
+    };
+  };
+  function start(identifierField: "username" | "password" = "username", recipes = [layout()]) {
+    const reports: LoginReport[] = [];
+    const binding: SavedLoginBinding = {
+      ...savedBinding,
+      recipeId: recipes[0]!.id,
+      slots: [{ slot: "username", field: identifierField }],
+    };
+    const h = harness(
+      { bindings: [binding] },
+      {
+        username: true,
+        report: (entry) => reports.push(entry),
+        passkeys: vi.fn(async () => ({ passkey: true, discoverable: true })),
+      },
+    );
+    h.fields.mockImplementation(async ({ fieldId }) =>
+      fieldId === "login.username" ? "synthetic-account" : "synthetic-secret",
+    );
+    h.recipes.recipe.mockResolvedValue(recipes[0]!);
+    h.recipes.starts.mockResolvedValue([
+      {
+        path: SIGN_IN,
+        steps: [
+          recipes[0]!.steps[0]!,
+          { kind: "click", path: SIGN_IN, target: button, purpose: "submit" },
+        ],
+      },
+    ]);
+    return { h, reports };
+  }
+  async function until(check: () => boolean, maxMs = 60_000) {
+    for (let spent = 0; !check(); spent += 100) {
+      if (spent > maxMs) throw new Error("Condition not reached in fake time");
+      // eslint-disable-next-line no-await-in-loop
+      await vi.advanceTimersByTimeAsync(100);
+    }
+  }
+  const secretRead = (h: ReturnType<typeof start>["h"]) =>
+    h.fields.mock.calls.some(([request]) => request.fieldId === "login.password");
+  const named = (reports: LoginReport[]) =>
+    reports.filter((entry) => entry.type === "attempt" && entry.routeChange === "identifier-first");
+
+  it("types the account, then presses the button once it can be pressed", async () => {
+    vi.useFakeTimers();
+    const { h, reports } = start();
+    shows(true, () => void h.login.passkeyAnswered(1, origin, "login.example"));
+    expect(await h.hello()).toEqual({ ok: true });
+    await until(() => executed().length === 2);
+    expect(executed()).toEqual(["fill:account", `click:${button.value}`]);
+    expect(status()![0]).toMatchObject({
+      route: "passkey",
+      identifierFirst: 1,
+      stepCount: 2,
+      submissions: 1,
+    });
+    expect(named(reports)).toEqual([
+      expect.objectContaining({ route: "passkey", stepIndex: 0, stepCount: 2 }),
+    ]);
+    // The item's identifier is typed; its password never is, nor is it read.
+    expect(h.fields.mock.calls.map(([request]) => request.fieldId)).toContain("login.username");
+    expect(secretRead(h)).toBe(false);
+  });
+  it("types the account when the button became disabled while its wait ran", async () => {
+    vi.useFakeTimers();
+    const { h, reports } = start();
+    shows(true, undefined, { ok: false, reason: "timeout", miss: "not-clickable" });
+    // The first look finds no button yet.
+    fake.state.present!.delete(button.value);
+    const show = fake.state.awaitReply!;
+    fake.state.awaitReply = (readiness) => {
+      fake.state.present!.add(button.value);
+      return show(readiness);
+    };
+    expect(await h.hello()).toEqual({ ok: true });
+    await until(() => executed().length === 2);
+    expect(executed()).toEqual(["fill:account", `click:${button.value}`]);
+    expect(named(reports)).toHaveLength(1);
+  });
+  it("presses a button that can be pressed without typing anything", async () => {
+    vi.useFakeTimers();
+    const { h, reports } = start();
+    shows(false);
+    expect(await h.hello()).toEqual({ ok: true });
+    await until(() => executed().length === 1);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(executed()).toEqual([`click:${button.value}`]);
+    expect(status()![0]).not.toHaveProperty("identifierFirst");
+    expect(named(reports)).toEqual([]);
+  });
+  it.each([
+    ["the binding reads the password into the account", "password" as const, layout()],
+    [
+      "the recipe has alternatives",
+      "username" as const,
+      // Every variant of several submits, so each signs in with its own identifier here.
+      layout({
+        steps: [
+          {
+            kind: "fill",
+            path: SIGN_IN,
+            fields: [{ slot: "username", target: target("account") }],
+            effect: "prepare",
+          },
+          { kind: "click", path: SIGN_IN, target: choosePassword, purpose: "submit" },
+        ],
+        alternatives: [
+          {
+            slots: ["email"],
+            steps: [
+              {
+                kind: "fill",
+                path: SIGN_IN,
+                fields: [{ slot: "email", target: target("email") }],
+                effect: "prepare",
+              },
+              { kind: "click", path: SIGN_IN, target: choosePassword, purpose: "submit" },
+            ],
+          },
+        ],
+      }),
+    ],
+  ])("waits for the button as before when %s", async (_label, field, recipeOf) => {
+    vi.useFakeTimers();
+    const { h, reports } = start(field, [recipeOf]);
+    shows(true);
+    expect(await h.hello()).toEqual({ ok: true });
+    await until(() => status()?.[0]?.["state"] === "blocked", 120_000);
+    expect(status()![0]).toMatchObject({ route: "passkey", outcome: "retry-limit" });
+    expect(executed()).toEqual([]);
+    expect(named(reports)).toEqual([]);
+    expect(secretRead(h)).toBe(false);
+  });
+});

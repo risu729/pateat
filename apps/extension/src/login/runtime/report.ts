@@ -825,9 +825,13 @@ export type LoginReport = (
  * (`answer-failed`), the recipe's rejection showed after the answer (`sign-in-rejected`),
  * or the sign-in form still showed after the answer (`sign-in-shown`); or from the `passkey`
  * route to the `password` route of the layout its button led to, which asks for the account
- * first (`passkey-button`, ADR 0060 amendment of 2026-11-18).
+ * first (`passkey-button`, ADR 0060 amendment of 2026-11-18). `identifier-first` is no
+ * change of route: the `passkey` login types the account identifier with its recipe's
+ * `password` route fills before its button, which the page kept disabled until then (ADR
+ * 0027 amendment of 2026-12-11).
  */
 export type RouteChange =
+  | "identifier-first"
   | "passkey-button"
   | "page-request"
   | "request-missing"

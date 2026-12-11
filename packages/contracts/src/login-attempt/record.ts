@@ -235,6 +235,16 @@ export function record(
         retryRequired: undefined,
         settled: undefined,
       };
+    case "IDENTIFIER_FIRST":
+      // The identifier's fills come first; the button's click follows them. Nothing ran yet.
+      return {
+        identifierFirst: event.steps,
+        stepIndex: 0,
+        stepCount: context.stepCount + event.steps,
+        document: event.document,
+        outcome: undefined,
+        retryRequired: undefined,
+      };
     case "IDENTIFIER_LAYOUT":
       return {
         route: "password",
@@ -324,6 +334,8 @@ export function record(
       return {
         route: event.route,
         ...(event.route === "password" ? { passkeyLeft: true as const } : {}),
+        // The password route runs its own steps, the identifier's fills among them.
+        identifierFirst: undefined,
         // A login that started at a later step goes back to it (ADR 0049).
         stepIndex: event.route === "password" ? (context.startStep ?? 0) : 0,
         stepCount: event.steps,

@@ -2,7 +2,7 @@ import { browser } from "wxt/browser";
 import { ssoChild } from "./sso-state";
 import { ssoMoved } from "./sso/moved";
 import { ssoCurrent, ssoScope } from "./sso-scope";
-import { onlyChoicesSince, attemptRouteChoice, handlerSlots } from "@pateat/contracts";
+import { onlyChoicesSince, attemptFillRoute, handlerSlots } from "@pateat/contracts";
 import { type Execution, type Authorized } from "./types";
 import { current, change } from "./attempt";
 import { planFor } from "./plan";
@@ -100,9 +100,11 @@ export async function allowed(rt: Runtime, run: Execution): Promise<Authorized |
     return undefined;
   }
   // The recorded route alone is checked, so an excluded field of another variant never
-  // stops this login, with the fields of the handlers it entered (ADR 0027).
+  // stops this login, with the fields of the handlers it entered (ADR 0027). A `passkey`
+  // login that types its identifier first fills with the password route's binding (ADR
+  // 0027 amendment of 2026-12-11).
   const plan = await planFor(rt, snapshot, run.live, run.recipe, {
-    route: attemptRouteChoice(run.metadata),
+    route: attemptFillRoute(run.metadata),
     handlerSlots: handlerSlots(run.recipe, run.metadata),
   });
   if (manualExecutionConflict(rt, run) || !(await hopHolds(rt, run))) return undefined;

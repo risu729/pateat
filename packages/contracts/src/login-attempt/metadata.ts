@@ -231,6 +231,14 @@ export const attemptMetadataSchema = v.pipe(
      */
     passkeyButton: v.optional(v.literal(true)),
     /**
+     * A `passkey` login whose button showed but could not be pressed, as one a site keeps
+     * disabled until the account identifier is typed (`IDENTIFIER_FIRST`, ADR 0027
+     * amendment of 2026-12-11): its plan runs this many leading identifier fills of the
+     * recipe's `password` route (variant 0) before the button's click, and its binding is
+     * that variant's. Going back to the `password` route drops it.
+     */
+    identifierFirst: v.optional(v.pipe(integer(MAX_ATTEMPT_STEPS - 1), v.minValue(1))),
+    /**
      * A hand-off (ADR 0036 amendment of 2026-11-28, #1847): the login of an SSO item that
      * types its account identifier on the site's own page and presses Continue, so the
      * site sends the tab on to the identity provider. Its stop is the step after its
@@ -285,11 +293,21 @@ export const attemptMetadataSchema = v.pipe(
         (metadata.route !== "password" || metadata.stopAt <= metadata.stepCount)),
     "A stop needs a top-level password variant, inside its plan or just past it",
   ),
+  // Valibot types a pipe of up to 20 items, so the two checks of the passkey button share one.
   v.check(
     (metadata) =>
-      metadata.passkeyButton === undefined ||
-      (metadata.route === "password" && metadata.stopAt === metadata.stepCount),
-    "A login after the passkey button stops just past its layout's steps",
+      (metadata.passkeyButton === undefined ||
+        (metadata.route === "password" && metadata.stopAt === metadata.stepCount)) &&
+      (metadata.identifierFirst === undefined ||
+        (metadata.route === "passkey" &&
+          metadata.document.frameId === 0 &&
+          metadata.chooser === undefined &&
+          metadata.startStep === undefined &&
+          metadata.stopAt === undefined &&
+          metadata.fillOnly === undefined &&
+          metadata.signInFill === undefined &&
+          metadata.stepCount > metadata.identifierFirst)),
+    "A login after the passkey button stops just past its layout's steps; only a top-level passkey login types its identifier before its button, inside its plan",
   ),
   v.check(
     (metadata) =>

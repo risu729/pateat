@@ -9,6 +9,7 @@ import {
   continuesRecipe,
   extendsRecipe,
   handlerSteps,
+  identifierFirstSteps,
   identifierLayoutAfter,
   routeSteps,
   type LoginItemFacts,
@@ -281,6 +282,10 @@ function recipeEvents(
         document,
       });
   }
+  // A `passkey` login whose button waits for the identifier types it first (ADR 0027
+  // amendment of 2026-12-11), with the steps the runtime counts on the state's recipe.
+  const identifier = metadata.route === "passkey" ? identifierFirstSteps(recipe) : 0;
+  if (identifier > 0) events.push({ type: "IDENTIFIER_FIRST", steps: identifier, document });
   // A route the login may take, with its steps on the state's recipe (ADR 0034).
   if (!routes) return events;
   if (metadata.route === "password")
@@ -481,6 +486,19 @@ function broken(
     names.push("lost that the login left the passkey route");
   if (from.route === "passkey" && to.route === "password" && to.passkeyLeft !== true)
     names.push("left the passkey route without recording it");
+  // A `passkey` login types its identifier before its button only before anything was
+  // submitted or is in flight, in the tab's page (ADR 0027 amendment of 2026-12-11).
+  if (
+    to.identifierFirst !== undefined &&
+    from.identifierFirst === undefined &&
+    (from.submissions > 0 ||
+      from.operationId !== undefined ||
+      from.state !== "ready" ||
+      from.document.frameId !== 0)
+  )
+    names.push("typed the identifier first after a step");
+  if (to.identifierFirst !== undefined && to.route !== "passkey")
+    names.push("kept the identifier's fills off the passkey route");
   // A `watching` login only reads pages until it ends (ADR 0027), but for one handler it
   // enters there, in the tab's page, by a login that does not only fill (ADR 0027
   // amendment of 2026-11-17). That it is a `totp` handler is the runtime's to check, as

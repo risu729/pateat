@@ -204,6 +204,19 @@ export const loginAttemptEventSchema = v.variant("type", [
    * one more is kept for the answer. The runtime checks the layout and the account's plan
    * on it before sending it.
    */
+  /**
+   * Before the `passkey` route's click on its button, which shows on the page but cannot be
+   * pressed (`not-clickable`), as a button kept disabled until the account identifier is
+   * typed (ADR 0027 amendment of 2026-12-11): the login first runs the leading `steps`
+   * identifier fills of its recipe's `password` route (`identifierFirstSteps`), then the
+   * click. It stays on the `passkey` route, whose page's request is answered as before.
+   * The runtime checks the steps and the account's plan on them before sending it.
+   */
+  v.strictObject({
+    type: v.literal("IDENTIFIER_FIRST"),
+    steps: v.pipe(integer(MAX_ATTEMPT_STEPS - 1), v.minValue(1)),
+    document: loginDocumentSchema,
+  }),
   v.strictObject({
     type: v.literal("IDENTIFIER_LAYOUT"),
     layout: recipeLayoutKeySchema,
