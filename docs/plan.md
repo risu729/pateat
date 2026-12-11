@@ -1403,7 +1403,9 @@ names items the owner mentioned and gates still open on 2026-10-11.
   owner, 2026-12-11 10:50 UTC) are built and tested with synthetic offers, synthetic
   pages and a fake service only. Every delivery is built; none has met real mail, SMS, a
   real site or a real model. `FumiOffer` takes nothing until the owner sets
-  `FUMI_OWNER_ID` and fumi's owner deploys fumi's side and adopts Pateat's manifest.
+  `FUMI_OWNER_ID` and fumi's owner deploys fumi's side and adopts Pateat's manifest;
+  both were done on 2026-12-11 (fumi adopted it at 15:21 UTC, `FUMI_OWNER_ID` set at
+  15:34 UTC).
   Mail from another domain than the site's goes to the model for codes only, and a
   sender that gave a working code is learned, with no settings page (owner, 2026-12-11
   05:42 UTC). fumi, the owner's mail and SMS archive, offers each received mail or SMS

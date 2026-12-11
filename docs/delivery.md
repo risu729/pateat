@@ -169,7 +169,8 @@ The owner decided these on 2026-10-11, following the kogane repository:
   and `FumiOffer` stays inert (`not_applicable`) until the owner sets it to their owner
   ID with that update command
   (`cf workers secrets update FUMI_OWNER_ID --worker pateat-api ...`); a value that
-  names no owner keeps it inert too.
+  names no owner keeps it inert too. It is set in production since 2026-12-11 15:34 UTC
+  (owner, 15:33 UTC).
 - Delivery: the `Deploy tested server` job of `ci.yml` releases automatically after
   `CI Check` passes on a main push (the owner chose this single workflow on
   2026-10-12; it replaced a separate `deploy-server.yml` started by `workflow_run`).

@@ -44,7 +44,10 @@ UTC, below), with the choices listed in
 [delivery 9](#delivery-9-codes-with-letters-and-learned-keywords). With it every
 delivery is implemented; none has been used with real mail, SMS, a real site or a real
 model, and none takes a real code or link until fumi's side is live and the owner sets
-`FUMI_OWNER_ID`.
+`FUMI_OWNER_ID`. Both happened on 2026-12-11: fumi adopted Pateat's manifest in
+production at 15:21 UTC, and `FUMI_OWNER_ID` was set to the owner's ID at 15:34 UTC
+(owner, 15:33 UTC); the first real offers answered `not_applicable`, as no wait was
+live.
 
 At 05:42 UTC the owner chose how mail from a domain other than the site's is matched
 (such as `anthropic.com` mail for `claude.ai`): its codes go to the same model check
