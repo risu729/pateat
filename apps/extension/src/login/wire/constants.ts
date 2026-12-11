@@ -25,3 +25,8 @@ export const LOGOUT_REACTION_MS = 5000;
 export const HELD_CLICK_WAIT_MS = 120_000;
 /** The longest a `login.extract.watch` lasts: a watched login's 10 minutes (`WATCH_MS`, ADR 0027). */
 export const DESCRIBED_WATCH_MAX_MS = 10 * 60_000;
+/**
+ * The longest a `login.sent-code.watch` lasts: a code wait's 10 minutes and the clock slack
+ * the worker allows past it (ADR 0092).
+ */
+export const SENT_CODE_WATCH_MAX_MS = 11 * 60_000;

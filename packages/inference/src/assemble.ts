@@ -393,6 +393,12 @@ export function addHandler(
   handler:
     | { kind: "passkey" | "password" | "authenticator"; target: LoginTarget }
     | { kind: "totp"; field: LoginFieldTarget; target?: LoginTarget | undefined }
+    | {
+        kind: "sent-code";
+        field: LoginFieldTarget;
+        target?: LoginTarget | undefined;
+        channel: "email" | "sms";
+      }
     | { kind: "detail"; fields: DetailField[]; target: LoginTarget },
 ): { ok: true; recipe: LoginRecipe } | { ok: false; reason: HandlerRejection } {
   if (base.origin !== page.origin) return { ok: false, reason: "origin-mismatch" };
@@ -407,11 +413,20 @@ export function addHandler(
   const handlers = base.handlers ?? [];
   if (handlers.some((entry) => entry.kind === handler.kind && entry.path === page.path))
     return { ok: false, reason: "duplicate" };
+  // A page that asks for a sent code and one that asks for an authenticator app's may share
+  // a path and an input, as Luma's dialog does (ADR 0027 amendment of 2026-11-17): the
+  // words around the field tell them apart when they are entered (ADR 0092), so a
+  // `totp` and a `sent-code` handler may name the same field and button.
+  const codeKinds = ["totp", "sent-code"];
   const others = [
     ...(base.accountSwitch ? [base.accountSwitch] : []),
     ...(base.rejection ? [base.rejection] : []),
     ...(base.completion ?? []).map((marker) => marker.target),
-    ...handlerElements(base, page.path),
+    ...(codeKinds.includes(handler.kind)
+      ? (base.handlers ?? [])
+          .filter((entry) => entry.path === page.path && !codeKinds.includes(entry.kind))
+          .flatMap(handlerTargets)
+      : handlerElements(base, page.path)),
   ];
   if (handler.kind === "detail") {
     // A detail handler always has a button, which must be on the page (ADR 0061).
@@ -442,7 +457,7 @@ export function addHandler(
       )
     )
       return { ok: false, reason: "step-target" };
-  } else if (handler.kind !== "totp") {
+  } else if (handler.kind !== "totp" && handler.kind !== "sent-code") {
     if (!button) return { ok: false, reason: "not-on-page" };
     // The label, the text and an id, name or test ID locator all count.
     if (handler.kind === "passkey" && registersPasskey(button))

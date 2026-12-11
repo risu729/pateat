@@ -375,6 +375,68 @@ export function registerTotpHandler({
       ]);
     });
   });
+
+  describe("the sent-code handler (ADR 0092)", () => {
+    const sent = (change: Record<string, unknown> = {}) => ({
+      kind: "sent-code" as const,
+      path: "/two-factor",
+      field: { by: "id" as const, value: "otp" },
+      target: { by: "text" as const, value: "Verify" },
+      channel: "email" as const,
+      ...change,
+    });
+    const parses = (handlers: unknown[], base?: Record<string, unknown>) =>
+      v.safeParse(loginRecipeSchema, { ...withHandlers(handlers), ...base });
+
+    it("accepts a code field, its button and the channel, beside a totp handler on its input", () => {
+      // Luma asks for an emailed code and an authenticator app's on one input.
+      const { channel: _channel, ...totp } = sent();
+      const handlers = [sent({ channel: "sms" }), { ...totp, kind: "totp" }];
+      expect(parseLoginRecipe(withHandlers(handlers)).handlers).toEqual(handlers);
+      const { target: _target, ...buttonless } = sent();
+      expect(parses([buttonless]).success).toBe(true);
+    });
+
+    it("refuses another channel, a text-located field, a field that is its button and a second one per path", () => {
+      for (const handler of [
+        sent({ channel: "any" }),
+        sent({ channel: undefined }),
+        sent({ field: { by: "text", value: "Code" } }),
+        sent({ target: { by: "id", value: "otp" } }),
+      ])
+        expect(parses([handler]).success).toBe(false);
+      expect(parses([sent(), sent({ field: { by: "id", value: "other" } })]).success).toBe(false);
+    });
+
+    it("refuses a route step that fills its slot or its field", () => {
+      const base = withHandlers([]) as { steps: Record<string, unknown>[]; slots: string[] };
+      const fill = (slot: string, path = "/password") => ({
+        slots: [...base.slots, slot],
+        steps: [
+          { kind: "fill", path, fields: [{ slot, target: { by: "id", value: "otp" } }] },
+          ...base.steps,
+        ],
+      });
+      expect(parses([], fill("sent-code")).issues?.map((issue) => issue.message)).toContain(
+        "The code field or a detail handler's element is a route step target, or a route slot is named as a detail handler's",
+      );
+      expect(parses([sent({ path: "/password" })], fill("totp")).success).toBe(false);
+    });
+
+    it("fills the code into its field under its own slot, then clicks its button", () => {
+      expect(handlerTargets(sent())).toEqual([sent().field, sent().target]);
+      expect(handlerSteps(sent())).toEqual([
+        {
+          kind: "fill",
+          path: "/two-factor",
+          fields: [{ slot: "sent-code", target: { by: "id", value: "otp" } }],
+          effect: "prepare",
+        },
+        { kind: "click", path: "/two-factor", target: sent().target, purpose: "submit" },
+      ]);
+      expect(handlerFact["sent-code"]).toBeUndefined();
+    });
+  });
 }
 
 export function registerDetailHandler({

@@ -82,6 +82,7 @@ export async function withStoppedLoginWorker(
 
 export async function withLoginExtension(
   run: (context: BrowserContext, worker: Worker, extensionId: string) => Promise<void>,
+  options: { args?: string[] } = {},
 ): Promise<void> {
   const profile = await mkdtemp(resolve(tmpdir(), "pateat-login-test-"));
   let context: BrowserContext | undefined;
@@ -89,7 +90,11 @@ export async function withLoginExtension(
     context = await chromium.launchPersistentContext(profile, {
       channel: "chromium",
       headless: true,
-      args: [`--disable-extensions-except=${probeDirectory}`, `--load-extension=${probeDirectory}`],
+      args: [
+        `--disable-extensions-except=${probeDirectory}`,
+        `--load-extension=${probeDirectory}`,
+        ...(options.args ?? []),
+      ],
     });
     const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
     await run(context, worker, new URL(worker.url()).hostname);

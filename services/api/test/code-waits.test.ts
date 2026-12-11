@@ -133,6 +133,8 @@ describe("code waits", () => {
       recipient: "person@example.com",
       sender: "no-reply@luma.com",
       channel: "email",
+      // Mail of the site's own domain: step 1, which teaches no sender.
+      via: "site",
     };
     expect(values).toEqual([value, value]);
   });
@@ -314,7 +316,11 @@ describe("matching mail", () => {
       senders: learned(["anthropic.com"]),
     });
     expect(await offer(device, { ...source, operationId: "again" })).toBe("handled");
-    expect(await readyCode(device, wait)).toMatchObject({ kind: "code", value: "123456" });
+    expect(await readyCode(device, wait)).toMatchObject({
+      kind: "code",
+      value: "123456",
+      via: "learned",
+    });
     expect(await peek(device, other.id)).toEqual({ status: "waiting" });
   });
 
@@ -480,6 +486,7 @@ describe("matching SMS", () => {
       recipient: "+810000000000",
       sender: "Luma",
       channel: "sms",
+      via: "site",
     });
   });
 
@@ -795,6 +802,7 @@ describe("storage and expiry", () => {
       recipient: "person@example.com",
       sender: null,
       channel: "email",
+      via: "site",
     } as const;
     const sealed = await sealValue(jwk, "wait-1", plain);
     expect(await openValue(key.privateKey, "wait-1", sealed)).toEqual(plain);

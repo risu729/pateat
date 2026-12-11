@@ -918,7 +918,10 @@ the object is never reset.
 The value is stored only sealed to the wait's key: an ephemeral P-256 ECDH key,
 HKDF-SHA-256 with the wait ID as salt and `pateat code-wait v1` as info, and AES-256-GCM
 over `{ kind: "code", value }` or `{ kind: "link", url }` with the source's `recipient`,
-`sender` and `channel` (`email` or `sms`), none of which is stored in the clear; `GET`
+`sender` and `channel` (`email` or `sms`) and the matching step that let it through
+(`via`: `site` for the site's own mail or an SMS that names it, WebOTP included,
+`learned` for a learned sender, `model` for the model check, from which the extension
+learns the sender once its login completes), none of which is stored in the clear; `GET`
 answers `{ status: "ready", value: { epk, iv, ciphertext } }`. Neither the text nor a
 code, link, recipient or sender is logged. A held `GET` is woken by any change to its
 wait (a value, ambiguity, spoiling, removal); 25 seconds, or the wait's expiry if

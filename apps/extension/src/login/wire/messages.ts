@@ -148,6 +148,20 @@ export const codeChangedSchema = v.strictObject({
   /** The code field's digest that differed, the baseline of the document's next ask. */
   digest: v.pipe(v.string(), v.regex(/^[0-9a-f]{16}$/u)),
 });
+/**
+ * The person typed into the code input a `login.sent-code.watch` watches (ADR 0092): the
+ * login's wait is removed and the input left to them. Nothing of the input is sent.
+ */
+export const codeTypedSchema = v.strictObject({
+  version: v.literal(1),
+  type: v.literal("login.document.code-typed"),
+  token: id,
+});
+/** What a document answers to `login.title`: its title, cut to a wait's 300 characters. */
+export const titleReplySchema = v.strictObject({
+  ok: v.literal(true),
+  title: v.pipe(v.string(), v.maxLength(300)),
+});
 /** What a document answers to `login.code.watch`: its code field's digest now. */
 export const codeWatchReplySchema = v.strictObject({
   ok: v.literal(true),

@@ -606,6 +606,60 @@ export function registerJudgementQuotaHandlerCases({
       });
     });
 
+    it("stores a sent-code handler for an emailed code on a page that says it was sent", async () => {
+      const device = await owner();
+      const change = await twoPageRecipe(device);
+      const emailed = {
+        ...observation("/login/verify", [appCode, verify]),
+        headings: ["We sent a code to your email"],
+      };
+      state.replies.push(judgeReply({ decision: "challenge", code: code("email") }));
+      expect((await complete(device, change.recipeId, 2, emailed)).body).toMatchObject({
+        status: "challenge",
+        change: {
+          revision: 3,
+          recipe: {
+            handlers: [
+              {
+                kind: "sent-code",
+                path: "/login/verify",
+                field: { by: "id", value: "app-code" },
+                target: { by: "id", value: "verify" },
+                channel: "email",
+              },
+            ],
+          },
+        },
+      });
+      // Kept under the judgement's `sent` code source (ADR 0029 amendment of 2026-11-17).
+      const kept = await rows(
+        "SELECT code_source, verdict FROM page_judgements WHERE owner_id = ? AND path = ?",
+        device.ownerId,
+        "/login/verify",
+      );
+      expect(kept).toEqual([{ code_source: "sent", verdict: "challenge" }]);
+    });
+
+    it("keeps a TOTP and a sent-code handler on one path and input, as Luma shows", async () => {
+      const device = await owner();
+      const change = await twoPageRecipe(device);
+      state.replies.push(judgeReply({ decision: "challenge", code: code("email") }));
+      await complete(device, change.recipeId, 2, {
+        ...observation("/login/verify", [appCode, verify]),
+        headings: ["We sent a code to your email"],
+      });
+      state.replies.push(judgeReply({ decision: "challenge", code: code("authenticator-app") }));
+      const second = await complete(device, change.recipeId, 3, {
+        ...observation("/login/verify", [appCode, verify]),
+        headings: ["Enter the code from your authenticator app"],
+      });
+      if (!("change" in second.body) || !second.body.change) throw new Error("no change");
+      expect(route(second.body.change.recipe).handlers?.map((handler) => handler.kind)).toEqual([
+        "sent-code",
+        "totp",
+      ]);
+    });
+
     it("logs the kept handler's locators only, and refuses a page carrying values", async () => {
       const device = await owner();
       const change = await twoPageRecipe(device);
@@ -622,9 +676,18 @@ export function registerJudgementQuotaHandlerCases({
           decision: "challenge",
           totp: { field: { by: "id", value: "app-code" }, target: { by: "id", value: "verify" } },
         },
-        // Why the SMS code was dropped, without an element.
-        { decision: "challenge", totpDropped: "source-sms" },
+        // A code sent by SMS is a sent code (ADR 0092); this page's words do not say so,
+        // so no handler was kept for it.
+        {
+          decision: "challenge",
+          sentCode: {
+            field: { by: "id", value: "app-code" },
+            target: { by: "id", value: "verify" },
+            channel: "sms",
+          },
+        },
       ]);
+      expect(await head(device, change.recipeId)).toBe(3);
       // A synthetic code typed into the page never reaches the service or its log.
       const calls = state.sent.length;
       const withValue = await post(device, `/v1/recipes/${change.recipeId}/completion`, {

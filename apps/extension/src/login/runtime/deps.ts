@@ -26,6 +26,7 @@ import {
   type VaultCatalog,
 } from "@pateat/contracts";
 import type { VaultSsoSource } from "../sso-vault";
+import type { CodeWaits } from "../../service/code-waits";
 import type { ServiceTiming } from "../../service/transport";
 import { type LoginBadge } from "../badge";
 import { type LoginReadiness } from "../wire";
@@ -306,6 +307,14 @@ export interface LoginGeneration {
 
 export type LoginRuntimeOptions = {
   fields: LoginFieldSource;
+  /**
+   * Waits on the paired service for a code sent to the person (ADR 0092); without them a
+   * `sent-code` handler is never run and its page is the person's.
+   */
+  codeWaits?: Pick<
+    CodeWaits,
+    "registerCodeWait" | "awaitCodeWait" | "ackCodeWait" | "removeCodeWait"
+  >;
   /** Local method discovery and validated mapping choice; no SSO executor is enabled by it. */
   sso?: VaultSsoSource;
   /** Secret-free service/device/settings-profile identity for document-scoped binding repair. */

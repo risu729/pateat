@@ -35,6 +35,7 @@ export const settingsJa = {
     "サイトが受け付けなかった個人情報の割り当ての解除",
   "a provider mapping for an SSO method was saved or removed":
     "SSO のログイン方法の ID プロバイダーの対応付けの変更",
+  "a sender of sign-in codes was learned for a site": "サイトのコードの送信元の学習",
   "a site was set to hand its passkey requests to the browser":
     "サイトのパスキーのリクエストをブラウザーに任せる設定",
   "settings changed for a reason no longer recorded": "理由の記録が残っていない変更",

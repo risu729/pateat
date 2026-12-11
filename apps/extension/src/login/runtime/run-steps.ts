@@ -11,6 +11,7 @@ import {
   recoverLoginAttempt,
   awaitPerson,
   TOTP_HANDLER_SLOT,
+  SENT_CODE_HANDLER_SLOT,
   WATCH_PATH_MAX,
   detailSlot,
   isDetailSlot,
@@ -41,7 +42,6 @@ import {
   publish,
   endFillOnly,
   send,
-  withdrawSwitch,
 } from "./attempt";
 import { codeStep, pathNow, selfSubmitStep, inPlaceNext } from "./steps";
 import {
@@ -68,6 +68,15 @@ import { detailFill, reportDetail } from "./detail-fill";
 import { pause } from "./session-store";
 import { manualExecutionConflict } from "./hold";
 import { fillBaseline, fillBoundary, isFillAction } from "./sign-in-fill";
+import {
+  leadsToSentCode,
+  registerSentCode,
+  sentCodeLeft,
+  sentCodeRefused,
+  sentCodeSubmitted,
+  sentCodeValue,
+} from "./sent-code";
+import { wrongAccount } from "./wrong-account";
 import type { Runtime } from "./state";
 
 /* eslint-disable no-await-in-loop */
@@ -338,6 +347,12 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
             .slice(0, 2)
         : [];
     if (!current(rt, run) || run.metadata.state !== "ready") return;
+    // A code sent to the person is offered once: the wait exists before the click that
+    // leads to its page (ADR 0092). Without one the code is the person's.
+    if (leadsToSentCode(run, operation.stepIndex)) {
+      await registerSentCode(rt, run);
+      if (!current(rt, run) || run.metadata.state !== "ready") return;
+    }
     delete run.inPlace;
     delete run.siblingsInPlace;
     // Known before its intent is recorded, so a stop in between takes the intent back.
@@ -409,6 +424,13 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
     try {
       if (operation.step.kind === "fill") {
         for (const field of operation.step.fields) {
+          // A `sent-code` handler's code comes from the login's wait (ADR 0092).
+          if (field.slot === SENT_CODE_HANDLER_SLOT) {
+            const code = await sentCodeValue(rt, run, operation, authorized);
+            if (code === undefined) return;
+            values.push({ slot: field.slot, value: code, secret: "otp" });
+            continue;
+          }
           // A `detail` handler's input reads the vault field linked to the login item,
           // not one of its own slots (ADR 0061).
           const own = attemptPlan(run.recipe, run.metadata)?.[operation.stepIndex]?.handler;
@@ -809,44 +831,21 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       });
       if (siblings.length) run.siblingsInPlace = { operationId: operation.operationId, siblings };
     }
+    // A sent code the document would not type leaves the page to the person (ADR 0092).
+    if (
+      matchedResult &&
+      !result.output.ok &&
+      operation.step.kind === "fill" &&
+      (await sentCodeRefused(rt, run, operation, result.output))
+    )
+      return;
     if (
       matchedResult &&
       !result.output.ok &&
       result.output.reason === "wrong-account" &&
       result.output.mutation === "none"
     ) {
-      const switched =
-        result.output.switchable === true &&
-        !run.metadata.accountSwitched &&
-        !run.metadata.fillOnly &&
-        !run.metadata.signInFill;
-      await change(rt, run, {
-        type: "WRONG_ACCOUNT",
-        operationId: operation.operationId,
-        document: run.live.document,
-        ...(switched ? { switched: true } : {}),
-      });
-      // The page shows another account: a fill-only login ends and asks.
-      if (run.metadata.signInFill) return;
-      if (run.metadata.fillOnly) {
-        await endFillOnly(rt, run);
-        return;
-      }
-      // The switch is recorded before the click, so the page it leads to starts a new
-      // attempt instead of resuming this one (owner decision, 2026-10-11).
-      if (run.metadata.outcome === "account-switched") {
-        const clicked =
-          current(rt, run) &&
-          v.safeParse(
-            v.object({ ok: v.literal(true) }),
-            await send(rt, run.live, {
-              type: "login.switch",
-              operationId: operation.operationId,
-            }).catch(() => undefined),
-          ).success;
-        // Without the click the attempt ends as `wrong-account` and keeps its tab.
-        if (!clicked) await withdrawSwitch(rt, run);
-      }
+      await wrongAccount(rt, run, operation, result.output.switchable === true);
       return;
     }
     // The page would not accept the values; the same values would fail again. A code
@@ -919,6 +918,7 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
     if (leftToPerson) {
       // The person's own click, while the button is held, is their time (ADR 0019).
       run.metadata = awaitPerson(run.metadata);
+      sentCodeLeft(rt, run);
       await change(
         rt,
         run,
@@ -967,6 +967,7 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       continue;
     }
     await change(rt, run, { type: "SUBMITTED", operationId: operation.operationId });
+    sentCodeSubmitted(rt, run, operation.stepIndex);
     // A handler's click and the passkey route's click are held (ADR 0027).
     const done = attemptPlan(run.recipe, run.metadata)?.[operation.stepIndex];
     if (done && (done.handler !== undefined || run.metadata.route === "passkey"))

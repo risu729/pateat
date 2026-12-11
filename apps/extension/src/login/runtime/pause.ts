@@ -388,6 +388,7 @@ export async function endPickedPause(
   );
   const ended: string[] = [];
   for (const url of urls)
+    // oxlint-disable-next-line no-await-in-loop -- two URLs of one site share its pause, which only the first resume reports
     if (await rt.pauses.resume(url, incognito).catch(() => false)) ended.push(url);
   for (const url of ended) {
     report(rt, metadata.document, {

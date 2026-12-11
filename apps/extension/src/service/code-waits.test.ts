@@ -395,6 +395,7 @@ describe("awaitCodeWait", () => {
       recipient: "person@example.com",
       sender: "no-reply@luma.com",
       channel: "email",
+      via: "site",
     } as const;
     fixture.answer(
       { status: 200, body: { status: "waiting" } },
@@ -425,6 +426,7 @@ describe("awaitCodeWait", () => {
       recipient: null,
       sender: null,
       channel: "email",
+      via: "site",
     } as const;
     fixture.answer({ status: 200, body: { status: "ready", value: await fixture.seal(value) } });
     expect(await fixture.waits.awaitCodeWait(handle)).toEqual(value);
@@ -448,7 +450,13 @@ describe("awaitCodeWait", () => {
   ] as const)("reports %s as unreadable", async (_, part, channel) => {
     const fixture = setup();
     const handle = await registered(fixture);
-    const sealed = await fixture.seal({ ...part, recipient: null, sender: null, channel });
+    const sealed = await fixture.seal({
+      ...part,
+      recipient: null,
+      sender: null,
+      channel,
+      via: "site",
+    });
     fixture.answer({ status: 200, body: { status: "ready", value: sealed } });
     expect(await fixture.waits.awaitCodeWait(handle)).toEqual({
       status: "failed",
@@ -460,7 +468,13 @@ describe("awaitCodeWait", () => {
     const fixture = setup();
     const result = await fixture.waits.registerCodeWait({ ...wait, channel: "any", kind: "code" });
     if (result.kind !== "registered") throw new Error("not registered");
-    const value = { kind: "code", value: "1234", recipient: null, sender: null } as const;
+    const value = {
+      kind: "code",
+      value: "1234",
+      recipient: null,
+      sender: null,
+      via: "learned",
+    } as const;
     fixture.answer({
       status: 200,
       body: { status: "ready", value: await fixture.seal({ ...value, channel: "sms" }) },
@@ -477,6 +491,7 @@ describe("awaitCodeWait", () => {
       recipient: null,
       sender: null,
       channel: "sms",
+      via: "site",
     } as const;
     fixture.answer({ status: 200, body: { status: "ready", value: await fixture.seal(value) } });
     expect(await fixture.waits.awaitCodeWait(handle)).toEqual(value);
@@ -493,6 +508,7 @@ describe("awaitCodeWait", () => {
       recipient: null,
       sender: null,
       channel: "email",
+      via: "site",
     });
     fixture.answer({ status: 200, body: { status: "ready", value: sealed } });
     expect(await fixture.waits.awaitCodeWait(handle)).toEqual({

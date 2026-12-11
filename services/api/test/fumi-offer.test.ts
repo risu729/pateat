@@ -266,6 +266,7 @@ describe("FumiOffer: fumi's requests", () => {
       recipient: "person@example.com",
       sender: "luma.com",
       channel: "email",
+      via: "site",
     });
     expect(runs).toEqual([]);
     expect(await receipt(statusOf(body))).toMatchObject({ result: "handled" });
@@ -282,6 +283,7 @@ describe("FumiOffer: fumi's requests", () => {
       recipient: "+810000000001",
       sender: "+810000000000",
       channel: "sms",
+      via: "site",
     });
   });
 
@@ -495,7 +497,12 @@ describe("FumiOffer: the model check", () => {
     const wait = await claudeWait(device);
     const body = await anthropicMail();
     expect(await offer(body)).toEqual(result(body, "handled"));
-    expect(await opened(device, wait)).toMatchObject({ value: "482913", sender: "anthropic.com" });
+    // Through the model: the extension learns the sender once the login completes.
+    expect(await opened(device, wait)).toMatchObject({
+      value: "482913",
+      sender: "anthropic.com",
+      via: "model",
+    });
     expect(runs).toHaveLength(1);
     expect(messages).toEqual([]);
     const [row] = await logRows(device.ownerId);
@@ -556,7 +563,11 @@ describe("FumiOffer: the model check", () => {
     const wait = await register(device, { site: "smbc.co.jp", title: "SMBC Direct" });
     const body = await sms("SMBCダイレクトのワンタイムパスワードは482913です。", { from: "SMBC" });
     expect(await offer(body)).toEqual(result(body, "handled"));
-    expect(await opened(device, wait)).toMatchObject({ value: "482913", sender: "SMBC" });
+    expect(await opened(device, wait)).toMatchObject({
+      value: "482913",
+      sender: "SMBC",
+      via: "model",
+    });
     expect(runs).toHaveLength(1);
     expect(JSON.stringify(runs[0]!.input.state)).toContain("SMBC");
   });

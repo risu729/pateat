@@ -446,6 +446,7 @@ export async function requestOnItsPath(
   document: { tabId: number; documentId: string },
 ): Promise<ParkedRequest | undefined> {
   for (let parked = parkedFor(rt, document); parked; parked = parkedFor(rt, document))
+    // oxlint-disable-next-line no-await-in-loop -- each hand-on changes which request is parked next
     if ((await handOnIfMoved(parked)) && rt.parkedRequests.has(parked)) return parked;
   return undefined;
 }

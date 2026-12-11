@@ -155,6 +155,32 @@ describe("a totp handler's code field while the login is watched (ADR 0027 amend
   });
 });
 
+describe("a sent-code handler's code field (ADR 0092)", () => {
+  it("takes Luma's emailed code's page while its field is empty", () => {
+    luma(emailCode);
+    expect(targetState(document, code, "sent-code")).toBe("unique");
+    expect(targetCheck(document, code, "sent-code")).toBe("ok");
+    // A digit the person typed first leaves the page to them.
+    field().value = "1";
+    expect(targetState(document, code, "sent-code")).toBe("unusable");
+    expect(targetCheck(document, code, "sent-code")).toBe("code-typed");
+  });
+
+  it("refuses the authenticator app's page, and a page that does not say", () => {
+    luma(authenticatorCode);
+    expect(targetState(document, code, "sent-code")).toBe("unusable");
+    expect(targetCheck(document, code, "sent-code")).toBe("code-not-sent");
+    document.body.innerHTML = `<h2>Verification</h2><input autocomplete="one-time-code">`;
+    expect(targetCheck(document, code, "sent-code")).toBe("code-not-sent");
+  });
+
+  it("still names a field it cannot write by why", () => {
+    luma(emailCode);
+    field().disabled = true;
+    expect(targetCheck(document, code, "sent-code")).toBe("not-writable");
+  });
+});
+
 describe("the digest of a watched document's code field (ADR 0027 amendment of 2026-11-17)", () => {
   it("changes when Luma's dialog swaps the emailed code's page for the authenticator app's", async () => {
     luma(emailCode);

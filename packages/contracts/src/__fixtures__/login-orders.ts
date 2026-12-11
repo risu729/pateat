@@ -362,7 +362,8 @@ function codeStep(
   if (!entry) return undefined;
   const before = plan[index - 1];
   if (entry.handler !== undefined) {
-    if (recipe.handlers?.[entry.handler]?.kind !== "totp") return undefined;
+    const kind = recipe.handlers?.[entry.handler]?.kind;
+    if (kind !== "totp" && kind !== "sent-code") return undefined;
     if (entry.step.kind === "fill") return "fill";
     return before?.handler === entry.handler && before.step.kind === "fill" ? "click" : undefined;
   }

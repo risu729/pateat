@@ -38,6 +38,7 @@ const PROBE_PATHS = [
   "/passkey",
   "/totp",
   "/totp-typed",
+  "/sent-code",
   "/identifier-first",
   "/identifier-swap",
   "/method-choice",
@@ -108,6 +109,37 @@ function totpRecipe(origin: string, path: string, typed = false): LoginRecipe {
         path: "/totp-code",
         field: target("code"),
         ...(typed ? {} : { target: target("verify") }),
+      },
+    ],
+    completion: [{ target: target("authenticated") }],
+    rejection: target("rejected"),
+    maxSubmissions: 1,
+  });
+}
+/**
+ * A password page followed by a page that asks for a code sent by email (ADR 0092): the
+ * `sent-code` handler types the code the login's wait on the paired service brings into
+ * `#code` and clicks `#verify`.
+ */
+function sentCodeRecipe(origin: string, path: string): LoginRecipe {
+  return parseLoginRecipe({
+    version: 1,
+    id: "demo-sent-code",
+    revision: 1,
+    origin,
+    pageKind: "sign-in",
+    slots: ["password"],
+    steps: [
+      { kind: "fill", path, fields: [{ slot: "password", target: target("password") }] },
+      { kind: "click", path, target: target("login"), purpose: "submit" },
+    ],
+    handlers: [
+      {
+        kind: "sent-code",
+        path: "/sent-code-page",
+        field: target("code"),
+        target: target("verify"),
+        channel: "email",
       },
     ],
     completion: [{ target: target("authenticated") }],
@@ -260,6 +292,7 @@ export function probeRecipe(origin: string, path: string): LoginRecipe | undefin
   if (path === "/variants") return variantsRecipe(origin, path);
   if (path === "/totp" || path === "/totp-typed")
     return totpRecipe(origin, path, path === "/totp-typed");
+  if (path === "/sent-code") return sentCodeRecipe(origin, path);
   if (path === "/identifier-first") return identifierFirstRecipe(origin, path);
   if (path === "/identifier-swap") return identifierFirstRecipe(origin, path, true);
   if (path === "/credential-failure" || path === "/identifier-failure") {

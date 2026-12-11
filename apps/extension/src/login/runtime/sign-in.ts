@@ -34,6 +34,7 @@ import { observe, reconcile, askAgain, failureRejects } from "./reconcile";
 import { allowed } from "./plan-2";
 import { learn } from "./judge";
 import { watchedCode } from "./watched-code";
+import { sentCodeLeft } from "./sent-code";
 import type { Runtime } from "./state";
 
 /**
@@ -483,6 +484,7 @@ export async function reconcileBounded(rt: Runtime, run: Execution): Promise<voi
         if (run.metadata.timing.personSince === undefined) {
           // The person's time, kept with the record as for a held click (ADR 0019).
           run.metadata = awaitPerson(run.metadata);
+          sentCodeLeft(rt, run);
           await save(rt, run);
           if (!current(rt, run) || !observing()) return;
         }

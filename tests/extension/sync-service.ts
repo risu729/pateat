@@ -62,9 +62,15 @@ export default {
         path: url.pathname,
         origin: request.headers.get("Origin"),
         cookie: request.headers.get("Cookie"),
+        body: request.method === "POST" ? await request.clone().text() : null,
       }),
     });
-    const { pass, assertion } = await decision.json();
+    const { pass, assertion, respond } = await decision.json();
+    if (respond)
+      return new Response(respond.body === undefined ? null : JSON.stringify(respond.body), {
+        status: respond.status,
+        headers: { "Content-Type": "application/json" },
+      });
     if (!pass) return new Response(null, { status: 302, headers: { Location: "/cdn-cgi/access/login" } });
     const headers = new Headers(request.headers);
     headers.delete("Cf-Access-Jwt-Assertion");
@@ -130,13 +136,23 @@ async function createAccessSigner() {
  * the `ACCESS_COOKIE` session reaches the owner routes, including `POST /pair`, as one
  * synthetic identity; the Worker keeps its built `PAIRING_EXTENSION_IDS`. All
  * protected paths use the parent application's `ACCESS_AUD`.
+ *
+ * `codeWaits` answers the device's `/v1/code-waits` requests in place of the Worker, as a
+ * fake service would (ADR 0092): it gets the method, path and a `POST`'s body and returns
+ * the status and JSON body, or `undefined` to let the Worker answer.
  */
 export async function startSyncService({
   claude,
   access = false,
+  codeWaits,
 }: {
   claude?: (path: string, body: string) => unknown;
   access?: boolean;
+  codeWaits?: (request: {
+    method: string;
+    path: string;
+    body: string | null;
+  }) => Promise<{ status: number; body?: unknown } | undefined>;
 } = {}): Promise<SyncService> {
   const config = JSON.parse(await readFile(join(workerDirectory, "worker.config.json"), "utf8"));
   const signer = access ? await createAccessSigner() : undefined;
@@ -166,7 +182,7 @@ export async function startSyncService({
     };
   }
   const mainModule: string = config.manifest.mainModule;
-  const front = signer && {
+  const front = (signer || codeWaits) && {
     config: {
       name: "access-front",
       compatibilityDate: config.compatibilityDate,
@@ -180,9 +196,15 @@ export async function startSyncService({
       outboundService: {
         type: "fetcher" as const,
         async handler(request: Request) {
-          const seen = (await request.json()) as FrontRequest;
+          const { body, ...seen } = (await request.json()) as FrontRequest & {
+            body: string | null;
+          };
           requests.push(seen);
-          if (BYPASS.test(seen.path)) return Response.json({ pass: true });
+          if (codeWaits && seen.path.startsWith("/v1/code-waits")) {
+            const respond = await codeWaits({ method: seen.method, path: seen.path, body });
+            if (respond) return Response.json({ respond });
+          }
+          if (BYPASS.test(seen.path) || !signer) return Response.json({ pass: true });
           const session = (seen.cookie ?? "")
             .split(";")
             .some((part) => part.trim() === `${ACCESS_COOKIE.name}=${ACCESS_COOKIE.value}`);
@@ -245,9 +267,11 @@ export async function startSyncService({
     const db = await runtime.getD1Database("DB", config.name);
     const migrations = join(project, "migrations");
     for (const name of (await readdir(migrations)).filter((file) => file.endsWith(".sql")).sort())
+      // oxlint-disable-next-line no-await-in-loop -- migrations apply in order
       for (const statement of (await readFile(join(migrations, name), "utf8")).split(
         "--> statement-breakpoint",
       ))
+        // oxlint-disable-next-line no-await-in-loop -- the statements of a migration apply in order
         if (statement.trim()) await db.prepare(statement).run();
 
     const ownerId = crypto.randomUUID();

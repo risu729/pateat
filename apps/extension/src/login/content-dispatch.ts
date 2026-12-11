@@ -67,6 +67,7 @@ import {
 } from "./content-dom";
 import { executeNative } from "./content-execute";
 import { codePageDigest } from "../page/code-page";
+import { stopSentCodeWatch, watchSentCode } from "./content-sent-code";
 
 /** Answers the worker's commands for this document. */
 export function createContentListener(context: ContentSession) {
@@ -247,7 +248,20 @@ export function createContentListener(context: ContentSession) {
         .then(respond, () => respond({ ok: false }));
       return true;
     }
+    // The watch of a sent code's input runs until the login ends, its bound or the person's
+    // typing; the code's fill reads what it saw (ADR 0092).
+    if (command.type === "login.sent-code.watch") {
+      watchSentCode(context, command, respond);
+      return false;
+    }
+    if (command.type === "login.title") {
+      respond(
+        context.cancelled ? { ok: false } : { ok: true, title: document.title.slice(0, 300) },
+      );
+      return false;
+    }
     if (command.type === "login.cancel") {
+      stopSentCodeWatch(context);
       context.cancelled = true;
       context.lateWatch?.();
       context.describedWatch?.abort();
@@ -380,11 +394,14 @@ export function createContentListener(context: ContentSession) {
       // A finished login keeps watching: its first step showing again logs in again.
       // A new login in this document, as after a pick, watches for its own end.
       if (command.state === "executing") context.ended = false;
+      // A login that left the page to the person types no sent code into it (ADR 0092).
+      if (command.state === "watching") stopSentCodeWatch(context);
       if (!context.ended && (command.state === "authenticated" || command.state === "blocked")) {
         context.ended = true;
         // An ended login reads no page again here (ADR 0027 amendment of 2026-11-04).
         context.describedWatch?.abort();
         context.codeWatch?.abort();
+        stopSentCodeWatch(context);
         context.rejected = command.outcome === "credential-rejected";
         void context.announce(false).catch(() => undefined);
       }

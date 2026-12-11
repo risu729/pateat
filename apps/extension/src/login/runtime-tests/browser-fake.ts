@@ -133,7 +133,8 @@ export function createBrowserFake() {
     faint: new Set<string>(),
     /**
      * Code fields whose page says the code was sent, as an emailed code's page does:
-     * unusable for `totp-code` only (ADR 0027 amendment of 2026-11-17).
+     * unusable for `totp-code`, and the only ones usable for `sent-code` (ADR 0027
+     * amendment of 2026-11-17, ADR 0092).
      */
     codeSent: new Set<string>(),
     /**
@@ -302,6 +303,7 @@ export function createBrowserFake() {
                     state.hiddenInputs.has(value)) ||
                   (require?.startsWith("described-") === true && state.faint.has(value)) ||
                   (require === "totp-code" && state.codeSent.has(value)) ||
+                  (require === "sent-code" && !state.codeSent.has(value)) ||
                   (require === "watched-totp-code" && !state.appCode.has(value))
                 ? "unusable"
                 : "unique";
@@ -320,6 +322,10 @@ export function createBrowserFake() {
             return state.unusable.has(value) || state.disabled.has(value)
               ? "not-writable"
               : "code-sent";
+          if (require === "sent-code")
+            return state.unusable.has(value) || state.disabled.has(value)
+              ? "not-writable"
+              : "code-not-sent";
           if (require === "watched-totp-code")
             return state.unusable.has(value) || state.disabled.has(value)
               ? "not-writable"

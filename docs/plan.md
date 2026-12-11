@@ -1394,9 +1394,12 @@ names items the owner mentioned and gates still open on 2026-10-11.
   provider (owner, 2026-10-12 14:01 UTC). Designed on 2026-12-11 with SMS codes as
   [ADR 0092](adr/0092-codes-and-links-sent-to-the-person.md), whose service side
   (delivery 2, `CodeWaits` and `/v1/code-waits`), the extension's wait (delivery 3), the
-  synced list of learned senders that a wait sends (delivery 4) and `FumiOffer` with the
-  model check (delivery 5) are built and tested with synthetic offers only; the rest is
-  not implemented. `FumiOffer` takes nothing until the owner sets `FUMI_OWNER_ID` and
+  synced list of learned senders that a wait sends (delivery 4), `FumiOffer` with the
+  model check (delivery 5) and the `sent-code` handler with its judge side, which learns
+  senders (delivery 6), are built and tested with synthetic offers, synthetic pages and
+  a fake service only; the badge and popup (delivery 7) and the `sent` route
+  (delivery 8) are not implemented. `FumiOffer` takes nothing until the owner sets
+  `FUMI_OWNER_ID` and
   fumi's owner deploys fumi's side and adopts Pateat's manifest. Mail from
   another domain than the site's goes to the model for codes only, and a sender that
   gave a working code is learned, with no settings page (owner, 2026-12-11 05:42 UTC).

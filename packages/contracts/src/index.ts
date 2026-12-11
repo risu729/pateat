@@ -66,6 +66,7 @@ export {
   type LoginRoute,
   type LoginHandler,
   TOTP_HANDLER_SLOT,
+  SENT_CODE_HANDLER_SLOT,
   DETAIL_HANDLER_SLOT,
   detailSlot,
   isDetailSlot,

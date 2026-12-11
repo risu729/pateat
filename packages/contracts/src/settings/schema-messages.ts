@@ -39,6 +39,8 @@ export const SETTINGS_CHANGE_CAUSES = [
   "detail-refused",
   /** An SSO method mapped to its identity provider's item, or that mapping removed (ADR 0085). */
   "sso-mapping",
+  /** A sender of codes learned for a site from a code that worked (ADR 0092). */
+  "code-sender",
   /** A site whose passkey requests go to the browser, from the chooser (ADR 0007). */
   "passkey-browser-site",
 ] as const;

@@ -518,6 +518,8 @@ export default defineBackground(() => {
   );
   const login = createLoginRuntime(loginSettings, {
     sso: ssoSource,
+    // ADR 0092: a `sent-code` handler waits for the code on the paired service.
+    codeWaits,
     bindingScope: async (snapshot) =>
       bindingProfileScope(await settingsBaseStorage.read(), snapshot, await service.connection()),
     bindingSnapshotCurrent: connections.snapshotCurrent,
