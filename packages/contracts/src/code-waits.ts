@@ -1,8 +1,10 @@
 import * as v from "valibot";
 import {
   codeEmailSenderSchema,
+  codeKeywordSchema,
   codeSiteSchema,
   codeSmsSenderSchema,
+  MAX_CODE_SOURCE_KEYWORDS,
 } from "./settings/code-senders";
 
 // A wait for a code or sign-in link sent to the person (ADR 0092): what a device sends
@@ -13,7 +15,7 @@ export const MAX_CODE_WAIT_TITLE = 300;
 
 /**
  * The code input's `maxlength`, or its number of one-character inputs, that a wait may
- * name.
+ * name: the code's characters, letters and digits alike (owner, 2026-12-11 10:50 UTC).
  */
 export const codeWaitCodeLengthSchema = v.pipe(
   v.number(),
@@ -44,17 +46,25 @@ export const codeWaitPublicKeySchema = v.strictObject({
  */
 export const codeWaitSiteSchema = codeSiteSchema;
 
-/** Learned senders of each channel one wait may send. */
+/** Learned senders, and learned keywords, of each channel one wait may send. */
 export const MAX_CODE_WAIT_SENDERS = 20;
 
 /**
- * The site's learned senders (ADR 0092, Learned senders), from the owner's synced
- * `codeSenders`: authenticated mail domains fumi offered (the From domain with an aligned
- * DKIM signature) and SMS senders whose codes match without the model check.
+ * The site's learned senders and keywords (ADR 0092, Learned senders and keywords), from
+ * the owner's synced `codeSenders`: authenticated mail domains fumi offered (the From
+ * domain with an aligned DKIM signature) and SMS senders whose codes match without the
+ * model check, and words that name the site in a mail's or SMS's sender, subject or text,
+ * whose codes match without it too. Absent `keywords` is the same as none.
  */
 export const codeWaitSendersSchema = v.strictObject({
   email: v.pipe(v.array(codeEmailSenderSchema), v.maxLength(MAX_CODE_WAIT_SENDERS)),
   sms: v.pipe(v.array(codeSmsSenderSchema), v.maxLength(MAX_CODE_WAIT_SENDERS)),
+  keywords: v.optional(
+    v.strictObject({
+      email: v.pipe(v.array(codeKeywordSchema), v.maxLength(MAX_CODE_WAIT_SENDERS)),
+      sms: v.pipe(v.array(codeKeywordSchema), v.maxLength(MAX_CODE_WAIT_SENDERS)),
+    }),
+  ),
 });
 
 export const codeWaitChannelSchema = v.picklist(["email", "sms", "any"]);
@@ -116,10 +126,17 @@ const codeWaitSourceFields = {
   /**
    * Which step of the service's check let the source through (ADR 0092, Matching):
    * `site` (mail of the site's own domain, an SMS that names it), `learned` (a learned
-   * sender) or `model` (the model check). Only a code that came through `model` teaches
-   * the extension its sender.
+   * sender or keyword) or `model` (the model check). Only a code that came through `model`
+   * teaches the extension its sender and keywords.
    */
   via: v.picklist(["site", "learned", "model"]),
+  /**
+   * With `model` only: the words of the masked sender, subject or text that the model said
+   * name the site, checked by the service (ADR 0092, Learned senders and keywords).
+   */
+  keywords: v.optional(
+    v.pipe(v.array(codeKeywordSchema), v.minLength(1), v.maxLength(MAX_CODE_SOURCE_KEYWORDS)),
+  ),
 };
 
 /**

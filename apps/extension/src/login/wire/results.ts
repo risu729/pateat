@@ -162,7 +162,8 @@ export const executionResultSchema = v.strictObject({
    * person (ADR 0092) is refused, before anything is typed, when no watch of the person's
    * typing ran in the document (`code-unwatched`), the person typed into the code's inputs
    * or its input holds a value (`code-typed`, also between its characters), or the page's
-   * words no longer say the code was sent (`code-not-sent`).
+   * words no longer say the code was sent (`code-not-sent`), or the code holds a letter
+   * and its input takes digits only (`code-letters`).
    */
   detail: v.optional(
     v.picklist([
@@ -209,6 +210,7 @@ export const executionResultSchema = v.strictObject({
       "code-unwatched",
       "code-typed",
       "code-not-sent",
+      "code-letters",
     ]),
   ),
   /** Zero-based index in the fill step's fields, when a field rejected the fill. */

@@ -1,256 +1,38 @@
 import { env, exports } from "cloudflare:workers";
 import { codeSourceDecisionPromptVersion, codeSourcePromptVersion } from "@pateat/inference";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { saveWifCredential } from "../src/claude/credentials";
-import { maskSource } from "../src/code-waits/mask";
-import { openValue } from "../src/code-waits/seal";
+import { describe, expect, it, vi } from "vitest";
 import { fumiReceipt, takeFumiOffer } from "../src/fumi/entrypoint";
 import { fumiManifest } from "../src/fumi/manifest";
-import { codeWaitsOf } from "../src/routes/code-waits";
-import { api, enrollOwner, type Device } from "./sync/harness";
+import {
+  bindings,
+  fakes,
+  fumiOwner,
+  hex,
+  logRows,
+  offer,
+  opened,
+  peek,
+  receipt,
+  register,
+  rehash,
+  request,
+  result,
+  rowsOf,
+  sha256,
+  sms,
+  statusOf,
+  useFakeModels,
+  type Body,
+  type Input,
+  type WaitInput,
+} from "./fumi-harness";
+import { enrollOwner, type Device } from "./sync/harness";
 
-// fumi's owner offers to `FumiOffer` (ADR 0092 delivery 5), built here as fumi's protocol
-// describes them: synthetic mail and SMS of example domains and 0000 numbers only. The
-// Workers AI binding, Anthropic's token endpoint and the Messages API are answered
-// locally, and no request leaves the test.
+// fumi's owner offers to `FumiOffer` (ADR 0092 delivery 5), built as fumi's protocol
+// describes them (`fumi-harness.ts`): synthetic mail and SMS of example domains and 0000
+// numbers only, with the models answered locally.
 
-const TOKEN_URL = "https://api.anthropic.com/v1/oauth/token";
-const MESSAGES_URL = "https://api.anthropic.com/v1/messages";
-const hex = (character: string) => character.repeat(64);
-
-/** fumi's canonical JSON, written here apart from the service's to check it. */
-function canonical(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(canonical);
-  if (value !== null && typeof value === "object")
-    return Object.fromEntries(
-      Object.entries(value)
-        .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-        .map(([key, item]) => [key, canonical(item)]),
-    );
-  return value;
-}
-async function sha256(text: string) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return new Uint8Array(digest).toHex();
-}
-
-type Input = {
-  channel: "mail" | "sms";
-  from: string;
-  to: string;
-  subject: string;
-  text: string;
-  authenticatedDomain: string | null;
-  signIn: {
-    codes: { value: string; display: string }[];
-    links: { url: string; host: string }[];
-  };
-};
-
-/** A fumi owner request with its hash and an attempt that expires in five seconds. */
-async function request(
-  input: Partial<Input> = {},
-  extra: { receivedAt?: string | null; expiresAt?: number; operationId?: string } = {},
-) {
-  const hashed = {
-    schemaVersion: 1,
-    kind: "owner",
-    operationId: extra.operationId ?? (await sha256(crypto.randomUUID())),
-    source: {
-      eventId: await sha256(crypto.randomUUID()),
-      rawSha256: hex("c"),
-      receivedAt:
-        extra.receivedAt === undefined
-          ? new Date(Date.now() + 1000).toISOString()
-          : extra.receivedAt,
-    },
-    pluginId: "pateat",
-    manifestVersion: "1",
-    manifestSha256: hex("d"),
-    input: {
-      channel: "mail",
-      from: "Luma <no-reply@luma.com>",
-      to: "person@example.com",
-      subject: "Your Luma sign-in code",
-      text: "Your sign-in code is 482913.",
-      authenticatedDomain: "luma.com",
-      signIn: { codes: [{ value: "482913", display: "482913" }], links: [] },
-      ...input,
-    },
-  };
-  return {
-    ...hashed,
-    requestSha256: await sha256(JSON.stringify(canonical(hashed))),
-    attempt: { generation: 1, expiresAt: extra.expiresAt ?? Date.now() + 5000 },
-  };
-}
-
-const sms = (text: string, input: Partial<Input> = {}) =>
-  request({
-    channel: "sms",
-    from: "+810000000000",
-    to: "+810000000001",
-    subject: "",
-    text,
-    authenticatedDomain: null,
-    ...input,
-  });
-
-type Body = Awaited<ReturnType<typeof request>>;
-
-/** `changed` with its `requestSha256` made again over its own body, as fumi would. */
-async function rehash(changed: Record<string, unknown>) {
-  const { requestSha256: _hash, attempt, ...hashed } = changed;
-  return { ...hashed, attempt, requestSha256: await sha256(JSON.stringify(canonical(hashed))) };
-}
-
-const offer = (body: unknown) =>
-  (exports as unknown as { FumiOffer: { offer(body: unknown): Promise<unknown> } }).FumiOffer.offer(
-    body,
-  );
-const receipt = (body: unknown) =>
-  (
-    exports as unknown as { FumiOffer: { receipt(body: unknown): Promise<unknown> } }
-  ).FumiOffer.receipt(body);
-/** fumi's status request for an offer. */
-const statusOf = (body: { operationId: string; requestSha256: string }) => ({
-  schemaVersion: 1,
-  operationId: body.operationId,
-  requestSha256: body.requestSha256,
-});
-const result = (body: { operationId: string; requestSha256: string }, value: string) => ({
-  schemaVersion: 1,
-  operationId: body.operationId,
-  requestSha256: body.requestSha256,
-  result: value,
-});
-
-async function waitKey() {
-  return (await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, [
-    "deriveBits",
-  ])) as CryptoKeyPair;
-}
-
-type WaitInput = {
-  site?: string;
-  title?: string;
-  channel?: "email" | "sms" | "any";
-  kind?: "code" | "link";
-  codeLength?: number;
-};
-async function register(device: Device, input: WaitInput = {}) {
-  const key = await waitKey();
-  const response = await api(device, "/v1/code-waits", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      site: input.site ?? "luma.com",
-      title: input.title ?? "Luma - Sign in",
-      channel: input.channel ?? "any",
-      kind: input.kind ?? "code",
-      ...(input.codeLength === undefined ? {} : { codeLength: input.codeLength }),
-      publicKey: await crypto.subtle.exportKey("jwk", key.publicKey),
-    }),
-  });
-  expect(response.status).toBe(201);
-  const { id } = await response.json<{ id: string }>();
-  return { id, privateKey: key.privateKey };
-}
-
-const peek = (device: Device, id: string) =>
-  codeWaitsOf(exports.CodeWaits, device.ownerId).hold(device.deviceId, id, 0);
-async function opened(device: Device, wait: { id: string; privateKey: CryptoKey }) {
-  const status = await peek(device, wait.id);
-  if (status?.status !== "ready") return status?.status;
-  return openValue(wait.privateKey, wait.id, status.value);
-}
-
-// The models, answered locally.
-type Run = { model: string; input: { state: unknown; questions: Record<string, unknown> } };
-let runs: Run[] = [];
-/** Clef's yes probability, or what its binding does instead. */
-let clef: number | "fail" | (() => Promise<unknown>) = 0.95;
-let claude = "yes";
-let messages: string[] = [];
-const ai = {
-  run: async (model: string, input: unknown) => {
-    runs.push({ model, input: input as Run["input"] });
-    if (typeof clef === "function") return clef();
-    if (clef === "fail") throw new Error("synthetic Workers AI failure");
-    return {
-      model: "clef",
-      answers: { source: { type: "noul", noul: clef } },
-      usage: { input_tokens: 400, output_tokens: 0 },
-    };
-  },
-};
-
-const originalFetch = globalThis.fetch;
-beforeAll(() => {
-  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-    const outbound = new Request(input, init);
-    if (outbound.url === TOKEN_URL)
-      return Response.json({
-        access_token: "synthetic-access-token",
-        token_type: "Bearer",
-        expires_in: 600,
-      });
-    if (outbound.url === MESSAGES_URL) {
-      const body = await outbound.text();
-      messages.push(body);
-      return Response.json({
-        id: "msg_synthetic",
-        type: "message",
-        role: "assistant",
-        model: (JSON.parse(body) as { model: string }).model,
-        content: [{ type: "text", text: JSON.stringify({ answer: claude }) }],
-        stop_reason: "end_turn",
-        stop_sequence: null,
-        usage: { input_tokens: 500, output_tokens: 10 },
-      });
-    }
-    return originalFetch(input, init);
-  });
-});
-afterAll(() => {
-  vi.restoreAllMocks();
-});
-
-const bindings = env as unknown as { AI?: unknown; FUMI_OWNER_ID?: string };
-const absentOwner = bindings.FUMI_OWNER_ID ?? "";
-beforeEach(() => {
-  runs = [];
-  messages = [];
-  clef = 0.95;
-  claude = "yes";
-  bindings.AI = ai;
-});
-afterEach(() => {
-  delete bindings.AI;
-  bindings.FUMI_OWNER_ID = absentOwner;
-});
-
-/** An owner who set up Claude, whose waits fumi's offers go to. */
-async function fumiOwner() {
-  const device = await enrollOwner();
-  await saveWifCredential(env.DB, device.ownerId, {
-    federationRuleId: "fdrl_01SyntheticRule",
-    organizationId: "00000000-0000-4000-8000-000000000000",
-    serviceAccountId: "svac_01SyntheticAccount",
-    workspaceId: "wrkspc_01SyntheticWorkspace",
-  });
-  bindings.FUMI_OWNER_ID = device.ownerId;
-  return device;
-}
-
-const logRows = (ownerId: string) =>
-  env.DB.prepare(
-    `SELECT role, provider, prompt_version, origin, request, result, answer, outcome
-      FROM inference_log WHERE owner_id = ? ORDER BY created_at, provider DESC`,
-  )
-    .bind(ownerId)
-    .all<Record<string, unknown>>()
-    .then(({ results }) => results);
+useFakeModels();
 
 describe("FumiOffer: fumi's requests", () => {
   it("gives fumi's mail to the wait, with its To header and domain", async () => {
@@ -268,7 +50,7 @@ describe("FumiOffer: fumi's requests", () => {
       channel: "email",
       via: "site",
     });
-    expect(runs).toEqual([]);
+    expect(fakes.runs).toEqual([]);
     expect(await receipt(statusOf(body))).toMatchObject({ result: "handled" });
   });
 
@@ -298,15 +80,30 @@ describe("FumiOffer: fumi's requests", () => {
     expect(await opened(device, wait)).toMatchObject({ kind: "link", url });
   });
 
-  it("drops a code that is not 4 to 10 digits", async () => {
+  // Owner, 2026-12-11 10:50 UTC: codes with letters are typed too.
+  it.each([
+    ["VXN4Y67L", "VXN4Y67L"],
+    ["ABC-D1E", "ABCD1E"],
+  ])("gives the code %s of letters and digits, typed as %s", async (written, typed) => {
     const device = await fumiOwner();
-    const wait = await register(device);
+    const wait = await register(device, { codeLength: typed.length });
     const body = await request({
-      signIn: { codes: [{ value: "VXN4Y67L", display: "VXN4Y67L" }], links: [] },
+      signIn: { codes: [{ value: written, display: written }], links: [] },
     });
-    expect(await offer(body)).toEqual(result(body, "not_applicable"));
-    expect(await peek(device, wait.id)).toEqual({ status: "waiting" });
+    expect(await offer(body)).toEqual(result(body, "handled"));
+    expect(await opened(device, wait)).toMatchObject({ kind: "code", value: typed, via: "site" });
   });
+
+  it.each(["ABCDE123456", "AB1", "12345é"])(
+    "drops %s, a code that is not 4 to 10 letters and digits",
+    async (value) => {
+      const device = await fumiOwner();
+      const wait = await register(device);
+      const body = await request({ signIn: { codes: [{ value, display: value }], links: [] } });
+      expect(await offer(body)).toEqual(result(body, "not_applicable"));
+      expect(await peek(device, wait.id)).toEqual({ status: "waiting" });
+    },
+  );
 
   it("rejects a request whose body does not hash to its requestSha256", async () => {
     const device = await fumiOwner();
@@ -400,7 +197,7 @@ describe("FumiOffer: fumi's requests", () => {
     const changed = structuredClone(body) as unknown as { input: Record<string, unknown> };
     change(changed.input);
     expect(await offer(await rehash(changed))).toMatchObject({ result: expected });
-    expect(runs).toEqual([]);
+    expect(fakes.runs).toEqual([]);
   });
 
   it("rejects a null signIn list and a missing subject", async () => {
@@ -497,65 +294,67 @@ describe("FumiOffer: the model check", () => {
     const wait = await claudeWait(device);
     const body = await anthropicMail();
     expect(await offer(body)).toEqual(result(body, "handled"));
-    // Through the model: the extension learns the sender once the login completes.
-    expect(await opened(device, wait)).toMatchObject({
-      value: "482913",
-      sender: "anthropic.com",
-      via: "model",
-    });
-    expect(runs).toHaveLength(1);
-    expect(messages).toEqual([]);
-    const [row] = await logRows(device.ownerId);
+    // Through the model: the extension learns the sender once the login completes. Clef
+    // names no keywords, and Claude, asked beside it, named none either.
+    const value = await opened(device, wait);
+    expect(value).toMatchObject({ value: "482913", sender: "anthropic.com", via: "model" });
+    expect(value).not.toHaveProperty("keywords");
+    expect(fakes.runs).toHaveLength(1);
+    const [row] = await rowsOf(device.ownerId, "cloudflare");
     expect(row).toMatchObject({
       role: "judge",
-      provider: "cloudflare",
       prompt_version: await codeSourceDecisionPromptVersion(),
       origin: "https://claude.ai",
       outcome: "ok",
       result: JSON.stringify({ answer: "yes" }),
       answer: JSON.stringify({ probability: 0.95 }),
     });
-    const logged = JSON.parse(String(row!["request"])) as { observation: unknown };
-    expect(logged.observation).toEqual({
+    const kept = JSON.parse(String(row!["request"])) as { observation: unknown };
+    expect(kept.observation).toEqual({
       check: "code-source",
       site: "claude.ai",
       title: "Claude",
       channel: "email",
     });
+    const logged = JSON.stringify(await logRows(device.ownerId));
     for (const secret of ["482913", "anthropic.com", "magic", "sign in to Claude"])
-      expect(JSON.stringify(row)).not.toContain(secret);
+      expect(logged).not.toContain(secret);
   });
 
   it.each([
-    ["Clef's no", 0.05, "yes", 0],
-    ["Claude's no after Clef abstains", 0.5, "no", 1],
-    ["Claude's unclear after Clef abstains", 0.5, "unclear", 1],
-  ] as const)("does not match on %s", async (_, probability, answer, claudeCalls) => {
+    ["Clef's no, whatever Claude says beside it", 0.05, "yes"],
+    ["Claude's no after Clef abstains", 0.5, "no"],
+    ["Claude's unclear after Clef abstains", 0.5, "unclear"],
+  ] as const)("does not match on %s", async (_, probability, answer) => {
     const device = await fumiOwner();
     const wait = await claudeWait(device);
-    clef = probability;
-    claude = answer;
+    fakes.clef = probability;
+    fakes.claude = answer;
     const body = await anthropicMail();
     expect(await offer(body)).toEqual(result(body, "not_applicable"));
     expect(await peek(device, wait.id)).toEqual({ status: "waiting" });
-    expect(messages).toHaveLength(claudeCalls);
+    // Claude, asked beside Clef, is asked once, and answers for Clef when it abstains;
+    // after Clef's no its call ends on its own, still logged.
+    await vi.waitFor(async () => expect(await logRows(device.ownerId)).toHaveLength(2));
+    expect(fakes.messages).toHaveLength(1);
   });
 
   it("asks Claude when Clef abstains or fails, and matches on its yes", async () => {
     const device = await fumiOwner();
     const wait = await claudeWait(device);
-    clef = "fail";
+    fakes.clef = "fail";
     const body = await anthropicMail();
     expect(await offer(body)).toEqual(result(body, "handled"));
     expect(await opened(device, wait)).toMatchObject({ value: "482913" });
-    expect(messages).toHaveLength(1);
-    const rows = await logRows(device.ownerId);
+    expect(fakes.messages).toHaveLength(1);
     // Clef's failed call is logged and charged, as for every role.
-    expect(rows.map((row) => [row["provider"], row["prompt_version"], row["outcome"]])).toEqual([
-      ["cloudflare", await codeSourceDecisionPromptVersion(), "provider-error"],
-      ["anthropic", await codeSourcePromptVersion(), "ok"],
+    const [clefRow] = await rowsOf(device.ownerId, "cloudflare");
+    const [claudeRow] = await rowsOf(device.ownerId, "anthropic");
+    expect([clefRow, claudeRow].map((row) => [row?.["prompt_version"], row?.["outcome"]])).toEqual([
+      [await codeSourceDecisionPromptVersion(), "provider-error"],
+      [await codeSourcePromptVersion(), "ok"],
     ]);
-    expect(rows[1]).toMatchObject({ result: JSON.stringify({ answer: "yes" }) });
+    expect(claudeRow).toMatchObject({ result: JSON.stringify({ answer: "yes" }) });
   });
 
   it("matches an SMS that names the site only in words on the model's yes", async () => {
@@ -568,17 +367,19 @@ describe("FumiOffer: the model check", () => {
       sender: "SMBC",
       via: "model",
     });
-    expect(runs).toHaveLength(1);
-    expect(JSON.stringify(runs[0]!.input.state)).toContain("SMBC");
+    expect(fakes.runs).toHaveLength(1);
+    expect(JSON.stringify(fakes.runs[0]!.input.state)).toContain("SMBC");
   });
 
   it("does not match when the check runs past its budget", async () => {
     const device = await fumiOwner();
-    const wait = await claudeWait(device);
+    // A keyword of the site's mail, so Clef is asked alone.
+    const senders = { email: [], sms: [], keywords: { email: ["Mizuho"], sms: [] } };
+    const wait = await claudeWait(device, { senders });
     const budget = new AbortController();
     const { promise: late, resolve } = Promise.withResolvers<unknown>();
     // Clef is asked, then the budget ends before it answers.
-    clef = () => {
+    fakes.clef = () => {
       budget.abort();
       return late;
     };
@@ -598,7 +399,7 @@ describe("FumiOffer: the model check", () => {
       usage: { input_tokens: 400, output_tokens: 0 },
     });
     await Promise.all(kept);
-    expect(messages).toEqual([]);
+    expect(fakes.messages).toEqual([]);
     expect(await peek(device, wait.id)).toEqual({ status: "waiting" });
   });
 
@@ -627,7 +428,7 @@ describe("FumiOffer: the model check", () => {
       const clock = clockBefore(body.attempt.expiresAt, left);
       expect(await takeFumiOffer(env, ctx, body, clock)).toEqual(result(body, "handled"));
       expect(clock.budgets).toEqual([budget]);
-      expect(runs).toHaveLength(1);
+      expect(fakes.runs).toHaveLength(1);
       expect(await opened(device, wait)).toMatchObject({ value: "482913" });
     });
 
@@ -641,8 +442,8 @@ describe("FumiOffer: the model check", () => {
       const clock = clockBefore(body.attempt.expiresAt, left);
       expect(await takeFumiOffer(env, ctx, body, clock)).toEqual(result(body, "not_applicable"));
       expect(clock.budgets).toEqual([]);
-      expect(runs).toEqual([]);
-      expect(messages).toEqual([]);
+      expect(fakes.runs).toEqual([]);
+      expect(fakes.messages).toEqual([]);
       expect(await peek(device, wait.id)).toEqual({ status: "waiting" });
     });
 
@@ -654,7 +455,7 @@ describe("FumiOffer: the model check", () => {
       const clock = clockBefore(body.attempt.expiresAt, 0);
       expect(await takeFumiOffer(env, ctx, body, clock)).toEqual(result(body, "retryable_error"));
       expect(clock.budgets).toEqual([]);
-      expect(runs).toEqual([]);
+      expect(fakes.runs).toEqual([]);
       expect(await peek(device, wait.id)).toEqual({ status: "waiting" });
     });
   });
@@ -677,7 +478,7 @@ describe("FumiOffer: the model check", () => {
   ])("never lets a code %s reach a model", async (_, written) => {
     const device = await fumiOwner();
     await claudeWait(device);
-    clef = 0.5;
+    fakes.clef = 0.5;
     const body = await request({
       from: "Anthropic <no-reply@anthropic.com>",
       subject: `Your Claude code: ${written}`,
@@ -686,9 +487,9 @@ describe("FumiOffer: the model check", () => {
       signIn: { codes: [{ value: "482913", display: "482913" }], links: [] },
     });
     expect(await offer(body)).toMatchObject({ result: "handled" });
-    expect(runs).toHaveLength(1);
-    expect(messages).toHaveLength(1);
-    for (const sent of [JSON.stringify(runs[0]!.input), messages[0]!]) {
+    expect(fakes.runs).toHaveLength(1);
+    expect(fakes.messages).toHaveLength(1);
+    for (const sent of [JSON.stringify(fakes.runs[0]!.input), fakes.messages[0]!]) {
       expect(sent).toContain("[code]");
       expect(sent).not.toContain(written);
       expect(sent).not.toContain(written.normalize("NFKC"));
@@ -699,7 +500,7 @@ describe("FumiOffer: the model check", () => {
   it("never lets a code or a URL reach a model", async () => {
     const device = await fumiOwner();
     await register(device, { site: "example.org", title: "Example - Sign in" });
-    clef = 0.5;
+    fakes.clef = 0.5;
     const body = await request({
       from: "Example <no-reply@mail.example.net>",
       subject: "Code 482-913 for Example",
@@ -720,9 +521,9 @@ describe("FumiOffer: the model check", () => {
       },
     });
     expect(await offer(body)).toMatchObject({ result: "handled" });
-    expect(runs).toHaveLength(1);
-    expect(messages).toHaveLength(1);
-    for (const sent of [JSON.stringify(runs[0]!.input), messages[0]!]) {
+    expect(fakes.runs).toHaveLength(1);
+    expect(fakes.messages).toHaveLength(1);
+    for (const sent of [JSON.stringify(fakes.runs[0]!.input), fakes.messages[0]!]) {
       expect(sent).toContain("[code]");
       expect(sent).toContain("[link]");
       for (const secret of ["482", "913", "https://", "www.", "abcdefghijklmnop"])
@@ -769,8 +570,8 @@ describe("FumiOffer: the model check", () => {
     await prepare(device);
     const body = await source();
     expect(await offer(body)).toEqual(result(body, "not_applicable"));
-    expect(runs).toEqual([]);
-    expect(messages).toEqual([]);
+    expect(fakes.runs).toEqual([]);
+    expect(fakes.messages).toEqual([]);
     expect(await logRows(device.ownerId)).toEqual([]);
   });
 
@@ -781,7 +582,7 @@ describe("FumiOffer: the model check", () => {
     const body = await request();
     expect(await offer(body)).toEqual(result(body, "handled"));
     expect(await opened(device, luma)).toMatchObject({ value: "482913" });
-    expect(runs).toEqual([]);
+    expect(fakes.runs).toEqual([]);
   });
 
   it("makes two waits the model said yes for ambiguous", async () => {
@@ -790,7 +591,7 @@ describe("FumiOffer: the model check", () => {
     const second = await register(device, { site: "claude.com", title: "Claude" });
     const body = await anthropicMail();
     expect(await offer(body)).toEqual(result(body, "not_applicable"));
-    expect(runs).toHaveLength(2);
+    expect(fakes.runs).toHaveLength(2);
     expect(await peek(device, first.id)).toEqual({ status: "ambiguous" });
     expect(await peek(device, second.id)).toEqual({ status: "ambiguous" });
   });
@@ -801,7 +602,7 @@ describe("FumiOffer: the model check", () => {
     const other = await claudeWait(device);
     const body = await request({ text: "Your Claude and Luma code is 482913." });
     expect(await offer(body)).toEqual(result(body, "not_applicable"));
-    expect(runs).toHaveLength(1);
+    expect(fakes.runs).toHaveLength(1);
     expect(await peek(device, luma.id)).toEqual({ status: "ambiguous" });
     expect(await peek(device, other.id)).toEqual({ status: "ambiguous" });
   });
@@ -811,7 +612,7 @@ describe("FumiOffer: the model check", () => {
     const claudeAi = await claudeWait(device);
     const other = await register(device, { site: "example.org", title: "Example" });
     let asked = 0;
-    clef = async () => ({
+    fakes.clef = async () => ({
       model: "clef",
       // The first question is for the first wait registered.
       answers: { source: { type: "noul", noul: asked++ === 0 ? 0.95 : 0.05 } },
@@ -823,6 +624,8 @@ describe("FumiOffer: the model check", () => {
       (status) => status?.status,
     );
     expect(states.toSorted()).toEqual(["ready", "waiting"]);
+    // Claude, asked beside Clef for each, still ends its call after Clef's no.
+    await vi.waitFor(async () => expect(await logRows(device.ownerId)).toHaveLength(4));
   });
 
   it("does not match while the owner has not set up Claude", async () => {
@@ -831,65 +634,7 @@ describe("FumiOffer: the model check", () => {
     const wait = await claudeWait(device);
     const body = await anthropicMail();
     expect(await offer(body)).toEqual(result(body, "not_applicable"));
-    expect(runs).toEqual([]);
+    expect(fakes.runs).toEqual([]);
     expect(await peek(device, wait.id)).toEqual({ status: "waiting" });
-  });
-});
-
-describe("masking a source", () => {
-  it("masks fumi's code as written and typed, its digits however split, and every URL", () => {
-    const masked = maskSource(
-      "Code L-236213, or 236 213, or 2-3-6-2-1-3; see https://example.com/a?c=236213 and www.example.com/b. Order 4410.",
-      {
-        codes: [{ value: "236213", display: "L-236213" }],
-        links: [{ url: "https://example.com/a?c=236213" }],
-      },
-    );
-    expect(masked).toBe("Code [code], or [code], or [code]; see [link] and [link] Order 4410.");
-  });
-
-  const none = { codes: [], links: [] };
-  it.each([
-    ["a host with a path", "Open example.com/magic/abcdefghijklmnop1234 now.", "Open [link] now."],
-    ["a host with a query", "Go to sub.example.co.jp?t=abc123 now.", "Go to [link] now."],
-    ["a host with a port", "Go to example.com:8443/x now.", "Go to [link] now."],
-    [
-      "parentheses inside a URL",
-      "See https://example.com/wiki/A_(b)/c?d=(e) now.",
-      "See [link] now.",
-    ],
-    ["a URL in parentheses", "(see https://example.com/a)", "(see [link])"],
-  ])("masks %s as a link", (_, text, expected) => {
-    expect(maskSource(text, none)).toBe(expected);
-  });
-
-  it("leaves bare host names and addresses, which the model needs", () => {
-    const text = "Mail from no-reply@mail.example.com about example.com.";
-    expect(maskSource(text, none)).toBe(text);
-  });
-
-  it("masks fumi's link however the text escapes or percent-codes it", () => {
-    const url = "https://example.com/a?b=1&c=%E3%81%82";
-    const links = [{ url }];
-    for (const written of [
-      url,
-      "https://example.com/a?b=1&amp;c=%E3%81%82",
-      "https://example.com/a?b=1&c=あ",
-      "https://example.com/a?b=1&amp;c=あ",
-    ])
-      expect(maskSource(`[${written}]`, { codes: [], links })).toBe("[[link]]");
-  });
-
-  it("masks a letter code ignoring case, however split", () => {
-    const codes = [{ value: "VXN4Y67L", display: "VXN4-Y67L" }];
-    expect(
-      maskSource("Code VXN4-Y67L, vxn4y67l, VXN4 Y67L or ＶＸＮ４Ｙ６７Ｌ.", { codes, links: [] }),
-    ).toBe("Code [code], [code], [code] or [code].");
-  });
-
-  it("masks a code in full-width digits, and in a sender", () => {
-    const codes = [{ value: "482913", display: "482913" }];
-    expect(maskSource("４８２　９１３", { codes, links: [] })).toBe("[code]");
-    expect(maskSource("SMS 482913", { codes, links: [] })).toBe("SMS [code]");
   });
 });

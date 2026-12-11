@@ -36,7 +36,8 @@ export type CodeWaitShown = v.InferOutput<typeof codeWaitShownSchema>;
  * the wait's channel (`unreadable`), a second source came for the wait (`spoiled`) or a source
  * matched two waits (`ambiguous`), the person typed into the code's inputs (`typed`), the
  * page no longer said a code was sent (`not-sent`) or changed before the code could be
- * typed (`unwatched`), the person stopped the wait in the popup (`stopped`), or the login
+ * typed (`unwatched`), the code held a letter and the page's code input takes digits only
+ * (`letters`), the person stopped the wait in the popup (`stopped`), or the login
  * ended before reading it, as when its tab closed (`ended`).
  */
 export const CODE_NOTICE_REASONS = [
@@ -47,6 +48,7 @@ export const CODE_NOTICE_REASONS = [
   "typed",
   "not-sent",
   "unwatched",
+  "letters",
   "stopped",
   "ended",
 ] as const;

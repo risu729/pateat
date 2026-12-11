@@ -1398,26 +1398,28 @@ names items the owner mentioned and gates still open on 2026-10-11.
   model check (delivery 5), the `sent-code` handler with its judge side, which learns
   senders (delivery 6), and the badge and popup with the popup's stop and the notice of
   a code not typed (delivery 7), and the `sent` route with generation of its first step,
-  the judge's `link` and the opening of a sign-in link in the login's tab (delivery 8)
-  are built and tested with synthetic offers, synthetic pages and a fake service only.
-  Every delivery is built; none has met real mail, SMS, a real site or a real model.
-  `FumiOffer` takes nothing until the owner sets `FUMI_OWNER_ID` and fumi's owner
-  deploys fumi's side and adopts Pateat's manifest. Mail from another domain than the
-  site's goes to the model for codes only, and a sender that gave a working code is
-  learned, with no settings page (owner, 2026-12-11 05:42 UTC). fumi, the owner's mail
-  and SMS archive, offers each received mail or SMS with its extracted codes and links
-  to the service, which holds it for the login waiting on that site; first a code sent
-  after the password (`sent-code` handler), then the email-only sign-in (`sent` route
-  and sign-in links). Sites that create an account for every visitor, as ABEMA does when
-  it is first opened, sign in by switching that account to the person's own. Pateat
-  neither decides that the current account is such a visitor account nor switches it on
-  its own (owner, 2026-10-12 19:18 UTC): a general page looks the same for both
-  accounts, and a switch gives up the current account's plan and purchases, which may
-  belong to another person. The account switch the person starts from the popup, kept
-  for later in [ADR 0021](adr/0021-account-choice-outside-settings.md#later) and built
-  on 2026-10-23 ([ADR 0063](adr/0063-switch-accounts-from-the-popup.md)), switches such
-  an account too, even where Pateat has not logged in (owner, 19:19 UTC). A sign-in form
-  that a click opens on the same path stays unsent
+  the judge's `link` and the opening of a sign-in link in the login's tab (delivery 8),
+  and codes with letters with keywords learned from the model check's `yes` (delivery 9,
+  owner, 2026-12-11 10:50 UTC) are built and tested with synthetic offers, synthetic
+  pages and a fake service only. Every delivery is built; none has met real mail, SMS, a
+  real site or a real model. `FumiOffer` takes nothing until the owner sets
+  `FUMI_OWNER_ID` and fumi's owner deploys fumi's side and adopts Pateat's manifest.
+  Mail from another domain than the site's goes to the model for codes only, and a
+  sender that gave a working code is learned, with no settings page (owner, 2026-12-11
+  05:42 UTC). fumi, the owner's mail and SMS archive, offers each received mail or SMS
+  with its extracted codes and links to the service, which holds it for the login
+  waiting on that site; first a code sent after the password (`sent-code` handler), then
+  the email-only sign-in (`sent` route and sign-in links). Sites that create an account
+  for every visitor, as ABEMA does when it is first opened, sign in by switching that
+  account to the person's own. Pateat neither decides that the current account is such a
+  visitor account nor switches it on its own (owner, 2026-10-12 19:18 UTC): a general
+  page looks the same for both accounts, and a switch gives up the current account's
+  plan and purchases, which may belong to another person. The account switch the person
+  starts from the popup, kept for later in
+  [ADR 0021](adr/0021-account-choice-outside-settings.md#later) and built on 2026-10-23
+  ([ADR 0063](adr/0063-switch-accounts-from-the-popup.md)), switches such an account
+  too, even where Pateat has not logged in (owner, 19:19 UTC). A sign-in form that a
+  click opens on the same path stays unsent
   ([ADR 0031](adr/0031-sign-in-entry-pages.md#not-covered)); it is proposed on its own,
   with evidence from a site that signs in with a password, when one needs it.
 - Opening the service to other people, once there are users who need it; per-owner byte

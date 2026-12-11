@@ -1,11 +1,15 @@
 import * as v from "valibot";
 import {
   attemptPlan,
+  codeKeywordAllowed,
+  codeKeywordEntrySchema,
   codeSenderSchema,
   learnCodeSender,
+  normalizeCodeKeyword,
   loginStepEffect,
   MAX_SETTINGS_DOCUMENT_BYTES,
   settingsDocumentBytes,
+  type LearnedCodeEntry,
   type LoginOperation,
   type LoginRecipe,
 } from "@pateat/contracts";
@@ -36,8 +40,16 @@ import { givenNotice, noticeSentCode, showSentCode, unusedNotice } from "./sent-
 // checks the address it was sent to against the item's username, and types it. Nothing of
 // the code, its sender, its recipient or the page's title is logged.
 
-/** The sender a code the model check matched would teach (ADR 0092, Learned senders). */
-type SentCodeLearn = { site: string; channel: "email" | "sms"; sender: string };
+/**
+ * The sender and the keywords that name the site a code the model check matched would
+ * teach (ADR 0092, Learned senders and keywords); at least one of them.
+ */
+type SentCodeLearn = {
+  site: string;
+  channel: "email" | "sms";
+  sender: string | null;
+  keywords: string[];
+};
 
 /** One login's wait, in memory only (`Runtime.sentCodes`). */
 export type SentCodeWait = {
@@ -387,8 +399,9 @@ export async function sentCodeValue(
     return leave("recipient-differs");
   }
   const site = registrableSite(run.recipe.origin);
-  if (result.via === "model" && result.sender && site)
-    wait.candidate = { site, channel: result.channel, sender: result.sender };
+  const keywords = result.via === "model" ? [...(result.keywords ?? [])] : [];
+  if (result.via === "model" && (result.sender || keywords.length) && site)
+    wait.candidate = { site, channel: result.channel, sender: result.sender || null, keywords };
   reportWait(rt, run, "arrived", {
     channel: result.channel,
     via: result.via,
@@ -404,9 +417,10 @@ export async function sentCodeValue(
 
 /**
  * The document refused to type the sent code (ADR 0092): the person typed into its inputs,
- * no watch of their typing ran there, or the page no longer says a code was sent, as after
- * the person switched it to an authenticator app's code. The page is left to them as
- * `challenge`, and the code teaches nothing. False for another failure.
+ * no watch of their typing ran there, the page no longer says a code was sent, as after
+ * the person switched it to an authenticator app's code, or the code holds a letter and
+ * its input takes digits only (`code-letters`). The page is left to them as `challenge`,
+ * and the code teaches nothing. False for another failure.
  */
 export async function sentCodeRefused(
   rt: Runtime,
@@ -415,7 +429,12 @@ export async function sentCodeRefused(
   output: { detail?: string | undefined; mutation: "none" | "possible" },
 ): Promise<boolean> {
   const { detail } = output;
-  if (detail !== "code-typed" && detail !== "code-not-sent" && detail !== "code-unwatched")
+  if (
+    detail !== "code-typed" &&
+    detail !== "code-not-sent" &&
+    detail !== "code-unwatched" &&
+    detail !== "code-letters"
+  )
     return false;
   const wait = rt.sentCodes.get(run.metadata.id);
   if (wait) {
@@ -426,7 +445,13 @@ export async function sentCodeRefused(
       noticeSentCode(rt, wait, {
         channel: wait.came ?? wait.channel,
         reason:
-          detail === "code-typed" ? "typed" : detail === "code-not-sent" ? "not-sent" : "unwatched",
+          detail === "code-typed"
+            ? "typed"
+            : detail === "code-not-sent"
+              ? "not-sent"
+              : detail === "code-letters"
+                ? "letters"
+                : "unwatched",
       });
   }
   if (detail === "code-typed") reportWait(rt, run, "typed");
@@ -458,6 +483,7 @@ export function forgetResult(result: CodeWaitResult): void {
   }
   result.recipient = "";
   if (result.sender !== undefined) result.sender = "";
+  delete result.keywords;
 }
 
 /**
@@ -601,18 +627,39 @@ export function sweepSentCodes(rt: Runtime): void {
 }
 
 /**
- * Adds the sender to the owner's synced `codeSenders` (ADR 0092), saved at once and
- * uploaded like an SSO mapping (ADR 0085), so its later codes for the site match without a
- * model call. A sender the list refuses, or one that would push the settings document over
- * its cap, is not learned; the log says why, never the sender.
+ * The entries a learned code teaches: its sender and its keywords, each checked by the
+ * contract, and each keyword also by the rule of what is learned (`codeKeywordAllowed`);
+ * those they refuse are left out.
+ */
+function learnedEntries(learn: SentCodeLearn, learnedAt: string): LearnedCodeEntry[] {
+  const { site, channel } = learn;
+  const sender =
+    learn.sender === null
+      ? undefined
+      : v.safeParse(codeSenderSchema, {
+          site,
+          channel,
+          sender: channel === "email" ? learn.sender.toLowerCase() : learn.sender.trim(),
+          learnedAt,
+        });
+  const keywords = learn.keywords
+    .map(normalizeCodeKeyword)
+    .filter(codeKeywordAllowed)
+    .map((keyword) => v.safeParse(codeKeywordEntrySchema, { site, channel, keyword, learnedAt }));
+  return [sender, ...keywords].flatMap((entry) => (entry?.success ? [entry.output] : []));
+}
+
+/**
+ * Adds the sender and the keywords that name the site to the owner's synced `codeSenders`
+ * (ADR 0092, Learned senders and keywords), saved at once and uploaded like an SSO mapping
+ * (ADR 0085), so its later codes for the site match without a model call. An entry the
+ * list refuses is left out; when none is left, or the entries would push the settings
+ * document over its cap, nothing is learned. The log says why, and how many keywords were
+ * learned, never the sender or a keyword.
  */
 async function learnSender(rt: Runtime, run: Execution, learn: SentCodeLearn): Promise<void> {
-  const entry = v.safeParse(codeSenderSchema, {
-    ...learn,
-    sender: learn.channel === "email" ? learn.sender.toLowerCase() : learn.sender.trim(),
-    learnedAt: new Date().toISOString(),
-  });
-  if (!entry.success) {
+  const entries = learnedEntries(learn, new Date().toISOString());
+  if (!entries.length) {
     reportWait(rt, run, "not-learned", { channel: learn.channel, reason: "sender-invalid" });
     return;
   }
@@ -623,7 +670,7 @@ async function learnSender(rt: Runtime, run: Execution, learn: SentCodeLearn): P
   let refused: string | undefined;
   try {
     await rt.settings.update(undefined, "code-sender", (snapshot) => {
-      const codeSenders = learnCodeSender(snapshot.settings.codeSenders ?? [], entry.output);
+      const codeSenders = entries.reduce(learnCodeSender, snapshot.settings.codeSenders ?? []);
       const settings = { ...snapshot.settings, codeSenders };
       if (settingsDocumentBytes(exportedSettings(settings)) > MAX_SETTINGS_DOCUMENT_BYTES) {
         refused = "settings-limit";
@@ -638,5 +685,10 @@ async function learnSender(rt: Runtime, run: Execution, learn: SentCodeLearn): P
     });
     return;
   }
-  reportWait(rt, run, "learned", { channel: learn.channel, via: "model" });
+  const keywords = entries.filter((entry) => "keyword" in entry).length;
+  reportWait(rt, run, "learned", {
+    channel: learn.channel,
+    via: "model",
+    ...(keywords ? { keywords } : {}),
+  });
 }

@@ -2,6 +2,7 @@ import {
   MAX_CODE_WAIT_SENDERS,
   MAX_CODE_WAIT_TITLE,
   parseInstant,
+  codeKeywordAllowed,
   codeWaitCodeLengthSchema,
   codeWaitCreatedSchema,
   codeWaitPlainValueSchema,
@@ -9,10 +10,11 @@ import {
   codeWaitRequestSchema,
   codeWaitSiteSchema,
   codeWaitStatusSchema,
-  type CodeSender,
+  isCodeKeyword,
   type CodeWaitPlainValue,
   type CodeWaitRequest,
   type CodeWaitSenders,
+  type LearnedCodeEntry,
   type SealedCodeWaitValue,
 } from "@pateat/contracts";
 import { registrableSite } from "@pateat/contracts/site";
@@ -218,11 +220,14 @@ function recordedWaits(storage: SessionItem) {
 }
 
 /**
- * The senders learned for `site` in the owner's synced `codeSenders` (ADR 0092), as a wait
- * sends them: each channel's newest learned first, at most `MAX_CODE_WAIT_SENDERS` each.
+ * The senders and keywords learned for `site` in the owner's synced `codeSenders` (ADR
+ * 0092, Learned senders and keywords), as a wait sends them: each channel's newest learned
+ * first, at most `MAX_CODE_WAIT_SENDERS` senders and as many keywords each. A stored keyword
+ * the rule of what is learned no longer takes (`codeKeywordAllowed`), as one a later stop
+ * list names, is left out rather than refused, and stays in the list.
  */
 export function learnedCodeWaitSenders(
-  codeSenders: readonly CodeSender[] | undefined,
+  codeSenders: readonly LearnedCodeEntry[] | undefined,
   site: string,
 ): CodeWaitSenders {
   const newestFirst = (codeSenders ?? [])
@@ -231,12 +236,22 @@ export function learnedCodeWaitSenders(
       const [a, b] = [parseInstant(left.learnedAt) ?? -1n, parseInstant(right.learnedAt) ?? -1n];
       return a === b ? 0 : a > b ? -1 : 1;
     });
-  const of = (channel: CodeSender["channel"]) =>
+  const of = (channel: "email" | "sms", keywords: boolean) =>
     newestFirst
-      .filter((entry) => entry.channel === channel)
-      .map((entry) => entry.sender)
+      .filter(
+        (entry) =>
+          entry.channel === channel &&
+          isCodeKeyword(entry) === keywords &&
+          (!isCodeKeyword(entry) || codeKeywordAllowed(entry.keyword)),
+      )
+      .map((entry) => (isCodeKeyword(entry) ? entry.keyword : entry.sender))
       .slice(0, MAX_CODE_WAIT_SENDERS);
-  return { email: of("email"), sms: of("sms") };
+  const keywords = { email: of("email", true), sms: of("sms", true) };
+  return {
+    email: of("email", false),
+    sms: of("sms", false),
+    ...(keywords.email.length || keywords.sms.length ? { keywords } : {}),
+  };
 }
 
 /** An email address as `recipientFits` compares it: one `@` with something on each side. */

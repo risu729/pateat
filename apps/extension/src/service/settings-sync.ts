@@ -16,7 +16,7 @@ import {
   siteDefaultConnection,
   siteDefaultSchema,
   ssoMappingKey,
-  type CodeSender,
+  type LearnedCodeEntry,
   type LocalSettings,
   type PagePermissionDefaults,
   type PagePermissionKind,
@@ -94,7 +94,7 @@ export type SyncedSettings = {
   /** Owner's mappings from a site's SSO method to its IdP item and origin (ADR 0085). */
   ssoMappings: SsoMapping[];
   /** Owner's senders learned for a site's codes (ADR 0092). */
-  codeSenders: CodeSender[];
+  codeSenders: LearnedCodeEntry[];
   popupPageSection: boolean;
 };
 
