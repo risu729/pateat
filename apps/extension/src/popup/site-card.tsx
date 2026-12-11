@@ -109,8 +109,8 @@ export function cardDestinationText(
 }
 
 /**
- * The popup's card section: the top page's site, the documents Pateat fills with which
- * card details, the card items it may use with the one chosen for the person, and why
+ * The popup's card section: the top page's site, the hosts Pateat fills with which card
+ * details, the card items it may use with the one chosen for the person, and why
  * nothing can be filled. **Fill** asks the worker to fill the chosen card; nothing is
  * filled otherwise.
  */

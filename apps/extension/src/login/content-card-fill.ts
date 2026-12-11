@@ -219,9 +219,15 @@ type FillChecks = {
   /** Brings the input at `at` into view and reads whether it shows; `radio` to choose. */
   shows(at: number, radio?: HTMLInputElement): Promise<boolean>;
   destinations(): FormDestination[];
+  /** Aborted once the worker gave the fill up (`card.fill.clear`) while it ran. */
+  withdrawn: AbortSignal;
 };
 
-/** A filled document's values, which `clear` takes back unless the person edited them. */
+/**
+ * A document's fill by its `fillId`: while it runs, `clear` and `stop` withdraw it, so it
+ * stops at its next check and takes back what it typed; once filled, `clear` takes its
+ * values back unless the person edited them, and `stop` ends its watch.
+ */
 type Filled = { clear(): boolean; stop(): void };
 
 /** Where a document is, as its fill checks it against the judged one. */
@@ -268,6 +274,7 @@ export function installCardFillContent(
     }
     const clear = v.safeParse(cardFillClearSchema, message);
     if (clear.success) {
+      // A fill still running is withdrawn; one filled and watched has its values taken back.
       const filled = fills.get(clear.output.fillId);
       fills.delete(clear.output.fillId);
       filled?.clear();
@@ -291,6 +298,38 @@ export function installCardFillContent(
 }
 
 /**
+ * Checks and fills one document for the popup's card fill ({@link checkAndFill}). While it
+ * runs, `fills` holds it by its `fillId`, so the worker's `card.fill.clear`, which it sends
+ * once it gave the document up, withdraws it: the fill stops at its next check, as before
+ * it asks for the values, between the characters typed, or after the page's first
+ * reaction and before its watch, and takes back what it typed. Its entry is removed when
+ * it ends, or replaced by its watch's ({@link watchFilled}), so `fills` holds only fills
+ * running or watched.
+ */
+export async function fillDocument(
+  view: Window,
+  top: Window | null,
+  command: CardFillCommand,
+  fills: Map<string, Filled>,
+  place: CardFillPlace = placeOf,
+): Promise<CardDocumentResult> {
+  const withdrawn = new AbortController();
+  const running: Filled = {
+    clear: () => {
+      withdrawn.abort();
+      return false;
+    },
+    stop: () => withdrawn.abort(),
+  };
+  fills.set(command.fillId, running);
+  try {
+    return await checkAndFill(view, top, command, fills, place, withdrawn.signal);
+  } finally {
+    if (fills.get(command.fillId) === running) fills.delete(command.fillId);
+  }
+}
+
+/**
  * Checks and fills one document for the popup's card fill. Before any value is asked
  * for: the document is the judged one (https, its origin and path, the command not
  * expired), each input is found once and is one its detail goes into (a brand's radio
@@ -310,20 +349,23 @@ export function installCardFillContent(
  * the button chosen) brought into view and shown, and the fill stops at the first that
  * changed, taking back what it filled. Once the page reacted, a replaced input or a new
  * destination takes the values back (`form-changed`); later ones too, while the form is
- * watched ({@link CARD_FILL_WATCH_MS}).
+ * watched ({@link CARD_FILL_WATCH_MS}). Once `withdrawn` is aborted, the document is no
+ * longer current: the fill stops at its next check.
  */
-export async function fillDocument(
+async function checkAndFill(
   view: Window,
   top: Window | null,
   command: CardFillCommand,
   fills: Map<string, Filled>,
-  place: CardFillPlace = placeOf,
+  place: CardFillPlace,
+  withdrawn: AbortSignal,
 ): Promise<CardDocumentResult> {
   const { document } = view;
   const fail = (reason: CardDocumentFailure): CardDocumentResult => ({ ok: false, reason });
   const pageCurrent = () => {
     const here = place(view);
     return (
+      !withdrawn.aborted &&
       here.protocol === "https:" &&
       here.origin === command.origin &&
       observedPath(here.pathname) === command.path &&
@@ -415,6 +457,8 @@ export async function fillDocument(
           (!frame || frame.shown()) &&
           JSON.stringify(destinations()) === JSON.stringify(before),
       );
+    // No value is asked for once the document changed or the worker gave it up.
+    if (!pageCurrent()) return fail("page-changed");
     const answer = await sendMessage("card", {
       version: 1,
       type: "card.fill.authorize",
@@ -438,6 +482,7 @@ export async function fillDocument(
         unchanged,
         shows: (at, radio) => shows(controls[at]!, radio),
         destinations: () => passiveDestinations(formControls),
+        withdrawn,
       });
     } finally {
       for (const value of values) if (value?.kind === "text") value.value = "";
@@ -662,8 +707,10 @@ async function enterValues(
         return "changed";
       return JSON.stringify(checks.destinations()) === shownDestinations ? undefined : "changed";
     };
-    // The page's first reaction, bounded (ADR 0082).
-    await pageChange(document, Date.now() + CARD_FILL_SETTLE_MS);
+    // The page's first reaction, bounded (ADR 0082), or the worker's giving the fill up.
+    await pageChange(document, Date.now() + CARD_FILL_SETTLE_MS, checks.withdrawn);
+    // A fill the worker gave up keeps no value, and is not watched.
+    if (checks.withdrawn.aborted) return stopped("page-changed");
     if (changed() === "changed" || emptiedFill(inputs, baseline, (input) => writable(input)))
       return stopped("form-changed");
     const rejected = rejectsFill(inputs, baseline);

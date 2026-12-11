@@ -908,6 +908,44 @@ describe("the popup's card Fill in a document", () => {
     expect(value(window, "cvc")).toBe("");
   });
 
+  it("takes back a fill the worker gave up while it ran, and watches nothing", async () => {
+    document.body.innerHTML = `<form><input id="number" type="tel">
+      <input id="cvc" type="text" maxlength="3"></form>`;
+    const filling = install(window, TOP);
+    // The worker gives the fill up once it is typed and waits for the page's first
+    // reaction, which listens for the window's `popstate`; the watch would hear `pagehide`.
+    let withdrawn: Promise<unknown> | undefined;
+    const listen = window.addEventListener.bind(window);
+    const listening = vi
+      .spyOn(window, "addEventListener")
+      .mockImplementation((...args: Parameters<Window["addEventListener"]>) => {
+        if (args[0] === "popstate" && value(window, "cvc") === "123" && !withdrawn) {
+          const fillId = sent.find((message) => message["type"] === "card.fill.authorize")!;
+          queueMicrotask(() => (withdrawn = filling.clear(fillId["fillId"] as string)));
+        }
+        listen(...args);
+      });
+    const unlistening = vi.spyOn(document, "removeEventListener");
+    try {
+      const { result } = await filling.fill([
+        { field: "card-number", target: byId("number") },
+        { field: "card-code", target: byId("cvc") },
+      ]);
+      expect(await withdrawn).toEqual({ ok: true });
+      expect(result).toEqual({ ok: false, reason: "page-changed" });
+      expect(value(window, "number")).toBe("");
+      expect(value(window, "cvc")).toBe("");
+      // The listeners for the person's edits are gone, and no watch began.
+      expect(unlistening.mock.calls.map(([type]) => type)).toEqual(
+        expect.arrayContaining(["beforeinput", "input", "change"]),
+      );
+      expect(listening.mock.calls.map(([type]) => type)).not.toContain("pagehide");
+    } finally {
+      listening.mockRestore();
+      unlistening.mockRestore();
+    }
+  });
+
   it("refuses a page other than the judged one", async () => {
     document.body.innerHTML = `<input id="number" type="tel"><input id="cvc" maxlength="3">`;
     const elsewhere = install(window, "https://other.example.test");

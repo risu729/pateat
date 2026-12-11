@@ -4102,8 +4102,8 @@ beside it, only when each label holds nothing but one CJK language's scripts and
 digits and hyphens, no ASCII letter among them, no character that can pass for a digit,
 a letter or a stroke beside one of another script, as `〇` beside a digit, nor one that
 can pass for a slash between two, as `ノ` in `1ノ2`, and no combining mark; else in
-Punycode alone), each document to fill with its card details and
-host (decoded by the same rule, its Punycode beside it), the allowed card items with a
+Punycode alone), each host to fill, once (decoded by the same rule, its Punycode beside
+it), with the card details its documents take, the allowed card items with a
 number ordered by their last fill on this device (`pateat.card-uses.v1`), the one card
 chosen when it is the only one or the page's last four digits or brand decide it, and
 neutral reasons nothing can be filled. It shows under "This page" whatever
@@ -4146,11 +4146,15 @@ and the tab, its state and the settings are read again; a frame's document gets 
 only once the tab's top document vouched for its frame element and each one around it by
 the same rules (`card.fill.frame`, as the observer inside a frame of another origin sees
 no mask around it and only a clip's bounding box) and the frame reported the nonce that
-vouch posted it. Each document types its values in, replacing what the inputs held; a
-brand is chosen by its name in an option's or radio button's text. A replaced input, a
-new destination or the page emptying a value takes the values back (`form-changed`)
-until the form is submitted, the document is left, each filled input was edited or is
-gone, or 10 minutes pass. Each document and fill logs a local-only `card.fill` line.
+vouch posted it. A document that cannot fill stops the fill, and each one that filled is
+told to take its values back (`card.fill.clear`); one still unanswered a second past the
+fill's 15-second bound is given up, which ends the fill and the tab's lock, and is sent
+`card.fill.clear` too, so a fill still running there stops and takes back what it typed.
+Each document types its values in, replacing what the inputs held; a brand is chosen
+by its name in an option's or radio button's text. A replaced input, a new destination
+or the page emptying a value takes the values back (`form-changed`) until the form is
+submitted, the document is left, each filled input was edited or is gone, or 10 minutes
+pass. Each document and fill logs a local-only `card.fill` line.
 
 Split inference into independently configured recipe generation/repair and
 finite selection/classification roles. Adapters may share an underlying provider

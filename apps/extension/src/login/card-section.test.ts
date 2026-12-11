@@ -277,14 +277,15 @@ describe("the popup's card section", () => {
     expect(lone?.reasons).toEqual([{ code: "frame-not-filled", host: "ads.example" }]);
   });
 
-  it("names one destination per host when a provider splits the card over its frames", async () => {
+  it("names one destination per host, its details in the popup's order, when a provider splits the card", async () => {
     const split = state();
     split.documents[0]!.judgement = {
       outcome: "judged",
       source: "call",
       details: [{ candidate: "c1", field: "card-name", target: { by: "id", value: "name" } }],
     };
-    const fields = ["card-number", "card-expiry", "card-code"] as const;
+    // The provider's frames come in another order than the popup names their details in.
+    const fields = ["card-code", "card-expiry", "card-number"] as const;
     fields.forEach((field, at) => {
       split.documents.push({
         ...split.documents[0]!,

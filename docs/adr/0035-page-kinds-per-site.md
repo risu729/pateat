@@ -1681,8 +1681,10 @@ yet; the popup preselects only the only card or the one the page's digits decide
   `card.ensure` (trigger B), and reads the state again every second while a judgement
   runs. The worker answers both with the popup's section
   (`apps/extension/src/login/card-section.ts`, `cardSectionSchema`) instead of the raw
-  state: the top page's host and registrable domain, each document it fills with the
-  card details it takes there (the top one first), the card items it may use and the one
+  state: the top page's host and registrable domain, one line per host it fills, in the
+  order of the first document of that host it fills (the top one first), with the card
+  details the host's documents take merged and named in a fixed order (a provider can
+  split the card over several frames of one host), the card items it may use and the one
   it chooses, and the reasons nothing can be filled. The section shows under "This page"
   whether or not the settings hide the page's status
   (`apps/extension/src/popup/site-card.tsx`), and none shows on an excluded site, one
@@ -1937,8 +1939,11 @@ yet; the popup preselects only the only card or the one the page's digits decide
   sent its command once the one before asked for its values or answered, and gets its
   values, once every document asked, only after the one before answered having filled. A
   document that cannot fill stops the others before they get a value, the later ones
-  unasked, and one that filled is told to take its values back (`card.fill.clear`). Each
-  document gets only its own inputs' values.
+  unasked, and one that filled is told to take its values back (`card.fill.clear`). A
+  document still unanswered one second past the fill's 15-second bound is given up: the
+  fill and the tab's lock end, and that document is sent `card.fill.clear` too, which a
+  fill still running there honours by stopping at its next check, taking back what it
+  typed and watching nothing. Each document gets only its own inputs' values.
 - The values are made in the worker by ADR 0061's rules (`detailValue`,
   `detailFieldValues`): the number's digits cut into its digit groups by each group's
   `maxlength`, the expiry date in the judged format or its month and year parts (a

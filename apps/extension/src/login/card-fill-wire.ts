@@ -61,8 +61,8 @@ export type CardReason = v.InferOutput<typeof cardReasonSchema>;
 
 /**
  * What the popup shows about the tab's card form, made by the worker from the tab's card
- * state (`card.state`, `card.ensure`): the top page's site, each document Pateat would
- * fill with the card details it takes, the card items it may use in the order it lists
+ * state (`card.state`, `card.ensure`): the top page's site, each host Pateat would fill
+ * with the card details its documents take, the card items it may use in the order it lists
  * them, the one it chooses for the person, if any, and why nothing can be filled. Absent
  * when the page shows no card form Pateat knows of, or on a site the exclusions or the
  * allowed sites leave out (ADR 0077).
@@ -76,7 +76,10 @@ export const cardSectionSchema = v.strictObject({
   pending: v.boolean(),
   /** The page holds one card form Pateat may fill now. */
   ready: v.boolean(),
-  /** Each document Pateat fills, the top one first, with the details it takes there. */
+  /**
+   * Each host Pateat fills, once, in the order of its first document to fill (the top
+   * one first), with the details its documents take, merged in {@link CARD_DETAIL_ORDER}.
+   */
   destinations: v.pipe(
     v.array(
       v.strictObject({
@@ -163,7 +166,7 @@ export type CardFillFailure = v.InferOutput<typeof cardFillFailureSchema>;
 export const cardFillResponseSchema = v.variant("ok", [
   v.strictObject({
     ok: v.literal(true),
-    /** The details filled, by document, in the order of the section's destinations. */
+    /** The details filled, by document, in the fill's document order, the top one first. */
     filled: v.pipe(
       v.array(
         v.strictObject({
@@ -217,7 +220,7 @@ export type CardFillCommand = v.InferOutput<typeof cardFillCommandSchema>;
 
 /** Why a document filled nothing, or took back what it filled. */
 export const cardDocumentFailureSchema = v.picklist([
-  /** The document is not the one judged, or its command expired. */
+  /** The document is not the one judged, or its command expired or was withdrawn. */
   "page-changed",
   /** An input is not found once, or is no input its detail goes into. */
   "input-missing",

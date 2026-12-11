@@ -19,7 +19,7 @@ import { cardLast4, MAX_CARD_GUESS_READS, rankCards, type CardFacts } from "./de
 import type { LoginFieldSource } from "./vault";
 
 // The popup's card section (ADR 0035 amendment of 2026-12-11), made in the worker from the
-// tab's card state: which documents Pateat fills with which details, the cards it may
+// tab's card state: which hosts Pateat fills with which details, the cards it may
 // use, the one it chooses, and why nothing can be filled. Nothing here fills a page.
 
 /** The reasons a look stopped for that end in no section: the page is no payment page. */
@@ -346,16 +346,20 @@ export function createCardSections(options: {
     const documents = fillDocuments(state);
     // One line per host: a provider can split the card over several frames of one host,
     // and the popup names where the details go, not how many documents hold them.
-    const destinations: { host: string; details: CardDetail[] }[] = [];
+    // Hosts in the documents' order; each host's details in the popup's order.
+    const hosts = new Map<string, Set<CardDetail>>();
     for (const entry of documents) {
       const host = hostOf(entry.origin);
       const details = documentDetails(entry);
       if (!host || !details.length) continue;
-      const line = destinations.find((other) => other.host === host);
-      if (!line) destinations.push({ host, details: [...details] });
-      else
-        for (const detail of details) if (!line.details.includes(detail)) line.details.push(detail);
+      const named = hosts.get(host) ?? new Set();
+      for (const detail of details) named.add(detail);
+      hosts.set(host, named);
     }
+    const destinations = [...hosts].map(([host, named]) => ({
+      host,
+      details: CARD_DETAIL_ORDER.filter((detail) => named.has(detail)),
+    }));
     const reasons: CardSection["reasons"] = [];
     const add = (code: CardReason, host?: string) => {
       if (
