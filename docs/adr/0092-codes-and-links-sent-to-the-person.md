@@ -14,10 +14,15 @@ other device routes rather than `/api/code-waits`
 ([API](../../services/api/README.md#codes-and-links-sent-to-the-person)). Delivery 3 is
 implemented and tested with unit tests against a fake service only, not yet used by any
 login: registering, holding, acknowledging and removing a wait with its key
-([architecture](../architecture.md#minimal-service)). Not yet built: the model check,
-which comes with delivery 5, and the learned senders (delivery 4), which `offer()` takes
-as an argument until then. Fumi's side is requested separately and is not in this
-repository.
+([architecture](../architecture.md#minimal-service)). Delivery 4 is implemented and
+tested with synthetic offers and unit tests only: the synced owner list `codeSenders`
+(each entry with the instant it was learned, `learnedAt`, which decides the oldest), its
+merge between devices, and a wait's `senders`, which the matcher reads in place of the
+sender arguments `offer()` took before; `offer()` now takes only the source. Nothing
+learns a sender yet (delivery 6), and no login registers a wait. Not yet built: the
+model check, which comes with delivery 5, so mail of another domain and SMS that name
+the site only in words match nothing until then. Fumi's side is requested separately and
+is not in this repository.
 
 At 05:42 UTC the owner chose how mail from a domain other than the site's is matched
 (such as `anthropic.com` mail for `claude.ai`): its codes go to the same model check
@@ -194,8 +199,10 @@ that site, and later sources from it match without a model call:
 
 ```json
 { "codeSenders": [
-  { "site": "claude.ai", "channel": "email", "sender": "anthropic.com" },
-  { "site": "smbc.co.jp", "channel": "sms", "sender": "SMBC" }
+  { "site": "claude.ai", "channel": "email", "sender": "anthropic.com",
+    "learnedAt": "2026-12-11T06:00:00.000Z" },
+  { "site": "smbc.co.jp", "channel": "sms", "sender": "SMBC",
+    "learnedAt": "2026-12-11T06:05:00.000Z" }
 ] }
 ```
 
@@ -205,8 +212,8 @@ that site, and later sources from it match without a model call:
 - Only a code learns a sender, and only one that matched through the model; a link
   never does.
 - They merge between devices entry by entry like the other synced lists
-  ([ADR 0076](0076-settings-profiles-delivered.md)). The list holds at most 300 entries;
-  past that the oldest learned entry goes.
+  ([ADR 0076](0076-settings-profiles-delivered.md)). The list holds at most 300 entries
+  and 32 KiB of JSON; past that the oldest learned entry goes.
 - No settings page shows or edits them (owner, 05:43 UTC). A wrong one lets that
   sender's codes skip the model for that site and its mail's links match; the recipient
   check on the device and the one-wait rule still hold.

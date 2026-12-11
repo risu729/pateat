@@ -1,13 +1,17 @@
 import {
+  MAX_CODE_WAIT_SENDERS,
   MAX_CODE_WAIT_TITLE,
+  parseInstant,
   codeWaitCodeLengthSchema,
   codeWaitCreatedSchema,
   codeWaitPlainValueSchema,
   codeWaitRequestSchema,
   codeWaitSiteSchema,
   codeWaitStatusSchema,
+  type CodeSender,
   type CodeWaitPlainValue,
   type CodeWaitRequest,
+  type CodeWaitSenders,
   type SealedCodeWaitValue,
 } from "@pateat/contracts";
 import { registrableSite } from "@pateat/contracts/site";
@@ -19,10 +23,11 @@ import { createServiceCall } from "./service-call";
 import type { TransportFailure } from "./transport";
 
 // The extension's side of a wait for a code or sign-in link sent to the person (ADR 0092,
-// delivery 3). A wait sends only the page's site and title and a public key made for it;
-// the service gives back the code or link sealed to that key, with the address it was
-// sent to, and this device compares that address with the item's username. Nothing here
-// logs: the `sent-code` handler that uses it logs statuses and times only.
+// deliveries 3 and 4). A wait sends only the page's site and title, the site's learned
+// senders from the synced settings and a public key made for it; the service gives back
+// the code or link sealed to that key, with the address it was sent to, and this device
+// compares that address with the item's username. Nothing here logs: the `sent-code`
+// handler that uses it logs statuses and times only.
 
 /**
  * The IDs of this browser session's live waits, never their keys, so a worker that starts
@@ -211,6 +216,28 @@ function recordedWaits(storage: SessionItem) {
   };
 }
 
+/**
+ * The senders learned for `site` in the owner's synced `codeSenders` (ADR 0092), as a wait
+ * sends them: each channel's newest learned first, at most `MAX_CODE_WAIT_SENDERS` each.
+ */
+export function learnedCodeWaitSenders(
+  codeSenders: readonly CodeSender[] | undefined,
+  site: string,
+): CodeWaitSenders {
+  const newestFirst = (codeSenders ?? [])
+    .filter((entry) => entry.site === site)
+    .toSorted((left, right) => {
+      const [a, b] = [parseInstant(left.learnedAt) ?? -1n, parseInstant(right.learnedAt) ?? -1n];
+      return a === b ? 0 : a > b ? -1 : 1;
+    });
+  const of = (channel: CodeSender["channel"]) =>
+    newestFirst
+      .filter((entry) => entry.channel === channel)
+      .map((entry) => entry.sender)
+      .slice(0, MAX_CODE_WAIT_SENDERS);
+  return { email: of("email"), sms: of("sms") };
+}
+
 /** An email address as `recipientFits` compares it: one `@` with something on each side. */
 const ADDRESS = /^[^\s@]+@[^\s@]+$/u;
 
@@ -333,6 +360,11 @@ export function createCodeWaits(options: {
     kind: CodeWaitKind;
     /** The code input's length; one outside the contract's range is left out. */
     codeLength?: number;
+    /**
+     * The site's learned senders, from `learnedCodeWaitSenders`; without them only the
+     * site's own mail and SMS that name it match.
+     */
+    senders?: CodeWaitSenders;
   }): Promise<CodeWaitRegistration> {
     const site = registrableSite(wait.origin);
     // The contract's check refuses an IP address, `localhost` and a bare suffix.
@@ -357,6 +389,7 @@ export function createCodeWaits(options: {
       kind: wait.kind,
       ...(codeLength === undefined ? {} : { codeLength }),
       publicKey: { kty, crv, x, y },
+      ...(wait.senders ? { senders: wait.senders } : {}),
     });
     if (!request.success) return { kind: "unavailable", reason: "bad-request" };
     const response = await call(connection.origin, "/v1/code-waits", {
