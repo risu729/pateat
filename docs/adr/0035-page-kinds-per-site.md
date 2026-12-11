@@ -1345,21 +1345,22 @@ frame named `same-site` only when it is of the page's site (`cardFormResultFits`
 - Every call goes to Claude, never Clef
   ([ADR 0083](0083-clef-first-for-sign-in-forms.md) answers sign-in forms only).
 
+The daily count is the owner's, set on 2026-12-11 (15:44 UTC) in place of the agent's
+first choice of 50: 100 card judgements per owner per UTC day
+(`CARD_FORM_JUDGEMENTS_PER_DAY`), counted wherever the page was judged and answered
+`unavailable` `card-form-limit` past it. It counts requests, each once just before its
+first model call, however many calls a refusal's fallback or fast mode's retry at the
+standard speed made: the service keeps a row per request in `card_form_judgements`, the
+owner's earlier days' rows going with the next one written, and an unpaired device keeps
+the times in `pateat.device-generation.v1`. Deleting the owner's request log deletes the
+rows too, so the day's count starts again. A paired device's own key sends its request
+again with each call's response: only the first pass, with no response yet, is checked
+against the count, so a request whose calls the device paid for is never refused for it;
+requests running at once may pass the count by as many.
+
 The agent's choices, not confirmed by the owner:
 
 - The role uses the owner's judge models; there is no separate model setting.
-- The daily count of 50 card judgements per owner per UTC day is the agent's own choice,
-  not the owner's: the owner set no number. It is `CARD_FORM_JUDGEMENTS_PER_DAY`,
-  counted wherever the page was judged and answered `unavailable` `card-form-limit` past
-  it. It counts requests, each once just before its first model call, however many
-  calls a refusal's fallback or fast mode's retry at the standard speed made: the
-  service keeps a row per request in `card_form_judgements`, the owner's earlier days'
-  rows going with the next one written, and an unpaired device keeps the times in
-  `pateat.device-generation.v1`. Deleting the owner's request log deletes the rows too,
-  so the day's count starts again. A paired device's own key sends its request again
-  with each call's response: only the first pass, with no response yet, is checked
-  against the count, so a request whose calls the device paid for is never refused for
-  it; requests running at once may pass the count by as many.
 - Migration `0043_inference_log_card_form` rebuilds `inference_log` so its role `CHECK`
   admits `card-form` and creates `card_form_judgements`; the owner dashboard counts the
   role on its own.

@@ -855,7 +855,7 @@ judgement requests are counted per UTC day in `card_form_judgements`, one row ea
 written just before its first model call, the device's own key's included, however many
 calls a refusal's fallback or fast mode's retry made; a request answered without a call
 writes none, and the owner's earlier days' rows go with the next one written. Past
-`CARD_FORM_JUDGEMENTS_PER_DAY` (50) a request answers `unavailable` `card-form-limit`
+`CARD_FORM_JUDGEMENTS_PER_DAY` (100) a request answers `unavailable` `card-form-limit`
 without a call. A device's own key is checked against the count on the request's first
 pass only (`deviceModel.responses` empty): once the device has paid for a call, its
 request is never refused for the count. Deleting the request log
