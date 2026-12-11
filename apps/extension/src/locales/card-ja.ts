@@ -98,6 +98,6 @@ export const cardJa = {
   "Default cards of sites ({{count}} of {{max}})":
     "サイトごとの既定のカード（{{count}} / {{max}}）",
   "Remove the default card of {{site}}": "{{site}} の既定のカードを削除",
-  "No site has a default card. Choose one with “Use as default for this site” in the popup on a payment page.":
+  'No site has a default card. Choose one with "Use as default for this site" in the popup on a payment page.':
     "既定のカードがあるサイトはありません。支払いページでポップアップの「このサイトの既定にする」から選んでください。",
 } satisfies Record<keyof typeof cardEn, string>;

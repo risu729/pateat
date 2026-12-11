@@ -134,7 +134,7 @@ export function CardDefaults({
       ) : (
         <p id="card-site-defaults-empty" className="m-0 text-sm text-ink-muted">
           {t(
-            "No site has a default card. Choose one with “Use as default for this site” in the popup on a payment page.",
+            'No site has a default card. Choose one with "Use as default for this site" in the popup on a payment page.',
           )}
         </p>
       )}

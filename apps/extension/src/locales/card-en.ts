@@ -94,6 +94,6 @@ export const cardEn = {
   "{{name}} ({{account}})": "{{name}} ({{account}})",
   "Default cards of sites ({{count}} of {{max}})": "Default cards of sites ({{count}} of {{max}})",
   "Remove the default card of {{site}}": "Remove the default card of {{site}}",
-  "No site has a default card. Choose one with “Use as default for this site” in the popup on a payment page.":
-    "No site has a default card. Choose one with “Use as default for this site” in the popup on a payment page.",
+  'No site has a default card. Choose one with "Use as default for this site" in the popup on a payment page.':
+    'No site has a default card. Choose one with "Use as default for this site" in the popup on a payment page.',
 };
