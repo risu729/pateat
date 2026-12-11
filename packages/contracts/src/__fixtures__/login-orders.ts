@@ -494,11 +494,29 @@ function broken(
     (from.submissions > 0 ||
       from.operationId !== undefined ||
       from.state !== "ready" ||
+      from.stepIndex !== 0 ||
+      from.stepCount !== 1 ||
+      from.handlers.length !== 0 ||
       from.document.frameId !== 0)
   )
     names.push("typed the identifier first after a step");
   if (to.identifierFirst !== undefined && to.route !== "passkey")
     names.push("kept the identifier's fills off the passkey route");
+  // Its count of fills stays as it was set until a route change or the button's layout
+  // drops them, and never comes back once the login left the passkey route or its button's
+  // layout took over.
+  if (
+    from.identifierFirst !== undefined &&
+    to.identifierFirst !== from.identifierFirst &&
+    !((type === "ROUTE" || type === "IDENTIFIER_LAYOUT") && to.identifierFirst === undefined)
+  )
+    names.push("changed the identifier's fills");
+  if (
+    to.identifierFirst !== undefined &&
+    from.identifierFirst === undefined &&
+    (from.passkeyLeft === true || from.passkeyButton === true)
+  )
+    names.push("typed the identifier first again after leaving the button");
   // A `watching` login only reads pages until it ends (ADR 0027), but for one handler it
   // enters there, in the tab's page, by a login that does not only fill (ADR 0027
   // amendment of 2026-11-17). That it is a `totp` handler is the runtime's to check, as
