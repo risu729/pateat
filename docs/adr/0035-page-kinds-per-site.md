@@ -1712,36 +1712,50 @@ yet; the popup preselects only the only card or the one the page's digits decide
 - **Fill** (`card.fill`, from the popup only) names the tab, the top document the
   section was for and the card item; the worker
   (`apps/extension/src/login/card-fill.ts`) reads the tab's state for that document
-  again and refuses with `page-changed` when it is gone, `not-ready` when the page
-  holds no complete form, a judgement runs, a look stopped, or the top page or a
-  document to fill is excluded, not allowed, not https or has `personal-details` off,
-  `not-a-card` for an item it may not use and `unavailable` for a locked vault. An item
-  with Bitwarden's re-prompt asks for the master password at every fill, on any site,
-  in the account chooser's window
+  again and refuses with `page-changed` when it is gone, `not-ready` when the page holds
+  no complete form, a judgement runs, a look stopped, another **Fill** still runs in the
+  tab, or the top page or a document to fill is excluded, not allowed, not https or has
+  `personal-details` off, `site-paused` when the site's pause, read again as the
+  person's own request reads it (`pauseOf`,
+  [ADR 0062](0062-log-in-again-after-a-logout.md)), pauses it, `not-a-card` for an item
+  it may not use and `unavailable` for a locked vault. The section marks a frame to fill
+  on an excluded or not allowed site as one Pateat does not fill, and is not ready while
+  one is. An item with Bitwarden's re-prompt asks for the master password at every fill,
+  on any site, in the account chooser's window
   ([ADR 0021](0021-account-choice-outside-settings.md)); after it, the state and the
   settings are read again. Only the card's fields the documents' inputs take are read,
   each allowed by the policy.
-- The worker sends each document to fill (the top one and each frame filled by its
-  role) its inputs by locator, with the judged origin and path and a bound of 15
-  seconds (`CARD_FILL_WAIT_MS`), and no value (`card.fill.document`, by frame and
-  document ID). Each document checks before it asks for a value
+- The worker sends each document to fill (the top one and each frame filled by its role)
+  its inputs by locator, with the judged origin and path and a bound of 15 seconds
+  (`CARD_FILL_WAIT_MS`), and no value (`card.fill.document`, by frame and document ID).
+  Each document checks before it asks for a value
   (`apps/extension/src/login/content-card-fill.ts`): https, its origin and path, each
   input found once and one its detail goes into (never one marked `username`, `email`,
-  `current-password`, `new-password` or `one-time-code`), all in one form or none, each
-  shown (`apps/extension/src/page/card-shown.ts`: rendered, not `inert`, opacity above
-  0 with every element around it, at least 8 by 8 CSS pixels once the elements around
-  it clip it, and not covered at its centre, read with `elementFromPoint` once the first
-  input is scrolled into view), a frame's document showing in the tab's page
-  (`watchFrameShown`, [ADR 0086](0086-logins-in-frames-like-top-pages.md)), and no form
-  or submit button around the inputs, a hidden one included, sending them where the
-  page refuses (`formDestinations`, `submitterDestinations`; a `javascript:` action is
-  the page's own). It then sends the worker its destinations off its own origin and
-  each input's `maxlength` (`card.fill.authorize`); the worker allows a destination
-  only on https and the document's or the top page's registrable domain, and answers
-  the values only once every document of the fill asked, and the tab, its state and
-  the settings are still those of the fill. A document that cannot fill stops the
-  others before they get a value, and one that filled is told to take its values back
-  (`card.fill.clear`). Each document gets only its own inputs' values.
+  `current-password`, `new-password` or `one-time-code`; a brand's radio group of the
+  other inputs' form, or of none), all in one form or none, each shown once brought into
+  view in turn (`apps/extension/src/page/card-shown.ts`: rendered, not `inert`, opacity
+  above 0 with every element around it, an `opacity(0)` filter included, at least 8 by 8
+  CSS pixels inside the viewport once the elements around it clip it, its centre inside
+  the viewport and not covered there, read with `elementFromPoint`; an input the
+  elements around it clip away along an axis the person cannot scroll is not scrolled
+  to), a frame's document showing in the tab's page (`watchFrameShown`,
+  [ADR 0086](0086-logins-in-frames-like-top-pages.md), here with the observer's
+  visibility tracking, `trackVisibility` with its least `delay` of 100 ms: shown only
+  once read and while Chromium reads the frame as uncovered, untransformed and opaque,
+  so the page around a frame of another origin cannot hide it; a browser without it
+  never shows a frame), a frame's viewport at least 8 by 8 CSS pixels holding each input
+  whole, and no form or submit button around the inputs, a hidden one included, sending
+  them where the page refuses (`formDestinations`, `submitterDestinations`; a
+  `javascript:` action is the page's own). It then sends the worker its destinations off
+  its own origin and each input's `maxlength` (`card.fill.authorize`); the worker allows
+  a destination only on https and the document's or the top page's registrable domain,
+  and answers the values only once every document of the fill asked, and the tab, its
+  state, the settings and the site's pause are still those of the fill. Each document's
+  values are made when it asks; one whose inputs cannot take them, as digit groups the
+  number does not fit, stops the fill before any document gets a value. A document that
+  cannot fill stops the others before they get a value, and one that filled is told to
+  take its values back (`card.fill.clear`). Each document gets only its own inputs'
+  values.
 - The values are made in the worker by ADR 0061's rules (`detailValue`,
   `detailFieldValues`): the number's digits cut into its digit groups by each group's
   `maxlength`, the expiry date in the judged format or its month and year parts (a
@@ -1753,13 +1767,17 @@ yet; the popup preselects only the only card or the one the page's digits decide
   and no other, in English or Japanese (`apps/extension/src/page/card-brand.ts`). Text
   is typed as the confirm fill types it (`typeValue`), replacing what the input held,
   and selects are chosen with `chooseOption`. Inputs and destinations are checked again
-  before each input.
+  before each input, which is brought into view and must show then (a brand's radio
+  button: the one chosen, or one of its labels).
 - After the fill the document waits for the page's first change, bounded by 500 ms
   (`CARD_FILL_SETTLE_MS`), and then watches the form until it is submitted, the
   document is left, or 10 minutes pass (`CARD_FILL_WATCH_MS`). An input replaced, a new
   destination, or the page emptying the values takes the values back, except in inputs
   the person edited, and reports `form-changed` (`card.fill.changed` once the fill was
-  answered). A page that marks a value invalid is only noted.
+  answered); a radio button put back fires `input` and `change` as a select does. The
+  page's DOM changes are read together at its next frame, so the form is checked at most
+  once a frame, and not while the page is quiet. A page that marks a value invalid is
+  only noted.
 - Each document and each fill logs a `card.fill` line
   ([architecture](../architecture.md#local-log)): the document's kind and origin, the
   details filled as codes, the outcome and reason codes, the documents and frames
@@ -1777,10 +1795,15 @@ The agent's choices, not confirmed by the owner:
   one fills nothing. The brand is matched by text only.
 - An excluded site, or one the allowed sites leave out, shows no card section, since
   the pause row says why Pateat does nothing there.
-- The first input is scrolled into view at once when its centre is outside the
-  viewport; an input whose centre is still outside it is not tested for a cover.
+- Each input is scrolled into view at once, in turn, when part of it is outside the
+  viewport, and one that still does not show there fills nothing; while another input is
+  filled, the others are checked only as rendered.
+- A second **Fill** in a tab while one runs is refused with `not-ready`.
+- A frame's input must lie whole inside the frame's viewport.
 - The post-fill watch lasts at most 10 minutes; the person's edits are never taken back.
 - The re-prompt uses the account chooser's window with its login wording.
-- Punycode is decoded by punycode.js (Mathias Bynens, MIT), imported as
+- Punycode is decoded by punycode.js (Mathias Bynens, MIT; `toUnicode`), imported as
   `punycode/punycode.js` so that Node's deprecated core module is never resolved in its
-  place, rather than by a decoder of the extension's own.
+  place, rather than by a decoder of the extension's own; the decoded name is shown only
+  when the browser encodes it back to the same host. Adopting the library awaits the
+  owner's approval ([development](../development.md#dependency-policy)).

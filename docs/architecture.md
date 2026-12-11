@@ -4104,18 +4104,22 @@ chosen when it is the only one or the page's last four digits or brand decide it
 neutral reasons nothing can be filled. It shows under "This page" whatever
 `popupPageSection` says. Only a press of **Fill** (`card.fill`) fills a card: the worker
 checks the state, the settings and the item again, asks a re-prompt card's master
-password every time, and sends each document its inputs without values
-(`card.fill.document`). Each document checks its inputs are found once, fit their
-detail, sit in one form, show (at least 8 by 8 pixels, not clipped, transparent or
-covered, in a frame that shows) and are sent nowhere it refuses, then asks for its
-values (`card.fill.authorize`) with its destinations off its origin, which the worker
-allows only on https and the document's or the top page's registrable domain. The worker
-answers once every document asked and the tab is unchanged, and each document gets only
-its own values, which it types in, replacing what the inputs held; a brand is chosen by
-its name in an option's or radio button's text. A replaced input, a new destination or
-the page emptying a value takes the values back (`form-changed`) until the form is
-submitted, the document is left or 10 minutes pass. Each document and fill logs a
-local-only `card.fill` line.
+password every time, reads the site's pause again, refuses a document on a site the
+exclusions or the allowed sites leave out, runs one **Fill** at a time per tab, and
+sends each document its inputs without values (`card.fill.document`). Each document
+checks its inputs are found once, fit their detail, sit in one form, show once scrolled
+into view (at least 8 by 8 pixels inside the viewport with their centre in it, not
+clipped, transparent or covered; in a frame, inside the frame's viewport, in a frame
+Chromium's visibility tracking reads as shown and uncovered) and are sent nowhere it
+refuses, then asks for its values (`card.fill.authorize`) with its destinations off its
+origin, which the worker allows only on https and the document's or the top page's
+registrable domain. The worker makes each document's values when it asks, answers once
+every document has its own and the tab is unchanged, and each document gets only its own
+values, which it types in, replacing what the inputs held; a brand is chosen by its name
+in an option's or radio button's text. A replaced input, a new destination or the page
+emptying a value takes the values back (`form-changed`) until the form is submitted, the
+document is left or 10 minutes pass. Each document and fill logs a local-only
+`card.fill` line.
 
 Split inference into independently configured recipe generation/repair and
 finite selection/classification roles. Adapters may share an underlying provider
