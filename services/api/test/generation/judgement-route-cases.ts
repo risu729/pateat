@@ -423,6 +423,54 @@ export function registerJudgementRouteCases({
     ]);
   });
 
+  // EPOS Net, 2026-11-11: the card security code input had no label until its table row's
+  // header named it, and the page kept `challenge` from the unlabelled description (ADR
+  // 0029 amendment of 2026-12-11).
+  it("judges a challenge page again once its inputs' labels change", async () => {
+    const device = await owner();
+    const change = await twoPageRecipe(device);
+    const { label: _label, ...unlabelled } = element("input_pass", "password", "");
+    const next = element("doButton", "button", "次へ");
+    const bare = observation("/login_dispatch.do", [{ ...unlabelled, maxLength: 3 }, next]);
+    state.replies.push(judgeReply({ decision: "challenge" }));
+    expect((await complete(device, change.recipeId, 2, bare)).body).toEqual({
+      version: 1,
+      status: "challenge",
+    });
+    // The same unlabelled input keeps the kept answer with no model call.
+    const calls = state.sent.length;
+    expect((await complete(device, change.recipeId, 2, bare)).body).toEqual({
+      version: 1,
+      status: "unavailable",
+      reason: "judged-challenge",
+    });
+    expect(state.sent).toHaveLength(calls);
+    // Named by its header, the page is judged again.
+    const named = observation("/login_dispatch.do", [
+      { ...unlabelled, label: "セキュリティコード", maxLength: 3 },
+      next,
+    ]);
+    expect(await judgedInputs(named)).not.toBe(await judgedInputs(bare));
+    state.replies.push(judgeReply({ decision: "challenge" }));
+    expect((await complete(device, change.recipeId, 2, named)).body).toEqual({
+      version: 1,
+      status: "challenge",
+    });
+    expect(state.sent).toHaveLength(calls + 1);
+    // The row keeps the labelled inputs: the next login is answered with no model call.
+    expect((await complete(device, change.recipeId, 2, named)).body).toMatchObject({
+      reason: "judged-challenge",
+    });
+    expect(state.sent).toHaveLength(calls + 1);
+    // A label that differs only in its numbers, as a countdown before the field, is the same.
+    const timed = (left: string) =>
+      observation("/login_dispatch.do", [
+        { ...unlabelled, label: `セキュリティコード（残り${left}）`, maxLength: 3 },
+        next,
+      ]);
+    expect(await judgedInputs(timed("9:58"))).toBe(await judgedInputs(timed("10:02")));
+  });
+
   // Epic Games' and HCP Cloud's code pages, 2026-11-07 16:26 and 16:29 UTC: the judge named
   // the code field, the code rules refused it, and the page was kept `challenge` with no
   // handler. A page whose inputs the rules read otherwise is judged again (ADR 0027

@@ -79,14 +79,17 @@ const judgedInputRoles: ReadonlySet<ObservedCandidate["role"]> = new Set([...fil
 
 /**
  * The digest of the inputs a judged description shows: each fill-role field's and select's
- * role and locator, and whether the service reads it as a code input, of a split code
+ * role, locator and label with its numbers as `#`, and whether the service reads it as a
+ * code input, of a split code
  * (`splitCodeInputs`) or on its own (`isCodeField`, `judgedCodeInput`), in order of
  * neither the page nor the description. A kept `challenge` answers only a page described
  * with the same inputs: one judged on a description that missed its code field, as a page
  * read while it was still being drawn may, kept no handler for it (ADR 0029 amendment of
  * 2026-11-06); nor did one whose code input the service did not read as one, as Epic
  * Games' and HCP Cloud's before the code rules took them (ADR 0027 amendment of
- * 2026-11-07), which is judged again once they do.
+ * 2026-11-07), which is judged again once they do; nor did one whose input had no label,
+ * as EPOS Net's card security code before its table row's header named it (ADR 0029
+ * amendment of 2026-12-11), which is judged again once its label changes.
  */
 export async function judgedInputs(observation: LoginObservation): Promise<string> {
   const code = (candidate: ObservedCandidate) =>
@@ -97,7 +100,15 @@ export async function judgedInputs(observation: LoginObservation): Promise<strin
         : null;
   const inputs = observation.candidates
     .filter((candidate) => judgedInputRoles.has(candidate.role))
-    .map((candidate) => JSON.stringify([candidate.role, candidate.target, code(candidate)]))
+    .map((candidate) =>
+      JSON.stringify([
+        candidate.role,
+        candidate.target,
+        code(candidate),
+        // Numbers left out, so a label that counts down or names a time does not change it.
+        candidate.label?.replace(/\p{N}+/gu, "#") ?? null,
+      ]),
+    )
     .toSorted();
   const digest = await crypto.subtle.digest(
     "SHA-256",

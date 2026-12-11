@@ -145,6 +145,12 @@ nothing kept; a page whose modal dialog stands in front of such a dialog is read
 in the same document once that modal closes; see
 [the amendment below](#amendment-a-closed-sign-in-dialog-2026-12-10).
 
+Amended on 2026-12-11 (owner, 02:57 UTC, 「ラベルの文字も比べる（B1）」 on a decision
+card): the digest of a judged page's inputs also holds each input's label, so a kept
+`challenge` or `unclear` row answers only a description whose inputs have the same
+labels; see
+[the amendment below](#amendment-a-challenge-is-judged-again-for-other-labels-2026-12-11).
+
 Date: 2026-10-12
 
 ## Context
@@ -1558,3 +1564,45 @@ unknown field (its schema is strict) with a 400, which the extension reads as `u
 (`unexpected-response`), which completes nothing either: a build ahead of the service
 only misses the fix, and the service deploys from `main` with it
 ([compatibility before release](../development.md#compatibility-before-release)).
+
+## Amendment: a challenge is judged again for other labels (2026-12-11)
+
+Status: accepted by the owner on 2026-12-11 at 02:57 UTC, choosing
+「ラベルの文字も比べる（B1）」 on the card
+「保存済みの challenge 判定を、欄のラベルが変わったら判定し直しにしますか」, and
+implemented. Comparing only whether each input has a label (B2) and deleting EPOS
+Net's rows by hand (B3) were the other options.
+
+Context: on EPOS Net's 本人様確認 page
+([#1467](https://github.com/risu729/pateat/issues/1467)), the card security code input
+had no label until
+[ADR 0016's amendment of 2026-12-11](0016-recipe-generation-trigger.md#amendment-2026-12-11-a-field-named-only-by-its-table-cells-header)
+read its table row's header (`セキュリティコード`). The path's row on
+`/memberservice/pc/login/login_dispatch.do` was kept `challenge` on 2026-11-11 (judge
+prompt `03adab48c3cd`, still current on 2026-12-11) from the unlabelled description. The
+digest held each input's role, locator and code reading only, so the labelled
+description had the same digest and the kept row would have answered `judged-challenge`
+with no model call, as Resend's did before
+[the amendment of 2026-11-06](#amendment-a-challenge-is-judged-again-for-other-inputs-2026-11-06).
+
+Decision: each input's entry in `judgedInputs`
+(`packages/generation/src/generate/completion.ts`) is
+`[role, target, code reading, label]`, the label as the description sends it (already
+redacted and cut) with every run of digits written `#`, or `null` without one. A kept
+`challenge` or `unclear` row answers only a description whose inputs have the same
+labels; otherwise the page is judged again as for other inputs.
+
+- Digits are left out by an agent's choice, after review: a label read by layout can be
+  the text before a code input, such as "Expires in 9:58", 「残り 2 回」 or a sum to
+  solve, and a login page's description redacts only runs of four or more digits. A row
+  judged again the same day takes no further slot of the recipe's 20 judgements a day,
+  so a label that changed on each load would have been judged on every login.
+- A label whose words change on each load is still judged again on each such login, and
+  only the recipe's other paths' judgements bound it that day.
+- Every kept `challenge` and `unclear` row whose description had an input gets a new
+  digest once, so each such path is judged again on its next login. A row whose
+  description had none, as EPOS Net's puzzle page, keeps its digest.
+- The extension's own judge without the service
+  ([ADR 0040](0040-running-without-the-service.md)) runs the same code, so its rows
+  change digest with the extension's release.
+- The digest of an SSO return page (`judgedMarkers`) is unchanged.
