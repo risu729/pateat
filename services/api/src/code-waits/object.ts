@@ -1,0 +1,345 @@
+import type {
+  CodeWaitCreated,
+  CodeWaitRequest,
+  CodeWaitStatus,
+  SealedCodeWaitValue,
+} from "@pateat/contracts";
+import { DurableObject } from "cloudflare:workers";
+import * as v from "valibot";
+import { matchOffer, type MatchedValue, type MatchedWait } from "./match";
+import {
+  codeOfferOptionsSchema,
+  codeOfferSchema,
+  type CodeOffer,
+  type CodeOfferOptions,
+  type CodeOfferResult,
+} from "./offer";
+import { importWaitKey, sealValue } from "./seal";
+
+/** How long a wait lasts from its registration (ADR 0092). */
+export const CODE_WAIT_MS = 10 * 60 * 1000;
+/** How long one `GET` is held: under Chrome's 30-second bound on an extension fetch. */
+export const CODE_WAIT_HOLD_MS = 25 * 1000;
+/** Live waits one owner may hold at once; a login registers one. */
+export const MAX_CODE_WAITS = 8;
+/** How long an expired wait still answers `expired` before it is deleted. */
+const EXPIRED_KEPT_MS = 60 * 60 * 1000;
+/** How long an offer's result is kept for fumi's `receipt()` and repeated offers. */
+const RECEIPT_MS = 7 * 24 * 60 * 60 * 1000;
+
+type State = "waiting" | "ready" | "ambiguous" | "spoiled";
+
+type WaitRow = {
+  id: string;
+  device_id: string;
+  site: string;
+  channel: "email" | "sms" | "any";
+  kind: "code" | "link";
+  code_length: number | null;
+  public_key: string;
+  since: number;
+  expires: number;
+  state: State;
+  /** The sealed code or link with its source's recipient, sender and channel. */
+  value: string | null;
+};
+
+export type CodeWaitRegistration = CodeWaitCreated | "limit" | "bad_key";
+
+/**
+ * One owner's waits for a code or link sent to the person (ADR 0092), addressed by
+ * `idFromName(ownerId)`. A wait belongs to the device that registered it. Codes and links
+ * are stored only encrypted to the wait's key and are never logged.
+ */
+export class CodeWaits extends DurableObject<Env> {
+  /** Held `GET`s per wait, woken when the wait's state changes. */
+  readonly #listeners = new Map<string, Set<() => void>>();
+  /** `whenHeld` calls not yet answered. */
+  readonly #heldWatchers = new Set<{ id: string; count: number; resolve: () => void }>();
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    ctx.storage.sql.exec(`
+      CREATE TABLE IF NOT EXISTS waits (
+        id TEXT PRIMARY KEY,
+        device_id TEXT NOT NULL,
+        site TEXT NOT NULL,
+        title TEXT NOT NULL,
+        channel TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        code_length INTEGER,
+        public_key TEXT NOT NULL,
+        since INTEGER NOT NULL,
+        expires INTEGER NOT NULL,
+        state TEXT NOT NULL,
+        value TEXT
+      );
+      CREATE TABLE IF NOT EXISTS receipts (
+        operation_id TEXT PRIMARY KEY,
+        request_sha256 TEXT NOT NULL,
+        result TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+    `);
+  }
+
+  #wait(id: string, deviceId: string): WaitRow | undefined {
+    return this.ctx.storage.sql
+      .exec<WaitRow>("SELECT * FROM waits WHERE id = ? AND device_id = ?", id, deviceId)
+      .toArray()[0];
+  }
+
+  #wake(id: string) {
+    const listeners = this.#listeners.get(id);
+    this.#listeners.delete(id);
+    for (const wake of listeners ?? []) wake();
+  }
+
+  #listen(id: string, wake: () => void) {
+    const listeners = this.#listeners.get(id) ?? new Set();
+    listeners.add(wake);
+    this.#listeners.set(id, listeners);
+    for (const watcher of this.#heldWatchers)
+      if (listeners.size >= watcher.count && watcher.id === id) {
+        this.#heldWatchers.delete(watcher);
+        watcher.resolve();
+      }
+  }
+
+  /** Drops a held `GET`'s listener, and the wait's entry once none is left. */
+  #unlisten(id: string, wake: () => void) {
+    const listeners = this.#listeners.get(id);
+    if (!listeners?.delete(wake) || listeners.size > 0) return;
+    this.#listeners.delete(id);
+  }
+
+  /**
+   * Resolves once `count` `GET`s are held on wait `id`: the signal tests order an offer or
+   * a removal after, instead of a set time.
+   */
+  whenHeld(id: string, count = 1): Promise<void> {
+    return new Promise((resolve) => {
+      if ((this.#listeners.get(id)?.size ?? 0) >= count) resolve();
+      else this.#heldWatchers.add({ id, count, resolve });
+    });
+  }
+
+  /** Sets the alarm to the next expiry, forgotten wait or old receipt, if any. */
+  async #schedule(now: number) {
+    const [next] = this.ctx.storage.sql
+      .exec<{ at: number | null }>(
+        `SELECT min(at) AS at FROM (
+          SELECT CASE WHEN expires > ?1 THEN expires ELSE expires + ?2 END AS at FROM waits
+          UNION ALL SELECT created_at + ?3 FROM receipts
+        )`,
+        now,
+        EXPIRED_KEPT_MS,
+        RECEIPT_MS,
+      )
+      .toArray();
+    if (next?.at == null) await this.ctx.storage.deleteAlarm();
+    else await this.ctx.storage.setAlarm(Math.max(next.at, now));
+  }
+
+  async register(deviceId: string, request: CodeWaitRequest): Promise<CodeWaitRegistration> {
+    try {
+      await importWaitKey(request.publicKey);
+    } catch {
+      return "bad_key";
+    }
+    const now = Date.now();
+    const [live] = this.ctx.storage.sql
+      .exec<{ count: number }>("SELECT count(*) AS count FROM waits WHERE expires > ?", now)
+      .toArray();
+    if ((live?.count ?? 0) >= MAX_CODE_WAITS) return "limit";
+    const id = crypto.randomUUID();
+    const expires = now + CODE_WAIT_MS;
+    const { kty, crv, x, y } = request.publicKey;
+    this.ctx.storage.sql.exec(
+      `INSERT INTO waits (id, device_id, site, title, channel, kind, code_length, public_key,
+        since, expires, state) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'waiting')`,
+      id,
+      deviceId,
+      request.site,
+      request.title,
+      request.channel,
+      request.kind,
+      request.codeLength ?? null,
+      JSON.stringify({ kty, crv, x, y }),
+      now,
+      expires,
+    );
+    await this.#schedule(now);
+    return { id, expires };
+  }
+
+  #status(row: WaitRow, now: number): CodeWaitStatus | undefined {
+    if (now >= row.expires) return { status: "expired" };
+    if (row.state === "ambiguous" || row.state === "spoiled") return { status: row.state };
+    if (row.state === "ready" && row.value !== null)
+      return { status: "ready", value: JSON.parse(row.value) as SealedCodeWaitValue };
+    return undefined;
+  }
+
+  /**
+   * The wait's state once it has one to report, or `waiting` after `boundMs` (at most
+   * `CODE_WAIT_HOLD_MS`) or at its expiry, whichever comes first. A change to the wait
+   * answers at once; the timer is only the bound. `null` for an unknown wait or one
+   * another device registered.
+   */
+  async hold(deviceId: string, id: string, boundMs = CODE_WAIT_HOLD_MS) {
+    const row = this.#wait(id, deviceId);
+    if (!row) return null;
+    const first = this.#status(row, Date.now());
+    if (first) return first;
+    const bound = Math.min(Math.max(boundMs, 0), CODE_WAIT_HOLD_MS, row.expires - Date.now());
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let wake: (() => void) | undefined;
+    await new Promise<void>((resolve) => {
+      wake = resolve;
+      timer = setTimeout(resolve, bound);
+      this.#listen(id, resolve);
+    });
+    clearTimeout(timer);
+    if (wake) this.#unlisten(id, wake);
+    const after = this.#wait(id, deviceId);
+    if (!after) return null;
+    return this.#status(after, Date.now()) ?? ({ status: "waiting" } satisfies CodeWaitStatus);
+  }
+
+  /** Removes a wait: `ack` once its value was received, `remove` when its login ended. */
+  async remove(deviceId: string, id: string): Promise<boolean> {
+    const removed = this.ctx.storage.sql.exec(
+      "DELETE FROM waits WHERE id = ? AND device_id = ?",
+      id,
+      deviceId,
+    ).rowsWritten;
+    if (removed === 0) return false;
+    this.#wake(id);
+    await this.#schedule(Date.now());
+    return true;
+  }
+
+  #receipt(operationId: string) {
+    return this.ctx.storage.sql
+      .exec<{ request_sha256: string; result: CodeOfferResult }>(
+        "SELECT request_sha256, result FROM receipts WHERE operation_id = ?",
+        operationId,
+      )
+      .toArray()[0];
+  }
+
+  /**
+   * The stored result of an earlier offer, for fumi's `receipt()`; `not_found` for an
+   * operation not offered, or offered with another request hash.
+   */
+  receipt(operationId: string, requestSha256: string): CodeOfferResult | "not_found" {
+    const row = this.#receipt(operationId);
+    return row?.request_sha256 === requestSha256 ? row.result : "not_found";
+  }
+
+  /**
+   * Gives a mail or SMS to the one wait it matches (ADR 0092, Matching): `handled` when
+   * exactly one wait matches, `not_applicable` otherwise. Two or more matching waits are
+   * all made ambiguous; a matching wait that already holds a value is spoiled. A repeated
+   * operation answers its stored result without matching again, and the same
+   * `operationId` with another request hash answers `not_applicable` without matching or
+   * storing anything. A source that fails `codeOfferSchema` matches nothing. No other
+   * call runs until it is done, so two offers never both see a wait as waiting.
+   */
+  async offer(source: CodeOffer, options: CodeOfferOptions): Promise<CodeOfferResult> {
+    const checkedSource = v.safeParse(codeOfferSchema, source);
+    const checkedOptions = v.safeParse(codeOfferOptionsSchema, options);
+    if (!checkedSource.success || !checkedOptions.success) return "not_applicable";
+    return this.ctx.blockConcurrencyWhile(() =>
+      this.#offer(checkedSource.output, checkedOptions.output),
+    );
+  }
+
+  async #offer(source: CodeOffer, options: CodeOfferOptions): Promise<CodeOfferResult> {
+    const stored = this.#receipt(source.operationId);
+    if (stored)
+      return stored.request_sha256 === source.requestSha256 ? stored.result : "not_applicable";
+    const now = Date.now();
+    const rows = this.ctx.storage.sql
+      .exec<WaitRow>("SELECT * FROM waits WHERE expires > ?", now)
+      .toArray();
+    const matches: { row: WaitRow; value: MatchedValue }[] = [];
+    for (const row of rows) {
+      const wait: MatchedWait = {
+        site: row.site,
+        channel: row.channel,
+        kind: row.kind,
+        codeLength: row.code_length,
+        since: row.since,
+        expires: row.expires,
+      };
+      const value = matchOffer(wait, source, options);
+      if (value) matches.push({ row, value });
+    }
+    const result = await this.#give(matches, source);
+    this.ctx.storage.sql.exec(
+      "INSERT INTO receipts (operation_id, request_sha256, result, created_at) VALUES (?, ?, ?, ?)",
+      source.operationId,
+      source.requestSha256,
+      result,
+      now,
+    );
+    await this.#schedule(now);
+    return result;
+  }
+
+  async #give(
+    matches: { row: WaitRow; value: MatchedValue }[],
+    source: CodeOffer,
+  ): Promise<CodeOfferResult> {
+    const forget = (id: string, state: State) => {
+      this.ctx.storage.sql.exec("UPDATE waits SET state = ?, value = NULL WHERE id = ?", state, id);
+      this.#wake(id);
+    };
+    const [only] = matches;
+    if (!only) return "not_applicable";
+    if (matches.length > 1) {
+      for (const { row } of matches) forget(row.id, "ambiguous");
+      return "not_applicable";
+    }
+    const { row, value } = only;
+    // An ambiguous or spoiled wait's login already ended with the person, who needs
+    // fumi's notice.
+    if (row.state === "ambiguous" || row.state === "spoiled") return "not_applicable";
+    if (row.state === "ready") {
+      forget(row.id, "spoiled");
+      return "handled";
+    }
+    let sealed: SealedCodeWaitValue;
+    try {
+      sealed = await sealValue(JSON.parse(row.public_key), row.id, {
+        ...value,
+        recipient: source.recipient,
+        sender: source.sender,
+        channel: source.channel === "mail" ? "email" : "sms",
+      });
+    } catch {
+      // Nothing of the source is stored, so it stays the person's; the wait's login ends.
+      // Caught here: a throw out of `blockConcurrencyWhile` would reset the object.
+      forget(row.id, "spoiled");
+      return "not_applicable";
+    }
+    this.ctx.storage.sql.exec(
+      "UPDATE waits SET state = 'ready', value = ? WHERE id = ?",
+      JSON.stringify(sealed),
+      row.id,
+    );
+    this.#wake(row.id);
+    return "handled";
+  }
+
+  /** Forgets values of expired waits and deletes waits and receipts past their keeping. */
+  override async alarm() {
+    const now = Date.now();
+    this.ctx.storage.sql.exec("UPDATE waits SET value = NULL WHERE expires <= ?", now);
+    this.ctx.storage.sql.exec("DELETE FROM waits WHERE expires + ? <= ?", EXPIRED_KEPT_MS, now);
+    this.ctx.storage.sql.exec("DELETE FROM receipts WHERE created_at + ? <= ?", RECEIPT_MS, now);
+    await this.#schedule(now);
+  }
+}

@@ -200,6 +200,8 @@ export const syncErrorCodeSchema = v.picklist([
   "rate_limited",
   /** The write would make the owner hold more active recipes or recipe bytes than the service keeps. */
   "recipe_limit",
+  /** The owner already has as many live code waits as the service keeps (ADR 0092). */
+  "code_wait_limit",
   "internal_error",
 ]);
 export const syncErrorSchema = v.variant("error", [

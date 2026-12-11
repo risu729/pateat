@@ -45,6 +45,7 @@ export default defineConfig({
           // A synthetic extension ID; Pateat's own is listed only in production.
           PAIRING_EXTENSION_IDS: ["abcdefghijklmnopabcdefghijklmnop"],
         },
+        durableObjects: { CODE_WAITS: { className: "CodeWaits", useSQLite: true } },
         ratelimits: {
           OWNER_LIMITER: { namespace_id: "1002", simple: { limit: 120, period: 60 } },
           PAIR_LIMITER: { namespace_id: "1003", simple: { limit: 10, period: 60 } },

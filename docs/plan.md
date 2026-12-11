@@ -1392,7 +1392,9 @@ names items the owner mentioned and gates still open on 2026-10-11.
   [ADR 0027](adr/0027-per-account-login-routes.md) does not handle today (such a code
   page ends `challenge`). It has the same priority as signing in through an identity
   provider (owner, 2026-10-12 14:01 UTC). Designed on 2026-12-11 with SMS codes as
-  [ADR 0092](adr/0092-codes-and-links-sent-to-the-person.md), not implemented: fumi,
+  [ADR 0092](adr/0092-codes-and-links-sent-to-the-person.md), whose service side
+  (delivery 2, `CodeWaits` and `/v1/code-waits`) is built and tested with synthetic
+  offers; the rest is not implemented: fumi,
   the owner's mail and SMS archive, offers each received mail or SMS with its extracted
   codes and links to the service, which holds it for the login waiting on that site;
   first a code sent after the password (`sent-code` handler), then the email-only

@@ -8,7 +8,12 @@ held HTTP request over a WebSocket at 04:41 UTC after a comparison that included
 Durable Object billing; and answered the design's three questions at 04:51 to 04:54 UTC
 (both the second factor and the email-only sign-in, in that order; the SMS check
 below; only the site's domain reaches the service). The design was reviewed against
-the code by another AI before the owner's questions. Not implemented. Fumi's side is
+the code by another AI before the owner's questions. Delivery 2 is implemented and
+tested with synthetic offers only: `CodeWaits` and its routes, under `/v1/code-waits`
+beside the other device routes rather than `/api/code-waits`
+([API](../../services/api/README.md#codes-and-links-sent-to-the-person)). Not yet built:
+the SMS model check, which comes with delivery 4, and the synced sender-domain and
+SMS-sender settings, which `offer()` takes as an argument until then. Fumi's side is
 requested separately and is not in this repository.
 
 Amends [ADR 0027](0027-per-account-login-routes.md) (a `sent-code` handler beside
@@ -59,10 +64,10 @@ site ──mail/SMS──▶ fumi (archive, extraction)
                       │ Service Binding RPC: FumiOffer.offer(request), after Kogane
                       ▼
           pateat-api Durable Object CodeWaits (one per owner)
-                      ▲ POST   /api/code-waits           register a wait
-                      │ GET    /api/code-waits/<id>      held at most 25 s
-                      │ POST   /api/code-waits/<id>/ack  received
-                      │ DELETE /api/code-waits/<id>      the login ended
+                      ▲ POST   /v1/code-waits            register a wait
+                      │ GET    /v1/code-waits/<id>       held at most 25 s
+                      │ POST   /v1/code-waits/<id>/ack   received
+                      │ DELETE /v1/code-waits/<id>       the login ended
               extension (the login's tab)
 ```
 
@@ -70,7 +75,7 @@ site ──mail/SMS──▶ fumi (archive, extraction)
 2. fumi receives a mail or SMS, extracts its codes and links, and offers it.
 3. `CodeWaits` claims it (`handled`) when exactly one wait matches
    ([matching](#matching)), and answers `not_applicable` otherwise.
-4. The extension holds `GET /api/code-waits/<id>`. The object answers at once when it
+4. The extension holds `GET /v1/code-waits/<id>`. The object answers at once when it
    holds the wait's code or link, else when one arrives, and after 25 seconds with
    `{"status":"waiting"}`, upon which the extension asks again at once. The held request
    is the signal; 25 seconds only keeps each request under Chrome's 30-second bound
@@ -137,7 +142,8 @@ code page; a code that arrived earlier is the person's that time.
   to 04:54 UTC: match mechanically where possible, else let an AI judge whether the
   bank or service the text names is the site):
   1. The text holds the site's registrable domain, as a WebOTP line `@luma.com #123456`
-     or a URL or domain in the text.
+     or a URL or domain in the text. When the text has a WebOTP line, only that line
+     counts: a WebOTP line for another host matches nothing.
   2. The sender is one recorded for the site: the sender of an SMS whose code Pateat
      typed in a login that then completed, kept in the owner's synced settings.
   3. Otherwise the service asks a model whether the text's sender names the site:
@@ -157,12 +163,15 @@ Otherwise:
   request answers `{"status":"ambiguous"}`, so both logins end `challenge` at once.
 - A source matches a wait that was already given one (a resend, or another link from
   the same site): it is claimed, the wait is spoiled, and its login ends `challenge`.
+  A later source for a spoiled or ambiguous wait is not claimed, so fumi still
+  notifies the person of it. A value that cannot be encrypted spoils its wait and is
+  not claimed.
 - The same `operationId` and `requestSha256` again: the earlier result, not a new
   match. Results (`handled` or `not_applicable` only) are kept for seven days.
   `retryable_error` never means "later".
 
 `FumiOffer` answers only while the private secret `FUMI_OWNER_ID` names the owner whose
-`CodeWaits` it uses. `CodeWaits` and `/api/code-waits` do not depend on fumi.
+`CodeWaits` it uses. `CodeWaits` and `/v1/code-waits` do not depend on fumi.
 
 ### The `sent-code` handler
 
@@ -228,7 +237,7 @@ does others. Whether the popup shows the code itself is not decided.
 ## Delivery
 
 1. This ADR and the plan.
-2. The service: `CodeWaits`, `/api/code-waits`, the sender-domain and SMS-sender
+2. The service: `CodeWaits`, `/v1/code-waits`, the sender-domain and SMS-sender
    settings, and tests with synthetic offers.
 3. The extension: registering, holding, acknowledging and removing a wait, with the
    wait key.
