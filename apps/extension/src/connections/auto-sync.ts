@@ -16,6 +16,19 @@ export const VAULT_RATE_LIMIT_MS = 15 * 60_000;
 export const VAULT_CHECK_WAIT_MS = 5_000;
 /** How long a replacement waits for page announcements being handled to finish. */
 export const VAULT_IDLE_WAIT_MS = 2_000;
+/**
+ * Past the deferral limit, how long a replacement keeps new pages and passkey requests out
+ * while those already holding the vault finish (#1819). A page that arrives then waits up
+ * to this long on top of its wait for the check, and for the replacement if it applies.
+ */
+export const VAULT_DRAIN_WAIT_MS = VAULT_CHECK_WAIT_MS;
+/**
+ * After a replacement kept pages out in vain, because one held the vault for longer than
+ * `VAULT_DRAIN_WAIT_MS`, how long every connection's checks defer for pages as before the
+ * limit, so a passkey chooser left open does not cost a full sync and a stall of every
+ * new page every few seconds (#1819).
+ */
+export const VAULT_DRAIN_RETRY_MS = 60_000;
 /** The alarm that checks while no page is opened (ADR 0025). */
 export const VAULT_SYNC_ALARM = "pateat.vault-sync";
 export const VAULT_SYNC_ALARM_MINUTES = 5;
@@ -45,13 +58,23 @@ export type VaultSyncFailure = {
   revised?: number;
 };
 /**
- * Why a replacement hold last answered no (#1819): another replacement is applying, a page
- * or passkey request still held the vault after {@link VAULT_IDLE_WAIT_MS}, or a login is
+ * Why a replacement hold last answered no (#1819): another replacement is applying, a page,
+ * passkey request or site count still held the vault after {@link VAULT_IDLE_WAIT_MS} (past
+ * {@link VAULT_DEFER_LIMIT_MS}: after {@link VAULT_DRAIN_WAIT_MS}, or within
+ * {@link VAULT_DRAIN_RETRY_MS} of a replacement that waited for them in vain), or a login is
  * active within {@link VAULT_DEFER_LIMIT_MS}.
  */
 export type VaultDeferral = "replacing" | "pages" | "login";
-/** A hold's last refusal: why, and whether the run was then past the deferral limit. */
-type VaultRefusal = { blockedBy: VaultDeferral; overLimit: boolean };
+/**
+ * A hold's last refusal: why, whether the run was then past the deferral limit, and for
+ * `pages` how many held the vault and for how long the earliest of them had.
+ */
+type VaultRefusal = {
+  blockedBy: VaultDeferral;
+  overLimit: boolean;
+  holders?: number;
+  heldMs?: number;
+};
 /**
  * Why a check sent nothing or stopped without an answer, as a fixed code: `busy` (disabling,
  * setup, manual work or another automatic run), `no-configuration`, `no-vault`, `locked`
@@ -108,6 +131,11 @@ export type VaultSyncDetail =
        * after which no login holds it; false when it was not asked.
        */
       overLimit: boolean;
+      /** For `pages`: how many held the vault when the hold refused. */
+      holders?: number;
+      /** For `pages`: how long the earliest of them had held it, which tells one that never
+       * leaves from a stream of short ones. */
+      heldMs?: number;
       /** `blockedBy` or `overLimit` differs from this connection's last reported deferral. */
       changed?: true;
     }
@@ -263,6 +291,8 @@ export function createVaultAutoSync(deps: {
   let running: Promise<void> | undefined;
   let applying: Promise<void> | undefined;
   let starting = 0;
+  /** When each page or passkey request now holding the vault entered, for the log. */
+  const holds = new Set<{ at: number }>();
   let idle: (() => void)[] = [];
   /** A check asked for by a page that found no matching item; kept in memory only. */
   let missWanted = false;
@@ -281,14 +311,19 @@ export function createVaultAutoSync(deps: {
     { blockedBy: VaultDeferral | undefined; overLimit: boolean }
   >();
   const lastSkip = new Map<string, VaultSkipReason>();
+  /**
+   * When a replacement last waited for pages in vain, for every connection: the pages hold
+   * all of them. Kept in memory only; it outlasts no run, which needs two minutes to drain.
+   */
+  let drainFailedAt: number | undefined;
   /** Resolves true once no page or passkey request is being handled, false after a while. */
-  function settled(): Promise<boolean> {
+  function settled(waitMs = VAULT_IDLE_WAIT_MS): Promise<boolean> {
     if (starting === 0) return Promise.resolve(true);
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
         idle = idle.filter((waiter) => waiter !== done);
         resolve(false);
-      }, VAULT_IDLE_WAIT_MS);
+      }, waitMs);
       const done = () => {
         clearTimeout(timer);
         resolve(true);
@@ -319,15 +354,31 @@ export function createVaultAutoSync(deps: {
   ): VaultApplyHold & { refusal(): VaultRefusal | undefined } {
     const forced = () =>
       deferredSince !== undefined && now() - deferredSince >= VAULT_DEFER_LIMIT_MS;
+    /** Past the limit, whether a replacement may keep pages out and wait for them now. */
+    const drainable = () => {
+      if (drainFailedAt === undefined) return true;
+      const ago = now() - drainFailedAt;
+      return ago < 0 || ago >= VAULT_DRAIN_RETRY_MS;
+    };
     /** Why the last `ready` or `take` answered no; undefined after a yes. */
     let blocked: VaultDeferral | undefined;
     /** Whether the run was past the limit when that answer was given. */
     let overLimit = false;
+    /** For `pages`, who held the vault when that answer was given. */
+    let holders: Pick<VaultRefusal, "holders" | "heldMs"> = {};
     type Answer = { reason: VaultDeferral | undefined; over: boolean };
     const answer = ({ reason, over }: Answer) => {
       blocked = reason;
       overLimit = reason !== undefined && over;
+      holders = {};
+      if (reason !== "pages" || holds.size === 0) return;
+      const at = now();
+      let earliest = at;
+      for (const hold of holds) earliest = Math.min(earliest, hold.at);
+      holders = { holders: holds.size, heldMs: Math.max(0, at - earliest) };
     };
+    /** Past the limit, pages no longer refuse a hold unless a drain just failed (#1819). */
+    const draining = (found: Answer) => found.reason === "pages" && found.over && drainable();
     /**
      * Answers what stands in the way (a replacement, a page or passkey request, a login)
      * and whether the run was past the limit, read once so the two agree.
@@ -348,17 +399,47 @@ export function createVaultAutoSync(deps: {
         return { reason, over };
       };
     }
+    /**
+     * Past the limit, while pages hold the vault: the hold is taken at once, so no new page
+     * or passkey request enters, and becomes the replacement's once those inside leave, at
+     * most `VAULT_DRAIN_WAIT_MS` later. Otherwise it is given back and the check defers, so
+     * a stream of short holds, each ending before the next begins, no longer keeps a found
+     * change out for hours (#1819).
+     */
+    async function drain(): Promise<(() => void) | undefined> {
+      const { promise: gate, resolve: open } = Promise.withResolvers<void>();
+      applying = gate;
+      const release = () => {
+        open();
+        if (applying === gate) applying = undefined;
+      };
+      if (!(await settled(VAULT_DRAIN_WAIT_MS)) || starting > 0) {
+        answer({ reason: "pages", over: true });
+        release();
+        drainFailedAt = now();
+        return undefined;
+      }
+      answer({ reason: undefined, over: true });
+      applies += 1;
+      return release;
+    }
     return {
-      refusal: () => (blocked === undefined ? undefined : { blockedBy: blocked, overLimit }),
+      refusal: () =>
+        blocked === undefined ? undefined : { blockedBy: blocked, overLimit, ...holders },
       async ready() {
-        answer((await waitAdmissible())());
+        const found = (await waitAdmissible())();
+        // Past the limit, pages no longer keep the vault from being fetched: `take` keeps
+        // new ones out and waits for those inside (#1819).
+        answer(draining(found) ? { reason: undefined, over: true } : found);
         return blocked === undefined;
       },
       async take() {
         const admissible = await waitAdmissible();
         // The last check and the hold run with no await between them, so no page can
         // start in between.
-        answer(admissible());
+        const found = admissible();
+        if (draining(found)) return drain();
+        answer(found);
         if (blocked) return undefined;
         const { promise: current, resolve: release } = Promise.withResolvers<void>();
         applying = current;
@@ -385,6 +466,10 @@ export function createVaultAutoSync(deps: {
     if (result === "deferred") {
       const blockedBy = refusal?.blockedBy;
       const overLimit = refusal?.overLimit ?? false;
+      const held =
+        refusal?.holders === undefined
+          ? {}
+          : { holders: refusal.holders, heldMs: refusal.heldMs ?? 0 };
       const last = lastDeferral.get(connectionId);
       lastDeferral.set(connectionId, { blockedBy, overLimit });
       return {
@@ -392,6 +477,7 @@ export function createVaultAutoSync(deps: {
         ...(blockedBy === undefined ? {} : { blockedBy }),
         deferredMs: deferredSince === undefined ? 0 : Math.max(0, finished - deferredSince),
         overLimit,
+        ...held,
         // A run's first deferral is always news, whatever this worker remembers.
         ...(deferredSince !== undefined &&
         last !== undefined &&
@@ -562,11 +648,14 @@ export function createVaultAutoSync(deps: {
         await current;
       }
       starting += 1;
+      const hold = { at: now() };
+      holds.add(hold);
       let released = false;
       return () => {
         if (released) return;
         released = true;
         starting -= 1;
+        holds.delete(hold);
         if (starting > 0) return;
         const waiting = idle;
         idle = [];

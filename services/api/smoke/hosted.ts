@@ -34,6 +34,7 @@ export const OWNER_TABLES = [
   "settings",
   "generation_attempts",
   "page_judgements",
+  "card_form_judgements",
   "inference_locks",
   "inference_spend",
   "inference_log",

@@ -5,6 +5,9 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash, createPrivateKey, createPublicKey, verify } from "node:crypto";
 import { fidoPrivateKey } from "../../../packages/bitwarden/src/__fixtures__/crypto";
+import { parseLoginRecipe, toLoginLayout } from "../../../packages/contracts/src/index";
+import { sendToBackground as send } from "../background-message";
+import { logs } from "../login-fixture";
 import {
   beginInput,
   catalogAccount,
@@ -13,7 +16,7 @@ import {
   setupRequest,
   useOnly,
 } from "../connection-fixture";
-import { passkeyPageHtml } from "../passkey-server";
+import { identifierPasskeyPageHtml, passkeyPageHtml } from "../passkey-server";
 import { withVaultProfile } from "../vault-fixture";
 import type { PasskeyCaseContext } from "./context";
 
@@ -126,6 +129,119 @@ export function registerPasskeyVaultCases({
         vaultOrigin,
         nativeChallenge,
       );
+    });
+  });
+
+  test("a passkey login types the identifier its disabled button waits for, presses it once and answers with the item (ADR 0027 amendment of 2026-12-11)", async () => {
+    await withVaultProfile(async (open) => {
+      const browser = await open();
+      await browser.context.route(`${vaultOrigin}/**`, (route) =>
+        route.fulfill({
+          contentType: "text/html; charset=utf-8",
+          body: identifierPasskeyPageHtml(vaultCredentialId),
+        }),
+      );
+      await setupProbe(browser.page, { action: "configure", variant: "uri-passkey" });
+      const options = await browser.context.newPage();
+      await options.goto(`chrome-extension://${browser.extensionId}/options.html`);
+      const accepted = await setupRequest(options, {
+        type: "connection.begin",
+        input: beginInput(),
+      });
+      if (!accepted.ok || accepted.kind !== "ready") throw new Error("Synthetic setup failed");
+      const current = await settingsRequest(options);
+      const item = current.catalog.connections.find((entry) => entry.id === accepted.connectionId)!
+        .items[0]!;
+      const account = catalogAccount(current.catalog, accepted.connectionId);
+      const settings = useOnly(current.snapshot.settings, current.catalog, accepted.connectionId);
+      settings.siteDefaults = [{ origin: vaultOrigin, ...account, itemId: item.id }];
+      // The item holds a URI of this origin, a password and a discoverable passkey, so the login
+      // takes the `passkey` route; the identifier comes from the `password` route's first fill.
+      const recipe = parseLoginRecipe({
+        version: 1,
+        id: "synthetic-identifier-passkey",
+        revision: 1,
+        origin: vaultOrigin,
+        pageKind: "sign-in",
+        slots: ["username"],
+        steps: [
+          {
+            kind: "fill",
+            effect: "prepare",
+            path: "/login",
+            fields: [{ slot: "username", target: { by: "name", value: "id" } }],
+          },
+          {
+            kind: "click",
+            path: "/login",
+            target: { by: "text", value: "Sign in with a password" },
+            purpose: "advance",
+          },
+        ],
+        passkey: { path: "/login", target: { by: "text", value: "Sign in with a passkey" } },
+        completion: [{ target: { by: "id", value: "authenticated" } }],
+        maxSubmissions: 1,
+      });
+      settings.bindings = [
+        {
+          recipeId: recipe.id,
+          origin: vaultOrigin,
+          ...account,
+          itemId: item.id,
+          itemName: item.label,
+          slots: [{ slot: "username", field: "username" }],
+        },
+      ];
+      await settingsRequest(options, {
+        version: 1,
+        type: "settings.save",
+        expectedRevision: current.snapshot.revision,
+        settings,
+      });
+      await options.evaluate(
+        async (document) => {
+          const { chrome } = globalThis as unknown as {
+            chrome: { storage: { local: { set(value: unknown): Promise<void> } } };
+          };
+          await chrome.storage.local.set({
+            "pateat.device-recipes.v1": { version: 1, recipes: [document] },
+          });
+        },
+        {
+          version: 1,
+          id: recipe.id,
+          revision: 1,
+          origin: vaultOrigin,
+          layouts: [toLoginLayout(recipe, { key: "1000", createdAt: 1000 })],
+        },
+      );
+      const page = await browser.context.newPage();
+      await page.goto(`${vaultOrigin}/login`);
+      await expect(page.locator("#authenticated")).toBeVisible({ timeout: 15_000 });
+      // The page asked for the item's passkey for its own origin and got it.
+      const result = await page.evaluate(
+        () => (window as unknown as { pending: Promise<Record<string, unknown>> }).pending,
+      );
+      expect(result).toEqual({
+        id: vaultCredentialId,
+        userHandle: Buffer.from("synthetic-user-id").toString("base64url"),
+        clientData: expect.objectContaining({ type: "webauthn.get", origin: vaultOrigin }),
+      });
+      // The identifier was in before the one press; the password's button never was pressed.
+      expect(
+        await page.evaluate(() => (window as unknown as { evidence: unknown }).evidence),
+      ).toEqual({ passkeyClicks: 1, passwordClicks: 0, account: "test_username" });
+      await expect
+        .poll(() => send(options, { version: 1, type: "login.probe.status" }))
+        .toMatchObject({
+          attempts: [{ route: "passkey", state: "authenticated", submissions: 1 }],
+        });
+      expect(await logs(browser.background, "login.attempt")).toContainEqual(
+        expect.objectContaining({ route: "passkey", routeChange: "identifier-first" }),
+      );
+      expect(
+        JSON.stringify(await send(options, { version: 1, type: "login.probe.status" })),
+      ).not.toContain("test_password");
     });
   });
 

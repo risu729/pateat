@@ -1,0 +1,179 @@
+import * as v from "valibot";
+import {
+  MAX_OFFER_CODES,
+  MAX_OFFER_FIELD,
+  MAX_OFFER_LINKS,
+  MAX_OFFER_TEXT,
+  type CodeOffer,
+} from "../code-waits/offer";
+import { FUMI_PLUGIN_ID } from "./manifest";
+
+// fumi's owner offer protocol (`fumi-offer-v1`, fumi's docs/routing-dispatch.md and
+// src/plugin-offer.ts at 810c11a), as Pateat's `FumiOffer` takes it (ADR 0092 delivery 5).
+// fumi sends an owner request with exactly the fields its protocol lists, and an `input`
+// with exactly the fields the adoption granted, which are a subset of the manifest's
+// `offerInputFields`; no extra field is ever expected, so every object is strict and a
+// request without one of the fields Pateat requests is refused as malformed. Only where
+// fumi's ADR 0014 does not say a field is always sent is its absence taken: a missing
+// `authenticatedDomain` is `null`, as fumi gives for mail without an aligned signature,
+// and missing `signIn.codes` or `signIn.links` are empty.
+
+const hex64 = v.pipe(v.string(), v.regex(/^[a-f0-9]{64}$/u));
+const field = v.pipe(v.string(), v.maxLength(MAX_OFFER_FIELD));
+
+/** fumi's `signIn` field (fumi ADR 0014): the extracted code and the sign-in links. */
+const signInSchema = v.strictObject({
+  codes: v.optional(
+    v.pipe(
+      v.array(
+        v.strictObject({
+          value: v.pipe(v.string(), v.minLength(1), v.maxLength(64)),
+          display: v.pipe(v.string(), v.minLength(1), v.maxLength(64)),
+        }),
+      ),
+      v.maxLength(MAX_OFFER_CODES),
+    ),
+    () => [],
+  ),
+  links: v.optional(
+    v.pipe(
+      v.array(
+        v.strictObject({
+          url: v.pipe(v.string(), v.maxLength(2048)),
+          host: v.pipe(v.string(), v.minLength(1), v.maxLength(253)),
+        }),
+      ),
+      v.maxLength(MAX_OFFER_LINKS),
+    ),
+    () => [],
+  ),
+});
+
+/** The fields of fumi's owner request that `requestSha256` covers. */
+const hashedSchema = v.strictObject({
+  schemaVersion: v.literal(1),
+  kind: v.literal("owner"),
+  operationId: hex64,
+  source: v.strictObject({
+    eventId: hex64,
+    rawSha256: hex64,
+    receivedAt: v.nullable(v.pipe(v.string(), v.maxLength(40), v.isoTimestamp())),
+  }),
+  pluginId: v.literal(FUMI_PLUGIN_ID),
+  manifestVersion: v.pipe(v.string(), v.regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/u)),
+  manifestSha256: hex64,
+  input: v.strictObject({
+    channel: v.picklist(["mail", "sms"]),
+    from: field,
+    to: field,
+    subject: field,
+    text: v.pipe(v.string(), v.maxLength(MAX_OFFER_TEXT)),
+    authenticatedDomain: v.nullish(v.pipe(v.string(), v.minLength(1), v.maxLength(253)), null),
+    signIn: signInSchema,
+  }),
+});
+
+/** `FumiOffer.offer()`'s argument: the hashed request with its hash and attempt. */
+export const fumiOfferRequestSchema = v.strictObject({
+  ...hashedSchema.entries,
+  requestSha256: hex64,
+  attempt: v.strictObject({
+    generation: v.pipe(v.number(), v.integer(), v.minValue(0)),
+    /** When fumi stops waiting for this attempt, in milliseconds since the epoch. */
+    expiresAt: v.pipe(v.number(), v.integer(), v.minValue(0)),
+  }),
+});
+export type FumiOfferRequest = v.InferOutput<typeof fumiOfferRequestSchema>;
+
+/** `FumiOffer.receipt()`'s argument. */
+export const fumiReceiptRequestSchema = v.strictObject({
+  schemaVersion: v.literal(1),
+  operationId: hex64,
+  requestSha256: hex64,
+});
+
+/** fumi's offer results, of which a receipt names one. */
+export type FumiOfferResult =
+  | "handled"
+  | "not_applicable"
+  | "retryable_error"
+  | "rejected"
+  | "uncertain"
+  | "not_found";
+
+/** What `offer()` and `receipt()` answer: fumi's strict receipt shape. */
+export type FumiReceipt = {
+  schemaVersion: 1;
+  operationId: string;
+  requestSha256: string;
+  result: FumiOfferResult;
+};
+
+/**
+ * fumi's canonical protocol JSON (`canonicalOfferJson` in fumi's src/plugin-offer.ts):
+ * object keys sorted by UTF-16 code unit, arrays kept in order, at most 32 entries and
+ * 16 levels, and no number but 1. Throws for anything else, as fumi's does.
+ */
+export function canonicalOfferJson(value: unknown): string {
+  function canonical(input: unknown, depth: number): unknown {
+    if (depth > 16) throw new Error("Invalid protocol value");
+    if (input === null || typeof input === "string" || typeof input === "boolean" || input === 1)
+      return input;
+    if (Array.isArray(input) && input.length <= 32)
+      return input.map((item) => canonical(item, depth + 1));
+    if (input && typeof input === "object") {
+      const entries = Object.entries(input).toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+      if (entries.length > 32) throw new Error("Invalid protocol value");
+      return Object.fromEntries(entries.map(([key, item]) => [key, canonical(item, depth + 1)]));
+    }
+    throw new Error("Invalid protocol value");
+  }
+  return JSON.stringify(canonical(value, 0));
+}
+
+/**
+ * Whether `requestSha256` is the lower-case SHA-256 of the canonical JSON of the request
+ * as fumi sent it, without `requestSha256` and `attempt`, which fumi's protocol leaves out
+ * of the hash. `request` is the argument before parsing, so a field the schema fills in
+ * when absent is not hashed. The receipt store keys on the operation and this hash, so a
+ * body that does not hash to it is refused rather than stored under it.
+ */
+export async function requestHashMatches(request: object, requestSha256: string): Promise<boolean> {
+  const {
+    requestSha256: _hash,
+    attempt: _attempt,
+    ...hashed
+  } = request as { requestSha256?: unknown; attempt?: unknown };
+  let json: string;
+  try {
+    json = canonicalOfferJson(hashed);
+  } catch {
+    return false;
+  }
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(json));
+  return new Uint8Array(digest).toHex() === requestSha256;
+}
+
+/**
+ * fumi's request as `CodeWaits` matches it: codes of 4 to 10 digits only (a wait's
+ * `codeLength` counts digits, ADR 0092), the mail's `To` header or the SMS's line as the
+ * recipient, and as the sender the mail's authenticated domain, which is what a learned
+ * email sender is, or the sender the phone reported for an SMS. An SMS has no subject.
+ */
+export function codeOfferOf(request: FumiOfferRequest): CodeOffer {
+  const { input } = request;
+  const mail = input.channel === "mail";
+  return {
+    operationId: request.operationId,
+    requestSha256: request.requestSha256,
+    channel: input.channel,
+    receivedAt: request.source.receivedAt,
+    recipient: input.to === "" ? null : input.to,
+    sender: mail ? input.authenticatedDomain : input.from === "" ? null : input.from,
+    authenticatedDomain: mail ? input.authenticatedDomain : null,
+    ...(mail ? { subject: input.subject } : {}),
+    text: input.text,
+    codes: input.signIn.codes.filter((code) => /^\d{4,10}$/u.test(code.value)),
+    links: input.signIn.links,
+  };
+}

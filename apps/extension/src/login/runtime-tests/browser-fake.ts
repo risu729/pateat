@@ -314,6 +314,8 @@ export function createBrowserFake() {
           if (require?.startsWith("described-") === true && state.faint.has(value))
             return "transparent";
           if (require?.endsWith("writable") === true) return "not-writable";
+          // A disabled button shows but cannot be pressed.
+          if (require === "clickable" && state.disabled.has(value)) return "not-clickable";
           if (require === "totp-code")
             return state.unusable.has(value) || state.disabled.has(value)
               ? "not-writable"

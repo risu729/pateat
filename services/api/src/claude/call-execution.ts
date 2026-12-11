@@ -4,6 +4,7 @@ import {
   CLEF_LIMITS,
   CLEF_MODEL,
   MAX_OUTPUT_TOKENS,
+  modelRoleOf,
   nextAttempt,
   ROLE_LIMITS,
   roleChoices,
@@ -40,9 +41,9 @@ import { periods, addSpend, acquireSlot, limitReached } from "./call-budget";
 import {
   purgeExpiredLog,
   observationHash,
-  loggedLayout,
   pageKindColumns,
   loggedResult,
+  recipeColumns,
 } from "./call-log";
 import type { Db, CallEnv } from "./call-types";
 
@@ -196,7 +197,7 @@ export async function runCall<T>(
       readModelConfig(env.DB, ownerId),
       fastFailingModels(env.DB, ownerId, Date.now(), device ? "device" : "service"),
     ]);
-    const choices = roleChoices(config, call.role, fastFailing);
+    const choices = roleChoices(config, modelRoleOf(call.role), fastFailing);
 
     // The role's choices in order (owner decision, 2026-10-23 11:31 UTC): a refusal asks
     // the next choice; fast mode that failed asks the same model at the standard speed; any
@@ -354,7 +355,6 @@ async function sendCall<T>(
       rejection,
     });
   const logId = newId();
-  const { recipeId, branch, baseRevision, page } = call.recipe;
   await db.batch([
     db.insert(inferenceLog).values({
       id: logId,
@@ -372,11 +372,7 @@ async function sendCall<T>(
       result: loggedResult(call, outcome),
       answer: outcome.answer ?? null,
       outcome: outcome.status === "failed" ? outcome.error : outcome.status,
-      recipeId,
-      branch,
-      layout: loggedLayout(call.recipe),
-      baseRevision,
-      recipePage: page ?? null,
+      ...recipeColumns(call.recipe),
       ...pageKindColumns(call.request, outcome.answer),
       build: PATEAT_BUILD_REVISION,
       observationHash: await observationHash(call.request.observation),
@@ -462,7 +458,6 @@ async function sendClefCall<T>(
       : Math.ceil(estimate * 1_000_000);
   const finished = Date.now();
   const logId = newId();
-  const { recipeId, branch, baseRevision, page } = call.recipe;
   const result = loggedResult(call, outcome);
   await db.batch([
     db.insert(inferenceLog).values({
@@ -481,11 +476,7 @@ async function sendClefCall<T>(
       result,
       answer: outcome.answer ?? null,
       outcome: outcome.status === "failed" ? outcome.error : outcome.status,
-      recipeId,
-      branch,
-      layout: loggedLayout(call.recipe),
-      baseRevision,
-      recipePage: page ?? null,
+      ...recipeColumns(call.recipe),
       // Clef answers a plan's kind and `irreversible` in its value, not as a plan answer.
       ...pageKindColumns(
         call.request,

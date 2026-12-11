@@ -1,5 +1,6 @@
+import type { CodeWaitSenders } from "@pateat/contracts";
 import { registrableSite } from "@pateat/contracts/site";
-import type { CodeOffer, CodeOfferOptions } from "./offer";
+import type { CodeOffer } from "./offer";
 
 /** The code or link a source gives a wait, before it is sealed with its source. */
 export type MatchedValue = { kind: "code"; value: string } | { kind: "link"; url: string };
@@ -12,6 +13,8 @@ export type MatchedWait = {
   codeLength: number | null;
   since: number;
   expires: number;
+  /** The site's learned senders the wait was registered with (ADR 0092). */
+  senders: CodeWaitSenders;
 };
 
 const HOST = /^[a-z0-9.-]+$/u;
@@ -30,27 +33,59 @@ function siteOf(host: string): string | undefined {
   return registrableSite(`https://${hostname}`);
 }
 
+/** A host name as compared: lower case, without a trailing dot. */
+const plainHost = (host: string) => host.toLowerCase().replace(/\.$/u, "");
+
 /**
- * Whether `host` sends for `site`: its registrable domain is the site's, or is exactly one
- * the owner listed for the site. A listed entry is not widened, so `mail.example.com`
- * listed never matches, and no IP address passes on either side.
+ * Which step of the mail check (ADR 0092, Matching) the authenticated domain fumi offers
+ * (the From domain with an aligned DKIM signature) meets for a wait: `site` when its
+ * registrable domain is the wait's site (step 1), `learned` when it is exactly, ignoring
+ * letter case, one of the wait's learned email senders (step 2).
+ * A learned sender is not widened, so `mail.example.com` learned never matches mail of
+ * `example.com` or `other.example.com`, and no IP address passes on either side.
  */
-export function domainFits(host: string, site: string, options: CodeOfferOptions): boolean {
-  const found = siteOf(host);
-  if (found === undefined || siteOf(site) !== site) return false;
-  if (found === site) return true;
-  return (options.senderDomains[site] ?? []).some(
-    (listed) => siteOf(listed) !== undefined && listed.toLowerCase().replace(/\.$/u, "") === found,
-  );
+export function mailStep(
+  domain: string,
+  wait: Pick<MatchedWait, "site" | "senders">,
+): "site" | "learned" | undefined {
+  const found = siteOf(domain);
+  if (found === undefined || siteOf(wait.site) !== wait.site) return undefined;
+  if (found === wait.site) return "site";
+  const host = plainHost(domain);
+  return wait.senders.email.some(
+    (learned) => siteOf(learned) !== undefined && plainHost(learned) === host,
+  )
+    ? "learned"
+    : undefined;
 }
+
+/**
+ * Whether a link's host may sign in for a wait: its registrable domain is the wait's site
+ * or one of the wait's learned email senders itself, so a learned `mail.example.com` gives
+ * no link host.
+ */
+export function linkHostFits(host: string, wait: Pick<MatchedWait, "site" | "senders">): boolean {
+  const found = siteOf(host);
+  if (found === undefined || siteOf(wait.site) !== wait.site) return false;
+  return found === wait.site || wait.senders.email.some((learned) => plainHost(learned) === found);
+}
+
+/**
+ * A host name as written in a text, for a case-insensitive `u` pattern: dot-separated
+ * labels of letters, digits and hyphens ending in a top-level domain. Shared with
+ * `maskSource`, which masks such a host followed by a path.
+ */
+export const HOST_NAME = String.raw`(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})`;
 
 /**
  * Host names in a text, whole: a name is never cut out of a longer one, so `notluma.com`,
  * `evil_luma.com` and `luma.com.example` do not name `luma.com`. Covers a URL's host and
  * a bare domain or address.
  */
-const HOST_IN_TEXT =
-  /(?<![\p{L}\p{N}._-])(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})(?![\p{L}\p{N}_-]|\.[\p{L}\p{N}])/giu;
+const HOST_IN_TEXT = new RegExp(
+  String.raw`(?<![\p{L}\p{N}._-])${HOST_NAME}(?![\p{L}\p{N}_-]|\.[\p{L}\p{N}])`,
+  "giu",
+);
 
 /**
  * A WebOTP line (`@luma.com #123456`, optionally followed by ` @embedded.example`): its
@@ -70,66 +105,94 @@ export function textNamesSite(text: string, site: string): boolean {
   return false;
 }
 
-function senderRecorded(sender: string | null, site: string, options: CodeOfferOptions) {
+/** Step 2 of the SMS check: the sender is a learned one, trimmed and ignoring case. */
+function senderLearned(sender: string | null, wait: MatchedWait) {
   const own = sender?.trim().toLowerCase();
-  return (
-    !!own && (options.smsSenders[site] ?? []).some((known) => known.trim().toLowerCase() === own)
-  );
+  return !!own && wait.senders.sms.some((learned) => learned.trim().toLowerCase() === own);
 }
 
-function sourceFits(wait: MatchedWait, offer: CodeOffer, options: CodeOfferOptions): boolean {
-  if (offer.channel === "mail")
-    return (
-      wait.channel !== "sms" &&
-      offer.authenticatedDomain !== null &&
-      domainFits(offer.authenticatedDomain, wait.site, options)
-    );
-  // Step 3, asking a model whether the sender names the site, comes with FumiOffer.
+/** Whether an SMS text holds a WebOTP line, which alone names the site it is for. */
+const hasWebOtpLine = (text: string) => [...text.matchAll(WEBOTP_LINE)].length > 0;
+
+/**
+ * Whether the source is from the wait's site by steps 1 and 2 of the mail or SMS check, or
+ * by step 3 when `modelSaidYes`: the model check answered `yes` for this wait. A link
+ * comes only from mail that met step 1 or 2, never from an SMS, and never from a step that
+ * asks a model.
+ */
+function sourceFits(wait: MatchedWait, offer: CodeOffer, modelSaidYes: boolean): boolean {
+  if (offer.channel === "mail") {
+    if (wait.channel === "sms" || offer.authenticatedDomain === null) return false;
+    if (mailStep(offer.authenticatedDomain, wait) !== undefined) return true;
+    return modelSaidYes && wait.kind === "code";
+  }
   return (
+    wait.kind === "code" &&
     wait.channel !== "email" &&
-    (textNamesSite(offer.text ?? "", wait.site) || senderRecorded(offer.sender, wait.site, options))
+    (textNamesSite(offer.text ?? "", wait.site) ||
+      senderLearned(offer.sender, wait) ||
+      (modelSaidYes && !hasWebOtpLine(offer.text ?? "")))
   );
 }
 
-/** A link's normalized URL when it is an https link of the site without user info. */
-function siteLink(url: string, site: string, options: CodeOfferOptions): string | undefined {
+/** A link's normalized URL when it is an https link of the wait without user info. */
+function siteLink(url: string, wait: MatchedWait): string | undefined {
   const parsed = URL.parse(url);
   if (parsed?.protocol !== "https:" || parsed.username !== "" || parsed.password !== "")
     return undefined;
-  return domainFits(parsed.hostname, site, options) ? parsed.href : undefined;
+  return linkHostFits(parsed.hostname, wait) ? parsed.href : undefined;
 }
 
 /**
  * The one code or link `offer` holds for `wait`. "One" counts distinct values: the same
  * code twice, or one link written two ways that normalize to the same URL, is one.
  */
-function valueOf(
-  wait: MatchedWait,
-  offer: CodeOffer,
-  options: CodeOfferOptions,
-): MatchedValue | undefined {
+function valueOf(wait: MatchedWait, offer: CodeOffer): MatchedValue | undefined {
   if (wait.kind === "code") {
     const codes = new Set(
       offer.codes
-        .filter((code) => wait.codeLength === null || code.length === wait.codeLength)
+        .filter((code) => wait.codeLength === null || code.value.length === wait.codeLength)
         .map((code) => code.value),
     );
     const [code] = codes;
     return codes.size === 1 && code !== undefined ? { kind: "code", value: code } : undefined;
   }
-  const links = new Set(offer.links.map((link) => siteLink(link.url, wait.site, options)));
+  const links = new Set(offer.links.map((link) => siteLink(link.url, wait)));
   links.delete(undefined);
   const [url] = links;
   return links.size === 1 && url !== undefined ? { kind: "link", url } : undefined;
 }
 
-/** The code or link `offer` gives `wait`, or `undefined` when it does not match it. */
+/** Whether fumi's receive time of `offer` is inside the wait. */
+function inWindow(wait: MatchedWait, offer: CodeOffer): boolean {
+  const received = offer.receivedAt === null ? Number.NaN : Date.parse(offer.receivedAt);
+  return received >= wait.since && received < wait.expires;
+}
+
+/**
+ * The code or link `offer` gives `wait`, or `undefined` when it does not match it.
+ * `modelSaidYes` is the model check's answer for this wait (ADR 0092, Matching, step 3),
+ * asked only where `needsModelCheck` said so.
+ */
 export function matchOffer(
   wait: MatchedWait,
   offer: CodeOffer,
-  options: CodeOfferOptions,
+  modelSaidYes = false,
 ): MatchedValue | undefined {
-  const received = offer.receivedAt === null ? Number.NaN : Date.parse(offer.receivedAt);
-  if (!(received >= wait.since && received < wait.expires)) return undefined;
-  return sourceFits(wait, offer, options) ? valueOf(wait, offer, options) : undefined;
+  if (!inWindow(wait, offer)) return undefined;
+  return sourceFits(wait, offer, modelSaidYes) ? valueOf(wait, offer) : undefined;
+}
+
+/**
+ * Whether `offer` matches `wait` by every rule but the sender (the time, the channel, the
+ * kind and the one code of the wait's length), fails steps 1 and 2, and reaches step 3,
+ * which asks the model: mail of an authenticated domain that is neither the site nor
+ * learned, or an SMS without a WebOTP line. Only a code wait is ever asked about, so
+ * ordinary mail and every link cost no model call.
+ */
+export function needsModelCheck(wait: MatchedWait, offer: CodeOffer): boolean {
+  if (wait.kind !== "code" || !inWindow(wait, offer) || sourceFits(wait, offer, false))
+    return false;
+  if (!sourceFits(wait, offer, true)) return false;
+  return valueOf(wait, offer) !== undefined;
 }

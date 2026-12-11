@@ -34,11 +34,23 @@ const base = {
 const parse = (value: unknown) => v.safeParse(loginObservationSchema, value).success;
 
 describe("observation contract", () => {
-  it("carries sign-in and personal-data autocomplete tokens only", () => {
+  it("carries sign-in, personal-data and payment card autocomplete tokens only", () => {
     const candidate = base.candidates[0]!;
-    for (const autocomplete of ["username", "new-password", "off", "given-name", "tel", "bday"])
+    // A card's (ADR 0035 amendment of 2026-12-11), which a card judgement checks.
+    for (const autocomplete of [
+      "username",
+      "new-password",
+      "off",
+      "given-name",
+      "tel",
+      "bday",
+      "cc-number",
+      "cc-exp-month",
+      "cc-csc",
+      "cc-type",
+    ])
       expect(parse({ ...base, candidates: [{ ...candidate, autocomplete }] })).toBe(true);
-    for (const autocomplete of ["cc-number", "webauthn", "shipping tel"])
+    for (const autocomplete of ["transaction-amount", "webauthn", "shipping tel"])
       expect(parse({ ...base, candidates: [{ ...candidate, autocomplete }] })).toBe(false);
   });
 

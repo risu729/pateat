@@ -1,0 +1,75 @@
+import {
+  cardFormResultFits,
+  type CardFormAbstention,
+  type CardFormRequest,
+  type CardFormResult,
+  type GenerationUnavailableReason,
+} from "@pateat/contracts";
+import type { ServiceConnection } from "./runtime";
+import type { ServiceTransport, TransportFailure } from "./transport";
+
+/** What the worker makes of a card judgement (ADR 0035 amendment of 2026-12-11). */
+export type CardFormOutcome =
+  | ({ outcome: "judged" } & Pick<
+      Extract<CardFormResult, { status: "judged" }>,
+      "details" | "frames"
+    >)
+  | { outcome: "abstained"; reason: CardFormAbstention }
+  /** The model was not called: the owner's daily count, a spend stop, no credential… */
+  | { outcome: "unavailable"; reason: GenerationUnavailableReason }
+  | {
+      outcome: "failed";
+      reason:
+        | Extract<CardFormResult, { status: "failed" }>["error"]
+        | TransportFailure
+        | "timeout"
+        | "device-rejected";
+    }
+  /** No paired service, and no key of this device's own to judge with (ADR 0040). */
+  | { outcome: "skipped"; reason: "not-connected" };
+
+/**
+ * The extension side of `POST /v1/card-forms` (ADR 0035 amendment of 2026-12-11): one
+ * document of a payment page goes to the paired service with the device credential, and
+ * with the device's own key to Anthropic in the calls the service hands over; unpaired, a
+ * device with its own key runs the same route itself (ADR 0040). The service keeps nothing
+ * but its request log row, so the worker keeps the answer.
+ */
+export function createCardFormService(options: {
+  service: { connection(): Promise<ServiceConnection | undefined> };
+  transport: Pick<ServiceTransport, "judgeCardForm">;
+}) {
+  const { service, transport } = options;
+  return {
+    async judge(request: CardFormRequest): Promise<CardFormOutcome> {
+      const connection = await service.connection().catch(() => undefined);
+      if (!connection || connection.rejected)
+        return { outcome: "skipped", reason: "not-connected" };
+      const answer = await transport.judgeCardForm(
+        connection.origin,
+        connection.credential,
+        request,
+      );
+      if (answer.kind === "rejected") return { outcome: "failed", reason: "device-rejected" };
+      if (answer.kind === "failed") return { outcome: "failed", reason: answer.error };
+      const { result } = answer;
+      if (result.status === "judged") {
+        // Kept only when it names the request's own inputs and frames, each once, frames
+        // only for a top document, and a `same-site` frame only of the page's site.
+        if (!cardFormResultFits(request, result))
+          return { outcome: "failed", reason: "unexpected-response" };
+        return {
+          outcome: "judged",
+          details: result.details,
+          ...(result.frames ? { frames: result.frames } : {}),
+        };
+      }
+      if (result.status === "abstained") return { outcome: "abstained", reason: result.reason };
+      if (result.status === "failed") return { outcome: "failed", reason: result.error };
+      // A model call reaches here only when the transport makes no device calls.
+      if (result.status === "model-call")
+        return { outcome: "failed", reason: "unexpected-response" };
+      return { outcome: "unavailable", reason: result.reason };
+    },
+  };
+}

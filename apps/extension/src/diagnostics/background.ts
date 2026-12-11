@@ -286,6 +286,8 @@ export function createDiagnosticsLog(options: {
                   blockedBy: event.blockedBy,
                   deferredMs: event.deferredMs,
                   overLimit: event.overLimit,
+                  holders: event.holders,
+                  heldMs: event.heldMs,
                 }
               : event.outcome === "skipped"
                 ? { reason: event.reason, pending: event.pending }

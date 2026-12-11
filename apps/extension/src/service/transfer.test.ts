@@ -321,6 +321,28 @@ describe("export and import", () => {
     });
   });
 
+  it("carries learned code senders and counts each one the file changes as another setting", async () => {
+    const sender = (value: string, learnedAt = "2026-12-11T06:00:00.000Z") => ({
+      site: "bank.example",
+      channel: "sms" as const,
+      sender: value,
+      learnedAt,
+    });
+    const file = await exported(
+      setup({ settings: settingsOf({ codeSenders: [sender("BANK"), sender("CARD")] }) }),
+    );
+    expect(file.settings.codeSenders).toEqual([sender("BANK"), sender("CARD")]);
+    // The file learned CARD and learned BANK again later.
+    const device = setup({
+      settings: settingsOf({ codeSenders: [sender("BANK", "2026-12-10T06:00:00.000Z")] }),
+    });
+    expect(await device.transfer.handle(importRequest(file, false))).toMatchObject({
+      sites: [],
+      policies: 0,
+      others: 2,
+    });
+  });
+
   it("counts an item limit the file drops as a change", async () => {
     const exclusion = {
       ...owner,

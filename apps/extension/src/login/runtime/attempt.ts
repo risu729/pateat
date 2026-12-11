@@ -511,12 +511,13 @@ export async function change(
   handlerMissed(rt, run, previous, settled);
   // The layout it ran before, when the login just switched layouts (ADR 0060).
   const layoutFrom = run.metadata.layout !== previous.layout ? previous.layout : undefined;
-  if (
-    run.metadata.state !== previous.state ||
-    settled ||
-    (routeChange && run.metadata.route !== previous.route) ||
-    layoutFrom !== undefined
-  )
+  // A `passkey` login that now types its identifier before its button is named as a route
+  // change is, though its route stays (ADR 0027 amendment of 2026-12-11).
+  const routeChanged =
+    routeChange !== undefined &&
+    (run.metadata.route !== previous.route ||
+      run.metadata.identifierFirst !== previous.identifierFirst);
+  if (run.metadata.state !== previous.state || settled || routeChanged || layoutFrom !== undefined)
     // The log still names the step that was withdrawn.
     reportAttempt(
       rt,
@@ -534,7 +535,7 @@ export async function change(
         ...(stop ? { stop } : {}),
         ...(fieldIndex === undefined ? {} : { fieldIndex }),
         ...(reason ? { reason } : {}),
-        ...(routeChange && run.metadata.route !== previous.route ? { routeChange } : {}),
+        ...(routeChanged ? { routeChange } : {}),
         ...(layoutFrom === undefined ? {} : { layoutFrom }),
       },
     );

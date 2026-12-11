@@ -40,6 +40,10 @@ const builtinSources: Readonly<Record<LoginDetail, readonly string[]>> = {
   pin: [],
   "secret-answer": [],
   "member-id": [],
+  // A payment form's card judgement names these (ADR 0035 amendment of 2026-12-11); no
+  // sign-in page's detail handler does, so no link reads them.
+  "card-name": [],
+  "card-brand": [],
 };
 /** Custom field names that read as a birth date, compared without case. */
 const birthWords = ["birth", "dob", "生年月日", "誕生日"];

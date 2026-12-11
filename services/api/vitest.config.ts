@@ -42,9 +42,13 @@ export default defineConfig({
           ACCESS_AUD: "pateat-test-audience",
           OIDC_ISSUER: "https://pateat.invalid",
           OIDC_SIGNING_KEYS: oidcSigningKeys,
+          // A synthetic owner ID no test owner has; FumiOffer tests set their own owner's.
+          FUMI_OWNER_ID: "fumi-test-owner-absent",
           // A synthetic extension ID; Pateat's own is listed only in production.
           PAIRING_EXTENSION_IDS: ["abcdefghijklmnopabcdefghijklmnop"],
         },
+        // Registers the class with Miniflare, which then fills `exports.CodeWaits`; the
+        // Worker itself has no such binding and reaches it through `ctx.exports`.
         durableObjects: { CODE_WAITS: { className: "CodeWaits", useSQLite: true } },
         ratelimits: {
           OWNER_LIMITER: { namespace_id: "1002", simple: { limit: 120, period: 60 } },

@@ -41,6 +41,15 @@ export function registerOwnerRequestLogCases({ manageApi, pairDevice }: OwnerTes
     env.DB.prepare(
       "INSERT INTO problem_log (owner_id, device_id, log_id, seq, extension_build, level, event, fields, logged_at, created_at) VALUES (?, ?, '0000000000000000000000000000000a', ?, 'development', 'warn', 'login.attempt', '{\"outcome\":\"target-missing\"}', ?, ?)",
     ).bind(ownerId, deviceId, seq, createdAt, createdAt);
+  /** A synthetic card judgement request of the day (ADR 0035 amendment of 2026-12-11). */
+  const insertCardForm = (ownerId: string) =>
+    env.DB.prepare(
+      "INSERT INTO card_form_judgements (id, owner_id, judged_at) VALUES (?, ?, ?)",
+    ).bind(`card-${crypto.randomUUID()}`, ownerId, Date.now());
+  const cardFormCount = async (ownerId: string) =>
+    (await env.DB.prepare("SELECT COUNT(*) AS n FROM card_form_judgements WHERE owner_id = ?")
+      .bind(ownerId)
+      .first<{ n: number }>())!.n;
   const loginCount = async (ownerId: string) =>
     (await env.DB.prepare("SELECT COUNT(*) AS n FROM login_timings WHERE owner_id = ?")
       .bind(ownerId)
@@ -139,6 +148,10 @@ export function registerOwnerRequestLogCases({ manageApi, pairDevice }: OwnerTes
       env.DB.prepare(
         "INSERT INTO page_judgements (owner_id, recipe_id, branch, revision, origin, path, prompt_version, judged_at, verdict) VALUES (?, 'gen-synthetic', '', 1, 'https://bank.example', '/home', 'v', ?, 'signed-in')",
       ).bind(mine, Date.now()),
+      // The day's card judgement requests (ADR 0035 amendment of 2026-12-11).
+      insertCardForm(mine!),
+      insertCardForm(mine!),
+      insertCardForm(theirs!),
     ]);
     // The owner's first profile has the owner's ID.
     const settings = await request(`/manage/api/profiles/${mine}/settings`, {
@@ -189,6 +202,9 @@ export function registerOwnerRequestLogCases({ manageApi, pairDevice }: OwnerTes
       oldestAt: null,
     });
     expect(await logCount(theirs!)).toBe(1);
+    // The day's card judgement count starts again with the log, the other owner's kept.
+    expect(await cardFormCount(mine!)).toBe(0);
+    expect(await cardFormCount(theirs!)).toBe(1);
     expect(await outcomeCount(theirs!)).toBe(1);
     expect(await loginCount(theirs!)).toBe(1);
     expect(await problemCount(theirs!)).toBe(1);

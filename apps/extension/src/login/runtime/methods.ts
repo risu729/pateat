@@ -42,7 +42,7 @@ export type MethodMarks = {
   /** The login started at a later step, past the first page's passkey button (ADR 0049). */
   later?: true;
   /** Why the login went back from the passkey to the password (ADR 0034). */
-  routeChange?: Exclude<RouteChange, "page-request" | "passkey-button">;
+  routeChange?: Exclude<RouteChange, "page-request" | "passkey-button" | "identifier-first">;
 };
 
 type Kept = {
@@ -202,7 +202,7 @@ export function openMethods(
 export function methodRouteChanged(
   rt: Runtime,
   attemptId: string,
-  routeChange: Exclude<RouteChange, "page-request" | "passkey-button">,
+  routeChange: Exclude<RouteChange, "page-request" | "passkey-button" | "identifier-first">,
 ): void {
   const found = tablesOf(rt).kept.get(attemptId);
   if (!found) return;

@@ -22,7 +22,7 @@ credential step adds `token` (that step) and, once it sent the model request, `m
 request refused at the credential step or by the role's local checks reports `token`
 alone. Parse it by metric name, as Cloudflare may add entries; no `Timing-Allow-Origin`
 is sent. Contracts live in `packages/contracts/src/sync.ts`, `pairing.ts`, `manage.ts`,
-`generation.ts` and `code-waits.ts`.
+`generation.ts`, `card-form.ts` and `code-waits.ts`.
 
 | Route | Purpose |
 | --- | --- |
@@ -40,6 +40,7 @@ is sent. Contracts live in `packages/contracts/src/sync.ts`, `pairing.ts`, `mana
 | `POST /v1/recipes/:recipeId/use` | Mark an active recipe used because a login started on one of its revisions; 204, or 404 |
 | `POST /v1/recipes/:recipeId/entry-block` | Block an entry recipe's head revision whose press led nowhere, for every device of the owner; 204, 400 for a recipe that is no entry, or 404 |
 | `POST /v1/recipes/:recipeId/page-sample` | Log a repeat login's signed-in page for evaluation, without a model call; 201 when kept, 204 when a sample of the recipe and branch is from the last 30 days |
+| `POST /v1/card-forms` | Judge one document of a payment page: its card inputs and, for the top document, what each frame is ([card judgement](#card-judgement)); nothing is stored but the request log row |
 | `GET /v1/device` | The calling device's paired time, the owner's live recipe count and settings revision, and whether recipe generation would run now, for the diagnostics page |
 | `DELETE /v1/device` | Revoke the calling device's own credential |
 | `POST /v1/device/problems` | Keep the calling device's `warn` and `error` local log lines, and `info` lines that say why Pateat did nothing, as it lets them leave (ADR 0066), each line checked on its own; 204, or 429 past the owner's 2,000 lines in 24 hours |
@@ -73,7 +74,7 @@ is sent. Contracts live in `packages/contracts/src/sync.ts`, `pairing.ts`, `mana
 | `PUT /manage/api/preferences` | Save `{ version: 1, theme }`; the last write wins |
 | `GET /manage/api/logins?origin=...&outcome=...&beforeAt=...&beforeId=...` | The owner's retained login records, newest first by service time and ID, 50 at a time: site, result/cause, recipe/revision, extension build and recorded durations only. Optional `origin` is an exact canonical HTTP(S) origin; `outcome` is a login result code. Both cursor fields are required together (`beforeAt` is an integer epoch millisecond time, `beforeId` a UUID); invalid or unknown query fields are 400. The response has `entries` and `next` (the last returned time and ID when more exist, otherwise null). Filters run before the limit; records older than the one-year retention boundary are excluded. No request bodies, paths or vault values are returned |
 | `GET /manage/api/request-log` | How many request log rows (`entries`), login result codes (`outcomes`), login records (`logins`) and problem lines (`problems`) the owner has, and the oldest one's time (`oldestAt`, null when none) |
-| `DELETE /manage/api/request-log` | Delete every request log row, login result code, login record and problem line of the owner, and clear `device_id` and `log_id` of the owner's `recipe_unit_sources` rows, and nothing else; answers how many (`deleted`, `outcomes`, `logins`, `problems`) |
+| `DELETE /manage/api/request-log` | Delete every request log row, login result code, login record and problem line of the owner and the day's card judgement count (`card_form_judgements`), and clear `device_id` and `log_id` of the owner's `recipe_unit_sources` rows, and nothing else; answers how many (`deleted`, `outcomes`, `logins`, `problems`) |
 | `GET /manage/api/problems` | The owner's newest 200 problem lines, newest first, with each device's label (ADR 0066) |
 | `GET /manage/api/claude` | The Claude Console values for this owner and their saved WIF identifiers; 404 `not_paired` without a paired device |
 | `PUT /manage/api/claude` | Replace the owner's four WIF identifiers |
@@ -100,11 +101,15 @@ devices receive as revoked
 ([minimal service](../../docs/architecture.md#minimal-service)).
 
 Settings PUTs replace the selected profile's settings and the owner's shared bindings,
-personal-detail links and SSO mappings at the expected owner revision. An SSO mapping
-names a site item's method, its identity provider's item and that provider's sign-in
-origin (ADR 0085); the management Vaults page lists them and removes one, as nothing
-prunes a mapping whose account no device has any more. An omitted optional field is
-absent from the replacement too: omitting `detailLinks` or `ssoMappings` removes the
+personal-detail links, SSO mappings and learned code senders at the expected owner
+revision. An SSO mapping names a site item's method, its identity provider's item and
+that provider's sign-in origin (ADR 0085); the management Vaults page lists them and
+removes one, as nothing prunes a mapping whose account no device has any more. A learned
+code sender (`codeSenders`, ADR 0092) names a registrable domain as `site`, a `channel`
+(`email` or `sms`), the `sender` (a lowercase domain, or a trimmed SMS sender of at most
+32 characters) and `learnedAt`, an ISO 8601 instant; at most 300, one per site, channel
+and sender ignoring case. No page shows them. An omitted optional field is absent from
+the replacement too: omitting `detailLinks`, `ssoMappings` or `codeSenders` removes the
 stored entries, as an empty list does. Callers that change another setting must
 include the entries they keep. The extension's device sync, extension profile editor
 and management editor send their full edited document. This replacement rule does not
@@ -683,10 +688,11 @@ failures (agent's choices, not confirmed by the owner).
 
 Rows older than one year are deleted whenever a request is logged and on every
 `GET /v1/recipes`, because routine releases do not apply cron triggers.
-`DELETE /manage/api/request-log` deletes all of the owner's rows and clears `device_id`
-and `log_id` of the owner's `recipe_unit_sources` rows, which keep the model, prompt
-version, build, revision, digest and time; a call still running then logs its row
-afterwards.
+`DELETE /manage/api/request-log` deletes all of the owner's rows, and the owner's
+`card_form_judgements` rows, so the day's count of card judgements starts again
+([card judgement](#card-judgement)), and clears `device_id` and `log_id` of the owner's
+`recipe_unit_sources` rows, which keep the model, prompt version, build, revision,
+digest and time; a call still running then logs its row afterwards.
 
 `POST /v1/recipes/:recipeId/outcome` takes
 `{ version: 1, revision, branch, outcome, cause?, step }`: how the first login of that
@@ -787,47 +793,124 @@ SELECT datetime(logged_at / 1000, 'unixepoch') AS at, event, level,
 FROM problem_log ORDER BY created_at DESC, seq DESC LIMIT 50;
 ```
 
+## Card judgement
+
+The card judgement of a payment page
+([ADR 0035 amendment of 2026-12-11](../../docs/adr/0035-page-kinds-per-site.md#amendment-2026-12-11-card-details-on-payment-forms-decisions-so-far)),
+in `packages/generation/src/card-form.ts` (`judgeCardForm`) and
+`src/routes/card-forms.ts`, through the same backend, owner call slots, spend stops and
+request log as recipe generation. `POST /v1/card-forms` takes
+`{ version: 1, document, observation, frames?, deviceModel? }`: `document` is `top` for
+the tab's page or `frame` for one frame's own page, described as a login page is with
+its title, headings and inputs only (no `headerText`, `nearCode`, `nearButtons` or
+`accounts`); only a `top` document lists `frames`, up to 16, each
+`{ id: "frame:<n>", origin?, title?, elementId?, name?, box: { x, y, width, height },
+headings?, nearText? }` as the top page shows the frame element. A `top` document that
+lists frames may have no candidates, as a page whose card inputs are all in frames; any
+other document needs at least one, and no candidate carries a login page's `split`,
+`characters`, `keypad` or `overlaid`. No text of the description, a frame's included and
+the value of a `text`, `label`, `accessible-name` or `password-form-text` locator, may
+hold a number (`\p{Number}`): the device hides each as `[number]`, as on a signed-in
+page. Any other body is 400.
+
+It answers 200 `{ version: 1, status: "judged", details, frames? }`, where each detail
+is `{ candidate, field, format?, part? }` with `field` one of `card-number`,
+`card-expiry`, `card-code`, `card-name` and `card-brand`, `part` a card number's digit
+group from 1 (no `format`) or an expiry date's `month` (`mm`, `m`) or `year` (`yy`,
+`yyyy`; a select's keeps the model's, `yyyy` when it named none, as the device matches
+its options by four digits or two), `format` only for `card-expiry` (a whole date's
+`mmyy`, `mm/yy`, `mmyyyy` or `mm/yyyy`), `frames` only for a `top` document, and each
+frame `{ frame, role }` with `role` `same-site`, `payment-provider`, `unrelated` or
+`unclear`; or `abstained` with `no-card-form`, `ambiguous`, `insufficient-evidence` or
+`unsafe-instructions`; `failed` (with `rejection` for `invalid-output`); `unavailable`;
+or `model-call` for a device's own key. The role refuses an answer as `invalid-output`
+with the check's code when a candidate or frame is not the request's or is named twice,
+an input is one the detail's fill rule does not admit (a holder name only in a text
+input, a brand only in a select, a card number's digit group only with a `maxlength`),
+an input's `autocomplete` names another detail (`autocomplete`: another card field's, or
+a personal-data one such as `postal-code`, `tel` or `bday`, though a holder name's input
+may be `name`, `cc-given-name` or `cc-family-name`; a sign-in one is `sign-in-field`), a
+format or part does not fit the detail, a split value's parts make no value, the inputs
+are in more than one form (`group`, `several-forms`), or a frame whose `origin` is
+neither the page's nor of the page's registrable domain is named `same-site`
+(`frame-site`). One document may name any card detail alone, since a payment service may
+put the number, expiry date and code each in its own frame; the device judges whether
+the page's documents make a card (`cardFormComplete`).
+
+Every call goes to Claude with the owner's judge models, never Clef. The owner's card
+judgement requests are counted per UTC day in `card_form_judgements`, one row each
+written just before its first model call, the device's own key's included, however many
+calls a refusal's fallback or fast mode's retry made; a request answered without a call
+writes none, and the owner's earlier days' rows go with the next one written. Past
+`CARD_FORM_JUDGEMENTS_PER_DAY` (50) a request answers `unavailable` `card-form-limit`
+without a call. A device's own key is checked against the count on the request's first
+pass only (`deviceModel.responses` empty): once the device has paid for a call, its
+request is never refused for the count. Deleting the request log
+(`DELETE /manage/api/request-log`) deletes the owner's rows there too, so the day's
+count starts again. Its log rows have role `card-form` (migration
+`0043_inference_log_card_form` rebuilds `inference_log` for the role's `CHECK` and
+creates `card_form_judgements`), no recipe columns, and the request as sent
+(`{ instructions, document, observation, frames? }`). Nothing else is stored: the device
+keeps the answer.
+
 ## Codes and links sent to the person
 
 [ADR 0092](../../docs/adr/0092-codes-and-links-sent-to-the-person.md), in
-`src/code-waits/` and `src/routes/code-waits.ts`. Each owner has one `CodeWaits`
-Durable Object (binding `CODE_WAITS`, `idFromName(ownerId)`, SQLite storage); D1 holds
-nothing of it. `POST /v1/code-waits` takes `{ site, title, channel, kind, codeLength?,
-publicKey }`: the page's registrable domain (lowercase, Public Suffix List with its
-private section, no IP address), its title (at most 300 characters), `email`, `sms` or
-`any`, `code` or `link`, the code's length (4 to 10, code waits only) and the public
-P-256 ECDH JWK the extension made for this wait. The object stamps `since` with its own
-clock; `expires` is ten minutes later. A wait is the registering device's, and an owner
-holds at most 8 live waits.
+`src/code-waits/` and `src/routes/code-waits.ts`. Each owner has one `CodeWaits` Durable
+Object (`ctx.exports.CodeWaits`, no binding, `idFromName(ownerId)`, SQLite storage); D1
+holds nothing of it. `POST /v1/code-waits` takes
+`{ site, title, channel, kind, codeLength?, publicKey, senders? }`: the page's
+registrable domain (lowercase, Public Suffix List with its private section, no IP
+address), its title (at most 300 characters), `email`, `sms` or `any`, `code` or `link`,
+the code's length (4 to 10, code waits only), the public P-256 ECDH JWK the extension
+made for this wait, and the site's learned senders from the owner's synced `codeSenders`
+as `{ email, sms }`, at most 20 of each: lowercase domain names without a trailing dot,
+never an IP address or a bare public suffix, and trimmed SMS senders of 1 to 32
+characters without control characters. Absent `senders` is the same as none. The object
+stores the senders with the wait in the clear, as they are settings the service already
+holds, and never logs them. It stamps `since` with its own clock; `expires` is ten
+minutes later. A wait is the registering device's, and an owner holds at most 8 live
+waits.
 
-`offer(source, { senderDomains, smsSenders })` is a plain RPC method; fumi reaches it
-through `FumiOffer`, which is not built yet, so only tests call it. It first checks both
-arguments with Valibot (`src/code-waits/offer.ts`): an ISO timestamp or null as
-`receivedAt`, bounded strings, at most 20 codes of 4 to 10 digits and 50 `https` links
-of at most 2,048 characters; a source that fails matches nothing and leaves no result. A
-source matches a wait when fumi's receive time is in `[since, expires)` (none matches
-nothing), the channel fits, and: for mail, the DMARC-passing domain's registrable domain
-is the site or is exactly a domain listed for it in `senderDomains` (a listed
-`mail.example.com` is not widened to `example.com`, so it never matches); for SMS, the
-text names the site's registrable domain as a whole host name, or the sender is listed
-for the site in `smsSenders` (compared ignoring case). A text with a WebOTP line
-(`@site #code`) names only the site that line gives, whatever other domains it holds;
-otherwise a URL or domain in it counts, never a part of a longer name such as
-`notluma.com` or `evil_luma.com`. No IP address passes as a site, a listed domain, a
-DMARC domain or a link's host. The model check of SMS that name the site only in words
-is not built. A code wait takes the one distinct code of `codeLength` (any length
-without one); a link wait the one distinct `https` link, by its normalized URL, whose
-host passes the mail domain check and that has no user name or password, and it is given
-that normalized URL. Exactly one matching wait is given the value (`handled`); two or
-more become `ambiguous` (`not_applicable`); a matching wait that already holds a value
-becomes `spoiled` (`handled`), and one already ambiguous or spoiled stays the person's
-(`not_applicable`), so fumi still tells the person. Each result is kept by `operationId`
-with its `requestSha256` for seven days: the same pair again, or `receipt()`, answers it
-without matching again; the same `operationId` with another hash answers
-`not_applicable` without matching, and `receipt()` answers `not_found` for that hash.
-Offers run one at a time (`blockConcurrencyWhile`). If sealing the value fails, the
-wait is spoiled and the source answers `not_applicable`, as nothing of it was stored;
-the failure is caught so the object is never reset.
+`offer(source, { modelSaidYes, expiresAt })` is a plain RPC method that fumi reaches
+through `FumiOffer` ([below](#fumioffer)). Each wait is matched with the senders it was
+registered with. It first checks the source with Valibot (`src/code-waits/offer.ts`): an
+ISO timestamp or null as `receivedAt`, bounded strings (4,096 characters for a header,
+16,384 for the text), at most 20 codes of 4 to 10 digits, each with fumi's `display`,
+and 50 `https` links of at most 2,048 characters; a source that fails matches nothing
+and leaves no result. A source matches a wait when fumi's receive time is in
+`[since, expires)` (none matches nothing), the channel fits, and: for mail, the
+authenticated domain's (the From domain with an aligned DKIM signature, as fumi offers
+it) registrable domain is the site (step 1), or the domain equals, ignoring case and a
+trailing dot, one of the wait's learned `email` senders (step 2; a learned
+`mail.example.com` matches neither `example.com` nor `other.example.com`, and a learned
+`example.com` does not match `mail.example.com`); for SMS, which gives only codes, the
+text names the site's registrable domain as a whole host name (step 1), or the sender
+equals one of the wait's learned `sms` senders, both trimmed and compared ignoring case
+(step 2). A text with a WebOTP line (`@site #code`) names only the site that line gives,
+whatever other domains it holds; otherwise a URL or domain in it counts, never a part of
+a longer name such as `notluma.com` or `evil_luma.com`. No IP address passes as a site,
+a listed domain, an authenticated domain or a link's host. Step 3 of both, the model
+check, matches a code wait that `modelSaidYes` names: mail of an authenticated domain
+that is neither the site nor learned, or an SMS without a WebOTP line (a text whose
+WebOTP line names another host is never asked about). A code wait takes the one distinct
+code of `codeLength` (any length without one); a link wait, from mail that passed step 1
+or 2 only, the one distinct `https` link, by its normalized URL, whose host's
+registrable domain is the site or a learned `email` sender itself and that has no user
+name or password, and it is given that normalized URL. Exactly one matching wait is
+given the value (`handled`); two or more become `ambiguous` (`not_applicable`); a
+matching wait that already holds a value becomes `spoiled` (`handled`), and one already
+ambiguous or spoiled stays the person's (`not_applicable`), so fumi still tells the
+person. Each result is kept by `operationId` with its `requestSha256` for seven days:
+the same pair again, or `receipt()`, answers it without matching again; the same
+`operationId` with another hash answers `rejected` without matching or storing, as
+fumi's protocol refuses a changed body under an operation, and `receipt()` answers
+`not_found` for that hash. A new operation whose `expiresAt` (fumi's
+`attempt.expiresAt`) has passed when its claim would start answers `retryable_error`
+with no effect and no result, so fumi may offer the same body again. Offers run one at a
+time (`blockConcurrencyWhile`). If sealing the value fails, the wait is spoiled and the
+source answers `not_applicable`, as nothing of it was stored; the failure is caught so
+the object is never reset.
 
 The value is stored only sealed to the wait's key: an ephemeral P-256 ECDH key,
 HKDF-SHA-256 with the wait ID as salt and `pateat code-wait v1` as info, and AES-256-GCM
@@ -843,11 +926,92 @@ object's alarm forgets an expired wait's value at its expiry, keeps the wait an 
 more so its `GET` answers `expired`, then deletes it, and deletes results older than
 seven days.
 
+### FumiOffer
+
+`FumiOffer` (`src/fumi/`) is the Worker's named entrypoint that fumi's owner `pateat`
+reaches over a Service Binding of the same account (fumi's
+[ADR 0014](https://github.com/risu729/fumi/blob/main/docs/adr/0014-offer-sign-in-codes-and-links-to-pateat.md)),
+with the methods of fumi's `RoutingOfferService`. Every answer is fumi's receipt
+`{ schemaVersion: 1, operationId, requestSha256, result }`.
+
+- `offer(request)` takes fumi's owner request (`fumi-offer-v1`): `schemaVersion` 1,
+  `kind` `owner`, a 64-hex `operationId`, `source` `{ eventId, rawSha256, receivedAt }`,
+  `pluginId` `pateat`, `manifestVersion`, `manifestSha256`, `requestSha256`, `attempt`
+  `{ generation, expiresAt }`, and an `input` of exactly the seven fields the manifest
+  requests: `channel` (`mail` or `sms`), `from`, `to`, `subject`, `text`,
+  `authenticatedDomain` and `signIn`
+  (`{ codes: [{ value, display }], links: [{ url, host }] }`). Every object is strict,
+  because fumi sends only the fields its protocol lists and the adoption granted; only
+  where fumi's ADR 0014 does not say a field is always sent is its absence taken: a
+  missing or `null` `authenticatedDomain` is `null`, and a missing `signIn.codes` or
+  `signIn.links` is empty. A request that fails the schema, or whose canonical JSON as
+  fumi sent it, without `requestSha256` and `attempt` (fumi's `canonicalOfferJson`: keys
+  sorted, no number but 1), does not hash to `requestSha256`, answers `rejected` and
+  changes nothing. `FUMI_OWNER_ID` is an optional secret that `cloudflare.config.ts`
+  does not declare, so releases do not need it (cf deploy keeps undeclared secrets); the
+  Worker reads it with `Reflect.get`. While it is unset or names no row of `owners`,
+  `FumiOffer` is inert: every offer answers `not_applicable` and nothing is stored. The
+  owner turns it on with `cf workers secrets update FUMI_OWNER_ID --worker pateat-api
+  ...` ([production settings](../../docs/delivery.md#production-settings)).
+  Otherwise the request becomes a `CodeOffer`: the codes whose `value` is 4 to 10 digits
+  (others are dropped), `source.receivedAt`, the `To` header (an SMS's line) as the
+  recipient, the authenticated domain as a mail's sender and the phone's `from` as an
+  SMS's, the subject for mail only, and the text.
+- The owner's `CodeWaits` first names, through `modelQuestions(source)`, each live code
+  wait that the source matches by every rule but its sender and that reaches step 3. It
+  names none for an operation that already has a result, and none unless some wait the
+  source could match is still waiting or ready, so ordinary mail asks no model. Each
+  named wait is asked about at once (`askCodeSource`, `src/code-waits/model-check.ts`)
+  within one budget that starts with the first question: 3,500 ms (`MODEL_CHECK_MS`),
+  or what is left before fumi's `attempt.expiresAt` less 400 ms for the claim
+  (`CLAIM_RESERVE_MS`) when that is less. With no budget left no model is asked, and an
+  attempt already expired asks none either; then `offer(source, { modelSaidYes,
+  expiresAt })` matches and claims as above (an expired attempt answers its stored
+  result or `retryable_error`).
+- `receipt({ schemaVersion: 1, operationId, requestSha256 })` answers the stored result,
+  `not_found` when there is none or `FUMI_OWNER_ID` names no owner, and `rejected` for a
+  malformed request.
+- `manifest()` answers `{ json, sha256 }`: the owner manifest's exact bytes
+  (`src/fumi/manifest.ts`) and their SHA-256, which fumi's
+  `GET /api/admin/routing/owner-manifest/pateat` reads and checks. The manifest is
+  `pluginId` `pateat`, `version` `1`, `protocol` `fumi-offer-v1`, `mode` `exclusive`,
+  `inputFields` `["channel"]`, `offerInputFields`
+  `["channel", "signIn", "authenticatedDomain", "to", "from", "subject", "text"]`,
+  `capabilities` `["offer"]` and `match` `channel == "mail" || channel == "sms"`. Its
+  match reads only `channel`, so fumi evaluates it for SMS too, and it takes every
+  source, as fumi offers Pateat only mail and SMS whose `signIn` holds a code or a link.
+
+The model check asks whether the sender is the waiting page's site. The question holds
+the wait's site and title, the channel, the sender, and the subject (mail only) and text
+with every code and link masked (`maskSource`, `src/code-waits/mask.ts`). Each is
+NFKC-normalized first, as fumi's extractor reads the text, so full-width digits and
+letters are masked as their ASCII forms. The links fumi offered (also HTML-escaped or
+percent-coded otherwise) and every other URL (a scheme's, a `www.` host's, or a bare
+host followed by a path, port, query or fragment, with balanced parentheses inside)
+become `[link]`; a bare host name stays. Then each code as written (`display`) and as
+typed (`value`), ignoring letter case, and its letters and digits however split by any
+run of whitespace, hyphens or dashes, dots or middle dots (`482 913`, `482 - 913`,
+`4 8 2 9 1 3`, `482.913`), become `[code]`. It runs through the service's model path
+under the judge role, with the owner's call slots, spend stops and Claude credential (an
+owner without one gets no call): Clef first through the Workers AI binding with one
+yes-or-no question (yes at a probability of 0.7 or more, no at 0.3 or less, Claude in
+between), then Claude with the judge's model choices, answering `yes`, `no` or `unclear`
+(`createCodeSourceDecider` and `createCodeSourceJudge` in
+`packages/inference/src/code-source.ts`). Only `yes` matches. An answer after the
+budget, a failure or an unavailable call does not, and a call still running then goes on
+in `waitUntil`, so it is charged and logged. Its request log row has the role `judge`,
+the check's own prompt versions, the origin `https://<site>`, an empty path and recipe,
+and as its request only the instructions and
+`{ check: "code-source", site, title, channel }`: the result and the answer are kept,
+never the sender, subject, text or a code. Two waits the model answers `yes` for are
+both made ambiguous, and so are a wait matched by step 1 or 2 and another the model
+answers `yes` for.
+
 ## Model calls a device makes with its own key
 
 [ADR 0040](../../docs/adr/0040-running-without-the-service.md), in
-`src/claude/calls.ts`. `POST /v1/recipes/generate` (recipes and entry requests) and
-`POST /v1/recipes/:recipeId/completion` take an optional
+`src/claude/calls.ts`. `POST /v1/recipes/generate` (recipes and entry requests),
+`POST /v1/recipes/:recipeId/completion` and `POST /v1/card-forms` take an optional
 `deviceModel: { responses }` (at most 6) from a device that holds its own Anthropic API
 key. The route runs as usual, but where it would call the model it answers 200
 `{ version: 1, status: "model-call", call: { index, headers, body } }`: the Messages

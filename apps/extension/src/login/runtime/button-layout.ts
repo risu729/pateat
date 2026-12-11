@@ -13,6 +13,7 @@ import { type Execution } from "./types";
 import { change, current } from "./attempt";
 import { observe } from "./reconcile";
 import { planFor } from "./plan";
+import { loginSecretKind } from "../vault";
 import type { Runtime } from "./state";
 
 /**
@@ -35,11 +36,12 @@ export async function buttonLayouts(rt: Runtime, recipe: LoginRecipe): Promise<L
 
 /**
  * Whether a binding reads a secret into the page: the `password` slot, the password or a
- * TOTP code through any field, or a concealed (hidden) custom field. A layout that asks
- * for the account first fills none of these after the passkey button.
+ * TOTP code through any field, or a concealed (hidden) custom field, as the fill itself
+ * classes a value (`loginSecretKind`). A layout that asks for the account first fills none
+ * of these after the passkey button.
  */
 export function readsSecret(
-  connection: Pick<VaultConnectionMetadata, "items">,
+  connection: Pick<VaultConnectionMetadata, "provider" | "items">,
   binding: Pick<LoginAccountBinding, "itemId" | "slots">,
 ): boolean {
   const item = connection.items.find((entry) => entry.id === binding.itemId);
@@ -49,7 +51,8 @@ export function readsSecret(
       slot === "password" ||
       source === "login.password" ||
       source === "login.totp-code" ||
-      item?.fields.find((field) => field.id === fieldId)?.kind === "hidden"
+      item?.fields.find((field) => field.id === fieldId)?.kind === "hidden" ||
+      loginSecretKind(connection, binding.itemId, fieldId) !== undefined
     );
   });
 }
@@ -60,8 +63,9 @@ export function readsSecret(
  * of 2026-11-18, owner 2026-11-18 02:16 UTC): once the button no longer shows and every
  * element of that layout's start page shows, the login goes on with that layout's steps,
  * the account's plan on it permitting, and stops just past them, where its page's passkey
- * request is answered with its item (ADR 0036). Returns whether the login switched; the
- * newest layout that shows wins.
+ * request is answered with its item (ADR 0036). A login that typed its identifier before
+ * the button (ADR 0027 amendment of 2026-12-11) switches too, after that click. Returns
+ * whether the login switched; the newest layout that shows wins.
  */
 export async function switchAfterButton(rt: Runtime, run: Execution): Promise<boolean> {
   const { metadata, recipe } = run;
@@ -69,7 +73,10 @@ export async function switchAfterButton(rt: Runtime, run: Execution): Promise<bo
   if (
     !button ||
     metadata.route !== "passkey" ||
-    metadata.stepIndex !== 0 ||
+    // The button's click is the route's last step, after the identifier's fills of a login
+    // that typed them first (ADR 0027 amendment of 2026-12-11).
+    metadata.stepIndex !== (metadata.identifierFirst ?? 0) ||
+    metadata.stepCount !== 1 + (metadata.identifierFirst ?? 0) ||
     metadata.operationId === undefined ||
     metadata.operationKind !== "click" ||
     metadata.settled === true ||

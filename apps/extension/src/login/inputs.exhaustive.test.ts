@@ -10,7 +10,7 @@ import {
   isCodeField,
   judgedCodeInput,
   type LoginDetail,
-  loginDetailSchema,
+  signInDetailSchema,
   type ObservedCandidate,
   observedAutocompleteTokens,
 } from "@pateat/contracts";
@@ -142,7 +142,9 @@ type Entry = {
 
 /** Every whole detail with each format it takes, each date part in every format, and digit groups. */
 const entries: Entry[] = [
-  ...loginDetailSchema.options.flatMap((detail) =>
+  // A card's holder name and brand are only a payment form's (ADR 0035 amendment of
+  // 2026-12-11), which no detail handler takes.
+  ...signInDetailSchema.options.flatMap((detail) =>
     [undefined, ...detailFormatSchema.options]
       .filter((format) => detailFormatFits(detail, format))
       .map((format) => ({ detail, ...(format ? { format } : {}) })),

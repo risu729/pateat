@@ -26,20 +26,25 @@ export default defineConfig({
       // owners trust for Claude Workload Identity Federation. Unset values fail closed.
       OIDC_ISSUER: bindings.secret(),
       OIDC_SIGNING_KEYS: bindings.secret(),
+      // `FUMI_OWNER_ID`, the owner whose code waits fumi's offers go to (ADR 0092), is an
+      // optional secret and deliberately not declared: a declared secret the Worker does
+      // not hold fails the release, and cf deploy keeps undeclared secrets. The Worker
+      // reads it itself (src/fumi/entrypoint.ts); unset, `FumiOffer` takes nothing.
       // Extension IDs allowed to pair (ADR 0020). Not a secret; a self-hosted extension
       // build with its own key lists its ID here instead. The contracts subpath export is
       // dependency-free, so loading this config does not pull in every schema.
       PAIRING_EXTENSION_IDS: bindings.json([PATEAT_EXTENSION_ID]),
       // Bounds pairing per signed-in identity.
       PAIR_LIMITER: bindings.rateLimit({ namespace: "1003", simple: { limit: 10, period: 60 } }),
-      // One CodeWaits object per owner, for codes and links sent to the person (ADR 0092).
-      CODE_WAITS: bindings.durableObject({ worker: "pateat-api", exportName: "CodeWaits" }),
       // Bounds device and web UI requests per owner (docs/architecture.md#service-limits).
       OWNER_LIMITER: bindings.rateLimit({
         namespace: "1002",
         simple: { limit: 120, period: 60 },
       }),
     },
+    // One CodeWaits object per owner, for codes and links sent to the person (ADR 0092).
+    // Reached through `ctx.exports.CodeWaits`, not a binding: a binding to a class that
+    // is not provisioned yet refuses the version upload, and only a deploy provisions it.
     exports: { CodeWaits: exports.durableObject({ storage: "sqlite" }) },
     // Every request reaches the Worker first, so no built file skips the Access check.
     assets: { runWorkerFirst: true, htmlHandling: "none" },

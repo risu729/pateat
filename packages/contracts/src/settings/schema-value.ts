@@ -17,6 +17,7 @@ import {
 } from "./schema-primitives";
 import { pagePermissionDefaultsSchema, sitePagePermissionsSchema } from "./page-permissions";
 import { ssoMappingsSchema } from "./sso-mappings";
+import { codeSendersSchema } from "./code-senders";
 
 export const localSettingsSchema = v.pipe(
   v.strictObject({
@@ -173,6 +174,12 @@ export const localSettingsSchema = v.pipe(
      * item and sign-in origin (ADR 0085).
      */
     ssoMappings: v.optional(ssoMappingsSchema),
+    /**
+     * Synced senders of codes sent to the person, learned per site after a code that
+     * matched through the model check completed a login (ADR 0092). No settings page shows
+     * them.
+     */
+    codeSenders: v.optional(codeSendersSchema),
     /** Synced account bindings (ADR 0013). */
     bindings: v.pipe(
       v.array(savedLoginBindingSchema),

@@ -3,6 +3,9 @@ import type { ServiceTiming } from "./service-timing";
 export { serverTimings, serviceTiming, addTimings, type ServiceTiming } from "./service-timing";
 import {
   ssoGenerationResultSchema,
+  cardFormResultSchema,
+  type CardFormRequest,
+  type CardFormResult,
   type SsoGenerationRequest,
   type SsoGenerationResult,
   devicePairResultSchema,
@@ -354,6 +357,15 @@ export interface ServiceTransport {
     request: CompletionRequest,
   ): Promise<InferenceResult<RecipeCompletionResult>>;
   /**
+   * `POST /v1/card-forms`: one document of a payment page, whose answer names its card
+   * inputs and, for the top document, its frames' roles (ADR 0035 amendment of 2026-12-11).
+   */
+  judgeCardForm(
+    origin: string,
+    credential: string,
+    request: CardFormRequest,
+  ): Promise<InferenceResult<CardFormResult>>;
+  /**
    * `POST /v1/recipes/:recipeId/page-sample`: a repeat login's signed-in page, which the
    * service logs without a model call (ADR 0029).
    */
@@ -583,6 +595,9 @@ export function createServiceTransport(
     },
     generateLogout(origin, credential, request) {
       return infer(origin, credential, "/v1/recipes/logout", request, logoutGenerationResultSchema);
+    },
+    judgeCardForm(origin, credential, request) {
+      return infer(origin, credential, "/v1/card-forms", request, cardFormResultSchema);
     },
     reportOutcome(origin, credential, recipeId, report) {
       return post(

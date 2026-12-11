@@ -29,6 +29,7 @@ import type { ApiEnv } from "../auth";
 import { configOffered, manageModels, readModelCatalog, saveModelConfig } from "../claude/models";
 import { readDashboard } from "../dashboard";
 import {
+  cardFormJudgements,
   devices,
   inferenceLog,
   loginOutcomes,
@@ -382,6 +383,9 @@ export const manageApiRoutes = new Hono<ApiEnv>()
           db.delete(loginOutcomes).where(eq(loginOutcomes.ownerId, ownerId)),
           db.delete(loginTimings).where(eq(loginTimings.ownerId, ownerId)),
           db.delete(problemLog).where(eq(problemLog.ownerId, ownerId)),
+          // The day's card judgement count (ADR 0035 amendment of 2026-12-11) is of the
+          // requests the log records, so it starts again with the log.
+          db.delete(cardFormJudgements).where(eq(cardFormJudgements.ownerId, ownerId)),
           db
             .update(recipeUnitSources)
             .set({ deviceId: null, logId: null })

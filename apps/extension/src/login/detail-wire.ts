@@ -1,4 +1,9 @@
-import { detailFormatSchema, loginDetailSchema, type LoginDetail } from "@pateat/contracts";
+import {
+  detailFormatSchema,
+  signInDetailSchema,
+  type LoginDetail,
+  type SignInDetail,
+} from "@pateat/contracts";
 import type { TFunction } from "i18next";
 import * as v from "valibot";
 
@@ -46,7 +51,7 @@ export const detailResponseSchema = v.variant("ok", [
         details: v.pipe(
           v.array(
             v.strictObject({
-              detail: loginDetailSchema,
+              detail: signInDetailSchema,
               format: v.optional(detailFormatSchema),
               /** Empty only for a birth date or phone number no field gives. */
               candidates: v.pipe(v.array(sourceSchema), v.maxLength(20)),
@@ -73,14 +78,14 @@ export const detailResponseSchema = v.variant("ok", [
     links: v.pipe(
       v.array(
         v.strictObject({
-          detail: loginDetailSchema,
+          detail: signInDetailSchema,
           itemLabel: label,
           fieldLabel: label,
           /** Kept for this tab until its login is confirmed, not yet saved. */
           pending: v.optional(v.literal(true)),
         }),
       ),
-      v.maxLength(loginDetailSchema.options.length),
+      v.maxLength(signInDetailSchema.options.length),
     ),
   }),
   v.strictObject({ ok: v.literal(false), reason: v.literal("no-page") }),
@@ -95,7 +100,7 @@ export const detailFillRequestSchema = v.strictObject({
   type: v.literal("login.detail.fill"),
   tabId,
   documentId: id,
-  detail: loginDetailSchema,
+  detail: signInDetailSchema,
   connectionId: id,
   itemId: id,
   fieldId: id,
@@ -127,7 +132,7 @@ export const detailRemoveRequestSchema = v.strictObject({
   version: v.literal(1),
   type: v.literal("login.detail.remove"),
   tabId,
-  detail: loginDetailSchema,
+  detail: signInDetailSchema,
 });
 export const detailRemoveResponseSchema = v.variant("ok", [
   v.strictObject({ ok: v.literal(true) }),
@@ -162,6 +167,8 @@ export function detailName(detail: LoginDetail, t: TFunction, format?: string): 
     pin: () => t("your PIN"),
     "secret-answer": () => t("the answer to your secret question"),
     "member-id": () => t("your member or customer number"),
+    "card-name": () => t("the name on your card"),
+    "card-brand": () => t("your card's brand"),
   }[detail]();
 }
 
@@ -186,7 +193,7 @@ export function detailFillFailure(
 export interface DetailClient {
   get(tabId: number): Promise<DetailResponse>;
   fill(request: DetailFillRequest): Promise<DetailFillResponse>;
-  remove(tabId: number, detail: LoginDetail): Promise<DetailRemoveResponse>;
+  remove(tabId: number, detail: SignInDetail): Promise<DetailRemoveResponse>;
 }
 
 export function createDetailClient(send: (message: unknown) => Promise<unknown>): DetailClient {

@@ -351,17 +351,41 @@ function createLoginAttemptMachine() {
           sameScope(context.document, event.document)
         );
       },
+      // Before the `passkey` route's click on its button, with nothing in flight and nothing
+      // submitted, in the tab's page, once (ADR 0027 amendment of 2026-12-11). The runtime
+      // sends it only while the button shows but cannot be pressed.
+      canTypeIdentifierFirst: ({ context, event }) =>
+        event.type === "IDENTIFIER_FIRST" &&
+        context.route === "passkey" &&
+        context.identifierFirst === undefined &&
+        context.stepIndex === 0 &&
+        context.stepCount === 1 &&
+        context.operationId === undefined &&
+        context.retryRequired !== true &&
+        context.submissions === 0 &&
+        context.handlers.length === 0 &&
+        context.chooser === undefined &&
+        context.stopAt === undefined &&
+        context.startStep === undefined &&
+        context.fillOnly !== true &&
+        context.signInFill !== true &&
+        context.settled !== true &&
+        context.document.frameId === 0 &&
+        context.stepCount + event.steps <= MAX_ATTEMPT_STEPS &&
+        sameScope(context.document, event.document),
       // After the `passkey` route's click on its button, which is still in flight, before
       // anything else ran or the result settled, in the tab's page (ADR 0060 amendment of
-      // 2026-11-18). The layout's budget must hold the click's submission.
+      // 2026-11-18); after the identifier's fills too, for a login that typed them before
+      // its button (ADR 0027 amendment of 2026-12-11). The layout's budget must hold the
+      // click's submission.
       canTakeIdentifierLayout: ({ context, event }) =>
         event.type === "IDENTIFIER_LAYOUT" &&
         context.route === "passkey" &&
         context.layout !== undefined &&
         event.layout !== context.layout &&
         event.recipeRevision >= context.recipeRevision &&
-        context.stepIndex === 0 &&
-        context.stepCount === 1 &&
+        context.stepIndex === (context.identifierFirst ?? 0) &&
+        context.stepCount === 1 + (context.identifierFirst ?? 0) &&
         context.operationKind === "click" &&
         context.mutationIntent === true &&
         context.submissions > 0 &&
@@ -526,6 +550,7 @@ function createLoginAttemptMachine() {
           HANDLER: { guard: "canEnterHandlerAtStop", target: "ready", actions: "record" },
           ROUTE: { guard: "canSwitchRoute", target: "ready", actions: "record" },
           LAYOUT: { guard: "canSwitchLayout", target: "ready", actions: "record" },
+          IDENTIFIER_FIRST: { guard: "canTypeIdentifierFirst", target: "ready", actions: "record" },
           CONTINUING: { guard: "canContinueBefore", actions: "record" },
           UNCONTINUED: { guard: "canUncontinueBefore", actions: "record" },
           CONTINUED: { guard: "continuedBefore", target: "ready", actions: "record" },

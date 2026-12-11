@@ -1,7 +1,7 @@
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n";
-import type { LoginDetail } from "@pateat/contracts";
+import type { SignInDetail } from "@pateat/contracts";
 import {
   CalendarDays,
   CreditCard,
@@ -28,7 +28,7 @@ const DETAIL_ICON = {
   pin: KeyRound,
   "secret-answer": MessageCircleQuestionMark,
   "member-id": IdCard,
-} as const satisfies Record<LoginDetail, unknown>;
+} as const satisfies Record<SignInDetail, unknown>;
 
 const sourceValue = (source: DetailSource) =>
   JSON.stringify([source.connectionId, source.itemId, source.fieldId]);
@@ -48,7 +48,7 @@ function DetailChoices({
   disabled,
   onChange,
 }: {
-  detail: LoginDetail;
+  detail: SignInDetail;
   candidates: DetailSource[];
   checked: string;
   disabled: boolean;
@@ -113,11 +113,11 @@ export function DetailSection({
   t: TFunction;
   offer: DetailOffer | undefined;
   links: DetailLink[];
-  picks: Partial<Record<LoginDetail, string>>;
+  picks: Partial<Record<SignInDetail, string>>;
   busy: boolean;
-  onPick: (detail: LoginDetail, value: string) => void;
-  onFill: (detail: LoginDetail, source: DetailSource) => void;
-  onRemove: (detail: LoginDetail) => void;
+  onPick: (detail: SignInDetail, value: string) => void;
+  onFill: (detail: SignInDetail, source: DetailSource) => void;
+  onRemove: (detail: SignInDetail) => void;
 }) {
   return (
     <>

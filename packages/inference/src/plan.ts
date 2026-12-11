@@ -23,6 +23,7 @@ import {
 } from "@pateat/contracts";
 import * as v from "valibot";
 import type { AccountListRejection } from "./account-list";
+import type { CardFormRejection } from "./card-form";
 
 /**
  * A role's proposal for the observed page, expressed in observation-local candidate
@@ -670,6 +671,8 @@ export type GeneratedPageRejection =
   | "unexpected-entry"
   /** A logout answer's control logs out elsewhere or ends the account (ADR 0063). */
   | "unsafe-control"
+  /** A card judgement the local checks refused (ADR 0035 amendment of 2026-12-11). */
+  | CardFormRejection
   /**
    * A `confirm` or `unclear` plan fills a form that also sets a new password anywhere but
    * its current password input, or with anything but the password

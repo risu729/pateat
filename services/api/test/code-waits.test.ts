@@ -1,17 +1,15 @@
 import type { CodeWaitStatus } from "@pateat/contracts";
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
-import { env } from "cloudflare:workers";
+import { env, exports } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { app } from "../src/app";
-import { domainFits, textNamesSite } from "../src/code-waits/match";
-import type { CodeOffer, CodeOfferOptions } from "../src/code-waits/offer";
+import { linkHostFits, mailStep, textNamesSite } from "../src/code-waits/match";
+import type { CodeOffer } from "../src/code-waits/offer";
 import { openValue, sealValue } from "../src/code-waits/seal";
 import { codeWaitsOf } from "../src/routes/code-waits";
 import { addDevice, api, enrollOwner, type Device } from "./sync/harness";
 
 // Synthetic owners, devices, mail and SMS only: no fumi, no real site or account.
-
-const NO_SETTINGS: CodeOfferOptions = { senderDomains: {}, smsSenders: {} };
 
 async function waitKey() {
   const pair = (await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, [
@@ -26,6 +24,7 @@ type WaitInput = {
   channel?: "email" | "sms" | "any";
   kind?: "code" | "link";
   codeLength?: number;
+  senders?: { email: string[]; sms: string[] };
 };
 
 async function register(device: Device, input: WaitInput = {}) {
@@ -39,6 +38,7 @@ async function register(device: Device, input: WaitInput = {}) {
       channel: input.channel ?? "any",
       kind: input.kind ?? "code",
       ...(input.codeLength === undefined ? {} : { codeLength: input.codeLength }),
+      ...(input.senders === undefined ? {} : { senders: input.senders }),
       publicKey: key.publicKey,
     }),
   });
@@ -58,7 +58,7 @@ function mail(overrides: Partial<CodeOffer> = {}): CodeOffer {
     recipient: "person@example.com",
     sender: "no-reply@luma.com",
     authenticatedDomain: "luma.com",
-    codes: [{ value: "123456", length: 6 }],
+    codes: [{ value: "123456", display: "123456" }],
     links: [],
     ...overrides,
   };
@@ -75,16 +75,22 @@ function sms(text: string, overrides: Partial<CodeOffer> = {}): CodeOffer {
   });
 }
 
-const offer = (device: Device, source: CodeOffer, options = NO_SETTINGS) =>
-  codeWaitsOf(env, device.ownerId).offer(source, options);
+const offer = (device: Device, source: CodeOffer) =>
+  codeWaitsOf(exports.CodeWaits, device.ownerId).offer(source);
+
+/** A wait's learned senders: mail domains and SMS senders. */
+const learned = (domains: string[] = [], phones: string[] = []) => ({
+  email: domains,
+  sms: phones,
+});
 
 /** Resolves once `count` GETs are held on the wait: the signal to offer or remove after. */
 const held = (device: Device, id: string, count = 1) =>
-  codeWaitsOf(env, device.ownerId).whenHeld(id, count);
+  codeWaitsOf(exports.CodeWaits, device.ownerId).whenHeld(id, count);
 
 /** The wait's state now: the DO answers at once when it has one, else after a 0 ms bound. */
 const peek = (device: Device, id: string) =>
-  codeWaitsOf(env, device.ownerId).hold(device.deviceId, id, 0);
+  codeWaitsOf(exports.CodeWaits, device.ownerId).hold(device.deviceId, id, 0);
 
 async function readyCode(device: Device, wait: { id: string; privateKey: CryptoKey }) {
   const status = await peek(device, wait.id);
@@ -135,7 +141,11 @@ describe("code waits", () => {
     const device = await enrollOwner();
     const wait = await register(device);
     const started = Date.now();
-    const status = await codeWaitsOf(env, device.ownerId).hold(device.deviceId, wait.id, 50);
+    const status = await codeWaitsOf(exports.CodeWaits, device.ownerId).hold(
+      device.deviceId,
+      wait.id,
+      50,
+    );
     expect(status).toEqual({ status: "waiting" });
     expect(Date.now() - started).toBeGreaterThanOrEqual(50);
   });
@@ -183,12 +193,19 @@ describe("code waits", () => {
         },
       };
       const namespace = { idFromName: (name: string) => name, get: () => stub };
-      return { ...env, CODE_WAITS: namespace as unknown as Env["CODE_WAITS"] };
+      const ctx = {
+        waitUntil: () => {},
+        passThroughOnException: () => {},
+        props: {},
+        exports: { CodeWaits: namespace },
+      };
+      return ctx as unknown as ExecutionContext;
     };
-    const hold = (device: Device, failing: Env) =>
+    const hold = (device: Device, failing: ExecutionContext) =>
       app.request(
         `https://pateat.invalid/v1/code-waits/${crypto.randomUUID()}`,
         { headers: { Authorization: `Bearer ${device.token}` } },
+        env,
         failing,
       );
 
@@ -284,44 +301,93 @@ describe("matching mail", () => {
     expect(await readyCode(device, wait)).toMatchObject({ kind: "code", value: "123456" });
   });
 
-  it("matches a sender domain the owner listed for the site", async () => {
+  it("matches mail from a sender learned for the site, and only for that wait", async () => {
     const device = await enrollOwner();
-    const wait = await register(device, { site: "claude.ai" });
-    const source = mail({ authenticatedDomain: "mail.anthropic.com" });
-    expect(await offer(device, { ...source })).toBe("not_applicable");
-    const listed = { senderDomains: { "claude.ai": ["anthropic.com"] }, smsSenders: {} };
-    expect(await offer(device, { ...source, operationId: "again" }, listed)).toBe("handled");
+    const other = await register(device, { site: "claude.ai" });
+    const source = mail({ authenticatedDomain: "anthropic.com" });
+    // Without a learned sender, mail of another domain is not matched: the model check
+    // that would judge it is not built yet.
+    expect(await offer(device, source)).toBe("not_applicable");
+    expect(await peek(device, other.id)).toEqual({ status: "waiting" });
+    const wait = await register(device, {
+      site: "claude.ai",
+      senders: learned(["anthropic.com"]),
+    });
+    expect(await offer(device, { ...source, operationId: "again" })).toBe("handled");
     expect(await readyCode(device, wait)).toMatchObject({ kind: "code", value: "123456" });
+    expect(await peek(device, other.id)).toEqual({ status: "waiting" });
   });
 
-  it("compares a listed sender domain exactly, and refuses IP addresses", async () => {
-    const listed = (domains: string[]) => ({
-      senderDomains: { "luma.com": domains },
-      smsSenders: {},
-    });
-    expect(domainFits("mail.example.com", "luma.com", listed(["example.com"]))).toBe(true);
-    expect(domainFits("mail.example.com", "luma.com", listed(["mail.example.com"]))).toBe(false);
-    expect(domainFits("other.example.com", "luma.com", listed(["mail.example.com"]))).toBe(false);
+  it("compares a learned sender exactly, ignoring case, and refuses IP addresses", async () => {
+    const wait = (email: string[]) => ({ site: "luma.com", senders: learned(email) });
+    expect(mailStep("luma.com", wait([]))).toBe("site");
+    expect(mailStep("mail.luma.com", wait([]))).toBe("site");
+    expect(mailStep("mail.example.com", wait(["mail.example.com"]))).toBe("learned");
+    expect(mailStep("Mail.Example.com.", wait(["mail.example.com"]))).toBe("learned");
+    expect(mailStep("mail.example.com", wait(["example.com"]))).toBeUndefined();
+    expect(mailStep("example.com", wait(["mail.example.com"]))).toBeUndefined();
+    expect(mailStep("other.example.com", wait(["mail.example.com"]))).toBeUndefined();
     for (const ip of ["192.0.2.1", "0xc0.0.2.1", "[2001:db8::1]"]) {
-      expect(domainFits(ip, "luma.com", listed([ip]))).toBe(false);
-      expect(domainFits("luma.com", ip, listed([]))).toBe(false);
+      expect(mailStep(ip, wait([ip]))).toBeUndefined();
+      expect(mailStep("luma.com", { site: ip, senders: learned() })).toBeUndefined();
     }
     const device = await enrollOwner();
-    await register(device, { channel: "email" });
+    await register(device, { channel: "email", senders: learned(["example.com"]) });
     const source = mail({ authenticatedDomain: "mail.example.com" });
-    expect(await offer(device, source, listed(["mail.example.com"]))).toBe("not_applicable");
-    const ip = mail({ authenticatedDomain: "192.0.2.1" });
-    expect(await offer(device, ip, listed(["192.0.2.1"]))).toBe("not_applicable");
+    expect(await offer(device, source)).toBe("not_applicable");
+  });
+
+  it.each([
+    ["an uppercase mail sender", { email: ["Example.com"], sms: [] }],
+    ["a mail sender with a trailing dot", { email: ["example.com."], sms: [] }],
+    ["an IP address as a mail sender", { email: ["192.0.2.1"], sms: [] }],
+    ["a public suffix as a mail sender", { email: ["co.jp"], sms: [] }],
+    ["an address as a mail sender", { email: ["no-reply@example.com"], sms: [] }],
+    ["21 mail senders", { email: Array.from({ length: 21 }, (_, i) => `s${i}.example`), sms: [] }],
+    ["an untrimmed SMS sender", { email: [], sms: [" SMBC"] }],
+    ["an empty SMS sender", { email: [], sms: [""] }],
+    ["an SMS sender of 33 characters", { email: [], sms: ["x".repeat(33)] }],
+    ["an SMS sender with a line break", { email: [], sms: ["SM\nBC"] }],
+    ["21 SMS senders", { email: [], sms: Array.from({ length: 21 }, (_, i) => `S${i}`) }],
+    ["senders without the SMS list", { email: [] }],
+    ["senders with another field", { email: [], sms: [], push: [] }],
+  ])("refuses a wait with %s", async (_, senders) => {
+    const device = await enrollOwner();
+    const key = await waitKey();
+    const response = await api(device, "/v1/code-waits", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        site: "luma.com",
+        title: "Luma - Sign in",
+        channel: "any",
+        kind: "code",
+        publicKey: key.publicKey,
+        senders,
+      }),
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "bad_request" });
+  });
+
+  it("accepts 20 senders of each channel", async () => {
+    const device = await enrollOwner();
+    await register(device, {
+      senders: learned(
+        Array.from({ length: 20 }, (_, i) => `s${i}.example`),
+        Array.from({ length: 20 }, (_, i) => `+8100000000${String(i).padStart(2, "0")}`),
+      ),
+    });
   });
 
   it.each([
     ["a receive time that is no ISO timestamp", { receivedAt: "yesterday" }],
-    ["a code with a letter", { codes: [{ value: "12345a", length: 6 }] }],
-    ["a code whose length is wrong", { codes: [{ value: "123456", length: 5 }] }],
-    ["a code too short", { codes: [{ value: "123", length: 3 }] }],
+    ["a code with a letter", { codes: [{ value: "12345a", display: "12345a" }] }],
+    ["a code without a display", { codes: [{ value: "123456", display: "" }] }],
+    ["a code too short", { codes: [{ value: "123", display: "123" }] }],
     [
       "too many codes",
-      { codes: Array.from({ length: 21 }, () => ({ value: "123456", length: 6 })) },
+      { codes: Array.from({ length: 21 }, () => ({ value: "123456", display: "123456" })) },
     ],
     [
       "a link too long",
@@ -329,14 +395,14 @@ describe("matching mail", () => {
     ],
     ["a request hash that is no SHA-256", { requestSha256: "a".repeat(63) }],
     ["an empty operation ID", { operationId: "" }],
-    ["a recipient too long", { recipient: `${"x".repeat(320)}@example.com` }],
+    ["a recipient too long", { recipient: `${"x".repeat(4096)}@example.com` }],
   ])("matches nothing for an offer with %s, and stores no result", async (_, change) => {
     const device = await enrollOwner();
     const wait = await register(device);
     const source = mail(change);
     expect(await offer(device, source)).toBe("not_applicable");
     expect(await peek(device, wait.id)).toEqual({ status: "waiting" });
-    const waits = codeWaitsOf(env, device.ownerId);
+    const waits = codeWaitsOf(exports.CodeWaits, device.ownerId);
     expect(await waits.receipt(source.operationId, source.requestSha256)).toBe("not_found");
   });
 
@@ -354,8 +420,8 @@ describe("matching mail", () => {
       "mail with two codes",
       {
         codes: [
-          { value: "123456", length: 6 },
-          { value: "654321", length: 6 },
+          { value: "123456", display: "123456" },
+          { value: "654321", display: "654321" },
         ],
       },
     ],
@@ -380,8 +446,8 @@ describe("matching mail", () => {
     const device = await enrollOwner();
     const wait = await register(device);
     const codes = [
-      { value: "123456", length: 6 },
-      { value: "123456", length: 6 },
+      { value: "123456", display: "123456" },
+      { value: "123456", display: "123456" },
     ];
     expect(await offer(device, mail({ codes }))).toBe("handled");
     expect(await readyCode(device, wait)).toMatchObject({ kind: "code", value: "123456" });
@@ -391,8 +457,8 @@ describe("matching mail", () => {
     const device = await enrollOwner();
     const wait = await register(device, { codeLength: 6 });
     const codes = [
-      { value: "2026", length: 4 },
-      { value: "445566", length: 6 },
+      { value: "2026", display: "2026" },
+      { value: "445566", display: "445566" },
     ];
     expect(await offer(device, mail({ codes }))).toBe("handled");
     expect(await readyCode(device, wait)).toMatchObject({ kind: "code", value: "445566" });
@@ -433,15 +499,35 @@ describe("matching SMS", () => {
     expect(await offer(device, sms(text))).toBe("not_applicable");
   });
 
-  it("matches a sender recorded for the site, and refuses an SMS for a mail wait", async () => {
+  it("matches a sender learned for the site, trimmed and ignoring case", async () => {
     const device = await enrollOwner();
-    await register(device, { channel: "email" });
-    const recorded = { senderDomains: {}, smsSenders: { "luma.com": ["LUMA"] } };
-    const source = sms("123456 is your code");
-    expect(await offer(device, source, recorded)).toBe("not_applicable");
-    const wait = await register(device, { channel: "sms" });
-    expect(await offer(device, { ...source, operationId: "again" }, recorded)).toBe("handled");
+    const source = sms("123456 is your code", { sender: " luma " });
+    const other = await register(device, { channel: "sms" });
+    // Text that names no site from a sender not learned goes to the model, not built yet.
+    expect(await offer(device, source)).toBe("not_applicable");
+    const wait = await register(device, { channel: "sms", senders: learned([], ["LUMA"]) });
+    expect(await offer(device, { ...source, operationId: "again" })).toBe("handled");
     expect(await readyCode(device, wait)).toMatchObject({ kind: "code", value: "123456" });
+    expect(await peek(device, other.id)).toEqual({ status: "waiting" });
+  });
+
+  it("refuses an SMS from a learned sender for a mail wait or a link wait", async () => {
+    const device = await enrollOwner();
+    const senders = learned([], ["Luma"]);
+    await register(device, { channel: "email", senders });
+    await register(device, { site: "example.org", kind: "link", senders: learned([], ["Shop"]) });
+    expect(await offer(device, sms("123456 is your code"))).toBe("not_applicable");
+    const link = "https://example.org/verify?t=1";
+    expect(
+      await offer(
+        device,
+        sms(`Sign in: ${link}`, {
+          sender: "Shop",
+          codes: [],
+          links: [{ url: link, host: "example.org" }],
+        }),
+      ),
+    ).toBe("not_applicable");
   });
 
   it("reads whole host names only", () => {
@@ -492,6 +578,45 @@ describe("matching links", () => {
     });
   });
 
+  it("gives a learned mail sender's links, and only from its mail or the site's", async () => {
+    const device = await enrollOwner();
+    const senders = learned(["anthropic.com"]);
+    const wait = await register(device, { site: "claude.ai", kind: "link", senders });
+    const links = [link("https://anthropic.com/magic?token=synthetic")];
+    // A learned sender gives links of its domain, but only in mail that passed the site's
+    // or a learned sender's check.
+    expect(
+      await offer(device, mail({ authenticatedDomain: "other.example", codes: [], links })),
+    ).toBe("not_applicable");
+    expect(
+      await offer(device, mail({ authenticatedDomain: "anthropic.com", codes: [], links })),
+    ).toBe("handled");
+    expect(await readyCode(device, wait)).toMatchObject({
+      kind: "link",
+      url: "https://anthropic.com/magic?token=synthetic",
+    });
+  });
+
+  it("gives no link of a domain that is neither the site nor learned", async () => {
+    const device = await enrollOwner();
+    await register(device, { site: "claude.ai", kind: "link" });
+    const links = [link("https://anthropic.com/magic?token=synthetic")];
+    for (const authenticatedDomain of ["anthropic.com", "claude.ai"])
+      // oxlint-disable-next-line no-await-in-loop -- each offer is checked on its own
+      expect(await offer(device, mail({ authenticatedDomain, codes: [], links }))).toBe(
+        "not_applicable",
+      );
+    const wait = { site: "claude.ai", senders: learned(["anthropic.com"]) };
+    expect(linkHostFits("www.anthropic.com", wait)).toBe(true);
+    expect(linkHostFits("claude.ai", wait)).toBe(true);
+    // A learned sender that is not a registrable domain itself gives no link host.
+    const sub = { site: "claude.ai", senders: learned(["mail.anthropic.com"]) };
+    expect(linkHostFits("mail.anthropic.com", sub)).toBe(false);
+    expect(linkHostFits("www.anthropic.com", sub)).toBe(false);
+    expect(linkHostFits("anthropic.com.example", wait)).toBe(false);
+    expect(linkHostFits("192.0.2.1", { ...wait, senders: learned(["192.0.2.1"]) })).toBe(false);
+  });
+
   it.each([
     ["another site's link", ["https://notluma.com/verify"]],
     ["an http link", ["http://luma.com/verify"]],
@@ -523,7 +648,9 @@ describe("ambiguity, spoiling and receipts", () => {
     const device = await enrollOwner();
     const wait = await register(device);
     expect(await offer(device, mail())).toBe("handled");
-    expect(await offer(device, mail({ codes: [{ value: "999999", length: 6 }] }))).toBe("handled");
+    expect(await offer(device, mail({ codes: [{ value: "999999", display: "999999" }] }))).toBe(
+      "handled",
+    );
     expect(await peek(device, wait.id)).toEqual({ status: "spoiled" });
     // A further source for it is the person's, as for an ambiguous wait.
     expect(await offer(device, mail())).toBe("not_applicable");
@@ -533,10 +660,10 @@ describe("ambiguity, spoiling and receipts", () => {
   it("gives one of two concurrent offers and spoils the wait with the other", async () => {
     const device = await enrollOwner();
     const wait = await register(device);
-    const stub = codeWaitsOf(env, device.ownerId);
+    const stub = codeWaitsOf(exports.CodeWaits, device.ownerId);
     const results = await Promise.all([
-      stub.offer(mail(), NO_SETTINGS),
-      stub.offer(mail({ codes: [{ value: "999999", length: 6 }] }), NO_SETTINGS),
+      stub.offer(mail()),
+      stub.offer(mail({ codes: [{ value: "999999", display: "999999" }] })),
     ]);
     expect(results).toEqual(["handled", "handled"]);
     expect(await peek(device, wait.id)).toEqual({ status: "spoiled" });
@@ -545,14 +672,14 @@ describe("ambiguity, spoiling and receipts", () => {
   it("spoils a held wait whose value cannot be sealed, without resetting the object", async () => {
     const device = await enrollOwner();
     const wait = await register(device);
-    const stub = codeWaitsOf(env, device.ownerId);
+    const stub = codeWaitsOf(exports.CodeWaits, device.ownerId);
     await runInDurableObject(stub, (_, state) => {
       state.storage.sql.exec("UPDATE waits SET public_key = '{}' WHERE id = ?", wait.id);
     });
     // Calls on one stub are delivered in order: the hold is listening before the offer.
     const holding = stub.hold(device.deviceId, wait.id);
     const source = mail();
-    expect(await stub.offer(source, NO_SETTINGS)).toBe("not_applicable");
+    expect(await stub.offer(source)).toBe("not_applicable");
     // A reset object would have failed the held call.
     expect(await holding).toEqual({ status: "spoiled" });
     expect(await stub.receipt(source.operationId, source.requestSha256)).toBe("not_applicable");
@@ -560,7 +687,7 @@ describe("ambiguity, spoiling and receipts", () => {
 
   it("answers a repeated offer with its stored result", async () => {
     const device = await enrollOwner();
-    const waits = codeWaitsOf(env, device.ownerId);
+    const waits = codeWaitsOf(exports.CodeWaits, device.ownerId);
     const source = mail();
     expect(await waits.receipt(source.operationId, source.requestSha256)).toBe("not_found");
     expect(await offer(device, source)).toBe("not_applicable");
@@ -575,14 +702,14 @@ describe("ambiguity, spoiling and receipts", () => {
     expect(await peek(device, wait.id)).toMatchObject({ status: "ready" });
   });
 
-  it("answers not_applicable for a known operation with another request hash", async () => {
+  it("rejects a known operation with another request hash", async () => {
     const device = await enrollOwner();
-    const waits = codeWaitsOf(env, device.ownerId);
+    const waits = codeWaitsOf(exports.CodeWaits, device.ownerId);
     const source = mail();
     expect(await offer(device, source)).toBe("not_applicable");
     const wait = await register(device);
     const changed = { ...source, requestSha256: "b".repeat(64), receivedAt: soon() };
-    expect(await offer(device, changed)).toBe("not_applicable");
+    expect(await offer(device, changed)).toBe("rejected");
     expect(await peek(device, wait.id)).toEqual({ status: "waiting" });
     expect(await waits.receipt(source.operationId, changed.requestSha256)).toBe("not_found");
     expect(await waits.receipt(source.operationId, source.requestSha256)).toBe("not_applicable");
@@ -598,12 +725,15 @@ describe("storage and expiry", () => {
     await offer(device, mail({ codes: [], links: [{ url, host: "luma.com" }] }));
     await offer(
       device,
-      mail({ authenticatedDomain: "example.org", codes: [{ value: "731942", length: 6 }] }),
+      mail({ authenticatedDomain: "example.org", codes: [{ value: "731942", display: "731942" }] }),
     );
-    const stored = await runInDurableObject(codeWaitsOf(env, device.ownerId), (_, state) => [
-      ...state.storage.sql.exec("SELECT * FROM waits").toArray(),
-      ...state.storage.sql.exec("SELECT * FROM receipts").toArray(),
-    ]);
+    const stored = await runInDurableObject(
+      codeWaitsOf(exports.CodeWaits, device.ownerId),
+      (_, state) => [
+        ...state.storage.sql.exec("SELECT * FROM waits").toArray(),
+        ...state.storage.sql.exec("SELECT * FROM receipts").toArray(),
+      ],
+    );
     const dump = JSON.stringify(stored);
     expect(dump).toContain("ciphertext");
     for (const clear of ["synthetic-secret", "731942", "person@example.com", "no-reply@luma.com"])
@@ -614,7 +744,7 @@ describe("storage and expiry", () => {
     const device = await enrollOwner();
     const wait = await register(device);
     await offer(device, mail());
-    const stub = codeWaitsOf(env, device.ownerId);
+    const stub = codeWaitsOf(exports.CodeWaits, device.ownerId);
     const shift = (by: number) =>
       runInDurableObject(stub, (_, state) => {
         state.storage.sql.exec("UPDATE waits SET since = since - ?1, expires = expires - ?1", by);
@@ -642,7 +772,7 @@ describe("storage and expiry", () => {
   it("sets its alarm to the expiry, then to the hour the expired wait is kept", async () => {
     const device = await enrollOwner();
     const wait = await register(device);
-    const stub = codeWaitsOf(env, device.ownerId);
+    const stub = codeWaitsOf(exports.CodeWaits, device.ownerId);
     const alarm = () => runInDurableObject(stub, (_, state) => state.storage.getAlarm());
     expect(await alarm()).toBe(wait.expires);
     const shifted = 11 * 60 * 1000;

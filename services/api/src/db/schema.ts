@@ -1,4 +1,5 @@
 import {
+  callRoles,
   pageJudgementVerdicts,
   judgementCodeSources,
   recipePages,
@@ -332,7 +333,11 @@ export const inferenceLog = sqliteTable(
     ownerId: text("owner_id")
       .notNull()
       .references(() => owners.id),
-    role: text("role", { enum: ["generate", "judge"] }).notNull(),
+    /**
+     * `generate`, `judge`, or `card-form` for a payment page's card judgement (ADR 0035
+     * amendment of 2026-12-11), whose row names no recipe.
+     */
+    role: text("role", { enum: callRoles }).notNull(),
     /** Null for a request answered without a model call. */
     provider: text("provider"),
     /**
@@ -470,7 +475,7 @@ export const inferenceLog = sqliteTable(
     // Joins a recipe's rows with its revisions, for the backfill and the corpus.
     index("inference_log_owner_recipe").on(table.ownerId, table.recipeId),
     index("inference_log_created").on(table.createdAt),
-    check("inference_log_role_check", sql`${table.role} IN ('generate', 'judge')`),
+    check("inference_log_role_check", sql`${table.role} IN ('generate', 'judge', 'card-form')`),
   ],
 );
 
@@ -665,6 +670,25 @@ export const generationAttempts = sqliteTable(
       columns: [table.ownerId, table.recipeId, table.branch, table.path, table.baseRevision],
     }),
   ],
+);
+
+/**
+ * The owner's card judgement requests of the current UTC day (ADR 0035 amendment of
+ * 2026-12-11), one row each, written just before its first model call, whatever fallbacks
+ * it then made or whose key paid them; `CARD_FORM_JUDGEMENTS_PER_DAY` of them answer the
+ * next request `card-form-limit`. Earlier days' rows go with the next one written, and
+ * deleting the owner's request log deletes them too.
+ */
+export const cardFormJudgements = sqliteTable(
+  "card_form_judgements",
+  {
+    id: text("id").primaryKey(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => owners.id),
+    judgedAt: integer("judged_at").notNull(),
+  },
+  (table) => [index("card_form_judgements_owner_judged").on(table.ownerId, table.judgedAt)],
 );
 
 /**

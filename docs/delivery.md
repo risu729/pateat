@@ -16,7 +16,7 @@ split over these jobs (times from main
 
 | Job | Runs | When | Time |
 | --- | --- | --- | --- |
-| `Verify` | `mise run check` with `PATEAT_SKIP_E2E=1`, `PATEAT_SKIP_ORDERS=1`, `PATEAT_SKIP_COMPONENTS=1` and `PATEAT_COVERAGE=1`: hk's static checks, every typecheck and unit test (with [coverage](development.md#test-coverage)) and the server build checks, without a browser; on a main push it also packs the server and docs artifacts | always | 4 to 6 minutes before 2026-11-06 (5m48s in that run) |
+| `Verify` | `mise run check` with `PATEAT_SKIP_E2E=1`, `PATEAT_SKIP_ORDERS=1`, `PATEAT_SKIP_COMPONENTS=1` and `PATEAT_COVERAGE=1`: hk's static checks, every typecheck and unit test (with [coverage](development.md#test-coverage)) and the server build checks, without a browser, with hk's findings and failed steps also reported as GitHub annotations and in the job summary (`--github-annotations`, added when `GITHUB_ACTIONS` is set); on a main push it also packs the server and docs artifacts | always | 4 to 6 minutes before 2026-11-06 (5m48s in that run) |
 | `Orders and components` | `mise run //packages/contracts:test:orders` (the walks over every order of events of the small logins) beside the three Chromium component suites `//tests/options:test`, `//apps/extension:test:dom` and `//tests/manage:test` (one at a time, with coverage) | always | about 3 minutes expected |
 | `Browser (1/6)` to `(6/6)` | `mise run //tests/extension:test` with `PATEAT_E2E_SHARD=<n>/6`, the packaged-extension Playwright suite | always | 2.5 to 4 minutes |
 | `CI Check` | fails unless every job above succeeded (a failed, cancelled or skipped job fails it); the only required status check | always, even after a failure | seconds |
@@ -65,7 +65,8 @@ Rules and their reasons:
 - Linux jobs pin `ubuntu-26.04`; `CI Check` only compares results and runs on
   `ubuntu-slim`.
 - `.github/actions/setup` holds the mise install (`jdx/mise-action` with the pinned mise
-  version and `--locked`) and, with `browser: "true"`, the browser install, for every
+  version, which runs `mise install --locked` because `mise.lock` exists) and, with
+  `browser: "true"`, the browser install, for every
   job in `ci.yml`, `pricing.yml` and `release.yml` that runs mise; the first `mise run`
   or `mise exec` of the job then makes the frozen aube install. Jobs call it as
   `uses: $/.github/actions/setup`, GitHub's
@@ -160,7 +161,15 @@ The owner decided these on 2026-10-11, following the kogane repository:
   `cf workers secrets update <NAME> --worker pateat-api --type secret_text --text <value>`;
   cf refuses the update without `--type secret_text`. With several accounts visible to
   the login, cf also needs `CLOUDFLARE_ACCOUNT_ID`. Versions created by routine releases
-  keep the secrets.
+  keep the secrets. `FUMI_OWNER_ID`, the owner whose code waits fumi's offers go to
+  ([ADR 0092](adr/0092-codes-and-links-sent-to-the-person.md)), is optional and not
+  declared in `cloudflare.config.ts`: a release sends each declared secret as an
+  `inherit` binding, which the API refuses for a secret the Worker does not hold, while
+  cf deploy keeps undeclared secrets (`keepSecrets`). Releases therefore do not need it,
+  and `FumiOffer` stays inert (`not_applicable`) until the owner sets it to their owner
+  ID with that update command
+  (`cf workers secrets update FUMI_OWNER_ID --worker pateat-api ...`); a value that
+  names no owner keeps it inert too.
 - Delivery: the `Deploy tested server` job of `ci.yml` releases automatically after
   `CI Check` passes on a main push (the owner chose this single workflow on
   2026-10-12; it replaced a separate `deploy-server.yml` started by `workflow_run`).
