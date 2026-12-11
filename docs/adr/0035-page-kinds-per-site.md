@@ -1577,13 +1577,19 @@ Nothing fills a card yet, and the popup does not read the state yet.
   tab runs one look at a time; a trigger while it runs makes it look once more when it
   ends, and a popup's trigger is not replaced by a page's. A run makes at most four
   looks (`MAX_LOOKS_PER_RUN`); a page change heard during its last one is let go, and
-  the page's next report starts a new run.
+  the page's next report starts a new run, but a popup's trigger heard then gets one
+  look more, so the popup is answered by a look of its own.
 - A page is judged again only when it changes (owner): a document whose description
   lists the same inputs and frames (by the digest of their keys, below) as at its last
   look in the same top document keeps its last outcome, a judgement with the frames'
   roles it named (an `unclear` one too), an abstention, or a call that gave no
   judgement. Only a document no call was made for (`not-sent`) or whose call the worker
-  lost (`interrupted`) is sent again.
+  lost (`interrupted`) is sent again. A look that a send condition or the top
+  document's description stops (`vault-locked`, `not-connected`, `no-answer` and the
+  others) changes no document's outcome or calls: the worker keeps each document's last
+  outcome in memory by tab and document ID while the tab shows the same page (at most 32
+  documents a tab), and a blocked state of the same top document keeps the documents
+  and frames the tab's state had, but is never `complete`.
 - The device keeps judgements in `pateat.card-forms.v1` (`storage.local`, trusted
   contexts only; `apps/extension/src/login/card-form-cache.ts`), one per origin, path
   (as the description carries it, token segments as `[id]`) and kind of document (`top`
@@ -1591,21 +1597,22 @@ Nothing fills a card yet, and the popup does not read the state yet.
   that name each input the judged description listed (its role and locator) and each
   frame (its browser-given origin and its element's `id`, `name` and `title`), the role
   the judgement named for each frame, and the details by input; never a value. A read
-  waits for the writes started before it. It covers a later description only when every
-  input and frame of it is one the judgement described, each named by a key no other
-  input or frame shares; then its details and roles are read in the new description's
-  IDs, and no call is made. A frame or input it did not describe makes the page not
-  judged, and it is sent again; a frame added later never takes a judged frame's role. A
-  frame judged `unclear` is not kept, so a page loaded again that shows it is judged
-  again. An abstention is kept like a judgement. A call that `failed`, was `unavailable`
-  or `skipped` is not kept. `card-form-limit` and `daily-limit` stop every call until
-  the next UTC day, `monthly-limit` until the next UTC month; meanwhile a document no
-  kept judgement covers is `not-sent` with `card-form-limit`. A document gets at most
-  four calls (`MAX_SENDS_PER_DOCUMENT`, then `send-limit`), and an origin and path at
-  most eight calls an hour, whatever its documents (`MAX_CALLS_PER_PATH`, then
-  `path-limit`), so reloading a page or swapping its path does not drain the count.
-  When no call may be made, a judgement or abstention the document had stays, and only
-  the line says why.
+  waits for the writes started before it, a second at most (`CARD_FORM_WRITE_WAIT_MS`),
+  then reads the judgements as they were before a write that did not land. It covers a
+  later description only when every input and frame of it is one the judgement
+  described, each named by a key no other input or frame shares; then its details and
+  roles are read in the new description's IDs, and no call is made. A frame or input it
+  did not describe makes the page not judged, and it is sent again; a frame added later
+  never takes a judged frame's role. A frame judged `unclear` is not kept, so a page
+  loaded again that shows it is judged again. An abstention is kept like a judgement. A
+  call that `failed`, was `unavailable` or `skipped` is not kept. `card-form-limit` and
+  `daily-limit` stop every call until the next UTC day, `monthly-limit` until the next
+  UTC month; meanwhile a document no kept judgement covers is `not-sent` with
+  `card-form-limit`. A document gets at most four calls (`MAX_SENDS_PER_DOCUMENT`, then
+  `send-limit`), and an origin and path at most eight calls an hour, whatever its
+  documents (`MAX_CALLS_PER_PATH`, then `path-limit`), so reloading a page or swapping
+  its path does not drain the count. When no call may be made, a judgement or abstention
+  the document had stays, and only the line says why.
 - Each tab's state (`apps/extension/src/login/card-form-state.ts`, `cardTabStateSchema`,
   in `storage.session` under `pateat.card-form-tabs.v1`, at most 100 tabs) is kept for
   its top document and the tab's URL without its query and fragment: what started it

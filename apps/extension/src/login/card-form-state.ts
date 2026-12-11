@@ -127,13 +127,15 @@ export type CardFrameState = v.InferOutput<typeof cardFrameStateSchema>;
 
 /**
  * A tab's card state (ADR 0035 amendment of 2026-12-11), for its top document and the path
- * it showed (no document when a send condition failed before the worker asked the page): what started it (`page` for a hint on the page, `popup` for the popup's
- * `card.ensure`), whether a call still runs (`pending`), why nothing is sent (`blocked`:
- * a send condition that failed, as `no-card`, `site-excluded`, `site-not-allowed`,
- * `site-paused`, `private-window`, `not-https`, `personal-details-off`, `not-connected`
- * or `settings-unavailable`, or the top document's description that
- * failed, as `nothing` or `no-answer`), its documents and frames, and whether the
- * documents that may be filled make one card form (`complete`, `cardFormComplete`).
+ * it showed (no document when a send condition failed before the worker asked the page):
+ * what started it (`page` for a hint on the page, `popup` for the popup's `card.ensure`),
+ * whether a call still runs (`pending`), why nothing is sent (`blocked`: a send condition
+ * that failed, as `no-card`, `vault-locked`, `site-excluded`, `site-not-allowed`,
+ * `site-paused`, `private-window`, `not-https`, `personal-details-off`, `not-connected` or
+ * `settings-unavailable`, or the top document's description that failed, as `nothing` or
+ * `no-answer`), its documents and frames (a blocked state of the same top document keeps
+ * those it had), and whether the documents that may be filled make one card form
+ * (`complete`, `cardFormComplete`; never while blocked).
  */
 export const cardTabStateSchema = v.strictObject({
   version: v.literal(1),

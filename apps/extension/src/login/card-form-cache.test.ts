@@ -2,6 +2,7 @@ import type { CardFormRequest, LoginObservation } from "@pateat/contracts";
 import { describe, expect, it, vi } from "vitest";
 import {
   CARD_FORM_CACHE_LIMIT,
+  CARD_FORM_WRITE_WAIT_MS,
   cacheEntry,
   coveredJudgement,
   createCardFormCache,
@@ -193,6 +194,33 @@ describe("the device's card judgements (ADR 0035 amendment of 2026-12-11)", () =
     land();
     await storing;
     expect((await found)?.result).toMatchObject({ outcome: "judged" });
+  });
+
+  it("reads the memory as it was when a write does not land within the bound", async () => {
+    vi.useFakeTimers();
+    try {
+      const writes: unknown[] = [];
+      const cache = createCardFormCache({
+        read: async () => undefined,
+        write: (value) => {
+          writes.push(value);
+          return writes.length === 1 ? Promise.resolve() : new Promise<void>(() => undefined);
+        },
+      });
+      await cache.store(cacheEntry(top(), judged, 1));
+      void cache.store(cacheEntry(top(), { outcome: "abstained", reason: "ambiguous" }, 2));
+      let found: CardFormCacheEntry | undefined;
+      void cache
+        .find("top", "https://shop.example.test", "/checkout")
+        .then((entry) => (found = entry));
+      await vi.advanceTimersByTimeAsync(CARD_FORM_WRITE_WAIT_MS - 1);
+      expect(found).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(found?.result).toMatchObject({ outcome: "judged" });
+      expect(writes).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("keeps frame roles by key, unclear ones too, and reads them in a new description's IDs", () => {

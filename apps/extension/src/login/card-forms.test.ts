@@ -1,280 +1,21 @@
-import {
-  createDefaultSettings,
-  type LocalSettings,
-  type LoginObservation,
-  type VaultCatalog,
-} from "@pateat/contracts";
+import { createDefaultSettings, type LoginObservation } from "@pateat/contracts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CardFormOutcome } from "../service/card-form";
 
 vi.mock("wxt/browser", () => ({ browser: { tabs: {}, runtime: {} } }));
 
-const { createCardFrameReports } = await import("./card-form-describe");
-const { createCardFormCache } = await import("./card-form-cache");
-const { createCardTabStore } = await import("./card-form-state");
+const { ADS, catalog, judgedFrame, judgedTop, observation, page, PAY, setup, SHOP, TAB } =
+  await import("./card-forms-fixture");
 const {
-  createCardForms,
   hasAllowedCard,
   MAX_CALLS_PER_PATH,
   MAX_LOOKS_PER_RUN,
   MAX_SENDS_PER_DOCUMENT,
   PATH_CALL_WINDOW_MS,
 } = await import("./card-forms");
-type CardFormLine = import("./card-forms").CardFormLine;
-type CardTabState = import("./card-form-state").CardTabState;
-type PauseState = import("./pause").PauseState;
 
 // ADR 0035 amendment of 2026-12-11: which payment pages the worker sends, when, what it
 // keeps and what each tab's state tells the popup. Synthetic tabs, pages and judgements.
-
-const TAB = 7;
-const SHOP = "https://shop.example.test";
-const PAY = "https://js.pay.example";
-const ADS = "https://ads.example";
-
-const catalog = (withCard = true, state?: "locked"): VaultCatalog => ({
-  connections: [
-    {
-      id: "personal",
-      label: "Synthetic vault",
-      provider: "dummy",
-      server: "cloud-us",
-      ...(state ? { state } : { userId: "synthetic-account" }),
-      groups: [],
-      items: state
-        ? []
-        : [
-            {
-              id: "card-1",
-              label: "Synthetic card",
-              allowedOrigins: [],
-              groupIds: [],
-              fields: [
-                {
-                  id: withCard ? "card.number" : "login.username",
-                  label: "Number",
-                  name: null,
-                  kind: "text",
-                },
-              ],
-            },
-          ],
-    },
-  ],
-});
-
-const observation = (origin: string, ids: string[], path = "/checkout"): LoginObservation => ({
-  version: 1,
-  origin,
-  path,
-  language: "en",
-  complete: true,
-  candidates: ids.map((value, at) => ({
-    id: `c${at + 1}`,
-    role: "text",
-    target: { by: "id", value },
-  })),
-});
-
-type FrameDoc = {
-  frameId: number;
-  documentId: string;
-  origin: string | undefined;
-  name: string;
-  inputs: string[];
-};
-
-/** A synthetic tab: its top document's inputs and frames, each with its own inputs. */
-function page(options: { url?: string; inputs?: string[]; frames?: FrameDoc[] } = {}) {
-  return {
-    url: options.url ?? `${SHOP}/checkout?order=1`,
-    documentId: "top-1",
-    inputs: options.inputs ?? ["holder"],
-    frames: options.frames ?? [
-      { frameId: 3, documentId: "pay-1", origin: PAY, name: "card", inputs: ["cardnumber", "exp"] },
-      { frameId: 4, documentId: "ad-1", origin: ADS, name: "ad", inputs: ["email"] },
-    ],
-  };
-}
-type Page = ReturnType<typeof page>;
-
-/** What each call answers: the top page's roles by frame name, and each frame's details. */
-const judgedTop = (roles: Record<string, string> = { card: "payment-provider", ad: "unrelated" }) =>
-  ((request: { observation: LoginObservation; frames?: { id: string; name?: string }[] }) => ({
-    outcome: "judged",
-    details: request.observation.candidates
-      .filter((candidate) => candidate.target.value === "holder")
-      .map((candidate) => ({ candidate: candidate.id, field: "card-name" })),
-    frames: (request.frames ?? []).map((frame) => ({
-      frame: frame.id,
-      role: roles[frame.name ?? ""] ?? "unclear",
-    })),
-  })) as (request: unknown) => CardFormOutcome;
-const judgedFrame = (request: { observation: LoginObservation }): CardFormOutcome => ({
-  outcome: "judged",
-  details: request.observation.candidates.flatMap(
-    (candidate): Extract<CardFormOutcome, { outcome: "judged" }>["details"] =>
-      candidate.target.value === "cardnumber"
-        ? [{ candidate: candidate.id, field: "card-number" }]
-        : candidate.target.value === "exp"
-          ? [{ candidate: candidate.id, field: "card-expiry", format: "mm/yy" }]
-          : [],
-  ),
-});
-
-function setup(
-  options: {
-    settings?: Partial<LocalSettings>;
-    catalog?: VaultCatalog;
-    pause?: unknown;
-    connected?: boolean;
-    judge?: (request: { document: string }) => Promise<CardFormOutcome> | CardFormOutcome;
-    store?: { value: unknown };
-    cache?: { value: unknown };
-    now?: () => number;
-  } = {},
-) {
-  let tab: Page = page();
-  const reports = createCardFrameReports();
-  const lines: CardFormLine[] = [];
-  const sessionStore = options.store ?? { value: undefined };
-  const cacheStore = options.cache ?? { value: undefined };
-  const vaults = options.catalog ?? catalog();
-  const settings = { ...createDefaultSettings(vaults), ...options.settings };
-  const judge = vi.fn(async (request: { document: string }) =>
-    options.judge
-      ? options.judge(request)
-      : request.document === "top"
-        ? judgedTop()(request)
-        : judgedFrame(request as never),
-  );
-  const ask = vi.fn(async (tabId: number) => {
-    queueMicrotask(
-      () =>
-        void forms.handle(
-          { version: 1, type: "card.page", hint: false, asked: true },
-          topSender(tabId) as never,
-        ),
-    );
-    return true;
-  });
-  const topSender = (tabId = TAB) => ({
-    id: "synthetic-extension",
-    tab: { id: tabId, incognito: false },
-    frameId: 0,
-    documentId: tab.documentId,
-    url: tab.url,
-    origin: new URL(tab.url).origin,
-  });
-  const frameSender = (frame: FrameDoc) => ({
-    id: "synthetic-extension",
-    tab: { id: TAB, incognito: false },
-    frameId: frame.frameId,
-    documentId: frame.documentId,
-    url: frame.origin ? `${frame.origin}/elements` : "about:blank",
-    ...(frame.origin ? { origin: frame.origin } : {}),
-  });
-  const send = vi.fn(async (target: { documentId: string }) => {
-    if (target.documentId === tab.documentId) {
-      const shown = tab.frames.map((frame, at) => ({
-        id: `frame:${at + 1}`,
-        name: frame.name,
-        box: { x: 0, y: 80 * at, width: 400, height: 60 },
-        nonce: crypto.randomUUID(),
-      }));
-      shown.forEach((frame, at) =>
-        reports.report(
-          { version: 1, type: "card.frame", nonce: frame.nonce },
-          frameSender(tab.frames[at]!) as never,
-        ),
-      );
-      return {
-        ok: true,
-        document: "top",
-        observation: observation(new URL(tab.url).origin, tab.inputs),
-        ...(shown.length ? { frames: shown } : {}),
-      };
-    }
-    const frame = tab.frames.find((entry) => entry.documentId === target.documentId);
-    if (!frame?.origin) return undefined;
-    return frame.inputs.length
-      ? {
-          ok: true,
-          document: "frame",
-          observation: observation(frame.origin, frame.inputs, "/elements"),
-        }
-      : { ok: false, reason: "nothing" };
-  });
-  const pause = vi.fn(
-    async (_live: unknown, _kinds: { private?: false }) => options.pause as PauseState | undefined,
-  );
-  const forms = createCardForms({
-    reports,
-    settings: {
-      handle: async () =>
-        options.settings === null
-          ? { version: 1, ok: false, error: { code: "storage-unavailable", message: "x" } }
-          : ({
-              version: 1,
-              ok: true,
-              snapshot: { version: 1, revision: 1, settings },
-              catalog: vaults,
-            } as never),
-    },
-    pause,
-    connected: async () => options.connected ?? true,
-    judge: judge as never,
-    cache: createCardFormCache({
-      read: async () => cacheStore.value,
-      write: async (value) => void (cacheStore.value = structuredClone(value)),
-    }),
-    tabs: createCardTabStore({
-      getValue: async () => sessionStore.value,
-      setValue: async (value) => void (sessionStore.value = structuredClone(value)),
-    }),
-    report: (line) => lines.push(line),
-    send: send as never,
-    ask,
-    tab: async () => ({ url: tab.url, incognito: false }),
-    boundMs: 200,
-    ...(options.now ? { now: options.now } : {}),
-  });
-  /** The top document's hint, and the runs it started. */
-  const hint = async (from: "top" | FrameDoc = "top") => {
-    await forms.handle(
-      { version: 1, type: "card.page", hint: true },
-      (from === "top" ? topSender() : frameSender(from)) as never,
-    );
-    await settle();
-  };
-  const settle = async () => {
-    for (let at = 0; at < 50; at += 1)
-      // oxlint-disable-next-line no-await-in-loop -- one task after another
-      await new Promise((resolve) => setTimeout(resolve, 0));
-  };
-  const state = async () =>
-    (
-      (await forms.handle({ version: 1, type: "card.state", tabId: TAB }, {} as never)) as {
-        state?: CardTabState;
-      }
-    ).state;
-  return {
-    forms,
-    judge,
-    ask,
-    pause,
-    send,
-    lines,
-    hint,
-    settle,
-    state,
-    sessionStore,
-    cacheStore,
-    topSender,
-    page: (next: Page) => (tab = next),
-    current: () => tab,
-  };
-}
 
 beforeEach(() => {
   vi.restoreAllMocks();
@@ -490,6 +231,68 @@ describe("sending a payment page for the card judgement (ADR 0035 amendment of 2
     expect(test.judge).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps a failed call's outcome and calls across a locked vault, also in a new worker", async () => {
+    let locked = false;
+    const store = { value: undefined as unknown };
+    const options = {
+      store,
+      vaults: () => (locked ? catalog(true, "locked") : catalog()),
+      judge: (): CardFormOutcome => ({ outcome: "failed", reason: "timeout" }),
+    };
+    const test = setup(options);
+    await test.hint();
+    expect(test.judge).toHaveBeenCalledTimes(1);
+    // The vault locks: the page's hint is not sent, and its state keeps the outcome.
+    locked = true;
+    await test.hint();
+    expect(await test.state()).toMatchObject({
+      blocked: "vault-locked",
+      complete: false,
+      documents: [{ sends: 1, judgement: { outcome: "failed", reason: "timeout" } }],
+    });
+    // The popup, which names no top document before the page is asked, leaves none.
+    await test.forms.handle({ version: 1, type: "card.ensure", tabId: TAB }, {} as never);
+    expect((await test.state())?.documents).toEqual([]);
+    // Unlocked, the unchanged page is not sent again: the worker kept its outcome.
+    locked = false;
+    await test.hint();
+    expect(test.judge).toHaveBeenCalledTimes(1);
+    expect((await test.state())?.documents[0]).toMatchObject({
+      sends: 1,
+      judgement: { outcome: "failed", reason: "timeout" },
+    });
+    // A new worker reads it from the state a blocked look of the same document left.
+    locked = true;
+    await test.hint();
+    locked = false;
+    const restarted = setup(options);
+    await restarted.hint();
+    expect(restarted.judge).not.toHaveBeenCalled();
+    // A changed page is sent again.
+    test.page({ ...page(), inputs: ["holder", "code"] });
+    await test.hint();
+    expect(test.judge).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps an unclear frame's outcome across a description that did not answer", async () => {
+    const test = setup({
+      judge: (request) =>
+        request.document === "top"
+          ? judgedTop({ card: "unclear", ad: "unrelated" })(request)
+          : judgedFrame(request as never),
+    });
+    await test.hint();
+    expect(test.judge).toHaveBeenCalledTimes(1);
+    const frames = (await test.state())?.frames;
+    test.send.mockResolvedValueOnce(undefined);
+    await test.hint();
+    expect(await test.state()).toMatchObject({ blocked: "no-answer", frames });
+    await test.hint();
+    expect(test.judge).toHaveBeenCalledTimes(1);
+    expect(await test.state()).toMatchObject({ frames });
+    expect((await test.state())?.blocked).toBeUndefined();
+  });
+
   it("stops calls at the daily count until the next UTC day, and still shows kept judgements", async () => {
     let at = Date.UTC(2026, 11, 11, 12);
     const test = setup({
@@ -678,6 +481,41 @@ describe("sending a payment page for the card judgement (ADR 0035 amendment of 2
     // The page's next report starts a new run.
     reporting = false;
     await test.hint();
+    expect(test.judge).toHaveBeenCalledTimes(MAX_LOOKS_PER_RUN + 1);
+  });
+
+  it("gives the popup a look of its own when it asks during a run's last look", async () => {
+    let loads = 0;
+    let hold: (() => void) | undefined;
+    const held = new Promise<void>((resolve) => (hold = resolve));
+    const test = setup({
+      judge: async () => {
+        loads += 1;
+        // Each call, the page reloads with other inputs and reports a hint again.
+        test.page({ ...page(), documentId: `top-${loads + 1}`, inputs: [`input-${loads}`] });
+        void test.forms.handle(
+          { version: 1, type: "card.page", hint: true },
+          test.topSender() as never,
+        );
+        if (loads === MAX_LOOKS_PER_RUN) await held;
+        return { outcome: "failed", reason: "timeout" };
+      },
+    });
+    await test.forms.handle(
+      { version: 1, type: "card.page", hint: true },
+      test.topSender() as never,
+    );
+    await vi.waitFor(() => expect(loads).toBe(MAX_LOOKS_PER_RUN));
+    // The popup opens during the run's last look.
+    const ensured = test.forms.handle({ version: 1, type: "card.ensure", tabId: TAB }, {} as never);
+    hold?.();
+    expect(await ensured).toMatchObject({
+      ok: true,
+      state: { trigger: "popup", top: { documentId: `top-${MAX_LOOKS_PER_RUN + 1}` } },
+    });
+    expect(loads).toBe(MAX_LOOKS_PER_RUN + 1);
+    // The report heard during the popup's look is let go.
+    await test.settle();
     expect(test.judge).toHaveBeenCalledTimes(MAX_LOOKS_PER_RUN + 1);
   });
 });

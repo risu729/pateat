@@ -21,6 +21,11 @@ import type { TrustedRecord } from "../storage";
 export const CARD_FORM_CACHE_KEY = "pateat.card-forms.v1";
 /** Judgements kept at most; the oldest stored goes first. */
 export const CARD_FORM_CACHE_LIMIT = 200;
+/**
+ * How long a read waits at most for the writes started before it: the bound of a wait on
+ * their signal (ADR 0082), so a write that never lands does not hold up a tab's look.
+ */
+export const CARD_FORM_WRITE_WAIT_MS = 1_000;
 
 /** How a description names one input or frame, the same in every description of a page. */
 const keySchema = v.pipe(v.string(), v.minLength(1), v.maxLength(4096));
@@ -281,11 +286,18 @@ export function createCardFormCache(record: Pick<TrustedRecord<unknown>, "read" 
   return {
     /**
      * The judgement kept for this kind of document on this origin and path, if any, once
-     * the writes started before it landed.
+     * the writes started before it landed or {@link CARD_FORM_WRITE_WAIT_MS} passed.
      */
     async find(document: "top" | "frame", origin: string, path: string) {
-      // A judgement stored a moment ago is read, not the memory from before its write.
-      await writes;
+      // A judgement stored a moment ago is read, not the memory from before its write; a
+      // write that does not land holds the read up to the bound only, and the memory as
+      // it was before that write is read.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([
+        writes,
+        new Promise((resolve) => (timer = setTimeout(resolve, CARD_FORM_WRITE_WAIT_MS))),
+      ]);
+      clearTimeout(timer);
       const kept = await load().catch(() => undefined);
       return kept?.find((entry) => same(entry, document, origin, path));
     },

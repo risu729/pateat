@@ -78,6 +78,9 @@ const PATH_CALL_KEYS = 256;
  */
 export const MAX_LOOKS_PER_RUN = 4;
 
+/** Documents whose last outcome the worker keeps in memory per tab; the oldest goes. */
+const DOCUMENTS_PER_TAB = 32;
+
 /** What started a page's judgement: a hint on the page (`page`), or the popup (`popup`). */
 export type CardTrigger = "page" | "popup";
 
@@ -220,6 +223,13 @@ export function createCardForms(options: {
   const pages = new Map<number, string>();
   const epochs = new Map<number, object>();
   const epochOf = (tabId: number) => epochs.getOrInsertComputed(tabId, () => ({}));
+  /**
+   * Each tab's documents as its looks last showed them, by document ID, with the page they
+   * were shown for. A look that a send condition or the description stopped shows no
+   * document, so these keep each document's outcome and calls for the next look of the
+   * same page: only a change of the page sends it again. Dropped with the tab's page.
+   */
+  const outcomes = new Map<number, Map<string, { page: string; entry: CardDocumentState }>>();
   /** When each origin and path's recent calls were made ({@link MAX_CALLS_PER_PATH}). */
   const pathCalls = new Map<string, number[]>();
   /** No call is made before this time: the daily or monthly count was reached. */
@@ -322,7 +332,12 @@ export function createCardForms(options: {
    * the pending state before a call.
    */
   async function judgeDocument(
-    context: { tabId: number; trigger: CardTrigger; prior: CardTabState | undefined },
+    context: {
+      tabId: number;
+      trigger: CardTrigger;
+      /** The document's last outcome on this page, as the worker or the tab's state kept it. */
+      before(documentId: string): CardDocumentState | undefined;
+    },
     target: Target,
     request: CardDescription["request"],
     frame: string | undefined,
@@ -330,7 +345,7 @@ export function createCardForms(options: {
   ): Promise<{ entry: CardDocumentState; frames: { frame: string; role: CardFrameRole }[] }> {
     const { origin, path } = request.observation;
     const signature = descriptionSignature(request);
-    const before = context.prior?.documents.find((entry) => entry.documentId === target.documentId);
+    const before = context.before(target.documentId);
     const sends = before?.sends ?? 0;
     const entry = (
       judgement: CardJudgementState,
@@ -350,9 +365,12 @@ export function createCardForms(options: {
         ? { frameRoles: frameRolesByKey(request, roles) }
         : {}),
     });
-    /** A document state kept as it was, with its frames' roles in this description's IDs. */
+    /**
+     * A document state kept as it was, shown by the frame element that shows it now, with
+     * its frames' roles in this description's IDs.
+     */
     const keep = (kept: CardDocumentState) => ({
-      entry: kept,
+      entry: { ...kept, frameId: target.frameId, ...(frame ? { frame } : {}) },
       frames: kept.judgement.outcome === "judged" ? frameRolesIn(request, kept.frameRoles) : [],
     });
     const line = (fields: Omit<CardFormLine, "tabId" | "trigger" | "origin" | "document">) =>
@@ -522,7 +540,11 @@ export function createCardForms(options: {
       state = { ...state, ...change, updatedAt: now() };
       if (epochs.get(tabId) === epoch) await tabs.set(tabId, state).catch(() => undefined);
     };
-    const blockedBy = async (reason: string, origin = pageOrigin) => {
+    /**
+     * Publishes why the page is not sent. A state of the same top document keeps the
+     * documents and frames it had, so their outcomes and calls stay, but is not complete.
+     */
+    const blockedBy = async (reason: string, documentId?: string, origin = pageOrigin) => {
       options.report({ tabId, trigger, origin, outcome: "not-sent", reason });
       // A page's own report in a private window never replaces what the person's popup
       // found there: only the popup is answered in one (ADR 0062 E).
@@ -533,11 +555,18 @@ export function createCardForms(options: {
         stored.top.page === page
       )
         return;
-      await publish({ blocked: reason });
+      const same =
+        documentId !== undefined &&
+        stored?.top.documentId === documentId &&
+        stored.top.page === page;
+      await publish({
+        blocked: reason,
+        ...(same ? { documents: stored.documents, frames: stored.frames } : {}),
+      });
     };
     // The page is asked nothing (`card.ask`) unless every send condition holds.
     const checked = await conditions(shown.url, known?.incognito ?? shown.incognito, trigger);
-    if ("blocked" in checked) return blockedBy(checked.blocked);
+    if ("blocked" in checked) return blockedBy(checked.blocked, known?.documentId);
     const top = known ?? (await askTop(tabId));
     if (!top) return;
     state = { ...state, top: { documentId: top.documentId, page } };
@@ -548,14 +577,31 @@ export function createCardForms(options: {
       { reports, ...(send ? { send } : {}), boundMs },
       topTarget,
     );
-    if (!described.ok) return blockedBy(described.reason);
+    if (!described.ok) return blockedBy(described.reason, top.documentId);
     const { request, frames: bindings } = described.description;
     if (request.observation.origin !== pageOrigin)
-      return blockedBy("page-changed", request.observation.origin);
-    const context = { tabId, trigger, prior };
+      return blockedBy("page-changed", top.documentId, request.observation.origin);
+    const context = {
+      tabId,
+      trigger,
+      before: (documentId: string) => {
+        const remembered = outcomes.get(tabId)?.get(documentId);
+        if (remembered?.page === page) return remembered.entry;
+        return prior?.documents.find((entry) => entry.documentId === documentId);
+      },
+    };
     const documents = new Map<string, CardDocumentState>();
     const show = (entry: CardDocumentState, change: Partial<CardTabState> = {}) => {
       documents.set(entry.documentId, entry);
+      if (epochs.get(tabId) === epoch) {
+        const remembered = outcomes.getOrInsertComputed(tabId, () => new Map());
+        remembered.delete(entry.documentId);
+        remembered.set(entry.documentId, { page, entry });
+        for (const old of remembered.keys()) {
+          if (remembered.size <= DOCUMENTS_PER_TAB) break;
+          remembered.delete(old);
+        }
+      }
       return publish({
         ...change,
         documents: [...documents.values()],
@@ -604,7 +650,7 @@ export function createCardForms(options: {
             path: frameRequest.observation.path,
             frame: frame.id,
             signature: descriptionSignature(frameRequest),
-            sends: 0,
+            sends: context.before(frame.documentId)?.sends ?? 0,
             judgement: { outcome: "not-sent", reason: blocked },
           });
           return;
@@ -632,7 +678,8 @@ export function createCardForms(options: {
    * Runs one look at the tab's page; while one runs, makes it look once more when it ends,
    * as the page may show inputs or frames it did not. The popup's trigger is not replaced
    * by a page's. The answer comes once the look made for this trigger ended (or the run
-   * stopped at {@link MAX_LOOKS_PER_RUN}), never later.
+   * stopped at {@link MAX_LOOKS_PER_RUN}), never later; the popup's trigger heard during
+   * the last of those looks gets one look more, so it is answered by a look of its own.
    */
   function schedule(tabId: number, top: Top | undefined, trigger: CardTrigger): Promise<void> {
     return new Promise((resolve) => {
@@ -657,7 +704,8 @@ export function createCardForms(options: {
             for (const waiter of next.waiters) waiter();
             next = run.again;
             delete run.again;
-            if (next && looks >= MAX_LOOKS_PER_RUN) {
+            const popupLook = next?.trigger === "popup" && looks === MAX_LOOKS_PER_RUN;
+            if (next && looks >= MAX_LOOKS_PER_RUN && !popupLook) {
               for (const waiter of next.waiters) waiter();
               next = undefined;
             }
@@ -731,6 +779,7 @@ export function createCardForms(options: {
       const before = pages.get(tabId) ?? (await tabs.get(tabId))?.top.page;
       if (before === page) return;
       epochs.set(tabId, {});
+      outcomes.delete(tabId);
       if (page) pages.set(tabId, page);
       else pages.delete(tabId);
       const state = await tabs.get(tabId);
@@ -740,6 +789,7 @@ export function createCardForms(options: {
     async tabRemoved(tabId: number): Promise<void> {
       epochs.delete(tabId);
       pages.delete(tabId);
+      outcomes.delete(tabId);
       await tabs.delete(tabId);
     },
   };
