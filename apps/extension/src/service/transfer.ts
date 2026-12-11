@@ -1,4 +1,5 @@
 import {
+  codeSenderKey,
   localSettingsSchema,
   getPagePermissionDefaults,
   MAX_ACTIVE_RECIPES,
@@ -109,7 +110,10 @@ function changes(before: LocalSettings, after: LocalSettings) {
       (was.popupPageSection === now.popupPageSection ? 0 : 1) +
       // An SSO mapping names its site by the item, not an origin, so it counts as another
       // setting (ADR 0085).
-      new Set(changed(was.ssoMappings, now.ssoMappings).map(ssoMappingKey)).size,
+      new Set(changed(was.ssoMappings, now.ssoMappings).map(ssoMappingKey)).size +
+      // A learned code sender names a registrable domain, not an origin, so it counts as
+      // another setting too (ADR 0092).
+      new Set(changed(was.codeSenders, now.codeSenders).map(codeSenderKey)).size,
   };
 }
 

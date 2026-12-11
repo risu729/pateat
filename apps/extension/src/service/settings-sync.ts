@@ -1,10 +1,12 @@
 import {
+  codeSenderKey,
   detailLinkKey,
   detailQuestionKey,
   deviceIdSchema,
   getPagePermissionDefaults,
   localSettingsSchema,
   MAX_SETTINGS_DOCUMENT_BYTES,
+  newestCodeSenders,
   pagePermissionDocument,
   popupPageSectionShown,
   profileIdSchema,
@@ -14,6 +16,7 @@ import {
   siteDefaultConnection,
   siteDefaultSchema,
   ssoMappingKey,
+  type CodeSender,
   type LocalSettings,
   type PagePermissionDefaults,
   type PagePermissionKind,
@@ -50,9 +53,10 @@ type DetailLink = NonNullable<LocalSettings["detailLinks"]>[number];
  * The part of the settings that means the same on every device (ADR 0013): site
  * exclusions, defaults and bindings, each provider account's vault policy and
  * custom-field reviews (ADR 0023), the links to the vault fields that hold a login's
- * personal details (ADR 0061), and the identity provider account and origin each SSO
- * method uses (ADR 0085). Bindings, detail links and SSO mappings belong to the owner; the
- * rest to a profile (ADR 0076). Vault connections stay on this device, and so does the
+ * personal details (ADR 0061), the identity provider account and origin each SSO method
+ * uses (ADR 0085), and the senders learned for a site's codes (ADR 0092). Bindings, detail
+ * links, SSO mappings and code senders belong to the owner; the rest to a profile (ADR
+ * 0076). Vault connections stay on this device, and so does the
  * policy of the unsynced demo provider.
  */
 export type SyncedSettings = {
@@ -89,6 +93,8 @@ export type SyncedSettings = {
   detailLinks: DetailLink[];
   /** Owner's mappings from a site's SSO method to its IdP item and origin (ADR 0085). */
   ssoMappings: SsoMapping[];
+  /** Owner's senders learned for a site's codes (ADR 0092). */
+  codeSenders: CodeSender[];
   popupPageSection: boolean;
 };
 
@@ -120,6 +126,7 @@ export function syncedSettings(settings: LocalSettings): SyncedSettings {
     bindings: settings.bindings,
     detailLinks: settings.detailLinks ?? [],
     ssoMappings: settings.ssoMappings ?? [],
+    codeSenders: settings.codeSenders ?? [],
     popupPageSection: popupPageSectionShown(settings),
   };
 }
@@ -137,6 +144,7 @@ const emptySynced: SyncedSettings = {
   bindings: [],
   detailLinks: [],
   ssoMappings: [],
+  codeSenders: [],
   popupPageSection: true,
 };
 
@@ -462,6 +470,11 @@ export function mergeSyncedSettings(
       service.ssoMappings,
       ssoMappingKey,
     ),
+    // Learned senders merge per entry, and past the list's limit the oldest learned go
+    // (ADR 0092), so two devices that each learned some never refuse the merge.
+    codeSenders: newestCodeSenders(
+      mergeEntries(part("codeSenders"), local.codeSenders, service.codeSenders, codeSenderKey),
+    ),
     popupPageSection: mergeValue(
       part("popupPageSection"),
       local.popupPageSection,
@@ -541,6 +554,7 @@ function equalSynced(left: SyncedSettings, right: SyncedSettings): boolean {
     same(sorted(left.bindings, bindingKey), sorted(right.bindings, bindingKey)) &&
     same(sorted(left.detailLinks, detailLinkKey), sorted(right.detailLinks, detailLinkKey)) &&
     same(sorted(left.ssoMappings, ssoMappingKey), sorted(right.ssoMappings, ssoMappingKey)) &&
+    same(sorted(left.codeSenders, codeSenderKey), sorted(right.codeSenders, codeSenderKey)) &&
     left.popupPageSection === right.popupPageSection
   );
 }
@@ -551,10 +565,11 @@ function equalSynced(left: SyncedSettings, right: SyncedSettings): boolean {
  * a setting turned off is the absent field, so the local copy's field goes as well.
  */
 function applySynced(settings: LocalSettings, merged: SyncedSettings): LocalSettings {
-  const { popupPageSection, ssoMappings, ...lists } = merged;
+  const { popupPageSection, ssoMappings, codeSenders, ...lists } = merged;
   const {
     popupPageSection: _replaced,
     ssoMappings: _mappings,
+    codeSenders: _senders,
     pagePermissionDefaults: _pageDefaults,
     sitePagePermissions: _pageSites,
     loginInPrivateWindows: _off,
@@ -573,6 +588,7 @@ function applySynced(settings: LocalSettings, merged: SyncedSettings): LocalSett
     itemPolicies: [...merged.itemPolicies, ...localOnly(settings.itemPolicies)],
     customFieldReviews: [...merged.customFieldReviews, ...localOnly(settings.customFieldReviews)],
     ...(ssoMappings.length ? { ssoMappings } : {}),
+    ...(codeSenders.length ? { codeSenders } : {}),
     ...(popupPageSection ? {} : { popupPageSection: false }),
   };
 }
@@ -581,12 +597,14 @@ function applySynced(settings: LocalSettings, merged: SyncedSettings): LocalSett
 const serviceDocument = ({
   popupPageSection,
   ssoMappings,
+  codeSenders,
   ...lists
 }: SyncedSettings): LocalSettings => ({
   connections: [],
   ...lists,
   // Left out while empty: an optional list that is absent holds none.
   ...(ssoMappings.length ? { ssoMappings } : {}),
+  ...(codeSenders.length ? { codeSenders } : {}),
   ...(popupPageSection ? {} : { popupPageSection: false }),
 });
 
@@ -690,8 +708,8 @@ export function createSettingsSync(options: {
     // A matching profile base preserves local edits. A new pairing or a profile switch
     // adopts the profile's own parts below (ADR 0076); only a profile no device has
     // written yet (`newProfile`, or the owner's first settings) starts from local policy.
-    // Bindings, detail links and SSO mappings belong to the owner, not a profile, so they keep
-    // merging either way.
+    // Bindings, detail links, SSO mappings and code senders belong to the owner, not a
+    // profile, so they keep merging either way.
     const base0: SyncBase = { service: emptySynced, local: emptySynced };
     let base = base0;
     let ownerBase = base;
@@ -783,6 +801,7 @@ export function createSettingsSync(options: {
         bindings: ownerParts.bindings,
         detailLinks: ownerParts.detailLinks,
         ssoMappings: ownerParts.ssoMappings,
+        codeSenders: ownerParts.codeSenders,
       };
       // Named after the merge, so the names are uploaded and written like any change.
       if (unnamed(mergedEntries)) catalog ??= options.catalog?.().catch(() => undefined);

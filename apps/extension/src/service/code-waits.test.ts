@@ -1,4 +1,4 @@
-import type { CodeWaitPlainValue } from "@pateat/contracts";
+import type { CodeSender, CodeWaitPlainValue } from "@pateat/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { sealValue } from "../../../../services/api/src/code-waits/seal";
 import type { SessionItem } from "../passkeys/sign-ins";
@@ -7,6 +7,7 @@ import {
   CODE_WAIT_HOLD_TIMEOUT_MS,
   MAX_CODE_WAIT_FAILURES,
   createCodeWaits,
+  learnedCodeWaitSenders,
   recipientFits,
   type CodeWaitHandle,
 } from "./code-waits";
@@ -271,6 +272,24 @@ describe("registerCodeWait", () => {
     expect(fixture.requests[0]!.body).not.toHaveProperty("codeLength");
   });
 
+  it("sends the site's learned senders as the wait's senders (delivery 4)", async () => {
+    const fixture = setup();
+    const senders = { email: ["mail.luma.com"], sms: ["LUMA"] };
+    await registered(fixture, { senders });
+    const fixtureBody = fixture.fetch.mock.calls[0]![1]!.body as string;
+    expect(JSON.parse(fixtureBody)).toMatchObject({ site: "luma.com", senders });
+  });
+
+  it("asks for no wait with senders the contract refuses", async () => {
+    const fixture = setup();
+    const senders = { email: ["Mail.Luma.com"], sms: [] };
+    expect(await fixture.waits.registerCodeWait({ ...wait, kind: "code", senders })).toEqual({
+      kind: "unavailable",
+      reason: "bad-request",
+    });
+    expect(fixture.fetch).not.toHaveBeenCalled();
+  });
+
   it.each(["https://192.0.2.1", "http://localhost:8080", "https://[::1]", "not a url"])(
     "asks for no wait on %s",
     async (origin) => {
@@ -324,6 +343,45 @@ describe("registerCodeWait", () => {
     const fixture = setup();
     fixture.answer(answer);
     expect(await fixture.waits.registerCodeWait({ ...wait, kind: "code" })).toEqual(expected);
+  });
+});
+
+describe("learnedCodeWaitSenders", () => {
+  const learned = (
+    site: string,
+    channel: "email" | "sms",
+    sender: string,
+    minute: number,
+  ): CodeSender =>
+    ({
+      site,
+      channel,
+      sender,
+      learnedAt: new Date(Date.UTC(2026, 11, 11, 6, minute)).toISOString(),
+    }) as CodeSender;
+
+  it("picks the site's senders of each channel, newest learned first", () => {
+    const list = [
+      learned("luma.com", "email", "old.example", 1),
+      learned("luma.com", "sms", "LUMA", 2),
+      learned("other.example", "email", "other.example", 9),
+      learned("luma.com", "email", "new.example", 5),
+    ];
+    expect(learnedCodeWaitSenders(list, "luma.com")).toEqual({
+      email: ["new.example", "old.example"],
+      sms: ["LUMA"],
+    });
+    expect(learnedCodeWaitSenders(undefined, "luma.com")).toEqual({ email: [], sms: [] });
+  });
+
+  it("sends at most 20 of each channel, the newest", () => {
+    const list = Array.from({ length: 25 }, (_, minute) =>
+      learned("luma.com", "sms", `S${minute}`, minute),
+    );
+    const { sms } = learnedCodeWaitSenders(list, "luma.com");
+    expect(sms).toHaveLength(20);
+    expect(sms[0]).toBe("S24");
+    expect(sms).not.toContain("S4");
   });
 });
 

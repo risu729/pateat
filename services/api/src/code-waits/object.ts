@@ -1,19 +1,14 @@
 import type {
   CodeWaitCreated,
   CodeWaitRequest,
+  CodeWaitSenders,
   CodeWaitStatus,
   SealedCodeWaitValue,
 } from "@pateat/contracts";
 import { DurableObject } from "cloudflare:workers";
 import * as v from "valibot";
 import { matchOffer, type MatchedValue, type MatchedWait } from "./match";
-import {
-  codeOfferOptionsSchema,
-  codeOfferSchema,
-  type CodeOffer,
-  type CodeOfferOptions,
-  type CodeOfferResult,
-} from "./offer";
+import { codeOfferSchema, type CodeOffer, type CodeOfferResult } from "./offer";
 import { importWaitKey, sealValue } from "./seal";
 
 /** How long a wait lasts from its registration (ADR 0092). */
@@ -37,6 +32,8 @@ type WaitRow = {
   kind: "code" | "link";
   code_length: number | null;
   public_key: string;
+  /** The site's learned senders as JSON `CodeWaitSenders`, checked by the route. */
+  senders: string;
   since: number;
   expires: number;
   state: State;
@@ -49,7 +46,9 @@ export type CodeWaitRegistration = CodeWaitCreated | "limit" | "bad_key";
 /**
  * One owner's waits for a code or link sent to the person (ADR 0092), addressed by
  * `idFromName(ownerId)`. A wait belongs to the device that registered it. Codes and links
- * are stored only encrypted to the wait's key and are never logged.
+ * are stored only encrypted to the wait's key and are never logged. A wait's learned
+ * senders are stored as they came: they are the owner's synced settings, not vault values,
+ * and are never logged either.
  */
 export class CodeWaits extends DurableObject<Env> {
   /** Held `GET`s per wait, woken when the wait's state changes. */
@@ -69,6 +68,7 @@ export class CodeWaits extends DurableObject<Env> {
         kind TEXT NOT NULL,
         code_length INTEGER,
         public_key TEXT NOT NULL,
+        senders TEXT NOT NULL,
         since INTEGER NOT NULL,
         expires INTEGER NOT NULL,
         state TEXT NOT NULL,
@@ -155,9 +155,10 @@ export class CodeWaits extends DurableObject<Env> {
     const id = crypto.randomUUID();
     const expires = now + CODE_WAIT_MS;
     const { kty, crv, x, y } = request.publicKey;
+    const { email, sms } = request.senders ?? { email: [], sms: [] };
     this.ctx.storage.sql.exec(
       `INSERT INTO waits (id, device_id, site, title, channel, kind, code_length, public_key,
-        since, expires, state) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'waiting')`,
+        senders, since, expires, state) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'waiting')`,
       id,
       deviceId,
       request.site,
@@ -166,6 +167,7 @@ export class CodeWaits extends DurableObject<Env> {
       request.kind,
       request.codeLength ?? null,
       JSON.stringify({ kty, crv, x, y }),
+      JSON.stringify({ email, sms } satisfies CodeWaitSenders),
       now,
       expires,
     );
@@ -244,19 +246,17 @@ export class CodeWaits extends DurableObject<Env> {
    * all made ambiguous; a matching wait that already holds a value is spoiled. A repeated
    * operation answers its stored result without matching again, and the same
    * `operationId` with another request hash answers `not_applicable` without matching or
-   * storing anything. A source that fails `codeOfferSchema` matches nothing. No other
-   * call runs until it is done, so two offers never both see a wait as waiting.
+   * storing anything. A source that fails `codeOfferSchema` matches nothing. Each wait is
+   * matched with the learned senders it was registered with. No other call runs until it
+   * is done, so two offers never both see a wait as waiting.
    */
-  async offer(source: CodeOffer, options: CodeOfferOptions): Promise<CodeOfferResult> {
-    const checkedSource = v.safeParse(codeOfferSchema, source);
-    const checkedOptions = v.safeParse(codeOfferOptionsSchema, options);
-    if (!checkedSource.success || !checkedOptions.success) return "not_applicable";
-    return this.ctx.blockConcurrencyWhile(() =>
-      this.#offer(checkedSource.output, checkedOptions.output),
-    );
+  async offer(source: CodeOffer): Promise<CodeOfferResult> {
+    const checked = v.safeParse(codeOfferSchema, source);
+    if (!checked.success) return "not_applicable";
+    return this.ctx.blockConcurrencyWhile(() => this.#offer(checked.output));
   }
 
-  async #offer(source: CodeOffer, options: CodeOfferOptions): Promise<CodeOfferResult> {
+  async #offer(source: CodeOffer): Promise<CodeOfferResult> {
     const stored = this.#receipt(source.operationId);
     if (stored)
       return stored.request_sha256 === source.requestSha256 ? stored.result : "not_applicable";
@@ -273,8 +273,9 @@ export class CodeWaits extends DurableObject<Env> {
         codeLength: row.code_length,
         since: row.since,
         expires: row.expires,
+        senders: JSON.parse(row.senders) as CodeWaitSenders,
       };
-      const value = matchOffer(wait, source, options);
+      const value = matchOffer(wait, source);
       if (value) matches.push({ row, value });
     }
     const result = await this.#give(matches, source);

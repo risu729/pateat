@@ -731,8 +731,10 @@ are checked synchronously at the final settings mutation, after its asynchronous
 authorization reads. The service keeps
 excluded sites, allowed sites, site defaults and the synced vault policy per settings
 profile, and bindings, personal-detail links (`detailLinks`,
-[ADR 0061](adr/0061-personal-details-during-a-login.md)) and SSO mappings
-(`ssoMappings`, [ADR 0085](adr/0085-one-item-for-native-and-sso-login.md)) per owner,
+[ADR 0061](adr/0061-personal-details-during-a-login.md)), SSO mappings
+(`ssoMappings`, [ADR 0085](adr/0085-one-item-for-native-and-sso-login.md)) and learned
+code senders (`codeSenders`,
+[ADR 0092](adr/0092-codes-and-links-sent-to-the-person.md#learned-senders)) per owner,
 under one owner
 revision ([ADR 0024](adr/0024-settings-profiles.md),
 [ADR 0076](adr/0076-settings-profiles-delivered.md)). Each device uses one profile,
@@ -4372,10 +4374,27 @@ use in `recipe_layout_uses` and which call made each part of a recipe in
 `recipe_unit_sources` ([recipe layouts](#recipe-layouts)), as described in
 [its README](../services/api/README.md).
 
+The owner part `codeSenders` holds at most 300 senders learned for a site's codes, each
+`{ site, channel, sender, learnedAt }`: the site's registrable domain, `email` with the
+lowercase domain that passed DMARC, or `sms` with the trimmed sender the phone reported
+(at most 32 characters), and the ISO 8601 instant it was learned. There is one entry per
+site, channel and sender, ignoring case (`codeSenderKey`); `learnCodeSender` replaces an
+entry learned again in place with its new instant and, past 300, drops the entry learned
+longest ago, and device sync merges the list entry by entry like `ssoMappings` and then
+drops the oldest learned past 300 the same way, so two devices that each learned some
+never refuse a merge. An import counts each changed sender as another setting. Nothing
+adds to the list yet: the `sent-code` handler learns a sender after a login that a code
+matched through the model check completed (ADR 0092, deliveries 5 and 6). No settings
+page shows or edits it.
+
 The extension's side of a wait (`apps/extension/src/service/code-waits.ts`, not used by
 logins yet) sends only the page's registrable domain (none for an IP address,
 `localhost` or a bare public suffix), its title, the channel, the kind, a code length
-within the contract's bounds and the public half of a P-256 ECDH key made for that wait.
+within the contract's bounds, the site's learned senders and the public half of a P-256
+ECDH key made for that wait. `learnedCodeWaitSenders` picks a site's senders from
+`codeSenders`, the 20 learned last of each channel; the service matches the wait with
+those senders only
+([API](../services/api/README.md#codes-and-links-sent-to-the-person)).
 The private key cannot be exported and is kept only in the worker's memory, by wait ID,
 never in storage; acknowledging or removing the wait forgets it, and a wait whose key a
 restarted worker no longer holds ends `lost`, upon which the caller removes it. Only
@@ -4571,8 +4590,8 @@ people.
   parts. A refused composition answers 413 `settings_limit` without changing settings,
   the revision or the writing device's acknowledgement. Device sync and both profile
   editors retain pending edits and report the size failure; device sync retries after
-  entries are reduced. Writes replace the shared parts too: omitting `detailLinks` or
-  `ssoMappings` clears them rather than retaining earlier entries.
+  entries are reduced. Writes replace the shared parts too: omitting `detailLinks`,
+  `ssoMappings` or `codeSenders` clears them rather than retaining earlier entries.
 - The inference request log, login result codes and login records are kept one year
   (owner, 2026-10-18). The log's calls are bounded by the $5 daily spend limit; requests
   answered without a call are logged too (owner, 08:04 UTC) within the request limit

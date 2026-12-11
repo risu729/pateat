@@ -1,20 +1,5 @@
-import { parse } from "tldts";
 import { normalizeHostname, siteRuleCovers, type SiteRule } from "./settings/schema";
-
-/**
- * The registrable domain of an origin's host, as Bitwarden's Domain match compares it:
- * public and private suffixes from tldts, so each name under a private suffix such as
- * `github.io` is its own domain; the host itself for `localhost` or an IP address.
- * `undefined` for a bare public suffix or a value that is no URL.
- */
-function siteKey(value: string): string | undefined {
-  const url = URL.parse(value);
-  if (!url) return undefined;
-  const hostname = url.hostname.replace(/\.$/u, "");
-  if (hostname === "localhost" || hostname.startsWith("[")) return hostname;
-  const result = parse(hostname, { extractHostname: false, allowPrivateDomains: true });
-  return result.isIp ? hostname : (result.domain ?? undefined);
-}
+import { siteKey } from "./site-key";
 
 /**
  * Whether a page of `pageOrigin` may stand for the result of a login that started on

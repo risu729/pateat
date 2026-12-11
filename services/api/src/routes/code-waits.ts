@@ -36,7 +36,8 @@ const waitParam = validate("param", v.strictObject({ id: v.pipe(v.string(), v.uu
 
 /**
  * Waits for a code or sign-in link sent to the person (ADR 0092). Only the page's site
- * and title and the wait's public key arrive; a value leaves only encrypted to that key.
+ * and title, the site's learned senders from the owner's synced settings and the wait's
+ * public key arrive; a value leaves only encrypted to that key.
  * A wait is the registering device's: another device's ID answers 404.
  */
 export const codeWaitRoutes = new Hono<ApiEnv>()

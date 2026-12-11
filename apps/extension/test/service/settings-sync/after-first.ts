@@ -101,6 +101,7 @@ export function registerAfterFirst({
       bindings: [binding("https://bank.example", "totp")],
       detailLinks: [],
       ssoMappings: [],
+      codeSenders: [],
       popupPageSection: true,
     });
   });

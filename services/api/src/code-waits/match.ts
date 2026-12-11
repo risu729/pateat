@@ -1,5 +1,6 @@
+import type { CodeWaitSenders } from "@pateat/contracts";
 import { registrableSite } from "@pateat/contracts/site";
-import type { CodeOffer, CodeOfferOptions } from "./offer";
+import type { CodeOffer } from "./offer";
 
 /** The code or link a source gives a wait, before it is sealed with its source. */
 export type MatchedValue = { kind: "code"; value: string } | { kind: "link"; url: string };
@@ -12,6 +13,8 @@ export type MatchedWait = {
   codeLength: number | null;
   since: number;
   expires: number;
+  /** The site's learned senders the wait was registered with (ADR 0092). */
+  senders: CodeWaitSenders;
 };
 
 const HOST = /^[a-z0-9.-]+$/u;
@@ -30,18 +33,39 @@ function siteOf(host: string): string | undefined {
   return registrableSite(`https://${hostname}`);
 }
 
+/** A host name as compared: lower case, without a trailing dot. */
+const plainHost = (host: string) => host.toLowerCase().replace(/\.$/u, "");
+
 /**
- * Whether `host` sends for `site`: its registrable domain is the site's, or is exactly one
- * the owner listed for the site. A listed entry is not widened, so `mail.example.com`
- * listed never matches, and no IP address passes on either side.
+ * Which step of the mail check (ADR 0092, Matching) the domain that passed DMARC meets for
+ * a wait: `site` when its registrable domain is the wait's site (step 1), `learned` when
+ * it is exactly, ignoring letter case, one of the wait's learned email senders (step 2).
+ * A learned sender is not widened, so `mail.example.com` learned never matches mail of
+ * `example.com` or `other.example.com`, and no IP address passes on either side.
  */
-export function domainFits(host: string, site: string, options: CodeOfferOptions): boolean {
+export function mailStep(
+  domain: string,
+  wait: Pick<MatchedWait, "site" | "senders">,
+): "site" | "learned" | undefined {
+  const found = siteOf(domain);
+  if (found === undefined || siteOf(wait.site) !== wait.site) return undefined;
+  if (found === wait.site) return "site";
+  const host = plainHost(domain);
+  return wait.senders.email.some(
+    (learned) => siteOf(learned) !== undefined && plainHost(learned) === host,
+  )
+    ? "learned"
+    : undefined;
+}
+
+/**
+ * Whether a link's host may sign in for a wait: its registrable domain is the wait's site
+ * or that of one of the wait's learned email senders.
+ */
+export function linkHostFits(host: string, wait: Pick<MatchedWait, "site" | "senders">): boolean {
   const found = siteOf(host);
-  if (found === undefined || siteOf(site) !== site) return false;
-  if (found === site) return true;
-  return (options.senderDomains[site] ?? []).some(
-    (listed) => siteOf(listed) !== undefined && listed.toLowerCase().replace(/\.$/u, "") === found,
-  );
+  if (found === undefined || siteOf(wait.site) !== wait.site) return false;
+  return found === wait.site || wait.senders.email.some((learned) => siteOf(learned) === found);
 }
 
 /**
@@ -70,44 +94,45 @@ export function textNamesSite(text: string, site: string): boolean {
   return false;
 }
 
-function senderRecorded(sender: string | null, site: string, options: CodeOfferOptions) {
+/** Step 2 of the SMS check: the sender is a learned one, trimmed and ignoring case. */
+function senderLearned(sender: string | null, wait: MatchedWait) {
   const own = sender?.trim().toLowerCase();
-  return (
-    !!own && (options.smsSenders[site] ?? []).some((known) => known.trim().toLowerCase() === own)
-  );
+  return !!own && wait.senders.sms.some((learned) => learned.trim().toLowerCase() === own);
 }
 
-function sourceFits(wait: MatchedWait, offer: CodeOffer, options: CodeOfferOptions): boolean {
+/**
+ * Whether the source is from the wait's site. A link comes only from mail that met step 1
+ * or 2 of the mail check, never from an SMS, and never from a step that asks a model.
+ */
+function sourceFits(wait: MatchedWait, offer: CodeOffer): boolean {
   if (offer.channel === "mail")
     return (
       wait.channel !== "sms" &&
       offer.authenticatedDomain !== null &&
-      domainFits(offer.authenticatedDomain, wait.site, options)
+      mailStep(offer.authenticatedDomain, wait) !== undefined
     );
-  // Step 3, asking a model whether the sender names the site, comes with FumiOffer.
+  // Step 3 of either check, asking a model whether the sender names the site, comes with
+  // FumiOffer (delivery 5) and is never built for a link.
   return (
+    wait.kind === "code" &&
     wait.channel !== "email" &&
-    (textNamesSite(offer.text ?? "", wait.site) || senderRecorded(offer.sender, wait.site, options))
+    (textNamesSite(offer.text ?? "", wait.site) || senderLearned(offer.sender, wait))
   );
 }
 
-/** A link's normalized URL when it is an https link of the site without user info. */
-function siteLink(url: string, site: string, options: CodeOfferOptions): string | undefined {
+/** A link's normalized URL when it is an https link of the wait without user info. */
+function siteLink(url: string, wait: MatchedWait): string | undefined {
   const parsed = URL.parse(url);
   if (parsed?.protocol !== "https:" || parsed.username !== "" || parsed.password !== "")
     return undefined;
-  return domainFits(parsed.hostname, site, options) ? parsed.href : undefined;
+  return linkHostFits(parsed.hostname, wait) ? parsed.href : undefined;
 }
 
 /**
  * The one code or link `offer` holds for `wait`. "One" counts distinct values: the same
  * code twice, or one link written two ways that normalize to the same URL, is one.
  */
-function valueOf(
-  wait: MatchedWait,
-  offer: CodeOffer,
-  options: CodeOfferOptions,
-): MatchedValue | undefined {
+function valueOf(wait: MatchedWait, offer: CodeOffer): MatchedValue | undefined {
   if (wait.kind === "code") {
     const codes = new Set(
       offer.codes
@@ -117,19 +142,15 @@ function valueOf(
     const [code] = codes;
     return codes.size === 1 && code !== undefined ? { kind: "code", value: code } : undefined;
   }
-  const links = new Set(offer.links.map((link) => siteLink(link.url, wait.site, options)));
+  const links = new Set(offer.links.map((link) => siteLink(link.url, wait)));
   links.delete(undefined);
   const [url] = links;
   return links.size === 1 && url !== undefined ? { kind: "link", url } : undefined;
 }
 
 /** The code or link `offer` gives `wait`, or `undefined` when it does not match it. */
-export function matchOffer(
-  wait: MatchedWait,
-  offer: CodeOffer,
-  options: CodeOfferOptions,
-): MatchedValue | undefined {
+export function matchOffer(wait: MatchedWait, offer: CodeOffer): MatchedValue | undefined {
   const received = offer.receivedAt === null ? Number.NaN : Date.parse(offer.receivedAt);
   if (!(received >= wait.since && received < wait.expires)) return undefined;
-  return sourceFits(wait, offer, options) ? valueOf(wait, offer, options) : undefined;
+  return sourceFits(wait, offer) ? valueOf(wait, offer) : undefined;
 }
