@@ -9,7 +9,9 @@ reviewed against the code by subagents before each round. Deliveries 1 to 3 are
 implemented ([delivery 1](#implementation-of-delivery-1),
 [delivery 2](#implementation-of-delivery-2),
 [delivery 3](#implementation-of-delivery-3)); personal-data autofill in delivery 4 is
-not. Deliveries 2 and 3 conservatively leave code inputs and software keyboards to the
+not. Its card part is being designed: the owner's answers so far are in the
+[amendment of 2026-12-11](#amendment-2026-12-11-card-details-on-payment-forms-decisions-so-far).
+Deliveries 2 and 3 conservatively leave code inputs and software keyboards to the
 person. Delivery 3's session scope and conservative input limits are recorded below.
 Amends [ADR 0012](0012-inference-request-log.md) (retention of evaluation rows) and
 [ADR 0024](0024-settings-profiles.md) (two more profile parts). Amended on 2026-10-18 by
@@ -1150,3 +1152,55 @@ and Bitwarden, which fills a custom field only into an input its name matches):
 
 Recipes stored before this change keep their slots; ANA's `sign-in` revision 3 is
 revoked once this is deployed.
+
+## Amendment 2026-12-11: card details on payment forms (decisions so far)
+
+[#1300](https://github.com/risu729/pateat/issues/1300) reports that Oracle Cloud's "Add
+payment method" form, reached after the login, gets nothing. Its card inputs are in a
+frame of `shop.oracle.com` inside `cloud.oracle.com`. Filling a card item there is the
+card part of delivery 4 (`personal-details`). Nothing below is built yet; the design
+is still being asked, and the remaining questions are listed at the end.
+
+Decisions (owner, 2026-12-11, on decision cards after a subagent-reviewed proposal):
+
+- When (02:57 UTC, 「Fillを押した時だけ」): a card is filled only when the person picks
+  a card item in the popup and presses **Fill**, as the official Bitwarden extension
+  and Chrome do. Opening a page never fills a card, even when one card would be the only
+  candidate, and Pateat never presses the form's submit button. Rejected: filling on
+  page load when one card is decided, as `confirm` pages are; filling on page load on
+  sites where the card was filled before; a suggestion under the focused input (the
+  official inline menu). A card item has no URIs, so automatic filling would give the
+  number to any page that looks like a payment form.
+- Which inputs (02:57 UTC, 「毎回AIで判定」): a payment page's card inputs are judged by
+  the AI, as a login page's are, rather than by local rules alone or by rules with an
+  AI fallback the person asks for. The local rules of the proposal (`autocomplete`
+  `cc-*` tokens, English and Japanese words, an input group with a number and an expiry
+  or code) check the inputs the AI names. Values never leave the device; the AI sees
+  the page description only.
+- Frames of another site (02:58 UTC, 「AIによる判定で安全性も判定して」「違う、iframeの
+  話」): whether a card number and code may go into a frame of another site than the
+  tab's page is judged by the AI too, replacing the proposed rule that needed the person
+  to click an input in the frame or to approve the pair of sites once. The top page's
+  judgement names, for each frame that holds card inputs, a `role` of `same-site`,
+  `payment-provider` (the page's payment service, such as `js.stripe.com`),
+  `unrelated` (an advertisement, embedded article or chat) or `unclear`. Only
+  `same-site` and `payment-provider` frames are filled. A nested frame is judged by its
+  outermost frame of another site, so a real payment frame inside an advertisement
+  frame is not filled. The device's own checks (https, the input shown and not covered,
+  form destinations, the same document as when offered) still apply whatever the role.
+- What that judgement reads (04:42 UTC, 「トップ側だけで判定」): only the top page's
+  description and the frame's current origin: the frame element's title, ID, name, size
+  and position, and the headings and text around it. The frame's own text is never part
+  of it, because an advertisement can write "this is the official payment form" in its
+  frame, while the frame element and the page around it cannot be changed from another
+  origin. The frame's text is read only by the separate judgement of its inputs, as
+  [ADR 0086](0086-logins-in-frames-like-top-pages.md) describes each frame's page today.
+  Rejected: showing the frame's text in the same judgement, and letting it only refuse.
+
+Out of scope of the frame rule: a top page that draws a card form itself, or a script or
+`about:blank` frame of the top's origin that does, can collect the number without any
+frame; the popup shows the top site prominently for that reason.
+
+Still to ask: which pages are sent for the card judgement, what an `unclear` frame
+offers, remembering the last card used on a site, and a keyboard shortcut like the
+official `autofill_card`.
