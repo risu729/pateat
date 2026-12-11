@@ -43,6 +43,19 @@ describe("a binding that reads a secret into the page after a passkey button", (
   ])("counts %s", (_label, slot, fieldId) => {
     expect(readsSecret(connection, binding(slot, fieldId))).toBe(true);
   });
+  describe("on the dummy provider, whose items list no fields", () => {
+    const dummy = { provider: "dummy", items: [] };
+    it("never counts its username", () => {
+      expect(readsSecret(dummy, binding("username", "username"))).toBe(false);
+    });
+    it.each([
+      ["its password", "password"],
+      ["its TOTP code", "totp"],
+      ["its concealed security code", "security-code"],
+    ])("counts %s through another slot", (_label, fieldId) => {
+      expect(readsSecret(dummy, binding("username", fieldId))).toBe(true);
+    });
+  });
   it("reads the field's own ID for an item the catalog does not list", () => {
     expect(readsSecret({ provider: "bitwarden", items: [] }, { itemId: "gone", slots: [] })).toBe(
       false,

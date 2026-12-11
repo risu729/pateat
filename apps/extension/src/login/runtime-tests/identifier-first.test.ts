@@ -194,6 +194,45 @@ describe("a passkey button that waits for the identifier (ADR 0027)", () => {
     expect(status()![0]).not.toHaveProperty("identifierFirst");
     expect(named(reports)).toEqual([]);
   });
+  it("types nothing when the button became pressable just after its wait ran out", async () => {
+    vi.useFakeTimers();
+    const { h, reports } = start();
+    shows(false, undefined, { ok: false, reason: "timeout", miss: "not-clickable" });
+    // The first look finds no button yet; its wait runs out on a disabled button, which can
+    // be pressed by the look after it.
+    fake.state.present!.delete(button.value);
+    const show = fake.state.awaitReply!;
+    fake.state.awaitReply = (readiness) => {
+      fake.state.present!.add(button.value);
+      return show(readiness);
+    };
+    expect(await h.hello()).toEqual({ ok: true });
+    await until(() => executed().length === 1);
+    await vi.advanceTimersByTimeAsync(5_000);
+    // The wait failed as before, and the step's retry pressed the button once.
+    expect(reports).toContainEqual(
+      expect.objectContaining({
+        type: "attempt",
+        state: "retryable",
+        cause: "elements-timeout",
+        reason: "not-clickable",
+      }),
+    );
+    expect(executed()).toEqual([`click:${button.value}`]);
+    expect(status()![0]).not.toHaveProperty("identifierFirst");
+    expect(status()![0]).toMatchObject({ route: "passkey", retries: 1, submissions: 1 });
+    expect(named(reports)).toEqual([]);
+    // It looked at the button before the wait, after it ran out, and before the retry's wait.
+    const looks = fake.state.messages.filter(
+      (entry) =>
+        entry.type === "login.observe" &&
+        (entry as unknown as { targets: { value: string }[] }).targets.some(
+          (found) => found.value === button.value,
+        ),
+    );
+    expect(looks.length).toBeGreaterThanOrEqual(3);
+    expect(h.fields).not.toHaveBeenCalled();
+  });
   it.each([
     ["the binding reads the password into the account", "password" as const, layout()],
     [

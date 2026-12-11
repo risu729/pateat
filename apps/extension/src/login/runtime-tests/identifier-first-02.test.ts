@@ -400,6 +400,72 @@ describe("a passkey button that waits for the identifier, further (ADR 0027)", (
       expect(executed()).toEqual([]);
       expect(read(h)).toEqual([]);
     });
+    it("ends the login without reading when the bound field is now concealed, past the policy check", async () => {
+      vi.useFakeTimers();
+      bypass.recheck = true;
+      const custom: CustomField[] = [{ name: "Account", kind: "text" }];
+      const { h, reports } = start({ identifierField: { custom: "Account" }, custom });
+      shows();
+      turnsSecret(h, () => void (custom[0]!.kind = "hidden"));
+      expect(await h.hello()).toEqual({ ok: true });
+      await until(() => status()?.[0]?.["state"] === "blocked");
+      expect(status()![0]).toMatchObject({
+        identifierFirst: 1,
+        outcome: "policy-changed",
+        submissions: 0,
+      });
+      expect(named(reports)).toHaveLength(1);
+      // The check before the field's value is read refused it on its own.
+      expect(refused(reports)).toHaveLength(1);
+      expect(bypass.found).toBe(0);
+      expect(executed()).toEqual([]);
+      expect(h.fields).not.toHaveBeenCalled();
+    });
+  });
+  it("counts the look at the button before its wait as time spent waiting for it", async () => {
+    vi.useFakeTimers();
+    const { h, reports } = start({
+      recipes: [layout({ completion: [{ target: target("signed-in") }] })],
+    });
+    shows({
+      clicked: () => {
+        h.login.passkeyAnswered(
+          1,
+          origin,
+          "login.example",
+          { connectionId, itemId },
+          { incognito: false, documentId: "synthetic-document" },
+        );
+        fake.state.present = new Set(["signed-in"]);
+      },
+    });
+    // The button can be pressed at once; the page takes 700 ms to answer that first look.
+    fake.state.disabled = new Set();
+    const send = fake.browser.tabs.sendMessage;
+    let slow = 0;
+    fake.browser.tabs.sendMessage = (async (...args: Parameters<typeof send>) => {
+      const [, message] = args;
+      if (
+        message["type"] === "login.observe" &&
+        message["explain"] === true &&
+        (message["targets"] as { value: string }[])[0]?.value === button.value &&
+        slow++ === 0
+      )
+        await new Promise((resolve) => setTimeout(resolve, 700));
+      return send(...args);
+    }) as typeof send;
+    try {
+      expect(await h.hello()).toEqual({ ok: true });
+      await until(() => status()?.[0]?.["state"] === "authenticated");
+    } finally {
+      fake.browser.tabs.sendMessage = send;
+    }
+    expect(slow).toBeGreaterThanOrEqual(1);
+    expect(executed()).toEqual([`click:${button.value}`]);
+    expect(named(reports)).toEqual([]);
+    const last = ended(reports)!;
+    expect(last).toMatchObject({ state: "authenticated" });
+    expect(last.spans?.awaitMs).toBeGreaterThanOrEqual(700);
   });
   it("switches to the layout asking for the account after typing it and pressing the button", async () => {
     vi.useFakeTimers();
