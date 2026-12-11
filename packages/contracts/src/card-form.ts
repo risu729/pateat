@@ -7,14 +7,32 @@ import {
 } from "./generation";
 import { MAX_DETAIL_PARTS } from "./login/details";
 import { loginOriginSchema } from "./login/targets";
-import { observedTextSchema, pageObservationSchema, type LoginObservation } from "./observation";
-import { cardExpiryFormatSchema, detailPartFormatSchema, type LoginDetail } from "./settings";
+import {
+  observedTextSchema,
+  pageObservationSchema,
+  type LoginObservation,
+  type ObservedCandidate,
+} from "./observation";
+import {
+  cardExpiryFormatSchema,
+  detailFormatFits,
+  detailPartFormatFits,
+  detailPartFormatSchema,
+  type DetailFormat,
+  type DetailPartFormat,
+  type LoginDetail,
+} from "./settings";
+import { registrableSite } from "./site";
 
 // The card judgement of a payment page (ADR 0035 amendment of 2026-12-11): which inputs of
 // one document take a card's details, and, for the tab's top document, what each frame
 // it shows is. Nothing of the vault is sent, and no recipe is written.
 
-/** The details a payment form's inputs take: a card's number, expiry, code, name and brand. */
+/**
+ * The details a payment form's inputs take: a card's number, expiry, code, name and brand.
+ * Its own list: sign-in recipes, the judge and detail links take the sign-in details only
+ * (`signInDetailSchema`), never a card's holder name or brand.
+ */
 export const cardDetailSchema = v.picklist([
   "card-number",
   "card-expiry",
@@ -40,6 +58,23 @@ export type CardFrameRole = v.InferOutput<typeof cardFrameRoleSchema>;
 /** Whether a frame of this role is filled: one of the page's own site or its payment service. */
 export const cardFrameFillable = (role: CardFrameRole | undefined): boolean =>
   role === "same-site" || role === "payment-provider";
+
+/**
+ * Whether a frame of the top page of `pageOrigin` may have `role` (ADR 0035 amendment of
+ * 2026-12-11): a frame whose origin the browser gave is `same-site` only when that origin's
+ * registrable domain (public and private suffixes, as `registrableSite` reads them) is the
+ * page's. A frame of another site is a payment service's, unrelated or unclear; one
+ * without an origin, as `about:blank`, may have any role.
+ */
+export function cardFrameRoleFits(
+  pageOrigin: string,
+  frame: Pick<CardFrame, "origin">,
+  role: CardFrameRole,
+): boolean {
+  if (frame.origin === undefined || role !== "same-site") return true;
+  const site = registrableSite(pageOrigin);
+  return site !== undefined && registrableSite(frame.origin) === site;
+}
 
 /** The most frames one top page's description holds. */
 export const MAX_CARD_FRAMES = 16;
@@ -81,7 +116,25 @@ export type CardFrame = v.InferOutput<typeof cardFrameSchema>;
  * such a page shows prices, order numbers and the person's own details.
  */
 const showsNumber = (text: string | undefined) => text !== undefined && /\p{Number}/u.test(text);
-/** Every text a card judgement's description holds. */
+/**
+ * The locators that name an element by the page's text: a button's text, a field's visible
+ * name, a control's accessible name or a button's text within the sign-in form, which may
+ * show a price or the card's last digits as a label does ("Pay ¥3,000", "Card ending
+ * 4242").
+ */
+const textLocators: ReadonlySet<string> = new Set([
+  "text",
+  "label",
+  "accessible-name",
+  "password-form-text",
+]);
+/** The page text a candidate's locator holds, if it names the element by text. */
+const locatorText = ({ target }: ObservedCandidate) =>
+  textLocators.has(target.by) ? target.value : undefined;
+/**
+ * Every text a card judgement's description holds: the page's and its candidates' texts,
+ * a text locator's value included, and the frame elements'.
+ */
 export function cardFormTexts(
   observation: Pick<LoginObservation, "title" | "headings" | "candidates">,
   frames: readonly CardFrame[] = [],
@@ -93,6 +146,7 @@ export function cardFormTexts(
       candidate.label,
       candidate.placeholder,
       candidate.description,
+      locatorText(candidate),
     ]),
     ...frames.flatMap((frame) => [
       frame.title,
@@ -108,10 +162,12 @@ export function cardFormTexts(
  * `POST /v1/card-forms` (ADR 0035 amendment of 2026-12-11): one document of a payment page,
  * the tab's top document (`top`) or one frame's own (`frame`, as ADR 0086 describes a
  * frame's page), described as a login page is, with its title, headings and inputs only,
- * every number hidden. A top document's description also lists its frame elements
- * (`frames`), and then may have no inputs of its own, as a page whose card inputs are all
- * in frames; a frame's never lists frames and always has inputs. With `deviceModel` the
- * device makes the model calls with its own key (ADR 0040).
+ * every number hidden, a text locator's value included. Its inputs carry none of a login
+ * page's own descriptions: no split identifier (ADR 0089), chosen characters (ADR 0091),
+ * software keypad (ADR 0067) or click layer (ADR 0090). A top document's description also
+ * lists its frame elements (`frames`), and then may have no inputs of its own, as a page
+ * whose card inputs are all in frames; a frame's never lists frames and always has inputs.
+ * With `deviceModel` the device makes the model calls with its own key (ADR 0040).
  */
 export const cardFormRequestSchema = v.pipe(
   v.strictObject({
@@ -139,6 +195,17 @@ export const cardFormRequestSchema = v.pipe(
   ),
   v.check(
     ({ observation }) =>
+      observation.candidates.every(
+        (candidate) =>
+          candidate.split === undefined &&
+          candidate.characters === undefined &&
+          candidate.keypad === undefined &&
+          candidate.overlaid === undefined,
+      ),
+    "A payment page's inputs carry no login page's split, chosen characters, keypad or click layer",
+  ),
+  v.check(
+    ({ observation }) =>
       observation.headerText === undefined &&
       observation.nearCode === undefined &&
       observation.nearButtons === undefined &&
@@ -156,22 +223,37 @@ export type CardFormRequest = v.InferOutput<typeof cardFormRequestSchema>;
 /**
  * One input the judgement names (the judge's `details` shape): the candidate, the card
  * detail it takes, a card expiry date's `format`, and for a value split over several
- * inputs the `part` this one takes: a card number's digit group from 1, or an expiry
- * date's `month` or `year`, each with its own format.
+ * inputs the `part` this one takes: a card number's digit group from 1, with no format, or
+ * an expiry date's `month` (`mm`, `m`) or `year` (`yy`, `yyyy`). Only a card's expiry date
+ * has a format: a whole one's is `mmyy`, `mm/yy`, `mmyyyy` or `mm/yyyy`. A year in a select
+ * keeps the format the model named, `yyyy` when it named none, though the device matches
+ * the select's options by the year's four digits or two whatever it says (ADR 0061).
  */
-export const cardFormDetailSchema = v.strictObject({
-  candidate: v.pipe(v.string(), v.minLength(1), v.maxLength(64)),
-  field: cardDetailSchema,
-  format: v.optional(
-    v.picklist([...cardExpiryFormatSchema.options, ...detailPartFormatSchema.options]),
+export const cardFormDetailSchema = v.pipe(
+  v.strictObject({
+    candidate: v.pipe(v.string(), v.minLength(1), v.maxLength(64)),
+    field: cardDetailSchema,
+    format: v.optional(
+      v.picklist([...cardExpiryFormatSchema.options, ...detailPartFormatSchema.options]),
+    ),
+    part: v.optional(
+      v.union([
+        v.picklist(["month", "year"]),
+        v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(MAX_DETAIL_PARTS)),
+      ]),
+    ),
+  }),
+  v.check(
+    ({ field, format, part }) =>
+      part === undefined
+        ? detailFormatFits(field, format as DetailFormat | undefined)
+        : typeof part === "number"
+          ? field === "card-number" && format === undefined
+          : field === "card-expiry" &&
+            detailPartFormatFits(field, part, format as DetailPartFormat | undefined),
+    "Only a card's expiry date has a format, one of its own or of its part's, and only a number or expiry date has parts",
   ),
-  part: v.optional(
-    v.union([
-      v.picklist(["month", "year"]),
-      v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(MAX_DETAIL_PARTS)),
-    ]),
-  ),
-});
+);
 export type CardFormDetail = v.InferOutput<typeof cardFormDetailSchema>;
 
 /** Why the model named no card inputs. */
@@ -240,6 +322,27 @@ export const cardFormResultSchema = v.pipe(
 );
 export type CardFormResult = v.InferOutput<typeof cardFormResultSchema>;
 export type CardFormAbstention = v.InferOutput<typeof cardFormAbstentionSchema>;
+
+/**
+ * Whether a judged answer fits the request it answers, as the device checks it before
+ * keeping it (ADR 0035 amendment of 2026-12-11): each input one of the request's candidates,
+ * once, and frames only for a top document, each one of the request's, once. The service
+ * checks the same, and more, before it answers (`validateCardForm`).
+ */
+export function cardFormResultFits(
+  request: Pick<CardFormRequest, "document" | "observation" | "frames">,
+  result: Pick<Extract<CardFormResult, { status: "judged" }>, "details" | "frames">,
+): boolean {
+  const candidates = result.details.map((detail) => detail.candidate);
+  const frames = (result.frames ?? []).map((frame) => frame.frame);
+  return (
+    new Set(candidates).size === candidates.length &&
+    candidates.every((id) => request.observation.candidates.some((entry) => entry.id === id)) &&
+    (result.frames === undefined || request.document === "top") &&
+    new Set(frames).size === frames.length &&
+    frames.every((id) => (request.frames ?? []).some((frame) => frame.id === id))
+  );
+}
 
 /**
  * One document of a payment page as the device has judged it: the top document, or a

@@ -3,7 +3,7 @@ import {
   loginDocumentSchema,
   detailFieldSchema,
   detailLinkSchema,
-  loginDetailSchema,
+  signInDetailSchema,
   loginTargetSchema,
   type LoginFieldTarget,
   shownQuestionSchema,
@@ -244,7 +244,7 @@ export const detailOfferSchema = v.strictObject({
       v.union([
         v.pipe(
           v.strictObject({
-            detail: loginDetailSchema,
+            detail: signInDetailSchema,
             format: v.optional(detailFormatSchema),
             target: loginFieldTargetSchema,
             paired: v.optional(pairedQuestionSchema),

@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import type { LocalSettings, LoginDetail, SettingsResponse } from "@pateat/contracts";
+import type { LocalSettings, SignInDetail, SettingsResponse } from "@pateat/contracts";
 import type { QueryClient } from "@tanstack/react-query";
 import type { Dispatch, SetStateAction } from "react";
 import { SETTINGS_QUERY_KEY, type SettingsClient } from "../options/client";
@@ -298,7 +298,7 @@ export function createSiteActions({
     }
   }
 
-  async function fillDetail(documentId: string, detail: LoginDetail, source: DetailSource) {
+  async function fillDetail(documentId: string, detail: SignInDetail, source: DetailSource) {
     if (tabId === undefined || busy) return;
     setBusy(true);
     say((translate) => translate("Filling…"), "progress");
@@ -331,7 +331,7 @@ export function createSiteActions({
     }
   }
 
-  async function removeDetail(detail: LoginDetail) {
+  async function removeDetail(detail: SignInDetail) {
     if (tabId === undefined || busy) return;
     setBusy(true);
     say((translate) => translate("Removing…"), "progress");

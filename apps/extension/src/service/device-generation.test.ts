@@ -128,6 +128,8 @@ function setup(
     writeSpend?: () => Promise<void>;
     /** The device's generation record as stored before. */
     record?: unknown;
+    /** The backend's clock. */
+    now?: () => number;
   } = {},
 ) {
   const replies = [...(options.replies ?? [])];
@@ -221,6 +223,7 @@ function setup(
     key: model.direct,
     bindings: async () => options.bindings ?? [],
     paired: async () => options.paired ?? false,
+    ...(options.now ? { now: options.now } : {}),
   });
   const generation = createDeviceGeneration(backend);
   return {
@@ -303,7 +306,10 @@ describe("generation on a device without a pairing (ADR 0040)", () => {
         ],
       },
     });
-    const { generation, backend, recipes, sent, record } = setup({ replies: [reply] });
+    // The first model refuses and the next answers: two calls, one request counted.
+    const { generation, backend, recipes, sent, record } = setup({
+      replies: [{ refusal: "cyber" }, reply],
+    });
     const cardPage: CardFormRequest = {
       version: 1,
       document: "frame",
@@ -330,7 +336,7 @@ describe("generation on a device without a pairing (ADR 0040)", () => {
         ],
       },
     });
-    expect(sent).toHaveLength(1);
+    expect(sent).toHaveLength(2);
     expect(await recipes.list()).toEqual([]);
     expect(await backend.cardFormsSince(0)).toBe(1);
     expect((record() as { cardForms: unknown[] }).cardForms).toHaveLength(1);
@@ -341,12 +347,19 @@ describe("generation on a device without a pairing (ADR 0040)", () => {
         observation: { ...cardPage.observation, title: "Order 1234" },
       }),
     ).toMatchObject({ kind: "failed", error: "unexpected-response" });
-    expect(sent).toHaveLength(1);
+    expect(sent).toHaveLength(2);
   });
 
-  it("stops at the daily count of card judgements kept here", async () => {
-    const now = Date.now();
-    const { generation, sent } = setup({
+  it("stops at the daily count of card judgements kept here, counting only today's", async () => {
+    // 30 seconds past a UTC midnight, so yesterday's judgements are a minute old.
+    const now = Date.UTC(2026, 11, 11, 0, 0, 30);
+    const today = Date.UTC(2026, 11, 11);
+    const judged = JSON.stringify({
+      result: { decision: "card-form", details: [{ candidate: "c1", field: "card-code" }] },
+    });
+    const { generation, sent, record } = setup({
+      now: () => now,
+      replies: [judged],
       record: {
         version: 1,
         attempts: [],
@@ -354,17 +367,33 @@ describe("generation on a device without a pairing (ADR 0040)", () => {
         judgements: [],
         layoutUses: [],
         rejudges: [],
-        cardForms: Array.from({ length: CARD_FORM_JUDGEMENTS_PER_DAY }, () => ({ at: now })),
+        cardForms: [
+          ...Array.from({ length: CARD_FORM_JUDGEMENTS_PER_DAY }, () => ({ at: today - 60_000 })),
+          // One short of the day's count.
+          ...Array.from({ length: CARD_FORM_JUDGEMENTS_PER_DAY - 1 }, () => ({ at: today })),
+        ],
       },
     });
-    expect(
-      await generation.judgeCardForm(DEVICE_GENERATION_ORIGIN, "", {
-        version: 1,
-        document: "top",
-        observation: { ...page, path: "/checkout" },
-      }),
-    ).toMatchObject({ result: { status: "unavailable", reason: "card-form-limit" } });
-    expect(sent).toEqual([]);
+    const card: CardFormRequest = {
+      version: 1,
+      document: "frame",
+      observation: {
+        ...page,
+        path: "/checkout",
+        candidates: [{ id: "c1", role: "password", target: { by: "id", value: "cvc" } }],
+      },
+    };
+    expect(await generation.judgeCardForm(DEVICE_GENERATION_ORIGIN, "", card)).toMatchObject({
+      result: { status: "judged" },
+    });
+    // Yesterday's went with it.
+    expect((record() as { cardForms: unknown[] }).cardForms).toHaveLength(
+      CARD_FORM_JUDGEMENTS_PER_DAY,
+    );
+    expect(await generation.judgeCardForm(DEVICE_GENERATION_ORIGIN, "", card)).toMatchObject({
+      result: { status: "unavailable", reason: "card-form-limit" },
+    });
+    expect(sent).toHaveLength(1);
   });
 
   it("holds a page whose call failed for the retry window", async () => {
@@ -616,11 +645,13 @@ describe("generation on a device without a pairing (ADR 0040)", () => {
     await backend.recordRejudge("gen_synthetic", 3 * day);
     expect(await backend.rejudgesSince("gen_synthetic", 0)).toBe(1);
     expect(await backend.rejudgesSince("gen_other", 0)).toBe(0);
-    // So do a payment page's card judgements (ADR 0035 amendment of 2026-12-11).
-    await backend.recordCardForm(day + 1_000);
-    await backend.recordCardForm(day + 2_000);
+    // A payment page's card judgements (ADR 0035 amendment of 2026-12-11) count for their
+    // UTC day: earlier days' go with the next one.
+    await backend.recordCardForm(day + 1_000, day);
+    await backend.recordCardForm(day + 2_000, day);
     expect(await backend.cardFormsSince(day + 1_500)).toBe(1);
-    await backend.recordCardForm(3 * day);
+    expect(await backend.cardFormsSince(day)).toBe(2);
+    await backend.recordCardForm(3 * day, 3 * day);
     expect(await backend.cardFormsSince(0)).toBe(1);
   });
 

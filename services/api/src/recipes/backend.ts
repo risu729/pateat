@@ -1,3 +1,4 @@
+import { newId } from "@pateat/contracts/ids";
 import type { GenerationBackend } from "@pateat/generation";
 import type { WorkersAiBinding } from "@pateat/inference";
 import { and, count, eq, gt, gte, inArray, isNotNull, lt, notInArray, or, sql } from "drizzle-orm";
@@ -10,7 +11,13 @@ import {
   logUnsent,
   type RequestTrace,
 } from "../claude/calls";
-import { generationAttempts, inferenceLog, pageJudgements, recipeRepairs } from "../db/schema";
+import {
+  cardFormJudgements,
+  generationAttempts,
+  inferenceLog,
+  pageJudgements,
+  recipeRepairs,
+} from "../db/schema";
 import {
   hasRecipeByteRoom,
   hasRecipeRoom,
@@ -189,23 +196,28 @@ export function d1Backend(
       return rejudged?.value ?? 0;
     },
     recordRejudge: async () => {},
-    // A card judgement keeps nothing but its request log row (ADR 0035 amendment of
-    // 2026-12-11): the rows of the owner's calls, the device's own key's included, count it.
+    // A card judgement request keeps one row of its own (ADR 0035 amendment of 2026-12-11),
+    // written before its first model call, the device's own key's included: its request log
+    // rows, one per model call, would count a fallback twice.
     cardFormsSince: async (since) => {
       const [judged] = await db
         .select({ value: count() })
-        .from(inferenceLog)
+        .from(cardFormJudgements)
         .where(
-          and(
-            eq(inferenceLog.ownerId, ownerId),
-            eq(inferenceLog.role, "card-form"),
-            gte(inferenceLog.createdAt, since),
-            isNotNull(inferenceLog.modelId),
-          ),
+          and(eq(cardFormJudgements.ownerId, ownerId), gte(cardFormJudgements.judgedAt, since)),
         );
       return judged?.value ?? 0;
     },
-    recordCardForm: async () => {},
+    recordCardForm: async (now, expired) => {
+      await db.batch([
+        db.insert(cardFormJudgements).values({ id: newId(), ownerId, judgedAt: now }),
+        db
+          .delete(cardFormJudgements)
+          .where(
+            and(eq(cardFormJudgements.ownerId, ownerId), lt(cardFormJudgements.judgedAt, expired)),
+          ),
+      ]);
+    },
     recordJudgement: async (key, now, stale, inputs) => {
       const [taken] = await db.batch([
         db

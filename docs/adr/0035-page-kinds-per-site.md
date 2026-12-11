@@ -1264,9 +1264,12 @@ request and answer shapes in
 paths of [ADR 0040](0040-running-without-the-service.md): the service with the owner's
 credential, a paired device's own key through the service, and an unpaired device's
 own key (`apps/extension/src/service/device-generation.ts`). It reads and
-writes no recipe (`GenerationCall.recipe` is optional), so its request log rows have no
-recipe columns. The extension has only the typed call
-(`apps/extension/src/service/card-form.ts`).
+writes no recipe (`GenerationCall` is a union keyed on its role: generation and the
+sign-in judge name a recipe, `card-form` none), so its request log rows have no recipe
+columns. The extension has only the typed call
+(`apps/extension/src/service/card-form.ts`), which keeps a judged answer only when its
+inputs and frames are the request's own, each once, and frames only for a top page
+(`cardFormResultFits`); any other answer is `failed` `unexpected-response`.
 
 - One request describes one document: the tab's top page or one frame's own page. Only
   the top page's lists frames, each as the top page shows the frame element (current
@@ -1277,18 +1280,45 @@ recipe columns. The extension has only the typed call
   with neither inputs nor frames is refused. The answer names card inputs in the judge's
   `details` shape (`card-number`, its digit groups as parts; `card-expiry` with a
   format, or `month` and `year` parts; `card-code`; and two new details, `card-name` and
-  `card-brand`) and, for the top page, each frame's `role`. The model may abstain.
-- No text of the description may hold a number: the contract refuses any `\p{Number}`,
-  so the device must hide numbers as it does on a signed-in page (`withoutNumbers`), and
-  the request carries no `headerText`, `nearCode`, `nearButtons` or accounts.
+  `card-brand`) and, for the top page, each frame's `role`. The model may abstain. The
+  answer's contract ties a format to the field and part: only `card-expiry` has one, a
+  whole date's `mmyy`, `mm/yy`, `mmyyyy` or `mm/yyyy`, a month part's `mm` or `m`, a
+  year part's `yy` or `yyyy`; a card number's digit groups have none. A year in a select
+  keeps the format the model named (`yyyy` when it named none): the device matches the
+  select's options by the year's four digits or two whatever the format says
+  ([ADR 0061](0061-personal-details-during-a-login.md)), so a `yy` answer is right too
+  and is not rewritten.
+- No text of the description may hold a number: the contract refuses any `\p{Number}` in
+  the title, headings, labels, placeholders, descriptions and the frames' texts, and in
+  the value of a locator that names an element by its text (`text`, `label`,
+  `accessible-name`, `password-form-text`), as "Pay ¥3,000" or "Card ending 4242"; an
+  attribute locator's value is no text. So the device must hide numbers as it does on a
+  signed-in page (`withoutNumbers`). The request carries no `headerText`, `nearCode`,
+  `nearButtons` or accounts, and no input carries a login page's own description: a
+  split identifier's part ([ADR 0089](0089-identifiers-split-over-several-inputs.md)), a
+  secret's chosen characters ([ADR 0091](0091-chosen-characters-of-a-secret.md)), a
+  software keypad ([ADR 0067](0067-software-keyboard-entry.md)) or a click layer
+  ([ADR 0090](0090-click-layers-named-by-overlaid-text.md)).
+- Observations carry the card autofill field names (`cc-name`, `cc-given-name`,
+  `cc-additional-name`, `cc-family-name`, `cc-number`, `cc-exp`, `cc-exp-month`,
+  `cc-exp-year`, `cc-csc`, `cc-type`) besides the sign-in and personal-data ones, so the
+  local rules check the inputs the AI names (the owner's decision above).
 - The role's local checks refuse the whole answer when a candidate or frame is unknown
-  or named twice, an input is not one the detail's fill rule admits, a format or part
-  does not fit, the parts make no value, a detail is named twice, or the inputs are in
-  more than one form of the document (`several-forms`). One document's answer may name
-  any card detail alone: a payment service may split the card over several frames, as
-  Stripe Elements puts the number, expiry date and code each in a `js.stripe.com` frame,
-  so a rule that each document holds a number with an expiry date or code would refuse
-  every such page.
+  or named twice, an input is not one the detail's fill rule admits, an input's
+  `autocomplete` names another detail (`autocomplete`: another card field's, as `cc-csc`
+  for the number, or a personal-data token such as `name`, `postal-code`, `tel` or
+  `bday`; a sign-in token, `username`, `email`, `current-password`, `new-password` or
+  `one-time-code`, is `sign-in-field`; an expiry date's month or year part may carry its
+  own token or `cc-exp`), a format or part does not fit, the parts make no value, a
+  detail is named twice, the inputs are in more than one form of the document
+  (`several-forms`), or a frame whose origin's registrable domain (tldts, private
+  suffixes included, as `registrableSite` reads it) is not the page's is named
+  `same-site` (`frame-site`); a frame of another site may only be `payment-provider`,
+  `unrelated` or `unclear`, and one without an origin any role. One document's answer
+  may name any card detail alone: a payment service may split the card over several
+  frames, as Stripe Elements puts the number, expiry date and code each in a
+  `js.stripe.com` frame, so a rule that each document holds a number with an expiry date
+  or code would refuse every such page.
 - Whether the page holds a card (the
   [decision](#amendment-2026-12-11-card-details-on-payment-forms-decisions-so-far)'s
   local rule of an input group with a number and an expiry or code) is judged on the
@@ -1308,14 +1338,25 @@ The agent's choices, not confirmed by the owner:
 - The daily count of 50 card judgements per owner per UTC day is the agent's own choice,
   not the owner's: the owner set no number. It is `CARD_FORM_JUDGEMENTS_PER_DAY`,
   counted wherever the page was judged and answered `unavailable` `card-form-limit` past
-  it. The service counts the day's `card-form` log rows that called a model; an unpaired
-  device counts in `pateat.device-generation.v1`.
+  it. It counts requests, each once just before its first model call, however many
+  calls a refusal's fallback or fast mode's retry at the standard speed made: the
+  service keeps a row per request in `card_form_judgements`, the owner's earlier days'
+  rows going with the next one written, and an unpaired device keeps the times in
+  `pateat.device-generation.v1`. Deleting the owner's request log deletes the rows too,
+  so the day's count starts again. A paired device's own key sends its request again
+  with each call's response: only the first pass, with no response yet, is checked
+  against the count, so a request whose calls the device paid for is never refused for
+  it; requests running at once may pass the count by as many.
 - Migration `0043_inference_log_card_form` rebuilds `inference_log` so its role `CHECK`
-  admits `card-form`; the owner dashboard counts the role on its own.
-- `card-name` and `card-brand` are details of payment forms only: the sign-in judge's
-  answer schema leaves them out (its prompt version is unchanged), and no sign-in fill
-  rule fills them. A brand is admitted in a select only, a holder name in a text input
-  only.
+  admits `card-form` and creates `card_form_judgements`; the owner dashboard counts the
+  role on its own.
+- `card-name` and `card-brand` are details of payment forms only. The contract keeps
+  the sign-in details apart (`signInDetailSchema`): the sign-in judge's answer schema,
+  a recipe's `detail` handler fields, the synced detail links (`detailLinkSchema`) and
+  the extension's detail session and popup messages take those only, so a recipe or
+  settings document that names `card-name` or `card-brand` is refused. The card
+  judgement has its own list (`cardDetailSchema`). No sign-in fill rule fills them. A
+  brand is admitted in a select only, a holder name in a text input only.
 - The rule that a page holds a card (a number with an expiry date or code) is judged
   over the page's filled documents on the device, not within each document, and a detail
   named in two filled documents makes the page incomplete rather than picking one.

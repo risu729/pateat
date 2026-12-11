@@ -399,10 +399,11 @@ describe("splitCodeInputs without maxlength (ADR 0027 amendment of 2026-11-04)",
     expect(splitCodeInputs(input("d1"), 6, usable)).toHaveLength(6);
   });
 
-  it("refuses a digit whose autocomplete names a phone number's or birth date's part", () => {
-    // Only tokens the page's description shows count, as the service sees no other: a card
-    // number's `cc-number` is not one (ADR 0027 amendment of 2026-11-07).
-    for (const token of ["tel-local", "tel", "bday-day", "postal-code"]) {
+  it("refuses a digit whose autocomplete names a phone number's, birth date's or card's part", () => {
+    // Only tokens the page's description shows count, as the service sees no other (ADR 0027
+    // amendment of 2026-11-07); a card's, as `cc-number`, are among them since the card
+    // judgement (ADR 0035 amendment of 2026-12-11).
+    for (const token of ["tel-local", "tel", "bday-day", "postal-code", "cc-number", "cc-csc"]) {
       document.body.innerHTML = `<form>${notion(undefined, (place) => (place === 3 ? `autocomplete="${token}"` : 'autocomplete="off"'))}</form>`;
       expect(splitCodeInputs(input("d1"), 6, usable), token).toBeUndefined();
     }

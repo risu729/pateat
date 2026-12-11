@@ -59,6 +59,66 @@ describe("the card judgement service (ADR 0035 amendment of 2026-12-11)", () => 
     expect(judgeCardForm).toHaveBeenCalledWith(connection.origin, connection.credential, request);
   });
 
+  it.each([
+    ["an input the request does not hold", [{ candidate: "c9", field: "card-number" }], undefined],
+    [
+      "one input twice",
+      [
+        { candidate: "c1", field: "card-number" },
+        { candidate: "c1", field: "card-code" },
+      ],
+      undefined,
+    ],
+    ["a frame the request does not hold", [], [{ frame: "frame:2", role: "payment-provider" }]],
+    [
+      "one frame twice",
+      [],
+      [
+        { frame: "frame:1", role: "payment-provider" },
+        { frame: "frame:1", role: "unclear" },
+      ],
+    ],
+  ] as const)("keeps no judgement that names %s", async (_name, details, frames) => {
+    const { cards } = setup({
+      kind: "result",
+      result: {
+        version: 1,
+        status: "judged",
+        details: [...details],
+        ...(frames ? { frames: [...frames] } : {}),
+      },
+      ...timing,
+    });
+    expect(await cards.judge(request)).toEqual({
+      outcome: "failed",
+      reason: "unexpected-response",
+    });
+  });
+
+  it("keeps no frames a frame's document was answered with", async () => {
+    const { frames: _frames, ...rest } = request;
+    const inFrame: CardFormRequest = { ...rest, document: "frame" };
+    const answer = (frames?: { frame: string; role: "payment-provider" }[]) =>
+      setup({
+        kind: "result",
+        result: {
+          version: 1,
+          status: "judged",
+          details: [{ candidate: "c1", field: "card-code" }],
+          ...(frames ? { frames } : {}),
+        },
+        ...timing,
+      }).cards.judge(inFrame);
+    expect(await answer()).toEqual({
+      outcome: "judged",
+      details: [{ candidate: "c1", field: "card-code" }],
+    });
+    expect(await answer([{ frame: "frame:1", role: "payment-provider" }])).toEqual({
+      outcome: "failed",
+      reason: "unexpected-response",
+    });
+  });
+
   it("sends nothing without a connection, or with one the service rejected", async () => {
     for (const paired of [null, { ...connection, rejected: true }]) {
       const { cards, judgeCardForm } = setup({ kind: "rejected", ...timing }, paired);

@@ -109,9 +109,32 @@ export type CallRole = (typeof callRoles)[number];
 export const modelRoleOf = (role: CallRole): ModelRole =>
   role === "generate" ? "generate" : "judge";
 
+/**
+ * The recipe a call is for, logged beside the request: the head revision it starts from (0
+ * for none) and, for generation, whether the page starts the recipe. `layout` is the key of
+ * the layout a first page's answer creates (ADR 0060); without it, the row's layout is the
+ * one `branch` names.
+ */
+export type CallRecipe = {
+  recipeId: string;
+  branch: string;
+  layout?: string;
+  baseRevision: number;
+  page?: RecipePage;
+};
+/**
+ * A call's role and the recipe it is for: generation and the sign-in judge always name
+ * one; a payment page's card judgement (ADR 0035 amendment of 2026-12-11) is for no recipe
+ * and names none.
+ */
+export type CallSubject =
+  | { role: Exclude<CallRole, "card-form">; recipe: CallRecipe }
+  | { role: "card-form"; recipe?: undefined };
+
 /** One model call a route makes, with what is logged of it (ADR 0012). */
-export type GenerationCall<T> = {
-  role: CallRole;
+export type GenerationCall<T> = CallSubject & GenerationCallBody<T>;
+/** What a call carries besides its role and recipe ({@link CallSubject}). */
+export type GenerationCallBody<T> = {
   /**
    * The role's prompt version (`generationPromptVersion`, `entryGenerationPromptVersion`,
    * `accountListGenerationPromptVersion`, `completionPromptVersion`,
@@ -122,19 +145,6 @@ export type GenerationCall<T> = {
   path: string;
   /** What is sent: the instructions and the input, as ADR 0012 requires. */
   request: { instructions: string; observation: unknown; [key: string]: unknown };
-  /**
-   * The recipe the call is for, logged beside the request: the head revision it starts
-   * from (0 for none) and, for generation, whether the page starts the recipe. `layout` is
-   * the key of the layout a first page's answer creates (ADR 0060); without it, the row's
-   * layout is the one `branch` names. A card judgement is for no recipe and has none.
-   */
-  recipe?: {
-    recipeId: string;
-    branch: string;
-    layout?: string;
-    baseRevision: number;
-    page?: RecipePage;
-  };
   /**
    * Checked once the request holds one of the owner's call slots, before credentials are
    * resolved. Other requests of the owner may run their own checks and calls meanwhile.
@@ -168,10 +178,8 @@ export type GenerationCall<T> = {
 };
 
 /** What the request log keeps of a request answered without a model call (ADR 0012). */
-export type UnsentRequest = Pick<
-  GenerationCall<unknown>,
-  "role" | "promptVersion" | "origin" | "path" | "request" | "recipe"
->;
+export type UnsentRequest = CallSubject &
+  Pick<GenerationCallBody<unknown>, "promptVersion" | "origin" | "path" | "request">;
 
 /**
  * The code a request answered without a model call is logged under: its unavailable
@@ -363,16 +371,16 @@ export interface GenerationBackend {
    */
   recordRejudge(recipeId: string, now: number): Promise<void>;
   /**
-   * How many of the owner's payment pages were sent for the card judgement since `since`
-   * (ADR 0035 amendment of 2026-12-11). The service counts its request log rows of the
-   * role that called a model; a device, which keeps no log, the times it keeps.
+   * How many card judgement requests of the owner's were sent to a model since `since` (ADR
+   * 0035 amendment of 2026-12-11): each request once, however many model calls its
+   * fallbacks made.
    */
   cardFormsSince(since: number): Promise<number>;
   /**
-   * Counts a card judgement at `now`, before its model call. The service counts the call's
-   * request log row instead, so writes nothing here.
+   * Counts a card judgement request at `now`, just before its first model call, and drops
+   * the counts before `expired`, which decide nothing any more.
    */
-  recordCardForm(now: number): Promise<void>;
+  recordCardForm(now: number, expired: number): Promise<void>;
   /**
    * Records a page's judgement at `now`, unanswered, with the digest of the inputs its
    * description shows: a new row, one whose verdict was `partial` or `optional`, or one

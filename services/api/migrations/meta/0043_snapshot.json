@@ -1,9 +1,56 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "8e06d3ce-d9af-42a1-8423-41ec00893c9d",
+  "id": "4d73d529-43eb-4e35-bf7a-7690d6e786c5",
   "prevId": "c683e05a-e748-450f-981a-cea430cd153e",
   "tables": {
+    "card_form_judgements": {
+      "name": "card_form_judgements",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "owner_id": {
+          "name": "owner_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "judged_at": {
+          "name": "judged_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "card_form_judgements_owner_judged": {
+          "name": "card_form_judgements_owner_judged",
+          "columns": ["owner_id", "judged_at"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "card_form_judgements_owner_id_owners_id_fk": {
+          "name": "card_form_judgements_owner_id_owners_id_fk",
+          "tableFrom": "card_form_judgements",
+          "tableTo": "owners",
+          "columnsFrom": ["owner_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "devices": {
       "name": "devices",
       "columns": {

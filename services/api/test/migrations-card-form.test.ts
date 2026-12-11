@@ -17,7 +17,7 @@ const row = (id: string, role: string) =>
     )
     .bind(id, owner, role, role === "card-form" ? null : "recipe");
 
-it("keeps the request log through 0043 and lets it hold a card judgement's rows", async () => {
+it("keeps the request log through 0043 and lets it hold a card judgement's rows and counts", async () => {
   const cardForm = migrations.findIndex((migration) =>
     migration.name.startsWith("0043_inference_log_card_form"),
   );
@@ -36,6 +36,16 @@ it("keeps the request log through 0043 and lets it hold a card judgement's rows"
     { id: "before-generate", role: "generate", recipe_id: "recipe" },
     { id: "before-judge", role: "judge", recipe_id: "recipe" },
   ]);
+  // The day's card judgement requests, one row each, counted by owner and time.
+  await db
+    .prepare("INSERT INTO card_form_judgements (id, owner_id, judged_at) VALUES ('card', ?, 2)")
+    .bind(owner)
+    .run();
+  expect(
+    (await db.prepare("PRAGMA index_list(card_form_judgements)").all()).results.map(
+      (index) => (index as { name: string }).name,
+    ),
+  ).toContain("card_form_judgements_owner_judged");
   expect((await db.prepare("PRAGMA foreign_key_check").all()).results).toEqual([]);
   expect(
     (await db.prepare("PRAGMA index_list(inference_log)").all()).results.map(

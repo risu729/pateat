@@ -66,10 +66,7 @@ export const DEVICE_GENERATION_KEY = "pateat.device-generation.v1";
 export const DEVICE_GENERATION_ORIGIN = "pateat-device:";
 /** Entries of each list the record keeps at once; the oldest go first. */
 export const MAX_DEVICE_GENERATION_ENTRIES = 2_000;
-/**
- * How long a page judged again for a watched login, or a payment page's card judgement, is
- * counted: a day.
- */
+/** How long a page judged again for a watched login is counted: a day. */
 const REJUDGES_KEPT_MS = 24 * 60 * 60 * 1000;
 
 const textSchema = v.pipe(v.string(), v.maxLength(2048));
@@ -518,14 +515,11 @@ export function createDeviceGenerationBackend(options: {
     async cardFormsSince(since) {
       return (await current()).cardForms.filter((entry) => entry.at >= since).length;
     },
-    recordCardForm(at) {
-      // Only the UTC day's count is read, so entries a day old go.
+    recordCardForm(at, expired) {
+      // Only the UTC day's count is read, so earlier days' entries go.
       return change((record) => ({
         ...record,
-        cardForms: [
-          ...record.cardForms.filter((entry) => entry.at > at - REJUDGES_KEPT_MS),
-          { at },
-        ],
+        cardForms: [...record.cardForms.filter((entry) => entry.at >= expired), { at }],
       }));
     },
     async recordJudgement(judged, at, stale, inputs) {

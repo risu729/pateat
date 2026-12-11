@@ -1,8 +1,9 @@
-import type {
-  CardFormAbstention,
-  CardFormRequest,
-  CardFormResult,
-  GenerationUnavailableReason,
+import {
+  cardFormResultFits,
+  type CardFormAbstention,
+  type CardFormRequest,
+  type CardFormResult,
+  type GenerationUnavailableReason,
 } from "@pateat/contracts";
 import type { ServiceConnection } from "./runtime";
 import type { ServiceTransport, TransportFailure } from "./transport";
@@ -52,12 +53,17 @@ export function createCardFormService(options: {
       if (answer.kind === "rejected") return { outcome: "failed", reason: "device-rejected" };
       if (answer.kind === "failed") return { outcome: "failed", reason: answer.error };
       const { result } = answer;
-      if (result.status === "judged")
+      if (result.status === "judged") {
+        // Kept only when it names the request's own inputs and frames, each once, and frames
+        // only for a top document.
+        if (!cardFormResultFits(request, result))
+          return { outcome: "failed", reason: "unexpected-response" };
         return {
           outcome: "judged",
           details: result.details,
           ...(result.frames ? { frames: result.frames } : {}),
         };
+      }
       if (result.status === "abstained") return { outcome: "abstained", reason: result.reason };
       if (result.status === "failed") return { outcome: "failed", reason: result.error };
       // A model call reaches here only when the transport makes no device calls.

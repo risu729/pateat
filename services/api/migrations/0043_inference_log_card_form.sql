@@ -1,3 +1,11 @@
+CREATE TABLE `card_form_judgements` (
+	`id` text PRIMARY KEY NOT NULL,
+	`owner_id` text NOT NULL,
+	`judged_at` integer NOT NULL,
+	FOREIGN KEY (`owner_id`) REFERENCES `owners`(`id`) ON UPDATE no action ON DELETE no action
+);
+--> statement-breakpoint
+CREATE INDEX `card_form_judgements_owner_judged` ON `card_form_judgements` (`owner_id`,`judged_at`);--> statement-breakpoint
 PRAGMA foreign_keys=OFF;--> statement-breakpoint
 CREATE TABLE `__new_inference_log` (
 	`id` text PRIMARY KEY NOT NULL,

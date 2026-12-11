@@ -111,11 +111,10 @@ const accountReference = { provider: identifier, server: vaultServerSchema, user
  * a birth date in the input's `format`, the last four digits of a phone number or of a
  * card number, a card's security code, its whole number or its expiry date in the input's
  * `format`, a PIN, or, from the login item's own custom fields, the answer to a secret
- * question or a member or customer number. A card's holder name and brand (`card-name`,
- * `card-brand`) are only ever a payment form's inputs (ADR 0035 amendment of
- * 2026-12-11), which the sign-in judge never names.
+ * question or a member or customer number. Sign-in recipes, the judge's answer, the synced
+ * detail links and the popup's detail messages take these only.
  */
-export const loginDetailSchema = v.picklist([
+export const signInDetailSchema = v.picklist([
   "birth-date",
   "phone-last-4",
   "card-last-4",
@@ -125,6 +124,16 @@ export const loginDetailSchema = v.picklist([
   "pin",
   "secret-answer",
   "member-id",
+]);
+export type SignInDetail = v.InferOutput<typeof signInDetailSchema>;
+/**
+ * Every detail Pateat makes a value of: the sign-in details ({@link signInDetailSchema}),
+ * and a card's holder name and brand (`card-name`, `card-brand`), which are only ever a
+ * payment form's inputs (ADR 0035 amendment of 2026-12-11): no sign-in recipe, judge
+ * answer or detail link names them.
+ */
+export const loginDetailSchema = v.picklist([
+  ...signInDetailSchema.options,
   "card-name",
   "card-brand",
 ]);
@@ -285,7 +294,7 @@ export const detailLinkSchema = v.strictObject({
   ...accountReference,
   /** The login item. */
   itemId: identifier,
-  detail: loginDetailSchema,
+  detail: signInDetailSchema,
   source: v.strictObject({ itemId: identifier, field: detailSourceFieldSchema }),
   /**
    * Only for a secret question's answer: the question the page showed when the owner

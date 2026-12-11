@@ -3,20 +3,26 @@ import { describe, expect, it } from "vitest";
 import {
   cardFormComplete,
   cardFormRequestSchema,
+  cardFormResultFits,
   cardFormResultSchema,
   cardFrameFillable,
+  cardFrameRoleFits,
   type CardDetail,
   type CardFormRequest,
   type CardFrame,
   type CardFrameRole,
   type JudgedCardDocument,
 } from "./card-form";
+import { detailFieldSchema } from "./login/details";
+import { loginHandlerSchema } from "./login/route-schema";
 import {
   detailFieldRefusal,
   detailInputRefusal,
   loginObservationSchema,
+  observedAutocompleteTokens,
   type ObservedCandidate,
 } from "./observation";
+import { createDefaultSettings, detailLinkSchema, localSettingsSchema } from "./settings";
 
 // ADR 0035 amendment of 2026-12-11: the card judgement's request and answer, synthetic.
 
@@ -86,8 +92,62 @@ describe("the card judgement's request (ADR 0035 amendment of 2026-12-11)", () =
     );
     expect(shown((copy) => (copy.frames![0]!.name = "frame1"))).toBe(false);
     expect(shown((copy) => (copy.frames![0]!.nearText = ["Total ½"]))).toBe(false);
-    // Locators and the box are no text.
+    // An attribute locator and the box are no text.
     expect(shown((copy) => (copy.observation.candidates[0]!.target.value = "cc-1"))).toBe(true);
+  });
+
+  it.each([
+    ["a button's text", 1, { by: "text", value: "Pay ¥3,000" }],
+    ["a field's visible name", 0, { by: "label", value: "Card ending 4242" }],
+    ["a control's accessible name", 1, { by: "accessible-name", value: "Pay 30 USD" }],
+    ["a button's text in the sign-in form", 1, { by: "password-form-text", value: "Pay ３ EUR" }],
+  ] as const)("refuses a number in %s", (_name, index, target) => {
+    const copy = structuredClone(request);
+    copy.observation.candidates[index]!.target = target;
+    expect(v.is(cardFormRequestSchema, copy)).toBe(false);
+    copy.observation.candidates[index]!.target = { ...target, value: "Pay [number] JPY" };
+    expect(v.is(cardFormRequestSchema, copy)).toBe(true);
+  });
+
+  const field = request.observation.candidates[0]!;
+  const parts = (count: number, extra: (part: number) => Partial<ObservedCandidate>) =>
+    Array.from({ length: count }, (_entry, index) => ({
+      ...field,
+      id: `p${index + 1}`,
+      target: { by: "id" as const, value: `p${index + 1}` },
+      ...extra(index + 1),
+    }));
+  it.each([
+    [
+      "a split identifier's parts",
+      parts(2, (part) => ({ maxLength: 4, split: { group: "id", part, of: 2 } })),
+    ],
+    [
+      "a secret's chosen characters",
+      parts(3, (member) => ({
+        role: "password",
+        maxLength: 1,
+        characters: { group: "pw", member, of: 3 },
+      })),
+    ],
+    ["a software keypad", [{ ...field, keypad: { by: "id", value: "keys" } }]],
+    ["a click layer", [{ ...field, role: "button", label: "Pay", overlaid: true }]],
+  ] as const)("refuses a login page's own description of inputs: %s", (_name, inputs) => {
+    const observation = {
+      ...request.observation,
+      candidates: [...inputs, request.observation.candidates[1]!],
+    };
+    // A login page's description takes them.
+    expect(v.is(loginObservationSchema, observation)).toBe(true);
+    expect(v.is(cardFormRequestSchema, { ...request, observation })).toBe(false);
+  });
+
+  it("describes a card input's autofill field name", () => {
+    for (const token of ["cc-number", "cc-exp", "cc-exp-month", "cc-exp-year", "cc-csc"])
+      expect(observedAutocompleteTokens).toContain(token);
+    const copy = structuredClone(request);
+    copy.observation.candidates[0]!.autocomplete = "cc-name";
+    expect(v.is(cardFormRequestSchema, copy)).toBe(true);
   });
 
   it("refuses a signed-in page's texts, duplicate frames and an unknown frame ID", () => {
@@ -130,6 +190,146 @@ describe("the card judgement's answer", () => {
         rejection: { check: "json" },
       }),
     ).toBe(false);
+  });
+});
+
+describe("the card judgement's answer, against its request", () => {
+  const judged = (details: unknown[], frames?: unknown[]) =>
+    v.is(cardFormResultSchema, {
+      version: 1,
+      status: "judged",
+      details,
+      ...(frames ? { frames } : {}),
+    });
+
+  it("ties a format to a card's expiry date and its parts", () => {
+    expect(judged([{ candidate: "c1", field: "card-expiry", format: "mm/yy" }])).toBe(true);
+    expect(judged([{ candidate: "c1", field: "card-expiry", part: "year", format: "yy" }])).toBe(
+      true,
+    );
+    expect(judged([{ candidate: "c1", field: "card-expiry", part: "month", format: "m" }])).toBe(
+      true,
+    );
+    // An expiry date always has a format; nothing else has one.
+    expect(judged([{ candidate: "c1", field: "card-expiry" }])).toBe(false);
+    expect(judged([{ candidate: "c1", field: "card-number", format: "mm/yy" }])).toBe(false);
+    expect(judged([{ candidate: "c1", field: "card-code", format: "yyyy" }])).toBe(false);
+    // A part's format is its own, and a whole date's is the date's.
+    expect(judged([{ candidate: "c1", field: "card-expiry", part: "year", format: "mm" }])).toBe(
+      false,
+    );
+    expect(judged([{ candidate: "c1", field: "card-expiry", part: "month", format: "mmyy" }])).toBe(
+      false,
+    );
+    expect(judged([{ candidate: "c1", field: "card-expiry", format: "yy" }])).toBe(false);
+    expect(judged([{ candidate: "c1", field: "card-expiry", part: "day", format: "dd" }])).toBe(
+      false,
+    );
+    // Only a card number has digit groups, with no format; only an expiry date months.
+    expect(judged([{ candidate: "c1", field: "card-number", part: 1 }])).toBe(true);
+    expect(judged([{ candidate: "c1", field: "card-number", part: 1, format: "yy" }])).toBe(false);
+    expect(judged([{ candidate: "c1", field: "card-code", part: 1 }])).toBe(false);
+    expect(judged([{ candidate: "c1", field: "card-number", part: "month", format: "mm" }])).toBe(
+      false,
+    );
+  });
+
+  it("fits only the request's own inputs and frames, and frames only for a top document", () => {
+    const named = { details: [{ candidate: "c1", field: "card-name" as const }] };
+    const framed = {
+      details: [],
+      frames: [{ frame: "frame:1", role: "payment-provider" as const }],
+    };
+    expect(cardFormResultFits(request, named)).toBe(true);
+    expect(cardFormResultFits(request, framed)).toBe(true);
+    expect(cardFormResultFits(request, { ...named, ...framed, details: named.details })).toBe(true);
+    expect(
+      cardFormResultFits(request, { details: [{ candidate: "c9", field: "card-name" }] }),
+    ).toBe(false);
+    expect(
+      cardFormResultFits(request, {
+        details: [
+          { candidate: "c1", field: "card-name" },
+          { candidate: "c1", field: "card-number" },
+        ],
+      }),
+    ).toBe(false);
+    expect(
+      cardFormResultFits(request, { details: [], frames: [{ frame: "frame:2", role: "unclear" }] }),
+    ).toBe(false);
+    expect(
+      cardFormResultFits(request, {
+        details: [],
+        frames: [
+          { frame: "frame:1", role: "unclear" },
+          { frame: "frame:1", role: "unrelated" },
+        ],
+      }),
+    ).toBe(false);
+    const { frames: _frames, ...withoutFrames } = request;
+    const inFrame = { ...withoutFrames, document: "frame" as const };
+    expect(cardFormResultFits(inFrame, named)).toBe(true);
+    expect(cardFormResultFits(inFrame, framed)).toBe(false);
+  });
+
+  it("calls a frame of another site never the page's own", () => {
+    const page = "https://shop.example.test";
+    expect(cardFrameRoleFits(page, { origin: "https://pay.shop.example.test" }, "same-site")).toBe(
+      true,
+    );
+    expect(cardFrameRoleFits(page, { origin: "https://js.payments.example" }, "same-site")).toBe(
+      false,
+    );
+    for (const role of ["payment-provider", "unrelated", "unclear"] as const)
+      expect(cardFrameRoleFits(page, { origin: "https://js.payments.example" }, role)).toBe(true);
+    // Each name under a private suffix is its own site.
+    expect(
+      cardFrameRoleFits(
+        "https://shop.github.io",
+        { origin: "https://payments.github.io" },
+        "same-site",
+      ),
+    ).toBe(false);
+    // A frame without an origin, as `about:blank`, is judged from the top page only.
+    expect(cardFrameRoleFits(page, {}, "same-site")).toBe(true);
+  });
+});
+
+describe("a card's holder name and brand outside a payment form", () => {
+  it("are in no sign-in recipe's detail handler", () => {
+    const handler = (detail: string) => ({
+      kind: "detail",
+      path: "/verify",
+      fields: [{ detail, target: { by: "id", value: "answer" } }],
+      target: { by: "id", value: "next" },
+    });
+    expect(v.is(loginHandlerSchema, handler("member-id"))).toBe(true);
+    for (const detail of ["card-name", "card-brand"]) {
+      expect(v.is(loginHandlerSchema, handler(detail))).toBe(false);
+      expect(v.is(detailFieldSchema, { detail, target: { by: "id", value: "n" } })).toBe(false);
+    }
+  });
+
+  it("are in no synced detail link", () => {
+    const link = {
+      origin: "https://shop.example.test",
+      provider: "bitwarden",
+      server: "cloud-us",
+      userId: "synthetic-user",
+      itemId: "login",
+      detail: "card-number",
+      source: { itemId: "card", field: "card.number" },
+    };
+    const settings = (detail: string) => ({
+      ...createDefaultSettings(),
+      detailLinks: [{ ...link, detail }],
+    });
+    expect(v.is(detailLinkSchema, link)).toBe(true);
+    expect(v.is(localSettingsSchema, settings("card-number"))).toBe(true);
+    for (const detail of ["card-name", "card-brand"]) {
+      expect(v.is(detailLinkSchema, { ...link, detail })).toBe(false);
+      expect(v.is(localSettingsSchema, settings(detail))).toBe(false);
+    }
   });
 });
 

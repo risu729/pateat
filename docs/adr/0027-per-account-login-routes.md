@@ -1751,12 +1751,13 @@ Decision:
   extension's split rule now reads them the same way: a `maxlength` of 0 or past 1024,
   or any on a number input, counts as none; an input's `autocomplete` is read as the
   description reads it, so `section-otp one-time-code` is marked and a token it never
-  shows, such as `cc-number`, is no refusal; and only the inputs the description shows
-  as fill fields (text, email, tel, number and password) are counted, so a search or
-  date input in the form, or outside any form beside inputs outside any form, no longer
-  refuses the split and takes no digit. An email or other text input still refuses it.
-  The shape the digits keep is the one-digit shape only when every input declares
-  `maxlength` 1 and passes the TOTP fill rule.
+  shows, such as `transaction-amount`, is no refusal (a card's, as `cc-number`, until
+  the description showed them for the card judgement, ADR 0035 amendment of 2026-12-11);
+  and only the inputs the description shows as fill fields (text, email, tel, number and
+  password) are counted, so a search or date input in the form, or outside any form
+  beside inputs outside any form, no longer refuses the split and takes no digit. An
+  email or other text input still refuses it. The shape the digits keep is the one-digit
+  shape only when every input declares `maxlength` 1 and passes the TOTP fill rule.
 - Nor does the login count an input the description leaves out as not shown, such as a
   honeypot or an SMS autofill field hidden from assistive technology, moved off the
   screen, transparent or tiny: such an input takes no digit. A code is never typed whole
@@ -1770,7 +1771,8 @@ Decision:
   `totpCodeRefusal`; another such input or code input in its form refuses it
   (`several-code-fields`). The extension's TOTP fill rule (`acceptsSecret` for `otp`)
   takes the same input, reading `autocomplete` as the description does: a token it does
-  not describe, such as `cc-csc`, counts as none. A `tel` input without a `maxlength`
+  not describe, such as `transaction-amount`, counts as none (`cc-csc` did until ADR
+  0035's amendment of 2026-12-11). A `tel` input without a `maxlength`
   still does not, as a phone number's field is one, nor a number input.
 - Only the judge's code takes such an input on the service. `isCodeField` is unchanged,
   so such an input does not make a page a code page anywhere else: the service never

@@ -5,7 +5,7 @@ import {
   detailFormatSchema,
   detailPartFormatFits,
   detailPartFormatSchema,
-  loginDetailSchema,
+  signInDetailSchema,
   type DatePart,
   type DetailFormat,
   type DetailPartFormat,
@@ -50,7 +50,7 @@ export function detailLength(entry: {
 /** One input asks for the whole value. */
 const wholeDetailFieldSchema = v.pipe(
   v.strictObject({
-    detail: loginDetailSchema,
+    detail: signInDetailSchema,
     format: v.optional(detailFormatSchema),
     target: loginFieldTargetSchema,
   }),
@@ -141,7 +141,7 @@ export function detailPartsFit(
  */
 const splitDetailFieldSchema = v.pipe(
   v.strictObject({
-    detail: loginDetailSchema,
+    detail: signInDetailSchema,
     parts: v.pipe(v.array(detailPartSchema), v.minLength(2), v.maxLength(MAX_DETAIL_PARTS)),
   }),
   v.check(
@@ -149,7 +149,11 @@ const splitDetailFieldSchema = v.pipe(
     "A split value has each of its parts once, as its detail allows",
   ),
 );
-/** What a `detail` handler's field asks for: a value in one input, or one split over several. */
+/**
+ * What a `detail` handler's field asks for: a value in one input, or one split over several,
+ * of a sign-in detail only (`signInDetailSchema`): a card's holder name and brand are a
+ * payment form's (ADR 0035 amendment of 2026-12-11), which no recipe holds.
+ */
 export const detailFieldSchema = v.union([wholeDetailFieldSchema, splitDetailFieldSchema]);
 export type DetailField = v.InferOutput<typeof detailFieldSchema>;
 export type DetailPart = v.InferOutput<typeof detailPartSchema>;

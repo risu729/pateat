@@ -1,4 +1,10 @@
-import type { CardFrame, LoginObservation, ObservedCandidate } from "@pateat/contracts";
+import {
+  cardFormResultSchema,
+  type CardFrame,
+  type LoginObservation,
+  type ObservedCandidate,
+} from "@pateat/contracts";
+import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 import { cardFormInstructions, createCardFormJudge } from "./card-form";
 import { textModel, textResult } from "./testing/fake-models";
@@ -108,8 +114,7 @@ describe("card judgement (ADR 0035 amendment of 2026-12-11)", () => {
         { candidate: "c3", field: "card-number", part: "3" },
         { candidate: "c4", field: "card-number", part: "4" },
         { candidate: "c9", field: "card-expiry", part: "month" },
-        // A select's year is matched by its four digits whatever the model says.
-        { candidate: "c10", field: "card-expiry", part: "year", format: "yy" },
+        { candidate: "c10", field: "card-expiry", part: "year" },
       ]),
     );
     expect(await run(top())).toMatchObject({
@@ -121,10 +126,41 @@ describe("card judgement (ADR 0035 amendment of 2026-12-11)", () => {
           { candidate: "c3", field: "card-number", part: 3 },
           { candidate: "c4", field: "card-number", part: 4 },
           { candidate: "c9", field: "card-expiry", part: "month", format: "mm" },
+          // A select's year named without a format is matched by its four digits.
           { candidate: "c10", field: "card-expiry", part: "year", format: "yyyy" },
         ],
       },
     });
+  });
+
+  it("keeps a select's year written with two digits as the model named it", async () => {
+    // The device matches the year select's options by four digits or two whatever the
+    // format says (ADR 0061), so the answer is kept as given rather than made `yyyy`.
+    const { judge: run } = judge(
+      cardForm([
+        whole[0],
+        { candidate: "c9", field: "card-expiry", part: "month", format: "mm" },
+        { candidate: "c10", field: "card-expiry", part: "year", format: "yy" },
+        whole[2],
+      ]),
+    );
+    const judged = await run(top());
+    expect(judged).toMatchObject({
+      status: "ok",
+      value: {
+        details: [
+          whole[0],
+          { candidate: "c9", field: "card-expiry", part: "month", format: "mm" },
+          { candidate: "c10", field: "card-expiry", part: "year", format: "yy" },
+          whole[2],
+        ],
+      },
+    });
+    // The answer the service sends passes the result contract.
+    if (judged.status !== "ok") throw new Error(judged.status);
+    expect(v.is(cardFormResultSchema, { version: 1, status: "judged", ...judged.value })).toBe(
+      true,
+    );
   });
 
   it("names the frames of a top page whose card inputs are all in frames", async () => {
@@ -228,6 +264,112 @@ describe("card judgement (ADR 0035 amendment of 2026-12-11)", () => {
       error: "invalid-request",
     });
     expect(model.doGenerateCalls).toHaveLength(1);
+  });
+
+  it.each([
+    ["the number's input marked as the code's", "c13", "cc-csc", "card-number"],
+    ["the code's input marked as the number's", "c6", "cc-number", "card-code"],
+    ["the name's input marked as a postal code", "c7", "postal-code", "card-name"],
+    ["the name's input marked as a person's name", "c7", "name", "card-name"],
+    ["the number's input marked as a phone number", "c13", "tel", "card-number"],
+    ["the number's input marked as a birthday", "c13", "bday", "card-number"],
+    ["the expiry's input marked as its month", "c5", "cc-exp-month", "card-expiry"],
+  ] as const)("refuses %s", async (_name, id, autocomplete, field) => {
+    const page: LoginObservation = {
+      ...paymentPage,
+      candidates: paymentPage.candidates.map((candidate) =>
+        candidate.id === id ? { ...candidate, autocomplete } : candidate,
+      ),
+    };
+    const details = [...whole, { candidate: "c7", field: "card-name" }].filter(
+      (entry) => entry.field === field || entry.candidate !== id,
+    );
+    expect(await judge(cardForm(details)).judge(top(page))).toMatchObject({
+      status: "failed",
+      error: "invalid-output",
+      detail: "autocomplete",
+    });
+  });
+
+  it.each(["username", "email", "current-password", "new-password", "one-time-code"] as const)(
+    "refuses a card input marked as a sign-in field (%s)",
+    async (autocomplete) => {
+      const page: LoginObservation = {
+        ...paymentPage,
+        candidates: paymentPage.candidates.map((candidate) =>
+          candidate.id === "c13" ? { ...candidate, autocomplete } : candidate,
+        ),
+      };
+      expect(await judge(cardForm(whole)).judge(top(page))).toMatchObject({
+        status: "failed",
+        detail: "sign-in-field",
+      });
+    },
+  );
+
+  it("takes card inputs marked as their own detail, or not at all", async () => {
+    const marks: Record<string, ObservedCandidate["autocomplete"]> = {
+      c1: "cc-number",
+      c2: "cc-number",
+      c3: "off",
+      c4: "cc-number",
+      c6: "cc-csc",
+      c7: "cc-name",
+      c8: "cc-type",
+      c9: "cc-exp-month",
+      c10: "cc-exp-year",
+    };
+    const page: LoginObservation = {
+      ...paymentPage,
+      candidates: paymentPage.candidates.map((candidate) =>
+        marks[candidate.id] ? { ...candidate, autocomplete: marks[candidate.id] } : candidate,
+      ),
+    };
+    const details = [
+      ...["c1", "c2", "c3", "c4"].map((candidate, index) => ({
+        candidate,
+        field: "card-number",
+        part: String(index + 1),
+      })),
+      { candidate: "c9", field: "card-expiry", part: "month", format: "mm" },
+      { candidate: "c10", field: "card-expiry", part: "year", format: "yyyy" },
+      { candidate: "c6", field: "card-code" },
+      { candidate: "c7", field: "card-name" },
+      { candidate: "c8", field: "card-brand" },
+    ];
+    expect(await judge(cardForm(details)).judge(top(page))).toMatchObject({ status: "ok" });
+    // A whole expiry date's input is marked as the whole date.
+    const dated = {
+      ...paymentPage,
+      candidates: paymentPage.candidates.map((candidate) =>
+        candidate.id === "c5" ? { ...candidate, autocomplete: "cc-exp" as const } : candidate,
+      ),
+    };
+    expect(await judge(cardForm(whole)).judge(top(dated))).toMatchObject({ status: "ok" });
+  });
+
+  it("refuses a frame of another site named the page's own", async () => {
+    const sameSite = { ...frame, id: "frame:2", origin: "https://pay.shop.example.test" };
+    const blank = { ...frame, id: "frame:3", origin: undefined };
+    const frames = [frame, sameSite, blank];
+    const named = (role: string) =>
+      cardForm(
+        [],
+        [
+          { frame: "frame:1", role },
+          { frame: "frame:2", role: "same-site" },
+          { frame: "frame:3", role: "same-site" },
+        ],
+      );
+    expect(await judge(named("same-site")).judge(top(frameTop, frames))).toMatchObject({
+      status: "failed",
+      error: "invalid-output",
+      detail: "frame-site",
+    });
+    const roles = ["payment-provider", "unrelated", "unclear"];
+    expect(
+      await Promise.all(roles.map((role) => judge(named(role)).judge(top(frameTop, frames)))),
+    ).toMatchObject(roles.map(() => ({ status: "ok" })));
   });
 
   it("refuses inputs that are not one form", async () => {

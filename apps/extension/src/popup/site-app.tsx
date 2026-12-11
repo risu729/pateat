@@ -3,7 +3,7 @@ import { i18n } from "../i18n";
 import {
   isSiteAllowed,
   siteDefaultConnection,
-  type LoginDetail,
+  type SignInDetail,
   type SiteAccountsResponse,
 } from "@pateat/contracts";
 import { useQueryClient } from "@tanstack/react-query";
@@ -90,7 +90,7 @@ export function SiteApp({
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
   // The vault field picked for each detail the page asks for; the best guess otherwise.
-  const [detailPicks, setDetailPicks] = useState<Partial<Record<LoginDetail, string>>>({});
+  const [detailPicks, setDetailPicks] = useState<Partial<Record<SignInDetail, string>>>({});
   const [notice, setNotice] = useState<{ text?: NoticeText; tone: Tone }>({ tone: "success" });
   const [chosen, setChosen] = useState("");
   const [picked, setPicked] = useState("");

@@ -6,7 +6,7 @@ import {
   type LoginObservation,
   type ObservedCandidate,
 } from "@pateat/contracts";
-import { CARD_FORM_JUDGEMENTS_PER_DAY } from "@pateat/generation";
+import { CARD_FORM_JUDGEMENTS_PER_DAY, type UnsentRequest } from "@pateat/generation";
 import { cardFormInstructions, cardFormPromptVersion } from "@pateat/inference";
 import { env, exports } from "cloudflare:workers";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -20,7 +20,9 @@ const TOKEN_URL = "https://api.anthropic.com/v1/oauth/token";
 const MESSAGES_URL = "https://api.anthropic.com/v1/messages";
 const ORIGIN = "https://shop.example.test";
 
-let replies: string[] = [];
+/** A queued reply that refuses, so the request asks the role's next model. */
+const REFUSAL = { refusal: "cyber" } as const;
+let replies: (string | typeof REFUSAL)[] = [];
 let sent: { body: unknown }[] = [];
 const originalFetch = globalThis.fetch;
 
@@ -37,7 +39,16 @@ beforeAll(() => {
       sent.push({ body: await outbound.json() });
       const reply = replies.shift();
       if (reply === undefined) throw new Error("No synthetic reply queued");
-      return Response.json(message(reply));
+      return Response.json(
+        typeof reply === "string"
+          ? message(reply)
+          : {
+              ...message(""),
+              content: [],
+              stop_reason: "refusal",
+              stop_details: { type: "refusal", category: reply.refusal, explanation: "synthetic" },
+            },
+      );
     }
     return originalFetch(input, init);
   });
@@ -107,6 +118,28 @@ const rows = (sql: string, ...values: unknown[]) =>
     .bind(...values)
     .all<Record<string, unknown>>()
     .then((result) => result.results);
+const utcDay = (at: number) => at - (at % 86_400_000);
+/** `count` card judgement requests of the owner's, the first at `at`, each a moment before. */
+const counted = (ownerId: string, count: number, at: number) =>
+  Array.from({ length: count }, (_entry, index) =>
+    env.DB.prepare(
+      "INSERT INTO card_form_judgements (id, owner_id, judged_at) VALUES (?, ?, ?)",
+    ).bind(crypto.randomUUID(), ownerId, at - index),
+  );
+/** The owner's counted card judgement requests: of today, and kept at all. */
+async function countOf(ownerId: string) {
+  const since = utcDay(Date.now());
+  const [today] = await rows(
+    "SELECT COUNT(*) AS n FROM card_form_judgements WHERE owner_id = ? AND judged_at >= ?",
+    ownerId,
+    since,
+  );
+  const [all] = await rows(
+    "SELECT COUNT(*) AS n FROM card_form_judgements WHERE owner_id = ?",
+    ownerId,
+  );
+  return { today: today!["n"], all: all!["n"] };
+}
 const logOf = (ownerId: string) =>
   rows(
     "SELECT role, source, model_id, prompt_version, outcome, recipe_id, branch, layout, base_revision, recipe_page, result FROM inference_log WHERE owner_id = ? ORDER BY created_at",
@@ -263,41 +296,107 @@ describe("card judgement of a payment page (ADR 0035 amendment of 2026-12-11)", 
     expect(sent).toHaveLength(2);
   });
 
-  it("stops at the owner's daily count of card judgements, counted from the log", async () => {
-    const device = await owner();
-    const now = Date.now();
-    await env.DB.batch(
-      Array.from({ length: CARD_FORM_JUDGEMENTS_PER_DAY }, (_entry, index) =>
-        env.DB.prepare(
-          "INSERT INTO inference_log (id, owner_id, role, provider, model_id, origin, path, request, outcome, cost_micro_usd, created_at) VALUES (?, ?, 'card-form', 'anthropic', 'claude-opus-5-5', ?, '/checkout', '{}', 'ok', 0, ?)",
-        ).bind(`card-${device.ownerId}-${index}`, device.ownerId, ORIGIN, now - index),
-      ),
-    );
+  it("counts each request once in its UTC day, and stops at the owner's daily count", async () => {
+    // 30 seconds past a UTC midnight, so yesterday's requests are a minute old.
+    const now = Date.UTC(2026, 11, 11, 0, 0, 30);
+    const today = Date.UTC(2026, 11, 11);
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+    try {
+      const device = await owner();
+      const other = await owner();
+      await env.DB.batch([
+        // Yesterday's requests, and the other owner's of today, count for nothing.
+        ...counted(device.ownerId, CARD_FORM_JUDGEMENTS_PER_DAY, today - 60_000),
+        ...counted(other.ownerId, CARD_FORM_JUDGEMENTS_PER_DAY, now),
+        // Nor do request log rows, sent or not: the count is of requests.
+        ...Array.from({ length: CARD_FORM_JUDGEMENTS_PER_DAY }, (_entry, index) =>
+          env.DB.prepare(
+            "INSERT INTO inference_log (id, owner_id, role, provider, model_id, origin, path, request, outcome, cost_micro_usd, created_at) VALUES (?, ?, 'card-form', ?, ?, ?, '/checkout', '{}', ?, 0, ?)",
+          ).bind(
+            `card-${device.ownerId}-${index}`,
+            device.ownerId,
+            index % 2 ? "anthropic" : null,
+            index % 2 ? "claude-opus-5-5" : null,
+            ORIGIN,
+            index % 2 ? "ok" : "busy",
+            now - 1 - index,
+          ),
+        ),
+        // One request short of the day's count.
+        ...counted(device.ownerId, CARD_FORM_JUDGEMENTS_PER_DAY - 1, now),
+      ]);
+      const request = { document: "frame", observation: page };
+      // A request answered without a call is not counted.
+      expect(
+        await judge(device, { ...request, observation: { ...page, complete: false } }),
+      ).toMatchObject({ status: "failed", error: "incomplete-observation" });
+      // The day's last request: its first model refuses and the next answers, two calls
+      // and two request log rows, one request counted.
+      replies.push(REFUSAL, judged.replace(/,"frames":\[[^\]]*\]/u, ""));
+      expect(await judge(device, request)).toMatchObject({ status: "judged" });
+      expect(sent).toHaveLength(2);
+      const called = await rows(
+        "SELECT outcome FROM inference_log WHERE owner_id = ? AND created_at = ? AND model_id IS NOT NULL",
+        device.ownerId,
+        now,
+      );
+      expect(called.map((row) => row["outcome"]).toSorted()).toEqual(["ok", "refused"]);
+      // Yesterday's went with it.
+      expect(await countOf(device.ownerId)).toEqual({
+        today: CARD_FORM_JUDGEMENTS_PER_DAY,
+        all: CARD_FORM_JUDGEMENTS_PER_DAY,
+      });
+
+      expect(await judge(device, request)).toEqual({
+        version: 1,
+        status: "unavailable",
+        reason: "card-form-limit",
+      });
+      // The same page refused again adds no row (ADR 0012), nor a count.
+      await judge(device, request);
+      expect(sent).toHaveLength(2);
+      expect(
+        await rows(
+          "SELECT outcome, model_id, recipe_id FROM inference_log WHERE owner_id = ? AND model_id IS NULL AND created_at = ?",
+          device.ownerId,
+          now,
+        ),
+      ).toEqual([
+        { outcome: "incomplete-observation", model_id: null, recipe_id: null },
+        { outcome: "card-form-limit", model_id: null, recipe_id: null },
+      ]);
+      expect((await countOf(device.ownerId)).today).toBe(CARD_FORM_JUDGEMENTS_PER_DAY);
+      // The other owner's day is full too, the first owner's requests counting nothing there.
+      expect(await judge(other, request)).toMatchObject({ reason: "card-form-limit" });
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it("never refuses for the count a request whose calls a device's own key made", async () => {
+    const device = await owner({ claude: false });
+    await env.DB.batch(counted(device.ownerId, CARD_FORM_JUDGEMENTS_PER_DAY - 1, Date.now()));
     const request = { document: "frame", observation: page };
-    expect(await judge(device, request)).toEqual({
+    const first = await judge(device, { ...request, deviceModel: { responses: [] } });
+    if (first.status !== "model-call") throw new Error(first.status);
+    // Another request takes the day's last while the device calls the model.
+    await env.DB.batch(counted(device.ownerId, 1, Date.now()));
+    const response: DeviceModelResponse = {
+      kind: "response",
+      request: await deviceModelRequestHash(first.call.body),
+      status: 200,
+      body: JSON.stringify(message(judged.replace(/,"frames":\[[^\]]*\]/u, ""))),
+    };
+    expect(
+      await judge(device, { ...request, deviceModel: { responses: [response] } }),
+    ).toMatchObject({ status: "judged" });
+    expect((await countOf(device.ownerId)).today).toBe(CARD_FORM_JUDGEMENTS_PER_DAY + 1);
+    // A new request of the device is refused before any call.
+    expect(await judge(device, { ...request, deviceModel: { responses: [] } })).toEqual({
       version: 1,
       status: "unavailable",
       reason: "card-form-limit",
     });
-    // The same page refused again adds no row (ADR 0012).
-    await judge(device, request);
-    expect(sent).toEqual([]);
-    const unsent = await rows(
-      "SELECT outcome, model_id, recipe_id FROM inference_log WHERE owner_id = ? AND model_id IS NULL",
-      device.ownerId,
-    );
-    expect(unsent).toEqual([{ outcome: "card-form-limit", model_id: null, recipe_id: null }]);
-    // Rows of other roles and requests answered without a call do not count.
-    const other = await owner();
-    await env.DB.prepare(
-      "INSERT INTO inference_log (id, owner_id, role, provider, model_id, origin, path, request, outcome, cost_micro_usd, created_at) VALUES (?, ?, 'judge', 'anthropic', 'claude-opus-5-5', ?, '/checkout', '{}', 'ok', 0, ?)",
-    )
-      .bind(`judge-${other.ownerId}`, other.ownerId, ORIGIN, now)
-      .run();
-    replies.push(judged);
-    expect(
-      await judge(other, { document: "top", observation: page, frames: [frame] }),
-    ).toMatchObject({ status: "judged" });
   });
 
   it("hands a paired device's own key the call, and logs it as the device's", async () => {
@@ -325,6 +424,23 @@ describe("card judgement of a payment page (ADR 0035 amendment of 2026-12-11)", 
     expect(await logOf(device.ownerId)).toEqual([
       expect.objectContaining({ role: "card-form", source: "device", outcome: "ok" }),
     ]);
+  });
+
+  it("names a recipe for every role's call but the card judgement's", () => {
+    const logged = (call: UnsentRequest) => call.recipe?.recipeId ?? null;
+    const body = {
+      promptVersion: "v",
+      origin: ORIGIN,
+      path: "/checkout",
+      request: { instructions: "", observation: page },
+    };
+    const recipe = { recipeId: "gen-synthetic", branch: "", baseRevision: 0 };
+    expect(logged({ ...body, role: "card-form" })).toBeNull();
+    expect(logged({ ...body, role: "judge", recipe })).toBe("gen-synthetic");
+    // @ts-expect-error A generation or sign-in judge call always names its recipe.
+    expect(logged({ ...body, role: "generate" })).toBeNull();
+    // @ts-expect-error A card judgement is for no recipe.
+    expect(logged({ ...body, role: "card-form", recipe })).toBe("gen-synthetic");
   });
 
   it("refuses a description that shows a number, lists frames for a frame, or is no POST", async () => {

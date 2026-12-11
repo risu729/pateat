@@ -137,6 +137,24 @@ export const observedInputModes = [
   "email",
   "url",
 ] as const;
+/**
+ * Autofill field names (WHATWG HTML) for a payment card's details: its holder's name and
+ * its parts, number, expiry date and its parts, security code and brand. A payment page's
+ * card judgement checks the inputs the model names against them (ADR 0035 amendment of
+ * 2026-12-11).
+ */
+export const cardAutocompleteTokens = [
+  "cc-name",
+  "cc-given-name",
+  "cc-additional-name",
+  "cc-family-name",
+  "cc-number",
+  "cc-exp",
+  "cc-exp-month",
+  "cc-exp-year",
+  "cc-csc",
+  "cc-type",
+] as const;
 /** The autofill field names an observation carries, besides `off`. */
 export const observedAutocompleteTokens = [
   "username",
@@ -145,6 +163,7 @@ export const observedAutocompleteTokens = [
   "new-password",
   "one-time-code",
   ...personalDataAutocompleteTokens,
+  ...cardAutocompleteTokens,
 ] as const;
 
 /** One allowlisted, value-free page element. The ID is local to this observation. */

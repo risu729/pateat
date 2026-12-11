@@ -28,8 +28,11 @@ export const CARD_FORM_JUDGEMENTS_PER_DAY = 50;
 
 /**
  * `POST /v1/card-forms`. A request over the owner's daily count of card judgements is
- * answered `card-form-limit` without a model call. Every call goes to Claude: Clef answers
- * only sign-in forms (ADR 0083).
+ * answered `card-form-limit` without a model call. The count is of requests, each counted
+ * once just before its first model call, whatever fallbacks it made. A device's own key
+ * (ADR 0040) sends its request again with each call's response: only its first pass, with
+ * none yet, is checked, so a request the device has paid calls for is never refused for the
+ * count. Every call goes to Claude: Clef answers only sign-in forms (ADR 0083).
  */
 export async function judgeCardForm(
   backend: GenerationBackend,
@@ -56,10 +59,12 @@ export async function judgeCardForm(
     ...logged,
     device: request.deviceModel,
     gate: async (now) =>
+      !request.deviceModel?.responses.length &&
       (await backend.cardFormsSince(utcDayStart(now))) >= CARD_FORM_JUDGEMENTS_PER_DAY
         ? "card-form-limit"
         : undefined,
-    beforeSend: (now) => backend.recordCardForm(now),
+    // Earlier days' counts decide nothing any more.
+    beforeSend: (now) => backend.recordCardForm(now, utcDayStart(now)),
     invoke: (model) =>
       createCardFormJudge({ model, ...roleConfig })({
         document,

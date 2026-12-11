@@ -673,6 +673,25 @@ export const generationAttempts = sqliteTable(
 );
 
 /**
+ * The owner's card judgement requests of the current UTC day (ADR 0035 amendment of
+ * 2026-12-11), one row each, written just before its first model call, whatever fallbacks
+ * it then made or whose key paid them; `CARD_FORM_JUDGEMENTS_PER_DAY` of them answer the
+ * next request `card-form-limit`. Earlier days' rows go with the next one written, and
+ * deleting the owner's request log deletes them too.
+ */
+export const cardFormJudgements = sqliteTable(
+  "card_form_judgements",
+  {
+    id: text("id").primaryKey(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => owners.id),
+    judgedAt: integer("judged_at").notNull(),
+  },
+  (table) => [index("card_form_judgements_owner_judged").on(table.ownerId, table.judgedAt)],
+);
+
+/**
  * The last repair call per generated recipe, device and family (ADR 0041): a device asks
  * to repair a recipe whose start page no longer matches at most once a UTC day, whatever
  * came of the call, for its native routes and for its SSO entries apart (ADR 0026
