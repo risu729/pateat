@@ -190,6 +190,11 @@ UTC, implemented) fills a few characters of a secret at positions the page names
 per input or select, by its own rule. An input of such a group is never a code input,
 here or in the split code inputs' rule.
 
+Amended on 2026-12-11 by [ADR 0092](0092-codes-and-links-sent-to-the-person.md) (owner,
+not implemented): a code page whose code was sent by email or SMS gives a `sent-code`
+handler, which types the code fumi offered for that login, and an item with neither a
+password nor a passkey gets a `sent` route, tried last.
+
 Date: 2026-10-11
 
 ## Context

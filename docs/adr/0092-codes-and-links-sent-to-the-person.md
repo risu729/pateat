@@ -1,0 +1,238 @@
+# ADR 0092: Codes and sign-in links sent to the person, through fumi
+
+Status: accepted by the owner on 2026-12-11. The owner asked for email codes, SMS codes
+and sign-in links through fumi, the owner's mail and SMS archive
+([risu729/fumi](https://github.com/risu729/fumi)), at 02:23 UTC; said at 03:35 UTC that
+fumi extracts the codes, so the owner can also see them from a mail client; chose the
+held HTTP request over a WebSocket at 04:41 UTC after a comparison that included
+Durable Object billing; and answered the design's three questions at 04:51 to 04:54 UTC
+(both the second factor and the email-only sign-in, in that order; the SMS check
+below; only the site's domain reaches the service). The design was reviewed against
+the code by another AI before the owner's questions. Not implemented. Fumi's side is
+requested separately and is not in this repository.
+
+Amends [ADR 0027](0027-per-account-login-routes.md) (a `sent-code` handler beside
+`totp`, and a `sent` route after `password`), its
+[amendment of 2026-11-17](0027-per-account-login-routes.md#amendment-2026-11-17-where-a-code-comes-from)
+(a code page that says its code was sent is no longer only the person's), and
+[ADR 0018](0018-recipe-generation-route.md) (generation learns the email-only first
+step). Implements the [phase 4](../plan.md#phase-4-issues-and-work-as-needed) item on
+signing in with a code or link sent by email, extended to SMS.
+
+Date: 2026-12-11
+
+## Context
+
+- The judge answers a code page with `code: {field, submit, source}`, `source` one of
+  `authenticator-app`, `sms`, `email`, `other` and `unknown`
+  (`packages/inference/src/completion.ts`). `sms` and `email` are dropped by
+  `totpCode()` as `source-sms` and `source-email`, and the login ends `challenge`.
+- The extension reads a code page's words: `codeFieldSource(field)` is `sent` when they
+  say the code was sent, and the `totp` handler is never entered there (`code-sent`,
+  [#1659](https://github.com/risu729/pateat/pull/1659)). A watched code page that names
+  no authenticator app is not judged (`code-unnamed`), so `sms` and `email` come only
+  from the first, unwatched judgement.
+- Sites where the person signs in with only a code or link sent by email (Claude,
+  Tailscale, Zenn, Vercel) see Pateat do nothing; an item with neither a password nor a
+  passkey ends `no-route`.
+- Since 2026-12-10, fumi keeps every mail the owner receives (Email Routing, and mail
+  delivered straight to Gmail through Gmail's forwarding) and every SMS the owner's
+  phone receives. Its owner offer protocol (`docs/plugins.md` there) offers a source to
+  a Worker over a Service Binding: `offer()` answers `handled` once it claims the source,
+  or `not_applicable`, and `receipt()` answers a repeated operation with its earlier
+  result. An offer is made once: a source declined is never offered again. Kogane's OTP
+  owner already uses it. On fumi main `5321ac5` an SMS is never offered to an owner,
+  only one RPC owner can be bound, owner rules see only `subject`, `from`, `to` and
+  `hasAttachments`, and an offer carries no extracted code or link.
+- The extension reaches the service only through `fetch` with `Authorization: Bearer`;
+  the service has no Durable Object. Chrome stops an extension service worker whose
+  `fetch()` response takes more than 30 seconds.
+- Vault values, usernames included, never reach the service
+  ([architecture](../architecture.md)).
+
+## Decision
+
+### Flow
+
+```
+site ──mail/SMS──▶ fumi (archive, extraction)
+                      │ Service Binding RPC: FumiOffer.offer(request), after Kogane
+                      ▼
+          pateat-api Durable Object CodeWaits (one per owner)
+                      ▲ POST   /api/code-waits           register a wait
+                      │ GET    /api/code-waits/<id>      held at most 25 s
+                      │ POST   /api/code-waits/<id>/ack  received
+                      │ DELETE /api/code-waits/<id>      the login ended
+              extension (the login's tab)
+```
+
+1. The extension registers one wait for a login (below) and gets its `id`.
+2. fumi receives a mail or SMS, extracts its codes and links, and offers it.
+3. `CodeWaits` claims it (`handled`) when exactly one wait matches
+   ([matching](#matching)), and answers `not_applicable` otherwise.
+4. The extension holds `GET /api/code-waits/<id>`. The object answers at once when it
+   holds the wait's code or link, else when one arrives, and after 25 seconds with
+   `{"status":"waiting"}`, upon which the extension asks again at once. The held request
+   is the signal; 25 seconds only keeps each request under Chrome's 30-second bound
+   ([ADR 0082](0082-waits-on-signals.md)).
+5. The extension types the code or opens the link, then sends `ack`, and the object
+   forgets the value.
+
+The held request was chosen over a WebSocket (owner, 04:41 UTC): both cost almost
+nothing (a held request bills the object's 128 MB for the whole wait, 7.5 GB-s for 60
+seconds; ten such waits a day are 0.6% of the paid plan's monthly 400,000 GB-s), and the
+held request keeps the existing `Bearer` authentication, which a browser WebSocket
+cannot send as a header.
+
+### A wait
+
+What the extension sends:
+
+```json
+{
+  "site": "luma.com",
+  "title": "Luma - Sign in",
+  "channel": "email",
+  "kind": "code",
+  "codeLength": 6,
+  "publicKey": { "kty": "EC", "crv": "P-256", "x": "…", "y": "…" }
+}
+```
+
+The object adds `id`, `since` (its own clock at registration) and `expires` (`since`
+plus ten minutes).
+
+- `site` is the page's registrable domain, by the Public Suffix List with its private
+  section (`foo.vercel.app` is its own site). `title` is the page's title. Neither is a
+  vault value. The username, the account's address and the item's URIs are not sent
+  (owner, 04:53 UTC): the object returns the source's recipient with the value, and the
+  extension compares it with the item's username on the device; on a mismatch it types
+  nothing and the login ends `challenge`.
+- `channel` is `email` or `sms` from the judge's `source`, else `any`.
+- `kind` is `code` or `link`. `codeLength` is the code input's `maxlength`, or the
+  number of one-digit inputs, when the page gives one.
+- `publicKey` is a key the extension makes for this wait only. The object stores a code
+  or link only encrypted to it, because a SQLite-backed Durable Object can be restored
+  to a point up to 30 days back.
+- `expires` bounds the wait; on it the login ends `challenge` and the person goes on.
+  A wait is removed when its login ends, and in any case on expiry.
+
+When it is registered: fumi offers a source once, so a code that arrives before its
+wait exists is lost to Pateat. On a path whose recipe holds a `sent-code` handler, the
+wait is registered just before the click that leads to it (such as the password's
+submit). On a login's first such page it is registered once the judge has named the
+code page; a code that arrived earlier is the person's that time.
+
+### Matching
+
+`CodeWaits` claims a source only when exactly one wait matches all of:
+
+- fumi's receive time is at or after `since` and before `expires`; a source without one
+  matches nothing.
+- **Mail**: the domain that passed DMARC, as fumi offers it, has the wait's `site` as
+  its registrable domain, or is listed for that site in the owner's synced setting of
+  sender domains (such as `anthropic.com` for `claude.ai`). Mail that passed nothing
+  matches nothing.
+- **SMS**, whose sender is only what the phone reported, in this order (owner, 04:52
+  to 04:54 UTC: match mechanically where possible, else let an AI judge whether the
+  bank or service the text names is the site):
+  1. The text holds the site's registrable domain, as a WebOTP line `@luma.com #123456`
+     or a URL or domain in the text.
+  2. The sender is one recorded for the site: the sender of an SMS whose code Pateat
+     typed in a login that then completed, kept in the owner's synced settings.
+  3. Otherwise the service asks a model whether the text's sender names the site:
+     the site, the title, the sender and the text with every code and link replaced by
+     `[code]` and `[link]`; the answer is `yes`, `no` or `unclear`, and only `yes`
+     matches. Clef answers first and Claude when Clef does not
+     ([ADR 0083](0083-clef-first-for-sign-in-forms.md)). fumi waits at most 5,000 ms
+     for an offer, so the model gets 3,500 ms; past that the source does not match.
+     The inference log keeps the answer, never the text.
+- **Code**: exactly one code of `codeLength` digits when the wait has one.
+- **Link**: a `link` wait, and exactly one https link whose host passes the same domain
+  check as the mail.
+
+Otherwise:
+
+- Two or more waits match: none is given the source (`not_applicable`), and each held
+  request answers `{"status":"ambiguous"}`, so both logins end `challenge` at once.
+- A source matches a wait that was already given one (a resend, or another link from
+  the same site): it is claimed, the wait is spoiled, and its login ends `challenge`.
+- The same `operationId` and `requestSha256` again: the earlier result, not a new
+  match. Results (`handled` or `not_applicable` only) are kept for seven days.
+  `retryable_error` never means "later".
+
+`FumiOffer` answers only while the private secret `FUMI_OWNER_ID` names the owner whose
+`CodeWaits` it uses. `CodeWaits` and `/api/code-waits` do not depend on fumi.
+
+### The `sent-code` handler
+
+A judged code page whose `source` is `sms` or `email` gives a `sent-code` handler
+(`field`, `submit`, `channel`) instead of a dropped `totp`, kept under the judgement's
+`sent` code source. It is entered on its path and field like `totp`, and only while
+`codeFieldSource(field)` is `sent`, so a site whose emailed-code page and authenticator
+page share a path and input (Luma) never enters the wrong one. Entered, it waits, types
+the code and presses `submit`. A wrong code that returns the page ends `challenge`, as
+with a TOTP. When the person types into the code input during the wait, the wait is
+removed and the input left to the person; its value is not read
+([#932](https://github.com/risu729/pateat/issues/932)).
+
+### The `sent` route
+
+An item with a username and neither a password nor a passkey gets the route `sent`,
+tried last (passkey, SSO, password, `sent`). Generation learns the first step: the
+username and the button that sends the code or link ("Continue with email"). The wait
+is registered just before that press. Each press makes the site send a mail, so this
+route starts only on a page the person opened, never in an automatic re-login
+([ADR 0062](0062-log-in-again-after-a-logout.md)). The next page is a `sent-code` page,
+or a page that only says a link was sent, which the judge answers with the new
+`link` (a challenge with no input). A link that arrives is opened in the login's tab
+(`chrome.tabs.update`); nothing is pressed on the page it opens, whose state is read as
+after any move ([ADR 0029](0029-local-sign-in-state.md)).
+
+### What the person sees
+
+During a wait the badge and the popup say what is awaited ("Waiting for the code sent
+by email, 9 minutes left") and the popup can stop it. A source that was claimed but not
+used (wrong shape, other recipient, tab closed, spoiled wait) makes the popup say that
+a code arrived and was not typed, because fumi does not notify a claimed source as it
+does others. Whether the popup shows the code itself is not decided.
+
+## Consequences
+
+- Codes and links pass through the service only as values encrypted to the extension's
+  wait key, and are never written to D1, the logs, a judgement or the inference log.
+  fumi itself keeps the mail and the SMS.
+- A login whose code arrives before its wait, the first time on a site, still needs the
+  person.
+- SMS that name the site only in words cost one model call each while a wait runs.
+- Every offer to Pateat runs after Kogane's; fumi's backlog and Kogane's retries delay
+  it.
+- Without fumi's changes (SMS offered to owners, several RPC owners, a `channel` match
+  input, extracted codes and links, the DMARC domain, dispatch at SMS ingest, purging
+  extracted values from its offer records) `FumiOffer` cannot work; the rest can be
+  built and tested with synthetic offers.
+
+## Alternatives
+
+- A WebSocket to the object with the Hibernation API: nearly no duration billed, but a
+  ticket mechanism for authentication, its own endpoint and pings. Rejected for now
+  (owner, 04:41 UTC); it wins only at a scale of tens of thousands of waits a month.
+- Polling at a set interval: a fixed wait ([ADR 0082](0082-waits-on-signals.md)).
+- Sending the account's address, or its hash, to the service to match recipients:
+  rejected (owner, 04:53 UTC) to keep vault values on the device.
+- Parsing codes in Pateat: rejected; fumi extracts them so the owner can read them in a
+  mail client too (owner, 03:35 UTC).
+- SMS with no check on what they name: any SMS with the right number of digits during a
+  wait would be typed, and fumi would not notify it.
+
+## Delivery
+
+1. This ADR and the plan.
+2. The service: `CodeWaits`, `/api/code-waits`, the sender-domain and SMS-sender
+   settings, and tests with synthetic offers.
+3. The extension: registering, holding, acknowledging and removing a wait, with the
+   wait key.
+4. `FumiOffer`, after fumi's changes are deployed, with the SMS model check.
+5. The `sent-code` handler and its judge side.
+6. The badge and popup.
+7. The `sent` route, generation of its first step, and the judge's `link`.
