@@ -21,21 +21,63 @@ const languages = [
 const PROLONGED = "\u30fc";
 
 /**
+ * Han and Bopomofo characters that pass for a Latin letter, a digit or a stroke beside
+ * characters of no CJK script, as ASCII digits and hyphens (`123〇6.cn` for `12306.cn`,
+ * `0120一456.jp`): Chromium's IDN spoof checker (`idn_spoof_checker.cc`) lists `一 ㄧ 丨
+ * 乛 七 丅 十 〇 ㄒ ㄚ ㄟ ㄨ ㄩ ㄈ ㆺ ㆳ 工 ㆲ 讠 丁`, and Pateat adds `口` (an `o` or `0`) and
+ * `乙` (a `z` or `2`).
+ */
+const LOOKALIKES =
+  /^[\u4e00\u3127\u4e28\u4e5b\u4e03\u4e05\u5341\u3007\u3112\u311a\u311f\u3128\u3129\u3108\u31ba\u31b3\u5de5\u31b2\u8ba0\u4e01\u53e3\u4e59]$/u;
+/** The neighbours beside which a {@link LOOKALIKES} character reads as Han or Bopomofo. */
+const LOOKALIKE_NEIGHBOURS = /^[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Bopomofo}]$/u;
+
+/**
+ * Katakana and Han characters that pass for a slash beside characters of no Japanese
+ * script (`ノ ン ソ ゾ 丶 乀 乁 丿`), as Chromium's IDN spoof checker lists them.
+ */
+const SLASHES = /^[\u30ce\u30f3\u30bd\u30be\u4e36\u4e40\u4e41\u4e3f]$/u;
+/** The neighbours beside which a {@link SLASHES} character reads as Japanese. */
+const SLASH_NEIGHBOURS = /^[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}]$/u;
+
+/**
+ * Whether a character of `characters` (one label's) at `at` passes for another one
+ * beside its neighbours: a {@link LOOKALIKES} or {@link SLASHES} character beside one
+ * outside the scripts that make it read as CJK.
+ */
+function passesForAnother(characters: readonly string[], at: number): boolean {
+  const character = characters[at]!;
+  const neighbours = LOOKALIKES.test(character)
+    ? LOOKALIKE_NEIGHBOURS
+    : SLASHES.test(character)
+      ? SLASH_NEIGHBOURS
+      : undefined;
+  if (!neighbours) return false;
+  return [characters[at - 1], characters[at + 1]].some(
+    (neighbour) => neighbour !== undefined && !neighbours.test(neighbour),
+  );
+}
+
+/**
  * Whether a decoded label is shown as it is: each of its characters an ASCII digit or
  * hyphen, or of the scripts one CJK language writes together ({@link languages}: Han
  * with Hiragana and Katakana, with Hangul, or with Bopomofo), `ー` only after a kana, and
  * no combining mark left once the browser composed it. ASCII letters are never mixed with
  * those scripts in one label, as a Han `丨` or Katakana `ロ` among them can pass for a
- * Latin letter (`goog丨e.com`). Any other letter, as a non-ASCII Latin one (`ı`, `ɑ`),
- * one of a script that looks like Latin (Cyrillic `а`, Lisu `ꓮ`) or of any other script,
- * keeps the label in Punycode: a name made with it can pass for another site's.
+ * Latin letter (`goog丨e.com`), and one that passes for a digit, a letter or a stroke
+ * never stands beside a character of another script, as an ASCII digit or hyphen
+ * (`36〇.cn`; {@link passesForAnother}). Any other letter, as a non-ASCII Latin one (`ı`,
+ * `ɑ`), one of a script that looks like Latin (Cyrillic `а`, Lisu `ꓮ`) or of any other
+ * script, keeps the label in Punycode: a name made with it can pass for another site's.
  */
 function readableLabel(label: string): boolean {
   if (/\p{M}/u.test(label)) return false;
+  const characters = [...label];
+  if (characters.some((_, at) => passesForAnother(characters, at))) return false;
   const found = new Set<string>();
   let letters = false;
   let previous = "";
-  for (const character of label) {
+  for (const character of characters) {
     const after = previous;
     previous = character;
     if (/^[0-9-]$/u.test(character)) continue;

@@ -1695,7 +1695,13 @@ yet; the popup preselects only the only card or the one the page's digits decide
   with `ー` after a kana), Han and Hangul, or Han and Bopomofo, and no combining mark is
   left once the browser composed it. A label that mixes ASCII letters with any of those
   scripts stays in Punycode, as a Han `丨` among Latin letters can pass for an `l`
-  (`xn--googe-en1h.com`, `goog丨e.com`). Any other letter, as a non-ASCII
+  (`xn--googe-en1h.com`, `goog丨e.com`), and so does one where a character that can pass
+  for a digit, a letter or a stroke stands beside a character of another script, as an
+  ASCII digit or hyphen: the Han and Bopomofo ones Chromium's IDN spoof checker lists
+  (`一 ㄧ 丨 乛 七 丅 十 〇 ㄒ ㄚ ㄟ ㄨ ㄩ ㄈ ㆺ ㆳ 工 ㆲ 讠 丁`, with `口` and `乙`
+  added) beside anything but Han, kana or Bopomofo, and its slashes
+  (`ノ ン ソ ゾ 丶 乀 乁 丿`) beside anything but Han or kana (`xn--1236-ix3c.cn`,
+  `123〇6.cn`; `xn--0120456-8t3k.jp`, `0120一456.jp`). Any other letter, as a non-ASCII
   Latin one (`gıthub.com`, `pɑypal.com`), a Cyrillic or Lisu one that can pass for a
   Latin one (`xn--pple-43d.com`, `аpple.com` with a Cyrillic `а`), or one of any other
   script, keeps the name in Punycode, and the ASCII host is shown alone. Each
@@ -1703,11 +1709,11 @@ yet; the popup preselects only the only card or the one the page's digits decide
   by the same rule with its Punycode beside it. The reasons are neutral: a judgement
   running, no card item, a locked vault, no AI, the AI not answering, the day's or
   month's count used, the site paused or a private window, `personal-details` off for
-  the page or a frame's host, the page's inputs not read, no complete card form, a
-  frame Pateat does not fill (one judged `unclear` always; an `unrelated` one or one
-  without an origin only when the page holds no complete form, so an advertisement
-  beside a checkout is not named), and, first so that the list's bound of 8 never drops
-  it, a document to fill on a site the exclusions or the allowed sites leave out
+  the page or a frame's host, the page's inputs not read, no complete card form, a frame
+  Pateat does not fill (one judged `unclear` always; an `unrelated` one or one without
+  an origin only when the page holds no complete form, so an advertisement beside a
+  checkout is not named), and, first so that the list's bound of 8 never drops it, a
+  document to fill on a site the exclusions or the allowed sites leave out
   (`frame-site-excluded`, with its host). When the site's matching login items are
   listed and none matches, the section also says the vault holds no account for the
   site.
@@ -1757,14 +1763,38 @@ yet; the popup preselects only the only card or the one the page's digits decide
   each shadow root for that one task makes every element and pseudo-element hit-testable
   (`*, ::before, ::after { pointer-events: auto !important }`), so an overlay of
   `pointer-events: none` is found too; each element found over the input there must draw
-  nothing (no text of its own, no background colour or image, visible border, border
-  image, box shadow, filter, backdrop filter, `::before` or `::after` content or shadow
+  nothing (no text of its own, no background colour or image, visible border or outline,
+  border image, box shadow, filter, backdrop filter, column rule, own `content`, list
+  marker, `::before` or `::after` content, top-layer `::backdrop` that draws or shadow
   tree, and no image, canvas, video, frame or form control), as a transparent container
   of notices over the page, or be one of the input's labels, or inside one, with a fully
-  transparent background and no background image, as a floating label; an element made
-  `inert`, or given `pointer-events: none !important` in its own `style` attribute, is
-  not found that way. So nothing covers it there and no clip of any shape leaves less of
-  it; an element's `overflow` clips only an input whose chain of containing blocks
+  transparent background and no background image, as a floating label
+  (`apps/extension/src/page/card-covered.ts`). While the sheet applies, the check also
+  walks the document and each shadow root it reads, one query and a computed style per
+  element, for what clicks cannot find there: an element still of `pointer-events: none`
+  (its own `style` attribute's or an `@layer`'s `!important`, or a transition with
+  `allow-discrete`) or `inert` whose box holds one of those points and that draws by the
+  same rules (a label of the input as above); an outline drawn at a point, also one of
+  an element around the input, which is drawn over what that element holds; an outer box
+  shadow reaching a point past its element's box (by its spread, larger offset and
+  blur); and a top-layer element's `::backdrop` that draws, unless the input is inside
+  that element. But for the backdrop and an outline around the input, each counts only
+  when it may be drawn over the input, as the paint order reads roughly: one in the top
+  layer is over an input outside it, else the higher `z-index` level of the stacking
+  context they share, a positioned element over one in flow at the same level, and the
+  later in tree order at the same level and kind, but for an outline, drawn after
+  everything in flow at its level; an element hidden, drawn at an opacity of 0 or of no
+  box is left out. The page cannot change what the check reads, but it can learn that
+  the check ran from the transition events of such an `allow-discrete` transition. So
+  Pateat refuses an input it finds hidden or covered by these checks, and no clip of any
+  shape leaves less of it; the checks are defence in depth, since the page's own scripts
+  can read a filled value anyway, and a page set on hiding an input can still do so.
+  Known gaps: text shadows; a `drop-shadow()` filter's shadow past its element's box; a
+  pseudo-element placed outside its element's box that keeps `pointer-events: none`;
+  custom scrollbars; another extension's closed overlay, read only by its host (a page
+  can attach such a tree to its own element right under `<body>`); a paint order the
+  rough reading above gets wrong; and a cover drawn after the check, while the value is
+  typed; an element's `overflow` clips only an input whose chain of containing blocks
   passes through it (a fixed one's only through a transformed, filtered, `perspective`,
   `preserve-3d`, paint- or layout-contained element, or one whose `will-change` names
   such a property or `contain`), so a fixed dialog that scrolls itself over a page whose

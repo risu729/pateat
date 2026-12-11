@@ -126,7 +126,10 @@ const isHost = (element: Element) => shadowRootOf(element) !== null;
  * `scope.querySelectorAll(selector)`, also for a form or a document whose named elements
  * hide it (`form-native.ts`).
  */
-function selectAll<E extends Element>(scope: Document | ShadowRoot | Element, selector: string) {
+export function selectAll<E extends Element>(
+  scope: Document | ShadowRoot | Element,
+  selector: string,
+) {
   const found = isElement(scope)
     ? Element.prototype.querySelectorAll.call(scope, selector)
     : isDocument(scope)

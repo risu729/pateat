@@ -4099,29 +4099,35 @@ from that state in the worker (`apps/extension/src/login/card-section.ts`,
 `apps/extension/src/login/card-fill.ts`), which answers `card.state` and `card.ensure`
 with the section: the top page's registrable domain (shown decoded, with its Punycode
 beside it, only when each label holds nothing but one CJK language's scripts and ASCII
-digits and hyphens, no ASCII letter among them, and no combining mark; else in Punycode
-alone), each document to fill with its card details and host (decoded by the same rule,
-its Punycode beside it), the allowed card items with a number ordered by their last fill
-on this device (`pateat.card-uses.v1`), the one card chosen when it is the only one or
-the page's last four digits or brand decide it, and neutral reasons nothing can be
-filled. It shows under "This page" whatever `popupPageSection` says. Only a press of
-**Fill** (`card.fill`) fills a card: the worker checks the state, the settings and the
-item again, asks a re-prompt card's master password every time, reads the site's pause
-again, refuses a document on a site the exclusions or the allowed sites leave out, runs
-one **Fill** at a time per tab, and sends each document its inputs without values
-(`card.fill.document`), one document after another so no two scroll the tab at once.
-Each document checks its inputs are found once, fit their detail, sit in one form, show
-once scrolled into view (at least 8 by 8 pixels inside the viewport with their centre in
-it, not clipped by their own clip or their containing blocks up to the top layer, not
-covered at their centre nor around it, read with every element made hit-testable so an
-overlay of `pointer-events: none` counts, where only an element that draws nothing or a
-label of the input without a background may lie over it, drawn at an opacity of at least
-0.5 with every element around them and through no SVG filter or mask, their text not
-transparent; in a frame, whole inside the frame's viewport and whole in the tab's view
-as Chromium's observer reads each input afresh, in a frame its visibility tracking reads
-as shown and uncovered, and each frame element around it of the frame's own origin not
-masked, clipped by a `clip-path` other than an `inset()` or reference box, filtered or
-transparent) and are sent nowhere it refuses, then asks for its values
+digits and hyphens, no ASCII letter among them, no character that can pass for a digit,
+a letter or a stroke beside one of another script, as `〇` beside a digit, and no
+combining mark; else in Punycode alone), each document to fill with its card details and
+host (decoded by the same rule, its Punycode beside it), the allowed card items with a
+number ordered by their last fill on this device (`pateat.card-uses.v1`), the one card
+chosen when it is the only one or the page's last four digits or brand decide it, and
+neutral reasons nothing can be filled. It shows under "This page" whatever
+`popupPageSection` says. Only a press of **Fill** (`card.fill`) fills a card: the worker
+checks the state, the settings and the item again, asks a re-prompt card's master
+password every time, reads the site's pause again, refuses a document on a site the
+exclusions or the allowed sites leave out, runs one **Fill** at a time per tab, and
+sends each document its inputs without values (`card.fill.document`), one document after
+another so no two scroll the tab at once. Each document checks its inputs are found
+once, fit their detail, sit in one form, show once scrolled into view (at least 8 by 8
+pixels inside the viewport with their centre in it, not clipped by their own clip or
+their containing blocks up to the top layer, not covered at their centre nor around it,
+read with every element made hit-testable so an overlay of `pointer-events: none`
+counts, where only an element that draws nothing or a label of the input without a
+background may lie over it, and where an element still of `pointer-events: none` or
+`inert`, an outline, an outer box shadow or a top-layer backdrop that clicks cannot find
+but that may be drawn over them refuses them too
+(`apps/extension/src/page/card-covered.ts`; defence in depth, since the page's scripts
+can read a filled value anyway, with the gaps the ADR lists), drawn at an opacity of at
+least 0.5 with every element around them and through no SVG filter or mask, their text
+not transparent; in a frame, whole inside the frame's viewport and whole in the tab's
+view as Chromium's observer reads each input afresh, in a frame its visibility tracking
+reads as shown and uncovered, and each frame element around it of the frame's own origin
+not masked, clipped by a `clip-path` other than an `inset()` or reference box, filtered
+or transparent) and are sent nowhere it refuses, then asks for its values
 (`card.fill.authorize`) with its destinations off its origin, which the worker allows
 only on https and the document's or the top page's registrable domain. The worker makes
 each document's values when it asks, answers once every document has its own and the tab
@@ -4130,12 +4136,11 @@ and the tab, its state and the settings are read again; a frame's document gets 
 only once the tab's top document vouched for its frame element and each one around it by
 the same rules (`card.fill.frame`, as the observer inside a frame of another origin sees
 no mask around it and only a clip's bounding box) and the frame reported the nonce that
-vouch posted it. Each document types its values in, replacing what the inputs
-held; a brand is chosen by its name in an option's or radio button's text. A replaced
-input, a new destination or the page emptying a value takes the values back
-(`form-changed`) until the form is submitted, the document is left, each filled input
-was edited or is gone, or 10 minutes pass. Each document and fill logs a local-only
-`card.fill` line.
+vouch posted it. Each document types its values in, replacing what the inputs held; a
+brand is chosen by its name in an option's or radio button's text. A replaced input, a
+new destination or the page emptying a value takes the values back (`form-changed`)
+until the form is submitted, the document is left, each filled input was edited or is
+gone, or 10 minutes pass. Each document and fill logs a local-only `card.fill` line.
 
 Split inference into independently configured recipe generation/repair and
 finite selection/classification roles. Adapters may share an underlying provider

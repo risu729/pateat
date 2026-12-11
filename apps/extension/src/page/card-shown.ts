@@ -1,15 +1,16 @@
+import { type Point, uncovered } from "./card-covered";
+import { type Box, holdsFixed, inTopLayer, transparent } from "./card-style";
 import type { FrameReading } from "./frame-shown";
-import { closestAcross, composedParent, hostsShadowTree, shadowRoots } from "./shadow";
+import { closestAcross, composedParent } from "./shadow";
 
 // Whether a payment form's input shows to the person, as the popup's card fill reads it
 // before it puts a card's detail in (ADR 0035 amendment of 2026-12-11): stricter than the
 // executor's own checks, since a card number must never go into an input the person
-// cannot see. A frame's own showing in the tab's page is read apart (`frame-shown.ts`).
+// cannot see. Whether anything is drawn over it is read apart (`card-covered.ts`), and so is
+// a frame's own showing in the tab's page (`frame-shown.ts`).
 
 /** The fewest CSS pixels each way a card input's visible box has. */
 export const MIN_CARD_INPUT_PX = 8;
-
-type Box = { left: number; top: number; right: number; bottom: number };
 
 /**
  * The least opacity a card input is drawn at, together with every element around it: a
@@ -49,21 +50,6 @@ function unreadableEffect(style: CSSStyleDeclaration): boolean {
 }
 
 /**
- * Whether `element` is in the top layer, as an open modal dialog, popover or fullscreen
- * element: its containing block is the viewport, and the elements around it neither clip
- * it nor draw it at their opacity. A selector the browser does not know matches nothing.
- */
-function inTopLayer(element: Element): boolean {
-  return [":modal", ":popover-open", ":fullscreen"].some((selector) => {
-    try {
-      return Element.prototype.matches.call(element, selector);
-    } catch {
-      return false;
-    }
-  });
-}
-
-/**
  * The elements `element` is drawn through, itself first, across shadow trees: each
  * element around it up to the first in the top layer ({@link inTopLayer}), leaving out
  * those of `display: contents`, which have no box to clip, place or draw it with.
@@ -91,16 +77,6 @@ function drawnOpacity(element: Element, view: Window): number {
   return amount;
 }
 
-/** Whether a computed colour is fully transparent. */
-function transparent(color: string): boolean {
-  const value = color.trim();
-  if (value === "transparent") return true;
-  // `rgba(0, 0, 0, 0)`, or the alpha after a slash in the other colour functions.
-  const alpha =
-    /^rgba\([^)]*,\s*([^,)]+)\)$/u.exec(value)?.[1] ?? /\/\s*([^)]+)\)$/u.exec(value)?.[1];
-  return alpha !== undefined && Number.parseFloat(alpha) === 0;
-}
-
 /**
  * Whether the text `element` shows is drawn fully transparent, its `color` or its
  * `-webkit-text-fill-color`: a text input or select whose value the person cannot read.
@@ -119,29 +95,6 @@ function transparentText(element: Element, style: CSSStyleDeclaration): boolean 
 
 /** The `overflow` values whose box the person can scroll. */
 const scrolls = new Set(["auto", "scroll"]);
-
-/**
- * Whether an element of computed `style` is the containing block of a `position: fixed`
- * descendant (and so of an absolutely placed one too), in place of the viewport.
- */
-function holdsFixed(style: CSSStyleDeclaration): boolean {
-  const set = (value: string | undefined) =>
-    value !== undefined && value !== "" && value !== "none";
-  return (
-    set(style.transform) ||
-    set(style.translate) ||
-    set(style.rotate) ||
-    set(style.scale) ||
-    set(style.perspective) ||
-    set(style.filter) ||
-    set(style.backdropFilter) ||
-    style.transformStyle === "preserve-3d" ||
-    /\b(?:layout|paint|strict|content)\b/u.test(style.contain) ||
-    /\b(?:transform|translate|rotate|scale|perspective|filter|contain)\b/u.test(style.willChange) ||
-    style.contentVisibility === "auto" ||
-    style.contentVisibility === "hidden"
-  );
-}
 
 /**
  * Whether an element of computed `style` is the containing block of a descendant placed
@@ -326,150 +279,6 @@ function clippedBox(element: Element, scrollable: boolean): Box {
   return box;
 }
 
-/** The style that makes every element and pseudo-element hit-testable while it applies. */
-const HIT_EVERY_ELEMENT = "*, ::before, ::after { pointer-events: auto !important; }";
-/** Each document's sheet of {@link HIT_EVERY_ELEMENT}, made with its own constructor. */
-const hitSheets = new WeakMap<Document, CSSStyleSheet>();
-
-/**
- * Runs `read` while every element of `document`, in its own tree and in each shadow root,
- * open or closed, is hit-testable ({@link HIT_EVERY_ELEMENT}, adopted by the document and
- * each shadow root, whose own styles a document's sheet does not reach): an element of
- * `pointer-events: none` drawn over an input is found then. The sheet is adopted and
- * removed in the same task, before any of the page's scripts can run, and changes no
- * node, so no observer of the page hears it. An element's own `style` attribute
- * (`pointer-events: none !important`) and `inert` still keep it out of the reading.
- */
-function everyElementHit<T>(document: Document, read: () => T): T {
-  const view = document.defaultView as (Window & typeof globalThis) | null;
-  let sheet = hitSheets.get(document);
-  if (!sheet && view) {
-    sheet = new view.CSSStyleSheet();
-    sheet.replaceSync(HIT_EVERY_ELEMENT);
-    hitSheets.set(document, sheet);
-  }
-  if (!sheet) return read();
-  const trees: (Document | ShadowRoot)[] = [];
-  try {
-    for (const tree of [document, ...shadowRoots(document)]) {
-      tree.adoptedStyleSheets.push(sheet);
-      trees.push(tree);
-    }
-    return read();
-  } finally {
-    for (const tree of trees) {
-      const sheets = tree.adoptedStyleSheets;
-      const at = sheets.lastIndexOf(sheet);
-      if (at !== -1) sheets.splice(at, 1);
-    }
-  }
-}
-
-/** The elements a box drawn over an input shows itself by, whatever its own style. */
-const drawsItself = new Set([
-  "audio",
-  "button",
-  "canvas",
-  "embed",
-  "iframe",
-  "img",
-  "input",
-  "meter",
-  "object",
-  "progress",
-  "select",
-  "textarea",
-  "video",
-]);
-
-/**
- * Whether an element of computed `style` has no background of its own: a fully
- * transparent background colour and no background image.
- */
-function noBackground(style: CSSStyleDeclaration): boolean {
-  return transparent(style.backgroundColor) && style.backgroundImage === "none";
-}
-
-/**
- * Whether `element`, found over an input, draws nothing there: an HTML element that
- * draws no content of its own ({@link drawsItself}; an SVG or MathML element always
- * draws), holds no text of its own, has no shadow tree (whose elements the reading names
- * only by their host), no background ({@link noBackground}), no visible border, border
- * image, box shadow, filter or backdrop filter, and no `::before` or `::after` content.
- * As a full-page container of notices that lets clicks through, it leaves the input as
- * it is.
- */
-function drawsNothing(element: Element, view: Window): boolean {
-  if (element.namespaceURI !== "http://www.w3.org/1999/xhtml" || drawsItself.has(element.localName))
-    return false;
-  if (hostsShadowTree(element)) return false;
-  for (const node of element.childNodes)
-    if (node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) return false;
-  const style = view.getComputedStyle(element);
-  if (!noBackground(style) || style.borderImageSource !== "none" || style.boxShadow !== "none")
-    return false;
-  if (style.filter !== "none" || (style.backdropFilter !== "" && style.backdropFilter !== "none"))
-    return false;
-  for (const side of ["Top", "Right", "Bottom", "Left"] as const)
-    if (
-      Number.parseFloat(style[`border${side}Width`]) > 0 &&
-      style[`border${side}Style`] !== "none" &&
-      style[`border${side}Style`] !== "hidden" &&
-      !transparent(style[`border${side}Color`])
-    )
-      return false;
-  return ["::before", "::after"].every((pseudo) => {
-    const { content } = view.getComputedStyle(element, pseudo);
-    return content === "none" || content === "normal";
-  });
-}
-
-/**
- * Whether clicks in `box` around its centre (`x`, `y`, in `element`'s document's
- * viewport), at that centre and at the corners of a square of {@link MIN_CARD_INPUT_PX}
- * kept inside the box's part in the viewport, each reach `element` in the tree that
- * holds it, every element and pseudo-element made hit-testable ({@link everyElementHit}),
- * so an element of `pointer-events: none` drawn over it counts too. Each element found
- * over it there must draw nothing ({@link drawsNothing}), or be one of its labels (or
- * inside one) with no background of its own ({@link noBackground}), as a floating label
- * drawn over an input's edge. Nothing covers it there, and no clip it is drawn through,
- * of any shape, leaves less of it.
- */
-function uncovered(element: Element, box: Box, view: Window): boolean {
-  const root = element.getRootNode() as Document | ShadowRoot;
-  const labels = "labels" in element ? [...((element as HTMLInputElement).labels ?? [])] : [];
-  const reaches = (x: number, y: number) => {
-    for (const hit of root.elementsFromPoint(x, y)) {
-      if (hit === element || element.contains(hit)) return true;
-      const label = labels.find((entry) => entry === hit || entry.contains(hit));
-      if (label) {
-        // The label and each element of it from the one found up to it.
-        for (let at: Element | null = hit; at; at = at === label ? null : at.parentElement)
-          if (!noBackground(view.getComputedStyle(at))) return false;
-      } else if (!drawsNothing(hit, view)) return false;
-    }
-    return false;
-  };
-  const half = (MIN_CARD_INPUT_PX - 1) / 2;
-  const left = Math.max(box.left, 0);
-  const right = Math.min(box.right, view.innerWidth);
-  const top = Math.max(box.top, 0);
-  const bottom = Math.min(box.bottom, view.innerHeight);
-  const x = (box.left + box.right) / 2;
-  const y = (box.top + box.bottom) / 2;
-  const cx = Math.min(Math.max(x, left + half + 0.5), right - half - 0.5);
-  const cy = Math.min(Math.max(y, top + half + 0.5), bottom - half - 0.5);
-  return everyElementHit(element.ownerDocument, () =>
-    [
-      [x, y],
-      [cx - half, cy - half],
-      [cx + half, cy - half],
-      [cx - half, cy + half],
-      [cx + half, cy + half],
-    ].every(([px, py]) => reaches(px!, py!)),
-  );
-}
-
 /**
  * The box `element` shows in wherever it lies against the viewport: connected, rendered,
  * not `inert`, drawn at an opacity of at least {@link MIN_CARD_INPUT_OPACITY} together
@@ -528,11 +337,35 @@ export function frameElementShown(element: Element): boolean {
 }
 
 /**
+ * The points a cover check reads in `box` (in `view`'s viewport): its centre, and the
+ * corners of a square of {@link MIN_CARD_INPUT_PX} around it kept inside the box's part in
+ * the viewport.
+ */
+function probePoints(box: Box, view: Window): Point[] {
+  const half = (MIN_CARD_INPUT_PX - 1) / 2;
+  const left = Math.max(box.left, 0);
+  const right = Math.min(box.right, view.innerWidth);
+  const top = Math.max(box.top, 0);
+  const bottom = Math.min(box.bottom, view.innerHeight);
+  const x = (box.left + box.right) / 2;
+  const y = (box.top + box.bottom) / 2;
+  const cx = Math.min(Math.max(x, left + half + 0.5), right - half - 0.5);
+  const cy = Math.min(Math.max(y, top + half + 0.5), bottom - half - 0.5);
+  return [
+    [x, y],
+    [cx - half, cy - half],
+    [cx + half, cy - half],
+    [cx - half, cy + half],
+    [cx + half, cy + half],
+  ];
+}
+
+/**
  * Whether `element` shows to the person now: rendered ({@link renderedBox}), the centre
  * of its clipped box inside its document's viewport, at least {@link MIN_CARD_INPUT_PX}
  * of that box each way inside the viewport, and neither covered by another element nor
- * clipped away around that centre ({@link uncovered}). With `whole`, as for an input of a frame, its whole box
- * also lies inside the viewport.
+ * clipped away at that centre or around it ({@link uncovered}, at {@link probePoints}).
+ * With `whole`, as for an input of a frame, its whole box also lies inside the viewport.
  */
 export function cardControlShown(element: Element, { whole = false } = {}): boolean {
   const view = element.ownerDocument.defaultView;
@@ -552,7 +385,7 @@ export function cardControlShown(element: Element, { whole = false } = {}): bool
     const rect = element.getBoundingClientRect();
     if (rect.left < 0 || rect.top < 0 || rect.right > width || rect.bottom > height) return false;
   }
-  return uncovered(element, box, view);
+  return uncovered(element, probePoints(box, view), view);
 }
 
 /**

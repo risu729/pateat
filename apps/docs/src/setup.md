@@ -306,23 +306,28 @@ On a payment page, the popup's **Card details** (under **This page**, also while
 hidden) shows the site the card goes to in large type, so you can check it first (a
 non-ASCII name shows as written, with its `xn--` form beside it, only when each part
 between dots holds nothing but Japanese, Chinese or Korean script, ASCII digits and
-hyphens, with no ASCII letter mixed in; any other shows in its `xn--` form alone), then
-the inputs Pateat fills in each part of the page, such as "Card number, Security code →
-pay.example.com", and your card items, the one you last filled on this device first.
-Pateat's AI judges which inputs take the card, and a frame of another site is filled
-only when it is judged the page's payment provider. A card is chosen for you only when
-it is your only one, when the page's last four digits decide it, or, when the page shows
-no digits, when only one of your cards matches the card brand it shows. Choose a card
-and press **Fill**: Pateat fills the card into the page once and presses nothing. It
-fills nothing when an input is hidden, nearly transparent, covered (also by something
-drawn over it that lets clicks through, or by a label with a background) or cannot be
-scrolled into view, when the page around a frame that holds an input hides that frame
-behind something, makes it nearly transparent, masks it or clips it to a shape other
-than a rectangle, when the site is paused, or when the form would send the card to
-another site, and it takes the card details back out when the form changes after the
-fill. Check the details, then submit the form yourself. Pateat never fills a card
-without **Fill**, and nothing under the inputs or in the page's menu offers one. When
-nothing can be filled, the popup says why, such as a locked vault or a page that is
+hyphens, with no ASCII letter mixed in and no character that looks like a digit or a
+letter, such as `〇` or `一`, next to a digit or hyphen; any other shows in its `xn--`
+form alone), then the inputs Pateat fills in each part of the page, such as "Card
+number, Security code → pay.example.com", and your card items, the one you last filled
+on this device first. Pateat's AI judges which inputs take the card, and a frame of
+another site is filled only when it is judged the page's payment provider. A card is
+chosen for you only when it is your only one, when the page's last four digits decide
+it, or, when the page shows no digits, when only one of your cards matches the card
+brand it shows. Choose a card and press **Fill**: Pateat fills the card into the page
+once and presses nothing. It fills nothing when an input is hidden, nearly transparent,
+covered (also by something drawn over it that lets clicks through, by an outline or
+shadow drawn over it, or by a label with a background) or cannot be scrolled
+into view, when the page around a frame that holds an input hides that frame behind
+something, makes it nearly transparent, masks it or clips it to a shape other than a
+rectangle, when the site is paused, or when the form would send the card to another
+site, and it takes the card details back out when the form changes after the fill. These
+checks catch the usual ways of hiding an input, not every one: a page set on hiding an
+input can still do so, as with a text shadow drawn over it, and a page's own scripts can
+read the card details once they are filled in any case, so fill a card only on a site
+you trust with it. Check the details, then submit the form yourself. Pateat never fills
+a card without **Fill**, and nothing under the inputs or in the page's menu offers one.
+When nothing can be filled, the popup says why, such as a locked vault or a page that is
 still being checked.
 
 To try a login that automatic conditions have stopped, choose the page and matching
