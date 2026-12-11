@@ -5,7 +5,14 @@ import { sendMessage } from "../messaging/protocol";
 import { observedPath } from "../observation/path";
 import { brandOption, brandRadio } from "../page/card-brand";
 import { cardHints } from "../page/card-hints";
-import { cardChoiceShown, cardControlShown, scrollIntoViewIfOut } from "../page/card-shown";
+import {
+  cardChoiceRendered,
+  cardControlRendered,
+  cardControlShown,
+  MIN_CARD_INPUT_PX,
+  showCardChoice,
+  showCardControl,
+} from "../page/card-shown";
 import { typeValue } from "../page/enter-value";
 import { emptiedFill, fillBaseline, inputValueMismatch, rejectsFill } from "../page/fill-checks";
 import {
@@ -18,7 +25,7 @@ import { watchFrameShown, type FrameShown } from "../page/frame-shown";
 import { nextFrame } from "../page/frames";
 import { pageChange } from "../page/page-change";
 import { chooseOption, optionFor } from "../page/select-option";
-import { formOf } from "../page/shadow";
+import { formOf, shadowRoots } from "../page/shadow";
 import { choosable, writable } from "../page/target-state";
 import { autocompleteTokens, findTargets } from "../page/targets";
 import {
@@ -59,21 +66,36 @@ type Located =
   | { kind: "select"; element: HTMLSelectElement }
   | { kind: "radios"; element: HTMLInputElement; radios: HTMLInputElement[] };
 
-/** The radio buttons of the document's own tree named `name`, read through the prototype. */
-function radiosNamed(document: Document, name: string): HTMLInputElement[] {
+/**
+ * The radio buttons of the document's own tree named `name`, read through the prototype;
+ * with `form`, only those of that form, or with `null` those of none, as a radio group
+ * is one form's.
+ */
+function radiosNamed(
+  document: Document,
+  name: string,
+  form: HTMLFormElement | null | undefined,
+): HTMLInputElement[] {
   return [...Document.prototype.getElementsByName.call(document, name)].filter(
     (element): element is HTMLInputElement =>
-      element instanceof HTMLInputElement && element.type === "radio",
+      element instanceof HTMLInputElement &&
+      element.type === "radio" &&
+      (form === undefined || formOf(element) === form),
   );
 }
 
 /**
  * The element an input of the command names: the one element its locator finds, or for a
- * card brand located by `name`, the radio buttons of that name when they are two or more.
+ * card brand located by `name`, the radio buttons of that name, of `form` when it is
+ * given, when they are two or more.
  */
-function locate(document: Document, input: CardFillInput): Located | undefined {
+function locate(
+  document: Document,
+  input: CardFillInput,
+  form?: HTMLFormElement | null,
+): Located | undefined {
   if (input.field === "card-brand" && input.target.by === "name") {
-    const radios = radiosNamed(document, input.target.value);
+    const radios = radiosNamed(document, input.target.value, form);
     if (radios.length >= 2) return { kind: "radios", element: radios[0]!, radios };
   }
   const found = findTargets(document, input.target as LoginMarkerTarget);
@@ -117,11 +139,27 @@ function fits(input: CardFillInput, located: Located): boolean {
   }
 }
 
-/** Whether a located element shows to the person (`cardControlShown`). */
-const shownNow = (located: Located) =>
+/**
+ * Whether a located element is rendered to show (`cardControlRendered`), wherever it lies
+ * against the viewport: a radio group by any of its buttons, as the one chosen is read
+ * once known.
+ */
+const rendered = (located: Located) =>
   located.kind === "radios"
-    ? located.radios.some((radio) => cardChoiceShown(radio))
-    : cardControlShown(located.element);
+    ? located.radios.some((radio) => cardChoiceRendered(radio))
+    : cardControlRendered(located.element);
+
+/**
+ * Brings a located element into view and reads whether it shows (`showCardControl`): a
+ * radio group by `radio`, the button to choose, or before it is known by any of its
+ * buttons. `whole`: its whole box lies in the viewport, as a frame's input's must.
+ */
+const showLocated = (located: Located, whole: boolean, radio?: HTMLInputElement) =>
+  located.kind === "radios"
+    ? radio
+      ? showCardChoice(radio, { whole })
+      : located.radios.some((entry) => showCardChoice(entry, { whole }))
+    : showCardControl(located.element, { whole });
 
 /** Whether `value` fits its located element before anything is filled. */
 function valueFits(located: Located, value: CardFillValue): boolean {
@@ -142,6 +180,18 @@ type Before =
   | { kind: "input"; element: HTMLInputElement }
   | { kind: "select"; element: HTMLSelectElement; index: number }
   | { kind: "radios"; radios: HTMLInputElement[]; checked: HTMLInputElement | undefined };
+
+/** The checks a fill makes again while it puts the values in. */
+type FillChecks = {
+  /**
+   * The inputs, destinations and frame are still those checked: each input rendered, and
+   * with `at` that one shown in the viewport now.
+   */
+  unchanged(at?: number): boolean;
+  /** Brings the input at `at` into view and reads whether it shows; `radio` to choose. */
+  shows(at: number, radio?: HTMLInputElement): boolean;
+  destinations(): FormDestination[];
+};
 
 /** A filled document's values, which `clear` takes back unless the person edited them. */
 type Filled = { clear(): boolean; stop(): void };
@@ -215,15 +265,19 @@ export function installCardFillContent(
 /**
  * Checks and fills one document for the popup's card fill. Before any value is asked
  * for: the document is the judged one (https, its origin and path, the command not
- * expired), each input is found once and is one its detail goes into, all are in one
- * form or none, each shows (`cardControlShown`), a frame's document shows in the tab's
- * page (`watchFrameShown`), and no form or submit button around them sends them where
- * the page refuses (`formDestinations`, `submitterDestinations`). The worker then checks
- * the destinations off the document's origin and answers the values; the inputs and
- * destinations are checked again before each input is filled, and the fill stops at the
- * first that changed, taking back what it filled. Once the page reacted, a replaced input
- * or a new destination takes the values back (`form-changed`); later ones too, while the
- * form is watched ({@link CARD_FILL_WATCH_MS}).
+ * expired), each input is found once and is one its detail goes into (a brand's radio
+ * group: the buttons of its name in the other inputs' form, or of none), all are in one
+ * form or none, and each, brought into view in turn, shows (`showCardControl`). A
+ * frame's document shows in the tab's page as the browser's visibility tracking reads it
+ * (`watchFrameShown`), its viewport is at least {@link MIN_CARD_INPUT_PX} each way and
+ * holds each input whole. No form or submit button around them sends them where the page
+ * refuses (`formDestinations`, `submitterDestinations`). The worker then checks the
+ * destinations off the document's origin and answers the values; the inputs and
+ * destinations are checked again before each input is filled, that input (for a brand,
+ * the button chosen) brought into view and shown, and the fill stops at the first that
+ * changed, taking back what it filled. Once the page reacted, a replaced input or a new
+ * destination takes the values back (`form-changed`); later ones too, while the form is
+ * watched ({@link CARD_FILL_WATCH_MS}).
  */
 export async function fillDocument(
   view: Window,
@@ -244,7 +298,14 @@ export async function fillDocument(
     );
   };
   if (!pageCurrent()) return fail("page-changed");
-  const located = command.inputs.map((input) => locate(document, input));
+  // A brand's radio group is the one of the other inputs' form: found first without it.
+  const anchor = command.inputs
+    .map((input) => locate(document, input))
+    .filter((entry) => entry !== undefined)
+    .toSorted((a, b) => Number(a.kind === "radios") - Number(b.kind === "radios"))[0];
+  const owner = anchor ? formOf(anchor.element) : undefined;
+  const find = (input: CardFillInput) => locate(document, input, owner);
+  const located = command.inputs.map(find);
   if (located.some((entry) => entry === undefined)) return fail("input-missing");
   const controls = located as Located[];
   const elements = controls.map((entry) => entry.element);
@@ -252,13 +313,21 @@ export async function fillDocument(
   if (command.inputs.some((input, at) => !fits(input, controls[at]!))) return fail("input-missing");
   const form = formOf(elements[0]!);
   if (elements.some((element) => formOf(element) !== form)) return fail("several-forms");
-  const frame: FrameShown | undefined = top === view ? undefined : watchFrameShown(view, () => {});
+  // A frame's inputs show whole in its viewport, which shows in the tab's page.
+  const whole = top !== view;
+  const frame: FrameShown | undefined = whole
+    ? watchFrameShown(view, () => {}, { visible: true })
+    : undefined;
   try {
-    // The frame's observer reads it at its next rendering.
-    await nextFrame(view);
-    if (frame && !frame.shown()) return fail("input-hidden");
-    scrollIntoViewIfOut(elements[0]!);
-    if (!controls.every(shownNow)) return fail("input-hidden");
+    if (frame) {
+      if (view.innerWidth < MIN_CARD_INPUT_PX || view.innerHeight < MIN_CARD_INPUT_PX)
+        return fail("input-hidden");
+      // The frame's observer reads it at its next rendering, bounded by the command's end.
+      await settledBy(frame.read, command.expiresAt);
+      if (!frame.shown()) return fail("input-hidden");
+    }
+    // Each input is brought into view in turn and read there.
+    if (!controls.every((control) => showLocated(control, whole))) return fail("input-hidden");
     const formControls = elements as (HTMLInputElement | HTMLSelectElement)[];
     const destinations = (): FormDestination[] => [
       ...formControls.flatMap((element) => formDestinations(element, "fill")),
@@ -266,12 +335,17 @@ export async function fillDocument(
     ];
     const before = destinations();
     if (before.some((entry) => entry.kind === "refused")) return fail("form-destination");
-    const unchanged = () =>
+    const unchanged = (current?: number) =>
       pageCurrent() &&
       command.inputs.every((input, at) => {
-        const now = locate(document, input);
+        const now = find(input);
         return (
-          now !== undefined && now.element === elements[at] && fits(input, now) && shownNow(now)
+          now !== undefined &&
+          now.element === elements[at] &&
+          fits(input, now) &&
+          (at === current && now.kind !== "radios"
+            ? cardControlShown(now.element, { whole })
+            : rendered(now))
         );
       }) &&
       (!frame || frame.shown()) &&
@@ -295,8 +369,9 @@ export async function fillDocument(
       if (!unchanged()) return fail("field-changed");
       if (values.some((value, at) => value !== null && !valueFits(controls[at]!, value)))
         return fail("value-unfit");
-      return await enterValues(view, command, controls, values, fills, {
+      return await enterValues(view, command, controls, values, fills, find, {
         unchanged,
+        shows: (at, radio) => showLocated(controls[at]!, whole, radio),
         destinations: () => passiveDestinations(formControls),
       });
     } finally {
@@ -307,6 +382,18 @@ export async function fillDocument(
   }
 }
 
+/** Settles once `promise` does, or at `until` (ms since the epoch): a bound (ADR 0082). */
+async function settledBy(promise: Promise<void>, until: number): Promise<void> {
+  let bound: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    promise,
+    new Promise<void>((resolve) => {
+      bound = setTimeout(resolve, Math.max(0, until - Date.now()));
+    }),
+  ]);
+  clearTimeout(bound);
+}
+
 /** Puts each value in, then watches the filled form. */
 async function enterValues(
   view: Window,
@@ -314,7 +401,8 @@ async function enterValues(
   controls: readonly Located[],
   values: (CardFillValue | null)[],
   fills: Map<string, Filled>,
-  checks: { unchanged: () => boolean; destinations: () => FormDestination[] },
+  find: (input: CardFillInput) => Located | undefined,
+  checks: FillChecks,
 ): Promise<CardDocumentResult> {
   const { document } = view;
   const setter = Object.getOwnPropertyDescriptor(
@@ -325,8 +413,13 @@ async function enterValues(
   const filled: Before[] = [];
   /** Elements the person edited since the fill began, which are never taken back. */
   const edited = new WeakSet<Element>();
+  /**
+   * Pateat's own click on a radio button runs, whose `input` and `change` the browser
+   * fires as trusted events.
+   */
+  let clicking = false;
   const onEdit = (event: Event) => {
-    if (event.isTrusted && event.target instanceof Element) edited.add(event.target);
+    if (event.isTrusted && !clicking && event.target instanceof Element) edited.add(event.target);
   };
   for (const type of ["beforeinput", "input", "change"])
     document.addEventListener(type, onEdit, true);
@@ -355,8 +448,14 @@ async function enterValues(
       } else {
         const { radios, checked } = entry;
         if (radios.some((radio) => edited.has(radio) || !radio.isConnected)) continue;
-        for (const radio of radios) radio.checked = radio === checked;
-        cleared = true;
+        const flipped = radios.filter((radio) => radio.checked !== (radio === checked));
+        for (const radio of flipped) radio.checked = radio === checked;
+        // As a person's choice does, on the button that changed.
+        for (const radio of flipped) {
+          radio.dispatchEvent(new Event("input", { bubbles: true }));
+          radio.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+        cleared ||= flipped.length > 0;
       }
     }
     return cleared;
@@ -377,12 +476,19 @@ async function enterValues(
       if (value.kind !== "brand") return stopped("value-unfit");
       const radio = brandRadio(located.radios, value.brand);
       if (!radio) return stopped("value-unfit");
+      // The button chosen shows, not only another of its group.
+      if (!checks.shows(at, radio)) return stopped("input-hidden");
       filled.push({
         kind: "radios",
         radios: located.radios,
         checked: located.radios.find((entry) => entry.checked),
       });
-      if (!radio.checked) radio.click();
+      clicking = true;
+      try {
+        if (!radio.checked) radio.click();
+      } finally {
+        clicking = false;
+      }
       if (!radio.checked) return stopped("field-changed");
       continue;
     }
@@ -392,6 +498,7 @@ async function enterValues(
           ? brandOption(located.element, value.brand)
           : optionFor(located.element, value);
       if (!option) return stopped("value-unfit");
+      if (!checks.shows(at)) return stopped("input-hidden");
       filled.push({
         kind: "select",
         element: located.element,
@@ -401,12 +508,13 @@ async function enterValues(
       continue;
     }
     if (value.kind !== "text") return stopped("value-unfit");
+    if (!checks.shows(at)) return stopped("input-hidden");
     filled.push({ kind: "input", element: located.element });
     // The person pressed Fill: a value already in the input is replaced, as Bitwarden's
     // own fill does.
     // eslint-disable-next-line no-await-in-loop
     const typed = await typeValue(located.element, value.value, setter, {
-      between: () => (checks.unchanged() ? undefined : "field-changed"),
+      between: () => (checks.unchanged(at) ? undefined : "field-changed"),
     });
     value.value = "";
     if (typed === "refused") return stopped("value-unfit");
@@ -417,7 +525,7 @@ async function enterValues(
   const shownDestinations = JSON.stringify(checks.destinations());
   /** Why the filled form no longer takes the values: an input replaced, or a new destination. */
   const changed = (): "gone" | "changed" | undefined => {
-    const now = command.inputs.map((input) => locate(document, input));
+    const now = command.inputs.map(find);
     if (controls.every((entry) => !entry.element.isConnected)) return "gone";
     if (now.some((entry, at) => entry !== undefined && entry.element !== controls[at]!.element))
       return "changed";
@@ -436,7 +544,10 @@ async function enterValues(
  * Watches a filled form until it is submitted, its document is left, every filled
  * element was edited by the person or gone, or {@link CARD_FILL_WATCH_MS} passed: a
  * replaced input or a new destination takes the values back and tells the worker
- * (`card.fill.changed`). The worker's `card.fill.clear` takes them back too.
+ * (`card.fill.changed`). The worker's `card.fill.clear` takes them back too. The page's
+ * DOM changes in the document and its shadow trees are read together at its next frame,
+ * so a page that changes all the time is checked at most once a frame, and a quiet one
+ * not at all.
  */
 function watchFilled(
   view: Window,
@@ -448,34 +559,45 @@ function watchFilled(
   const { document } = view;
   const stop = new AbortController();
   const form = formOf(controls[0]!.element);
+  const observer = new MutationObserver(() => schedule());
+  const observe = () => {
+    for (const tree of [document, ...shadowRoots(document)])
+      observer.observe(tree, { subtree: true, childList: true, attributes: true });
+  };
+  // The watch's end, a bound only (ADR 0082).
+  const bound = setTimeout(() => end(), CARD_FILL_WATCH_MS);
   const end = () => {
     stop.abort();
+    observer.disconnect();
+    clearTimeout(bound);
     filled.unlisten();
     if (fills.get(command.fillId)?.stop === entry.stop) fills.delete(command.fillId);
   };
   const entry: Filled = { clear: filled.clear, stop: end };
   fills.set(command.fillId, entry);
+  /** A check is due at the page's next frame. */
+  let pending = false;
+  function schedule(): void {
+    if (pending || stop.signal.aborted) return;
+    pending = true;
+    void nextFrame(view).then(check, check);
+  }
+  function check(): void {
+    pending = false;
+    if (stop.signal.aborted) return;
+    const state = filled.changed();
+    if (state === "changed" && filled.clear())
+      void sendMessage("card", {
+        version: 1,
+        type: "card.fill.changed",
+        fillId: command.fillId,
+      }).catch(() => undefined);
+    if (state) end();
+    // A shadow tree attached since is watched too.
+    else observe();
+  }
   // A submitted form carries the values the person sent; the watch ends there.
   (form ?? document).addEventListener("submit", end, { capture: true, signal: stop.signal });
   view.addEventListener("pagehide", end, { signal: stop.signal });
-  void (async () => {
-    const until = Date.now() + CARD_FILL_WATCH_MS;
-    while (!stop.signal.aborted && Date.now() < until) {
-      // eslint-disable-next-line no-await-in-loop
-      await pageChange(document, until, stop.signal);
-      if (stop.signal.aborted) return;
-      const state = filled.changed();
-      if (state === "gone") break;
-      if (state === "changed") {
-        if (filled.clear())
-          void sendMessage("card", {
-            version: 1,
-            type: "card.fill.changed",
-            fillId: command.fillId,
-          }).catch(() => undefined);
-        break;
-      }
-    }
-    end();
-  })();
+  observe();
 }

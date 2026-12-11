@@ -25,13 +25,15 @@ async function frame(style: string): Promise<HTMLIFrameElement> {
  * The frame's window as a document inside a page of another origin sees it: no frame
  * element to read, so only its observer tells.
  */
-function crossOrigin(element: HTMLIFrameElement): Window {
+function crossOrigin(element: HTMLIFrameElement, more: Record<string, unknown> = {}): Window {
   const view = element.contentWindow!;
   return new Proxy(view, {
     get: (target, key) => {
       if (key === "frameElement") return null;
+      if (typeof key === "string" && key in more) return more[key];
       const value: unknown = Reflect.get(target, key);
-      return typeof value === "function" ? value.bind(target) : value;
+      // A method runs on the frame's window; a constructor, as its observer's, stays whole.
+      return typeof value === "function" && !value.prototype ? value.bind(target) : value;
     },
   });
 }
@@ -113,5 +115,53 @@ describe("whether a frame shows in the tab's page", () => {
     await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(2));
     expect(watch.shown()).toBe(false);
     watch.stop();
+  });
+
+  it("with visibility tracked, leaves out a frame the page around it covers", async () => {
+    // The observer's version 2 reads the frame as covered from inside it, as it would a
+    // frame of another origin; such a frame, drawn in a process of its own, cannot be
+    // made by the test's one server, so a frame of its origin stands for it.
+    const element = await frame(visible);
+    const box = element.getBoundingClientRect();
+    const cover = document.createElement("div");
+    cover.setAttribute(
+      "style",
+      `position:absolute;left:${box.left + scrollX}px;top:${box.top + scrollY}px;` +
+        `width:${box.width}px;height:${box.height}px;background:white`,
+    );
+    document.body.append(cover);
+    try {
+      const tracked = watchFrameShown(crossOrigin(element), () => undefined, { visible: true });
+      const plain = watchFrameShown(crossOrigin(element), () => undefined);
+      // Unread until its first reading, then covered.
+      expect(tracked.shown()).toBe(false);
+      await tracked.read;
+      await vi.waitFor(() => expect(plain.shown()).toBe(true));
+      expect(tracked.shown()).toBe(false);
+      plain.stop();
+      // Uncovered, it shows at the observer's next reading.
+      cover.remove();
+      await vi.waitFor(() => expect(tracked.shown()).toBe(true));
+      tracked.stop();
+    } finally {
+      cover.remove();
+    }
+  });
+
+  it("with visibility tracked, never shows a frame where the browser cannot track it", async () => {
+    const element = await frame(visible);
+    // A browser whose observer entries say nothing of visibility.
+    const watch = watchFrameShown(
+      crossOrigin(element, { IntersectionObserverEntry: function Entry() {} }),
+      () => undefined,
+      { visible: true },
+    );
+    // It makes no observer to wait for.
+    await watch.read;
+    expect(watch.shown()).toBe(false);
+    watch.stop();
+    const tracked = watchFrameShown(crossOrigin(element), () => undefined, { visible: true });
+    await vi.waitFor(() => expect(tracked.shown()).toBe(true));
+    tracked.stop();
   });
 });

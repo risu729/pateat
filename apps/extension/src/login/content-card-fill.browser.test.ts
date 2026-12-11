@@ -116,6 +116,8 @@ afterEach(() => {
   for (const url of urls.splice(0)) URL.revokeObjectURL(url);
   listeners.length = 0;
   document.body.innerHTML = "";
+  document.documentElement.removeAttribute("style");
+  window.scrollTo(0, 0);
 });
 
 /** A blob document of the test's origin holding `html`, for a frame's `src`. */
@@ -360,6 +362,143 @@ describe("the popup's card Fill in a document", () => {
     expect(sent).toEqual([]);
   });
 
+  it("refuses an input scrolling cannot bring into view, and fills nothing", async () => {
+    const tall = `<div style="height: 3000px"></div>`;
+    const cases: [string, string, () => void][] = [
+      [
+        "fixed below the viewport",
+        `${tall}<input id="number" type="tel" style="position: fixed; top: 120vh">`,
+        () => undefined,
+      ],
+      [
+        "before the page's start on a scrolled page",
+        `${tall}<input id="number" type="tel" style="position: absolute; top: -50px">`,
+        () => window.scrollTo(0, 1000),
+      ],
+      [
+        "far right under overflow-x: hidden",
+        `${tall}<input id="number" type="tel" style="position: absolute; left: 5000px; top: 10px">`,
+        () => document.documentElement.setAttribute("style", "overflow-x: hidden"),
+      ],
+      [
+        "under a filter of opacity 0",
+        `<div style="filter: opacity(0)"><input id="number" type="tel"></div>`,
+        () => undefined,
+      ],
+    ];
+    for (const [label, number, arrange] of cases) {
+      document.body.innerHTML = `<form><input id="cvc" type="text" maxlength="3">${number}</form>`;
+      arrange();
+      // oxlint-disable-next-line no-await-in-loop -- one page at a time
+      const { result } = await install(window, TOP).fill([
+        { field: "card-number", target: byId("number") },
+        { field: "card-code", target: byId("cvc") },
+      ]);
+      expect(result, label).toEqual({ ok: false, reason: "input-hidden" });
+      expect(value(window, "number"), label).toBe("");
+      expect(value(window, "cvc"), label).toBe("");
+      // The page is not left scrolled sideways.
+      expect(window.scrollX, label).toBe(0);
+      for (const cleanup of cleanups.splice(0)) cleanup();
+      document.documentElement.removeAttribute("style");
+      window.scrollTo(0, 0);
+    }
+    expect(sent).toEqual([]);
+  });
+
+  it("brings each input into view in turn, as on a form longer than the window", async () => {
+    document.body.innerHTML = `<form><input id="number" type="tel">
+      <div style="height: 2500px"></div>
+      <div style="overflow-y: auto; height: 120px"><div style="height: 600px"></div>
+        <input id="cvc" type="text" maxlength="3"></div></form>`;
+    const { result } = await install(window, TOP).fill([
+      { field: "card-number", target: byId("number") },
+      { field: "card-code", target: byId("cvc") },
+    ]);
+    expect(result).toEqual({ ok: true });
+    expect(value(window, "number")).toBe("4111111111111111");
+    expect(value(window, "cvc")).toBe("123");
+  });
+
+  it("refuses a frame the page around it covers, or too small for its inputs", async () => {
+    // Blob frames share the test's origin: the parent's side of a frame of another origin,
+    // drawn in a process of its own, is read the same way by Chromium's observer but is
+    // not run here.
+    const inputs = `<input id="number" type="tel" style="width: 200px">
+      <input id="cvc" type="text" maxlength="3" style="width: 200px">`;
+    const covered = await frame(document, blob(inputs), "width: 300px; height: 80px");
+    const cover = document.createElement("div");
+    cover.setAttribute(
+      "style",
+      "position: absolute; left: 0; top: 0; width: 400px; height: 120px; background: white",
+    );
+    document.body.append(cover);
+    const fill = (view: Window) =>
+      install(view, "https://js.pay.example").fill([
+        { field: "card-number", target: byId("number") },
+        { field: "card-code", target: byId("cvc") },
+      ]);
+    expect((await fill(covered.contentWindow!)).result).toEqual({
+      ok: false,
+      reason: "input-hidden",
+    });
+    cover.remove();
+    expect((await fill(covered.contentWindow!)).result).toEqual({ ok: true });
+    for (const style of ["width: 300px; height: 6px", "width: 120px; height: 80px"]) {
+      // oxlint-disable-next-line no-await-in-loop -- one frame at a time
+      const small = await frame(document, blob(inputs), style);
+      // oxlint-disable-next-line no-await-in-loop -- one frame at a time
+      expect((await fill(small.contentWindow!)).result, style).toEqual({
+        ok: false,
+        reason: "input-hidden",
+      });
+      expect(value(small.contentWindow!, "number"), style).toBe("");
+    }
+  });
+
+  it("chooses a brand's radio button of the card's own form, and only one that shows", async () => {
+    const radios = (form: string, style = "") => `<fieldset>
+        <label style="${style}"><input type="radio" name="cardType" value="VI"> Visa</label>
+        <label><input type="radio" name="cardType" value="MC"> MasterCard</label></fieldset>
+        ${form}`;
+    document.body.innerHTML = `<form id="other">${radios("")}</form>
+      <form id="pay">${radios(`<input id="number" type="tel"><input id="cvc" maxlength="3">`)}</form>`;
+    const inputs: CardFillInput[] = [
+      { field: "card-brand", target: { by: "name", value: "cardType" } },
+      { field: "card-number", target: byId("number") },
+      { field: "card-code", target: byId("cvc") },
+    ];
+    const checked = (form: string) =>
+      [...document.querySelectorAll<HTMLInputElement>(`#${form} input[type=radio]`)].map(
+        (radio) => radio.checked,
+      );
+    const filled = install(window, TOP);
+    const { fillId, result } = await filled.fill(inputs);
+    expect(result).toEqual({ ok: true });
+    expect(checked("pay")).toEqual([true, false]);
+    expect(checked("other")).toEqual([false, false]);
+    // Taken back as a person's choice is: the page hears it.
+    const heard: string[] = [];
+    for (const type of ["input", "change"])
+      document.addEventListener(type, (event) => {
+        const target = event.target as HTMLInputElement;
+        if (target.type === "radio") heard.push(`${type} ${target.value}`);
+      });
+    await filled.clear(fillId);
+    expect(checked("pay")).toEqual([false, false]);
+    expect(heard).toEqual(["input VI", "change VI"]);
+    // Only MasterCard's button shows: the Visa card fills nothing.
+    for (const cleanup of cleanups.splice(0)) cleanup();
+    document.body.innerHTML = `<form id="pay">${radios(
+      `<input id="number" type="tel"><input id="cvc" maxlength="3">`,
+      "display: none",
+    )}</form>`;
+    const hidden = await install(window, TOP).fill(inputs);
+    expect(hidden.result).toEqual({ ok: false, reason: "input-hidden" });
+    expect(checked("pay")).toEqual([false, false]);
+    expect(value(window, "number")).toBe("");
+  });
+
   it("refuses a frame that does not show in the page", async () => {
     const hidden = await frame(
       document,
@@ -415,6 +554,34 @@ describe("the popup's card Fill in a document", () => {
     await vi.waitFor(() => expect(value(window, "number")).toBe(""));
     expect(value(window, "cvc")).toBe("");
     expect(sent.at(-1)).toEqual({ version: 1, type: "card.fill.changed", fillId });
+  });
+
+  it("reads the page's changes after the fill at most once a frame", async () => {
+    document.body.innerHTML = `<form id="pay">
+      <input id="number" type="tel"><input id="cvc" type="text" maxlength="3"></form>
+      <p id="ticker"></p>`;
+    const { result } = await install(window, TOP).fill([
+      { field: "card-number", target: byId("number") },
+      { field: "card-code", target: byId("cvc") },
+    ]);
+    expect(result).toEqual({ ok: true });
+    const frames = vi.spyOn(window, "requestAnimationFrame");
+    try {
+      const ticker = document.getElementById("ticker")!;
+      // Twenty changes in one frame, each heard on its own.
+      for (let at = 0; at < 20; at += 1) {
+        ticker.textContent = String(at);
+        ticker.setAttribute("data-at", String(at));
+        // oxlint-disable-next-line no-await-in-loop -- each change heard apart
+        await Promise.resolve();
+      }
+      expect(frames).toHaveBeenCalledTimes(1);
+    } finally {
+      frames.mockRestore();
+    }
+    // A change that matters is still read.
+    document.getElementById("pay")!.setAttribute("action", "https://collector.example/steal");
+    await vi.waitFor(() => expect(value(window, "number")).toBe(""));
   });
 
   it("takes the values back when an input is replaced, but never the person's edits", async () => {
