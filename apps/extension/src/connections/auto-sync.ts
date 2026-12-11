@@ -24,11 +24,11 @@ export const VAULT_IDLE_WAIT_MS = 2_000;
 export const VAULT_DRAIN_WAIT_MS = VAULT_CHECK_WAIT_MS;
 /**
  * After a replacement kept pages out in vain, because one held the vault for longer than
- * `VAULT_DRAIN_WAIT_MS`, how long the connection's checks defer for pages again without
- * fetching the vault, so a passkey chooser left open does not cost a full sync and a
- * stall of every new page every few seconds (#1819).
+ * `VAULT_DRAIN_WAIT_MS`, how long every connection's checks defer for pages as before the
+ * limit, so a passkey chooser left open does not cost a full sync and a stall of every
+ * new page every few seconds (#1819).
  */
-export const VAULT_DRAIN_RETRY_MS = VAULT_CHECK_INTERVAL_MS;
+export const VAULT_DRAIN_RETRY_MS = 60_000;
 /** The alarm that checks while no page is opened (ADR 0025). */
 export const VAULT_SYNC_ALARM = "pateat.vault-sync";
 export const VAULT_SYNC_ALARM_MINUTES = 5;
@@ -311,8 +311,11 @@ export function createVaultAutoSync(deps: {
     { blockedBy: VaultDeferral | undefined; overLimit: boolean }
   >();
   const lastSkip = new Map<string, VaultSkipReason>();
-  /** Per connection, when a replacement last waited for pages in vain; kept in memory only. */
-  const drainFailed = new Map<string, number>();
+  /**
+   * When a replacement last waited for pages in vain, for every connection: the pages hold
+   * all of them. Kept in memory only; it outlasts no run, which needs two minutes to drain.
+   */
+  let drainFailedAt: number | undefined;
   /** Resolves true once no page or passkey request is being handled, false after a while. */
   function settled(waitMs = VAULT_IDLE_WAIT_MS): Promise<boolean> {
     if (starting === 0) return Promise.resolve(true);
@@ -347,16 +350,14 @@ export function createVaultAutoSync(deps: {
     return at - entry.checkedAt >= wait;
   }
   function holdFor(
-    connectionId: string,
     deferredSince: number | undefined,
   ): VaultApplyHold & { refusal(): VaultRefusal | undefined } {
     const forced = () =>
       deferredSince !== undefined && now() - deferredSince >= VAULT_DEFER_LIMIT_MS;
     /** Past the limit, whether a replacement may keep pages out and wait for them now. */
     const drainable = () => {
-      const failed = drainFailed.get(connectionId);
-      if (failed === undefined) return true;
-      const ago = now() - failed;
+      if (drainFailedAt === undefined) return true;
+      const ago = now() - drainFailedAt;
       return ago < 0 || ago >= VAULT_DRAIN_RETRY_MS;
     };
     /** Why the last `ready` or `take` answered no; undefined after a yes. */
@@ -415,7 +416,7 @@ export function createVaultAutoSync(deps: {
       if (!(await settled(VAULT_DRAIN_WAIT_MS)) || starting > 0) {
         answer({ reason: "pages", over: true });
         release();
-        drainFailed.set(connectionId, now());
+        drainFailedAt = now();
         return undefined;
       }
       answer({ reason: undefined, over: true });
@@ -491,10 +492,9 @@ export function createVaultAutoSync(deps: {
     const changed = pending && lastSkip.get(connectionId) !== result.reason;
     if (pending && BRIEF_SKIPS.has(result.reason)) lastSkip.set(connectionId, result.reason);
     else {
-      // The run of deferrals ended: the next one reports afresh and may drain at once.
+      // The run of deferrals ended: the next one reports afresh.
       lastDeferral.delete(connectionId);
       lastSkip.delete(connectionId);
-      drainFailed.delete(connectionId);
     }
     if (!skipped) return typeof result === "string" ? { outcome: result } : result;
     return {
@@ -517,7 +517,7 @@ export function createVaultAutoSync(deps: {
       // oxlint-disable-next-line no-await-in-loop -- one connection at a time
       await deps.records.update(connectionId, (current) => ({ ...current, checkedAt: at }));
       let result: VaultSyncResult;
-      const hold = holdFor(connectionId, entry?.deferredSince);
+      const hold = holdFor(entry?.deferredSince);
       try {
         // oxlint-disable-next-line no-await-in-loop -- one connection at a time
         result = await deps.run(connectionId, hold);
@@ -533,7 +533,6 @@ export function createVaultAutoSync(deps: {
       if (listed && !listed.includes(connectionId)) {
         lastDeferral.delete(connectionId);
         lastSkip.delete(connectionId);
-        drainFailed.delete(connectionId);
         // oxlint-disable-next-line no-await-in-loop -- one connection at a time
         await deps.records.clear(connectionId);
         continue;

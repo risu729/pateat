@@ -395,10 +395,9 @@ Once a run of deferrals is past the limit:
    those inside to leave. Then the replacement applies under that hold. When one still
    holds the vault after five seconds, the hold is given back, the pages waiting enter,
    and the check defers as before (`blockedBy: "pages"`, `overLimit: true`).
-3. After such a wait in vain, the connection's checks defer for pages as before the
-   limit, without fetching the vault, for one minute (`VAULT_DRAIN_RETRY_MS`); then step
-   2 is tried again. The wait is remembered in memory only, and forgotten when the run
-   of deferrals ends.
+3. After such a wait in vain, the checks of every connection (the pages hold them all)
+   defer for pages as before the limit for one minute (`VAULT_DRAIN_RETRY_MS`); then
+   step 2 is tried again. The time of the wait is kept in memory only.
 4. A deferral for pages logs how many held the vault (`holders`) and how long the
    earliest of them had held it (`heldMs`), on the device only, so the log tells one
    hold that never ends from a stream of short ones.
@@ -421,8 +420,9 @@ Before the limit nothing changes.
 - Each wait that fails costs one full `/sync` that is dropped, and one five-second stall
   of new pages; step 3 limits both to about once a minute while one hold stays, such as
   a passkey chooser left open (up to two minutes).
-- A page or request that never leaves the vault still keeps every change out; the log
-  shows it with a growing `heldMs`.
+- A page or request that never leaves the vault still keeps every change out. The first
+  such deferral of a run is logged at info with its `heldMs`; the later ones, with a
+  growing `heldMs`, only with debug logging on.
 
 ## Sources
 
