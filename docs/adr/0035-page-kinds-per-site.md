@@ -9,11 +9,12 @@ reviewed against the code by subagents before each round. Deliveries 1 to 3 are
 implemented ([delivery 1](#implementation-of-delivery-1),
 [delivery 2](#implementation-of-delivery-2),
 [delivery 3](#implementation-of-delivery-3)); personal-data autofill in delivery 4 is
-not. Its card part is being designed: the owner's answers so far are in the
+not. Its card part, decided in the
 [amendment of 2026-12-11](#amendment-2026-12-11-card-details-on-payment-forms-decisions-so-far),
-and its judgement of card inputs, the device's descriptions of a payment page, and when
-the worker sends a page, what it keeps and each tab's state, the popup's card section
-with its **Fill**, default cards and the keyboard shortcut are built.
+is built: the judgement of card inputs, the device's descriptions of a payment page,
+when the worker sends a page, what it keeps and each tab's state, the popup's card
+section with its **Fill**, default cards and the keyboard shortcut. Its check in a real
+Chrome on the page of [#1300](https://github.com/risu729/pateat/issues/1300) is pending.
 Deliveries 2 and 3 conservatively leave code inputs and software keyboards to the
 person. Delivery 3's session scope and conservative input limits are recorded below.
 Amends [ADR 0012](0012-inference-request-log.md) (retention of evaluation rows) and
