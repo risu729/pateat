@@ -1,20 +1,22 @@
 import * as v from "valibot";
 
-// What fumi offers `CodeWaits` (ADR 0092). Delivery 5 maps fumi's offer request onto
-// this shape, keeping only https links and at most the bounded number of codes and
-// links; until then tests build it directly. `offer()` checks it with these schemas, and
-// a source that fails them matches nothing. The learned senders the match reads come with
-// each wait, not with the offer.
+// What fumi offers `CodeWaits` (ADR 0092), as `FumiOffer` maps fumi's owner offer onto it
+// (`../fumi/request.ts`): only codes of 4 to 10 digits, and at most the bounded number of
+// codes and links. `offer()` checks it with these schemas, and a source that fails them
+// matches nothing. The learned senders the match reads come with each wait, not with the
+// offer.
 
 /** Codes and links one source may carry. */
 export const MAX_OFFER_CODES = 20;
 export const MAX_OFFER_LINKS = 50;
-/** Characters of an SMS text the match reads. */
-export const MAX_OFFER_TEXT = 10_000;
+/** Characters of a text the match reads: fumi grants at most 16 KiB of it. */
+export const MAX_OFFER_TEXT = 16_384;
+/** Characters of a header field fumi offers: its routing bound of 4,096 bytes. */
+export const MAX_OFFER_FIELD = 4096;
 
 const hostSchema = v.pipe(v.string(), v.minLength(1), v.maxLength(253));
-/** An address or phone number as fumi reports it. */
-const partySchema = v.nullable(v.pipe(v.string(), v.maxLength(320)));
+/** An address, header or phone number as fumi reports it. */
+const partySchema = v.nullable(v.pipe(v.string(), v.maxLength(MAX_OFFER_FIELD)));
 
 const linkUrlSchema = v.pipe(
   v.string(),
@@ -29,22 +31,29 @@ export const codeOfferSchema = v.strictObject({
   channel: v.picklist(["mail", "sms"]),
   /** fumi's receive time as an ISO 8601 timestamp; a source without one matches nothing. */
   receivedAt: v.nullable(v.pipe(v.string(), v.maxLength(40), v.isoTimestamp())),
+  /** The mail's `To` header, or the owner's line number for an SMS. */
   recipient: partySchema,
-  /** The sender the mail or the phone reported; for SMS, not authenticated. */
+  /**
+   * The mail's authenticated domain, which a learned email sender is, or the sender the
+   * phone reported for an SMS, which is not authenticated.
+   */
   sender: partySchema,
-  /** Mail only: the domain that passed DMARC; null when none did. */
+  /**
+   * Mail only: the From domain fumi verified by an aligned DKIM signature (fumi ADR 0014);
+   * null when it verified none, and always for an SMS.
+   */
   authenticatedDomain: v.nullable(hostSchema),
-  /** SMS only: the message's text, read for the site's domain and never kept. */
+  /** Mail only: the subject, which only the model check reads, masked. */
+  subject: v.optional(v.pipe(v.string(), v.maxLength(MAX_OFFER_FIELD))),
+  /** The text, read for the site's domain and by the model check, masked; never kept. */
   text: v.optional(v.pipe(v.string(), v.maxLength(MAX_OFFER_TEXT))),
+  /** fumi's extracted codes: `value` is what is typed, `display` how the text wrote it. */
   codes: v.pipe(
     v.array(
-      v.pipe(
-        v.strictObject({
-          value: v.pipe(v.string(), v.regex(/^\d{4,10}$/u)),
-          length: v.pipe(v.number(), v.integer(), v.minValue(4), v.maxValue(10)),
-        }),
-        v.check((code) => code.value.length === code.length),
-      ),
+      v.strictObject({
+        value: v.pipe(v.string(), v.regex(/^\d{4,10}$/u)),
+        display: v.pipe(v.string(), v.minLength(1), v.maxLength(64)),
+      }),
     ),
     v.maxLength(MAX_OFFER_CODES),
   ),
@@ -56,5 +65,16 @@ export const codeOfferSchema = v.strictObject({
 
 export type CodeOffer = v.InferOutput<typeof codeOfferSchema>;
 
-/** fumi's owner offer results; `retryable_error` is never answered. */
-export type CodeOfferResult = "handled" | "not_applicable";
+/** The offer results `CodeWaits` keeps for seven days and answers again. */
+export type StoredOfferResult = "handled" | "not_applicable";
+
+/**
+ * fumi's owner offer results that `CodeWaits` answers: a stored one, `rejected` for a
+ * known operation offered again with another request hash, and `retryable_error` only for
+ * an attempt fumi had already given up on (`attempt.expiresAt` passed) before the claim,
+ * which leaves no effect and no receipt, so fumi may offer the same body again.
+ */
+export type CodeOfferResult = StoredOfferResult | "rejected" | "retryable_error";
+
+/** A wait the model check is asked about for one source, by its page's site and title. */
+export type ModelQuestion = { waitId: string; site: string; title: string };

@@ -101,23 +101,27 @@ function senderLearned(sender: string | null, wait: MatchedWait) {
   return !!own && wait.senders.sms.some((learned) => learned.trim().toLowerCase() === own);
 }
 
+/** Whether an SMS text holds a WebOTP line, which alone names the site it is for. */
+const hasWebOtpLine = (text: string) => [...text.matchAll(WEBOTP_LINE)].length > 0;
+
 /**
- * Whether the source is from the wait's site. A link comes only from mail that met step 1
- * or 2 of the mail check, never from an SMS, and never from a step that asks a model.
+ * Whether the source is from the wait's site by steps 1 and 2 of the mail or SMS check, or
+ * by step 3 when `modelSaidYes`: the model check answered `yes` for this wait. A link
+ * comes only from mail that met step 1 or 2, never from an SMS, and never from a step that
+ * asks a model.
  */
-function sourceFits(wait: MatchedWait, offer: CodeOffer): boolean {
-  if (offer.channel === "mail")
-    return (
-      wait.channel !== "sms" &&
-      offer.authenticatedDomain !== null &&
-      mailStep(offer.authenticatedDomain, wait) !== undefined
-    );
-  // Step 3 of either check, asking a model whether the sender names the site, comes with
-  // FumiOffer (delivery 5) and is never built for a link.
+function sourceFits(wait: MatchedWait, offer: CodeOffer, modelSaidYes: boolean): boolean {
+  if (offer.channel === "mail") {
+    if (wait.channel === "sms" || offer.authenticatedDomain === null) return false;
+    if (mailStep(offer.authenticatedDomain, wait) !== undefined) return true;
+    return modelSaidYes && wait.kind === "code";
+  }
   return (
     wait.kind === "code" &&
     wait.channel !== "email" &&
-    (textNamesSite(offer.text ?? "", wait.site) || senderLearned(offer.sender, wait))
+    (textNamesSite(offer.text ?? "", wait.site) ||
+      senderLearned(offer.sender, wait) ||
+      (modelSaidYes && !hasWebOtpLine(offer.text ?? "")))
   );
 }
 
@@ -137,7 +141,7 @@ function valueOf(wait: MatchedWait, offer: CodeOffer): MatchedValue | undefined 
   if (wait.kind === "code") {
     const codes = new Set(
       offer.codes
-        .filter((code) => wait.codeLength === null || code.length === wait.codeLength)
+        .filter((code) => wait.codeLength === null || code.value.length === wait.codeLength)
         .map((code) => code.value),
     );
     const [code] = codes;
@@ -149,9 +153,36 @@ function valueOf(wait: MatchedWait, offer: CodeOffer): MatchedValue | undefined 
   return links.size === 1 && url !== undefined ? { kind: "link", url } : undefined;
 }
 
-/** The code or link `offer` gives `wait`, or `undefined` when it does not match it. */
-export function matchOffer(wait: MatchedWait, offer: CodeOffer): MatchedValue | undefined {
+/** Whether fumi's receive time of `offer` is inside the wait. */
+function inWindow(wait: MatchedWait, offer: CodeOffer): boolean {
   const received = offer.receivedAt === null ? Number.NaN : Date.parse(offer.receivedAt);
-  if (!(received >= wait.since && received < wait.expires)) return undefined;
-  return sourceFits(wait, offer) ? valueOf(wait, offer) : undefined;
+  return received >= wait.since && received < wait.expires;
+}
+
+/**
+ * The code or link `offer` gives `wait`, or `undefined` when it does not match it.
+ * `modelSaidYes` is the model check's answer for this wait (ADR 0092, Matching, step 3),
+ * asked only where `needsModelCheck` said so.
+ */
+export function matchOffer(
+  wait: MatchedWait,
+  offer: CodeOffer,
+  modelSaidYes = false,
+): MatchedValue | undefined {
+  if (!inWindow(wait, offer)) return undefined;
+  return sourceFits(wait, offer, modelSaidYes) ? valueOf(wait, offer) : undefined;
+}
+
+/**
+ * Whether `offer` matches `wait` by every rule but the sender (the time, the channel, the
+ * kind and the one code of the wait's length), fails steps 1 and 2, and reaches step 3,
+ * which asks the model: mail of an authenticated domain that is neither the site nor
+ * learned, or an SMS without a WebOTP line. Only a code wait is ever asked about, so
+ * ordinary mail and every link cost no model call.
+ */
+export function needsModelCheck(wait: MatchedWait, offer: CodeOffer): boolean {
+  if (wait.kind !== "code" || !inWindow(wait, offer) || sourceFits(wait, offer, false))
+    return false;
+  if (!sourceFits(wait, offer, true)) return false;
+  return valueOf(wait, offer) !== undefined;
 }

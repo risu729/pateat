@@ -102,3 +102,12 @@ export {
   type ClaudeRates,
 } from "./providers/claude";
 export * from "./sso";
+export {
+  codeSourceDecisionPromptVersion,
+  codeSourceInstructions,
+  codeSourcePromptVersion,
+  createCodeSourceDecider,
+  createCodeSourceJudge,
+  type CodeSourceAnswer,
+  type CodeSourceRequest,
+} from "./code-source";

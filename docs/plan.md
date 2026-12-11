@@ -1393,16 +1393,18 @@ names items the owner mentioned and gates still open on 2026-10-11.
   page ends `challenge`). It has the same priority as signing in through an identity
   provider (owner, 2026-10-12 14:01 UTC). Designed on 2026-12-11 with SMS codes as
   [ADR 0092](adr/0092-codes-and-links-sent-to-the-person.md), whose service side
-  (delivery 2, `CodeWaits` and `/v1/code-waits`), the extension's wait (delivery 3) and
-  the synced list of learned senders that a wait sends (delivery 4) are built and tested
-  with synthetic offers; the rest is not implemented. Mail from
+  (delivery 2, `CodeWaits` and `/v1/code-waits`), the extension's wait (delivery 3), the
+  synced list of learned senders that a wait sends (delivery 4) and `FumiOffer` with the
+  model check (delivery 5) are built and tested with synthetic offers only; the rest is
+  not implemented. `FumiOffer` takes nothing until the owner sets `FUMI_OWNER_ID` and
+  fumi's owner deploys fumi's side and adopts Pateat's manifest. Mail from
   another domain than the site's goes to the model for codes only, and a sender that
   gave a working code is learned, with no settings page (owner, 2026-12-11 05:42 UTC).
   fumi,
   the owner's mail and SMS archive, offers each received mail or SMS with its extracted
   codes and links to the service, which holds it for the login waiting on that site;
   first a code sent after the password (`sent-code` handler), then the email-only
-  sign-in (`sent` route and sign-in links). The offer part waits on fumi's changes.
+  sign-in (`sent` route and sign-in links).
   Sites that create an account for every visitor, as ABEMA does when it is first opened,
   sign in by switching that account to the person's own. Pateat neither decides that
   the current account is such a visitor account nor switches it on its own (owner,

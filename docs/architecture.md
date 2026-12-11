@@ -4403,7 +4403,13 @@ vector search, or an agent framework without a demonstrated need. The one Durabl
 Object, `CodeWaits` (one per owner, SQLite storage), holds a login's wait for a code or
 sign-in link sent to the person and answers the extension's held request when one
 arrives ([ADR 0092](adr/0092-codes-and-links-sent-to-the-person.md)); a value is kept
-only encrypted to the wait's key and never reaches D1. Use bound SQL
+only encrypted to the wait's key and never reaches D1. fumi, the owner's mail and SMS
+archive, offers it each mail or SMS that carries a code or sign-in link through the
+Worker's `FumiOffer` entrypoint over a Service Binding: the owner `FUMI_OWNER_ID`
+(a secret) names gets them, and a mail of another domain or an SMS that names the site
+only in words is matched by a model check (Clef first, then Claude) that sees the site,
+the title, the sender and the text with every code and link masked, within 3,500 ms of
+fumi's 5,000 ([API](../services/api/README.md#fumioffer)). Use bound SQL
 parameters through the approved Drizzle integration, with Hono for API routing
 and middleware. Owner scope, conditional revision writes and D1 batch behavior
 remain explicit application responsibilities. The current Worker implements the

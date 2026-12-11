@@ -98,9 +98,12 @@ export const sealedCodeWaitValueSchema = v.strictObject({
 
 /** Where the sealed code or link came from, for the device to compare with the item. */
 const codeWaitSourceFields = {
-  /** The address or number the source was sent to. */
+  /** The address or number the source was sent to: the mail's `To` header, or the line. */
   recipient: v.nullable(v.string()),
-  /** The sender the mail or the phone reported; for SMS, not authenticated. */
+  /**
+   * The mail's authenticated domain (the From domain fumi verified, which a learned email
+   * sender is), or the sender the phone reported for an SMS, which is not authenticated.
+   */
   sender: v.nullable(v.string()),
   channel: v.picklist(["email", "sms"]),
 };

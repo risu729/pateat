@@ -19,10 +19,14 @@ tested with synthetic offers and unit tests only: the synced owner list `codeSen
 (each entry with the instant it was learned, `learnedAt`, which decides the oldest), its
 merge between devices, and a wait's `senders`, which the matcher reads in place of the
 sender arguments `offer()` took before; `offer()` now takes only the source. Nothing
-learns a sender yet (delivery 6), and no login registers a wait. Not yet built: the
-model check, which comes with delivery 5, so mail of another domain and SMS that name
-the site only in words match nothing until then. Fumi's side is requested separately and
-is not in this repository.
+learns a sender yet (delivery 6), and no login registers a wait. Delivery 5 is
+implemented and tested with synthetic fumi offers and faked models only: the `FumiOffer`
+entrypoint with fumi's `offer()`, `receipt()` and `manifest()`, and the model check
+([API](../../services/api/README.md#fumioffer)), with the choices listed in
+[delivery 5](#delivery-5-fumioffer). It takes nothing until the owner sets the secret
+`FUMI_OWNER_ID` to their owner ID (before the first release that declares it, which cf
+refuses otherwise) and fumi's owner deploys fumi's side of fumi's ADR 0014 and adopts
+Pateat's manifest; no real mail, SMS or model has reached it.
 
 At 05:42 UTC the owner chose how mail from a domain other than the site's is matched
 (such as `anthropic.com` mail for `claude.ai`): its codes go to the same model check
@@ -282,6 +286,48 @@ does others. Whether the popup shows the code itself is not decided.
   from a working one, and a sign-in link is too strong to give on a model's word.
 - SMS with no check on what they name: any SMS with the right number of digits during a
   wait would be typed, and fumi would not notify it.
+
+## Delivery 5: FumiOffer
+
+Chosen by an agent while building delivery 5 against fumi's protocol at
+[810c11a](https://github.com/risu729/fumi/commit/810c11a) where this ADR and fumi's docs
+are silent; not confirmed by the owner:
+
+- **Strict requests.** fumi sends an owner request with exactly the fields its protocol
+  lists, and an `input` with exactly the fields the adoption granted, a subset of the
+  manifest's. Every object is checked strictly, so a request missing one of the seven
+  requested fields (an adoption that granted fewer) or carrying another is `rejected`,
+  and fumi notifies it as an owner failure. So is a request whose canonical JSON does
+  not hash to its `requestSha256`, which fumi's receipt contract keys on.
+- **A changed body under a known operation is `rejected`**, not `not_applicable` as
+  delivery 2 answered: fumi's protocol says it must be rejected.
+- **An expired attempt answers `retryable_error`** with no effect and no result: fumi's
+  protocol asks a strict receiver to refuse an attempt whose `attempt.expiresAt` has
+  passed just before its claim. fumi has already stopped waiting then, finds no receipt
+  and may offer the same body again. This is the only `retryable_error`.
+- **Codes are 4 to 10 digits.** fumi's extractor also gives letters (`VXN4Y67L`,
+  `ABC-D1E`); a wait's `codeLength` counts digits, so such a code is dropped and the
+  source matches no code wait.
+- **A mail's sender is its authenticated domain** in the sealed value, as a learned
+  email sender is a domain; an SMS's is the phone's `from`. The recipient is the mail's
+  `To` header (DKIM-signed when `authenticatedDomain` is set) or the SMS's line, not the
+  SMTP envelope, which for mail relayed by Gmail is fumi's own address.
+- **The model check runs under the judge role**: the judge's model choices, Clef's
+  threshold of 0.7 for yes (0.3 or less is no, between asks Claude), and a log row with
+  role `judge` and an empty recipe, rather than a third role in the model configuration
+  and its settings page. The row keeps the site, the title and the channel besides the
+  answer; never the sender, subject or text.
+- **Masking**: every URL in the text, not only fumi's links, becomes `[link]`; each code
+  of fumi's `signIn`, as written, as typed and with its digits split by spaces or
+  hyphens, becomes `[code]`. Other digits stay.
+- **Which waits are asked about**: every live code wait the source matches by every rule
+  but its sender, at once, within one 3,500 ms budget, but only when some wait the
+  source could match can still take it. An SMS with a WebOTP line is never asked about.
+  A wait whose check gave no answer does not match; the others are matched as usual.
+- **The manifest** reads only `channel` and matches every mail and SMS, since fumi
+  offers Pateat only sources whose `signIn` holds a code or a link; it requests
+  `channel`, `signIn`, `authenticatedDomain`, `to`, `from`, `subject` and `text`, and no
+  `hasAttachments` or `envelope`.
 
 ## Delivery
 
