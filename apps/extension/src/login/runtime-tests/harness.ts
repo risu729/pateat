@@ -178,6 +178,8 @@ export function createRuntimeTestHarness(fake: ReturnType<typeof createBrowserFa
       otherUsername?: boolean | "empty";
       /** The other item holds no password, as the catalog flags it. */
       otherPassword?: "empty";
+      /** The item holds no password, as the catalog flags it. */
+      password?: "empty";
       /** Recipe generation for pages without a recipe. */
       generation?: LoginGeneration;
       /** The repairs of generated recipes' start pages (ADR 0041). */
@@ -341,6 +343,7 @@ export function createRuntimeTestHarness(fake: ReturnType<typeof createBrowserFa
                       label: "Password",
                       name: null,
                       kind: "hidden" as const,
+                      ...(live.password === "empty" ? { empty: true as const } : {}),
                     },
                     ...customFields(live.custom ?? [{ name: "Branch", kind: "text" as const }]),
                   ],

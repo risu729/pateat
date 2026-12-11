@@ -30,7 +30,9 @@ import { detailFieldSchema, detailFieldInputs } from "./details";
  * that asks for the authenticator app's code (ADR 0081); `sent-code` fills the code sent to
  * the person by email or SMS into `field` and clicks `target`, as `totp` does (ADR 0092);
  * `detail` fills one of its inputs with a personal detail of a linked item and clicks
- * `target` (ADR 0061).
+ * `target` (ADR 0061); `link` is a page that only says a sign-in link was sent by email,
+ * after the `sent` route's press: it has no step, and the login opens the link its wait
+ * brings in its own tab (ADR 0092, delivery 8).
  */
 export const loginHandlerSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("passkey"), path, target: loginTargetSchema }),
@@ -66,6 +68,12 @@ export const loginHandlerSchema = v.variant("kind", [
       "The code field cannot be its submit button",
     ),
   ),
+  /**
+   * A page that only says a sign-in link was sent by email (ADR 0092, delivery 8), judged
+   * `link` after the `sent` route's press: no element of its own, so it shows when its path
+   * shows without the route's fill fields, and only a `sent` login reads it.
+   */
+  v.strictObject({ kind: v.literal("link"), path }),
   /**
    * A page that asks for a personal detail (ADR 0061): one to three fields, each the
    * detail it asks for in one input or split over several, of which a login fills the
@@ -159,12 +167,14 @@ const completionTargetCount = (
 ) => (markers ?? []).reduce((count, marker) => count + 1 + (marker.absent?.length ?? 0), 0);
 /**
  * Every element a handler uses, in the order its steps use them: a `totp` or `sent-code`
- * handler's code field or a `detail` handler's inputs, then its button when it has one.
+ * handler's code field or a `detail` handler's inputs, then its button when it has one. A
+ * `link` handler uses none.
  * The handler is entered only when all of them show (ADR 0027).
  */
 export function handlerTargets(
   handler: v.InferOutput<typeof loginHandlerSchema>,
 ): v.InferOutput<typeof loginTargetSchema>[] {
+  if (handler.kind === "link") return [];
   if (handler.kind === "totp" || handler.kind === "sent-code")
     return handler.target ? [handler.field, handler.target] : [handler.field];
   if (handler.kind === "detail")
@@ -184,6 +194,40 @@ export const passkeyStep = (passkey: {
   target: passkey.target,
   purpose: "submit",
 });
+/**
+ * The `sent` route's steps (ADR 0092, delivery 8): one preparing fill of the `username`
+ * fields the `password` route's first variant types on the button's path before its first
+ * effect, then a click on the button that submits, which makes the site send its mail.
+ * Empty without the button, on a passkey-only start, or when that variant types no
+ * `username` there. A field typed with a software keyboard or as chosen characters is
+ * never the account's address, so it is not one.
+ */
+export function sentRouteSteps(recipe: {
+  steps: v.InferOutput<typeof loginStepSchema>[];
+  sent?: { path: string; target: v.InferOutput<typeof loginTargetSchema> } | undefined;
+  passkeyOnly?: true | undefined;
+}): v.InferOutput<typeof loginStepSchema>[] {
+  const { sent } = recipe;
+  if (!sent || recipe.passkeyOnly) return [];
+  const fields: Extract<v.InferOutput<typeof loginStepSchema>, { kind: "fill" }>["fields"] = [];
+  for (const step of recipe.steps) {
+    if (step.path !== sent.path || step.kind !== "fill") break;
+    for (const field of step.fields)
+      if (
+        field.slot === "username" &&
+        field.keypad === undefined &&
+        field.characters === undefined &&
+        !fields.some((kept) => sameLoginTarget(kept.target, field.target))
+      )
+        fields.push(field);
+    if (step.effect !== "prepare") break;
+  }
+  if (!fields.length) return [];
+  return [
+    { kind: "fill", path: sent.path, fields, effect: "prepare" },
+    { kind: "click", path: sent.path, target: sent.target, purpose: "submit" },
+  ];
+}
 /**
  * The kind of page a route recipe starts on (ADR 0035), as generation answered it from the
  * page's structure: `sign-in` for a login and the pages that continue it, `confirm` for a
@@ -258,6 +302,14 @@ const routeEntries = {
    * own item.
    */
   passkey: v.optional(v.strictObject({ path, target: loginTargetSchema })),
+  /**
+   * The `sent` route (ADR 0092, delivery 8): the start page's button that sends a code or
+   * sign-in link to the account's address, such as "Continue with email" or "Email me a
+   * link", on the start path. The route types the `username` the `password` route's first
+   * variant types on that path before its first effect (`sentRouteSteps`), then presses
+   * it, so it may be the `password` route's own button on an email-only page.
+   */
+  sent: v.optional(v.strictObject({ path, target: loginTargetSchema })),
   /**
    * The signed-in markers (ADR 0029): elements the judge picked on signed-in pages, in
    * the order they were learned, each proving a sign-in on any path of the origin it was
@@ -454,6 +506,7 @@ const routeRules: readonly (readonly [(recipe: RouteBody) => boolean, string])[]
         0,
         ...variantsOf(recipe).flatMap((variant) => variant.steps.map(stepTargetCount)),
         ...(recipe.passkey ? [stepTargetCount(passkeyStep(recipe.passkey))] : []),
+        ...sentRouteSteps(recipe).map(stepTargetCount),
       ) +
         completionTargetCount(recipe.completion) +
         (recipe.rejection ? 1 : 0) <=
@@ -603,6 +656,38 @@ const routeRules: readonly (readonly [(recipe: RouteBody) => boolean, string])[]
         ...(recipe.handlers ?? []).flatMap(handlerTargets),
       ].some((target) => target.by === "password-form-text"),
     "Only a click step is named by its text within the sign-in form",
+  ],
+  // The `sent` route starts on the start page and types the account's username there
+  // before its press (ADR 0092, delivery 8).
+  [
+    (recipe) =>
+      !recipe.sent ||
+      (recipe.sent.path === recipe.steps[0]!.path && sentRouteSteps(recipe).length > 0),
+    "The sent route must start on the start path and type the username there",
+  ],
+  // Its button never switches the account, proves or refuses the sign-in, answers a
+  // handler or signs in with a passkey, nor is it an input the route types into; and only a
+  // recipe with it learns a `link` page, which follows its press.
+  [
+    (recipe) => {
+      const { sent } = recipe;
+      const links = (recipe.handlers ?? []).some((handler) => handler.kind === "link");
+      if (!sent) return !links;
+      const key = targetKey(sent.target);
+      return ![
+        recipe.accountSwitch,
+        recipe.rejection,
+        recipe.passkey?.target,
+        ...(recipe.completion ?? []).map((marker) => marker.target),
+        ...(recipe.handlers ?? [])
+          .filter((handler) => handler.path === sent.path)
+          .flatMap(handlerTargets),
+        ...sentRouteSteps(recipe).flatMap((step) =>
+          step.kind === "fill" ? step.fields.map((field) => field.target) : [],
+        ),
+      ].some((target) => target !== undefined && targetKey(target) === key);
+    },
+    "Sent target is a fill, handler, completion, rejection, passkey or account switch target, or a link page has no sent route",
   ],
   // The passkey route starts on the start page, beside the password route.
   [

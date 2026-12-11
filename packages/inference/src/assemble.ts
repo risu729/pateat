@@ -13,6 +13,7 @@ import {
   namesAuthenticatorChoice,
   namesPasswordChoice,
   passwordVariants,
+  recipeHasRoute,
   refillsLoginSlot,
   replacesClick,
   routeFillTargets,
@@ -155,6 +156,8 @@ export function appendPageSteps(
     /** The start page's passkey sign-in button, the `passkey` route (ADR 0027). */
     passkey?: LoginTarget;
     passkeyOnly?: true;
+    /** The start page's button that sends a code or link, the `sent` route (ADR 0092). */
+    sent?: LoginTarget;
     /** The page's kind (ADR 0035); a continuation keeps the recipe's own. */
     pageKind: PageKind;
     /** The page's steps replace the base's final `advance` click (ADR 0018). */
@@ -172,7 +175,8 @@ export function appendPageSteps(
     if (base.alternatives || !last || loginStepEffect(last) !== "advance")
       return { ok: false, reason: "not-advancing" };
     // Variants and routes all start on the start page, so a later page never brings its own.
-    if (alternatives.length || page.passkey) return { ok: false, reason: "invalid-recipe" };
+    if (alternatives.length || page.passkey || page.sent)
+      return { ok: false, reason: "invalid-recipe" };
     if (page.replacesLast && !replacesClick(last, page.steps))
       return { ok: false, reason: "invalid-recipe" };
     if (refillsLoginSlot(before, page.steps)) return { ok: false, reason: "slot-refilled" };
@@ -181,8 +185,11 @@ export function appendPageSteps(
   const variants = [steps, ...alternatives];
   const { accountSwitch: kept, ...rest } = base ?? {};
   const passkey = base?.passkey?.target ?? page.passkey;
-  // Elements the switch must not be: the base's handlers, rejection and markers.
+  // Elements the switch must not be: the base's handlers, rejection and markers, and the
+  // button that sends a code or link.
+  const sent = base?.sent?.target ?? page.sent;
   const taken = [
+    ...(sent ? [sent] : []),
     ...(base?.handlers ?? []).flatMap(handlerTargets),
     ...(base?.rejection ? [base.rejection] : []),
     ...(base?.completion ?? []).map((marker) => marker.target),
@@ -196,7 +203,7 @@ export function appendPageSteps(
         variant.some((step) => step.kind === "click" && sameTarget(step.target, target)),
       ),
   );
-  const recipe = v.safeParse(loginRecipeSchema, {
+  const draft = {
     ...rest,
     ...(accountSwitch ? { accountSwitch } : {}),
     version: 1,
@@ -217,7 +224,13 @@ export function appendPageSteps(
     ...(page.passkey ? { passkey: { path: steps[0]!.path, target: page.passkey } } : {}),
     pageKind: base ? base.pageKind : page.pageKind,
     maxSubmissions: Math.max(1, ...variants.map(effects)),
-  });
+  };
+  // A button that sends a code or link that the recipe cannot hold, as one on a page whose
+  // steps type no username before their first effect, is dropped rather than refusing the
+  // page (ADR 0092, delivery 8).
+  const sentRoute = page.sent ? { sent: { path: steps[0]!.path, target: page.sent } } : undefined;
+  let recipe = v.safeParse(loginRecipeSchema, { ...draft, ...sentRoute });
+  if (!recipe.success && sentRoute) recipe = v.safeParse(loginRecipeSchema, draft);
   return recipe.success
     ? { ok: true, recipe: recipe.output }
     : { ok: false, reason: "invalid-recipe" };
@@ -235,6 +248,7 @@ export function recipeElements(base: LoginRecipe): LoginMarkerTarget[] {
   return [
     ...passwordVariants(base).flatMap((variant) => variant.steps.flatMap(stepTargets)),
     ...(base.passkey ? [base.passkey.target] : []),
+    ...(base.sent ? [base.sent.target] : []),
     ...(base.handlers ?? []).flatMap(handlerTargets),
     // A login page that shows the switch or the rejection must not read as signed in.
     ...(base.accountSwitch ? [base.accountSwitch] : []),
@@ -327,6 +341,8 @@ export function addCompletion(
 
 export type HandlerRejection =
   | "origin-mismatch"
+  /** A `link` page for a recipe without the `sent` route (ADR 0092, delivery 8). */
+  | "no-sent-route"
   /** The button is not a button of the judged page. */
   | "not-on-page"
   /**
@@ -399,10 +415,11 @@ export function addHandler(
         target?: LoginTarget | undefined;
         channel: "email" | "sms";
       }
-    | { kind: "detail"; fields: DetailField[]; target: LoginTarget },
+    | { kind: "detail"; fields: DetailField[]; target: LoginTarget }
+    | { kind: "link" },
 ): { ok: true; recipe: LoginRecipe } | { ok: false; reason: HandlerRejection } {
   if (base.origin !== page.origin) return { ok: false, reason: "origin-mismatch" };
-  const { target } = handler;
+  const target = "target" in handler ? handler.target : undefined;
   const button =
     target &&
     page.candidates.find(
@@ -428,7 +445,11 @@ export function addHandler(
           .flatMap(handlerTargets)
       : handlerElements(base, page.path)),
   ];
-  if (handler.kind === "detail") {
+  if (handler.kind === "link") {
+    // A page that only says a link was sent follows the `sent` route's press alone (ADR
+    // 0092, delivery 8), and names no element.
+    if (!recipeHasRoute(base, "sent")) return { ok: false, reason: "no-sent-route" };
+  } else if (handler.kind === "detail") {
     // A detail handler always has a button, which must be on the page (ADR 0061).
     if (!button) return { ok: false, reason: "not-on-page" };
     // The judge's checks, again (ADR 0061). The route's sign-in form may still show beside

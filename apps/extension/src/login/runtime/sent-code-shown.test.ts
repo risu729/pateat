@@ -13,6 +13,7 @@ function runtime(wait: Partial<SentCodeWait> = {}) {
   const shown: SentCodeWait = {
     handle: { id: "synthetic-wait", expires, site: "login.example", channel: "sms", kind: "code" },
     channel: "sms",
+    kind: "code",
     tabId: 1,
     controller: new AbortController(),
     registeredAt: expires - 10 * 60_000,

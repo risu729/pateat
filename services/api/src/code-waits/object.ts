@@ -36,7 +36,7 @@ type WaitRow = {
   site: string;
   title: string;
   channel: "email" | "sms" | "any";
-  kind: "code" | "link";
+  kind: "code" | "link" | "any";
   code_length: number | null;
   public_key: string;
   /** The site's learned senders as JSON `CodeWaitSenders`, checked by the route. */

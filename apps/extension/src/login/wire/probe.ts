@@ -45,6 +45,11 @@ export const configureSchema = v.strictObject({
    */
   totp: v.optional(v.literal(true)),
   /**
+   * Probe-only password fact for the synthetic item: `empty` when it holds no password, as
+   * an item that signs in with a code or link sent by email (ADR 0092, delivery 8).
+   */
+  password: v.optional(v.literal("empty")),
+  /**
    * Probe-only wait in place of `LOGIN_STEP_WAIT_MS` for a step's elements and an
    * advance's confirmation, so a test runs past those waits without sitting out ten
    * seconds. Without it, as always in production, the full wait applies.

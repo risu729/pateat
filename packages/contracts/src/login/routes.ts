@@ -6,6 +6,7 @@ import {
   type LoginRecipe,
   variantsOf,
   passkeyStep,
+  sentRouteSteps,
   type LoginRoute,
   TOTP_HANDLER_SLOT,
   SENT_CODE_HANDLER_SLOT,
@@ -19,7 +20,10 @@ import { detailFieldInputs } from "./details";
  * `variant` indexes the password route's variants: 0 is the recipe's own `slots` and
  * `steps`, 1 to 3 its `alternatives`. The `passkey` route has no variants.
  */
-export type LoginRouteChoice = { route: "password"; variant: number } | { route: "passkey" };
+export type LoginRouteChoice =
+  | { route: "password"; variant: number }
+  | { route: "passkey" }
+  | { route: "sent" };
 /** One identifier set of the password route: the slots it fills and its steps. */
 export type PasswordVariant = { slots: string[]; steps: LoginStep[] };
 /** The password route's variants in order: the recipe's own, then its alternatives. */
@@ -60,13 +64,15 @@ export function routeSteps(
 ): LoginStep[] {
   if (choice.route === "passkey")
     return [recipe.passkey ? passkeyStep(recipe.passkey) : requestStep(recipe, from)];
+  if (choice.route === "sent") return sentRouteSteps(recipe);
   return passwordVariants(recipe)[choice.variant]?.steps ?? [];
 }
 /**
  * The slots the chosen route fills; a binding for a login on it covers exactly these. The
- * `passkey` route fills none.
+ * `passkey` route fills none, and the `sent` route the `username` alone (ADR 0092).
  */
 export function routeSlots(recipe: LoginRecipe, choice: LoginRouteChoice): string[] {
+  if (choice.route === "sent") return sentRouteSteps(recipe).length ? ["username"] : [];
   return choice.route === "password" ? (passwordVariants(recipe)[choice.variant]?.slots ?? []) : [];
 }
 /** Every slot of every route and variant, each once, in order. */
@@ -78,6 +84,10 @@ export function recipeSlots(recipe: LoginRecipe): string[] {
  * one is a sign-in page of the route, whichever variant ran, so it is not judged.
  */
 export function routeFillTargets(recipe: LoginRecipe, route: LoginRoute): LoginTarget[] {
+  if (route === "sent")
+    return sentRouteSteps(recipe).flatMap((step) =>
+      step.kind === "fill" ? step.fields.map((field) => field.target) : [],
+    );
   if (route !== "password") return [];
   const targets = passwordVariants(recipe).flatMap((variant) =>
     variant.steps.flatMap((step) =>
@@ -94,6 +104,7 @@ export function routeFillTargets(recipe: LoginRecipe, route: LoginRoute): LoginT
  */
 export function routePaths(recipe: LoginRecipe, route: LoginRoute): string[] {
   if (route === "passkey") return [recipe.passkey?.path ?? recipe.steps[0]!.path];
+  if (route === "sent") return recipe.sent ? [recipe.sent.path] : [];
   return [
     ...new Set(
       passwordVariants(recipe).flatMap((variant) => variant.steps.map((step) => step.path)),
@@ -110,6 +121,8 @@ export function routePaths(recipe: LoginRecipe, route: LoginRoute): string[] {
  */
 export function routeSignInTargets(recipe: LoginRecipe, route: LoginRoute): LoginTarget[] {
   const fills = routeFillTargets(recipe, "password");
+  // The `sent` route's start page still shows the username it typed (ADR 0092).
+  if (route === "sent") return routeFillTargets(recipe, "sent");
   if (route !== "passkey" || !recipe.passkey) return fills;
   const button = recipe.passkey.target;
   return [button, ...fills.filter((target) => !sameLoginTarget(target, button))];
@@ -189,6 +202,7 @@ export function passwordOnly(
  * (ADR 0053); every other recipe has it.
  */
 export function recipeHasRoute(recipe: LoginRecipe, route: LoginRoute): boolean {
+  if (route === "sent") return sentRouteSteps(recipe).length > 0;
   return route === "passkey"
     ? recipe.passkey !== undefined
     : route === "password" && passwordVariants(recipe).length > 0;
@@ -276,6 +290,19 @@ export function chooseLoginRoute(
   if (!facts.password) return undefined;
   const variant = passwordVariants(recipe).findIndex((_, index) => fits[index] === true);
   return variant === -1 ? undefined : { route: "password", variant };
+}
+/**
+ * Whether a new login takes the `sent` route (ADR 0092, delivery 8), tried last, after
+ * the passkey, SSO and password routes: the recipe has it, and the item holds a username
+ * (`username`) but neither a password nor a passkey, discoverable or not. Where the page
+ * may start it is the runtime's to check: each press makes the site send a mail.
+ */
+export function sentRouteFits(
+  recipe: LoginRecipe,
+  facts: Pick<LoginItemFacts, "password" | "passkey">,
+  username: boolean,
+): boolean {
+  return username && !facts.password && !facts.passkey && recipeHasRoute(recipe, "sent");
 }
 /**
  * The route the item would take that the recipe lacks (ADR 0058 A), for a new login whose
@@ -462,6 +489,8 @@ export function handoffStopOrMiss(
  * (ADR 0027 amendment of 2026-10-23): nothing is clicked.
  */
 export function handlerSteps(handler: LoginHandler, field = 0): LoginStep[] {
+  // A `link` page has no step: the login opens the link in its tab (ADR 0092).
+  if (handler.kind === "link") return [];
   if (handler.kind === "totp" || handler.kind === "sent-code") {
     const code = [
       {
@@ -518,6 +547,8 @@ export const handlerFact = {
   authenticator: "totp",
   // The code comes from the login's wait (ADR 0092), not from the item.
   "sent-code": undefined,
+  // The link comes from the login's wait too, and no step opens it (ADR 0092).
+  link: undefined,
   detail: undefined,
 } as const satisfies Record<LoginHandler["kind"], keyof LoginItemFacts | undefined>;
 /** The field a fill of `fieldId` reads: a Linked field's built-in source, or the field itself. */

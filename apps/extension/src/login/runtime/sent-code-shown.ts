@@ -4,6 +4,7 @@ import type {
   CodeNotice,
   CodeNoticeReason,
   CodeWaitShown,
+  CodeWaitShownKind,
   CodeWaitStopResponse,
 } from "../code-wait-wire";
 import type { SentCodeWait } from "./sent-code";
@@ -32,13 +33,33 @@ function tabOf(rt: Runtime, wait: SentCodeWait): number {
   return wait.tabId;
 }
 
+/**
+ * What the wait brings, as the person is told (ADR 0092, delivery 8): a link once its login
+ * reached a page that says one was sent, or for a wait registered for one; either before
+ * the `sent` route's next page is known; nothing for a code.
+ */
+function shownKind(
+  wait: Pick<SentCodeWait, "kind" | "link">,
+): { kind: CodeWaitShownKind } | Record<never, never> {
+  if (wait.link || wait.kind === "link") return { kind: "link" };
+  return wait.kind === "any" ? { kind: "any" } : {};
+}
+
+/** What the badge and the popup show of a wait that still waits. */
+const shownOf = (wait: SentCodeWait): CodeWaitShown => ({
+  channel: wait.channel,
+  ...shownKind(wait),
+  expires: wait.handle.expires,
+});
+
 /** Shows the wait on its tab's badge while it waits, or takes it off (`shown` false). */
 export function showSentCode(rt: Runtime, wait: SentCodeWait, shown = true): void {
-  rt.badge.codeWait?.(
-    tabOf(rt, wait),
-    shown && waiting(wait) ? { channel: wait.channel, expires: wait.handle.expires } : undefined,
-  );
+  rt.badge.codeWait?.(tabOf(rt, wait), shown && waiting(wait) ? shownOf(wait) : undefined);
 }
+
+/** A notice's link mark: a wait that brought a sign-in link was told of one. */
+const noticeKind = (wait: Pick<SentCodeWait, "link">) =>
+  wait.link ? { kind: "link" as const } : {};
 
 /**
  * What the popup says of a wait's answer that was not typed, by `reason`, or undefined
@@ -47,15 +68,16 @@ export function showSentCode(rt: Runtime, wait: SentCodeWait, shown = true): voi
  * The channel is the code's own, else the wait's.
  */
 export function unusedNotice(
-  wait: Pick<SentCodeWait, "channel">,
+  wait: Pick<SentCodeWait, "channel" | "link">,
   result: CodeWaitResult,
   reason: CodeNoticeReason = "ended",
 ): CodeNotice | undefined {
-  if (!("status" in result)) return { channel: result.channel, reason };
+  const kind = noticeKind(wait);
+  if (!("status" in result)) return { channel: result.channel, ...kind, reason };
   if (result.status === "spoiled" || result.status === "ambiguous")
-    return { channel: wait.channel, reason: result.status };
+    return { channel: wait.channel, ...kind, reason: result.status };
   if (result.status === "failed" && result.error === "unreadable")
-    return { channel: wait.channel, reason: "unreadable" };
+    return { channel: wait.channel, ...kind, reason: "unreadable" };
   return undefined;
 }
 
@@ -64,9 +86,12 @@ export function unusedNotice(
  * code that nothing here read, as one that came while the person stopped the wait or typed,
  * or as its tab closed: the wait's channel, as the code's own is sealed.
  */
-export function givenNotice(wait: Pick<SentCodeWait, "channel" | "stopped" | "typed">): CodeNotice {
+export function givenNotice(
+  wait: Pick<SentCodeWait, "channel" | "stopped" | "typed" | "link">,
+): CodeNotice {
   return {
     channel: wait.channel,
+    ...noticeKind(wait),
     reason: wait.stopped ? "stopped" : wait.typed ? "typed" : "ended",
   };
 }
@@ -95,7 +120,7 @@ export function sentCodeShown(rt: Runtime, tabId: number): CodeWaitShown | undef
   const run = rt.attempts.get(tabId);
   const wait = run && rt.sentCodes.get(run.metadata.id);
   return wait && waiting(wait) && Date.now() <= wait.handle.expires + CODE_WAIT_CLOCK_SLACK_MS
-    ? { channel: wait.channel, expires: wait.handle.expires }
+    ? shownOf(wait)
     : undefined;
 }
 

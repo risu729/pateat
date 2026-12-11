@@ -123,7 +123,12 @@ export type PageStatus = {
  * A code sent to the person that the tab's login waits for (ADR 0092): the channel the
  * wait asks for and when the service ends it, in epoch milliseconds.
  */
-export type BadgeCodeWait = { channel: "email" | "sms" | "any"; expires: number };
+export type BadgeCodeWait = {
+  channel: "email" | "sms" | "any";
+  /** A sign-in link, or a code or link before the next page is known (ADR 0092). */
+  kind?: "link" | "any" | undefined;
+  expires: number;
+};
 
 type Shown = Required<Omit<BadgeDetails, "tabId">>;
 /**
@@ -153,6 +158,11 @@ const CODE_WAIT_TITLES = {
   email: "Pateat: waiting for the code sent by email, until {{time}}. Click to stop waiting.",
   sms: "Pateat: waiting for the code sent by SMS, until {{time}}. Click to stop waiting.",
   any: "Pateat: waiting for the code sent by email or SMS, until {{time}}. Click to stop waiting.",
+} as const;
+/** The tooltip of a tab whose login waits for a sign-in link, or either (ADR 0092). */
+const LINK_WAIT_TITLES = {
+  link: "Pateat: waiting for the sign-in link sent by email, until {{time}}. Click to stop waiting.",
+  any: "Pateat: waiting for the code or sign-in link sent to you, until {{time}}. Click to stop waiting.",
 } as const;
 
 const RESULT_TEXT = { failed: "!", succeeded: "✓", unsettled: "!" } as const;
@@ -395,7 +405,10 @@ export function createLoginBadge(deps: {
       return {
         text: CODE_WAIT_TEXT,
         ...STYLES.waiting,
-        title: t(CODE_WAIT_TITLES[codeWait.channel], { time: localClock(codeWait.expires) }),
+        title: t(
+          codeWait.kind ? LINK_WAIT_TITLES[codeWait.kind] : CODE_WAIT_TITLES[codeWait.channel],
+          { time: localClock(codeWait.expires) },
+        ),
       };
     // A waiting choice, a running model request and a code wait show over a pause (ADR
     // 0062).

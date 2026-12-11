@@ -613,6 +613,8 @@ export const handlerOrder = {
   // After a code field already shown, and after a passkey button beside it (ADR 0081).
   authenticator: 4,
   detail: 5,
+  // A page that only says a sign-in link was sent shows no element (ADR 0092).
+  link: 6,
 } as const satisfies Record<LoginHandler["kind"], number>;
 
 /**

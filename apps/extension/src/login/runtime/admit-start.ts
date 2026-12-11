@@ -58,6 +58,7 @@ import { planFor } from "./plan";
 import { drive } from "./run-steps";
 import type { Runtime } from "./state";
 import type { AdmitStartContext } from "./admit-context";
+import { sentRouteAllowed } from "./sent-route";
 
 export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<Readiness> {
   const savedBefore = rt.vars.remembered;
@@ -74,8 +75,10 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
   if (!manualCurrent()) return ctx.refuse("manual-request-ended");
 
   // A close/navigation can happen while settings storage was awaited.
+  let shownTab = false;
   try {
     const tab = await browser.tabs.get(ctx.document.tabId);
+    shownTab = tab.active;
     if (
       !tab.url ||
       rt.documents.get(ctx.key) !== ctx.live ||
@@ -157,11 +160,15 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
     pick !== manual?.pick &&
     (ctx.previous === undefined || pick.attemptId !== ctx.previous.id);
 
+  // Each `sent` press sends a mail: only a page the person opened takes it (ADR 0092).
+  const sent = sentRouteAllowed(ctx, shownTab);
+
   const planOf = async (
     route: LoginRecipe,
     from: typeof ctx.later,
   ): Promise<Awaited<ReturnType<typeof planFor>> | undefined> => {
     let planned = await planFor(rt, snapshot, ctx.live, route, {
+      ...(sent ? { sent } : {}),
       ...(asking ? { asking } : {}),
       ...(fill ? { fill } : {}),
       ...(pausedStart ? { paused: true } : {}),

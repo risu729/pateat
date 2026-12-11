@@ -124,6 +124,14 @@ export const judgedPageSchema = v.strictObject({
       detailSubmit: v.optional(
         described(reference, "The button that submits the details' inputs."),
       ),
+      // A page that only says a sign-in link was sent (ADR 0092, delivery 8).
+      link: v.optional(
+        described(
+          v.boolean(),
+          "True when the page only says a sign-in link was sent to the person, by email, " +
+            "and asks for nothing to be typed.",
+        ),
+      ),
     }),
     v.strictObject({
       decision: described(
@@ -191,6 +199,9 @@ export const completionInstructions = [
   "names an authenticator app, other when it names another source such as a recovery",
   "code, card or hardware token, and unknown only when it says nothing about where the",
   "code comes from.",
+  "A page that only says a sign-in link or magic link was sent to the person's email,",
+  "such as Check your email, with no input for a code or anything else, is a challenge",
+  "with link true; a page that asks for a code fills code instead, never link.",
   "A challenge that asks for a fact about the person instead of a code fills details",
   "and detailSubmit. value is birth-date for a birth date asked in one input, whole or",
   "as its year and month or its month and day, with format yyyymmdd, yyyymm,",
@@ -342,6 +353,16 @@ export type SignInJudgement =
        * the log, by the same reasons as `totpDropped`.
        */
       sentCodeDropped?: string;
+      /**
+       * The page only says a sign-in link was sent by email (ADR 0092, delivery 8): it asks
+       * for no input, so it has no element; the `sent` login opens the link its wait brings.
+       */
+      link?: true;
+      /**
+       * Why a `link` answer was not kept, for the log: the page asks for a code (`code`) or
+       * shows another input that is no search box (`input`).
+       */
+      linkDropped?: "code" | "input";
     };
 
 /**
@@ -593,10 +614,11 @@ function loggedAnswer(
   if (result.decision === "signed-in")
     return { decision: result.decision, marker: candidate(result.marker) };
   if (result.decision !== "challenge") return { decision: result.decision };
-  const { passkeyButton, passwordButton, authenticatorButton, code, details, detailSubmit } =
+  const { passkeyButton, passwordButton, authenticatorButton, code, details, detailSubmit, link } =
     result;
   return {
     decision: result.decision,
+    ...(link === undefined ? {} : { link }),
     ...(details === undefined
       ? {}
       : {
@@ -784,6 +806,17 @@ export function createCompletionJudge(config: StructuredRoleConfig) {
             draft.code,
             slots.output,
           );
+          // A page that only says a link was sent asks for nothing: one that asks for a code
+          // or shows another input is no such page (ADR 0092, delivery 8).
+          const linkDropped =
+            draft.link !== true
+              ? undefined
+              : draft.code !== undefined
+                ? ("code" as const)
+                : page.candidates.some(asksForInput)
+                  ? ("input" as const)
+                  : undefined;
+          const link = draft.link === true && linkDropped === undefined;
           // A named element that is not a button of this page, or a code that fails the
           // local checks, adds no handler.
           return {
@@ -795,6 +828,8 @@ export function createCompletionJudge(config: StructuredRoleConfig) {
               ...(authenticator ? { authenticator } : {}),
               ...totp,
               ...detail,
+              ...(link ? { link: true as const } : {}),
+              ...(linkDropped ? { linkDropped } : {}),
             },
           };
         }

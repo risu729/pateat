@@ -39,6 +39,12 @@ export type AdmitContext = {
   ) => Promise<Readiness>;
   notStarted: (detail: string, visit?: ConfirmVisit) => void;
   recorded: LoginAttemptMetadata | undefined;
+  /**
+   * This admission released a finished login of the tab, as after a logout (ADR 0062 A):
+   * the login it starts is an automatic re-login, which never takes the `sent` route (ADR
+   * 0092, delivery 8).
+   */
+  relogin?: true;
   askKey: string;
   ask: AskReason | undefined;
   switched: boolean;

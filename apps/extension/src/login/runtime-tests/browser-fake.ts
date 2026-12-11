@@ -56,6 +56,10 @@ export function createBrowserFake() {
     tabUrls: {} as Record<number, string>,
     /** Tabs in an incognito window. */
     incognito: new Set<number>(),
+    /** Tabs another tab of their window hides: `tabs.get` says they are not active. */
+    inactive: new Set<number>(),
+    /** Each `tabs.update`, as a sign-in link opened in its tab (ADR 0092, delivery 8). */
+    tabUpdates: [] as { tabId: number; url?: string }[],
     /** Completion, then rejection target states reported by observation. */
     observed: ["unique", "missing"],
     observedPath: "/signin",
@@ -261,7 +265,13 @@ export function createBrowserFake() {
         id,
         url: state.tabUrls[id] ?? state.pageUrl,
         incognito: state.incognito.has(id),
+        active: !state.inactive.has(id),
       }),
+      update: async (id: number, change: { url?: string }) => {
+        state.tabUpdates.push({ tabId: id, ...change });
+        if (change.url !== undefined) state.tabUrls[id] = change.url;
+        return { id, url: state.tabUrls[id] ?? state.pageUrl };
+      },
       sendMessage: async (
         _tabId: number,
         message: Record<string, unknown>,

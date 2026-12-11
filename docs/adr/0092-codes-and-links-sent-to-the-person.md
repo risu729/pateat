@@ -34,7 +34,14 @@ choices listed in [delivery 6](#delivery-6-the-sent-code-handler); no real site,
 SMS or model has been used with it. Delivery 7 is implemented and tested with synthetic
 statuses, unit tests and a fake service only: the badge and popup of a wait, the popup's
 stop of it, and the notice of a code that came and was not typed, with the choices
-listed in [delivery 7](#delivery-7-the-badge-and-popup).
+listed in [delivery 7](#delivery-7-the-badge-and-popup). Delivery 8 is implemented and
+tested with synthetic pages, unit tests and a fake service only: the `sent` route,
+generation of its first step, the judge's `link` and the opening of a sign-in link in
+the login's tab, with the choices listed in
+[delivery 8](#delivery-8-the-sent-route-and-the-link-page). With it every delivery is
+implemented; none has been used with real mail, SMS, a real site or a real model, and
+none takes a real code or link until fumi's side is live and the owner sets
+`FUMI_OWNER_ID`.
 
 At 05:42 UTC the owner chose how mail from a domain other than the site's is matched
 (such as `anthropic.com` mail for `claude.ai`): its codes go to the same model check
@@ -141,8 +148,10 @@ plus ten minutes).
   extension compares it with the item's username on the device; on a mismatch it types
   nothing and the login ends `challenge`.
 - `channel` is `email` or `sms` from the judge's `source`, else `any`.
-- `kind` is `code` or `link`. `codeLength` is the code input's `maxlength`, or the
-  number of one-digit inputs, when the page gives one.
+- `kind` is `code` or `link`, or `any` for a `sent` login that does not yet know which
+  its next page asks for ([delivery 8](#delivery-8-the-sent-route-and-the-link-page)).
+  `codeLength` is the code input's `maxlength`, or the number of one-digit inputs, when
+  the page gives one.
 - `publicKey` is a key the extension makes for this wait only. The object stores a code
   or link only encrypted to it, because a SQLite-backed Durable Object can be restored
   to a point up to 30 days back.
@@ -186,7 +195,9 @@ code page; a code that arrived earlier is the person's that time.
 - **Link**: a `link` wait, mail that passed step 1 or 2 of the mail check, and exactly
   one https link whose host has the wait's `site` or a learned `email` sender as its
   registrable domain. A link is never matched by the model: opening it signs in, and the
-  model sees only masked text.
+  model sees only masked text. An `any` wait takes the source's one code and its one
+  link together, each by its own rule, so a source that matched only through the model
+  gives it the code alone.
 
 Otherwise:
 
@@ -481,6 +492,90 @@ the owner. No setting and no page was added (owner, 2026-12-11).
   popup keeps it on screen while it stays open on a page of that site. A login whose
   fill reads an answer, then stops being the current run while it reads the username,
   tells it as the login's end does (`ended`).
+
+## Delivery 8: the `sent` route and the `link` page
+
+Chosen by an agent while building delivery 8 where this ADR is silent; not confirmed by
+the owner:
+
+- **The route's first step** is a recipe member `sent: { path, target }`, the start
+  page's button that sends the code or link, from the generation plan's new optional
+  `sendButton`. The route's steps are one preparing fill of the `username` fields that
+  the `password` route's first variant types on that path before its first effect, never
+  through a software keyboard or as chosen characters, then a submitting click on the
+  button (`sentRouteSteps`); the binding covers the `username` slot alone. The button is
+  kept only when it is a button of the start page that is not overlaid, is located as a
+  click step may be, names no passkey and is none of the plan's fields, its account
+  switch or its passkey button; it may be the plan's own action only when that set types
+  the username alone, as on an email-only page, and otherwise is a second button beside
+  the password form ("Email me a sign-in link"). A button the recipe's rules refuse
+  (no `username` typed on its path, or an element the recipe already uses as a field,
+  handler, marker, rejection, passkey button or account switch) is dropped and the page
+  kept, as a passkey button is; a later page never adds one. Generation's instructions
+  name it, so the prompt version changed.
+- **Which item takes it**: after the `passkey` and `password` routes refused, an item
+  whose binding's `username` field is allowed and, by the catalog's value-free `empty`
+  flag, holds a value, and that holds neither a password nor any passkey, discoverable
+  or not. Never for an SSO hand-off, a sign-in fill
+  ([ADR 0035](0035-page-kinds-per-site.md)), a method the person chose on the page, or a
+  login that only fills.
+- **Where it starts**: "a page the person opened" is read as a new login in the top
+  document of the tab its window shows (`tabs.get` `active`; the window's focus is not
+  checked). A login resumed on a later page keeps its route; an automatic re-login after
+  a logout ([ADR 0062](0062-log-in-again-after-a-logout.md) A, a finished record
+  released), a paused site, a start at a later step
+  ([ADR 0049](0049-start-at-a-later-step.md)) and an account chooser's login
+  ([ADR 0028](0028-account-chooser-login-pages.md)) never take it. A pick in the
+  popup and **Log in now** ([ADR 0088](0088-popup-manual-login.md)) may. The login
+  record refuses a `sent` login with a variant, a stop, a later start, a fill-only or
+  sign-in fill mode, a hand-off, a chooser or a frame.
+- **The wait before the press**: a `sent` login registers its wait just before the
+  press, for a `link` by email when its recipe knows only a link page, for a `code` of
+  its `sent-code` handlers' channel when it knows only code pages, and otherwise, as on
+  the first run before the judge has named the next page, for `any` of those channels
+  (`any` without a code page). The service seals an `any` wait's value as
+  `{ kind: "any", value, url }`, the source's one code and one link, each `null` when it
+  gives none; an SMS and mail that matched through the model give the code alone, and
+  only a code is ever asked of the model. The page the login reaches takes the one it
+  asks for: a `sent-code` page types the code, a link page opens the link.
+- **The judge's `link`**: a challenge answer `link: true`, kept only when it names no
+  code and the page shows no input other than a search box (else logged as
+  `linkDropped`: `code` or `input`). The service keeps it as a handler
+  `{ kind: "link", path }` with no element, only on a `sent` login's page, never a
+  stop's or one beside the sign-in form (logged `not-sent-route`, `stop`, `beside`), and
+  a recipe without the `sent` route never holds one. The judge's instructions name it,
+  so its prompt version changed.
+- **The link page**: a `link` handler shows when its path shows without the route's fill
+  fields, and only a `sent` login reads it. With a wait that can bring a link (`link` or
+  `any`), the login ends `challenge` there and is watched, and its wait stays while it
+  is watched (the handler's log outcome is `link-wait`); without one the page is the
+  person's (`no-code-wait`).
+- **Opening the link**, once the held request brings it, only when all hold: the same
+  login is still watched in the same top document of the same tab; the link is https,
+  without user info, and its registrable domain is the site's or a learned email
+  sender's, checked again on the device; the item's username, read only then and dropped
+  at once, is not another address than the recipient (an address that cannot be compared
+  opens it, as for a code); and the tab still shows the link page's origin and path.
+  Then `chrome.tabs.update(tabId, { url })`, once per wait however often the page is
+  entered, with nothing pressed; the value is blanked, and the watched login reads the
+  page it opens as after any move ([ADR 0029](0029-local-sign-in-state.md)) and
+  acknowledges the wait when it ends. A link not opened is told in the popup as "A
+  sign-in link arrived by email but Pateat did not open it: <why>." (another address,
+  not a link of the site, the page changed, the login ended, a second source, two
+  matching waits).
+- **The log** (`login.code-wait`) adds `link` when the login waits on the link page and
+  `opened` with `via-<step>` (`site`, `learned`); a link not opened is `ended` with its
+  reason. The link is never logged; the attempt lines of the page it opens keep its path
+  with only the names of its query parameters, as every page's line does, so a token in
+  the path itself would still be kept there.
+- **The badge and popup**: "Pateat: waiting for the sign-in link sent by email, until
+  14:05. Click to stop waiting." and "Waiting for the sign-in link sent by email — 9
+  minutes left" (Japanese "メールで届くログイン用リンクを待っています（残り 9 分）"); an
+  `any` wait reads "the code or sign-in link sent to you". Stop works as for a code.
+- **Tests**: the probe build's `demo-sent-link` recipe and its probe-only `password:
+  "empty"` fact serve the browser test, whose fake service seals a link to the
+  fixture's own `.example.test` host; the probe lists that recipe's start only with that
+  fact, so every other probe keeps its starts within the wire's bound of 32.
 
 ## Delivery
 

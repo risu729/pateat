@@ -164,6 +164,12 @@ function recipeFacts(recipe: LoginRecipe | LoginChooserRecipe): {
           : "None",
       ],
       [
+        "Sent sign-in",
+        recipe.sent
+          ? `Type the username and click ${describeTarget(recipe.sent.target)} on ${recipe.sent.path} for an account with neither a password nor a passkey, which makes the site send a code or a sign-in link`
+          : "None",
+      ],
+      [
         "Handlers",
         recipe.handlers?.length
           ? recipe.handlers
@@ -172,7 +178,9 @@ function recipeFacts(recipe: LoginRecipe | LoginChooserRecipe): {
                   ? `${handler.kind === "totp" ? "totp" : `sent-code (${handler.channel})`} fills ${describeTarget(handler.field)}${handler.target ? ` and clicks ${describeTarget(handler.target)}` : " and lets the page submit it"} on ${handler.path}`
                   : handler.kind === "detail"
                     ? `detail fills one of ${handler.fields.map(describeDetailField).join(", ")} and clicks ${describeTarget(handler.target)} on ${handler.path}`
-                    : `${handler.kind} clicks ${describeTarget(handler.target)} on ${handler.path}`,
+                    : handler.kind === "link"
+                      ? `link waits for the sign-in link sent by email on ${handler.path} and opens it in the login's tab`
+                      : `${handler.kind} clicks ${describeTarget(handler.target)} on ${handler.path}`,
               )
               .join("; ")
           : "None",

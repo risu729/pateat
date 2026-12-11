@@ -39,8 +39,8 @@ export const attemptMetadataSchema = v.pipe(
     start: v.optional(loginPathSchema),
     policyRevision: integer(Number.MAX_SAFE_INTEGER - 1),
     account: loginAccountSchema,
-    /** The route chosen when the login started (ADR 0027). */
-    route: v.picklist(["password", "passkey", "sso"]),
+    /** The route chosen when the login started (ADR 0027, ADR 0092 for `sent`). */
+    route: v.picklist(["password", "passkey", "sent", "sso"]),
     ...ssoAttemptEntries(identifier),
     /**
      * The password route's variant chosen with it: 0 for the recipe's own steps. A
@@ -330,8 +330,20 @@ export const attemptMetadataSchema = v.pipe(
     "Inconsistent attempt scope or budget",
   ),
   v.check(
-    (metadata) => metadata.route !== "password" || metadata.variant !== undefined,
-    "A password route needs its variant",
+    (metadata) =>
+      (metadata.route !== "password" || metadata.variant !== undefined) &&
+      // A `sent` login starts by itself in the tab's own page, presses the button that sends
+      // the mail and has no variant, stop or later start (ADR 0092, delivery 8).
+      (metadata.route !== "sent" ||
+        (metadata.variant === undefined &&
+          metadata.stopAt === undefined &&
+          metadata.startStep === undefined &&
+          metadata.fillOnly === undefined &&
+          metadata.signInFill === undefined &&
+          metadata.ssoHandoff === undefined &&
+          metadata.chooser === undefined &&
+          metadata.document.frameId === 0)),
+    "A password route needs its variant; a sent route has none and runs in the top page",
   ),
   v.check(
     (metadata) => (metadata.watch !== undefined) === watched(metadata),

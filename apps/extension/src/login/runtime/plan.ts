@@ -1,7 +1,8 @@
 import { ssoChild } from "./sso-state";
 import { ssoScope } from "./sso-scope";
-import { sameLoginDocument } from "@pateat/contracts";
 import {
+  sameLoginDocument,
+  sentRouteFits,
   onlyChoicesSince,
   fillOnlyStep,
   routeSteps,
@@ -13,7 +14,6 @@ import {
   heldRouteMissing,
   identifierOnlyBefore,
   handoffStopOrMiss,
-  loginFieldFacts,
   loginFieldSource,
   loginDisplayNames,
   passkeyAnswersRequest,
@@ -36,7 +36,6 @@ import {
   type SettingsResponse,
   type SettingsSnapshot,
   type VaultCatalog,
-  type VaultConnectionMetadata,
 } from "@pateat/contracts";
 import { type DestinationAnswer } from "../wire";
 import { grantProbeOrigin, probeBinding } from "../dummy";
@@ -52,6 +51,8 @@ import { signInPermission } from "./page-permission";
 import { listedBrowserSite } from "./pause";
 import type { Runtime } from "./state";
 import { bindingReviewSnapshot } from "./binding-review";
+import { itemFacts } from "./item-facts";
+import { usernameHeld } from "./sent-route";
 import type { BindingIssue } from "./binding-review-state";
 
 /**
@@ -393,56 +394,6 @@ export async function bindingFor(
 }
 
 /**
- * The item's facts for a new login (ADR 0027): its password and TOTP fields from the
- * catalog's value-free flags and the account's allowed fields, and its passkeys from one
- * vault search. Read once per login; never sent anywhere. Without `passkeys`, as on a site
- * whose passkey requests go to the browser (ADR 0007), the item holds no passkey here and
- * the vault is not searched.
- */
-export async function itemFacts(
-  rt: Runtime,
-  connection: VaultConnectionMetadata,
-  owner: { origin: string; connectionId: string; itemId: string; fieldIds: string[] },
-  passkeys = true,
-): Promise<LoginItemFacts> {
-  const item = connection.items.find((entry) => entry.id === owner.itemId);
-  const fieldFacts = item
-    ? loginFieldFacts(item, owner.fieldIds)
-    : { password: false, totp: false };
-  // The synthetic probe item names its password field `password`; it holds a value.
-  if (probeMode && owner.origin === rt.vars.origin && owner.fieldIds.includes("password"))
-    fieldFacts.password = true;
-  // Its synthetic `totp` field counts as a TOTP secret only when the probe says so.
-  if (
-    probeMode &&
-    owner.origin === rt.vars.origin &&
-    rt.vars.probeTotp &&
-    owner.fieldIds.includes("totp")
-  )
-    fieldFacts.totp = true;
-  if (!passkeys) return { ...fieldFacts, passkey: false, discoverablePasskey: false };
-  // The synthetic item's configured passkey stands in for the vault search.
-  if (probeMode && owner.origin === rt.vars.origin && rt.vars.probePasskey)
-    return {
-      ...fieldFacts,
-      passkey: true,
-      discoverablePasskey: rt.vars.probePasskey === "discoverable",
-    };
-  const held = await Promise.resolve(
-    rt.options.passkeys?.({
-      origin: owner.origin,
-      connectionId: owner.connectionId,
-      itemId: owner.itemId,
-    }),
-  ).catch(() => undefined);
-  return {
-    ...fieldFacts,
-    passkey: held?.passkey === true,
-    discoverablePasskey: held?.passkey === true && held.discoverable,
-  };
-}
-
-/**
  * The chosen item named as a saved default names it, for a login whose route fills
  * nothing (ADR 0027); undefined when its connection or item cannot name it.
  */
@@ -504,6 +455,8 @@ export async function planFor(
      * the popup logs in, once, on the password route.
      */
     paused?: boolean;
+    /** The page may take the `sent` route (`sentRouteAllowed`, ADR 0092 delivery 8). */
+    sent?: boolean;
   } = {},
 ) {
   snapshot = await bindingReviewSnapshot(rt, snapshot, live, recipe, request.route !== undefined);
@@ -787,6 +740,16 @@ export async function planFor(
     // Otherwise the password route decides, with its own refusals.
   }
   const password = await passwordPlan();
+  // Last, the `sent` route, for an item with a username and neither a password nor a
+  // passkey, on a page the person opened (ADR 0092, delivery 8).
+  if (!password.ok && request.sent && !handoff && !signInFill && !explicitMethod) {
+    const sent = await resolveRoute({ route: "sent" });
+    if (sent.ok && !("fillOnly" in sent)) {
+      facts ??= await factsOf(sent);
+      const held = usernameHeld(sent.connection, sent.account, sent.binding.slots);
+      if (sentRouteFits(recipe, facts, held)) return { ...sent, facts };
+    }
+  }
   // A paused site never hands a login on to the browser's passkey sign-in: an item
   // without a password stops before anything, pressing nothing (ADR 0062).
   if ((request.paused || signInFill) && password.ok && "stopAt" in password)

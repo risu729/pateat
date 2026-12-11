@@ -190,12 +190,14 @@ export async function handle(rt: Runtime, message: unknown, sender: Sender): Pro
       rt.vars.account = config.output.account ?? DEMO_PROBE_ACCOUNT;
       rt.vars.probePasskey = config.output.passkey;
       rt.vars.probeTotp = config.output.totp === true;
+      rt.vars.probeNoPassword = config.output.password === "empty";
       rt.vars.probeStepWaitMs = config.output.stepWaitMs;
       await rt.probeConfig.write({
         origin: rt.vars.origin,
         ...(config.output.account ? { account: rt.vars.account } : {}),
         ...(rt.vars.probePasskey ? { passkey: rt.vars.probePasskey } : {}),
         ...(rt.vars.probeTotp ? { totp: true } : {}),
+        ...(rt.vars.probeNoPassword ? { password: "empty" as const } : {}),
         ...(rt.vars.probeStepWaitMs === undefined ? {} : { stepWaitMs: rt.vars.probeStepWaitMs }),
       });
       return { ok: true };

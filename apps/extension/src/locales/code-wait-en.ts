@@ -1,4 +1,5 @@
-// What the badge and the popup say about a code sent to the person (ADR 0092, delivery 7).
+// What the badge and the popup say about a code or sign-in link sent to the person (ADR
+// 0092, deliveries 7 and 8).
 export const codeWaitEn = {
   "Pateat: waiting for the code sent by email, until {{time}}. Click to stop waiting.":
     "Pateat: waiting for the code sent by email, until {{time}}. Click to stop waiting.",
@@ -6,12 +7,22 @@ export const codeWaitEn = {
     "Pateat: waiting for the code sent by SMS, until {{time}}. Click to stop waiting.",
   "Pateat: waiting for the code sent by email or SMS, until {{time}}. Click to stop waiting.":
     "Pateat: waiting for the code sent by email or SMS, until {{time}}. Click to stop waiting.",
+  "Pateat: waiting for the sign-in link sent by email, until {{time}}. Click to stop waiting.":
+    "Pateat: waiting for the sign-in link sent by email, until {{time}}. Click to stop waiting.",
+  "Pateat: waiting for the code or sign-in link sent to you, until {{time}}. Click to stop waiting.":
+    "Pateat: waiting for the code or sign-in link sent to you, until {{time}}. Click to stop waiting.",
   popupCodeWaitEmail_one: "Waiting for the code sent by email — {{count}} minute left",
   popupCodeWaitEmail_other: "Waiting for the code sent by email — {{count}} minutes left",
   popupCodeWaitSms_one: "Waiting for the code sent by SMS — {{count}} minute left",
   popupCodeWaitSms_other: "Waiting for the code sent by SMS — {{count}} minutes left",
   popupCodeWaitAny_one: "Waiting for the code sent by email or SMS — {{count}} minute left",
   popupCodeWaitAny_other: "Waiting for the code sent by email or SMS — {{count}} minutes left",
+  popupLinkWait_one: "Waiting for the sign-in link sent by email — {{count}} minute left",
+  popupLinkWait_other: "Waiting for the sign-in link sent by email — {{count}} minutes left",
+  popupCodeOrLinkWait_one:
+    "Waiting for the code or sign-in link sent to you — {{count}} minute left",
+  popupCodeOrLinkWait_other:
+    "Waiting for the code or sign-in link sent to you — {{count}} minutes left",
   "Stop waiting": "Stop waiting",
   "Pateat no longer waits for a code on this page.":
     "Pateat no longer waits for a code on this page.",
@@ -35,4 +46,15 @@ export const codeWaitEn = {
   "you stopped waiting for it": "you stopped waiting for it",
   "the login ended before Pateat could type it, as when its tab was closed":
     "the login ended before Pateat could type it, as when its tab was closed",
+  "A sign-in link arrived by email but Pateat did not open it: {{why}}.":
+    "A sign-in link arrived by email but Pateat did not open it: {{why}}.",
+  "it could not be read as a sign-in link for this site":
+    "it could not be read as a sign-in link for this site",
+  "more than one code or link arrived for this login":
+    "more than one code or link arrived for this login",
+  "it matched more than one login waiting for a code or link":
+    "it matched more than one login waiting for a code or link",
+  "the page changed before Pateat could open it": "the page changed before Pateat could open it",
+  "the login ended before Pateat could open it, as when its tab was closed":
+    "the login ended before Pateat could open it, as when its tab was closed",
 } as const;

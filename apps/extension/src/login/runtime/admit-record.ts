@@ -361,6 +361,7 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
     );
     if (refused) return refused;
     ctx.recorded = undefined;
+    ctx.relogin = true;
   }
 
   if (ctx.recorded && recordStep("stopped").kind === "release-stopped") {
