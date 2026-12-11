@@ -16,15 +16,19 @@ import type { AdmitStartContext } from "./admit-context";
  * (ADR 0028); `planFor` also keeps it from a login that only fills.
  */
 export function sentRouteAllowed(ctx: AdmitStartContext, shownTab: boolean): boolean {
-  return (
-    shownTab &&
-    ctx.document.frameId === 0 &&
-    ctx.relogin !== true &&
-    ctx.previous === undefined &&
-    !ctx.paused &&
-    ctx.later === undefined &&
-    ctx.chooser === undefined
-  );
+  return sentRouteMiss(ctx, shownTab) === undefined;
+}
+
+/** Why `sentRouteAllowed` refuses this login, for the log, or undefined when it allows it. */
+export function sentRouteMiss(ctx: AdmitStartContext, shownTab: boolean): string | undefined {
+  if (!shownTab) return "tab-not-shown";
+  if (ctx.document.frameId !== 0) return "frame";
+  if (ctx.relogin === true) return "relogin";
+  if (ctx.previous !== undefined) return "resumed";
+  if (ctx.paused) return "paused";
+  if (ctx.later !== undefined) return "later-start";
+  if (ctx.chooser !== undefined) return "chooser";
+  return undefined;
 }
 
 /**

@@ -69,10 +69,13 @@ export function routeSteps(
 }
 /**
  * The slots the chosen route fills; a binding for a login on it covers exactly these. The
- * `passkey` route fills none, and the `sent` route the `username` alone (ADR 0092).
+ * `passkey` route fills none, and the `sent` route the `username` alone (ADR 0092), also
+ * on a recipe that lacks it yet: an item's first login there, with no saved binding, gets
+ * one built for the username, so the repair that learns its button can start (ADR 0092
+ * amendment of 2026-12-11).
  */
 export function routeSlots(recipe: LoginRecipe, choice: LoginRouteChoice): string[] {
-  if (choice.route === "sent") return sentRouteSteps(recipe).length ? ["username"] : [];
+  if (choice.route === "sent") return ["username"];
   return choice.route === "password" ? (passwordVariants(recipe)[choice.variant]?.slots ?? []) : [];
 }
 /** Every slot of every route and variant, each once, in order. */
