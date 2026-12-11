@@ -1540,7 +1540,8 @@ names items the owner mentioned and gates still open on 2026-10-11.
   ([#1300](https://github.com/risu729/pateat/issues/1300)) are being designed as the
   card part of
   [ADR 0035](adr/0035-page-kinds-per-site.md#amendment-2026-12-11-card-details-on-payment-forms-decisions-so-far)
-  delivery 4: Fill from the popup only, inputs and other-site frames judged by the AI.
+  delivery 4: filled only from the popup or a shortcut, inputs and other-site frames
+  judged by the AI.
 - CAPTCHA solving is out of scope because it is heavy (owner, 2026-10-12 05:35 UTC). A
   login page that shows a CAPTCHA is filled and its button left to the person (owner,
   2026-10-12 20:23 UTC, [ADR 0029](adr/0029-local-sign-in-state.md)). The
