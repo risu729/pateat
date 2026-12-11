@@ -142,11 +142,15 @@ type Entry = {
 
 /** Every whole detail with each format it takes, each date part in every format, and digit groups. */
 const entries: Entry[] = [
-  ...loginDetailSchema.options.flatMap((detail) =>
-    [undefined, ...detailFormatSchema.options]
-      .filter((format) => detailFormatFits(detail, format))
-      .map((format) => ({ detail, ...(format ? { format } : {}) })),
-  ),
+  // A card's holder name and brand are only a payment form's (ADR 0035 amendment of
+  // 2026-12-11), which no detail handler takes.
+  ...loginDetailSchema.options
+    .filter((detail) => detail !== "card-name" && detail !== "card-brand")
+    .flatMap((detail) =>
+      [undefined, ...detailFormatSchema.options]
+        .filter((format) => detailFormatFits(detail, format))
+        .map((format) => ({ detail, ...(format ? { format } : {}) })),
+    ),
   ...(["birth-date", "card-expiry"] as const).flatMap((detail) =>
     (["year", "month", "day"] as const).flatMap((part) =>
       detailPartFormatSchema.options.map((format) => ({ detail, part, format })),

@@ -44,6 +44,15 @@ const reference = v.pipe(v.string(), v.maxLength(64));
  */
 const judgedParts = ["year", "month", "day", "1", "2", "3", "4", "5", "6"] as const;
 
+/**
+ * The details a sign-in page may ask for (ADR 0061): every `LoginDetail` but a card's holder
+ * name and brand, which only a payment form's card judgement names (ADR 0035 amendment of
+ * 2026-12-11).
+ */
+const signInDetailSchema = v.picklist(
+  loginDetailSchema.options.filter((detail) => detail !== "card-name" && detail !== "card-brand"),
+);
+
 /** The only structure the sign-in judge may return. The marker is resolved locally. */
 export const judgedPageSchema = v.strictObject({
   result: v.variant("decision", [
@@ -86,7 +95,7 @@ export const judgedPageSchema = v.strictObject({
             v.array(
               v.strictObject({
                 field: reference,
-                value: loginDetailSchema,
+                value: signInDetailSchema,
                 format: v.optional(
                   v.picklist([...detailFormatSchema.options, ...detailPartFormatSchema.options]),
                 ),

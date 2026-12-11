@@ -1,11 +1,12 @@
 import {
   DEVICE_MODEL_URL,
+  type CardFormRequest,
   isLoginRecipeDocument,
   type LoginObservation,
   type RecipeGenerationRequest,
   type SavedLoginBinding,
 } from "@pateat/contracts";
-import type { JudgementKey } from "@pateat/generation";
+import { CARD_FORM_JUDGEMENTS_PER_DAY, type JudgementKey } from "@pateat/generation";
 import { describe, expect, it, vi } from "vitest";
 import {
   createDeviceGeneration,
@@ -292,6 +293,80 @@ describe("generation on a device without a pairing (ADR 0040)", () => {
     expect(sent).toHaveLength(1);
   });
 
+  it("judges a payment page's card inputs with this device's key, counting it here (ADR 0035)", async () => {
+    const reply = JSON.stringify({
+      result: {
+        decision: "card-form",
+        details: [
+          { candidate: "c1", field: "card-number" },
+          { candidate: "c2", field: "card-code" },
+        ],
+      },
+    });
+    const { generation, backend, recipes, sent, record } = setup({ replies: [reply] });
+    const cardPage: CardFormRequest = {
+      version: 1,
+      document: "frame",
+      observation: {
+        version: 1,
+        origin: "https://pay.example.test",
+        path: "/card",
+        language: "en",
+        complete: true,
+        candidates: [
+          { id: "c1", role: "tel", target: { by: "id", value: "number" }, maxLength: 19 },
+          { id: "c2", role: "password", target: { by: "id", value: "cvc" } },
+        ],
+      },
+    };
+    const answer = await generation.judgeCardForm(DEVICE_GENERATION_ORIGIN, "", cardPage);
+    expect(answer).toMatchObject({
+      kind: "result",
+      result: {
+        status: "judged",
+        details: [
+          { candidate: "c1", field: "card-number" },
+          { candidate: "c2", field: "card-code" },
+        ],
+      },
+    });
+    expect(sent).toHaveLength(1);
+    expect(await recipes.list()).toEqual([]);
+    expect(await backend.cardFormsSince(0)).toBe(1);
+    expect((record() as { cardForms: unknown[] }).cardForms).toHaveLength(1);
+    // A request the route refuses never reaches the model.
+    expect(
+      await generation.judgeCardForm(DEVICE_GENERATION_ORIGIN, "", {
+        ...cardPage,
+        observation: { ...cardPage.observation, title: "Order 1234" },
+      }),
+    ).toMatchObject({ kind: "failed", error: "unexpected-response" });
+    expect(sent).toHaveLength(1);
+  });
+
+  it("stops at the daily count of card judgements kept here", async () => {
+    const now = Date.now();
+    const { generation, sent } = setup({
+      record: {
+        version: 1,
+        attempts: [],
+        repairs: [],
+        judgements: [],
+        layoutUses: [],
+        rejudges: [],
+        cardForms: Array.from({ length: CARD_FORM_JUDGEMENTS_PER_DAY }, () => ({ at: now })),
+      },
+    });
+    expect(
+      await generation.judgeCardForm(DEVICE_GENERATION_ORIGIN, "", {
+        version: 1,
+        document: "top",
+        observation: { ...page, path: "/checkout" },
+      }),
+    ).toMatchObject({ result: { status: "unavailable", reason: "card-form-limit" } });
+    expect(sent).toEqual([]);
+  });
+
   it("holds a page whose call failed for the retry window", async () => {
     const { generation, sent } = setup({ replies: [500] });
     const answer = await generation.generateRecipe(DEVICE_GENERATION_ORIGIN, "", request);
@@ -445,6 +520,7 @@ describe("generation on a device without a pairing (ADR 0040)", () => {
         ],
         layoutUses: [],
         rejudges: [],
+        cardForms: [],
       },
     });
     const key = {
@@ -505,6 +581,7 @@ describe("generation on a device without a pairing (ADR 0040)", () => {
         judgements: [],
         layoutUses: [],
         rejudges: [],
+        cardForms: [],
       },
     });
     expect(await backend.repairedSince("gen_synthetic", "native", 1_000)).toBe(true);
@@ -539,6 +616,12 @@ describe("generation on a device without a pairing (ADR 0040)", () => {
     await backend.recordRejudge("gen_synthetic", 3 * day);
     expect(await backend.rejudgesSince("gen_synthetic", 0)).toBe(1);
     expect(await backend.rejudgesSince("gen_other", 0)).toBe(0);
+    // So do a payment page's card judgements (ADR 0035 amendment of 2026-12-11).
+    await backend.recordCardForm(day + 1_000);
+    await backend.recordCardForm(day + 2_000);
+    expect(await backend.cardFormsSince(day + 1_500)).toBe(1);
+    await backend.recordCardForm(3 * day);
+    expect(await backend.cardFormsSince(0)).toBe(1);
   });
 
   it("writes a recipe only over the revision it expects", async () => {

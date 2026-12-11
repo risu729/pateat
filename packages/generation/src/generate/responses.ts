@@ -1,4 +1,5 @@
 import {
+  type CardFormResult,
   type DeviceModelCall,
   type EntryGenerationResult,
   type GenerationUnavailableReason,
@@ -23,7 +24,11 @@ import {
 type Failure = Extract<RecipeGenerationResult, { status: "failed" }>["error"];
 /** An answer given without a model call: a refusal, a failure, or a stored recipe. */
 export type UnsentAnswer = Extract<
-  RecipeGenerationResult | EntryGenerationResult | RecipeCompletionResult | LogoutGenerationResult,
+  | RecipeGenerationResult
+  | EntryGenerationResult
+  | RecipeCompletionResult
+  | LogoutGenerationResult
+  | CardFormResult,
   { status: "unavailable" | "failed" | "recipe" }
 >;
 

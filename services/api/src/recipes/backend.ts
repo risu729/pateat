@@ -189,6 +189,23 @@ export function d1Backend(
       return rejudged?.value ?? 0;
     },
     recordRejudge: async () => {},
+    // A card judgement keeps nothing but its request log row (ADR 0035 amendment of
+    // 2026-12-11): the rows of the owner's calls, the device's own key's included, count it.
+    cardFormsSince: async (since) => {
+      const [judged] = await db
+        .select({ value: count() })
+        .from(inferenceLog)
+        .where(
+          and(
+            eq(inferenceLog.ownerId, ownerId),
+            eq(inferenceLog.role, "card-form"),
+            gte(inferenceLog.createdAt, since),
+            isNotNull(inferenceLog.modelId),
+          ),
+        );
+      return judged?.value ?? 0;
+    },
+    recordCardForm: async () => {},
     recordJudgement: async (key, now, stale, inputs) => {
       const [taken] = await db.batch([
         db

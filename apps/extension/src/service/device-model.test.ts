@@ -4,6 +4,8 @@ import {
   deviceModelRequestHash,
   type DeviceModel,
   type DeviceModelCall,
+  type CardFormRequest,
+  type CardFormResult,
   type LogoutGenerationRequest,
   type LogoutGenerationResult,
   type RecipeGenerationRequest,
@@ -121,9 +123,10 @@ function setup(
     generateEntry: vi.fn(),
     generateLogout: vi.fn(),
     judgeCompletion: vi.fn(),
+    judgeCardForm: vi.fn(),
   } as unknown as Pick<
     ServiceTransport,
-    "generateRecipe" | "generateEntry" | "generateLogout" | "judgeCompletion"
+    "generateRecipe" | "generateEntry" | "generateLogout" | "judgeCompletion" | "judgeCardForm"
   >);
   return { transport, sent, fetch, spend: () => spend };
 }
@@ -198,6 +201,7 @@ describe("model calls with this device's own key (ADR 0040)", () => {
       generateRecipe: vi.fn(),
       generateEntry: vi.fn(),
       judgeCompletion: vi.fn(),
+      judgeCardForm: vi.fn(),
       generateLogout: async (_origin, _credential, body) => {
         sent.push(body.deviceModel);
         return { kind: "result", result: answers.shift()! };
@@ -206,6 +210,53 @@ describe("model calls with this device's own key (ADR 0040)", () => {
     expect(await transport.generateLogout(ORIGIN, CREDENTIAL, request)).toEqual({
       kind: "result",
       result: signedOut,
+    });
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(sent).toEqual([
+      { responses: [] },
+      {
+        responses: [
+          {
+            kind: "response",
+            request: await deviceModelRequestHash(BODY),
+            status: 200,
+            body: ANSWER,
+          },
+        ],
+      },
+    ]);
+  });
+
+  it("makes a payment page's card judgement call with the key too (ADR 0035)", async () => {
+    const request = {
+      version: 1,
+      document: "frame",
+      observation: { ...REQUEST.observation, path: "/checkout" },
+    } as CardFormRequest;
+    const abstained = { version: 1, status: "abstained", reason: "no-card-form" } as const;
+    const answers: CardFormResult[] = [CALL, abstained];
+    const sent: (DeviceModel | undefined)[] = [];
+    const fetch = vi.fn(async () => new Response(ANSWER, { status: 200 }));
+    const model = createDeviceModel({
+      limits: async () => ({ dailyUsd: 5, monthlyUsd: 100 }),
+      storage: { read: async () => SETTING, write: async () => {}, clear: async () => {} },
+      spend: { read: async () => undefined, write: async () => {} },
+      fetch,
+      now: () => NOW,
+    });
+    const transport = model.wrap({
+      generateRecipe: vi.fn(),
+      generateEntry: vi.fn(),
+      generateLogout: vi.fn(),
+      judgeCompletion: vi.fn(),
+      judgeCardForm: async (_origin, _credential, body) => {
+        sent.push(body.deviceModel);
+        return { kind: "result", result: answers.shift()! };
+      },
+    });
+    expect(await transport.judgeCardForm(ORIGIN, CREDENTIAL, request)).toEqual({
+      kind: "result",
+      result: abstained,
     });
     expect(fetch).toHaveBeenCalledOnce();
     expect(sent).toEqual([
@@ -622,6 +673,7 @@ describe("paired device SSO relay", () => {
       generateEntry: vi.fn(),
       generateLogout: vi.fn(),
       judgeCompletion: vi.fn(),
+      judgeCardForm: vi.fn(),
       generateSso: async (_origin: string, _credential: string, body: SsoGenerationRequest) => {
         calls.push(body);
         return { kind: "result" as const, result: responses.shift()! };

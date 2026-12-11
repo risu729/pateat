@@ -1,0 +1,92 @@
+import type { CardFormRequest, CardFormResult } from "@pateat/contracts";
+import {
+  cardFormInstructions,
+  cardFormPromptVersion,
+  createCardFormJudge,
+  outputRejection,
+} from "@pateat/inference";
+import type { GenerationBackend, UnsentRequest } from "./backend";
+import { utcDayStart } from "./generate/policy";
+import {
+  answerUnsent,
+  failed,
+  failureOf,
+  modelCall,
+  roleConfig,
+  unavailable,
+} from "./generate/responses";
+
+// The card judgement of a payment page (ADR 0035 amendment of 2026-12-11): one document's
+// card inputs and, for the tab's top document, its frames' roles. No recipe is read or
+// written; the device keeps the answer.
+
+/**
+ * The owner's card judgements per UTC day, wherever the page was judged (chosen by an agent
+ * for ADR 0035's amendment of 2026-12-11): about $0.70 a day at 1.4 cents a page.
+ */
+export const CARD_FORM_JUDGEMENTS_PER_DAY = 50;
+
+/**
+ * `POST /v1/card-forms`. A request over the owner's daily count of card judgements is
+ * answered `card-form-limit` without a model call. Every call goes to Claude: Clef answers
+ * only sign-in forms (ADR 0083).
+ */
+export async function judgeCardForm(
+  backend: GenerationBackend,
+  request: CardFormRequest,
+): Promise<CardFormResult> {
+  const { document, observation, frames } = request;
+  // What the request log keeps of the request, sent or not (ADR 0012): the description the
+  // device made, every number of it already hidden (`cardFormRequestSchema`).
+  const logged = {
+    role: "card-form",
+    promptVersion: await cardFormPromptVersion(),
+    origin: observation.origin,
+    path: observation.path,
+    request: {
+      instructions: cardFormInstructions,
+      document,
+      observation,
+      ...(frames ? { frames } : {}),
+    },
+  } satisfies UnsentRequest;
+  if (!observation.complete) return answerUnsent(backend, logged, failed("incomplete-observation"));
+
+  const call = await backend.call({
+    ...logged,
+    device: request.deviceModel,
+    gate: async (now) =>
+      (await backend.cardFormsSince(utcDayStart(now))) >= CARD_FORM_JUDGEMENTS_PER_DAY
+        ? "card-form-limit"
+        : undefined,
+    beforeSend: (now) => backend.recordCardForm(now),
+    invoke: (model) =>
+      createCardFormJudge({ model, ...roleConfig })({
+        document,
+        observation,
+        ...(frames ? { frames } : {}),
+      }),
+    logValue: (value) => value,
+  });
+  if (call.status === "unavailable") return answerUnsent(backend, logged, unavailable(call.reason));
+  if (call.status === "device-call") return modelCall(call);
+  const { outcome } = call;
+  if (outcome.status === "failed") {
+    const rejection = outputRejection(outcome);
+    const answer = { ...failed(failureOf(outcome.error)), ...(rejection ? { rejection } : {}) };
+    // A request the role refused locally, as one too large, was never sent.
+    return outcome.calls === 0 ? answerUnsent(backend, logged, answer) : answer;
+  }
+  if (outcome.status === "abstained")
+    return {
+      version: 1,
+      status: "abstained",
+      reason:
+        outcome.reason === "no-card-form" ||
+        outcome.reason === "ambiguous" ||
+        outcome.reason === "unsafe-instructions"
+          ? outcome.reason
+          : "insufficient-evidence",
+    };
+  return { version: 1, status: "judged", ...outcome.value };
+}

@@ -10,7 +10,8 @@ implemented ([delivery 1](#implementation-of-delivery-1),
 [delivery 2](#implementation-of-delivery-2),
 [delivery 3](#implementation-of-delivery-3)); personal-data autofill in delivery 4 is
 not. Its card part is being designed: the owner's answers so far are in the
-[amendment of 2026-12-11](#amendment-2026-12-11-card-details-on-payment-forms-decisions-so-far).
+[amendment of 2026-12-11](#amendment-2026-12-11-card-details-on-payment-forms-decisions-so-far),
+and only its judgement of card inputs is built.
 Deliveries 2 and 3 conservatively leave code inputs and software keyboards to the
 person. Delivery 3's session scope and conservative input limits are recorded below.
 Amends [ADR 0012](0012-inference-request-log.md) (retention of evaluation rows) and
@@ -1158,8 +1159,9 @@ revoked once this is deployed.
 [#1300](https://github.com/risu729/pateat/issues/1300) reports that Oracle Cloud's "Add
 payment method" form, reached after the login, gets nothing. Its card inputs are in a
 frame of `shop.oracle.com` inside `cloud.oracle.com`. Filling a card item there is the
-card part of delivery 4 (`personal-details`). Nothing below is built yet; all the
-proposal's questions were answered on 2026-12-11.
+card part of delivery 4 (`personal-details`). All the proposal's questions were answered
+on 2026-12-11. Only the judgement of card inputs is built
+([below](#implementation-of-the-card-judgement)); nothing calls it yet.
 
 Decisions (owner, 2026-12-11, on decision cards after a subagent-reviewed proposal; the
 keyboard shortcut below widens the first one):
@@ -1250,3 +1252,52 @@ frame; the popup shows the top site prominently for that reason.
   Rejected: the last-used card only, as the official extension does, and defaults only.
 
 All the card questions of the proposal are answered; building it is the next step.
+
+### Implementation of the card judgement
+
+The first part is the judgement of a payment page's card inputs, on the service and the
+devices, with nothing on the device that calls it yet. Its new role, `card-form`
+(`packages/inference/src/card-form.ts`), is reached at `POST /v1/card-forms`
+(`packages/generation/src/card-form.ts`, `services/api/src/routes/card-forms.ts`;
+request and answer shapes in
+[the service's README](../../services/api/README.md#card-judgement)), on the three
+paths of [ADR 0040](0040-running-without-the-service.md): the service with the owner's
+credential, a paired device's own key through the service, and an unpaired device's
+own key (`apps/extension/src/service/device-generation.ts`). It reads and
+writes no recipe (`GenerationCall.recipe` is optional), so its request log rows have no
+recipe columns. The extension has only the typed call
+(`apps/extension/src/service/card-form.ts`).
+
+- One request describes one document: the tab's top page or one frame's own page. Only
+  the top page's lists frames, each as the top page shows the frame element (current
+  origin, title, ID, name, box, and the headings and text around it), never the frame's
+  own text. The answer names card inputs in the judge's `details` shape
+  (`card-number`, its digit groups as parts; `card-expiry` with a format, or `month` and
+  `year` parts; `card-code`; and two new details, `card-name` and `card-brand`) and,
+  for the top page, each frame's `role`. The model may abstain.
+- No text of the description may hold a number: the contract refuses any `\p{Number}`,
+  so the device must hide numbers as it does on a signed-in page (`withoutNumbers`), and
+  the request carries no `headerText`, `nearCode`, `nearButtons` or accounts.
+- The role's local checks refuse the whole answer when a candidate or frame is unknown
+  or named twice, an input is not one the detail's fill rule admits, a format or part
+  does not fit, the parts make no value, or the inputs are not one form holding a card
+  number and an expiry date or code.
+- Every call goes to Claude, never Clef
+  ([ADR 0083](0083-clef-first-for-sign-in-forms.md) answers sign-in forms only).
+
+The agent's choices, not confirmed by the owner:
+
+- The role uses the owner's judge models; there is no separate model setting.
+- At most 50 card judgements per owner per UTC day, wherever the page was judged
+  (`CARD_FORM_JUDGEMENTS_PER_DAY`), answered `unavailable` `card-form-limit` past it.
+  The service counts the day's `card-form` log rows that called a model; an unpaired
+  device counts in `pateat.device-generation.v1`.
+- Migration `0043_inference_log_card_form` rebuilds `inference_log` so its role `CHECK`
+  admits `card-form`; the owner dashboard counts the role on its own.
+- `card-name` and `card-brand` are details of payment forms only: the sign-in judge's
+  answer schema leaves them out (its prompt version is unchanged), and no sign-in fill
+  rule fills them. A brand is admitted in a select only, a holder name in a text input
+  only.
+- The rule that the inputs are one form refuses a page whose card number, expiry date
+  and code are each in their own frame, as Stripe Elements shows them; delivery 4's
+  next part has to decide how such frames are judged together.

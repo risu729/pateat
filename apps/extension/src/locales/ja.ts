@@ -498,6 +498,8 @@ export const ja = {
     "マスターパスワードが入力されなかったため、何も読み取らず入力もしていません。",
   "the answer to your secret question": "秘密の質問の答え",
   "your member or customer number": "会員番号またはお客様番号",
+  "the name on your card": "カードの名義",
+  "your card's brand": "カードのブランド",
   "This page asks \u201C{{question}}\u201D.": "このページは「{{question}}」と尋ねています。",
   "Pateat\u2019s AI thinks this field holds the answer. Fill only if it does; Pateat then fills it whenever this question shows.":
     "Pateat の AI は、このフィールドが答えだと判断しました。正しい場合だけ「入力」を押してください。押すと、この質問が表示されるたびに Pateat が入力します。",

@@ -162,6 +162,8 @@ export function detailName(detail: LoginDetail, t: TFunction, format?: string): 
     pin: () => t("your PIN"),
     "secret-answer": () => t("the answer to your secret question"),
     "member-id": () => t("your member or customer number"),
+    "card-name": () => t("the name on your card"),
+    "card-brand": () => t("your card's brand"),
   }[detail]();
 }
 

@@ -33,6 +33,8 @@ const observedText = v.pipe(
   v.maxLength(120),
   v.regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u),
 );
+/** One observed text, as a candidate's label or a heading is. */
+export { observedText as observedTextSchema };
 /** The header and navigation text of a signed-in page (ADR 0029), up to 1,000 characters. */
 const observedHeaderText = v.pipe(
   v.string(),
@@ -733,7 +735,8 @@ export function totpCodeRefusal(
 /**
  * The input roles each detail's fill rule admits; `card-code` also limits the length, and
  * a value written with `/` or `-` never goes into a number input, which takes digits only.
- * A split date's part may also be a select; nothing else is.
+ * A split date's part may also be a select, and a card's brand is only ever one; a card's
+ * holder name goes into a text input only.
  */
 function admitsDetail(
   {
@@ -756,6 +759,8 @@ function admitsDetail(
         (field.maxLength === 3 || field.maxLength === 4))
     );
   if (detail === "secret-answer") return field.role === "text" || field.role === "password";
+  if (detail === "card-brand") return field.role === "select";
+  if (detail === "card-name") return field.role === "text";
   if (detail === "card-number" || detail === "pin")
     return ["password", "text", "tel", "number"].includes(field.role);
   return ["text", "tel", "number"].includes(field.role);
@@ -793,6 +798,30 @@ export function detailInputRefusal(
   field: ObservedCandidate,
   button: ObservedCandidate,
 ): string | undefined {
+  // A card's holder name and brand are only a payment form's (ADR 0035 amendment of
+  // 2026-12-11): no sign-in page's handler fills them.
+  if (entry.detail === "card-name" || entry.detail === "card-brand") return "not-input";
+  const refusal = detailFieldRefusal(entry, field);
+  if (refusal) return refusal;
+  if (button.role !== "button") return "submit-not-button";
+  if (button.group !== field.group) return "submit-other-form";
+  return undefined;
+}
+
+/**
+ * Why `field` may not take `entry`, as {@link detailInputRefusal} says without a button:
+ * the input checks a payment form's card inputs share with a `detail` handler's (ADR 0035
+ * amendment of 2026-12-11), which no button submits.
+ */
+export function detailFieldRefusal(
+  entry: {
+    detail: LoginDetail;
+    format?: DetailFormat | DetailPartFormat | undefined;
+    part?: DatePart | number | undefined;
+    length?: number | undefined;
+  },
+  field: ObservedCandidate,
+): string | undefined {
   const admitted = admitsDetail(entry, field);
   if (!admitted) return "not-input";
   if (field.target.by === "text") return "text-locator";
@@ -818,8 +847,6 @@ export function detailInputRefusal(
           : 2;
     if (field.maxLength !== undefined && field.maxLength < needed) return "too-short";
   }
-  if (button.role !== "button") return "submit-not-button";
-  if (button.group !== field.group) return "submit-other-form";
   return undefined;
 }
 

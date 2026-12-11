@@ -27,6 +27,8 @@ export type AbstentionReason =
   | "unsafe-instructions"
   /** The logout role found no control that signs out (ADR 0063). */
   | "no-logout-control"
+  /** The card judgement found no card inputs (ADR 0035 amendment of 2026-12-11). */
+  | "no-card-form"
   | "low-confidence"
   | "missing-probabilities"
   | "inconsistent-mapping"

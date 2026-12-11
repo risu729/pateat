@@ -111,7 +111,9 @@ const accountReference = { provider: identifier, server: vaultServerSchema, user
  * a birth date in the input's `format`, the last four digits of a phone number or of a
  * card number, a card's security code, its whole number or its expiry date in the input's
  * `format`, a PIN, or, from the login item's own custom fields, the answer to a secret
- * question or a member or customer number.
+ * question or a member or customer number. A card's holder name and brand (`card-name`,
+ * `card-brand`) are only ever a payment form's inputs (ADR 0035 amendment of
+ * 2026-12-11), which the sign-in judge never names.
  */
 export const loginDetailSchema = v.picklist([
   "birth-date",
@@ -123,6 +125,8 @@ export const loginDetailSchema = v.picklist([
   "pin",
   "secret-answer",
   "member-id",
+  "card-name",
+  "card-brand",
 ]);
 /** How a `birth-date` input wants the date written (ADR 0061). */
 export const birthDateFormatSchema = v.picklist([

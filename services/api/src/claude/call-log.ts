@@ -12,9 +12,25 @@ import { CLAUDE_CALL_LIMITS } from "./call-budget";
 import type { Db, RequestTrace } from "./call-types";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** The layout a request log row is for (ADR 0060): the one given, or the one `branch` names. */
-export const loggedLayout = ({ layout, branch }: { layout?: string; branch: string }) =>
-  layout ?? parseRecipeBranch(branch)?.layout ?? null;
+/**
+ * The layout a request log row is for (ADR 0060): the one given, or the one `branch` names;
+ * none for a call that is for no recipe, as a card judgement.
+ */
+export const loggedLayout = (recipe: { layout?: string; branch: string } | undefined) =>
+  recipe === undefined ? null : (recipe.layout ?? parseRecipeBranch(recipe.branch)?.layout ?? null);
+
+/**
+ * The recipe columns of a request log row: the recipe the call is for, or none for a call
+ * that is for no recipe, as a payment page's card judgement (ADR 0035 amendment of
+ * 2026-12-11).
+ */
+export const recipeColumns = (recipe: UnsentRequest["recipe"]) => ({
+  recipeId: recipe?.recipeId ?? null,
+  branch: recipe?.branch ?? null,
+  layout: loggedLayout(recipe),
+  baseRevision: recipe?.baseRevision ?? null,
+  recipePage: recipe?.page ?? null,
+});
 
 /**
  * Deletes request log rows, login result codes, login records and devices' problem lines
@@ -87,7 +103,8 @@ export async function logUnsent(
 ) {
   const db = drizzle(d1);
   const now = Date.now();
-  const { recipeId, branch, baseRevision, page } = unsent.recipe;
+  const columns = recipeColumns(unsent.recipe);
+  const { recipeId, branch, baseRevision } = columns;
   try {
     const unsentOfOwner = and(eq(inferenceLog.ownerId, ownerId), isNull(inferenceLog.modelId));
     const [today] = await db
@@ -117,9 +134,11 @@ export async function logUnsent(
           eq(inferenceLog.promptVersion, unsent.promptVersion),
           eq(inferenceLog.origin, unsent.origin),
           eq(inferenceLog.path, unsent.path),
-          eq(inferenceLog.recipeId, recipeId),
-          eq(inferenceLog.branch, branch),
-          eq(inferenceLog.baseRevision, baseRevision),
+          recipeId === null ? isNull(inferenceLog.recipeId) : eq(inferenceLog.recipeId, recipeId),
+          branch === null ? isNull(inferenceLog.branch) : eq(inferenceLog.branch, branch),
+          baseRevision === null
+            ? isNull(inferenceLog.baseRevision)
+            : eq(inferenceLog.baseRevision, baseRevision),
           // The whole request as stored, so other slots or another judged route count.
           eq(inferenceLog.request, unsent.request),
         ),
@@ -140,11 +159,7 @@ export async function logUnsent(
       result: null,
       answer: null,
       outcome,
-      recipeId,
-      branch,
-      layout: loggedLayout(unsent.recipe),
-      baseRevision,
-      recipePage: page ?? null,
+      ...columns,
       ...pageKindColumns(unsent.request, null),
       build: PATEAT_BUILD_REVISION,
       observationHash: await observationHash(unsent.request.observation),
@@ -204,6 +219,8 @@ export async function logPageSample(
   const db = drizzle(d1);
   const now = Date.now();
   const id = newId();
+  // A sample is always a recipe's signed-in page.
+  if (sample.recipe === undefined) return false;
   const { recipeId, branch, baseRevision } = sample.recipe;
   const hash = await observationHash(sample.request.observation);
   // Drizzle fills INSERT ... SELECT positionally: keep these in the inferenceLog column order.

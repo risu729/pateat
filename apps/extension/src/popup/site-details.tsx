@@ -28,6 +28,8 @@ const DETAIL_ICON = {
   pin: KeyRound,
   "secret-answer": MessageCircleQuestionMark,
   "member-id": IdCard,
+  "card-name": CreditCard,
+  "card-brand": CreditCard,
 } as const satisfies Record<LoginDetail, unknown>;
 
 const sourceValue = (source: DetailSource) =>

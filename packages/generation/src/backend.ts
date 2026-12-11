@@ -4,6 +4,7 @@ import type {
   DeviceModel,
   DeviceModelCall,
   GenerationUnavailableReason,
+  ModelRole,
   RecipeGenerationResult,
   SavedLoginBinding,
   SyncRecipeChange,
@@ -95,12 +96,26 @@ export type UnitSources =
     }
   | { origin: "device" };
 
+/**
+ * The request log's roles (ADR 0012): generation, the sign-in judge, and a payment page's
+ * card judgement (ADR 0035 amendment of 2026-12-11).
+ */
+export const callRoles = ["generate", "judge", "card-form"] as const;
+export type CallRole = (typeof callRoles)[number];
+/**
+ * The owner's model choices a role asks (ADR 0014): a card judgement is a judgement, so it
+ * asks the judge's.
+ */
+export const modelRoleOf = (role: CallRole): ModelRole =>
+  role === "generate" ? "generate" : "judge";
+
 /** One model call a route makes, with what is logged of it (ADR 0012). */
 export type GenerationCall<T> = {
-  role: "generate" | "judge";
+  role: CallRole;
   /**
    * The role's prompt version (`generationPromptVersion`, `entryGenerationPromptVersion`,
-   * `accountListGenerationPromptVersion`, `completionPromptVersion`).
+   * `accountListGenerationPromptVersion`, `completionPromptVersion`,
+   * `cardFormPromptVersion`).
    */
   promptVersion: string;
   origin: string;
@@ -111,9 +126,9 @@ export type GenerationCall<T> = {
    * The recipe the call is for, logged beside the request: the head revision it starts
    * from (0 for none) and, for generation, whether the page starts the recipe. `layout` is
    * the key of the layout a first page's answer creates (ADR 0060); without it, the row's
-   * layout is the one `branch` names.
+   * layout is the one `branch` names. A card judgement is for no recipe and has none.
    */
-  recipe: {
+  recipe?: {
     recipeId: string;
     branch: string;
     layout?: string;
@@ -347,6 +362,17 @@ export interface GenerationBackend {
    * which keeps no log, keeps the time.
    */
   recordRejudge(recipeId: string, now: number): Promise<void>;
+  /**
+   * How many of the owner's payment pages were sent for the card judgement since `since`
+   * (ADR 0035 amendment of 2026-12-11). The service counts its request log rows of the
+   * role that called a model; a device, which keeps no log, the times it keeps.
+   */
+  cardFormsSince(since: number): Promise<number>;
+  /**
+   * Counts a card judgement at `now`, before its model call. The service counts the call's
+   * request log row instead, so writes nothing here.
+   */
+  recordCardForm(now: number): Promise<void>;
   /**
    * Records a page's judgement at `now`, unanswered, with the digest of the inputs its
    * description shows: a new row, one whose verdict was `partial` or `optional`, or one

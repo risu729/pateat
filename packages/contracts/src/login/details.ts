@@ -22,7 +22,8 @@ import { loginFieldTargetSchema, unique, type LoginFieldTarget } from "./targets
 export const manualDetails: readonly LoginDetail[] = [];
 /**
  * The fewest characters a detail's value has once made, which an input's `maxlength` must
- * hold: a dated value's format, 12 digits of a card number, and 4 of a PIN.
+ * hold: a dated value's format, 12 digits of a card number, 4 of a PIN, and one character
+ * of a card's holder name or brand.
  */
 export function detailLength(entry: {
   detail: LoginDetail;
@@ -31,6 +32,8 @@ export function detailLength(entry: {
   switch (entry.detail) {
     case "secret-answer":
     case "member-id":
+    case "card-name":
+    case "card-brand":
       return 1;
     case "card-code":
       return 3;

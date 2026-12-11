@@ -494,6 +494,8 @@ export const en = {
     "The master password was not entered, so nothing was read or filled.",
   "the answer to your secret question": "the answer to your secret question",
   "your member or customer number": "your member or customer number",
+  "the name on your card": "the name on your card",
+  "your card's brand": "your card's brand",
   "This page asks \u201C{{question}}\u201D.": "This page asks \u201C{{question}}\u201D.",
   "Pateat\u2019s AI thinks this field holds the answer. Fill only if it does; Pateat then fills it whenever this question shows.":
     "Pateat\u2019s AI thinks this field holds the answer. Fill only if it does; Pateat then fills it whenever this question shows.",
