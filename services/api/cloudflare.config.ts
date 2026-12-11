@@ -1,5 +1,5 @@
 import { PATEAT_EXTENSION_ID } from "@pateat/contracts/extension-id";
-import { bindings, defineConfig } from "cf/config";
+import { bindings, defineConfig, exports } from "cf/config";
 import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
 import { compatibilityDate, compatibilityFlags } from "./worker-runtime.ts";
 
@@ -32,12 +32,15 @@ export default defineConfig({
       PAIRING_EXTENSION_IDS: bindings.json([PATEAT_EXTENSION_ID]),
       // Bounds pairing per signed-in identity.
       PAIR_LIMITER: bindings.rateLimit({ namespace: "1003", simple: { limit: 10, period: 60 } }),
+      // One CodeWaits object per owner, for codes and links sent to the person (ADR 0092).
+      CODE_WAITS: bindings.durableObject({ worker: "pateat-api", exportName: "CodeWaits" }),
       // Bounds device and web UI requests per owner (docs/architecture.md#service-limits).
       OWNER_LIMITER: bindings.rateLimit({
         namespace: "1002",
         simple: { limit: 120, period: 60 },
       }),
     },
+    exports: { CodeWaits: exports.durableObject({ storage: "sqlite" }) },
     // Every request reaches the Worker first, so no built file skips the Access check.
     assets: { runWorkerFirst: true, htmlHandling: "none" },
     // The only public host. Routine releases reconcile this declaration and the

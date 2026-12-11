@@ -1,4 +1,5 @@
 export * from "./canonical-json";
+export * from "./code-waits";
 export * from "./extension-id";
 export * from "./device-model";
 export * from "./generation";

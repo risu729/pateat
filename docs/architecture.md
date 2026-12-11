@@ -4346,8 +4346,12 @@ Implementation module ownership is described in the
 [development workflow](development.md#workspace-and-tasks).
 
 Use one optional Cloudflare Worker and D1 for private settings/recipe revisions
-and inference. Do not add queues, Durable Objects, browser rendering,
-vector search, or an agent framework without a demonstrated need. Use bound SQL
+and inference. Do not add queues, further Durable Objects, browser rendering,
+vector search, or an agent framework without a demonstrated need. The one Durable
+Object, `CodeWaits` (one per owner, SQLite storage), holds a login's wait for a code or
+sign-in link sent to the person and answers the extension's held request when one
+arrives ([ADR 0092](adr/0092-codes-and-links-sent-to-the-person.md)); a value is kept
+only encrypted to the wait's key and never reaches D1. Use bound SQL
 parameters through the approved Drizzle integration, with Hono for API routing
 and middleware. Owner scope, conditional revision writes and D1 batch behavior
 remain explicit application responsibilities. The current Worker implements the

@@ -21,8 +21,8 @@ before device authentication. A generation or completion request that reached th
 credential step adds `token` (that step) and, once it sent the model request, `model`; a
 request refused at the credential step or by the role's local checks reports `token`
 alone. Parse it by metric name, as Cloudflare may add entries; no `Timing-Allow-Origin`
-is sent. Contracts live in `packages/contracts/src/sync.ts`, `pairing.ts`, `manage.ts`
-and `generation.ts`.
+is sent. Contracts live in `packages/contracts/src/sync.ts`, `pairing.ts`, `manage.ts`,
+`generation.ts` and `code-waits.ts`.
 
 | Route | Purpose |
 | --- | --- |
@@ -43,6 +43,10 @@ and `generation.ts`.
 | `GET /v1/device` | The calling device's paired time, the owner's live recipe count and settings revision, and whether recipe generation would run now, for the diagnostics page |
 | `DELETE /v1/device` | Revoke the calling device's own credential |
 | `POST /v1/device/problems` | Keep the calling device's `warn` and `error` local log lines, and `info` lines that say why Pateat did nothing, as it lets them leave (ADR 0066), each line checked on its own; 204, or 429 past the owner's 2,000 lines in 24 hours |
+| `POST /v1/code-waits` | Register a wait for a code or link sent to the person ([codes and links](#codes-and-links-sent-to-the-person)); 201 with `id` and `expires`, or 429 `code_wait_limit` past 8 live waits |
+| `GET /v1/code-waits/:id` | Held until the calling device's wait has a code or link, is ambiguous, spoiled or expired, or 25 seconds pass (`waiting`); 404 for another device's wait |
+| `POST /v1/code-waits/:id/ack` | The device received the value; the wait and its value are deleted; 204, or 404 |
+| `DELETE /v1/code-waits/:id` | The login ended; the wait is deleted; 204, or 404 |
 | `POST /pair` | Create a device for the signed-in owner from an allowed extension; 201 with the credential, once. An owner's later device names `profileId` or a `newProfile` name; otherwise 409 `profile_required` with the profiles |
 | `GET /extension/profiles` | The owner's profiles, for the extension's profile editor; host-wide Access, and an allowlisted extension `Origin` or, as Chrome sends an extension's `GET`, no `Origin` with `Sec-Fetch-Site: none` and `Sec-Fetch-Mode: cors`; otherwise 403 `extension_not_allowed` |
 | `GET`, `PUT /extension/profiles/:profileId/settings` | Read or replace another profile like `/manage/api/profiles/:profileId/settings`, with the same guards; `PUT` always needs an allowlisted extension `Origin` |
@@ -782,6 +786,62 @@ SELECT datetime(logged_at / 1000, 'unixepoch') AS at, event, level,
   fields, extension_build
 FROM problem_log ORDER BY created_at DESC, seq DESC LIMIT 50;
 ```
+
+## Codes and links sent to the person
+
+[ADR 0092](../../docs/adr/0092-codes-and-links-sent-to-the-person.md), in
+`src/code-waits/` and `src/routes/code-waits.ts`. Each owner has one `CodeWaits`
+Durable Object (binding `CODE_WAITS`, `idFromName(ownerId)`, SQLite storage); D1 holds
+nothing of it. `POST /v1/code-waits` takes `{ site, title, channel, kind, codeLength?,
+publicKey }`: the page's registrable domain (lowercase, Public Suffix List with its
+private section, no IP address), its title (at most 300 characters), `email`, `sms` or
+`any`, `code` or `link`, the code's length (4 to 10, code waits only) and the public
+P-256 ECDH JWK the extension made for this wait. The object stamps `since` with its own
+clock; `expires` is ten minutes later. A wait is the registering device's, and an owner
+holds at most 8 live waits.
+
+`offer(source, { senderDomains, smsSenders })` is a plain RPC method; fumi reaches it
+through `FumiOffer`, which is not built yet, so only tests call it. It first checks both
+arguments with Valibot (`src/code-waits/offer.ts`): an ISO timestamp or null as
+`receivedAt`, bounded strings, at most 20 codes of 4 to 10 digits and 50 `https` links
+of at most 2,048 characters; a source that fails matches nothing and leaves no result. A
+source matches a wait when fumi's receive time is in `[since, expires)` (none matches
+nothing), the channel fits, and: for mail, the DMARC-passing domain's registrable domain
+is the site or is exactly a domain listed for it in `senderDomains` (a listed
+`mail.example.com` is not widened to `example.com`, so it never matches); for SMS, the
+text names the site's registrable domain as a whole host name, or the sender is listed
+for the site in `smsSenders` (compared ignoring case). A text with a WebOTP line
+(`@site #code`) names only the site that line gives, whatever other domains it holds;
+otherwise a URL or domain in it counts, never a part of a longer name such as
+`notluma.com` or `evil_luma.com`. No IP address passes as a site, a listed domain, a
+DMARC domain or a link's host. The model check of SMS that name the site only in words
+is not built. A code wait takes the one distinct code of `codeLength` (any length
+without one); a link wait the one distinct `https` link, by its normalized URL, whose
+host passes the mail domain check and that has no user name or password, and it is given
+that normalized URL. Exactly one matching wait is given the value (`handled`); two or
+more become `ambiguous` (`not_applicable`); a matching wait that already holds a value
+becomes `spoiled` (`handled`), and one already ambiguous or spoiled stays the person's
+(`not_applicable`), so fumi still tells the person. Each result is kept by `operationId`
+with its `requestSha256` for seven days: the same pair again, or `receipt()`, answers it
+without matching again; the same `operationId` with another hash answers
+`not_applicable` without matching, and `receipt()` answers `not_found` for that hash.
+Offers run one at a time (`blockConcurrencyWhile`). If sealing the value fails, the
+wait is spoiled and the source answers `not_applicable`, as nothing of it was stored;
+the failure is caught so the object is never reset.
+
+The value is stored only sealed to the wait's key: an ephemeral P-256 ECDH key,
+HKDF-SHA-256 with the wait ID as salt and `pateat code-wait v1` as info, and AES-256-GCM
+over `{ kind: "code", value }` or `{ kind: "link", url }` with the source's `recipient`,
+`sender` and `channel` (`email` or `sms`), none of which is stored in the clear; `GET`
+answers `{ status: "ready", value: { epk, iv, ciphertext } }`. Neither the text nor a
+code, link, recipient or sender is logged. A held `GET` is woken by any change to its
+wait (a value, ambiguity, spoiling, removal); 25 seconds, or the wait's expiry if
+sooner, is only its bound. A hold the runtime cuts short (the object restarted, was
+evicted or is overloaded: an error with `retryable` or `overloaded` set) answers
+`waiting` like the bound, without an error log, and the extension asks again. The
+object's alarm forgets an expired wait's value at its expiry, keeps the wait an hour
+more so its `GET` answers `expired`, then deletes it, and deletes results older than
+seven days.
 
 ## Model calls a device makes with its own key
 

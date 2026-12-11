@@ -1,0 +1,108 @@
+import * as v from "valibot";
+import { registrableSite } from "./site";
+
+// A wait for a code or sign-in link sent to the person (ADR 0092): what a device sends
+// to `POST /v1/code-waits` and what `GET /v1/code-waits/:id` answers.
+
+/** Characters of a page title a wait keeps. */
+export const MAX_CODE_WAIT_TITLE = 300;
+
+/** A base64url coordinate of a P-256 point: 32 bytes. */
+const coordinateSchema = v.pipe(v.string(), v.regex(/^[A-Za-z0-9_-]{43}$/u));
+
+/**
+ * The public half of a P-256 ECDH key the extension makes for one wait. Chrome's export
+ * adds `ext` and an empty `key_ops`; a private key (`d`) is refused.
+ */
+export const codeWaitPublicKeySchema = v.strictObject({
+  kty: v.literal("EC"),
+  crv: v.literal("P-256"),
+  x: coordinateSchema,
+  y: coordinateSchema,
+  ext: v.optional(v.boolean()),
+  key_ops: v.optional(v.pipe(v.array(v.string()), v.maxLength(4))),
+});
+
+/**
+ * A page's registrable domain by the Public Suffix List with its private section, in
+ * lowercase, such as `luma.com` or `foo.vercel.app`; never an IP address or `localhost`.
+ */
+export const codeWaitSiteSchema = v.pipe(
+  v.string(),
+  v.maxLength(253),
+  v.check(
+    (site) =>
+      site.includes(".") && !/^[\d.]+$/u.test(site) && registrableSite(`https://${site}`) === site,
+  ),
+);
+
+export const codeWaitChannelSchema = v.picklist(["email", "sms", "any"]);
+export const codeWaitKindSchema = v.picklist(["code", "link"]);
+
+export const codeWaitRequestSchema = v.pipe(
+  v.strictObject({
+    site: codeWaitSiteSchema,
+    title: v.pipe(v.string(), v.maxLength(MAX_CODE_WAIT_TITLE)),
+    channel: codeWaitChannelSchema,
+    kind: codeWaitKindSchema,
+    /** The code input's `maxlength`, or its number of one-character inputs. */
+    codeLength: v.optional(v.pipe(v.number(), v.integer(), v.minValue(4), v.maxValue(10))),
+    publicKey: codeWaitPublicKeySchema,
+  }),
+  v.check((wait) => wait.kind === "code" || wait.codeLength === undefined),
+);
+
+/** `expires` is the service's time in milliseconds since the epoch. */
+export const codeWaitCreatedSchema = v.strictObject({
+  id: v.pipe(v.string(), v.uuid()),
+  expires: v.pipe(v.number(), v.integer()),
+});
+
+/**
+ * A code or link encrypted to the wait's key: ECDH with the ephemeral key `epk`, HKDF-SHA-256
+ * (salt: the wait ID, info: `pateat code-wait v1`) to an AES-256-GCM key; `iv` and
+ * `ciphertext` are base64url.
+ */
+export const sealedCodeWaitValueSchema = v.strictObject({
+  epk: v.strictObject({
+    kty: v.literal("EC"),
+    crv: v.literal("P-256"),
+    x: v.string(),
+    y: v.string(),
+  }),
+  iv: v.string(),
+  ciphertext: v.string(),
+});
+
+/** Where the sealed code or link came from, for the device to compare with the item. */
+const codeWaitSourceFields = {
+  /** The address or number the source was sent to. */
+  recipient: v.nullable(v.string()),
+  /** The sender the mail or the phone reported; for SMS, not authenticated. */
+  sender: v.nullable(v.string()),
+  channel: v.picklist(["email", "sms"]),
+};
+
+/**
+ * What a sealed value holds once decrypted: the code or link and its source, so nothing of
+ * the source is kept or answered in the clear.
+ */
+export const codeWaitPlainValueSchema = v.variant("kind", [
+  v.strictObject({ kind: v.literal("code"), value: v.string(), ...codeWaitSourceFields }),
+  v.strictObject({ kind: v.literal("link"), url: v.string(), ...codeWaitSourceFields }),
+]);
+
+export const codeWaitStatusSchema = v.variant("status", [
+  v.strictObject({ status: v.literal("waiting") }),
+  v.strictObject({ status: v.literal("ready"), value: sealedCodeWaitValueSchema }),
+  v.strictObject({ status: v.literal("ambiguous") }),
+  v.strictObject({ status: v.literal("spoiled") }),
+  v.strictObject({ status: v.literal("expired") }),
+]);
+
+export type CodeWaitRequest = v.InferOutput<typeof codeWaitRequestSchema>;
+export type CodeWaitPublicKey = v.InferOutput<typeof codeWaitPublicKeySchema>;
+export type CodeWaitCreated = v.InferOutput<typeof codeWaitCreatedSchema>;
+export type SealedCodeWaitValue = v.InferOutput<typeof sealedCodeWaitValueSchema>;
+export type CodeWaitPlainValue = v.InferOutput<typeof codeWaitPlainValueSchema>;
+export type CodeWaitStatus = v.InferOutput<typeof codeWaitStatusSchema>;

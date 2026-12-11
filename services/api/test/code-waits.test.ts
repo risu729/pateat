@@ -1,0 +1,675 @@
+import type { CodeWaitStatus } from "@pateat/contracts";
+import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { env } from "cloudflare:workers";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { app } from "../src/app";
+import { domainFits, textNamesSite } from "../src/code-waits/match";
+import type { CodeOffer, CodeOfferOptions } from "../src/code-waits/offer";
+import { openValue, sealValue } from "../src/code-waits/seal";
+import { codeWaitsOf } from "../src/routes/code-waits";
+import { addDevice, api, enrollOwner, type Device } from "./sync/harness";
+
+// Synthetic owners, devices, mail and SMS only: no fumi, no real site or account.
+
+const NO_SETTINGS: CodeOfferOptions = { senderDomains: {}, smsSenders: {} };
+
+async function waitKey() {
+  const pair = (await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, [
+    "deriveBits",
+  ])) as CryptoKeyPair;
+  const publicKey = (await crypto.subtle.exportKey("jwk", pair.publicKey)) as JsonWebKey;
+  return { privateKey: pair.privateKey, publicKey };
+}
+
+type WaitInput = {
+  site?: string;
+  channel?: "email" | "sms" | "any";
+  kind?: "code" | "link";
+  codeLength?: number;
+};
+
+async function register(device: Device, input: WaitInput = {}) {
+  const key = await waitKey();
+  const response = await api(device, "/v1/code-waits", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      site: input.site ?? "luma.com",
+      title: "Luma - Sign in",
+      channel: input.channel ?? "any",
+      kind: input.kind ?? "code",
+      ...(input.codeLength === undefined ? {} : { codeLength: input.codeLength }),
+      publicKey: key.publicKey,
+    }),
+  });
+  expect(response.status).toBe(201);
+  const { id, expires } = await response.json<{ id: string; expires: number }>();
+  return { id, expires, privateKey: key.privateKey };
+}
+
+const soon = () => new Date(Date.now() + 1000).toISOString();
+
+function mail(overrides: Partial<CodeOffer> = {}): CodeOffer {
+  return {
+    operationId: crypto.randomUUID(),
+    requestSha256: "a".repeat(64),
+    channel: "mail",
+    receivedAt: soon(),
+    recipient: "person@example.com",
+    sender: "no-reply@luma.com",
+    authenticatedDomain: "luma.com",
+    codes: [{ value: "123456", length: 6 }],
+    links: [],
+    ...overrides,
+  };
+}
+
+function sms(text: string, overrides: Partial<CodeOffer> = {}): CodeOffer {
+  return mail({
+    channel: "sms",
+    recipient: "+810000000000",
+    sender: "Luma",
+    authenticatedDomain: null,
+    text,
+    ...overrides,
+  });
+}
+
+const offer = (device: Device, source: CodeOffer, options = NO_SETTINGS) =>
+  codeWaitsOf(env, device.ownerId).offer(source, options);
+
+/** Resolves once `count` GETs are held on the wait: the signal to offer or remove after. */
+const held = (device: Device, id: string, count = 1) =>
+  codeWaitsOf(env, device.ownerId).whenHeld(id, count);
+
+/** The wait's state now: the DO answers at once when it has one, else after a 0 ms bound. */
+const peek = (device: Device, id: string) =>
+  codeWaitsOf(env, device.ownerId).hold(device.deviceId, id, 0);
+
+async function readyCode(device: Device, wait: { id: string; privateKey: CryptoKey }) {
+  const status = await peek(device, wait.id);
+  if (status?.status !== "ready") return status?.status;
+  return openValue(wait.privateKey, wait.id, status.value);
+}
+
+describe("code waits", () => {
+  it("registers a wait, holds its GET and answers once a code arrives", async () => {
+    const device = await enrollOwner();
+    const wait = await register(device, { channel: "email", codeLength: 6 });
+    expect(wait.expires).toBeGreaterThan(Date.now() + 9 * 60 * 1000);
+    let settled = false;
+    const first = api(device, `/v1/code-waits/${wait.id}`).then((response) => {
+      settled = true;
+      return response;
+    });
+    const other = api(device, `/v1/code-waits/${wait.id}`);
+    await held(device, wait.id, 2);
+    expect(settled).toBe(false);
+    expect(await offer(device, mail())).toBe("handled");
+    const statuses = await Promise.all(
+      [first, other].map(async (response) => {
+        const answer = await response;
+        expect(answer.status).toBe(200);
+        return answer.json<CodeWaitStatus>();
+      }),
+    );
+    const values = await Promise.all(
+      statuses.map((status) => {
+        if (status.status !== "ready") throw new Error(status.status);
+        // The source's recipient, sender and channel travel only inside the sealed value.
+        expect(Object.keys(status).toSorted()).toEqual(["status", "value"]);
+        return openValue(wait.privateKey, wait.id, status.value);
+      }),
+    );
+    const value = {
+      kind: "code",
+      value: "123456",
+      recipient: "person@example.com",
+      sender: "no-reply@luma.com",
+      channel: "email",
+    };
+    expect(values).toEqual([value, value]);
+  });
+
+  it("answers waiting when the bound passes without a code", async () => {
+    const device = await enrollOwner();
+    const wait = await register(device);
+    const started = Date.now();
+    const status = await codeWaitsOf(env, device.ownerId).hold(device.deviceId, wait.id, 50);
+    expect(status).toEqual({ status: "waiting" });
+    expect(Date.now() - started).toBeGreaterThanOrEqual(50);
+  });
+
+  it("removes a wait on ack and on DELETE, and hides it from another device", async () => {
+    const device = await enrollOwner();
+    const second = await addDevice(device.ownerId);
+    const stranger = await enrollOwner();
+    const first = await register(device);
+    const other = await register(device);
+    const path = `/v1/code-waits/${first.id}`;
+    const refused = await Promise.all(
+      [second, stranger].flatMap((someone) => [
+        api(someone, path),
+        api(someone, `${path}/ack`, { method: "POST" }),
+        api(someone, path, { method: "DELETE" }),
+      ]),
+    );
+    expect(refused.map((response) => response.status)).toEqual([404, 404, 404, 404, 404, 404]);
+    const ack = await api(device, `/v1/code-waits/${first.id}/ack`, { method: "POST" });
+    expect(ack.status).toBe(204);
+    expect((await api(device, `/v1/code-waits/${first.id}`)).status).toBe(404);
+    const removed = await api(device, `/v1/code-waits/${other.id}`, { method: "DELETE" });
+    expect(removed.status).toBe(204);
+    expect((await api(device, `/v1/code-waits/${other.id}`)).status).toBe(404);
+    expect((await api(device, "/v1/code-waits/not-a-wait")).status).toBe(404);
+  });
+
+  it("wakes a held GET when its wait is removed", async () => {
+    const device = await enrollOwner();
+    const wait = await register(device);
+    const holding = api(device, `/v1/code-waits/${wait.id}`);
+    await held(device, wait.id);
+    await api(device, `/v1/code-waits/${wait.id}`, { method: "DELETE" });
+    expect((await holding).status).toBe(404);
+  });
+
+  describe("when the object's call is cut short", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    const holdThrowing = (error: Error) => {
+      const stub = {
+        hold: async () => {
+          throw error;
+        },
+      };
+      const namespace = { idFromName: (name: string) => name, get: () => stub };
+      return { ...env, CODE_WAITS: namespace as unknown as Env["CODE_WAITS"] };
+    };
+    const hold = (device: Device, failing: Env) =>
+      app.request(
+        `https://pateat.invalid/v1/code-waits/${crypto.randomUUID()}`,
+        { headers: { Authorization: `Bearer ${device.token}` } },
+        failing,
+      );
+
+    it.each(["retryable", "overloaded"])(
+      "answers waiting for a %s error without logging",
+      async (flag) => {
+        const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+        const device = await enrollOwner();
+        const error = Object.assign(new Error("synthetic restart"), { [flag]: true });
+        const response = await hold(device, holdThrowing(error));
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual({ status: "waiting" });
+        expect(logged).not.toHaveBeenCalled();
+      },
+    );
+
+    it("answers 500 for any other error", async () => {
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      const device = await enrollOwner();
+      const response = await hold(device, holdThrowing(new Error("synthetic failure")));
+      expect(response.status).toBe(500);
+      expect(logged).toHaveBeenCalledOnce();
+    });
+  });
+
+  it.each([
+    ["an uppercase site", { site: "Luma.com" }],
+    ["a subdomain", { site: "app.luma.com" }],
+    ["a public suffix", { site: "vercel.app" }],
+    ["an IP address", { site: "192.0.2.1" }],
+    ["localhost", { site: "localhost" }],
+    ["a long title", { title: "x".repeat(301) }],
+    ["a short code", { codeLength: 3 }],
+    ["a code length on a link wait", { kind: "link", codeLength: 6 }],
+    ["an unknown channel", { channel: "push" }],
+    ["a private key", { privateKey: true }],
+    ["a point off the curve", { offCurve: true }],
+  ])("refuses %s", async (_, change) => {
+    const device = await enrollOwner();
+    const key = await waitKey();
+    const { privateKey, offCurve, ...rest } = change as Record<string, unknown>;
+    const publicKey = privateKey
+      ? await crypto.subtle.exportKey("jwk", key.privateKey)
+      : offCurve
+        ? { ...key.publicKey, y: key.publicKey.x }
+        : key.publicKey;
+    const response = await api(device, "/v1/code-waits", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        site: "luma.com",
+        title: "Luma - Sign in",
+        channel: "any",
+        kind: "code",
+        publicKey,
+        ...rest,
+      }),
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "bad_request" });
+  });
+
+  it("accepts a site under a private suffix", async () => {
+    const device = await enrollOwner();
+    await register(device, { site: "foo.vercel.app" });
+  });
+
+  it("refuses more than 8 live waits for an owner", async () => {
+    const device = await enrollOwner();
+    await Promise.all(Array.from({ length: 8 }, () => register(device)));
+    const key = await waitKey();
+    const response = await api(device, "/v1/code-waits", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        site: "luma.com",
+        title: "",
+        channel: "any",
+        kind: "code",
+        publicKey: key.publicKey,
+      }),
+    });
+    expect(response.status).toBe(429);
+    expect(await response.json()).toEqual({ error: "code_wait_limit" });
+  });
+});
+
+describe("matching mail", () => {
+  it("matches a subdomain that passed DMARC for the site", async () => {
+    const device = await enrollOwner();
+    const wait = await register(device, { channel: "email" });
+    expect(await offer(device, mail({ authenticatedDomain: "mail.luma.com" }))).toBe("handled");
+    expect(await readyCode(device, wait)).toMatchObject({ kind: "code", value: "123456" });
+  });
+
+  it("matches a sender domain the owner listed for the site", async () => {
+    const device = await enrollOwner();
+    const wait = await register(device, { site: "claude.ai" });
+    const source = mail({ authenticatedDomain: "mail.anthropic.com" });
+    expect(await offer(device, { ...source })).toBe("not_applicable");
+    const listed = { senderDomains: { "claude.ai": ["anthropic.com"] }, smsSenders: {} };
+    expect(await offer(device, { ...source, operationId: "again" }, listed)).toBe("handled");
+    expect(await readyCode(device, wait)).toMatchObject({ kind: "code", value: "123456" });
+  });
+
+  it("compares a listed sender domain exactly, and refuses IP addresses", async () => {
+    const listed = (domains: string[]) => ({
+      senderDomains: { "luma.com": domains },
+      smsSenders: {},
+    });
+    expect(domainFits("mail.example.com", "luma.com", listed(["example.com"]))).toBe(true);
+    expect(domainFits("mail.example.com", "luma.com", listed(["mail.example.com"]))).toBe(false);
+    expect(domainFits("other.example.com", "luma.com", listed(["mail.example.com"]))).toBe(false);
+    for (const ip of ["192.0.2.1", "0xc0.0.2.1", "[2001:db8::1]"]) {
+      expect(domainFits(ip, "luma.com", listed([ip]))).toBe(false);
+      expect(domainFits("luma.com", ip, listed([]))).toBe(false);
+    }
+    const device = await enrollOwner();
+    await register(device, { channel: "email" });
+    const source = mail({ authenticatedDomain: "mail.example.com" });
+    expect(await offer(device, source, listed(["mail.example.com"]))).toBe("not_applicable");
+    const ip = mail({ authenticatedDomain: "192.0.2.1" });
+    expect(await offer(device, ip, listed(["192.0.2.1"]))).toBe("not_applicable");
+  });
+
+  it.each([
+    ["a receive time that is no ISO timestamp", { receivedAt: "yesterday" }],
+    ["a code with a letter", { codes: [{ value: "12345a", length: 6 }] }],
+    ["a code whose length is wrong", { codes: [{ value: "123456", length: 5 }] }],
+    ["a code too short", { codes: [{ value: "123", length: 3 }] }],
+    [
+      "too many codes",
+      { codes: Array.from({ length: 21 }, () => ({ value: "123456", length: 6 })) },
+    ],
+    [
+      "a link too long",
+      { links: [{ url: `https://luma.com/${"x".repeat(2048)}`, host: "luma.com" }] },
+    ],
+    ["a request hash that is no SHA-256", { requestSha256: "a".repeat(63) }],
+    ["an empty operation ID", { operationId: "" }],
+    ["a recipient too long", { recipient: `${"x".repeat(320)}@example.com` }],
+  ])("matches nothing for an offer with %s, and stores no result", async (_, change) => {
+    const device = await enrollOwner();
+    const wait = await register(device);
+    const source = mail(change);
+    expect(await offer(device, source)).toBe("not_applicable");
+    expect(await peek(device, wait.id)).toEqual({ status: "waiting" });
+    const waits = codeWaitsOf(env, device.ownerId);
+    expect(await waits.receipt(source.operationId, source.requestSha256)).toBe("not_found");
+  });
+
+  it.each([
+    ["mail that passed nothing", { authenticatedDomain: null }],
+    ["another site's mail", { authenticatedDomain: "notluma.com" }],
+    ["mail without a receive time", { receivedAt: null }],
+    ["mail received before the wait", { receivedAt: new Date(Date.now() - 60_000).toISOString() }],
+    [
+      "mail received after the wait",
+      { receivedAt: new Date(Date.now() + 3_600_000).toISOString() },
+    ],
+    ["mail with no code", { codes: [] }],
+    [
+      "mail with two codes",
+      {
+        codes: [
+          { value: "123456", length: 6 },
+          { value: "654321", length: 6 },
+        ],
+      },
+    ],
+  ])("refuses %s", async (_, change) => {
+    const device = await enrollOwner();
+    const wait = await register(device);
+    expect(await offer(device, mail(change))).toBe("not_applicable");
+    expect(await peek(device, wait.id)).toEqual({ status: "waiting" });
+  });
+
+  it("refuses mail for an SMS wait and a code of another length", async () => {
+    const device = await enrollOwner();
+    await register(device, { channel: "sms" });
+    await register(device, { site: "example.org", codeLength: 8 });
+    expect(await offer(device, mail())).toBe("not_applicable");
+    expect(await offer(device, mail({ authenticatedDomain: "example.org" }))).toBe(
+      "not_applicable",
+    );
+  });
+
+  it("counts the same code twice as one", async () => {
+    const device = await enrollOwner();
+    const wait = await register(device);
+    const codes = [
+      { value: "123456", length: 6 },
+      { value: "123456", length: 6 },
+    ];
+    expect(await offer(device, mail({ codes }))).toBe("handled");
+    expect(await readyCode(device, wait)).toMatchObject({ kind: "code", value: "123456" });
+  });
+
+  it("takes the one code of the wait's length", async () => {
+    const device = await enrollOwner();
+    const wait = await register(device, { codeLength: 6 });
+    const codes = [
+      { value: "2026", length: 4 },
+      { value: "445566", length: 6 },
+    ];
+    expect(await offer(device, mail({ codes }))).toBe("handled");
+    expect(await readyCode(device, wait)).toMatchObject({ kind: "code", value: "445566" });
+  });
+});
+
+describe("matching SMS", () => {
+  it.each([
+    ["a WebOTP line", "Your Luma code is 123456\n\n@luma.com #123456"],
+    ["a URL", "Use 123456 to sign in. https://app.luma.com/help"],
+    ["a domain in the text", "123456 is your code for Luma.com."],
+  ])("matches %s naming the site", async (_, text) => {
+    const device = await enrollOwner();
+    const wait = await register(device, { channel: "sms" });
+    expect(await offer(device, sms(text))).toBe("handled");
+    expect(await readyCode(device, wait)).toMatchObject({
+      kind: "code",
+      value: "123456",
+      recipient: "+810000000000",
+      sender: "Luma",
+      channel: "sms",
+    });
+  });
+
+  it.each([
+    ["a lookalike domain", "123456 is your code. notluma.com"],
+    ["the site inside a longer host", "123456 is your code. https://luma.com.example.net/x"],
+    ["a WebOTP line of another site", "123456\n\n@example.com #123456"],
+    [
+      "a WebOTP line of another site beside the site",
+      "123456 for luma.com\n\n@example.com #123456",
+    ],
+    ["the site after an underscore", "123456 is your code. evil_luma.com"],
+    ["only words", "123456 is your Luma code"],
+  ])("refuses %s", async (_, text) => {
+    const device = await enrollOwner();
+    await register(device, { channel: "sms" });
+    expect(await offer(device, sms(text))).toBe("not_applicable");
+  });
+
+  it("matches a sender recorded for the site, and refuses an SMS for a mail wait", async () => {
+    const device = await enrollOwner();
+    await register(device, { channel: "email" });
+    const recorded = { senderDomains: {}, smsSenders: { "luma.com": ["LUMA"] } };
+    const source = sms("123456 is your code");
+    expect(await offer(device, source, recorded)).toBe("not_applicable");
+    const wait = await register(device, { channel: "sms" });
+    expect(await offer(device, { ...source, operationId: "again" }, recorded)).toBe("handled");
+    expect(await readyCode(device, wait)).toMatchObject({ kind: "code", value: "123456" });
+  });
+
+  it("reads whole host names only", () => {
+    expect(textNamesSite("@luma.com #1234", "luma.com")).toBe(true);
+    expect(textNamesSite("mail me at help@luma.com.", "luma.com")).toBe(true);
+    expect(textNamesSite("xluma.com", "luma.com")).toBe(false);
+    expect(textNamesSite("luma.com-x.net", "luma.com")).toBe(false);
+    expect(textNamesSite("luma.co", "luma.com")).toBe(false);
+    expect(textNamesSite("evil_luma.com", "luma.com")).toBe(false);
+    expect(textNamesSite("luma.com_x", "luma.com")).toBe(false);
+  });
+
+  it("lets a WebOTP line name the site alone", () => {
+    expect(textNamesSite("Code 1234\n@app.luma.com #1234", "luma.com")).toBe(true);
+    expect(textNamesSite("Code 1234\n@luma.com #1234 @embed.example.net", "luma.com")).toBe(true);
+    expect(textNamesSite("luma.com 1234\n@example.com #1234", "luma.com")).toBe(false);
+    expect(textNamesSite("@luma.com #1234\n@example.com #1234", "luma.com")).toBe(false);
+    // An address mid-line is no WebOTP line.
+    expect(textNamesSite("Ask help@example.com about luma.com", "luma.com")).toBe(true);
+  });
+});
+
+describe("matching links", () => {
+  const link = (url: string) => ({ url, host: URL.parse(url)?.hostname ?? "" });
+
+  it("gives a link wait the one https link of the site", async () => {
+    const device = await enrollOwner();
+    const wait = await register(device, { kind: "link" });
+    const links = [
+      link("https://luma.com/auth/verify?token=synthetic"),
+      link("https://help.example.net/"),
+    ];
+    expect(await offer(device, mail({ codes: [], links }))).toBe("handled");
+    expect(await readyCode(device, wait)).toMatchObject({
+      kind: "link",
+      url: "https://luma.com/auth/verify?token=synthetic",
+    });
+  });
+
+  it("counts one link written two ways as one, and gives its normalized URL", async () => {
+    const device = await enrollOwner();
+    const wait = await register(device, { kind: "link" });
+    const links = [link("https://LUMA.com:443/verify?t=1"), link("https://luma.com/verify?t=1")];
+    expect(await offer(device, mail({ codes: [], links }))).toBe("handled");
+    expect(await readyCode(device, wait)).toMatchObject({
+      kind: "link",
+      url: "https://luma.com/verify?t=1",
+    });
+  });
+
+  it.each([
+    ["another site's link", ["https://notluma.com/verify"]],
+    ["an http link", ["http://luma.com/verify"]],
+    ["two links of the site", ["https://luma.com/a", "https://app.luma.com/b"]],
+    ["a link with user info", ["https://user:secret@luma.com/verify"]],
+    ["a link to an IP address", ["https://192.0.2.1/verify"]],
+  ])("refuses %s", async (_, urls) => {
+    const device = await enrollOwner();
+    await register(device, { kind: "link" });
+    expect(await offer(device, mail({ codes: [], links: urls.map(link) }))).toBe("not_applicable");
+  });
+});
+
+describe("ambiguity, spoiling and receipts", () => {
+  it("makes every matching wait ambiguous and answers their GETs at once", async () => {
+    const device = await enrollOwner();
+    const first = await register(device);
+    const second = await register(device);
+    const holding = api(device, `/v1/code-waits/${first.id}`);
+    await held(device, first.id);
+    expect(await offer(device, mail())).toBe("not_applicable");
+    expect(await (await holding).json()).toEqual({ status: "ambiguous" });
+    expect(await peek(device, second.id)).toEqual({ status: "ambiguous" });
+    // A later source for them stays the person's too.
+    expect(await offer(device, mail())).toBe("not_applicable");
+  });
+
+  it("spoils a wait that receives a second source", async () => {
+    const device = await enrollOwner();
+    const wait = await register(device);
+    expect(await offer(device, mail())).toBe("handled");
+    expect(await offer(device, mail({ codes: [{ value: "999999", length: 6 }] }))).toBe("handled");
+    expect(await peek(device, wait.id)).toEqual({ status: "spoiled" });
+    // A further source for it is the person's, as for an ambiguous wait.
+    expect(await offer(device, mail())).toBe("not_applicable");
+    expect(await peek(device, wait.id)).toEqual({ status: "spoiled" });
+  });
+
+  it("gives one of two concurrent offers and spoils the wait with the other", async () => {
+    const device = await enrollOwner();
+    const wait = await register(device);
+    const stub = codeWaitsOf(env, device.ownerId);
+    const results = await Promise.all([
+      stub.offer(mail(), NO_SETTINGS),
+      stub.offer(mail({ codes: [{ value: "999999", length: 6 }] }), NO_SETTINGS),
+    ]);
+    expect(results).toEqual(["handled", "handled"]);
+    expect(await peek(device, wait.id)).toEqual({ status: "spoiled" });
+  });
+
+  it("spoils a held wait whose value cannot be sealed, without resetting the object", async () => {
+    const device = await enrollOwner();
+    const wait = await register(device);
+    const stub = codeWaitsOf(env, device.ownerId);
+    await runInDurableObject(stub, (_, state) => {
+      state.storage.sql.exec("UPDATE waits SET public_key = '{}' WHERE id = ?", wait.id);
+    });
+    // Calls on one stub are delivered in order: the hold is listening before the offer.
+    const holding = stub.hold(device.deviceId, wait.id);
+    const source = mail();
+    expect(await stub.offer(source, NO_SETTINGS)).toBe("not_applicable");
+    // A reset object would have failed the held call.
+    expect(await holding).toEqual({ status: "spoiled" });
+    expect(await stub.receipt(source.operationId, source.requestSha256)).toBe("not_applicable");
+  });
+
+  it("answers a repeated offer with its stored result", async () => {
+    const device = await enrollOwner();
+    const waits = codeWaitsOf(env, device.ownerId);
+    const source = mail();
+    expect(await waits.receipt(source.operationId, source.requestSha256)).toBe("not_found");
+    expect(await offer(device, source)).toBe("not_applicable");
+    const wait = await register(device);
+    // The same operation again is not matched against the wait that exists now.
+    expect(await offer(device, source)).toBe("not_applicable");
+    expect(await waits.receipt(source.operationId, source.requestSha256)).toBe("not_applicable");
+    expect(await peek(device, wait.id)).toEqual({ status: "waiting" });
+    const next = mail();
+    expect(await offer(device, next)).toBe("handled");
+    expect(await offer(device, next)).toBe("handled");
+    expect(await peek(device, wait.id)).toMatchObject({ status: "ready" });
+  });
+
+  it("answers not_applicable for a known operation with another request hash", async () => {
+    const device = await enrollOwner();
+    const waits = codeWaitsOf(env, device.ownerId);
+    const source = mail();
+    expect(await offer(device, source)).toBe("not_applicable");
+    const wait = await register(device);
+    const changed = { ...source, requestSha256: "b".repeat(64), receivedAt: soon() };
+    expect(await offer(device, changed)).toBe("not_applicable");
+    expect(await peek(device, wait.id)).toEqual({ status: "waiting" });
+    expect(await waits.receipt(source.operationId, changed.requestSha256)).toBe("not_found");
+    expect(await waits.receipt(source.operationId, source.requestSha256)).toBe("not_applicable");
+  });
+});
+
+describe("storage and expiry", () => {
+  it("stores only the encrypted value", async () => {
+    const device = await enrollOwner();
+    await register(device, { kind: "link" });
+    await register(device, { site: "example.org" });
+    const url = "https://luma.com/auth/verify?token=synthetic-secret";
+    await offer(device, mail({ codes: [], links: [{ url, host: "luma.com" }] }));
+    await offer(
+      device,
+      mail({ authenticatedDomain: "example.org", codes: [{ value: "731942", length: 6 }] }),
+    );
+    const stored = await runInDurableObject(codeWaitsOf(env, device.ownerId), (_, state) => [
+      ...state.storage.sql.exec("SELECT * FROM waits").toArray(),
+      ...state.storage.sql.exec("SELECT * FROM receipts").toArray(),
+    ]);
+    const dump = JSON.stringify(stored);
+    expect(dump).toContain("ciphertext");
+    for (const clear of ["synthetic-secret", "731942", "person@example.com", "no-reply@luma.com"])
+      expect(dump).not.toContain(clear);
+  });
+
+  it("answers expired after the wait's end and deletes it later", async () => {
+    const device = await enrollOwner();
+    const wait = await register(device);
+    await offer(device, mail());
+    const stub = codeWaitsOf(env, device.ownerId);
+    const shift = (by: number) =>
+      runInDurableObject(stub, (_, state) => {
+        state.storage.sql.exec("UPDATE waits SET since = since - ?1, expires = expires - ?1", by);
+        state.storage.sql.exec("UPDATE receipts SET created_at = created_at - ?", by);
+      });
+    await shift(11 * 60 * 1000);
+    expect(await (await api(device, `/v1/code-waits/${wait.id}`)).json()).toEqual({
+      status: "expired",
+    });
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    const value = await runInDurableObject(
+      stub,
+      (_, state) => state.storage.sql.exec("SELECT value FROM waits").toArray()[0],
+    );
+    expect(value).toEqual({ value: null });
+    await shift(8 * 24 * 60 * 60 * 1000);
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    expect((await api(device, `/v1/code-waits/${wait.id}`)).status).toBe(404);
+    const left = await runInDurableObject(stub, (_, state) =>
+      state.storage.sql.exec("SELECT count(*) AS n FROM receipts").one(),
+    );
+    expect(left).toEqual({ n: 0 });
+  });
+
+  it("sets its alarm to the expiry, then to the hour the expired wait is kept", async () => {
+    const device = await enrollOwner();
+    const wait = await register(device);
+    const stub = codeWaitsOf(env, device.ownerId);
+    const alarm = () => runInDurableObject(stub, (_, state) => state.storage.getAlarm());
+    expect(await alarm()).toBe(wait.expires);
+    const shifted = 11 * 60 * 1000;
+    await runInDurableObject(stub, (_, state) => {
+      state.storage.sql.exec(
+        "UPDATE waits SET since = since - ?1, expires = expires - ?1",
+        shifted,
+      );
+    });
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    expect(await alarm()).toBe(wait.expires - shifted + 60 * 60 * 1000);
+  });
+
+  it("round-trips a sealed value and refuses another wait's key", async () => {
+    const key = await waitKey();
+    const jwk = key.publicKey as { kty: "EC"; crv: "P-256"; x: string; y: string };
+    const plain = {
+      kind: "code",
+      value: "123456",
+      recipient: "person@example.com",
+      sender: null,
+      channel: "email",
+    } as const;
+    const sealed = await sealValue(jwk, "wait-1", plain);
+    expect(await openValue(key.privateKey, "wait-1", sealed)).toEqual(plain);
+    await expect(openValue(key.privateKey, "wait-2", sealed)).rejects.toThrow();
+    const other = await waitKey();
+    await expect(openValue(other.privateKey, "wait-1", sealed)).rejects.toThrow();
+  });
+});
