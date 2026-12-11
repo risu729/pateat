@@ -625,6 +625,25 @@ export const LOG_EVENTS = {
       sinceSignIn: "count",
     },
   },
+  // A payment page's card judgement (ADR 0035 amendment of 2026-12-11): one line per
+  // document judged or not sent, and one per page with what it came to. No value, no
+  // card digit and no page text.
+  "card.form": {
+    level: "info",
+    fields: {
+      origin: "origin",
+      document: "code",
+      trigger: "code",
+      outcome: "code",
+      reason: "code",
+      source: "code",
+      details: "count",
+      frames: "count",
+      documents: "count",
+      complete: "flag",
+      ms: "time",
+    },
+  },
   "error.unhandled": {
     level: "error",
     fields: { source: "code", name: "name", message: "code", stack: "stack" },

@@ -1,0 +1,261 @@
+import {
+  cardFormAbstentionSchema,
+  cardFormDetailSchema,
+  loginOriginSchema,
+  MAX_CARD_FRAMES,
+  type CardFormAbstention,
+  type CardFormDetail,
+  type CardFormRequest,
+  type CardFrameRole,
+  type LoginMarkerTarget,
+  type ObservedCandidate,
+} from "@pateat/contracts";
+import * as v from "valibot";
+import type { TrustedRecord } from "../storage";
+
+// The card judgements this device keeps (ADR 0035 amendment of 2026-12-11): one per origin,
+// path and kind of document, on the device only, never synced or sent. A judgement covers
+// only the inputs and frames it described: a page that shows another one is judged again.
+
+/** The device's card judgements, in `storage.local` for trusted contexts only. */
+export const CARD_FORM_CACHE_KEY = "pateat.card-forms.v1";
+/** Judgements kept at most; the oldest stored goes first. */
+export const CARD_FORM_CACHE_LIMIT = 200;
+
+/** How a description names one input or frame, the same in every description of a page. */
+const keySchema = v.pipe(v.string(), v.minLength(1), v.maxLength(4096));
+
+const { candidate: _candidate, ...detailEntries } = cardFormDetailSchema.pipe[0].entries;
+
+const entrySchema = v.strictObject({
+  document: v.picklist(["top", "frame"]),
+  origin: loginOriginSchema,
+  path: v.pipe(v.string(), v.minLength(1), v.maxLength(4096)),
+  storedAt: v.pipe(v.number(), v.integer(), v.minValue(0)),
+  /** Every input the judged description listed, by its key ({@link candidateKey}). */
+  candidates: v.pipe(v.array(keySchema), v.maxLength(48)),
+  /**
+   * The top document's frames it listed, by key ({@link frameKey}), with the role the
+   * judgement named, none when it named none. An `unclear` frame is left out, so a page
+   * that shows it is judged again.
+   */
+  frames: v.optional(
+    v.pipe(
+      v.array(
+        v.strictObject({
+          key: keySchema,
+          role: v.optional(v.picklist(["same-site", "payment-provider", "unrelated"])),
+        }),
+      ),
+      v.maxLength(MAX_CARD_FRAMES),
+    ),
+  ),
+  result: v.variant("outcome", [
+    v.strictObject({
+      outcome: v.literal("judged"),
+      details: v.pipe(
+        v.array(v.strictObject({ ...detailEntries, candidate: keySchema })),
+        v.maxLength(12),
+      ),
+    }),
+    v.strictObject({ outcome: v.literal("abstained"), reason: cardFormAbstentionSchema }),
+  ]),
+});
+export type CardFormCacheEntry = v.InferOutput<typeof entrySchema>;
+
+const cacheSchema = v.strictObject({
+  version: v.literal(1),
+  entries: v.pipe(v.array(entrySchema), v.maxLength(CARD_FORM_CACHE_LIMIT)),
+});
+
+/** One input's key: its role and locator, which name it in every description of its page. */
+export const candidateKey = (candidate: Pick<ObservedCandidate, "role" | "target">) =>
+  JSON.stringify([candidate.role, candidate.target]);
+
+/**
+ * One frame element's key: the frame's origin as the browser gave it and the element's
+ * `id`, `name` and `title` as the top page shows them. A frame of another origin, or one
+ * whose element the page named otherwise, is another frame, so it never takes over a
+ * judged frame's role.
+ */
+export const frameKey = (frame: NonNullable<CardFormRequest["frames"]>[number]) =>
+  JSON.stringify([
+    frame.origin ?? null,
+    frame.elementId ?? null,
+    frame.name ?? null,
+    frame.title ?? null,
+  ]);
+
+/**
+ * A short digest of a description's inputs and frames, by their keys: two descriptions
+ * with the same one list the same inputs and frames, so the page did not change in what a
+ * judgement reads of it (FNV-1a over the sorted keys).
+ */
+export function descriptionSignature(request: Pick<CardFormRequest, "observation" | "frames">) {
+  const keys = [
+    ...request.observation.candidates.map((candidate) => `c${candidateKey(candidate)}`),
+    ...(request.frames ?? []).map((frame) => `f${frameKey(frame)}`),
+  ].toSorted();
+  let hash = 0x811c9dc5;
+  for (const char of keys.join("\n")) {
+    hash ^= char.codePointAt(0)!;
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return `${keys.length}:${hash.toString(16).padStart(8, "0")}`;
+}
+
+/** One card detail the device fills, with the input it names in the current description. */
+export type CardDocumentDetail = Omit<CardFormDetail, "candidate"> & {
+  candidate: string;
+  target: LoginMarkerTarget;
+};
+
+/** A judgement of one document, in the terms of its current description. */
+export type CoveredJudgement =
+  | {
+      outcome: "judged";
+      details: CardDocumentDetail[];
+      /** The role the judgement named for each listed frame, by its current ID. */
+      frames: { frame: string; role: CardFrameRole }[];
+    }
+  | { outcome: "abstained"; reason: CardFormAbstention };
+
+/** Each key of `keys` once, or undefined when one repeats and so names no single element. */
+function unique<T>(entries: readonly T[], key: (entry: T) => string): Map<string, T> | undefined {
+  const map = new Map<string, T>();
+  for (const entry of entries) {
+    const at = key(entry);
+    if (map.has(at)) return undefined;
+    map.set(at, entry);
+  }
+  return map;
+}
+
+/**
+ * The judgement `entry` holds of the description `request`, when it covers it: every input
+ * the request lists is one the judgement described, and every frame one it described once
+ * and kept (an `unclear` one is not), each named by a key no other input or frame of either
+ * shares. Its details and frame roles are given in the request's own IDs; an input the
+ * judgement named that the page no longer shows names nothing.
+ */
+export function coveredJudgement(
+  entry: CardFormCacheEntry,
+  request: Pick<CardFormRequest, "document" | "observation" | "frames">,
+): CoveredJudgement | undefined {
+  if (entry.document !== request.document) return undefined;
+  if (entry.origin !== request.observation.origin || entry.path !== request.observation.path)
+    return undefined;
+  const candidates = unique(request.observation.candidates, candidateKey);
+  const frames = unique(request.frames ?? [], frameKey);
+  const judgedFrames = unique(entry.frames ?? [], (frame) => frame.key);
+  if (!candidates || !frames || !judgedFrames) return undefined;
+  const described = new Set(entry.candidates);
+  if (![...candidates.keys()].every((key) => described.has(key))) return undefined;
+  if (![...frames.keys()].every((key) => judgedFrames.has(key))) return undefined;
+  if (entry.result.outcome === "abstained") return entry.result;
+  return {
+    outcome: "judged",
+    details: entry.result.details.flatMap(({ candidate: key, ...detail }) => {
+      const candidate = candidates.get(key);
+      return candidate ? [{ ...detail, candidate: candidate.id, target: candidate.target }] : [];
+    }),
+    frames: [...frames].flatMap(([key, frame]) => {
+      const role = judgedFrames.get(key)?.role;
+      return role ? [{ frame: frame.id, role }] : [];
+    }),
+  };
+}
+
+/**
+ * The entry to keep for a judged or abstained answer to `request`. A frame judged
+ * `unclear` is left out (owner, 「入れず判定し直す」), so the page is judged again.
+ */
+export function cacheEntry(
+  request: Pick<CardFormRequest, "document" | "observation" | "frames">,
+  result:
+    | {
+        outcome: "judged";
+        details: readonly CardFormDetail[];
+        frames?: readonly { frame: string; role: CardFrameRole }[] | undefined;
+      }
+    | { outcome: "abstained"; reason: CardFormAbstention },
+  storedAt: number,
+): CardFormCacheEntry {
+  const byId = new Map(
+    request.observation.candidates.map((candidate) => [candidate.id, candidate]),
+  );
+  const roles = new Map(
+    result.outcome === "judged"
+      ? (result.frames ?? []).map((frame) => [frame.frame, frame.role])
+      : [],
+  );
+  const frames = (request.frames ?? []).flatMap((frame) => {
+    const role = roles.get(frame.id);
+    if (role === "unclear") return [];
+    return [{ key: frameKey(frame), ...(role ? { role } : {}) }];
+  });
+  return {
+    document: request.document,
+    origin: request.observation.origin,
+    path: request.observation.path,
+    storedAt,
+    candidates: request.observation.candidates.map(candidateKey),
+    ...(request.document === "top" && request.frames ? { frames } : {}),
+    result:
+      result.outcome === "abstained"
+        ? result
+        : {
+            outcome: "judged",
+            details: result.details.flatMap(({ candidate, ...detail }) => {
+              const named = byId.get(candidate);
+              return named ? [{ ...detail, candidate: candidateKey(named) }] : [];
+            }),
+          },
+  };
+}
+
+/**
+ * The device's card judgements (`pateat.card-forms.v1`): read once, then kept in memory;
+ * writes land in order. Damaged contents hold no judgement and are replaced by the next
+ * write. A failed read is tried again at the next use; a failed write keeps the memory as it
+ * was, so the page is judged again later.
+ */
+export function createCardFormCache(record: Pick<TrustedRecord<unknown>, "read" | "write">) {
+  let entries: CardFormCacheEntry[] | undefined;
+  let writes: Promise<unknown> = Promise.resolve();
+  async function load(): Promise<CardFormCacheEntry[]> {
+    if (entries) return entries;
+    const stored = await record.read();
+    const parsed = v.safeParse(cacheSchema, stored);
+    entries = parsed.success ? parsed.output.entries : [];
+    return entries;
+  }
+  const same = (entry: CardFormCacheEntry, document: string, origin: string, path: string) =>
+    entry.document === document && entry.origin === origin && entry.path === path;
+  return {
+    /** The judgement kept for this kind of document on this origin and path, if any. */
+    async find(document: "top" | "frame", origin: string, path: string) {
+      const kept = await load().catch(() => undefined);
+      return kept?.find((entry) => same(entry, document, origin, path));
+    },
+    /** Keeps `entry` in place of any of its origin, path and kind, dropping the oldest. */
+    store(entry: CardFormCacheEntry): Promise<void> {
+      const before = writes;
+      const write = (async () => {
+        await before;
+        const kept = await load();
+        const next = [
+          ...kept.filter((other) => !same(other, entry.document, entry.origin, entry.path)),
+          entry,
+        ]
+          .toSorted((a, b) => a.storedAt - b.storedAt)
+          .slice(-CARD_FORM_CACHE_LIMIT);
+        await record.write({ version: 1, entries: next });
+        entries = next;
+      })();
+      writes = write.catch(() => undefined);
+      return write;
+    },
+  };
+}
+export type CardFormCache = ReturnType<typeof createCardFormCache>;

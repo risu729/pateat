@@ -992,6 +992,7 @@ a cache:
 | The spend counted against this device's own Anthropic key ([ADR 0040](adr/0040-running-without-the-service.md)) | `storage.local` `pateat.device-model-spend.v1` | It counts calls made with a key only this device holds; the limits it is held to sync |
 | Generated slot maps: the vault field each custom slot of a recipe generated here names ([ADR 0027](adr/0027-per-account-login-routes.md#custom-fields-in-generation)) | `storage.local` `pateat.generated-slots.v1` | It names this device's vault fields for the recipe until a login saves a binding, which syncs; ADR 0027 accepts that other devices cannot fill those slots before that |
 | Blocks of entry recipes this device holds as its own without a pairing ([ADR 0040](adr/0040-running-without-the-service.md), [ADR 0031](adr/0031-sign-in-entry-pages.md#amendment-2026-11-16-the-block-is-the-owners)) | `storage.local` `pateat.login-entry-blocks.v1` | Not a cache: without a pairing they are the only copy, as the recipes they block are. Once the device pairs and uploads a recipe, its block is copied to the service's revision and syncs |
+| Payment pages' card judgements ([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-triggers-and-the-kept-judgements)) | `storage.local` `pateat.card-forms.v1`, and each tab's card state in `storage.session` `pateat.card-form-tabs.v1` | A judgement is no setting but this device's cache of what the model answered; another device judges the page again. It names the shops the person pays on, which stay off the service |
 | Copies of synced state: recipes, the settings base, the blocks of synced entry recipes and the owner web UI's theme | `storage.local`, and the web UI's `localStorage` `pateat.theme` | Caches only, for a page to render or a login to start before the service answers; the service's copy replaces them |
 
 ### Hostnames Pateat does not run on
@@ -2827,6 +2828,7 @@ as before; changing the provisional log level does not change it (ADR 0038).
 | `recipe.repair` | info for `due`, else debug | origin, recipe ID and revision (`recipeRevision`) of a generated recipe whose page was or was not sent for repair ([ADR 0041](adr/0041-repair-stale-recipes.md)); the outcome `due` or `skipped`, with why it was skipped as `reason`: `status`, `unusable`, `no-detail`, `after-sign-in`, `signed-in`, `running`, `held`, `repeat`, `unavailable`, `no-listed-account` for a list by names that names no matching item and shows no control for another account ([ADR 0079](adr/0079-passkey-button-beside-an-account-list.md)), or a generation miss such as `no-vault-match` |
 | `recipe.unfit` | info for `claimed` and `newer`, warn for `not-sent`, else debug | origin, recipe ID and revision (`recipeRevision`) of a new login's recipe the chosen item cannot run ([ADR 0058](adr/0058-automatic-recipe-removal.md#a-a-recipe-the-chosen-item-cannot-run), amended by ADR 0041); `route`, the route the item would take that the recipe lacks (`passkey` or `password`); the outcome: `newer` when a pull brought a newer revision, which the page tries before any repair, or the repair's claim: `claimed`, `not-due` with `not-connected`, with `no-form` when a passkey-only recipe's page shows no sign-in or identifier input, nor a list of accounts beside its button (sent as a list, ADR 0079), at that moment ([ADR 0053](adr/0053-passkey-only-generation.md)), or when the `password` route of a recipe that has one but fills no password with it is missing and the page shows no writable password input outside a one-time-code or new-password form ([ADR 0058 amendment of 2026-11-17](adr/0058-automatic-recipe-removal.md#amendment-2026-11-17-a-route-that-fills-no-password)), so nothing is claimed or sent, or without a reason when this device sent one for the recipe and route in the last 3 days, or `not-sent` with `storage-unavailable` or `error`; as `detail`, the plan's refusal (its `no-route` detail, such as `password-empty:no-advance` or `no-totp`, or its reason) |
 | `passkey.request` | info | the passkey report described in [development](development.md#why-a-passkey-request-was-delegated), with `confirm-fill` as the delegate reason for a re-verification after Pateat's login in the tab ([ADR 0035](adr/0035-page-kinds-per-site.md#passkey-re-verification)) |
+| `card.form` | warn for a call that `failed`, debug for a judgement read from the device's cache and for `not-sent`, else info; never sent to the service ([ADR 0066](adr/0066-problem-lines-sent-to-the-service.md#amendment-card-judgement-lines-stay-local-2026-12-11)) | a payment page's card judgement ([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-triggers-and-the-kept-judgements)): origin, the `document` (`top` or `frame`), the `trigger` (`page` or `popup`), the `outcome` (`judged`, `abstained`, `failed`, `unavailable`, `skipped`, `not-sent`, or `page` for a look's result), the `reason` code (a send condition such as `no-card`, `site-paused` or `personal-details-off`, an abstention, the call's failure or `card-form-limit`), its `source` (`call` or `cache`), how many card inputs (`details`) and frames (`frames`) it named, or for `page` the documents (`documents`) and frames filled (`frames`) and whether they make one card form (`complete`), and the call's time (`ms`); never a value, a card digit or the page's text |
 | `passkey.create` | info | the registration check described in [development](development.md#why-a-passkey-request-was-delegated) |
 | `error.unhandled` | error | `error` or `rejection`, class name, message only when it is a Pateat error code, up to five `file.js:line:column` positions inside the extension |
 | `log.dropped` | warn; debug when only `debug` events were dropped | origin, the dropped event's name (`dropped`) and how many of it were dropped over the page limit |
@@ -3100,8 +3102,9 @@ worker (`apps/extension/src/service/problems.ts`) sends the local log's `warn` a
 `detail-reprompt`, `detail-manual`, `detail-unreadable`, `detail-unavailable` or
 `detail-unfit`, and a `recipe.generate` that was `skipped`, `abstained` or
 `unavailable`),
-except passkey reports (`LOCAL_ONLY_EVENTS`), the lines of a fill-only login of a tab
-that asks, which carry `fillOnly` (`login.start`, `login.attempt`, `login.exception`),
+except passkey reports and card judgement lines (`LOCAL_ONLY_EVENTS`), the lines of a
+fill-only login of a tab that asks, which carry `fillOnly` (`login.start`,
+`login.attempt`, `login.exception`),
 and the `login.attempt` lines of the IdP's own login inside an SSO flow, which carry
 `ssoChild` (both in `LOCAL_ONLY_FLAGS`;
 [ADR 0026, amended 2026-11-18](adr/0026-sign-in-through-identity-providers.md#amendment-2026-11-18-the-idps-own-login-is-logged-and-goes-on-past-its-submit)),
@@ -3951,7 +3954,7 @@ counted per UTC day, each once before its first model call whatever fallbacks it
 in `card_form_judgements` on the service (deleted with the owner's request log) and in
 `pateat.device-generation.v1` on an unpaired device; a paired device's own key is
 checked against the count on its request's first pass only, so a request it paid calls
-for is never refused for it. Nothing triggers it yet. The extension has its transport
+for is never refused for it. The extension has its transport
 (`apps/extension/src/service/card-form.ts`), which keeps a judged answer only when its
 inputs and frames are the request's own and a `same-site` frame is of the page's site
 (`cardFormResultFits`), and the request's making
@@ -3975,11 +3978,38 @@ site (`cardFrameFillRoles`): a frame of the page's site on the page's scheme is
 `same-site`, and the outermost frame of another site on its chain fills it only when
 judged `payment-provider` and never when that frame has no origin. A payment frame
 inside a frame of another origin of the page's site, and inputs in an `about:blank` or
-`srcdoc` frame, are not described. A local hint (`showsCardHint`: a `cc-*` token or
-a card word in an input's own texts, read in the document that holds it) will decide
-when a document is described. Sign-in recipes, the synced detail links and the sign-in
-judge take the sign-in details only (`signInDetailSchema`), never a card's holder name
-or brand.
+`srcdoc` frame, are not described. Sign-in recipes, the synced detail links and the
+sign-in judge take the sign-in details only (`signInDetailSchema`), never a card's
+holder name or brand.
+
+When a payment page is sent
+([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-triggers-and-the-kept-judgements),
+widening the pages observed of
+[ADR 0016](adr/0016-recipe-generation-trigger.md#amendment-2026-12-11-payment-pages-with-a-card-hint)):
+every https document watches for the local hint (`showsCardHint`: a `cc-*` token or a
+card word in an input's own texts) at the page's own changes, at most every 500 ms, and
+tells the worker (`card.page`) when one first shows or a new hinted input shows; the top
+document, once asked (`card.ask`) or hinted, also tells of new frame elements. Such a
+report from any document of the tab, or the popup's `card.ensure` for the tab, starts
+one look at the tab's page, which a later trigger joins. A look sends nothing unless the
+synced policy allows a card item, the top page is https on an allowed site that is not
+excluded or paused, `personal-details` is not `off` for its host, a pairing or a device
+key can judge and no daily count is reached; the first condition that fails is kept as
+the tab's `blocked` reason. The top document goes first, then, at once, each frame the
+top page's judgement lets be filled (`cardFrameFillRoles`) whose host is https and
+allows `personal-details`. The device keeps judgements in `pateat.card-forms.v1`
+(`storage.local`, trusted contexts, 200 entries, oldest first) per origin, path and kind
+of document; one covers a later description only when every input (by role and locator)
+and frame (by browser-given origin and the element's `id`, `name` and `title`) is one it
+described, so a page with another input or frame is sent again, a frame added later
+never takes a judged role, and an `unclear` frame is not kept. An abstention is kept; a
+call that gave no judgement is made again only for other inputs or frames, at most four
+calls a document, and the daily count stops every call until the next UTC day. Each
+tab's state (`pateat.card-form-tabs.v1` in `storage.session`, `cardTabStateSchema`)
+holds the documents judged with their details by locator, the frames bound with their
+roles and whether each is filled, whether the filled documents make one card form
+(`cardFormComplete`), pending calls and the reasons nothing was sent; the popup reads it
+with `card.state`, and it is dropped when the tab moves to another URL or closes.
 
 Split inference into independently configured recipe generation/repair and
 finite selection/classification roles. Adapters may share an underlying provider

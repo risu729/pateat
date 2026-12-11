@@ -106,6 +106,12 @@ Amended on 2026-12-11 by the owner (02:57 UTC, implemented):
 [a field named only by its table cell's header](#amendment-2026-12-11-a-field-named-only-by-its-table-cells-header)
 is labelled by that header, so the identifier rule below may read it.
 
+Amended on 2026-12-11 by
+[ADR 0035](0035-page-kinds-per-site.md#amendment-2026-12-11-card-details-on-payment-forms-decisions-so-far)
+(owner, 04:51 UTC, 「両方」; implemented):
+[payment pages are observed too](#amendment-2026-12-11-payment-pages-with-a-card-hint),
+not tied to a login, for the card judgement.
+
 Date: 2026-10-11
 
 ## Context
@@ -607,3 +613,24 @@ identifier rule of
 names an identifier), the names of custom field slots in new recipes
 ([ADR 0027](0027-per-account-login-routes.md)), the reading of current and new password
 fields, and the description's language. Locators by label (`fieldName`) do not read it.
+
+## Amendment 2026-12-11: payment pages with a card hint
+
+Status: accepted by the owner on 2026-12-11 at 04:51 UTC through
+[ADR 0035's card decisions](0035-page-kinds-per-site.md#amendment-2026-12-11-card-details-on-payment-forms-decisions-so-far)
+(「両方」), and implemented
+([ADR 0035](0035-page-kinds-per-site.md#implementation-of-the-triggers-and-the-kept-judgements)).
+
+The pages observed and sent are no longer only pages with a vault match where no recipe
+starts. A payment page is observed and its description sent for the card judgement, a
+role of its own that writes no recipe, when a document of the tab shows a local card
+hint (an input marked `cc-*`, or a card word in an input's own texts), and otherwise
+when the popup opens on a page not judged yet that shows inputs. Such a page need not be
+tied to a login: a guest checkout, which no vault item's URI matches and which no recipe
+or login reaches, is sent too. It is sent only with a card item the synced vault policy
+allows, over https, on an allowed site that is not excluded or paused, and with
+`personal-details` not `off` for the top page's host; a frame's own page goes only when
+the top page's judgement lets the frame be filled and its host allows
+`personal-details`. No value of the vault or the page is sent: the description hides
+every number of the page's text. The conditions above for recipe generation are
+unchanged.
