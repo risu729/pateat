@@ -1,4 +1,5 @@
 import { splitCodeOf } from "../page/code-submission";
+import { isHtmlElement } from "../page/node-kind";
 import {
   closestAcross,
   composedOrder,
@@ -71,8 +72,19 @@ export function nearCodeTexts(
   return nearTexts([field], keep, errors);
 }
 
+/**
+ * Up to three short texts the top page shows around one of its frame elements, for the
+ * card judgement to tell what the frame is (ADR 0035 amendment of 2026-12-11): read as
+ * {@link nearCodeTexts} reads them around a code field, from the frame element's parents
+ * in the top page alone, never from the frame's own document.
+ */
+export const nearFrameTexts = (
+  frame: HTMLElement,
+  keep: (text: string) => string | undefined,
+): string[] => nearTexts([frame], keep, []);
+
 /** Headings, as the page's outline and assistive technology read them. */
-const headingElements = "h1, h2, h3, h4, h5, h6, [role~='heading' i]";
+export const headingElements = "h1, h2, h3, h4, h5, h6, [role~='heading' i]";
 
 /** Headings read for the code field's own part of the page. */
 const maxPartHeadings = 3;
@@ -348,10 +360,10 @@ function inKey(element: Element, area: Element, seen: Map<Element, boolean>): bo
  * digit. A read-only field, such as the account shown above a code, does not count.
  */
 function otherEntryField(area: Element, field: HTMLElement): boolean {
-  const split = field instanceof HTMLInputElement && field.maxLength === 1;
+  const split = isHtmlElement(field, "input") && field.maxLength === 1;
   // The other inputs of a code split into inputs that declare no `maxlength` (ADR 0027
   // amendment of 2026-11-04).
-  const digits = field instanceof HTMLInputElement ? splitCodeOf(field, visible) : undefined;
+  const digits = isHtmlElement(field, "input") ? splitCodeOf(field, visible) : undefined;
   for (const element of queryAll<HTMLElement>(area, typedFields)) {
     if (element === field || containsAcross(field, element) || !shown(element)) continue;
     // A disabled or read-only field, or one kept out of reach as a form's trap for bots is.
@@ -362,7 +374,7 @@ function otherEntryField(area: Element, field: HTMLElement): boolean {
       closestAcross(element, "[aria-hidden='true' i]")
     )
       continue;
-    if (split && element instanceof HTMLInputElement && element.maxLength === 1) continue;
+    if (split && isHtmlElement(element, "input") && element.maxLength === 1) continue;
     if (digits?.includes(element as HTMLInputElement)) continue;
     return true;
   }

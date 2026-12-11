@@ -70,7 +70,10 @@ export const REDACTED_PATH_SEGMENT = "[id]";
  * roles are clicked. Links and checkboxes are context (a reset or sign-up link), except
  * that a recipe's account switch may be a link. A `select` (a single-choice `<select>`,
  * described only on a judged page, without its options) is only ever a split birth date's
- * or card expiry date's part (ADR 0061).
+ * or card expiry date's part (ADR 0061) or a card's brand. A `radio-group` (the native
+ * radio buttons of one `name` in one form, described without their choices and located by
+ * that `name`) is only on a payment page's description and only ever a card's brand (ADR
+ * 0035 amendment of 2026-12-11).
  */
 export const fillRoles = ["text", "email", "tel", "number", "password"] as const;
 export const actionRoles = ["button"] as const;
@@ -80,6 +83,7 @@ export const candidateRoleSchema = v.picklist([
   "link",
   "checkbox",
   "select",
+  "radio-group",
 ]);
 
 const textLength = v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(1024));
@@ -264,13 +268,28 @@ export const observedCandidateSchema = v.pipe(
       (candidate.role === "button" && candidate.label !== undefined),
     "A click layer is a button with a label",
   ),
+  // A radio group's `name` locator matches each of its radio buttons, so the code that
+  // fills one must take the button it chooses among them and never ask for a single match.
+  v.check(
+    (candidate) =>
+      candidate.role !== "radio-group" ||
+      (candidate.target.by === "name" &&
+        !("within" in candidate.target && candidate.target.within) &&
+        candidate.autocomplete === undefined &&
+        candidate.placeholder === undefined &&
+        candidate.maxLength === undefined &&
+        candidate.minLength === undefined &&
+        candidate.split === undefined),
+    "A radio group is located by its radio buttons' name alone and carries no autocomplete, placeholder, length or split",
+  ),
 );
 
 /**
  * A page's sanitized description, with every rule of {@link loginObservationSchema} but the
- * one that it shows candidates or a list of accounts. A payment page's top document whose
- * card inputs are all in frames has neither (ADR 0035 amendment of 2026-12-11): its card
- * request lists the frames instead (`cardFormRequestSchema`).
+ * one that it shows candidates or a list of accounts, and the one that it holds no radio
+ * group. A payment page's top document whose card inputs are all in frames has neither
+ * candidates nor accounts (ADR 0035 amendment of 2026-12-11): its card request lists the
+ * frames instead (`cardFormRequestSchema`).
  */
 export const pageObservationSchema = v.pipe(
   v.strictObject({
@@ -415,6 +434,12 @@ export const loginObservationSchema = v.pipe(
   v.check(
     (observation) => observation.candidates.length > 0 || observation.accounts !== undefined,
     "An observation needs candidates or an account list",
+  ),
+  // Only a payment page's description holds a radio group (ADR 0035 amendment of
+  // 2026-12-11): no recipe step or handler sets one.
+  v.check(
+    (observation) => observation.candidates.every((candidate) => candidate.role !== "radio-group"),
+    "Only a payment page's description holds a radio group",
   ),
 );
 
@@ -765,8 +790,8 @@ export function totpCodeRefusal(
 /**
  * The input roles each detail's fill rule admits; `card-code` also limits the length, and
  * a value written with `/` or `-` never goes into a number input, which takes digits only.
- * A split date's part may also be a select, and a card's brand is only ever one; a card's
- * holder name goes into a text input only.
+ * A split date's part may also be a select; a card's brand is only ever a select or a
+ * radio group, and its holder name goes into a text input only.
  */
 function admitsDetail(
   {
@@ -789,7 +814,7 @@ function admitsDetail(
         (field.maxLength === 3 || field.maxLength === 4))
     );
   if (detail === "secret-answer") return field.role === "text" || field.role === "password";
-  if (detail === "card-brand") return field.role === "select";
+  if (detail === "card-brand") return field.role === "select" || field.role === "radio-group";
   if (detail === "card-name") return field.role === "text";
   if (detail === "card-number" || detail === "pin")
     return ["password", "text", "tel", "number"].includes(field.role);

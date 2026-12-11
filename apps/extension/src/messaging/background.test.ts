@@ -74,6 +74,7 @@ function createAreas() {
     diagnostics: vi.fn(async (request: unknown) => ({ area: "diagnostics", request })),
     chooser: vi.fn((request: unknown) => Promise.resolve({ area: "chooser", request })),
     login: vi.fn(async (request: unknown, sender: unknown) => ({ area: "login", request, sender })),
+    card: vi.fn((request: unknown, sender: unknown) => ({ area: "card", request, sender })),
     passkeyCreate: vi.fn(async (request: unknown) => ({ area: "passkey-create", request })),
     passkeys: vi.fn(async (request: unknown, sender: unknown) => ({
       area: "passkeys",
@@ -256,6 +257,24 @@ describe("background messages", () => {
     ).toBeUndefined();
     expect(worker.areas.login).toHaveBeenCalledTimes(2);
     expect(worker.areas.passkeys).toHaveBeenCalledTimes(1);
+  });
+
+  it("answers a frame's card report from a content script only (ADR 0035)", async () => {
+    const report = { version: 1, type: "card.frame", nonce: "n" };
+    const frame = { ...content, frameId: 3, documentId: "document-b" };
+    expect(await worker.send(frame, "card", report)).toEqual({
+      area: "card",
+      request: report,
+      sender: frame,
+    });
+    // An extension page, another extension or another area's request reaches it never.
+    expect(await worker.send(options, "card", report)).toBeUndefined();
+    expect(await worker.send(popup, "card", report)).toBeUndefined();
+    expect(await worker.send(otherExtension, "card", report)).toBeUndefined();
+    expect(
+      await worker.send(frame, "card", { version: 1, type: "login.document.ready" }),
+    ).toBeUndefined();
+    expect(worker.areas.card).toHaveBeenCalledTimes(1);
   });
 
   it("sends no error back when a handler fails", async () => {

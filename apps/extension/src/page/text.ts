@@ -1,5 +1,15 @@
 import { elementProperty, nodeProperty } from "./form-native";
 import {
+  isDocument,
+  isElement,
+  isHtmlElement,
+  isHtmlNamespace,
+  isShadowRoot,
+  isText,
+  isTextType,
+  nodeType,
+} from "./node-kind";
+import {
   closestAcross,
   composedParent,
   flatContains,
@@ -52,7 +62,7 @@ export function openModals(document: Document): HTMLElement[] {
     (element): element is HTMLElement =>
       (Element.prototype.matches.call(element, ":modal") ||
         (attribute(element, "aria-modal") === "true" &&
-          (element instanceof HTMLDialogElement ||
+          (isHtmlElement(element, "dialog") ||
             /^(?:alert)?dialog$/u.test(attribute(element, "role")?.split(/\s+/u)[0] ?? "")))) &&
       shown(element),
   );
@@ -95,12 +105,11 @@ export function readBehindModal<Result>(document: Document, read: () => Result):
     for (let node: Element | null = modal; node; node = composedParent(node)) {
       // Any of these may be a form, so its members are read through the prototypes.
       const parent = nodeProperty(node, "parentNode");
-      const siblings =
-        parent instanceof Element
-          ? elementProperty(parent, "children")
-          : parent instanceof ShadowRoot
-            ? parent.children
-            : [];
+      const siblings = isElement(parent)
+        ? elementProperty(parent, "children")
+        : isShadowRoot(parent)
+          ? parent.children
+          : [];
       for (const sibling of siblings)
         if (Element.prototype.matches.call(sibling, hiders)) hidden.add(sibling);
     }
@@ -162,7 +171,7 @@ function flatParent(element: Element): Element | null | undefined {
   const assigned = elementProperty(element, "assignedSlot");
   if (assigned) return assigned;
   const parent = nodeProperty(element, "parentNode");
-  if (parent instanceof ShadowRoot) return parent.host;
+  if (isShadowRoot(parent)) return parent.host;
   const host = nodeProperty(element, "parentElement");
   const root = host && shadowRootOf(host);
   if (!root) return host;
@@ -176,7 +185,7 @@ function flatParent(element: Element): Element | null | undefined {
 export function dialogOf(element: Element): Element | undefined {
   for (let at: Element | null | undefined = element; at; at = flatParent(at)) {
     const role = Element.prototype.getAttribute.call(at, "role")?.trim().toLowerCase();
-    if (at instanceof HTMLDialogElement || /^(?:alert)?dialog$/u.test(role?.split(/\s+/u)[0] ?? ""))
+    if (isHtmlElement(at, "dialog") || /^(?:alert)?dialog$/u.test(role?.split(/\s+/u)[0] ?? ""))
       return at;
   }
   return undefined;
@@ -193,6 +202,13 @@ function forward(animation: Animation, timing: ComputedEffectTiming): boolean {
 }
 
 /**
+ * Whether `effect` is a `KeyframeEffect`, of any realm: an element of a same-origin frame
+ * runs its animations in its frame's realm, so `instanceof` would refuse them (node-kind.ts).
+ */
+const isKeyframeEffect = (effect: AnimationEffect | null): effect is KeyframeEffect =>
+  Object.prototype.toString.call(effect) === "[object KeyframeEffect]";
+
+/**
  * Whether an animation of `element` that has not finished, running or paused, still
  * takes its opacity above 0 in its current iteration: a CSS animation, a CSS transition
  * or a script's `animate()` with a keyframe ahead of its current progress, in the
@@ -206,7 +222,7 @@ function fades(element: Element): boolean {
     const effect = animation.effect;
     if (
       (animation.playState !== "running" && animation.playState !== "paused") ||
-      !(effect instanceof KeyframeEffect)
+      !isKeyframeEffect(effect)
     )
       return false;
     const timing = effect.getComputedTiming();
@@ -263,7 +279,7 @@ function fadingIn(element: Element): boolean {
  * text, as a trap, is not.
  */
 function revealedByLabel(element: Element): boolean {
-  if (!(element instanceof HTMLInputElement) || !fieldInputTypes.has(element.type)) return false;
+  if (!isHtmlElement(element, "input") || !fieldInputTypes.has(element.type)) return false;
   const view = element.ownerDocument.defaultView;
   if (!view || Number(view.getComputedStyle(element).opacity) === 0) return false;
   return [...(element.labels ?? [])].some((label) => {
@@ -299,7 +315,7 @@ const controlSelector = "input, select, textarea, button";
  * extension reads the input's own opacity, so it leaves such an input out.
  */
 function overDrawnBoxes(element: Element): boolean {
-  if (!(element instanceof HTMLInputElement) || !fieldInputTypes.has(element.type)) return false;
+  if (!isHtmlElement(element, "input") || !fieldInputTypes.has(element.type)) return false;
   const view = element.ownerDocument.defaultView;
   const parent = composedParent(element);
   // Its siblings: in a shadow root it sits in directly, that root's children.
@@ -307,7 +323,7 @@ function overDrawnBoxes(element: Element): boolean {
   if (
     !view ||
     !parent ||
-    !(siblings instanceof Element || siblings instanceof ShadowRoot) ||
+    !(isElement(siblings) || isShadowRoot(siblings)) ||
     element.disabled ||
     element.readOnly ||
     element.tabIndex < 0 ||
@@ -319,12 +335,13 @@ function overDrawnBoxes(element: Element): boolean {
   if (box.width < 2 || box.height < 2) return false;
   // The tree it is in answers with the input itself, a document with a shadow tree's host.
   const tree = element.getRootNode();
-  if (!(tree instanceof Document || tree instanceof ShadowRoot)) return false;
+  if (!(isDocument(tree) || isShadowRoot(tree))) return false;
   if (tree.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) !== element)
     return false;
   const labels = [...(element.labels ?? [])];
-  const children =
-    siblings instanceof ShadowRoot ? siblings.children : elementProperty(siblings, "children");
+  const children = isShadowRoot(siblings)
+    ? siblings.children
+    : elementProperty(siblings, "children");
   return [...children].some((sibling) => {
     if (
       sibling === element ||
@@ -371,7 +388,7 @@ export function shown(element: Element, opacity = true): element is HTMLElement 
   // `element` may be a form: its own members are read through the prototypes, as its
   // named controls hide them (`form-native.ts`).
   if (
-    !(element instanceof HTMLElement) ||
+    !isHtmlElement(element) ||
     !nodeProperty(element, "isConnected") ||
     closestAcross(element, "[hidden]") ||
     hiddenByAttribute(element)
@@ -387,7 +404,7 @@ export function shown(element: Element, opacity = true): element is HTMLElement 
     style?.display !== "contents" ||
     // Its own text renders with its `visibility`, which its children also inherit.
     style.visibility !== "visible" ||
-    (parent instanceof HTMLDetailsElement && !parent.open) ||
+    (isHtmlElement(parent, "details") && !parent.open) ||
     view.getComputedStyle(parent).contentVisibility === "hidden" ||
     !shown(parent, opacity)
   )
@@ -442,7 +459,11 @@ export function renderedText(
   // The flat tree, as it renders: a host's shadow tree instead of its children, and a
   // slot's assigned nodes instead of its fallback content (ADR 0070).
   const enqueue = (parent: Element) => {
-    const assigned = parent instanceof HTMLSlotElement ? parent.assignedNodes() : [];
+    // `parent` is an element already: only its name is read.
+    const assigned =
+      elementProperty(parent, "localName") === "slot" && isHtmlNamespace(parent)
+        ? (parent as HTMLSlotElement).assignedNodes()
+        : [];
     if (assigned.length > 0) {
       for (let at = assigned.length - 1; at >= 0; at--) pending.push(assigned[at] as ChildNode);
       return;
@@ -458,26 +479,35 @@ export function renderedText(
   enqueue(root);
   while (pending.length > 0 && text.length <= limit) {
     const node = pending.pop();
-    if (node === undefined) text += separator;
-    else if (node instanceof Text)
-      text += node.data.replace(/\p{Cf}+/gu, "").replaceAll(separator, " ");
-    else if (
-      node instanceof Element &&
-      !textless.has(elementProperty(node, "tagName")) &&
-      shown(node) &&
-      !(skip && Element.prototype.matches.call(node, skip)) &&
-      !leave?.has(node)
-    ) {
-      if (node instanceof HTMLBRElement) text += separator;
-      else if (
-        elementProperty(node, "localName") !== "wbr" &&
-        (everyElement || !view?.getComputedStyle(node).display.startsWith("inline"))
-      ) {
-        text += separator;
-        pending.push(undefined);
-      }
-      enqueue(node);
+    if (node === undefined) {
+      text += separator;
+      continue;
     }
+    // Each node's kind is read once: this loop runs over every node of the text read.
+    const type = nodeType(node);
+    if (isTextType(type)) {
+      text += (node as Text).data.replace(/\p{Cf}+/gu, "").replaceAll(separator, " ");
+      continue;
+    }
+    if (type !== Node.ELEMENT_NODE) continue;
+    const element = node as Element;
+    if (
+      textless.has(elementProperty(element, "tagName")) ||
+      !shown(element) ||
+      (skip && Element.prototype.matches.call(element, skip)) ||
+      leave?.has(element)
+    )
+      continue;
+    const name = elementProperty(element, "localName");
+    if (name === "br" && isHtmlNamespace(element)) text += separator;
+    else if (
+      name !== "wbr" &&
+      (everyElement || !view?.getComputedStyle(element).display.startsWith("inline"))
+    ) {
+      text += separator;
+      pending.push(undefined);
+    }
+    enqueue(element);
   }
   return text;
 }
@@ -511,8 +541,8 @@ const buttonTextLimit = 120;
 /** A control the executor clicks: a `<button>` or an `<input type="submit|button|image">`. */
 export function isButton(element: Element): element is HTMLButtonElement | HTMLInputElement {
   return (
-    element instanceof HTMLButtonElement ||
-    (element instanceof HTMLInputElement && buttonInputTypes.has(element.type))
+    isHtmlElement(element, "button") ||
+    (isHtmlElement(element, "input") && buttonInputTypes.has(element.type))
   );
 }
 
@@ -582,7 +612,7 @@ export function opensHere(link: HTMLAnchorElement): boolean {
  * else, a route step's click by that name included, it stays a link.
  */
 export function isFragmentButton(element: Element): element is HTMLAnchorElement {
-  if (!(element instanceof HTMLAnchorElement)) return false;
+  if (!isHtmlElement(element, "a")) return false;
   const href = parsedHref(element);
   if (
     !element.hasAttribute("href") ||
@@ -652,7 +682,7 @@ function tabStopControl(element: HTMLElement): boolean {
     !element.hasAttribute("role") &&
     element.hasAttribute("tabindex") &&
     element.tabIndex >= 0 &&
-    !(element instanceof HTMLLabelElement) &&
+    !isHtmlElement(element, "label") &&
     element.localName !== "summary" &&
     !element.isContentEditable &&
     pointer(element) &&
@@ -675,14 +705,14 @@ function tabStopControl(element: HTMLElement): boolean {
  */
 export function isScriptButton(element: Element): boolean {
   if (
-    !(element instanceof HTMLElement) ||
-    element instanceof HTMLButtonElement ||
-    element instanceof HTMLInputElement ||
-    element instanceof HTMLSelectElement ||
-    element instanceof HTMLTextAreaElement
+    !isHtmlElement(element) ||
+    isHtmlElement(element, "button") ||
+    isHtmlElement(element, "input") ||
+    isHtmlElement(element, "select") ||
+    isHtmlElement(element, "textarea")
   )
     return false;
-  if (element instanceof HTMLAnchorElement)
+  if (isHtmlElement(element, "a"))
     return element.hasAttribute("href")
       ? scriptHref(element)
       : element.hasAttribute("onclick") || roleButton(element) || pointer(element);
@@ -698,7 +728,7 @@ export function isScriptButton(element: Element): boolean {
  * has its text, and the extractor gives one a text locator only inside a login form.
  */
 export function isScriptLink(element: Element): element is HTMLAnchorElement {
-  return element instanceof HTMLAnchorElement && isScriptButton(element);
+  return isHtmlElement(element, "a") && isScriptButton(element);
 }
 
 /**
@@ -706,7 +736,7 @@ export function isScriptLink(element: Element): element is HTMLAnchorElement {
  * a `<div tabindex="0">` that sets a pointer cursor ({@link tabStopControl}).
  */
 export function isRoleButton(element: Element): element is HTMLElement {
-  return !(element instanceof HTMLAnchorElement) && isScriptButton(element);
+  return !isHtmlElement(element, "a") && isScriptButton(element);
 }
 
 /**
@@ -720,13 +750,12 @@ export function isRoleButton(element: Element): element is HTMLElement {
 export function hasNativeButton(document: Document, text: string): boolean {
   return queryAll(document, "button, input").some((element) => {
     if (!isButton(element)) return false;
-    const raw =
-      element instanceof HTMLButtonElement
-        ? [
-            element.textContent ?? "",
-            ...queryAll(element, "img[alt]").map((image) => image.getAttribute("alt")!),
-          ]
-        : [element.type === "image" ? element.alt : element.value];
+    const raw = isHtmlElement(element, "button")
+      ? [
+          element.textContent ?? "",
+          ...queryAll(element, "img[alt]").map((image) => image.getAttribute("alt")!),
+        ]
+      : [element.type === "image" ? element.alt : element.value];
     return raw.some((part) => collapseText(part) === text);
   });
 }
@@ -748,14 +777,14 @@ export function buttonText(element: Element): string | undefined {
   if (!(isButton(element) || isScriptButton(element)) || !shown(element)) return undefined;
   const readLimit = buttonTextLimit * 4;
   let raw =
-    !isButton(element) || element instanceof HTMLButtonElement
+    !isButton(element) || isHtmlElement(element, "button")
       ? renderedText(element, readLimit)
       : element.type === "image"
         ? element.alt
         : element.value;
   // A read cut short could collapse to a prefix ("Sign in" of "Sign in and delete").
   if (raw === undefined || raw.length > readLimit) return undefined;
-  if (element instanceof HTMLButtonElement && !collapseText(raw)) raw = imageText(element);
+  if (isHtmlElement(element, "button") && !collapseText(raw)) raw = imageText(element);
   const text = collapseText(raw);
   return text && text.length <= buttonTextLimit ? text : undefined;
 }
@@ -766,7 +795,7 @@ export function buttonText(element: Element): string | undefined {
  * rendered, or its text is empty or longer than 120 code units.
  */
 export function linkText(element: Element): string | undefined {
-  if (!(element instanceof HTMLAnchorElement) || !element.hasAttribute("href") || !shown(element))
+  if (!isHtmlElement(element, "a") || !element.hasAttribute("href") || !shown(element))
     return undefined;
   const readLimit = buttonTextLimit * 4;
   let raw = renderedText(element, readLimit);
@@ -788,11 +817,7 @@ const fieldNameLimit = 120;
  * longer than 120 code units, has none; a later source is never tried in its place.
  */
 export function fieldName(element: Element): string | undefined {
-  if (
-    !(element instanceof HTMLInputElement) ||
-    !fieldInputTypes.has(element.type) ||
-    !shown(element)
-  )
+  if (!isHtmlElement(element, "input") || !fieldInputTypes.has(element.type) || !shown(element))
     return undefined;
   return firstName([
     () => readNames(labelledBy(element)),
@@ -917,13 +942,13 @@ export function controlContent(element: Element): string | undefined {
   while (pending.length > 0) {
     const node = pending.pop()!;
     let part = "";
-    if (node instanceof Text) part = node.data;
-    else if (node instanceof Element) {
+    if (isText(node)) part = node.data;
+    else if (isElement(node)) {
       if (codeElements.has(node.localName)) continue;
-      if (node instanceof HTMLImageElement) part = node.alt;
-      else if (node instanceof HTMLInputElement && labelInputTypes.has(node.type))
+      if (isHtmlElement(node, "img")) part = node.alt;
+      else if (isHtmlElement(node, "input") && labelInputTypes.has(node.type))
         part = node.type === "image" ? node.alt : node.value;
-      const root = node instanceof HTMLElement ? shadowRootOf(node) : undefined;
+      const root = isHtmlElement(node) ? shadowRootOf(node) : undefined;
       const children = [...(root?.childNodes ?? []), ...node.childNodes];
       for (let index = children.length - 1; index >= 0; index--) pending.push(children[index]!);
     }

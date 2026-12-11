@@ -4,6 +4,7 @@ import { characterMember } from "./chosen-characters";
 import { observedPath } from "../observation/path";
 import { autocompleteTokens, findTargets, visible } from "./targets";
 import { nodeProperty } from "./form-native";
+import { isHtmlElement, isNode, isShadowRoot } from "./node-kind";
 import { closestAcross, containsAcross, formOf, inputsOf, queryAll, treeOf } from "./shadow";
 
 export { visible };
@@ -214,7 +215,7 @@ export function watchCodeSubmission(
     watchOptions,
   );
   const buttonTree = current && treeOf(current);
-  if (buttonTree instanceof ShadowRoot) observer.observe(buttonTree, watchOptions);
+  if (isShadowRoot(buttonTree)) observer.observe(buttonTree, watchOptions);
   let checked = false;
   const busyBefore = new Set(form ? queryAll(form, busySelector) : []);
   let event = false;
@@ -223,7 +224,7 @@ export function watchCodeSubmission(
   };
   const onSubmit = (submitted: Event) => {
     const target = submitted.target;
-    if (target === form || (target instanceof Node && containsAcross(target, input))) event = true;
+    if (target === form || (isNode(target) && containsAcross(target, input))) event = true;
   };
   const navigation = (page.defaultView as { navigation?: EventTarget } | null)?.navigation;
   const controller = new AbortController();
@@ -231,7 +232,7 @@ export function watchCodeSubmission(
   page.addEventListener("submit", onSubmit, { capture: true, signal });
   // A form in a shadow tree submits there only, as `submit` does not cross its boundary.
   const inputTree = treeOf(input);
-  if (inputTree instanceof ShadowRoot)
+  if (isShadowRoot(inputTree))
     inputTree.addEventListener("submit", onSubmit, { capture: true, signal });
   page.defaultView?.addEventListener("beforeunload", mark, { capture: true, signal });
   page.defaultView?.addEventListener("pagehide", mark, { capture: true, signal });
@@ -272,7 +273,7 @@ export function watchCodeSubmission(
           queryAll(form, busySelector).some(
             (element) =>
               !busyBefore.has(element) &&
-              element instanceof HTMLElement &&
+              isHtmlElement(element) &&
               element.checkVisibility({ visibilityProperty: true }),
           ))
       )
@@ -282,7 +283,7 @@ export function watchCodeSubmission(
       // Several matches leave the click step to refuse the button.
       if (buttons.length > 1) return false;
       const shown = buttons[0]!;
-      if (!(shown instanceof HTMLElement) || !visible(shown)) return true;
+      if (!isHtmlElement(shown) || !visible(shown)) return true;
       // Enabled at the first check after the code went in, however late it runs.
       if (first && isEnabled(shown)) enabledAt ??= typed;
       // Changes not yet delivered to the observer come first, so states stay in order.
