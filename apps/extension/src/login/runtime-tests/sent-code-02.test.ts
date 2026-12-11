@@ -295,6 +295,8 @@ describe("the badge and popup of a code wait (ADR 0092)", () => {
   it.each([
     ["code-typed", "typed"],
     ["code-not-sent", "not-sent"],
+    // A code with letters for an input that takes digits only (owner, 2026-12-11 10:50 UTC).
+    ["code-letters", "letters"],
   ])("tells the popup of a code the page refused (%s)", async (detail, reason) => {
     onClick({ login: toCode, confirm: toHome });
     const clicked = fake.state.onExecute!;

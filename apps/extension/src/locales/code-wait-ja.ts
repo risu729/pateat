@@ -42,6 +42,8 @@ export const codeWaitJa = {
   "the page no longer asked for a code sent to you":
     "ページが、送られてきたコードを求めなくなっていました",
   "the page changed before Pateat could type it": "Pateat が入力する前にページが変わりました",
+  "it has letters but the page's code field takes digits only":
+    "英字を含むコードですが、ページのコード欄は数字しか受け付けません",
   "you stopped waiting for it": "「待つのをやめる」ボタンが押されました",
   "the login ended before Pateat could type it, as when its tab was closed":
     "Pateat が入力する前にログインが終わりました（タブを閉じた場合など）",

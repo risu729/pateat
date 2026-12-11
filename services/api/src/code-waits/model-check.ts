@@ -26,10 +26,12 @@ export const MODEL_CHECK_MS = 3_500;
 
 /**
  * Asks whether a mail's or SMS's sender is the waiting page's site (ADR 0092, Matching,
- * step 3), through the service's model path: Clef first, Claude when Clef does not answer
+ * step 4), through the service's model path: Clef first, Claude when Clef does not answer
  * (ADR 0083), with the owner's credential, call slots, spend stops and the judge's model
- * choices. The request holds only masked text (`maskSource`). The request log row keeps
- * the site, the title, the channel and the answer, never the sender, subject or text.
+ * choices. The request holds only masked text (`maskSource`). Claude's `yes` comes with the
+ * words that name the site (`codeSourceKeywords`), Clef's with none. The request log row
+ * keeps the site, the title, the channel, the answer and how many keywords came, never
+ * the sender, subject, text or the keywords themselves.
  * Answers `undefined` when no answer came before `deadline` aborted, or the call was
  * unavailable or failed: the source then does not match by this step. A call still running
  * at the deadline goes on in `waitUntil`, so it is charged and logged.
@@ -76,7 +78,8 @@ export async function askCodeSource(
           minProbability: CLEF_MIN_PROBABILITY,
         })(asked),
     },
-    logValue: (answer) => ({ answer }),
+    logValue: ({ answer, keywords }) =>
+      keywords.length ? { answer, keywords: keywords.length } : { answer },
   };
   const trace = { startedAt: Date.now(), waitUntil: options.waitUntil };
   const running = callClaude(env, ownerId, trace, call).catch(() => undefined);

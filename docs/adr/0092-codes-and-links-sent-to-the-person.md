@@ -29,18 +29,21 @@ deploys fumi's side of fumi's ADR 0014 and adopts Pateat's manifest; no real mai
 or model has reached it. Delivery 6 is implemented and tested with synthetic pages, unit
 tests and a fake service only: the judge's `sent-code` handler, the login that registers
 its wait, types the code and learns the sender of a code the model matched once the
-login completes straight from that code's submission, with the
-choices listed in [delivery 6](#delivery-6-the-sent-code-handler); no real site, mail,
-SMS or model has been used with it. Delivery 7 is implemented and tested with synthetic
-statuses, unit tests and a fake service only: the badge and popup of a wait, the popup's
-stop of it, and the notice of a code that came and was not typed, with the choices
-listed in [delivery 7](#delivery-7-the-badge-and-popup). Delivery 8 is implemented and
-tested with synthetic pages, unit tests and a fake service only: the `sent` route,
-generation of its first step, the judge's `link` and the opening of a sign-in link in
-the login's tab, with the choices listed in
-[delivery 8](#delivery-8-the-sent-route-and-the-link-page). With it every delivery is
-implemented; none has been used with real mail, SMS, a real site or a real model, and
-none takes a real code or link until fumi's side is live and the owner sets
+login completes straight from that code's submission, with the choices listed in
+[delivery 6](#delivery-6-the-sent-code-handler); no real site, mail, SMS or model has
+been used with it. Delivery 7 is implemented and tested with synthetic statuses, unit
+tests and a fake service only: the badge and popup of a wait, the popup's stop of it,
+and the notice of a code that came and was not typed, with the choices listed in
+[delivery 7](#delivery-7-the-badge-and-popup). Delivery 8 is implemented and tested with
+synthetic pages, unit tests and a fake service only: the `sent` route, generation of its
+first step, the judge's `link` and the opening of a sign-in link in the login's tab,
+with the choices listed in [delivery 8](#delivery-8-the-sent-route-and-the-link-page).
+Delivery 9 is implemented and tested with synthetic offers and pages, faked models, unit
+tests and a fake service only: codes with letters and learned keywords (owner, 10:50
+UTC, below), with the choices listed in
+[delivery 9](#delivery-9-codes-with-letters-and-learned-keywords). With it every
+delivery is implemented; none has been used with real mail, SMS, a real site or a real
+model, and none takes a real code or link until fumi's side is live and the owner sets
 `FUMI_OWNER_ID`.
 
 At 05:42 UTC the owner chose how mail from a domain other than the site's is matched
@@ -49,6 +52,19 @@ as SMS, a sender that gave a working code is learned for the site, links come on
 the site's own or a learned domain, and there is no settings screen for any of it. The
 owner asked at 05:43 UTC for no manual setting where a model can judge instead, because
 the settings pages have grown too many.
+
+At 10:50 UTC the owner decided:
+
+<!-- rumdl-disable-next-line MD013 -->
+> 英字混ざっててもやる。あと、ai判定毎回繰り返さなくていいようにメールに入ってるキーワードとかで紐づけ記録するようにして
+
+("Do it even when letters are mixed in. And so the AI check does not have to be repeated
+every time, record an association by keywords in the mail and the like"): a code with
+letters is typed too, replacing delivery 5's choice of digits only, and the model
+check's `yes` also names the words of the mail or SMS that name the site, which are
+learned for the site like its sender, so a later source that holds one matches without a
+model call
+([learned senders and keywords](#learned-senders-and-keywords)).
 
 Amends [ADR 0027](0027-per-account-login-routes.md) (a `sent-code` handler beside
 `totp`, and a `sent` route after `password`), its
@@ -150,8 +166,8 @@ plus ten minutes).
 - `channel` is `email` or `sms` from the judge's `source`, else `any`.
 - `kind` is `code` or `link`, or `any` for a `sent` login that does not yet know which
   its next page asks for ([delivery 8](#delivery-8-the-sent-route-and-the-link-page)).
-  `codeLength` is the code input's `maxlength`, or the number of one-digit inputs, when
-  the page gives one.
+  `codeLength` is the code input's `maxlength`, or the number of one-character inputs,
+  when the page gives one; it counts a code's letters and digits alike.
 - `publicKey` is a key the extension makes for this wait only. The object stores a code
   or link only encrypted to it, because a SQLite-backed Durable Object can be restored
   to a point up to 30 days back.
@@ -175,7 +191,9 @@ code page; a code that arrived earlier is the person's that time.
   nothing.
   1. The domain has the wait's `site` as its registrable domain.
   2. The domain is a learned sender of the wait (below).
-  3. Otherwise, for a `code` wait only, the same model check as step 3 of SMS, with the
+  3. For a `code` wait only, the sender, subject or text holds a learned keyword of the
+     wait (below; owner, 10:50 UTC).
+  4. Otherwise, for a `code` wait only, the same model check as step 4 of SMS, with the
      domain as the sender and the subject and text masked the same way.
 - **SMS**, whose sender is only what the phone reported, in this order (owner, 04:52
   to 04:54 UTC: match mechanically where possible, else let an AI judge whether the
@@ -184,20 +202,25 @@ code page; a code that arrived earlier is the person's that time.
      or a URL or domain in the text. When the text has a WebOTP line, only that line
      counts: a WebOTP line for another host matches nothing.
   2. The sender is a learned sender of the wait (below).
-  3. Otherwise the service asks a model whether the text's sender names the site: the
+  3. The sender or text holds a learned keyword of the wait (below; owner, 10:50 UTC).
+  4. Otherwise the service asks a model whether the text's sender names the site: the
      site, the title, the sender and the text with every code and link replaced by
      `[code]` and `[link]`; the answer is `yes`, `no` or `unclear`, and only `yes`
-     matches. Clef answers first and Claude when Clef does not
-     ([ADR 0083](0083-clef-first-for-sign-in-forms.md)). fumi waits at most 5,000 ms for
-     an offer, so the model gets at most 3,500 ms; past that the source does not match.
-     The inference log keeps the answer, never the text.
-- **Code**: exactly one code of `codeLength` digits when the wait has one.
+     matches. With `yes` the model also quotes up to three words of what it read that
+     name the site, which the extension learns as keywords. Clef answers first and
+     Claude when Clef does not ([ADR 0083](0083-clef-first-for-sign-in-forms.md)). fumi
+     waits at most 5,000 ms for an offer, so the model gets at most 3,500 ms; past that
+     the source does not match. The inference log keeps the answer and how many keywords
+     came, never the text or a keyword.
+- **Code**: exactly one code of `codeLength` characters when the wait has one; a code
+  is 4 to 10 letters and digits (owner, 10:50 UTC).
 - **Link**: a `link` wait, mail that passed step 1 or 2 of the mail check, and exactly
   one https link whose host has the wait's `site` or a learned `email` sender as its
-  registrable domain. A link is never matched by the model: opening it signs in, and the
-  model sees only masked text. An `any` wait takes the source's one code and its one
-  link together, each by its own rule, so a source that matched only through the model
-  gives it the code alone.
+  registrable domain. A link is never matched by a learned keyword or the model: opening
+  it signs in, a keyword is only a word any mail may hold, and the model sees only
+  masked text. An `any` wait takes the source's one code and its one link together, each
+  by its own rule, so a source that matched only through a keyword or the model gives it
+  the code alone.
 
 Otherwise:
 
@@ -215,31 +238,49 @@ Otherwise:
 `FumiOffer` answers only while the optional private secret `FUMI_OWNER_ID` names the
 owner whose `CodeWaits` it uses. `CodeWaits` and `/v1/code-waits` do not depend on fumi.
 
-### Learned senders
+### Learned senders and keywords
 
 When a login completes after Pateat typed a code that matched through the model check,
-the extension adds the source's channel and sender to the owner's synced settings for
-that site, and later sources from it match without a model call:
+the extension adds the source's channel and sender, and the keywords the model named the
+site by (owner, 10:50 UTC), to the owner's synced settings for that site, and later
+sources from that sender, or holding one of those keywords, match without a model call:
 
 ```json
 { "codeSenders": [
   { "site": "claude.ai", "channel": "email", "sender": "anthropic.com",
     "learnedAt": "2026-12-11T06:00:00.000Z" },
   { "site": "smbc.co.jp", "channel": "sms", "sender": "SMBC",
+    "learnedAt": "2026-12-11T06:05:00.000Z" },
+  { "site": "smbc.co.jp", "channel": "sms", "keyword": "三井住友銀行",
     "learnedAt": "2026-12-11T06:05:00.000Z" }
 ] }
 ```
 
-- A wait sends its site's learned senders with it (`"senders": {"email":
-  ["anthropic.com"], "sms": []}`); they are settings the service already holds, not
-  vault values.
-- Only a code learns a sender, and only one that matched through the model; a link
-  never does.
+- A wait sends its site's learned senders and keywords with it, at most 20 of each kind
+  and channel, the newest learned; they are settings the service already holds, not
+  vault values:
+
+  ```json
+  { "senders": { "email": ["anthropic.com"], "sms": [],
+                 "keywords": { "email": [], "sms": ["三井住友銀行"] } } }
+  ```
+
+- Only a code learns a sender or keyword, and only one that matched through the model; a
+  link never does.
+- A keyword is a word or name of the masked sender, subject or text, as the model
+  quoted it with its `yes`: kept only when it is found there as a whole word, has 3 to
+  40 characters (2 in Chinese, Japanese or Korean writing), holds a letter, holds no
+  `[code]` or `[link]` and is not a generic word of a short stop list (`code`,
+  `verification`, `password`, `ログイン`, `認証`, `コード` and the like). It matches a
+  later source of the same channel whose masked sender, subject or text holds it, after
+  NFKC and ignoring letter case, as a whole word, or anywhere for a keyword in Chinese,
+  Japanese or Korean writing, which has no spaces between words.
 - They merge between devices entry by entry like the other synced lists
   ([ADR 0076](0076-settings-profiles-delivered.md)). The list holds at most 300 entries
   and 32 KiB of JSON; past that the oldest learned entry goes.
 - No settings page shows or edits them (owner, 05:43 UTC). A wrong one lets that
-  sender's codes skip the model for that site and its mail's links match; the recipient
+  sender's codes, or codes of mail and SMS holding that keyword, skip the model for that
+  site, and a wrong sender's mail's links match; the recipient
   check on the device and the one-wait rule still hold.
 
 ### The `sent-code` handler
@@ -283,7 +324,8 @@ does others. Whether the popup shows the code itself is not decided.
 - A login whose code arrives before its wait, the first time on a site, still needs the
   person.
 - SMS that name the site only in words, and mail from another domain, cost one model
-  call each while a wait runs, until a working code teaches Pateat the sender.
+  call each while a wait runs, until a working code teaches Pateat the sender or a
+  keyword that names the site.
 - Every offer to Pateat runs after Kogane's; fumi's backlog and Kogane's retries delay
   it.
 - Without fumi's changes (SMS offered to owners, several RPC owners, a `channel` match
@@ -329,9 +371,12 @@ are silent; not confirmed by the owner:
   passed just before its claim. fumi has already stopped waiting then, finds no receipt
   and may offer the same body again. This is the only `retryable_error`. An attempt
   already expired when it arrives asks no model.
-- **Codes are 4 to 10 digits.** fumi's extractor also gives letters (`VXN4Y67L`,
-  `ABC-D1E`); a wait's `codeLength` counts digits, so such a code is dropped and the
-  source matches no code wait.
+- **Codes are 4 to 10 letters and digits** (owner, 2026-12-11 10:50 UTC, replacing this
+  delivery's choice of digits only). fumi's extractor gives digits (`482913`, `236213`
+  of `L-236213`), mixed letters and digits (`VXN4Y67L`) and letter groups (`ABC-D1E`);
+  the code typed is fumi's `value` without spaces and hyphens (`ABCD1E`), and a wait's
+  `codeLength` counts its characters
+  ([delivery 9](#delivery-9-codes-with-letters-and-learned-keywords)).
 - **A mail's sender is its authenticated domain** in the sealed value, as a learned
   email sender is a domain; an SMS's is the phone's `from`. The recipient is the mail's
   `To` header (DKIM-signed when `authenticatedDomain` is set) or the SMS's line, not the
@@ -408,16 +453,17 @@ the owner:
   an address that cannot be compared (`unknown`, such as an SMS's number or a username
   that is no email address) types the code, leaving it to the one-wait rule.
 - **The source's step** comes back sealed with the value as `via` (`site`, `learned` or
-  `model`); an SMS with a WebOTP line counts as `site`. Only `model` with a sender
-  teaches it, and only when the login reaches `authenticated`, not left unconfirmed,
-  straight from Pateat's submission of the code it typed (its fill that submits, its
-  button, or the page submitting the code itself), passing only through
-  `awaiting-result` and `reconciling`. A code the document refused, a fill that failed,
-  a code shown again, a CAPTCHA or other wait for the person, the person typing into the
-  code's inputs, or a login left watching, even one the person then completes, teaches
-  nothing: the person may have typed another code, from another sender. The write is a
-  choice-only settings change (`code-sender`), refused, with a log line, past the
-  settings document's cap.
+  `model`); an SMS with a WebOTP line counts as `site`, a learned keyword as `learned`.
+  Only `model` with a sender or keywords teaches them
+  ([delivery 9](#delivery-9-codes-with-letters-and-learned-keywords)), and only when the
+  login reaches `authenticated`, not left unconfirmed, straight from Pateat's submission
+  of the code it typed (its fill that submits, its button, or the page submitting the
+  code itself), passing only through `awaiting-result` and `reconciling`. A code the
+  document refused, a fill that failed, a code shown again, a CAPTCHA or other wait for
+  the person, the person typing into the code's inputs, or a login left watching, even
+  one the person then completes, teaches nothing: the person may have typed another
+  code, from another sender. The write is a choice-only settings change (`code-sender`),
+  refused, with a log line, past the settings document's cap.
 - **Ending the wait**: the wait's answer, with the code, its recipient and sender, is
   dropped as soon as the fill reads it, and a retried fill types nothing more
   (`delivered`). Once the login settles or is left watching, or leaves the worker's
@@ -618,6 +664,48 @@ confirmed by the owner:
   item's configured passkey stands in for the vault's passkey search, as for its other
   facts.
 
+## Delivery 9: codes with letters and learned keywords
+
+The owner's decision of 2026-12-11 10:50 UTC (above) asked for both; the choices below
+were made by an agent while building it where the owner's words leave room, and are not
+confirmed by the owner:
+
+- **The shape of a code**: 4 to 10 ASCII letters and digits, the lengths fumi's
+  extractor gives (`src/verification-code.ts` at
+  [810c11a](https://github.com/risu729/fumi/commit/810c11a)), typed as fumi's `value`
+  without the spaces and hyphens its letter groups keep (`ABC-D1E` types `ABCD1E`), in
+  the letter case the text wrote. A wait's `codeLength` and a split code count its
+  characters. Masking already covered letters, however split and in any case.
+- **Typing it**: a code with a letter goes only into inputs that take letters. A number
+  or tel input, `inputmode="numeric"` or `"decimal"`, or a `pattern` that refuses the
+  code (or, for a split code, its character) takes digits only: the document then types
+  nothing (`code-letters`), the login ends `challenge` with the page left to the person,
+  the log says `ended` with `letters`, and the popup's notice says the code has letters
+  but the page's code field takes digits only. A split code gets one character per
+  input.
+- **The model's keywords**: Claude's answer gains `keywords`, at most three words copied
+  from the masked sender, subject or text; a keyword the rule above refuses is dropped,
+  never the answer with it, so the check's prompt version changed. Clef's yes-or-no
+  question gives none, and no second question asks for them: a code Clef matched teaches
+  its sender alone. The request log keeps how many keywords came, never one. The service
+  seals the keywords the contract takes with a value the model matched, as `keywords`
+  beside `via: "model"`.
+- **One list**: a keyword is an entry of the same synced `codeSenders` list,
+  `{ site, channel, keyword, learnedAt }` beside a sender's
+  `{ site, channel, sender, learnedAt }`, so senders and keywords share its 300 entries
+  and 32 KiB, its merge between devices and its eviction of the oldest learned; one
+  entry per site, channel and keyword after NFKC and ignoring letter case. The list
+  keeps its name.
+- **A keyword is per channel**: one learned from an SMS matches SMS only, and one
+  learned from mail matches mail only, as a sender is.
+- **Where it is read**: in the sender, subject and text as masked for the model, so a
+  keyword is never found inside a link or a code; an SMS with a WebOTP line for another
+  host is never matched by a keyword, as it is never asked about.
+- **Learning**: the same gate as a sender's (delivery 6): a code Pateat typed that the
+  model matched, followed straight by `authenticated`. The sender and keywords are
+  written in one settings change; an entry the contract refuses is left out, and the log
+  line `learned` carries how many keywords were learned, never a keyword.
+
 ## Delivery
 
 1. This ADR and the plan.
@@ -629,3 +717,4 @@ confirmed by the owner:
 6. The `sent-code` handler and its judge side, which also learns senders.
 7. The badge and popup.
 8. The `sent` route, generation of its first step, and the judge's `link`.
+9. Codes with letters, and learned keywords (owner, 2026-12-11 10:50 UTC).

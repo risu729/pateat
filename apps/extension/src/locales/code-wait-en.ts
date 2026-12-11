@@ -43,6 +43,8 @@ export const codeWaitEn = {
   "the page no longer asked for a code sent to you":
     "the page no longer asked for a code sent to you",
   "the page changed before Pateat could type it": "the page changed before Pateat could type it",
+  "it has letters but the page's code field takes digits only":
+    "it has letters but the page's code field takes digits only",
   "you stopped waiting for it": "you stopped waiting for it",
   "the login ended before Pateat could type it, as when its tab was closed":
     "the login ended before Pateat could type it, as when its tab was closed",

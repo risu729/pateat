@@ -1,9 +1,11 @@
-import type {
-  CodeWaitCreated,
-  CodeWaitRequest,
-  CodeWaitSenders,
-  CodeWaitStatus,
-  SealedCodeWaitValue,
+import {
+  codeKeywordSchema,
+  MAX_CODE_SOURCE_KEYWORDS,
+  type CodeWaitCreated,
+  type CodeWaitRequest,
+  type CodeWaitSenders,
+  type CodeWaitStatus,
+  type SealedCodeWaitValue,
 } from "@pateat/contracts";
 import { DurableObject } from "cloudflare:workers";
 import * as v from "valibot";
@@ -39,7 +41,7 @@ type WaitRow = {
   kind: "code" | "link" | "any";
   code_length: number | null;
   public_key: string;
-  /** The site's learned senders as JSON `CodeWaitSenders`, checked by the route. */
+  /** The site's learned senders and keywords as JSON `CodeWaitSenders`, checked by the route. */
   senders: string;
   since: number;
   expires: number;
@@ -49,6 +51,28 @@ type WaitRow = {
 };
 
 export type CodeWaitRegistration = CodeWaitCreated | "limit" | "bad_key";
+
+/** What `offer()` takes besides the source. */
+export type OfferOptions = {
+  /** The waits the model check answered `yes` for. */
+  modelSaidYes?: readonly string[];
+  /** The keywords the model gave with its `yes`, by wait (ADR 0092, Learned senders and keywords). */
+  modelKeywords?: Readonly<Record<string, readonly string[]>>;
+  /** fumi's `attempt.expiresAt`. */
+  expiresAt?: number;
+};
+
+/**
+ * The keywords a sealed value may carry: those the contract takes, each once ignoring
+ * letter case, at most `MAX_CODE_SOURCE_KEYWORDS`.
+ */
+function learnableKeywords(keywords: readonly string[]): string[] {
+  const kept = new Map<string, string>();
+  for (const keyword of keywords)
+    if (v.is(codeKeywordSchema, keyword) && !kept.has(keyword.toLowerCase()))
+      kept.set(keyword.toLowerCase(), keyword);
+  return [...kept.values()].slice(0, MAX_CODE_SOURCE_KEYWORDS);
+}
 
 /** What the match reads of a stored wait. */
 const matchedWait = (row: WaitRow): MatchedWait => ({
@@ -178,7 +202,7 @@ export class CodeWaits extends DurableObject<Env> {
     const id = crypto.randomUUID();
     const expires = now + CODE_WAIT_MS;
     const { kty, crv, x, y } = request.publicKey;
-    const { email, sms } = request.senders ?? { email: [], sms: [] };
+    const { email, sms, keywords } = request.senders ?? { email: [], sms: [] };
     this.ctx.storage.sql.exec(
       `INSERT INTO waits (id, device_id, site, title, channel, kind, code_length, public_key,
         senders, since, expires, state) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'waiting')`,
@@ -190,7 +214,11 @@ export class CodeWaits extends DurableObject<Env> {
       request.kind,
       request.codeLength ?? null,
       JSON.stringify({ kty, crv, x, y }),
-      JSON.stringify({ email, sms } satisfies CodeWaitSenders),
+      JSON.stringify({
+        email,
+        sms,
+        keywords: keywords ?? { email: [], sms: [] },
+      } satisfies CodeWaitSenders),
       now,
       expires,
     );
@@ -311,22 +339,18 @@ export class CodeWaits extends DurableObject<Env> {
    * attempt expired (`expiresAt`, fumi's `attempt.expiresAt`) answers `retryable_error`
    * with no effect, as fumi's protocol asks of a strict receiver just before its claim. A
    * source that fails `codeOfferSchema` matches nothing. Each wait is matched with the
-   * learned senders it was registered with. No other call runs until it is done, so two
+   * learned senders and keywords it was registered with. A value the model check matched is
+   * sealed with the keywords the model gave for its wait (`modelKeywords`), those the
+   * contract takes, for the extension to learn. No other call runs until it is done, so two
    * offers never both see a wait as waiting.
    */
-  async offer(
-    source: CodeOffer,
-    options: { modelSaidYes?: readonly string[]; expiresAt?: number } = {},
-  ): Promise<CodeOfferResult> {
+  async offer(source: CodeOffer, options: OfferOptions = {}): Promise<CodeOfferResult> {
     const checked = v.safeParse(codeOfferSchema, source);
     if (!checked.success) return "not_applicable";
     return this.ctx.blockConcurrencyWhile(() => this.#offer(checked.output, options));
   }
 
-  async #offer(
-    source: CodeOffer,
-    options: { modelSaidYes?: readonly string[]; expiresAt?: number },
-  ): Promise<CodeOfferResult> {
+  async #offer(source: CodeOffer, options: OfferOptions): Promise<CodeOfferResult> {
     const stored = this.#receipt(source.operationId);
     if (stored) return stored.request_sha256 === source.requestSha256 ? stored.result : "rejected";
     const now = Date.now();
@@ -337,7 +361,7 @@ export class CodeWaits extends DurableObject<Env> {
       const value = matchOffer(wait, source, said.has(row.id));
       if (value) matches.push({ row, value });
     }
-    const result = await this.#give(matches, source);
+    const result = await this.#give(matches, source, options.modelKeywords ?? {});
     this.ctx.storage.sql.exec(
       "INSERT INTO receipts (operation_id, request_sha256, result, created_at) VALUES (?, ?, ?, ?)",
       source.operationId,
@@ -352,6 +376,7 @@ export class CodeWaits extends DurableObject<Env> {
   async #give(
     matches: { row: WaitRow; value: MatchedValue }[],
     source: CodeOffer,
+    modelKeywords: Readonly<Record<string, readonly string[]>>,
   ): Promise<StoredOfferResult> {
     const forget = (id: string, state: State) => {
       this.ctx.storage.sql.exec("UPDATE waits SET state = ?, value = NULL WHERE id = ?", state, id);
@@ -371,6 +396,8 @@ export class CodeWaits extends DurableObject<Env> {
       forget(row.id, "spoiled");
       return "handled";
     }
+    const keywords =
+      value.via === "model" ? learnableKeywords(modelKeywords[row.id] ?? []) : undefined;
     let sealed: SealedCodeWaitValue;
     try {
       sealed = await sealValue(JSON.parse(row.public_key), row.id, {
@@ -378,6 +405,7 @@ export class CodeWaits extends DurableObject<Env> {
         recipient: source.recipient,
         sender: source.sender,
         channel: source.channel === "mail" ? "email" : "sms",
+        ...(keywords?.length ? { keywords } : {}),
       });
     } catch {
       // Nothing of the source is stored, so it stays the person's; the wait's login ends.

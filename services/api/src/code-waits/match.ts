@@ -1,14 +1,18 @@
-import type { CodeWaitSenders } from "@pateat/contracts";
+import { codeKeywordIn, type CodeWaitSenders } from "@pateat/contracts";
 import { registrableSite } from "@pateat/contracts/site";
+import { HOST_NAME, maskSource } from "./mask";
 import type { CodeOffer } from "./offer";
 
 /**
  * Which step of the check (ADR 0092, Matching) let the source through: `site` for step 1
  * (mail of the site's own domain, an SMS that names it), `learned` for step 2 (a learned
- * sender) and `model` for step 3 (the model check). The extension learns a sender only
- * from a code that came through `model`.
+ * sender) or step 3 (a learned keyword), and `model` for step 4 (the model check). The
+ * extension learns a sender and keywords only from a code that came through `model`.
  */
 export type MatchedVia = "site" | "learned" | "model";
+
+/** The step inside the match: a learned keyword is told apart, as it never gives a link. */
+type Step = "site" | "learned" | "keyword" | "model";
 
 type MatchedCode =
   | { kind: "code"; value: string }
@@ -27,7 +31,7 @@ export type MatchedWait = {
   codeLength: number | null;
   since: number;
   expires: number;
-  /** The site's learned senders the wait was registered with (ADR 0092). */
+  /** The site's learned senders and keywords the wait was registered with (ADR 0092). */
   senders: CodeWaitSenders;
 };
 
@@ -85,13 +89,6 @@ export function linkHostFits(host: string, wait: Pick<MatchedWait, "site" | "sen
 }
 
 /**
- * A host name as written in a text, for a case-insensitive `u` pattern: dot-separated
- * labels of letters, digits and hyphens ending in a top-level domain. Shared with
- * `maskSource`, which masks such a host followed by a path.
- */
-export const HOST_NAME = String.raw`(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})`;
-
-/**
  * Host names in a text, whole: a name is never cut out of a longer one, so `notluma.com`,
  * `evil_luma.com` and `luma.com.example` do not name `luma.com`. Covers a URL's host and
  * a bare domain or address.
@@ -128,27 +125,54 @@ function senderLearned(sender: string | null, wait: MatchedWait) {
 /** Whether an SMS text holds a WebOTP line, which alone names the site it is for. */
 const hasWebOtpLine = (text: string) => [...text.matchAll(WEBOTP_LINE)].length > 0;
 
+/** Each source's sender, subject and text masked as the model check reads them. */
+const maskedOffers = new WeakMap<CodeOffer, string[]>();
+
+/** The source's sender, subject and text with every code and link masked (`maskSource`). */
+function maskedFields(offer: CodeOffer): string[] {
+  const known = maskedOffers.get(offer);
+  if (known) return known;
+  const masked = [offer.sender, offer.subject, offer.text].flatMap((field) =>
+    field ? [maskSource(field, offer)] : [],
+  );
+  maskedOffers.set(offer, masked);
+  return masked;
+}
+
 /**
- * Whether the source is from the wait's site by steps 1 and 2 of the mail or SMS check, or
- * by step 3 when `modelSaidYes`: the model check answered `yes` for this wait. A link
- * comes only from mail that met step 1 or 2, never from an SMS, and never from a step that
- * asks a model.
+ * Step 3 of the mail and SMS checks (ADR 0092, Learned senders and keywords): a keyword
+ * learned for the site on the source's channel is in its sender, subject or text as the
+ * model check reads them, masked, so never inside a link or a code (`codeKeywordIn`).
  */
-function sourceFits(
-  wait: MatchedWait,
-  offer: CodeOffer,
-  modelSaidYes: boolean,
-): MatchedVia | undefined {
+function keywordLearned(wait: MatchedWait, offer: CodeOffer, channel: "email" | "sms"): boolean {
+  const learned = wait.senders.keywords?.[channel] ?? [];
+  if (!learned.length) return false;
+  const fields = maskedFields(offer);
+  return learned.some((keyword) => fields.some((field) => codeKeywordIn(field, keyword)));
+}
+
+/**
+ * Which step the source meets for the wait: steps 1 to 3 of the mail or SMS check, or step
+ * 4 when `modelSaidYes`: the model check answered `yes` for this wait. A link comes only
+ * from mail that met step 1 or 2, never from an SMS, a learned keyword or a step that asks
+ * a model; so a `link` wait never reaches step 3 or 4.
+ */
+function sourceFits(wait: MatchedWait, offer: CodeOffer, modelSaidYes: boolean): Step | undefined {
   if (offer.channel === "mail") {
     if (wait.channel === "sms" || offer.authenticatedDomain === null) return undefined;
     const step = mailStep(offer.authenticatedDomain, wait);
     if (step !== undefined) return step;
-    return modelSaidYes && wait.kind !== "link" ? "model" : undefined;
+    if (wait.kind === "link") return undefined;
+    if (keywordLearned(wait, offer, "email")) return "keyword";
+    return modelSaidYes ? "model" : undefined;
   }
   if (wait.kind === "link" || wait.channel === "email") return undefined;
   if (textNamesSite(offer.text ?? "", wait.site)) return "site";
   if (senderLearned(offer.sender, wait)) return "learned";
-  return modelSaidYes && !hasWebOtpLine(offer.text ?? "") ? "model" : undefined;
+  // A WebOTP line for another host names that host alone.
+  if (hasWebOtpLine(offer.text ?? "")) return undefined;
+  if (keywordLearned(wait, offer, "sms")) return "keyword";
+  return modelSaidYes ? "model" : undefined;
 }
 
 /** A link's normalized URL when it is an https link of the wait without user info. */
@@ -183,7 +207,7 @@ function oneLink(wait: MatchedWait, offer: CodeOffer): string | undefined {
  * code twice, or one link written two ways that normalize to the same URL, is one. An
  * `any` wait (ADR 0092, delivery 8) takes the one code and the one link together, each
  * by its own rule, and a link only from mail that met step 1 or 2 of the mail check
- * (`linkAllowed`), never through the model.
+ * (`linkAllowed`), never through a learned keyword or the model.
  */
 function valueOf(wait: MatchedWait, offer: CodeOffer, linkAllowed = true): MatchedCode | undefined {
   if (wait.kind === "code") {
@@ -206,8 +230,8 @@ function inWindow(wait: MatchedWait, offer: CodeOffer): boolean {
 
 /**
  * The code or link `offer` gives `wait`, or `undefined` when it does not match it.
- * `modelSaidYes` is the model check's answer for this wait (ADR 0092, Matching, step 3),
- * asked only where `needsModelCheck` said so.
+ * `modelSaidYes` is the model check's answer for this wait (ADR 0092, Matching, step 4),
+ * asked only where `needsModelCheck` said so. A learned keyword's match is `learned`.
  */
 export function matchOffer(
   wait: MatchedWait,
@@ -215,17 +239,19 @@ export function matchOffer(
   modelSaidYes = false,
 ): MatchedValue | undefined {
   if (!inWindow(wait, offer)) return undefined;
-  const via = sourceFits(wait, offer, modelSaidYes);
-  const value = via && valueOf(wait, offer, via !== "model");
-  return value && via ? { ...value, via } : undefined;
+  const step = sourceFits(wait, offer, modelSaidYes);
+  if (step === undefined) return undefined;
+  const value = valueOf(wait, offer, step === "site" || step === "learned");
+  return value && { ...value, via: step === "keyword" ? "learned" : step };
 }
 
 /**
  * Whether `offer` matches `wait` by every rule but the sender (the time, the channel, the
- * kind and the one code of the wait's length), fails steps 1 and 2, and reaches step 3,
+ * kind and the one code of the wait's length), fails steps 1 to 3, and reaches step 4,
  * which asks the model: mail of an authenticated domain that is neither the site nor
- * learned, or an SMS without a WebOTP line. Only a code wait, or an `any` wait for its
- * code alone, is ever asked about, so ordinary mail and every link cost no model call.
+ * learned, or an SMS without a WebOTP line, holding no learned keyword. Only a code wait,
+ * or an `any` wait for its code alone, is ever asked about, so ordinary mail and every
+ * link cost no model call.
  */
 export function needsModelCheck(wait: MatchedWait, offer: CodeOffer): boolean {
   if (wait.kind === "link" || !inWindow(wait, offer) || sourceFits(wait, offer, false))

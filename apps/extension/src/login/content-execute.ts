@@ -70,7 +70,7 @@ import { type ExecutionDetail, type ExecutionFailure, type TargetState, signInSl
 import type { ContentSession } from "./content-session";
 import type { ExecuteCommand, Respond } from "./content-command";
 import { answerExecution } from "./content-execute-answer";
-import { sentCodeRefusal, sentCodeTyped } from "./content-sent-code";
+import { sentCodeLetters, sentCodeRefusal, sentCodeTyped } from "./content-sent-code";
 import { accountChecks } from "./content-account-check";
 import {
   pagePath,
@@ -453,6 +453,17 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
           : parts.has(input)
             ? splitFits(parts.get(input)!, value.value)
             : groups.has(input) || fitsControl(input, value);
+      // A sent code with a letter goes only into inputs that take letters (ADR 0092).
+      const sentValue = command.values.find((entry) => entry.slot === SENT_CODE_HANDLER_SLOT);
+      const letters =
+        sentValue && step.fields.length === 1
+          ? sentCodeLetters(
+              split ??
+                (writableInputs as Control[]).filter((input) => input instanceof HTMLInputElement),
+              sentValue.value,
+            )
+          : undefined;
+      if (letters) return fail("value-mismatch", letters);
       // Every value must fit its input before anything is filled (ADR 0010).
       if (
         step.fields.some(

@@ -762,9 +762,10 @@ export type LoginReport = (
        * code was sent to another address, and `ended` with the wait's status as `reason`
        * (`expired`, `ambiguous`, `spoiled`, `gone`, `lost` or a request's failure) when it
        * brought no code, `delivered` for a fill retried after the code went in, or
-       * `not-sent` or `unwatched` when the document refused the code (ADR 0092); `learned` or `not-learned` with
-       * `reason` for the sender a code taught. `waitedMs` is how long the code took.
-       * Never a code, a sender, a recipient or a title.
+       * `not-sent`, `unwatched` or `letters` when the document refused the code (ADR 0092);
+       * `learned` or `not-learned` with `reason` for the sender and keywords a code taught,
+       * and `keywords`, how many keywords it learned. `waitedMs` is how long the code took.
+       * Never a code, a sender, a keyword, a recipient or a title.
        */
       type: "code-wait";
       tabId: number;
@@ -791,6 +792,7 @@ export type LoginReport = (
       via?: "site" | "learned" | "model";
       reason?: string;
       waitedMs?: number;
+      keywords?: number;
     }
   | {
       type: "handler";

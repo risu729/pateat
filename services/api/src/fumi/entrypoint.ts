@@ -85,7 +85,8 @@ const workerClock: OfferClock = {
  * within one budget, made when the first check starts: `MODEL_CHECK_MS`, or less when
  * fumi's `attempt.expiresAt` comes sooner, less `CLAIM_RESERVE_MS` for the claim. The
  * subject, text and sender are masked (`maskSource`). Then it matches with the waits the
- * model answered `yes` for and claims, and stores the result. An attempt already expired
+ * model answered `yes` for, sealing the keywords the model named the site by with a value
+ * it matched (ADR 0092, Learned senders and keywords), and claims, and stores the result. An attempt already expired
  * asks no model and goes straight to the object, which answers its stored result or
  * `retryable_error`; one with no budget left asks no model either, so no wait matches by
  * the model check.
@@ -112,6 +113,7 @@ export async function takeFumiOffer(
   const { expiresAt } = offer.attempt;
   const questions = clock.now() < expiresAt ? await waits.modelQuestions(source) : [];
   const modelSaidYes: string[] = [];
+  const modelKeywords: Record<string, string[]> = {};
   const budget = Math.min(MODEL_CHECK_MS, expiresAt - clock.now() - CLAIM_RESERVE_MS);
   if (questions.length && budget > 0) {
     const signal = clock.deadline(budget);
@@ -135,10 +137,17 @@ export async function takeFumiOffer(
       ),
     );
     questions.forEach((question, index) => {
-      if (answers[index] === "yes") modelSaidYes.push(question.waitId);
+      const answer = answers[index];
+      if (answer?.answer !== "yes") return;
+      modelSaidYes.push(question.waitId);
+      if (answer.keywords.length) modelKeywords[question.waitId] = answer.keywords;
     });
   }
-  const result: CodeOfferResult = await waits.offer(source, { modelSaidYes, expiresAt });
+  const result: CodeOfferResult = await waits.offer(source, {
+    modelSaidYes,
+    modelKeywords,
+    expiresAt,
+  });
   return receiptOf(request, result);
 }
 

@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import * as v from "valibot";
 import {
+  codeKeywordAllowed,
+  codeKeywordEntrySchema,
+  codeKeywordIn,
   codeSenderKey,
   codeSenderSchema,
+  codeWaitPlainValueSchema,
   codeWaitRequestSchema,
   createDefaultSettings,
   learnCodeSender,
@@ -13,7 +17,9 @@ import {
   MAX_SETTINGS_DOCUMENT_BYTES,
   newestCodeSenders,
   settingsDocumentBytes,
+  type CodeKeyword,
   type CodeSender,
+  type LearnedCodeEntry,
 } from "./index";
 
 // Synthetic sites and senders only.
@@ -31,6 +37,12 @@ const sms = (sender: string, minute = 0, site = "bank.example"): CodeSender => (
   sender,
   learnedAt: at(minute),
 });
+const keyword = (
+  word: string,
+  minute = 0,
+  channel: "email" | "sms" = "sms",
+  site = "bank.example",
+): CodeKeyword => ({ site, channel, keyword: word, learnedAt: at(minute) });
 const settings = (codeSenders: unknown) => ({ ...createDefaultSettings(), codeSenders });
 /** `count` distinct senders, the first learned earliest. */
 const many = (count: number) =>
@@ -187,5 +199,142 @@ describe("a code wait's learned senders (ADR 0092)", () => {
       { email: [] },
     ])
       expect(v.is(codeWaitRequestSchema, request(senders))).toBe(false);
+  });
+});
+
+describe("learned code keywords (ADR 0092)", () => {
+  it("are entries of the same list, of a site, a channel, a keyword and when", () => {
+    const list: LearnedCodeEntry[] = [sms("SMBC"), keyword("SMBC"), keyword("三井住友銀行")];
+    expect(v.is(localSettingsSchema, settings(list))).toBe(true);
+    expect(v.is(codeKeywordEntrySchema, keyword("Luma", 0, "email", "luma.com"))).toBe(true);
+    // An entry is a sender or a keyword, never both.
+    expect(v.is(localSettingsSchema, settings([{ ...sms("SMBC"), keyword: "SMBC" }]))).toBe(false);
+    expect(v.is(localSettingsSchema, settings([{ ...keyword("SMBC"), channel: "any" }]))).toBe(
+      false,
+    );
+  });
+
+  it("take a keyword that names a site, by a simple rule", () => {
+    for (const word of ["SMBC", "三井住友銀行", "住友", "Luma", "smbc.co.jp", "Example Bank"])
+      expect(codeKeywordAllowed(word)).toBe(true);
+    for (const word of [
+      "Lu",
+      "銀",
+      "x".repeat(41),
+      "2468",
+      "+81 0000",
+      "code",
+      "Verification",
+      "認証",
+      "コード",
+      "ログイン",
+      "password",
+      "[code]",
+      "SMBC [link]",
+      " SMBC",
+      "SMBC  Bank",
+      "ＳＭＢＣ",
+      "SM\u0007BC",
+    ])
+      expect(codeKeywordAllowed(word)).toBe(false);
+  });
+
+  it("hold one entry per site, channel and keyword, after NFKC and ignoring letter case", () => {
+    expect(codeSenderKey(keyword("SMBC"))).toBe(codeSenderKey(keyword("smbc", 5)));
+    expect(codeSenderKey(keyword("SMBC"))).toBe(
+      codeSenderKey({ ...keyword("x"), keyword: "ＳＭＢＣ" }),
+    );
+    expect(codeSenderKey(keyword("SMBC"))).not.toBe(codeSenderKey(sms("SMBC")));
+    expect(codeSenderKey(keyword("SMBC"))).not.toBe(codeSenderKey(keyword("SMBC", 0, "email")));
+    expect(v.is(localSettingsSchema, settings([keyword("SMBC"), keyword("smbc", 5)]))).toBe(false);
+  });
+
+  it("are learned like senders: replaced in place, normalized, the oldest dropped first", () => {
+    expect(learnCodeSender([keyword("SMBC")], { ...keyword("x", 9), keyword: "ＳＭＢＣ" })).toEqual(
+      [keyword("SMBC", 9)],
+    );
+    const full = many(MAX_CODE_SENDERS);
+    const learned = learnCodeSender(full, keyword("SMBC", 59));
+    expect(learned).toHaveLength(MAX_CODE_SENDERS);
+    expect(learned).not.toContainEqual(full[0]);
+    expect(learned.at(-1)).toEqual(keyword("SMBC", 59));
+    expect(v.is(localSettingsSchema, settings(learned))).toBe(true);
+  });
+
+  it("share the list's byte cap with senders", () => {
+    const long = (index: number) => `${String(index).padStart(3, "0")}${"k".repeat(37)}`;
+    const entries = Array.from({ length: MAX_CODE_SENDERS }, (_, index) =>
+      keyword(long(index), index % 60, "sms", `${"s".repeat(60)}${index}.example`),
+    );
+    const kept = newestCodeSenders(entries);
+    expect(new TextEncoder().encode(JSON.stringify(kept)).length).toBeLessThanOrEqual(
+      MAX_CODE_SENDERS_BYTES,
+    );
+    expect(kept.length).toBeLessThan(MAX_CODE_SENDERS);
+    expect(v.is(localSettingsSchema, settings(kept))).toBe(true);
+  });
+});
+
+describe("a learned keyword in a text (ADR 0092)", () => {
+  it("is found as a whole word, ignoring letter case and after NFKC", () => {
+    expect(codeKeywordIn("Your SMBC code is [code]", "smbc")).toBe(true);
+    expect(codeKeywordIn("ＳＭＢＣ: [code]", "SMBC")).toBe(true);
+    expect(codeKeywordIn("smbc.co.jp", "SMBC")).toBe(true);
+    expect(codeKeywordIn("SMBCからのお知らせ", "SMBC")).toBe(true);
+    expect(codeKeywordIn("Example  Bank", "Example Bank")).toBe(true);
+    expect(codeKeywordIn("SMBCX code", "SMBC")).toBe(false);
+    expect(codeKeywordIn("XSMBC code", "SMBC")).toBe(false);
+    expect(codeKeywordIn("Luma2 code", "Luma")).toBe(false);
+  });
+
+  it("is found anywhere for Japanese writing, which has no spaces", () => {
+    expect(codeKeywordIn("【三井住友銀行】ワンタイムパスワード", "三井住友銀行")).toBe(true);
+    expect(codeKeywordIn("三井住友銀行カード", "住友")).toBe(true);
+    expect(codeKeywordIn("みずほ銀行", "三井住友銀行")).toBe(false);
+  });
+});
+
+describe("a code wait's learned keywords (ADR 0092)", () => {
+  const request = (senders: unknown) => ({
+    site: "bank.example",
+    title: "Bank",
+    channel: "any",
+    kind: "code",
+    publicKey: { kty: "EC", crv: "P-256", x: "A".repeat(43), y: "B".repeat(43) },
+    senders,
+  });
+  const words = (count: number) => Array.from({ length: count }, (_, i) => `Word${i}`);
+
+  it(`take at most ${MAX_CODE_WAIT_SENDERS} keywords of each channel, checked as the list's`, () => {
+    const keywords = (ofEmail: unknown, ofSms: unknown) => ({
+      email: [],
+      sms: [],
+      keywords: { email: ofEmail, sms: ofSms },
+    });
+    expect(v.is(codeWaitRequestSchema, request(keywords(words(20), words(20))))).toBe(true);
+    expect(v.is(codeWaitRequestSchema, request({ email: [], sms: [] }))).toBe(true);
+    for (const senders of [
+      keywords(words(21), []),
+      keywords([], words(21)),
+      keywords(["code"], []),
+      keywords([], ["2468"]),
+      { email: [], sms: [], keywords: { email: [] } },
+    ])
+      expect(v.is(codeWaitRequestSchema, request(senders))).toBe(false);
+  });
+
+  it("are sealed with a code of letters the model matched, one to three of them", () => {
+    const plain = (keywords: unknown) => ({
+      kind: "code",
+      value: "VXN4Y67L",
+      recipient: null,
+      sender: "SMBC",
+      channel: "sms",
+      via: "model",
+      keywords,
+    });
+    expect(v.is(codeWaitPlainValueSchema, plain(["SMBC", "三井住友銀行"]))).toBe(true);
+    for (const keywords of [[], ["Lu"], ["One1", "Two2", "Three3", "Four4"], ["code"]])
+      expect(v.is(codeWaitPlainValueSchema, plain(keywords))).toBe(false);
   });
 });

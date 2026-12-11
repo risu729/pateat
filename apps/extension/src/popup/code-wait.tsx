@@ -50,6 +50,7 @@ const NOTICE_REASONS = {
   typed: "you typed in the code field",
   "not-sent": "the page no longer asked for a code sent to you",
   unwatched: "the page changed before Pateat could type it",
+  letters: "it has letters but the page's code field takes digits only",
   stopped: "you stopped waiting for it",
   ended: "the login ended before Pateat could type it, as when its tab was closed",
 } as const satisfies Record<CodeNoticeReason, string>;

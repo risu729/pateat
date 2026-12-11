@@ -64,7 +64,7 @@ const watch = () =>
   ask({ type: "login.sent-code.watch", path: path(), target: id("code"), timeoutMs: 60_000 });
 let operations = 0;
 /** The document's answer to the `sent-code` handler's fill of `#code`, submitted by `#go`. */
-async function fillCode() {
+async function fillCode(code = "482913") {
   operations += 1;
   const answer = (await ask({
     type: "login.execute",
@@ -83,14 +83,15 @@ async function fillCode() {
         fields: [{ slot: "sent-code", target: id("code") }],
       },
     },
-    values: [{ slot: "sent-code", value: "482913", secret: "otp" }],
+    values: [{ slot: "sent-code", value: code, secret: "otp" }],
     code: { submit: id("go") },
   })) as Record<string, unknown>;
   const { operationId: _operation, documentId: _document, ...rest } = answer;
   return rest;
 }
-async function install() {
-  document.body.innerHTML = `<form><p id="hint">We emailed you a code.</p><input id="code" autocomplete="one-time-code" inputmode="numeric" aria-describedby="hint"><input id="other"><button id="go" type="button">Verify</button></form>`;
+const numericInput = `<input id="code" autocomplete="one-time-code" inputmode="numeric" aria-describedby="hint">`;
+async function install(inputs = numericInput) {
+  document.body.innerHTML = `<form><p id="hint">We emailed you a code.</p>${inputs}<input id="other"><button id="go" type="button">Verify</button></form>`;
   uninstall = installLoginContent();
   await vi.waitFor(() =>
     expect(sent.some((entry) => typeof entry["token"] === "string")).toBe(true),
@@ -146,5 +147,65 @@ describe("the fill of a code sent to the person (ADR 0092)", () => {
       mutation: "none",
     });
     expect($("#code").value).toBe("");
+  });
+});
+
+// Owner, 2026-12-11 10:50 UTC: codes with letters are typed too, into inputs that take them.
+describe("the fill of a sent code with letters (ADR 0092)", () => {
+  const letters = { ok: false, reason: "value-mismatch", detail: "code-letters", mutation: "none" };
+  /** Six one-character inputs of a split code, the first named `#code`. */
+  const split = (attributes: string) =>
+    Array.from(
+      { length: 6 },
+      (_, index) =>
+        `<input id="${index ? `digit${index}` : "code"}" maxlength="1" autocomplete="one-time-code" ${attributes} aria-describedby="hint">`,
+    ).join("");
+
+  it("types it into a text input", async () => {
+    await install(`<input id="code" autocomplete="one-time-code" aria-describedby="hint">`);
+    expect(await watch()).toEqual({ ok: true });
+    expect(await fillCode("VXN4Y67L")).toEqual({ ok: true, mutation: "possible" });
+    expect($("#code").value).toBe("VXN4Y67L");
+  });
+
+  it.each([
+    ["inputmode numeric", numericInput],
+    [
+      "a digits pattern",
+      `<input id="code" autocomplete="one-time-code" pattern="[0-9]*" aria-describedby="hint">`,
+    ],
+    [
+      "a tel input",
+      `<input id="code" type="tel" autocomplete="one-time-code" maxlength="8" aria-describedby="hint">`,
+    ],
+  ])("refuses it, typing nothing, for an input with %s", async (_, inputs) => {
+    await install(inputs);
+    expect(await watch()).toEqual({ ok: true });
+    expect(await fillCode("VXN4Y67L")).toEqual(letters);
+    expect($("#code").value).toBe("");
+  });
+
+  it("still types a code of digits into a digits-only input", async () => {
+    await install(
+      `<input id="code" autocomplete="one-time-code" pattern="[0-9]*" aria-describedby="hint">`,
+    );
+    expect(await watch()).toEqual({ ok: true });
+    expect(await fillCode("482913")).toEqual({ ok: true, mutation: "possible" });
+  });
+
+  it("types one character into each input of a split code", async () => {
+    await install(split(""));
+    expect(await watch()).toEqual({ ok: true });
+    expect(await fillCode("ABCD1E")).toEqual({ ok: true, mutation: "possible" });
+    const typed = [...document.querySelectorAll<HTMLInputElement>("input[maxlength='1']")];
+    expect(typed.map((input) => input.value).join("")).toBe("ABCD1E");
+  });
+
+  it("refuses it for a split code of digits-only inputs", async () => {
+    await install(split(`inputmode="numeric"`));
+    expect(await watch()).toEqual({ ok: true });
+    expect(await fillCode("ABCD1E")).toEqual(letters);
+    const typed = [...document.querySelectorAll<HTMLInputElement>("input[maxlength='1']")];
+    expect(typed.map((input) => input.value).join("")).toBe("");
   });
 });

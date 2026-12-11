@@ -419,7 +419,9 @@ describe("matching mail", () => {
 
   it.each([
     ["a receive time that is no ISO timestamp", { receivedAt: "yesterday" }],
-    ["a code with a letter", { codes: [{ value: "12345a", display: "12345a" }] }],
+    ["a code with a separator", { codes: [{ value: "ABC-D1E", display: "ABC-D1E" }] }],
+    ["a code of other letters", { codes: [{ value: "12345é", display: "12345é" }] }],
+    ["a code too long", { codes: [{ value: "ABCDE123456", display: "ABCDE123456" }] }],
     ["a code without a display", { codes: [{ value: "123456", display: "" }] }],
     ["a code too short", { codes: [{ value: "123", display: "123" }] }],
     [

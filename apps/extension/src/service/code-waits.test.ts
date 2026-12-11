@@ -374,6 +374,34 @@ describe("learnedCodeWaitSenders", () => {
     expect(learnedCodeWaitSenders(undefined, "luma.com")).toEqual({ email: [], sms: [] });
   });
 
+  it("sends the site's keywords of each channel apart from its senders, newest first", () => {
+    const keyword = (site: string, channel: "email" | "sms", word: string, minute: number) =>
+      ({
+        site,
+        channel,
+        keyword: word,
+        learnedAt: new Date(Date.UTC(2026, 11, 11, 6, minute)).toISOString(),
+      }) as const;
+    const list = [
+      learned("luma.com", "sms", "LUMA", 1),
+      keyword("luma.com", "sms", "Luma Old", 2),
+      keyword("luma.com", "email", "Luma Mail", 3),
+      keyword("other.example", "sms", "Other", 4),
+      keyword("luma.com", "sms", "Luma New", 5),
+    ];
+    expect(learnedCodeWaitSenders(list, "luma.com")).toEqual({
+      email: [],
+      sms: ["LUMA"],
+      keywords: { email: ["Luma Mail"], sms: ["Luma New", "Luma Old"] },
+    });
+    const many = Array.from({ length: 25 }, (_, minute) =>
+      keyword("luma.com", "email", `Word${minute}`, minute),
+    );
+    const { keywords } = learnedCodeWaitSenders(many, "luma.com");
+    expect(keywords?.email).toHaveLength(20);
+    expect(keywords?.email[0]).toBe("Word24");
+  });
+
   it("sends at most 20 of each channel, the newest", () => {
     const list = Array.from({ length: 25 }, (_, minute) =>
       learned("luma.com", "sms", `S${minute}`, minute),

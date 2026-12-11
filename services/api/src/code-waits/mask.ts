@@ -1,8 +1,14 @@
-import { HOST_NAME } from "./match";
-
 // What the model check of ADR 0092 (Matching, step 3) may read of a mail or SMS: its text
 // with every code replaced by `[code]` and every link by `[link]`, so neither a code nor a
-// sign-in URL leaves the service.
+// sign-in URL leaves the service. A learned keyword is looked for in the same masked text,
+// so a keyword never matches inside a link.
+
+/**
+ * A host name as written in a text, for a case-insensitive `u` pattern: dot-separated
+ * labels of letters, digits and hyphens ending in a top-level domain. Shared with the
+ * match's `textNamesSite`.
+ */
+export const HOST_NAME = String.raw`(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})`;
 
 /** A character of a URL as written in a text: up to a space, a quote or a bracket. */
 const URL_CHARACTER = String.raw`[^\s<>"'\x60()[\]{}「」『』（）【】]`;

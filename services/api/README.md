@@ -107,14 +107,17 @@ that provider's sign-in origin (ADR 0085); the management Vaults page lists them
 removes one, as nothing prunes a mapping whose account no device has any more. A learned
 code sender (`codeSenders`, ADR 0092) names a registrable domain as `site`, a `channel`
 (`email` or `sms`), the `sender` (a lowercase domain, or a trimmed SMS sender of at most
-32 characters) and `learnedAt`, an ISO 8601 instant; at most 300, one per site, channel
-and sender ignoring case. No page shows them. An omitted optional field is absent from
-the replacement too: omitting `detailLinks`, `ssoMappings` or `codeSenders` removes the
-stored entries, as an empty list does. Callers that change another setting must
-include the entries they keep. The extension's device sync, extension profile editor
-and management editor send their full edited document. This replacement rule does not
-enforce the combined size of shared settings with every other profile; that remains a
-separate limit check.
+32 characters) and `learnedAt`, an ISO 8601 instant; a learned keyword (delivery 9 of
+ADR 0092) has a `keyword` in place of `sender`, a word of 3 to 40 characters (2 in
+Chinese, Japanese or Korean writing) that names the site and that the contract's rule
+takes (`codeKeywordAllowed`). At most 300 entries of both, one per site, channel and
+sender ignoring case, and one per site, channel and keyword after NFKC ignoring case. No
+page shows them. An omitted optional field is absent from the replacement too: omitting
+`detailLinks`, `ssoMappings` or `codeSenders` removes the stored entries, as an empty
+list does. Callers that change another setting must include the entries they keep. The
+extension's device sync, extension profile editor and management editor send their full
+edited document. This replacement rule does not enforce the combined size of shared
+settings with every other profile; that remains a separate limit check.
 
 One Cloudflare Access application covers the whole host, and a more specific Bypass
 application exempts `/v1/*`, `/health`, `/.well-known/openid-configuration`,
@@ -866,22 +869,24 @@ holds nothing of it. `POST /v1/code-waits` takes
 registrable domain (lowercase, Public Suffix List with its private section, no IP
 address), its title (at most 300 characters), `email`, `sms` or `any`, `code` or `link`,
 the code's length (4 to 10, code waits only), the public P-256 ECDH JWK the extension
-made for this wait, and the site's learned senders from the owner's synced `codeSenders`
-as `{ email, sms }`, at most 20 of each: lowercase domain names without a trailing dot,
-never an IP address or a bare public suffix, and trimmed SMS senders of 1 to 32
-characters without control characters. Absent `senders` is the same as none. The object
-stores the senders with the wait in the clear, as they are settings the service already
-holds, and never logs them. It stamps `since` with its own clock; `expires` is ten
-minutes later. A wait is the registering device's, and an owner holds at most 8 live
-waits.
+made for this wait, and the site's learned senders and keywords from the owner's synced
+`codeSenders` as `{ email, sms, keywords?: { email, sms } }`, at most 20 of each:
+lowercase domain names without a trailing dot, never an IP address or a bare public
+suffix, trimmed SMS senders of 1 to 32 characters without control characters, and
+keywords the contract's rule takes. Absent `senders` or `keywords` is the same as none.
+The object stores the senders with the wait in the clear, as they are settings the
+service already holds, and never logs them. It stamps `since` with its own clock;
+`expires` is ten minutes later. A wait is the registering device's, and an owner holds
+at most 8 live waits.
 
-`offer(source, { modelSaidYes, expiresAt })` is a plain RPC method that fumi reaches
-through `FumiOffer` ([below](#fumioffer)). Each wait is matched with the senders it was
-registered with. It first checks the source with Valibot (`src/code-waits/offer.ts`): an
-ISO timestamp or null as `receivedAt`, bounded strings (4,096 characters for a header,
-16,384 for the text), at most 20 codes of 4 to 10 digits, each with fumi's `display`,
-and 50 `https` links of at most 2,048 characters; a source that fails matches nothing
-and leaves no result. A source matches a wait when fumi's receive time is in
+`offer(source, { modelSaidYes, modelKeywords, expiresAt })` is a plain RPC method that
+fumi reaches through `FumiOffer` ([below](#fumioffer)). Each wait is matched with the
+senders it was registered with. It first checks the source with Valibot
+(`src/code-waits/offer.ts`): an ISO timestamp or null as `receivedAt`, bounded strings
+(4,096 characters for a header, 16,384 for the text), at most 20 codes of 4 to 10 ASCII
+letters and digits (owner, 2026-12-11 10:50 UTC), each with fumi's `display`, and 50
+`https` links of at most 2,048 characters; a source that fails matches nothing and
+leaves no result. A source matches a wait when fumi's receive time is in
 `[since, expires)` (none matches nothing), the channel fits, and: for mail, the
 authenticated domain's (the From domain with an aligned DKIM signature, as fumi offers
 it) registrable domain is the site (step 1), or the domain equals, ignoring case and a
@@ -893,15 +898,21 @@ equals one of the wait's learned `sms` senders, both trimmed and compared ignori
 (step 2). A text with a WebOTP line (`@site #code`) names only the site that line gives,
 whatever other domains it holds; otherwise a URL or domain in it counts, never a part of
 a longer name such as `notluma.com` or `evil_luma.com`. No IP address passes as a site,
-a listed domain, an authenticated domain or a link's host. Step 3 of both, the model
-check, matches a code wait that `modelSaidYes` names: mail of an authenticated domain
-that is neither the site nor learned, or an SMS without a WebOTP line (a text whose
-WebOTP line names another host is never asked about). A code wait takes the one distinct
-code of `codeLength` (any length without one); a link wait, from mail that passed step 1
-or 2 only, the one distinct `https` link, by its normalized URL, whose host's
-registrable domain is the site or a learned `email` sender itself and that has no user
-name or password, and it is given that normalized URL. An `any` wait, a `sent` login's
-before its next page is known
+a listed domain, an authenticated domain or a link's host. Step 3 of both, for a code
+wait or an `any` wait's code only, matches a source whose sender, subject or text,
+masked as for the model check (`maskSource`, so never inside a link or a code), holds
+one of the wait's learned keywords of the source's channel (`codeKeywordIn`: after NFKC
+and ignoring letter case, as a whole word, or anywhere for a keyword in Chinese,
+Japanese or Korean writing); it is sealed as `learned`, gives no link, and an SMS whose
+WebOTP line names another host never meets it. Step 4, the model check, matches a code
+wait that `modelSaidYes` names: mail of an authenticated domain that is neither the site
+nor learned, or an SMS without a WebOTP line (a text whose WebOTP line names another
+host is never asked about), holding no learned keyword. A code wait takes the one
+distinct code of `codeLength` characters (any length without one); a link wait, from
+mail that passed step 1 or 2 only, the one distinct `https` link, by its normalized URL,
+whose host's registrable domain is the site or a learned `email` sender itself and that
+has no user name or password, and it is given that normalized URL. An `any` wait, a
+`sent` login's before its next page is known
 ([ADR 0092, delivery 8](../../docs/adr/0092-codes-and-links-sent-to-the-person.md#delivery-8-the-sent-route-and-the-link-page)),
 takes both by those rules, a link only from mail that passed step 1 or 2, and matches
 when it gets at least one; the model check is asked about it only for its code. Exactly
@@ -927,8 +938,10 @@ over `{ kind: "code", value }`, `{ kind: "link", url }` or, for an `any` wait,
 `recipient`,
 `sender` and `channel` (`email` or `sms`) and the matching step that let it through
 (`via`: `site` for the site's own mail or an SMS that names it, WebOTP included,
-`learned` for a learned sender, `model` for the model check, from which the extension
-learns the sender once its login completes), none of which is stored in the clear; `GET`
+`learned` for a learned sender or keyword, `model` for the model check, from which the
+extension learns the sender once its login completes) and, with `model`, the `keywords`
+the model named the site by that the contract takes (`modelKeywords`, at most three),
+which the extension learns with the sender, none of which is stored in the clear; `GET`
 answers `{ status: "ready", value: { epk, iv, ciphertext } }`. Neither the text nor a
 code, link, recipient or sender is logged. A held `GET` is woken by any change to its
 wait (a value, ambiguity, spoiling, removal); 25 seconds, or the wait's expiry if
@@ -966,23 +979,25 @@ with the methods of fumi's `RoutingOfferService`. Every answer is fumi's receipt
   does not declare, so releases do not need it (cf deploy keeps undeclared secrets); the
   Worker reads it with `Reflect.get`. While it is unset or names no row of `owners`,
   `FumiOffer` is inert: every offer answers `not_applicable` and nothing is stored. The
-  owner turns it on with `cf workers secrets update FUMI_OWNER_ID --worker pateat-api
-  ...` ([production settings](../../docs/delivery.md#production-settings)).
-  Otherwise the request becomes a `CodeOffer`: the codes whose `value` is 4 to 10 digits
-  (others are dropped), `source.receivedAt`, the `To` header (an SMS's line) as the
-  recipient, the authenticated domain as a mail's sender and the phone's `from` as an
-  SMS's, the subject for mail only, and the text.
+  owner turns it on with
+  `cf workers secrets update FUMI_OWNER_ID --worker pateat-api ...`
+  ([production settings](../../docs/delivery.md#production-settings)). Otherwise the
+  request becomes a `CodeOffer`: the codes whose `value`, without the spaces and hyphens
+  fumi keeps in a letter group (`ABC-D1E` becomes `ABCD1E`), is 4 to 10 ASCII letters
+  and digits (others are dropped), `source.receivedAt`, the `To` header (an SMS's line)
+  as the recipient, the authenticated domain as a mail's sender and the phone's `from`
+  as an SMS's, the subject for mail only, and the text.
 - The owner's `CodeWaits` first names, through `modelQuestions(source)`, each live code
-  wait that the source matches by every rule but its sender and that reaches step 3. It
+  wait that the source matches by every rule but its sender and that reaches step 4. It
   names none for an operation that already has a result, and none unless some wait the
   source could match is still waiting or ready, so ordinary mail asks no model. Each
   named wait is asked about at once (`askCodeSource`, `src/code-waits/model-check.ts`)
-  within one budget that starts with the first question: 3,500 ms (`MODEL_CHECK_MS`),
-  or what is left before fumi's `attempt.expiresAt` less 400 ms for the claim
+  within one budget that starts with the first question: 3,500 ms (`MODEL_CHECK_MS`), or
+  what is left before fumi's `attempt.expiresAt` less 400 ms for the claim
   (`CLAIM_RESERVE_MS`) when that is less. With no budget left no model is asked, and an
-  attempt already expired asks none either; then `offer(source, { modelSaidYes,
-  expiresAt })` matches and claims as above (an expired attempt answers its stored
-  result or `retryable_error`).
+  attempt already expired asks none either; then
+  `offer(source, { modelSaidYes, modelKeywords, expiresAt })` matches and claims as
+  above (an expired attempt answers its stored result or `retryable_error`).
 - `receipt({ schemaVersion: 1, operationId, requestSha256 })` answers the stored result,
   `not_found` when there is none or `FUMI_OWNER_ID` names no owner, and `rejected` for a
   malformed request.
@@ -1011,16 +1026,20 @@ under the judge role, with the owner's call slots, spend stops and Claude creden
 owner without one gets no call): Clef first through the Workers AI binding with one
 yes-or-no question (yes at a probability of 0.7 or more, no at 0.3 or less, Claude in
 between), then Claude with the judge's model choices, answering `yes`, `no` or `unclear`
-(`createCodeSourceDecider` and `createCodeSourceJudge` in
-`packages/inference/src/code-source.ts`). Only `yes` matches. An answer after the
+and, with `yes`, up to three `keywords` copied from the masked sender, subject or text
+that name the site (`createCodeSourceDecider` and `createCodeSourceJudge` in
+`packages/inference/src/code-source.ts`). `codeSourceKeywords` keeps a keyword only when
+it is found there as a whole word and the contract's rule takes it (3 to 40 characters,
+or 2 in Chinese, Japanese or Korean writing; a letter; no `[code]` or `[link]`; not a
+generic word of its stop list); Clef gives none. Only `yes` matches. An answer after the
 budget, a failure or an unavailable call does not, and a call still running then goes on
 in `waitUntil`, so it is charged and logged. Its request log row has the role `judge`,
 the check's own prompt versions, the origin `https://<site>`, an empty path and recipe,
 and as its request only the instructions and
 `{ check: "code-source", site, title, channel }`: the result and the answer are kept,
-never the sender, subject, text or a code. Two waits the model answers `yes` for are
-both made ambiguous, and so are a wait matched by step 1 or 2 and another the model
-answers `yes` for.
+with how many keywords came, never the sender, subject, text, a keyword or a code. Two
+waits the model answers `yes` for are both made ambiguous, and so are a wait matched by
+step 1 or 2 and another the model answers `yes` for.
 
 ## Model calls a device makes with its own key
 

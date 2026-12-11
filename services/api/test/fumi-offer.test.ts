@@ -137,6 +137,7 @@ type WaitInput = {
   channel?: "email" | "sms" | "any";
   kind?: "code" | "link";
   codeLength?: number;
+  senders?: unknown;
 };
 async function register(device: Device, input: WaitInput = {}) {
   const key = await waitKey();
@@ -149,6 +150,7 @@ async function register(device: Device, input: WaitInput = {}) {
       channel: input.channel ?? "any",
       kind: input.kind ?? "code",
       ...(input.codeLength === undefined ? {} : { codeLength: input.codeLength }),
+      ...(input.senders === undefined ? {} : { senders: input.senders }),
       publicKey: await crypto.subtle.exportKey("jwk", key.publicKey),
     }),
   });
@@ -171,6 +173,8 @@ let runs: Run[] = [];
 /** Clef's yes probability, or what its binding does instead. */
 let clef: number | "fail" | (() => Promise<unknown>) = 0.95;
 let claude = "yes";
+/** The keywords Claude names the site by with its answer, if any. */
+let claudeKeywords: string[] | undefined;
 let messages: string[] = [];
 const ai = {
   run: async (model: string, input: unknown) => {
@@ -203,7 +207,15 @@ beforeAll(() => {
         type: "message",
         role: "assistant",
         model: (JSON.parse(body) as { model: string }).model,
-        content: [{ type: "text", text: JSON.stringify({ answer: claude }) }],
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify({
+              answer: claude,
+              ...(claudeKeywords ? { keywords: claudeKeywords } : {}),
+            }),
+          },
+        ],
         stop_reason: "end_turn",
         stop_sequence: null,
         usage: { input_tokens: 500, output_tokens: 10 },
@@ -223,6 +235,7 @@ beforeEach(() => {
   messages = [];
   clef = 0.95;
   claude = "yes";
+  claudeKeywords = undefined;
   bindings.AI = ai;
 });
 afterEach(() => {
@@ -298,15 +311,30 @@ describe("FumiOffer: fumi's requests", () => {
     expect(await opened(device, wait)).toMatchObject({ kind: "link", url });
   });
 
-  it("drops a code that is not 4 to 10 digits", async () => {
+  // Owner, 2026-12-11 10:50 UTC: codes with letters are typed too.
+  it.each([
+    ["VXN4Y67L", "VXN4Y67L"],
+    ["ABC-D1E", "ABCD1E"],
+  ])("gives the code %s of letters and digits, typed as %s", async (written, typed) => {
     const device = await fumiOwner();
-    const wait = await register(device);
+    const wait = await register(device, { codeLength: typed.length });
     const body = await request({
-      signIn: { codes: [{ value: "VXN4Y67L", display: "VXN4Y67L" }], links: [] },
+      signIn: { codes: [{ value: written, display: written }], links: [] },
     });
-    expect(await offer(body)).toEqual(result(body, "not_applicable"));
-    expect(await peek(device, wait.id)).toEqual({ status: "waiting" });
+    expect(await offer(body)).toEqual(result(body, "handled"));
+    expect(await opened(device, wait)).toMatchObject({ kind: "code", value: typed, via: "site" });
   });
+
+  it.each(["ABCDE123456", "AB1", "12345é"])(
+    "drops %s, a code that is not 4 to 10 letters and digits",
+    async (value) => {
+      const device = await fumiOwner();
+      const wait = await register(device);
+      const body = await request({ signIn: { codes: [{ value, display: value }], links: [] } });
+      expect(await offer(body)).toEqual(result(body, "not_applicable"));
+      expect(await peek(device, wait.id)).toEqual({ status: "waiting" });
+    },
+  );
 
   it("rejects a request whose body does not hash to its requestSha256", async () => {
     const device = await fumiOwner();
@@ -497,12 +525,11 @@ describe("FumiOffer: the model check", () => {
     const wait = await claudeWait(device);
     const body = await anthropicMail();
     expect(await offer(body)).toEqual(result(body, "handled"));
-    // Through the model: the extension learns the sender once the login completes.
-    expect(await opened(device, wait)).toMatchObject({
-      value: "482913",
-      sender: "anthropic.com",
-      via: "model",
-    });
+    // Through the model: the extension learns the sender once the login completes. Clef
+    // names no keywords.
+    const value = await opened(device, wait);
+    expect(value).toMatchObject({ value: "482913", sender: "anthropic.com", via: "model" });
+    expect(value).not.toHaveProperty("keywords");
     expect(runs).toHaveLength(1);
     expect(messages).toEqual([]);
     const [row] = await logRows(device.ownerId);
@@ -556,6 +583,43 @@ describe("FumiOffer: the model check", () => {
       ["anthropic", await codeSourcePromptVersion(), "ok"],
     ]);
     expect(rows[1]).toMatchObject({ result: JSON.stringify({ answer: "yes" }) });
+  });
+
+  it("seals the words Claude named the site by with a code of letters, and logs their count", async () => {
+    const device = await fumiOwner();
+    const wait = await register(device, { site: "smbc.co.jp", title: "SMBC Direct" });
+    clef = 0.5;
+    claudeKeywords = ["三井住友銀行", "SMBC", "ワンタイムパスワード", "[code]", "Mizuho"];
+    const body = await sms("【三井住友銀行】SMBCダイレクトのワンタイムパスワード：VXN4-Y67L", {
+      signIn: { codes: [{ value: "VXN4Y67L", display: "VXN4-Y67L" }], links: [] },
+    });
+    expect(await offer(body)).toEqual(result(body, "handled"));
+    expect(await opened(device, wait)).toMatchObject({
+      value: "VXN4Y67L",
+      via: "model",
+      keywords: ["三井住友銀行", "SMBC"],
+    });
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).not.toContain("VXN4");
+    const rows = await logRows(device.ownerId);
+    expect(rows[1]).toMatchObject({ result: JSON.stringify({ answer: "yes", keywords: 2 }) });
+    expect(JSON.stringify(rows)).not.toContain("三井住友銀行");
+  });
+
+  it("matches a later SMS by a learned keyword without asking a model", async () => {
+    const device = await fumiOwner();
+    const wait = await register(device, {
+      site: "smbc.co.jp",
+      title: "SMBC Direct",
+      senders: { email: [], sms: [], keywords: { email: [], sms: ["三井住友銀行"] } },
+    });
+    const body = await sms("【三井住友銀行】ワンタイムパスワード：482913", {
+      from: "+810000000009",
+    });
+    expect(await offer(body)).toEqual(result(body, "handled"));
+    expect(await opened(device, wait)).toMatchObject({ value: "482913", via: "learned" });
+    expect(runs).toEqual([]);
+    expect(messages).toEqual([]);
   });
 
   it("matches an SMS that names the site only in words on the model's yes", async () => {
@@ -885,6 +949,13 @@ describe("masking a source", () => {
     expect(
       maskSource("Code VXN4-Y67L, vxn4y67l, VXN4 Y67L or ＶＸＮ４Ｙ６７Ｌ.", { codes, links: [] }),
     ).toBe("Code [code], [code], [code] or [code].");
+  });
+
+  it("masks a code of letter groups however written", () => {
+    const codes = [{ value: "ABC-D1E", display: "ABC-D1E" }];
+    expect(maskSource("Code ABC-D1E, abcd1e or ABC D1E.", { codes, links: [] })).toBe(
+      "Code [code], [code] or [code].",
+    );
   });
 
   it("masks a code in full-width digits, and in a sender", () => {
