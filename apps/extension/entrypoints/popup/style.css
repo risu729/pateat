@@ -287,6 +287,35 @@
   color: var(--ink-muted);
 }
 
+.popup-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.popup .popup-card h3 {
+  font-size: 15px;
+  line-height: 24px;
+  font-weight: 500;
+}
+/* The site a card goes to, shown as prominently as the card it fills. */
+.popup-card-site {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--ink);
+}
+.popup-card-site > svg {
+  flex: none;
+  margin-top: 4px;
+  color: var(--ink-muted);
+}
+.popup-card-site .popup-choice-title {
+  font-size: 17px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
 .popup-lines {
   display: flex;
   flex-direction: column;

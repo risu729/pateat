@@ -166,7 +166,7 @@ export function PagePermissionNotes() {
       </p>
       <p className="m-0">
         {t(
-          "Filling personal details outside a login is not available yet. Its choices are saved for that feature. Personal details asked during a login follow the sign-in setting.",
+          "Outside a login, Pateat fills only card forms, and only when you press Fill in the popup; Off leaves them alone. Personal details asked during a login follow the sign-in setting.",
         )}
       </p>
     </div>

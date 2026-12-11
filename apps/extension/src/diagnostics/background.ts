@@ -7,6 +7,7 @@ import type { SignInStep } from "../connections/runtime";
 import type { RefreshReport } from "../connections/sessions";
 import type { SetupReply } from "../connections/types";
 import type { CardFormLine } from "../login/card-forms";
+import type { CardFillLine } from "../login/card-fill";
 import type { PasskeyCreateReport } from "../passkeys/create";
 import type { PasskeyRequestReport } from "../passkeys/runtime";
 import type { LoginRecordSent } from "../service/login-records";
@@ -462,6 +463,17 @@ export function createDiagnosticsLog(options: {
             : line.outcome === "not-sent" || line.source === "cache"
               ? "debug"
               : "info",
+      });
+    },
+    /**
+     * The popup's card fill (ADR 0035 amendment of 2026-12-11): warn for a fill or document
+     * that filled nothing, info otherwise.
+     */
+    cardFill(line: CardFillLine) {
+      const { tabId, ...fields } = line;
+      void logger.log("card.fill", fields, {
+        source: { tabId, origin: line.origin ?? "" },
+        level: line.outcome === "filled" ? "info" : "warn",
       });
     },
     /** The page's log requests; never rejects. */

@@ -658,6 +658,23 @@ export const LOG_EVENTS = {
       ms: "time",
     },
   },
+  // The popup's card fill (ADR 0035 amendment of 2026-12-11): one line per document it
+  // filled or could not, and one for the fill. The details are named, never a value, a
+  // card digit or the card's name.
+  "card.fill": {
+    level: "info",
+    fields: {
+      origin: "origin",
+      document: "code",
+      outcome: "code",
+      reason: "code",
+      details: "code",
+      documents: "count",
+      frames: "count",
+      reprompt: "flag",
+      ms: "time",
+    },
+  },
   "error.unhandled": {
     level: "error",
     fields: { source: "code", name: "name", message: "code", stack: "stack" },

@@ -79,7 +79,11 @@ test("all three defaults are editable and confirmation scope and unavailable per
     )
     .toBeVisible();
   await expect
-    .element(page.getByText(/Filling personal details outside a login is not available yet\./))
+    .element(
+      page.getByText(
+        /Outside a login, Pateat fills only card forms, and only when you press Fill in the popup/,
+      ),
+    )
     .toBeVisible();
   await defaults()
     .getByRole("combobox", { name: "Sign-in pages", exact: true })

@@ -259,6 +259,41 @@ card
 ([ADR 0061](adr/0061-personal-details-during-a-login.md#items-with-bitwardens-re-prompt);
 owner, 2026-10-23 21:50 UTC).
 
+A card item with re-prompt is the exception: the popup's card **Fill** asks for the
+master password at every fill, on any site, before the card is read
+([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-popups-fill)), since a
+card number is no site's login and nothing fills a card without the person.
+
+## Card details on payment forms
+
+The official extension fills a card from its popup, its inline menu under a focused
+input, its context menu and a keyboard shortcut, choosing the inputs by local rules
+([Bitwarden help](https://bitwarden.com/help/auto-fill-browser/)). Pateat's side is the
+popup's card section and **Fill**
+([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-popups-fill); owner's
+decisions of 2026-12-11).
+
+- Pateat fills a card only when the person presses **Fill** in its popup (a keyboard
+  shortcut is decided but not built). It has no inline menu and no context menu entry,
+  and opening a page never fills a card: a card item has no URIs, so anything automatic
+  would give the number to any page that looks like a payment form.
+- Pateat's AI judges which inputs take the card details, reading a page's description
+  with its Japanese and English words (as カード番号, 有効期限 or セキュリティコード),
+  and the device's local rules only check what it names. The official extension reads
+  the inputs' attributes and English words by its own rules.
+- Pateat fills a frame of another site than the tab's page only when the AI judged it
+  the page's payment provider (or of the page's site), from the top page's side, and
+  never a frame judged unrelated, as an advertisement, or unclear. Before it fills, each
+  input must show in the viewport (not hidden, tiny, clipped or covered, and drawn at an
+  opacity of at least 0.5 with everything around it; in a frame, inside the part of the
+  frame the page around it leaves in view),
+  and Pateat refuses a form or submit button that would send the values anywhere other
+  than over https to the page's or the document's own site. Inputs outside any form and
+  a form with a `javascript:` action get no destination check, and, as with any
+  autofill, the page's own scripts can read what is filled.
+- The values are taken back when the form changes after the fill (an input replaced or a
+  new destination), and every fill logs a value-free line that stays on the device.
+
 ## Decrypted items in memory
 
 - While a vault is unlocked, the official clients keep every decrypted item in memory
