@@ -1223,18 +1223,30 @@ frame; the popup shows the top site prominently for that reason.
   `unclear`, and confirming each time.
 - Which card comes first (04:55 UTC, 「最後に使った順に並べる」): as in the official
   extension, the popup lists cards by their last successful fill on this device, then
-  by name, and preselects none, except the only card or the one card the page's last
-  four digits and brand decide. The last use is device data, like the official
-  `lastUsedDate`, not a synced setting. Rejected: preselecting the last card per site,
-  on the device or synced (which would leave the shops where the person paid on the
-  service), and no ordering.
+  by name. The last use is device data, like the official `lastUsedDate`, not a synced
+  setting. Rejected then: recording the last card per site, on the device or synced
+  (which would leave the shops where the person paid on the service), and no ordering.
 - A keyboard shortcut (04:56 UTC, 「1枚ならそのまま入れる」): a command like the
-  official `autofill_card`, with no default key. When one card is decided (the only
-  card, or the one the last four digits and brand decide), it fills that card without
-  the popup, with every check the popup's Fill makes, and then shows where the number
-  went (for example "card number, CVN → shop.oracle.com"); otherwise it opens the popup.
-  This widens the first decision: a card is filled when the person presses the popup's
-  Fill or this shortcut. Rejected: a shortcut that only opens the popup with Fill
-  focused, and no shortcut.
+  official `autofill_card`, with no default key. When a card is chosen by the order
+  below, it fills that card without the popup, with every check the popup's Fill makes,
+  and then shows the card's name and where the number went (for example "Visa, card
+  number, CVN → shop.oracle.com"); otherwise it opens the popup. This widens the first
+  decision: a card is filled when the person presses the popup's Fill or this shortcut.
+  A second press while the first fill's values are still in the page opens the popup
+  instead of moving to the next card, which would give the page several card numbers.
+  Rejected: a shortcut that only opens the popup with Fill focused, and no shortcut.
+- Default cards (owner's suggestion at 04:56 UTC, chosen at 05:43 UTC,
+  「既定→末尾4桁→最後」): the person may set a default card for a site (the top page's
+  registrable domain, such as `oracle.com`, never a frame's site, so `js.stripe.com`
+  does not carry one card to every shop) and a default for all sites, from the popup or
+  the settings page. Only a default the person sets is stored, as a synced setting
+  holding the vault connection and item ID, never the card's name; an entry whose item
+  is gone or no longer allowed is ignored. The shortcut fills, and the popup
+  preselects, the first of: the only allowed card; the site's default; the one card the
+  page's last four digits and brand decide; the default for all sites; and, for the
+  shortcut only, the card last used on this device (the popup only lists it first).
+  When the site's default and the card the last digits decide differ, the shortcut
+  opens the popup, since a page that replaces a card shows the old card's digits.
+  Rejected: the last-used card only, as the official extension does, and defaults only.
 
 All the card questions of the proposal are answered; building it is the next step.
