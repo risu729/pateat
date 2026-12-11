@@ -466,7 +466,16 @@ export function registerBackgroundReportCases() {
       details: "card-name",
     });
     log.cardFill({ tabId: 4, origin: shop, outcome: "form-changed", reprompt: true, ms: 90 });
-    await vi.waitFor(async () => expect(await lines()).toHaveLength(4));
+    // The shortcut's press that opened the popup, and one whose popup could not open.
+    log.cardFill({ tabId: 4, origin: shop, outcome: "popup", reason: "conflict", via: "shortcut" });
+    log.cardFill({
+      tabId: 4,
+      origin: shop,
+      outcome: "popup",
+      reason: "conflict:not-opened",
+      via: "shortcut",
+    });
+    await vi.waitFor(async () => expect(await lines()).toHaveLength(6));
     expect(
       (await lines()).map(({ level, fields }) => ({ level, outcome: fields["outcome"] })),
     ).toEqual([
@@ -474,6 +483,8 @@ export function registerBackgroundReportCases() {
       { level: "info", outcome: "filled" },
       { level: "warn", outcome: "not-filled" },
       { level: "warn", outcome: "form-changed" },
+      { level: "info", outcome: "popup" },
+      { level: "warn", outcome: "popup" },
     ]);
     expect((await lines())[0]!.fields).toMatchObject({
       document: "frame",

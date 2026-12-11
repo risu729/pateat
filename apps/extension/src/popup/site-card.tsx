@@ -3,9 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import { CreditCard, Globe, Star } from "lucide-react";
 import { useState } from "react";
 import { Button } from "../options/button";
+import { cardDestinationText } from "../login/card-destination";
 import {
   cardDefaultFailureText,
-  cardDetailLabel,
   cardFillFailureText,
   type CardClient,
   type CardReason,
@@ -91,22 +91,6 @@ export function cardReasonText(reason: CardSection["reasons"][number], t: TFunct
           ),
   };
   return texts[reason.code]();
-}
-
-/**
- * One destination line: the details Pateat fills into a document, and its host, decoded
- * when it is readable (`unicodeHost`); the section shows its Punycode beside a decoded one.
- */
-export function cardDestinationText(
-  destination: CardSection["destinations"][number],
-  t: TFunction,
-): string {
-  return t("{{details}} → {{host}}", {
-    details: destination.details
-      .map((detail) => cardDetailLabel(detail, t))
-      .join(t("cardDetailSeparator")),
-    host: unicodeHost(destination.host),
-  });
 }
 
 /**

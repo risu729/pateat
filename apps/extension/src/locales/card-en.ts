@@ -62,6 +62,15 @@ export const cardEn = {
     "Nothing was filled: an input was hidden, covered or did not take the card, the form changed, or it would send the card to another site.",
   "The form changed after the fill, so Pateat took the card details back out.":
     "The form changed after the fill, so Pateat took the card details back out.",
+  "Pateat filled {{card}}: {{destinations}}": "Pateat filled {{card}}: {{destinations}}",
+  cardDestinationSeparator: "; ",
+  "Check the card details, then submit the form yourself.":
+    "Check the card details, then submit the form yourself.",
+  "Pateat did not fill a card.": "Pateat did not fill a card.",
+  "Pateat is still filling a card in this tab. Press the shortcut again once it is done.":
+    "Pateat is still filling a card in this tab. Press the shortcut again once it is done.",
+  "Pateat could not open its popup. Click Pateat's icon to choose a card.":
+    "Pateat could not open its popup. Click Pateat's icon to choose a card.",
   cardMarkSeparator: " · ",
   "Default for this site": "Default for this site",
   "Default for all sites": "Default for all sites",
@@ -87,8 +96,8 @@ export const cardEn = {
     "The page shows the last digits of another card than this site's default. Choose the card to fill.",
   Cards: "Cards",
   "A card that Pateat cannot use on this device": "A card that Pateat cannot use on this device",
-  "On a payment page the popup chooses the only card, else the site's default card, else the card whose last digits the page shows, else the default card for all sites. Applies on all your devices.":
-    "On a payment page the popup chooses the only card, else the site's default card, else the card whose last digits the page shows, else the default card for all sites. Applies on all your devices.",
+  "On a payment page the popup chooses the only card, else the site's default card, else the card whose last digits the page shows, else the default card for all sites. The keyboard shortcut fills the same card, or else the card last used on this device. Applies on all your devices.":
+    "On a payment page the popup chooses the only card, else the site's default card, else the card whose last digits the page shows, else the default card for all sites. The keyboard shortcut fills the same card, or else the card last used on this device. Applies on all your devices.",
   "Default card for all sites": "Default card for all sites",
   None: "None",
   "{{name}} ({{account}})": "{{name}} ({{account}})",

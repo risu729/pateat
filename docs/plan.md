@@ -1562,8 +1562,8 @@ names items the owner mentioned and gates still open on 2026-10-11.
   [ADR 0035](adr/0035-page-kinds-per-site.md#amendment-2026-12-11-card-details-on-payment-forms-decisions-so-far)
   delivery 4: filled only from the popup or a shortcut, inputs and other-site frames
   judged by the AI. The judgement, the page descriptions, the pages sent, the device's
-  kept judgements, the popup's card section with its **Fill** and default cards are
-  built; the keyboard shortcut is next.
+  kept judgements, the popup's card section with its **Fill**, default cards and the
+  keyboard shortcut are built.
 - CAPTCHA solving is out of scope because it is heavy (owner, 2026-10-12 05:35 UTC). A
   login page that shows a CAPTCHA is filled and its button left to the person (owner,
   2026-10-12 20:23 UTC, [ADR 0029](adr/0029-local-sign-in-state.md)). The

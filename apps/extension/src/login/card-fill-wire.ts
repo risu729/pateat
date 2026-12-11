@@ -190,20 +190,22 @@ export const cardFillFailureSchema = v.picklist([
 ]);
 export type CardFillFailure = v.InferOutput<typeof cardFillFailureSchema>;
 
+/** The details a fill filled, by document, in its document order, the top one first. */
+export const cardFilledSchema = v.pipe(
+  v.array(
+    v.strictObject({
+      host,
+      details: v.pipe(v.array(cardDetailSchema), v.minLength(1), v.maxLength(5)),
+    }),
+  ),
+  v.minLength(1),
+  v.maxLength(17),
+);
+
 export const cardFillResponseSchema = v.variant("ok", [
   v.strictObject({
     ok: v.literal(true),
-    /** The details filled, by document, in the fill's document order, the top one first. */
-    filled: v.pipe(
-      v.array(
-        v.strictObject({
-          host,
-          details: v.pipe(v.array(cardDetailSchema), v.minLength(1), v.maxLength(5)),
-        }),
-      ),
-      v.minLength(1),
-      v.maxLength(17),
-    ),
+    filled: cardFilledSchema,
   }),
   v.strictObject({ ok: v.literal(false), reason: cardFillFailureSchema }),
 ]);
@@ -341,6 +343,22 @@ export const cardFillClearSchema = v.strictObject({
 });
 
 /**
+ * The worker's question to a document a fill filled, at a press of the keyboard shortcut:
+ * does it still hold and watch the values of `fillId` (its post-fill watch runs)?
+ */
+export const cardFillWatchingSchema = v.strictObject({
+  version: v.literal(1),
+  type: v.literal("card.fill.watching"),
+  fillId: v.pipe(v.string(), v.uuid()),
+});
+
+/** The document's answer to `card.fill.watching`. */
+export const cardFillWatchingAnswerSchema = v.strictObject({
+  ok: v.literal(true),
+  watching: v.boolean(),
+});
+
+/**
  * The worker's request to the tab's top document, before it gives a frame's document its
  * values: does the frame element of this ID in your last description (`card.describe`)
  * still show its frame, as do the frame elements around it up to you
@@ -409,6 +427,17 @@ export const cardDefaultResponseSchema = v.variant("ok", [
   v.strictObject({ ok: v.literal(false), reason: cardDefaultFailureSchema }),
 ]);
 export type CardDefaultResponse = v.InferOutput<typeof cardDefaultResponseSchema>;
+
+/**
+ * How long after a fill the document waits, at most, for the page's first reaction before
+ * it answers: a bound on a wait for the page's next change (ADR 0082).
+ */
+export const CARD_FILL_SETTLE_MS = 500;
+/**
+ * How long a filled form is watched for a replaced input or a new destination, at most;
+ * the watch ends sooner when the form is submitted or the document is left.
+ */
+export const CARD_FILL_WATCH_MS = 10 * 60 * 1000;
 
 /** The order the popup names a document's card details in. */
 export const CARD_DETAIL_ORDER: readonly CardDetail[] = [

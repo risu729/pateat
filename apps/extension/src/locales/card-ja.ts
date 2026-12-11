@@ -65,6 +65,15 @@ export const cardJa = {
     "何も入力していません。入力欄が隠れていたか覆われていたかカード情報を受け付けなかったか、フォームが変わったか、フォームがカード情報をほかのサイトへ送る可能性があります。",
   "The form changed after the fill, so Pateat took the card details back out.":
     "入力後にフォームが変わったため、入力したカード情報を消去しました。",
+  "Pateat filled {{card}}: {{destinations}}": "Pateat が {{card}} を入力しました：{{destinations}}",
+  cardDestinationSeparator: "／",
+  "Check the card details, then submit the form yourself.":
+    "カード情報を確認してから、フォームを送信してください。",
+  "Pateat did not fill a card.": "Pateat はカードを入力しませんでした。",
+  "Pateat is still filling a card in this tab. Press the shortcut again once it is done.":
+    "Pateat はこのタブでまだカードを入力しています。終わってからもう一度ショートカットを押してください。",
+  "Pateat could not open its popup. Click Pateat's icon to choose a card.":
+    "Pateat のポップアップを開けませんでした。Pateat のアイコンをクリックしてカードを選んでください。",
   cardMarkSeparator: "・",
   "Default for this site": "このサイトの既定",
   "Default for all sites": "すべてのサイトの既定",
@@ -90,8 +99,8 @@ export const cardJa = {
     "ページに表示されている下 4 桁は、このサイトの既定とは別のカードのものです。入力するカードを選んでください。",
   Cards: "カード",
   "A card that Pateat cannot use on this device": "この端末で Pateat が使えないカード",
-  "On a payment page the popup chooses the only card, else the site's default card, else the card whose last digits the page shows, else the default card for all sites. Applies on all your devices.":
-    "支払いページでは、ポップアップはカードが 1 枚だけならそのカード、なければサイトの既定のカード、なければページに表示されている下 4 桁のカード、なければすべてのサイトの既定のカードを選びます。すべての端末に適用されます。",
+  "On a payment page the popup chooses the only card, else the site's default card, else the card whose last digits the page shows, else the default card for all sites. The keyboard shortcut fills the same card, or else the card last used on this device. Applies on all your devices.":
+    "支払いページでは、ポップアップはカードが 1 枚だけならそのカード、なければサイトの既定のカード、なければページに表示されている下 4 桁のカード、なければすべてのサイトの既定のカードを選びます。キーボードショートカットは同じカードを、なければこの端末で最後に使ったカードを入力します。すべての端末に適用されます。",
   "Default card for all sites": "すべてのサイトの既定のカード",
   None: "なし",
   "{{name}} ({{account}})": "{{name}}（{{account}}）",

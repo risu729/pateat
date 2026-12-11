@@ -273,8 +273,8 @@ popup's card section and **Fill**
 ([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-popups-fill); owner's
 decisions of 2026-12-11).
 
-- Pateat fills a card only when the person presses **Fill** in its popup (a keyboard
-  shortcut is decided but not built). It has no inline menu and no context menu entry,
+- Pateat fills a card only when the person presses **Fill** in its popup or its card
+  shortcut. It has no inline menu and no context menu entry,
   and opening a page never fills a card: a card item has no URIs, so anything automatic
   would give the number to any page that looks like a payment form.
 - Pateat's AI judges which inputs take the card details, reading a page's description
@@ -299,6 +299,21 @@ decisions of 2026-12-11).
   last four digits or brand decide, else the person's default card for all sites; the
   defaults sync with the settings profile and hold only the item's reference
   ([default cards](adr/0035-page-kinds-per-site.md#implementation-of-the-default-cards)).
+- Both have a card command without a default key: the official `autofill_card`
+  ([Bitwarden help](https://bitwarden.com/help/keyboard-shortcuts/)) and Pateat's
+  `fill_card`. The official one, with the vault unlocked, fills the next card in its
+  order of last use and moves to the following card at each press; with the vault locked
+  it opens its unlock window and fills after the unlock. Pateat's fills the card the
+  popup would choose, else the card last filled on this device, through the popup's own
+  **Fill** and its checks, and then names the card and the hosts its details went to on
+  the toolbar icon's badge and tooltip for the tab (owner, 2026-12-11 15:45 UTC). The
+  official extension declares the `notifications` permission
+  ([manifest.v3.json](https://github.com/bitwarden/clients/blob/8246ae9c9a484a0a69f8b27203034555fb872523/apps/browser/src/manifest.v3.json#L49-L66));
+  Pateat asks for none and shows no notification. It never moves to another card: a
+  press while the first card's values are still in the page, or when no card is decided,
+  the site's default and the page's digits differ, the vault is locked or the page is
+  not ready, opens the popup instead
+  ([keyboard shortcut](adr/0035-page-kinds-per-site.md#implementation-of-the-keyboard-shortcut)).
 
 ## Decrypted items in memory
 
