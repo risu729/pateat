@@ -96,6 +96,14 @@ const sms = (text: string, input: Partial<Input> = {}) =>
     ...input,
   });
 
+type Body = Awaited<ReturnType<typeof request>>;
+
+/** `changed` with its `requestSha256` made again over its own body, as fumi would. */
+async function rehash(changed: Record<string, unknown>) {
+  const { requestSha256: _hash, attempt, ...hashed } = changed;
+  return { ...hashed, attempt, requestSha256: await sha256(JSON.stringify(canonical(hashed))) };
+}
+
 const offer = (body: unknown) =>
   (exports as unknown as { FumiOffer: { offer(body: unknown): Promise<unknown> } }).FumiOffer.offer(
     body,
@@ -308,7 +316,6 @@ describe("FumiOffer: fumi's requests", () => {
     expect(await receipt(statusOf(body))).toMatchObject({ result: "not_found" });
   });
 
-  type Body = Awaited<ReturnType<typeof request>>;
   it.each<[string, (body: Body) => Record<string, unknown>]>([
     [
       "an input field fumi did not grant",
@@ -337,13 +344,72 @@ describe("FumiOffer: fumi's requests", () => {
     const body = await request();
     const changed = change(body);
     // The hash covers the change, so only the shape refuses it.
-    const { requestSha256: _hash, attempt, ...hashed } = changed;
-    const rehashed = {
-      ...hashed,
-      attempt,
-      requestSha256: await sha256(JSON.stringify(canonical(hashed))),
-    };
-    expect(await offer(rehashed)).toMatchObject({ result: "rejected" });
+    expect(await offer(await rehash(changed))).toMatchObject({ result: "rejected" });
+  });
+
+  type Change = (input: Record<string, unknown>) => void;
+  const withoutSignIn = (key: string) => (input: Record<string, unknown>) =>
+    delete (input["signIn"] as Record<string, unknown>)[key];
+  it.each<[string, "mail" | "sms", Change, WaitInput, string]>([
+    [
+      "an SMS without authenticatedDomain",
+      "sms",
+      (input) => delete input["authenticatedDomain"],
+      {},
+      "handled",
+    ],
+    [
+      "mail without authenticatedDomain, as mail that passed no check",
+      "mail",
+      (input) => delete input["authenticatedDomain"],
+      {},
+      "not_applicable",
+    ],
+    ["signIn without links", "mail", withoutSignIn("links"), {}, "handled"],
+    [
+      "signIn without codes, for a link wait",
+      "mail",
+      withoutSignIn("codes"),
+      { kind: "link" },
+      "handled",
+    ],
+    [
+      "an empty signIn",
+      "mail",
+      (input) => {
+        input["signIn"] = {};
+      },
+      {},
+      "not_applicable",
+    ],
+  ])("takes %s", async (_, channel, change, waitInput, expected) => {
+    const device = await fumiOwner();
+    await register(device, waitInput);
+    const url = "https://luma.com/magic/abcdefghijklmnop1234";
+    const body =
+      channel === "sms"
+        ? await sms("Your code is 482913.\n\n@luma.com #482913")
+        : await request({
+            signIn: {
+              codes: [{ value: "482913", display: "482913" }],
+              links: [{ url, host: "luma.com" }],
+            },
+          });
+    const changed = structuredClone(body) as unknown as { input: Record<string, unknown> };
+    change(changed.input);
+    expect(await offer(await rehash(changed))).toMatchObject({ result: expected });
+    expect(runs).toEqual([]);
+  });
+
+  it("rejects a null signIn list and a missing subject", async () => {
+    await fumiOwner();
+    const body = await request();
+    const nullLinks = structuredClone(body) as unknown as { input: Record<string, unknown> };
+    nullLinks.input["signIn"] = { codes: body.input.signIn.codes, links: null };
+    expect(await offer(await rehash(nullLinks))).toMatchObject({ result: "rejected" });
+    const noSubject = structuredClone(body) as unknown as { input: Record<string, unknown> };
+    delete noSubject.input["subject"];
+    expect(await offer(await rehash(noSubject))).toMatchObject({ result: "rejected" });
   });
 
   it.each([
@@ -508,9 +574,8 @@ describe("FumiOffer: the model check", () => {
     const kept: Promise<unknown>[] = [];
     const ctx = { exports, waitUntil: (promise: Promise<unknown>) => void kept.push(promise) };
     const body = await anthropicMail();
-    expect(await takeFumiOffer(env, ctx, body, () => budget.signal)).toEqual(
-      result(body, "not_applicable"),
-    );
+    const clock = { now: () => Date.now(), deadline: () => budget.signal };
+    expect(await takeFumiOffer(env, ctx, body, clock)).toEqual(result(body, "not_applicable"));
     expect(await peek(device, wait.id)).toEqual({ status: "waiting" });
     expect(await fumiReceipt(env, ctx, statusOf(body))).toMatchObject({
       result: "not_applicable",
@@ -524,6 +589,100 @@ describe("FumiOffer: the model check", () => {
     await Promise.all(kept);
     expect(messages).toEqual([]);
     expect(await peek(device, wait.id)).toEqual({ status: "waiting" });
+  });
+
+  describe("the budget within fumi's attempt", () => {
+    /** A clock `left` ms before the attempt expires, which records each budget it gives. */
+    function clockBefore(expiresAt: number, left: number) {
+      const budgets: number[] = [];
+      return {
+        budgets,
+        now: () => expiresAt - left,
+        deadline: (ms: number) => {
+          budgets.push(ms);
+          return new AbortController().signal;
+        },
+      };
+    }
+    const ctx = { exports, waitUntil: () => {} };
+
+    it.each([
+      ["3,500 ms while the attempt has time", 60_000, 3_500],
+      ["what is left of the attempt less the claim's reserve", 1_400, 1_000],
+    ])("gives the model %s", async (_, left, budget) => {
+      const device = await fumiOwner();
+      const wait = await claudeWait(device);
+      const body = await anthropicMail();
+      const clock = clockBefore(body.attempt.expiresAt, left);
+      expect(await takeFumiOffer(env, ctx, body, clock)).toEqual(result(body, "handled"));
+      expect(clock.budgets).toEqual([budget]);
+      expect(runs).toHaveLength(1);
+      expect(await opened(device, wait)).toMatchObject({ value: "482913" });
+    });
+
+    it.each([
+      ["only the claim's reserve is left", 400],
+      ["less than the claim's reserve is left", 300],
+    ])("asks no model when %s", async (_, left) => {
+      const device = await fumiOwner();
+      const wait = await claudeWait(device);
+      const body = await anthropicMail();
+      const clock = clockBefore(body.attempt.expiresAt, left);
+      expect(await takeFumiOffer(env, ctx, body, clock)).toEqual(result(body, "not_applicable"));
+      expect(clock.budgets).toEqual([]);
+      expect(runs).toEqual([]);
+      expect(messages).toEqual([]);
+      expect(await peek(device, wait.id)).toEqual({ status: "waiting" });
+    });
+
+    it("asks no model and answers retryable_error once the attempt has expired", async () => {
+      const device = await fumiOwner();
+      const wait = await claudeWait(device);
+      const mail = await anthropicMail();
+      const body = await request(mail.input as Partial<Input>, { expiresAt: Date.now() - 1 });
+      const clock = clockBefore(body.attempt.expiresAt, 0);
+      expect(await takeFumiOffer(env, ctx, body, clock)).toEqual(result(body, "retryable_error"));
+      expect(clock.budgets).toEqual([]);
+      expect(runs).toEqual([]);
+      expect(await peek(device, wait.id)).toEqual({ status: "waiting" });
+    });
+  });
+
+  it.each([
+    ["split by a space", "482 913"],
+    ["split by an ideographic space", "482\u3000913"],
+    ["split by a no-break space", "482\u00a0913"],
+    ["split by a spaced hyphen", "482 - 913"],
+    ["written digit by digit", "4 8 2 9 1 3"],
+    ["split by an en dash", "482\u2013913"],
+    ["split by a full-width hyphen", "482\uff0d913"],
+    ["split by a dot", "482.913"],
+    ["split by a middle dot", "482\u30fb913"],
+    ["in full-width digits", "\uff14\uff18\uff12\uff19\uff11\uff13"],
+    [
+      "in full-width digits split by an ideographic space",
+      "\uff14\uff18\uff12\u3000\uff19\uff11\uff13",
+    ],
+  ])("never lets a code %s reach a model", async (_, written) => {
+    const device = await fumiOwner();
+    await claudeWait(device);
+    clef = 0.5;
+    const body = await request({
+      from: "Anthropic <no-reply@anthropic.com>",
+      subject: `Your Claude code: ${written}`,
+      text: `Enter this code to sign in to Claude:\n${written}\n`,
+      authenticatedDomain: "anthropic.com",
+      signIn: { codes: [{ value: "482913", display: "482913" }], links: [] },
+    });
+    expect(await offer(body)).toMatchObject({ result: "handled" });
+    expect(runs).toHaveLength(1);
+    expect(messages).toHaveLength(1);
+    for (const sent of [JSON.stringify(runs[0]!.input), messages[0]!]) {
+      expect(sent).toContain("[code]");
+      expect(sent).not.toContain(written);
+      expect(sent).not.toContain(written.normalize("NFKC"));
+      expect(sent).not.toMatch(/4\D{0,6}8\D{0,6}2\D{0,6}9\D{0,6}1\D{0,6}3/u);
+    }
   });
 
   it("never lets a code or a URL reach a model", async () => {
@@ -676,5 +835,50 @@ describe("masking a source", () => {
       },
     );
     expect(masked).toBe("Code [code], or [code], or [code]; see [link] and [link] Order 4410.");
+  });
+
+  const none = { codes: [], links: [] };
+  it.each([
+    ["a host with a path", "Open example.com/magic/abcdefghijklmnop1234 now.", "Open [link] now."],
+    ["a host with a query", "Go to sub.example.co.jp?t=abc123 now.", "Go to [link] now."],
+    ["a host with a port", "Go to example.com:8443/x now.", "Go to [link] now."],
+    [
+      "parentheses inside a URL",
+      "See https://example.com/wiki/A_(b)/c?d=(e) now.",
+      "See [link] now.",
+    ],
+    ["a URL in parentheses", "(see https://example.com/a)", "(see [link])"],
+  ])("masks %s as a link", (_, text, expected) => {
+    expect(maskSource(text, none)).toBe(expected);
+  });
+
+  it("leaves bare host names and addresses, which the model needs", () => {
+    const text = "Mail from no-reply@mail.example.com about example.com.";
+    expect(maskSource(text, none)).toBe(text);
+  });
+
+  it("masks fumi's link however the text escapes or percent-codes it", () => {
+    const url = "https://example.com/a?b=1&c=%E3%81%82";
+    const links = [{ url }];
+    for (const written of [
+      url,
+      "https://example.com/a?b=1&amp;c=%E3%81%82",
+      "https://example.com/a?b=1&c=あ",
+      "https://example.com/a?b=1&amp;c=あ",
+    ])
+      expect(maskSource(`[${written}]`, { codes: [], links })).toBe("[[link]]");
+  });
+
+  it("masks a letter code ignoring case, however split", () => {
+    const codes = [{ value: "VXN4Y67L", display: "VXN4-Y67L" }];
+    expect(
+      maskSource("Code VXN4-Y67L, vxn4y67l, VXN4 Y67L or ＶＸＮ４Ｙ６７Ｌ.", { codes, links: [] }),
+    ).toBe("Code [code], [code], [code] or [code].");
+  });
+
+  it("masks a code in full-width digits, and in a sender", () => {
+    const codes = [{ value: "482913", display: "482913" }];
+    expect(maskSource("４８２　９１３", { codes, links: [] })).toBe("[code]");
+    expect(maskSource("SMS 482913", { codes, links: [] })).toBe("SMS [code]");
   });
 });

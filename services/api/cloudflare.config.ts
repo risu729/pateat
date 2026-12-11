@@ -26,9 +26,10 @@ export default defineConfig({
       // owners trust for Claude Workload Identity Federation. Unset values fail closed.
       OIDC_ISSUER: bindings.secret(),
       OIDC_SIGNING_KEYS: bindings.secret(),
-      // The owner whose code waits fumi's offers go to through the `FumiOffer` entrypoint
-      // (ADR 0092). Unset, or naming no owner, every offer answers `not_applicable`.
-      FUMI_OWNER_ID: bindings.secret(),
+      // `FUMI_OWNER_ID`, the owner whose code waits fumi's offers go to (ADR 0092), is an
+      // optional secret and deliberately not declared: a declared secret the Worker does
+      // not hold fails the release, and cf deploy keeps undeclared secrets. The Worker
+      // reads it itself (src/fumi/entrypoint.ts); unset, `FumiOffer` takes nothing.
       // Extension IDs allowed to pair (ADR 0020). Not a secret; a self-hosted extension
       // build with its own key lists its ID here instead. The contracts subpath export is
       // dependency-free, so loading this config does not pull in every schema.

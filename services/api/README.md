@@ -880,28 +880,29 @@ ISO timestamp or null as `receivedAt`, bounded strings (4,096 characters for a h
 and 50 `https` links of at most 2,048 characters; a source that fails matches nothing
 and leaves no result. A source matches a wait when fumi's receive time is in
 `[since, expires)` (none matches nothing), the channel fits, and: for mail, the
-DMARC-passing domain's registrable domain is the site (step 1), or the domain equals,
-ignoring case and a trailing dot, one of the wait's learned `email` senders (step 2; a
-learned `mail.example.com` matches neither `example.com` nor `other.example.com`, and a
-learned `example.com` does not match `mail.example.com`); for SMS, which gives only
-codes, the text names the site's registrable domain as a whole host name (step 1), or
-the sender equals one of the wait's learned `sms` senders, both trimmed and compared
-ignoring case (step 2). A text with a WebOTP line (`@site #code`) names only the site
-that line gives, whatever other domains it holds; otherwise a URL or domain in it
-counts, never a part of a longer name such as `notluma.com` or `evil_luma.com`. No IP
-address passes as a site, a listed domain, a DMARC domain or a link's host. Step 3 of
-both, the model check, matches a code wait that `modelSaidYes` names: mail of an
-authenticated domain that is neither the site nor learned, or an SMS without a WebOTP
-line (a text whose WebOTP line names another host is never asked about). A code wait
-takes the one distinct code of `codeLength` (any length without one); a link wait, from
-mail that passed step 1 or 2 only, the one distinct `https` link, by its normalized URL,
-whose host's registrable domain is the site or a learned `email` sender itself and that
-has no user name or password, and it is given that normalized URL. Exactly one matching
-wait is given the value (`handled`); two or more become `ambiguous` (`not_applicable`);
-a matching wait that already holds a value becomes `spoiled` (`handled`), and one
-already ambiguous or spoiled stays the person's (`not_applicable`), so fumi still tells
-the person. Each result is kept by `operationId` with its `requestSha256` for seven
-days: the same pair again, or `receipt()`, answers it without matching again; the same
+authenticated domain's (the From domain with an aligned DKIM signature, as fumi offers
+it) registrable domain is the site (step 1), or the domain equals, ignoring case and a
+trailing dot, one of the wait's learned `email` senders (step 2; a learned
+`mail.example.com` matches neither `example.com` nor `other.example.com`, and a learned
+`example.com` does not match `mail.example.com`); for SMS, which gives only codes, the
+text names the site's registrable domain as a whole host name (step 1), or the sender
+equals one of the wait's learned `sms` senders, both trimmed and compared ignoring case
+(step 2). A text with a WebOTP line (`@site #code`) names only the site that line gives,
+whatever other domains it holds; otherwise a URL or domain in it counts, never a part of
+a longer name such as `notluma.com` or `evil_luma.com`. No IP address passes as a site,
+a listed domain, an authenticated domain or a link's host. Step 3 of both, the model
+check, matches a code wait that `modelSaidYes` names: mail of an authenticated domain
+that is neither the site nor learned, or an SMS without a WebOTP line (a text whose
+WebOTP line names another host is never asked about). A code wait takes the one distinct
+code of `codeLength` (any length without one); a link wait, from mail that passed step 1
+or 2 only, the one distinct `https` link, by its normalized URL, whose host's
+registrable domain is the site or a learned `email` sender itself and that has no user
+name or password, and it is given that normalized URL. Exactly one matching wait is
+given the value (`handled`); two or more become `ambiguous` (`not_applicable`); a
+matching wait that already holds a value becomes `spoiled` (`handled`), and one already
+ambiguous or spoiled stays the person's (`not_applicable`), so fumi still tells the
+person. Each result is kept by `operationId` with its `requestSha256` for seven days:
+the same pair again, or `receipt()`, answers it without matching again; the same
 `operationId` with another hash answers `rejected` without matching or storing, as
 fumi's protocol refuses a changed body under an operation, and `receipt()` answers
 `not_found` for that hash. A new operation whose `expiresAt` (fumi's
@@ -940,22 +941,33 @@ with the methods of fumi's `RoutingOfferService`. Every answer is fumi's receipt
   requests: `channel` (`mail` or `sms`), `from`, `to`, `subject`, `text`,
   `authenticatedDomain` and `signIn`
   (`{ codes: [{ value, display }], links: [{ url, host }] }`). Every object is strict,
-  because fumi sends only the fields its protocol lists and the adoption granted. A
-  request that fails the schema, or whose canonical JSON without `requestSha256` and
-  `attempt` (fumi's `canonicalOfferJson`: keys sorted, no number but 1) does not hash to
-  `requestSha256`, answers `rejected` and changes nothing. While the secret
-  `FUMI_OWNER_ID` is unset or names no row of `owners`, every offer answers
-  `not_applicable` and nothing is stored. Otherwise the request becomes a `CodeOffer`:
-  the codes whose `value` is 4 to 10 digits (others are dropped), `source.receivedAt`,
-  the `To` header (an SMS's line) as the recipient, the authenticated domain as a mail's
-  sender and the phone's `from` as an SMS's, the subject for mail only, and the text.
+  because fumi sends only the fields its protocol lists and the adoption granted; only
+  where fumi's ADR 0014 does not say a field is always sent is its absence taken: a
+  missing or `null` `authenticatedDomain` is `null`, and a missing `signIn.codes` or
+  `signIn.links` is empty. A request that fails the schema, or whose canonical JSON as
+  fumi sent it, without `requestSha256` and `attempt` (fumi's `canonicalOfferJson`: keys
+  sorted, no number but 1), does not hash to `requestSha256`, answers `rejected` and
+  changes nothing. `FUMI_OWNER_ID` is an optional secret that `cloudflare.config.ts`
+  does not declare, so releases do not need it (cf deploy keeps undeclared secrets); the
+  Worker reads it with `Reflect.get`. While it is unset or names no row of `owners`,
+  `FumiOffer` is inert: every offer answers `not_applicable` and nothing is stored. The
+  owner turns it on with `cf workers secrets update FUMI_OWNER_ID --worker pateat-api
+  ...` ([production settings](../../docs/delivery.md#production-settings)).
+  Otherwise the request becomes a `CodeOffer`: the codes whose `value` is 4 to 10 digits
+  (others are dropped), `source.receivedAt`, the `To` header (an SMS's line) as the
+  recipient, the authenticated domain as a mail's sender and the phone's `from` as an
+  SMS's, the subject for mail only, and the text.
 - The owner's `CodeWaits` first names, through `modelQuestions(source)`, each live code
   wait that the source matches by every rule but its sender and that reaches step 3. It
   names none for an operation that already has a result, and none unless some wait the
   source could match is still waiting or ready, so ordinary mail asks no model. Each
   named wait is asked about at once (`askCodeSource`, `src/code-waits/model-check.ts`)
-  within one budget of 3,500 ms (`MODEL_CHECK_MS`) that starts with the first question;
-  then `offer(source, { modelSaidYes, expiresAt })` matches and claims as above.
+  within one budget that starts with the first question: 3,500 ms (`MODEL_CHECK_MS`),
+  or what is left before fumi's `attempt.expiresAt` less 400 ms for the claim
+  (`CLAIM_RESERVE_MS`) when that is less. With no budget left no model is asked, and an
+  attempt already expired asks none either; then `offer(source, { modelSaidYes,
+  expiresAt })` matches and claims as above (an expired attempt answers its stored
+  result or `retryable_error`).
 - `receipt({ schemaVersion: 1, operationId, requestSha256 })` answers the stored result,
   `not_found` when there is none or `FUMI_OWNER_ID` names no owner, and `rejected` for a
   malformed request.
@@ -971,23 +983,29 @@ with the methods of fumi's `RoutingOfferService`. Every answer is fumi's receipt
 
 The model check asks whether the sender is the waiting page's site. The question holds
 the wait's site and title, the channel, the sender, and the subject (mail only) and text
-with every code and link masked (`maskSource`, `src/code-waits/mask.ts`): the links fumi
-offered and every other URL (a scheme's or a `www.` host's) become `[link]`, then each
-code as written (`display`) and as typed (`value`), and its digits however split by
-spaces or hyphens (`482 913`, `482-913`), become `[code]`. It runs through the service's
-model path under the judge role, with the owner's call slots, spend stops and Claude
-credential (an owner without one gets no call): Clef first through the Workers AI
-binding with one yes-or-no question (yes at a probability of 0.7 or more, no at 0.3 or
-less, Claude in between), then Claude with the judge's model choices, answering `yes`,
-`no` or `unclear` (`createCodeSourceDecider` and `createCodeSourceJudge` in
+with every code and link masked (`maskSource`, `src/code-waits/mask.ts`). Each is
+NFKC-normalized first, as fumi's extractor reads the text, so full-width digits and
+letters are masked as their ASCII forms. The links fumi offered (also HTML-escaped or
+percent-coded otherwise) and every other URL (a scheme's, a `www.` host's, or a bare
+host followed by a path, port, query or fragment, with balanced parentheses inside)
+become `[link]`; a bare host name stays. Then each code as written (`display`) and as
+typed (`value`), ignoring letter case, and its letters and digits however split by any
+run of whitespace, hyphens or dashes, dots or middle dots (`482 913`, `482 - 913`,
+`4 8 2 9 1 3`, `482.913`), become `[code]`. It runs through the service's model path
+under the judge role, with the owner's call slots, spend stops and Claude credential (an
+owner without one gets no call): Clef first through the Workers AI binding with one
+yes-or-no question (yes at a probability of 0.7 or more, no at 0.3 or less, Claude in
+between), then Claude with the judge's model choices, answering `yes`, `no` or `unclear`
+(`createCodeSourceDecider` and `createCodeSourceJudge` in
 `packages/inference/src/code-source.ts`). Only `yes` matches. An answer after the
 budget, a failure or an unavailable call does not, and a call still running then goes on
 in `waitUntil`, so it is charged and logged. Its request log row has the role `judge`,
 the check's own prompt versions, the origin `https://<site>`, an empty path and recipe,
-and as its request only the instructions and `{ check: "code-source", site, title,
-channel }`: the result and the answer are kept, never the sender, subject, text or a
-code. Two waits the model answers `yes` for are both made ambiguous, and so are a wait
-matched by step 1 or 2 and another the model answers `yes` for.
+and as its request only the instructions and
+`{ check: "code-source", site, title, channel }`: the result and the answer are kept,
+never the sender, subject, text or a code. Two waits the model answers `yes` for are
+both made ambiguous, and so are a wait matched by step 1 or 2 and another the model
+answers `yes` for.
 
 ## Model calls a device makes with its own key
 

@@ -13,30 +13,39 @@ import { FUMI_PLUGIN_ID } from "./manifest";
 // fumi sends an owner request with exactly the fields its protocol lists, and an `input`
 // with exactly the fields the adoption granted, which are a subset of the manifest's
 // `offerInputFields`; no extra field is ever expected, so every object is strict and a
-// request without one of the fields Pateat requests is refused as malformed.
+// request without one of the fields Pateat requests is refused as malformed. Only where
+// fumi's ADR 0014 does not say a field is always sent is its absence taken: a missing
+// `authenticatedDomain` is `null`, as fumi gives for mail without an aligned signature,
+// and missing `signIn.codes` or `signIn.links` are empty.
 
 const hex64 = v.pipe(v.string(), v.regex(/^[a-f0-9]{64}$/u));
 const field = v.pipe(v.string(), v.maxLength(MAX_OFFER_FIELD));
 
 /** fumi's `signIn` field (fumi ADR 0014): the extracted code and the sign-in links. */
 const signInSchema = v.strictObject({
-  codes: v.pipe(
-    v.array(
-      v.strictObject({
-        value: v.pipe(v.string(), v.minLength(1), v.maxLength(64)),
-        display: v.pipe(v.string(), v.minLength(1), v.maxLength(64)),
-      }),
+  codes: v.optional(
+    v.pipe(
+      v.array(
+        v.strictObject({
+          value: v.pipe(v.string(), v.minLength(1), v.maxLength(64)),
+          display: v.pipe(v.string(), v.minLength(1), v.maxLength(64)),
+        }),
+      ),
+      v.maxLength(MAX_OFFER_CODES),
     ),
-    v.maxLength(MAX_OFFER_CODES),
+    () => [],
   ),
-  links: v.pipe(
-    v.array(
-      v.strictObject({
-        url: v.pipe(v.string(), v.maxLength(2048)),
-        host: v.pipe(v.string(), v.minLength(1), v.maxLength(253)),
-      }),
+  links: v.optional(
+    v.pipe(
+      v.array(
+        v.strictObject({
+          url: v.pipe(v.string(), v.maxLength(2048)),
+          host: v.pipe(v.string(), v.minLength(1), v.maxLength(253)),
+        }),
+      ),
+      v.maxLength(MAX_OFFER_LINKS),
     ),
-    v.maxLength(MAX_OFFER_LINKS),
+    () => [],
   ),
 });
 
@@ -59,7 +68,7 @@ const hashedSchema = v.strictObject({
     to: field,
     subject: field,
     text: v.pipe(v.string(), v.maxLength(MAX_OFFER_TEXT)),
-    authenticatedDomain: v.nullable(v.pipe(v.string(), v.minLength(1), v.maxLength(253))),
+    authenticatedDomain: v.nullish(v.pipe(v.string(), v.minLength(1), v.maxLength(253)), null),
     signIn: signInSchema,
   }),
 });
@@ -124,12 +133,17 @@ export function canonicalOfferJson(value: unknown): string {
 
 /**
  * Whether `requestSha256` is the lower-case SHA-256 of the canonical JSON of the request
- * without `requestSha256` and `attempt`, which fumi's protocol leaves out of the hash. The
- * receipt store keys on the operation and this hash, so a body that does not hash to it is
- * refused rather than stored under it.
+ * as fumi sent it, without `requestSha256` and `attempt`, which fumi's protocol leaves out
+ * of the hash. `request` is the argument before parsing, so a field the schema fills in
+ * when absent is not hashed. The receipt store keys on the operation and this hash, so a
+ * body that does not hash to it is refused rather than stored under it.
  */
-export async function requestHashMatches(request: FumiOfferRequest): Promise<boolean> {
-  const { requestSha256, attempt: _attempt, ...hashed } = request;
+export async function requestHashMatches(request: object, requestSha256: string): Promise<boolean> {
+  const {
+    requestSha256: _hash,
+    attempt: _attempt,
+    ...hashed
+  } = request as { requestSha256?: unknown; attempt?: unknown };
   let json: string;
   try {
     json = canonicalOfferJson(hashed);

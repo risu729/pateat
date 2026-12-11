@@ -37,9 +37,10 @@ function siteOf(host: string): string | undefined {
 const plainHost = (host: string) => host.toLowerCase().replace(/\.$/u, "");
 
 /**
- * Which step of the mail check (ADR 0092, Matching) the domain that passed DMARC meets for
- * a wait: `site` when its registrable domain is the wait's site (step 1), `learned` when
- * it is exactly, ignoring letter case, one of the wait's learned email senders (step 2).
+ * Which step of the mail check (ADR 0092, Matching) the authenticated domain fumi offers
+ * (the From domain with an aligned DKIM signature) meets for a wait: `site` when its
+ * registrable domain is the wait's site (step 1), `learned` when it is exactly, ignoring
+ * letter case, one of the wait's learned email senders (step 2).
  * A learned sender is not widened, so `mail.example.com` learned never matches mail of
  * `example.com` or `other.example.com`, and no IP address passes on either side.
  */
@@ -70,12 +71,21 @@ export function linkHostFits(host: string, wait: Pick<MatchedWait, "site" | "sen
 }
 
 /**
+ * A host name as written in a text, for a case-insensitive `u` pattern: dot-separated
+ * labels of letters, digits and hyphens ending in a top-level domain. Shared with
+ * `maskSource`, which masks such a host followed by a path.
+ */
+export const HOST_NAME = String.raw`(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})`;
+
+/**
  * Host names in a text, whole: a name is never cut out of a longer one, so `notluma.com`,
  * `evil_luma.com` and `luma.com.example` do not name `luma.com`. Covers a URL's host and
  * a bare domain or address.
  */
-const HOST_IN_TEXT =
-  /(?<![\p{L}\p{N}._-])(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})(?![\p{L}\p{N}_-]|\.[\p{L}\p{N}])/giu;
+const HOST_IN_TEXT = new RegExp(
+  String.raw`(?<![\p{L}\p{N}._-])${HOST_NAME}(?![\p{L}\p{N}_-]|\.[\p{L}\p{N}])`,
+  "giu",
+);
 
 /**
  * A WebOTP line (`@luma.com #123456`, optionally followed by ` @embedded.example`): its

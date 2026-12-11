@@ -49,8 +49,8 @@ export const MAX_CODE_WAIT_SENDERS = 20;
 
 /**
  * The site's learned senders (ADR 0092, Learned senders), from the owner's synced
- * `codeSenders`: mail domains that passed DMARC and SMS senders whose codes match without
- * the model check.
+ * `codeSenders`: authenticated mail domains fumi offered (the From domain with an aligned
+ * DKIM signature) and SMS senders whose codes match without the model check.
  */
 export const codeWaitSendersSchema = v.strictObject({
   email: v.pipe(v.array(codeEmailSenderSchema), v.maxLength(MAX_CODE_WAIT_SENDERS)),

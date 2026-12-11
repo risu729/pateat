@@ -17,10 +17,22 @@ import {
   type FumiReceipt,
 } from "./request";
 
+/**
+ * The secret `FUMI_OWNER_ID`, or `undefined` while the owner has not set it. It is not
+ * declared in cloudflare.config.ts, so the generated `Env` has no field for it: a release
+ * sends each declared secret as an `inherit` binding, which the API refuses for a secret
+ * the Worker does not hold, so declaring it would fail every release until it is set. cf
+ * deploy keeps the secrets a Worker already holds (`keepSecrets`), so once set it stays.
+ */
+function fumiOwnerSecret(env: Env): string | undefined {
+  const value: unknown = Reflect.get(env, "FUMI_OWNER_ID");
+  return typeof value === "string" && value !== "" ? value : undefined;
+}
+
 /** The owner whose `CodeWaits` fumi's offers go to, or `undefined` when none exists. */
 async function fumiOwner(env: Env): Promise<string | undefined> {
-  const ownerId: unknown = env.FUMI_OWNER_ID;
-  if (typeof ownerId !== "string" || ownerId === "") return undefined;
+  const ownerId = fumiOwnerSecret(env);
+  if (ownerId === undefined) return undefined;
   const [row] = await drizzle(env.DB)
     .select({ id: owners.id })
     .from(owners)
@@ -51,23 +63,44 @@ type OfferContext = {
 };
 
 /**
+ * What the model check leaves of fumi's attempt for the claim: the owner's `CodeWaits`
+ * call that matches, seals and stores after the answers came.
+ */
+export const CLAIM_RESERVE_MS = 400;
+
+/** The clock of `takeFumiOffer`: the time, and a signal that aborts after `ms`. */
+export type OfferClock = { now(): number; deadline(ms: number): AbortSignal };
+
+const workerClock: OfferClock = {
+  now: () => Date.now(),
+  deadline: (ms) => AbortSignal.timeout(ms),
+};
+
+/**
  * One fumi offer (ADR 0092 delivery 5). A request that fails fumi's protocol, or whose
  * body does not hash to its `requestSha256`, is `rejected`. While `FUMI_OWNER_ID` names
  * no existing owner the offer is `not_applicable` and nothing is stored. Otherwise the
  * offer is mapped onto `CodeOffer` and given to the owner's `CodeWaits`: the object first
  * names the waits that need the model check, which is asked about each of them at once
- * within one `deadline` (made when the first check starts, `MODEL_CHECK_MS` in the
- * Worker), with the subject, text and sender masked; then it matches with the waits the
- * model answered `yes` for and claims, and stores the result.
+ * within one budget, made when the first check starts: `MODEL_CHECK_MS`, or less when
+ * fumi's `attempt.expiresAt` comes sooner, less `CLAIM_RESERVE_MS` for the claim. The
+ * subject, text and sender are masked (`maskSource`). Then it matches with the waits the
+ * model answered `yes` for and claims, and stores the result. An attempt already expired
+ * asks no model and goes straight to the object, which answers its stored result or
+ * `retryable_error`; one with no budget left asks no model either, so no wait matches by
+ * the model check.
  */
 export async function takeFumiOffer(
   env: Env,
   ctx: OfferContext,
   request: unknown,
-  deadline: () => AbortSignal = () => AbortSignal.timeout(MODEL_CHECK_MS),
+  clock: OfferClock = workerClock,
 ): Promise<FumiReceipt> {
   const parsed = v.safeParse(fumiOfferRequestSchema, request);
-  if (!parsed.success || !(await requestHashMatches(parsed.output)))
+  if (
+    !parsed.success ||
+    !(await requestHashMatches(request as object, parsed.output.requestSha256))
+  )
     return receiptOf(request, "rejected");
   const offer = parsed.output;
   const source = codeOfferOf(offer);
@@ -76,10 +109,12 @@ export async function takeFumiOffer(
   const ownerId = await fumiOwner(env);
   if (ownerId === undefined) return receiptOf(request, "not_applicable");
   const waits = codeWaitsOf(codeWaitsNamespace(ctx), ownerId);
-  const questions = await waits.modelQuestions(source);
+  const { expiresAt } = offer.attempt;
+  const questions = clock.now() < expiresAt ? await waits.modelQuestions(source) : [];
   const modelSaidYes: string[] = [];
-  if (questions.length) {
-    const signal = deadline();
+  const budget = Math.min(MODEL_CHECK_MS, expiresAt - clock.now() - CLAIM_RESERVE_MS);
+  if (questions.length && budget > 0) {
+    const signal = clock.deadline(budget);
     const masked = (text: string) => maskSource(text, offer.input.signIn);
     const mail = source.channel === "mail";
     const answers = await Promise.all(
@@ -103,10 +138,7 @@ export async function takeFumiOffer(
       if (answers[index] === "yes") modelSaidYes.push(question.waitId);
     });
   }
-  const result: CodeOfferResult = await waits.offer(source, {
-    modelSaidYes,
-    expiresAt: offer.attempt.expiresAt,
-  });
+  const result: CodeOfferResult = await waits.offer(source, { modelSaidYes, expiresAt });
   return receiptOf(request, result);
 }
 
