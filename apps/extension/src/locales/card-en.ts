@@ -62,4 +62,38 @@ export const cardEn = {
     "Nothing was filled: an input was hidden, covered or did not take the card, the form changed, or it would send the card to another site.",
   "The form changed after the fill, so Pateat took the card details back out.":
     "The form changed after the fill, so Pateat took the card details back out.",
+  cardMarkSeparator: " · ",
+  "Default for this site": "Default for this site",
+  "Default for all sites": "Default for all sites",
+  "Use as default for this site": "Use as default for this site",
+  "Stop using as default for this site": "Stop using as default for this site",
+  "Use as default for all sites": "Use as default for all sites",
+  "Stop using as default for all sites": "Stop using as default for all sites",
+  "{{name}} is now the default card for all sites.":
+    "{{name}} is now the default card for all sites.",
+  "No card is the default for all sites now.": "No card is the default for all sites now.",
+  "{{name}} is now the default card for {{site}}.":
+    "{{name}} is now the default card for {{site}}.",
+  "{{site}} no longer has a default card.": "{{site}} no longer has a default card.",
+  "The default card may not have been saved. Reopen this popup to see it.":
+    "The default card may not have been saved. Reopen this popup to see it.",
+  "The page changed, so the default card was not saved. Try again.":
+    "The page changed, so the default card was not saved. Try again.",
+  "Too many sites have a default card. Remove some in the settings, then try again.":
+    "Too many sites have a default card. Remove some in the settings, then try again.",
+  "The default card could not be saved. Reopen this popup and try again.":
+    "The default card could not be saved. Reopen this popup and try again.",
+  "The page shows the last digits of another card than this site's default. Choose the card to fill.":
+    "The page shows the last digits of another card than this site's default. Choose the card to fill.",
+  Cards: "Cards",
+  "A card that Pateat cannot use on this device": "A card that Pateat cannot use on this device",
+  "On a payment page the popup chooses the only card, else the site's default card, else the card whose last digits the page shows, else the default card for all sites. Applies on all your devices.":
+    "On a payment page the popup chooses the only card, else the site's default card, else the card whose last digits the page shows, else the default card for all sites. Applies on all your devices.",
+  "Default card for all sites": "Default card for all sites",
+  None: "None",
+  "{{name}} ({{account}})": "{{name}} ({{account}})",
+  "Default cards of sites ({{count}} of {{max}})": "Default cards of sites ({{count}} of {{max}})",
+  "Remove the default card of {{site}}": "Remove the default card of {{site}}",
+  'No site has a default card. Choose one with "Use as default for this site" in the popup on a payment page.':
+    'No site has a default card. Choose one with "Use as default for this site" in the popup on a payment page.',
 };

@@ -1,4 +1,5 @@
 import {
+  cardSiteDefaultsWithin,
   codeSenderKey,
   detailLinkKey,
   detailQuestionKey,
@@ -16,6 +17,8 @@ import {
   siteDefaultConnection,
   siteDefaultSchema,
   ssoMappingKey,
+  type CardItemReference,
+  type CardSiteDefault,
   type LearnedCodeEntry,
   type LocalSettings,
   type PagePermissionDefaults,
@@ -54,7 +57,8 @@ type DetailLink = NonNullable<LocalSettings["detailLinks"]>[number];
  * exclusions, defaults and bindings, each provider account's vault policy and
  * custom-field reviews (ADR 0023), the links to the vault fields that hold a login's
  * personal details (ADR 0061), the identity provider account and origin each SSO method
- * uses (ADR 0085), and the senders learned for a site's codes (ADR 0092). Bindings, detail
+ * uses (ADR 0085), the senders learned for a site's codes (ADR 0092) and the default cards
+ * (ADR 0035 amendment of 2026-12-11). Bindings, detail
  * links, SSO mappings and code senders belong to the owner; the rest to a profile (ADR
  * 0076). Vault connections stay on this device, and so does the
  * policy of the unsynced demo provider.
@@ -89,6 +93,9 @@ export type SyncedSettings = {
   theme?: NonNullable<LocalSettings["theme"]>;
   /** The spend limits of a device's own key (ADR 0040); absent at the defaults. */
   modelSpendLimits?: NonNullable<LocalSettings["modelSpendLimits"]>;
+  /** The default cards the person set (ADR 0035 amendment of 2026-12-11). */
+  cardSiteDefaults: CardSiteDefault[];
+  cardDefault?: CardItemReference;
   bindings: Binding[];
   detailLinks: DetailLink[];
   /** Owner's mappings from a site's SSO method to its IdP item and origin (ADR 0085). */
@@ -123,6 +130,8 @@ export function syncedSettings(settings: LocalSettings): SyncedSettings {
     ...(settings.language ? { language: settings.language } : {}),
     ...(settings.theme ? { theme: settings.theme } : {}),
     ...(settings.modelSpendLimits ? { modelSpendLimits: settings.modelSpendLimits } : {}),
+    cardSiteDefaults: settings.cardSiteDefaults ?? [],
+    ...(settings.cardDefault ? { cardDefault: settings.cardDefault } : {}),
     bindings: settings.bindings,
     detailLinks: settings.detailLinks ?? [],
     ssoMappings: settings.ssoMappings ?? [],
@@ -141,6 +150,7 @@ const emptySynced: SyncedSettings = {
   allowedSites: [],
   allowedSitesEnabled: false,
   siteDefaults: [],
+  cardSiteDefaults: [],
   bindings: [],
   detailLinks: [],
   ssoMappings: [],
@@ -238,6 +248,7 @@ export type SettingsSyncOutcome =
 
 const siteKey = (entry: SiteRule | PasskeyBrowserSite) => entry.hostname;
 const defaultKey = (entry: SiteDefault) => entry.origin;
+const cardSiteKey = (entry: CardSiteDefault) => entry.site;
 const bindingKey = (entry: Binding) =>
   JSON.stringify([
     entry.recipeId,
@@ -462,6 +473,21 @@ export function mergeSyncedSettings(
       "modelSpendLimits",
       mergeValue(part("modelSpendLimits"), local.modelSpendLimits, service.modelSpendLimits),
     ),
+    // Two devices that each set defaults near the list's limit never refuse the merge:
+    // past it, the service's entries are kept first (`cardSiteDefaultsWithin`).
+    cardSiteDefaults: cardSiteDefaultsWithin(
+      mergeEntries(
+        part("cardSiteDefaults"),
+        local.cardSiteDefaults,
+        service.cardSiteDefaults,
+        cardSiteKey,
+      ),
+      service.cardSiteDefaults,
+    ),
+    ...present(
+      "cardDefault",
+      mergeValue(part("cardDefault"), local.cardDefault, service.cardDefault),
+    ),
     bindings: mergeEntries(part("bindings"), local.bindings, service.bindings, bindingKey),
     detailLinks: mergeDetailLinks(part("detailLinks"), local.detailLinks, service.detailLinks),
     ssoMappings: mergeEntries(
@@ -551,6 +577,8 @@ function equalSynced(left: SyncedSettings, right: SyncedSettings): boolean {
     left.language === right.language &&
     left.theme === right.theme &&
     same(left.modelSpendLimits, right.modelSpendLimits) &&
+    same(sorted(left.cardSiteDefaults, cardSiteKey), sorted(right.cardSiteDefaults, cardSiteKey)) &&
+    same(left.cardDefault, right.cardDefault) &&
     same(sorted(left.bindings, bindingKey), sorted(right.bindings, bindingKey)) &&
     same(sorted(left.detailLinks, detailLinkKey), sorted(right.detailLinks, detailLinkKey)) &&
     same(sorted(left.ssoMappings, ssoMappingKey), sorted(right.ssoMappings, ssoMappingKey)) &&
@@ -565,11 +593,13 @@ function equalSynced(left: SyncedSettings, right: SyncedSettings): boolean {
  * a setting turned off is the absent field, so the local copy's field goes as well.
  */
 function applySynced(settings: LocalSettings, merged: SyncedSettings): LocalSettings {
-  const { popupPageSection, ssoMappings, codeSenders, ...lists } = merged;
+  const { popupPageSection, ssoMappings, codeSenders, cardSiteDefaults, ...lists } = merged;
   const {
     popupPageSection: _replaced,
     ssoMappings: _mappings,
     codeSenders: _senders,
+    cardSiteDefaults: _cardSites,
+    cardDefault: _card,
     pagePermissionDefaults: _pageDefaults,
     sitePagePermissions: _pageSites,
     loginInPrivateWindows: _off,
@@ -589,6 +619,7 @@ function applySynced(settings: LocalSettings, merged: SyncedSettings): LocalSett
     customFieldReviews: [...merged.customFieldReviews, ...localOnly(settings.customFieldReviews)],
     ...(ssoMappings.length ? { ssoMappings } : {}),
     ...(codeSenders.length ? { codeSenders } : {}),
+    ...(cardSiteDefaults.length ? { cardSiteDefaults } : {}),
     ...(popupPageSection ? {} : { popupPageSection: false }),
   };
 }
@@ -598,6 +629,7 @@ const serviceDocument = ({
   popupPageSection,
   ssoMappings,
   codeSenders,
+  cardSiteDefaults,
   ...lists
 }: SyncedSettings): LocalSettings => ({
   connections: [],
@@ -605,6 +637,7 @@ const serviceDocument = ({
   // Left out while empty: an optional list that is absent holds none.
   ...(ssoMappings.length ? { ssoMappings } : {}),
   ...(codeSenders.length ? { codeSenders } : {}),
+  ...(cardSiteDefaults.length ? { cardSiteDefaults } : {}),
   ...(popupPageSection ? {} : { popupPageSection: false }),
 });
 

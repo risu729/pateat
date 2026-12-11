@@ -1,7 +1,8 @@
 import { createDefaultSettings, type LocalSettings, type VaultCatalog } from "@pateat/contracts";
 import { describe, expect, it, vi } from "vitest";
 import type { CardTabState } from "./card-form-state";
-import { cardChoices, createCardSections, orderCards } from "./card-section";
+import { cardChoices } from "./card-choice";
+import { createCardSections, orderCards } from "./card-section";
 
 // ADR 0035 amendment of 2026-12-11: the popup's card section, made in the worker from the
 // tab's card state. Synthetic pages, labels and test card numbers only.
@@ -181,7 +182,11 @@ describe("the popup's card section", () => {
   it("chooses the one card the page's last four digits name", async () => {
     const run = setup({ hints: { ok: true, last4: ["1881"], brands: [] } });
     const section = await run.section(7, state(), true);
-    expect(section?.preselect).toEqual({ connectionId: "personal", itemId: "visa-2" });
+    expect(section?.preselect).toEqual({
+      connectionId: "personal",
+      itemId: "visa-2",
+      by: "page-digits",
+    });
     expect(run.hints).toHaveBeenCalledWith(7, expect.objectContaining({ documentId: "top-1" }), {
       by: "id",
       value: "number",
@@ -196,7 +201,11 @@ describe("the popup's card section", () => {
       state(),
       true,
     );
-    expect(master?.preselect).toEqual({ connectionId: "personal", itemId: "master-1" });
+    expect(master?.preselect).toEqual({
+      connectionId: "personal",
+      itemId: "master-1",
+      by: "page-digits",
+    });
     const visa = await setup({ hints: { ok: true, last4: [], brands: ["Visa"] } }).section(
       7,
       state(),
@@ -219,8 +228,147 @@ describe("the popup's card section", () => {
     expect((await one.section(7, state(), true))?.preselect).toEqual({
       connectionId: "personal",
       itemId: "visa-1",
+      by: "only",
     });
     expect(one.reads).toEqual([]);
+  });
+
+  describe("with default cards", () => {
+    const ref = (itemId: string) => ({
+      provider: "dummy",
+      server: "cloud-us" as const,
+      userId: "synthetic-account",
+      itemId,
+    });
+    const siteDefault = (itemId: string) => ({
+      cardSiteDefaults: [{ site: "example.test", ...ref(itemId) }],
+    });
+
+    it("chooses the site's default first and marks both defaults", async () => {
+      const section = await setup({
+        settings: { ...siteDefault("visa-1"), cardDefault: ref("master-1") },
+      }).section(7, state(), true);
+      expect(section?.preselect).toEqual({
+        connectionId: "personal",
+        itemId: "visa-1",
+        by: "site-default",
+      });
+      expect(section?.defaults).toEqual({
+        site: { connectionId: "personal", itemId: "visa-1" },
+        all: { connectionId: "personal", itemId: "master-1" },
+      });
+      expect(section?.conflict).toBeUndefined();
+    });
+
+    it("keeps the site's default when the page's digits name the same card or none", async () => {
+      const same = await setup({
+        settings: siteDefault("visa-2"),
+        hints: { ok: true, last4: ["1881"], brands: [] },
+      }).section(7, state(), true);
+      expect(same?.preselect).toMatchObject({ itemId: "visa-2", by: "site-default" });
+      // A brand two cards share decides nothing, so the default stands.
+      const brand = await setup({
+        settings: siteDefault("visa-2"),
+        hints: { ok: true, last4: [], brands: ["Visa"] },
+      }).section(7, state(), true);
+      expect(brand?.preselect).toMatchObject({ itemId: "visa-2", by: "site-default" });
+    });
+
+    it("chooses none when the site's default and the page's digits differ", async () => {
+      const section = await setup({
+        settings: { ...siteDefault("visa-1"), cardDefault: ref("visa-1") },
+        hints: { ok: true, last4: ["4444"], brands: [] },
+      }).section(7, state(), true);
+      expect(section?.preselect).toBeUndefined();
+      expect(section?.conflict).toBe(true);
+      expect(section?.defaults?.site).toEqual({ connectionId: "personal", itemId: "visa-1" });
+    });
+
+    it("puts the page's digits before the default for all sites, which comes last", async () => {
+      const digits = await setup({
+        settings: { cardDefault: ref("visa-1") },
+        hints: { ok: true, last4: ["4444"], brands: [] },
+      }).section(7, state(), true);
+      expect(digits?.preselect).toMatchObject({ itemId: "master-1", by: "page-digits" });
+      expect(digits?.conflict).toBeUndefined();
+      const all = await setup({ settings: { cardDefault: ref("visa-1") } }).section(
+        7,
+        state(),
+        true,
+      );
+      expect(all?.preselect).toMatchObject({ itemId: "visa-1", by: "default" });
+    });
+
+    it("ignores a default whose card is gone, not allowed, of another site or locked", async () => {
+      const gone = await setup({
+        settings: { ...siteDefault("deleted"), cardDefault: ref("deleted") },
+      }).section(7, state(), true);
+      expect(gone?.preselect).toBeUndefined();
+      expect(gone?.defaults).toBeUndefined();
+      // The policy no longer allows the card's number.
+      const vaults = catalog(CARDS);
+      const settings = createDefaultSettings(vaults);
+      const blocked = await setup({
+        catalog: vaults,
+        settings: {
+          ...siteDefault("visa-1"),
+          itemPolicies: [
+            {
+              ...ref("visa-1"),
+              itemName: "Visa personal",
+              selected: false,
+              excluded: true,
+              excludedFields: [],
+            },
+          ],
+          accountPolicies: settings.accountPolicies,
+        },
+      }).section(7, state(), true);
+      expect(blocked?.cards.map((card) => card.itemId)).not.toContain("visa-1");
+      expect(blocked?.preselect).toBeUndefined();
+      // Another site's default says nothing here.
+      const other = await setup({
+        settings: { cardSiteDefaults: [{ site: "other.test", ...ref("visa-1") }] },
+      }).section(7, state(), true);
+      expect(other?.preselect).toBeUndefined();
+      // A locked vault lists no card, so its default chooses none.
+      const locked = await setup({
+        catalog: catalog(CARDS, "locked"),
+        settings: siteDefault("visa-1"),
+      }).section(7, state(), true);
+      expect(locked?.preselect).toBeUndefined();
+      expect(locked?.defaults).toBeUndefined();
+    });
+
+    it("marks the cards of an account connected twice as no default", async () => {
+      const once = catalog(CARDS);
+      const twice: VaultCatalog = {
+        connections: [
+          ...once.connections,
+          { ...once.connections[0]!, id: "again", label: "Synthetic vault again" },
+        ],
+      };
+      const section = await setup({ catalog: twice }).section(7, state(), true);
+      expect(section?.cards.length).toBeGreaterThan(0);
+      expect(section?.cards.every((card) => card.noDefault)).toBe(true);
+      const single = await setup().section(7, state(), true);
+      expect(single?.cards.some((card) => card.noDefault)).toBe(false);
+    });
+
+    it("chooses the only card over another site default, and nothing before the page is ready", async () => {
+      const only = await setup({
+        catalog: catalog([CARDS[0]!]),
+        settings: { cardDefault: ref("visa-1") },
+      }).section(7, state(), true);
+      expect(only?.preselect).toMatchObject({ itemId: "visa-1", by: "only" });
+      const pending = await setup({ settings: siteDefault("visa-1") }).section(
+        7,
+        state({ pending: true, complete: false }),
+        true,
+      );
+      expect(pending?.preselect).toBeUndefined();
+      expect(pending?.defaults?.site).toEqual({ connectionId: "personal", itemId: "visa-1" });
+    });
   });
 
   it("says why nothing can be filled", async () => {

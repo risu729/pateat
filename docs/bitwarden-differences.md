@@ -293,6 +293,12 @@ decisions of 2026-12-11).
   autofill, the page's own scripts can read what is filled.
 - The values are taken back when the form changes after the fill (an input replaced or a
   new destination), and every fill logs a value-free line that stays on the device.
+- The official extension orders cards by their last use and has no default card. Pateat
+  lists them the same way, but preselects the only card, else a default card the person
+  set for the site (the top page's registrable domain), else the one card the page's
+  last four digits or brand decide, else the person's default card for all sites; the
+  defaults sync with the settings profile and hold only the item's reference
+  ([default cards](adr/0035-page-kinds-per-site.md#implementation-of-the-default-cards)).
 
 ## Decrypted items in memory
 

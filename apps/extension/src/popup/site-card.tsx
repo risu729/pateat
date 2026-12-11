@@ -1,9 +1,10 @@
 import type { TFunction } from "i18next";
 import { useQuery } from "@tanstack/react-query";
-import { CreditCard, Globe } from "lucide-react";
+import { CreditCard, Globe, Star } from "lucide-react";
 import { useState } from "react";
 import { Button } from "../options/button";
 import {
+  cardDefaultFailureText,
   cardDetailLabel,
   cardFillFailureText,
   type CardClient,
@@ -110,9 +111,10 @@ export function cardDestinationText(
 
 /**
  * The popup's card section: the top page's site, the hosts Pateat fills with which card
- * details, the card items it may use with the one chosen for the person, and why
- * nothing can be filled. **Fill** asks the worker to fill the chosen card; nothing is
- * filled otherwise.
+ * details, the card items it may use with the one chosen for the person and the person's
+ * default cards marked, and why nothing can be filled. **Fill** asks the worker to fill the
+ * chosen card; nothing is filled otherwise. The chosen card can be made the site's default
+ * or the default for all sites, or stop being either (ADR 0035 amendment of 2026-12-11).
  */
 export function CardFillSection({
   t,
@@ -145,6 +147,52 @@ export function CardFillSection({
       ? cardValue(section.preselect)
       : "";
   const chosen = section.cards.find((card) => cardValue(card) === checked);
+  const siteDefault = section.defaults?.site && cardValue(section.defaults.site);
+  const allDefault = section.defaults?.all && cardValue(section.defaults.all);
+  /** The chosen card can be a default: it has a synced reference to store. */
+  const defaultable = Boolean(section.ready && chosen && !chosen.noDefault && section.documentId);
+  const isDefault = (scope: "site" | "all") =>
+    chosen !== undefined && cardValue(chosen) === (scope === "site" ? siteDefault : allDefault);
+  /** Makes the chosen card the site's or all sites' default, or clears that default. */
+  const setDefault = async (scope: "site" | "all") => {
+    if (!chosen || !section.documentId || busy) return;
+    const clear = isDefault(scope);
+    onBusy(true);
+    say((translate) => translate("Saving…"), "progress");
+    try {
+      const response = await client.setDefault({
+        tabId,
+        documentId: section.documentId,
+        scope,
+        card: clear ? null : { connectionId: chosen.connectionId, itemId: chosen.itemId },
+      });
+      const done = (translate: TFunction) =>
+        scope === "all"
+          ? clear
+            ? translate("No card is the default for all sites now.")
+            : translate("{{name}} is now the default card for all sites.", { name: chosen.name })
+          : clear
+            ? translate("{{site}} no longer has a default card.", { site: readable })
+            : translate("{{name}} is now the default card for {{site}}.", {
+                name: chosen.name,
+                site: readable,
+              });
+      say(
+        (translate) =>
+          response.ok ? done(translate) : cardDefaultFailureText(response.reason, translate),
+        response.ok ? "success" : "error",
+      );
+    } catch {
+      say(
+        (translate) =>
+          translate("The default card may not have been saved. Reopen this popup to see it."),
+        "error",
+      );
+    } finally {
+      onBusy(false);
+      await refetch().catch(() => undefined);
+    }
+  };
   const fill = async () => {
     if (!chosen || !section.documentId || busy) return;
     onBusy(true);
@@ -215,9 +263,16 @@ export function CardFillSection({
           <legend className="visually-hidden">{t("Card to fill")}</legend>
           <div className="popup-choices">
             {section.cards.map((card) => {
-              const sub = card.reprompt
-                ? t("{{account}} · asks for the master password", { account: card.account })
-                : card.account;
+              const marks = [
+                ...(cardValue(card) === siteDefault ? [t("Default for this site")] : []),
+                ...(cardValue(card) === allDefault ? [t("Default for all sites")] : []),
+              ];
+              const sub = [
+                card.reprompt
+                  ? t("{{account}} · asks for the master password", { account: card.account })
+                  : card.account,
+                ...marks,
+              ].join(t("cardMarkSeparator"));
               return (
                 <label key={cardValue(card)} className="popup-choice">
                   <input
@@ -242,7 +297,7 @@ export function CardFillSection({
           </div>
         </fieldset>
       )}
-      {(section.reasons.length > 0 || noAccount) && (
+      {(section.reasons.length > 0 || noAccount || section.conflict) && (
         <ul id="popup-card-reasons" className="popup-lines" aria-live="polite">
           {section.reasons.map((reason) => (
             <Line
@@ -254,6 +309,13 @@ export function CardFillSection({
               {cardReasonText(reason, t)}
             </Line>
           ))}
+          {section.conflict && (
+            <Line tone="idle" id="popup-card-conflict">
+              {t(
+                "The page shows the last digits of another card than this site's default. Choose the card to fill.",
+              )}
+            </Line>
+          )}
           {noAccount && (
             <Line tone="idle" id="popup-card-no-account">
               {t("The vault holds no account for this site.")}
@@ -273,6 +335,40 @@ export function CardFillSection({
           <CreditCard size={16} strokeWidth={2} aria-hidden="true" />
           {t("Fill")}
         </Button>
+      )}
+      {defaultable && (
+        <div className="popup-actions">
+          {section.site.registrable && (
+            <Button
+              id="popup-card-default"
+              type="button"
+              variant="outline"
+              className="flex-1 basis-40 gap-2"
+              disabled={busy}
+              focusableWhenDisabled={busy}
+              onClick={() => void setDefault("site")}
+            >
+              <Star size={16} strokeWidth={2} aria-hidden="true" />
+              {isDefault("site")
+                ? t("Stop using as default for this site")
+                : t("Use as default for this site")}
+            </Button>
+          )}
+          <Button
+            id="popup-card-default-all"
+            type="button"
+            variant="outline"
+            className="flex-1 basis-40 gap-2"
+            disabled={busy}
+            focusableWhenDisabled={busy}
+            onClick={() => void setDefault("all")}
+          >
+            <Star size={16} strokeWidth={2} aria-hidden="true" />
+            {isDefault("all")
+              ? t("Stop using as default for all sites")
+              : t("Use as default for all sites")}
+          </Button>
+        </div>
       )}
     </section>
   );

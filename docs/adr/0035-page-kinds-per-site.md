@@ -12,8 +12,8 @@ implemented ([delivery 1](#implementation-of-delivery-1),
 not. Its card part is being designed: the owner's answers so far are in the
 [amendment of 2026-12-11](#amendment-2026-12-11-card-details-on-payment-forms-decisions-so-far),
 and its judgement of card inputs, the device's descriptions of a payment page, and when
-the worker sends a page, what it keeps and each tab's state, and the popup's card
-section with its **Fill** are built; the keyboard shortcut and default cards are not.
+the worker sends a page, what it keeps and each tab's state, the popup's card section
+with its **Fill**, and default cards are built; the keyboard shortcut is not.
 Deliveries 2 and 3 conservatively leave code inputs and software keyboards to the
 person. Delivery 3's session scope and conservative input limits are recorded below.
 Amends [ADR 0012](0012-inference-request-log.md) (retention of evaluation rows) and
@@ -1167,8 +1167,9 @@ on 2026-12-11. The judgement of card inputs
 page and its local hint ([below](#implementation-of-the-page-descriptions)), and when
 the worker sends a page, the judgements it keeps and each tab's state
 ([below](#implementation-of-the-triggers-and-the-kept-judgements)), and the popup's card
-section and its **Fill** ([below](#implementation-of-the-popups-fill)) are built. The
-keyboard shortcut and default cards are not built yet.
+section and its **Fill** ([below](#implementation-of-the-popups-fill)), and default
+cards ([below](#implementation-of-the-default-cards)) are built. The keyboard shortcut
+is not built yet.
 
 Decisions (owner, 2026-12-11, on decision cards after a subagent-reviewed proposal; the
 keyboard shortcut below widens the first one):
@@ -1674,8 +1675,9 @@ The agent's choices, not confirmed by the owner:
 ### Implementation of the popup's Fill
 
 The fourth part shows the tab's card form in the popup and fills a card item when the
-person presses **Fill** there. The keyboard shortcut and default cards are not built
-yet; the popup preselects only the only card or the one the page's digits decide.
+person presses **Fill** there. The keyboard shortcut is not built yet; the card the
+popup preselects follows the order of the
+[default cards](#implementation-of-the-default-cards).
 
 - The popup asks `card.state` when it opens, so the section shows at once, then
   `card.ensure` (trigger B), and reads the state again every second while a judgement
@@ -1725,12 +1727,14 @@ yet; the popup preselects only the only card or the one the page's digits decide
   policy allows with `card.number`, by the last successful fill on this device, then by
   name. The last fill is kept per connection and item ID with its time in
   `pateat.card-uses.v1` (`storage.local`, trusted contexts, 200 items;
-  `apps/extension/src/login/card-uses.ts`), never synced or sent. One card is chosen
-  for the person only when it is the only one, or when the page's last four digits, or
-  with none its one brand, beside the card number's input name exactly one card
-  (`cardHints` answered by the document that holds the number, `card.hints`; then
-  `rankCards` over the cards' numbers and brands read on the device, never a re-prompt
-  card's). Otherwise none is chosen and **Fill** waits for the person's pick.
+  `apps/extension/src/login/card-uses.ts`), never synced or sent. One card is chosen for
+  the person when it is the only one, or by the order of the
+  [default cards](#implementation-of-the-default-cards), where the page's digits decide
+  a card when its last four digits, or with none its one brand, beside the card number's
+  input name exactly one card (`cardHints` answered by the document that holds the
+  number, `card.hints`; then `rankCards` over the cards' numbers and brands read on the
+  device, never a re-prompt card's). Otherwise none is chosen and **Fill** waits for the
+  person's pick.
 - **Fill** (`card.fill`, from the popup only) names the tab, the top document the
   section was for and the card item; the worker
   (`apps/extension/src/login/card-fill.ts`) reads the tab's state for that document
@@ -2036,3 +2040,83 @@ The agent's choices, not confirmed by the owner:
   place, rather than by a decoder of the extension's own; the decoded name is shown only
   when the browser encodes it back to the same host. The owner approved the library on
   2026-12-11 ([development](../development.md#dependency-policy)).
+
+### Implementation of the default cards
+
+The fifth part stores the person's default cards and makes the popup preselect a card by
+the owner's order. The keyboard shortcut, which reads the same choice, is not built yet.
+
+- The settings hold `cardSiteDefaults`, one entry per site, and `cardDefault`, the one
+  for all sites (`packages/contracts/src/settings/card-defaults.ts`), each absent while
+  none is set. An entry names the card item by its provider account (provider, server,
+  user ID) and item ID, as the other synced references do
+  ([ADR 0023](0023-synced-vault-policy.md)): a vault connection's own ID is this
+  device's, so the decision's "vault connection" is stored as the account it connects,
+  and a device maps it back to its connection (`siteDefaultConnection`). No name, label
+  or value of the card is stored. A site is the top page's registrable domain
+  (`cardDefaultSite`, tldts with private suffixes, the host itself for `localhost` or an
+  IP address); the schema refuses any other host. Both are profile parts
+  ([ADR 0024](0024-settings-profiles.md)), carried by the service's profile document,
+  three-way sync (`cardSiteDefaults` per site, `cardDefault` as one value), profile
+  copying and file transfer.
+- The popup's section (`card-section.ts`) lists the cards as before and, with
+  `chooseCard` (`apps/extension/src/login/card-choice.ts`), chooses the only card at
+  once, and once the page holds a form to fill the site's default, else the one card the
+  page's last four digits or one brand decide, else the default for all sites. A default
+  counts only for a card the section lists: an item that is gone, in the trash, waiting
+  for review, in a locked vault, of an account not connected here or connected twice, or
+  one the synced policy no longer allows with its number is ignored, and the next step
+  of the order decides. When the site's default and the digits' card differ, no card is
+  chosen and the section says `conflict`, with a line that the page shows another card's
+  digits; the shortcut will open the popup then. The section names why a card was chosen
+  (`preselect.by`: `only`, `site-default`, `page-digits` or `default`) and the defaults
+  among its cards (`defaults.site`, `defaults.all`), which the popup marks "Default for
+  this site" and "Default for all sites" beside the card's account. The cards stay in
+  the order of their last fill on this device.
+- Under the cards, once a card is chosen on a page ready to fill, two controls side by
+  side set the defaults. "Use as default for this site" (「このサイトの既定にする」)
+  makes it the site's default, and on the site's default it reads "Stop using as
+  default for this site" (「このサイトの既定をやめる」) and clears it. "Use as default
+  for all sites" (「すべてのサイトの既定にする」) makes it the default for all sites,
+  and on that default it reads "Stop using as default for all sites"
+  (「すべてのサイトの既定をやめる」) and clears it. A page without a site of its own
+  shows only the second. A card without a synced reference, of an account not known yet
+  or connected here twice, shows neither (the section marks it `noDefault`). Each sends
+  `card.default` (tab, the section's top document, `scope` `site` or `all`, and the
+  card, or none), which only the popup may send; the worker
+  (`apps/extension/src/login/card-defaults.ts`) refuses with `page-changed` when the
+  tab's card state for that document is gone or its top page is not https, for either
+  scope, takes the site for `site` from that state, and in the settings store's queue
+  checks that the card is one the section would list (`not-a-card` otherwise) before it
+  writes the reference, with the change cause `card-default`. A default already as asked
+  writes nothing.
+- Pairing with an existing profile replaces this device's default cards as its other
+  site settings, so the pairing warning counts them too: "Your default card for all
+  sites and your default cards for 3 sites are replaced too.", or the sentence for only
+  one of them (`apps/extension/src/options/service-connection.tsx`).
+- The settings page's **Cards** section (`apps/extension/src/options/card-defaults.tsx`)
+  chooses or clears the default for all sites among the cards Pateat may use on this
+  device that have a synced reference, and lists each site's default with its card, or
+  "A card that Pateat cannot use on this device" when none matches here, with
+  **Remove**. It edits the draft and saves it as every other setting there.
+
+The agent's choices, not confirmed by the owner:
+
+- At most 200 sites (`MAX_CARD_SITE_DEFAULTS`), about 33–36 KB of the 120 KB settings
+  document when full with Bitwarden's UUIDs and the sites' hosts. A new site past it is
+  refused (`full`, "Too many sites have a default card. Remove some in the settings."),
+  as a full list of login site defaults saves nothing, rather than dropping another
+  site's choice. A sync merge past the limit keeps the service's entries first and then
+  this device's in order (`cardSiteDefaultsWithin`), as learned code senders are cut, so
+  two devices that each set defaults near the limit never stop syncing.
+- A popup change is its own settings cause, `card-default`, and a choice-only one
+  ([architecture](../architecture.md#choice-only-revisions)): no login or fill reads the
+  defaults, so it stops no running login, passkey request or **Fill**. The settings
+  page, whose saves are whole drafts, keeps writing through `settings.save`;
+  `card.default` is accepted from the popup only.
+- The site's default and the digits' card are compared only once the page is ready, and
+  the digits are read as before (never a re-prompt card's); the brand alone decides
+  only when one card has it, so a brand two cards share leaves the site's default
+  standing. A page with no registrable domain, as a bare public suffix, takes no site
+  default.
+- The conflict line is neutral and names no digits.

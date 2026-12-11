@@ -1,8 +1,10 @@
+import type { SettingsChangeCause } from "@pateat/contracts";
 import { browser } from "wxt/browser";
 import { trustedRecord, sessionValue } from "../storage";
 import { createCardFormService } from "../service/card-form";
 import type { ServiceConnection } from "../service/runtime";
 import type { ServiceTransport } from "../service/transport";
+import { createCardDefaults, type CardDefaultSettings } from "./card-defaults";
 import { createCardFill } from "./card-fill";
 import { createCardFrameReports } from "./card-form-describe";
 import { CARD_FORM_CACHE_KEY, createCardFormCache } from "./card-form-cache";
@@ -19,10 +21,13 @@ type CardFillOptions = Parameters<typeof createCardFill>[0];
  * 2026-12-11): calls on the paths of generation (ADR 0040), the paired service or the
  * device's own key, with judgements kept in `pateat.card-forms.v1` and each tab's state in
  * `storage.session`, following the tabs' moves and closings. The card section and its
- * Fill answer the `card` area in front of the judgement's own messages.
+ * Fill answer the `card` area in front of the judgement's own messages, and so does the
+ * popup's default card of the tab's site or of all sites (`card.default`).
  */
 export function createCardFormsRuntime(options: {
-  settings: CardFormsOptions["settings"] & CardFillOptions["settings"];
+  settings: CardFormsOptions["settings"] & CardFillOptions["settings"] & CardDefaultSettings;
+  /** A default card was written: running work follows the settings, and they are uploaded. */
+  settingsSaved(cause: SettingsChangeCause): void;
   pause: CardFormsOptions["pause"];
   /** The paired service, or without a pairing the device's own route (ADR 0040). */
   service: { connection(): Promise<ServiceConnection | undefined> };
@@ -65,9 +70,15 @@ export function createCardFormsRuntime(options: {
     if (change.url !== undefined) cardFill.tabUpdated(tabId, change.url);
   });
   browser.tabs.onRemoved.addListener((tabId) => cardFill.tabRemoved(tabId));
+  const defaults = createCardDefaults({
+    state: (tabId, documentId) => cardForms.state(tabId, documentId),
+    settings: options.settings,
+    saved: options.settingsSaved,
+  });
   return {
-    /** The background's `card` area (see `createCardFill`). */
-    handle: cardFill.handle,
+    /** The background's `card` area (see `createCardFill`) and `card.default`. */
+    handle: async (request: unknown, sender: Parameters<typeof cardFill.handle>[1]) =>
+      (await defaults.handle(request)) ?? cardFill.handle(request, sender),
     /** A tab Chrome replaced with a new ID: its card state goes with the old one. */
     tabReplaced(removed: number): void {
       void cardForms.tabRemoved(removed);

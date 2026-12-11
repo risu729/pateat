@@ -354,6 +354,32 @@ describe("background messages", () => {
     expect(worker.areas.card).toHaveBeenCalledTimes(3);
   });
 
+  it.each(["site", "all"])(
+    "takes a default card (%s) from the popup only (ADR 0035)",
+    async (scope) => {
+      const request = {
+        version: 1,
+        type: "card.default",
+        tabId: 7,
+        documentId: "document-a",
+        scope,
+        card: { connectionId: "personal", itemId: "card-1" },
+      };
+      const answers: unknown[] = [];
+      for (const sender of [popup, content, options, otherExtension])
+        // oxlint-disable-next-line no-await-in-loop -- the fake delivers one at a time
+        answers.push(await worker.send(sender, "card", request));
+      // A page could otherwise set a card for itself; the settings page edits its draft.
+      expect(answers).toEqual([
+        expect.objectContaining({ area: "card", request }),
+        undefined,
+        undefined,
+        undefined,
+      ]);
+      expect(worker.areas.card).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it("sends no error back when a handler fails", async () => {
     worker.areas.login.mockRejectedValueOnce(new Error("synthetic vault secret"));
     const ready = { version: 1, type: "login.document.ready", token: "t" };

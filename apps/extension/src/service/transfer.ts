@@ -113,7 +113,11 @@ function changes(before: LocalSettings, after: LocalSettings) {
       new Set(changed(was.ssoMappings, now.ssoMappings).map(ssoMappingKey)).size +
       // A learned code sender names a registrable domain, not an origin, so it counts as
       // another setting too (ADR 0092).
-      new Set(changed(was.codeSenders, now.codeSenders).map(codeSenderKey)).size,
+      new Set(changed(was.codeSenders, now.codeSenders).map(codeSenderKey)).size +
+      // A default card names a registrable domain, not an origin (ADR 0035 amendment of
+      // 2026-12-11), and the one for all sites names none.
+      new Set(changed(was.cardSiteDefaults, now.cardSiteDefaults).map((entry) => entry.site)).size +
+      (same(was.cardDefault, now.cardDefault) ? 0 : 1),
   };
 }
 

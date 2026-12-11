@@ -100,6 +100,11 @@ Stored documents are revalidated on read and fail closed with a
 devices receive as revoked
 ([minimal service](../../docs/architecture.md#minimal-service)).
 
+A profile's default cards (ADR 0035's amendment of 2026-12-11) are `cardSiteDefaults`,
+at most 200, one per `site` (a registrable domain), and `cardDefault`, the one for all
+sites; each names a card item by `provider`, `server`, `userId` and `itemId` only, never
+its name or a value. Both are absent while none is set.
+
 Settings PUTs replace the selected profile's settings and the owner's shared bindings,
 personal-detail links, SSO mappings and learned code senders at the expected owner
 revision. An SSO mapping names a site item's method, its identity provider's item and

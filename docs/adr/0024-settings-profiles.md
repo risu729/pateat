@@ -64,6 +64,7 @@ are assigned now so that profiles can be added without moving data again:
 | `language` (ADR 0043, 2026-11-02)                          | profile           |
 | `theme` (2026-11-02)                                       | profile           |
 | `modelSpendLimits` (ADR 0040, 2026-11-02)                  | profile           |
+| `cardSiteDefaults`, `cardDefault` (ADR 0035, 2026-12-11)   | profile           |
 | `bindings`                                                 | owner (shared)    |
 | `detailLinks` (ADR 0061, 2026-10-23)                       | owner (shared)    |
 | `ssoMappings` (ADR 0085, 2026-11-16)                       | owner (shared)    |
@@ -81,6 +82,8 @@ are assigned now so that profiles can be added without moving data again:
   become usable without review in another that does not exclude it. Each profile
   therefore reviews once.
 - A site default can differ, for example when an agent browser uses another account.
+  So can a default card (ADR 0035, 2026-12-11), when another browser pays with another
+  card.
 
 ### Later: adding profiles
 
