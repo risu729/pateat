@@ -871,6 +871,7 @@ export default defineBackground(() => {
   // card section and its Fill.
   const cardForms = createCardFormsRuntime({
     settings,
+    settingsSaved,
     pause: login.pauseOf,
     service: generationService,
     judgeCardForm: (origin, ...request) =>

@@ -12,6 +12,7 @@ import { useForm, useSelector } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Bug,
+  CreditCard,
   EyeOff,
   FileDown,
   Fingerprint,
@@ -40,6 +41,7 @@ import { PagePermissions } from "./page-permissions";
 import { PAGE_PERMISSIONS_SECTION } from "./page-permission-controls";
 import { SitePolicy } from "./site-policy";
 import { AllowedSites } from "./allowed-sites";
+import { CARD_DEFAULTS_SECTION, CardDefaults } from "./card-defaults";
 import { BitwardenSetup } from "./bitwarden-setup";
 import { DeviceModelPanel, type DeviceModelClient } from "./device-model";
 import { TransferPanel, type TransferClient } from "./transfer";
@@ -310,6 +312,8 @@ export function SettingsApp({
     form.setFieldValue("allowedSites", value.allowedSites);
     form.setFieldValue("allowedSitesEnabled", value.allowedSitesEnabled);
     form.setFieldValue("siteDefaults", value.siteDefaults);
+    form.setFieldValue("cardSiteDefaults", value.cardSiteDefaults);
+    form.setFieldValue("cardDefault", value.cardDefault);
     form.setFieldValue("pagePermissionDefaults", value.pagePermissionDefaults);
     form.setFieldValue("sitePagePermissions", value.sitePagePermissions);
     form.setFieldValue("bindings", value.bindings);
@@ -404,6 +408,8 @@ export function SettingsApp({
     form.setFieldValue("allowedSites", next.allowedSites);
     form.setFieldValue("allowedSitesEnabled", next.allowedSitesEnabled);
     form.setFieldValue("siteDefaults", next.siteDefaults);
+    form.setFieldValue("cardSiteDefaults", next.cardSiteDefaults);
+    form.setFieldValue("cardDefault", next.cardDefault);
     form.setFieldValue("pagePermissionDefaults", next.pagePermissionDefaults);
     form.setFieldValue("sitePagePermissions", next.sitePagePermissions);
     form.setFieldValue("bindings", next.bindings);
@@ -558,6 +564,7 @@ export function SettingsApp({
     { id: "sites", label: t("Sites"), icon: Globe },
     { id: "allowed-sites", label: t("Allowed sites"), icon: ListChecks },
     { id: PAGE_PERMISSIONS_SECTION, label: t("Page behavior"), icon: SlidersHorizontal },
+    { id: CARD_DEFAULTS_SECTION, label: t("Cards"), icon: CreditCard },
     { id: PRIVATE_WINDOWS_SECTION, label: t("Private windows"), icon: EyeOff },
     { id: PASSKEYS_SECTION, label: t("Passkeys"), icon: Fingerprint },
     { id: SERVICE_REPORTS_SECTION, label: t("Reports to the service"), icon: Send },
@@ -756,6 +763,7 @@ export function SettingsApp({
             {accepted && (
               <PagePermissions key={`page-permissions-${generation}`} draft={draft} edit={edit} />
             )}
+            {accepted && <CardDefaults draft={draft} catalog={accepted.catalog} edit={edit} />}
             {accepted && <PrivateWindows draft={draft} edit={edit} />}
             {accepted && <PasskeyPolicyPanel draft={draft} edit={edit} />}
             {accepted && <ServiceReports draft={draft} edit={edit} />}

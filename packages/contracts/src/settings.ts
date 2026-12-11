@@ -1,6 +1,7 @@
 export * from "./settings/schema";
 export * from "./settings/defaults";
 export * from "./settings/detail-link-identity";
+export * from "./settings/card-defaults";
 export * from "./settings/sso-mappings";
 export * from "./settings/code-senders";
 export * from "./settings/vault-policy";

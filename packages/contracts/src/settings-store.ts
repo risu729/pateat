@@ -42,8 +42,9 @@ function recordChange(
  * everything a running login, an open offer or a pending write was authorized under as it
  * was: a site whose passkey requests go to the browser (ADR 0007), the removal of
  * personal-detail links a site refused (ADR 0061), and an SSO method's provider mapping
- * saved or removed (ADR 0085), and a sender of codes learned for a site (ADR 0092), which
- * only a later wait reads. The first two held at once in memory before the write
+ * saved or removed (ADR 0085), a sender of codes learned for a site (ADR 0092), which
+ * only a later wait reads, and a site's default card (ADR 0035 amendment of 2026-12-11),
+ * which only chooses the card the popup offers and no login or fill reads. The first two held at once in memory before the write
  * landed. A login or SSO flow holds the IdP account and origin a mapping gave it and
  * never reads the mapping again, and an open method offer compares its own copy of its
  * site item's mappings itself. A revision of only these changes nothing a login has not
@@ -54,6 +55,7 @@ export const CHOICE_ONLY_CAUSES: ReadonlySet<SettingsChangeCause> = new Set([
   "detail-refused",
   "sso-mapping",
   "code-sender",
+  "card-default",
 ]);
 
 /**

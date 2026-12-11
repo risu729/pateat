@@ -29,7 +29,8 @@ export interface BackgroundAreas {
    * script in a tab's frame, the nonce its top page posted it, which tells the worker which
    * frame a described frame element shows; `card.page`, from a tab's content script, a
    * card hint shown; `card.ensure` and `card.state`, from the popup, a tab's card section;
-   * `card.fill`, the popup's **Fill**; and during a fill `card.fill.authorize` and
+   * `card.fill`, the popup's **Fill**; `card.default`, the popup's default card of the
+   * tab's site; and during a fill `card.fill.authorize` and
    * `card.fill.changed`, from a tab's content script.
    */
   card(request: unknown, sender: Sender): unknown;
@@ -122,7 +123,10 @@ export function listenForBackgroundMessages(areas: BackgroundAreas): void {
       return sender.id === browser.runtime.id && sender.tab?.id !== undefined
         ? areas.card(request, sender)
         : undefined;
-    return (type === "card.ensure" || type === "card.state" || type === "card.fill") &&
+    return (type === "card.ensure" ||
+      type === "card.state" ||
+      type === "card.fill" ||
+      type === "card.default") &&
       fromPage(sender, "/popup.html")
       ? areas.card(request, sender)
       : undefined;
