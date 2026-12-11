@@ -49,6 +49,11 @@ export const cardReasonSchema = v.picklist([
    * payment, or one without an origin.
    */
   "frame-not-filled",
+  /**
+   * A document to fill (`host`) on a site the exclusions or the allowed sites leave out
+   * (ADR 0077), which keeps the whole card out.
+   */
+  "frame-site-excluded",
 ]);
 export type CardReason = v.InferOutput<typeof cardReasonSchema>;
 
@@ -128,8 +133,10 @@ export type CardFillRequest = Omit<v.InferOutput<typeof cardFillRequestSchema>, 
 export const cardFillFailureSchema = v.picklist([
   /** The tab shows another page or document, or a frame changed, since the section. */
   "page-changed",
-  /** The page holds no card form Pateat may fill now, or another **Fill** runs in the tab. */
+  /** The page holds no card form Pateat may fill now. */
   "not-ready",
+  /** Another **Fill** still runs in the tab. */
+  "busy",
   /** Automatic login is paused on the site (ADR 0062). */
   "site-paused",
   /** The item is no card Pateat may use. */
@@ -140,7 +147,11 @@ export const cardFillFailureSchema = v.picklist([
   "unreadable",
   /** The item has Bitwarden's re-prompt and its master password was not entered. */
   "no-master-password",
-  /** An input is hidden or covered, or a form would send the card elsewhere. */
+  /**
+   * A document filled nothing: an input missing, hidden, covered or not taking its value,
+   * the form or an input changed while Pateat filled it, the inputs in several forms, or
+   * a form that would send the card elsewhere.
+   */
   "not-filled",
   /** After the fill a form changed: Pateat took the values back. */
   "form-changed",
@@ -329,6 +340,7 @@ export function cardFillFailureText(reason: CardFillFailure, t: TFunction): stri
   return {
     "page-changed": () => t("The page changed, so nothing was filled. Press Fill again."),
     "not-ready": () => t("This page shows no card form Pateat can fill now."),
+    busy: () => t("Pateat is still filling a card in this tab. Press Fill again once it is done."),
     "site-paused": () => t("Pateat is paused on this site, so nothing was filled."),
     "not-a-card": () => t("Pateat cannot use this card item. Choose another one."),
     unavailable: () => t("Pateat cannot read this card now. Unlock the vault and try again."),
@@ -337,7 +349,7 @@ export function cardFillFailureText(reason: CardFillFailure, t: TFunction): stri
       t("The master password was not entered, so nothing was read or filled."),
     "not-filled": () =>
       t(
-        "Nothing was filled: an input is hidden or covered, or the form would send the card to another site.",
+        "Nothing was filled: an input was hidden, covered or did not take the card, the form changed, or it would send the card to another site.",
       ),
     "form-changed": () =>
       t("The form changed after the fill, so Pateat took the card details back out."),

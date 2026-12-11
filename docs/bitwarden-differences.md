@@ -284,7 +284,9 @@ decisions of 2026-12-11).
 - Pateat fills a frame of another site than the tab's page only when the AI judged it
   the page's payment provider (or of the page's site), from the top page's side, and
   never a frame judged unrelated, as an advertisement, or unclear. Before it fills, each
-  input must show in the viewport (not hidden, transparent, tiny, clipped or covered),
+  input must show in the viewport (not hidden, tiny, clipped or covered, and drawn at an
+  opacity of at least 0.5 with everything around it; in a frame, inside the part of the
+  frame the page around it leaves in view),
   and Pateat refuses a form or submit button that would send the values anywhere other
   than over https to the page's or the document's own site. Inputs outside any form and
   a form with a `javascript:` action get no destination check, and, as with any

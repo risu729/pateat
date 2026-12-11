@@ -2905,7 +2905,7 @@ as before; changing the provisional log level does not change it (ADR 0038).
 | `recipe.unfit` | info for `claimed` and `newer`, warn for `not-sent`, else debug | origin, recipe ID and revision (`recipeRevision`) of a new login's recipe the chosen item cannot run ([ADR 0058](adr/0058-automatic-recipe-removal.md#a-a-recipe-the-chosen-item-cannot-run), amended by ADR 0041); `route`, the route the item would take that the recipe lacks (`passkey` or `password`); the outcome: `newer` when a pull brought a newer revision, which the page tries before any repair, or the repair's claim: `claimed`, `not-due` with `not-connected`, with `no-form` when a passkey-only recipe's page shows no sign-in or identifier input, nor a list of accounts beside its button (sent as a list, ADR 0079), at that moment ([ADR 0053](adr/0053-passkey-only-generation.md)), or when the `password` route of a recipe that has one but fills no password with it is missing and the page shows no writable password input outside a one-time-code or new-password form ([ADR 0058 amendment of 2026-11-17](adr/0058-automatic-recipe-removal.md#amendment-2026-11-17-a-route-that-fills-no-password)), so nothing is claimed or sent, or without a reason when this device sent one for the recipe and route in the last 3 days, or `not-sent` with `storage-unavailable` or `error`; as `detail`, the plan's refusal (its `no-route` detail, such as `password-empty:no-advance` or `no-totp`, or its reason) |
 | `passkey.request` | info | the passkey report described in [development](development.md#why-a-passkey-request-was-delegated), with `confirm-fill` as the delegate reason for a re-verification after Pateat's login in the tab ([ADR 0035](adr/0035-page-kinds-per-site.md#passkey-re-verification)) |
 | `card.form` | warn for a call that `failed`, debug for a judgement read from the device's cache and for `not-sent`, else info; never sent to the service ([ADR 0066](adr/0066-problem-lines-sent-to-the-service.md#amendment-card-judgement-lines-stay-local-2026-12-11)) | a payment page's card judgement ([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-triggers-and-the-kept-judgements)): origin, the `document` (`top` or `frame`), the `trigger` (`page` or `popup`), the `outcome` (`judged`, `abstained`, `failed`, `unavailable`, `skipped`, `not-sent`, or `page` for a look's result), the `reason` code (a send condition such as `no-card`, `site-paused` or `personal-details-off`, an abstention, the call's failure, or a call not made: `card-form-limit`, `send-limit` or `path-limit`), its `source` (`call` or `cache`), how many card inputs (`details`) and frames (`frames`) it named, or for `page` the documents (`documents`) and frames filled (`frames`) and whether they make one card form (`complete`), and the call's time (`ms`); never a value, a card digit or the page's text |
-| `card.fill` | info for a document or fill that `filled`, else warn; never sent to the service ([ADR 0066](adr/0066-problem-lines-sent-to-the-service.md#amendment-card-judgement-lines-stay-local-2026-12-11)) | the popup's card fill ([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-popups-fill)): origin, the `document` (`top` or `frame`) for a document's line, the `outcome` (`filled`, `not-filled`, or for the fill's own line a failure such as `page-changed`, `not-ready`, `unavailable`, `no-master-password` or `form-changed`), the document's `reason` code (as `input-hidden`, `form-destination`, `not-authorized` or `form-changed`, or `rejected` for a value the page marked invalid), the card details filled or to fill as codes (`details`, as `card-number:card-code`), the documents (`documents`) and frames (`frames`) filled, whether the master password was asked (`reprompt`) and the time (`ms`); never a value, a card digit or a card's name |
+| `card.fill` | info for a document or fill that `filled`, else warn; never sent to the service ([ADR 0066](adr/0066-problem-lines-sent-to-the-service.md#amendment-card-judgement-lines-stay-local-2026-12-11)) | the popup's card fill ([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-popups-fill)): origin, the `document` (`top` or `frame`) for a document's line, the `outcome` (`filled`, `not-filled`, or for the fill's own line a failure such as `page-changed`, `not-ready`, `busy`, `unavailable`, `no-master-password` or `form-changed`), the document's `reason` code (as `input-hidden`, `form-destination`, `not-authorized` or `form-changed`, or `rejected` for a value the page marked invalid), the card details filled or to fill as codes (`details`, as `card-number:card-code`), the documents (`documents`) and frames (`frames`) filled, whether the master password was asked (`reprompt`) and the time (`ms`); never a value, a card digit or a card's name |
 | `passkey.create` | info | the registration check described in [development](development.md#why-a-passkey-request-was-delegated) |
 | `error.unhandled` | error | `error` or `rejection`, class name, message only when it is a Pateat error code, up to five `file.js:line:column` positions inside the extension |
 | `log.dropped` | warn; debug when only `debug` events were dropped | origin, the dropped event's name (`dropped`) and how many of it were dropped over the page limit |
@@ -4098,28 +4098,32 @@ The popup's card section and its **Fill**
 from that state in the worker (`apps/extension/src/login/card-section.ts`,
 `apps/extension/src/login/card-fill.ts`), which answers `card.state` and `card.ensure`
 with the section: the top page's registrable domain (shown decoded, with its Punycode
-beside it), each document to fill with its card details, the allowed card items with a
-number ordered by their last fill on this device (`pateat.card-uses.v1`), the one card
-chosen when it is the only one or the page's last four digits or brand decide it, and
-neutral reasons nothing can be filled. It shows under "This page" whatever
-`popupPageSection` says. Only a press of **Fill** (`card.fill`) fills a card: the worker
-checks the state, the settings and the item again, asks a re-prompt card's master
-password every time, reads the site's pause again, refuses a document on a site the
-exclusions or the allowed sites leave out, runs one **Fill** at a time per tab, and
-sends each document its inputs without values (`card.fill.document`). Each document
-checks its inputs are found once, fit their detail, sit in one form, show once scrolled
-into view (at least 8 by 8 pixels inside the viewport with their centre in it, not
-clipped, transparent or covered; in a frame, inside the frame's viewport, in a frame
-Chromium's visibility tracking reads as shown and uncovered) and are sent nowhere it
-refuses, then asks for its values (`card.fill.authorize`) with its destinations off its
-origin, which the worker allows only on https and the document's or the top page's
-registrable domain. The worker makes each document's values when it asks, answers once
-every document has its own and the tab is unchanged, and each document gets only its own
-values, which it types in, replacing what the inputs held; a brand is chosen by its name
-in an option's or radio button's text. A replaced input, a new destination or the page
-emptying a value takes the values back (`form-changed`) until the form is submitted, the
-document is left or 10 minutes pass. Each document and fill logs a local-only
-`card.fill` line.
+beside it, only when no label holds a Cyrillic, Greek, Armenian or Cherokee letter and
+each mixes no scripts but ASCII Latin with one CJK language's; else in Punycode alone),
+each document to fill with its card details, the allowed card items with a number
+ordered by their last fill on this device (`pateat.card-uses.v1`), the one card chosen
+when it is the only one or the page's last four digits or brand decide it, and neutral
+reasons nothing can be filled. It shows under "This page" whatever `popupPageSection`
+says. Only a press of **Fill** (`card.fill`) fills a card: the worker checks the state,
+the settings and the item again, asks a re-prompt card's master password every time,
+reads the site's pause again, refuses a document on a site the exclusions or the allowed
+sites leave out, runs one **Fill** at a time per tab, and sends each document its inputs
+without values (`card.fill.document`). Each document checks its inputs are found once,
+fit their detail, sit in one form, show once scrolled into view (at least 8 by 8 pixels
+inside the viewport with their centre in it, not clipped by their containing blocks, not
+covered, and drawn at an opacity of at least 0.5 with every element around them; in a
+frame, whole inside the frame's viewport and inside the part of it Chromium's observer
+reads afresh as in the tab's view, in a frame its visibility tracking reads as shown and
+uncovered) and are sent nowhere it refuses, then asks for its values
+(`card.fill.authorize`) with its destinations off its origin, which the worker allows
+only on https and the document's or the top page's registrable domain. The worker makes
+each document's values when it asks, answers once every document has its own and the tab
+is unchanged, and each document gets only its own values, which it types in, replacing
+what the inputs held; a brand is chosen by its name in an option's or radio button's
+text. A replaced input, a new destination or the page emptying a value takes the values
+back (`form-changed`) until the form is submitted, the document is left, each filled
+input was edited or is gone, or 10 minutes pass. Each document and fill logs a
+local-only `card.fill` line.
 
 Split inference into independently configured recipe generation/repair and
 finite selection/classification roles. Adapters may share an underlying provider

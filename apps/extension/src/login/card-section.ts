@@ -358,6 +358,13 @@ export function createCardSections(options: {
         reasons.push({ code, ...(host ? { host } : {}) });
     };
     if (state.pending) add("checking");
+    // A document to fill on a site the exclusions or the allowed sites leave out (ADR
+    // 0077) keeps the whole card out, as **Fill** refuses it: said before any other
+    // reason, so the list's bound never leaves it out.
+    const outside = documents.filter(
+      (entry) => isSiteExcluded(settings, entry.origin) || !isSiteAllowed(settings, entry.origin),
+    );
+    for (const entry of outside) add("frame-site-excluded", hostOf(entry.origin));
     for (const entry of state.documents) {
       const reason = judgementReason(entry);
       if (reason)
@@ -376,12 +383,6 @@ export function createCardSections(options: {
       if (frame.reason !== "unclear" && state.complete) continue;
       add("frame-not-filled", frame.origin ? hostOf(frame.origin) : undefined);
     }
-    // A document to fill on a site the exclusions or the allowed sites leave out (ADR
-    // 0077) keeps the whole card out, as **Fill** refuses it.
-    const outside = documents.filter(
-      (entry) => isSiteExcluded(settings, entry.origin) || !isSiteAllowed(settings, entry.origin),
-    );
-    for (const entry of outside) add("frame-not-filled", hostOf(entry.origin));
     const { cards, locked } = cardChoices(settings, response.catalog);
     if (!cards.length) add(locked ? "vault-locked" : "no-card");
     const ready = state.complete && !state.pending && cards.length > 0 && !outside.length;

@@ -347,8 +347,8 @@ export function createCardFill(options: {
     request: v.InferOutput<typeof cardFillRequestSchema>,
   ): Promise<CardFillResponse> {
     if (filling.has(request.tabId)) {
-      options.report({ tabId: request.tabId, outcome: "not-ready", reason: "filling" });
-      return { ok: false, reason: "not-ready" };
+      options.report({ tabId: request.tabId, outcome: "busy" });
+      return { ok: false, reason: "busy" };
     }
     filling.add(request.tabId);
     try {

@@ -309,8 +309,25 @@ describe("the popup's card section", () => {
       // oxlint-disable-next-line no-await-in-loop -- one settings at a time
       expect(await setup({ settings }).section(7, provider, true)).toMatchObject({
         ready: false,
-        reasons: [{ code: "frame-not-filled", host: "js.pay.example" }],
+        reasons: [{ code: "frame-site-excluded", host: "js.pay.example" }],
       });
+    // Said first, so a page full of other frames never pushes it out of the list.
+    for (let at = 0; at < 10; at += 1)
+      provider.frames.push({
+        id: `frame:ad-${at}`,
+        frameId: 10 + at,
+        documentId: `ad-${at}`,
+        origin: `https://ad${at}.example`,
+        judged: "unclear",
+        role: "unclear",
+        fillable: false,
+        reason: "unclear",
+      });
+    const crowded = await setup({
+      settings: { excludedSites: [{ hostname: "pay.example", includeSubdomains: true }] },
+    }).section(7, provider, true);
+    expect(crowded?.reasons).toHaveLength(8);
+    expect(crowded?.reasons[0]).toEqual({ code: "frame-site-excluded", host: "js.pay.example" });
   });
 
   it("shows nothing on an excluded site, a non-payment page or one only the popup asked about", async () => {

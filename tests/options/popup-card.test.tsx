@@ -212,7 +212,17 @@ test("a refused Fill says why", async () => {
   await expect
     .element(
       page.getByText(
-        "Nothing was filled: an input is hidden or covered, or the form would send the card to another site.",
+        "Nothing was filled: an input was hidden, covered or did not take the card, the form changed, or it would send the card to another site.",
+      ),
+    )
+    .toBeVisible();
+  // Another Fill still runs in the tab.
+  cards.fill.mockResolvedValue({ ok: false, reason: "busy" });
+  await userEvent.click(cardSection().getByRole("button", { name: "Fill" }));
+  await expect
+    .element(
+      page.getByText(
+        "Pateat is still filling a card in this tab. Press Fill again once it is done.",
       ),
     )
     .toBeVisible();
@@ -263,6 +273,7 @@ test("why nothing can be filled, in neutral words", async () => {
       ready: false,
       cards: [],
       reasons: [
+        { code: "frame-site-excluded", host: "js.pay.example" },
         { code: "vault-locked" },
         { code: "frame-not-filled", host: "ads.example" },
         { code: "personal-details-off", host: "pay.shop.example" },
@@ -279,6 +290,13 @@ test("why nothing can be filled, in neutral words", async () => {
     .toBeVisible();
   await expect
     .element(section.getByText("Pateat does not fill the frame from ads.example on this page."))
+    .toBeVisible();
+  await expect
+    .element(
+      section.getByText(
+        "js.pay.example is excluded or not among the allowed sites, so Pateat fills no card on this page.",
+      ),
+    )
     .toBeVisible();
   await expect
     .element(
@@ -308,6 +326,20 @@ test("an internationalized site shows readably, with its Punycode beside it", as
   await expect.element(section.getByText("münchen.de", { exact: true })).toBeVisible();
   await expect.element(section.getByText("Punycode: xn--mnchen-3ya.de")).toBeVisible();
   await expect.element(section.getByText("Card number → shop.münchen.de")).toBeVisible();
+});
+
+test("a site name that could pass for another shows in Punycode alone", async () => {
+  // "аpple.com" with a Cyrillic "а".
+  const cards = cardClient({
+    version: 1,
+    ok: true,
+    section: { ...ready, site: { host: "xn--pple-43d.com", registrable: "xn--pple-43d.com" } },
+  });
+  await mount(cards);
+  const section = cardSection();
+  await expect.element(section.getByText("xn--pple-43d.com", { exact: true })).toBeVisible();
+  expect(section.getByText("аpple.com").query()).toBeNull();
+  expect(section.getByText(/^Punycode:/u).query()).toBeNull();
 });
 
 test("the section shows while the settings hide the page's status", async () => {

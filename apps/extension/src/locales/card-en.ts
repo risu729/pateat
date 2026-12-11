@@ -40,10 +40,16 @@ export const cardEn = {
     "Pateat does not fill the frame from {{host}} on this page.",
   "Pateat does not fill a frame on this page that has no address of its own.":
     "Pateat does not fill a frame on this page that has no address of its own.",
+  "{{host}} is excluded or not among the allowed sites, so Pateat fills no card on this page.":
+    "{{host}} is excluded or not among the allowed sites, so Pateat fills no card on this page.",
+  "A part of this page is on a site that is excluded or not among the allowed sites, so Pateat fills no card here.":
+    "A part of this page is on a site that is excluded or not among the allowed sites, so Pateat fills no card here.",
   "The page changed, so nothing was filled. Press Fill again.":
     "The page changed, so nothing was filled. Press Fill again.",
   "This page shows no card form Pateat can fill now.":
     "This page shows no card form Pateat can fill now.",
+  "Pateat is still filling a card in this tab. Press Fill again once it is done.":
+    "Pateat is still filling a card in this tab. Press Fill again once it is done.",
   "Pateat is paused on this site, so nothing was filled.":
     "Pateat is paused on this site, so nothing was filled.",
   "Pateat cannot use this card item. Choose another one.":
@@ -52,8 +58,8 @@ export const cardEn = {
     "Pateat cannot read this card now. Unlock the vault and try again.",
   "This card item holds no card number Pateat can use.":
     "This card item holds no card number Pateat can use.",
-  "Nothing was filled: an input is hidden or covered, or the form would send the card to another site.":
-    "Nothing was filled: an input is hidden or covered, or the form would send the card to another site.",
+  "Nothing was filled: an input was hidden, covered or did not take the card, the form changed, or it would send the card to another site.":
+    "Nothing was filled: an input was hidden, covered or did not take the card, the form changed, or it would send the card to another site.",
   "The form changed after the fill, so Pateat took the card details back out.":
     "The form changed after the fill, so Pateat took the card details back out.",
 };

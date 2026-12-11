@@ -79,6 +79,15 @@ export function cardReasonText(reason: CardSection["reasons"][number], t: TFunct
       host
         ? t("Pateat does not fill the frame from {{host}} on this page.", { host })
         : t("Pateat does not fill a frame on this page that has no address of its own."),
+    "frame-site-excluded": () =>
+      host
+        ? t(
+            "{{host}} is excluded or not among the allowed sites, so Pateat fills no card on this page.",
+            { host },
+          )
+        : t(
+            "A part of this page is on a site that is excluded or not among the allowed sites, so Pateat fills no card here.",
+          ),
   };
   return texts[reason.code]();
 }

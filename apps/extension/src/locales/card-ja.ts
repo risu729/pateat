@@ -43,10 +43,16 @@ export const cardJa = {
     "このページにある {{host}} のフレームには入力しません。",
   "Pateat does not fill a frame on this page that has no address of its own.":
     "このページにある、独自のアドレスを持たないフレームには入力しません。",
+  "{{host}} is excluded or not among the allowed sites, so Pateat fills no card on this page.":
+    "{{host}} は除外されているか許可したサイトに含まれていないため、このページではカードを入力しません。",
+  "A part of this page is on a site that is excluded or not among the allowed sites, so Pateat fills no card here.":
+    "このページの一部が、除外されているか許可したサイトに含まれていないサイトにあるため、ここではカードを入力しません。",
   "The page changed, so nothing was filled. Press Fill again.":
     "ページが変わりました。何も入力していません。もう一度「入力」を押してください。",
   "This page shows no card form Pateat can fill now.":
     "このページには、今 Pateat が入力できるカードフォームがありません。",
+  "Pateat is still filling a card in this tab. Press Fill again once it is done.":
+    "このタブではカードを入力中です。終わってからもう一度押してください。",
   "Pateat is paused on this site, so nothing was filled.":
     "このサイトでは Pateat が一時停止中のため、何も入力していません。",
   "Pateat cannot use this card item. Choose another one.":
@@ -55,8 +61,8 @@ export const cardJa = {
     "今はこのカードを読み取れません。保管庫のロックを解除してから、もう一度試してください。",
   "This card item holds no card number Pateat can use.":
     "このカードのアイテムには、Pateat が使えるカード番号がありません。",
-  "Nothing was filled: an input is hidden or covered, or the form would send the card to another site.":
-    "何も入力していません。入力欄が隠れているか覆われているか、フォームがカード情報をほかのサイトへ送る可能性があります。",
+  "Nothing was filled: an input was hidden, covered or did not take the card, the form changed, or it would send the card to another site.":
+    "何も入力していません。入力欄が隠れていたか覆われていたかカード情報を受け付けなかったか、フォームが変わったか、フォームがカード情報をほかのサイトへ送る可能性があります。",
   "The form changed after the fill, so Pateat took the card details back out.":
     "入力後にフォームが変わったため、入力したカード情報を消去しました。",
 } satisfies Record<keyof typeof cardEn, string>;

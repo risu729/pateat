@@ -26,4 +26,31 @@ describe("unicodeHost", () => {
     expect(new URL("https://ｍünchen.de/").hostname).not.toBe(mapped);
     expect(unicodeHost(mapped)).toBe(mapped);
   });
+
+  it("keeps the ASCII host for a label that could pass for another name", () => {
+    // Cyrillic "а" for Latin "a": "аpple.com".
+    expect(punycode.toUnicode("xn--pple-43d.com")).toBe("аpple.com");
+    expect(unicodeHost("xn--pple-43d.com")).toBe("xn--pple-43d.com");
+    for (const host of ["пример.рф", "αβγ.gr", "shop-ёж.example", "münchen例.jp", "例え.ไทย例"]) {
+      const ascii = new URL(`https://${host}/`).hostname;
+      expect(unicodeHost(ascii), host).toBe(ascii);
+    }
+  });
+
+  it("shows a name of one script, or of ASCII Latin with one CJK language's scripts", () => {
+    expect(unicodeHost("xn--wgv71a119e.jp")).toBe("日本語.jp");
+    for (const host of [
+      "ドメイン名例.jp",
+      "abcストア.jp",
+      "東京ショップ.jp",
+      "한국어도메인.kr",
+      "abc한글.kr",
+      "中文域名.cn",
+      "ไทย.com",
+      "bücher.example.com",
+    ]) {
+      const ascii = new URL(`https://${host}/`).hostname;
+      expect(unicodeHost(ascii), host).toBe(host);
+    }
+  });
 });

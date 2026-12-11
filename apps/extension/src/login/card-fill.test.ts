@@ -571,8 +571,8 @@ describe("the popup's card Fill", () => {
     });
     const first = run.press();
     await asking;
-    await expect(run.press()).resolves.toEqual({ ok: false, reason: "not-ready" });
-    expect(run.lines.at(-1)).toMatchObject({ outcome: "not-ready", reason: "filling" });
+    await expect(run.press()).resolves.toEqual({ ok: false, reason: "busy" });
+    expect(run.lines.at(-1)).toMatchObject({ outcome: "busy" });
     release();
     await expect(first).resolves.toMatchObject({ ok: true });
     // Once it ended, the tab takes the next one.

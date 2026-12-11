@@ -131,8 +131,13 @@ function blob(html: string): string {
   return url;
 }
 
-/** A frame in `parent` showing `src`, loaded. */
-async function frame(parent: Document, src: string, style = "width: 380px; height: 260px") {
+/** A frame in `parent` (in `into`, its body unless given) showing `src`, loaded. */
+async function frame(
+  parent: Document,
+  src: string,
+  style = "width: 380px; height: 260px",
+  into: Element = parent.body,
+) {
   // oxlint-disable-next-line react/iframe-missing-sandbox -- a frame of the page, as a shop's
   const element = parent.createElement("iframe");
   element.style.cssText = `border: 0; display: block; ${style}`;
@@ -140,7 +145,7 @@ async function frame(parent: Document, src: string, style = "width: 380px; heigh
     element.addEventListener("load", resolve, { once: true }),
   );
   element.src = src;
-  parent.body.append(element);
+  into.append(element);
   await loaded;
   return element;
 }
@@ -456,6 +461,54 @@ describe("the popup's card Fill in a document", () => {
     }
   });
 
+  it("refuses a frame the page around it clips, and scrolls one it can into view", async () => {
+    // The observer reads such a frame as visible, with a smaller area in view (B1 of the
+    // review of 2026-12-11; a frame of another origin was checked the same way in Chromium).
+    const inputs = `<div style="height: 250px"></div>
+      <input id="number" type="tel" style="width: 200px; height: 24px">
+      <input id="cvc" type="text" maxlength="3" style="width: 200px; height: 24px">`;
+    const fill = (view: Window) =>
+      install(view, "https://js.pay.example").fill([
+        { field: "card-number", target: byId("number") },
+        { field: "card-code", target: byId("cvc") },
+      ]);
+    const cases: [string, string, string][] = [
+      ["a wrapper 10 pixels tall", "height: 10px; overflow: hidden", ""],
+      ["a clip-path on the frame", "", "clip-path: inset(0 0 290px 0)"],
+      ["a clip-path on a wrapper", "clip-path: inset(0 0 290px 0)", ""],
+    ];
+    for (const [label, wrapper, clip] of cases) {
+      const around = document.createElement("div");
+      around.setAttribute("style", wrapper);
+      document.body.append(around);
+      // oxlint-disable-next-line no-await-in-loop -- one frame at a time
+      const clipped = await frame(
+        document,
+        blob(inputs),
+        `width: 300px; height: 330px; ${clip}`,
+        around,
+      );
+      // oxlint-disable-next-line no-await-in-loop -- one frame at a time
+      expect((await fill(clipped.contentWindow!)).result, label).toEqual({
+        ok: false,
+        reason: "input-hidden",
+      });
+      expect(value(clipped.contentWindow!, "number"), label).toBe("");
+      around.remove();
+    }
+    expect(sent).toEqual([]);
+    // A box the person can scroll is scrolled to bring the inputs into the tab's view.
+    const scrolling = document.createElement("div");
+    scrolling.setAttribute("style", "height: 200px; overflow: auto");
+    scrolling.innerHTML = `<div style="height: 100px"></div>`;
+    document.body.append(scrolling);
+    const below = await frame(document, blob(inputs), "width: 300px; height: 330px", scrolling);
+    expect((await fill(below.contentWindow!)).result).toEqual({ ok: true });
+    expect(value(below.contentWindow!, "number")).toBe("4111111111111111");
+    expect(value(below.contentWindow!, "cvc")).toBe("123");
+    expect(scrolling.scrollTop).toBeGreaterThan(0);
+  });
+
   it("chooses a brand's radio button of the card's own form, and only one that shows", async () => {
     const radios = (form: string, style = "") => `<fieldset>
         <label style="${style}"><input type="radio" name="cardType" value="VI"> Visa</label>
@@ -605,6 +658,77 @@ describe("the popup's card Fill in a document", () => {
     await vi.waitFor(() => expect(value(window, "number")).toBe(""));
     expect(value(window, "holder")).toBe("TARO YAMADAX");
     expect(sent.at(-1)).toMatchObject({ type: "card.fill.changed" });
+  });
+
+  it("takes the values back and stops listening when the fill throws", async () => {
+    document.body.innerHTML = `<form><input id="number" type="tel">
+      <input id="cvc" type="text" maxlength="3"></form>`;
+    // The code input breaks once the number is typed, as a page's script may make it.
+    const cvc = typed(window, "cvc");
+    let broken = false;
+    const box = cvc.getBoundingClientRect.bind(cvc);
+    cvc.getBoundingClientRect = () => {
+      if (broken) throw new Error("broken by the page");
+      return box();
+    };
+    typed(window, "number").addEventListener("input", () => (broken = true));
+    const listening = vi.spyOn(document, "removeEventListener");
+    try {
+      const { result } = await install(window, TOP).fill([
+        { field: "card-number", target: byId("number") },
+        { field: "card-code", target: byId("cvc") },
+      ]);
+      expect(result).toEqual({ ok: false, reason: "field-changed" });
+      expect(value(window, "number")).toBe("");
+      expect(value(window, "cvc")).toBe("");
+      // The listeners for the person's edits are gone.
+      expect(listening.mock.calls.map(([type]) => type)).toEqual(
+        expect.arrayContaining(["beforeinput", "input", "change"]),
+      );
+    } finally {
+      listening.mockRestore();
+    }
+  });
+
+  it("watches a shadow tree added after the fill, and ends once each input is edited", async () => {
+    document.body.innerHTML = `<form id="pay">
+      <input id="number" type="tel"><input id="cvc" type="text" maxlength="3"></form>`;
+    const { result } = await install(window, TOP).fill([
+      { field: "card-number", target: byId("number") },
+      { field: "card-code", target: byId("cvc") },
+    ]);
+    expect(result).toEqual({ ok: true });
+    const host = document.createElement("div");
+    const root = host.attachShadow({ mode: "open" });
+    document.body.append(host);
+    // The check the addition asked for runs at the frame after the one asked here.
+    for (let at = 0; at < 2; at += 1)
+      // oxlint-disable-next-line no-await-in-loop -- one frame after another
+      await new Promise(requestAnimationFrame);
+    const frames = vi.spyOn(window, "requestAnimationFrame");
+    const listening = vi.spyOn(document, "removeEventListener");
+    try {
+      // A change inside the new shadow tree is heard.
+      root.append(document.createElement("p"));
+      await vi.waitFor(() => expect(frames).toHaveBeenCalled());
+      await new Promise(requestAnimationFrame);
+      const removed = () => listening.mock.calls.map(([type]) => type);
+      expect(removed()).not.toContain("beforeinput");
+      // The person edits each filled input: nothing is left to take back.
+      const { userEvent } = await import("vitest/browser");
+      for (const id of ["number", "cvc"]) {
+        typed(window, id).focus();
+        // oxlint-disable-next-line no-await-in-loop -- one input at a time
+        await userEvent.type(typed(window, id), "9");
+      }
+      // The watch ends: its listeners for the person's edits are gone.
+      await vi.waitFor(() =>
+        expect(removed()).toEqual(expect.arrayContaining(["beforeinput", "input", "change"])),
+      );
+    } finally {
+      frames.mockRestore();
+      listening.mockRestore();
+    }
   });
 
   it("takes the values back on the worker's word", async () => {

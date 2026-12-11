@@ -6,6 +6,19 @@ export type FrameShown = {
   shown(): boolean;
   /** Settles at the observer's first reading, or at once without one. */
   read: Promise<void>;
+  /**
+   * The part of the frame's viewport the observer last read as in the tab's view, in the
+   * frame viewport's coordinates (its `intersectionRect`), or `undefined` before a reading,
+   * without an observer or in the tab's own page. Read again only when the observer reports, as at a change of
+   * whether the frame intersects or shows: after a scroll take a {@link FrameShown.fresh}
+   * reading.
+   */
+  area(): DOMRectReadOnly | undefined;
+  /**
+   * Asks the observer for a new reading, as observing anew makes it report at the frame's
+   * next rendering; settles at that reading, or at once without an observer.
+   */
+  fresh(): Promise<void>;
   /** Ends the watch. */
   stop(): void;
 };
@@ -65,9 +78,11 @@ const VISIBILITY_DELAY_MS = 100;
  * With `visible`, as the popup's card fill reads a frame (ADR 0035 amendment of
  * 2026-12-11), the observer also tracks visibility (`trackVisibility`, its version 2): a
  * frame shows only once the observer read it and only while the browser says nothing
- * covers it and it is drawn whole, untransformed and opaque (`isVisible`), which the page
- * around a frame of another origin cannot hide from it. A browser without that reading
- * never shows a frame then.
+ * covers it and it is drawn untransformed and opaque (`isVisible`). That reading does not
+ * see the page around the frame clip it (an ancestor's `overflow` or `clip-path`): a
+ * clipped frame still reads as visible, with a smaller `intersectionRect`, so the card
+ * fill also checks each input against {@link FrameShown.area} read afresh once the input
+ * is in view. A browser without that reading never shows a frame then.
  */
 export function watchFrameShown(
   view: Window,
@@ -75,7 +90,13 @@ export function watchFrameShown(
   { visible = false }: { visible?: boolean } = {},
 ): FrameShown {
   if (view.top === view)
-    return { shown: () => true, read: Promise.resolve(), stop: () => undefined };
+    return {
+      shown: () => true,
+      read: Promise.resolve(),
+      area: () => undefined,
+      fresh: () => Promise.resolve(),
+      stop: () => undefined,
+    };
   const own = view as Window & typeof globalThis;
   const Observer = own.IntersectionObserver as typeof IntersectionObserver | undefined;
   // A browser that cannot tell whether the frame is covered reads it as hidden.
@@ -87,6 +108,9 @@ export function watchFrameShown(
       "isVisible" in own.IntersectionObserverEntry.prototype);
   // Unread until the observer's first reading, which comes at the frame's next rendering.
   let intersecting: boolean | undefined;
+  let area: DOMRectReadOnly | undefined;
+  /** Settles at the observer's next reading, once a fresh one is asked for. */
+  let next: PromiseWithResolvers<void> | undefined;
   // The observer also sees a frame clipped away by an ancestor's overflow or `clip-path`;
   // until its first reading, a frame whose elements all show up to the tab's page shows,
   // unless its visibility is tracked.
@@ -102,24 +126,28 @@ export function watchFrameShown(
     changed();
   };
   const first = Promise.withResolvers<void>();
+  const size = (rect: DOMRectReadOnly) => rect.width * rect.height;
+  const take = (entries: IntersectionObserverEntry[]) => {
+    const entry = entries.at(-1);
+    if (!entry) return;
+    // A target clipped away by an ancestor's overflow still touches the clip's edge,
+    // which counts as intersecting with no area; only a target with no area of its own,
+    // as a root element of absolutely placed content, intersects so when shown.
+    intersecting =
+      entry.isIntersecting &&
+      (size(entry.intersectionRect) > 0 || size(entry.boundingClientRect) === 0) &&
+      (!visible ||
+        (entry as IntersectionObserverEntry & { isVisible?: boolean }).isVisible === true);
+    area = entry.intersectionRect;
+    first.resolve();
+    read();
+  };
   const observer =
     Observer && tracks
       ? new Observer(
           (entries) => {
-            const entry = entries.at(-1);
-            if (!entry) return;
-            // A target clipped away by an ancestor's overflow still touches the clip's
-            // edge, which counts as intersecting with no area; only a target with no area
-            // of its own, as a root element of absolutely placed content, intersects so
-            // when shown.
-            const area = (rect: DOMRectReadOnly) => rect.width * rect.height;
-            intersecting =
-              entry.isIntersecting &&
-              (area(entry.intersectionRect) > 0 || area(entry.boundingClientRect) === 0) &&
-              (!visible ||
-                (entry as IntersectionObserverEntry & { isVisible?: boolean }).isVisible === true);
-            first.resolve();
-            read();
+            take(entries);
+            next?.resolve();
           },
           visible
             ? ({ trackVisibility: true, delay: VISIBILITY_DELAY_MS } as IntersectionObserverInit)
@@ -127,14 +155,28 @@ export function watchFrameShown(
         )
       : undefined;
   if (!observer) first.resolve();
-  observer?.observe(view.document.documentElement);
+  const target = view.document.documentElement;
+  observer?.observe(target);
   view.addEventListener("resize", read);
   return {
     shown,
     read: first.promise,
+    area: () => area,
+    fresh: () => {
+      if (!observer) return Promise.resolve();
+      // A reading queued before this one is older than the request.
+      take(observer.takeRecords());
+      next?.resolve();
+      next = Promise.withResolvers<void>();
+      const reading = next.promise;
+      observer.unobserve(target);
+      observer.observe(target);
+      return reading;
+    },
     stop: () => {
       observer?.disconnect();
       first.resolve();
+      next?.resolve();
       view.removeEventListener("resize", read);
     },
   };

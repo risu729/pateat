@@ -148,6 +148,38 @@ describe("whether a frame shows in the tab's page", () => {
     }
   });
 
+  it("reads the part of a clipped frame in view, afresh after a scroll", async () => {
+    // A wrapper 10 pixels tall shows the top of the frame: the observer still reads it as
+    // visible, and only its area says how little of it shows.
+    const wrapper = document.createElement("div");
+    wrapper.setAttribute("style", "height:10px;overflow:hidden");
+    document.body.append(wrapper);
+    try {
+      const element = await frame(visible);
+      wrapper.append(element);
+      await new Promise((resolve) => element.addEventListener("load", resolve, { once: true }));
+      const watch = watchFrameShown(crossOrigin(element), () => undefined, { visible: true });
+      expect(watch.area()).toBeUndefined();
+      await watch.read;
+      expect(watch.shown()).toBe(true);
+      expect(watch.area()).toMatchObject({ top: 0, height: 10, width: 300 });
+      // Scrolled within the wrapper, the area moves without crossing a threshold, so only
+      // a fresh reading tells, in the frame viewport's coordinates. The observer reads the
+      // frame's root element, as tall as its one input.
+      wrapper.scrollTop = 5;
+      await watch.fresh();
+      expect(watch.area()).toMatchObject({ top: 5, height: 10 });
+      watch.stop();
+      // The tab's own page has no area to read.
+      const top = watchFrameShown(window.top!, () => undefined);
+      expect(top.area()).toBeUndefined();
+      await top.fresh();
+      top.stop();
+    } finally {
+      wrapper.remove();
+    }
+  });
+
   it("with visibility tracked, never shows a frame where the browser cannot track it", async () => {
     const element = await frame(visible);
     // A browser whose observer entries say nothing of visibility.
