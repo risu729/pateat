@@ -102,7 +102,7 @@ UTC, implemented): a login page's description marks each input of a secret's cho
 characters with `characters: { group, member, of }`, never the position the page names
 next to it, and labels the group's first input by the sentence above the group.
 
-Amended on 2026-12-11 by the owner (02:57 UTC):
+Amended on 2026-12-11 by the owner (02:57 UTC, implemented):
 [a field named only by its table cell's header](#amendment-2026-12-11-a-field-named-only-by-its-table-cells-header)
 is labelled by that header, so the identifier rule below may read it.
 
@@ -572,10 +572,10 @@ the modal's own form, such as a close icon, still marks the page incomplete
 
 ## Amendment 2026-12-11: a field named only by its table cell's header
 
-Status: accepted by the owner on 2026-12-11 at 02:57 UTC, choosing option A on the card
-「名前のない入力欄は、同じ行の表見出し（th）か dt をラベルにしてよいですか」 (「th・dt
-をラベルにする（A）」). Passing the text near the field to the judge instead, or the
-form's lead sentence, were the other options.
+Status: accepted by the owner on 2026-12-11 at 02:57 UTC, and implemented, choosing
+option A on the card 「名前のない入力欄は、同じ行の表見出し（th）か dt
+をラベルにしてよいですか」 (「th・dt をラベルにする（A）」). Passing the text near the
+field to the judge instead, or the form's lead sentence, were the other options.
 
 On EPOS Net's 本人様確認 page ([#1467](https://github.com/risu729/pateat/issues/1467)),
 read in the owner's Chrome on 2026-12-11, the card security code input
@@ -591,18 +591,19 @@ Decision: when a field's `aria-labelledby` text, `aria-label`, `<label>` text, l
 layout and `title` all give nothing, its label is the text of the `<th>` right before
 its innermost `<td>`, or of the `<dt>` right before its innermost `<dd>`, however deep
 in the cell the field sits. It gives none when a `<form>` sits between the field and the
-cell (a whole form laid out in one cell); when the cell holds another shown, enabled
-field to type in or a select (a checkbox, a radio button and buttons, such as a keypad's
-keys, do not count); when the header is not the element right before the cell; or when
-the header holds another control or another field's `<label for>`. A keypad's keys give
-no text. A header over several rows (`rowspan`), a column's header and the `headers` and
-`scope` attributes are not read.
+cell (a whole form laid out in one cell); when the field sits in a `<th>` or `<dt>`
+itself; when the cell holds another shown, enabled field to type in or a select (a radio
+button and buttons, such as a keypad's keys, do not count, nor does a checkbox, except
+beside another checkbox, as several choices under one header are); when the header is
+not the element right before the cell; or when the header holds another control or
+another field's `<label for>`. A keypad's keys give no text. A header over several rows
+(`rowspan`), a column's header and the `headers` and `scope` attributes are not read.
 
 Effects: a field that had a label keeps it. A field that had none and sits in such a
 cell now has one wherever the label is read: the page judge's description, the
 identifier rule of
 [the 2026-11-09 amendment](#amendment-2026-11-09-an-identifier-inputs-label-by-layout-and-customer-numbers)
-(a lone input under `<th>お客様番号</th>` now names an identifier), the names of custom
-field slots in new recipes ([ADR 0027](0027-per-account-login-routes.md)), the reading
-of current and new password fields, and the description's language. Locators by label
-(`fieldName`) do not read it.
+(a lone input deep under `<th>お客様番号</th>`, past the label by layout's reach, now
+names an identifier), the names of custom field slots in new recipes
+([ADR 0027](0027-per-account-login-routes.md)), the reading of current and new password
+fields, and the description's language. Locators by label (`fieldName`) do not read it.

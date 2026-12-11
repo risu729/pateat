@@ -4,9 +4,10 @@ import type { ObservationTestContext } from "./context";
 
 export function registerLoginReaders({
   page,
+  shadow,
   observe,
   summary,
-}: Pick<ObservationTestContext, "page" | "observe" | "summary">) {
+}: Pick<ObservationTestContext, "page" | "shadow" | "observe" | "summary">) {
   it("reads a Japanese bank table layout with adjacent-cell labels", () => {
     page(
       `<h1>インターネットバンキング</h1>
@@ -328,14 +329,19 @@ export function registerLoginReaders({
         ${row("会員番号", `<td><div><div><div><div><input id="deep"></div></div></div></div></td>`)}
         ${row("暗証番号", `<td><input id="pin" type="password"><input id="show" type="checkbox"></td>`)}
         ${row("生年月日", `<td><input id="year" size="4"><input id="month" size="2"></td>`)}
-        ${row("カード番号", `<td><input id="first"></td><td><input id="second"></td>`)}
+        ${row("カード番号", `<td><div><div><div><input id="first"></div></div></div></td><td><input id="second"></td>`)}
+        ${row("通知", `<td><input id="mail" type="checkbox">メール<input id="sms" type="checkbox">SMS</td>`)}
+        ${row("明細", `<td><table><tr><th><input id="all" type="checkbox"></th><td>一覧</td></tr></table></td>`)}
+        ${row("店番", `<td><div><div><div><span id="host"></span></div></div></div></td>`)}
         ${row("<button type='button'>?</button>合言葉", `<td><input id="helped"></td>`)}
         <tr><th hidden>隠れた見出し</th><td><input id="hidden-header"></td></tr>
         ${row("名前", `<td><div><div><div><div><input id="titled" title="お名前（全角）"></div></div></div></div></td>`)}
       </table>
-      <dl><div><dt>お客様番号</dt><dd><span><span><span><input id="defined"></span></span></span></dd></div></dl></form>
+      <dl><div><dt>お客様番号</dt><dd><span><span><span><input id="defined"></span></span></span></dd></div>
+        <dt>電話番号</dt><dd><span><span><span><input id="tel"><input id="ext"></span></span></span></dd></dl></form>
       <table><tr><th>会員ログイン</th><td><form><input id="whole-form"></form></td></tr></table>`,
     );
+    shadow("#host", `<input id="shadowed">`);
     const labels = Object.fromEntries(
       summary(observe()).flatMap(({ target, label }) =>
         target.by === "id" ? [[target.value, label]] : [],
@@ -349,10 +355,16 @@ export function registerLoginReaders({
       month: undefined,
       first: "カード番号",
       second: undefined,
+      mail: undefined,
+      sms: undefined,
+      all: undefined,
+      shadowed: "店番",
       helped: undefined,
       "hidden-header": undefined,
       titled: "お名前（全角）",
       defined: "お客様番号",
+      tel: undefined,
+      ext: undefined,
       "whole-form": undefined,
     });
   });

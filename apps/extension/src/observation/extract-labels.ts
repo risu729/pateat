@@ -116,10 +116,11 @@ function adjacentText(
  * a field nothing else labels: the `<th>` right before the field's innermost `<td>`, or
  * the `<dt>` right before its innermost `<dd>`, however deep inside the cell the field
  * sits and whatever keypad or note sits beside it. None when a `<form>` sits between the
- * field and the cell, as a whole form laid out in one cell does; when the cell holds
- * another shown, enabled field to type in or select, whose name the header may be
- * instead (a checkbox, a radio button or a button, such as a software keyboard's key,
- * does not count); when another element sits between the header and the cell; or when
+ * field and the cell, as a whole form laid out in one cell does; when the field sits in
+ * a header cell or `<dt>` itself; when the cell holds another shown, enabled field to
+ * type in or select, whose name the header may be instead (a radio button or a button,
+ * such as a software keyboard's key, does not count, nor does a checkbox, except beside
+ * another checkbox); when another element sits between the header and the cell; or when
  * the header holds another control or another field's `<label for>`. The keys of a
  * page's software keyboards (`keys`, ADR 0067) give no text. A header over several rows
  * (`rowspan`), a column's header and the `headers` and `scope` attributes are not read.
@@ -127,13 +128,25 @@ function adjacentText(
 function cellHeaderText(input: Element, keys?: ReadonlySet<Element>): string | undefined {
   let cell: Element | null = composedParent(input);
   while (cell && cell.localName !== "td" && cell.localName !== "dd") {
-    if (cell instanceof HTMLFormElement || cell === cell.ownerDocument.body) return undefined;
+    if (
+      cell instanceof HTMLFormElement ||
+      cell.localName === "th" ||
+      cell.localName === "dt" ||
+      cell === cell.ownerDocument.body
+    )
+      return undefined;
     cell = composedParent(cell);
   }
   if (!cell) return undefined;
   const header = cell.previousElementSibling;
   if (header?.localName !== (cell.localName === "td" ? "th" : "dt")) return undefined;
-  const others = queryAll<HTMLElement>(cell, `${typedFields}, select`).some(
+  // A checkbox beside another checkbox, as one of several choices under one header, is
+  // not what the header names either.
+  const checkbox = input instanceof HTMLInputElement && input.type === "checkbox";
+  const kinds = checkbox
+    ? `${typedFields}, select, input[type='checkbox' i]`
+    : `${typedFields}, select`;
+  const others = queryAll<HTMLElement>(cell, kinds).some(
     (field) =>
       field !== input &&
       !containsAcross(field, input) &&
