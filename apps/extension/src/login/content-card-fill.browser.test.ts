@@ -348,6 +348,11 @@ describe("the popup's card Fill in a document", () => {
       page(`<div style="overflow: hidden; height: 3px"><input id="number" type="tel"></div>`),
       page(`<input id="number" type="tel" style="width: 200px; height: 24px">
         <div style="position: absolute; inset: 0; background: white"></div>`),
+      // A cover that lets clicks through, and an opaque label of the input over it.
+      page(`<input id="number" type="tel" style="width: 200px; height: 24px">
+        <div style="position: absolute; inset: 0; background: white; pointer-events: none"></div>`),
+      page(`<input id="number" type="tel" style="width: 200px; height: 24px">
+        <label for="number" style="position: absolute; inset: 0; background: white"></label>`),
     ]) {
       document.body.innerHTML = html;
       // oxlint-disable-next-line no-await-in-loop -- one page at a time
@@ -507,6 +512,46 @@ describe("the popup's card Fill in a document", () => {
     expect(value(below.contentWindow!, "number")).toBe("4111111111111111");
     expect(value(below.contentWindow!, "cvc")).toBe("123");
     expect(scrolling.scrollTop).toBeGreaterThan(0);
+  });
+
+  it("refuses a frame's input its frame covers, or a frame its page masks or clips to a shape", async () => {
+    // The frame's root element reads as visible, so its cover is found inside the frame.
+    const covered = await frame(
+      document,
+      blob(`<div style="position: relative; width: 200px">
+        <input id="number" type="tel" style="width: 200px; height: 24px; display: block">
+        <div style="position: absolute; inset: 0; background: white; pointer-events: none"></div></div>
+        <input id="cvc" type="text" maxlength="3" style="width: 200px">`),
+      "width: 300px; height: 80px",
+    );
+    const fill = (view: Window) =>
+      install(view, "https://js.pay.example").fill([
+        { field: "card-number", target: byId("number") },
+        { field: "card-code", target: byId("cvc") },
+      ]);
+    expect((await fill(covered.contentWindow!)).result).toEqual({
+      ok: false,
+      reason: "input-hidden",
+    });
+    covered.remove();
+    // The page around a frame of its origin, read from the frame elements.
+    const inputs = `<input id="number" type="tel" style="width: 200px">
+      <input id="cvc" type="text" maxlength="3" style="width: 200px">`;
+    for (const style of [
+      "mask-image: linear-gradient(black 30%, transparent 30%)",
+      "clip-path: polygon(0 0, 100% 0, 100% 30%, 0 30%)",
+    ]) {
+      // oxlint-disable-next-line no-await-in-loop -- one frame at a time
+      const masked = await frame(document, blob(inputs), `width: 300px; height: 80px; ${style}`);
+      // oxlint-disable-next-line no-await-in-loop -- one frame at a time
+      expect((await fill(masked.contentWindow!)).result, style).toEqual({
+        ok: false,
+        reason: "input-hidden",
+      });
+      expect(value(masked.contentWindow!, "number"), style).toBe("");
+      masked.remove();
+    }
+    expect(sent).toEqual([]);
   });
 
   it("chooses a brand's radio button of the card's own form, and only one that shows", async () => {

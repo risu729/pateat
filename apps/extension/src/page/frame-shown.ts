@@ -1,3 +1,5 @@
+import { frameElementShown } from "./card-shown";
+
 // Whether a frame's document shows in its tab's page, read from inside the frame (ADR 0086).
 
 /** One reading of a target by a frame's observer. */
@@ -43,9 +45,12 @@ export type FrameShown = {
 /**
  * Whether each frame element from `view` up that this document may read, as one in a page
  * of its own origin, is rendered (not `display: none` nor `visibility: hidden`), more than
- * a pixel each way and in its page's viewport; and whether that reached the tab's page.
+ * a pixel each way and in its page's viewport, and with `visible` shows its frame as the
+ * card fill reads it (`frameElementShown`: no mask, SVG filter or clip-path other than a
+ * box around it, drawn opaque enough and not clipped below the least size); and whether
+ * that reached the tab's page.
  */
-function elementsShown(view: Window): { shown: boolean; top: boolean } {
+function elementsShown(view: Window, visible: boolean): { shown: boolean; top: boolean } {
   let current: Window = view;
   while (current.top !== current) {
     let element: Element | null;
@@ -66,7 +71,8 @@ function elementsShown(view: Window): { shown: boolean; top: boolean } {
       box.right <= 0 ||
       box.bottom <= 0 ||
       box.left >= parent.innerWidth ||
-      box.top >= parent.innerHeight
+      box.top >= parent.innerHeight ||
+      (visible && !frameElementShown(element))
     )
       return { shown: false, top: false };
     current = parent;
@@ -96,8 +102,17 @@ const VISIBILITY_DELAY_MS = 100;
  * 2026-12-11), the observer also tracks visibility (`trackVisibility`, its version 2): a
  * frame shows only once the observer read it and only while the browser says nothing
  * covers its root element and it is drawn untransformed and opaque (`isVisible`). That
- * reading does not see the page around the frame clip it (an ancestor's `overflow` or
- * `clip-path`), and covers only the root element's box, which need not hold the frame's
+ * reading sees neither a mask nor an SVG filter of the page around the frame, reads a
+ * `clip-path` there only by its bounding box, and does not see an ancestor's `overflow`
+ * or `clip-path` clip the frame at all. So each frame element up the chain that this
+ * document may read, in a page of its own origin, must show its frame
+ * (`frameElementShown`, in {@link elementsShown}: no mask, SVG filter or `clip-path`
+ * other than an `inset()` or a reference box on it or around it, drawn at an opacity of
+ * at least 0.5 and at least 8 CSS pixels each way once clipped); past a page of another
+ * origin, the card fill's worker asks the tab's top document to read the frame elements
+ * by the same rules (`card.fill.frame`) before it gives the frame its values. The
+ * reading also covers only
+ * the root element's box, which need not hold the frame's
  * content (absolutely placed content, a short root element, or one as tall as the
  * viewport whose content scrolls past it), so the card fill also reads each input itself
  * with the same observer ({@link FrameShown.fresh}, {@link FrameShown.reading}) once it is
@@ -143,7 +158,7 @@ export function watchFrameShown(
   // unless its visibility is tracked.
   const shown = () => {
     if (!tracks || view.innerWidth <= 1 || view.innerHeight <= 1) return false;
-    const elements = elementsShown(view);
+    const elements = elementsShown(view, visible);
     if (!elements.shown) return false;
     if (intersecting === undefined) return !visible && elements.top;
     return (

@@ -7,6 +7,7 @@ import type { PauseState } from "./pause";
 vi.mock("wxt/browser", () => ({ browser: { tabs: {}, runtime: {} } }));
 
 const { createCardFill, destinationAllowed, documentValues } = await import("./card-fill");
+const { createCardFrameReports } = await import("./card-form-describe");
 type CardFillLine = import("./card-fill").CardFillLine;
 
 // ADR 0035 amendment of 2026-12-11: the popup's card Fill in the worker. Synthetic pages,
@@ -213,6 +214,12 @@ function state(overrides: Partial<CardTabState> = {}): CardTabState {
   };
 }
 
+/** A frame's report of a nonce, as the browser's sender names that frame. */
+type ReportFrom = (nonce: string, frame: { frameId: number; documentId: string }) => void;
+
+/** The top document's answer to `card.fill.frame` for the frame element `frame`. */
+type Vouch = (frame: string, report: ReportFrom) => Promise<unknown>;
+
 type DocumentAnswer = (
   message: { fillId: string; inputs: CardFillInput[] },
   authorize: (destinations?: string[], lengths?: number[]) => Promise<unknown>,
@@ -227,6 +234,8 @@ function setup(
     url?: string;
     reprompt?: "verified" | "closed";
     pause?: PauseState;
+    vouch?: Vouch;
+    waitMs?: number;
   } = {},
 ) {
   const vaults = options.catalog ?? catalog();
@@ -241,7 +250,24 @@ function setup(
   const askMasterPassword = vi.fn(async () => options.reprompt ?? "verified");
   let pause = options.pause;
   const pauseOf = vi.fn(async () => pause);
+  const reports = createCardFrameReports();
+  const reportFrom: ReportFrom = (nonce, frame) =>
+    reports.report(
+      { version: 1, type: "card.frame", nonce },
+      { tab: { id: TAB } as never, ...frame, origin: PAY },
+    );
+  /** The top document's own answer: the element shows, and its frame reports the nonce. */
+  const vouch: Vouch =
+    options.vouch ??
+    (async (frame, report) => {
+      const bound = tabState!.frames.find((entry) => entry.id === frame)!;
+      const nonce = crypto.randomUUID();
+      report(nonce, bound);
+      return { ok: true, nonce };
+    });
   const fill = createCardFill({
+    reports,
+    ...(options.waitMs === undefined ? {} : { waitMs: options.waitMs }),
     cardForms: {
       handle: async () => ({ version: 1, ok: true, state: tabState }),
       state: async (_tabId, documentId) =>
@@ -266,8 +292,14 @@ function setup(
     pause: pauseOf,
     tab: async () => ({ url }),
     send: async (target, message) => {
-      const typed = message as { type: string; fillId: string; inputs: CardFillInput[] };
+      const typed = message as {
+        type: string;
+        fillId: string;
+        inputs: CardFillInput[];
+        frame: string;
+      };
       sent.push({ documentId: target.documentId, type: typed.type });
+      if (typed.type === "card.fill.frame") return vouch(typed.frame, reportFrom);
       if (typed.type !== "card.fill.document") return { ok: true };
       const entry = tabState!.documents.find((doc) => doc.documentId === target.documentId)!;
       const authorize = async (
@@ -349,8 +381,13 @@ describe("the popup's card Fill", () => {
         { kind: "text", value: "123" },
       ],
     });
-    // Never the advertisement's frame, and no field the page does not ask for.
-    expect(run.sent.map((entry) => entry.documentId)).toEqual(["top-1", "pay-1"]);
+    // Never the advertisement's frame, and no field the page does not ask for. The top
+    // document vouched for the provider's frame element before the frame got its values.
+    expect(run.sent).toEqual([
+      { documentId: "top-1", type: "card.fill.document" },
+      { documentId: "pay-1", type: "card.fill.document" },
+      { documentId: "top-1", type: "card.fill.frame" },
+    ]);
     expect(run.reads.toSorted()).toEqual(
       [
         "card.number",
@@ -680,5 +717,85 @@ describe("the popup's card Fill", () => {
       } as never,
     });
     await expect(allowed.press()).resolves.toMatchObject({ ok: true });
+  });
+  it("reads the tab again when a later document's turn comes", async () => {
+    // The top document filled, then the tab moved on before the frame's turn: the frame
+    // gets nothing, and the top document takes its values back.
+    const run = setup({
+      answers: {
+        "top-1": async (_message, authorize) => {
+          const grant = (await authorize()) as { ok: boolean };
+          run.navigate(`${SHOP}/thanks`);
+          return grant.ok ? { ok: true } : { ok: false, reason: "not-authorized" };
+        },
+      },
+    });
+    await expect(run.press()).resolves.toEqual({ ok: false, reason: "page-changed" });
+    expect(run.got.get("top-1")).toMatchObject({ ok: true });
+    expect(run.got.get("pay-1")).toEqual({ ok: false });
+    expect(run.sent).toContainEqual({ documentId: "top-1", type: "card.fill.clear" });
+    expect(run.sent).not.toContainEqual({ documentId: "top-1", type: "card.fill.frame" });
+    expect(run.notes).toEqual([]);
+  });
+});
+
+describe("the top document's word for a frame (card.fill.frame)", () => {
+  const refused = async (vouch: Vouch, waitMs?: number) => {
+    const run = setup({ vouch, ...(waitMs === undefined ? {} : { waitMs }) });
+    await expect(run.press()).resolves.toEqual({ ok: false, reason: "not-filled" });
+    // The frame got nothing; the top document, which filled first, takes its values back.
+    expect(run.got.get("pay-1")).toEqual({ ok: false });
+    expect(run.sent).toContainEqual({ documentId: "top-1", type: "card.fill.clear" });
+    expect(run.notes).toEqual([]);
+    return run;
+  };
+
+  it("asks the top document about the frame element of the frame's own ID", async () => {
+    const asked: string[] = [];
+    const run = setup({
+      vouch: async (frame, report) => {
+        asked.push(frame);
+        const nonce = crypto.randomUUID();
+        report(nonce, { frameId: 3, documentId: "pay-1" });
+        return { ok: true, nonce };
+      },
+    });
+    await expect(run.press()).resolves.toMatchObject({ ok: true });
+    expect(asked).toEqual(["frame:1"]);
+  });
+
+  it("gives the frame nothing when the top document reads its element as hidden", async () => {
+    await refused(async () => ({ ok: false }));
+    // Or answers nothing it can read, or does not answer at all.
+    await refused(async () => ({ ok: true }));
+    await refused(async () => Promise.reject(new Error("No receiving end")));
+  });
+
+  it("gives the frame nothing when another frame reports the nonce, or none does", async () => {
+    // The element holds another document now, as one the page navigated or replaced.
+    await refused(async (_frame, report) => {
+      const nonce = crypto.randomUUID();
+      report(nonce, { frameId: 4, documentId: "ad-1" });
+      return { ok: true, nonce };
+    });
+    await refused(async (_frame, report) => {
+      const nonce = crypto.randomUUID();
+      report(nonce, { frameId: 3, documentId: "pay-2" });
+      return { ok: true, nonce };
+    });
+    // Two frames reporting one nonce name neither.
+    await refused(async (_frame, report) => {
+      const nonce = crypto.randomUUID();
+      report(nonce, { frameId: 3, documentId: "pay-1" });
+      report(nonce, { frameId: 4, documentId: "ad-1" });
+      return { ok: true, nonce };
+    });
+    // No report by the fill's bound.
+    await refused(async () => ({ ok: true, nonce: crypto.randomUUID() }), 200);
+  });
+
+  it("waits for the top document's answer only until the fill's bound", async () => {
+    const run = await refused(() => new Promise(() => undefined), 200);
+    expect(run.lines.at(-1)).toMatchObject({ outcome: "not-filled" });
   });
 });

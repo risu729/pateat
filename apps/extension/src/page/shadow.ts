@@ -79,6 +79,23 @@ export function shadowRootOf(element: Element): ShadowRoot | null {
   return root;
 }
 
+/**
+ * Whether `element` hosts a shadow tree, open or closed, another extension's UI over the
+ * page included ({@link shadowRootOf} leaves those out): what lies at a point inside it
+ * is named, outside its tree, only by `element`. A closed root that cannot be asked
+ * about counts as one.
+ */
+export function hostsShadowTree(element: Element): boolean {
+  if (elementProperty(element, "shadowRoot")) return true;
+  const name = elementProperty(element, "localName");
+  if (!name.includes("-") && !hostNames.has(name)) return false;
+  try {
+    return Boolean(browser?.dom?.openOrClosedShadowRoot?.(element as HTMLElement));
+  } catch {
+    return true;
+  }
+}
+
 /** Each element's closed root and each tree's shadow hosts, while {@link readingPage} runs. */
 let reading:
   | {

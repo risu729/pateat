@@ -178,7 +178,10 @@ function shownBy(located: Located, radio?: HTMLInputElement): Element[] {
 /**
  * Whether a located element of a frame shows whole in the tab's view, uncovered by the
  * page around the frame, as `frame` last read it (`insideFrameArea`), by one of the
- * elements it shows by ({@link shownBy}).
+ * elements it shows by ({@link shownBy}). Each such element passed `cardControlShown`
+ * first, which finds what the frame draws over it, of `pointer-events: none` too, so the
+ * root element's reading, which `insideFrameArea` takes for an element whose own reading
+ * counts such a cover, never stands in for a covered one.
  */
 const inFrameArea = (frame: FrameShown, located: Located, radio?: HTMLInputElement) =>
   shownBy(located, radio).some((element) =>
@@ -296,7 +299,9 @@ export function installCardFillContent(
  * (`watchFrameShown`), its viewport is at least {@link MIN_CARD_INPUT_PX} each way and
  * holds each input whole, and each input shows whole in the tab's view as the observer,
  * asked afresh once the input is in view, reads the input itself (`insideFrameArea`), as
- * that tracking does not see the page around the frame clip it.
+ * that tracking does not see the page around the frame clip it. The worker gives a
+ * frame its values only once the tab's top document vouched for its frame element
+ * (`card.fill.frame`), as that tracking sees no mask around it either.
  * No form or submit button around them sends them where the page
  * refuses (`formDestinations`, `submitterDestinations`). The worker then checks the
  * destinations off the document's origin and answers the values; the inputs and

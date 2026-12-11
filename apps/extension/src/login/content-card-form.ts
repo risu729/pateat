@@ -3,7 +3,9 @@ import * as v from "valibot";
 import { browser } from "wxt/browser";
 import { sendMessage } from "../messaging/protocol";
 import { extractCardObservation } from "../observation/extract-card";
-import { describeCardFrames } from "../observation/extract-card-frames";
+import { describeCardFrames, type CardFrameElement } from "../observation/extract-card-frames";
+import { frameElementShown } from "../page/card-shown";
+import { cardFillFrameSchema } from "./card-fill-wire";
 import { cardDescribeSchema, cardFrameMessageSchema, type CardDescribed } from "./card-form-wire";
 
 /** How many nonces a frame remembers having reported, so it reports each once. */
@@ -29,7 +31,7 @@ const REPORT_WINDOW_MS = 1_000;
  */
 export function cardDocumentDescription(
   view: Window,
-  frames: Map<string, WeakRef<HTMLElement>>,
+  frames: Map<string, WeakRef<CardFrameElement>>,
   top: Window | null = view.top,
 ): CardDescribed {
   const result = extractCardObservation(view.document);
@@ -55,6 +57,49 @@ export function cardDocumentDescription(
 }
 
 /**
+ * Whether the frame element `element`, of this top document or of a frame of its origin
+ * inside it, shows its frame (`frameElementShown`), as does each frame element around it
+ * up to this document: what a frame of another origin cannot read of the page around it.
+ */
+function frameChainShown(element: Element, view: Window): boolean {
+  for (let at: Element | null = element; at;) {
+    if (!at.isConnected || !frameElementShown(at)) return false;
+    const owner: Window | null = at.ownerDocument.defaultView;
+    if (!owner) return false;
+    if (owner === view) return true;
+    try {
+      at = owner.frameElement;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+/**
+ * The top document's answer to the worker's `card.fill.frame` for the frame element `id`
+ * of its last description: when it and each frame element around it show its frame
+ * ({@link frameChainShown}), it posts the frame a new nonce, as a description does, and
+ * answers it; the frame's report of it (`card.frame`) tells the worker which document
+ * the element holds now. A frame's document, an ID no longer described, or a frame
+ * element gone or hidden answers no.
+ */
+export function vouchForFrame(
+  view: Window,
+  top: Window | null,
+  frames: ReadonlyMap<string, WeakRef<CardFrameElement>>,
+  id: string,
+): { ok: true; nonce: string } | { ok: false } {
+  if (top !== view) return { ok: false };
+  const element = frames.get(id)?.deref();
+  const target = element?.contentWindow;
+  if (!element || !target || !frameChainShown(element, view)) return { ok: false };
+  const nonce = crypto.randomUUID();
+  target.postMessage({ pateat: "card-frame", nonce }, "*");
+  return { ok: true, nonce };
+}
+
+/**
  * Answers the worker's `card.describe` in this document ({@link cardDocumentDescription}),
  * and, in any frame of the tab, reports each nonce the tab's top page posts it to the
  * worker (`card.frame`), up to {@link MAX_REPORTS_PER_WINDOW} in each
@@ -66,19 +111,25 @@ export function cardDocumentDescription(
  * only makes the worker drop frames: one reported by two frames names neither, and one
  * reported by no frame leaves its element out. A frame nested in a frame of the top
  * page's origin reports too, as the top page describes and posts it. `top` is the tab's
- * top window, which a test run in a frame names. Returns the cleanup.
+ * top window, which a test run in a frame names. In the top document it also answers the
+ * worker's `card.fill.frame` ({@link vouchForFrame}). Returns the cleanup.
  */
 export function installCardFormContent(
   view: Window = window,
   { top = view.top }: { top?: Window | null } = {},
 ): () => void {
-  const frames = new Map<string, WeakRef<HTMLElement>>();
+  const frames = new Map<string, WeakRef<CardFrameElement>>();
   const listener: Parameters<typeof browser.runtime.onMessage.addListener>[0] = (
     message,
     sender,
     respond,
   ) => {
     if (sender.id !== browser.runtime.id || sender.tab) return false;
+    const vouch = v.safeParse(cardFillFrameSchema, message);
+    if (vouch.success) {
+      respond(vouchForFrame(view, top, frames, vouch.output.frame));
+      return false;
+    }
     if (!v.is(cardDescribeSchema, message)) return false;
     respond(cardDocumentDescription(view, frames, top));
     return false;

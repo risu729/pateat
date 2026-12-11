@@ -263,4 +263,51 @@ describe("whether a frame shows in the tab's page", () => {
     await vi.waitFor(() => expect(tracked.shown()).toBe(true));
     tracked.stop();
   });
+  it("with visibility tracked, leaves out a frame its own origin's page masks or clips", async () => {
+    // The observer reads neither a mask nor a polygon's shape around the frame (finding 1
+    // of the review of 2026-12-11): the frame element and its wrapper are read instead.
+    const polygon = "clip-path: polygon(0 0, 100% 0, 100% 10%, 0 10%)";
+    const cases: [string, string, string, boolean][] = [
+      ["plain", "", "", true],
+      ["an inset clip on the frame", "", "clip-path: inset(0 0 20px 0)", true],
+      ["a rect() clip on a wrapper", "clip-path: rect(0 300px 150px 0)", "", true],
+      ["a mask on the frame", "", "mask-image: linear-gradient(transparent, transparent)", false],
+      [
+        "a mask on a wrapper",
+        "-webkit-mask-image: linear-gradient(black 10%, transparent 10%)",
+        "",
+        false,
+      ],
+      [
+        "a mask box image",
+        "-webkit-mask-box-image: linear-gradient(transparent, transparent)",
+        "",
+        false,
+      ],
+      ["a polygon on the frame", "", polygon, false],
+      ["a polygon on a wrapper", polygon, "", false],
+      ["a circle on a wrapper", "clip-path: circle(20px at 300px 0)", "", false],
+      ["an SVG clip path", "clip-path: url(#nothing)", "", false],
+    ];
+    for (const [label, around, own, shown] of cases) {
+      const wrapper = document.createElement("div");
+      wrapper.setAttribute("style", `width: 300px; ${around}`);
+      document.body.append(wrapper);
+      // eslint-disable-next-line no-await-in-loop
+      const element = await frame(`${visible}; ${own}`);
+      wrapper.append(element);
+      // eslint-disable-next-line no-await-in-loop
+      await new Promise((resolve) => element.addEventListener("load", resolve, { once: true }));
+      const watch = watchFrameShown(element.contentWindow!, () => undefined, { visible: true });
+      // eslint-disable-next-line no-await-in-loop
+      await watch.read;
+      expect(watch.shown(), label).toBe(shown);
+      watch.stop();
+      // Without visibility tracked, as for generation, only its box is read.
+      const plain = watchFrameShown(element.contentWindow!, () => undefined);
+      expect(plain.shown(), label).toBe(true);
+      plain.stop();
+      wrapper.remove();
+    }
+  });
 });

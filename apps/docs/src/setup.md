@@ -314,12 +314,16 @@ only when it is judged the page's payment provider. A card is chosen for you onl
 it is your only one, when the page's last four digits decide it, or, when the page shows
 no digits, when only one of your cards matches the card brand it shows. Choose a card
 and press **Fill**: Pateat fills the card into the page once and presses nothing. It
-fills nothing when an input is hidden, covered or cannot be scrolled into view, when the
-site is paused, or when the form would send the card to another site, and it takes the
-card details back out when the form changes after the fill. Check the details, then
-submit the form yourself. Pateat never fills a card without **Fill**, and nothing under
-the inputs or in the page's menu offers one. When nothing can be filled, the popup says
-why, such as a locked vault or a page that is still being checked.
+fills nothing when an input is hidden, nearly transparent, covered (also by something
+drawn over it that lets clicks through, or by a label with a background) or cannot be
+scrolled into view, when the page around a frame that holds an input hides that frame
+behind something, makes it nearly transparent, masks it or clips it to a shape other
+than a rectangle, when the site is paused, or when the form would send the card to
+another site, and it takes the card details back out when the form changes after the
+fill. Check the details, then submit the form yourself. Pateat never fills a card
+without **Fill**, and nothing under the inputs or in the page's menu offers one. When
+nothing can be filled, the popup says why, such as a locked vault or a page that is
+still being checked.
 
 To try a login that automatic conditions have stopped, choose the page and matching
 account in the popup and press **Log in now**. It works on a paused site, in a private

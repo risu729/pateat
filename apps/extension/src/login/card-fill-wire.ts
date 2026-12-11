@@ -1,6 +1,7 @@
 import {
   cardDetailSchema,
   cardExpiryFormatSchema,
+  cardFrameIdSchema,
   detailPartFormatSchema,
   loginMarkerTargetSchema,
   loginOriginSchema,
@@ -10,6 +11,7 @@ import {
 import type { TFunction } from "i18next";
 import * as v from "valibot";
 import { cardBrands } from "../page/card-hints";
+import { cardFrameNonceSchema } from "./card-form-wire";
 
 // The popup's card section and its **Fill** (ADR 0035 amendment of 2026-12-11), and the
 // messages between the worker and each document it fills. Card values cross only the
@@ -304,6 +306,29 @@ export const cardFillClearSchema = v.strictObject({
   type: v.literal("card.fill.clear"),
   fillId: v.pipe(v.string(), v.uuid()),
 });
+
+/**
+ * The worker's request to the tab's top document, before it gives a frame's document its
+ * values: does the frame element of this ID in your last description (`card.describe`)
+ * still show its frame, as do the frame elements around it up to you
+ * (`frameElementShown`)? A frame inside a page of another origin cannot read what that
+ * page draws over or around it, as a mask or a polygon clip.
+ */
+export const cardFillFrameSchema = v.strictObject({
+  version: v.literal(1),
+  type: v.literal("card.fill.frame"),
+  frame: cardFrameIdSchema,
+});
+
+/**
+ * The top document's answer to `card.fill.frame`: the frame element shows its frame, and
+ * the nonce it posted that frame (`card-frame`), whose report (`card.frame`) tells the
+ * worker which frame and document the element holds now; or not.
+ */
+export const cardFillFrameAnswerSchema = v.variant("ok", [
+  v.strictObject({ ok: v.literal(true), nonce: cardFrameNonceSchema }),
+  v.strictObject({ ok: v.literal(false) }),
+]);
 
 /**
  * The worker's request to the document that holds a card number's input: which last four

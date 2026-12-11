@@ -34,8 +34,10 @@ export function createCardFormsRuntime(options: {
   reportFill: CardFillOptions["report"];
 }) {
   const { service } = options;
+  // The frames' nonce reports, which the judgement's descriptions and the fill both read.
+  const reports = createCardFrameReports();
   const cardForms = createCardForms({
-    reports: createCardFrameReports(),
+    reports,
     settings: options.settings,
     pause: options.pause,
     connected: () => service.connection().then((connection) => connection !== undefined),
@@ -56,6 +58,7 @@ export function createCardFormsRuntime(options: {
     uses: createCardUses(trustedRecord(CARD_USES_KEY)),
     askMasterPassword: options.askMasterPassword,
     report: options.reportFill,
+    reports,
     pause: options.pause,
   });
   browser.tabs.onUpdated.addListener((tabId, change) => {

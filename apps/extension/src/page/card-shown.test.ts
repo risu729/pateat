@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   cardControlRendered,
+  cardControlShown,
+  frameElementShown,
   insideFrameArea,
   MIN_CARD_INPUT_PX,
   showCardControl,
@@ -218,6 +220,144 @@ describe("whether a card input shows", () => {
     expect(input().checkVisibility({ contentVisibilityAuto: true })).toBe(false);
     expect(cardControlRendered(input())).toBe(true);
     expect(showCardControl(input())).toBe(true);
+  });
+});
+
+describe("whether anything is drawn over a card input", () => {
+  const field = `<input id="number" type="tel" style="width: 300px; height: 40px; margin: 0">`;
+  const over = (style: string, inner = "") =>
+    `<div style="position: relative; width: 300px">${field}
+      <div style="position: absolute; ${style}">${inner}</div></div>`;
+
+  it("finds a cover that lets clicks through, and puts the page's styles back", () => {
+    const sheets = document.adoptedStyleSheets.length;
+    const cases: [string, string][] = [
+      ["an opaque box", over("inset: 0; background: white; pointer-events: none")],
+      [
+        "an image",
+        over(
+          "inset: 0; pointer-events: none",
+          `<img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" style="width: 300px; height: 40px">`,
+        ),
+      ],
+      ["text", over("inset: 0; pointer-events: none; color: black", "4242 4242 4242 4242")],
+      [
+        "a pseudo-element",
+        `<style>#cover::after { content: ""; position: absolute; inset: 0; background: white; pointer-events: none }</style>
+        <div id="cover" style="position: relative; width: 300px">${field}</div>`,
+      ],
+      ["a backdrop filter", over("inset: 0; backdrop-filter: blur(20px); pointer-events: none")],
+      [
+        "a border ring",
+        over("inset: 0; border: solid white; border-width: 16px 146px; pointer-events: none"),
+      ],
+      [
+        "a label with a background",
+        `<div style="position: relative; width: 300px">${field}
+          <label for="number" style="position: absolute; inset: 0; background: white">Card number</label></div>`,
+      ],
+    ];
+    for (const [label, html] of cases) {
+      document.body.innerHTML = html;
+      expect(cardControlShown(input()), label).toBe(false);
+      expect(document.adoptedStyleSheets.length, label).toBe(sheets);
+    }
+    // Inside another shadow tree, the cover is found by its host.
+    document.body.innerHTML = `<div style="position: relative; width: 300px">${field}<div id="host" style="position: absolute; inset: 0; pointer-events: none"></div></div>`;
+    const root = document.getElementById("host")!.attachShadow({ mode: "open" });
+    root.innerHTML = `<style>div { pointer-events: none }</style><div style="width: 300px; height: 40px; background: white"></div>`;
+    expect(cardControlShown(input())).toBe(false);
+    expect(root.adoptedStyleSheets).toHaveLength(0);
+    // The page's own pointer-events stay as they were.
+    document.body.innerHTML = over("inset: 0; background: white; pointer-events: none");
+    const cover = document.querySelector<HTMLElement>("div div")!;
+    cardControlShown(input());
+    expect(getComputedStyle(cover).pointerEvents).toBe("none");
+  });
+
+  it("fills under a box that draws nothing, a label without a background or an edge icon", () => {
+    const cases: [string, string][] = [
+      ["nothing over it", field],
+      // As a container of notices over the whole page that lets clicks through.
+      [
+        "a transparent container",
+        `${field}<div style="position: fixed; inset: 0; pointer-events: none"><div style="position: absolute; right: 0; bottom: 0; width: 50px; height: 20px; background: black"></div></div>`,
+      ],
+      // A floating label over the input's edge, and one in its middle before it floats.
+      [
+        "a floating label at the edge",
+        `<div style="position: relative; width: 300px">${field}
+          <label for="number" style="position: absolute; left: 8px; top: -8px; font-size: 12px; background: transparent; pointer-events: none">Card number</label></div>`,
+      ],
+      [
+        "a label over the middle",
+        `<div style="position: relative; width: 300px">${field}
+          <label for="number" style="position: absolute; inset: 0; padding: 10px; pointer-events: none"><span>Card number</span></label></div>`,
+      ],
+      // A card brand's icon at the input's right edge.
+      [
+        "a brand icon",
+        over(
+          "right: 6px; top: 8px; width: 36px; height: 24px; background: navy; pointer-events: none",
+        ),
+      ],
+    ];
+    for (const [label, html] of cases) {
+      document.body.innerHTML = html;
+      expect(cardControlShown(input()), label).toBe(true);
+    }
+  });
+});
+
+describe("whether a frame element shows its frame", () => {
+  const frame = () => document.getElementById("frame")!;
+  const at = (own: string, around = "") =>
+    `<div style="width: 300px; ${around}"><iframe id="frame" title="Card" style="display: block; border: 0; width: 300px; height: 200px; ${own}"></iframe></div>`;
+
+  it("refuses a frame masked, clipped to a shape, filtered or transparent around it", () => {
+    const polygon =
+      "clip-path: polygon(0 0, 100% 0, 100% 80%, 0 80%, 0 100%, 100% 100%, 100% 99%, 0 99%)";
+    for (const [label, html] of [
+      ["a mask on the frame", at("mask-image: linear-gradient(black 80%, transparent 80%)")],
+      [
+        "a mask on a wrapper",
+        at("", "-webkit-mask-image: linear-gradient(black 80%, transparent 80%)"),
+      ],
+      [
+        "a mask box image",
+        at("", "-webkit-mask-box-image: linear-gradient(transparent, transparent)"),
+      ],
+      ["a polygon on the frame", at(polygon)],
+      ["a polygon on a wrapper", at("", polygon)],
+      ["a circle on a wrapper", at("", "clip-path: circle(150px at 300px 0)")],
+      [
+        "an SVG filter",
+        `<svg width="0" height="0" style="position: absolute"><filter id="flood"><feFlood flood-color="white"/></filter></svg>${at("", "filter: url(#flood)")}`,
+      ],
+      ["a transparent wrapper", at("", "opacity: 0.01")],
+      ["clipped to a sliver", at("clip-path: inset(0 0 195px 0)")],
+    ] as const) {
+      document.body.innerHTML = html;
+      expect(frameElementShown(frame()), label).toBe(false);
+    }
+  });
+
+  it("shows a frame clipped along a box, or out of view, and one in the top layer", () => {
+    for (const [label, html] of [
+      ["plain", at("")],
+      ["an inset", at("clip-path: inset(0 0 20px 0 round 8px)")],
+      ["a rect()", at("", "clip-path: rect(0 300px 150px 0)")],
+      ["a reference box", at("clip-path: border-box")],
+      ["below the fold", `<div style="height: 3000px"></div>${at("")}`],
+    ] as const) {
+      document.body.innerHTML = html;
+      expect(frameElementShown(frame()), label).toBe(true);
+    }
+    // A modal dialog is drawn apart from a polygon around it.
+    document.body.innerHTML = `<div style="clip-path: polygon(0 0, 1px 0, 1px 1px)"><dialog id="layer">${at("")}</dialog></div>`;
+    expect(frameElementShown(frame())).toBe(false);
+    (document.getElementById("layer") as HTMLDialogElement).showModal();
+    expect(frameElementShown(frame())).toBe(true);
   });
 });
 

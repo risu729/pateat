@@ -35,6 +35,8 @@ import {
   type CardSectionResponse,
   CARD_DETAIL_ORDER,
 } from "./card-fill-wire";
+import { frameVouched } from "./card-fill-frame";
+import type { CardFrameReports } from "./card-form-describe";
 import { createCardSections, documentDetails, fillDocuments } from "./card-section";
 import type { CardUses } from "./card-uses";
 import { detailFieldValues, detailValue } from "./details";
@@ -104,6 +106,8 @@ type FillDocument = {
   turn: Promise<boolean>;
   /** The details its values filled, known once it was answered. */
   filled: CardDetail[];
+  /** Whether it is the fill's first document, whose turn comes at once. */
+  first: boolean;
 };
 
 /** A running fill, which the documents' `card.fill.authorize` read. */
@@ -111,6 +115,8 @@ type RunningFill = {
   tabId: number;
   top: string;
   topOrigin: string;
+  /** The fill's bound (ms since the epoch), as each document's command carries it. */
+  expiresAt: number;
   documents: Map<string, FillDocument>;
   values: CardValues;
   /**
@@ -119,7 +125,10 @@ type RunningFill = {
    */
   ready: Promise<boolean>;
   settle(ok: boolean): void;
-  /** Whether the tab, its state and the settings still allow the fill. */
+  /**
+   * Whether the tab, its state and the settings still allow the fill, read now; a fill
+   * found changed reports `page-changed`.
+   */
   current(): Promise<boolean>;
 };
 
@@ -259,6 +268,13 @@ export function createCardFill(options: {
     signal: AbortSignal;
   }) => Promise<MasterPasswordAnswer>;
   report(line: CardFillLine): void;
+  /**
+   * The frames' reports of the nonces their top page posts them (`card.frame`), which the
+   * card judgement keeps too: a frame's document gets its values only once the top
+   * document vouched for its frame element and the frame reported that nonce
+   * (`frameVouched`).
+   */
+  reports: CardFrameReports;
   /**
    * What pauses automatic login of the page (`pauseOf`, ADR 0062), read again at **Fill**
    * as the person's own request reads it.
@@ -487,6 +503,7 @@ export function createCardFill(options: {
         tabId,
         top: request.documentId,
         topOrigin,
+        expiresAt,
         documents: new Map(
           documents.map((entry) => [
             entry.documentId,
@@ -497,6 +514,7 @@ export function createCardFill(options: {
               asked: Promise.withResolvers<void>(),
               turn: Promise.resolve(true),
               filled: [],
+              first: entry === documents[0],
             },
           ]),
         ),
@@ -510,7 +528,11 @@ export function createCardFill(options: {
           });
           return checked;
         }),
-        current: () => current(),
+        current: () =>
+          current().then((still) => {
+            changed ||= !still;
+            return still;
+          }),
       };
       /** The tab still shows the page the state was for, with the same documents. */
       async function current(): Promise<boolean> {
@@ -644,7 +666,10 @@ export function createCardFill(options: {
    * named, in its tab and frame and at its origin, once; its destinations off its origin
    * each https and of its own or the top page's registrable domain. The values are given
    * once every document of the fill asked, the tab, its state and the settings are still
-   * those of the fill, and each document before it filled.
+   * those of the fill, and each document before it filled; for a document after the
+   * first, once they are read again then; and for a frame's document, once the top
+   * document vouched for the frame element that shows it (`frameVouched`), by the fill's
+   * bound.
    */
   async function authorize(request: unknown, sender: Sender): Promise<unknown> {
     const parsed = v.safeParse(cardFillAuthorizeSchema, request);
@@ -684,7 +709,19 @@ export function createCardFill(options: {
     entry.authorized = true;
     if ([...running.documents.values()].every((other) => other.authorized)) running.settle(true);
     // The documents before it fill first: it gets nothing once one of them did not fill.
-    const ready = (await running.ready) && (await entry.turn);
+    // A later one's turn may come long after `ready` read the tab, so it is read again;
+    // a frame's is given only once the top document vouched for its frame element.
+    const ready =
+      (await running.ready) &&
+      (await entry.turn) &&
+      (entry.first || (await running.current())) &&
+      (entry.state.document === "top" ||
+        (await frameVouched(
+          { reports: options.reports, send, now },
+          running,
+          entry.state,
+          running.expiresAt,
+        )));
     entry.values = undefined;
     if (!ready) return { ok: false };
     entry.filled = CARD_DETAIL_ORDER.filter((detail) =>

@@ -1,5 +1,5 @@
 import type { FrameReading } from "./frame-shown";
-import { closestAcross, composedParent } from "./shadow";
+import { closestAcross, composedParent, hostsShadowTree, shadowRoots } from "./shadow";
 
 // Whether a payment form's input shows to the person, as the popup's card fill reads it
 // before it puts a card's detail in (ADR 0035 amendment of 2026-12-11): stricter than the
@@ -168,14 +168,62 @@ function contained(style: CSSStyleDeclaration): boolean {
   );
 }
 
-/** A length of a computed value in CSS pixels, or a percentage of `whole`. */
+/**
+ * A length of a computed value in CSS pixels, a percentage of `whole`, or the two added
+ * as Chromium computes them (`calc(100% - 90px)`, as of a `rect()` clip-path).
+ */
 function lengthOf(text: string, whole: number): number | undefined {
   const value = text.trim();
+  const sum = /^calc\((-?[\d.]+(?:e-?\d+)?)%\s+([+-])\s+([\d.]+(?:e-?\d+)?)px\)$/u.exec(value);
+  if (sum) {
+    const amount = (Number(sum[1]) / 100) * whole + (sum[2] === "-" ? -1 : 1) * Number(sum[3]);
+    return Number.isFinite(amount) ? amount : undefined;
+  }
   const number = Number.parseFloat(value);
   if (!Number.isFinite(number)) return undefined;
   if (/^-?[\d.]+(?:e-?\d+)?%$/u.test(value)) return (number / 100) * whole;
   if (/^-?[\d.]+(?:e-?\d+)?(?:px)?$/u.test(value)) return number;
   return undefined;
+}
+
+/**
+ * The part of a box `rect` a computed `clip-path` of an `inset()` leaves, its rounded
+ * corners left out; `undefined` for any other value, or an inset it cannot measure.
+ */
+function insetOf(clipPath: string, rect: Box): Box | undefined {
+  const inset = /^(?:[a-z-]+\s+)?inset\((.*)\)(?:\s+[a-z-]+)?$/u.exec(clipPath)?.[1];
+  // Each side a length, a percentage, or a `calc()` of the two.
+  const text = inset?.split(/\s+round\s+/u)[0]!.trim();
+  const side = /calc\([^()]*\)|[^\s()]+/gu;
+  if (!text || text.replace(side, "").trim() !== "") return undefined;
+  const sides = text.match(side);
+  if (!sides || sides.length < 1 || sides.length > 4) return undefined;
+  const width = rect.right - rect.left;
+  const height = rect.bottom - rect.top;
+  const [top, right = top, bottom = top, left = right] = sides as [string, ...string[]];
+  const t = lengthOf(top, height);
+  const r = lengthOf(right!, width);
+  const b = lengthOf(bottom!, height);
+  const l = lengthOf(left!, width);
+  if (t === undefined || r === undefined || b === undefined || l === undefined) return undefined;
+  return { left: rect.left + l, top: rect.top + t, right: rect.right - r, bottom: rect.bottom - b };
+}
+
+/**
+ * Whether an element of computed `style` clips what it draws, if at all, only to a box
+ * {@link clipOf} measures: no `clip-path`, one of a reference box alone (as
+ * `border-box`), or an `inset()` (Chromium computes `rect()` and `xywh()` to one). A
+ * polygon, a circle, an ellipse, a path or an SVG clip path can leave any part of the
+ * element unseen, which the clip's bounding box does not show.
+ */
+function boxClip(style: CSSStyleDeclaration): boolean {
+  const { clipPath } = style;
+  return (
+    clipPath === "" ||
+    clipPath === "none" ||
+    /^[a-z-]+$/u.test(clipPath) ||
+    insetOf(clipPath, { left: 0, top: 0, right: 0, bottom: 0 }) !== undefined
+  );
 }
 
 /**
@@ -186,33 +234,10 @@ function lengthOf(text: string, whole: number): number | undefined {
 function clipOf(style: CSSStyleDeclaration, of: Box): Box | undefined {
   // A `DOMRect`'s edges are getters, which spreading it leaves out.
   const rect: Box = { left: of.left, top: of.top, right: of.right, bottom: of.bottom };
-  const width = rect.right - rect.left;
-  const height = rect.bottom - rect.top;
   const { clipPath, clip, position } = style;
   const clips = position === "absolute" || position === "fixed";
   let box: Box | undefined;
-  if (clipPath !== "" && clipPath !== "none") {
-    box = { ...rect };
-    const inset = /^(?:[a-z-]+\s+)?inset\(([^)]*)\)(?:\s+[a-z-]+)?$/u.exec(clipPath)?.[1];
-    const sides = inset
-      ?.split(/\s+round\s+/u)[0]!
-      .trim()
-      .split(/\s+/u);
-    if (sides && sides.length >= 1 && sides.length <= 4) {
-      const [top, right = top, bottom = top, left = right] = sides as [string, ...string[]];
-      const t = lengthOf(top, height);
-      const r = lengthOf(right!, width);
-      const b = lengthOf(bottom!, height);
-      const l = lengthOf(left!, width);
-      if (t !== undefined && r !== undefined && b !== undefined && l !== undefined)
-        box = {
-          left: rect.left + l,
-          top: rect.top + t,
-          right: rect.right - r,
-          bottom: rect.bottom - b,
-        };
-    }
-  }
+  if (clipPath !== "" && clipPath !== "none") box = insetOf(clipPath, rect) ?? { ...rect };
   if (clips && clip !== "" && clip !== "auto") {
     const edges = /^rect\(([^)]*)\)$/u.exec(clip)?.[1]?.split(/\s*,\s*|\s+/u);
     let cut: Box = { ...rect };
@@ -301,21 +326,129 @@ function clippedBox(element: Element, scrollable: boolean): Box {
   return box;
 }
 
+/** The style that makes every element and pseudo-element hit-testable while it applies. */
+const HIT_EVERY_ELEMENT = "*, ::before, ::after { pointer-events: auto !important; }";
+/** Each document's sheet of {@link HIT_EVERY_ELEMENT}, made with its own constructor. */
+const hitSheets = new WeakMap<Document, CSSStyleSheet>();
+
+/**
+ * Runs `read` while every element of `document`, in its own tree and in each shadow root,
+ * open or closed, is hit-testable ({@link HIT_EVERY_ELEMENT}, adopted by the document and
+ * each shadow root, whose own styles a document's sheet does not reach): an element of
+ * `pointer-events: none` drawn over an input is found then. The sheet is adopted and
+ * removed in the same task, before any of the page's scripts can run, and changes no
+ * node, so no observer of the page hears it. An element's own `style` attribute
+ * (`pointer-events: none !important`) and `inert` still keep it out of the reading.
+ */
+function everyElementHit<T>(document: Document, read: () => T): T {
+  const view = document.defaultView as (Window & typeof globalThis) | null;
+  let sheet = hitSheets.get(document);
+  if (!sheet && view) {
+    sheet = new view.CSSStyleSheet();
+    sheet.replaceSync(HIT_EVERY_ELEMENT);
+    hitSheets.set(document, sheet);
+  }
+  if (!sheet) return read();
+  const trees: (Document | ShadowRoot)[] = [];
+  try {
+    for (const tree of [document, ...shadowRoots(document)]) {
+      tree.adoptedStyleSheets.push(sheet);
+      trees.push(tree);
+    }
+    return read();
+  } finally {
+    for (const tree of trees) {
+      const sheets = tree.adoptedStyleSheets;
+      const at = sheets.lastIndexOf(sheet);
+      if (at !== -1) sheets.splice(at, 1);
+    }
+  }
+}
+
+/** The elements a box drawn over an input shows itself by, whatever its own style. */
+const drawsItself = new Set([
+  "audio",
+  "button",
+  "canvas",
+  "embed",
+  "iframe",
+  "img",
+  "input",
+  "meter",
+  "object",
+  "progress",
+  "select",
+  "textarea",
+  "video",
+]);
+
+/**
+ * Whether an element of computed `style` has no background of its own: a fully
+ * transparent background colour and no background image.
+ */
+function noBackground(style: CSSStyleDeclaration): boolean {
+  return transparent(style.backgroundColor) && style.backgroundImage === "none";
+}
+
+/**
+ * Whether `element`, found over an input, draws nothing there: an HTML element that
+ * draws no content of its own ({@link drawsItself}; an SVG or MathML element always
+ * draws), holds no text of its own, has no shadow tree (whose elements the reading names
+ * only by their host), no background ({@link noBackground}), no visible border, border
+ * image, box shadow, filter or backdrop filter, and no `::before` or `::after` content.
+ * As a full-page container of notices that lets clicks through, it leaves the input as
+ * it is.
+ */
+function drawsNothing(element: Element, view: Window): boolean {
+  if (element.namespaceURI !== "http://www.w3.org/1999/xhtml" || drawsItself.has(element.localName))
+    return false;
+  if (hostsShadowTree(element)) return false;
+  for (const node of element.childNodes)
+    if (node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) return false;
+  const style = view.getComputedStyle(element);
+  if (!noBackground(style) || style.borderImageSource !== "none" || style.boxShadow !== "none")
+    return false;
+  if (style.filter !== "none" || (style.backdropFilter !== "" && style.backdropFilter !== "none"))
+    return false;
+  for (const side of ["Top", "Right", "Bottom", "Left"] as const)
+    if (
+      Number.parseFloat(style[`border${side}Width`]) > 0 &&
+      style[`border${side}Style`] !== "none" &&
+      style[`border${side}Style`] !== "hidden" &&
+      !transparent(style[`border${side}Color`])
+    )
+      return false;
+  return ["::before", "::after"].every((pseudo) => {
+    const { content } = view.getComputedStyle(element, pseudo);
+    return content === "none" || content === "normal";
+  });
+}
+
 /**
  * Whether clicks in `box` around its centre (`x`, `y`, in `element`'s document's
  * viewport), at that centre and at the corners of a square of {@link MIN_CARD_INPUT_PX}
- * kept inside the box's part in the viewport, each land on `element`, or on one of its
- * labels or what such a label holds, in the tree that holds it: nothing covers it there,
- * and no clip it is drawn through, of any shape, leaves less of it.
+ * kept inside the box's part in the viewport, each reach `element` in the tree that
+ * holds it, every element and pseudo-element made hit-testable ({@link everyElementHit}),
+ * so an element of `pointer-events: none` drawn over it counts too. Each element found
+ * over it there must draw nothing ({@link drawsNothing}), or be one of its labels (or
+ * inside one) with no background of its own ({@link noBackground}), as a floating label
+ * drawn over an input's edge. Nothing covers it there, and no clip it is drawn through,
+ * of any shape, leaves less of it.
  */
 function uncovered(element: Element, box: Box, view: Window): boolean {
   const root = element.getRootNode() as Document | ShadowRoot;
   const labels = "labels" in element ? [...((element as HTMLInputElement).labels ?? [])] : [];
-  const lands = (x: number, y: number) => {
-    const hit = root.elementFromPoint(x, y);
-    if (!hit) return false;
-    if (hit === element || element.contains(hit)) return true;
-    return labels.some((label) => label === hit || label.contains(hit));
+  const reaches = (x: number, y: number) => {
+    for (const hit of root.elementsFromPoint(x, y)) {
+      if (hit === element || element.contains(hit)) return true;
+      const label = labels.find((entry) => entry === hit || entry.contains(hit));
+      if (label) {
+        // The label and each element of it from the one found up to it.
+        for (let at: Element | null = hit; at; at = at === label ? null : at.parentElement)
+          if (!noBackground(view.getComputedStyle(at))) return false;
+      } else if (!drawsNothing(hit, view)) return false;
+    }
+    return false;
   };
   const half = (MIN_CARD_INPUT_PX - 1) / 2;
   const left = Math.max(box.left, 0);
@@ -326,13 +459,15 @@ function uncovered(element: Element, box: Box, view: Window): boolean {
   const y = (box.top + box.bottom) / 2;
   const cx = Math.min(Math.max(x, left + half + 0.5), right - half - 0.5);
   const cy = Math.min(Math.max(y, top + half + 0.5), bottom - half - 0.5);
-  return [
-    [x, y],
-    [cx - half, cy - half],
-    [cx + half, cy - half],
-    [cx - half, cy + half],
-    [cx + half, cy + half],
-  ].every(([px, py]) => lands(px!, py!));
+  return everyElementHit(element.ownerDocument, () =>
+    [
+      [x, y],
+      [cx - half, cy - half],
+      [cx + half, cy - half],
+      [cx - half, cy + half],
+      [cx + half, cy + half],
+    ].every(([px, py]) => reaches(px!, py!)),
+  );
 }
 
 /**
@@ -371,6 +506,24 @@ function renderedBox(element: Element, scrollable: boolean): Box | undefined {
  * is filled.
  */
 export function cardControlRendered(element: Element): boolean {
+  return renderedBox(element, true) !== undefined;
+}
+
+/**
+ * Whether a frame element shows the frame it holds, wherever it lies against the viewport,
+ * as a page around a frame reads it for the card fill: rendered as {@link
+ * cardControlRendered} reads an input (not `inert`, drawn at an opacity of at least
+ * {@link MIN_CARD_INPUT_OPACITY} with every element it is drawn through and through no SVG
+ * filter or mask, and at least {@link MIN_CARD_INPUT_PX} each way once they clip it), and
+ * clipped by neither its own `clip-path` nor that of any element it is drawn through up to
+ * the top layer other than along a box ({@link boxClip}). An observer inside the frame
+ * reads neither a mask nor such a clip of a page around it: it reads the frame's content
+ * as visible, and its area in view as the clip's bounding box.
+ */
+export function frameElementShown(element: Element): boolean {
+  const view = element.ownerDocument.defaultView;
+  if (!view) return false;
+  for (const { style } of drawnThrough(element, view)) if (!boxClip(style)) return false;
   return renderedBox(element, true) !== undefined;
 }
 
@@ -417,8 +570,10 @@ const AREA_ROUNDING_PX = 1;
  * and nothing of the page around the frame covers it, as its own reading is visible, or
  * it lies inside the part of the frame's root element in view read as visible (`frame`).
  * The root element's reading leaves out what the frame itself draws over the element,
- * as an icon or a label drawn over an input, which `cardControlShown` reads at its centre;
- * the element's own reading counts those as covering it.
+ * as an icon or a label drawn over an input; the element's own reading counts those as
+ * covering it. So the root element's reading may stand in for the element's own only
+ * for an element `cardControlShown` read first, which finds what the frame draws over it
+ * at its centre, of `pointer-events: none` too: callers read it before this.
  */
 export function insideFrameArea(
   rect: Box,
