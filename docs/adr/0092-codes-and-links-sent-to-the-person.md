@@ -38,12 +38,12 @@ Date: 2026-12-11
 - Since 2026-12-10, fumi keeps every mail the owner receives (Email Routing, and mail
   delivered straight to Gmail through Gmail's forwarding) and every SMS the owner's
   phone receives. Its owner offer protocol (`docs/plugins.md` there) offers a source to
-  a Worker over a Service Binding: `offer()` answers `handled` once it claims the source,
-  or `not_applicable`, and `receipt()` answers a repeated operation with its earlier
-  result. An offer is made once: a source declined is never offered again. Kogane's OTP
-  owner already uses it. On fumi main `5321ac5` an SMS is never offered to an owner,
-  only one RPC owner can be bound, owner rules see only `subject`, `from`, `to` and
-  `hasAttachments`, and an offer carries no extracted code or link.
+  a Worker over a Service Binding: `offer()` answers `handled` once it claims the
+  source, or `not_applicable`, and `receipt()` answers a repeated operation with its
+  earlier result. An offer is made once: a source declined is never offered again.
+  Kogane's OTP owner already uses it. On fumi main `5321ac5` an SMS is never offered to
+  an owner, only one RPC owner can be bound, owner rules see only `subject`, `from`,
+  `to` and `hasAttachments`, and an offer carries no extracted code or link.
 - The extension reaches the service only through `fetch` with `Authorization: Bearer`;
   the service has no Durable Object. Chrome stops an extension service worker whose
   `fetch()` response takes more than 30 seconds.
@@ -54,7 +54,7 @@ Date: 2026-12-11
 
 ### Flow
 
-```
+```text
 site ──mail/SMS──▶ fumi (archive, extraction)
                       │ Service Binding RPC: FumiOffer.offer(request), after Kogane
                       ▼
