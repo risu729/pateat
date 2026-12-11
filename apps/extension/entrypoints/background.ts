@@ -47,6 +47,8 @@ import {
 import { followLanguagePreference, i18n } from "../src/i18n";
 import { createLoginBadge, LOGIN_BADGE_KEY, setActionBadge } from "../src/login/badge";
 import { createCardFormsRuntime } from "../src/login/card-forms-runtime";
+import { createCardFill } from "../src/login/card-fill";
+import { CARD_USES_KEY, createCardUses } from "../src/login/card-uses";
 import {
   countedOrigin,
   createCountScope,
@@ -457,6 +459,10 @@ export default defineBackground(() => {
   const codeWaits = createCodeWaits({ service, storage: sessionValue(CODE_WAITS_KEY), keepAlive });
   void codeWaits.removeLeftoverCodeWaits();
   const vaultFields = createVaultFieldSource(connections);
+  const loginFields = combineFieldSources({
+    bitwarden: vaultFields,
+    ...(catalog ? { dummy: dummyFieldSource } : {}),
+  });
   // ADR 0028 amendment of 2026-11-17: a page's shown address is compared with usernames.
   const vaultPasskeys = createVaultPasskeySource(
     connections,
@@ -516,6 +522,17 @@ export default defineBackground(() => {
   const ssoSource = createVaultSsoSource(connections, () =>
     settings.handle({ version: 1, type: "settings.get" }),
   );
+  // Bitwarden's re-prompt on a site that honours it, and for a card fill: the chooser window
+  // asks first.
+  const askMasterPassword = createLoginReprompt({
+    chooser: () => passkeyChooser,
+    check: createVaultPasswordCheck(connections),
+    async tab(tabId) {
+      const tab = await browser.tabs.get(tabId);
+      const window = await browser.windows.get(tab.windowId);
+      return { active: tab.active, focused: window.focused, incognito: tab.incognito };
+    },
+  });
   const login = createLoginRuntime(loginSettings, {
     sso: ssoSource,
     // ADR 0092: a `sent-code` handler waits for the code on the paired service.
@@ -541,10 +558,7 @@ export default defineBackground(() => {
         siteWaitAwake = undefined;
       } else siteWaitAwake ??= setInterval(() => void browser.runtime.getPlatformInfo(), 20_000);
     },
-    fields: combineFieldSources({
-      bitwarden: vaultFields,
-      ...(catalog ? { dummy: dummyFieldSource } : {}),
-    }),
+    fields: loginFields,
     sites: createLoginSites(settings),
     recipes: recipeSync.recipes,
     uris: vaultUris,
@@ -614,15 +628,7 @@ export default defineBackground(() => {
     signedIn: (tabId, origin) => noteSignIn(tabId, origin),
     badge: loginBadge,
     // Bitwarden's re-prompt on a site that honours it: the chooser window asks first.
-    askMasterPassword: createLoginReprompt({
-      chooser: () => passkeyChooser,
-      check: createVaultPasswordCheck(connections),
-      async tab(tabId) {
-        const tab = await browser.tabs.get(tabId);
-        const window = await browser.windows.get(tab.windowId);
-        return { active: tab.active, focused: window.focused, incognito: tab.incognito };
-      },
-    }),
+    askMasterPassword,
     // A late answer to the tab's previous page does not take the tab over from its new one.
     announced: (tabId, url) =>
       void browser.tabs
@@ -673,6 +679,7 @@ export default defineBackground(() => {
     siteCounter.removed(removed);
     showCount(added);
     void cardForms.tabRemoved(removed);
+    cardFill.tabRemoved(removed);
     void signIns.replaced(added, removed).catch(() => {});
   });
   // Saving bumps the revision every login attempt checks; never stop a running login with it.
@@ -913,6 +920,20 @@ export default defineBackground(() => {
       keepAlive(generationRequests(origin).judgeCardForm(origin, ...request)),
     report: diagnosticsLog.cardForm,
   });
+  // The popup's card section and its Fill (ADR 0035 amendment of 2026-12-11), in front of
+  // the card judgement's own messages.
+  const cardFill = createCardFill({
+    cardForms,
+    settings,
+    fields: loginFields,
+    uses: createCardUses(trustedRecord(CARD_USES_KEY)),
+    askMasterPassword,
+    report: diagnosticsLog.cardFill,
+  });
+  browser.tabs.onUpdated.addListener((tabId, change) => {
+    if (change.url !== undefined) cardFill.tabUpdated(tabId, change.url);
+  });
+  browser.tabs.onRemoved.addListener((tabId) => cardFill.tabRemoved(tabId));
   listenForBackgroundMessages({
     settings: (request) =>
       settings.handle(request).then((response) => {
@@ -945,7 +966,7 @@ export default defineBackground(() => {
       passkeyChooser.handle(request, sender)?.catch(() => ({ ok: false })),
     login: (request, sender) =>
       login.handle(request, sender).catch(() => ({ ok: false, reason: "runtime-unavailable" })),
-    card: (request, sender) => cardForms.handle(request, sender),
+    card: (request, sender) => cardFill.handle(request, sender),
     passkeyCreate: (request, sender) =>
       passkeyCreate
         .handle(request, sender)
