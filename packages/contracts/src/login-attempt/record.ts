@@ -257,6 +257,9 @@ export function record(
         stepCount: event.steps,
         stopAt: event.steps,
         passkeyButton: true,
+        // The identifier typed before the button, if it was, is behind it: the layout's
+        // own steps follow.
+        identifierFirst: undefined,
         maxSubmissions: Math.min(
           MAX_ATTEMPT_SUBMISSIONS,
           context.submissions + event.maxSubmissions + 1,

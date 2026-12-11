@@ -62,7 +62,7 @@ import { submittedByPage, codeSubmitted } from "./handlers";
 import { listOf, listReadiness, listUsernames, listButtons } from "./markers";
 import { waitFor } from "./reconcile";
 import { switchLayout, siblingsAt } from "./continuation";
-import { typeIdentifierFirst } from "./identifier-first";
+import { identifierSecret, typeIdentifierFirst } from "./identifier-first";
 import { continueBefore, replaceableClick } from "./continue-before";
 import { detailFill, reportDetail } from "./detail-fill";
 import { pause } from "./session-store";
@@ -474,6 +474,12 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
             );
             return;
           }
+          // An identifier typed before a passkey button never reads a secret (ADR 0027
+          // amendment of 2026-12-11), whatever the policy check missed.
+          if (
+            await identifierSecret(rt, run, authorized.connection, operation.stepIndex, reference)
+          )
+            return;
           // Vault reads are serial so a denial stops before any later field is released.
           // The `totp` slot always fills a code made from its field, never the raw value.
           const code = field.slot === TOTP_HANDLER_SLOT;

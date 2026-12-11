@@ -10,6 +10,7 @@ import { signInPermission } from "./page-permission";
 import type { Runtime } from "./state";
 import { manualExecutionConflict } from "./hold";
 import { note } from "./generation";
+import { identifierFirstReadsSecret } from "./identifier-first";
 
 /** The tab's SSO flow runs this hop's login as its own. */
 function hopOwned(rt: Runtime, run: Execution): boolean {
@@ -118,6 +119,18 @@ export async function allowed(rt: Runtime, run: Execution): Promise<Authorized |
       run,
       { type: "POLICY_CHANGED" },
       { cause: "plan", reason: plan.ok ? "account-changed" : plan.reason },
+    );
+    return undefined;
+  }
+  // A `passkey` login that types its identifier first reads no secret into those fills,
+  // checked again at every step, as a revised recipe or a resynced vault may change what
+  // `IDENTIFIER_FIRST` checked (ADR 0027 amendment of 2026-12-11).
+  if (identifierFirstReadsSecret(run.recipe, run.metadata, plan.connection, plan.binding)) {
+    await change(
+      rt,
+      run,
+      { type: "POLICY_CHANGED" },
+      { cause: "plan", reason: "identifier-secret" },
     );
     return undefined;
   }

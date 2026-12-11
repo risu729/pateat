@@ -195,28 +195,30 @@ export const loginAttemptEventSchema = v.variant("type", [
     document: loginDocumentSchema,
   }),
   /**
-   * After the `passkey` route's click on its button, the page on the button's path shows
-   * another layout of the recipe that asks for the account first (`identifierLayoutAfter`,
-   * ADR 0060 amendment of 2026-11-18): the login runs that layout's `password` route
-   * (variant 0) from its first step and stops just past its last step, where its page's
-   * passkey request is answered with its item (ADR 0036); it never fills a password.
-   * `steps` and `maxSubmissions` are the layout's; the click's submission stays spent, and
-   * one more is kept for the answer. The runtime checks the layout and the account's plan
-   * on it before sending it.
-   */
-  /**
    * Before the `passkey` route's click on its button, which shows on the page but cannot be
    * pressed (`not-clickable`), as a button kept disabled until the account identifier is
    * typed (ADR 0027 amendment of 2026-12-11): the login first runs the leading `steps`
    * identifier fills of its recipe's `password` route (`identifierFirstSteps`), then the
    * click. It stays on the `passkey` route, whose page's request is answered as before.
    * The runtime checks the steps and the account's plan on them before sending it.
+   * `IDENTIFIER_LAYOUT` may follow the click, as on any `passkey` login.
    */
   v.strictObject({
     type: v.literal("IDENTIFIER_FIRST"),
     steps: v.pipe(integer(MAX_ATTEMPT_STEPS - 1), v.minValue(1)),
     document: loginDocumentSchema,
   }),
+  /**
+   * After the `passkey` route's click on its button, the page on the button's path shows
+   * another layout of the recipe that asks for the account first (`identifierLayoutAfter`,
+   * ADR 0060 amendment of 2026-11-18): the login runs that layout's `password` route
+   * (variant 0) from its first step and stops just past its last step, where its page's
+   * passkey request is answered with its item (ADR 0036); it never fills a password. A login
+   * that typed its identifier first (`IDENTIFIER_FIRST`) takes it too, after the click.
+   * `steps` and `maxSubmissions` are the layout's; the click's submission stays spent, and
+   * one more is kept for the answer. The runtime checks the layout and the account's plan
+   * on it before sending it.
+   */
   v.strictObject({
     type: v.literal("IDENTIFIER_LAYOUT"),
     layout: recipeLayoutKeySchema,

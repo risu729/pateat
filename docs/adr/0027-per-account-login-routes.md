@@ -2409,14 +2409,19 @@ the first point are the agent's choice):
   The account's plan on that variant must hold for the login's own account (connection
   and item), and its binding must read none of the item's password, a TOTP code or a
   concealed custom field into the slots those steps fill (`readsSecret`, scoped to those
-  slots).
+  slots). That check is made again by the policy check before every step (`allowed`),
+  since a recipe revised meanwhile, a vault resync that changes a field's kind or a
+  worker that restarted could change it, and each of those fills' fields is checked
+  again before its value is read (the `password` or `totp` slot, or a field that is the
+  item's password, a TOTP code or a concealed field). Either ends the login as a policy
+  refusal (`POLICY_CHANGED`, cause `plan`, reason `identifier-secret`) without typing.
 - **When.** In state `ready` at the route's only step, with nothing in flight, nothing
   submitted, no handler entered, no stop, no later start, no chooser, not a fill-only or
   sign-in fill login, not settled, and in the tab's page (not a frame). The button is
   observed once before its wait, so a button already shown disabled costs no step wait;
-  one that only shows disabled when its wait runs out (`not-clickable`) gets the
-  identifier then. An enabled button is pressed without typing anything, and every other
-  login waits for the button as before.
+  one that only shows disabled when its wait runs out (`not-clickable`) is observed
+  again then and gets the identifier if it still cannot be pressed. An enabled button is
+  pressed without typing anything, and every other login waits for the button as before.
 - **Record.** The attempt event `IDENTIFIER_FIRST` names the number of those steps. The
   login stays on the `passkey` route: its plan is those fills, then the button's click
   (`identifierFirst` in the attempt, `attemptPlan`), and its binding is the `password`
@@ -2426,6 +2431,16 @@ the first point are the agent's choice):
 - **After the press.** Unchanged: a button that still shows, disabled or not, is held as
   the `passkey` route's click is (rule 3), never pressed twice, and the route never
   falls back to typing the password.
+- **With the button's layout.** The two combine: when the press leads to another
+  layout that asks for the account first, the
+  [amendment of 2026-11-18](#amendment-2026-11-18-a-passkey-button-before-the-account)
+  switches to it as on any `passkey` login. Its checks take the button's click where it
+  now is, after the identifier's fills
+  (step `identifierFirst` of `identifierFirst + 1`), and `IDENTIFIER_LAYOUT` drops the
+  mark, so the layout runs its own steps with its own binding, which reads no secret at
+  all. The identifier may be typed twice, once on
+  each page, and nothing more is submitted than either rule alone allows: the fills
+  spend no submission, and the layout's budget holds the click's (an agent's choice).
 - **Log.** The attempt line of the change names it `routeChange: identifier-first`, with
   the route still `passkey`; the login record's `used` stays `passkey` once the page's
   request is answered.

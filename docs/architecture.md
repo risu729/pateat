@@ -1749,14 +1749,18 @@ as a stop of ADR 0036 does, never typing a password or continuing the recipe
 ([ADR 0060 amendment of 2026-11-18](adr/0060-recipe-layouts.md#amendment-2026-11-18-a-passkey-button-that-leads-to-a-step-asking-for-the-account)).
 Before the click, a button that shows but cannot be pressed (`not-clickable`, as one
 kept `disabled` until the account is typed), observed once before its wait or found so
-when its wait runs out, gets the account identifier first: the login records
-`IDENTIFIER_FIRST` and, still on the `passkey` route, types it with the recipe's leading
-`password` variant 0 fills on the button's path that prepare and fill no password or
-code (`identifierFirstSteps`), with that variant's binding when it reads no secret into
-them, then waits for the button and clicks it once. Not on a recipe with alternatives,
-in a frame, on a chooser, for a fill-only or sign-in fill login, or once anything ran or
-was submitted
+when its wait runs out and looked at again then, gets the account identifier first: the
+login records `IDENTIFIER_FIRST` and, still on the `passkey` route, types it with the
+recipe's leading `password` variant 0 fills on the button's path that prepare and fill
+no password or code (`identifierFirstSteps`), with that variant's binding when it reads
+no secret into them, then waits for the button and clicks it once. The policy check
+before each step checks again that the binding reads no secret into those fills, and
+each of their fields is checked again before its value is read; either ends the login
+as a policy refusal (`POLICY_CHANGED`, cause `plan`, reason `identifier-secret`) without
+typing. Not on a recipe with alternatives, in a frame, on a chooser, for a fill-only or
+sign-in fill login, or once anything ran or was submitted
 ([ADR 0027 amendment of 2026-12-11](adr/0027-per-account-login-routes.md#amendment-2026-12-11-a-passkey-button-that-waits-for-the-identifier)).
+After that click the switch to a layout that asks for the account applies as above.
 Otherwise the click needs no binding, and a login on the route that reaches no signed-in
 page is watched as a `password` login is, settling as unknown or `challenge` (a
 rejection is a `challenge` on this route): it never falls back to typing the password,
