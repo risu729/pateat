@@ -2,7 +2,7 @@ import { env, exports } from "cloudflare:workers";
 import { codeSourceDecisionPromptVersion, codeSourcePromptVersion } from "@pateat/inference";
 import { describe, expect, it, vi } from "vitest";
 import { fumiReceipt, takeFumiOffer } from "../src/fumi/entrypoint";
-import { fumiManifest } from "../src/fumi/manifest";
+import { fumiManifest, fumiManifestPublication } from "../src/fumi/manifest";
 import {
   bindings,
   fakes,
@@ -277,14 +277,16 @@ describe("FumiOffer: fumi's requests", () => {
 
   it("gives every published manifest its own version", async () => {
     // fumi pins new manifest bytes only under a `version` above the pinned one (fumi's
-    // ADR 0015) and logs an error for new bytes under the same version. When the manifest
-    // changes, raise `version` above every key here and add its SHA-256 as the last entry;
-    // never edit an entry, since that version may be pinned already.
+    // ADR 0015) and logs an error for new bytes under the same version. Versions are
+    // positive integers, which JavaScript lists in numeric order, so the last key is the
+    // highest. When the manifest changes, add the next integer with its SHA-256; never
+    // edit an entry, since that version may be pinned already.
     const published: Record<string, string> = {
       "1": "211ebd67a80b885c607f6a400945b48eb5741120b02fc7b2745045a5cd7a4da3",
     };
+    expect(fumiManifest.version).toMatch(/^[1-9]\d*$/u);
     expect(Object.keys(published).at(-1)).toBe(fumiManifest.version);
-    expect(await sha256(JSON.stringify(fumiManifest))).toBe(published[fumiManifest.version]);
+    expect((await fumiManifestPublication()).sha256).toBe(published[fumiManifest.version]);
   });
 });
 
