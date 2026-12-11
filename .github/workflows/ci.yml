@@ -292,7 +292,7 @@ jobs:
         if: ${{ steps.source.outputs.release == 'true' }}
         id: deploy
         continue-on-error: true
-        uses: risu729/wrangler-deploy-action@377b1ef6f89a76f11ef536d7d3333d913be14860 # v4.0.2
+        uses: risu729/wrangler-deploy-action@c7fc8adbdc5246493dbdecf1983dc88de9aefeae # v4.2.0
         with:
           mode: production
           working-directory: services/api
@@ -305,7 +305,7 @@ jobs:
       - name: Activate the exact prebuilt server again after a failed activation
         if: ${{ steps.source.outputs.release == 'true' && steps.deploy.outcome == 'failure' }}
         id: deploy-retry
-        uses: risu729/wrangler-deploy-action@377b1ef6f89a76f11ef536d7d3333d913be14860 # v4.0.2
+        uses: risu729/wrangler-deploy-action@c7fc8adbdc5246493dbdecf1983dc88de9aefeae # v4.2.0
         # The same inputs as the first activation.
         with:
           mode: production
@@ -393,7 +393,7 @@ jobs:
         if: ${{ steps.source.outputs.release == 'true' }}
         id: deploy
         continue-on-error: true
-        uses: risu729/wrangler-deploy-action@377b1ef6f89a76f11ef536d7d3333d913be14860 # v4.0.2
+        uses: risu729/wrangler-deploy-action@c7fc8adbdc5246493dbdecf1983dc88de9aefeae # v4.2.0
         with:
           mode: production
           working-directory: apps/docs
@@ -406,7 +406,7 @@ jobs:
       - name: Activate the exact prebuilt docs again after a failed activation
         if: ${{ steps.source.outputs.release == 'true' && steps.deploy.outcome == 'failure' }}
         id: deploy-retry
-        uses: risu729/wrangler-deploy-action@377b1ef6f89a76f11ef536d7d3333d913be14860 # v4.0.2
+        uses: risu729/wrangler-deploy-action@c7fc8adbdc5246493dbdecf1983dc88de9aefeae # v4.2.0
         # The same inputs as the first activation.
         with:
           mode: production
