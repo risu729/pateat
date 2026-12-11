@@ -21,7 +21,7 @@ describe("a binding that reads a secret into the page after a passkey button", (
       field("custom.linked-username", "linked", { linkedFieldId: "login.username" }),
     ],
   } as unknown as VaultItemMetadata;
-  const connection = { items: [item] };
+  const connection = { provider: "bitwarden", items: [item] };
   const binding = (slot: string, fieldId: string) => ({
     itemId: "item",
     slots: [{ slot, fieldId }],
@@ -44,10 +44,12 @@ describe("a binding that reads a secret into the page after a passkey button", (
     expect(readsSecret(connection, binding(slot, fieldId))).toBe(true);
   });
   it("reads the field's own ID for an item the catalog does not list", () => {
-    expect(readsSecret({ items: [] }, { itemId: "gone", slots: [] })).toBe(false);
+    expect(readsSecret({ provider: "bitwarden", items: [] }, { itemId: "gone", slots: [] })).toBe(
+      false,
+    );
     expect(
       readsSecret(
-        { items: [] },
+        { provider: "bitwarden", items: [] },
         { itemId: "gone", slots: [{ slot: "username", fieldId: "login.password" }] },
       ),
     ).toBe(true);

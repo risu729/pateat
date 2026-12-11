@@ -13,6 +13,7 @@ import { type Execution } from "./types";
 import { change, current } from "./attempt";
 import { observe } from "./reconcile";
 import { planFor } from "./plan";
+import { loginSecretKind } from "../vault";
 import type { Runtime } from "./state";
 
 /**
@@ -35,11 +36,12 @@ export async function buttonLayouts(rt: Runtime, recipe: LoginRecipe): Promise<L
 
 /**
  * Whether a binding reads a secret into the page: the `password` slot, the password or a
- * TOTP code through any field, or a concealed (hidden) custom field. A layout that asks
- * for the account first fills none of these after the passkey button.
+ * TOTP code through any field, or a concealed (hidden) custom field, as the fill itself
+ * classes a value (`loginSecretKind`). A layout that asks for the account first fills none
+ * of these after the passkey button.
  */
 export function readsSecret(
-  connection: Pick<VaultConnectionMetadata, "items">,
+  connection: Pick<VaultConnectionMetadata, "provider" | "items">,
   binding: Pick<LoginAccountBinding, "itemId" | "slots">,
 ): boolean {
   const item = connection.items.find((entry) => entry.id === binding.itemId);
@@ -49,7 +51,8 @@ export function readsSecret(
       slot === "password" ||
       source === "login.password" ||
       source === "login.totp-code" ||
-      item?.fields.find((field) => field.id === fieldId)?.kind === "hidden"
+      item?.fields.find((field) => field.id === fieldId)?.kind === "hidden" ||
+      loginSecretKind(connection, binding.itemId, fieldId) !== undefined
     );
   });
 }

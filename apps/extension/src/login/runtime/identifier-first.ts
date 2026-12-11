@@ -40,7 +40,7 @@ function filledSlots(steps: readonly LoginStep[]): Set<string> {
 export function identifierFirstReadsSecret(
   recipe: LoginRecipe,
   metadata: LoginAttemptMetadata,
-  connection: Pick<VaultConnectionMetadata, "items">,
+  connection: Pick<VaultConnectionMetadata, "provider" | "items">,
   binding: Pick<LoginAccountBinding, "itemId" | "slots">,
 ): boolean {
   if (metadata.route !== "passkey" || metadata.identifierFirst === undefined) return false;
@@ -94,7 +94,8 @@ export async function identifierSecret(
  * account's plan on that variant holds for the login's own account and its binding reads
  * no secret into those fills. The button is observed once now, before its wait, so a
  * button already shown disabled costs no step's wait, and again when its wait ran out on
- * `not-clickable` (`miss`), so one that became pressable meanwhile gets nothing typed.
+ * `not-clickable` (`miss`), so one that became pressable meanwhile gets nothing typed:
+ * its wait failed as before, and it is pressed on the step's retry.
  * Returns whether the login now types its identifier first.
  */
 export async function typeIdentifierFirst(
@@ -127,8 +128,9 @@ export async function typeIdentifierFirst(
     (miss !== undefined && miss !== "not-clickable")
   )
     return false;
-  // Shown but disabled only: a missing, hidden or repeated button is waited for as before,
-  // and a pressable one is pressed.
+  // Shown but disabled only: a missing, hidden or repeated button is waited for as before.
+  // A pressable one is pressed: at once before its wait, or on the step's retry after a
+  // wait that ran out just before it became pressable.
   const observed = await timed(rt, run, "awaitMs", () =>
     observe(rt, run, [button.target], ["clickable"], { explain: true }),
   );

@@ -2415,13 +2415,18 @@ the first point are the agent's choice):
   again before its value is read (the `password` or `totp` slot, or a field that is the
   item's password, a TOTP code or a concealed field). Either ends the login as a policy
   refusal (`POLICY_CHANGED`, cause `plan`, reason `identifier-secret`) without typing.
+  The policy check also runs before the click and the passkey answer, so such a change
+  after the identifier was typed refuses the press too. A field counts as a secret as
+  the fill itself classes it (`loginSecretKind`), and also by the binding's slot name.
 - **When.** In state `ready` at the route's only step, with nothing in flight, nothing
   submitted, no handler entered, no stop, no later start, no chooser, not a fill-only or
   sign-in fill login, not settled, and in the tab's page (not a frame). The button is
   observed once before its wait, so a button already shown disabled costs no step wait;
   one that only shows disabled when its wait runs out (`not-clickable`) is observed
-  again then and gets the identifier if it still cannot be pressed. An enabled button is
-  pressed without typing anything, and every other login waits for the button as before.
+  again then and gets the identifier if it still cannot be pressed; one that became
+  pressable by then gets nothing typed, its wait fails as any step's does, and the
+  step's retry presses it. An enabled button is pressed without typing anything, and
+  every other login waits for the button as before.
 - **Record.** The attempt event `IDENTIFIER_FIRST` names the number of those steps. The
   login stays on the `passkey` route: its plan is those fills, then the button's click
   (`identifierFirst` in the attempt, `attemptPlan`), and its binding is the `password`
