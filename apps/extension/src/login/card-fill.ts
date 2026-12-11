@@ -419,6 +419,8 @@ export function createCardFill(options: {
       const settled = new Promise<boolean>((resolve) => (settle = resolve));
       const bound = setTimeout(() => settle(false), waitMs);
       let checked: Promise<boolean> | undefined;
+      /** The tab, its state or the settings changed while the documents checked theirs. */
+      let changed = false;
       const running: RunningFill = {
         tabId,
         top: request.documentId,
@@ -433,7 +435,10 @@ export function createCardFill(options: {
         settle: (ok) => settle(ok),
         ready: settled.then((ok) => {
           if (!ok) return false;
-          checked ??= current();
+          checked ??= current().then((still) => {
+            changed = !still;
+            return still;
+          });
           return checked;
         }),
         current: () => current(),
@@ -510,11 +515,13 @@ export function createCardFill(options: {
         );
         const reasons = results.flatMap(({ result }) => (result.ok ? [] : [result.reason]));
         return fail(
-          reasons.includes("form-changed")
-            ? "form-changed"
-            : reasons.every((reason) => reason === "page-changed")
-              ? "page-changed"
-              : "not-filled",
+          changed
+            ? "page-changed"
+            : reasons.includes("form-changed")
+              ? "form-changed"
+              : reasons.every((reason) => reason === "page-changed")
+                ? "page-changed"
+                : "not-filled",
         );
       }
       const filled = results.flatMap(({ entry }) => {

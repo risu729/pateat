@@ -308,6 +308,52 @@ describe("background messages", () => {
     expect(worker.areas.card).toHaveBeenCalledTimes(3);
   });
 
+  it("takes a card Fill from the popup, a document's part of it from a content script (ADR 0035)", async () => {
+    const fill = {
+      version: 1,
+      type: "card.fill",
+      tabId: 7,
+      documentId: "document-a",
+      connectionId: "personal",
+      itemId: "card-1",
+    };
+    const parts = ["card.fill.authorize", "card.fill.changed"].map((type) => ({
+      version: 1,
+      type,
+      fillId: "00000000-0000-4000-8000-000000000001",
+    }));
+    const answers: unknown[] = [];
+    for (const [sender, request] of [
+      [popup, fill],
+      [content, fill],
+      [options, fill],
+      [otherExtension, fill],
+      ...parts.flatMap((part) => [
+        [content, part],
+        [popup, part],
+        [options, part],
+        [otherExtension, part],
+      ]),
+    ] as const)
+      // oxlint-disable-next-line no-await-in-loop -- the fake delivers one at a time
+      answers.push(await worker.send(sender, "card", request));
+    expect(answers).toEqual([
+      expect.objectContaining({ area: "card", request: fill }),
+      undefined,
+      undefined,
+      undefined,
+      expect.objectContaining({ area: "card", request: parts[0] }),
+      undefined,
+      undefined,
+      undefined,
+      expect.objectContaining({ area: "card", request: parts[1] }),
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    expect(worker.areas.card).toHaveBeenCalledTimes(3);
+  });
+
   it("sends no error back when a handler fails", async () => {
     worker.areas.login.mockRejectedValueOnce(new Error("synthetic vault secret"));
     const ready = { version: 1, type: "login.document.ready", token: "t" };

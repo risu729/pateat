@@ -146,15 +146,28 @@ type Before =
 /** A filled document's values, which `clear` takes back unless the person edited them. */
 type Filled = { clear(): boolean; stop(): void };
 
+/** Where a document is, as its fill checks it against the judged one. */
+export type CardFillPlace = (view: Window) => {
+  protocol: string;
+  origin: string;
+  pathname: string;
+};
+const placeOf: CardFillPlace = (view) => ({
+  protocol: view.location.protocol,
+  origin: view.origin,
+  pathname: view.location.pathname,
+});
+
 /**
  * Installs the document's card fill: `card.fill.document` checks and fills this document,
  * `card.fill.clear` takes back a fill of it, and `card.hints` answers the last four digits
  * and brand the page shows beside a card number's input. `top` is the tab's top window,
- * which a test run in a frame names. Returns the cleanup.
+ * which a test run in a frame names, and `place` where the document is, which a test on
+ * its own server names. Returns the cleanup.
  */
 export function installCardFillContent(
   view: Window = window,
-  { top = view.top }: { top?: Window | null } = {},
+  { top = view.top, place = placeOf }: { top?: Window | null; place?: CardFillPlace } = {},
 ): () => void {
   const fills = new Map<string, Filled>();
   const listener: Parameters<typeof browser.runtime.onMessage.addListener>[0] = (
@@ -186,7 +199,7 @@ export function installCardFillContent(
     }
     const command = v.safeParse(cardFillCommandSchema, message);
     if (!command.success) return false;
-    void fillDocument(view, top, command.output, fills).then(respond, () =>
+    void fillDocument(view, top, command.output, fills, place).then(respond, () =>
       respond({ ok: false, reason: "field-changed" } satisfies CardDocumentResult),
     );
     return true;
@@ -217,14 +230,19 @@ export async function fillDocument(
   top: Window | null,
   command: CardFillCommand,
   fills: Map<string, Filled>,
+  place: CardFillPlace = placeOf,
 ): Promise<CardDocumentResult> {
   const { document } = view;
   const fail = (reason: CardDocumentFailure): CardDocumentResult => ({ ok: false, reason });
-  const pageCurrent = () =>
-    view.location.protocol === "https:" &&
-    view.origin === command.origin &&
-    observedPath(view.location.pathname) === command.path &&
-    Date.now() < command.expiresAt;
+  const pageCurrent = () => {
+    const here = place(view);
+    return (
+      here.protocol === "https:" &&
+      here.origin === command.origin &&
+      observedPath(here.pathname) === command.path &&
+      Date.now() < command.expiresAt
+    );
+  };
   if (!pageCurrent()) return fail("page-changed");
   const located = command.inputs.map((input) => locate(document, input));
   if (located.some((entry) => entry === undefined)) return fail("input-missing");

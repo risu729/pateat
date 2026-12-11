@@ -57,7 +57,8 @@ function decodeLabel(input: string): string | undefined {
     output.splice(i, 0, n);
     i += 1;
   }
-  return String.fromCodePoint(...output);
+  // A label of the encoding always holds a character outside ASCII.
+  return output.some((code) => code >= 0x80) ? String.fromCodePoint(...output) : undefined;
 }
 
 /**
