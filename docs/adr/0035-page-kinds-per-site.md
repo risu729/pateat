@@ -1158,10 +1158,11 @@ revoked once this is deployed.
 [#1300](https://github.com/risu729/pateat/issues/1300) reports that Oracle Cloud's "Add
 payment method" form, reached after the login, gets nothing. Its card inputs are in a
 frame of `shop.oracle.com` inside `cloud.oracle.com`. Filling a card item there is the
-card part of delivery 4 (`personal-details`). Nothing below is built yet; the design
-is still being asked, and the remaining questions are listed at the end.
+card part of delivery 4 (`personal-details`). Nothing below is built yet; all the
+proposal's questions were answered on 2026-12-11.
 
-Decisions (owner, 2026-12-11, on decision cards after a subagent-reviewed proposal):
+Decisions (owner, 2026-12-11, on decision cards after a subagent-reviewed proposal; the
+keyboard shortcut below widens the first one):
 
 - When (02:57 UTC, 「Fillを押した時だけ」): a card is filled only when the person picks
   a card item in the popup and presses **Fill**, as the official Bitwarden extension
@@ -1201,6 +1202,51 @@ Out of scope of the frame rule: a top page that draws a card form itself, or a s
 `about:blank` frame of the top's origin that does, can collect the number without any
 frame; the popup shows the top site prominently for that reason.
 
-Still to ask: which pages are sent for the card judgement, what an `unclear` frame
-offers, remembering the last card used on a site, and a keyboard shortcut like the
-official `autofill_card`.
+- Which pages are sent (04:51 UTC, 「両方」): a page is sent for the card judgement
+  when it opens and shows a local hint (an input marked `cc-*`, or card words such as
+  カード番号, 有効期限, セキュリティコード, card number or CVC in an input's texts, read
+  in the frame that holds it; no list of payment-provider hosts), and otherwise when the
+  popup opens on a page not judged yet that shows inputs. Rejected: hints only, which
+  misses Japanese shops whose inputs show only 「0000 0000 0000 0000」, and the popup
+  only. A page is sent only with at least one card item the synced vault policy allows,
+  on an allowed site that is not excluded or paused, over https. Hints are read at page
+  changes, not after a fixed wait (ADR 0082). The worker makes the call and keeps its
+  result, so closing the popup loses nothing. A judgement is kept per origin and path; a
+  frame or input group it does not cover counts as not judged, and a frame added later
+  never inherits a role. Pages not tied to a login, such as a guest checkout, are sent
+  too, which widens [ADR 0016](0016-recipe-generation-trigger.md)'s pages
+  observed.
+- An `unclear` frame (04:51 UTC, 「入れず判定し直す」): Pateat fills nothing there, not
+  even the expiry or name, and the popup says why. `unclear` is not kept, so the page is
+  judged again when it changes. Rejected: the person approving the pair of sites once,
+  which would bring back the rule the AI judgement replaced and lets a frame aim for
+  `unclear`, and confirming each time.
+- Which card comes first (04:55 UTC, 「最後に使った順に並べる」): as in the official
+  extension, the popup lists cards by their last successful fill on this device, then
+  by name. The last use is device data, like the official `lastUsedDate`, not a synced
+  setting. Rejected then: recording the last card per site, on the device or synced
+  (which would leave the shops where the person paid on the service), and no ordering.
+- A keyboard shortcut (04:56 UTC, 「1枚ならそのまま入れる」): a command like the
+  official `autofill_card`, with no default key. When a card is chosen by the order
+  below, it fills that card without the popup, with every check the popup's Fill makes,
+  and then shows the card's name and where the number went (for example "Visa, card
+  number, CVN → shop.oracle.com"); otherwise it opens the popup. This widens the first
+  decision: a card is filled when the person presses the popup's Fill or this shortcut.
+  A second press while the first fill's values are still in the page opens the popup
+  instead of moving to the next card, which would give the page several card numbers.
+  Rejected: a shortcut that only opens the popup with Fill focused, and no shortcut.
+- Default cards (owner's suggestion at 04:56 UTC, chosen at 05:43 UTC,
+  「既定→末尾4桁→最後」): the person may set a default card for a site (the top page's
+  registrable domain, such as `oracle.com`, never a frame's site, so `js.stripe.com`
+  does not carry one card to every shop) and a default for all sites, from the popup or
+  the settings page. Only a default the person sets is stored, as a synced setting
+  holding the vault connection and item ID, never the card's name; an entry whose item
+  is gone or no longer allowed is ignored. The shortcut fills, and the popup
+  preselects, the first of: the only allowed card; the site's default; the one card the
+  page's last four digits and brand decide; the default for all sites; and, for the
+  shortcut only, the card last used on this device (the popup only lists it first).
+  When the site's default and the card the last digits decide differ, the shortcut
+  opens the popup, since a page that replaces a card shows the old card's digits.
+  Rejected: the last-used card only, as the official extension does, and defaults only.
+
+All the card questions of the proposal are answered; building it is the next step.
