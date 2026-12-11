@@ -1158,10 +1158,11 @@ revoked once this is deployed.
 [#1300](https://github.com/risu729/pateat/issues/1300) reports that Oracle Cloud's "Add
 payment method" form, reached after the login, gets nothing. Its card inputs are in a
 frame of `shop.oracle.com` inside `cloud.oracle.com`. Filling a card item there is the
-card part of delivery 4 (`personal-details`). Nothing below is built yet; the design
-is still being asked, and the remaining questions are listed at the end.
+card part of delivery 4 (`personal-details`). Nothing below is built yet; all the
+proposal's questions were answered on 2026-12-11.
 
-Decisions (owner, 2026-12-11, on decision cards after a subagent-reviewed proposal):
+Decisions (owner, 2026-12-11, on decision cards after a subagent-reviewed proposal; the
+keyboard shortcut below widens the first one):
 
 - When (02:57 UTC, 「Fillを押した時だけ」): a card is filled only when the person picks
   a card item in the popup and presses **Fill**, as the official Bitwarden extension
@@ -1220,6 +1221,20 @@ frame; the popup shows the top site prominently for that reason.
   judged again when it changes. Rejected: the person approving the pair of sites once,
   which would bring back the rule the AI judgement replaced and lets a frame aim for
   `unclear`, and confirming each time.
+- Which card comes first (04:55 UTC, 「最後に使った順に並べる」): as in the official
+  extension, the popup lists cards by their last successful fill on this device, then
+  by name, and preselects none, except the only card or the one card the page's last
+  four digits and brand decide. The last use is device data, like the official
+  `lastUsedDate`, not a synced setting. Rejected: preselecting the last card per site,
+  on the device or synced (which would leave the shops where the person paid on the
+  service), and no ordering.
+- A keyboard shortcut (04:56 UTC, 「1枚ならそのまま入れる」): a command like the
+  official `autofill_card`, with no default key. When one card is decided (the only
+  card, or the one the last four digits and brand decide), it fills that card without
+  the popup, with every check the popup's Fill makes, and then shows where the number
+  went (for example "card number, CVN → shop.oracle.com"); otherwise it opens the popup.
+  This widens the first decision: a card is filled when the person presses the popup's
+  Fill or this shortcut. Rejected: a shortcut that only opens the popup with Fill
+  focused, and no shortcut.
 
-Still to ask: remembering the last card used on a site, and a keyboard shortcut like the
-official `autofill_card`.
+All the card questions of the proposal are answered; building it is the next step.
