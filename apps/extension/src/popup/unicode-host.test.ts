@@ -28,6 +28,8 @@ describe("unicodeHost", () => {
   });
 
   it("keeps the ASCII host for a label that could pass for another name", () => {
+    expect(punycode.toUnicode("xn--googe-en1h.com")).toBe("goog丨e.com");
+    expect(unicodeHost("xn--googe-en1h.com")).toBe("xn--googe-en1h.com");
     // Cyrillic "а" for Latin "a": "аpple.com".
     expect(punycode.toUnicode("xn--pple-43d.com")).toBe("аpple.com");
     expect(unicodeHost("xn--pple-43d.com")).toBe("xn--pple-43d.com");
@@ -52,6 +54,12 @@ describe("unicodeHost", () => {
       "한국ストア.jp",
       "abcー.jp",
       "〆切.jp",
+      // ASCII letters mixed with a CJK script in one label: a Han "丨" for an "l".
+      "goog丨e.com",
+      "abcストア.jp",
+      "abc한글.kr",
+      "paypal決済.com",
+      "ㄅpay.tw",
     ]) {
       const ascii = new URL(`https://${host}/`).hostname;
       expect(ascii, host).toContain("xn--");
@@ -59,7 +67,7 @@ describe("unicodeHost", () => {
     }
   });
 
-  it("shows a name of ASCII letters with one CJK language's scripts", () => {
+  it("shows a name of one CJK language's scripts, with ASCII digits and hyphens", () => {
     expect(unicodeHost("xn--wgv71a119e.jp")).toBe("日本語.jp");
     for (const host of [
       "お名前.com",
@@ -67,13 +75,15 @@ describe("unicodeHost", () => {
       "ヤフー.jp",
       "さくらインターネット.jp",
       "ドメイン名例.jp",
-      "abcストア.jp",
       "東京ショップ.jp",
       "阪急々.jp",
       "が.jp",
       "한국어도메인.kr",
-      "abc한글.kr",
       "中文域名.cn",
+      // ASCII digits and hyphens may still mix, and an ASCII label beside one.
+      "東京-24.jp",
+      "123ストア.jp",
+      "shop.楽天.jp",
       "ㄅㄆ中文.tw",
     ]) {
       const ascii = new URL(`https://${host}/`).hostname;

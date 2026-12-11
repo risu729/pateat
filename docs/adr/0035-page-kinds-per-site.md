@@ -1690,10 +1690,12 @@ yet; the popup preselects only the only card or the one the page's digits decide
   only the popup asked about until it holds a card form. The registrable domain is shown
   first and large, decoded when the browser gives it as Punycode
   (`apps/extension/src/popup/unicode-host.ts`, with punycode.js) with the Punycode
-  beside it. A name is shown decoded only when each label holds only ASCII letters,
-  digits and hyphens and the scripts of one CJK language: Han, Hiragana and Katakana
-  (Japanese, with `ー` after a kana), Han and Hangul, or Han and Bopomofo, and no
-  combining mark is left once the browser composed it. Any other letter, as a non-ASCII
+  beside it. A name is shown decoded only when each label holds only ASCII digits and
+  hyphens and the scripts of one CJK language: Han, Hiragana and Katakana (Japanese,
+  with `ー` after a kana), Han and Hangul, or Han and Bopomofo, and no combining mark is
+  left once the browser composed it. A label that mixes ASCII letters with any of those
+  scripts stays in Punycode, as a Han `丨` among Latin letters can pass for an `l`
+  (`xn--googe-en1h.com`, `goog丨e.com`). Any other letter, as a non-ASCII
   Latin one (`gıthub.com`, `pɑypal.com`), a Cyrillic or Lisu one that can pass for a
   Latin one (`xn--pple-43d.com`, `аpple.com` with a Cyrillic `а`), or one of any other
   script, keeps the name in Punycode, and the ASCII host is shown alone. Each
@@ -1863,8 +1865,10 @@ The agent's choices, not confirmed by the owner:
   does not cover it, as Chromium counts an icon or a label the frame draws over the
   input as covering it.
 - The decoded host shows only by the script rule above, stricter than Chrome's: only
-  ASCII with one CJK language's scripts is decoded, so a name of one other script that
-  Chrome shows decoded (`münchen.de`, `пример.рф`, `ไทย.com`) shows in Punycode here.
+  one CJK language's scripts with ASCII digits and hyphens are decoded, never mixed
+  with ASCII letters in one label (`abcストア.jp` shows in Punycode), so a name of one
+  other script that Chrome shows decoded (`münchen.de`, `пример.рф`, `ไทย.com`) shows
+  in Punycode here.
 - The post-fill watch lasts at most 10 minutes; the person's edits are never taken back.
 - The re-prompt uses the account chooser's window with its login wording.
 - Punycode is decoded by punycode.js (Mathias Bynens, MIT; `toUnicode`), imported as

@@ -4098,8 +4098,9 @@ The popup's card section and its **Fill**
 from that state in the worker (`apps/extension/src/login/card-section.ts`,
 `apps/extension/src/login/card-fill.ts`), which answers `card.state` and `card.ensure`
 with the section: the top page's registrable domain (shown decoded, with its Punycode
-beside it, only when each label holds nothing but ASCII letters, digits and hyphens and
-one CJK language's scripts, and no combining mark; else in Punycode alone), each
+beside it, only when each label holds nothing but one CJK language's scripts and ASCII
+digits and hyphens, no ASCII letter among them, and no combining mark; else in Punycode
+alone), each
 document to fill with its card details and host (decoded by the same rule, its Punycode
 beside it), the allowed card items with a number ordered by their last fill on this
 device (`pateat.card-uses.v1`), the one card chosen when it is the only one or the
