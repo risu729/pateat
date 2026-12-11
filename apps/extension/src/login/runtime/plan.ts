@@ -53,7 +53,7 @@ import type { Runtime } from "./state";
 import { bindingReviewSnapshot } from "./binding-review";
 import { itemFacts } from "./item-facts";
 import { windowFocused } from "./sent-route";
-import { sentItemOf, sentMissBefore, sentNotTaken } from "./sent-miss";
+import { sentItemOf, sentMissBefore, sentMissShown, sentNotTaken } from "./sent-miss";
 import type { BindingIssue } from "./binding-review-state";
 
 /**
@@ -749,7 +749,8 @@ export async function planFor(
   if (!password.ok) {
     // Why the `sent` route was not taken, in place of the refusal (ADR 0092, 2026-12-11).
     const miss = sentMissBefore(request, { handoff, signInFill, explicitMethod, browserSite });
-    const sent = miss === undefined ? await sentPlan(password) : await sentCandidate(miss);
+    const sent =
+      miss === undefined ? await sentPlan(password) : await sentCandidate(miss, password);
     if (sent && "ok" in sent) return sent;
     if (sent) return sentNotTaken(password, sent.miss);
   }
@@ -784,15 +785,15 @@ export async function planFor(
       : { miss: "not-learnable" };
   }
   /** `miss` for an item the `sent` route would fit, read without a passkey search. */
-  async function sentCandidate(miss: string) {
+  async function sentCandidate(miss: string, refused: { reason: string; detail?: unknown }) {
+    if (!sentMissShown(miss, refused)) return undefined;
     const item = await sentItem(false);
     return item.held || item.miss !== undefined ? { miss } : undefined;
   }
   /** The chosen item as the `sent` route reads it (`sentItemOf`), or why it could not. */
   async function sentItem(passkeys = true) {
     const resolved = await resolveRoute({ route: "sent" });
-    if (!resolved.ok) return { held: false as const, miss: `account-${resolved.reason}` };
-    if ("fillOnly" in resolved) return { held: false as const, miss: "fill-only" };
+    if (!resolved.ok || "fillOnly" in resolved) return { held: false as const, miss: undefined };
     const known = facts ?? (await factsOf(resolved));
     facts = known;
     const item = await sentItemOf(rt, live.document.origin, recipe, resolved, known, passkeys);

@@ -810,12 +810,15 @@ should change, since such an item now has a way in):
   route's refusal is `password-empty:no-passkey`, the refusal's detail is instead
   `sent-not-taken:<why>`, naming why the `sent` route was not taken: the login was no
   new one on a page the person opened (`tab-not-shown`, `frame`, `relogin`, `resumed`,
-  `paused`, `later-start`, `chooser`), another way was chosen (`sso-handoff`,
-  `sign-in-fill`, `method-picked`, `passkey-browser-site`, `fill-only`), the account
-  could not be resolved (`account-<reason>`), the vault could not tell about passkeys
-  (`passkey-unknown`), the recipe's route does not fit (`route-unfit`), the window was
-  not focused (`window-unfocused`), the recipe cannot learn the route (`not-learnable`),
-  or its repair did not start (`repair-<condition>`, as `repair-recipe-in-use`). The
-  popup says "the vault item has only a username, and Pateat did not have the site send
-  a sign-in email" with that reason. A login kept from the route before the item was
-  read searches no passkey for it (`unread`).
+  `later-start`, `chooser`), another way was chosen (`sso-handoff`, `sign-in-fill`,
+  `method-picked`), the vault could not tell about passkeys (`passkey-unknown`), the
+  recipe's route does not fit (`route-unfit`), the window was not focused
+  (`window-unfocused`), the recipe cannot learn the route (`not-learnable`), or its
+  repair did not start (`repair-<condition>`, as `repair-recipe-in-use`). The popup
+  says "the vault item has only a username, and Pateat did not have the site send a
+  sign-in email" with that reason. A login kept from the route before the item was read
+  searches no passkey for it. The detail stays `password-empty:no-passkey` on a paused
+  site, whose pick answers `paused-no-password` from it
+  ([ADR 0062](0062-log-in-again-after-a-logout.md)), in a plan on a later page or step,
+  and for an item whose account the `sent` route cannot resolve or that the site only
+  fills.

@@ -58,6 +58,21 @@ export async function sentItemOf<
   return { held: true as const, has, username };
 }
 
+/**
+ * Whether a login kept from the route before its item was read (`miss`) names it: only for
+ * the refusal `password-empty:no-passkey` of a login's first plan (`not-allowed` is a plan
+ * on a later page or step), and never on a paused site, whose pick answers
+ * `paused-no-password` from that refusal (ADR 0062).
+ */
+export function sentMissShown(miss: string, refused: { reason: string; detail?: unknown }) {
+  return (
+    miss !== "paused" &&
+    miss !== "not-allowed" &&
+    refused.reason === "no-route" &&
+    refused.detail === "password-empty:no-passkey"
+  );
+}
+
 /** The password route's refusal, told as the `sent` route's miss where it applies. */
 export function sentNotTaken<Refused extends { ok: false; reason: string }>(
   refused: Refused,
