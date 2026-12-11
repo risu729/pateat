@@ -99,6 +99,44 @@ describe("card.describe (ADR 0035 amendment of 2026-12-11)", () => {
     expect(again.ok && again.frames?.[0]?.nonce).not.toBe(parsed.frames[0]!.nonce);
   });
 
+  it("describes and posts a frame inside a frame of the top page's origin", async () => {
+    // As Oracle Cloud's "Add payment method": the top page, a frame of its own origin,
+    // and in that frame the card frame (another origin of the same site on the real page).
+    document.body.innerHTML = `<h1>Add payment method</h1>`;
+    const outer = await frameWith(
+      `<h2>Billing</h2><div><p>Enter your card details</p>
+        <iframe id="opayifrm" title="Payment" style="width: 300px; height: 120px"
+          srcdoc="<input autocomplete='cc-number' id='number'>"></iframe></div>`,
+    );
+    const inner = outer.contentDocument!.getElementById("opayifrm") as HTMLIFrameElement;
+    await new Promise((resolve) =>
+      inner.contentDocument?.readyState === "complete" &&
+      inner.contentDocument.getElementById("number")
+        ? resolve(undefined)
+        : inner.addEventListener("load", resolve, { once: true }),
+    );
+    cleanups.push(installCardFormContent(inner.contentWindow!, { top: window }));
+    cleanups.push(installCardFormContent(window, { top: window }));
+    const parsed = v.parse(cardDescribedSchema, ask(describeMessage));
+    if (!parsed.ok || !parsed.frames) throw new Error("no description");
+    expect(parsed.frames).toEqual([
+      expect.objectContaining({ id: "frame:1", title: "Card details" }),
+      expect.objectContaining({
+        id: "frame:2",
+        parent: "frame:1",
+        elementId: "opayifrm",
+        title: "Payment",
+        headings: ["Billing"],
+        nearText: ["Enter your card details"],
+      }),
+    ]);
+    await posted();
+    // Both frames report the nonce the top page posted each.
+    expect(sent.map(({ message }) => message["nonce"]).toSorted()).toEqual(
+      parsed.frames.map((frame) => frame.nonce).toSorted(),
+    );
+  });
+
   it("describes a frame's own page by its inputs, and nothing without inputs", async () => {
     document.body.innerHTML = `<label>Card number <input id="n"></label>`;
     const other = document.createElement("iframe");
@@ -148,10 +186,24 @@ describe("a frame's nonce report", () => {
     expect(sent).toEqual([{ channel: "card", message: { version: 1, type: "card.frame", nonce } }]);
   });
 
-  it("reports nothing in a frame nested deeper than the top page's own frames", async () => {
-    const outer = await frameWith(`<p>Outer</p>`, document.createElement("iframe").contentWindow);
-    outer.contentWindow!.postMessage({ pateat: "card-frame", nonce }, "*");
+  it("reports from a frame nested in another, only what the top page's window posts", async () => {
+    const outer = await frameWith(`<iframe title="Inner" srcdoc="<p>Inner</p>"></iframe>`, null);
+    const inner = outer.contentDocument!.querySelector("iframe")!;
+    await new Promise((resolve) =>
+      inner.contentDocument?.readyState === "complete"
+        ? resolve(undefined)
+        : inner.addEventListener("load", resolve, { once: true }),
+    );
+    cleanups.push(installCardFormContent(inner.contentWindow!, { top: window }));
+    // The frame around it posts as itself, not as the top page.
+    const view = outer.contentWindow! as Window & { eval(code: string): unknown };
+    view.eval(
+      `document.querySelector("iframe").contentWindow.postMessage({ pateat: "card-frame", nonce: "${nonce}" }, "*")`,
+    );
     await posted();
     expect(sent).toEqual([]);
+    inner.contentWindow!.postMessage({ pateat: "card-frame", nonce }, "*");
+    await posted();
+    expect(sent).toEqual([{ channel: "card", message: { version: 1, type: "card.frame", nonce } }]);
   });
 });

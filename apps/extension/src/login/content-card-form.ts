@@ -11,10 +11,11 @@ const MAX_REPORTED = 64;
 /**
  * This document's description for the card judgement (ADR 0035 amendment of 2026-12-11),
  * as `card.describe` answers it. A frame's document describes its own inputs; the tab's top
- * document describes its own and its frame elements (`describeCardFrames`), and posts each
- * frame a new nonce (`card-frame`) that the frame's content script reports to the worker,
- * whose sender tells the worker which frame, document and origin the element shows. The
- * frame elements stay in `frames`, by their IDs, until the next description.
+ * document describes its own and its frame elements (`describeCardFrames`), those inside
+ * its frames of its own origin included, and posts each frame a new nonce (`card-frame`)
+ * that the frame's content script reports to the worker, whose sender tells the worker
+ * which frame, document and origin the element shows. The frame elements stay in
+ * `frames`, by their IDs, until the next description.
  */
 export function cardDocumentDescription(
   view: Window,
@@ -32,10 +33,7 @@ export function cardDocumentDescription(
   frames.clear();
   const posted = shown.frames.flatMap((frame, at) => {
     const element = shown.elements[at]!;
-    const target =
-      element instanceof HTMLIFrameElement || element instanceof HTMLFrameElement
-        ? element.contentWindow
-        : null;
+    const target = element.contentWindow;
     if (!target) return [];
     const nonce = crypto.randomUUID();
     target.postMessage({ pateat: "card-frame", nonce }, "*");
@@ -48,10 +46,12 @@ export function cardDocumentDescription(
 
 /**
  * Answers the worker's `card.describe` in this document ({@link cardDocumentDescription}),
- * and, in a frame of the tab's top page, reports each nonce that page posts it to the
+ * and, in any frame of the tab, reports each nonce the tab's top page posts it to the
  * worker (`card.frame`): only a trusted message whose source is the top page's window, so
- * neither a script of this page nor a frame inside it can make one. `top` is the tab's top
- * window, which a test run in a frame names. Returns the cleanup.
+ * neither a script of this page nor a frame around or inside it can make one. A frame
+ * nested in a frame of the top page's origin reports too, as the top page describes and
+ * posts it. `top` is the tab's top window, which a test run in a frame names. Returns the
+ * cleanup.
  */
 export function installCardFormContent(
   view: Window = window,
@@ -70,8 +70,7 @@ export function installCardFormContent(
   };
   const reported = new Set<string>();
   const onMessage = (event: MessageEvent) => {
-    if (!event.isTrusted || top === view || view.parent !== top) return;
-    if (event.source !== top) return;
+    if (!event.isTrusted || top === null || top === view || event.source !== top) return;
     const parsed = v.safeParse(cardFrameMessageSchema, event.data);
     if (!parsed.success || reported.has(parsed.output.nonce)) return;
     // A page posting nonces of its own fills no more than a few.

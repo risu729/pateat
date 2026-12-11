@@ -1,4 +1,5 @@
 import { elementProperty, nodeProperty } from "./form-native";
+import { isElement, isHtmlElement, isShadowRoot, isText } from "./node-kind";
 import {
   closestAcross,
   composedParent,
@@ -52,7 +53,7 @@ export function openModals(document: Document): HTMLElement[] {
     (element): element is HTMLElement =>
       (Element.prototype.matches.call(element, ":modal") ||
         (attribute(element, "aria-modal") === "true" &&
-          (element instanceof HTMLDialogElement ||
+          (isHtmlElement(element, "dialog") ||
             /^(?:alert)?dialog$/u.test(attribute(element, "role")?.split(/\s+/u)[0] ?? "")))) &&
       shown(element),
   );
@@ -95,12 +96,11 @@ export function readBehindModal<Result>(document: Document, read: () => Result):
     for (let node: Element | null = modal; node; node = composedParent(node)) {
       // Any of these may be a form, so its members are read through the prototypes.
       const parent = nodeProperty(node, "parentNode");
-      const siblings =
-        parent instanceof Element
-          ? elementProperty(parent, "children")
-          : parent instanceof ShadowRoot
-            ? parent.children
-            : [];
+      const siblings = isElement(parent)
+        ? elementProperty(parent, "children")
+        : isShadowRoot(parent)
+          ? parent.children
+          : [];
       for (const sibling of siblings)
         if (Element.prototype.matches.call(sibling, hiders)) hidden.add(sibling);
     }
@@ -162,7 +162,7 @@ function flatParent(element: Element): Element | null | undefined {
   const assigned = elementProperty(element, "assignedSlot");
   if (assigned) return assigned;
   const parent = nodeProperty(element, "parentNode");
-  if (parent instanceof ShadowRoot) return parent.host;
+  if (isShadowRoot(parent)) return parent.host;
   const host = nodeProperty(element, "parentElement");
   const root = host && shadowRootOf(host);
   if (!root) return host;
@@ -176,7 +176,7 @@ function flatParent(element: Element): Element | null | undefined {
 export function dialogOf(element: Element): Element | undefined {
   for (let at: Element | null | undefined = element; at; at = flatParent(at)) {
     const role = Element.prototype.getAttribute.call(at, "role")?.trim().toLowerCase();
-    if (at instanceof HTMLDialogElement || /^(?:alert)?dialog$/u.test(role?.split(/\s+/u)[0] ?? ""))
+    if (isHtmlElement(at, "dialog") || /^(?:alert)?dialog$/u.test(role?.split(/\s+/u)[0] ?? ""))
       return at;
   }
   return undefined;
@@ -371,7 +371,7 @@ export function shown(element: Element, opacity = true): element is HTMLElement 
   // `element` may be a form: its own members are read through the prototypes, as its
   // named controls hide them (`form-native.ts`).
   if (
-    !(element instanceof HTMLElement) ||
+    !isHtmlElement(element) ||
     !nodeProperty(element, "isConnected") ||
     closestAcross(element, "[hidden]") ||
     hiddenByAttribute(element)
@@ -387,7 +387,7 @@ export function shown(element: Element, opacity = true): element is HTMLElement 
     style?.display !== "contents" ||
     // Its own text renders with its `visibility`, which its children also inherit.
     style.visibility !== "visible" ||
-    (parent instanceof HTMLDetailsElement && !parent.open) ||
+    (isHtmlElement(parent, "details") && !parent.open) ||
     view.getComputedStyle(parent).contentVisibility === "hidden" ||
     !shown(parent, opacity)
   )
@@ -442,7 +442,7 @@ export function renderedText(
   // The flat tree, as it renders: a host's shadow tree instead of its children, and a
   // slot's assigned nodes instead of its fallback content (ADR 0070).
   const enqueue = (parent: Element) => {
-    const assigned = parent instanceof HTMLSlotElement ? parent.assignedNodes() : [];
+    const assigned = isHtmlElement(parent, "slot") ? parent.assignedNodes() : [];
     if (assigned.length > 0) {
       for (let at = assigned.length - 1; at >= 0; at--) pending.push(assigned[at] as ChildNode);
       return;
@@ -459,16 +459,15 @@ export function renderedText(
   while (pending.length > 0 && text.length <= limit) {
     const node = pending.pop();
     if (node === undefined) text += separator;
-    else if (node instanceof Text)
-      text += node.data.replace(/\p{Cf}+/gu, "").replaceAll(separator, " ");
+    else if (isText(node)) text += node.data.replace(/\p{Cf}+/gu, "").replaceAll(separator, " ");
     else if (
-      node instanceof Element &&
+      isElement(node) &&
       !textless.has(elementProperty(node, "tagName")) &&
       shown(node) &&
       !(skip && Element.prototype.matches.call(node, skip)) &&
       !leave?.has(node)
     ) {
-      if (node instanceof HTMLBRElement) text += separator;
+      if (isHtmlElement(node, "br")) text += separator;
       else if (
         elementProperty(node, "localName") !== "wbr" &&
         (everyElement || !view?.getComputedStyle(node).display.startsWith("inline"))

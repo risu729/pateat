@@ -352,10 +352,70 @@ export function cardFormResultFits(
   );
 }
 
+/** Whether a frame's origin, as the browser gave it, is the page's own or of the page's site. */
+function ofPageSite(pageOrigin: string, origin: string | undefined): boolean {
+  if (origin === undefined) return false;
+  if (origin === pageOrigin) return true;
+  const site = registrableSite(pageOrigin);
+  return site !== undefined && registrableSite(origin) === site;
+}
+
+/**
+ * The role each frame of a payment page is filled by (ADR 0035 amendment of 2026-12-11: "a
+ * nested frame is judged by its outermost frame of another site"), from the frames the
+ * device bound with their origins as the browser gave them and the nearest listed frame
+ * around each (`parent`), the page's origin and the top page's judged roles. Walking from
+ * the top down a frame's chain, a frame whose origin is the page's or of the page's site
+ * (`registrableSite`) is `same-site` whatever the judgement said; the first one that is
+ * not, the outermost frame of another site, decides for itself and every frame inside it:
+ * its judged `payment-provider` role, or none of the fillable ones. So a payment service's
+ * frame inside an advertisement's frame takes the advertisement's role, and a payment
+ * service's frame inside a frame of the page's own site takes the role the top page's
+ * judgement gave it. A frame without an origin, as a sandboxed one, is not of the page's
+ * site, and its judged `same-site` gives it none. A frame whose chain names a frame not
+ * listed, or loops, gets none. Read each role with `cardFrameFillable`.
+ */
+export function cardFrameFillRoles(
+  pageOrigin: string,
+  frames: readonly { id: string; origin?: string | undefined; parent?: string | undefined }[],
+  judged: readonly { frame: string; role: CardFrameRole }[] = [],
+): Map<string, CardFrameRole | undefined> {
+  const byId = new Map(frames.map((frame) => [frame.id, frame]));
+  const roles = new Map<string, CardFrameRole | undefined>();
+  for (const frame of frames) {
+    // The chain from this frame up to the top page, outermost last.
+    const chain: (typeof frames)[number][] = [];
+    let complete = true;
+    for (let at: (typeof frames)[number] | undefined = frame; at;) {
+      if (chain.includes(at)) {
+        complete = false;
+        break;
+      }
+      chain.push(at);
+      if (at.parent === undefined) break;
+      at = byId.get(at.parent);
+      if (!at) complete = false;
+    }
+    if (!complete) {
+      roles.set(frame.id, undefined);
+      continue;
+    }
+    const outermost = [...chain].reverse().find((at) => !ofPageSite(pageOrigin, at.origin));
+    if (!outermost) {
+      roles.set(frame.id, "same-site");
+      continue;
+    }
+    const role = judged.find((entry) => entry.frame === outermost.id)?.role;
+    roles.set(frame.id, role === "same-site" ? undefined : role);
+  }
+  return roles;
+}
+
 /**
  * One document of a payment page as the device has judged it: the top document, or a
- * frame's own with the role the top page's judgement gave the frame (for a nested frame,
- * its outermost frame of another site's; none when the top page's judgement named none),
+ * frame's own with the role the top page's judgement gave the frame, as
+ * {@link cardFrameFillRoles} reads it (for a nested frame, its outermost frame of another
+ * site's; `same-site` for a frame of the page's site; none when the judgement named none),
  * and the card details its own judgement named.
  */
 export type JudgedCardDocument = {

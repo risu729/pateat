@@ -7,6 +7,7 @@
 
 import { browser } from "wxt/browser";
 import { documentProperty, elementProperty, nodeProperty } from "./form-native";
+import { isDocument, isElement, isShadowRoot, isText } from "./node-kind";
 
 /**
  * The elements besides custom elements that `attachShadow` accepts (DOM standard), the
@@ -109,12 +110,11 @@ const isHost = (element: Element) => shadowRootOf(element) !== null;
  * hide it (`form-native.ts`).
  */
 function selectAll<E extends Element>(scope: Document | ShadowRoot | Element, selector: string) {
-  const found =
-    scope instanceof Element
-      ? Element.prototype.querySelectorAll.call(scope, selector)
-      : scope instanceof Document
-        ? Document.prototype.querySelectorAll.call(scope, selector)
-        : scope.querySelectorAll(selector);
+  const found = isElement(scope)
+    ? Element.prototype.querySelectorAll.call(scope, selector)
+    : isDocument(scope)
+      ? Document.prototype.querySelectorAll.call(scope, selector)
+      : scope.querySelectorAll(selector);
   return [...found] as E[];
 }
 
@@ -125,7 +125,7 @@ function selectAll<E extends Element>(scope: Document | ShadowRoot | Element, se
  */
 function hostsUnder(scope: Document | ShadowRoot | Element): Element[] {
   if (!reading) return selectAll(scope, "*").filter(isHost);
-  const tree = scope instanceof Element ? treeOf(scope) : scope;
+  const tree = isElement(scope) ? treeOf(scope) : scope;
   let hosts = reading.hosts.get(tree);
   if (!hosts) {
     hosts = selectAll(tree, "*").filter(isHost);
@@ -159,7 +159,7 @@ function collect<E extends Element>(
   selector: string,
   found: E[],
 ): void {
-  const own = scope instanceof Element ? shadowRootOf(scope) : null;
+  const own = isElement(scope) ? shadowRootOf(scope) : null;
   if (own) collect(own, selector, found);
   const hosts = hostsUnder(scope);
   const matches = selectAll<E>(scope, selector);
@@ -206,7 +206,7 @@ export function shadowRoots(document: Document): ShadowRoot[] {
 /** The host of the shadow tree that holds `node`, or `null` in the document's own tree. */
 export function hostOf(node: Node): Element | null {
   const root = Node.prototype.getRootNode.call(node);
-  return root instanceof ShadowRoot ? root.host : null;
+  return isShadowRoot(root) ? root.host : null;
 }
 
 /** `node`'s parent element, or for the top of a shadow tree, its host. */
@@ -214,7 +214,7 @@ export function composedParent(node: Node): Element | null {
   const element = nodeProperty(node, "parentElement");
   if (element) return element;
   const parent = nodeProperty(node, "parentNode");
-  return parent instanceof ShadowRoot ? parent.host : null;
+  return isShadowRoot(parent) ? parent.host : null;
 }
 
 /**
@@ -234,16 +234,16 @@ export function textWalker(
       NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
     );
   const walkers = [walk(start)];
-  const own = start instanceof Element ? shadowRootOf(start) : null;
+  const own = isElement(start) ? shadowRootOf(start) : null;
   if (own) walkers.push(walk(own));
   return {
     nextNode: () => {
       for (let walker = walkers.at(-1); walker; walker = walkers.at(-1)) {
         const node = walker.nextNode();
         if (!node) walkers.pop();
-        else if (node instanceof Text) {
+        else if (isText(node)) {
           if (accept(node)) return node;
-        } else if (node instanceof Element) {
+        } else if (isElement(node)) {
           const root = shadowRootOf(node);
           if (root) walkers.push(walk(root));
         }
@@ -279,7 +279,7 @@ export function containsAcross(ancestor: Node, node: Node): boolean {
  */
 function slotOf(node: Element | Text): HTMLSlotElement | null {
   const open = Reflect.get(
-    node instanceof Element ? Element.prototype : Text.prototype,
+    isElement(node) ? Element.prototype : Text.prototype,
     "assignedSlot",
     node,
   ) as HTMLSlotElement | null;
@@ -301,10 +301,9 @@ function slotOf(node: Element | Text): HTMLSlotElement | null {
 export function flatContains(ancestor: Node, node: Node): boolean {
   for (let at: Node | null = node; at;) {
     if (at === ancestor) return true;
-    const slot: HTMLSlotElement | null =
-      at instanceof Element || at instanceof Text ? slotOf(at) : null;
+    const slot: HTMLSlotElement | null = isElement(at) || isText(at) ? slotOf(at) : null;
     const parent: Node | null = slot ?? nodeProperty(at, "parentNode");
-    at = parent instanceof ShadowRoot ? parent.host : parent;
+    at = isShadowRoot(parent) ? parent.host : parent;
   }
   return false;
 }

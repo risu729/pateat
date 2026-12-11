@@ -1,4 +1,4 @@
-import { cardFrameSchema, pageObservationSchema } from "@pateat/contracts";
+import { cardFrameIdSchema, cardFrameSchema, pageObservationSchema } from "@pateat/contracts";
 import * as v from "valibot";
 
 // The messages that describe one document of a payment page for the card judgement (ADR
@@ -22,12 +22,23 @@ const { origin: _origin, ...shownFrameEntries } = cardFrameSchema.entries;
 
 /**
  * A frame element as the top page shows it (`describeCardFrames`), without an origin,
- * which only the browser gives, and with the nonce the top page posted to that frame.
+ * which only the browser gives, and with the nonce the top page posted to that frame and,
+ * for an element inside a frame of the top page's origin, that frame's ID (`parent`).
  */
 export const shownCardFrameSchema = v.strictObject({
   ...shownFrameEntries,
+  parent: v.optional(cardFrameIdSchema),
   nonce: cardFrameNonceSchema,
 });
+
+/** Whether each frame's `parent` names a frame listed before it, so the chain ends at the top. */
+const parentsBefore = <Frame extends { id: string; parent?: string | undefined }>(
+  frames: Frame[],
+) =>
+  frames.every(
+    (frame, at) =>
+      frame.parent === undefined || frames.slice(0, at).some((outer) => outer.id === frame.parent),
+  );
 
 /**
  * A document's answer to `card.describe`: whether it is the tab's top document or a
@@ -40,7 +51,13 @@ export const cardDescribedSchema = v.variant("ok", [
     ok: v.literal(true),
     document: v.picklist(["top", "frame"]),
     observation: pageObservationSchema,
-    frames: v.optional(v.pipe(v.array(shownCardFrameSchema), v.minLength(1))),
+    frames: v.optional(
+      v.pipe(
+        v.array(shownCardFrameSchema),
+        v.minLength(1),
+        v.check(parentsBefore, "A frame's parent is a frame listed before it"),
+      ),
+    ),
   }),
   v.strictObject({
     ok: v.literal(false),

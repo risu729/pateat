@@ -25,6 +25,11 @@ export type CardFrameBinding = {
   documentId: string;
   /** The frame document's origin as the browser gave it; none when it is opaque. */
   origin?: string;
+  /**
+   * The ID of the nearest listed frame around this one, for an element inside a frame of
+   * the top page's origin; none for a frame of the top page itself.
+   */
+  parent?: string;
 };
 
 /** One document's description, ready for the card judgement's call. */
@@ -144,8 +149,10 @@ const sendToDocument: CardDescribeSend = (target, message) =>
  * content script reports, within {@link CARD_FRAME_REPORT_MS}; an element no frame
  * reported, as one still loading or showing `about:blank`, is left out of the request,
  * never sent as a frame without an origin, so the judgement does not cover it and a later
- * description sends it again. The request is checked as the service checks it
- * (`cardFormRequestSchema`).
+ * description sends it again. A frame inside a frame of the top page's origin keeps, in
+ * its binding only, the nearest listed frame around it (`parent`), for the device to judge
+ * it by its outermost frame of another site (`cardFrameFillRoles`); the request does not
+ * carry it. The request is checked as the service checks it (`cardFormRequestSchema`).
  */
 export async function describeCardDocument(
   options: {
@@ -178,18 +185,28 @@ export async function describeCardDocument(
     const shared = (report: Report) =>
       found.filter((other) => other?.documentId === report.documentId).length > 1;
     const frames: CardFrameBinding[] = [];
-    const listed = shown.flatMap(({ nonce: _nonce, ...frame }, at) => {
+    // A frame element's parent left out, as one still loading, gives way to the nearest
+    // listed frame around it: every frame the top page walked into was of the top page's
+    // own origin, so no frame of another site is skipped on the way to the top.
+    const parentOf = (id: string | undefined): string | undefined => {
+      for (let at = id; at !== undefined; at = shown.find((frame) => frame.id === at)?.parent)
+        if (frames.some((frame) => frame.id === at)) return at;
+      return undefined;
+    };
+    const listed = shown.flatMap(({ nonce: _nonce, parent: shownParent, ...frame }, at) => {
       const report = found[at];
       if (!report || report.documentId === target.documentId || shared(report)) return [];
       const origin =
         report.origin !== undefined && v.is(loginOriginSchema, report.origin)
           ? report.origin
           : undefined;
+      const parent = parentOf(shownParent);
       frames.push({
         id: frame.id,
         frameId: report.frameId,
         documentId: report.documentId,
         ...(origin === undefined ? {} : { origin }),
+        ...(parent === undefined ? {} : { parent }),
       });
       return [{ ...frame, ...(origin === undefined ? {} : { origin }) }];
     });

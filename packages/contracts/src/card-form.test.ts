@@ -6,6 +6,7 @@ import {
   cardFormResultFits,
   cardFormResultSchema,
   cardFrameFillable,
+  cardFrameFillRoles,
   cardFrameRoleFits,
   type CardDetail,
   type CardFormRequest,
@@ -499,5 +500,137 @@ describe("whether a payment page's documents make one card form", () => {
     expect(
       cardFormComplete([top("card-number", "card-code"), inFrame("unrelated", "card-number")]),
     ).toBe(true);
+  });
+});
+
+describe("the role a nested frame is filled by (ADR 0035 amendment of 2026-12-11)", () => {
+  const page = "https://cloud.shop.example";
+  const fillable = (roles: Map<string, CardFrameRole | undefined>) =>
+    [...roles].filter(([, role]) => cardFrameFillable(role)).map(([id]) => id);
+
+  it("fills a frame of the page's site inside a frame of the page's origin, whatever the judgement", () => {
+    // As Oracle Cloud: `shop.oracle.com`'s card frame inside a frame of `cloud.oracle.com`.
+    const frames = [
+      { id: "frame:1", origin: page },
+      { id: "frame:2", origin: "https://pay.shop.example", parent: "frame:1" },
+    ];
+    for (const judged of [[], [{ frame: "frame:2", role: "unclear" as const }]]) {
+      const roles = cardFrameFillRoles(page, frames, judged);
+      expect(roles).toEqual(
+        new Map([
+          ["frame:1", "same-site"],
+          ["frame:2", "same-site"],
+        ]),
+      );
+    }
+    // A frame at the page's own origin on a host with no registrable domain.
+    expect(
+      cardFrameFillRoles("http://localhost:8080", [
+        { id: "frame:1", origin: "http://localhost:8080" },
+      ]),
+    ).toEqual(new Map([["frame:1", "same-site"]]));
+  });
+
+  it("fills a payment service's frame the judgement named, directly in the page or inside its own site's frame", () => {
+    // As Stripe Elements: the number's frame right in the top page.
+    const stripe = { id: "frame:1", origin: "https://js.payments.example" };
+    expect(
+      fillable(
+        cardFrameFillRoles(page, [stripe], [{ frame: "frame:1", role: "payment-provider" }]),
+      ),
+    ).toEqual(["frame:1"]);
+    // The same frame inside a frame of the page's origin, which the top page described.
+    const nested = [
+      { id: "frame:1", origin: page },
+      { ...stripe, id: "frame:2", parent: "frame:1" },
+    ];
+    expect(
+      cardFrameFillRoles(page, nested, [{ frame: "frame:2", role: "payment-provider" }]),
+    ).toEqual(
+      new Map([
+        ["frame:1", "same-site"],
+        ["frame:2", "payment-provider"],
+      ]),
+    );
+    for (const role of ["unrelated", "unclear", undefined] as const)
+      expect(
+        fillable(cardFrameFillRoles(page, nested, role ? [{ frame: "frame:2", role }] : [])),
+      ).toEqual(["frame:1"]);
+  });
+
+  it("judges a payment service's frame inside an advertisement by the advertisement", () => {
+    const frames = [
+      { id: "frame:1", origin: "https://ads.example" },
+      { id: "frame:2", origin: "https://js.payments.example", parent: "frame:1" },
+      { id: "frame:3", origin: page, parent: "frame:2" },
+    ];
+    for (const role of ["unrelated", "unclear"] as const) {
+      const roles = cardFrameFillRoles(page, frames, [
+        { frame: "frame:1", role },
+        { frame: "frame:2", role: "payment-provider" },
+      ]);
+      expect(roles).toEqual(
+        new Map([
+          ["frame:1", role],
+          ["frame:2", role],
+          ["frame:3", role],
+        ]),
+      );
+      expect(fillable(roles)).toEqual([]);
+    }
+    expect(
+      fillable(cardFrameFillRoles(page, frames, [{ frame: "frame:2", role: "payment-provider" }])),
+    ).toEqual([]);
+    // A payment service's frame around another payment service's decides for both.
+    expect(
+      fillable(cardFrameFillRoles(page, frames, [{ frame: "frame:1", role: "payment-provider" }])),
+    ).toEqual(["frame:1", "frame:2", "frame:3"]);
+  });
+
+  it("fills no frame without an origin the judgement named same-site, nor one whose chain breaks", () => {
+    expect(
+      cardFrameFillRoles(page, [{ id: "frame:1" }], [{ frame: "frame:1", role: "same-site" }]),
+    ).toEqual(new Map([["frame:1", undefined]]));
+    expect(
+      cardFrameFillRoles(
+        page,
+        [{ id: "frame:1" }],
+        [{ frame: "frame:1", role: "payment-provider" }],
+      ),
+    ).toEqual(new Map([["frame:1", "payment-provider"]]));
+    expect(
+      cardFrameFillRoles(page, [
+        { id: "frame:2", origin: page, parent: "frame:9" },
+        { id: "frame:3", origin: page, parent: "frame:4" },
+        { id: "frame:4", origin: page, parent: "frame:3" },
+      ]),
+    ).toEqual(
+      new Map([
+        ["frame:2", undefined],
+        ["frame:3", undefined],
+        ["frame:4", undefined],
+      ]),
+    );
+  });
+
+  it("makes a card of a nested payment frame only when its outermost frame of another site is filled", () => {
+    const frames = [
+      { id: "frame:1", origin: "https://ads.example" },
+      { id: "frame:2", origin: "https://js.payments.example", parent: "frame:1" },
+    ];
+    const roles = cardFrameFillRoles(page, frames, [
+      { frame: "frame:1", role: "unrelated" },
+      { frame: "frame:2", role: "payment-provider" },
+    ]);
+    expect(
+      cardFormComplete([
+        { document: "top", details: [] },
+        {
+          document: "frame",
+          role: roles.get("frame:2"),
+          details: [{ field: "card-number" }, { field: "card-code" }],
+        },
+      ]),
+    ).toBe(false);
   });
 });

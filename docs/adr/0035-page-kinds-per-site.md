@@ -1412,24 +1412,50 @@ Nothing sends a description or reads the hint yet; the part that sends pages wil
   `<frame>` whose viewport is more than a pixel each way, up to 16 in page order, as
   `frame:1`, `frame:2`…, with its `title`, `id` and `name`, its box in the top page's
   viewport, the three nearest shown headings before it and up to three short texts
-  around it, each with its numbers hidden, all read from the top page's side.
+  around it, each with its numbers hidden, all read from the top page's side. It walks
+  into each shown frame whose document is of the top page's origin, the only ones
+  `contentDocument` lets it read, right after that frame's own description, so the frame
+  elements there are described too, as Oracle Cloud's card frame (`#opayifrm`, of
+  `shop.oracle.com`) inside its frame of `cloud.oracle.com`
+  (`#sandbox-maui-preact-container`): each with its box offset by the frames around it
+  (their position, border and padding), its headings and texts read from the document
+  that holds it, which the top page's site wrote, and the ID of that frame (`parent`). A
+  frame of another origin is never read into, so a frame inside it is not described. A
+  frame's document has its own realm, whose nodes are no `instanceof` the top page's
+  constructors, so the shared helpers that walk a page's trees and read its text
+  (`apps/extension/src/page/shadow.ts`, `text.ts`) tell a node's kind from the node
+  itself (`apps/extension/src/page/node-kind.ts`).
 - The worker sends `card.describe` to one document by its `documentId`
-  (`apps/extension/src/login/card-form-describe.ts`, `describeCardDocument`; the
-  content side in `content-card-form.ts`), which answers its description and, from the
-  top document, its frame elements. Chrome has no `runtime.getFrameId` that maps a frame
+  (`apps/extension/src/login/card-form-describe.ts`, `describeCardDocument`; the content
+  side in `content-card-form.ts`), which answers its description and, from the top
+  document, its frame elements. Chrome has no `runtime.getFrameId` that maps a frame
   element to the frame it shows ([ADR 0086](0086-logins-in-frames-like-top-pages.md)),
   so the top document's content script posts each frame element's window a new random
-  nonce, and the content script of a frame whose parent is the top page reports a
-  trusted message from the top page's window to the worker (`card.frame` on the `card`
-  channel). The worker takes the frame's ID, document and origin from the browser's
-  sender of that report, which no page can change; a nonce two frames reported, which
-  only the top page's own script could make, names neither. It waits for the reports
-  and at most one second (`CARD_FRAME_REPORT_MS`, a bound,
-  [ADR 0082](0082-waits-on-signals.md)), and leaves out of the request a frame element
-  no frame reported, as one still loading, rather than send it without an origin, which
-  would let the judgement call any frame of another site `same-site`. The result is the
-  request for `apps/extension/src/service/card-form.ts` and, for each listed frame
-  element, the frame ID, document and origin it shows.
+  nonce, and the content script of any frame, a nested one included, reports a trusted
+  message whose source is the top page's window to the worker (`card.frame` on the
+  `card` channel); a frame around it cannot post as that window. The worker takes the
+  frame's ID, document and origin from the browser's sender of that report, which no
+  page can change; a nonce two frames reported, which only the top page's own script
+  could make, names neither. It waits for the reports and at most one second
+  (`CARD_FRAME_REPORT_MS`, a bound, [ADR 0082](0082-waits-on-signals.md)), and leaves
+  out of the request a frame element no frame reported, as one still loading, rather
+  than send it without an origin, which would let the judgement call any frame of
+  another site `same-site`. The result is the request for
+  `apps/extension/src/service/card-form.ts` and, for each listed frame element, the
+  frame ID, document and origin it shows and, for a nested one, the nearest listed frame
+  around it (`parent`, skipping one left out: every frame walked into was of the top
+  page's origin). The request does not carry `parent`; the device uses it.
+- Which frames are filled follows "a nested frame is judged by its outermost frame of
+  another site" (`cardFrameFillRoles` in `packages/contracts/src/card-form.ts`): from
+  the bound frames with their origins and parents, the page's origin and the top page's
+  judged roles, it walks each frame's chain from the top. A frame whose origin is the
+  page's or of the page's site (`registrableSite`) is `same-site` whatever the judgement
+  said; the outermost frame of another site decides for itself and every frame inside
+  it, filled only when judged `payment-provider`. So Oracle's card frame of
+  `shop.oracle.com` is `same-site`, a payment service's frame right in the page or
+  inside a frame of the page's site takes the role the top page's judgement gave it, and
+  a payment service's frame inside an advertisement's frame is never filled. The role it
+  gives each frame is the one `cardFormComplete` takes (`cardFrameFillable`).
 
 The agent's choices, not confirmed by the owner:
 
@@ -1438,3 +1464,9 @@ The agent's choices, not confirmed by the owner:
   still could not tell which element shows which frame.
 - The words, the exclusions beyond the decision's (`gift`, and `IC` matched as a word),
   the one-second bound and the rule that a radio group's choices are not described.
+- A nested frame's `parent` stays on the device rather than in the judgement's request,
+  and a nested frame whose outer frame no frame reported is kept with the next listed
+  frame around it as its parent, or as the top page's own.
+- A bound frame without an origin, as a sandboxed one, counts as of another site when
+  roles are filled: the judgement's `same-site` for it fills nothing, only
+  `payment-provider` does.

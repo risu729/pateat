@@ -194,6 +194,85 @@ describe("describing a payment page's document (ADR 0035 amendment of 2026-12-11
     expect(await pending).toMatchObject({ ok: true, description: { frames: [] } });
   });
 
+  it("keeps a nested frame's nearest listed frame around it in its binding only", async () => {
+    // As Oracle Cloud: frame:1 of the top page's origin, the card frame frame:3 inside it
+    // (another origin of the same site), and frame:2 inside frame:1 too, never reported.
+    const reports = createCardFrameReports();
+    const send = async () => {
+      reports.report(report(nonces[0]!), frameSender(3, "https://shop.example.test") as never);
+      reports.report(report(nonces[2]!), frameSender(5, "https://pay.example.test") as never);
+      return {
+        ok: true,
+        document: "top",
+        observation,
+        frames: [shown(0), { ...shown(1), parent: "frame:1" }, { ...shown(2), parent: "frame:2" }],
+      };
+    };
+    const pending = describeCardDocument({ reports, send }, top);
+    await vi.advanceTimersByTimeAsync(CARD_FRAME_REPORT_MS);
+    const described = await pending;
+    expect(described).toMatchObject({
+      ok: true,
+      description: {
+        frames: [
+          { id: "frame:1", frameId: 3, origin: "https://shop.example.test" },
+          { id: "frame:3", frameId: 5, origin: "https://pay.example.test", parent: "frame:1" },
+        ],
+      },
+    });
+    if (!described.ok) throw new Error("not described");
+    expect(described.description.frames[0]).not.toHaveProperty("parent");
+    expect(described.description.request.frames).toEqual([
+      { ...withoutNonce(shown(0)), origin: "https://shop.example.test" },
+      { ...withoutNonce(shown(2)), origin: "https://pay.example.test" },
+    ]);
+    // Its outer frame left out too, it is listed as a frame of the top page itself.
+    const alone = createCardFrameReports();
+    const later = describeCardDocument(
+      {
+        reports: alone,
+        send: async () => {
+          alone.report(report(nonces[1]!), frameSender(5, "https://pay.example.test") as never);
+          return {
+            ok: true,
+            document: "top",
+            observation,
+            frames: [shown(0), { ...shown(1), parent: "frame:1" }],
+          };
+        },
+      },
+      top,
+    );
+    await vi.advanceTimersByTimeAsync(CARD_FRAME_REPORT_MS);
+    const single = await later;
+    expect(single).toMatchObject({ ok: true, description: { frames: [{ id: "frame:2" }] } });
+    if (single.ok) expect(single.description.frames[0]).not.toHaveProperty("parent");
+  });
+
+  it("refuses a frame whose parent is not a frame listed before it", async () => {
+    const reports = createCardFrameReports();
+    const described = await Promise.all(
+      ["frame:2", "frame:9"].map((parent) =>
+        describeCardDocument(
+          {
+            reports,
+            send: async () => ({
+              ok: true,
+              document: "top",
+              observation,
+              frames: [{ ...shown(0), parent }, shown(1)],
+            }),
+          },
+          top,
+        ),
+      ),
+    );
+    expect(described).toEqual([
+      { ok: false, reason: "unexpected-answer" },
+      { ok: false, reason: "unexpected-answer" },
+    ]);
+  });
+
   it("describes a frame's document without waiting for frames", async () => {
     const reports = createCardFrameReports();
     const target = { tabId: 7, frameId: 3, documentId: "frame-document-3" };

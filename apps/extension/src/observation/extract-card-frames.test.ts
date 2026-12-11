@@ -65,6 +65,64 @@ describe("a payment page's frame elements (ADR 0035 amendment of 2026-12-11)", (
     expect(frames.map((frame) => frame.headings)).toEqual([["Two", "Three", "Four"]]);
   });
 
+  it("walks into frames of the top page's origin, never into one of another", async () => {
+    // As Oracle Cloud's "Add payment method": the card frame of `shop.oracle.com` sits in
+    // a frame of the top page's own origin. The advertisement's frame is of another
+    // (opaque) origin, so the frame inside it is not described.
+    document.body.innerHTML = `<h1>Add payment method</h1>
+      <iframe id="sandbox-container" title="Billing"
+        style="width: 600px; height: 400px; border: 3px solid; padding: 5px"></iframe>
+      <iframe title="Advertisement" style="width: 300px; height: 250px"
+        src="data:text/html,<h1>Pay here</h1><iframe title='Card' style='width: 200px; height: 50px'></iframe>"></iframe>`;
+    const [outer, advertisement] = document.querySelectorAll("iframe");
+    const loaded = (frame: HTMLIFrameElement) =>
+      new Promise((resolve) => frame.addEventListener("load", resolve, { once: true }));
+    const outerLoaded = loaded(outer!);
+    const advertisementLoaded = loaded(advertisement!);
+    outer!.srcdoc = `<h2>Payment information 2</h2>
+      <div><p>Enter your card details below</p>
+        <iframe id="opayifrm" title="Card details"
+          style="width: 500px; height: 300px; border: 0; margin-left: 10px"></iframe></div>
+      <iframe style="display: none" title="Hidden"></iframe>`;
+    await Promise.all([outerLoaded, advertisementLoaded]);
+    const inner = outer!.contentDocument!.getElementById("opayifrm") as HTMLIFrameElement;
+    const { frames, elements } = describeCardFrames(document);
+    const outerBox = outer!.getBoundingClientRect();
+    const innerBox = inner.getBoundingClientRect();
+    expect(frames).toEqual([
+      expect.objectContaining({
+        id: "frame:1",
+        title: "Billing",
+        headings: ["Add payment method"],
+      }),
+      {
+        id: "frame:2",
+        parent: "frame:1",
+        title: "Card details",
+        elementId: "opayifrm",
+        // In the top page's viewport: inside the outer frame's border and padding.
+        box: {
+          x: Math.round(outerBox.x + 3 + 5 + innerBox.x),
+          y: Math.round(outerBox.y + 3 + 5 + innerBox.y),
+          width: 500,
+          height: 300,
+        },
+        headings: ["Payment information [number]"],
+        nearText: ["Enter your card details below"],
+      },
+      expect.objectContaining({
+        id: "frame:3",
+        title: "Advertisement",
+        headings: ["Add payment method"],
+      }),
+    ]);
+    expect(frames[2]).not.toHaveProperty("parent");
+    expect(elements).toEqual([outer, inner, advertisement]);
+    expect(JSON.stringify(frames)).not.toMatch(/Pay here|"Card"/u);
+    for (const { parent: _parent, ...described } of frames)
+      expect(v.is(cardFrameSchema, { ...described, origin: "https://pay.example" })).toBe(true);
+  });
+
   it("describes at most sixteen frames", () => {
     document.body.innerHTML = Array.from(
       { length: MAX_CARD_FRAMES + 2 },
