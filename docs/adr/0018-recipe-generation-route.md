@@ -80,6 +80,10 @@ secret's chosen characters only, and its validated fill field carries `character
 many inputs the group has; the value check asks only that the value has more characters
 than that.
 
+Amended on 2026-12-11 by [ADR 0092](0092-codes-and-links-sent-to-the-person.md) (owner,
+not implemented): generation learns the first step of an email-only sign-in, the
+username and the button that sends the code or link, for the `sent` route.
+
 Date: 2026-10-11
 
 ## Context
