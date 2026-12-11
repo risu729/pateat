@@ -1,0 +1,122 @@
+import type * as v from "valibot";
+import { sendMessage } from "../messaging/protocol";
+import { codeFieldSource } from "../page/code-source";
+import { splitCodeOf } from "../page/code-submission";
+import { formOf, shadowRoots } from "../page/shadow";
+import { textInput, writable } from "../page/target-state";
+import type { commandSchema } from "./wire";
+import type { Respond } from "./content-command";
+import type { ContentSession } from "./content-session";
+import { matches, pagePath } from "./content-dom";
+
+type Command = v.InferOutput<typeof commandSchema>;
+type Watch = Extract<Command, { type: "login.sent-code.watch" }>;
+
+/**
+ * Each document's watch of a sent code's input: whether the person typed during it, kept
+ * after its listeners stopped, so a fill of the code that the worker sent before it heard
+ * of the typing is refused here (`sentCodeRefusal`). Never a value.
+ */
+type SentCodeWatch = { listening: AbortController; typed: boolean };
+const watches = new WeakMap<ContentSession, SentCodeWatch>();
+
+/** Ends the document's watch of a sent code's input, and forgets it: the login ended. */
+export function stopSentCodeWatch(context: ContentSession): void {
+  watches.get(context)?.listening.abort();
+  watches.delete(context);
+}
+
+/**
+ * Watches the code input a login waits to type a code sent to the person into (ADR 0092),
+ * and says once, without any value, when the person types into it, into another text input
+ * of its form or, for a code split over inputs outside any form, into another of them: a
+ * trusted `beforeinput`, `input` or `paste` event, read where it began, inside a shadow
+ * root too, with the input found again at each event, as a page may render it anew.
+ * Pateat's own typing sends no trusted event. Answers `ok: false` when the page is no
+ * longer on `path` or the input is not there alone.
+ */
+export function watchSentCode(context: ContentSession, command: Watch, respond: Respond): void {
+  stopSentCodeWatch(context);
+  const found = context.cancelled || pagePath() !== command.path ? [] : matches(command.target);
+  const field = found.length === 1 ? found[0] : undefined;
+  if (!(field instanceof HTMLInputElement)) {
+    respond({ ok: false });
+    return;
+  }
+  const watch: SentCodeWatch = { listening: new AbortController(), typed: false };
+  watches.set(context, watch);
+  const { signal } = watch.listening;
+  const observer = new MutationObserver(() => attach());
+  const stop = () => {
+    clearTimeout(timer);
+    observer.disconnect();
+    watch.listening.abort();
+  };
+  const timer = setTimeout(stop, command.timeoutMs);
+  const codeInput = () => {
+    const now = matches(command.target);
+    return now.length === 1 && now[0] instanceof HTMLInputElement ? now[0] : field;
+  };
+  const ownInput = (origin: EventTarget | undefined) => {
+    if (!(origin instanceof HTMLInputElement) || !textInput(origin)) return false;
+    const code = codeInput();
+    if (origin === code || origin === field) return true;
+    const form = formOf(code);
+    if (form) return formOf(origin) === form;
+    // A code split over one input per digit outside any form is typed into the others too.
+    return splitCodeOf(code, writable)?.includes(origin) === true;
+  };
+  const typed = (event: Event) => {
+    if (watch.typed || !event.isTrusted || !ownInput(event.composedPath()[0])) return;
+    watch.typed = true;
+    stop();
+    void sendMessage("login", {
+      version: 1,
+      type: "login.document.code-typed",
+      token: context.token,
+    }).catch(() => undefined);
+  };
+  const listen = (tree: Document | ShadowRoot) => {
+    for (const type of ["beforeinput", "input", "paste"])
+      tree.addEventListener(type, typed, { capture: true, signal });
+  };
+  // A closed shadow root hides where an event began from a listener outside it, so each
+  // root gets its own, as the record of the person's own edits does (`fill-edits.ts`).
+  const roots = new WeakSet<ShadowRoot>();
+  const attach = () => {
+    if (signal.aborted) return;
+    for (const root of shadowRoots(document))
+      if (!roots.has(root)) {
+        roots.add(root);
+        listen(root);
+      }
+  };
+  listen(document);
+  attach();
+  observer.observe(document, { childList: true, subtree: true });
+  document.addEventListener("focusin", attach, { capture: true, signal });
+  context.waits.signal.addEventListener("abort", stop, { signal });
+  respond({ ok: true });
+}
+
+/** Whether the person typed into the sent code's inputs during the document's watch. */
+export const sentCodeTyped = (context: ContentSession) => watches.get(context)?.typed === true;
+
+/**
+ * Why a code sent to the person must not go into `input` now (ADR 0092), read in the task
+ * that types it: no watch of the person's typing ran in this document (`code-unwatched`),
+ * the person typed during it or the input holds a value (`code-typed`), or the page's words
+ * no longer say a code was sent, as after the person switched it to an authenticator app's
+ * code in place (`code-not-sent`). Undefined when it may go in. Never keeps a value.
+ */
+export function sentCodeRefusal(
+  context: ContentSession,
+  input: Element,
+): "code-unwatched" | "code-typed" | "code-not-sent" | undefined {
+  const watch = watches.get(context);
+  if (!watch) return "code-unwatched";
+  if (watch.typed) return "code-typed";
+  if (!(input instanceof HTMLInputElement) || codeFieldSource(input) !== "sent")
+    return "code-not-sent";
+  return input.value === "" ? undefined : "code-typed";
+}

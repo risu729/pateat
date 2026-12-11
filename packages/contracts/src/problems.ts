@@ -214,6 +214,17 @@ export const PROBLEM_EVENT_FIELDS = {
     detail: "code",
     url: "path",
   },
+  "login.code-wait": {
+    origin: "origin",
+    recipe: "recipe",
+    recipeRevision: "count",
+    outcome: "code",
+    channel: "code",
+    via: "code",
+    reason: "code",
+    waitedMs: "count",
+    url: "path",
+  },
   "login.handler": {
     origin: "origin",
     recipe: "recipe",
@@ -470,6 +481,18 @@ export const PROBLEM_INFO_LINES = {
     "detail-unreadable",
     "detail-unavailable",
     "detail-unfit",
+    "no-code-wait",
+  ],
+  // A wait for a code sent to the person that could not be registered, brought no code
+  // to type or could not learn its sender (ADR 0092), so a code page left to the person is
+  // told apart from one Pateat typed.
+  "login.code-wait": [
+    "unavailable",
+    "failed",
+    "ended",
+    "recipient-differs",
+    "typed",
+    "not-learned",
   ],
   "recipe.generate": ["skipped", "abstained", "unavailable"],
 } as const satisfies Partial<Record<ProblemEventName, "any" | readonly string[]>>;

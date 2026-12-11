@@ -5,6 +5,11 @@ import { id } from "./primitives";
 export const configureSchema = v.strictObject({
   version: v.literal(1),
   type: v.literal("login.probe.configure"),
+  /**
+   * The loopback fixture's origin, or an HTTPS site under `example.test` that a test serves
+   * through a route, for a feature that needs a registrable domain, as a wait for a code
+   * sent to the person does (ADR 0092).
+   */
   origin: v.pipe(
     v.string(),
     v.check((origin) => {
@@ -12,8 +17,8 @@ export const configureSchema = v.strictObject({
       return (
         url !== null &&
         url.origin === origin &&
-        url.protocol === "http:" &&
-        url.hostname === "127.0.0.1"
+        ((url.protocol === "http:" && url.hostname === "127.0.0.1") ||
+          (url.protocol === "https:" && url.hostname.endsWith(".example.test")))
       );
     }),
   ),

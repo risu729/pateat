@@ -1,4 +1,4 @@
-import type { LoginTarget } from "@pateat/contracts";
+import { SENT_CODE_HANDLER_SLOT, type LoginTarget } from "@pateat/contracts";
 import { comparableAccounts, fillShowsOther, formAccounts } from "../page/accounts";
 import { isButton, modalOf, openModals } from "../page/text";
 import { clickElement, pressElement, submitForm } from "../page/script-url-click";
@@ -70,6 +70,7 @@ import { type ExecutionDetail, type ExecutionFailure, type TargetState, signInSl
 import type { ContentSession } from "./content-session";
 import type { ExecuteCommand, Respond } from "./content-command";
 import { answerExecution } from "./content-execute-answer";
+import { sentCodeRefusal, sentCodeTyped } from "./content-sent-code";
 import { accountChecks } from "./content-account-check";
 import {
   pagePath,
@@ -539,6 +540,12 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
                   ? "page-changed"
                   : "field-changed",
             );
+          // A code sent to the person goes only into its empty input, on a page that still
+          // says it was sent, while the person typed nothing there, read in the task that
+          // types it (ADR 0092).
+          const sentCode = field.slot === SENT_CODE_HANDLER_SLOT;
+          const refused = sentCode ? sentCodeRefusal(context, input) : undefined;
+          if (refused) return fail("value-mismatch", refused);
           const own = parts.get(input);
           const group = groups.get(input);
           const all = own ?? group?.members ?? [input];
@@ -587,16 +594,18 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
               const scope = () =>
                 nativeCancelled()
                   ? "document-cancelled"
-                  : pagePath() !== step.path
-                    ? "page-changed"
-                    : !writable(digit) ||
-                        formOf(digit) !== form ||
-                        !(unmarked
-                          ? value.secret === "otp" && unmarkedDigit(digit)
-                          : digit.maxLength === 1 && acceptsSecret(digit, value.secret)) ||
-                        inputValueMismatch(digit, value.value[place]!) !== undefined
-                      ? "field-changed"
-                      : undefined;
+                  : sentCode && sentCodeTyped(context)
+                    ? "code-typed"
+                    : pagePath() !== step.path
+                      ? "page-changed"
+                      : !writable(digit) ||
+                          formOf(digit) !== form ||
+                          !(unmarked
+                            ? value.secret === "otp" && unmarkedDigit(digit)
+                            : digit.maxLength === 1 && acceptsSecret(digit, value.secret)) ||
+                          inputValueMismatch(digit, value.value[place]!) !== undefined
+                        ? "field-changed"
+                        : undefined;
               const changed = scope();
               if (changed) return fail("cancelled", changed);
               context.filled.add(digit);
@@ -695,6 +704,7 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
               beforeInput: buttonless ? lastIn : code?.typed,
               between: () => {
                 if (nativeCancelled()) return "document-cancelled";
+                if (sentCode && sentCodeTyped(context)) return "code-typed";
                 if (!passiveCurrent()) return "form-changed";
                 if (operation.signInFill && !untouched(window, all)) return "field-changed";
                 if (pagePath() !== step.path) return "page-changed";

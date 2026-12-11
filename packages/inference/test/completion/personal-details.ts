@@ -191,7 +191,8 @@ export function registerPersonalDetailCases({
         status: "ok",
         value: {
           decision: "challenge",
-          totpDropped: "source-sms",
+          // A phone input is no code input, so no sent-code handler either (ADR 0092).
+          sentCodeDropped: "code-too-short",
           detail: { fields: [kept], target: { by: "id", value: "next" } },
           detailsDropped: ["code-field"],
         },

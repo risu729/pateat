@@ -12,8 +12,9 @@ const at = (revision: number, ...causes: SettingsChangeCause[]) => ({
 });
 
 describe("revisions of only a choice", () => {
-  it("names the passkey browser sites, the removal of refused detail links and SSO mappings", () => {
+  it("names the passkey browser sites, refused detail links, SSO mappings and code senders", () => {
     expect([...CHOICE_ONLY_CAUSES].toSorted()).toEqual([
+      "code-sender",
       "detail-refused",
       "passkey-browser-site",
       "sso-mapping",

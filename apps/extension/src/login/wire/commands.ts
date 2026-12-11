@@ -10,7 +10,12 @@ import {
   loginTargetSchema,
   logoutPurposeSchema,
 } from "@pateat/contracts";
-import { DESCRIBED_WATCH_MAX_MS, LOGIN_STEP_WAIT_MS, LOGOUT_REACTION_MS } from "./constants";
+import {
+  DESCRIBED_WATCH_MAX_MS,
+  LOGIN_STEP_WAIT_MS,
+  LOGOUT_REACTION_MS,
+  SENT_CODE_WATCH_MAX_MS,
+} from "./constants";
 import {
   hostList,
   href,
@@ -381,6 +386,23 @@ export const commandSchema = v.variant("type", [
     baseline: v.optional(v.pipe(v.string(), v.regex(/^[0-9a-f]{16}$/u))),
     timeoutMs: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(DESCRIBED_WATCH_MAX_MS)),
   }),
+  /**
+   * While the login waits for a code sent to the person (ADR 0092): reports once, with
+   * `login.document.code-typed`, when the person types into the code input `target` on
+   * `path`, or into another of the code's text inputs, by a trusted event, for up to
+   * `timeoutMs`. It never reads a value. A later watch, or the login's end or watch, stops
+   * it; the document keeps whether the person typed, and refuses the code's fill if so.
+   */
+  v.strictObject({
+    version: v.literal(1),
+    type: v.literal("login.sent-code.watch"),
+    token: id,
+    path,
+    target: loginFieldTargetSchema,
+    timeoutMs: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(SENT_CODE_WATCH_MAX_MS)),
+  }),
+  /** The document's title, which a wait for a code sent to the person sends (ADR 0092). */
+  v.strictObject({ version: v.literal(1), type: v.literal("login.title"), token: id }),
   /** Lists the hosts the page's URL and its links name (ADR 0031). */
   v.strictObject({ version: v.literal(1), type: v.literal("login.entry.hosts"), token: id }),
   /**

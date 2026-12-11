@@ -26,7 +26,12 @@ entrypoint with fumi's `offer()`, `receipt()` and `manifest()`, and the model ch
 [delivery 5](#delivery-5-fumioffer). It takes nothing until the owner sets the optional
 secret `FUMI_OWNER_ID` to their owner ID (releases do not need it) and fumi's owner
 deploys fumi's side of fumi's ADR 0014 and adopts Pateat's manifest; no real mail, SMS
-or model has reached it.
+or model has reached it. Delivery 6 is implemented and tested with synthetic pages, unit
+tests and a fake service only: the judge's `sent-code` handler, the login that registers
+its wait, types the code and learns the sender of a code the model matched once the
+login completes straight from that code's submission, with the
+choices listed in [delivery 6](#delivery-6-the-sent-code-handler); no real site, mail,
+SMS or model has been used with it.
 
 At 05:42 UTC the owner chose how mail from a domain other than the site's is matched
 (such as `anthropic.com` mail for `claude.ai`): its codes go to the same model check
@@ -341,6 +346,79 @@ are silent; not confirmed by the owner:
   offers Pateat only sources whose `signIn` holds a code or a link; it requests
   `channel`, `signIn`, `authenticatedDomain`, `to`, `from`, `subject` and `text`, and no
   `hasAttachments` or `envelope`.
+
+## Delivery 6: the `sent-code` handler
+
+Chosen by an agent while building delivery 6 where this ADR is silent; not confirmed by
+the owner:
+
+- **The handler's shape** is a `totp` handler's with `channel`: `{ kind: "sent-code",
+  path, field, target?, channel }`, where `target` is the judge's `submit` as for
+  `totp`, and a page without a button submits through the code's own input. Its fill
+  uses its own slot, `sent-code`, which no route step may fill and no binding names.
+- **The judge's side**: an answer whose code `source` is `email` or `sms` is checked as
+  a TOTP code is (field, button, length) and kept as a `sent-code` handler only when the
+  page's own words read `sent` (`codeFieldSource`); otherwise it is dropped and logged
+  (`words-unsent`), as are a stop's and a page beside the sign-in form. A `totp` and a
+  `sent-code` handler may share a path, input and button (Luma): which one is entered is
+  decided by the page's words when it shows. The judge's prompt is unchanged, so a code
+  page judged `challenge` before this delivery keeps that judgement until its recipe
+  changes.
+- **When the wait is registered**: just before the route's last submitting step, in a
+  login whose recipe has a `sent-code` handler; never in a fill-only login, a sign-in
+  fill or an SSO hand-off. A login that reaches the handler without a wait (none could
+  be registered then) registers it when the handler is chosen. The wait's `channel` is
+  the handlers' one channel, else `any`; no `codeLength` is sent. Without a paired
+  service or a registrable site the handler is not entered (`no-code-wait`) and the page
+  is the person's.
+- **The wait is held inside the handler's fill**, after the login records its intent to
+  fill, so every way it ends without a code (expired, ambiguous, spoiled, lost, failed,
+  stopped, another recipient, the person typing, the input gone) ends the login
+  `challenge` with the page left as it is. The held request has no bound of its own
+  beyond the wait's expiry and a minute's clock slack.
+- **The person's typing** is told by the content script's trusted `beforeinput`,
+  `input` or `paste` that began on the code input (found again at each event, as a page
+  may render it anew), another text input of its form, or, outside any form, another
+  input of its split code, inside a shadow root too, sent once as
+  `login.document.code-typed` with no value; a checkbox or radio such as "Remember this
+  device" does not count, and the input's value is never read during the wait. Entry
+  still requires the input to be empty, as a watched TOTP's does. The watch runs until
+  the login ends or is watched, and the document keeps whether the person typed, so the
+  message cannot lose a race with the code: in the task that types it, the document
+  refuses the code, typing nothing, when no watch ran there (`code-unwatched`), the
+  person typed or the input holds a value (`code-typed`), or the page's words no longer
+  say a code was sent, as when the person switched the page in place to an
+  authenticator app's code while the mail was on its way (`code-not-sent`). The login
+  then ends `challenge`.
+- **The recipient check**: the username is read from the vault only after a code came;
+  an address that cannot be compared (`unknown`, such as an SMS's number or a username
+  that is no email address) types the code, leaving it to the one-wait rule.
+- **The source's step** comes back sealed with the value as `via` (`site`, `learned` or
+  `model`); an SMS with a WebOTP line counts as `site`. Only `model` with a sender
+  teaches it, and only when the login reaches `authenticated`, not left unconfirmed,
+  straight from Pateat's submission of the code it typed (its fill that submits, its
+  button, or the page submitting the code itself), passing only through
+  `awaiting-result` and `reconciling`. A code the document refused, a fill that failed,
+  a code shown again, a CAPTCHA or other wait for the person, the person typing into the
+  code's inputs, or a login left watching, even one the person then completes, teaches
+  nothing: the person may have typed another code, from another sender. The write is a
+  choice-only settings change (`code-sender`), refused, with a log line, past the
+  settings document's cap.
+- **Ending the wait**: the wait's answer, with the code, its recipient and sender, is
+  dropped as soon as the fill reads it, and a retried fill types nothing more
+  (`delivered`). Once the login settles or is left watching, or leaves the worker's
+  running logins without ending (its watch abandoned, its paused site's stop, its record
+  released, a manual restart, an account switch, a closed tab), the wait is acknowledged
+  when a code of it was opened, else removed, and the login's entry goes with any sender
+  it would teach; waits of logins neither running nor kept unended are swept too, while
+  a replaced tab's login keeps its wait. A restarted worker holds no wait or key, so its
+  login ends `challenge` (`lost`).
+- **The log** (`login.code-wait`) says what happened to the wait (`registered`,
+  `unavailable`, `failed`, `arrived`, `typed`, `recipient-differs`, `ended`, `learned`,
+  `not-learned`), the channel, the step that matched it, why and how long it waited;
+  never the code, the sender, the recipient or the page's title. The lines that left
+  the page to the person go to the service as problem lines
+  ([ADR 0066](0066-problem-lines-sent-to-the-service.md)).
 
 ## Delivery
 

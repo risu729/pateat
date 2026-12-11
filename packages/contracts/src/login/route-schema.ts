@@ -27,8 +27,10 @@ import { detailFieldSchema, detailFieldInputs } from "./details";
  * `password` clicks a button such as "Password" on a page that asks how to confirm the
  * sign-in, which goes on to typing the password (ADR 0048); `authenticator` clicks a
  * button such as "Use code from authenticator" on such a page, which goes on to the page
- * that asks for the authenticator app's code (ADR 0081); `detail` fills one of its
- * inputs with a personal detail of a linked item and clicks `target` (ADR 0061).
+ * that asks for the authenticator app's code (ADR 0081); `sent-code` fills the code sent to
+ * the person by email or SMS into `field` and clicks `target`, as `totp` does (ADR 0092);
+ * `detail` fills one of its inputs with a personal detail of a linked item and clicks
+ * `target` (ADR 0061).
  */
 export const loginHandlerSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("passkey"), path, target: loginTargetSchema }),
@@ -40,6 +42,24 @@ export const loginHandlerSchema = v.variant("kind", [
       path,
       field: loginFieldTargetSchema,
       target: v.optional(loginTargetSchema),
+    }),
+    v.check(
+      (handler) => handler.target === undefined || !sameLoginTarget(handler.field, handler.target),
+      "The code field cannot be its submit button",
+    ),
+  ),
+  /**
+   * A page that asks for a code sent to the person by email or SMS (ADR 0092): the code
+   * input, its submit button as a `totp` handler's, and the channel the judge read. The
+   * code comes from the login's wait on the service, never from the vault.
+   */
+  v.pipe(
+    v.strictObject({
+      kind: v.literal("sent-code"),
+      path,
+      field: loginFieldTargetSchema,
+      target: v.optional(loginTargetSchema),
+      channel: v.picklist(["email", "sms"]),
     }),
     v.check(
       (handler) => handler.target === undefined || !sameLoginTarget(handler.field, handler.target),
@@ -138,14 +158,14 @@ const completionTargetCount = (
   markers: readonly { absent?: readonly unknown[] | undefined }[] | undefined,
 ) => (markers ?? []).reduce((count, marker) => count + 1 + (marker.absent?.length ?? 0), 0);
 /**
- * Every element a handler uses, in the order its steps use them: a `totp` handler's code
- * field or a `detail` handler's inputs, then its button when it has one. The handler is
- * entered only when all of them show (ADR 0027).
+ * Every element a handler uses, in the order its steps use them: a `totp` or `sent-code`
+ * handler's code field or a `detail` handler's inputs, then its button when it has one.
+ * The handler is entered only when all of them show (ADR 0027).
  */
 export function handlerTargets(
   handler: v.InferOutput<typeof loginHandlerSchema>,
 ): v.InferOutput<typeof loginTargetSchema>[] {
-  if (handler.kind === "totp")
+  if (handler.kind === "totp" || handler.kind === "sent-code")
     return handler.target ? [handler.field, handler.target] : [handler.field];
   if (handler.kind === "detail")
     return [
@@ -490,21 +510,27 @@ const routeRules: readonly (readonly [(recipe: RouteBody) => boolean, string])[]
     },
     "Completion target is a handler target",
   ],
-  // A `totp` handler types a code into a field of its own: never one a route step uses on
-  // its path, such as the password input of a form that asks for the code after it. A
-  // `detail` handler's inputs and button are all its own (ADR 0061): the route's sign-in
-  // form may still show beside them.
-  // The `detail` slot is the handler's own, so no route step fills one by that name.
+  // A `totp` or `sent-code` handler types a code into a field of its own: never one a route
+  // step uses on its path, such as the password input of a form that asks for the code
+  // after it. A `detail` handler's inputs and button are all its own (ADR 0061): the
+  // route's sign-in form may still show beside them.
+  // The `detail` and `sent-code` slots are the handlers' own, so no route step fills one by
+  // that name.
   [
     (recipe) =>
       !variantsOf(recipe).some((variant) =>
         variant.steps.some(
-          (step) => step.kind === "fill" && step.fields.some((field) => isDetailSlot(field.slot)),
+          (step) =>
+            step.kind === "fill" &&
+            step.fields.some(
+              (field) => isDetailSlot(field.slot) || field.slot === SENT_CODE_HANDLER_SLOT,
+            ),
         ),
       ) &&
       !(recipe.handlers ?? []).some((handler) => {
-        if (handler.kind !== "totp" && handler.kind !== "detail") return false;
-        const own = (handler.kind === "totp" ? [handler.field] : handlerTargets(handler)).map(
+        if (handler.kind !== "totp" && handler.kind !== "sent-code" && handler.kind !== "detail")
+          return false;
+        const own = (handler.kind === "detail" ? handlerTargets(handler) : [handler.field]).map(
           targetKey,
         );
         return variantsOf(recipe).some((variant) =>
@@ -685,6 +711,11 @@ export type LoginHandler = v.InferOutput<typeof loginHandlerSchema>;
  * and that holds a TOTP seed.
  */
 export const TOTP_HANDLER_SLOT = "totp";
+/**
+ * The slot a `sent-code` handler's fill uses (ADR 0092). No binding slot reads it: the
+ * value is the code the login's wait brought, held in memory only until it is typed.
+ */
+export const SENT_CODE_HANDLER_SLOT = "sent-code";
 /**
  * The slot a `detail` handler's fill uses (ADR 0061). No binding slot reads it: the value
  * comes from the item the binding's `details` link for the input's detail.

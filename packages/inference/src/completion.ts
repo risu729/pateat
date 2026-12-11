@@ -302,6 +302,12 @@ export type SignInJudgement =
       /** Without `target` on a page that shows no button for the code. */
       totp?: { field: LoginFieldTarget; target?: LoginTarget };
       /**
+       * The code field of a page that says its code was sent to the person by email or SMS
+       * (ADR 0092), with the button that submits it and the channel, under the same checks
+       * as `totp`.
+       */
+      sentCode?: { field: LoginFieldTarget; target?: LoginTarget; channel: "email" | "sms" };
+      /**
        * The judged page's personal-detail inputs and the button that submits them (ADR
        * 0061), those that pass `detailInputRefusal`, in the judge's order.
        */
@@ -326,22 +332,27 @@ export type SignInJudgement =
       questions?: { field: LoginFieldTarget; slot: string; shown: string }[];
       /**
        * Why a code the model named was not kept as `totp`, for the log: its source when
-       * the page says it was sent to the person or names another source
-       * (`source-sms`, `source-email`, `source-other`),
+       * the page names another source (`source-other`),
        * `unknown-field` or `unknown-submit` for an ID that is no element of the page, or
        * the refusal of `totpCodeRefusal`. Never an element, label or value.
        */
       totpDropped?: string;
+      /**
+       * Why a code the page says was sent by email or SMS was not kept as `sentCode`, for
+       * the log, by the same reasons as `totpDropped`.
+       */
+      sentCodeDropped?: string;
     };
 
 /**
  * The judge's code answer as a `totp` handler, or nothing (ADR 0027): a code the page says
  * comes from an authenticator app, or whose source it does not say (owner decision,
- * 2026-10-13), in a field and with a button that `isTotpCode` accepts; never one it says
- * was sent to the person or comes from another source (`sms`, `email`, `other`). A code split into one input per digit is named by its first
- * input, whichever of them the answer names. An answer without a button keeps the code
- * without one, for a page that submits the code once it is in, when the field's form
- * shows no button (ADR 0027 amendment of 2026-10-23).
+ * 2026-10-13), in a field and with a button that `isTotpCode` accepts; one it says was
+ * sent by email or SMS is a `sent-code` handler under the same checks (ADR 0092), and one
+ * from another source (`other`) is never kept. A code split into one input per digit is
+ * named by its first input, whichever of them the answer names. An answer without a
+ * button keeps the code without one, for a page that submits the code once it is in,
+ * when the field's form shows no button (ADR 0027 amendment of 2026-10-23).
  */
 function totpCode(
   page: LoginObservation,
@@ -349,31 +360,47 @@ function totpCode(
 ):
   | { totp: { field: LoginFieldTarget; target?: LoginTarget } }
   | { totpDropped: string }
+  | { sentCode: { field: LoginFieldTarget; target?: LoginTarget; channel: "email" | "sms" } }
+  | { sentCodeDropped: string }
   | undefined {
   if (!code) return undefined;
-  if (code.source !== "authenticator-app" && code.source !== "unknown")
+  // A code sent by email or SMS is kept as a `sent-code` handler under the same checks
+  // (ADR 0092); one from another source is never kept.
+  const sent = code.source === "email" || code.source === "sms" ? code.source : undefined;
+  if (!sent && code.source !== "authenticator-app" && code.source !== "unknown")
     return { totpDropped: `source-${code.source}` };
+  const kept = codeTargets(page, code);
+  if ("dropped" in kept)
+    return sent ? { sentCodeDropped: kept.dropped } : { totpDropped: kept.dropped };
+  return sent ? { sentCode: { ...kept.code, channel: sent } } : { totp: kept.code };
+}
+
+/** The checks `totpCode` makes of the code's field and button, whatever its source. */
+function codeTargets(
+  page: LoginObservation,
+  code: { field: string; submit?: string | undefined },
+): { code: { field: LoginFieldTarget; target?: LoginTarget } } | { dropped: string } {
   const named = page.candidates.find((candidate) => candidate.id === code.field);
   const field = named && (splitCodeInputs(page, named)?.[0] ?? named);
   const submit =
     code.submit === undefined
       ? undefined
       : page.candidates.find((candidate) => candidate.id === code.submit);
-  if (!field) return { totpDropped: "unknown-field" };
-  if (code.submit !== undefined && !submit) return { totpDropped: "unknown-submit" };
+  if (!field) return { dropped: "unknown-field" };
+  if (code.submit !== undefined && !submit) return { dropped: "unknown-submit" };
   // Only a plan's action may be a click layer (ADR 0090).
-  if (submit?.overlaid) return { totpDropped: "click-layer" };
+  if (submit?.overlaid) return { dropped: "click-layer" };
   const refusal = totpCodeRefusal(page, field, submit);
-  if (refusal || field.target.by === "text") return { totpDropped: refusal ?? "text-locator" };
+  if (refusal || field.target.by === "text") return { dropped: refusal ?? "text-locator" };
   // A link named by its path is only ever a signed-in marker (ADR 0029), and a button named
   // by its accessible name only a `password` handler's (ADR 0048 amendment of 2026-10-19)
   // or a route step's click (ADR 0048 amendment of 2026-10-23), never a `totp` handler's.
   const target = submit?.target;
   if (field.target.by === "href" || (target && !isLoginTarget(target)))
-    return { totpDropped: "href-locator" };
+    return { dropped: "href-locator" };
   if (!isStepTarget(field.target) || (target && !isStepTarget(target)))
-    return { totpDropped: "name-locator" };
-  return { totp: { field: field.target, ...(target ? { target } : {}) } };
+    return { dropped: "name-locator" };
+  return { code: { field: field.target, ...(target ? { target } : {}) } };
 }
 
 /** The details whose value may be split over several inputs (ADR 0061). */

@@ -116,6 +116,7 @@ function harness(entry = record()) {
     switchStates: new Map(),
     persisted: new Map(),
     attempts: new Map(),
+    sentCodes: new Map(),
     rejectedAsks: new Set(),
     stoppedAsks: new Set(),
     askFills: new Set(),
