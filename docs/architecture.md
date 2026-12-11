@@ -706,8 +706,18 @@ yet whose next pages are checked, for a watched login or one whose result settle
 unknown, an ended sign-in that could not be confirmed, or why it did not start, stopped
 or did not succeed, with a note that a broken recipe is not made again automatically),
 and a refusal the badge shows, such as "the vault item has neither a password nor a
-passkey". A `no-route` refusal of an item without a password says why its login could
-not go on without one, by each `password-empty:<why>`
+passkey". While the tab's login waits for a code sent to the person ([ADR
+0092](adr/0092-codes-and-links-sent-to-the-person.md#delivery-7-the-badge-and-popup),
+`apps/extension/src/popup/code-wait.tsx`), the login's line says what it waits for and
+the minutes left from the wait's `expires`, as "Waiting for the code sent by email — 9
+minutes left", redrawn by one display timer when the count changes, and a **Stop
+waiting** button (`login.code-wait.stop`) removes the wait and ends the login
+`challenge`; both go once a code came, and both show also while the settings hide the
+page section. A code that came for the site and was not typed is said once, with why
+and never the code, its sender or recipient, from a notice the worker keeps per site in
+`chrome.storage.session` for at most 10 minutes and gives only to a status read whose
+page (`pageOrigin`) is of that site. A `no-route` refusal of an item without a password
+says why its login could not go on without one, by each `password-empty:<why>`
 ([ADR 0036](adr/0036-passkey-after-the-identifier.md), `later-start` of
 [ADR 0049](adr/0049-start-at-a-later-step.md)), and, outside a frame for an item that
 holds a passkey, that the passkey signs in only when it needs no username and the page
@@ -2539,6 +2549,16 @@ tab-specific badges on navigation, and a tab Chrome replaces (`tabs.onReplaced`)
 its badge. Results and spinning tabs are kept in `chrome.storage.session`, so a
 restarted worker redraws them. Each frame is an extension API call, so a spin keeps the
 worker running, at most for those two minutes; the model call keeps it running anyway.
+
+While a tab's login waits for a code sent to the person by email or SMS ([ADR
+0092](adr/0092-codes-and-links-sent-to-the-person.md#delivery-7-the-badge-and-popup)),
+the badge shows a white `✉` on blue (`#0369a1`), titled with the channel and the wait's
+end as a local time, from the wait's registration until a code is typed, the person
+types or stops it, or the wait ends, and at the latest at its `expires`. It stands below
+a waiting choice and the spinner and over a paused site's `II`, a login's result and the
+site count. The wait is held in the worker's memory only; its tab is stored with the
+spinning tabs, so a restarted worker, which holds no wait, draws the badge again without
+it.
 
 Below those states the badge counts the vault items that match the tab's HTTP(S) origin
 ([ADR 0021](adr/0021-account-choice-outside-settings.md#site-count-badge);

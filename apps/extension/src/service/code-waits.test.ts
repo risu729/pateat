@@ -710,7 +710,7 @@ describe("ackCodeWait and removeCodeWait", () => {
   ] as const)("%s sends %s once and forgets the wait's key", async (name, method, path) => {
     const fixture = setup();
     const handle = await registered(fixture);
-    fixture.answer({ status: 204 });
+    fixture.answer(method === "DELETE" ? { status: 200, body: { given: false } } : { status: 204 });
     await fixture.waits[name](handle);
     expect(fixture.requests).toMatchObject([{ method, url: `${ORIGIN}${path}` }]);
     expect(fixture.fetch.mock.calls.at(-1)![1]!.headers).toEqual({
@@ -753,10 +753,26 @@ describe("ackCodeWait and removeCodeWait", () => {
     const again = await registered(fixture);
     fixture.answer(answer, answer);
     await expect(fixture.waits.ackCodeWait(handle)).resolves.toBeUndefined();
-    await expect(fixture.waits.removeCodeWait(again)).resolves.toBeUndefined();
+    await expect(fixture.waits.removeCodeWait(again)).resolves.toBe(false);
     expect(fixture.requests).toHaveLength(2);
     expect(fixture.storage.value).toEqual(kept);
   });
+
+  it.each([
+    [{ status: 200, body: { given: true } }, true],
+    [{ status: 200, body: { given: false } }, false],
+    [{ status: 200, body: { given: "yes" } }, false],
+    [{ status: 204 }, false],
+  ])(
+    "removeCodeWait says whether the service had given the wait a value: %j",
+    async (answer, given) => {
+      const fixture = setup();
+      const handle = await registered(fixture);
+      fixture.answer(answer);
+      expect(await fixture.waits.removeCodeWait(handle)).toBe(given);
+      expect(fixture.storage.value).toBeNull();
+    },
+  );
 });
 
 describe("removeLeftoverCodeWaits", () => {

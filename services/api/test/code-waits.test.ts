@@ -171,9 +171,33 @@ describe("code waits", () => {
     expect(ack.status).toBe(204);
     expect((await api(device, `/v1/code-waits/${first.id}`)).status).toBe(404);
     const removed = await api(device, `/v1/code-waits/${other.id}`, { method: "DELETE" });
-    expect(removed.status).toBe(204);
+    expect(removed.status).toBe(200);
+    expect(await removed.json()).toEqual({ given: false });
     expect((await api(device, `/v1/code-waits/${other.id}`)).status).toBe(404);
     expect((await api(device, "/v1/code-waits/not-a-wait")).status).toBe(404);
+    expect((await api(device, `/v1/code-waits/${other.id}`, { method: "DELETE" })).status).toBe(
+      404,
+    );
+  });
+
+  it("answers on DELETE whether the wait held a code it was given", async () => {
+    const device = await enrollOwner();
+    const given = await register(device, { channel: "email" });
+    expect(await offer(device, mail())).toBe("handled");
+    expect(await peek(device, given.id)).toMatchObject({ status: "ready" });
+    const removed = await api(device, `/v1/code-waits/${given.id}`, { method: "DELETE" });
+    expect(removed.status).toBe(200);
+    expect(await removed.json()).toEqual({ given: true });
+    // A wait two sources made ambiguous holds none.
+    const first = await register(device, { channel: "email" });
+    const second = await register(device, { channel: "email" });
+    expect(await offer(device, mail())).toBe("not_applicable");
+    const answers = await Promise.all(
+      [first, second].map(async (wait) =>
+        (await api(device, `/v1/code-waits/${wait.id}`, { method: "DELETE" })).json(),
+      ),
+    );
+    expect(answers).toEqual([{ given: false }, { given: false }]);
   });
 
   it("wakes a held GET when its wait is removed", async () => {

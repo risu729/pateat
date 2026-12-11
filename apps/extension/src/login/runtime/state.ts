@@ -11,6 +11,7 @@ import { sessionValue, trustedRecord } from "../../storage";
 import { createLoginBadge, memoryBadgeStorage, setActionBadge } from "../badge";
 import { DEFAULT_PROBE_ORIGIN, DEMO_PROBE_ACCOUNT, type ProbeAccount } from "../dummy";
 import { createLoginPauses, LOGIN_PAUSES_KEY } from "../pause";
+import { CODE_NOTICES_KEY, createCodeNotices } from "../code-notices";
 import type { PausingSettings } from "../sites";
 import { createAccountPicks } from "../switch";
 import { noLoginRecipes } from "./deps";
@@ -88,6 +89,7 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
    * restarted worker has none, and its `sent-code` handler is left to the person.
    */
   const sentCodes = new Map<string, SentCodeWait>();
+  const codeNotices = options.codeNotices ?? createCodeNotices(sessionValue(CODE_NOTICES_KEY));
 
   /** Pending popup fills only; no values, persistence or authority after their reply. */
   const detailFills = new Map<string, DetailFillGrant>();
@@ -610,6 +612,7 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
     savingChoices,
     attemptRecords,
     sentCodes,
+    codeNotices,
     codeWaits: options.codeWaits,
     confirmFill: createConfirmState(),
     probeConfig,

@@ -26,8 +26,10 @@ import { siteAccountOptions } from "../options/site-policy";
 import { Logo } from "../logo";
 import { choiceReason, switchStatus, type ChoiceClient } from "../login/choice-wire";
 import type { DetailClient } from "../login/detail-wire";
+import { registrableSite } from "@pateat/contracts/site";
 import { pauseSite } from "../login/pause";
 import { PopupManualLogin, type ManualClient } from "./manual-login";
+import { useKeptCodeNotice } from "./code-wait";
 import { hostnameOf, PageStatusSection } from "./page-status";
 import { PopupPagePermissions } from "./page-permissions";
 import { PopupBindingReview, type BindingReviewClient } from "./binding-review";
@@ -137,28 +139,45 @@ export function SiteApp({
     pageDetails,
     accounts,
   } = useSiteQueries({ host, client, choices, details, listingWaitMs, queryClient });
-  const { change, pick, switchTo, allowSite, setPause, fillDetail, removeDetail, askAgain } =
-    createSiteActions({
-      saved,
-      busy,
-      setReprompting,
-      setBusy,
-      say,
-      client,
-      queryClient,
-      choice,
-      settings,
-      tabId,
-      choices,
-      host,
-      inPrivate,
-      setNotice,
-      refreshPause,
-      origin,
-      timedPause,
-      details,
-      pageDetails,
-    });
+  // A code that came and was not typed is given to one status read; it stays while the
+  // popup is open on a page of the same site (ADR 0092).
+  const codeNotice = useKeptCodeNotice(
+    pageStatus.data?.ok && pageStatus.data.origin === origin
+      ? pageStatus.data.codeNotice
+      : undefined,
+    origin === undefined ? undefined : registrableSite(origin),
+  );
+  const {
+    change,
+    pick,
+    switchTo,
+    allowSite,
+    setPause,
+    fillDetail,
+    removeDetail,
+    askAgain,
+    stopCodeWait,
+  } = createSiteActions({
+    saved,
+    busy,
+    setReprompting,
+    setBusy,
+    say,
+    client,
+    queryClient,
+    choice,
+    settings,
+    tabId,
+    choices,
+    host,
+    inPrivate,
+    setNotice,
+    refreshPause,
+    origin,
+    timedPause,
+    details,
+    pageDetails,
+  });
 
   const openSettings = (event?: { preventDefault(): void }) => {
     event?.preventDefault();
@@ -381,10 +400,15 @@ export function SiteApp({
       </Button>
     );
 
-    const status =
+    const read =
       pageSectionShown && pageStatus.data?.ok && pageStatus.data.origin === origin
         ? pageStatus.data
         : undefined;
+    const status = read && codeNotice ? { ...read, codeNotice } : read;
+    // With the page section hidden, the code the tab's login waits for still shows with its
+    // Stop, as it is what the tab does now (ADR 0092).
+    const hiddenCodeWait =
+      !pageSectionShown && pauseState.data?.ok ? pauseState.data.codeWait : undefined;
     const usedValue = status?.used
       ? JSON.stringify([status.used.connectionId, status.used.itemId])
       : undefined;
@@ -548,11 +572,14 @@ export function SiteApp({
     body = (
       <>
         {!choiceShown && manualSection}
-        {(status || detailSection) && (
+        {(status || detailSection || hiddenCodeWait) && (
           <PageStatusSection
             status={status}
+            codeWait={hiddenCodeWait}
             inPrivate={inPrivate}
             onOpenDiagnostics={pageSectionShown ? () => host.openDiagnostics() : undefined}
+            onStopCodeWait={() => void stopCodeWait()}
+            busy={busy}
           >
             {detailSection}
           </PageStatusSection>

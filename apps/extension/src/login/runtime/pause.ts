@@ -23,6 +23,7 @@ import { pausedCandidates } from "./choice-save";
 import { offerChoice, clearChoice } from "./choice";
 import { note } from "./generation";
 import { reviewRequests } from "./passkey";
+import { sentCodeShown } from "./sent-code-shown";
 import type { Runtime } from "./state";
 
 /** A hostname whose passkey requests go to the browser, listed or just chosen (ADR 0007). */
@@ -272,7 +273,13 @@ export async function pauseStateFor(rt: Runtime, tabId: number): Promise<PauseRe
   if (!url || pauseSite(url) === undefined) return { ok: false, reason: "no-site" };
   const till = await pausedUntil(rt, { url, incognito: tab.incognito === true });
   if (till === "unreadable") return { ok: false, reason: "storage-unavailable" };
-  return till === undefined ? { ok: true } : { ok: true, until: till };
+  // The code the tab's login waits for, which the popup offers to stop (ADR 0092).
+  const codeWait = sentCodeShown(rt, tabId);
+  return {
+    ok: true,
+    ...(till === undefined ? {} : { until: till }),
+    ...(codeWait ? { codeWait } : {}),
+  };
 }
 
 export async function pauseFor(

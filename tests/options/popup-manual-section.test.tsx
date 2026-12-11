@@ -59,6 +59,7 @@ async function mount(
     pauseState: vi.fn<ChoiceClient["pauseState"]>().mockResolvedValue({ ok: true }),
     reprompt: vi.fn<ChoiceClient["reprompt"]>(),
     defaultChosen: vi.fn<ChoiceClient["defaultChosen"]>().mockResolvedValue({ ok: true }),
+    stopCodeWait: vi.fn<ChoiceClient["stopCodeWait"]>().mockResolvedValue({ ok: true }),
   };
   const details = {
     get: vi.fn<DetailClient["get"]>().mockResolvedValue({ ok: true, origin, links: [] }),

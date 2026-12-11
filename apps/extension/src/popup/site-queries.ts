@@ -83,7 +83,7 @@ export function useSiteQueries({
     // Keyed by the choice, so a status read before the section was hidden never shows when
     // it is shown again.
     queryKey: ["popup", "page-status", tabId, pageSectionShown],
-    queryFn: () => choices.status(tabId!),
+    queryFn: () => choices.status(tabId!, origin!),
     enabled: pageSectionShown && tabId !== undefined && origin !== undefined,
     refetchInterval: 1000,
     staleTime: 0,

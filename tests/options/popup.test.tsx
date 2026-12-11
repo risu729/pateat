@@ -23,6 +23,7 @@ import {
 } from "./popup/settings-cases";
 import { registerPopupChoiceCases } from "./popup/choice-cases";
 import { registerPopupPageCases } from "./popup/page-cases";
+import { registerPopupCodeWaitCases } from "./popup/code-wait-cases";
 import { registerPopupAvailabilityCases, registerPopupDetailCases } from "./popup/detail-cases";
 
 function saved(revision: number, settings: LocalSettings = createDefaultSettings()) {
@@ -92,6 +93,7 @@ function noChoice() {
     pauseState: vi.fn<ChoiceClient["pauseState"]>().mockResolvedValue({ ok: true }),
     reprompt: vi.fn<ChoiceClient["reprompt"]>(),
     defaultChosen: vi.fn<ChoiceClient["defaultChosen"]>().mockResolvedValue({ ok: true }),
+    stopCodeWait: vi.fn<ChoiceClient["stopCodeWait"]>().mockResolvedValue({ ok: true }),
   };
 }
 
@@ -244,6 +246,18 @@ const pageLines = () =>
   ]);
 
 registerPopupPageCases({
+  saved,
+  store,
+  noChoice,
+  mount,
+  POLL_MS,
+  fakePolls,
+  onPage,
+  lineText,
+  pageLines,
+});
+
+registerPopupCodeWaitCases({
   saved,
   store,
   noChoice,

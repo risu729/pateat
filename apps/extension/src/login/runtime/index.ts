@@ -491,6 +491,9 @@ function startRuntime(rt: Runtime) {
       rt.switchTabs.set(added, driven);
     }
     if (rt.switchesRunning.delete(removed)) rt.switchesRunning.add(added);
+    // A login's wait for a sent code goes with its tab, so its badge is cleared there
+    // (ADR 0092), also once its login no longer runs in it.
+    for (const wait of rt.sentCodes.values()) if (wait.tabId === removed) wait.tabId = added;
     const incognito = rt.incognitoTabs.get(removed);
     if (incognito !== undefined && !rt.incognitoTabs.has(added))
       rt.incognitoTabs.set(added, incognito);

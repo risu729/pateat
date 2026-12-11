@@ -5,6 +5,7 @@ import {
   codeWaitCodeLengthSchema,
   codeWaitCreatedSchema,
   codeWaitPlainValueSchema,
+  codeWaitRemovedSchema,
   codeWaitRequestSchema,
   codeWaitSiteSchema,
   codeWaitStatusSchema,
@@ -343,13 +344,21 @@ export function createCodeWaits(options: {
     const current = connection ?? (await options.service.connection().catch(() => undefined));
     return current && !current.rejected ? current : undefined;
   };
-  /** Sends `DELETE` or `ack`; true when the service answered, so the record can go. */
+  /**
+   * Sends `DELETE` or `ack`: `answered` when the service answered, so the record can go, and
+   * `given` when its `DELETE` said the wait held a code or link it had given it.
+   */
   const send = async (connection: ServiceConnection, id: string, ack: boolean) => {
     const response = await call(connection.origin, ack ? `${path(id)}/ack` : path(id), {
       method: ack ? "POST" : "DELETE",
       headers: authorization(connection),
     }).catch(() => undefined);
-    return response !== undefined && !("failed" in response) && response.status < 500;
+    const answered = response !== undefined && !("failed" in response) && response.status < 500;
+    const removed =
+      !ack && answered && response.status === 200
+        ? v.safeParse(codeWaitRemovedSchema, response.body)
+        : undefined;
+    return { answered, given: removed?.success === true && removed.output.given };
   };
 
   async function registerCodeWait(wait: {
@@ -508,14 +517,19 @@ export function createCodeWaits(options: {
    * be opened; never throws. Without the key, as after a worker restart, no value of the
    * wait was opened here, so it is removed (`DELETE`) rather than acknowledged. Best
    * effort: the service forgets the wait at its expiry anyway. Its record stays only while
-   * the service could not be reached, for `removeLeftoverCodeWaits`.
+   * the service could not be reached, for `removeLeftoverCodeWaits`. True when the service
+   * said, removing it, that the wait held a code or link it had given it, which nothing
+   * here read.
    */
-  async function end(handle: CodeWaitHandle, ack: boolean): Promise<void> {
+  async function end(handle: CodeWaitHandle, ack: boolean): Promise<boolean> {
     const secret = secrets.get(handle.id);
     secrets.delete(handle.id);
     const connection = await usable(secret?.connection);
-    const answered = connection ? await send(connection, handle.id, ack && !!secret) : true;
+    const { answered, given } = connection
+      ? await send(connection, handle.id, ack && !!secret)
+      : { answered: true, given: false };
     if (answered) await recorded.remove([handle.id]);
+    return given;
   }
 
   /**
@@ -529,7 +543,9 @@ export function createCodeWaits(options: {
     if (!leftover.length) return;
     const connection = await usable();
     const answered = await Promise.all(
-      leftover.map(async (id) => (connection ? send(connection, id, false) : true)),
+      leftover.map(async (id) =>
+        connection ? (await send(connection, id, false)).answered : true,
+      ),
     );
     await recorded.remove(leftover.filter((_, index) => answered[index]));
   }
@@ -538,8 +554,14 @@ export function createCodeWaits(options: {
     registerCodeWait,
     awaitCodeWait,
     /** Tells the service the value arrived, so it forgets it with the wait. */
-    ackCodeWait: (handle: CodeWaitHandle) => end(handle, true),
-    /** Removes the wait when its login ends without using a value, or after `lost`. */
+    ackCodeWait: async (handle: CodeWaitHandle): Promise<void> => {
+      await end(handle, true);
+    },
+    /**
+     * Removes the wait when its login ends without using a value, or after `lost`: true
+     * when the service had given it a code or link, as one that came while the held
+     * request was stopped, which the person is then told of (ADR 0092).
+     */
     removeCodeWait: (handle: CodeWaitHandle) => end(handle, false),
     removeLeftoverCodeWaits,
   };
