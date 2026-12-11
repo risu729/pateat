@@ -5,27 +5,17 @@
 // file is CommonJS, so it is read through its default export.
 import punycode from "punycode/punycode.js";
 
-/** One Punycode label's Unicode text, or undefined when it is invalid. */
-function decodeLabel(input: string): string | undefined {
-  let text: string;
-  try {
-    text = punycode.decode(input);
-  } catch {
-    return undefined;
-  }
-  // A label of the encoding always holds a character outside ASCII.
-  return /[^\0-\x7f]/u.test(text) ? text : undefined;
-}
-
 /**
- * `host` with each `xn--` label decoded to its Unicode text; a label that does not decode
- * stays as it was.
+ * `host` (ASCII, as the browser writes it) with its `xn--` labels decoded to Unicode
+ * text, but only when the browser encodes that text back to `host` itself; otherwise, as
+ * for a label that does not decode or decodes to ASCII, `host` as it is.
  */
 export function unicodeHost(host: string): string {
-  return host
-    .split(".")
-    .map((label) =>
-      label.toLowerCase().startsWith("xn--") ? (decodeLabel(label.slice(4)) ?? label) : label,
-    )
-    .join(".");
+  let decoded: string;
+  try {
+    decoded = punycode.toUnicode(host);
+  } catch {
+    return host;
+  }
+  return decoded !== host && URL.parse(`https://${decoded}`)?.hostname === host ? decoded : host;
 }

@@ -1,3 +1,4 @@
+import punycode from "punycode/punycode.js";
 import { describe, expect, it } from "vitest";
 import { unicodeHost } from "./unicode-host";
 
@@ -16,5 +17,13 @@ describe("unicodeHost", () => {
     expect(unicodeHost("xn--zz!!.example")).toBe("xn--zz!!.example");
     // A label that decodes to ASCII only is not an encoded name.
     expect(unicodeHost("xn--abc-.example")).toBe("xn--abc-.example");
+  });
+
+  it("keeps the ASCII host when the decoded name does not encode back to it", () => {
+    // A full-width letter decodes, but the browser maps it to its ASCII letter.
+    const mapped = `xn--${punycode.encode("ｍünchen")}.de`;
+    expect(punycode.toUnicode(mapped)).toBe("ｍünchen.de");
+    expect(new URL("https://ｍünchen.de/").hostname).not.toBe(mapped);
+    expect(unicodeHost(mapped)).toBe(mapped);
   });
 });
