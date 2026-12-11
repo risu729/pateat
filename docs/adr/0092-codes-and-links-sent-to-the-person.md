@@ -4,20 +4,27 @@ Status: accepted by the owner on 2026-12-11. The owner asked for email codes, SM
 and sign-in links through fumi, the owner's mail and SMS archive
 ([risu729/fumi](https://github.com/risu729/fumi)), at 02:23 UTC; said at 03:35 UTC that
 fumi extracts the codes, so the owner can also see them from a mail client; chose the
-held HTTP request over a WebSocket at 04:41 UTC after a comparison that included
-Durable Object billing; and answered the design's three questions at 04:51 to 04:54 UTC
-(both the second factor and the email-only sign-in, in that order; the SMS check
-below; only the site's domain reaches the service). The design was reviewed against
-the code by another AI before the owner's questions. Delivery 2 is implemented and
-tested with synthetic offers only: `CodeWaits` and its routes, under `/v1/code-waits`
-beside the other device routes rather than `/api/code-waits`
+held HTTP request over a WebSocket at 04:41 UTC after a comparison that included Durable
+Object billing; and answered the design's three questions at 04:51 to 04:54 UTC (both
+the second factor and the email-only sign-in, in that order; the SMS check below; only
+the site's domain reaches the service). The design was reviewed against the code by
+another AI before the owner's questions. Delivery 2 is implemented and tested with
+synthetic offers only: `CodeWaits` and its routes, under `/v1/code-waits` beside the
+other device routes rather than `/api/code-waits`
 ([API](../../services/api/README.md#codes-and-links-sent-to-the-person)). Delivery 3 is
 implemented and tested with unit tests against a fake service only, not yet used by any
 login: registering, holding, acknowledging and removing a wait with its key
-([architecture](../architecture.md#minimal-service)). Not yet built:
-the SMS model check, which comes with delivery 4, and the synced sender-domain and
-SMS-sender settings, which `offer()` takes as an argument until then. Fumi's side is
-requested separately and is not in this repository.
+([architecture](../architecture.md#minimal-service)). Not yet built: the model check,
+which comes with delivery 5, and the learned senders (delivery 4), which `offer()` takes
+as an argument until then. Fumi's side is requested separately and is not in this
+repository.
+
+At 05:42 UTC the owner chose how mail from a domain other than the site's is matched
+(such as `anthropic.com` mail for `claude.ai`): its codes go to the same model check
+as SMS, a sender that gave a working code is learned for the site, links come only from
+the site's own or a learned domain, and there is no settings screen for any of it. The
+owner asked at 05:43 UTC for no manual setting where a model can judge instead, because
+the settings pages have grown too many.
 
 Amends [ADR 0027](0027-per-account-login-routes.md) (a `sent-code` handler beside
 `totp`, and a `sent` route after `password`), its
@@ -137,18 +144,19 @@ code page; a code that arrived earlier is the person's that time.
 
 - fumi's receive time is at or after `since` and before `expires`; a source without one
   matches nothing.
-- **Mail**: the domain that passed DMARC, as fumi offers it, has the wait's `site` as
-  its registrable domain, or is listed for that site in the owner's synced setting of
-  sender domains (such as `anthropic.com` for `claude.ai`). Mail that passed nothing
-  matches nothing.
+- **Mail**, by the domain that passed DMARC as fumi offers it, in this order (owner,
+  05:42 UTC). Mail that passed nothing matches nothing.
+  1. The domain has the wait's `site` as its registrable domain.
+  2. The domain is a learned sender of the wait (below).
+  3. Otherwise, for a `code` wait only, the same model check as step 3 of SMS, with the
+     domain as the sender and the subject and text masked the same way.
 - **SMS**, whose sender is only what the phone reported, in this order (owner, 04:52
   to 04:54 UTC: match mechanically where possible, else let an AI judge whether the
   bank or service the text names is the site):
   1. The text holds the site's registrable domain, as a WebOTP line `@luma.com #123456`
      or a URL or domain in the text. When the text has a WebOTP line, only that line
      counts: a WebOTP line for another host matches nothing.
-  2. The sender is one recorded for the site: the sender of an SMS whose code Pateat
-     typed in a login that then completed, kept in the owner's synced settings.
+  2. The sender is a learned sender of the wait (below).
   3. Otherwise the service asks a model whether the text's sender names the site:
      the site, the title, the sender and the text with every code and link replaced by
      `[code]` and `[link]`; the answer is `yes`, `no` or `unclear`, and only `yes`
@@ -157,8 +165,10 @@ code page; a code that arrived earlier is the person's that time.
      for an offer, so the model gets 3,500 ms; past that the source does not match.
      The inference log keeps the answer, never the text.
 - **Code**: exactly one code of `codeLength` digits when the wait has one.
-- **Link**: a `link` wait, and exactly one https link whose host passes the same domain
-  check as the mail.
+- **Link**: a `link` wait, mail that passed step 1 or 2 of the mail check, and exactly
+  one https link whose host has the wait's `site` or a learned `email` sender as its
+  registrable domain. A link is never matched by the model: opening it signs in, and the
+  model sees only masked text.
 
 Otherwise:
 
@@ -175,6 +185,31 @@ Otherwise:
 
 `FumiOffer` answers only while the private secret `FUMI_OWNER_ID` names the owner whose
 `CodeWaits` it uses. `CodeWaits` and `/v1/code-waits` do not depend on fumi.
+
+### Learned senders
+
+When a login completes after Pateat typed a code that matched through the model check,
+the extension adds the source's channel and sender to the owner's synced settings for
+that site, and later sources from it match without a model call:
+
+```json
+{ "codeSenders": [
+  { "site": "claude.ai", "channel": "email", "sender": "anthropic.com" },
+  { "site": "smbc.co.jp", "channel": "sms", "sender": "SMBC" }
+] }
+```
+
+- A wait sends its site's learned senders with it (`"senders": {"email":
+  ["anthropic.com"], "sms": []}`); they are settings the service already holds, not
+  vault values.
+- Only a code learns a sender, and only one that matched through the model; a link
+  never does.
+- They merge between devices entry by entry like the other synced lists
+  ([ADR 0076](0076-settings-profiles-delivered.md)). The list holds at most 300 entries;
+  past that the oldest learned entry goes.
+- No settings page shows or edits them (owner, 05:43 UTC). A wrong one lets that
+  sender's codes skip the model for that site and its mail's links match; the recipient
+  check on the device and the one-wait rule still hold.
 
 ### The `sent-code` handler
 
@@ -216,7 +251,8 @@ does others. Whether the popup shows the code itself is not decided.
   fumi itself keeps the mail and the SMS.
 - A login whose code arrives before its wait, the first time on a site, still needs the
   person.
-- SMS that name the site only in words cost one model call each while a wait runs.
+- SMS that name the site only in words, and mail from another domain, cost one model
+  call each while a wait runs, until a working code teaches Pateat the sender.
 - Every offer to Pateat runs after Kogane's; fumi's backlog and Kogane's retries delay
   it.
 - Without fumi's changes (SMS offered to owners, several RPC owners, a `channel` match
@@ -234,17 +270,20 @@ does others. Whether the popup shows the code itself is not decided.
   rejected (owner, 04:53 UTC) to keep vault values on the device.
 - Parsing codes in Pateat: rejected; fumi extracts them so the owner can read them in a
   mail client too (owner, 03:35 UTC).
+- A settings list of sender domains the person types in, or links matched by the
+  model: rejected (owner, 05:42 to 05:43 UTC); the model judges codes and Pateat learns
+  from a working one, and a sign-in link is too strong to give on a model's word.
 - SMS with no check on what they name: any SMS with the right number of digits during a
   wait would be typed, and fumi would not notify it.
 
 ## Delivery
 
 1. This ADR and the plan.
-2. The service: `CodeWaits`, `/v1/code-waits`, the sender-domain and SMS-sender
-   settings, and tests with synthetic offers.
+2. The service: `CodeWaits`, `/v1/code-waits`, and tests with synthetic offers.
 3. The extension: registering, holding, acknowledging and removing a wait, with the
    wait key.
-4. `FumiOffer`, after fumi's changes are deployed, with the SMS model check.
-5. The `sent-code` handler and its judge side.
-6. The badge and popup.
-7. The `sent` route, generation of its first step, and the judge's `link`.
+4. The learned senders: the synced list and the wait's `senders`.
+5. `FumiOffer`, after fumi's changes are deployed, with the model check.
+6. The `sent-code` handler and its judge side, which also learns senders.
+7. The badge and popup.
+8. The `sent` route, generation of its first step, and the judge's `link`.
