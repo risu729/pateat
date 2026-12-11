@@ -154,7 +154,8 @@ export async function offersOther(
  * matching items. No field value is read here. Without them, `miss` hears why, for the
  * log: `no-vault-match` when no item fits, or why the vault could not tell. For a
  * passkey-only page (ADR 0053), `passkeyOnly` says whether `some` matching item or
- * `every` one must hold a discoverable passkey.
+ * `every` one must hold a discoverable passkey; it is set only by a caller that holds the
+ * vault.
  */
 export async function generationSlotsFor(
   rt: Runtime,
@@ -295,17 +296,14 @@ export async function generationSlotsFor(
   // unrelated RP matches never authorize generation. On a site whose passkey requests go
   // to the browser no item holds one Pateat may use (ADR 0007).
   if (passkeyOnly) {
+    // Only an admission asks this, and it already holds the vault (ADR 0025): a second
+    // hold would wait behind a replacement that waits for the admission to leave (#1819).
     const browserSite = listedBrowserSite(rt, snapshot.snapshot.settings, live.document.origin);
-    const leave = browserSite
-      ? undefined
-      : await rt.options.vault?.enter(false).catch(() => undefined);
     let held: readonly PasskeyItem[] = [];
     try {
       if (!browserSite) held = (await rt.options.passkeyItems?.(live.document.origin)) ?? [];
     } catch {
       held = [];
-    } finally {
-      leave?.();
     }
     const holds = ({ connection, item }: (typeof items)[number]) =>
       held.some((key) => key.connectionId === connection.id && key.itemId === item.id);

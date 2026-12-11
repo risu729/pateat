@@ -4,6 +4,8 @@ import {
   VAULT_CHECK_WAIT_MS,
   VAULT_DEFER_LIMIT_MS,
   VAULT_DEFERRED_RETRY_MS,
+  VAULT_DRAIN_RETRY_MS,
+  VAULT_DRAIN_WAIT_MS,
   VAULT_IDLE_WAIT_MS,
   VAULT_MISS_RETRY_MS,
   VAULT_MISS_WINDOW_MS,
@@ -599,8 +601,9 @@ describe("why a sync waits (#1819)", () => {
       h.auto.refreshIfStale();
       // oxlint-disable-next-line no-await-in-loop -- one check after another
       await vi.waitFor(() => expect(h.run).toHaveBeenCalledTimes(calls + 1));
+      // Past the limit the check also waits for the page through the drain.
       // oxlint-disable-next-line no-await-in-loop -- one check after another
-      await vi.advanceTimersByTimeAsync(VAULT_IDLE_WAIT_MS);
+      await vi.advanceTimersByTimeAsync(VAULT_IDLE_WAIT_MS + VAULT_DRAIN_WAIT_MS);
       // oxlint-disable-next-line no-await-in-loop -- one check after another
       await h.settle();
     }
@@ -623,6 +626,145 @@ describe("why a sync waits (#1819)", () => {
     h.auto.refreshIfStale();
     await h.settle();
     expect(deferrals().at(-1)).toEqual(["login", 0, false, true]);
+  });
+});
+
+describe("pages past the deferral limit (#1819)", () => {
+  /** Waits for the run to be called `count` times without moving fake time, as `vi.waitFor` would. */
+  async function runs(h: ReturnType<typeof harness>, count: number) {
+    for (let turn = 0; turn < 100 && h.run.mock.calls.length < count; turn += 1)
+      // oxlint-disable-next-line no-await-in-loop -- lets the check's own promises run
+      await vi.advanceTimersByTimeAsync(0);
+    expect(h.run).toHaveBeenCalledTimes(count);
+  }
+  /** A run deferred for a login, then a page that holds the vault once past the limit. */
+  async function pastTheLimit() {
+    vi.useFakeTimers();
+    const h = harness();
+    h.setLogin(true);
+    h.run.mockImplementation(applied);
+    h.auto.refreshIfStale();
+    await h.settle();
+    expect(h.stored()?.connections["a"]?.["outcome"]).toBe("deferred");
+    h.advance(VAULT_DEFER_LIMIT_MS);
+    const leave = await h.auto.enter(false);
+    h.auto.refreshIfStale();
+    await runs(h, 2);
+    // The idle wait runs out with the page inside; the drain begins.
+    await vi.advanceTimersByTimeAsync(VAULT_IDLE_WAIT_MS);
+    let entered = false;
+    const page = h.auto.enter(false).then((next) => {
+      entered = true;
+      return next;
+    });
+    await vi.advanceTimersByTimeAsync(VAULT_DRAIN_WAIT_MS - 1);
+    // No new page enters while the drain waits for the one inside.
+    expect(entered).toBe(false);
+    return { h, leave, page, entered: () => entered };
+  }
+  it("keeps new pages out and replaces once the page inside leaves", async () => {
+    const { h, leave, page, entered } = await pastTheLimit();
+    // A page inside that found no item hears of the snapshot applied after it asked.
+    const missed = h.auto.checkAfterMiss();
+    leave();
+    await h.settle();
+    expect(h.stored()?.connections["a"]?.["outcome"]).toBe("synced");
+    expect(await missed).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(entered()).toBe(true);
+    (await page)();
+  });
+  it("lets the pages in again and defers when a page still holds the vault", async () => {
+    const { h, leave, page, entered } = await pastTheLimit();
+    h.advance(VAULT_IDLE_WAIT_MS + VAULT_DRAIN_WAIT_MS);
+    await vi.advanceTimersByTimeAsync(1);
+    await h.settle();
+    expect(h.report).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        outcome: "deferred",
+        blockedBy: "pages",
+        overLimit: true,
+        // The page waiting at the gate had not entered; the one inside held it this long.
+        holders: 1,
+        heldMs: VAULT_IDLE_WAIT_MS + VAULT_DRAIN_WAIT_MS,
+      }),
+    );
+    (await page)();
+    expect(entered()).toBe(true);
+    leave();
+  });
+  it("after a drain in vain, defers for pages without fetching until a minute passed", async () => {
+    const { h, leave, page } = await pastTheLimit();
+    await vi.advanceTimersByTimeAsync(1);
+    await h.settle();
+    (await page)();
+    const readies: boolean[] = [];
+    h.run.mockImplementation(async (id, hold) => {
+      readies.push(await hold.ready());
+      return applied(id, hold);
+    });
+    h.advance(VAULT_DEFERRED_RETRY_MS);
+    h.auto.refreshIfStale();
+    await runs(h, 3);
+    await vi.advanceTimersByTimeAsync(VAULT_IDLE_WAIT_MS);
+    // No drain: a new page enters at once.
+    const next = await h.auto.enter(false);
+    next();
+    await vi.advanceTimersByTimeAsync(VAULT_IDLE_WAIT_MS);
+    await h.settle();
+    expect(readies).toEqual([false]);
+    expect(h.report).toHaveBeenLastCalledWith(
+      expect.objectContaining({ outcome: "deferred", blockedBy: "pages", overLimit: true }),
+    );
+    // A minute after the drain failed, the vault is fetched and the drain tried again.
+    h.advance(VAULT_DRAIN_RETRY_MS);
+    h.auto.refreshIfStale();
+    await runs(h, 4);
+    await vi.advanceTimersByTimeAsync(VAULT_IDLE_WAIT_MS);
+    leave();
+    await h.settle();
+    expect(readies).toEqual([false, true]);
+    expect(h.stored()?.connections["a"]?.["outcome"]).toBe("synced");
+  });
+  it("still defers for pages before the limit", async () => {
+    vi.useFakeTimers();
+    const h = harness();
+    let ready: boolean | undefined;
+    h.run.mockImplementation(async (_id, hold) => {
+      ready = await hold.ready();
+      return "deferred";
+    });
+    const leave = await h.auto.enter(false);
+    h.auto.refreshIfStale();
+    await runs(h, 1);
+    await vi.advanceTimersByTimeAsync(VAULT_IDLE_WAIT_MS);
+    await h.settle();
+    expect(ready).toBe(false);
+    expect(h.report).toHaveBeenLastCalledWith(
+      expect.objectContaining({ outcome: "deferred", blockedBy: "pages", overLimit: false }),
+    );
+    leave();
+  });
+  it("fetches the vault past the limit though a page holds it", async () => {
+    vi.useFakeTimers();
+    const h = harness();
+    let ready: boolean | undefined;
+    h.run.mockImplementation(async (_id, hold) => {
+      ready = await hold.ready();
+      return "deferred";
+    });
+    h.setLogin(true);
+    h.auto.refreshIfStale();
+    await h.settle();
+    expect(ready).toBe(false);
+    h.advance(VAULT_DEFER_LIMIT_MS);
+    const leave = await h.auto.enter(false);
+    h.auto.refreshIfStale();
+    await runs(h, 2);
+    await vi.advanceTimersByTimeAsync(VAULT_IDLE_WAIT_MS);
+    await h.settle();
+    expect(ready).toBe(true);
+    leave();
   });
 });
 

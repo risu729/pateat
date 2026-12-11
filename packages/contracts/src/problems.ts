@@ -78,7 +78,16 @@ export const LOCAL_ONLY_FIELDS = {
   "vault.sign-in": ["revised"],
   // Why a sync waits or a check was skipped is only on `info` and `debug` lines, which never
   // leave (#1819).
-  "vault.check": ["revised", "blockedBy", "deferredMs", "overLimit", "reason", "pending"],
+  "vault.check": [
+    "revised",
+    "blockedBy",
+    "deferredMs",
+    "overLimit",
+    "holders",
+    "heldMs",
+    "reason",
+    "pending",
+  ],
   // Page-permission mode, expiry and its deciding rule explain local autofill only.
   // Keep the service's strict problem-report field contract unchanged (ADR 0035).
   "login.start": ["fillMode", "fillExpired", "permissionSource"],

@@ -100,11 +100,15 @@ devices receive as revoked
 ([minimal service](../../docs/architecture.md#minimal-service)).
 
 Settings PUTs replace the selected profile's settings and the owner's shared bindings,
-personal-detail links and SSO mappings at the expected owner revision. An SSO mapping
-names a site item's method, its identity provider's item and that provider's sign-in
-origin (ADR 0085); the management Vaults page lists them and removes one, as nothing
-prunes a mapping whose account no device has any more. An omitted optional field is
-absent from the replacement too: omitting `detailLinks` or `ssoMappings` removes the
+personal-detail links, SSO mappings and learned code senders at the expected owner
+revision. An SSO mapping names a site item's method, its identity provider's item and
+that provider's sign-in origin (ADR 0085); the management Vaults page lists them and
+removes one, as nothing prunes a mapping whose account no device has any more. A learned
+code sender (`codeSenders`, ADR 0092) names a registrable domain as `site`, a `channel`
+(`email` or `sms`), the `sender` (a lowercase domain, or a trimmed SMS sender of at most
+32 characters) and `learnedAt`, an ISO 8601 instant; at most 300, one per site, channel
+and sender ignoring case. No page shows them. An omitted optional field is absent from
+the replacement too: omitting `detailLinks`, `ssoMappings` or `codeSenders` removes the
 stored entries, as an empty list does. Callers that change another setting must
 include the entries they keep. The extension's device sync, extension profile editor
 and management editor send their full edited document. This replacement rule does not
@@ -790,44 +794,55 @@ FROM problem_log ORDER BY created_at DESC, seq DESC LIMIT 50;
 ## Codes and links sent to the person
 
 [ADR 0092](../../docs/adr/0092-codes-and-links-sent-to-the-person.md), in
-`src/code-waits/` and `src/routes/code-waits.ts`. Each owner has one `CodeWaits`
-Durable Object (binding `CODE_WAITS`, `idFromName(ownerId)`, SQLite storage); D1 holds
-nothing of it. `POST /v1/code-waits` takes `{ site, title, channel, kind, codeLength?,
-publicKey }`: the page's registrable domain (lowercase, Public Suffix List with its
-private section, no IP address), its title (at most 300 characters), `email`, `sms` or
-`any`, `code` or `link`, the code's length (4 to 10, code waits only) and the public
-P-256 ECDH JWK the extension made for this wait. The object stamps `since` with its own
-clock; `expires` is ten minutes later. A wait is the registering device's, and an owner
-holds at most 8 live waits.
+`src/code-waits/` and `src/routes/code-waits.ts`. Each owner has one `CodeWaits` Durable
+Object (`ctx.exports.CodeWaits`, no binding, `idFromName(ownerId)`, SQLite storage); D1
+holds nothing of it. `POST /v1/code-waits` takes
+`{ site, title, channel, kind, codeLength?, publicKey, senders? }`: the page's
+registrable domain (lowercase, Public Suffix List with its private section, no IP
+address), its title (at most 300 characters), `email`, `sms` or `any`, `code` or `link`,
+the code's length (4 to 10, code waits only), the public P-256 ECDH JWK the extension
+made for this wait, and the site's learned senders from the owner's synced `codeSenders`
+as `{ email, sms }`, at most 20 of each: lowercase domain names without a trailing dot,
+never an IP address or a bare public suffix, and trimmed SMS senders of 1 to 32
+characters without control characters. Absent `senders` is the same as none. The object
+stores the senders with the wait in the clear, as they are settings the service already
+holds, and never logs them. It stamps `since` with its own clock; `expires` is ten
+minutes later. A wait is the registering device's, and an owner holds at most 8 live
+waits.
 
-`offer(source, { senderDomains, smsSenders })` is a plain RPC method; fumi reaches it
-through `FumiOffer`, which is not built yet, so only tests call it. It first checks both
-arguments with Valibot (`src/code-waits/offer.ts`): an ISO timestamp or null as
-`receivedAt`, bounded strings, at most 20 codes of 4 to 10 digits and 50 `https` links
-of at most 2,048 characters; a source that fails matches nothing and leaves no result. A
-source matches a wait when fumi's receive time is in `[since, expires)` (none matches
-nothing), the channel fits, and: for mail, the DMARC-passing domain's registrable domain
-is the site or is exactly a domain listed for it in `senderDomains` (a listed
-`mail.example.com` is not widened to `example.com`, so it never matches); for SMS, the
-text names the site's registrable domain as a whole host name, or the sender is listed
-for the site in `smsSenders` (compared ignoring case). A text with a WebOTP line
-(`@site #code`) names only the site that line gives, whatever other domains it holds;
-otherwise a URL or domain in it counts, never a part of a longer name such as
-`notluma.com` or `evil_luma.com`. No IP address passes as a site, a listed domain, a
-DMARC domain or a link's host. The model check of SMS that name the site only in words
-is not built. A code wait takes the one distinct code of `codeLength` (any length
-without one); a link wait the one distinct `https` link, by its normalized URL, whose
-host passes the mail domain check and that has no user name or password, and it is given
-that normalized URL. Exactly one matching wait is given the value (`handled`); two or
-more become `ambiguous` (`not_applicable`); a matching wait that already holds a value
-becomes `spoiled` (`handled`), and one already ambiguous or spoiled stays the person's
-(`not_applicable`), so fumi still tells the person. Each result is kept by `operationId`
-with its `requestSha256` for seven days: the same pair again, or `receipt()`, answers it
-without matching again; the same `operationId` with another hash answers
-`not_applicable` without matching, and `receipt()` answers `not_found` for that hash.
-Offers run one at a time (`blockConcurrencyWhile`). If sealing the value fails, the
-wait is spoiled and the source answers `not_applicable`, as nothing of it was stored;
-the failure is caught so the object is never reset.
+`offer(source)` is a plain RPC method; fumi reaches it through `FumiOffer`, which is not
+built yet, so only tests call it. Each wait is matched with the senders it was
+registered with. It first checks the source with Valibot (`src/code-waits/offer.ts`): an
+ISO timestamp or null as `receivedAt`, bounded strings, at most 20 codes of 4 to 10
+digits and 50 `https` links of at most 2,048 characters; a source that fails matches
+nothing and leaves no result. A source matches a wait when fumi's receive time is in
+`[since, expires)` (none matches nothing), the channel fits, and: for mail, the
+DMARC-passing domain's registrable domain is the site (step 1), or the domain equals,
+ignoring case and a trailing dot, one of the wait's learned `email` senders (step 2; a
+learned `mail.example.com` matches neither `example.com` nor `other.example.com`, and a
+learned `example.com` does not match `mail.example.com`); for SMS, which gives only
+codes, the text names the site's registrable domain as a whole host name (step 1), or
+the sender equals one of the wait's learned `sms` senders, both trimmed and compared
+ignoring case (step 2). A text with a WebOTP line (`@site #code`) names only the site
+that line gives, whatever other domains it holds; otherwise a URL or domain in it
+counts, never a part of a longer name such as `notluma.com` or `evil_luma.com`. No IP
+address passes as a site, a listed domain, a DMARC domain or a link's host. The model
+check (step 3 of both, for mail of another domain and SMS that name the site only in
+words) is not built, so such a source matches nothing. A code wait takes the one
+distinct code of `codeLength` (any length without one); a link wait, from mail that
+passed step 1 or 2 only, the one distinct `https` link, by its normalized URL, whose
+host's registrable domain is the site or a learned `email` sender itself and that has no
+user name or password, and it is given that normalized URL. Exactly one matching wait is
+given the value (`handled`); two or more become `ambiguous` (`not_applicable`); a
+matching wait that already holds a value becomes `spoiled` (`handled`), and one already
+ambiguous or spoiled stays the person's (`not_applicable`), so fumi still tells the
+person. Each result is kept by `operationId` with its `requestSha256` for seven days:
+the same pair again, or `receipt()`, answers it without matching again; the same
+`operationId` with another hash answers `not_applicable` without matching, and
+`receipt()` answers `not_found` for that hash. Offers run one at a time
+(`blockConcurrencyWhile`). If sealing the value fails, the wait is spoiled and the
+source answers `not_applicable`, as nothing of it was stored; the failure is caught so
+the object is never reset.
 
 The value is stored only sealed to the wait's key: an ephemeral P-256 ECDH key,
 HKDF-SHA-256 with the wait ID as salt and `pateat code-wait v1` as info, and AES-256-GCM

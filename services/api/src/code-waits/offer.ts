@@ -1,9 +1,10 @@
 import * as v from "valibot";
 
-// What fumi offers `CodeWaits` (ADR 0092). Delivery 4 maps fumi's offer request onto
+// What fumi offers `CodeWaits` (ADR 0092). Delivery 5 maps fumi's offer request onto
 // this shape, keeping only https links and at most the bounded number of codes and
 // links; until then tests build it directly. `offer()` checks it with these schemas, and
-// a source that fails them matches nothing.
+// a source that fails them matches nothing. The learned senders the match reads come with
+// each wait, not with the offer.
 
 /** Codes and links one source may carry. */
 export const MAX_OFFER_CODES = 20;
@@ -54,21 +55,6 @@ export const codeOfferSchema = v.strictObject({
 });
 
 export type CodeOffer = v.InferOutput<typeof codeOfferSchema>;
-
-const listSchema = v.pipe(v.array(v.pipe(v.string(), v.maxLength(253))), v.maxLength(50));
-
-/** The owner's synced settings the match reads, keyed by a wait's `site`. */
-export const codeOfferOptionsSchema = v.strictObject({
-  /**
-   * Further mail domains that send for a site, such as `anthropic.com` for `claude.ai`,
-   * each compared exactly with the registrable domain of the domain that passed DMARC.
-   */
-  senderDomains: v.record(hostSchema, listSchema),
-  /** SMS senders recorded for a site after a login with their code completed. */
-  smsSenders: v.record(hostSchema, listSchema),
-});
-
-export type CodeOfferOptions = v.InferOutput<typeof codeOfferOptionsSchema>;
 
 /** fumi's owner offer results; `retryable_error` is never answered. */
 export type CodeOfferResult = "handled" | "not_applicable";

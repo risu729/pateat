@@ -731,8 +731,10 @@ are checked synchronously at the final settings mutation, after its asynchronous
 authorization reads. The service keeps
 excluded sites, allowed sites, site defaults and the synced vault policy per settings
 profile, and bindings, personal-detail links (`detailLinks`,
-[ADR 0061](adr/0061-personal-details-during-a-login.md)) and SSO mappings
-(`ssoMappings`, [ADR 0085](adr/0085-one-item-for-native-and-sso-login.md)) per owner,
+[ADR 0061](adr/0061-personal-details-during-a-login.md)), SSO mappings
+(`ssoMappings`, [ADR 0085](adr/0085-one-item-for-native-and-sso-login.md)) and learned
+code senders (`codeSenders`,
+[ADR 0092](adr/0092-codes-and-links-sent-to-the-person.md#learned-senders)) per owner,
 under one owner
 revision ([ADR 0024](adr/0024-settings-profiles.md),
 [ADR 0076](adr/0076-settings-profiles-delivered.md)). Each device uses one profile,
@@ -2796,7 +2798,7 @@ as before; changing the provisional log level does not change it (ADR 0038).
 | `vault.state` | warn for `unavailable`, `review-required` or `reauthentication-required`, even at a worker's first sight; else debug at the first sight, then info | connection pseudonym, state, previous state, sync sign-in, `synced` when a new snapshot was accepted |
 | `vault.sync` | info for a result, including `unchanged` since the person pressed Sync, and for `cancelled`, else warn | connection pseudonym, the settings-page Sync's result kind or error code, and the account mismatch check when there is one; on `crypto-failed`, the `check` that failed (the strict decryption checks `BITWARDEN_DECRYPT_CHECKS` in `packages/bitwarden/src/errors.ts`, `session-open` among them, `worker-exception` for a crypto Worker command that threw, `apps/extension/src/crypto/wire.ts`, and `cipher-count` when the Worker verified another number of items than were received), the refused item's pseudonym (`item`) and its server revision date (`revised`, local only), so the owner can find the item in Bitwarden. A `crypto-failed` without a check comes from the crypto host itself: a Worker that crashed or could not start a job, a refused open, a closed port or a malformed reply |
 | `vault.sign-in` | info, except warn for an error other than `cancelled` and `setup-expired` and for an email code that was not sent | the settings-page sign-in step (`begin` for the password, `continue` for the code, `send-email-code`, or `keep-alive` only when the heartbeat found the sign-in gone) and its result kind, `code-refused` when the server refused the code and the sign-in still waits, email send result or error code. The account mismatch check, and on `crypto-failed` the same `check`, `item` and `revised` as `vault.sync`. No connection: a new connection's challenge shows before its ID is listed |
-| `vault.check` | debug for `unchanged` and the same outcome as the connection's last stored check other than `synced`, a `failed` one only with the same `cause`, `status`, `check` and `item`, also after the worker restarted (such as a sign-in that still needs the password, where no request is sent); `deferred` is info when it is changed (the first deferral of its run, or its `blockedBy` or `overLimit` differs from the connection's last reported deferral, or this worker reported none), else debug; `skipped` is info when it is `pending` and changed (its `reason` differs from the last pending skip's), else debug; both memories outlive alternating deferrals and skips and are forgotten when the run ends ([#1819](https://github.com/risu729/pateat/issues/1819)); otherwise info for `synced`, else warn | connection pseudonym and the automatic check's outcome (ADR 0025): `unchanged`, `synced`, `deferred`, `rate-limited`, `failed`, `reauthentication-required`, `account-deleted` or `skipped`; every `failed` check includes a `cause` code (`exception` for a thrown error), and `status` for an HTTP error; a `crypto-failed` one also the `check`, `item` and `revised` that `vault.sync` records. A `deferred` check includes `blockedBy` (`replacing`, `pages` or `login`: what refused the replacement hold), `deferredMs` (how long the run of deferrals has lasted, 0 for its first) and `overLimit` (whether the hold found the run past the two-minute limit when it refused, after which a login no longer holds it); a `skipped` one includes a `reason` code (`busy`, `no-configuration`, `no-vault`, `locked`, `session-none`, `session-unavailable`, `changed`, `not-permitted`, `refresh-claimed`, `stale`, `cancelled`, `timeout-unclosed` or `timeout-check-failed`) and `pending` when a run of deferrals was recorded, so a found change still waits. Only the brief skips `busy`, `changed`, `refresh-claimed`, `stale` and `cancelled` keep that run and its two-minute limit; every other skip and every other outcome ends it (ADR 0025 amendment of 2026-11-27). These fields stay on the device. A failure with a new cause, status, check or refused item warns again, so an outage of a self-hosted server sends one warning, not one per check; the schedule stores the last failure's cause, status, check and item ID only for this comparison and never reads them |
+| `vault.check` | debug for `unchanged` and the same outcome as the connection's last stored check other than `synced`, a `failed` one only with the same `cause`, `status`, `check` and `item`, also after the worker restarted (such as a sign-in that still needs the password, where no request is sent); `deferred` is info when it is changed (the first deferral of its run, or its `blockedBy` or `overLimit` differs from the connection's last reported deferral, or this worker reported none), else debug; `skipped` is info when it is `pending` and changed (its `reason` differs from the last pending skip's), else debug; both memories outlive alternating deferrals and skips and are forgotten when the run ends ([#1819](https://github.com/risu729/pateat/issues/1819)); otherwise info for `synced`, else warn | connection pseudonym and the automatic check's outcome (ADR 0025): `unchanged`, `synced`, `deferred`, `rate-limited`, `failed`, `reauthentication-required`, `account-deleted` or `skipped`; every `failed` check includes a `cause` code (`exception` for a thrown error), and `status` for an HTTP error; a `crypto-failed` one also the `check`, `item` and `revised` that `vault.sync` records. A `deferred` check includes `blockedBy` (`replacing`, `pages` or `login`: what refused the replacement hold), `deferredMs` (how long the run of deferrals has lasted, 0 for its first) and `overLimit` (whether the hold found the run past the two-minute limit when it refused, after which a login no longer holds it, and `pages` means a page announcement, passkey request or site count still held the vault five seconds after new ones were kept out, or within a minute after such a wait for any connection, ADR 0025 amendment of 2026-12-11); a `pages` deferral also includes `holders` (how many held the vault) and `heldMs` (how long the earliest of them had held it); a `skipped` one includes a `reason` code (`busy`, `no-configuration`, `no-vault`, `locked`, `session-none`, `session-unavailable`, `changed`, `not-permitted`, `refresh-claimed`, `stale`, `cancelled`, `timeout-unclosed` or `timeout-check-failed`) and `pending` when a run of deferrals was recorded, so a found change still waits. Only the brief skips `busy`, `changed`, `refresh-claimed`, `stale` and `cancelled` keep that run and its two-minute limit; every other skip and every other outcome ends it (ADR 0025 amendment of 2026-11-27). These fields stay on the device. A failure with a new cause, status, check or refused item warns again, so an outage of a self-hosted server sends one warning, not one per check; the schedule stores the last failure's cause, status, check and item ID only for this comparison and never reads them |
 | `vault.refresh` | debug for `refreshed`, info for `not-sent`, else warn | connection pseudonym; `not-sent` when no usable session was refreshed and no refresh was sent, with why: `no-session`, `no-refresh-token`, `claimed` (another refresh in this worker holds it), `provider-permission-required`, `cancelled` or the store's error code; `refreshed`, `restored` (the session was put back after a network failure, timeout, 429 or 5xx), `rejected`, `account-mismatch` or `failed` (a non-retryable error drops the claim's refresh token so the sync sign-in needs the password; a store error leaves the claim to resume; a conflict means forget or a password sign-in replaced it); the transport or store error code and HTTP status when there is one |
 | `service.sync` | warn when a change was left out as `unreadable`; debug for `synced`, `incomplete`, `not-connected` unless a recipe was added, updated or removed, then info; info for `unreachable`, since a device offline for a while would otherwise fill the warnings, and `busy` (a settings write that waits for a login, a sync superseded by a later one, or attempts that ran out); else warn | recipe and settings sync outcome; `full`, or `recipes` for a recipes-only run after a judged page; recipes added, updated and removed in the cache; `unreadable`, active changes left out because this build cannot read their recipe ([minimal service](#minimal-service)); how long the run's requests took, added up ([timing](#request-and-login-timing)): `roundTripMs`, and `serverMs` and `networkMs` when every answer named the service's time |
 | `service.outcome` | info for `kept` and `failed:unreachable`, else warn | recipe ID and revision (`recipeRevision`), the chooser branch, and the result of one [first login result](#first-login-results-on-the-service) request: `kept`, `refused`, `rejected` or `failed:<code>` |
@@ -3436,7 +3438,12 @@ login. Writes of personal-details links wait the same way
 2026-10-25 08:41 UTC). The vault replacement waits
 ([ADR 0025](adr/0025-automatic-vault-sync.md)), and so does the settings sync's local
 write, for at most two minutes, counted from the first deferred write until a sync runs
-with no login in progress. An attempt counts until it ends or its result settles as
+with no login in progress. Past those two minutes, the replacement also keeps new page
+announcements, passkey requests and site counts out for up to five seconds while those
+holding the vault leave; one that holds it longer still defers it, and the next such
+wait comes a minute later
+([ADR 0025 amendment of 2026-12-11](adr/0025-automatic-vault-sync.md#amendment-2026-12-11-past-the-limit-a-replacement-keeps-new-pages-out)).
+An attempt counts until it ends or its result settles as
 unknown, also between pages and after a worker restart (one that waits for the site ends
 150 seconds after that wait began at the latest, ADR 0022), and a settled one counts
 again only while the extension checks or judges one of its pages. A settled attempt can
@@ -4381,10 +4388,27 @@ use in `recipe_layout_uses` and which call made each part of a recipe in
 `recipe_unit_sources` ([recipe layouts](#recipe-layouts)), as described in
 [its README](../services/api/README.md).
 
+The owner part `codeSenders` holds at most 300 senders learned for a site's codes, each
+`{ site, channel, sender, learnedAt }`: the site's registrable domain, `email` with the
+lowercase domain that passed DMARC, or `sms` with the trimmed sender the phone reported
+(at most 32 characters), and the ISO 8601 instant it was learned. There is one entry per
+site, channel and sender, ignoring case (`codeSenderKey`); `learnCodeSender` replaces an
+entry learned again in place with its new instant and, past 300 entries or 32 KiB of
+JSON (`MAX_CODE_SENDERS_BYTES`), drops the entry learned longest ago, and device sync
+merges the list entry by entry like `ssoMappings` and then drops the oldest learned past
+those caps the same way, so two devices that each learned some never refuse a merge. An
+import counts each changed sender as another setting. Nothing adds to the list yet: the
+`sent-code` handler learns a sender after a login that a code matched through the model
+check completed (ADR 0092, deliveries 5 and 6). No settings page shows or edits it.
+
 The extension's side of a wait (`apps/extension/src/service/code-waits.ts`, not used by
 logins yet) sends only the page's registrable domain (none for an IP address,
 `localhost` or a bare public suffix), its title, the channel, the kind, a code length
-within the contract's bounds and the public half of a P-256 ECDH key made for that wait.
+within the contract's bounds, the site's learned senders and the public half of a P-256
+ECDH key made for that wait. `learnedCodeWaitSenders` picks a site's senders from
+`codeSenders`, the 20 learned last of each channel; the service matches the wait with
+those senders only
+([API](../services/api/README.md#codes-and-links-sent-to-the-person)).
 The private key cannot be exported and is kept only in the worker's memory, by wait ID,
 never in storage; acknowledging or removing the wait forgets it, and a wait whose key a
 restarted worker no longer holds ends `lost`, upon which the caller removes it. Only
@@ -4580,8 +4604,8 @@ people.
   parts. A refused composition answers 413 `settings_limit` without changing settings,
   the revision or the writing device's acknowledgement. Device sync and both profile
   editors retain pending edits and report the size failure; device sync retries after
-  entries are reduced. Writes replace the shared parts too: omitting `detailLinks` or
-  `ssoMappings` clears them rather than retaining earlier entries.
+  entries are reduced. Writes replace the shared parts too: omitting `detailLinks`,
+  `ssoMappings` or `codeSenders` clears them rather than retaining earlier entries.
 - The inference request log, login result codes and login records are kept one year
   (owner, 2026-10-18). The log's calls are bounded by the $5 daily spend limit; requests
   answered without a call are logged too (owner, 08:04 UTC) within the request limit

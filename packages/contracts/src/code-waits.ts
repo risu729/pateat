@@ -1,5 +1,9 @@
 import * as v from "valibot";
-import { registrableSite } from "./site";
+import {
+  codeEmailSenderSchema,
+  codeSiteSchema,
+  codeSmsSenderSchema,
+} from "./settings/code-senders";
 
 // A wait for a code or sign-in link sent to the person (ADR 0092): what a device sends
 // to `POST /v1/code-waits` and what `GET /v1/code-waits/:id` answers.
@@ -38,14 +42,20 @@ export const codeWaitPublicKeySchema = v.strictObject({
  * A page's registrable domain by the Public Suffix List with its private section, in
  * lowercase, such as `luma.com` or `foo.vercel.app`; never an IP address or `localhost`.
  */
-export const codeWaitSiteSchema = v.pipe(
-  v.string(),
-  v.maxLength(253),
-  v.check(
-    (site) =>
-      site.includes(".") && !/^[\d.]+$/u.test(site) && registrableSite(`https://${site}`) === site,
-  ),
-);
+export const codeWaitSiteSchema = codeSiteSchema;
+
+/** Learned senders of each channel one wait may send. */
+export const MAX_CODE_WAIT_SENDERS = 20;
+
+/**
+ * The site's learned senders (ADR 0092, Learned senders), from the owner's synced
+ * `codeSenders`: mail domains that passed DMARC and SMS senders whose codes match without
+ * the model check.
+ */
+export const codeWaitSendersSchema = v.strictObject({
+  email: v.pipe(v.array(codeEmailSenderSchema), v.maxLength(MAX_CODE_WAIT_SENDERS)),
+  sms: v.pipe(v.array(codeSmsSenderSchema), v.maxLength(MAX_CODE_WAIT_SENDERS)),
+});
 
 export const codeWaitChannelSchema = v.picklist(["email", "sms", "any"]);
 export const codeWaitKindSchema = v.picklist(["code", "link"]);
@@ -58,6 +68,8 @@ export const codeWaitRequestSchema = v.pipe(
     kind: codeWaitKindSchema,
     codeLength: v.optional(codeWaitCodeLengthSchema),
     publicKey: codeWaitPublicKeySchema,
+    /** Absent is the same as no learned senders. */
+    senders: v.optional(codeWaitSendersSchema),
   }),
   v.check((wait) => wait.kind === "code" || wait.codeLength === undefined),
 );
@@ -111,6 +123,7 @@ export const codeWaitStatusSchema = v.variant("status", [
 ]);
 
 export type CodeWaitRequest = v.InferOutput<typeof codeWaitRequestSchema>;
+export type CodeWaitSenders = v.InferOutput<typeof codeWaitSendersSchema>;
 export type CodeWaitPublicKey = v.InferOutput<typeof codeWaitPublicKeySchema>;
 export type CodeWaitCreated = v.InferOutput<typeof codeWaitCreatedSchema>;
 export type SealedCodeWaitValue = v.InferOutput<typeof sealedCodeWaitValueSchema>;
