@@ -122,7 +122,8 @@ export async function runCall<T>(
         if (error instanceof Unsent) return { status: "unavailable", reason: error.reason };
         throw error;
       }
-      if (first.outcome.status === "ok")
+      // A request that asks Claude itself beside Clef takes Clef's outcome as it is.
+      if (first.outcome.status === "ok" || call.firstChoice.alone)
         return {
           status: "called",
           ...first,
@@ -133,6 +134,12 @@ export async function runCall<T>(
       const stopped = await limitReached(db, ownerId, Date.now());
       if (stopped) return { status: "unavailable", reason: stopped };
     }
+
+    // Clef alone could not be asked through the binding (no binding, or a device's key):
+    // such a request goes on to neither Claude nor a device. No caller sends one; the
+    // reason is the nearest the contract has, a model the service is not set up to call.
+    if (call.firstChoice?.alone)
+      return { status: "unavailable", reason: credentialUnavailable.not_configured };
 
     // A device with its own key and a Cloudflare token makes Clef's calls itself, as it
     // makes Claude's (ADR 0083): they come first among its calls, and Claude's follow.

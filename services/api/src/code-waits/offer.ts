@@ -2,9 +2,9 @@ import * as v from "valibot";
 
 // What fumi offers `CodeWaits` (ADR 0092), as `FumiOffer` maps fumi's owner offer onto it
 // (`../fumi/request.ts`): only codes of 4 to 10 letters and digits, without the separators
-// a text writes in them, and at most the bounded number of codes and links. `offer()` checks it with these schemas, and a source that fails them
-// matches nothing. The learned senders the match reads come with each wait, not with the
-// offer.
+// a text writes in them, and at most the bounded number of codes and links. `offer()`
+// checks it with these schemas, and a source that fails them matches nothing. The learned
+// senders and keywords the match reads come with each wait, not with the offer.
 
 /**
  * A code as typed: 4 to 10 ASCII letters and digits, the lengths fumi's extractor gives
@@ -86,5 +86,10 @@ export type StoredOfferResult = "handled" | "not_applicable";
  */
 export type CodeOfferResult = StoredOfferResult | "rejected" | "retryable_error";
 
-/** A wait the model check is asked about for one source, by its page's site and title. */
-export type ModelQuestion = { waitId: string; site: string; title: string };
+/**
+ * A wait the model check is asked about for one source, by its page's site and title.
+ * `learnKeywords` when the wait's site has no learned keyword on the source's channel, so
+ * the check asks Claude beside Clef for the words that name it (ADR 0092, Learned senders
+ * and keywords).
+ */
+export type ModelQuestion = { waitId: string; site: string; title: string; learnKeywords: boolean };

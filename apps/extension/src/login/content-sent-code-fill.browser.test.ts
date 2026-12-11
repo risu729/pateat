@@ -178,11 +178,35 @@ describe("the fill of a sent code with letters (ADR 0092)", () => {
       "a tel input",
       `<input id="code" type="tel" autocomplete="one-time-code" maxlength="8" aria-describedby="hint">`,
     ],
+    [
+      "inputmode tel",
+      `<input id="code" autocomplete="one-time-code" inputmode="tel" aria-describedby="hint">`,
+    ],
+    [
+      "a pattern of as many digits",
+      `<input id="code" autocomplete="one-time-code" pattern="\\d{8}" aria-describedby="hint">`,
+    ],
   ])("refuses it, typing nothing, for an input with %s", async (_, inputs) => {
     await install(inputs);
     expect(await watch()).toEqual({ ok: true });
     expect(await fillCode("VXN4Y67L")).toEqual(letters);
     expect($("#code").value).toBe("");
+  });
+
+  it("leaves a pattern that takes no code of that length to the fill's own checks", async () => {
+    // Six digits: the pattern refuses eight characters of any kind, letters or not, so the
+    // page's own validity answers, as for any value its pattern refuses.
+    await install(
+      `<input id="code" autocomplete="one-time-code" pattern="[0-9]{6}" aria-describedby="hint">`,
+    );
+    expect(await watch()).toEqual({ ok: true });
+    expect(await fillCode("VXN4Y67L")).toEqual({
+      ok: false,
+      reason: "fill-rejected",
+      detail: "input-pattern-mismatch",
+      fieldIndex: 0,
+      mutation: "possible",
+    });
   });
 
   it("still types a code of digits into a digits-only input", async () => {

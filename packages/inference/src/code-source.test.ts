@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { codeSourceKeywords, createCodeSourceDecider, createCodeSourceJudge } from "./code-source";
 import { decisionModel, textModel, textResult } from "./testing/fake-models";
 
-// ADR 0092, Matching, step 3: a synthetic masked SMS asked about a synthetic site.
+// ADR 0092, Matching, step 4: a synthetic masked SMS asked about a synthetic site.
 
 const limits = { timeoutMs: 1_000, maxInputBytes: 16_384 };
 const request = {
@@ -94,60 +94,66 @@ describe("code source check", () => {
 });
 
 describe("keywords of a code source (ADR 0092, Learned senders and keywords)", () => {
-  const masked = {
+  const mail = {
+    channel: "email" as const,
+    sender: "smbc.co.jp",
+    subject: "【三井住友銀行】Luma: your sign-in code",
+    text: "Your sign-in code is [code]. Visit [link]. Code 2468 ref. Example Bank",
+  };
+  const sms = {
+    channel: "sms" as const,
     sender: "SMBC",
-    subject: "【三井住友銀行】ワンタイムパスワードのお知らせ",
-    text: "Luma: your sign-in code is [code]. Visit [link] or smbc.co.jp. Code 2468 ref.",
+    text: "\n【三井住友銀行】楽天からのお知らせ Luma [code]\nExample Bank: do not share it.",
   };
 
-  it("keeps words found whole in the sender, subject or text, ignoring letter case", () => {
-    expect(codeSourceKeywords(["smbc", "三井住友銀行", "Luma"], masked)).toEqual([
-      "smbc",
+  it("keeps words found whole in a mail's sender or subject, ignoring letter case", () => {
+    expect(codeSourceKeywords(["SMBC", "三井住友銀行", "Luma"], mail)).toEqual([
+      "SMBC",
       "三井住友銀行",
       "Luma",
     ]);
-    expect(codeSourceKeywords(["smbc.co.jp"], masked)).toEqual(["smbc.co.jp"]);
+    expect(codeSourceKeywords(["smbc.co.jp"], mail)).toEqual(["smbc.co.jp"]);
+  });
+
+  it("keeps at most three words of an SMS's sender or first line, none of a mail's text", () => {
+    expect(codeSourceKeywords(["SMBC", "三井住友銀行", "Luma", "楽天"], sms)).toEqual([
+      "SMBC",
+      "三井住友銀行",
+      "Luma",
+    ]);
+    expect(codeSourceKeywords(["楽天"], sms)).toEqual(["楽天"]);
+    expect(codeSourceKeywords(["Example Bank"], sms)).toEqual([]);
+    expect(codeSourceKeywords(["Example Bank"], mail)).toEqual([]);
   });
 
   it("normalizes a keyword with NFKC and keeps one per word ignoring letter case", () => {
-    expect(codeSourceKeywords(["ＳＭＢＣ", "SMBC", " Luma "], masked)).toEqual(["SMBC", "Luma"]);
-  });
-
-  it("keeps at most three", () => {
-    const text = "Alpha Beta Gamma Delta";
-    expect(codeSourceKeywords(["Alpha", "Beta", "Gamma", "Delta"], { ...masked, text })).toEqual([
-      "Alpha",
-      "Beta",
-      "Gamma",
-    ]);
+    expect(codeSourceKeywords(["ＬＵＭＡ", "Luma", " Luma "], mail)).toEqual(["LUMA"]);
   });
 
   it("refuses a word not in the input, or only part of a word", () => {
-    expect(codeSourceKeywords(["Mizuho", "SMB", "uma"], masked)).toEqual([]);
+    expect(codeSourceKeywords(["Mizuho", "SMB", "uma", "住友", "三井"], mail)).toEqual([]);
   });
 
-  it("refuses masks, numbers, generic words and words too short or too long", () => {
+  it("refuses masks, numbers, generic and lower-case words and words too short or too long", () => {
+    const subject = `${mail.subject} Lu ${"X".repeat(41)} 銀 luma Your Do not share OTP`;
     expect(
       codeSourceKeywords(
         [
           "[code]",
           "[link]",
-          "your sign-in code is [code]",
+          "your sign-in code",
           "2468",
           "code",
-          "Code",
-          "ワンタイムパスワード",
-          "お知らせ",
+          "luma",
+          "Your",
+          "Do not share",
+          "OTP",
           "Lu",
           "銀",
-          "x".repeat(41),
+          "X".repeat(41),
         ],
-        { ...masked, text: `${masked.text} Lu ${"x".repeat(41)} 銀` },
+        { ...mail, subject },
       ),
     ).toEqual([]);
-  });
-
-  it("takes a two-character word of Japanese writing", () => {
-    expect(codeSourceKeywords(["銀行", "住友"], masked)).toEqual(["住友"]);
   });
 });

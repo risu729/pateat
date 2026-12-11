@@ -191,8 +191,9 @@ code page; a code that arrived earlier is the person's that time.
   nothing.
   1. The domain has the wait's `site` as its registrable domain.
   2. The domain is a learned sender of the wait (below).
-  3. For a `code` wait only, the sender, subject or text holds a learned keyword of the
-     wait (below; owner, 10:50 UTC).
+  3. For a `code` wait only, the sender or subject holds a learned keyword of the wait
+     (below; owner, 10:50 UTC). A mail's text is not read for one: any mail may quote a
+     name there, and a sender that gave a working code is learned anyway.
   4. Otherwise, for a `code` wait only, the same model check as step 4 of SMS, with the
      domain as the sender and the subject and text masked the same way.
 - **SMS**, whose sender is only what the phone reported, in this order (owner, 04:52
@@ -206,12 +207,18 @@ code page; a code that arrived earlier is the person's that time.
   4. Otherwise the service asks a model whether the text's sender names the site: the
      site, the title, the sender and the text with every code and link replaced by
      `[code]` and `[link]`; the answer is `yes`, `no` or `unclear`, and only `yes`
-     matches. With `yes` the model also quotes up to three words of what it read that
-     name the site, which the extension learns as keywords. Clef answers first and
-     Claude when Clef does not ([ADR 0083](0083-clef-first-for-sign-in-forms.md)). fumi
-     waits at most 5,000 ms for an offer, so the model gets at most 3,500 ms; past that
-     the source does not match. The inference log keeps the answer and how many keywords
-     came, never the text or a keyword.
+     matches. Clef answers first and Claude when Clef does not
+     ([ADR 0083](0083-clef-first-for-sign-in-forms.md)). With `yes` Claude also quotes
+     up to three words of what it read that name the site, which the extension learns as
+     keywords; Clef's yes-or-no answer names none. So while the wait's site has no
+     learned keyword on the source's channel, Claude is asked beside Clef, at the same
+     time and in the same budget: Clef's sure answer still decides, and its `yes` takes
+     Claude's keywords only when Claude also answered `yes` in time; when Clef abstains
+     or fails, that Claude call decides, with no second one. Once the site has a keyword
+     on the channel, Clef is asked alone first, as before. fumi waits at most 5,000 ms
+     for an offer, so the models get at most 3,500 ms; past that the source does not
+     match. The inference log keeps each call's answer and how many keywords came, never
+     the text or a keyword.
 - **Code**: exactly one code of `codeLength` characters when the wait has one; a code
   is 4 to 10 letters and digits (owner, 10:50 UTC).
 - **Link**: a `link` wait, mail that passed step 1 or 2 of the mail check, and exactly
@@ -267,14 +274,21 @@ sources from that sender, or holding one of those keywords, match without a mode
 
 - Only a code learns a sender or keyword, and only one that matched through the model; a
   link never does.
-- A keyword is a word or name of the masked sender, subject or text, as the model
-  quoted it with its `yes`: kept only when it is found there as a whole word, has 3 to
-  40 characters (2 in Chinese, Japanese or Korean writing), holds a letter, holds no
-  `[code]` or `[link]` and is not a generic word of a short stop list (`code`,
-  `verification`, `password`, `ログイン`, `認証`, `コード` and the like). It matches a
-  later source of the same channel whose masked sender, subject or text holds it, after
-  NFKC and ignoring letter case, as a whole word, or anywhere for a keyword in Chinese,
-  Japanese or Korean writing, which has no spaces between words.
+- A keyword is a word or name that Claude quoted with its `yes`, kept only when it is
+  found as a whole word in the masked sender or subject of a mail, or the masked sender
+  or first line of an SMS (where a bracketed header such as `【三井住友銀行】` stands);
+  has 3 to 40 characters (2 in Chinese, Japanese or Korean writing); holds a letter and
+  no `[code]` or `[link]`; is shaped like a name (an upper-case Latin letter, a digit, a
+  dot inside, or another writing than Latin, so never a word in lower-case Latin letters
+  alone); and is not a generic word of a stop list (`code`, `verification`, `password`,
+  `Your`, `Minutes`, `Do not share`, `Google Play`, `ログイン`, `認証`, `コード` and the
+  like). It matches a later source of the same channel whose masked sender or subject
+  (mail) or sender or text (SMS) holds it, after NFKC and ignoring letter case, as a
+  whole word: whitespace, punctuation (the dot of a domain included), brackets such as
+  `【】「」『』（）[]` and Hiragana end a word, while Han, Katakana, other letters and
+  digits carry it on, for a keyword of any writing. So `SMBC` is in `【SMBC】`,
+  `SMBCからのお知らせ` and `smbc.co.jp` but not in `【SMBC日興証券】`, and `楽天` is not
+  in `【楽天銀行】`.
 - They merge between devices entry by entry like the other synced lists
   ([ADR 0076](0076-settings-profiles-delivered.md)). The list holds at most 300 entries
   and 32 KiB of JSON; past that the oldest learned entry goes.
@@ -324,8 +338,13 @@ does others. Whether the popup shows the code itself is not decided.
 - A login whose code arrives before its wait, the first time on a site, still needs the
   person.
 - SMS that name the site only in words, and mail from another domain, cost one model
-  call each while a wait runs, until a working code teaches Pateat the sender or a
-  keyword that names the site.
+  check each while a wait runs, until a working code teaches Pateat the sender or a
+  keyword that names the site. While the site has no learned keyword on the source's
+  channel, the check asks Claude beside Clef, so a source Clef is sure of costs one
+  Claude call more than Clef alone, until the site and channel have a keyword. Keywords
+  are learned from a code the check matched, Clef's sure `yes` included, when Claude
+  beside it also answered `yes` within the budget; so a `yes` Clef was sure of waits for
+  Claude's answer, at most to the budget's end.
 - Every offer to Pateat runs after Kogane's; fumi's backlog and Kogane's retries delay
   it.
 - Without fumi's changes (SMS offered to owners, several RPC owners, a `channel` match
@@ -668,7 +687,10 @@ confirmed by the owner:
 
 The owner's decision of 2026-12-11 10:50 UTC (above) asked for both; the choices below
 were made by an agent while building it where the owner's words leave room, and are not
-confirmed by the owner:
+confirmed by the owner. An independent review the same day found that keywords were
+learned only when Clef was unsure, and that a keyword matched too broadly; Claude beside
+Clef, the word boundaries, the name shape and the split between what is learned and what
+is read come from it:
 
 - **The shape of a code**: 4 to 10 ASCII letters and digits, the lengths fumi's
   extractor gives (`src/verification-code.ts` at
@@ -677,19 +699,48 @@ confirmed by the owner:
   the letter case the text wrote. A wait's `codeLength` and a split code count its
   characters. Masking already covered letters, however split and in any case.
 - **Typing it**: a code with a letter goes only into inputs that take letters. A number
-  or tel input, `inputmode="numeric"` or `"decimal"`, or a `pattern` that refuses the
-  code (or, for a split code, its character) takes digits only: the document then types
-  nothing (`code-letters`), the login ends `challenge` with the page left to the person,
-  the log says `ended` with `letters`, and the popup's notice says the code has letters
-  but the page's code field takes digits only. A split code gets one character per
+  or tel input, `inputmode="numeric"`, `"decimal"` or `"tel"`, or a `pattern` that
+  refuses the code (or, for a split code, its character) but takes as many digits, takes
+  digits only: the document then types nothing (`code-letters`), the login ends
+  `challenge` with the page left to the person, the log says `ended` with `letters`, and
+  the popup's notice says the code has letters but the page's code field takes digits
+  only. A pattern that refuses digits of the code's length too refuses more than
+  letters, and the fill's own checks answer it as for any value a page's pattern refuses
+  (`fill-rejected`, `input-pattern-mismatch`). A split code gets one character per
   input.
 - **The model's keywords**: Claude's answer gains `keywords`, at most three words copied
-  from the masked sender, subject or text; a keyword the rule above refuses is dropped,
-  never the answer with it, so the check's prompt version changed. Clef's yes-or-no
-  question gives none, and no second question asks for them: a code Clef matched teaches
-  its sender alone. The request log keeps how many keywords came, never one. The service
-  seals the keywords the contract takes with a value the model matched, as `keywords`
-  beside `via: "model"`.
+  from the masked sender or subject of a mail, or the masked sender or first line of an
+  SMS; a keyword the rule above refuses is dropped, never the answer with it, so the
+  check's prompt version changed. The request log keeps how many keywords came, never
+  one. The service seals the keywords the rule of what is learned takes
+  (`codeKeywordAllowed`) with a value the model matched, as `keywords` beside
+  `via: "model"`.
+- **Claude beside Clef**: Clef's yes-or-no question gives no keywords, so first only a
+  code Claude matched, one Clef was unsure of, taught any; most codes Clef matches would
+  have taught none, and the check would have run again each time. So while the wait's
+  site has no learned keyword on the source's channel (`learnKeywords`, from
+  `modelQuestions`), the service asks Claude beside Clef: the extra call starts once
+  Clef's request holds one of the owner's call slots, so it never takes the last slot
+  from the call that decides, and it runs in the same 3,500 ms budget under the same
+  credential, slot and spend rules, logged as its own judge row with its answer and how
+  many keywords came. Clef's sure answer decides; its `yes` is sealed with Claude's
+  keywords only when Claude also answered `yes` before the budget ended, and with none
+  otherwise, so a code Clef matched then teaches its sender alone. When Clef abstains or
+  fails, the Claude call already running decides, and none is made after it. An owner
+  without a Claude credential gets neither call, as before; a service without the
+  Workers AI binding asks Claude alone, whose answer has its keywords anyway. The cost
+  is one Claude call per source the check asks about, until the site and channel have a
+  keyword; a `no` Clef was sure of does not wait for it, and its call still ends,
+  charged and logged.
+- **What is learned and what is read**: the stored list, a wait's keywords and a sealed
+  value check a keyword's shape only (`codeKeywordShaped`: NFKC, 2 to 40 characters, a
+  letter, no control character, no `[code]` or `[link]`). The rule of what is worth
+  learning (`codeKeywordAllowed`: its length by writing, its name shape and the stop
+  list) applies only where a keyword is learned: the model's answer
+  (`codeSourceKeywords`), the sealed value (`learnableKeywords`) and the extension's
+  settings change (`learnedEntries`). A stored keyword the rule no longer takes, as
+  after the stop list grows, still parses, and `learnedCodeWaitSenders` leaves it out of
+  the wait instead.
 - **One list**: a keyword is an entry of the same synced `codeSenders` list,
   `{ site, channel, keyword, learnedAt }` beside a sender's
   `{ site, channel, sender, learnedAt }`, so senders and keywords share its 300 entries
@@ -698,13 +749,26 @@ confirmed by the owner:
   keeps its name.
 - **A keyword is per channel**: one learned from an SMS matches SMS only, and one
   learned from mail matches mail only, as a sender is.
-- **Where it is read**: in the sender, subject and text as masked for the model, so a
-  keyword is never found inside a link or a code; an SMS with a WebOTP line for another
-  host is never matched by a keyword, as it is never asked about.
+- **Where it is read**: in a mail's sender and subject, or an SMS's sender and text, as
+  masked for the model, so a keyword is never found inside a link or a code; an SMS with
+  a WebOTP line for another host is never matched by a keyword, as it is never asked
+  about. A mail's text is neither read for a keyword nor learned from: the authenticated
+  domain learned with the same code already matches that sender's mail, and any mail may
+  quote a name in its text. Chosen against learning from a mail's text too, as such a
+  keyword could only match a later subject.
+- **Word boundaries**: a keyword matches only with a boundary on both sides, for Latin
+  and Chinese, Japanese or Korean writing alike (above). Hiragana ends a word because
+  Japanese writes particles after a name (`SMBCからの`), unless the keyword's own end is
+  Hiragana (`ゆうちょ`), where the next Hiragana carries it on. The dot is punctuation,
+  so a learned `SMBC` is found in `smbc.co.jp`. Two characters stay enough for a keyword
+  of Chinese, Japanese or Korean writing (`楽天`): with a boundary needed on both sides,
+  `楽天` is never found inside `楽天銀行`, so a minimum of three would only refuse short
+  names.
 - **Learning**: the same gate as a sender's (delivery 6): a code Pateat typed that the
   model matched, followed straight by `authenticated`. The sender and keywords are
-  written in one settings change; an entry the contract refuses is left out, and the log
-  line `learned` carries how many keywords were learned, never a keyword.
+  written in one settings change; an entry the contract refuses, or a keyword the rule
+  of what is learned refuses, is left out, and the log line `learned` carries how many
+  keywords were learned, never a keyword.
 
 ## Delivery
 

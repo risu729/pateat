@@ -214,8 +214,16 @@ describe("learned code keywords (ADR 0092)", () => {
     );
   });
 
-  it("take a keyword that names a site, by a simple rule", () => {
-    for (const word of ["SMBC", "三井住友銀行", "住友", "Luma", "smbc.co.jp", "Example Bank"])
+  it("learn a keyword that names a site, by a simple rule", () => {
+    for (const word of [
+      "SMBC",
+      "三井住友銀行",
+      "住友",
+      "Luma",
+      "smbc.co.jp",
+      "LINE2",
+      "Example Bank",
+    ])
       expect(codeKeywordAllowed(word)).toBe(true);
     for (const word of [
       "Lu",
@@ -229,6 +237,18 @@ describe("learned code keywords (ADR 0092)", () => {
       "コード",
       "ログイン",
       "password",
+      "luma",
+      "example bank",
+      "Your",
+      "Minutes",
+      "Hello",
+      "Thanks",
+      "Expires",
+      "Do not share",
+      "App Store",
+      "Google Play",
+      "OTP",
+      "有効期限",
       "[code]",
       "SMBC [link]",
       " SMBC",
@@ -237,6 +257,14 @@ describe("learned code keywords (ADR 0092)", () => {
       "SM\u0007BC",
     ])
       expect(codeKeywordAllowed(word)).toBe(false);
+  });
+
+  it("read a stored keyword by its shape alone, so a word no longer learned still parses", () => {
+    // Generic, lower-case or two Latin letters: never learned now, but kept readable.
+    const list = [keyword("code"), keyword("luma"), keyword("Lu"), keyword("Your")];
+    expect(v.is(localSettingsSchema, settings(list))).toBe(true);
+    for (const word of ["2468", "[code]", "銀", " SMBC", "ＳＭＢＣ", "x".repeat(41)])
+      expect(v.is(localSettingsSchema, settings([keyword(word)]))).toBe(false);
   });
 
   it("hold one entry per site, channel and keyword, after NFKC and ignoring letter case", () => {
@@ -279,18 +307,38 @@ describe("a learned keyword in a text (ADR 0092)", () => {
   it("is found as a whole word, ignoring letter case and after NFKC", () => {
     expect(codeKeywordIn("Your SMBC code is [code]", "smbc")).toBe(true);
     expect(codeKeywordIn("ＳＭＢＣ: [code]", "SMBC")).toBe(true);
-    expect(codeKeywordIn("smbc.co.jp", "SMBC")).toBe(true);
-    expect(codeKeywordIn("SMBCからのお知らせ", "SMBC")).toBe(true);
     expect(codeKeywordIn("Example  Bank", "Example Bank")).toBe(true);
     expect(codeKeywordIn("SMBCX code", "SMBC")).toBe(false);
     expect(codeKeywordIn("XSMBC code", "SMBC")).toBe(false);
     expect(codeKeywordIn("Luma2 code", "Luma")).toBe(false);
   });
 
-  it("is found anywhere for Japanese writing, which has no spaces", () => {
+  it("ends a word at whitespace, punctuation, brackets and Hiragana", () => {
+    expect(codeKeywordIn("【SMBC】ワンタイムパスワード", "SMBC")).toBe(true);
+    expect(codeKeywordIn("SMBCからのお知らせ", "SMBC")).toBe(true);
+    // A dot is punctuation, so a learned name is found in a domain that holds it.
+    expect(codeKeywordIn("smbc.co.jp", "SMBC")).toBe(true);
+    expect(codeKeywordIn("「楽天」(楽天)（楽天）[楽天]『楽天』", "楽天")).toBe(true);
     expect(codeKeywordIn("【三井住友銀行】ワンタイムパスワード", "三井住友銀行")).toBe(true);
-    expect(codeKeywordIn("三井住友銀行カード", "住友")).toBe(true);
+    expect(codeKeywordIn("楽天からのお知らせ", "楽天")).toBe(true);
+  });
+
+  it("carries a word on through Han, Katakana, Latin letters and digits, in any writing", () => {
+    expect(codeKeywordIn("【SMBC日興証券】", "SMBC")).toBe(false);
+    expect(codeKeywordIn("【楽天銀行】", "楽天")).toBe(false);
+    expect(codeKeywordIn("住友生命", "住友")).toBe(false);
+    expect(codeKeywordIn("三井住友銀行カード", "住友")).toBe(false);
+    expect(codeKeywordIn("SMBCダイレクト", "SMBC")).toBe(false);
+    expect(codeKeywordIn("楽天ーカード", "楽天")).toBe(false);
+    expect(codeKeywordIn("楽天2", "楽天")).toBe(false);
+    expect(codeKeywordIn("X楽天", "楽天")).toBe(false);
     expect(codeKeywordIn("みずほ銀行", "三井住友銀行")).toBe(false);
+  });
+
+  it("reads Hiragana after a keyword that ends in Hiragana as the same word", () => {
+    expect(codeKeywordIn("ゆうちょ銀行からのお知らせ", "ゆうちょ銀行")).toBe(true);
+    expect(codeKeywordIn("ゆうちょからのお知らせ", "ゆうちょ")).toBe(false);
+    expect(codeKeywordIn("【ゆうちょ】", "ゆうちょ")).toBe(true);
   });
 });
 
@@ -305,7 +353,7 @@ describe("a code wait's learned keywords (ADR 0092)", () => {
   });
   const words = (count: number) => Array.from({ length: count }, (_, i) => `Word${i}`);
 
-  it(`take at most ${MAX_CODE_WAIT_SENDERS} keywords of each channel, checked as the list's`, () => {
+  it(`take at most ${MAX_CODE_WAIT_SENDERS} keywords of each channel, shaped as the list's`, () => {
     const keywords = (ofEmail: unknown, ofSms: unknown) => ({
       email: [],
       sms: [],
@@ -313,11 +361,13 @@ describe("a code wait's learned keywords (ADR 0092)", () => {
     });
     expect(v.is(codeWaitRequestSchema, request(keywords(words(20), words(20))))).toBe(true);
     expect(v.is(codeWaitRequestSchema, request({ email: [], sms: [] }))).toBe(true);
+    // A word no longer learned is still a keyword's shape; only learning refuses it.
+    expect(v.is(codeWaitRequestSchema, request(keywords(["code"], ["luma"])))).toBe(true);
     for (const senders of [
       keywords(words(21), []),
       keywords([], words(21)),
-      keywords(["code"], []),
       keywords([], ["2468"]),
+      keywords(["[code]"], []),
       { email: [], sms: [], keywords: { email: [] } },
     ])
       expect(v.is(codeWaitRequestSchema, request(senders))).toBe(false);
@@ -334,7 +384,10 @@ describe("a code wait's learned keywords (ADR 0092)", () => {
       keywords,
     });
     expect(v.is(codeWaitPlainValueSchema, plain(["SMBC", "三井住友銀行"]))).toBe(true);
-    for (const keywords of [[], ["Lu"], ["One1", "Two2", "Three3", "Four4"], ["code"]])
+    // The service seals only the words it learns (`codeKeywordAllowed`); the value checks
+    // their shape.
+    expect(v.is(codeWaitPlainValueSchema, plain(["code"]))).toBe(true);
+    for (const keywords of [[], ["L"], ["One1", "Two2", "Three3", "Four4"], ["2468"]])
       expect(v.is(codeWaitPlainValueSchema, plain(keywords))).toBe(false);
   });
 });

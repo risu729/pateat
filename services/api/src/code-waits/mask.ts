@@ -1,7 +1,7 @@
-// What the model check of ADR 0092 (Matching, step 3) may read of a mail or SMS: its text
+// What the model check of ADR 0092 (Matching, step 4) may read of a mail or SMS: its text
 // with every code replaced by `[code]` and every link by `[link]`, so neither a code nor a
-// sign-in URL leaves the service. A learned keyword is looked for in the same masked text,
-// so a keyword never matches inside a link.
+// sign-in URL leaves the service. A learned keyword (step 3) is looked for in the same
+// masked text, so a keyword never matches inside a link.
 
 /**
  * A host name as written in a text, for a case-insensitive `u` pattern: dot-separated

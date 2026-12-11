@@ -166,6 +166,12 @@ export type GenerationCallBody<T> = {
   firstChoice?: {
     promptVersion: string;
     invoke: (model: FiniteChoiceModel) => Promise<InferenceOutcome<T>>;
+    /**
+     * Where the service asks Clef through its binding, Clef's outcome answers the request
+     * whatever it is and `invoke` is never asked; elsewhere the request is `unavailable`.
+     * For a caller that asks Claude itself beside Clef (ADR 0092, the code source check).
+     */
+    alone?: boolean;
   };
   /** The structured result to log for an `ok` outcome. */
   logValue: (value: T) => unknown;

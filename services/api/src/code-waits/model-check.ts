@@ -4,6 +4,7 @@ import {
   MAX_OUTPUT_TOKENS,
   ROLE_LIMITS,
   type GenerationCall,
+  type GenerationCallResult,
 } from "@pateat/generation";
 import {
   claudeRefusalCategory,
@@ -14,6 +15,7 @@ import {
   createCodeSourceJudge,
   type CodeSourceAnswer,
   type CodeSourceRequest,
+  type FiniteChoiceModel,
 } from "@pateat/inference";
 import { callClaude } from "../claude/calls";
 import type { CallEnv } from "../claude/call-types";
@@ -24,30 +26,69 @@ import type { CallEnv } from "../claude/call-types";
  */
 export const MODEL_CHECK_MS = 3_500;
 
+type CheckResult = GenerationCallResult<CodeSourceAnswer> | undefined;
+
+/** The check's answer, when it came; `undefined` for a call unavailable, failed or unsure. */
+const answerOf = (result: CheckResult) =>
+  result?.status === "called" && result.outcome.status === "ok" ? result.outcome.value : undefined;
+
+/** What `running` gives before `deadline` aborts, else `undefined`. */
+async function byDeadline<T>(running: Promise<T>, deadline: AbortSignal): Promise<T | undefined> {
+  if (deadline.aborted) return undefined;
+  const { promise: timedOut, resolve } = Promise.withResolvers<undefined>();
+  const stop = () => resolve(undefined);
+  deadline.addEventListener("abort", stop, { once: true });
+  try {
+    const result = await Promise.race([running, timedOut]);
+    return deadline.aborted ? undefined : result;
+  } finally {
+    deadline.removeEventListener("abort", stop);
+  }
+}
+
 /**
  * Asks whether a mail's or SMS's sender is the waiting page's site (ADR 0092, Matching,
  * step 4), through the service's model path: Clef first, Claude when Clef does not answer
  * (ADR 0083), with the owner's credential, call slots, spend stops and the judge's model
  * choices. The request holds only masked text (`maskSource`). Claude's `yes` comes with the
- * words that name the site (`codeSourceKeywords`), Clef's with none. The request log row
- * keeps the site, the title, the channel, the answer and how many keywords came, never
- * the sender, subject, text or the keywords themselves.
- * Answers `undefined` when no answer came before `deadline` aborted, or the call was
- * unavailable or failed: the source then does not match by this step. A call still running
- * at the deadline goes on in `waitUntil`, so it is charged and logged.
+ * words that name the site (`codeSourceKeywords`), Clef's with none.
+ *
+ * With `learnKeywords`, for a wait whose site has no learned keyword on the source's
+ * channel, and while the service can ask Clef through its binding, Claude is asked beside
+ * Clef (ADR 0092, Learned senders and keywords), once Clef's request holds a call slot, so
+ * that the extra call never takes the last slot from the one that decides; in the same
+ * budget, under the same credential, slot and spend rules, and logged as its own row. Clef's
+ * sure answer still decides, and its `yes` takes Claude's keywords only when Claude also
+ * answered `yes` before `deadline`; otherwise it comes with none. When Clef does not answer,
+ * Claude's answer decides, as it would after Clef.
+ *
+ * Each request log row keeps the site, the title, the channel, the answer and how many
+ * keywords came, never the sender, subject, text or the keywords themselves. Answers
+ * `undefined` when no answer came before `deadline` aborted, or the call was unavailable or
+ * failed: the source then does not match by this step. A call still running at the
+ * deadline goes on in `waitUntil`, so it is charged and logged.
  */
 export async function askCodeSource(
   env: CallEnv,
   ownerId: string,
   request: Omit<CodeSourceRequest, "abortSignal">,
-  options: { deadline: AbortSignal; waitUntil: (promise: Promise<unknown>) => void },
+  options: {
+    deadline: AbortSignal;
+    waitUntil: (promise: Promise<unknown>) => void;
+    /** The wait's site has no learned keyword on the source's channel. */
+    learnKeywords?: boolean;
+  },
 ): Promise<CodeSourceAnswer | undefined> {
   const { deadline } = options;
   if (deadline.aborted) return undefined;
   const asked = { ...request, abortSignal: deadline };
+  const [promptVersion, clefPromptVersion] = await Promise.all([
+    codeSourcePromptVersion(),
+    codeSourceDecisionPromptVersion(),
+  ]);
   const call: GenerationCall<CodeSourceAnswer> = {
     role: "judge",
-    promptVersion: await codeSourcePromptVersion(),
+    promptVersion,
     origin: `https://${request.site}`,
     path: "",
     request: {
@@ -69,29 +110,44 @@ export async function askCodeSource(
         maxOutputTokens: MAX_OUTPUT_TOKENS,
         refusalCategory: claudeRefusalCategory,
       })(asked),
-    firstChoice: {
-      promptVersion: await codeSourceDecisionPromptVersion(),
-      invoke: (model) =>
-        createCodeSourceDecider({
-          model,
-          limits: { ...CLEF_LIMITS, timeoutMs: MODEL_CHECK_MS },
-          minProbability: CLEF_MIN_PROBABILITY,
-        })(asked),
-    },
     logValue: ({ answer, keywords }) =>
       keywords.length ? { answer, keywords: keywords.length } : { answer },
   };
-  const trace = { startedAt: Date.now(), waitUntil: options.waitUntil };
-  const running = callClaude(env, ownerId, trace, call).catch(() => undefined);
-  const { promise: timedOut, resolve } = Promise.withResolvers<undefined>();
-  const stop = () => resolve(undefined);
-  deadline.addEventListener("abort", stop, { once: true });
-  try {
-    const result = await Promise.race([running, timedOut]);
-    if (deadline.aborted || result?.status !== "called" || result.outcome.status !== "ok")
+  const clef = {
+    promptVersion: clefPromptVersion,
+    invoke: (model: FiniteChoiceModel) =>
+      createCodeSourceDecider({
+        model,
+        limits: { ...CLEF_LIMITS, timeoutMs: MODEL_CHECK_MS },
+        minProbability: CLEF_MIN_PROBABILITY,
+      })(asked),
+  };
+  const ask = (asking: GenerationCall<CodeSourceAnswer>): Promise<CheckResult> =>
+    callClaude(env, ownerId, { startedAt: Date.now(), waitUntil: options.waitUntil }, asking).catch(
+      () => undefined,
+    );
+  if (!options.learnKeywords || !env.AI)
+    return answerOf(await byDeadline(ask({ ...call, firstChoice: clef }), deadline));
+
+  // Claude beside Clef: started from Clef's gate, which runs once its request holds a slot;
+  // a Clef request that ends without one (`busy`) starts no Claude call.
+  const { promise: claude, resolve: settleClaude } = Promise.withResolvers<CheckResult>();
+  const decided = ask({
+    ...call,
+    firstChoice: { ...clef, alone: true },
+    gate: async () => {
+      settleClaude(ask(call));
       return undefined;
-    return result.outcome.value;
-  } finally {
-    deadline.removeEventListener("abort", stop);
+    },
+  });
+  void decided.then(() => settleClaude(undefined));
+  const sure = answerOf(await byDeadline(decided, deadline));
+  if (deadline.aborted) return undefined;
+  if (sure?.answer === "yes") {
+    const named = answerOf(await byDeadline(claude, deadline));
+    return { answer: "yes", keywords: named?.answer === "yes" ? named.keywords : [] };
   }
+  if (sure) return sure;
+  // Clef did not answer: Claude, already asked, decides, as it would after Clef.
+  return answerOf(await byDeadline(claude, deadline));
 }

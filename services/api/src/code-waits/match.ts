@@ -125,24 +125,30 @@ function senderLearned(sender: string | null, wait: MatchedWait) {
 /** Whether an SMS text holds a WebOTP line, which alone names the site it is for. */
 const hasWebOtpLine = (text: string) => [...text.matchAll(WEBOTP_LINE)].length > 0;
 
-/** Each source's sender, subject and text masked as the model check reads them. */
+/** Each source's fields a learned keyword is looked for in, masked. */
 const maskedOffers = new WeakMap<CodeOffer, string[]>();
 
-/** The source's sender, subject and text with every code and link masked (`maskSource`). */
+/**
+ * Where a learned keyword is looked for, with every code and link masked (`maskSource`): a
+ * mail's sender and subject only, since mail of a sender that gave a working code already
+ * matches by the authenticated domain learned with it, and any mail may quote a name in its
+ * text; an SMS's sender and text.
+ */
 function maskedFields(offer: CodeOffer): string[] {
   const known = maskedOffers.get(offer);
   if (known) return known;
-  const masked = [offer.sender, offer.subject, offer.text].flatMap((field) =>
-    field ? [maskSource(field, offer)] : [],
-  );
+  const fields =
+    offer.channel === "mail" ? [offer.sender, offer.subject] : [offer.sender, offer.text];
+  const masked = fields.flatMap((field) => (field ? [maskSource(field, offer)] : []));
   maskedOffers.set(offer, masked);
   return masked;
 }
 
 /**
  * Step 3 of the mail and SMS checks (ADR 0092, Learned senders and keywords): a keyword
- * learned for the site on the source's channel is in its sender, subject or text as the
- * model check reads them, masked, so never inside a link or a code (`codeKeywordIn`).
+ * learned for the site on the source's channel is in a mail's sender or subject, or an
+ * SMS's sender or text, as the model check reads them, masked, so never inside a link or a
+ * code; as a whole word (`codeKeywordIn`).
  */
 function keywordLearned(wait: MatchedWait, offer: CodeOffer, channel: "email" | "sms"): boolean {
   const learned = wait.senders.keywords?.[channel] ?? [];

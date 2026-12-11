@@ -1,5 +1,5 @@
 import {
-  codeKeywordSchema,
+  codeKeywordAllowed,
   MAX_CODE_SOURCE_KEYWORDS,
   type CodeWaitCreated,
   type CodeWaitRequest,
@@ -56,20 +56,24 @@ export type CodeWaitRegistration = CodeWaitCreated | "limit" | "bad_key";
 export type OfferOptions = {
   /** The waits the model check answered `yes` for. */
   modelSaidYes?: readonly string[];
-  /** The keywords the model gave with its `yes`, by wait (ADR 0092, Learned senders and keywords). */
+  /**
+   * The keywords the model gave with its `yes`, by wait (ADR 0092, Learned senders and
+   * keywords).
+   */
   modelKeywords?: Readonly<Record<string, readonly string[]>>;
   /** fumi's `attempt.expiresAt`. */
   expiresAt?: number;
 };
 
 /**
- * The keywords a sealed value may carry: those the contract takes, each once ignoring
- * letter case, at most `MAX_CODE_SOURCE_KEYWORDS`.
+ * The keywords a sealed value may carry: those the contract lets the extension learn
+ * (`codeKeywordAllowed`), each once ignoring letter case, at most
+ * `MAX_CODE_SOURCE_KEYWORDS`.
  */
 function learnableKeywords(keywords: readonly string[]): string[] {
   const kept = new Map<string, string>();
   for (const keyword of keywords)
-    if (v.is(codeKeywordSchema, keyword) && !kept.has(keyword.toLowerCase()))
+    if (codeKeywordAllowed(keyword) && !kept.has(keyword.toLowerCase()))
       kept.set(keyword.toLowerCase(), keyword);
   return [...kept.values()].slice(0, MAX_CODE_SOURCE_KEYWORDS);
 }
@@ -306,10 +310,11 @@ export class CodeWaits extends DurableObject<Env> {
 
   /**
    * The waits the model check must be asked about before `offer(source)` (ADR 0092,
-   * Matching, step 3): each live wait that `source` matches by every rule but its sender,
+   * Matching, step 4): each live wait that `source` matches by every rule but its sender,
    * and only when some wait it could match can still take it (one that is neither
    * ambiguous nor spoiled). None for a source that fails `codeOfferSchema`, or whose
-   * operation already has a result, so a repeated offer asks no model.
+   * operation already has a result, so a repeated offer asks no model. Each says whether
+   * its site has no learned keyword on the source's channel (`learnKeywords`).
    */
   modelQuestions(source: CodeOffer): ModelQuestion[] {
     const checked = v.safeParse(codeOfferSchema, source);
@@ -324,14 +329,20 @@ export class CodeWaits extends DurableObject<Env> {
       )
     )
       return [];
-    return asked.map(({ row }) => ({ waitId: row.id, site: row.site, title: row.title }));
+    const channel = checked.output.channel === "mail" ? "email" : "sms";
+    return asked.map(({ row, wait }) => ({
+      waitId: row.id,
+      site: row.site,
+      title: row.title,
+      learnKeywords: !wait.senders.keywords?.[channel].length,
+    }));
   }
 
   /**
    * Gives a mail or SMS to the one wait it matches (ADR 0092, Matching): `handled` when
    * exactly one wait matches, `not_applicable` otherwise. `modelSaidYes` lists the waits
    * the model check answered `yes` for; a wait it did not answer for, or answered
-   * otherwise, is not matched by step 3. Two or more matching waits are all made
+   * otherwise, is not matched by step 4. Two or more matching waits are all made
    * ambiguous; a matching wait that already holds a value is spoiled. A repeated operation
    * answers its stored result without matching again, and the same `operationId` with
    * another request hash answers `rejected` (fumi's protocol: a changed body under an

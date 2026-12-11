@@ -165,8 +165,9 @@ const typedCode = (value: string) => value.replaceAll(/[\s-]/gu, "");
 /**
  * fumi's request as `CodeWaits` matches it: codes of 4 to 10 letters and digits, typed
  * without separators (a wait's `codeLength` counts their characters, ADR 0092; owner,
- * 2026-12-11 10:50 UTC), the mail's `To` header or the SMS's line as the recipient, and as the sender the mail's authenticated domain, which is what a learned
- * email sender is, or the sender the phone reported for an SMS. An SMS has no subject.
+ * 2026-12-11 10:50 UTC), the mail's `To` header or the SMS's line as the recipient, and as
+ * the sender the mail's authenticated domain, which is what a learned email sender is, or
+ * the sender the phone reported for an SMS. An SMS has no subject.
  */
 export function codeOfferOf(request: FumiOfferRequest): CodeOffer {
   const { input } = request;

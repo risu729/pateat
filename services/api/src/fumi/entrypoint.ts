@@ -84,12 +84,13 @@ const workerClock: OfferClock = {
  * names the waits that need the model check, which is asked about each of them at once
  * within one budget, made when the first check starts: `MODEL_CHECK_MS`, or less when
  * fumi's `attempt.expiresAt` comes sooner, less `CLAIM_RESERVE_MS` for the claim. The
- * subject, text and sender are masked (`maskSource`). Then it matches with the waits the
- * model answered `yes` for, sealing the keywords the model named the site by with a value
- * it matched (ADR 0092, Learned senders and keywords), and claims, and stores the result. An attempt already expired
- * asks no model and goes straight to the object, which answers its stored result or
- * `retryable_error`; one with no budget left asks no model either, so no wait matches by
- * the model check.
+ * subject, text and sender are masked (`maskSource`). A wait whose site has no learned
+ * keyword on the source's channel has Claude asked beside Clef (`learnKeywords`). Then it
+ * matches with the waits the model answered `yes` for, sealing the keywords the model named
+ * the site by with a value it matched (ADR 0092, Learned senders and keywords), and claims,
+ * and stores the result. An attempt already expired asks no model and goes straight to the
+ * object, which answers its stored result or `retryable_error`; one with no budget left
+ * asks no model either, so no wait matches by the model check.
  */
 export async function takeFumiOffer(
   env: Env,
@@ -132,7 +133,11 @@ export async function takeFumiOffer(
             ...(mail ? { subject: masked(source.subject ?? "") } : {}),
             text: masked(source.text ?? ""),
           },
-          { deadline: signal, waitUntil: (promise) => ctx.waitUntil(promise) },
+          {
+            deadline: signal,
+            waitUntil: (promise) => ctx.waitUntil(promise),
+            learnKeywords: question.learnKeywords,
+          },
         ),
       ),
     );

@@ -213,10 +213,11 @@ describe("keywords and codes with letters (ADR 0092)", () => {
     expect(JSON.stringify(report.mock.calls)).not.toMatch(/mailer\.example|Login Example|LEX/iu);
   }, 10_000);
 
-  it("learns the keywords alone of a code without a sender, and drops a keyword the list refuses", async () => {
+  it("learns the keywords alone of a code without a sender, and drops a word not learned", async () => {
     onClick({ login: toCode, confirm: toHome });
+    // A stop-listed word has a keyword's shape, so the sealed value holds it; it is not learned.
     const { waits } = codeWaits(async () =>
-      code({ via: "model", sender: null, keywords: ["Login Example"] }),
+      code({ via: "model", sender: null, keywords: ["Login Example", "Your"] }),
     );
     const h = harness({}, { passkeys: noPasskey, codeWaits: waits });
     h.recipes.recipe.mockResolvedValue(sent);

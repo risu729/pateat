@@ -76,12 +76,14 @@ export const MAX_CODE_SOURCE_KEYWORDS = 3;
 
 /** A character of Chinese, Japanese or Korean writing, which has no spaces between words. */
 const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー]/u;
+const HIRAGANA = /\p{Script=Hiragana}/u;
 
 /**
  * Generic words of sign-in mail and SMS that name no site, in lower case after NFKC: a
- * keyword that is one of them is refused, whatever the model said (ADR 0092, Learned
- * senders and keywords). Short Latin words such as `otp`, `pin` or `sms` are refused by
- * their length already.
+ * keyword that is one of them is never learned, whatever the model said (ADR 0092, Learned
+ * senders and keywords). A word in lower-case Latin letters alone is never learned anyway
+ * (`codeKeywordAllowed`), so the list holds the words a text writes capitalized, such as
+ * `Your`, `OTP` or `Google Play`, and those of other writing.
  */
 export const CODE_KEYWORD_STOP_WORDS: ReadonlySet<string> = new Set([
   "code",
@@ -98,23 +100,73 @@ export const CODE_KEYWORD_STOP_WORDS: ReadonlySet<string> = new Set([
   "one-time password",
   "passcode",
   "password",
+  "otp",
+  "pin",
+  "sms",
+  "mfa",
+  "2fa",
+  "2-step",
+  "two-step",
+  "two-factor",
   "login",
   "log in",
   "log-in",
   "sign in",
   "sign-in",
   "signin",
+  "sign up",
+  "sign-up",
+  "signup",
   "security",
   "security code",
+  "secure",
   "account",
   "your account",
+  "your",
+  "you",
+  "the",
+  "for",
+  "and",
+  "use",
+  "this",
+  "here",
+  "hello",
+  "dear",
+  "welcome",
+  "thanks",
+  "thank you",
+  "please",
+  "enter",
+  "request",
+  "requested",
+  "minute",
+  "minutes",
+  "mins",
+  "expire",
+  "expires",
+  "expired",
+  "expiry",
+  "valid",
+  "within",
+  "do not share",
+  "don't share",
+  "never share",
+  "do not reply",
+  "reply",
+  "stop",
+  "help",
+  "contact",
+  "app store",
+  "google play",
   "mail",
   "email",
   "e-mail",
   "message",
+  "text",
   "notice",
   "notification",
   "alert",
+  "warning",
   "noreply",
   "no-reply",
   "support",
@@ -136,6 +188,9 @@ export const CODE_KEYWORD_STOP_WORDS: ReadonlySet<string> = new Set([
   "認証",
   "認証コード",
   "認証番号",
+  "本人認証",
+  "二段階認証",
+  "2段階認証",
   "確認",
   "確認コード",
   "確認番号",
@@ -151,10 +206,17 @@ export const CODE_KEYWORD_STOP_WORDS: ReadonlySet<string> = new Set([
   "セキュリティコード",
   "本人確認",
   "お知らせ",
+  "ご案内",
   "通知",
   "メール",
+  "メッセージ",
+  "ショートメッセージ",
+  "アプリ",
+  "サイト",
   "会員",
+  "会員様",
   "お客様",
+  "お客さま",
   "番号",
   "銀行",
   "カード",
@@ -163,7 +225,15 @@ export const CODE_KEYWORD_STOP_WORDS: ReadonlySet<string> = new Set([
   "サービス",
   "アカウント",
   "ご利用",
+  "有効",
   "有効期限",
+  "以内",
+  "入力",
+  "送信",
+  "送信専用",
+  "返信不要",
+  "第三者",
+  "他人",
 ]);
 
 /** A keyword as it is kept and compared: NFKC, each run of whitespace one space, trimmed. */
@@ -171,24 +241,49 @@ export const normalizeCodeKeyword = (keyword: string): string =>
   keyword.normalize("NFKC").replaceAll(/\s+/gu, " ").trim();
 
 /**
- * Whether `keyword`, already normalized (`normalizeCodeKeyword`), may name a site (ADR
- * 0092, Learned senders and keywords): 3 to 40 characters, or 2 for one with Chinese,
- * Japanese or Korean writing; no control character and no `[code]` or `[link]` mask; at
- * least one letter, so never only digits; and not a generic word
- * (`CODE_KEYWORD_STOP_WORDS`).
+ * Whether `keyword` has the shape of a learned keyword, as the synced list, a wait and a
+ * sealed value check it (ADR 0092, Learned senders and keywords): already normalized
+ * (`normalizeCodeKeyword`), 2 to 40 characters, no control character, no `[code]` or
+ * `[link]` mask, and at least one letter, so never only digits. Whether a word is worth
+ * learning is `codeKeywordAllowed`'s, checked only when one is learned, so a rule that
+ * changes later never makes a synced list or a wait unreadable.
  */
-export function codeKeywordAllowed(keyword: string): boolean {
+export function codeKeywordShaped(keyword: string): boolean {
   const characters = [...keyword].length;
   const lower = keyword.toLowerCase();
   return (
     keyword === normalizeCodeKeyword(keyword) &&
-    characters >= (CJK.test(keyword) ? 2 : 3) &&
+    characters >= 2 &&
     characters <= MAX_CODE_KEYWORD &&
     !/\p{Cc}/u.test(keyword) &&
     !lower.includes("[code]") &&
     !lower.includes("[link]") &&
-    /\p{L}/u.test(keyword) &&
-    !CODE_KEYWORD_STOP_WORDS.has(lower)
+    /\p{L}/u.test(keyword)
+  );
+}
+
+/**
+ * Whether a word is shaped like a name rather than a generic word: it holds an upper-case
+ * Latin letter (`SMBC`, `Luma`), a digit (`LINE2`), a dot between two characters
+ * (`smbc.co.jp`) or a letter of another writing than Latin (`三井住友銀行`).
+ */
+const NAME_SHAPE = /(?=\p{Script=Latin})\p{Lu}|\p{N}|.\..|(?!\p{Script=Latin})\p{L}/su;
+
+/**
+ * Whether `keyword`, already normalized (`normalizeCodeKeyword`), may be learned as a word
+ * that names a site (ADR 0092, Learned senders and keywords): shaped as a keyword
+ * (`codeKeywordShaped`), at least 3 characters, or 2 for one with Chinese, Japanese or
+ * Korean writing, since a match always needs a word boundary on both sides
+ * (`codeKeywordIn`); shaped like a name (`NAME_SHAPE`), so never a word in lower-case Latin
+ * letters alone; and not a generic word (`CODE_KEYWORD_STOP_WORDS`). Checked only when a
+ * keyword is learned, never when a stored or sent one is read.
+ */
+export function codeKeywordAllowed(keyword: string): boolean {
+  return (
+    codeKeywordShaped(keyword) &&
+    [...keyword].length >= (CJK.test(keyword) ? 2 : 3) &&
+    NAME_SHAPE.test(keyword) &&
+    !CODE_KEYWORD_STOP_WORDS.has(keyword.toLowerCase())
   );
 }
 
@@ -196,7 +291,7 @@ export function codeKeywordAllowed(keyword: string): boolean {
 export const codeKeywordSchema = v.pipe(
   v.string(),
   v.maxLength(MAX_CODE_KEYWORD * 2),
-  v.check(codeKeywordAllowed, "Use a keyword that names a site"),
+  v.check(codeKeywordShaped, "Use a keyword of 2 to 40 characters with a letter"),
 );
 
 /** One keyword learned for a site and a channel, and when. */
@@ -215,26 +310,36 @@ export type LearnedCodeEntry = CodeSender | CodeKeyword;
 /** Whether a learned entry is a keyword rather than a sender. */
 export const isCodeKeyword = (entry: LearnedCodeEntry): entry is CodeKeyword => "keyword" in entry;
 
-/** Whether `character` is a letter or digit of a word written with spaces between words. */
-const wordCharacter = (character: string | undefined) =>
-  character !== undefined && /[\p{L}\p{N}]/u.test(character) && !CJK.test(character);
+/**
+ * Whether `character`, next to a keyword whose character at that end is `edge`, carries
+ * the keyword's word on: a letter, digit or combining mark of any writing (Latin, Han,
+ * Katakana, the long-vowel mark `ー`), except Hiragana, which Japanese writes after a name
+ * as its particles (`SMBCからの`) unless the keyword's own end is Hiragana too. Whitespace,
+ * punctuation (the dot of a domain included), brackets such as `【】「」『』（）[]` and
+ * symbols end a word, as do the start and end of the text.
+ */
+const continuesWord = (character: string | undefined, edge: string | undefined) =>
+  character !== undefined &&
+  /[\p{L}\p{N}\p{M}]/u.test(character) &&
+  (!HIRAGANA.test(character) || (edge !== undefined && HIRAGANA.test(edge)));
 
 /**
  * Whether `text` holds `keyword`, both read after NFKC and ignoring letter case (ADR 0092,
- * Learned senders and keywords): as a whole word, with no letter or digit of the same
- * kind of writing just before or after it, so `SMBC` is in `SMBCからのお知らせ` and
- * `smbc.co.jp` but not in `SMBCX`; a keyword with Chinese, Japanese or Korean writing,
- * which has no spaces between words, anywhere in the text.
+ * Learned senders and keywords): as a whole word, with a word boundary on both sides
+ * (`continuesWord`), for a keyword of Latin and of Chinese, Japanese or Korean writing
+ * alike. So `SMBC` is in `【SMBC】`, `SMBCからのお知らせ` and `smbc.co.jp`, but not in
+ * `SMBCX` or `【SMBC日興証券】`, and `楽天` is not in `【楽天銀行】`.
  */
 export function codeKeywordIn(text: string, keyword: string): boolean {
   const haystack = normalizeCodeKeyword(text).toLowerCase();
   const needle = normalizeCodeKeyword(keyword).toLowerCase();
   if (needle === "") return false;
-  if (CJK.test(needle)) return haystack.includes(needle);
+  const ends = [...needle];
+  const [first, last] = [ends[0], ends.at(-1)];
   for (let at = haystack.indexOf(needle); at !== -1; at = haystack.indexOf(needle, at + 1)) {
     const before = [...haystack.slice(Math.max(0, at - 2), at)].at(-1);
     const after = [...haystack.slice(at + needle.length, at + needle.length + 2)][0];
-    if (!wordCharacter(before) && !wordCharacter(after)) return true;
+    if (!continuesWord(before, first) && !continuesWord(after, last)) return true;
   }
   return false;
 }
@@ -311,7 +416,10 @@ export function newestCodeSenders<Entry extends LearnedCodeEntry>(
   return kept;
 }
 
-/** An entry as it is kept: an email sender in lower case, an SMS sender trimmed, a keyword normalized. */
+/**
+ * An entry as it is kept: an email sender in lower case, an SMS sender trimmed, a keyword
+ * normalized.
+ */
 function keptEntry(entry: LearnedCodeEntry): LearnedCodeEntry {
   if (isCodeKeyword(entry)) return { ...entry, keyword: normalizeCodeKeyword(entry.keyword) };
   return entry.channel === "email"

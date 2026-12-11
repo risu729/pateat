@@ -2,6 +2,7 @@ import {
   MAX_CODE_WAIT_SENDERS,
   MAX_CODE_WAIT_TITLE,
   parseInstant,
+  codeKeywordAllowed,
   codeWaitCodeLengthSchema,
   codeWaitCreatedSchema,
   codeWaitPlainValueSchema,
@@ -221,7 +222,9 @@ function recordedWaits(storage: SessionItem) {
 /**
  * The senders and keywords learned for `site` in the owner's synced `codeSenders` (ADR
  * 0092, Learned senders and keywords), as a wait sends them: each channel's newest learned
- * first, at most `MAX_CODE_WAIT_SENDERS` senders and as many keywords each.
+ * first, at most `MAX_CODE_WAIT_SENDERS` senders and as many keywords each. A stored keyword
+ * the rule of what is learned no longer takes (`codeKeywordAllowed`), as one a later stop
+ * list names, is left out rather than refused, and stays in the list.
  */
 export function learnedCodeWaitSenders(
   codeSenders: readonly LearnedCodeEntry[] | undefined,
@@ -235,7 +238,12 @@ export function learnedCodeWaitSenders(
     });
   const of = (channel: "email" | "sms", keywords: boolean) =>
     newestFirst
-      .filter((entry) => entry.channel === channel && isCodeKeyword(entry) === keywords)
+      .filter(
+        (entry) =>
+          entry.channel === channel &&
+          isCodeKeyword(entry) === keywords &&
+          (!isCodeKeyword(entry) || codeKeywordAllowed(entry.keyword)),
+      )
       .map((entry) => (isCodeKeyword(entry) ? entry.keyword : entry.sender))
       .slice(0, MAX_CODE_WAIT_SENDERS);
   const keywords = { email: of("email", true), sms: of("sms", true) };

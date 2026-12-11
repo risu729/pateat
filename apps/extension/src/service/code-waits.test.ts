@@ -1,4 +1,10 @@
-import type { CodeSender, CodeWaitPlainValue } from "@pateat/contracts";
+import {
+  createDefaultSettings,
+  localSettingsSchema,
+  type CodeSender,
+  type CodeWaitPlainValue,
+} from "@pateat/contracts";
+import * as v from "valibot";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { sealValue } from "../../../../services/api/src/code-waits/seal";
 import type { SessionItem } from "../passkeys/sign-ins";
@@ -400,6 +406,27 @@ describe("learnedCodeWaitSenders", () => {
     const { keywords } = learnedCodeWaitSenders(many, "luma.com");
     expect(keywords?.email).toHaveLength(20);
     expect(keywords?.email[0]).toBe("Word24");
+  });
+
+  it("leaves out a synced keyword no longer learned, which the list still holds", () => {
+    const list = [
+      { site: "luma.com", channel: "sms", keyword: "Your", learnedAt: "2026-12-11T06:00:00.000Z" },
+      {
+        site: "luma.com",
+        channel: "sms",
+        keyword: "lumapay",
+        learnedAt: "2026-12-11T06:01:00.000Z",
+      },
+      { site: "luma.com", channel: "sms", keyword: "Luma", learnedAt: "2026-12-11T06:02:00.000Z" },
+    ] as const;
+    // A stop-listed or lower-case word still parses: the list is read by shape alone.
+    expect(v.is(localSettingsSchema, { ...createDefaultSettings(), codeSenders: list })).toBe(true);
+    expect(learnedCodeWaitSenders(list, "luma.com")).toEqual({
+      email: [],
+      sms: [],
+      keywords: { email: [], sms: ["Luma"] },
+    });
+    expect(learnedCodeWaitSenders(list.slice(0, 2), "luma.com")).toEqual({ email: [], sms: [] });
   });
 
   it("sends at most 20 of each channel, the newest", () => {

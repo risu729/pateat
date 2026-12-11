@@ -2024,9 +2024,10 @@ that submission, or the person typing into the code's inputs teaches nothing. Th
 sender, and the keywords the model check named the site by (sealed with the value as
 `keywords`), are then learned into `codeSenders` as one choice-only settings change
 (`code-sender`). A code with letters (owner, 2026-12-11 10:50 UTC) is typed only into
-inputs that take letters: for a number or tel input, `inputmode="numeric"` or
-`"decimal"`, or a `pattern` that refuses it, the document types nothing (`code-letters`)
-and the login ends `challenge`
+inputs that take letters: for a number or tel input, `inputmode="numeric"`, `"decimal"`
+or `"tel"`, or a `pattern` that refuses it but takes as many digits, the document types
+nothing (`code-letters`) and the login ends `challenge`; a pattern that refuses digits
+of that length too is left to the fill's own checks
 ([ADR 0092, delivery 9](adr/0092-codes-and-links-sent-to-the-person.md#delivery-9-codes-with-letters-and-learned-keywords)).
 An item with a username and neither a password nor any passkey takes the `sent` route
 ([ADR 0092, delivery 8](adr/0092-codes-and-links-sent-to-the-person.md#delivery-8-the-sent-route-and-the-link-page)),
@@ -4606,10 +4607,13 @@ codes. A sender is `{ site, channel, sender, learnedAt }`: the site's registrabl
 domain, `email` with the lowercase authenticated domain fumi offers (the From domain
 with an aligned DKIM signature), or `sms` with the trimmed sender the phone reported (at
 most 32 characters), and the ISO 8601 instant it was learned. A keyword is
-`{ site, channel, keyword, learnedAt }`: a word that names the site in a mail's or SMS's
-sender, subject or text, NFKC-normalized, 3 to 40 characters (2 in Chinese, Japanese or
-Korean writing), holding a letter and no `[code]` or `[link]`, and no generic word of
-the contract's stop list (`codeKeywordAllowed`, ADR 0092 delivery 9). There is one entry
+`{ site, channel, keyword, learnedAt }`: a word that names the site in a mail's sender
+or subject, or an SMS's sender or text, NFKC-normalized, 2 to 40 characters, holding a
+letter and no `[code]` or `[link]` (`codeKeywordShaped`, ADR 0092 delivery 9); the list
+is read by that shape alone. A keyword is learned only when the rule of what is learned
+takes it (`codeKeywordAllowed`: at least 3 characters, or 2 in Chinese, Japanese or
+Korean writing; shaped like a name; no generic word of the contract's stop list), and
+`learnedCodeWaitSenders` leaves out a stored one it no longer takes. There is one entry
 per site, channel and sender, ignoring case, and one per site, channel and keyword after
 NFKC, ignoring case (`codeSenderKey`); `learnCodeSender` replaces an entry learned again
 in place with its new instant and, past 300 entries or 32 KiB of JSON

@@ -1,6 +1,7 @@
 import * as v from "valibot";
 import {
   attemptPlan,
+  codeKeywordAllowed,
   codeKeywordEntrySchema,
   codeSenderSchema,
   learnCodeSender,
@@ -627,7 +628,8 @@ export function sweepSentCodes(rt: Runtime): void {
 
 /**
  * The entries a learned code teaches: its sender and its keywords, each checked by the
- * contract; those it refuses are left out.
+ * contract, and each keyword also by the rule of what is learned (`codeKeywordAllowed`);
+ * those they refuse are left out.
  */
 function learnedEntries(learn: SentCodeLearn, learnedAt: string): LearnedCodeEntry[] {
   const { site, channel } = learn;
@@ -640,14 +642,10 @@ function learnedEntries(learn: SentCodeLearn, learnedAt: string): LearnedCodeEnt
           sender: channel === "email" ? learn.sender.toLowerCase() : learn.sender.trim(),
           learnedAt,
         });
-  const keywords = learn.keywords.map((keyword) =>
-    v.safeParse(codeKeywordEntrySchema, {
-      site,
-      channel,
-      keyword: normalizeCodeKeyword(keyword),
-      learnedAt,
-    }),
-  );
+  const keywords = learn.keywords
+    .map(normalizeCodeKeyword)
+    .filter(codeKeywordAllowed)
+    .map((keyword) => v.safeParse(codeKeywordEntrySchema, { site, channel, keyword, learnedAt }));
   return [sender, ...keywords].flatMap((entry) => (entry?.success ? [entry.output] : []));
 }
 

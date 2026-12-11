@@ -20,8 +20,8 @@ function mail(overrides: Partial<CodeOffer> = {}): CodeOffer {
     recipient: "person@example.com",
     sender: "mailer.example",
     authenticatedDomain: "mailer.example",
-    subject: "Your one-time password",
-    text: "Example Bank: your one-time password is 482913.",
+    subject: "Example Bank: your one-time password",
+    text: "Your one-time password is 482913.",
     codes: [{ value: "482913", display: "482913" }],
     links: [],
     ...overrides,
@@ -70,16 +70,25 @@ describe("matching by a learned keyword", () => {
     expect(matchOffer(wait(), sms("Code 482913", { sender: "EXBANK" }))).toMatchObject({
       via: "learned",
     });
-    // A mail subject counts too.
-    expect(
-      matchOffer(wait(), mail({ subject: "Example Bank sign-in", text: "Code 482913" })),
-    ).toMatchObject({ via: "learned" });
+    // A mail's text does not count: any mail may quote a name there.
+    const inText = mail({ subject: "Sign-in code", text: "Example Bank code 482913" });
+    expect(matchOffer(wait(), inText)).toBeUndefined();
+    expect(needsModelCheck(wait(), inText)).toBe(true);
+  });
+
+  it("never matches a keyword that runs on into a longer name", () => {
+    const named = wait({ senders: keywords(["SMBC"], ["楽天", "住友"]) });
+    expect(matchOffer(named, mail({ subject: "【SMBC日興証券】ログインコード" }))).toBeUndefined();
+    expect(matchOffer(named, sms("【楽天銀行】認証コード 482913"))).toBeUndefined();
+    expect(matchOffer(named, sms("住友生命 認証コード 482913"))).toBeUndefined();
+    expect(matchOffer(named, mail({ subject: "【SMBC】ログインコード" }))).toMatchObject({
+      via: "learned",
+    });
+    expect(matchOffer(named, sms("楽天からのお知らせ 482913"))).toMatchObject({ via: "learned" });
   });
 
   it("reads the keyword after NFKC and ignoring letter case, as a whole word", () => {
-    expect(
-      matchOffer(wait(), mail({ text: "ＥＸＡＭＰＬＥ　ＢＡＮＫ code 482913" })),
-    ).toMatchObject({
+    expect(matchOffer(wait(), mail({ subject: "ＥＸＡＭＰＬＥ　ＢＡＮＫ code" }))).toMatchObject({
       via: "learned",
     });
     expect(matchOffer(wait(), sms("exbankからのお知らせ 482913"))).toMatchObject({
@@ -94,13 +103,13 @@ describe("matching by a learned keyword", () => {
     // `Example Bank` was learned from mail, `EXBANK` from SMS.
     expect(matchOffer(wait(), sms("Example Bank code 482913"))).toBeUndefined();
     expect(
-      matchOffer(wait(), mail({ subject: "EXBANK", text: "EXBANK code 482913" })),
+      matchOffer(wait(), mail({ subject: "EXBANK", sender: "exbank.example" })),
     ).toBeUndefined();
   });
 
   it("never finds a keyword inside a link or a code", () => {
     const linked = mail({
-      text: "Code 482913 at https://phish.example/Example%20Bank/Example-Bank",
+      subject: "Code at https://phish.example/Example%20Bank/Example-Bank",
     });
     expect(matchOffer(wait(), linked)).toBeUndefined();
     const coded = wait({ senders: keywords([], ["EXBANK1"]) });
@@ -138,7 +147,7 @@ describe("matching by a learned keyword", () => {
   it("matches a code of letters by its characters", () => {
     const letters = mail({
       codes: [{ value: "ABCD1E", display: "ABC-D1E" }],
-      text: "Example Bank ABC-D1E",
+      text: "Your code: ABC-D1E",
     });
     expect(matchOffer(wait({ codeLength: 6 }), letters)).toMatchObject({ value: "ABCD1E" });
     expect(matchOffer(wait({ codeLength: 7 }), letters)).toBeUndefined();
@@ -186,12 +195,17 @@ describe("a wait's keywords and the model's", () => {
   });
 
   it.each([
-    ["a generic word", keywords(["code"])],
     ["a number", keywords([], ["2468"])],
-    ["a word too short", keywords(["Lu"])],
+    ["a mask", keywords(["[code]"])],
+    ["one letter", keywords(["L"])],
   ])("refuses a wait with %s as a keyword", async (_, senders) => {
     const device = await enrollOwner();
     expect((await register(device, senders)).response.status).toBe(400);
+  });
+
+  it("takes a wait with a word no longer learned, read by its shape alone", async () => {
+    const device = await enrollOwner();
+    expect((await register(device, keywords(["code", "Lu"]))).response.status).toBe(201);
   });
 
   it("seals the model's keywords the contract takes with a value it matched", async () => {
@@ -201,12 +215,12 @@ describe("a wait's keywords and the model's", () => {
     const waits = codeWaitsOf(exports.CodeWaits, device.ownerId);
     const source = mail();
     expect(await waits.modelQuestions(source)).toEqual([
-      { waitId: id, site: "bank.example", title: "Example Bank" },
+      { waitId: id, site: "bank.example", title: "Example Bank", learnKeywords: true },
     ]);
     expect(
       await waits.offer(source, {
         modelSaidYes: [id],
-        modelKeywords: { [id]: ["Example Bank", "example bank", "code", "[code]", "Lu"] },
+        modelKeywords: { [id]: ["Example Bank", "example bank", "code", "[code]", "Lu", "Your"] },
       }),
     ).toBe("handled");
     expect(await opened(device, id, privateKey)).toMatchObject({
@@ -215,6 +229,20 @@ describe("a wait's keywords and the model's", () => {
       sender: "mailer.example",
       keywords: ["Example Bank"],
     });
+  });
+
+  it("asks the model without learning keywords once the channel has one", async () => {
+    const device = await enrollOwner();
+    const { response } = await register(device, keywords(["Mizuho"], []));
+    const { id } = await response.json<{ id: string }>();
+    const waits = codeWaitsOf(exports.CodeWaits, device.ownerId);
+    expect(await waits.modelQuestions(mail())).toEqual([
+      { waitId: id, site: "bank.example", title: "Example Bank", learnKeywords: false },
+    ]);
+    // An SMS's channel has none, so Claude is asked beside Clef for its words.
+    expect(await waits.modelQuestions(sms("EXBANK: code 482913"))).toMatchObject([
+      { waitId: id, learnKeywords: true },
+    ]);
   });
 
   it("seals no keywords with a value that came through the site or without them", async () => {

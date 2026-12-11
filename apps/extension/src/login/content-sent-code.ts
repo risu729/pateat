@@ -121,15 +121,24 @@ export function sentCodeRefusal(
   return input.value === "" ? undefined : "code-typed";
 }
 
+/** Strings of `length` digits a digits-only `pattern` takes: all zeros, and counting up. */
+const digitStrings = (length: number) => [
+  "0".repeat(length),
+  Array.from({ length }, (_, index) => String((index + 1) % 10)).join(""),
+];
+
 /**
- * Whether `input` takes digits only: a number or tel input, `inputmode="numeric"` or
- * `"decimal"`, or a `pattern` that refuses `characters` (read as the browser reads it, whole
- * and with the `v` flag; a pattern that does not compile is ignored, as the browser does).
+ * Whether `input` takes digits only: a number or tel input, `inputmode="numeric"`,
+ * `"decimal"` or `"tel"`, or a `pattern` that refuses `characters` but takes a string of
+ * as many digits (read as the browser reads it, whole and with the `v` flag; a pattern
+ * that does not compile is ignored, as the browser does). A pattern that refuses digits of
+ * that length too refuses something other than letters: the fill's own checks answer it as
+ * for any value a page's pattern refuses (`fill-rejected`, `input-pattern-mismatch`).
  */
 function digitsOnly(input: HTMLInputElement, characters: string): boolean {
   if (input.type === "number" || input.type === "tel") return true;
   const mode = input.getAttribute("inputmode")?.trim().toLowerCase();
-  if (mode === "numeric" || mode === "decimal") return true;
+  if (mode === "numeric" || mode === "decimal" || mode === "tel") return true;
   const pattern = input.getAttribute("pattern");
   if (pattern === null) return false;
   let compiled: RegExp;
@@ -138,7 +147,10 @@ function digitsOnly(input: HTMLInputElement, characters: string): boolean {
   } catch {
     return false;
   }
-  return !compiled.test(characters);
+  return (
+    !compiled.test(characters) &&
+    digitStrings([...characters].length).some((digits) => compiled.test(digits))
+  );
 }
 
 /**
