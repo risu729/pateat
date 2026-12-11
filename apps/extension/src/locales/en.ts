@@ -1,4 +1,5 @@
 import { ssoEn } from "./sso-en";
+import { codeWaitEn } from "./code-wait-en";
 import { bitwardenEn } from "./bitwarden-en";
 import { bindingReviewEn } from "./binding-review-en";
 import { diagnosticsEn } from "./diagnostics-en";
@@ -7,6 +8,7 @@ import { serviceEn } from "./service-en";
 import { settingsEn } from "./settings-en";
 export const en = {
   ...ssoEn,
+  ...codeWaitEn,
   ...manualEn,
   ...bitwardenEn,
   ...bindingReviewEn,

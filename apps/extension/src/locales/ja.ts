@@ -1,4 +1,5 @@
 import { ssoJa } from "./sso-ja";
+import { codeWaitJa } from "./code-wait-ja";
 import { bitwardenJa } from "./bitwarden-ja";
 import { bindingReviewJa } from "./binding-review-ja";
 import { diagnosticsJa } from "./diagnostics-ja";
@@ -9,6 +10,7 @@ import { settingsJa } from "./settings-ja";
 
 export const ja = {
   ...ssoJa,
+  ...codeWaitJa,
   ...manualJa,
   ...bitwardenJa,
   ...bindingReviewJa,

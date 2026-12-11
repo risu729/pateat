@@ -31,7 +31,10 @@ tests and a fake service only: the judge's `sent-code` handler, the login that r
 its wait, types the code and learns the sender of a code the model matched once the
 login completes straight from that code's submission, with the
 choices listed in [delivery 6](#delivery-6-the-sent-code-handler); no real site, mail,
-SMS or model has been used with it.
+SMS or model has been used with it. Delivery 7 is implemented and tested with synthetic
+statuses, unit tests and a fake service only: the badge and popup of a wait, the popup's
+stop of it, and the notice of a code that came and was not typed, with the choices
+listed in [delivery 7](#delivery-7-the-badge-and-popup).
 
 At 05:42 UTC the owner chose how mail from a domain other than the site's is matched
 (such as `anthropic.com` mail for `claude.ai`): its codes go to the same model check
@@ -419,6 +422,51 @@ the owner:
   never the code, the sender, the recipient or the page's title. The lines that left
   the page to the person go to the service as problem lines
   ([ADR 0066](0066-problem-lines-sent-to-the-service.md)).
+
+## Delivery 7: the badge and popup
+
+Chosen by an agent while building delivery 7 where this ADR is silent; not confirmed by
+the owner. No setting and no page was added (owner, 2026-12-11).
+
+- **When it shows**: from the wait's registration (just before the click that leads to
+  the code page) until a code is typed, the person types or stops it, or the wait ends.
+- **The badge**: `✉` in white on blue `#0369a1` for every channel, titled "Pateat:
+  waiting for the code sent by email, until 14:05. Click to stop waiting." (or "by SMS",
+  "by email or SMS"), with the service's `expires` as a local clock time, so the title
+  needs no redraw. Precedence, highest first: a waiting account choice, a model request
+  in flight, the code wait, a paused site's `II`, the last login's result, the site
+  count. A running wait is what the tab does now, so it stands over a pause and an older
+  result; a choice still needs the person, and a spin lasts seconds. The wait is kept in
+  the worker's memory only; the tab is listed with the spinning tabs in
+  `chrome.storage.session`, so a restarted worker, which holds no wait, draws the badge
+  again without it. It goes by itself at `expires`, a bound.
+- **The popup** says "Waiting for the code sent by email — 9 minutes left" ("by SMS",
+  "by email or SMS"; Japanese "メールで届くコードを待っています(残り 9 分)") in the
+  "This page" section, in place of "Logging in…". The worker sends the channel and
+  `expires` with the page status (`codeWait` of `login.status.get`); the popup rounds
+  the minutes left up, never below one, and redraws them with one timer to the next
+  change of the count. That timer only redraws the text; nothing waits on it, and the
+  popup's existing status reads every second draw it as well. With the section hidden by
+  the `popupPageSection` setting the popup shows neither the wait nor the notice; the
+  badge still shows the wait, and the person can type the code, which stops it.
+- **Stop waiting** (`login.code-wait.stop`) removes the wait on the service at once and
+  aborts the held request. The login's fill then reads `stopped` and ends `challenge`
+  with the page left as it is (`code-wait-stopped`), at once while it holds the wait,
+  else when it reaches the code page; it registers no second wait. The log line is
+  `login.code-wait` `ended` with the reason `stopped`.
+- **The notice** says "A code arrived by email but Pateat did not type it: <why>." with
+  one of: another address than the item's username, a value that could not be read as a
+  code of the wait, a second source (`spoiled`), a source two waits matched
+  (`ambiguous`, which the service did not claim, so fumi notifies it as well), the
+  person typing, the page no longer saying a code was sent, the page changing first, the
+  person's own stop after a code came, or a login that ended before reading an answer
+  that came, as when its tab closed. No notice comes when no code came (expired, gone,
+  stopped first, lost). It names neither the code, its sender nor its recipient, and the
+  code is never shown; whether to show it stays undecided. The notice is kept per
+  registrable site in `chrome.storage.session` (`pateat.code-notices.v1`: site, channel,
+  reason and time only, at most 32), given to one status read of a page of that site and
+  then dropped, or dropped after 10 minutes; the popup keeps it on screen while it stays
+  open.
 
 ## Delivery
 

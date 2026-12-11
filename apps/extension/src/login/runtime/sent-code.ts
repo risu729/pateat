@@ -26,6 +26,8 @@ import { codeStep } from "./steps";
 import type { LoginReport } from "./report";
 import type { Authorized, Execution } from "./types";
 import type { Runtime } from "./state";
+import type { CodeWaitChannel } from "../code-wait-wire";
+import { noticeSentCode, showSentCode, unusedNotice } from "./sent-code-shown";
 
 // A login's wait for a code sent to the person by email or SMS (ADR 0092, delivery 6): it
 // is registered just before the click that leads to a `sent-code` handler's page, or on
@@ -39,6 +41,11 @@ type SentCodeLearn = { site: string; channel: "email" | "sms"; sender: string };
 /** One login's wait, in memory only (`Runtime.sentCodes`). */
 export type SentCodeWait = {
   handle: CodeWaitHandle;
+  /** The channel the wait asks for, and the login's registrable site, for the popup. */
+  channel: CodeWaitChannel;
+  site?: string;
+  /** The tab the wait was registered in, whose badge shows it (ADR 0092). */
+  tabId: number;
   /** Ends the held request: the login ended, or the person typed into the code input. */
   controller: AbortController;
   registeredAt: number;
@@ -55,8 +62,19 @@ export type SentCodeWait = {
   opened?: true;
   /** The code went to the page: no later fill types it again. */
   delivered?: true;
+  /** The channel the delivered code came by, for a notice if the page refuses it. */
+  came?: "email" | "sms";
   /** The wait ended on the service. */
   ended?: true;
+  /** The person stopped the wait in the popup: the login leaves the code's page to them. */
+  stopped?: true;
+  /**
+   * What the popup would say of an answer nothing read yet, without the code; told when
+   * the wait goes unread, as when its tab closed (`noticeSentCode`).
+   */
+  unread?: ReturnType<typeof unusedNotice>;
+  /** The popup was told once that a code of the wait came and was not typed. */
+  noticed?: true;
   /** The sender the typed code would teach, until the step that submits the code. */
   candidate?: SentCodeLearn;
   /**
@@ -131,7 +149,8 @@ export async function registerSentCode(
 ): Promise<SentCodeWait | undefined> {
   sweepSentCodes(rt);
   const known = rt.sentCodes.get(run.metadata.id);
-  if (known && !known.ended) return known;
+  // A wait the person stopped stays, so its handler leaves the page to them (ADR 0092).
+  if (known && (!known.ended || known.stopped)) return known;
   const channel = sentCodeChannel(run.recipe);
   if (!rt.codeWaits || channel === undefined) return undefined;
   const titled = v.safeParse(
@@ -170,10 +189,14 @@ export async function registerSentCode(
   }
   const wait: SentCodeWait = {
     handle: registration.handle,
+    channel,
+    ...(site ? { site } : {}),
+    tabId: run.live.document.tabId,
     controller: new AbortController(),
     registeredAt: Date.now(),
   };
   rt.sentCodes.set(run.metadata.id, wait);
+  showSentCode(rt, wait);
   reportWait(rt, run, "registered", { channel });
   return wait;
 }
@@ -212,6 +235,11 @@ export async function sentCodeValue(
     );
     return undefined;
   };
+  // The person stopped the wait in the popup (ADR 0092): the page is theirs.
+  if (wait?.stopped && !wait.delivered) {
+    reportWait(rt, run, "ended", { reason: "stopped" });
+    return leave("code-wait-stopped");
+  }
   // A restarted worker holds no wait, nor its key: the code is the person's. A code already
   // typed is not typed again.
   if (!wait || wait.ended || wait.delivered || !rt.codeWaits || !field) {
@@ -236,24 +264,42 @@ export async function sentCodeValue(
     if ((watched as { ok?: unknown } | undefined)?.ok !== true) return leave("code-field-gone");
     wait.watched = run.live.document.documentId;
   }
-  wait.result ??= rt.codeWaits.awaitCodeWait(wait.handle, { signal: wait.controller.signal });
+  if (!wait.result) {
+    const held = rt.codeWaits.awaitCodeWait(wait.handle, { signal: wait.controller.signal });
+    wait.result = held;
+    // An answer nothing reads, as when the tab closes meanwhile, is still told once.
+    void held.then((answer) => {
+      if (wait.result === held) wait.unread = unusedNotice(wait, answer);
+      return undefined;
+    });
+  }
   const result = await wait.result;
   // A login that goes on in another run reads the same answer there.
   if (!current(rt, run) || terminal(run.metadata)) return undefined;
   delete wait.result;
+  delete wait.unread;
+  // Whatever came, the wait is no longer awaited.
+  showSentCode(rt, wait, false);
   const waitedMs = Math.max(0, Date.now() - wait.registeredAt);
-  if (wait.typed) {
+  if (wait.typed || wait.stopped) {
+    noticeSentCode(rt, wait, unusedNotice(wait, result, wait.typed ? "typed" : "stopped"));
     forgetResult(result);
+    if (wait.stopped) {
+      reportWait(rt, run, "ended", { reason: "stopped", waitedMs });
+      return leave("code-wait-stopped");
+    }
     reportWait(rt, run, "typed", { waitedMs });
     return leave("code-typed");
   }
   if ("status" in result) {
+    noticeSentCode(rt, wait, unusedNotice(wait, result));
     const reason = result.status === "failed" ? result.error : result.status;
     reportWait(rt, run, "ended", { reason, waitedMs });
     return leave(`code-wait-${reason}`);
   }
   wait.opened = true;
   if (result.kind !== "code") {
+    noticeSentCode(rt, wait, unusedNotice(wait, result, "unreadable"));
     forgetResult(result);
     reportWait(rt, run, "ended", { reason: "unreadable", waitedMs });
     return leave("code-wait-unreadable");
@@ -277,6 +323,7 @@ export async function sentCodeValue(
   const fits = username ? recipientFits(result.recipient, username) : "unknown";
   username = "";
   if (fits === "differs") {
+    noticeSentCode(rt, wait, unusedNotice(wait, result, "recipient-differs"));
     forgetResult(result);
     reportWait(rt, run, "recipient-differs", { via: result.via, waitedMs });
     return leave("recipient-differs");
@@ -291,6 +338,7 @@ export async function sentCodeValue(
     waitedMs,
   });
   wait.delivered = true;
+  wait.came = result.channel;
   const { value } = result;
   forgetResult(result);
   return value;
@@ -315,6 +363,13 @@ export async function sentCodeRefused(
   if (wait) {
     delete wait.candidate;
     delete wait.learn;
+    // The code came and went to the page, which refused it: the person is told once.
+    if (wait.delivered)
+      noticeSentCode(rt, wait, {
+        channel: wait.came ?? wait.channel,
+        reason:
+          detail === "code-typed" ? "typed" : detail === "code-not-sent" ? "not-sent" : "unwatched",
+      });
   }
   if (detail === "code-typed") reportWait(rt, run, "typed");
   else reportWait(rt, run, "ended", { reason: detail.slice("code-".length) });
@@ -355,6 +410,7 @@ export function sentCodeTyped(rt: Runtime, run: Execution): void {
   wait.typed = true;
   delete wait.candidate;
   delete wait.learn;
+  showSentCode(rt, wait, false);
   if (!wait.delivered) wait.controller.abort();
 }
 
@@ -439,7 +495,10 @@ async function settleSentCode(rt: Runtime, run: Execution): Promise<void> {
 export function forgetSentCode(rt: Runtime, attemptId: string): void {
   const wait = rt.sentCodes.get(attemptId);
   if (!wait) return;
+  showSentCode(rt, wait, false);
   rt.sentCodes.delete(attemptId);
+  // A code that came and that nothing read, as after its tab closed (ADR 0092).
+  if (wait.unread) noticeSentCode(rt, wait, wait.unread);
   delete wait.result;
   delete wait.candidate;
   delete wait.learn;

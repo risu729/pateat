@@ -21,6 +21,7 @@ import { routesOf } from "./generation-scope";
 import { terminal } from "./attempt-state";
 import { confirmBusy } from "./confirm-state";
 import type { Runtime } from "./state";
+import { sentCodeNotice, sentCodeShown } from "./sent-code-shown";
 
 /**
  * Why a tab asks for an account of an origin (ADR 0021 D): the site rejected its own
@@ -270,6 +271,10 @@ export async function popupStatus(rt: Runtime, tabId: number): Promise<StatusRes
       entry.topUrl !== undefined &&
       URL.parse(entry.topUrl)?.origin === pageOrigin,
   );
+  // A code the tab's login waits for, and one that came for the site and was not typed,
+  // which the popup is told once (ADR 0092).
+  const codeWait = sentCodeShown(rt, tabId);
+  const codeNotice = await sentCodeNotice(rt, pageOrigin);
   const pageState = shown && {
     ...(shown.state ? { state: shown.state } : {}),
     ...(shown.reason ? { reason: shown.reason } : {}),
@@ -303,6 +308,8 @@ export async function popupStatus(rt: Runtime, tabId: number): Promise<StatusRes
     ...(pausedTill === undefined ? {} : { pause: { until: pausedTill } }),
     ...(mismatched ? { mismatchedFrame: { origin: mismatched.document.origin } } : {}),
     ...(known?.generation ? { generation: clipCodes(known.generation) } : {}),
+    ...(codeWait ? { codeWait } : {}),
+    ...(codeNotice ? { codeNotice } : {}),
     ...usedAndSwitch(rt, tabId, pageOrigin),
   };
 }
