@@ -168,8 +168,8 @@ function recipeFacts(recipe: LoginRecipe | LoginChooserRecipe): {
         recipe.handlers?.length
           ? recipe.handlers
               .map((handler) =>
-                handler.kind === "totp"
-                  ? `totp fills ${describeTarget(handler.field)}${handler.target ? ` and clicks ${describeTarget(handler.target)}` : " and lets the page submit it"} on ${handler.path}`
+                handler.kind === "totp" || handler.kind === "sent-code"
+                  ? `${handler.kind === "totp" ? "totp" : `sent-code (${handler.channel})`} fills ${describeTarget(handler.field)}${handler.target ? ` and clicks ${describeTarget(handler.target)}` : " and lets the page submit it"} on ${handler.path}`
                   : handler.kind === "detail"
                     ? `detail fills one of ${handler.fields.map(describeDetailField).join(", ")} and clicks ${describeTarget(handler.target)} on ${handler.path}`
                     : `${handler.kind} clicks ${describeTarget(handler.target)} on ${handler.path}`,

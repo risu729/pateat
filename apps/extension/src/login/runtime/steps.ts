@@ -363,7 +363,8 @@ export function passwordMiss(
 
 /**
  * Where the plan step at `index` stands in a TOTP code's entry (ADR 0027): the code fill
- * of an entered `totp` handler or of a route step that fills only the `totp` slot, or
+ * of an entered `totp` or `sent-code` handler (ADR 0092) or of a route step that fills only
+ * the `totp` slot, or
  * the click on its button that follows the fill on the same path. A route's code fill
  * counts only when that click, a submit, follows it. A `totp` handler without a button
  * has only its fill, which submits by itself (ADR 0027 amendment of 2026-10-23).
@@ -378,7 +379,8 @@ export function codeStep(
   if (!entry) return undefined;
   const before = plan![index - 1];
   if (entry.handler !== undefined) {
-    if (recipe.handlers?.[entry.handler]?.kind !== "totp") return undefined;
+    const kind = recipe.handlers?.[entry.handler]?.kind;
+    if (kind !== "totp" && kind !== "sent-code") return undefined;
     if (entry.step.kind === "fill") return "fill";
     return entry.step.kind === "click" &&
       before?.handler === entry.handler &&
@@ -606,9 +608,11 @@ export const handlerOrder = {
   password: 0,
   passkey: 1,
   totp: 2,
+  // A sent code's page never shows as a TOTP's: their words tell them apart (ADR 0092).
+  "sent-code": 3,
   // After a code field already shown, and after a passkey button beside it (ADR 0081).
-  authenticator: 3,
-  detail: 4,
+  authenticator: 4,
+  detail: 5,
 } as const satisfies Record<LoginHandler["kind"], number>;
 
 /**

@@ -86,6 +86,7 @@ export const targetRequirementSchema = v.picklist([
   "authenticator-choice",
   "totp-code",
   "watched-totp-code",
+  "sent-code",
 ]);
 export type TargetRequirement = v.InferOutput<typeof targetRequirementSchema>;
 /**
@@ -100,7 +101,9 @@ export type TargetRequirement = v.InferOutput<typeof targetRequirementSchema>;
  * or, with `totp-code`, a writable input whose page says its code was sent (`code-sent`);
  * or, with `watched-totp-code`, a writable input whose page does not name an authenticator
  * app (`code-sent` when it says the code was sent, `code-unnamed` otherwise) or that holds
- * a value (`code-typed`); `unusable` for another requirement.
+ * a value (`code-typed`); or, with `sent-code`, a writable input whose page does not say
+ * its code was sent (`code-not-sent`) or that holds a value (`code-typed`); `unusable` for
+ * another requirement.
  */
 export const targetCheckSchema = v.picklist([
   "ok",
@@ -123,6 +126,7 @@ export const targetCheckSchema = v.picklist([
   "code-sent",
   "code-unnamed",
   "code-typed",
+  "code-not-sent",
   "unusable",
 ]);
 export type TargetCheck = v.InferOutput<typeof targetCheckSchema>;

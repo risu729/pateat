@@ -11,6 +11,7 @@ import {
   recoverLoginAttempt,
   awaitPerson,
   TOTP_HANDLER_SLOT,
+  SENT_CODE_HANDLER_SLOT,
   WATCH_PATH_MAX,
   detailSlot,
   isDetailSlot,
@@ -68,6 +69,7 @@ import { detailFill, reportDetail } from "./detail-fill";
 import { pause } from "./session-store";
 import { manualExecutionConflict } from "./hold";
 import { fillBaseline, fillBoundary, isFillAction } from "./sign-in-fill";
+import { leadsToSentCode, registerSentCode, sentCodeValue } from "./sent-code";
 import type { Runtime } from "./state";
 
 /* eslint-disable no-await-in-loop */
@@ -338,6 +340,12 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
             .slice(0, 2)
         : [];
     if (!current(rt, run) || run.metadata.state !== "ready") return;
+    // A code sent to the person is offered once: the wait exists before the click that
+    // leads to its page (ADR 0092). Without one the code is the person's.
+    if (leadsToSentCode(run, operation.stepIndex)) {
+      await registerSentCode(rt, run);
+      if (!current(rt, run) || run.metadata.state !== "ready") return;
+    }
     delete run.inPlace;
     delete run.siblingsInPlace;
     // Known before its intent is recorded, so a stop in between takes the intent back.
@@ -409,6 +417,13 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
     try {
       if (operation.step.kind === "fill") {
         for (const field of operation.step.fields) {
+          // A `sent-code` handler's code comes from the login's wait (ADR 0092).
+          if (field.slot === SENT_CODE_HANDLER_SLOT) {
+            const code = await sentCodeValue(rt, run, operation, authorized);
+            if (code === undefined) return;
+            values.push({ slot: field.slot, value: code, secret: "otp" });
+            continue;
+          }
           // A `detail` handler's input reads the vault field linked to the login item,
           // not one of its own slots (ADR 0061).
           const own = attemptPlan(run.recipe, run.metadata)?.[operation.stepIndex]?.handler;

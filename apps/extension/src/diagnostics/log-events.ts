@@ -286,6 +286,20 @@ export const LOG_EVENTS = {
       url: "url",
     },
   },
+  "login.code-wait": {
+    level: "info",
+    fields: {
+      origin: "origin",
+      recipe: "recipe",
+      recipeRevision: "count",
+      outcome: "code",
+      channel: "code",
+      via: "code",
+      reason: "code",
+      waitedMs: "count",
+      url: "url",
+    },
+  },
   "login.handler": {
     level: "info",
     fields: {

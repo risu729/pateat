@@ -34,6 +34,8 @@ export const settingsEn = {
     "a vault field a site refused for a personal detail was unlinked",
   "a provider mapping for an SSO method was saved or removed":
     "a provider mapping for an SSO method was saved or removed",
+  "a sender of sign-in codes was learned for a site":
+    "a sender of sign-in codes was learned for a site",
   "a site was set to hand its passkey requests to the browser":
     "a site was set to hand its passkey requests to the browser",
   "settings changed for a reason no longer recorded":

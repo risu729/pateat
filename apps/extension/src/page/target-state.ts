@@ -198,9 +198,9 @@ const byName = (target: LoginMarkerTarget) => target.by === "accessible-name";
  * sign (ADR 0029 amendment of 2026-12-10); with
  * `totp-code`, a writable input whose page does not say its code was sent,
  * {@link codeFieldSource}, ADR 0027 amendment of 2026-11-17; with `watched-totp-code`, an
- * empty writable input whose page names an authenticator app, same amendment); without
- * it, or with
- * `present`, any one element counts. A target named by its accessible name may
+ * empty writable input whose page names an authenticator app, same amendment; with
+ * `sent-code`, an empty writable input whose page says its code was sent, ADR 0092);
+ * without it, or with `present`, any one element counts. A target named by its accessible name may
  * be a link to a fragment of its own document, which counts as clickable. `links` and
  * `hidden` are {@link findTargets}'s options.
  */
@@ -234,7 +234,13 @@ export function targetState(
     (require === "authenticator-choice" && !authenticatorChoice(element)) ||
     (require === "totp-code" && !(writable(element) && codeFieldSource(element) !== "sent")) ||
     (require === "watched-totp-code" &&
-      !(writable(element) && element.value === "" && codeFieldSource(element) === "authenticator"))
+      !(
+        writable(element) &&
+        element.value === "" &&
+        codeFieldSource(element) === "authenticator"
+      )) ||
+    (require === "sent-code" &&
+      !(writable(element) && element.value === "" && codeFieldSource(element) === "sent"))
     ? "unusable"
     : "unique";
 }
@@ -248,8 +254,9 @@ export function targetState(
  * `described-…` requirement, the first reason the page's description does not see it
  * ({@link presenceMiss}); for `totp-code`, a writable input whose page says its code was
  * sent (`code-sent`); for `watched-totp-code`, one whose page says so, one whose page names
- * no authenticator app (`code-unnamed`) or one that holds a value (`code-typed`). Never any
- * text or value of the page.
+ * no authenticator app (`code-unnamed`) or one that holds a value (`code-typed`); for
+ * `sent-code`, one whose page does not say its code was sent (`code-not-sent`) or that holds
+ * a value (`code-typed`). Never any text or value of the page.
  */
 export function targetCheck(
   document: Document,
@@ -268,7 +275,8 @@ export function targetCheck(
     require === "described-writable" ||
     require === "settable" ||
     require === "totp-code" ||
-    require === "watched-totp-code";
+    require === "watched-totp-code" ||
+    require === "sent-code";
   const clicking = require === "clickable" || require === "described-clickable";
   // The input and button tests require the content script's visibility first: an element
   // it does not see is named by why, apart from one that shows but takes no input.
@@ -283,6 +291,8 @@ export function targetCheck(
     if (source !== "authenticator") return source === "sent" ? "code-sent" : "code-unnamed";
     return "code-typed";
   }
+  if (require === "sent-code" && element instanceof HTMLInputElement)
+    return codeFieldSource(element) === "sent" ? "code-typed" : "code-not-sent";
   if (
     (require === "described-writable" || require === "described-clickable") &&
     element instanceof HTMLElement

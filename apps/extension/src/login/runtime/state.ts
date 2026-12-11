@@ -41,6 +41,7 @@ import type { DetailFillGrant } from "./detail-popup";
 import type { BindingReviewState } from "./binding-review-state";
 import type { ManualStart } from "./manual-scope";
 import type { PersonStep } from "./types";
+import type { SentCodeWait } from "./sent-code";
 
 export function createRuntimeState(settings: SettingsRuntime, options: LoginRuntimeOptions) {
   const { fields, sites, recipes = noLoginRecipes, uris, generation, repairs } = options;
@@ -80,6 +81,13 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
           : undefined;
       },
     });
+
+  /**
+   * By attempt ID, the login's wait for a code sent to the person (ADR 0092) and, once it
+   * came, the code until it is typed. Kept in memory only, as the wait's key is: a
+   * restarted worker has none, and its `sent-code` handler is left to the person.
+   */
+  const sentCodes = new Map<string, SentCodeWait>();
 
   /** Pending popup fills only; no values, persistence or authority after their reply. */
   const detailFills = new Map<string, DetailFillGrant>();
@@ -601,6 +609,8 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
     shownDetails,
     savingChoices,
     attemptRecords,
+    sentCodes,
+    codeWaits: options.codeWaits,
     confirmFill: createConfirmState(),
     probeConfig,
     incognitoTabs,

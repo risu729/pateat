@@ -106,6 +106,13 @@ const codeWaitSourceFields = {
    */
   sender: v.nullable(v.string()),
   channel: v.picklist(["email", "sms"]),
+  /**
+   * Which step of the service's check let the source through (ADR 0092, Matching):
+   * `site` (mail of the site's own domain, an SMS that names it), `learned` (a learned
+   * sender) or `model` (the model check). Only a code that came through `model` teaches
+   * the extension its sender.
+   */
+  via: v.picklist(["site", "learned", "model"]),
 };
 
 /**

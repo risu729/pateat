@@ -67,6 +67,7 @@ import {
 } from "./content-dom";
 import { executeNative } from "./content-execute";
 import { codePageDigest } from "../page/code-page";
+import { stopSentCodeWatch, watchSentCode } from "./content-sent-code";
 
 /** Answers the worker's commands for this document. */
 export function createContentListener(context: ContentSession) {
@@ -247,7 +248,20 @@ export function createContentListener(context: ContentSession) {
         .then(respond, () => respond({ ok: false }));
       return true;
     }
+    // The watch of a sent code's input ends when Pateat fills or clicks, or the login ends
+    // (ADR 0092).
+    if (command.type === "login.sent-code.watch") {
+      watchSentCode(context, command, respond);
+      return false;
+    }
+    if (command.type === "login.title") {
+      respond(
+        context.cancelled ? { ok: false } : { ok: true, title: document.title.slice(0, 300) },
+      );
+      return false;
+    }
     if (command.type === "login.cancel") {
+      stopSentCodeWatch(context);
       context.cancelled = true;
       context.lateWatch?.();
       context.describedWatch?.abort();
@@ -385,6 +399,7 @@ export function createContentListener(context: ContentSession) {
         // An ended login reads no page again here (ADR 0027 amendment of 2026-11-04).
         context.describedWatch?.abort();
         context.codeWatch?.abort();
+        stopSentCodeWatch(context);
         context.rejected = command.outcome === "credential-rejected";
         void context.announce(false).catch(() => undefined);
       }
@@ -793,6 +808,7 @@ export function createContentListener(context: ContentSession) {
       );
       return false;
     }
+    stopSentCodeWatch(context);
     executeNative(context, command, respond);
     return true;
   };

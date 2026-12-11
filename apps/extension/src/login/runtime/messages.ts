@@ -34,6 +34,7 @@ import {
   movedSchema,
   describedSchema,
   codeChangedSchema,
+  codeTypedSchema,
   personSubmittedSchema,
   personStepSchema,
   probeControlSchema,
@@ -65,6 +66,7 @@ import { confirmPickStart } from "./confirm-pick";
 import { probeMode } from "./constants";
 import { type Sender, type Execution } from "./types";
 import { change, send, current, saveSession, report, inProgress, unsubmitted } from "./attempt";
+import { forgetSentCode, sentCodeTyped } from "./sent-code";
 import { popupChoice, popupStatus, pickFor, clearChoice, defaultChosenFor } from "./choice";
 import {
   pauseFor,
@@ -359,6 +361,22 @@ export async function handle(rt: Runtime, message: unknown, sender: Sender): Pro
     if (run.metadata.state !== "watching") return undefined;
     run.codeChanged = { documentId: document.documentId, digest: changed.output.digest };
     if (changedHere(run)) void drive(rt, run);
+    return undefined;
+  }
+  if (v.safeParse(codeTypedSchema, message).success) {
+    // The person typed into the code input a login waits to type a sent code into (ADR
+    // 0092): the wait stops, and the input is theirs.
+    const document = await identify(rt, sender);
+    const run = document ? rt.attempts.get(document.tabId) : undefined;
+    const token = (message as { token: string }).token;
+    if (
+      document &&
+      run &&
+      current(rt, run) &&
+      sameLoginDocument(run.live.document, document) &&
+      run.live.token === token
+    )
+      sentCodeTyped(rt, run);
     return undefined;
   }
   if (v.safeParse(submittedSchema, message).success) {
@@ -753,6 +771,8 @@ export function forgetTab(rt: Runtime, tabId: number, closed = false): void {
   const storedAtDrop =
     gone && [...rt.persisted.values()].find((metadata) => metadata.id === gone.metadata.id);
   if (gone) rt.continuations.delete(gone.metadata.id);
+  // A closed tab's wait for a sent code is removed: nothing types its code (ADR 0092).
+  if (gone && closed) forgetSentCode(rt, gone.metadata.id);
   rt.attempts.delete(tabId);
   rt.effects.delete(tabId);
   rt.passkeyPages.delete(tabId);

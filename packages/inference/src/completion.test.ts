@@ -408,15 +408,35 @@ describe("TOTP code on a challenge page (ADR 0027)", () => {
     );
   });
 
-  it.each(["sms", "email", "other"])("adds no handler for a code from %s", async (source) => {
-    expect(await answer({ source }).judge(page([codeField, verify]))).toMatchObject({
-      status: "ok",
-      value: { decision: "challenge" },
-    });
-    const outcome = await answer({ source }).judge(page([codeField, verify]));
+  it("adds no handler for a code from another source", async () => {
+    const outcome = await answer({ source: "other" }).judge(page([codeField, verify]));
+    expect(outcome).toMatchObject({ status: "ok", value: { decision: "challenge" } });
     expect(outcome.status === "ok" && "totp" in outcome.value).toBe(false);
+    expect(outcome.status === "ok" && "sentCode" in outcome.value).toBe(false);
     // Why is kept for the log.
-    expect(outcome).toMatchObject({ value: { totpDropped: `source-${source}` } });
+    expect(outcome).toMatchObject({ value: { totpDropped: "source-other" } });
+  });
+
+  it.each(["sms", "email"] as const)(
+    "keeps a code sent by %s as a sent code, never a TOTP (ADR 0092)",
+    async (source) => {
+      const outcome = await answer({ source }).judge(page([codeField, verify]));
+      expect(outcome).toEqual(
+        expect.objectContaining({
+          status: "ok",
+          value: { decision: "challenge", sentCode: { ...totp, channel: source } },
+        }),
+      );
+      expect(outcome.status === "ok" && "totp" in outcome.value).toBe(false);
+    },
+  );
+
+  it("drops a sent code by the same checks as a TOTP, logged apart", async () => {
+    const outcome = await answer({ source: "email", submit: "nowhere" }).judge(
+      page([codeField, verify]),
+    );
+    expect(outcome).toMatchObject({ value: { sentCodeDropped: "unknown-submit" } });
+    expect(outcome.status === "ok" && "sentCode" in outcome.value).toBe(false);
   });
 
   it.each([

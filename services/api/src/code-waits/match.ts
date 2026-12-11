@@ -2,8 +2,18 @@ import type { CodeWaitSenders } from "@pateat/contracts";
 import { registrableSite } from "@pateat/contracts/site";
 import type { CodeOffer } from "./offer";
 
+/**
+ * Which step of the check (ADR 0092, Matching) let the source through: `site` for step 1
+ * (mail of the site's own domain, an SMS that names it), `learned` for step 2 (a learned
+ * sender) and `model` for step 3 (the model check). The extension learns a sender only
+ * from a code that came through `model`.
+ */
+export type MatchedVia = "site" | "learned" | "model";
+
+type MatchedCode = { kind: "code"; value: string } | { kind: "link"; url: string };
+
 /** The code or link a source gives a wait, before it is sealed with its source. */
-export type MatchedValue = { kind: "code"; value: string } | { kind: "link"; url: string };
+export type MatchedValue = MatchedCode & { via: MatchedVia };
 
 /** What the match reads of a wait (ADR 0092, Matching). */
 export type MatchedWait = {
@@ -120,19 +130,21 @@ const hasWebOtpLine = (text: string) => [...text.matchAll(WEBOTP_LINE)].length >
  * comes only from mail that met step 1 or 2, never from an SMS, and never from a step that
  * asks a model.
  */
-function sourceFits(wait: MatchedWait, offer: CodeOffer, modelSaidYes: boolean): boolean {
+function sourceFits(
+  wait: MatchedWait,
+  offer: CodeOffer,
+  modelSaidYes: boolean,
+): MatchedVia | undefined {
   if (offer.channel === "mail") {
-    if (wait.channel === "sms" || offer.authenticatedDomain === null) return false;
-    if (mailStep(offer.authenticatedDomain, wait) !== undefined) return true;
-    return modelSaidYes && wait.kind === "code";
+    if (wait.channel === "sms" || offer.authenticatedDomain === null) return undefined;
+    const step = mailStep(offer.authenticatedDomain, wait);
+    if (step !== undefined) return step;
+    return modelSaidYes && wait.kind === "code" ? "model" : undefined;
   }
-  return (
-    wait.kind === "code" &&
-    wait.channel !== "email" &&
-    (textNamesSite(offer.text ?? "", wait.site) ||
-      senderLearned(offer.sender, wait) ||
-      (modelSaidYes && !hasWebOtpLine(offer.text ?? "")))
-  );
+  if (wait.kind !== "code" || wait.channel === "email") return undefined;
+  if (textNamesSite(offer.text ?? "", wait.site)) return "site";
+  if (senderLearned(offer.sender, wait)) return "learned";
+  return modelSaidYes && !hasWebOtpLine(offer.text ?? "") ? "model" : undefined;
 }
 
 /** A link's normalized URL when it is an https link of the wait without user info. */
@@ -147,7 +159,7 @@ function siteLink(url: string, wait: MatchedWait): string | undefined {
  * The one code or link `offer` holds for `wait`. "One" counts distinct values: the same
  * code twice, or one link written two ways that normalize to the same URL, is one.
  */
-function valueOf(wait: MatchedWait, offer: CodeOffer): MatchedValue | undefined {
+function valueOf(wait: MatchedWait, offer: CodeOffer): MatchedCode | undefined {
   if (wait.kind === "code") {
     const codes = new Set(
       offer.codes
@@ -180,7 +192,9 @@ export function matchOffer(
   modelSaidYes = false,
 ): MatchedValue | undefined {
   if (!inWindow(wait, offer)) return undefined;
-  return sourceFits(wait, offer, modelSaidYes) ? valueOf(wait, offer) : undefined;
+  const via = sourceFits(wait, offer, modelSaidYes);
+  const value = via && valueOf(wait, offer);
+  return value && via ? { ...value, via } : undefined;
 }
 
 /**
@@ -193,6 +207,6 @@ export function matchOffer(
 export function needsModelCheck(wait: MatchedWait, offer: CodeOffer): boolean {
   if (wait.kind !== "code" || !inWindow(wait, offer) || sourceFits(wait, offer, false))
     return false;
-  if (!sourceFits(wait, offer, true)) return false;
+  if (sourceFits(wait, offer, true) !== "model") return false;
   return valueOf(wait, offer) !== undefined;
 }

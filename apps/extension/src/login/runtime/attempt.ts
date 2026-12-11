@@ -48,6 +48,7 @@ import { remember } from "./choice-save";
 import { BINDING_REVIEWS_KEY, type BindingReviewState } from "./binding-review-state";
 import { settleBindingReview } from "./binding-review";
 import { settleDetails, forgetDetail, removeRefused } from "./detail-fill";
+import { settleSentCode } from "./sent-code";
 import { askFor, offerChoice } from "./choice";
 import { DocumentGone } from "./document-gone";
 import { takeSpans, timed } from "./spans";
@@ -581,6 +582,10 @@ export async function change(
     await forgetDetail(rt, run);
     await settleDetails(rt, run, false);
   }
+  // A wait for a code sent to the person ends with its login, or when the page is left to
+  // the person; a completed login learns the sender a code taught (ADR 0092).
+  if ((terminal(run.metadata) || idle(run.metadata)) && rt.sentCodes.has(run.metadata.id))
+    await settleSentCode(rt, run);
   // Refused links that another login kept from being removed are removed once one ends.
   if (rt.refusedDetails.size && terminal(run.metadata) && !terminal(previous))
     await removeRefused(rt, run).catch(() => undefined);

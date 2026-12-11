@@ -8,6 +8,7 @@ import {
   passkeyStep,
   type LoginRoute,
   TOTP_HANDLER_SLOT,
+  SENT_CODE_HANDLER_SLOT,
   type LoginHandler,
   detailSlot,
 } from "./route-schema";
@@ -454,15 +455,20 @@ export function handoffStopOrMiss(
 /**
  * The steps a handler runs: a `passkey` handler's click, a `password` handler's click that
  * advances to the password page (ADR 0048), an `authenticator` handler's click that
- * advances to the code page (ADR 0081), a `totp` handler's fill of the code into its
- * field, or a `detail` handler's fill of its field at `field`, every input of a split
- * value at once (ADR 0061), followed by the click on its submit button. A `totp` handler
- * without a button runs one fill that submits through the code's own input (ADR 0027
- * amendment of 2026-10-23): nothing is clicked.
+ * advances to the code page (ADR 0081), a `totp` or `sent-code` handler's fill of the code
+ * into its field (ADR 0092), or a `detail` handler's fill of its field at `field`, every
+ * input of a split value at once (ADR 0061), followed by the click on its submit button.
+ * A code handler without a button runs one fill that submits through the code's own input
+ * (ADR 0027 amendment of 2026-10-23): nothing is clicked.
  */
 export function handlerSteps(handler: LoginHandler, field = 0): LoginStep[] {
-  if (handler.kind === "totp") {
-    const code = [{ slot: TOTP_HANDLER_SLOT, target: handler.field }];
+  if (handler.kind === "totp" || handler.kind === "sent-code") {
+    const code = [
+      {
+        slot: handler.kind === "totp" ? TOTP_HANDLER_SLOT : SENT_CODE_HANDLER_SLOT,
+        target: handler.field,
+      },
+    ];
     if (!handler.target)
       return [{ kind: "fill", path: handler.path, fields: code, effect: "submit", event: "input" }];
     return [
@@ -502,7 +508,7 @@ export type LoginItemFacts = v.InferOutput<typeof loginItemFactsSchema>;
 /**
  * The fact each handler kind requires. A `detail` handler requires none of the item's
  * own: it needs a linked value for one of its inputs, checked when it is entered (ADR
- * 0061).
+ * 0061). Nor does a `sent-code` handler, whose code comes from the login's wait (ADR 0092).
  */
 export const handlerFact = {
   passkey: "passkey",
@@ -510,6 +516,8 @@ export const handlerFact = {
   totp: "totp",
   // It goes on to the code page: only a login that can type the item's TOTP presses it.
   authenticator: "totp",
+  // The code comes from the login's wait (ADR 0092), not from the item.
+  "sent-code": undefined,
   detail: undefined,
 } as const satisfies Record<LoginHandler["kind"], keyof LoginItemFacts | undefined>;
 /** The field a fill of `fieldId` reads: a Linked field's built-in source, or the field itself. */

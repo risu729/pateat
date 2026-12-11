@@ -459,9 +459,9 @@ export async function judgeCompletion(
   }
   const judgement = outcome.value;
   // A stop's page keeps a `passkey` handler and nothing else: no rejection, no marker and
-  // no `totp`, `password` or `authenticator` handler. Its other answers are kept as undecided, under the
-  // stop's version. So does a page beside the sign-in form, with a `detail` handler (ADR
-  // 0061), and its challenge that keeps none.
+  // no `totp`, `sent-code`, `password` or `authenticator` handler. Its other answers are
+  // kept as undecided, under the stop's version. So does a page beside the sign-in form,
+  // with a `detail` handler (ADR 0061), and its challenge that keeps none.
   if ((stop || beside) && judgement.decision !== "challenge") {
     await keepVerdict("unclear");
     return { version: 1, status: "unclear" };
@@ -501,7 +501,7 @@ export async function judgeCompletion(
     let changed: LoginRecipe | undefined;
     // Kinds and refusal reasons only: never an element, label or value.
     const handlers: {
-      kind: "passkey" | "password" | "authenticator" | "totp" | "detail";
+      kind: "passkey" | "password" | "authenticator" | "totp" | "sent-code" | "detail";
       kept: boolean;
       reason?: string;
     }[] = [];
@@ -536,6 +536,16 @@ export async function judgeCompletion(
     // A code the judge named but its local checks refused is logged with why (ADR 0027).
     if (judgement.totpDropped && !stop && !beside)
       handlers.push({ kind: "totp", kept: false, reason: judgement.totpDropped });
+    // A code sent by email or SMS (ADR 0092), kept under the judgement's `sent` code
+    // source: only on a page whose own words say the code was sent, since the extension
+    // enters the handler only there, and never on a stop's page or beside the sign-in form.
+    if (judgement.sentCode && (stop || beside))
+      handlers.push({ kind: "sent-code", kept: false, reason: stop ? "stop" : "beside" });
+    else if (judgement.sentCode && judgedPage.codeSource !== "sent")
+      handlers.push({ kind: "sent-code", kept: false, reason: "words-unsent" });
+    else if (judgement.sentCode) keep({ kind: "sent-code", ...judgement.sentCode });
+    if (judgement.sentCodeDropped && !stop && !beside)
+      handlers.push({ kind: "sent-code", kept: false, reason: judgement.sentCodeDropped });
     // Nor are a stop's details (ADR 0036, ADR 0061); each dropped input is logged by why.
     if (judgement.detail && stop) handlers.push({ kind: "detail", kept: false, reason: "stop" });
     else if (judgement.detail) keep({ kind: "detail", ...judgement.detail });

@@ -239,6 +239,8 @@ export function createRuntimeTestHarness(fake: ReturnType<typeof createBrowserFa
       keepAwake?: Parameters<typeof createLoginRuntime>[1]["keepAwake"];
       /** The vault's SSO methods (ADR 0026); without it no SSO is offered. */
       sso?: Parameters<typeof createLoginRuntime>[1]["sso"];
+      /** The paired service's code waits (ADR 0092); without them no code is waited for. */
+      codeWaits?: Parameters<typeof createLoginRuntime>[1]["codeWaits"];
     } = {},
   ) {
     const customFields = (fields: CustomField[]) =>
@@ -501,6 +503,7 @@ export function createRuntimeTestHarness(fake: ReturnType<typeof createBrowserFa
       ...(live.siteWait ? { siteWait: live.siteWait } : {}),
       ...(live.keepAwake ? { keepAwake: live.keepAwake } : {}),
       ...(live.sso ? { sso: live.sso } : {}),
+      ...(live.codeWaits ? { codeWaits: live.codeWaits } : {}),
       ...(live.badge
         ? { badge: live.badge }
         : live.spin

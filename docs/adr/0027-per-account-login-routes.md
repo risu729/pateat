@@ -190,10 +190,12 @@ UTC, implemented) fills a few characters of a secret at positions the page names
 per input or select, by its own rule. An input of such a group is never a code input,
 here or in the split code inputs' rule.
 
-Amended on 2026-12-11 by [ADR 0092](0092-codes-and-links-sent-to-the-person.md) (owner,
-not implemented): a code page whose code was sent by email or SMS gives a `sent-code`
-handler, which types the code fumi offered for that login, and an item with neither a
-password nor a passkey gets a `sent` route, tried last.
+Amended on 2026-12-11 by [ADR 0092](0092-codes-and-links-sent-to-the-person.md) (owner):
+a code page whose code was sent by email or SMS gives a `sent-code` handler, which types
+the code fumi offered for that login (implemented as ADR 0092's delivery 6: the handler
+kinds are now `passkey`, `password`, `authenticator`, `totp`, `sent-code` and `detail`),
+and an item with neither a password nor a passkey gets a `sent` route, tried last (not
+implemented).
 
 Amended on 2026-12-11 (owner, option A of a decision card at 06:13 UTC; implemented):
 on the `passkey` route, a passkey button that shows but cannot be pressed gets the

@@ -22,6 +22,7 @@ import { type LoginReport } from "./report";
 import { detailInput, asksAnotherQuestion, forgetDetail, offerDetails } from "./detail-fill";
 import { popupDetailFill } from "./detail-popup";
 import { allowed } from "./plan-2";
+import { registerSentCode } from "./sent-code";
 import type { Runtime } from "./state";
 
 /**
@@ -46,6 +47,8 @@ import type { Runtime } from "./state";
  * (ADR 0027), since the button may show again for a moment before the site moves on.
  * While watched, only a `totp` handler not entered yet is, its code field empty on a page
  * that names an authenticator app (`watched-totp-code`, ADR 0027 amendment of 2026-11-17).
+ * A `sent-code` handler is entered only on a page whose words around its empty code field
+ * say the code was sent (`sent-code`), and with the login's wait for the code (ADR 0092).
  */
 export async function enterHandler(
   rt: Runtime,
@@ -158,7 +161,7 @@ export async function enterHandler(
     // fill fields shows on its path: a page that shows one gets it filled instead.
     const sameForm =
       !ran &&
-      ((handler.kind === "totp" &&
+      (((handler.kind === "totp" || handler.kind === "sent-code") &&
         routeClicks.some(
           (target) => handler.target !== undefined && sameLoginTarget(target, handler.target),
         )) ||
@@ -194,17 +197,22 @@ export async function enterHandler(
                   0,
                   targets.length,
                 )
-              : handler.kind === "detail"
-                ? // Its inputs present, as a choice page may disable all but one, and its
-                  // button shown (ADR 0061).
-                  ([...targets.slice(0, -1).map(() => "present" as const), "shown"] as const)
-                : handler.kind === "password"
-                  ? // Shown, and its rendered text names the password choice (ADR 0048).
-                    (["password-choice"] as const)
-                  : handler.kind === "authenticator"
-                    ? // Shown, and its text names an authenticator app's code (ADR 0081).
-                      (["authenticator-choice"] as const)
-                    : (["shown"] as const)),
+              : handler.kind === "sent-code"
+                ? // Its code field empty and writable on a page whose words say the code was
+                  // sent, so an authenticator app's page on the same path and input never
+                  // waits for a mail (ADR 0092), and its button shown.
+                  (["sent-code", "shown"] as const).slice(0, targets.length)
+                : handler.kind === "detail"
+                  ? // Its inputs present, as a choice page may disable all but one, and its
+                    // button shown (ADR 0061).
+                    ([...targets.slice(0, -1).map(() => "present" as const), "shown"] as const)
+                  : handler.kind === "password"
+                    ? // Shown, and its rendered text names the password choice (ADR 0048).
+                      (["password-choice"] as const)
+                    : handler.kind === "authenticator"
+                      ? // Shown, and its text names an authenticator app's code (ADR 0081).
+                        (["authenticator-choice"] as const)
+                      : (["shown"] as const)),
           ...(sameForm ? routeFields.map(() => "writable" as const) : []),
           // Shown again as it shows when entered: a `detail` handler's inputs present and
           // its button shown, every other element shown.
@@ -358,6 +366,8 @@ export async function enterHandler(
         ? ("detail-manual" as const)
         : ("detail-unlinked" as const);
     }
+    // A sent code comes from the login's wait, not the item (ADR 0092).
+    if (handler.kind === "sent-code") return undefined;
     const fact = handlerFact[handler.kind];
     if (!run.metadata.facts[fact]) return "missing-fact" as const;
     // A login that already typed or means to type a code never goes on to another one,
@@ -458,6 +468,16 @@ export async function enterHandler(
       ).catch(() => undefined);
     return true;
   }
+  // A sent code needs the login's wait (ADR 0092): one registered before the click that led
+  // here, or now, on the login's first such page, once the judge named it. Without one the
+  // code is the person's.
+  if (fresh.handler.kind === "sent-code" && !(await registerSentCode(rt, run))) {
+    if (!current(rt, run)) return true;
+    reportHandler(fresh, "no-code-wait");
+    await challenge();
+    return true;
+  }
+  if (!current(rt, run)) return true;
   if (fresh.handler.kind === "totp" || fresh.handler.kind === "authenticator") {
     // The code is made from the item's code field: its built-in TOTP, or the Text or
     // Hidden custom field its saved binding names, which the account must allow. The

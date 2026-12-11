@@ -5,6 +5,7 @@ export {
   LOGOUT_REACTION_MS,
   HELD_CLICK_WAIT_MS,
   DESCRIBED_WATCH_MAX_MS,
+  SENT_CODE_WATCH_MAX_MS,
 } from "./wire/constants";
 export {
   loginSecretKinds,
@@ -39,6 +40,8 @@ export {
   movedSchema,
   describedSchema,
   codeChangedSchema,
+  codeTypedSchema,
+  titleReplySchema,
   codeWatchReplySchema,
   personSubmittedSchema,
   personStepSchema,

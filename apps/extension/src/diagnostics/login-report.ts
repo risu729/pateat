@@ -372,6 +372,22 @@ export function createLoginReporter(logger: Pick<ReturnType<typeof createLogger>
           // Later pages of a settled attempt repeat what its first page showed.
           { source, level: report.settled ? "debug" : "info" },
         );
+      else if (report.type === "code-wait")
+        void logger.log(
+          "login.code-wait",
+          {
+            origin: report.origin,
+            url: report.url,
+            recipe: report.recipeId,
+            recipeRevision: report.recipeRevision,
+            outcome: report.outcome,
+            channel: report.channel,
+            via: report.via,
+            reason: report.reason,
+            waitedMs: report.waitedMs,
+          },
+          { source },
+        );
       else if (report.type === "handler")
         void logger.log(
           "login.handler",

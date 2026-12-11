@@ -754,6 +754,37 @@ export type LoginReport = (
       makeDefault?: true;
     }
   | {
+      /**
+       * A login's wait for a code sent to the person (ADR 0092). `registered`, or
+       * `unavailable` and `failed` with `reason`, when it is registered; `arrived` when
+       * the code came, with `via`; `typed` when the person typed into the code input,
+       * `recipient-differs` when the code was sent to another address, and `ended` with
+       * the wait's status as `reason` (`expired`, `ambiguous`, `spoiled`, `gone`, `lost` or
+       * a request's failure) when it brought no code; `learned` or `not-learned` with
+       * `reason` for the sender a code taught. `waitedMs` is how long the code took.
+       * Never a code, a sender, a recipient or a title.
+       */
+      type: "code-wait";
+      tabId: number;
+      origin: string;
+      recipeId: string;
+      recipeRevision: number;
+      outcome:
+        | "registered"
+        | "unavailable"
+        | "failed"
+        | "arrived"
+        | "typed"
+        | "recipient-differs"
+        | "ended"
+        | "learned"
+        | "not-learned";
+      channel?: "email" | "sms" | "any";
+      via?: "site" | "learned" | "model";
+      reason?: string;
+      waitedMs?: number;
+    }
+  | {
       type: "handler";
       tabId: number;
       origin: string;
@@ -765,7 +796,9 @@ export type LoginReport = (
       /**
        * `entered`; `shown-again` after this login already ran it; `missing-fact` when the
        * item lacks what the handler needs, including a `totp` handler's code field;
-       * `code-used` when the login already types a TOTP code; `no-room` when the attempt's
+       * `code-used` when the login already types a TOTP code; `no-code-wait` when a
+       * `sent-code` handler's login has no wait for the code (ADR 0092), as with no paired
+       * service or after the worker restarted; `no-room` when the attempt's
        * budget is spent, or the login is at its stop before a missing password (ADR 0036);
        * for a `detail` handler (ADR 0061), `detail-manual` when its inputs ask only for
        * details Pateat never fills, `detail-unlinked` when no usable vault field is linked
@@ -787,6 +820,7 @@ export type LoginReport = (
         | "shown-again"
         | "missing-fact"
         | "code-used"
+        | "no-code-wait"
         | "no-room"
         | "detail-manual"
         | "detail-unlinked"
