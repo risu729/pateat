@@ -425,6 +425,12 @@ describe("the sent route's guards and first run (ADR 0092, delivery 8)", () => {
           expect.objectContaining({ type: "unfit", route: "sent", outcome: "not-due" }),
         ),
       );
+      // A repair not due names it, as on sizu.me in the owner's Chrome on 2026-12-11.
+      await vi.waitFor(() =>
+        expect(report).toHaveBeenCalledWith(
+          expect.objectContaining({ type: "refused", detail: "sent-not-taken:repair-not-due" }),
+        ),
+      );
       nothingSent(waits);
     });
 

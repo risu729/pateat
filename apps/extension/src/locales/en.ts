@@ -309,6 +309,8 @@ export const en = {
   "the window was not the focused one": "the window was not the focused one",
   "the recipe has no step that types the username on its first page":
     "the recipe has no step that types the username on its first page",
+  "the recipe was sent to learn the button that sends the email less than 3 days ago":
+    "the recipe was sent to learn the button that sends the email less than 3 days ago",
   "the recipe was not sent to learn the button that sends the email ({{why}})":
     "the recipe was not sent to learn the button that sends the email ({{why}})",
   "the vault item has only a username, and Pateat did not have the site send a sign-in email: {{because}}":

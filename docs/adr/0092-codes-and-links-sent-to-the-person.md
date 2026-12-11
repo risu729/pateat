@@ -822,3 +822,19 @@ should change, since such an item now has a way in):
   ([ADR 0062](0062-log-in-again-after-a-logout.md)), in a plan on a later page or step,
   and for an item whose account the `sent` route cannot resolve or that the site only
   fills.
+
+**Follow-up** (2026-12-11 17:28 UTC, `https://sizu.me/enter` on build `89ae74a6`, the
+owner pressing **Log in now**): the repair was sent, but Clef answered it, as it
+answered the page's first generation ([ADR 0083](0083-clef-first-for-sign-in-forms.md)),
+and Clef never names the button that sends a code or link, so the answer had no `sent`
+and nothing was learned; the next login found the repair not due for 3 days and said
+only "the vault item has neither a password nor a passkey". So:
+
+- A start page asked for an item with a `username` slot and no `password` slot goes to
+  Claude without asking Clef, as a passkey-only page does: only Claude names the
+  `sent` route's button. This also covers the page's first generation, so such a
+  recipe has the route from the start.
+- When the `sent` route's repair is not sent, the refusal's detail is
+  `sent-not-taken:repair-<outcome>`: `repair-not-due` (popup: the recipe was sent to
+  learn the button less than 3 days ago), `repair-not-sent`, or the answer's outcome
+  when the repair got no recipe back.

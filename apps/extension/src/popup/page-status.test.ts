@@ -448,6 +448,10 @@ describe("pageStatusLines", () => {
       "the vault item has only a username, and Pateat did not have the site send a sign-in email: the recipe was not sent to learn the button that sends the email (recipe-in-use)",
     ],
     [
+      "sent-not-taken:repair-not-due",
+      "the vault item has only a username, and Pateat did not have the site send a sign-in email: the recipe was sent to learn the button that sends the email less than 3 days ago",
+    ],
+    [
       "sent-not-taken:something-new",
       "the vault item has only a username, and Pateat did not have the site send a sign-in email: something-new",
     ],

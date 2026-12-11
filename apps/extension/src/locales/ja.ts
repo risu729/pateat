@@ -310,6 +310,8 @@ export const ja = {
   "the window was not the focused one": "ウィンドウが前面にありませんでした",
   "the recipe has no step that types the username on its first page":
     "レシピの最初のページにユーザー名を入力する手順がありません",
+  "the recipe was sent to learn the button that sends the email less than 3 days ago":
+    "メールを送るボタンを覚えるための修復を送ってから 3 日たっていません",
   "the recipe was not sent to learn the button that sends the email ({{why}})":
     "メールを送るボタンを覚えるための修復に送りませんでした ({{why}})",
   "the vault item has only a username, and Pateat did not have the site send a sign-in email: {{because}}":

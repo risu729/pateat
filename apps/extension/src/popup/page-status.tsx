@@ -178,6 +178,8 @@ const SENT_NOT_TAKEN: Record<string, string> = {
   "route-unfit": "the recipe's email step does not fit this item",
   "window-unfocused": "the window was not the focused one",
   "not-learnable": "the recipe has no step that types the username on its first page",
+  "repair-not-due":
+    "the recipe was sent to learn the button that sends the email less than 3 days ago",
 };
 
 /** A refusal the badge shows as a failure, in plain words. */

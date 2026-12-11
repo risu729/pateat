@@ -160,7 +160,14 @@ export async function repairUnfit(
   }
   // A recipe answered has asked the page to announce again (`generateFor`).
   if (rt.documents.get(key) !== live || answer?.outcome === "recipe") return;
-  note(rt, live.document, live.url, refusal.reason, refusal.detail);
+  // A `sent` route whose repair was not sent, or got no recipe back, says so in place of
+  // the password route's refusal (ADR 0092 amendment of 2026-12-11): `repair-not-due`
+  // within 3 days of the last, `repair-not-sent`, or the answer's outcome.
+  const detail =
+    refusal.route === "sent" && refusal.detail === "password-empty:no-passkey"
+      ? `sent-not-taken:repair-${claim.outcome === "claimed" ? (answer?.outcome ?? "ended") : claim.outcome}`
+      : refusal.detail;
+  note(rt, live.document, live.url, refusal.reason, detail);
   live.state = "denied";
   live.reason = refusal.reason;
   await publish(rt, live);
