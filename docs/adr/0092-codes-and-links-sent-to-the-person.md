@@ -11,7 +11,10 @@ below; only the site's domain reaches the service). The design was reviewed agai
 the code by another AI before the owner's questions. Delivery 2 is implemented and
 tested with synthetic offers only: `CodeWaits` and its routes, under `/v1/code-waits`
 beside the other device routes rather than `/api/code-waits`
-([API](../../services/api/README.md#codes-and-links-sent-to-the-person)). Not yet built:
+([API](../../services/api/README.md#codes-and-links-sent-to-the-person)). Delivery 3 is
+implemented and tested with unit tests against a fake service only, not yet used by any
+login: registering, holding, acknowledging and removing a wait with its key
+([architecture](../architecture.md#minimal-service)). Not yet built:
 the SMS model check, which comes with delivery 4, and the synced sender-domain and
 SMS-sender settings, which `offer()` takes as an argument until then. Fumi's side is
 requested separately and is not in this repository.

@@ -83,6 +83,7 @@ import { createLoginOutcomes } from "../src/service/outcomes";
 import { createProblemReports } from "../src/service/problems";
 import { createRecipeUse } from "../src/service/recipe-use";
 import { createDeviceRecipes } from "../src/service/device-recipes";
+import { CODE_WAITS_KEY, createCodeWaits } from "../src/service/code-waits";
 import { createEntryBlocks, ENTRY_BLOCKS_KEY } from "../src/service/entry-blocks";
 import { createRecipeSync } from "../src/service/recipes";
 import { createTransfer } from "../src/service/transfer";
@@ -450,6 +451,10 @@ export default defineBackground(() => {
     const timer = setInterval(() => void browser.runtime.getPlatformInfo(), 20_000);
     return work.finally(() => clearInterval(timer));
   };
+  // ADR 0092: waits for a code or link sent to the person. A stopped worker's waits can no
+  // longer be opened, as their keys lived in its memory, so the service is told now.
+  const codeWaits = createCodeWaits({ service, storage: sessionValue(CODE_WAITS_KEY), keepAlive });
+  void codeWaits.removeLeftoverCodeWaits();
   const vaultFields = createVaultFieldSource(connections);
   // ADR 0028 amendment of 2026-11-17: a page's shown address is compared with usernames.
   const vaultPasskeys = createVaultPasskeySource(

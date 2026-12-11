@@ -7,6 +7,17 @@ import { registrableSite } from "./site";
 /** Characters of a page title a wait keeps. */
 export const MAX_CODE_WAIT_TITLE = 300;
 
+/**
+ * The code input's `maxlength`, or its number of one-character inputs, that a wait may
+ * name.
+ */
+export const codeWaitCodeLengthSchema = v.pipe(
+  v.number(),
+  v.integer(),
+  v.minValue(4),
+  v.maxValue(10),
+);
+
 /** A base64url coordinate of a P-256 point: 32 bytes. */
 const coordinateSchema = v.pipe(v.string(), v.regex(/^[A-Za-z0-9_-]{43}$/u));
 
@@ -45,8 +56,7 @@ export const codeWaitRequestSchema = v.pipe(
     title: v.pipe(v.string(), v.maxLength(MAX_CODE_WAIT_TITLE)),
     channel: codeWaitChannelSchema,
     kind: codeWaitKindSchema,
-    /** The code input's `maxlength`, or its number of one-character inputs. */
-    codeLength: v.optional(v.pipe(v.number(), v.integer(), v.minValue(4), v.maxValue(10))),
+    codeLength: v.optional(codeWaitCodeLengthSchema),
     publicKey: codeWaitPublicKeySchema,
   }),
   v.check((wait) => wait.kind === "code" || wait.codeLength === undefined),

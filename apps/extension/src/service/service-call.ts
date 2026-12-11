@@ -44,6 +44,8 @@ type CallOptions = {
    * reported as rate limiting or an unexpected response instead.
    */
   session?: boolean;
+  /** Ends the request early, as when a login stops waiting for its held answer. */
+  signal?: AbortSignal;
 };
 
 function isJson(response: Response) {
@@ -65,7 +67,7 @@ export function createServiceCall(options: {
     origin: string,
     path: string,
     init: RequestInit,
-    { limit = MAX_RESPONSE_BYTES, timeout = timeoutMs, session = false }: CallOptions = {},
+    { limit = MAX_RESPONSE_BYTES, timeout = timeoutMs, session = false, signal }: CallOptions = {},
   ) {
     const url = new URL(path, origin).href;
     const controller = new AbortController();
@@ -77,7 +79,7 @@ export function createServiceCall(options: {
     try {
       const response = await fetchResponse(url, {
         ...init,
-        signal: controller.signal,
+        signal: signal ? AbortSignal.any([controller.signal, signal]) : controller.signal,
         redirect: session ? "manual" : "error",
         credentials: session ? "include" : "omit",
         cache: "no-store",
