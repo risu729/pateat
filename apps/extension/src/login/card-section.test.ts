@@ -340,6 +340,21 @@ describe("the popup's card section", () => {
       expect(locked?.defaults).toBeUndefined();
     });
 
+    it("marks the cards of an account connected twice as no default", async () => {
+      const once = catalog(CARDS);
+      const twice: VaultCatalog = {
+        connections: [
+          ...once.connections,
+          { ...once.connections[0]!, id: "again", label: "Synthetic vault again" },
+        ],
+      };
+      const section = await setup({ catalog: twice }).section(7, state(), true);
+      expect(section?.cards.length).toBeGreaterThan(0);
+      expect(section?.cards.every((card) => card.noDefault)).toBe(true);
+      const single = await setup().section(7, state(), true);
+      expect(single?.cards.some((card) => card.noDefault)).toBe(false);
+    });
+
     it("chooses the only card over another site default, and nothing before the page is ready", async () => {
       const only = await setup({
         catalog: catalog([CARDS[0]!]),

@@ -67,6 +67,11 @@ export const cardEn = {
   "Default for all sites": "Default for all sites",
   "Use as default for this site": "Use as default for this site",
   "Stop using as default for this site": "Stop using as default for this site",
+  "Use as default for all sites": "Use as default for all sites",
+  "Stop using as default for all sites": "Stop using as default for all sites",
+  "{{name}} is now the default card for all sites.":
+    "{{name}} is now the default card for all sites.",
+  "No card is the default for all sites now.": "No card is the default for all sites now.",
   "{{name}} is now the default card for {{site}}.":
     "{{name}} is now the default card for {{site}}.",
   "{{site}} no longer has a default card.": "{{site}} no longer has a default card.",

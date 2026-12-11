@@ -1,3 +1,4 @@
+import type { SettingsChangeCause } from "@pateat/contracts";
 import { browser } from "wxt/browser";
 import { trustedRecord, sessionValue } from "../storage";
 import { createCardFormService } from "../service/card-form";
@@ -10,7 +11,6 @@ import { CARD_FORM_CACHE_KEY, createCardFormCache } from "./card-form-cache";
 import { CARD_FORM_TABS_KEY, createCardTabStore } from "./card-form-state";
 import { createCardForms } from "./card-forms";
 import { CARD_USES_KEY, createCardUses } from "./card-uses";
-import type { SettingsChangeCause } from "@pateat/contracts";
 
 type CardFormsOptions = Parameters<typeof createCardForms>[0];
 type CardFillOptions = Parameters<typeof createCardFill>[0];

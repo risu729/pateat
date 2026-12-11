@@ -98,6 +98,9 @@ type Replacement = {
   defaults: number;
   pageRules: number;
   pageDefaultsChanged: boolean;
+  /** Sites with a default card (ADR 0035), and whether one is set for all sites. */
+  cardSites: number;
+  cardAll: boolean;
 };
 
 export function ServiceConnection({
@@ -282,11 +285,16 @@ export function ServiceConnection({
       const pageDefaultsChanged =
         settings !== undefined &&
         pagePermissionDocument(settings).pagePermissionDefaults !== undefined;
+      const cardSites = settings ? (settings.cardSiteDefaults?.length ?? 0) : -1;
+      const cardAll = settings?.cardDefault !== undefined;
       // Allowed sites that are on but empty are a setting too: Pateat runs nowhere (ADR 0077).
       if (
-        [exclusions, allowed, reprompt, defaults, pageRules].some((count) => count !== 0) ||
+        [exclusions, allowed, reprompt, defaults, pageRules, cardSites].some(
+          (count) => count !== 0,
+        ) ||
         settings?.allowedSitesEnabled ||
-        pageDefaultsChanged
+        pageDefaultsChanged ||
+        cardAll
       ) {
         setReplacement({
           origin,
@@ -298,6 +306,8 @@ export function ServiceConnection({
           defaults,
           pageRules,
           pageDefaultsChanged,
+          cardSites,
+          cardAll,
         });
         return;
       }
@@ -377,6 +387,23 @@ export function ServiceConnection({
             count: replacement.pageRules,
           })
         : undefined);
+  // Default cards too; unreadable settings may hold them.
+  const cardReplacement =
+    replacement &&
+    (replacement.cardSites < 0
+      ? t("Your default cards are replaced too.")
+      : replacement.cardAll
+        ? replacement.cardSites > 0
+          ? t(
+              "Your default card for all sites and your default cards for {{count}} sites are replaced too.",
+              { count: replacement.cardSites },
+            )
+          : t("Your default card for all sites is replaced too.")
+        : replacement.cardSites > 0
+          ? t("Your default cards for {{count}} sites are replaced too.", {
+              count: replacement.cardSites,
+            })
+          : undefined);
 
   return (
     <Panel id="sync" headingId="sync-service-heading" title={t("Sync service")}>
@@ -600,6 +627,7 @@ export function ServiceConnection({
               aria-describedby={[
                 "sync-service-replace-detail",
                 ...(pageReplacement ? ["sync-service-replace-page"] : []),
+                ...(cardReplacement ? ["sync-service-replace-cards"] : []),
                 "sync-service-replace-keep",
               ].join(" ")}
               className="m-0 flex min-w-0 flex-col gap-3 rounded-xl border-0 bg-warning-tint px-4 py-3 text-sm/5"
@@ -635,6 +663,11 @@ export function ServiceConnection({
               {pageReplacement && (
                 <p id="sync-service-replace-page" className="m-0">
                   {pageReplacement}
+                </p>
+              )}
+              {cardReplacement && (
+                <p id="sync-service-replace-cards" className="m-0">
+                  {cardReplacement}
                 </p>
               )}
               <p id="sync-service-replace-keep" className="m-0">

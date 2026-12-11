@@ -46,19 +46,19 @@ const ref = (itemId: string) => ({
   itemId,
 });
 
-function client(parts: Partial<LocalSettings> = {}) {
+function client(parts: Partial<LocalSettings> = {}, vaults: VaultCatalog = catalog) {
   const response = (revision: number, settings: LocalSettings) =>
     ({
       version: 1,
       ok: true,
       snapshot: { version: 1, revision, settings: structuredClone(settings) },
-      catalog: structuredClone(catalog),
+      catalog: structuredClone(vaults),
     }) satisfies Extract<SettingsResponse, { ok: true }>;
   return {
     findSiteAccounts: vi.fn<SettingsClient["findSiteAccounts"]>(),
     getSettings: vi
       .fn<SettingsClient["getSettings"]>()
-      .mockResolvedValue(response(0, { ...createDefaultSettings(catalog), ...parts })),
+      .mockResolvedValue(response(0, { ...createDefaultSettings(vaults), ...parts })),
     saveSettings: vi
       .fn<SettingsClient["saveSettings"]>()
       .mockImplementation(async (request) =>
@@ -133,6 +133,34 @@ test("lists each site's default card, one this device cannot use too, and remove
   await expect
     .element(panel.getByRole("heading", { name: "Default cards of sites (1 of 200)" }))
     .toBeVisible();
+});
+
+test("offers no card of an account connected twice for all sites", async () => {
+  const personal = catalog.connections[0]!;
+  const panel = await mount(
+    client(
+      {},
+      {
+        connections: [
+          personal,
+          { ...personal, id: "demo-personal-again", label: "Demo personal again" },
+          {
+            ...personal,
+            id: "demo-work",
+            label: "Demo work vault",
+            userId: "demo-work-account",
+            items: [cardItem("jcb", "Demo JCB")],
+          },
+        ],
+      },
+    ),
+  );
+  const select = panel.getByRole("combobox", { name: "Default card for all sites" });
+  await expect.element(select).toBeVisible();
+  // Its reference would name both connections' items, so it can be no default.
+  expect(
+    [...select.element().querySelectorAll("option")].map((option) => option.textContent),
+  ).toEqual(["None", "Demo JCB (Demo work vault)"]);
 });
 
 test("speaks Japanese", async () => {

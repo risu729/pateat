@@ -9,8 +9,8 @@ import { describe, expect, it, vi } from "vitest";
 import { createCardDefaults } from "./card-defaults";
 import type { CardTabState } from "./card-form-state";
 
-// ADR 0035 amendment of 2026-12-11: the popup's default card of a site, written by the
-// worker. Synthetic accounts, items and pages only.
+// ADR 0035 amendment of 2026-12-11: the popup's default card of a site and for all sites,
+// written by the worker. Synthetic accounts, items and pages only.
 
 const USER = "synthetic-account";
 const vaults: VaultCatalog = {
@@ -78,9 +78,12 @@ function setup(options: { page?: string | undefined; settings?: object } = {}) {
     settings: store,
     saved,
   });
-  const ask = (card: { connectionId: string; itemId: string } | null, documentId = "top-1") =>
-    defaults.handle({ version: 1, type: "card.default", tabId: 7, documentId, card });
-  return { ask, saved, stored: () => stored };
+  const ask = (
+    card: { connectionId: string; itemId: string } | null,
+    documentId = "top-1",
+    scope: "site" | "all" = "site",
+  ) => defaults.handle({ version: 1, type: "card.default", tabId: 7, documentId, scope, card });
+  return { ask, handle: defaults.handle, saved, stored: () => stored };
 }
 
 const visa = { connectionId: "personal", itemId: "visa" };
@@ -102,6 +105,59 @@ describe("the popup's default card of a site", () => {
     expect(await run.ask(null)).toEqual({ ok: true });
     expect(run.stored().settings).not.toHaveProperty("cardSiteDefaults");
     expect(run.stored().revision).toBe(5);
+  });
+
+  it("stores and clears the default card for all sites, on any page of the section", async () => {
+    // A page without a site of its own still takes the default for all sites.
+    const run = setup({ page: "http://192.0.2.1/pay" });
+    expect(await run.ask(visa, "top-1", "all")).toEqual({ ok: true });
+    expect(run.stored().settings.cardDefault).toEqual(reference("visa"));
+    expect(run.stored().settings).not.toHaveProperty("cardSiteDefaults");
+    expect(run.stored().changes).toEqual([{ revision: 4, cause: "card-default" }]);
+    expect(run.saved).toHaveBeenCalledWith("card-default");
+    // Set again, nothing is written.
+    expect(await run.ask(visa, "top-1", "all")).toEqual({ ok: true });
+    expect(run.stored().revision).toBe(4);
+    expect(await run.ask({ connectionId: "personal", itemId: "login" }, "top-1", "all")).toEqual({
+      ok: false,
+      reason: "not-a-card",
+    });
+    expect(await run.ask(visa, "top-2", "all")).toEqual({ ok: false, reason: "page-changed" });
+    expect(await run.ask(null, "top-1", "all")).toEqual({ ok: true });
+    expect(run.stored().settings).not.toHaveProperty("cardDefault");
+    expect(run.stored().revision).toBe(5);
+    expect(run.saved).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps a site's default and the one for all sites apart", async () => {
+    const run = setup({
+      settings: { cardSiteDefaults: [{ site: "shop.example", ...reference("visa") }] },
+    });
+    expect(await run.ask(null, "top-1", "all")).toEqual({ ok: true });
+    expect(run.stored().revision).toBe(3);
+    expect(await run.ask(visa, "top-1", "all")).toEqual({ ok: true });
+    expect(await run.ask(null)).toEqual({ ok: true });
+    expect(run.stored().settings).not.toHaveProperty("cardSiteDefaults");
+    expect(run.stored().settings.cardDefault).toEqual(reference("visa"));
+  });
+
+  it("answers nothing for a request without a valid scope", async () => {
+    const run = setup();
+    const answers = await Promise.all(
+      [{}, { scope: "page" }, { scope: "ALL" }, { scope: null }].map((scope) =>
+        run.handle({
+          version: 1,
+          type: "card.default",
+          tabId: 7,
+          documentId: "top-1",
+          card: visa,
+          ...scope,
+        }),
+      ),
+    );
+    expect(answers).toEqual([undefined, undefined, undefined, undefined]);
+    expect(run.stored().revision).toBe(3);
+    expect(run.saved).not.toHaveBeenCalled();
   });
 
   it("refuses an item that is no card Pateat may use", async () => {
@@ -160,6 +216,7 @@ describe("the popup's default card of a site", () => {
         type: "card.default",
         tabId: 7,
         documentId: "top-1",
+        scope: "site",
         card: null,
       }),
     ).toEqual({ ok: false, reason: "unavailable" });

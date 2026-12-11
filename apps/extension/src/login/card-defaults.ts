@@ -11,10 +11,11 @@ import { cardChoices, cardKey, cardReference } from "./card-choice";
 import { cardDefaultRequestSchema, type CardDefaultResponse } from "./card-fill-wire";
 import type { CardTabState } from "./card-form-state";
 
-// The popup's "Use as default for this site" (ADR 0035 amendment of 2026-12-11): the
-// worker sets or clears the default card of the tab's site, the top page's registrable
-// domain as the tab's card state holds it, never a site the popup names. Only the card
-// item's provider account and item ID are stored.
+// The popup's "Use as default for this site" and "Use as default for all sites" (ADR 0035
+// amendment of 2026-12-11): the worker sets or clears the default card of the tab's site,
+// the top page's registrable domain as the tab's card state holds it, never a site the
+// popup names, or the one for all sites. Either is bound to the top document the popup's
+// section was for. Only the card item's provider account and item ID are stored.
 
 /** The settings store's trusted write, as the background holds it. */
 export interface CardDefaultSettings {
@@ -40,10 +41,16 @@ export function createCardDefaults(options: {
   async function handle(request: unknown): Promise<CardDefaultResponse | undefined> {
     const parsed = v.safeParse(cardDefaultRequestSchema, request);
     if (!parsed.success) return undefined;
-    const { tabId, documentId, card } = parsed.output;
+    const { tabId, documentId, scope, card } = parsed.output;
     const state = await options.state(tabId, documentId).catch(() => undefined);
-    const page = state && URL.parse(state.top.page);
-    const site = page?.protocol === "https:" ? cardDefaultSite(page.origin) : undefined;
+    if (!state) return { ok: false, reason: "page-changed" };
+    const page = URL.parse(state.top.page);
+    const site =
+      scope === "all"
+        ? "all"
+        : page?.protocol === "https:"
+          ? cardDefaultSite(page.origin)
+          : undefined;
     if (!site) return { ok: false, reason: "page-changed" };
     let refused: CardDefaultResponse | undefined;
     let reference: CardItemReference | undefined;

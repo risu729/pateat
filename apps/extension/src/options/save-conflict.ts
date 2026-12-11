@@ -17,7 +17,7 @@ const reasons = {
   "passkey-browser-site": "a site was set to hand its passkey requests to the browser",
   "sso-mapping": "a provider mapping for an SSO method was saved or removed",
   "code-sender": "a sender of sign-in codes was learned for a site",
-  "card-default": "a default card was set or cleared for a site in the toolbar popup",
+  "card-default": "a default card was set or cleared in the toolbar popup",
   unknown: "settings changed for a reason no longer recorded",
 } as const satisfies Record<SettingsConflictCause, string>;
 

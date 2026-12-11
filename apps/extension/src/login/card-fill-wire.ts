@@ -99,6 +99,11 @@ export const cardSectionSchema = v.strictObject({
         account: label,
         /** Bitwarden asks for the master password before this item is used. */
         reprompt: v.optional(v.literal(true)),
+        /**
+         * The card can be no default: its account is not known yet or is connected here
+         * twice, so it has no synced reference to store (`cardReference`).
+         */
+        noDefault: v.optional(v.literal(true)),
       }),
     ),
     v.maxLength(100),
@@ -369,16 +374,17 @@ export const cardHintsRequestSchema = v.strictObject({
 });
 
 /**
- * The popup's request to make a card the default of the tab's site (the top page's
- * registrable domain, as the section for `documentId` shows it), or with no card to clear
- * that site's default (ADR 0035 amendment of 2026-12-11). The worker checks the card is
- * one Pateat may use and stores only its provider account and item ID.
+ * The popup's request to make a card the default of the tab's site (`site`: the top page's
+ * registrable domain, as the section for `documentId` shows it) or of all sites (`all`), or
+ * with no card to clear that default (ADR 0035 amendment of 2026-12-11). The worker checks
+ * the card is one Pateat may use and stores only its provider account and item ID.
  */
 export const cardDefaultRequestSchema = v.strictObject({
   version: v.literal(1),
   type: v.literal("card.default"),
   tabId: tabIdSchema,
   documentId: id,
+  scope: v.picklist(["site", "all"]),
   card: v.nullable(v.strictObject({ connectionId: id, itemId: id })),
 });
 export type CardDefaultRequest = Omit<
@@ -387,7 +393,7 @@ export type CardDefaultRequest = Omit<
 >;
 
 export const cardDefaultFailureSchema = v.picklist([
-  /** The tab shows another page, or one without a site, since the section. */
+  /** The tab shows another page since the section, or one without a site for `site`. */
   "page-changed",
   /** The item is no card Pateat may use, or its account is connected here twice. */
   "not-a-card",
@@ -463,7 +469,7 @@ export interface CardClient {
   /** Judges the page if needed, then answers the section. */
   ensure(tabId: number): Promise<CardSectionResponse>;
   fill(request: CardFillRequest): Promise<CardFillResponse>;
-  /** Makes a card the default of the tab's site, or clears that default. */
+  /** Makes a card the default of the tab's site or of all sites, or clears that default. */
   setDefault(request: CardDefaultRequest): Promise<CardDefaultResponse>;
 }
 

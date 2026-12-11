@@ -319,11 +319,13 @@ digits, when only one of your cards matches the card brand it shows), or when it
 default card for all sites. When the site's default card and the card the page's digits
 decide differ, none is chosen, and the popup says so. To make the chosen card the site's
 default, press **Use as default for this site**; on the site's default,
-**Stop using as default for this site** clears it. The site is the page's registrable
+**Stop using as default for this site** clears it. Likewise,
+**Use as default for all sites** makes it your default card for all sites, and
+**Stop using as default for all sites** clears that. The site is the page's registrable
 domain, such as `oracle.com`, never that of a payment provider's frame. The cards mark
 **Default for this site** and **Default for all sites**. On the settings page, **Cards**
-chooses the default card for all sites and lists each site's default card, up to 200
-sites, with **Remove**. Default cards sync with your settings profile; Pateat stores
+also chooses the default card for all sites and lists each site's default card, up to
+200 sites, with **Remove**. Default cards sync with your settings profile; Pateat stores
 only which vault item it is, never the card's name or number, and ignores a default
 whose item is gone, locked or no longer allowed. Choose a card and press **Fill**:
 Pateat fills the card into the page once and presses nothing. It fills nothing when an

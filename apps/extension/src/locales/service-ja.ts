@@ -92,6 +92,17 @@ export const serviceJa = {
     "ページでの動作のサイトのルール {{count}} 件も置き換えます。",
   "Your {{count}} page behavior site rule is replaced too._other":
     "ページでの動作のサイトのルール {{count}} 件も置き換えます。",
+  "Your default cards are replaced too.": "既定のカードも置き換えます。",
+  "Your default card for all sites is replaced too.":
+    "すべてのサイトの既定のカードも置き換えます。",
+  "Your default cards for {{count}} sites are replaced too._one":
+    "{{count}} 件のサイトの既定のカードも置き換えます。",
+  "Your default cards for {{count}} sites are replaced too._other":
+    "{{count}} 件のサイトの既定のカードも置き換えます。",
+  "Your default card for all sites and your default cards for {{count}} sites are replaced too._one":
+    "すべてのサイトの既定のカードと、{{count}} 件のサイトの既定のカードも置き換えます。",
+  "Your default card for all sites and your default cards for {{count}} sites are replaced too._other":
+    "すべてのサイトの既定のカードと、{{count}} 件のサイトの既定のカードも置き換えます。",
   "Pair and replace": "置き換えてペアリング",
   "Create a new profile instead": "代わりに新しいプロファイルを作成",
   Back: "戻る",

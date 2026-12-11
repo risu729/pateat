@@ -969,8 +969,8 @@ mapping saved or removed (`sso-mapping`,
 which a running login or flow never reads again and an open offer compares itself, and
 a code sender learned for a site (`code-sender`,
 [ADR 0092](adr/0092-codes-and-links-sent-to-the-person.md#delivery-6-the-sent-code-handler)),
-which only a later wait reads, and a site's default card set or cleared in the popup
-(`card-default`,
+which only a later wait reads, and a default card, a site's or the one for all sites,
+set or cleared in the popup (`card-default`,
 [ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-default-cards)), which
 only chooses the card the popup offers and no login or fill reads. All five are written
 at once, with no session buffer and
@@ -4159,8 +4159,10 @@ the only card, else the site's default, else the one card the page's last four d
 or brand decide, else the default for all sites; none, marked as a conflict, when the
 site's default and the digits' card differ), the person's default cards among the cards,
 and neutral reasons nothing can be filled. The section's "Use as default for this site"
-sends `card.default` (popup only), and the worker writes the card's provider account
-and item ID for the top page's registrable domain, or clears it
+and "Use as default for all sites" send `card.default` (popup only, `scope` `site` or
+`all`), and the worker writes the card's provider account and item ID for the top
+page's registrable domain or for all sites, or clears it; a card without a synced
+reference (`noDefault`) offers neither
 ([default cards](adr/0035-page-kinds-per-site.md#implementation-of-the-default-cards)).
 It shows under "This page" whatever `popupPageSection` says. Only a press of **Fill**
 (`card.fill`) fills a card: the worker checks the state, the settings and the item

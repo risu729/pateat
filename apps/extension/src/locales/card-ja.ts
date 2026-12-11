@@ -70,6 +70,11 @@ export const cardJa = {
   "Default for all sites": "すべてのサイトの既定",
   "Use as default for this site": "このサイトの既定にする",
   "Stop using as default for this site": "このサイトの既定をやめる",
+  "Use as default for all sites": "すべてのサイトの既定にする",
+  "Stop using as default for all sites": "すべてのサイトの既定をやめる",
+  "{{name}} is now the default card for all sites.":
+    "{{name}} をすべてのサイトの既定のカードにしました。",
+  "No card is the default for all sites now.": "すべてのサイトの既定のカードをなくしました。",
   "{{name}} is now the default card for {{site}}.":
     "{{name}} を {{site}} の既定のカードにしました。",
   "{{site}} no longer has a default card.": "{{site}} の既定のカードをなくしました。",

@@ -831,6 +831,54 @@ test.each<[Partial<LocalSettings>, string]>([
   expect(client.pair).toHaveBeenLastCalledWith(ORIGIN, "Chrome", { profileId: LOCAL_PROFILE });
 });
 
+const cardRef = {
+  provider: "dummy",
+  server: "cloud-us" as const,
+  userId: "synthetic-account",
+  itemId: "visa",
+};
+const cardSites = (count: number) =>
+  Array.from({ length: count }, (_, index) => ({ site: `shop-${index}.example`, ...cardRef }));
+// Default cards are profile settings too (ADR 0035): pairing replaces them.
+test.each<[Partial<LocalSettings>, string]>([
+  [{ cardDefault: cardRef }, "Your default card for all sites is replaced too."],
+  [{ cardSiteDefaults: cardSites(1) }, "Your default card for 1 site is replaced too."],
+  [{ cardSiteDefaults: cardSites(3) }, "Your default cards for 3 sites are replaced too."],
+  [
+    { cardDefault: cardRef, cardSiteDefaults: cardSites(1) },
+    "Your default card for all sites and your default card for 1 site are replaced too.",
+  ],
+  [
+    { cardDefault: cardRef, cardSiteDefaults: cardSites(2) },
+    "Your default card for all sites and your default cards for 2 sites are replaced too.",
+  ],
+])("warns when only default cards would be replaced %o", async (cards, sentence) => {
+  const client = mockClient();
+  client.pair.mockResolvedValueOnce(profileRequired);
+  await render(
+    <ServiceConnection
+      client={client}
+      pollMs={60_000}
+      settingsClient={localSettings(0, 0, cards)}
+    />,
+  );
+  await submitPair();
+  await page.getByRole("radio", { name: "Local browser", exact: true }).click();
+  await page.getByRole("button", { name: "Pair this device", exact: true }).click();
+  const warning = page.getByRole("group", {
+    name: "Replace this device's site settings with Local browser's?",
+    exact: true,
+  });
+  await expect
+    .element(warning)
+    .toHaveAccessibleDescription(
+      `This device's site exclusions (0), allowed sites (0), sites that ask for the master password (0) and saved accounts (0) are removed and Local browser's are used instead. Account bindings are kept. ${sentence} To keep them, create a new profile from this device instead.`,
+    );
+  expect(client.pair).toHaveBeenCalledOnce();
+  await warning.getByRole("button", { name: "Pair and replace", exact: true }).click();
+  expect(client.pair).toHaveBeenLastCalledWith(ORIGIN, "Chrome", { profileId: LOCAL_PROFILE });
+});
+
 test("explicit normal page defaults and an empty rule list do not warn on pairing", async () => {
   const client = mockClient();
   client.pair.mockResolvedValueOnce(profileRequired);

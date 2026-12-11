@@ -42,8 +42,8 @@ export const SETTINGS_CHANGE_CAUSES = [
   /** A sender of codes learned for a site from a code that worked (ADR 0092). */
   "code-sender",
   /**
-   * A default card set or cleared for a site from the toolbar popup (ADR 0035 amendment of
-   * 2026-12-11).
+   * A default card set or cleared from the toolbar popup, a site's or the one for all sites
+   * (ADR 0035 amendment of 2026-12-11).
    */
   "card-default",
   /** A site whose passkey requests go to the browser, from the chooser (ADR 0007). */

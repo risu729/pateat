@@ -14,7 +14,14 @@ import * as v from "valibot";
 import { cardBrandOf, cardBrands, MAX_CARD_LAST_4 } from "../page/card-hints";
 import type { CardDocumentState, CardTabState } from "./card-form-state";
 import { CARD_DETAIL_ORDER, type CardReason, type CardSection } from "./card-fill-wire";
-import { cardChoices, cardDefaults, cardKey, chooseCard, type CardChoice } from "./card-choice";
+import {
+  cardChoices,
+  cardDefaults,
+  cardKey,
+  cardReference,
+  chooseCard,
+  type CardChoice,
+} from "./card-choice";
 import type { CardUses } from "./card-uses";
 import { cardLast4, MAX_CARD_GUESS_READS, rankCards, type CardFacts } from "./details";
 import type { LoginFieldSource } from "./vault";
@@ -386,7 +393,10 @@ export function createCardSections(options: {
       ...base,
       ready,
       destinations,
-      cards: listed,
+      // A card with no synced reference can be no default; the popup offers none for it.
+      cards: listed.map((card) =>
+        cardReference(card, response.catalog) ? card : { ...card, noDefault: true as const },
+      ),
       ...(choice.card && choice.by ? { preselect: { ...ref(choice.card), by: choice.by } } : {}),
       ...(choice.conflict ? { conflict: true as const } : {}),
       ...(defaults.site || defaults.all

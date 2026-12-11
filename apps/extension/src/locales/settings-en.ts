@@ -36,8 +36,8 @@ export const settingsEn = {
     "a provider mapping for an SSO method was saved or removed",
   "a sender of sign-in codes was learned for a site":
     "a sender of sign-in codes was learned for a site",
-  "a default card was set or cleared for a site in the toolbar popup":
-    "a default card was set or cleared for a site in the toolbar popup",
+  "a default card was set or cleared in the toolbar popup":
+    "a default card was set or cleared in the toolbar popup",
   "a site was set to hand its passkey requests to the browser":
     "a site was set to hand its passkey requests to the browser",
   "settings changed for a reason no longer recorded":

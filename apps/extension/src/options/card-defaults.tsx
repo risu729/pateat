@@ -19,10 +19,10 @@ const UNAVAILABLE = "unavailable";
 
 /**
  * The person's default cards (ADR 0035 amendment of 2026-12-11): the one for all sites,
- * chosen here, and each site's, set in the popup's card section and removed here. Synced
- * with the profile; only the card item's account and ID are stored. A default that names a
- * card Pateat cannot use on this device stays, as another device may use it, and the
- * popup ignores it.
+ * chosen here or in the popup's card section, and each site's, set in the popup and removed
+ * here. Synced with the profile; only the card item's account and ID are stored. A default
+ * that names a card Pateat cannot use on this device stays, as another device may use it,
+ * and the popup ignores it.
  */
 export function CardDefaults({
   draft,
@@ -36,6 +36,9 @@ export function CardDefaults({
   const { t } = useTranslation(undefined, { i18n });
   const { cards } = cardChoices(draft, catalog);
   const all = referencedCard(draft.cardDefault, cards, catalog);
+  // A card whose account is not known yet or is connected here twice has no reference to
+  // store, so it can be no default.
+  const choosable = cards.filter((card) => cardReference(card, catalog));
   const sites = draft.cardSiteDefaults ?? [];
   const unavailable = t("A card that Pateat cannot use on this device");
   /** Sets or clears a default in the draft; a full list is the popup's to refuse. */
@@ -72,7 +75,7 @@ export function CardDefaults({
           onChange={(event) =>
             change(
               "all",
-              cards.find((card) => cardKey(card) === event.target.value),
+              choosable.find((card) => cardKey(card) === event.target.value),
             )
           }
         >
@@ -82,7 +85,7 @@ export function CardDefaults({
               {unavailable}
             </option>
           )}
-          {cards.map((card) => (
+          {choosable.map((card) => (
             <option key={cardKey(card)} value={cardKey(card)}>
               {t("{{name}} ({{account}})", { name: card.name, account: card.account })}
             </option>

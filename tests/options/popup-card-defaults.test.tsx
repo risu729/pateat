@@ -23,8 +23,8 @@ import {
 } from "../../packages/contracts/src/index";
 
 // The popup's default cards (ADR 0035 amendment of 2026-12-11): the marks of the site's
-// and all sites' defaults, and the control that sets or clears the site's. Synthetic
-// clients and labels only.
+// and all sites' defaults, and the controls that set or clear each. Synthetic clients and
+// labels only.
 
 const origin = "https://shop.example";
 const saved = (settings: LocalSettings) =>
@@ -166,6 +166,7 @@ test("marks the site's default and the default for all sites, and clears the sit
   expect(cards.setDefault).toHaveBeenCalledExactlyOnceWith({
     tabId: 7,
     documentId: "top-doc",
+    scope: "site",
     card: null,
   });
   // The section is read again to show the change.
@@ -191,6 +192,7 @@ test("makes the picked card the site's default, and says why it was not saved", 
   expect(cards.setDefault).toHaveBeenCalledExactlyOnceWith({
     tabId: 7,
     documentId: "top-doc",
+    scope: "site",
     card: amex,
   });
   cards.setDefault.mockResolvedValue({ ok: false, reason: "full" });
@@ -210,6 +212,70 @@ test("makes the picked card the site's default, and says why it was not saved", 
     )
     .toBeVisible();
   expect(cards.fill).not.toHaveBeenCalled();
+});
+
+test("makes the picked card the default for all sites, and clears it", async () => {
+  const cards = cardClient({
+    version: 1,
+    ok: true,
+    section: { ...ready, preselect: { ...amex, by: "default" }, defaults: { all: amex } },
+  });
+  await mount(cards);
+  const section = cardSection();
+  // The chosen card is the default for all sites: its control clears it, the site's sets.
+  await expect
+    .element(section.getByRole("button", { name: "Use as default for this site" }))
+    .toBeVisible();
+  await userEvent.click(
+    section.getByRole("button", { name: "Stop using as default for all sites" }),
+  );
+  await expect.element(page.getByText("No card is the default for all sites now.")).toBeVisible();
+  expect(cards.setDefault).toHaveBeenLastCalledWith({
+    tabId: 7,
+    documentId: "top-doc",
+    scope: "all",
+    card: null,
+  });
+  await userEvent.click(section.getByText("Visa"));
+  await userEvent.click(section.getByRole("button", { name: "Use as default for all sites" }));
+  await expect.element(page.getByText("Visa is now the default card for all sites.")).toBeVisible();
+  expect(cards.setDefault).toHaveBeenLastCalledWith({
+    tabId: 7,
+    documentId: "top-doc",
+    scope: "all",
+    card: visa,
+  });
+  cards.setDefault.mockResolvedValue({ ok: false, reason: "page-changed" });
+  await userEvent.click(section.getByRole("button", { name: "Use as default for all sites" }));
+  await expect
+    .element(page.getByText("The page changed, so the default card was not saved. Try again."))
+    .toBeVisible();
+  expect(cards.fill).not.toHaveBeenCalled();
+});
+
+test("offers no default for a card whose account is connected twice", async () => {
+  const cards = cardClient({
+    version: 1,
+    ok: true,
+    section: {
+      ...ready,
+      cards: [{ ...ready.cards[0]!, noDefault: true }, ready.cards[1]!],
+      preselect: { ...visa, by: "page-digits" },
+    },
+  });
+  await mount(cards);
+  const section = cardSection();
+  await expect.element(section.getByRole("button", { name: "Fill" })).toBeEnabled();
+  expect(section.getByRole("button", { name: "Use as default for this site" }).query()).toBeNull();
+  expect(section.getByRole("button", { name: "Use as default for all sites" }).query()).toBeNull();
+  // Another card can still be one.
+  await userEvent.click(section.getByText("Amex"));
+  await expect
+    .element(section.getByRole("button", { name: "Use as default for all sites" }))
+    .toBeVisible();
+  await expect
+    .element(section.getByRole("button", { name: "Use as default for this site" }))
+    .toBeVisible();
 });
 
 test("says why nothing is chosen when the site's default and the page's digits differ", async () => {
@@ -233,7 +299,7 @@ test("says why nothing is chosen when the site's default and the page's digits d
   await expect.element(section.getByRole("button", { name: "Fill" })).toBeDisabled();
 });
 
-test("offers no default on a page without a site of its own, and speaks Japanese", async () => {
+test("offers no site default on a page without a site of its own, and speaks Japanese", async () => {
   const cards = cardClient({
     version: 1,
     ok: true,
@@ -248,6 +314,10 @@ test("offers no default on a page without a site of its own, and speaks Japanese
   expect(
     cardSection().getByRole("button", { name: "Use as default for this site" }).query(),
   ).toBeNull();
+  // The default for all sites needs no site of the page's own.
+  await expect
+    .element(cardSection().getByRole("button", { name: "Use as default for all sites" }))
+    .toBeVisible();
   await cleanup();
   await i18n.changeLanguage("ja");
   await mount(
@@ -263,5 +333,8 @@ test("offers no default on a page without a site of its own, and speaks Japanese
     .toBeChecked();
   await expect
     .element(section.getByRole("button", { name: "このサイトの既定にする" }))
+    .toBeVisible();
+  await expect
+    .element(section.getByRole("button", { name: "すべてのサイトの既定をやめる" }))
     .toBeVisible();
 });

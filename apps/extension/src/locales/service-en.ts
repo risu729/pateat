@@ -89,6 +89,17 @@ export const serviceEn = {
     "Your {{count}} page behavior site rule is replaced too.",
   "Your {{count}} page behavior site rule is replaced too._other":
     "Your {{count}} page behavior site rules are replaced too.",
+  "Your default cards are replaced too.": "Your default cards are replaced too.",
+  "Your default card for all sites is replaced too.":
+    "Your default card for all sites is replaced too.",
+  "Your default cards for {{count}} sites are replaced too._one":
+    "Your default card for {{count}} site is replaced too.",
+  "Your default cards for {{count}} sites are replaced too._other":
+    "Your default cards for {{count}} sites are replaced too.",
+  "Your default card for all sites and your default cards for {{count}} sites are replaced too._one":
+    "Your default card for all sites and your default card for {{count}} site are replaced too.",
+  "Your default card for all sites and your default cards for {{count}} sites are replaced too._other":
+    "Your default card for all sites and your default cards for {{count}} sites are replaced too.",
   "Pair and replace": "Pair and replace",
   "Create a new profile instead": "Create a new profile instead",
   Back: "Back",

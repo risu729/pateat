@@ -2073,38 +2073,47 @@ the owner's order. The keyboard shortcut, which reads the same choice, is not bu
   among its cards (`defaults.site`, `defaults.all`), which the popup marks "Default for
   this site" and "Default for all sites" beside the card's account. The cards stay in
   the order of their last fill on this device.
-- Under the cards, once a card is chosen on a page ready to fill, "Use as default for
-  this site" (「このサイトの既定にする」) makes it the site's default, and on the site's
-  default it reads "Stop using as default for this site" and clears it. It sends
-  `card.default` (tab, the section's top document and the card, or none), which only the
-  popup may send; the worker (`apps/extension/src/login/card-defaults.ts`) takes the
-  site from the tab's card state for that document, refuses with `page-changed` when
-  that state is gone or not https, and in the settings store's queue checks that the
-  card is one the section would list (`not-a-card` otherwise) before it writes the
-  reference, with the change cause `card-default`. A default already as asked writes
+- Under the cards, once a card is chosen on a page ready to fill, two controls side by
+  side set the defaults. "Use as default for this site" (「このサイトの既定にする」)
+  makes it the site's default, and on the site's default it reads "Stop using as
+  default for this site" (「このサイトの既定をやめる」) and clears it. "Use as default
+  for all sites" (「すべてのサイトの既定にする」) makes it the default for all sites,
+  and on that default it reads "Stop using as default for all sites"
+  (「すべてのサイトの既定をやめる」) and clears it. A page without a site of its own
+  shows only the second. A card without a synced reference, of an account not known yet
+  or connected here twice, shows neither (the section marks it `noDefault`). Each sends
+  `card.default` (tab, the section's top document, `scope` `site` or `all`, and the
+  card, or none), which only the popup may send; the worker
+  (`apps/extension/src/login/card-defaults.ts`) refuses with `page-changed` when the
+  tab's card state for that document is gone, takes the site for `site` from that state
+  (`page-changed` too when it is not https), and in the settings store's queue checks
+  that the card is one the section would list (`not-a-card` otherwise) before it writes
+  the reference, with the change cause `card-default`. A default already as asked writes
   nothing.
+- Pairing with an existing profile replaces this device's default cards as its other
+  site settings, so the pairing warning counts them too: "Your default card for all
+  sites and your default cards for 3 sites are replaced too.", or the sentence for only
+  one of them (`apps/extension/src/options/service-connection.tsx`).
 - The settings page's **Cards** section (`apps/extension/src/options/card-defaults.tsx`)
   chooses or clears the default for all sites among the cards Pateat may use on this
-  device, and lists each site's default with its card, or "A card that Pateat cannot use
-  on this device" when none matches here, with **Remove**. It edits the draft and saves
-  it as every other setting there.
+  device that have a synced reference, and lists each site's default with its card, or
+  "A card that Pateat cannot use on this device" when none matches here, with
+  **Remove**. It edits the draft and saves it as every other setting there.
 
 The agent's choices, not confirmed by the owner:
 
-- At most 200 sites (`MAX_CARD_SITE_DEFAULTS`), roughly 26 KB of the 120 KB settings
-  document when full with Bitwarden's IDs. A new site past it is refused (`full`, "Too
-  many sites have a default card. Remove some in the settings."), as a full list of
-  login site defaults saves nothing, rather than dropping another site's choice. A sync
-  merge past the limit keeps the service's entries first and then this device's in order
-  (`cardSiteDefaultsWithin`), as learned code senders are cut, so two devices that each
-  set defaults near the limit never stop syncing.
+- At most 200 sites (`MAX_CARD_SITE_DEFAULTS`), about 33–36 KB of the 120 KB settings
+  document when full with Bitwarden's UUIDs and the sites' hosts. A new site past it is
+  refused (`full`, "Too many sites have a default card. Remove some in the settings."),
+  as a full list of login site defaults saves nothing, rather than dropping another
+  site's choice. A sync merge past the limit keeps the service's entries first and then
+  this device's in order (`cardSiteDefaultsWithin`), as learned code senders are cut, so
+  two devices that each set defaults near the limit never stop syncing.
 - A popup change is its own settings cause, `card-default`, and a choice-only one
   ([architecture](../architecture.md#choice-only-revisions)): no login or fill reads the
   defaults, so it stops no running login, passkey request or **Fill**. The settings
   page, whose saves are whole drafts, keeps writing through `settings.save`;
   `card.default` is accepted from the popup only.
-- The popup sets and clears only the site's default; the default for all sites is chosen
-  on the settings page, which keeps the popup to one control.
 - The site's default and the digits' card are compared only once the page is ready, and
   the digits are read as before (never a re-prompt card's); the brand alone decides
   only when one card has it, so a brand two cards share leaves the site's default

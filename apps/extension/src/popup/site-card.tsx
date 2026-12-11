@@ -113,8 +113,8 @@ export function cardDestinationText(
  * The popup's card section: the top page's site, the hosts Pateat fills with which card
  * details, the card items it may use with the one chosen for the person and the person's
  * default cards marked, and why nothing can be filled. **Fill** asks the worker to fill the
- * chosen card; nothing is filled otherwise. The chosen card can be made the site's default,
- * or stop being it (ADR 0035 amendment of 2026-12-11).
+ * chosen card; nothing is filled otherwise. The chosen card can be made the site's default
+ * or the default for all sites, or stop being either (ADR 0035 amendment of 2026-12-11).
  */
 export function CardFillSection({
   t,
@@ -149,28 +149,37 @@ export function CardFillSection({
   const chosen = section.cards.find((card) => cardValue(card) === checked);
   const siteDefault = section.defaults?.site && cardValue(section.defaults.site);
   const allDefault = section.defaults?.all && cardValue(section.defaults.all);
-  const chosenIsDefault = chosen !== undefined && cardValue(chosen) === siteDefault;
-  /** Makes the chosen card the site's default, or clears the site's default. */
-  const setDefault = async () => {
+  /** The chosen card can be a default: it has a synced reference to store. */
+  const defaultable = Boolean(section.ready && chosen && !chosen.noDefault && section.documentId);
+  const isDefault = (scope: "site" | "all") =>
+    chosen !== undefined && cardValue(chosen) === (scope === "site" ? siteDefault : allDefault);
+  /** Makes the chosen card the site's or all sites' default, or clears that default. */
+  const setDefault = async (scope: "site" | "all") => {
     if (!chosen || !section.documentId || busy) return;
+    const clear = isDefault(scope);
     onBusy(true);
     say((translate) => translate("Saving…"), "progress");
     try {
       const response = await client.setDefault({
         tabId,
         documentId: section.documentId,
-        card: chosenIsDefault ? null : { connectionId: chosen.connectionId, itemId: chosen.itemId },
+        scope,
+        card: clear ? null : { connectionId: chosen.connectionId, itemId: chosen.itemId },
       });
+      const done = (translate: TFunction) =>
+        scope === "all"
+          ? clear
+            ? translate("No card is the default for all sites now.")
+            : translate("{{name}} is now the default card for all sites.", { name: chosen.name })
+          : clear
+            ? translate("{{site}} no longer has a default card.", { site: readable })
+            : translate("{{name}} is now the default card for {{site}}.", {
+                name: chosen.name,
+                site: readable,
+              });
       say(
         (translate) =>
-          response.ok
-            ? chosenIsDefault
-              ? translate("{{site}} no longer has a default card.", { site: readable })
-              : translate("{{name}} is now the default card for {{site}}.", {
-                  name: chosen.name,
-                  site: readable,
-                })
-            : cardDefaultFailureText(response.reason, translate),
+          response.ok ? done(translate) : cardDefaultFailureText(response.reason, translate),
         response.ok ? "success" : "error",
       );
     } catch {
@@ -327,21 +336,39 @@ export function CardFillSection({
           {t("Fill")}
         </Button>
       )}
-      {section.ready && chosen && section.documentId && section.site.registrable && (
-        <Button
-          id="popup-card-default"
-          type="button"
-          variant="outline"
-          className="w-full gap-2"
-          disabled={busy}
-          focusableWhenDisabled={busy}
-          onClick={() => void setDefault()}
-        >
-          <Star size={16} strokeWidth={2} aria-hidden="true" />
-          {chosenIsDefault
-            ? t("Stop using as default for this site")
-            : t("Use as default for this site")}
-        </Button>
+      {defaultable && (
+        <div className="popup-actions">
+          {section.site.registrable && (
+            <Button
+              id="popup-card-default"
+              type="button"
+              variant="outline"
+              className="flex-1 basis-40 gap-2"
+              disabled={busy}
+              focusableWhenDisabled={busy}
+              onClick={() => void setDefault("site")}
+            >
+              <Star size={16} strokeWidth={2} aria-hidden="true" />
+              {isDefault("site")
+                ? t("Stop using as default for this site")
+                : t("Use as default for this site")}
+            </Button>
+          )}
+          <Button
+            id="popup-card-default-all"
+            type="button"
+            variant="outline"
+            className="flex-1 basis-40 gap-2"
+            disabled={busy}
+            focusableWhenDisabled={busy}
+            onClick={() => void setDefault("all")}
+          >
+            <Star size={16} strokeWidth={2} aria-hidden="true" />
+            {isDefault("all")
+              ? t("Stop using as default for all sites")
+              : t("Use as default for all sites")}
+          </Button>
+        </div>
       )}
     </section>
   );
