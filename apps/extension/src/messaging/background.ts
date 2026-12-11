@@ -24,6 +24,12 @@ export interface BackgroundAreas {
   /** `undefined` when the sender is not the chooser window. */
   chooser(request: unknown, sender: Sender): Promise<unknown> | undefined;
   login(request: unknown, sender: Sender): Promise<unknown>;
+  /**
+   * `card.frame`, from a content script in a tab's frame: the nonce its top page posted
+   * it, which tells the worker which frame a described frame element shows (ADR 0035
+   * amendment of 2026-12-11).
+   */
+  card(request: unknown, sender: Sender): unknown;
   passkeyCreate(request: unknown, sender: Sender): Promise<unknown>;
   /** `passkey.get` and `passkey.cancel`. */
   passkeys(request: unknown, sender: Sender): Promise<unknown>;
@@ -98,6 +104,13 @@ export function listenForBackgroundMessages(areas: BackgroundAreas): void {
   answer("login", (request, sender) =>
     requestType(request)?.startsWith("login.") && !fromChooser(sender)
       ? areas.login(request, sender)
+      : undefined,
+  );
+  answer("card", (request, sender) =>
+    requestType(request)?.startsWith("card.") &&
+    sender.id === browser.runtime.id &&
+    sender.tab?.id !== undefined
+      ? areas.card(request, sender)
       : undefined,
   );
   answer("passkey", (request, sender) => {

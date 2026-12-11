@@ -53,7 +53,8 @@ export const cardFormAnswerSchema = v.strictObject({
                 cardDetailSchema,
                 "card-number: the card's number. card-expiry: its expiry month and year. " +
                   "card-code: its security code (CVC, CVV, CVN). card-name: the name on " +
-                  "the card. card-brand: a select choosing the card's brand or type.",
+                  "the card. card-brand: a select or radio-group choosing the card's " +
+                  "brand or type.",
               ),
               format: v.optional(
                 v.picklist(["mmyy", "mm/yy", "mmyyyy", "mm/yyyy", "yyyy", "yy", "mm", "m"]),
@@ -63,9 +64,9 @@ export const cardFormAnswerSchema = v.strictObject({
           ),
           v.maxLength(12),
         ),
-        "Each input or select of the document that takes a card's detail (candidate), the " +
-          "detail (field), for an expiry date how it is written (format), and for a value " +
-          "split over several inputs which part this one takes (part).",
+        "Each input, select or radio-group of the document that takes a card's detail " +
+          "(candidate), the detail (field), for an expiry date how it is written (format), " +
+          "and for a value split over several inputs which part this one takes (part).",
       ),
       frames: v.optional(
         described(
@@ -99,7 +100,9 @@ export const cardFormInstructions = [
   "when they ask. Judge the sanitized document shown next; you never see values, and",
   "every number it shows is hidden as [number]. document is top for the tab's own page,",
   "or frame for the page of one frame inside it. Answer card-form with details: each",
-  "input or select of the document that takes a card's detail. card-expiry in one input",
+  "input, select or radio-group of the document that takes a card's detail; a",
+  "radio-group, the radio buttons of one choice, whose choices are not shown here, only",
+  "ever takes card-brand. card-expiry in one input",
   "has format mmyy, mm/yy, mmyyyy or mm/yyyy as the page says or shows. A value split",
   "over several inputs or selects lists each of them with the same field and its part: a",
   "card number's boxes are part 1, 2 and so on in the order the digits go, with no",

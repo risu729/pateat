@@ -1,4 +1,9 @@
-import { isCodeField, loginObservationSchema, type ObservedCandidate } from "@pateat/contracts";
+import {
+  isCodeField,
+  loginObservationSchema,
+  type LoginObservation,
+  type ObservedCandidate,
+} from "@pateat/contracts";
 import * as v from "valibot";
 import { closestAcross, composedOrder, containsAcross, queryAll } from "../page/shadow";
 import { observedPath } from "./path";
@@ -21,7 +26,8 @@ const maxHeadings = 8;
  * Numbers the chosen elements in document order and adds the page's title and headings;
  * with `near`, also the texts near its first code field (`nearCodeTexts`) or, without one,
  * near its buttons (`nearButtonTexts`). Every text is cut at 120 characters once `hide`
- * has run.
+ * has run. The result must pass `schema`, a login page's description unless a payment
+ * page's (`pageObservationSchema`) is asked for.
  */
 export function observe(
   document: Document,
@@ -32,6 +38,7 @@ export function observe(
   header?: string,
   path = observedPath(document.location!.pathname),
   near = false,
+  schema: v.GenericSchema<unknown, LoginObservation> = loginObservationSchema,
 ): ObservationResult {
   const location = document.location!;
   const hide = (text: string) => bounded(hideText(text));
@@ -122,7 +129,7 @@ export function observe(
     ]),
     ...(accounts ?? []),
   ];
-  const parsed = v.safeParse(loginObservationSchema, {
+  const parsed = v.safeParse(schema, {
     version: 1,
     origin: location.origin,
     path,

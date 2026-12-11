@@ -11,7 +11,8 @@ implemented ([delivery 1](#implementation-of-delivery-1),
 [delivery 3](#implementation-of-delivery-3)); personal-data autofill in delivery 4 is
 not. Its card part is being designed: the owner's answers so far are in the
 [amendment of 2026-12-11](#amendment-2026-12-11-card-details-on-payment-forms-decisions-so-far),
-and only its judgement of card inputs is built.
+and only its judgement of card inputs and the device's descriptions of a payment page
+are built.
 Deliveries 2 and 3 conservatively leave code inputs and software keyboards to the
 person. Delivery 3's session scope and conservative input limits are recorded below.
 Amends [ADR 0012](0012-inference-request-log.md) (retention of evaluation rows) and
@@ -1160,8 +1161,10 @@ revoked once this is deployed.
 payment method" form, reached after the login, gets nothing. Its card inputs are in a
 frame of `shop.oracle.com` inside `cloud.oracle.com`. Filling a card item there is the
 card part of delivery 4 (`personal-details`). All the proposal's questions were answered
-on 2026-12-11. Only the judgement of card inputs is built
-([below](#implementation-of-the-card-judgement)); nothing calls it yet.
+on 2026-12-11. Only the judgement of card inputs
+([below](#implementation-of-the-card-judgement)) and the device's descriptions of a
+payment page and its local hint ([below](#implementation-of-the-page-descriptions)) are
+built; nothing calls them yet.
 
 Decisions (owner, 2026-12-11, on decision cards after a subagent-reviewed proposal; the
 keyboard shortcut below widens the first one):
@@ -1360,7 +1363,151 @@ The agent's choices, not confirmed by the owner:
   the extension's detail session and popup messages take those only, so a recipe or
   settings document that names `card-name` or `card-brand` is refused. The card
   judgement has its own list (`cardDetailSchema`). No sign-in fill rule fills them. A
-  brand is admitted in a select only, a holder name in a text input only.
+  brand is admitted in a select or a radio group only, a holder name in a text input
+  only.
 - The rule that a page holds a card (a number with an expiry date or code) is judged
   over the page's filled documents on the device, not within each document, and a detail
   named in two filled documents makes the page incomplete rather than picking one.
+
+### Implementation of the page descriptions
+
+The second part is the device's description of one document of a payment page, ready
+for the judgement's call, and the local hint that says a document is worth describing.
+Nothing sends a description or reads the hint yet; the part that sends pages will.
+
+- The hint (`apps/extension/src/observation/card-words.ts`, `showsCardHint`) is a shown,
+  enabled text, email, tel, number or password input or single-choice select of the
+  document whose `autocomplete` names a card field (`cc-*`), or, unless it names a
+  sign-in field, whose own texts (its label as the description reads it, `aria-label`
+  included, placeholder, `name`, `id`, `data-testid`, `data-test`) hold a card word:
+  card number, `cardnumber`, `ccnum`, `card pan`, expiry, expiration, `exp`, `mm/yy`,
+  CVC, CVV, CVN, CSC, security code, card verification, cardholder, name on card and the
+  like, or カード番号, 有効期限, セキュリティコード, カード名義 or 名義人. English words
+  are matched as whole words after NFKC, case folding and splitting at `camelCase`,
+  digits and punctuation, so `exp` is no part of `export`; Japanese ones anywhere. `PAN`
+  alone is no card word: it is also India's tax ID, so only `card pan` (`cardPan`) is. A
+  bare `pan` input (`name="pan"`) is no hint; only `card pan`, a `cc-*` token or a label
+  holding another card word makes it one. An input whose texts also name another card
+  (ポイント, 会員, ギフト, マイナンバー, 口座, `gift`, `IC` or `PAN card` as words), a
+  code sent for a sign-in (`one time`, `OTP`, `sent`, `SMS`, ワンタイム, so "the
+  security code we sent by SMS" is none), a verification code (`verification code`,
+  認証, 確認コード) in a text that holds no card security code word (CVC, CVV, CVN, CSC,
+  security code, `card security`, card verification, `cc verification`,
+  セキュリティコード: "CVV / Verification code", `ccVerificationCode` and
+  本人認証用セキュリティコード are card hints, 認証コード is none) or another document's
+  or a password's expiry (`passport`, `license`, `licence`, `password expiry`,
+  パスポート, 免許, パスワード有効期限) is no hint. No list of payment-provider hosts is
+  read ([ADR 0033](0033-no-site-specific-features.md)).
+- A document's description (`extractCardObservation`) holds its title, headings and the
+  inputs that may take a card's detail: shown, enabled text, email, tel, number and
+  password inputs that are no site search, single-choice selects (an expiry month or
+  year) and radio groups, never a button, link, checkbox or text area, and none of a
+  login page's own descriptions of an input. Every number of its texts is hidden
+  (`withoutNumbers`), each input is located as a signed-in page's field is (an
+  attribute holding no email address, long number or token, an `autocomplete` token or
+  its visible name), and a text locator with a number, or an input without a locator,
+  is left out. Inputs that hint at a card come first; the description is incomplete,
+  and so refused by the judgement, only when one of them has no locator or is past the
+  48 candidates it holds.
+- A radio group (`radio-group`, a new candidate role of a payment page's description
+  only; a login page's description refuses it) is the native radio buttons of one
+  `name` that no other element carries, all in one form, at least two of them shown
+  and one enabled, located by that `name` and labelled by its `<fieldset>`'s
+  `<legend>`, a radio group's `aria-label` or the text that labels the buttons by
+  layout, as Oracle's "Card Type" over its Visa, Mastercard, Amex and JCB buttons. Its
+  choices are not described, as a select's options are not, and it carries no
+  `autocomplete`, placeholder, length or split. Its `name` locator matches each of its
+  buttons, so the code that fills one must pick its button among them and never ask for
+  a single match. The judgement admits it for `card-brand` only, and its prompt says so.
+  The document and the group's container are read through the platform's prototypes
+  (`form-native.ts`), so an element the page names `getElementsByName`, or a container
+  that is a form with a control named `getAttribute`, changes nothing.
+- The top document also describes its frame elements
+  (`apps/extension/src/observation/extract-card-frames.ts`): each rendered `<iframe>` or
+  `<frame>` whose viewport is more than a pixel each way, up to 16 in page order, as
+  `frame:1`, `frame:2`…, with its `title`, `id` and `name`, its box in the top page's
+  viewport, the three nearest shown headings before it and up to three short texts
+  around it, each with its numbers hidden, all read from the top page's side. It walks
+  into each shown frame whose document is of the top page's origin, the only ones
+  `contentDocument` lets it read, right after that frame's own description, so the frame
+  elements there are described too, as Oracle Cloud's card frame (`#opayifrm`, of
+  `shop.oracle.com`) inside its frame of `cloud.oracle.com`
+  (`#sandbox-maui-preact-container`): each with its box offset by the frames around it
+  (their position, border and padding), its headings and texts read from the document
+  that holds it, which the top page's site wrote, and the ID of that frame (`parent`). A
+  frame of another origin is never read into, so a frame inside it is not described. A
+  frame's document has its own realm, whose nodes and animations are no `instanceof` the
+  top page's constructors, so the shared helpers that walk a page's trees and read its
+  text (`apps/extension/src/page/shadow.ts`, `text.ts`, its button, link and name
+  helpers and its check of an animation's `KeyframeEffect` included) and the code
+  submission check (`code-submission.ts`) tell a node's kind from the node itself
+  (`apps/extension/src/page/node-kind.ts`). The form-control checks that still use
+  `instanceof` (`inputsOf` in `shadow.ts`, `targets.ts`, `extract-labels.ts`) read only
+  the document of the content script that runs them, never a frame walked into.
+- The worker sends `card.describe` to one document by its `documentId`
+  (`apps/extension/src/login/card-form-describe.ts`, `describeCardDocument`; the content
+  side in `content-card-form.ts`), which answers its description and, from the top
+  document, its frame elements. Chrome has no `runtime.getFrameId` that maps a frame
+  element to the frame it shows ([ADR 0086](0086-logins-in-frames-like-top-pages.md)),
+  so the top document's content script posts each frame element's window a new random
+  nonce, and the content script of any frame, a nested one included, reports a trusted
+  message whose source is the top page's window to the worker (`card.frame` on the
+  `card` channel); a frame of another origin around it cannot post as that window. The
+  worker takes the frame's ID, document and origin from the browser's sender of that
+  report, which no page can change. The binding trusts the top page's origin: the top
+  page's own script, or one of a frame of its origin, which can run code as the top
+  page's window, can post a frame any nonce, and a frame's own script reads the nonce
+  posted to it. Misused, a nonce only makes frames drop out: one that two frames
+  reported names neither, and an element whose nonce no frame reported is left out. A
+  frame reports at most 16 nonces a second (as many as one description posts), and the
+  worker keeps reports of at most 64 nonces per description, so a page that posts
+  nonces of its own sends the worker little and at worst drops its own frames. The
+  worker waits for the reports and at most one second (`CARD_FRAME_REPORT_MS`, a bound,
+  [ADR 0082](0082-waits-on-signals.md)), and leaves out of the request a frame element
+  no frame reported, as one still loading, rather than send it without an origin,
+  which would let the judgement call any frame of another site `same-site`. A frame
+  that reported but whose origin is opaque, as a sandboxed one's, or no HTTP(S) origin
+  is left out of the request too; its binding stays, without an origin, so that neither
+  it nor a frame inside it is filled. The result is the request for
+  `apps/extension/src/service/card-form.ts` and, for each listed frame element, the
+  frame ID, document and origin it shows and, for a nested one, the nearest listed frame
+  around it (`parent`, skipping one left out: every frame walked into was of the top
+  page's origin). The request does not carry `parent`; the device uses it.
+- Which frames are filled follows "a nested frame is judged by its outermost frame of
+  another site" (`cardFrameFillRoles` in `packages/contracts/src/card-form.ts`): from
+  the bound frames with their origins and parents, the page's origin and the top page's
+  judged roles, it walks each frame's chain from the top. A frame whose origin is the
+  page's or of the page's site (`registrableSite`) is `same-site` whatever the judgement
+  said, on the page's scheme or on `https:` (an `https:` frame of the site on an `http:`
+  page is of the site, an `http:` one on an `https:` page of another site); the
+  outermost frame of another site decides for itself and every frame inside it, filled
+  only when judged `payment-provider` and never when it has no origin. So Oracle's card
+  frame of `shop.oracle.com` is `same-site`, a payment service's frame right in the page
+  or inside a frame of the page's site takes the role the top page's judgement gave it,
+  and a payment service's frame inside an advertisement's frame is never filled. The
+  role it gives each frame is the one `cardFormComplete` takes (`cardFrameFillable`).
+- Limits: only frames inside frames of the top page's own origin are described. A
+  payment frame inside a frame of the same site but another origin (top page
+  `www.example.com`, a frame of `checkout.example.com`, the card frame inside it) is not
+  described, as the top page cannot read that frame's document, nor are inputs inside
+  an `about:blank` or `srcdoc` frame, whose content script does not run, so no nonce is
+  reported for it.
+
+The agent's choices, not confirmed by the owner:
+
+- The frame's origin comes from the sender of the frame's own report rather than from
+  `webNavigation.getAllFrames`, which would need a new `webNavigation` permission and
+  still could not tell which element shows which frame.
+- The words, the exclusions beyond the decision's (`gift`, `IC` and `PAN card` matched
+  as words, the sign-in code's and the other documents' and password's expiry words),
+  `PAN` counted only as `card pan`, the one-second bound and the rule that a radio
+  group's choices are not described.
+- A nested frame's `parent` stays on the device rather than in the judgement's request,
+  and a nested frame whose outer frame no frame reported is kept with the next listed
+  frame around it as its parent, or as the top page's own.
+- A frame without an origin, as a sandboxed one or one whose origin is no HTTP(S)
+  origin, is never filled, nor is any frame inside it, whatever the judgement says: it
+  is left out of the request, and its binding, kept without an origin, gives it and the
+  frames inside it no role when it is their outermost frame of another site.
+- A frame counts as of the page's site only on the page's scheme or on `https:`.
+- The report limits: 16 a second in a frame, 64 nonces a description in the worker.
