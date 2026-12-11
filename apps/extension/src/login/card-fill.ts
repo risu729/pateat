@@ -167,8 +167,7 @@ export function documentValues(
           // A part named without a format: a year's two digits in a two-character input,
           // else four; a month's two.
           format:
-            input.format ??
-            (input.part === "year" ? (lengths[at] === 2 ? "yy" : "yyyy") : "mm"),
+            input.format ?? (input.part === "year" ? (lengths[at] === 2 ? "yy" : "yyyy") : "mm"),
           target: input.target,
         })),
       } as DetailField,
@@ -243,7 +242,10 @@ export function createCardFill(options: {
     signal: AbortSignal;
   }) => Promise<MasterPasswordAnswer>;
   report(line: CardFillLine): void;
-  send?: (target: { tabId: number; frameId: number; documentId: string }, message: unknown) => Promise<unknown>;
+  send?: (
+    target: { tabId: number; frameId: number; documentId: string },
+    message: unknown,
+  ) => Promise<unknown>;
   tab?(tabId: number): Promise<{ url?: string | undefined } | undefined>;
   now?(): number;
   waitMs?: number;
@@ -311,7 +313,9 @@ export function createCardFill(options: {
   }
 
   /** The popup's **Fill**. */
-  async function fill(request: v.InferOutput<typeof cardFillRequestSchema>): Promise<CardFillResponse> {
+  async function fill(
+    request: v.InferOutput<typeof cardFillRequestSchema>,
+  ): Promise<CardFillResponse> {
     const started = now();
     const { tabId } = request;
     let origin: string | undefined;
@@ -333,7 +337,9 @@ export function createCardFill(options: {
     if (!origin || state.blocked || state.pending || !state.complete || !documents.length)
       return fail("not-ready");
     const topOrigin = origin;
-    const snapshot = await settings.handle({ version: 1, type: "settings.get" }).catch(() => undefined);
+    const snapshot = await settings
+      .handle({ version: 1, type: "settings.get" })
+      .catch(() => undefined);
     if (!snapshot?.ok) return fail("unavailable");
     const policy = snapshot.snapshot.settings;
     const allowedHere = (url: string) =>
@@ -346,9 +352,16 @@ export function createCardFill(options: {
       documents.some((entry) => !allowedHere(entry.origin))
     )
       return fail("not-ready");
-    const connection = snapshot.catalog.connections.find((entry) => entry.id === request.connectionId);
+    const connection = snapshot.catalog.connections.find(
+      (entry) => entry.id === request.connectionId,
+    );
     const item = connection?.items.find((entry) => entry.id === request.itemId);
-    const eligibility = getItemEligibility(policy, snapshot.catalog, request.connectionId, request.itemId);
+    const eligibility = getItemEligibility(
+      policy,
+      snapshot.catalog,
+      request.connectionId,
+      request.itemId,
+    );
     if (
       !connection ||
       !item ||
@@ -380,7 +393,9 @@ export function createCardFill(options: {
         : "unavailable";
       if (answer !== "verified") return fail("no-master-password");
       const again = await cardForms.state(tabId, request.documentId).catch(() => undefined);
-      const after = await settings.handle({ version: 1, type: "settings.get" }).catch(() => undefined);
+      const after = await settings
+        .handle({ version: 1, type: "settings.get" })
+        .catch(() => undefined);
       if (
         !again ||
         JSON.stringify(fillDocuments(again)) !== JSON.stringify(documents) ||
@@ -427,13 +442,16 @@ export function createCardFill(options: {
       async function current(): Promise<boolean> {
         const shown = await tab(tabId).catch(() => undefined);
         const latest = await cardForms.state(tabId, request.documentId).catch(() => undefined);
-        const read = await settings.handle({ version: 1, type: "settings.get" }).catch(() => undefined);
+        const read = await settings
+          .handle({ version: 1, type: "settings.get" })
+          .catch(() => undefined);
         const revision = snapshot?.ok ? snapshot.snapshot.revision : -1;
         return (
           cardStatePage(shown?.url) === state!.top.page &&
           latest !== undefined &&
-          JSON.stringify(fillDocuments(latest).map((entry) => [entry.documentId, entry.judgement])) ===
-            JSON.stringify(documents.map((entry) => [entry.documentId, entry.judgement])) &&
+          JSON.stringify(
+            fillDocuments(latest).map((entry) => [entry.documentId, entry.judgement]),
+          ) === JSON.stringify(documents.map((entry) => [entry.documentId, entry.judgement])) &&
           read?.ok === true &&
           onlyChoicesSince(read.snapshot, revision) &&
           read.catalog.connections.find((entry) => entry.id === connection!.id)?.snapshotId ===

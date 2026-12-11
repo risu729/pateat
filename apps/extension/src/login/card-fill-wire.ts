@@ -171,7 +171,9 @@ export type CardFillResponse = v.InferOutput<typeof cardFillResponseSchema>;
  */
 export const cardFillInputSchema = v.strictObject({
   field: cardDetailSchema,
-  format: v.optional(v.picklist([...cardExpiryFormatSchema.options, ...detailPartFormatSchema.options])),
+  format: v.optional(
+    v.picklist([...cardExpiryFormatSchema.options, ...detailPartFormatSchema.options]),
+  ),
   part: v.optional(
     v.union([
       v.picklist(["month", "year"]),

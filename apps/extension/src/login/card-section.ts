@@ -13,11 +13,7 @@ import { registrableSite } from "@pateat/contracts/site";
 import * as v from "valibot";
 import { cardBrandOf, cardBrands, MAX_CARD_LAST_4 } from "../page/card-hints";
 import type { CardDocumentState, CardTabState } from "./card-form-state";
-import {
-  CARD_DETAIL_ORDER,
-  type CardReason,
-  type CardSection,
-} from "./card-fill-wire";
+import { CARD_DETAIL_ORDER, type CardReason, type CardSection } from "./card-fill-wire";
 import type { CardUses } from "./card-uses";
 import { cardLast4, MAX_CARD_GUESS_READS, rankCards, type CardFacts } from "./details";
 import type { LoginFieldSource } from "./vault";
@@ -134,13 +130,17 @@ export function fillDocuments(state: CardTabState): CardDocumentState[] {
       (entry.document === "top" ||
         state.frames.some((frame) => frame.id === entry.frame && frame.fillable)),
   );
-  return documents.toSorted((a, b) => Number(a.document === "frame") - Number(b.document === "frame"));
+  return documents.toSorted(
+    (a, b) => Number(a.document === "frame") - Number(b.document === "frame"),
+  );
 }
 
 /** The details a judged document takes, each once, in the popup's order. */
 export function documentDetails(entry: CardDocumentState): CardDetail[] {
   const named = new Set(
-    entry.judgement.outcome === "judged" ? entry.judgement.details.map((detail) => detail.field) : [],
+    entry.judgement.outcome === "judged"
+      ? entry.judgement.details.map((detail) => detail.field)
+      : [],
   );
   return CARD_DETAIL_ORDER.filter((detail) => named.has(detail));
 }
@@ -210,7 +210,10 @@ export function createCardSections(options: {
       cards.map(cardKey),
     ]);
     const kept = guesses.get(slot);
-    const answer = v.safeParse(hintsSchema, await options.hints(tabId, holder, number.target).catch(() => undefined));
+    const answer = v.safeParse(
+      hintsSchema,
+      await options.hints(tabId, holder, number.target).catch(() => undefined),
+    );
     if (!answer.success) return kept?.vault === vault ? kept.chosen : undefined;
     const hints = answer.output;
     const digest = new Uint8Array(
@@ -251,7 +254,11 @@ export function createCardSections(options: {
             // Serial reads through the shared vault host, as for a fill.
             // eslint-disable-next-line no-await-in-loop
             value = await options.fields({
-              account: { origin: new URL(state.top.page).origin, connectionId: connection.id, itemId: card.itemId },
+              account: {
+                origin: new URL(state.top.page).origin,
+                connectionId: connection.id,
+                itemId: card.itemId,
+              },
               connection,
               fieldId,
             });
@@ -354,7 +361,12 @@ export function createCardSections(options: {
     for (const entry of state.documents) {
       const reason = judgementReason(entry);
       if (reason)
-        add(reason, entry.document === "frame" && reason === "personal-details-off" ? hostOf(entry.origin) : undefined);
+        add(
+          reason,
+          entry.document === "frame" && reason === "personal-details-off"
+            ? hostOf(entry.origin)
+            : undefined,
+        );
     }
     // A frame Pateat does not fill: one judged unclear always, as it may hold the
     // page's card inputs; an unrelated one or one without an origin only when the page's
@@ -373,7 +385,8 @@ export function createCardSections(options: {
       return undefined;
     const ordered = orderCards(cards, await options.uses.all().catch(() => new Map()));
     let preselect: CardSection["preselect"];
-    if (ordered.length === 1) preselect = { connectionId: ordered[0]!.connectionId, itemId: ordered[0]!.itemId };
+    if (ordered.length === 1)
+      preselect = { connectionId: ordered[0]!.connectionId, itemId: ordered[0]!.itemId };
     else if (ready && ordered.length > 1) {
       const chosen = await guess(tabId, state, ordered, response.snapshot, response.catalog).catch(
         () => undefined,

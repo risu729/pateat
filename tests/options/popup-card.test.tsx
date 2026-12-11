@@ -1,0 +1,339 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { afterEach, expect, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { cleanup, render } from "vitest-browser-react";
+import {
+  createMetadataQueryClient,
+  type SettingsClient,
+} from "../../apps/extension/src/options/client";
+import type { ChoiceClient } from "../../apps/extension/src/login/choice-wire";
+import type { DetailClient } from "../../apps/extension/src/login/detail-wire";
+import type {
+  CardClient,
+  CardSection,
+  CardSectionResponse,
+} from "../../apps/extension/src/login/card-fill-wire";
+import { i18n } from "../../apps/extension/src/i18n";
+import { SiteApp, type PopupHost } from "../../apps/extension/src/popup/site-app";
+import {
+  createDefaultSettings,
+  DUMMY_VAULT_CATALOG,
+  type LocalSettings,
+  type SettingsResponse,
+} from "../../packages/contracts/src/index";
+
+// The popup's card section and its Fill (ADR 0035 amendment of 2026-12-11), with synthetic
+// clients and labels; no card value ever reaches the popup.
+
+const origin = "https://shop.example";
+const saved = (settings: LocalSettings) =>
+  ({
+    version: 1,
+    ok: true,
+    snapshot: { version: 1, revision: 0, settings: structuredClone(settings) },
+    catalog: structuredClone(DUMMY_VAULT_CATALOG),
+  }) satisfies Extract<SettingsResponse, { ok: true }>;
+
+const ready: CardSection = {
+  documentId: "top-doc",
+  site: { host: "shop.example", registrable: "shop.example" },
+  pending: false,
+  ready: true,
+  destinations: [
+    { host: "shop.example", details: ["card-name"] },
+    { host: "pay.shop.example", details: ["card-number", "card-code"] },
+  ],
+  cards: [
+    { connectionId: "demo-personal", itemId: "visa", name: "Visa", account: "Personal" },
+    {
+      connectionId: "demo-work",
+      itemId: "amex",
+      name: "Amex",
+      account: "Work",
+      reprompt: true,
+    },
+  ],
+  reasons: [],
+};
+
+function cardClient(
+  state: CardSectionResponse,
+  ensure: CardSectionResponse = state,
+): CardClient & { [K in keyof CardClient]: ReturnType<typeof vi.fn<CardClient[K]>> } {
+  return {
+    state: vi.fn<CardClient["state"]>().mockResolvedValue(state),
+    ensure: vi.fn<CardClient["ensure"]>().mockResolvedValue(ensure),
+    fill: vi.fn<CardClient["fill"]>().mockResolvedValue({
+      ok: true,
+      filled: [{ host: "pay.shop.example", details: ["card-number"] }],
+    }),
+  };
+}
+
+async function mount(
+  cards: CardClient,
+  {
+    settings = createDefaultSettings(),
+    accounts = [],
+  }: {
+    settings?: LocalSettings;
+    accounts?: { connectionId: string; itemId: string; uri: boolean; passkey: boolean }[];
+  } = {},
+) {
+  const client = {
+    getSettings: vi.fn<SettingsClient["getSettings"]>(async () => saved(settings)),
+    saveSettings: vi.fn<SettingsClient["saveSettings"]>(),
+    findSiteAccounts: vi.fn<SettingsClient["findSiteAccounts"]>(async () => ({
+      version: 1,
+      ok: true,
+      origin,
+      accounts,
+      complete: true,
+    })),
+  };
+  const choices = {
+    get: vi.fn<ChoiceClient["get"]>().mockResolvedValue({ ok: false, reason: "no-choice" }),
+    pick: vi.fn<ChoiceClient["pick"]>().mockResolvedValue({ ok: true }),
+    status: vi.fn<ChoiceClient["status"]>().mockResolvedValue({ ok: false, reason: "no-page" }),
+    switchTo: vi.fn<ChoiceClient["switchTo"]>().mockResolvedValue({ ok: true }),
+    pause: vi.fn<ChoiceClient["pause"]>().mockResolvedValue({ ok: true }),
+    pauseState: vi.fn<ChoiceClient["pauseState"]>().mockResolvedValue({ ok: true }),
+    reprompt: vi.fn<ChoiceClient["reprompt"]>(),
+    defaultChosen: vi.fn<ChoiceClient["defaultChosen"]>().mockResolvedValue({ ok: true }),
+  };
+  const details = {
+    get: vi.fn<DetailClient["get"]>().mockResolvedValue({ ok: true, origin, links: [] }),
+    fill: vi.fn<DetailClient["fill"]>(),
+    remove: vi.fn<DetailClient["remove"]>(),
+  };
+  const host = {
+    currentTab: vi
+      .fn<PopupHost["currentTab"]>()
+      .mockResolvedValue({ id: 7, url: `${origin}/checkout`, incognito: false }),
+    openSettings: vi.fn<PopupHost["openSettings"]>(),
+    openDiagnostics: vi.fn<PopupHost["openDiagnostics"]>(),
+    close: vi.fn<PopupHost["close"]>(),
+    watchSettings: vi.fn<PopupHost["watchSettings"]>(() => () => undefined),
+  };
+  await render(
+    <QueryClientProvider client={createMetadataQueryClient()}>
+      <SiteApp client={client} choices={choices} details={details} cards={cards} host={host} />
+    </QueryClientProvider>,
+  );
+  return { choices };
+}
+
+const cardSection = () => page.getByRole("region", { name: "Card details" });
+
+afterEach(async () => {
+  await i18n.changeLanguage("en");
+  await cleanup();
+});
+
+test("a ready card form shows its site, where each detail goes, the cards and Fill", async () => {
+  const cards = cardClient({ version: 1, ok: true, section: { ...ready, preselect: undefined } });
+  await mount(cards);
+  const section = cardSection();
+  await expect.element(section).toBeVisible();
+  // The state comes first, then the judgement.
+  expect(cards.state).toHaveBeenCalledWith(7);
+  await expect.poll(() => cards.ensure.mock.calls).toEqual([[7]]);
+  expect(cards.state.mock.invocationCallOrder[0]).toBeLessThan(
+    cards.ensure.mock.invocationCallOrder[0]!,
+  );
+  // It belongs to "This page", even with no status of the page to show.
+  await expect.element(page.getByRole("heading", { name: "This page" })).toBeVisible();
+  await expect.element(section.getByText("shop.example", { exact: true })).toBeVisible();
+  await expect.element(section.getByText("Name on card → shop.example")).toBeVisible();
+  await expect
+    .element(section.getByText("Card number, Security code → pay.shop.example"))
+    .toBeVisible();
+  await expect.element(section.getByRole("radio", { name: "Visa, Personal" })).not.toBeChecked();
+  await expect
+    .element(section.getByRole("radio", { name: "Amex, Work · asks for the master password" }))
+    .not.toBeChecked();
+  // Two cards and nothing on the page that decides: the person chooses.
+  await expect.element(section.getByRole("button", { name: "Fill" })).toBeDisabled();
+  expect(cards.fill).not.toHaveBeenCalled();
+  // The vault has no login for the site.
+  await expect
+    .element(section.getByText("The vault holds no account for this site."))
+    .toBeVisible();
+});
+
+test("Fill fills only the chosen card, bound to the section's top document", async () => {
+  const cards = cardClient({
+    version: 1,
+    ok: true,
+    section: { ...ready, preselect: { connectionId: "demo-work", itemId: "amex" } },
+  });
+  await mount(cards, {
+    accounts: [{ connectionId: "demo-personal", itemId: "primary", uri: true, passkey: false }],
+  });
+  const section = cardSection();
+  await expect
+    .element(section.getByRole("radio", { name: "Amex, Work · asks for the master password" }))
+    .toBeChecked();
+  expect(section.getByText("The vault holds no account for this site.").query()).toBeNull();
+  await userEvent.click(section.getByText("Visa"));
+  await userEvent.click(section.getByRole("button", { name: "Fill" }));
+  await expect
+    .element(page.getByText("Filled the card details. Check them, then submit the form yourself."))
+    .toBeVisible();
+  expect(cards.fill).toHaveBeenCalledExactlyOnceWith({
+    tabId: 7,
+    documentId: "top-doc",
+    connectionId: "demo-personal",
+    itemId: "visa",
+  });
+});
+
+test("a refused Fill says why", async () => {
+  const cards = cardClient({
+    version: 1,
+    ok: true,
+    section: {
+      ...ready,
+      cards: [ready.cards[0]!],
+      preselect: { connectionId: "demo-personal", itemId: "visa" },
+    },
+  });
+  cards.fill.mockResolvedValue({ ok: false, reason: "page-changed" });
+  await mount(cards);
+  // The worker chooses the only card.
+  await expect.element(cardSection().getByRole("radio", { name: "Visa, Personal" })).toBeChecked();
+  await userEvent.click(cardSection().getByRole("button", { name: "Fill" }));
+  await expect
+    .element(page.getByText("The page changed, so nothing was filled. Press Fill again."))
+    .toBeVisible();
+  cards.fill.mockResolvedValue({ ok: false, reason: "not-filled" });
+  await userEvent.click(cardSection().getByRole("button", { name: "Fill" }));
+  await expect
+    .element(
+      page.getByText(
+        "Nothing was filled: an input is hidden or covered, or the form would send the card to another site.",
+      ),
+    )
+    .toBeVisible();
+});
+
+test("a judgement that runs shows at once, then its result", async () => {
+  const pending: CardSection = {
+    ...ready,
+    pending: true,
+    ready: false,
+    destinations: [],
+    reasons: [{ code: "checking" }],
+  };
+  let release = (_: CardSectionResponse) => {};
+  const cards = cardClient({ version: 1, ok: true, section: pending });
+  cards.ensure.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+  );
+  await mount(cards);
+  await expect.element(cardSection().getByText("Checking this page's card form…")).toBeVisible();
+  expect(cardSection().getByRole("button", { name: "Fill" }).query()).toBeNull();
+  await expect.poll(() => cards.ensure.mock.calls.length).toBe(1);
+  // As in the worker, the state reads the judgement's result too once it ends.
+  const judged: CardSectionResponse = {
+    version: 1,
+    ok: true,
+    section: {
+      ...ready,
+      cards: [ready.cards[0]!],
+      preselect: { connectionId: "demo-personal", itemId: "visa" },
+    },
+  };
+  cards.state.mockResolvedValue(judged);
+  release(judged);
+  await expect.element(cardSection().getByRole("button", { name: "Fill" })).toBeEnabled();
+  expect(cardSection().getByText("Checking this page's card form…").query()).toBeNull();
+});
+
+test("why nothing can be filled, in neutral words", async () => {
+  const cards = cardClient({
+    version: 1,
+    ok: true,
+    section: {
+      ...ready,
+      ready: false,
+      cards: [],
+      reasons: [
+        { code: "vault-locked" },
+        { code: "frame-not-filled", host: "ads.example" },
+        { code: "personal-details-off", host: "pay.shop.example" },
+        { code: "daily-limit" },
+      ],
+    },
+  });
+  await mount(cards);
+  const section = cardSection();
+  await expect
+    .element(
+      section.getByText("The vault that holds your cards is locked. Unlock it in the settings."),
+    )
+    .toBeVisible();
+  await expect
+    .element(section.getByText("Pateat does not fill the frame from ads.example on this page."))
+    .toBeVisible();
+  await expect
+    .element(
+      section.getByText(
+        "Other personal-detail forms are off for pay.shop.example, so Pateat does not fill cards there.",
+      ),
+    )
+    .toBeVisible();
+  await expect
+    .element(section.getByText("The card form checks for today or this month are used up."))
+    .toBeVisible();
+  expect(section.getByRole("button", { name: "Fill" }).query()).toBeNull();
+});
+
+test("an internationalized site shows readably, with its Punycode beside it", async () => {
+  const cards = cardClient({
+    version: 1,
+    ok: true,
+    section: {
+      ...ready,
+      site: { host: "shop.xn--mnchen-3ya.de", registrable: "xn--mnchen-3ya.de" },
+      destinations: [{ host: "shop.xn--mnchen-3ya.de", details: ["card-number"] }],
+    },
+  });
+  await mount(cards);
+  const section = cardSection();
+  await expect.element(section.getByText("münchen.de", { exact: true })).toBeVisible();
+  await expect.element(section.getByText("Punycode: xn--mnchen-3ya.de")).toBeVisible();
+  await expect.element(section.getByText("Card number → shop.münchen.de")).toBeVisible();
+});
+
+test("the section shows while the settings hide the page's status", async () => {
+  const cards = cardClient({ version: 1, ok: true, section: ready });
+  const { choices } = await mount(cards, {
+    settings: { ...createDefaultSettings(), popupPageSection: false },
+  });
+  await expect.element(cardSection().getByRole("button", { name: "Fill" })).toBeVisible();
+  expect(choices.status).not.toHaveBeenCalled();
+});
+
+test("no section without one from the worker", async () => {
+  const cards = cardClient({ version: 1, ok: true });
+  await mount(cards);
+  await expect.poll(() => cards.ensure.mock.calls.length).toBe(1);
+  expect(cardSection().query()).toBeNull();
+});
+
+test("Japanese names the details with its own separator", async () => {
+  await i18n.changeLanguage("ja");
+  const cards = cardClient({ version: 1, ok: true, section: ready });
+  await mount(cards);
+  const section = page.getByRole("region", { name: "カード情報" });
+  await expect
+    .element(section.getByText("カード番号・セキュリティコード → pay.shop.example"))
+    .toBeVisible();
+  await expect
+    .element(section.getByText("このサイトのアカウントは保管庫にありません。"))
+    .toBeVisible();
+});

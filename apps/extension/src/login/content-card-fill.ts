@@ -252,7 +252,9 @@ export async function fillDocument(
       pageCurrent() &&
       command.inputs.every((input, at) => {
         const now = locate(document, input);
-        return now !== undefined && now.element === elements[at] && fits(input, now) && shownNow(now);
+        return (
+          now !== undefined && now.element === elements[at] && fits(input, now) && shownNow(now)
+        );
       }) &&
       (!frame || frame.shown()) &&
       JSON.stringify(destinations()) === JSON.stringify(before);
@@ -372,7 +374,11 @@ async function enterValues(
           ? brandOption(located.element, value.brand)
           : optionFor(located.element, value);
       if (!option) return stopped("value-unfit");
-      filled.push({ kind: "select", element: located.element, index: located.element.selectedIndex });
+      filled.push({
+        kind: "select",
+        element: located.element,
+        index: located.element.selectedIndex,
+      });
       if (!chooseOption(located.element, option)) return stopped("field-changed");
       continue;
     }

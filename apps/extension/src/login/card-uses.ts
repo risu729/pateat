@@ -42,7 +42,10 @@ export function createCardUses(record: TrustedRecord<CardUse[]>) {
     /** Each item's last fill, by `JSON.stringify([connectionId, itemId])`. */
     async all(): Promise<Map<string, number>> {
       return new Map(
-        (await read()).map((entry) => [JSON.stringify([entry.connectionId, entry.itemId]), entry.at]),
+        (await read()).map((entry) => [
+          JSON.stringify([entry.connectionId, entry.itemId]),
+          entry.at,
+        ]),
       );
     },
     /** Records a successful fill of the item now. */
@@ -54,7 +57,7 @@ export function createCardUses(record: TrustedRecord<CardUse[]>) {
         const entries = [{ connectionId, itemId, at }, ...kept]
           .toSorted((a, b) => b.at - a.at)
           .slice(0, CARD_USES_LIMIT);
-        await record.write(entries);
+        return record.write(entries);
       });
       writes = next.catch(() => undefined);
       return next;

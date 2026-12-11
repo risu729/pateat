@@ -37,7 +37,7 @@ function decodeLabel(input: string): string | undefined {
   let n = INITIAL_N;
   let i = 0;
   let bias = INITIAL_BIAS;
-  for (let index = at > 0 ? at + 1 : 0; index < input.length; ) {
+  for (let index = at > 0 ? at + 1 : 0; index < input.length;) {
     const before = i;
     let weight = 1;
     for (let k = BASE; ; k += BASE) {
