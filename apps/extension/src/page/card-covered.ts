@@ -1,12 +1,22 @@
 import {
-  alphaOf,
-  type Box,
-  drawnOpacity,
-  holdsFixed,
-  inTopLayer,
-  MIN_CARD_INPUT_OPACITY,
-  transparent,
-} from "./card-style";
+  borderAt,
+  contentKind,
+  COVERING,
+  drawsBox,
+  grown,
+  insetShadowAt,
+  inside,
+  noBackground,
+  opacityOf,
+  outlineAt,
+  outlined,
+  paintsBox,
+  pseudoBox,
+  pseudoDraws,
+  pseudoShown,
+  shadowReach,
+} from "./card-paint";
+import { type Box, drawnOpacity, holdsFixed, inTopLayer, type Point, zoomOf } from "./card-style";
 import { isShadowRoot } from "./node-kind";
 import {
   closestAcross,
@@ -22,10 +32,8 @@ import {
 // puts a card's detail in (ADR 0035 amendment of 2026-12-11). The check is defence in
 // depth: a page's own scripts can read what is filled anyway, so it catches the common and
 // cheap ways of hiding an input, fails closed where that is cheap, and leaves out what it
-// cannot read, as the ADR lists. `card-shown.ts` reads how the input itself is rendered.
-
-/** A point in a document's viewport, in CSS pixels. */
-export type Point = readonly [x: number, y: number];
+// cannot read, as the ADR lists. `card-shown.ts` reads how the input itself is rendered,
+// and `card-paint.ts` what a box draws by its style.
 
 /** The style that makes every element and pseudo-element hit-testable while it applies. */
 const HIT_EVERY_ELEMENT = "*, ::before, ::after { pointer-events: auto !important; }";
@@ -90,233 +98,12 @@ const drawsItself = new Set([
 ]);
 
 /**
- * The least opacity at which what is drawn over an input counts as covering it: under it,
- * the input still reads through at least {@link MIN_CARD_INPUT_OPACITY}, as a focus overlay
- * at an opacity of 0.12 or a shadow of an alpha of 0.2 leave it.
- */
-const COVERING = 1 - MIN_CARD_INPUT_OPACITY;
-
-/** Whether a computed colour drawn at `opacity` covers ({@link COVERING}). */
-const covering = (color: string, opacity: number) => alphaOf(color) * opacity >= COVERING;
-
-/** A computed `opacity`, 1 for one it cannot read. */
-const opacityOf = (style: CSSStyleDeclaration) => {
-  const own = Number.parseFloat(style.opacity);
-  return Number.isFinite(own) ? own : 1;
-};
-
-/**
- * Whether an element of computed `style` has no background of its own: a fully
- * transparent background colour and no background image.
- */
-function noBackground(style: CSSStyleDeclaration): boolean {
-  return transparent(style.backgroundColor) && style.backgroundImage === "none";
-}
-
-/** Whether a line of computed `width`, `style` and `color`, drawn at `opacity`, covers. */
-function lineDrawn(width: string, style: string, color: string, opacity: number): boolean {
-  return (
-    Number.parseFloat(width) > 0 &&
-    style !== "none" &&
-    style !== "hidden" &&
-    covering(color, opacity)
-  );
-}
-
-/** Whether an element of computed `style`, drawn at `opacity`, draws an outline that covers. */
-const outlined = (style: CSSStyleDeclaration, opacity = 1) =>
-  style.outlineStyle !== "none" &&
-  lineDrawn(style.outlineWidth, style.outlineStyle, style.outlineColor, opacity);
-
-const SIDES = ["Top", "Right", "Bottom", "Left"] as const;
-
-/** Whether an element of computed `style`, drawn at `opacity`, draws its border's `side`. */
-const borderDrawn = (style: CSSStyleDeclaration, side: (typeof SIDES)[number], opacity: number) =>
-  lineDrawn(
-    style[`border${side}Width`],
-    style[`border${side}Style`],
-    style[`border${side}Color`],
-    opacity,
-  );
-
-/** One shadow of a computed `box-shadow`, its lengths in CSS pixels. */
-type Shadow = {
-  inset: boolean;
-  alpha: number;
-  x: number;
-  y: number;
-  blur: number;
-  spread: number;
-};
-
-/**
- * The shadows of a computed `box-shadow`, as Chromium computes each: its colour, its
- * lengths, then `inset`. `undefined` when one cannot be read.
- */
-function shadowsOf(boxShadow: string): Shadow[] | undefined {
-  if (boxShadow === "none" || boxShadow === "") return [];
-  const shadows: Shadow[] = [];
-  // Commas between shadows, not those inside a colour function.
-  for (const shadow of boxShadow.split(/,(?![^()]*\))/u)) {
-    const inset = /\binset\b/u.test(shadow);
-    const text = shadow.replace(/\binset\b/u, "").trim();
-    const color = /^(?:[a-z-]+\([^)]*\)|[a-z]+)/iu.exec(text)?.[0] ?? "";
-    const lengths = text
-      .slice(color.length)
-      .trim()
-      .split(/\s+/u)
-      .map((length) => (/^-?[\d.]+(?:e-?\d+)?px$/u.test(length) ? Number.parseFloat(length) : NaN));
-    if (
-      lengths.length < 2 ||
-      lengths.length > 4 ||
-      lengths.some((length) => !Number.isFinite(length))
-    )
-      return undefined;
-    const [x = 0, y = 0, blur = 0, spread = 0] = lengths;
-    shadows.push({ inset, alpha: color ? alphaOf(color) : 1, x, y, blur, spread });
-  }
-  return shadows;
-}
-
-/**
- * Whether a computed `box-shadow`, drawn at `opacity`, has an inset shadow that covers
- * ({@link COVERING}), read as drawn over its whole box; one it cannot read has.
- */
-function insetShadow(boxShadow: string, opacity: number): boolean {
-  const shadows = shadowsOf(boxShadow);
-  return !shadows || shadows.some((shadow) => shadow.inset && shadow.alpha * opacity >= COVERING);
-}
-
-/**
- * How far past each side of its border box the outer shadows of a computed `box-shadow`,
- * drawn at `opacity`, may draw: of each shadow that is not `inset` and whose colour
- * covers ({@link COVERING}), its spread and blur, less its offset towards the other side
- * (the top `spread + blur - y`, the bottom `spread + blur + y`), at least 0. One it cannot
- * read reaches everywhere. `undefined` when none reaches past the box.
- */
-function shadowReach(boxShadow: string, opacity: number): Box | undefined {
-  const shadows = shadowsOf(boxShadow);
-  if (!shadows) {
-    const all = Number.POSITIVE_INFINITY;
-    return { left: all, top: all, right: all, bottom: all };
-  }
-  let reach: Box | undefined;
-  for (const { inset, alpha, x, y, blur, spread } of shadows) {
-    if (inset || alpha * opacity < COVERING) continue;
-    const grow = spread + blur;
-    const own = {
-      left: Math.max(0, grow - x),
-      top: Math.max(0, grow - y),
-      right: Math.max(0, grow + x),
-      bottom: Math.max(0, grow + y),
-    };
-    reach = reach
-      ? {
-          left: Math.max(reach.left, own.left),
-          top: Math.max(reach.top, own.top),
-          right: Math.max(reach.right, own.right),
-          bottom: Math.max(reach.bottom, own.bottom),
-        }
-      : own;
-  }
-  if (!reach || (!reach.left && !reach.top && !reach.right && !reach.bottom)) return undefined;
-  return reach;
-}
-
-/**
- * Whether an element (or pseudo-element) of computed `style`, drawn at `opacity`, paints
- * over the whole of its border box: a background colour that covers ({@link covering}) or
- * a background image, a border image, an inset box shadow that covers, a filter or
- * backdrop filter, or a multi-column container's rule between columns.
- */
-function paintsBox(style: CSSStyleDeclaration, opacity: number): boolean {
-  if (covering(style.backgroundColor, opacity) || style.backgroundImage !== "none") return true;
-  if (style.borderImageSource !== "none" || insetShadow(style.boxShadow, opacity)) return true;
-  if (style.filter !== "none" || (style.backdropFilter !== "" && style.backdropFilter !== "none"))
-    return true;
-  const multicol = style.columnCount !== "auto" || style.columnWidth !== "auto";
-  return (
-    multicol &&
-    lineDrawn(style.columnRuleWidth, style.columnRuleStyle, style.columnRuleColor, opacity)
-  );
-}
-
-/**
- * Whether a box of computed `style`, drawn at `opacity`, draws anything by its style: it
- * paints its box ({@link paintsBox}), or draws a side of its border, an outline or an
- * outer box shadow that covers.
- */
-const drawsBox = (style: CSSStyleDeclaration, opacity: number) =>
-  paintsBox(style, opacity) ||
-  SIDES.some((side) => borderDrawn(style, side, opacity)) ||
-  outlined(style, opacity) ||
-  shadowReach(style.boxShadow, opacity) !== undefined;
-
-const inside = (box: Box, [x, y]: Point) =>
-  x >= box.left && x < box.right && y >= box.top && y < box.bottom;
-
-const grown = (box: Box, by: number): Box => ({
-  left: box.left - by,
-  top: box.top - by,
-  right: box.right + by,
-  bottom: box.bottom + by,
-});
-
-/**
- * Whether an element of border box `rect` and computed `style`, drawn at `opacity`, draws
- * a side of its border at `point`: one drawn that covers ({@link lineDrawn}), the point
- * within its width of that side's edge. Rounded corners are read as square.
- */
-function borderAt(style: CSSStyleDeclaration, rect: Box, [x, y]: Point, opacity: number) {
-  const width = (side: (typeof SIDES)[number]) =>
-    borderDrawn(style, side, opacity) ? Number.parseFloat(style[`border${side}Width`]) : 0;
-  return (
-    y < rect.top + width("Top") ||
-    y >= rect.bottom - width("Bottom") ||
-    x < rect.left + width("Left") ||
-    x >= rect.right - width("Right")
-  );
-}
-
-/**
- * Whether an element of border box `rect` and computed `style`, drawn at `opacity`, draws
- * its outline at `point`: one that covers, between its box grown by `outline-offset` and
- * grown by that and `outline-width`, as a negative offset draws it inside the box.
- */
-function outlineAt(rect: Box, style: CSSStyleDeclaration, point: Point, opacity = 1): boolean {
-  if (!outlined(style, opacity)) return false;
-  const offset = Number.parseFloat(style.outlineOffset) || 0;
-  const width = Number.parseFloat(style.outlineWidth);
-  return inside(grown(rect, offset + width), point) && !inside(grown(rect, offset), point);
-}
-
-/** Whether a computed `content` generates anything. */
-const generates = (content: string) => content !== "none" && content !== "normal";
-
-/** The computed `content` of an empty string, which draws nothing of its own. */
-const EMPTY_CONTENT = '""';
-
-/**
- * Whether a `::before` or `::after` of computed `style`, of an element drawn at
- * `opacity`, draws: it generates a box that is not hidden, drawn at an opacity that
- * covers once its own is multiplied in, and its content is more than an empty string
- * (text, an image, a counter or a quote) or its box draws ({@link drawsBox}), as a
- * clearfix's empty `::after` does not.
- */
-function pseudoDraws(style: CSSStyleDeclaration, opacity: number): boolean {
-  if (!generates(style.content) || style.display === "none") return false;
-  if (style.visibility === "hidden" || style.visibility === "collapse") return false;
-  const own = opacity * opacityOf(style);
-  if (own < COVERING) return false;
-  return style.content !== EMPTY_CONTENT || drawsBox(style, own);
-}
-
-/**
  * Whether `element`, of computed `style` and border box `rect`, drawn at `opacity`, draws
- * generated content at `point`: its own `content` other than an empty string, in place of
+ * generated content at `point`: its own `content` of more than white space, in place of
  * what it holds, over its box; a list item's marker, wherever it lies; or a `::before` or
- * `::after` that draws ({@link pseudoDraws}). A pseudo-element's box is not read: one
- * that draws counts over the whole of the element's box, and, where clicks at the point
+ * `::after` that draws ({@link pseudoDraws}). A pseudo-element's box is not read here,
+ * as it is for an element around the input ({@link pseudoDrawsAt}): one that draws counts
+ * over the whole of the element's box, and, where clicks at the point
  * found the element (`found`), at a point outside its box too, which only such a
  * pseudo-element can hold.
  */
@@ -330,7 +117,7 @@ function generatedAt(
   found: boolean,
 ): boolean {
   const within = inside(rect, point);
-  if (within && generates(style.content) && style.content !== EMPTY_CONTENT) return true;
+  if (within && contentKind(style.content) === "content") return true;
   if (style.display.includes("list-item")) {
     const marker = view.getComputedStyle(element, "::marker").content;
     if (
@@ -364,12 +151,14 @@ function drawsBackdrop(element: Element, view: Window): boolean {
  * {@link COVERING} may, and it does when it is an SVG or MathML element, draws content of
  * its own ({@link drawsItself}: an image, a canvas, a video, a frame or a form control),
  * holds text of its own, or draws by its own style there: an outline at the point
- * ({@link outlineAt}); inside its border box, a background, border image, inset box
- * shadow, filter, backdrop filter or column rule ({@link paintsBox}) or a side of its
- * border by which the point lies ({@link borderAt}); or generated content
- * ({@link generatedAt}). An outer box shadow draws only outside the box, as {@link
- * unseenCover} reads it. A shadow host draws only by its own style here: what its tree
- * draws is read apart, as {@link uncovered} reads a readable one.
+ * ({@link outlineAt}); inside its border box, a background, border image, filter,
+ * backdrop filter or column rule ({@link paintsBox}), a side of its border by which the
+ * point lies ({@link borderAt}) or an inset box shadow's band inside a side by which it
+ * lies ({@link insetShadowAt}); or generated content ({@link generatedAt}). An outer
+ * box shadow draws only outside the box, as {@link unseenCover} reads it. A shadow host
+ * draws only by its own style here: what its tree draws is read apart, as {@link
+ * uncovered} reads a readable one. An element around the input is read apart too, by what
+ * it draws over what it holds ({@link holderDrawsAt}).
  */
 function drawsAt(
   element: Element,
@@ -387,8 +176,14 @@ function drawsAt(
     if (node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) return true;
   const style = view.getComputedStyle(element);
   const rect = Element.prototype.getBoundingClientRect.call(element);
-  if (outlineAt(rect, style, point, opacity)) return true;
-  if (inside(rect, point) && (paintsBox(style, opacity) || borderAt(style, rect, point, opacity)))
+  const zoom = zoomOf(element);
+  if (outlineAt(rect, style, point, opacity, zoom)) return true;
+  if (
+    inside(rect, point) &&
+    (paintsBox(style, opacity) ||
+      borderAt(style, rect, point, opacity, zoom) ||
+      insetShadowAt(style, rect, point, opacity, zoom))
+  )
     return true;
   return generatedAt(element, style, rect, point, view, opacity, found);
 }
@@ -427,30 +222,42 @@ function mayLieOver(
  * the context's elements in flow at the same level. `around` is the `display` of the
  * element above the chain.
  */
-function paintLevel(chain: readonly Element[], around: string, view: Window) {
+function paintLevel(chain: readonly Element[], around: string, view: Window): PaintLevel {
   let positioned = false;
   let parent = around;
   for (const at of chain) {
     const style = view.getComputedStyle(at);
-    const placed = style.position !== "static";
-    const z = Number.parseInt(style.zIndex, 10);
-    if ((placed || /\b(?:flex|grid)\b/u.test(parent)) && Number.isFinite(z))
-      return { z, positioned: true };
-    if (
-      style.position === "fixed" ||
-      style.position === "sticky" ||
-      Number.parseFloat(style.opacity) < 1 ||
-      holdsFixed(style) ||
-      style.isolation === "isolate" ||
-      style.mixBlendMode !== "normal" ||
-      (style.clipPath !== "" && style.clipPath !== "none") ||
-      (style.maskImage !== "" && style.maskImage !== "none")
-    )
-      return { z: 0, positioned: true };
-    if (placed) positioned = true;
+    const z = stackingZ(style, parent);
+    if (z !== undefined) return { z, positioned: true };
+    if (style.position !== "static") positioned = true;
     parent = style.display;
   }
   return { z: 0, positioned };
+}
+
+/** Where a box sits in the order its stacking context paints ({@link paintLevel}). */
+type PaintLevel = { z: number; positioned: boolean };
+
+/**
+ * The `z-index` level at which a box of computed `style`, in a box of `display` `parent`,
+ * makes a stacking context ({@link paintLevel}); `undefined` when it makes none.
+ */
+function stackingZ(style: CSSStyleDeclaration, parent: string): number | undefined {
+  const z = Number.parseInt(style.zIndex, 10);
+  if ((style.position !== "static" || /\b(?:flex|grid)\b/u.test(parent)) && Number.isFinite(z))
+    return z;
+  if (
+    style.position === "fixed" ||
+    style.position === "sticky" ||
+    Number.parseFloat(style.opacity) < 1 ||
+    holdsFixed(style) ||
+    style.isolation === "isolate" ||
+    style.mixBlendMode !== "normal" ||
+    (style.clipPath !== "" && style.clipPath !== "none") ||
+    (style.maskImage !== "" && style.maskImage !== "none")
+  )
+    return 0;
+  return undefined;
 }
 
 /** `element` and the elements around it across shadow trees, itself first. */
@@ -458,6 +265,93 @@ function ancestry(element: Element): Element[] {
   const chain: Element[] = [];
   for (let at: Element | null = element; at; at = composedParent(at)) chain.push(at);
   return chain;
+}
+
+/**
+ * Whether the `::before` or `::after` (`pseudo`) of `holder`, an element around an input
+ * that it holds at paint level `level` ({@link paintLevel}), draws at `point` over the
+ * input, the holder of computed `around`, border box `rect` and CSS `zoom`. It must be
+ * shown ({@link pseudoShown}; the holder's own opacity draws the input too) and painted
+ * after the input: at a higher level of the stacking context they share, positioned over
+ * an input in flow, or at the same level and kind an `::after`. Then text, an image, a
+ * counter or a quote draws, wherever it lies; a box draws where {@link pseudoBox} places
+ * it: a background, border image, filter or column rule ({@link paintsBox}) over that box,
+ * a side of its border ({@link borderAt}) or an inset shadow's band ({@link insetShadowAt})
+ * by which the point lies inside it, its outline ({@link outlineAt}), or an outer shadow
+ * past it ({@link shadowReach}). A box it cannot place counts where it paints over its
+ * box, at any point, and is left out where it draws only lines or shadows.
+ */
+function pseudoDrawsAt(
+  holder: Element,
+  pseudo: "::before" | "::after",
+  around: CSSStyleDeclaration,
+  rect: Box,
+  zoom: number,
+  point: Point,
+  level: PaintLevel,
+  view: Window,
+): boolean {
+  const style = view.getComputedStyle(holder, pseudo);
+  const shown = pseudoShown(style, 1);
+  if (!shown) return false;
+  const z = stackingZ(style, around.display);
+  const own =
+    z === undefined ? { z: 0, positioned: style.position !== "static" } : { z, positioned: true };
+  const after =
+    own.z !== level.z
+      ? own.z > level.z
+      : own.positioned !== level.positioned
+        ? own.positioned
+        : pseudo === "::after";
+  if (!after) return false;
+  if (shown.kind === "content") return true;
+  const { opacity } = shown;
+  const box = pseudoBox(style, around, rect, zoom);
+  if (!box) return paintsBox(style, opacity);
+  const scale = zoom * (Number.parseFloat(style.zoom) || 1);
+  if (outlineAt(box, style, point, opacity, scale)) return true;
+  if (inside(box, point))
+    return (
+      paintsBox(style, opacity) ||
+      borderAt(style, box, point, opacity, scale) ||
+      insetShadowAt(style, box, point, opacity, scale)
+    );
+  const reach = shadowReach(style.boxShadow, opacity, scale);
+  return reach !== undefined && inside(grown(box, reach), point);
+}
+
+/**
+ * Whether `holder`, an element around `input` that clicks at `point` found over it (one
+ * of whose `labels` it may be), draws there over the input. What a box paints of its own
+ * (its background, border, inset shadow, text, or content as a form control) lies under
+ * what it holds, so only its outline ({@link outlineAt}), drawn over what it holds, and
+ * its `::before` and `::after` ({@link pseudoDrawsAt}) count, as a text field's underline
+ * or focus ring drawn by them. Where the input lies under the holder's own box, at a
+ * negative `z-index` level of a stacking context the holder does not make, the holder is
+ * judged as any other element ({@link mayLieOver}).
+ */
+function holderDrawsAt(
+  holder: Element,
+  labels: readonly Element[],
+  point: Point,
+  input: Element,
+  view: Window,
+): boolean {
+  const around = view.getComputedStyle(holder);
+  const chain = ancestry(input);
+  const level = paintLevel(chain.slice(0, chain.indexOf(holder)).reverse(), around.display, view);
+  if (level.z < 0) {
+    const parent = composedParent(holder);
+    const context =
+      !parent || stackingZ(around, view.getComputedStyle(parent).display) !== undefined;
+    if (!context) return !mayLieOver(holder, labels, point, input, view, true);
+  }
+  const rect = Element.prototype.getBoundingClientRect.call(holder);
+  const zoom = zoomOf(holder);
+  if (outlineAt(rect, around, point, 1, zoom)) return true;
+  return (["::before", "::after"] as const).some((pseudo) =>
+    pseudoDrawsAt(holder, pseudo, around, rect, zoom, point, level, view),
+  );
 }
 
 /** Whether `element` is an open modal dialog. A browser without `:modal` has none. */
@@ -578,18 +472,14 @@ function unseenCover(
       const opacity = around ? 1 : drawnOpacity(element, view, input);
       if (opacity < COVERING) continue;
       const rect = Element.prototype.getBoundingClientRect.call(element);
-      const reach = shadow ? shadowReach(style.boxShadow, opacity) : undefined;
-      const reached: Box | undefined = reach && {
-        left: rect.left - reach.left,
-        top: rect.top - reach.top,
-        right: rect.right + reach.right,
-        bottom: rect.bottom + reach.bottom,
-      };
+      const zoom = zoomOf(element);
+      const reach = shadow ? shadowReach(style.boxShadow, opacity, zoom) : undefined;
+      const reached = reach && grown(rect, reach);
       for (const point of points) {
         const within = inside(rect, point);
         if (
           outline &&
-          outlineAt(rect, style, point, opacity) &&
+          outlineAt(rect, style, point, opacity, zoom) &&
           (around || drawnAbove(element, input, view, true))
         )
           return true;
@@ -610,7 +500,9 @@ function unseenCover(
  * ({@link everyElementHit}), so an element of `pointer-events: none` drawn over it counts
  * too. Each element found over it there must draw nothing at that point, or be one of its
  * labels (or inside one) with no background of its own ({@link mayLieOver}), as a
- * floating label drawn over an input's edge. A shadow host found over it whose tree the
+ * floating label drawn over an input's edge; one around it, found by a pseudo-element
+ * drawn over it, must draw nothing over what it holds there ({@link holderDrawsAt}), as a
+ * text field's underline or focus ring. A shadow host found over it whose tree the
  * check reads (`shadowRootOf`) is read through: each element its tree finds at the point
  * (`elementsFromPoint` of its root), down to the input or the host itself, is judged the
  * same way, a nested host's tree in turn, and then the host by its own style; a host whose
@@ -652,7 +544,10 @@ export function uncovered(
         const reached = reach(inner, point, hit);
         if (reached !== undefined) return reached;
       }
-      if (!mayLieOver(hit, labels, point, element, view, true)) return false;
+      const covers = containsAcross(hit, element)
+        ? holderDrawsAt(hit, labels, point, element, view)
+        : !mayLieOver(hit, labels, point, element, view, true);
+      if (covers) return false;
     }
     return host ? undefined : false;
   };

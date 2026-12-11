@@ -7,6 +7,9 @@ import { composedParent, containsAcross } from "./shadow";
 /** A box in a document's viewport, in CSS pixels. */
 export type Box = { left: number; top: number; right: number; bottom: number };
 
+/** A point in a document's viewport, in CSS pixels. */
+export type Point = readonly [x: number, y: number];
+
 /**
  * The least opacity a card input is drawn at, together with every element around it: a
  * nearly transparent input is one the person cannot read. A cover drawn over it at less
@@ -29,6 +32,16 @@ export function alphaOf(color: string): number {
 
 /** Whether a computed colour is fully transparent. */
 export const transparent = (color: string) => alphaOf(color) === 0;
+
+/**
+ * The effective CSS `zoom` of `element`, its own multiplied by that of every element around
+ * it (`currentCSSZoom`), which scales its box but not the lengths of its computed style;
+ * 1 where the browser does not say.
+ */
+export function zoomOf(element: Element): number {
+  const zoom = element.currentCSSZoom;
+  return Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
+}
 
 /**
  * Whether `element` is in the top layer, as an open modal dialog, popover or fullscreen

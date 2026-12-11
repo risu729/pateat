@@ -386,6 +386,63 @@ describe("what else counts as drawn over a card input", () => {
     }
   });
 
+  it("fills under an inset box shadow along the input's edges, and refuses one over it", () => {
+    const ring = (shadow: string, events = "pointer-events: none") =>
+      `<div style="position: relative; width: 300px">${field}<span style="position: absolute; inset: 0; border-radius: 6px; box-shadow: ${shadow}; ${events}"></span></div>`;
+    const glow = (shadow: string) =>
+      `${field}<div style="position: fixed; inset: 0; pointer-events: none; z-index: 9999; box-shadow: ${shadow}"></div>`;
+    const fills: [string, string][] = [
+      ["a focus ring", ring("inset 0 0 0 2px #0570de")],
+      ["a ring of an alpha of 0.6 that takes clicks", ring("inset 0 0 0 1px rgb(0 0 0 / 0.6)", "")],
+      ["a page's glow around the viewport", glow("inset 0 0 12px 4px rgba(255, 120, 0, 0.8)")],
+    ];
+    for (const [label, html] of fills) {
+      document.body.innerHTML = html;
+      expect(cardControlShown(input()), label).toBe(true);
+    }
+    // Another extension's frame around the viewport, in an open shadow tree.
+    document.body.innerHTML = field;
+    const host = document.createElement("div");
+    document.body.append(host);
+    host.attachShadow({
+      mode: "open",
+    }).innerHTML = `<div style="position: fixed; inset: 0; pointer-events: none; z-index: 2147483647; box-shadow: inset 0 0 0 3px orange"></div>`;
+    expect(cardControlShown(input()), "an extension's frame").toBe(true);
+    const refuses: [string, string][] = [
+      // Bands of opposite sides that meet, and one offset down over the middle.
+      ["a spread over the whole input", ring("inset 0 0 0 20px white")],
+      ["an offset over the middle", ring("inset 0 30px 0 0 white")],
+      ["a blur over the middle", ring("inset 0 0 24px white")],
+    ];
+    for (const [label, html] of refuses) {
+      document.body.innerHTML = html;
+      expect(cardControlShown(input()), label).toBe(false);
+    }
+  });
+
+  it("reads a border, an outline and a box shadow at the CSS zoom they are drawn at", () => {
+    // The input drawn 300 by 40 pixels, its middle points 16.5 to 23.5 pixels down: each
+    // line drawn 15 pixels at a zoom of 0.5, and 21 at a zoom of 1.5.
+    const zoomed = (zoom: number, length: number, kind: string) => {
+      const line =
+        kind === "border"
+          ? `border-top: ${length}px solid white`
+          : kind === "outline"
+            ? `outline: ${length}px solid white; outline-offset: -${length}px`
+            : "";
+      const shadow = `<div style="position: absolute; left: 0; top: -1px; width: 100%; height: 1px; box-shadow: 0 0 0 ${length}px white"></div>`;
+      return `<div style="zoom: ${zoom}"><div style="position: relative; width: ${300 / zoom}px">
+        <input id="number" type="tel" style="display: block; width: 100%; height: ${40 / zoom}px; margin: 0; box-sizing: border-box">
+        ${kind === "shadow" ? shadow : `<div style="position: absolute; inset: 0; pointer-events: none; ${line}"></div>`}</div></div>`;
+    };
+    for (const kind of ["border", "outline", "shadow"]) {
+      document.body.innerHTML = zoomed(0.5, 30, kind);
+      expect(cardControlShown(input()), `${kind} at 0.5`).toBe(true);
+      document.body.innerHTML = zoomed(1.5, 14, kind);
+      expect(cardControlShown(input()), `${kind} at 1.5`).toBe(false);
+    }
+  });
+
   it("reads only what clicks find as the page has them without the sheet and the walk", () => {
     // As between the characters typed: the whole check runs before and after.
     for (const events of ["none", "none !important"]) {
@@ -395,5 +452,126 @@ describe("what else counts as drawn over a card input", () => {
     }
     document.body.innerHTML = cover("");
     expect(cardControlShown(input(), { unseen: false })).toBe(false);
+  });
+});
+
+describe("what an element around a card input draws over it", () => {
+  /** A text field's underline, as of MUI's standard and filled inputs. */
+  const underline = `<style>
+    .root { position: relative; display: inline-flex; width: 300px; font: 16px/23px sans-serif }
+    .root::before { content: "\\00a0"; position: absolute; left: 0; right: 0; bottom: 0; border-bottom: 1px solid rgb(0 0 0 / 0.42); pointer-events: none }
+    .root::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; border-bottom: 2px solid #1976d2; transform: scaleX(0); pointer-events: none }
+    .root.focused::after { transform: scaleX(1) }
+    .filled { background: rgb(0 0 0 / 0.06) }
+    .root input { display: block; width: 100%; height: 23px; padding: 4px 0 5px; border: 0; margin: 0; background: none; font: inherit }
+    .filled input { padding: 25px 12px 8px }
+    .label { position: absolute; left: 0; top: 0; transform: translate(0, 20px); pointer-events: none }
+  </style>`;
+  /** A control that draws its own background and focus ring, as Tailwind's Catalyst. */
+  const control = `<style>
+    .control { position: relative; display: block; width: 300px }
+    .control::before { content: ""; position: absolute; inset: 1px; border-radius: 7px; background: white; box-shadow: 0 1px 2px rgb(0 0 0 / 0.05) }
+    .control::after { content: ""; position: absolute; inset: 0; border-radius: 8px; box-shadow: inset 0 0 0 2px transparent; pointer-events: none }
+    .control.focused::after { box-shadow: inset 0 0 0 2px rgb(59 130 246) }
+    .control input { position: relative; display: block; width: 100%; padding: 8px 12px; border: 1px solid rgb(9 9 11 / 0.1); border-radius: 8px; margin: 0; background: transparent; box-sizing: border-box; font: 16px sans-serif }
+  </style>`;
+  /** A wrapper drawn with a background and border, and a focus ring over it by `::after`. */
+  const wrapper = `<style>
+    .wrap { position: relative; width: 300px; background: white; border: 1px solid #ccc; border-radius: 6px }
+    .wrap::after { content: ""; position: absolute; inset: -1px; border: 2px solid transparent; border-radius: 6px; pointer-events: none }
+    .wrap.focused::after { border-color: #2563eb }
+    .wrap input { display: block; width: 100%; height: 40px; border: 0; margin: 0; padding: 0 12px; background: transparent; box-sizing: border-box }
+  </style>`;
+  const bare = `<input id="number" type="tel">`;
+
+  it("fills under a text field's underline, a control's own box or a focus ring", () => {
+    const cases: [string, string][] = [];
+    for (const focused of ["", " focused"]) {
+      cases.push(
+        [
+          `an underline${focused}`,
+          `${underline}<div style="position: relative"><label class="label" for="number">Card number</label><div class="root${focused}" style="margin-top: 16px">${bare}</div></div>`,
+        ],
+        [
+          `an underline without a label${focused}`,
+          `${underline}<div class="root${focused}">${bare}</div>`,
+        ],
+        [
+          `a filled field${focused}`,
+          `${underline}<div class="root filled${focused}">${bare}</div>`,
+        ],
+        [`a control${focused}`, `${control}<span class="control${focused}">${bare}</span>`],
+        [`a wrapper's ring${focused}`, `${wrapper}<div class="wrap${focused}">${bare}</div>`],
+      );
+    }
+    // A clearfix's `" "` draws nothing, over the input or around it.
+    const clearfix = `<style>.group::before, .group::after { content: " "; display: table } .group::after { clear: both }</style>`;
+    cases.push(
+      [
+        "a clearfix over the input",
+        `${clearfix}<div style="position: relative; width: 300px">${field}<div class="group" style="position: absolute; inset: 0; pointer-events: none"></div></div>`,
+      ],
+      [
+        "a clearfix around the input",
+        `${clearfix}<div class="group" style="width: 300px">${field}</div>`,
+      ],
+    );
+    for (const [label, html] of cases) {
+      document.body.innerHTML = `<div style="padding: 100px 40px">${html}</div>`;
+      expect(cardControlShown(input()), label).toBe(true);
+    }
+  });
+
+  it("refuses what a pseudo-element of an element around the input draws over it", () => {
+    const around = (pseudo: string, inner = field, style = "position: relative") =>
+      `<style>.around${pseudo}</style><div class="around" style="width: 300px; ${style}">${inner}</div>`;
+    const cases: [string, string][] = [
+      [
+        "an opaque ::after",
+        around(`::after { content: ""; position: absolute; inset: 0; background: white }`),
+      ],
+      [
+        "a no-break space with a background",
+        around(`::after { content: "\\a0"; position: absolute; inset: 0; background: white }`),
+      ],
+      [
+        "a wide border",
+        around(`::after { content: ""; position: absolute; inset: 0; border: 20px solid white }`),
+      ],
+      [
+        "an inset shadow over the input",
+        around(
+          `::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 20px white }`,
+        ),
+      ],
+      [
+        "a ::before over a positioned input",
+        around(
+          `::before { content: ""; position: absolute; inset: 0; z-index: 1; background: white }`,
+          field.replace("margin: 0", "margin: 0; position: relative"),
+        ),
+      ],
+      // Text overflowing a box of no width, over the input's middle.
+      [
+        "text",
+        around(
+          `::after { content: "4242"; position: absolute; left: 140px; top: 4px; width: 0; font: 32px/32px monospace; white-space: nowrap }`,
+        ),
+      ],
+      // Its containing block lies further out, so its box is not read.
+      [
+        "a box placed by an element further out",
+        `<div style="position: relative">${around(`::after { content: ""; position: absolute; inset: 0; background: white }`, field, "")}</div>`,
+      ],
+      // The input at a negative z-index, under the background of the element around it.
+      [
+        "a background over an input below it",
+        `<div style="width: 300px; background: white">${field.replace("margin: 0", "margin: 0; position: relative; z-index: -1")}</div>`,
+      ],
+    ];
+    for (const [label, html] of cases) {
+      document.body.innerHTML = html;
+      expect(cardControlShown(input()), label).toBe(false);
+    }
   });
 });

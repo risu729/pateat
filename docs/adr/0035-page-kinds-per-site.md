@@ -1769,18 +1769,44 @@ yet; the popup preselects only the only card or the one the page's digits decide
   field's notched outline drawn after its input, or be one of the input's labels, or
   inside one, with a fully transparent background and no background image, as a floating
   label (`apps/extension/src/page/card-covered.ts`). An element is judged by what it
-  draws at the point: one drawn at an opacity under 0.5, its own and those of the
-  elements around it down to the one it shares with the input multiplied, draws nothing,
+  draws at the point (`apps/extension/src/page/card-paint.ts`): one drawn at an opacity
+  under 0.5, its own and those of the elements around it down to the one it shares with
+  the input multiplied, draws nothing,
   nor does a colour whose alpha at that opacity is under 0.5, as a focus overlay at 0.12
   or a shadow of `rgba(0, 0, 0, .175)`; otherwise text of its own, an image, canvas,
   video, frame or form control, or an SVG or MathML element draws, and so do, inside its
-  border box, a background colour or image, a border image, an inset box shadow, a
-  filter, a backdrop filter or a column rule; a side of its border only along that side,
-  within its width (rounded corners read as square); an outline where it lies; its own
-  `content`, a list marker, a top-layer `::backdrop`, and a `::before` or `::after` that
-  draws (content other than an empty string, or a box that draws), whose box is not
-  read: over the element's whole box, and at a point outside it where clicks found the
-  element. An outer box shadow draws only past its element's box. A shadow host found
+  border box, a background colour or image, a border image, a filter, a backdrop filter
+  or a column rule; a side of its border only along that side, within its width; an
+  inset box shadow only in its band inside each side of its padding box, as wide as its
+  spread and blur and its offset away from that side (the top by spread + blur + y
+  offset, the bottom by spread + blur − y offset), over the whole padding box only where
+  the bands of opposite sides meet (rounded corners read as square); an outline where it
+  lies; its own `content` of more than white space, a list marker, a top-layer
+  `::backdrop`, and a `::before` or `::after` that draws (content of more than white
+  space, as a clearfix's `" "` or a no-break space is not, or a box that draws; never
+  one hidden, or scaled to nothing along an axis by its `transform` or `scale`), whose
+  box is not read: over the element's whole box, and at a point outside it where clicks
+  found the element. An outer box shadow draws only past its element's box. An element
+  around the input, found over it there by a pseudo-element drawn over it, draws there
+  only by what it draws over what it holds: its own background, border, inset shadow,
+  text and content as a form control lie under the input and do not count, but its
+  outline does, and so does a `::before` or `::after` of it as above that is painted
+  after the input (at a higher `z-index` level, positioned over an input in flow, or at
+  the same level and kind an `::after`): text, an image, a counter or a quote wherever
+  it lies, and otherwise its box, read from its computed offsets, size and margins in
+  the element's padding box where it is absolutely placed in a positioned element (or
+  one that holds fixed boxes, or fixed in the latter) and neither is transformed but for
+  a translation, by its background over that box, a side of its border or an inset
+  shadow's band by which the point lies, its outline, or an outer shadow past it; a box
+  it cannot read so counts over all of the element's box where it paints a background,
+  an image, a filter or a column rule, and is left out where it draws only lines or
+  shadows. So a text field's underline, a control's own background drawn by its
+  `::before` under a positioned input, and a focus ring around the input do not cover
+  it. Where the input lies under that element's own box, at a negative `z-index` level
+  of a stacking context the element does not make, the element is judged as any other.
+  Lengths of computed style (border, outline and shadow widths, a pseudo-element's
+  offsets, and a clip's lengths) are read at the element's effective CSS zoom
+  (`currentCSSZoom`), which scales its box but not those lengths. A shadow host found
   there whose tree the check reads (open, or closed through
   `dom.openOrClosedShadowRoot`) is read through: its root's `elementsFromPoint` at the
   point, each element of its tree judged the same way down to the input or the host, a
@@ -1821,12 +1847,15 @@ yet; the popup preselects only the only card or the one the page's digits decide
   or skewed element, read along its bounding box; custom scrollbars; another extension's
   closed overlay, read only by its host's own style (a page can attach such a tree to
   its own element right under `<body>`); a paint order the rough reading above gets
-  wrong; and a cover drawn after the check, while the value is typed: one that lets
-  clicks through is found only once the value is typed, which takes the values back, and
-  one drawn after that is not; an element's `overflow` clips only an input whose chain
-  of containing blocks passes through it (a fixed one's only through a transformed,
-  filtered, `perspective`, `preserve-3d`, paint- or layout-contained element, or one
-  whose `will-change` names such a property or `contain`), so a fixed dialog that
+  wrong, as the order of an element's pseudo-elements against the input it holds; a
+  pseudo-element of an element around the input whose box is not read as above and that
+  draws only lines or shadows; and a cover drawn after the check, while the value is
+  typed: one that lets clicks through is found only once the value is typed, which takes
+  the values back, and one drawn after that is not; an element's `overflow` clips only
+  an input whose chain of containing blocks passes through it (a fixed one's only
+  through a transformed, filtered, `perspective`, `preserve-3d`, paint- or
+  layout-contained element, or one whose `will-change` names such a property or
+  `contain`), so a fixed dialog that
   scrolls itself over a page whose `<body>` does not scroll is filled, and the root
   element's `overflow`, or `<body>`'s while the root's is `visible` and neither applies
   containment, clips along the viewport; an element of `display: contents`, which has no
@@ -1841,9 +1870,11 @@ yet; the popup preselects only the only card or the one the page's digits decide
   uncovered, untransformed and opaque; a root element with no box, as of absolutely
   placed content, is never read as visible, so its frame shows while it intersects; a
   browser without the tracking never shows a frame), a frame's viewport at least 8 by 8
-  CSS pixels holding each input whole, and each input of a frame, once in view, showing
-  whole in the tab's view as the same observer reads the input itself, asked afresh
-  after the scroll by observing the input and the root element anew: the part of the
+  CSS pixels holding each input whole within a pixel's rounding (a viewport is a whole
+  number of pixels: a frame 19.2 pixels tall, holding an input as tall, has an
+  `innerHeight` of 19), and each input of a frame, once in view, showing whole in the
+  tab's view as the same observer reads the input itself, asked afresh after the scroll
+  by observing the input and the root element anew: the part of the
   input in view (its `intersectionRect`) is its whole box within a pixel's rounding and
   at least 8 by 8 CSS pixels, and either the input's own reading is visible or it lies
   inside the part of the root element in view read as visible. When it does not show,

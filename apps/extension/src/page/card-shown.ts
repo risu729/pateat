@@ -1,11 +1,13 @@
-import { type Point, uncovered } from "./card-covered";
+import { uncovered } from "./card-covered";
 import {
   type Box,
   drawnOpacity,
   drawnThrough,
   holdsFixed,
   MIN_CARD_INPUT_OPACITY,
+  type Point,
   transparent,
+  zoomOf,
 } from "./card-style";
 import type { FrameReading } from "./frame-shown";
 import { closestAcross, readingPage } from "./shadow";
@@ -34,6 +36,14 @@ function transparentText(element: Element, style: CSSStyleDeclaration): boolean 
     (transparent(style.color) || transparent(style.getPropertyValue("-webkit-text-fill-color")))
   );
 }
+
+/**
+ * How far, in CSS pixels, an input's box may lie past where it is read whole: the browser
+ * rounds the area it reads from the page around a frame of another origin, and a frame's
+ * viewport is a whole number of pixels while the box it holds may be fractional, as an
+ * input of 19.2 pixels in a frame of 19.2 pixels, whose `innerHeight` is 19.
+ */
+const AREA_ROUNDING_PX = 1;
 
 /** The `overflow` values whose box the person can scroll. */
 const scrolls = new Set(["auto", "scroll"]);
@@ -65,27 +75,30 @@ function contained(style: CSSStyleDeclaration): boolean {
 
 /**
  * A length of a computed value in CSS pixels, a percentage of `whole`, or the two added
- * as Chromium computes them (`calc(100% - 90px)`, as of a `rect()` clip-path).
+ * as Chromium computes them (`calc(100% - 90px)`, as of a `rect()` clip-path), its pixels
+ * at CSS `zoom` (`zoomOf`): a computed length is not zoomed, while the box it cuts is.
  */
-function lengthOf(text: string, whole: number): number | undefined {
+function lengthOf(text: string, whole: number, zoom: number): number | undefined {
   const value = text.trim();
   const sum = /^calc\((-?[\d.]+(?:e-?\d+)?)%\s+([+-])\s+([\d.]+(?:e-?\d+)?)px\)$/u.exec(value);
   if (sum) {
-    const amount = (Number(sum[1]) / 100) * whole + (sum[2] === "-" ? -1 : 1) * Number(sum[3]);
+    const pixels = (sum[2] === "-" ? -1 : 1) * Number(sum[3]) * zoom;
+    const amount = (Number(sum[1]) / 100) * whole + pixels;
     return Number.isFinite(amount) ? amount : undefined;
   }
   const number = Number.parseFloat(value);
   if (!Number.isFinite(number)) return undefined;
   if (/^-?[\d.]+(?:e-?\d+)?%$/u.test(value)) return (number / 100) * whole;
-  if (/^-?[\d.]+(?:e-?\d+)?(?:px)?$/u.test(value)) return number;
+  if (/^-?[\d.]+(?:e-?\d+)?(?:px)?$/u.test(value)) return number * zoom;
   return undefined;
 }
 
 /**
- * The part of a box `rect` a computed `clip-path` of an `inset()` leaves, its rounded
- * corners left out; `undefined` for any other value, or an inset it cannot measure.
+ * The part of a box `rect` a computed `clip-path` of an `inset()`, at CSS `zoom`, leaves,
+ * its rounded corners left out; `undefined` for any other value, or an inset it cannot
+ * measure.
  */
-function insetOf(clipPath: string, rect: Box): Box | undefined {
+function insetOf(clipPath: string, rect: Box, zoom: number): Box | undefined {
   const inset = /^(?:[a-z-]+\s+)?inset\((.*)\)(?:\s+[a-z-]+)?$/u.exec(clipPath)?.[1];
   // Each side a length, a percentage, or a `calc()` of the two.
   const text = inset?.split(/\s+round\s+/u)[0]!.trim();
@@ -96,10 +109,10 @@ function insetOf(clipPath: string, rect: Box): Box | undefined {
   const width = rect.right - rect.left;
   const height = rect.bottom - rect.top;
   const [top, right = top, bottom = top, left = right] = sides as [string, ...string[]];
-  const t = lengthOf(top, height);
-  const r = lengthOf(right!, width);
-  const b = lengthOf(bottom!, height);
-  const l = lengthOf(left!, width);
+  const t = lengthOf(top, height, zoom);
+  const r = lengthOf(right!, width, zoom);
+  const b = lengthOf(bottom!, height, zoom);
+  const l = lengthOf(left!, width, zoom);
   if (t === undefined || r === undefined || b === undefined || l === undefined) return undefined;
   return { left: rect.left + l, top: rect.top + t, right: rect.right - r, bottom: rect.bottom - b };
 }
@@ -117,28 +130,29 @@ function boxClip(style: CSSStyleDeclaration): boolean {
     clipPath === "" ||
     clipPath === "none" ||
     /^[a-z-]+$/u.test(clipPath) ||
-    insetOf(clipPath, { left: 0, top: 0, right: 0, bottom: 0 }) !== undefined
+    insetOf(clipPath, { left: 0, top: 0, right: 0, bottom: 0 }, 1) !== undefined
   );
 }
 
 /**
  * The box a computed `clip-path` or (on an absolutely placed or fixed element) `clip`
- * leaves of an element of box `rect`: an `inset()` or `rect()` it can measure cuts it to
- * the part it leaves; any other cuts it to `rect`. `undefined` when it has neither.
+ * leaves of an element of box `rect` and CSS `zoom`: an `inset()` or `rect()` it can
+ * measure cuts it to the part it leaves; any other cuts it to `rect`. `undefined` when it
+ * has neither.
  */
-function clipOf(style: CSSStyleDeclaration, of: Box): Box | undefined {
+function clipOf(style: CSSStyleDeclaration, of: Box, zoom: number): Box | undefined {
   // A `DOMRect`'s edges are getters, which spreading it leaves out.
   const rect: Box = { left: of.left, top: of.top, right: of.right, bottom: of.bottom };
   const { clipPath, clip, position } = style;
   const clips = position === "absolute" || position === "fixed";
   let box: Box | undefined;
-  if (clipPath !== "" && clipPath !== "none") box = insetOf(clipPath, rect) ?? { ...rect };
+  if (clipPath !== "" && clipPath !== "none") box = insetOf(clipPath, rect, zoom) ?? { ...rect };
   if (clips && clip !== "" && clip !== "auto") {
     const edges = /^rect\(([^)]*)\)$/u.exec(clip)?.[1]?.split(/\s*,\s*|\s+/u);
     let cut: Box = { ...rect };
     if (edges?.length === 4) {
       const [top, right, bottom, left] = edges.map((edge) =>
-        edge === "auto" ? undefined : lengthOf(edge, 0),
+        edge === "auto" ? undefined : lengthOf(edge, 0, zoom),
       );
       cut = {
         left: rect.left + (left ?? 0),
@@ -194,7 +208,7 @@ function clippedBox(element: Element, scrollable: boolean): Box {
     const own = at === element;
     const contains = !own && holds(position, style, at === root);
     if (own || contains) position = style.position;
-    const cut = clipOf(style, own ? box : at.getBoundingClientRect());
+    const cut = clipOf(style, own ? box : at.getBoundingClientRect(), zoomOf(at));
     if (cut) box = intersect(box, cut);
     if (own) continue;
     let { overflowX, overflowY } = style;
@@ -303,11 +317,25 @@ function probePoints(box: Box, view: Window): Point[] {
 }
 
 /**
+ * Whether a box `rect` lies whole inside `view`'s viewport, within {@link AREA_ROUNDING_PX}
+ * of each edge, as the viewport's size is read in whole pixels.
+ */
+function insideViewport(rect: Box, view: Window): boolean {
+  return (
+    rect.left >= -AREA_ROUNDING_PX &&
+    rect.top >= -AREA_ROUNDING_PX &&
+    rect.right <= view.innerWidth + AREA_ROUNDING_PX &&
+    rect.bottom <= view.innerHeight + AREA_ROUNDING_PX
+  );
+}
+
+/**
  * Whether `element` shows to the person now: rendered ({@link renderedBox}), the centre
  * of its clipped box inside its document's viewport, at least {@link MIN_CARD_INPUT_PX}
  * of that box each way inside the viewport, and neither covered by another element nor
  * clipped away at that centre or around it ({@link uncovered}, at {@link probePoints}).
- * With `whole`, as for an input of a frame, its whole box also lies inside the viewport.
+ * With `whole`, as for an input of a frame, its whole box also lies inside the viewport
+ * ({@link insideViewport}).
  * Without `unseen`, as while a value is typed, the cover check reads only what clicks at
  * those points find, and leaves out its walk of the whole page for what they cannot.
  */
@@ -330,19 +358,9 @@ function shownNow(element: Element, whole: boolean, unseen: boolean): boolean {
     Math.min(box.bottom, height) - Math.max(box.top, 0) < MIN_CARD_INPUT_PX
   )
     return false;
-  if (whole) {
-    const rect = element.getBoundingClientRect();
-    if (rect.left < 0 || rect.top < 0 || rect.right > width || rect.bottom > height) return false;
-  }
+  if (whole && !insideViewport(element.getBoundingClientRect(), view)) return false;
   return uncovered(element, probePoints(box, view), view, { unseen });
 }
-
-/**
- * How far, in CSS pixels, an input's box may differ from its part a frame's observer read
- * in view: the browser rounds the area it reads from the page around a frame of another
- * origin.
- */
-const AREA_ROUNDING_PX = 1;
 
 /**
  * Whether a frame's element of box `rect` shows whole in the tab's view, as the frame's
@@ -394,20 +412,14 @@ export function cardChoiceRendered(radio: HTMLInputElement): boolean {
 }
 
 /**
- * Brings `element` into its document's view when part of its box is outside it, at once
- * and not smoothly, so the person sees the input filled and the cover check can read it.
+ * Brings `element` into its document's view when part of its box is outside it ({@link
+ * insideViewport}), at once and not smoothly, so the person sees the input filled and the
+ * cover check can read it.
  */
 function scrollIntoViewIfOut(element: Element): void {
   const view = element.ownerDocument.defaultView;
   if (!view) return;
-  const rect = element.getBoundingClientRect();
-  if (
-    rect.left >= 0 &&
-    rect.top >= 0 &&
-    rect.right <= view.innerWidth &&
-    rect.bottom <= view.innerHeight
-  )
-    return;
+  if (insideViewport(element.getBoundingClientRect(), view)) return;
   element.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
 }
 

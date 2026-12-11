@@ -319,10 +319,11 @@ brand it shows. Choose a card and press **Fill**: Pateat fills the card into the
 once and presses nothing. It fills nothing when an input is hidden, nearly transparent,
 covered (also by something drawn over it that lets clicks through, by an outline or
 shadow drawn over it, or by a label with a background; something drawn over it at less
-than half opacity, such as a faint focus highlight, does not count) or cannot be
-scrolled into view, when the page around a frame that holds an input hides that frame
-behind something, makes it nearly transparent, masks it or clips it to a shape other
-than a rectangle, when the site is paused, or when the form would send the card to
+than half opacity, such as a faint focus highlight, does not count, nor does a focus
+ring or an underline drawn along its edges) or cannot be scrolled into view, when the
+page around a frame that holds an input hides that frame behind something, makes it
+nearly transparent, masks it or clips it to a shape other than a rectangle, when the
+site is paused, or when the form would send the card to
 another site, and it takes the card details back out when the form changes after the
 fill. These checks catch the usual ways of hiding an input, not every one: a page set on
 hiding an input can still do so, as with a text shadow drawn over it, and a page's own

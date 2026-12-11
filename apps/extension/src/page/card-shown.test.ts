@@ -129,6 +129,17 @@ describe("whether a card input shows", () => {
       // Rounded corners leave it shown; `clip` applies only to a placed element.
       [`<input id="number" type="tel" style="clip-path: inset(0 round 6px)">`, true],
       [`<input id="number" type="tel" style="clip: rect(0, 0, 0, 0)">`, true],
+      // Its lengths drawn at the CSS zoom: of an input drawn 300 pixels wide, 6 left at a
+      // zoom of 2, and 152 at a zoom of 0.5.
+      ...[
+        [2, "clip-path: inset(0 0 0 147px)", false],
+        [2, "position: absolute; clip: rect(0, 150px, 20px, 147px)", false],
+        [0.5, "clip-path: inset(0 0 0 296px)", true],
+        [0.5, "position: absolute; clip: rect(0, 600px, 80px, 296px)", true],
+      ].map(([zoom, clip, shown]): [string, boolean] => [
+        `<div style="zoom: ${zoom}"><input id="number" type="tel" style="width: ${300 / Number(zoom)}px; height: ${40 / Number(zoom)}px; margin: 0; padding: 0; border: 0; ${clip}"></div>`,
+        Boolean(shown),
+      ]),
     ];
     for (const [html, shown] of cases) {
       document.body.innerHTML = html;
@@ -358,6 +369,36 @@ describe("whether a frame element shows its frame", () => {
     expect(frameElementShown(frame())).toBe(false);
     (document.getElementById("layer") as HTMLDialogElement).showModal();
     expect(frameElementShown(frame())).toBe(true);
+  });
+});
+
+describe("whether an input of a frame shows whole in the frame", () => {
+  /** A frame of `height` holding an input as tall, loaded. */
+  const framed = async (height: string, inputHeight = height) => {
+    document.body.innerHTML = `<div style="padding: 41.6px 17.5px"><iframe id="frame" title="Card" style="display: block; border: 0; width: 300px; height: ${height}"></iframe></div>`;
+    const frame = document.getElementById("frame") as HTMLIFrameElement;
+    const loaded = new Promise((resolve) =>
+      frame.addEventListener("load", resolve, { once: true }),
+    );
+    frame.srcdoc = `<body style="margin: 0"><input id="number" type="tel" style="display: block; width: 100%; height: ${inputHeight}; margin: 0; padding: 0; border: 0; box-sizing: border-box"></body>`;
+    await loaded;
+    return frame.contentDocument!.getElementById("number")!;
+  };
+
+  // As a payment provider's card element: the frame's viewport is a whole number of
+  // pixels, under the input's height.
+  it.each(["19.2px", "18.4px"])("holds an input as tall as a frame %s tall", async (height) => {
+    const inner = await framed(height);
+    expect(inner.ownerDocument.defaultView!.innerHeight).toBeLessThan(
+      inner.getBoundingClientRect().bottom,
+    );
+    expect(cardControlShown(inner, { whole: true })).toBe(true);
+    expect(showCardControl(inner, { whole: true })).toBe(true);
+  });
+
+  it("refuses an input past its frame's viewport by more than a pixel's rounding", async () => {
+    const inner = await framed("19.2px", "21px");
+    expect(cardControlShown(inner, { whole: true })).toBe(false);
   });
 });
 

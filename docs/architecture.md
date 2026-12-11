@@ -4119,18 +4119,23 @@ their containing blocks up to the top layer, not covered at their centre nor aro
 read with every element made hit-testable so an overlay of `pointer-events: none`
 counts, where only an element that draws nothing at the point read or a label of the
 input without a background may lie over it, judged by what it draws there (a border only
-along its side, an outer shadow only past its box, nothing drawn at an opacity or alpha
-under 0.5), a shadow tree found there read through when it can be read, and where an
-element still of `pointer-events: none` or `inert`, an outline, an outer box shadow or a
-top-layer backdrop (not an earlier modal dialog's) that clicks cannot find but that may
-be drawn over them refuses them too; between the characters typed only what clicks find
-is read, and the whole check runs again once an input is typed
-(`apps/extension/src/page/card-covered.ts`; defence in depth, since the page's scripts
-can read a filled value anyway, with the gaps the ADR lists), drawn at an opacity of at
+along its side, an inset shadow only in its bands inside its edges, an outer shadow only
+past its box, nothing drawn at an opacity or alpha under 0.5, an element around the
+input only by its outline and by what a `::before` or `::after` painted after the input
+draws at the point, so a text field's underline or a focus ring along its edge does not
+count, and lengths at the element's CSS zoom), a shadow tree found there read through
+when it can be read, and where an element still of `pointer-events: none` or `inert`, an
+outline, an outer box shadow or a top-layer backdrop (not an earlier modal dialog's)
+that clicks cannot find but that may be drawn over them refuses them too; between the
+characters typed only what clicks find is read, and the whole check runs again once an
+input is typed (`apps/extension/src/page/card-covered.ts`; defence in depth, since the
+page's scripts can read a filled value anyway, with the gaps the ADR lists), drawn at an
+opacity of at
 least 0.5 with every element around them and through no SVG filter or mask, their text
-not transparent; in a frame, whole inside the frame's viewport and whole in the tab's
-view as Chromium's observer reads each input afresh, in a frame its visibility tracking
-reads as shown and uncovered, and each frame element around it of the frame's own origin
+not transparent; in a frame, whole inside the frame's viewport within a pixel's rounding
+and whole in the tab's view as Chromium's observer reads each input afresh, in a frame
+its visibility tracking reads as shown and uncovered, and each frame element around it
+of the frame's own origin
 not masked, clipped by a `clip-path` other than an `inset()` or reference box, filtered
 or transparent) and are sent nowhere it refuses, then asks for its values
 (`card.fill.authorize`) with its destinations off its origin, which the worker allows
