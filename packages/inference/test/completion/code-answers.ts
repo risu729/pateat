@@ -412,11 +412,16 @@ export function registerUnboundedSplitCodeCases({
     });
   });
 
+  it("keeps them when none is marked, as on SNAR's page", async () => {
+    // SNAR's six `<input type="text" inputmode="numeric">` named 認証コードのN桁目, none
+    // marked `one-time-code` (ADR 0027 amendment of 2026-12-11).
+    const snar = epic.map((box) => ({ ...box, autocomplete: undefined }));
+    expect(await judged([...snar, submit()], answer({ field: "d1" }))).toMatchObject({
+      value: { totp: first },
+    });
+  });
+
   it.each([
-    [
-      "the first is not marked as a one-time code",
-      epic.map((box, index) => (index === 0 ? { ...box, autocomplete: undefined } : box)),
-    ],
     [
       "the first declares a maxlength of 6",
       epic.map((box, index) => (index === 0 ? { ...box, maxLength: 6 } : box)),

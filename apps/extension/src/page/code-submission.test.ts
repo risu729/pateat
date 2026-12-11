@@ -344,11 +344,16 @@ describe("splitCodeInputs without maxlength (ADR 0027 amendment of 2026-11-04)",
     expect(splitCodeInputs(input("d1"), 8, usable)).toHaveLength(8);
   });
 
+  it("takes them when none is marked one-time-code, as on SNAR (ADR 0027 amendment of 2026-12-11)", () => {
+    document.body.innerHTML = `<form>${notion('aria-label="認証コードの1桁目"', (place) => `aria-label="認証コードの${place}桁目"`)}</form>`;
+    const ids = ["d1", "d2", "d3", "d4", "d5", "d6"];
+    expect(splitCodeInputs(input("d1"), 6, usable)?.map(({ id }) => id)).toEqual(ids);
+    expect(splitCodeOf(input("d4"), usable)?.map(({ id }) => id)).toEqual(ids);
+    document.body.innerHTML = `<form>${notion('autocomplete="off"')}</form>`;
+    expect(splitCodeInputs(input("d1"), 6, usable)).toHaveLength(6);
+  });
+
   it.each([
-    [
-      "a first input not marked one-time-code",
-      () => `<form>${notion('autocomplete="off"')}</form>`,
-    ],
     [
       "a digit not marked numeric",
       () =>
