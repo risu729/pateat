@@ -1,4 +1,4 @@
-import { isCodeField, judgedCodeInput, type LoginObservation } from "./observation";
+import { firstCodeField, judgedCodeInput, type LoginObservation } from "./observation";
 
 /**
  * Words, per language, of a button that goes on to typing a code from an authenticator
@@ -148,15 +148,16 @@ export function codeSourceOf(texts: readonly string[]): CodeSource | undefined {
  * `#authenticationCode` (ADR 0027 amendment of 2026-11-22), without near texts, which the
  * description carries only beside an `isCodeField` input; with none, or several, it has
  * no code field. Empty on a page without a code field, or whose texts say neither or both.
- * The service keys a page's kept judgement by it; the extension sends a watched code page to
+ * A code split into one input per digit reads its first input (`firstCodeField`), as
+ * SNAR's six inputs (ADR 0027 amendment of 2026-12-11). The service keys a page's kept
+ * judgement by it; the extension sends a watched code page to
  * the judge only when it is `authenticator`, and a watched login takes over the `totp`
  * handler the judge learns on such a page (ADR 0027 amendments of 2026-11-17 and
  * 2026-11-22).
  */
 export function judgedCodeSource(observation: LoginObservation): CodeSource | "" {
   const judged = observation.candidates.filter(judgedCodeInput);
-  const code =
-    observation.candidates.find(isCodeField) ?? (judged.length === 1 ? judged[0] : undefined);
+  const code = firstCodeField(observation) ?? (judged.length === 1 ? judged[0] : undefined);
   if (!code) return "";
   return (
     codeSourceOf([
