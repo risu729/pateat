@@ -277,6 +277,46 @@ describe("the popup's card section", () => {
     expect(lone?.reasons).toEqual([{ code: "frame-not-filled", host: "ads.example" }]);
   });
 
+  it("names one destination per host when a provider splits the card over its frames", async () => {
+    const split = state();
+    split.documents[0]!.judgement = {
+      outcome: "judged",
+      source: "call",
+      details: [{ candidate: "c1", field: "card-name", target: { by: "id", value: "name" } }],
+    };
+    const fields = ["card-number", "card-expiry", "card-code"] as const;
+    fields.forEach((field, at) => {
+      split.documents.push({
+        ...split.documents[0]!,
+        document: "frame",
+        frameId: 3 + at,
+        documentId: `pay-${at}`,
+        origin: "https://js.pay.example",
+        path: "/elements",
+        frame: `frame:${at}`,
+        signature: `pay-${at}`,
+        judgement: {
+          outcome: "judged",
+          source: "call",
+          details: [{ candidate: "c1", field, target: { by: "id", value: field } }],
+        },
+      });
+      split.frames.push({
+        id: `frame:${at}`,
+        frameId: 3 + at,
+        documentId: `pay-${at}`,
+        origin: "https://js.pay.example",
+        judged: "payment-provider",
+        role: "payment-provider",
+        fillable: true,
+      });
+    });
+    expect((await setup().section(7, split, true))?.destinations).toEqual([
+      { host: "shop.example.test", details: ["card-name"] },
+      { host: "js.pay.example", details: ["card-number", "card-expiry", "card-code"] },
+    ]);
+  });
+
   it("is not ready while a frame to fill is on an excluded site or one not allowed", async () => {
     const provider = state();
     provider.documents.push({

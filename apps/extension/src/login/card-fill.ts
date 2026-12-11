@@ -44,8 +44,9 @@ import type { LoginFieldSource } from "./vault";
 
 // The popup's card **Fill** in the worker (ADR 0035 amendment of 2026-12-11): only on the
 // person's press, bound to the tab's top document, URL and each document the card state
-// named, with every check made again. The card is read only once each document passed its
-// own checks, and each document gets only the values of its own inputs.
+// named, with every check made again. The card is read once the tab, the settings, the item
+// and its re-prompt pass; a document is given values only once every document passed its
+// own checks, and only the values of its own inputs.
 
 type Sender = Browser.runtime.MessageSender;
 
@@ -54,6 +55,13 @@ type Sender = Browser.runtime.MessageSender;
  * and fill them: a bound, never a wait (ADR 0082).
  */
 export const CARD_FILL_WAIT_MS = 15_000;
+
+/**
+ * How much past its bound a document's answer is still awaited before the worker gives the
+ * document up as unanswered (its own bound ends its work at `expiresAt`): a bound, never a
+ * wait.
+ */
+const CARD_FILL_ANSWER_GRACE_MS = 1000;
 
 /** One value-free log line of a card fill (`card.fill`). */
 export type CardFillLine = {
@@ -496,6 +504,14 @@ export function createCardFill(options: {
           }),
       );
       const bound = setTimeout(() => settle(false), waitMs);
+      /** A document still unanswered here is given up, so the fill and its tab's lock end. */
+      const givenUp = Promise.withResolvers<undefined>();
+      const giveUp = setTimeout(
+        () => givenUp.resolve(undefined),
+        waitMs + CARD_FILL_ANSWER_GRACE_MS,
+      );
+      /** Documents given up unanswered: they may still hold values, so they are cleared too. */
+      const unanswered = new Set<string>();
       let checked: Promise<boolean> | undefined;
       /** The tab, its state or the settings changed while the documents checked theirs. */
       let changed = false;
@@ -567,10 +583,16 @@ export function createCardFill(options: {
           expiresAt,
           inputs: running.documents.get(entry.documentId)!.inputs,
         };
-        const answer = await send(
+        const sent = send(
           { tabId, frameId: entry.frameId, documentId: entry.documentId },
           command,
-        ).catch(() => undefined);
+        ).then(
+          (answer) => ({ answer }),
+          () => ({ answer: undefined }),
+        );
+        const reply = await Promise.race([sent, givenUp.promise]);
+        if (reply === undefined) unanswered.add(entry.documentId);
+        const answer = reply?.answer;
         const parsed = v.safeParse(cardDocumentResultSchema, answer);
         const result: CardDocumentResult = parsed.success
           ? parsed.output
@@ -600,6 +622,7 @@ export function createCardFill(options: {
       }
       const results = await Promise.all(answers);
       clearTimeout(bound);
+      clearTimeout(giveUp);
       fills.delete(fillId);
       for (const entry of running.documents.values()) entry.values = undefined;
       const done = results.filter(({ result }) => result.ok);
@@ -617,8 +640,11 @@ export function createCardFill(options: {
       }
       if (done.length !== results.length) {
         // Values one document took are taken back when another could not fill.
+        const holding = results.filter(
+          ({ entry, result }) => result.ok || unanswered.has(entry.documentId),
+        );
         await Promise.all(
-          done.map(({ entry }) =>
+          holding.map(({ entry }) =>
             send(
               { tabId, frameId: entry.frameId, documentId: entry.documentId },
               { version: 1, type: "card.fill.clear", fillId },
@@ -756,7 +782,8 @@ export function createCardFill(options: {
             tabId: sender.tab.id,
             origin: senderDocumentOrigin(sender),
             document: sender.frameId === 0 ? "top" : "frame",
-            outcome: "form-changed",
+            outcome: "not-filled",
+            reason: "form-changed",
           });
         return undefined;
       }

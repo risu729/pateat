@@ -453,6 +453,29 @@ describe("the popup's card Fill", () => {
     expect(run.got.get("top-1")).toEqual({ ok: false });
   });
 
+  it("ends a fill whose document never asks for its values at the bound, and frees the tab", async () => {
+    let silent = true;
+    const run = setup({
+      waitMs: 10,
+      answers: {
+        "pay-1": async (_message, authorize) => {
+          if (silent) return new Promise(() => undefined);
+          const grant = (await authorize()) as { ok: boolean };
+          return grant.ok ? { ok: true } : { ok: false, reason: "not-authorized" };
+        },
+      },
+    });
+    const first = (await run.press()) as { ok: boolean; reason?: string };
+    expect(first.ok).toBe(false);
+    expect(first.reason).not.toBe("busy");
+    expect(run.got.has("pay-1")).toBe(false);
+    // The document given up unanswered may still hold values, so it is told to clear them.
+    expect(run.sent).toContainEqual({ documentId: "pay-1", type: "card.fill.clear" });
+    // The tab's lock went with the fill: the next press is not refused as busy.
+    silent = false;
+    await expect(run.press()).resolves.toMatchObject({ ok: true });
+  });
+
   it("reports a form that changed after the fill", async () => {
     const run = setup({
       answers: {

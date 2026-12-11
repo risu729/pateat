@@ -196,6 +196,7 @@ export function CardFillSection({
           aria-label={t("Where Pateat fills")}
         >
           {section.destinations.map((destination) => (
+            // The worker gives one destination per host.
             <Line key={destination.host} tone="idle">
               <span className="popup-choice-main">
                 <span>{cardDestinationText(destination, t)}</span>

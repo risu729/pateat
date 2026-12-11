@@ -344,11 +344,18 @@ export function createCardSections(options: {
       };
     }
     const documents = fillDocuments(state);
-    const destinations = documents.flatMap((entry) => {
+    // One line per host: a provider can split the card over several frames of one host,
+    // and the popup names where the details go, not how many documents hold them.
+    const destinations: { host: string; details: CardDetail[] }[] = [];
+    for (const entry of documents) {
       const host = hostOf(entry.origin);
       const details = documentDetails(entry);
-      return host && details.length ? [{ host, details }] : [];
-    });
+      if (!host || !details.length) continue;
+      const line = destinations.find((other) => other.host === host);
+      if (!line) destinations.push({ host, details: [...details] });
+      else
+        for (const detail of details) if (!line.details.includes(detail)) line.details.push(detail);
+    }
     const reasons: CardSection["reasons"] = [];
     const add = (code: CardReason, host?: string) => {
       if (
