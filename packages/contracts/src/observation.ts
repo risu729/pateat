@@ -268,13 +268,19 @@ export const observedCandidateSchema = v.pipe(
       (candidate.role === "button" && candidate.label !== undefined),
     "A click layer is a button with a label",
   ),
+  // A radio group's `name` locator matches each of its radio buttons, so the code that
+  // fills one must take the button it chooses among them and never ask for a single match.
   v.check(
     (candidate) =>
       candidate.role !== "radio-group" ||
       (candidate.target.by === "name" &&
         !("within" in candidate.target && candidate.target.within) &&
-        candidate.autocomplete === undefined),
-    "A radio group is located by its radio buttons' name alone and carries no autocomplete",
+        candidate.autocomplete === undefined &&
+        candidate.placeholder === undefined &&
+        candidate.maxLength === undefined &&
+        candidate.minLength === undefined &&
+        candidate.split === undefined),
+    "A radio group is located by its radio buttons' name alone and carries no autocomplete, placeholder, length or split",
   ),
 );
 

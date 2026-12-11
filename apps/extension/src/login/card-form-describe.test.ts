@@ -148,29 +148,90 @@ describe("describing a payment page's document (ADR 0035 amendment of 2026-12-11
     const described = await describeCardDocument({ reports, send }, top);
     expect(described).toMatchObject({ ok: true, description: { frames: [] } });
     if (described.ok) expect(described.description.request).not.toHaveProperty("frames");
-    // With only its own nonce, the sandboxed frame is listed without an origin.
-    const alone = createCardFrameReports();
-    const single = await describeCardDocument(
-      {
-        reports: alone,
-        send: async () => {
-          alone.report(
-            report(nonces[0]!),
-            frameSender(3, "null", "https://sandboxed.example/") as never,
-          );
-          return { ok: true, document: "top", observation, frames: [shown(0)] };
-        },
-      },
-      top,
+    // With only its own nonce, the sandboxed frame is bound without an origin and left out
+    // of the request, and so is a frame of no HTTP(S) origin; a frame inside it keeps it as
+    // its parent, so neither is filled (`cardFrameFillRoles`).
+    const originless = await Promise.all(
+      (
+        [
+          ["null", "https://sandboxed.example/"],
+          ["chrome-extension://synthetic", "chrome-extension://synthetic/frame.html"],
+        ] as const
+      ).map(([origin, url]) => {
+        const alone = createCardFrameReports();
+        return describeCardDocument(
+          {
+            reports: alone,
+            send: async () => {
+              alone.report(report(nonces[0]!), frameSender(3, origin, url) as never);
+              alone.report(report(nonces[1]!), frameSender(5, "https://pay.example") as never);
+              return {
+                ok: true,
+                document: "top",
+                observation,
+                frames: [shown(0), { ...shown(1), parent: "frame:1" }],
+              };
+            },
+          },
+          top,
+        );
+      }),
     );
-    expect(single).toMatchObject({
-      ok: true,
-      description: {
-        request: { frames: [withoutNonce(shown(0))] },
-        frames: [{ id: "frame:1", frameId: 3, documentId: "frame-document-3" }],
-      },
-    });
-    if (single.ok) expect(single.description.frames[0]).not.toHaveProperty("origin");
+    for (const single of originless) {
+      expect(single).toMatchObject({
+        ok: true,
+        description: {
+          request: { frames: [{ ...withoutNonce(shown(1)), origin: "https://pay.example" }] },
+          frames: [
+            { id: "frame:1", frameId: 3, documentId: "frame-document-3" },
+            { id: "frame:2", frameId: 5, origin: "https://pay.example", parent: "frame:1" },
+          ],
+        },
+      });
+      if (!single.ok) throw new Error("not described");
+      expect(single.description.request.frames).toHaveLength(1);
+      expect(single.description.frames[0]).not.toHaveProperty("origin");
+    }
+    // A top page whose only frame has no origin and that has no inputs has nothing to judge.
+    const empty = createCardFrameReports();
+    expect(
+      await describeCardDocument(
+        {
+          reports: empty,
+          send: async () => {
+            empty.report(
+              report(nonces[0]!),
+              frameSender(3, "null", "https://sandboxed.example/") as never,
+            );
+            return {
+              ok: true,
+              document: "top",
+              observation: { ...observation, candidates: [] },
+              frames: [shown(0)],
+            };
+          },
+        },
+        top,
+      ),
+    ).toEqual({ ok: false, reason: "nothing" });
+  });
+
+  it("keeps reports of no more nonces than four descriptions post", async () => {
+    const reports = createCardFrameReports();
+    const send = async () => {
+      // The top page's own script posts a frame nonces of its own before the real one.
+      for (let at = 0; at < 64; at++)
+        reports.report(
+          report(`00000000-0000-4000-8000-${String(at).padStart(12, "0")}`),
+          frameSender(3, "https://flood.example") as never,
+        );
+      reports.report(report(nonces[0]!), frameSender(4, "https://pay.example") as never);
+      return { ok: true, document: "top", observation, frames: [shown(0)] };
+    };
+    const pending = describeCardDocument({ reports, send }, top);
+    await vi.advanceTimersByTimeAsync(CARD_FRAME_REPORT_MS);
+    // The real nonce's report was dropped: the frame is left out, never misbound.
+    expect(await pending).toMatchObject({ ok: true, description: { frames: [] } });
   });
 
   it("takes no report of another tab, the top frame, or a tab not being described", async () => {

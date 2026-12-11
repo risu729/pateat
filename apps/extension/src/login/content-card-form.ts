@@ -1,3 +1,4 @@
+import { MAX_CARD_FRAMES } from "@pateat/contracts";
 import * as v from "valibot";
 import { browser } from "wxt/browser";
 import { sendMessage } from "../messaging/protocol";
@@ -7,6 +8,15 @@ import { cardDescribeSchema, cardFrameMessageSchema, type CardDescribed } from "
 
 /** How many nonces a frame remembers having reported, so it reports each once. */
 const MAX_REPORTED = 64;
+/**
+ * How many nonces a frame reports within {@link REPORT_WINDOW_MS}, however many its top
+ * page posts it: one description posts each frame one, and at most `MAX_CARD_FRAMES` in
+ * all, so a page that posts nonces of its own, or posts the same ones again once they are
+ * forgotten, sends the worker no more than one description's reports in each window.
+ */
+const MAX_REPORTS_PER_WINDOW = MAX_CARD_FRAMES;
+/** The window {@link MAX_REPORTS_PER_WINDOW} counts in: as long as the worker waits for reports. */
+const REPORT_WINDOW_MS = 1_000;
 
 /**
  * This document's description for the card judgement (ADR 0035 amendment of 2026-12-11),
@@ -47,11 +57,16 @@ export function cardDocumentDescription(
 /**
  * Answers the worker's `card.describe` in this document ({@link cardDocumentDescription}),
  * and, in any frame of the tab, reports each nonce the tab's top page posts it to the
- * worker (`card.frame`): only a trusted message whose source is the top page's window, so
- * neither a script of this page nor a frame around or inside it can make one. A frame
- * nested in a frame of the top page's origin reports too, as the top page describes and
- * posts it. `top` is the tab's top window, which a test run in a frame names. Returns the
- * cleanup.
+ * worker (`card.frame`), up to {@link MAX_REPORTS_PER_WINDOW} in each
+ * {@link REPORT_WINDOW_MS}: only a trusted message whose source is the top page's window,
+ * so a script of another origin, in this frame or a frame around or inside it, can make
+ * none. The binding trusts the top page's origin: the top page's own script, or one of a
+ * frame of its origin, which can run code as the top page's window, can post a frame any
+ * nonce, and a frame's own script reads the nonce posted to it. A nonce misused that way
+ * only makes the worker drop frames: one reported by two frames names neither, and one
+ * reported by no frame leaves its element out. A frame nested in a frame of the top
+ * page's origin reports too, as the top page describes and posts it. `top` is the tab's
+ * top window, which a test run in a frame names. Returns the cleanup.
  */
 export function installCardFormContent(
   view: Window = window,
@@ -69,10 +84,15 @@ export function installCardFormContent(
     return false;
   };
   const reported = new Set<string>();
+  let budget = { start: Number.NEGATIVE_INFINITY, reports: 0 };
   const onMessage = (event: MessageEvent) => {
     if (!event.isTrusted || top === null || top === view || event.source !== top) return;
     const parsed = v.safeParse(cardFrameMessageSchema, event.data);
     if (!parsed.success || reported.has(parsed.output.nonce)) return;
+    const now = Date.now();
+    if (now - budget.start >= REPORT_WINDOW_MS) budget = { start: now, reports: 0 };
+    if (budget.reports >= MAX_REPORTS_PER_WINDOW) return;
+    budget.reports += 1;
     // A page posting nonces of its own fills no more than a few.
     if (reported.size >= MAX_REPORTED) reported.clear();
     reported.add(parsed.output.nonce);

@@ -48,7 +48,9 @@ export function radioGroups(document: Document): (Entry & { target: LoginMarkerT
     );
     const target = { by: "name" as const, value: name };
     if (
-      document.getElementsByName(name).length !== radios.length ||
+      // Through the prototypes: a page's element named `getElementsByName` hides the
+      // document's own (`form-native.ts`).
+      Document.prototype.getElementsByName.call(document, name).length !== radios.length ||
       radios.some((radio) => formOf(radio) !== form) ||
       shown.length < 2 ||
       !radios.some((radio) => enabled(radio)) ||
@@ -63,12 +65,15 @@ export function radioGroups(document: Document): (Entry & { target: LoginMarkerT
         ? container
         : undefined;
     };
+    // The radio group container may be a form, whose controls hide its own members.
+    const ariaLabel = (element: Element | undefined) =>
+      element ? uncutText(Element.prototype.getAttribute.call(element, "aria-label")) : undefined;
     const fieldset = around("fieldset");
-    const legend = fieldset?.querySelector(":scope > legend");
+    const legend = fieldset && Element.prototype.querySelector.call(fieldset, ":scope > legend");
     const label =
       (legend ? visibleText(legend) : undefined) ??
-      uncutText(around("[role~='radiogroup' i]")?.getAttribute("aria-label")) ??
-      uncutText(fieldset?.getAttribute("aria-label")) ??
+      ariaLabel(around("[role~='radiogroup' i]")) ??
+      ariaLabel(fieldset) ??
       groupLabel(radios);
     return [
       {

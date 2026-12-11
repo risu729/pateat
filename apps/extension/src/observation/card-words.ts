@@ -13,8 +13,9 @@ import { fieldLabel } from "./extract-labels";
  * English card words, each a run of whole words of an input's text after NFKC, case
  * folding and splitting at `camelCase`, digits and punctuation: `cardNumber`, `cc-number`
  * and `Card number` read `card number`, `cvv2` reads `cvv 2` and `MM/YY` reads `mm yy`. A
- * word is never matched inside another, so `pan` is no part of `company` and `exp` none
- * of `export`.
+ * word is never matched inside another, so `exp` is no part of `export`. A card's primary
+ * account number counts only as `card pan` (`cardPan`, `card_pan`): `PAN` alone, or a
+ * `PAN card`, is India's tax ID.
  */
 const englishWords = [
   "card number",
@@ -27,7 +28,7 @@ const englishWords = [
   "ccnumber",
   "cc num",
   "ccnum",
-  "pan",
+  "card pan",
   "expiry",
   "expirydate",
   "expiration",
@@ -44,6 +45,7 @@ const englishWords = [
   "ccv",
   "security code",
   "securitycode",
+  "card verification",
   "cardholder",
   "card holder",
   "cardholdername",
@@ -62,13 +64,45 @@ const japaneseWords = [
 ] as const;
 
 /**
- * Words that say an input is for another number than a payment card's: points, a
- * membership, a gift card, an IC card, a My Number card or a bank account, English
- * `gift` and `ic` as whole words.
+ * Words that say an input is for another number or date than a payment card's, English
+ * ones as whole words: points, a membership, a gift card, an IC card, a My Number card,
+ * India's PAN card (a tax ID's) or a bank account; a sign-in code, as "the security code
+ * we sent by SMS" or a one-time password (`verification code`, but not a card's
+ * `card verification code`, `one time`, `otp`, `sent`, `sms`, 認証, 確認コード,
+ * ワンタイム); and a passport's, a driving licence's or a password's expiry (`passport`,
+ * `license`, `licence`, `password expiry`, パスポート, 免許, パスワード有効期限).
  */
 const otherCards = {
-  english: ["ic", "gift"],
-  japanese: ["ポイント", "会員", "ギフト", "マイナンバー", "口座"],
+  english: [
+    "ic",
+    "gift",
+    // Not after `card`: a card verification code is a card's security code.
+    "(?<! card )verification code",
+    "one time",
+    "onetime",
+    "otp",
+    "sent",
+    "sms",
+    "passport",
+    "license",
+    "licence",
+    "password expiry",
+    "password expiration",
+    "pan card",
+  ],
+  japanese: [
+    "ポイント",
+    "会員",
+    "ギフト",
+    "マイナンバー",
+    "口座",
+    "認証",
+    "確認コード",
+    "ワンタイム",
+    "パスポート",
+    "免許",
+    "パスワード有効期限",
+  ],
 } as const;
 
 const englishPattern = new RegExp(` (?:${englishWords.join("|")}) `, "u");
@@ -101,7 +135,10 @@ export function cardWordsIn(text: string): boolean {
   );
 }
 
-/** Whether `text` names another card than a payment card ({@link otherCards}). */
+/**
+ * Whether `text` names another card than a payment card, a sign-in code or another
+ * document's expiry ({@link otherCards}).
+ */
 export function otherCardIn(text: string): boolean {
   const normalized = text.normalize("NFKC");
   return (
@@ -112,8 +149,9 @@ export function otherCardIn(text: string): boolean {
 
 /**
  * Whether texts of one input hint at a card (the decision's local rule): one of them holds
- * a card word and none names another card, such as ポイントカード番号 or a gift card's
- * number.
+ * a card word and none names another card, a sign-in code or another document's expiry,
+ * such as ポイントカード番号, a gift card's number, "Security code sent by SMS" or
+ * パスポート有効期限.
  */
 export function cardHintIn(texts: readonly (string | null | undefined)[]): boolean {
   const shown = texts.filter((text): text is string => Boolean(text));

@@ -3964,11 +3964,18 @@ elements from its own side, walking into its frames of its own origin to describ
 frame elements there too (each with its `parent` frame; a frame of another origin is
 never read into), and posts each frame a nonce that the frame's content script, nested
 or not, reports to the worker (`card.frame`) when the top page's window posted it, whose
-browser-given sender names the frame, its document and its current origin. A frame
-element no frame reported within the one-second bound is left out. The device fills a
-frame by its outermost frame of another site (`cardFrameFillRoles`): a frame of the
-page's site is `same-site`, and the outermost frame of another site on its chain fills
-it only when judged `payment-provider`. A local hint (`showsCardHint`: a `cc-*` token or
+browser-given sender names the frame, its document and its current origin. The binding
+trusts the top page's origin: its own script, or a frame's of its origin, can post a
+frame any nonce, and a frame's script reads its own, but a misused nonce only drops
+frames (one two frames reported names neither), and frames report at most 16 nonces a
+second and the worker keeps at most 64 a description. A frame element no frame reported
+within the one-second bound, or whose frame has no HTTP(S) origin (as a sandboxed one),
+is left out of the request. The device fills a frame by its outermost frame of another
+site (`cardFrameFillRoles`): a frame of the page's site on the page's scheme is
+`same-site`, and the outermost frame of another site on its chain fills it only when
+judged `payment-provider` and never when that frame has no origin. A payment frame
+inside a frame of another origin of the page's site, and inputs in an `about:blank` or
+`srcdoc` frame, are not described. A local hint (`showsCardHint`: a `cc-*` token or
 a card word in an input's own texts, read in the document that holds it) will decide
 when a document is described. Sign-in recipes, the synced detail links and the sign-in
 judge take the sign-in details only (`signInDetailSchema`), never a card's holder name

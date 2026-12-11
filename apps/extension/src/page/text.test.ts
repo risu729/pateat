@@ -181,6 +181,33 @@ describe("shown", () => {
   });
 });
 
+describe("a same-origin frame's document (ADR 0035 amendment of 2026-12-11)", () => {
+  it("reads text, a label's input and an input over drawn boxes as in the page's own", async () => {
+    // A frame's nodes are of its own realm, no `instanceof` this realm's constructors.
+    const frame = document.createElement("iframe");
+    frame.style.cssText = "width: 400px; height: 300px";
+    const loaded = new Promise((resolve) =>
+      frame.addEventListener("load", resolve, { once: true }),
+    );
+    frame.srcdoc = `<p id="text">One<br>Two<wbr>Three <b>bold</b></p>
+      <label style="display: block">Email <span style="opacity: 0"><input id="labelled"></span></label>
+      <div style="position: relative; width: 200px; height: 40px">
+        <input id="drawn" style="opacity: 0; position: absolute; inset: 0; width: 200px; height: 40px">
+        <div aria-hidden="true" style="width: 200px; height: 40px; border: 1px solid">&nbsp;</div>
+      </div>
+      <input id="trap" style="opacity: 0">`;
+    document.body.append(frame);
+    await loaded;
+    const own = frame.contentDocument!;
+    const by = (id: string) => own.getElementById(id)!;
+    expect(by("text") instanceof HTMLElement).toBe(false);
+    expect(renderedText(by("text"), 100, { separator: "|" })).toBe("One|TwoThree bold");
+    expect(shown(by("labelled"))).toBe(true);
+    expect(shown(by("drawn"))).toBe(true);
+    expect(shown(by("trap"))).toBe(false);
+  });
+});
+
 describe("isScriptButton", () => {
   it("accepts onclick links without href and role=button, but not controls or links", () => {
     document.body.innerHTML = `<a id="a" onclick="return false">Log in</a><div id="b" role=" Button ">Next</div>

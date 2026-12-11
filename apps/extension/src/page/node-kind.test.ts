@@ -1,5 +1,14 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { isDocument, isElement, isHtmlElement, isShadowRoot, isText } from "./node-kind";
+import {
+  isDocument,
+  isElement,
+  isHtmlElement,
+  isHtmlNamespace,
+  isShadowRoot,
+  isText,
+  isTextType,
+  nodeType,
+} from "./node-kind";
 
 // A frame of the page's own origin has its own realm, whose nodes are no `instanceof` this
 // realm's constructors (ADR 0035 amendment of 2026-12-11). Synthetic pages.
@@ -39,6 +48,12 @@ describe("a node's kind, of any realm", () => {
       // An SVG `<a>` is no HTML element.
       expect(isElement(own.querySelector("svg a"))).toBe(true);
       expect(isHtmlElement(own.querySelector("svg a"))).toBe(false);
+      // A node's kind read once, for a walk that tells several apart.
+      expect(nodeType(paragraph)).toBe(Node.ELEMENT_NODE);
+      expect(isTextType(nodeType(paragraph.firstChild!))).toBe(true);
+      expect(isTextType(nodeType(paragraph))).toBe(false);
+      expect(isHtmlNamespace(paragraph)).toBe(true);
+      expect(isHtmlNamespace(own.querySelector("svg a")!)).toBe(false);
       expect(isElement(null)).toBe(false);
       expect(isText(undefined)).toBe(false);
     }

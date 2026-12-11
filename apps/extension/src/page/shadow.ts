@@ -7,7 +7,7 @@
 
 import { browser } from "wxt/browser";
 import { documentProperty, elementProperty, nodeProperty } from "./form-native";
-import { isDocument, isElement, isShadowRoot, isText } from "./node-kind";
+import { isDocument, isElement, isShadowRoot, isTextType, nodeType } from "./node-kind";
 
 /**
  * The elements besides custom elements that `attachShadow` accepts (DOM standard), the
@@ -240,11 +240,16 @@ export function textWalker(
     nextNode: () => {
       for (let walker = walkers.at(-1); walker; walker = walkers.at(-1)) {
         const node = walker.nextNode();
-        if (!node) walkers.pop();
-        else if (isText(node)) {
-          if (accept(node)) return node;
-        } else if (isElement(node)) {
-          const root = shadowRootOf(node);
+        if (!node) {
+          walkers.pop();
+          continue;
+        }
+        // The walk shows elements and text only: its kind is read once.
+        const type = nodeType(node);
+        if (isTextType(type)) {
+          if (accept(node as Text)) return node as Text;
+        } else if (type === Node.ELEMENT_NODE) {
+          const root = shadowRootOf(node as Element);
           if (root) walkers.push(walk(root));
         }
       }
@@ -301,7 +306,9 @@ function slotOf(node: Element | Text): HTMLSlotElement | null {
 export function flatContains(ancestor: Node, node: Node): boolean {
   for (let at: Node | null = node; at;) {
     if (at === ancestor) return true;
-    const slot: HTMLSlotElement | null = isElement(at) || isText(at) ? slotOf(at) : null;
+    const type = nodeType(at);
+    const slot: HTMLSlotElement | null =
+      type === Node.ELEMENT_NODE || isTextType(type) ? slotOf(at as Element | Text) : null;
     const parent: Node | null = slot ?? nodeProperty(at, "parentNode");
     at = isShadowRoot(parent) ? parent.host : parent;
   }

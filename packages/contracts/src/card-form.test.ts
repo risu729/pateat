@@ -8,6 +8,7 @@ import {
   cardFrameFillable,
   cardFrameFillRoles,
   cardFrameRoleFits,
+  cardFrameRoleSchema,
   type CardDetail,
   type CardFormRequest,
   type CardFrame,
@@ -21,6 +22,7 @@ import {
   detailInputRefusal,
   loginObservationSchema,
   observedAutocompleteTokens,
+  observedCandidateSchema,
   type ObservedCandidate,
 } from "./observation";
 import { createDefaultSettings, detailLinkSchema, localSettingsSchema } from "./settings";
@@ -390,6 +392,18 @@ describe("a card brand's radio group (ADR 0035 amendment of 2026-12-11)", () => 
     ).toBe(false);
     expect(described({ ...brands, autocomplete: "cc-type" })).toBe(false);
     expect(described({ ...brands, maxLength: 4 })).toBe(false);
+    // The candidate's own rule refuses what a text input's description holds.
+    expect(v.is(observedCandidateSchema, brands)).toBe(true);
+    for (const extra of [
+      { autocomplete: "cc-type" },
+      { placeholder: "Choose" },
+      { maxLength: 4 },
+      { minLength: 1 },
+      { split: { group: "brand", part: 1, of: 2 } },
+    ] as const)
+      expect(v.is(observedCandidateSchema, { ...brands, ...extra }), JSON.stringify(extra)).toBe(
+        false,
+      );
   });
 });
 
@@ -587,17 +601,43 @@ describe("the role a nested frame is filled by (ADR 0035 amendment of 2026-12-11
     ).toEqual(["frame:1", "frame:2", "frame:3"]);
   });
 
-  it("fills no frame without an origin the judgement named same-site, nor one whose chain breaks", () => {
+  it("fills no frame without an origin, nor anything inside it, whatever the judgement", () => {
+    // A sandboxed frame's opaque origin, or one that is no HTTP(S) origin, inside a frame of
+    // the page's origin or right in the page, with a payment service's frame inside it.
+    for (const origin of [undefined, "null", "ftp://files.example", "data:text/html,"]) {
+      const frames = [
+        { id: "frame:1", origin: page },
+        { id: "frame:2", ...(origin === undefined ? {} : { origin }), parent: "frame:1" },
+        { id: "frame:3", origin: "https://js.payments.example", parent: "frame:2" },
+        { id: "frame:4", ...(origin === undefined ? {} : { origin }) },
+      ];
+      for (const role of cardFrameRoleSchema.options) {
+        const judged = ["frame:2", "frame:3", "frame:4"].map((id) => ({ frame: id, role }));
+        expect(cardFrameFillRoles(page, frames, judged), `${origin} ${role}`).toEqual(
+          new Map([
+            ["frame:1", "same-site"],
+            ["frame:2", undefined],
+            ["frame:3", undefined],
+            ["frame:4", undefined],
+          ]),
+        );
+      }
+    }
+  });
+
+  it("calls a frame of the page's registrable domain on another scheme no frame of the page's site", () => {
+    const http = { id: "frame:1", origin: "http://pay.shop.example" };
+    expect(cardFrameFillRoles(page, [http], [{ frame: "frame:1", role: "same-site" }])).toEqual(
+      new Map([["frame:1", undefined]]),
+    );
+    expect(cardFrameFillRoles(page, [http])).toEqual(new Map([["frame:1", undefined]]));
+    // An `https:` frame of the same site is the page's own.
     expect(
-      cardFrameFillRoles(page, [{ id: "frame:1" }], [{ frame: "frame:1", role: "same-site" }]),
-    ).toEqual(new Map([["frame:1", undefined]]));
-    expect(
-      cardFrameFillRoles(
-        page,
-        [{ id: "frame:1" }],
-        [{ frame: "frame:1", role: "payment-provider" }],
-      ),
-    ).toEqual(new Map([["frame:1", "payment-provider"]]));
+      cardFrameFillRoles(page, [{ id: "frame:1", origin: "https://pay.shop.example" }]),
+    ).toEqual(new Map([["frame:1", "same-site"]]));
+  });
+
+  it("fills no frame whose chain breaks", () => {
     expect(
       cardFrameFillRoles(page, [
         { id: "frame:2", origin: page, parent: "frame:9" },

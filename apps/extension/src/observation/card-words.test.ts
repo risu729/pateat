@@ -23,7 +23,8 @@ describe("card words", () => {
     "cc-number",
     "CCNumber",
     "ccnum",
-    "pan",
+    "cardPan",
+    "card_pan",
     "Expiry date",
     "expirationDate",
     "exp-month",
@@ -59,6 +60,11 @@ describe("card words", () => {
     "cvcx",
     "panel",
     "Password",
+    // India's PAN, a tax ID, and its card.
+    "PAN",
+    "pan",
+    "PAN number",
+    "PAN card",
   ])("reads no card word in %s, a word inside another word included", (text) => {
     expect(cardWordsIn(text)).toBe(false);
   });
@@ -81,6 +87,40 @@ describe("card words", () => {
     expect(otherCardIn("logic")).toBe(false);
     expect(cardHintIn(["cardNumber", "ポイント"])).toBe(false);
     expect(cardHintIn([undefined, null, "", "Card number"])).toBe(true);
+  });
+
+  it("refuses a sign-in code, a passport's, licence's or password's expiry and a PAN card", () => {
+    for (const texts of [
+      ["Security code", "Enter the verification code"],
+      ["Enter the security code we sent to your phone"],
+      ["Security code (SMS)"],
+      ["One-time security code"],
+      ["otpSecurityCode"],
+      ["SMSで送信されたセキュリティコード"],
+      ["認証用セキュリティコード"],
+      ["確認コード", "security-code"],
+      ["ワンタイムセキュリティコード"],
+      ["Passport expiry date"],
+      ["Driver's license expiration"],
+      ["Licence expiry"],
+      ["パスポート有効期限"],
+      ["運転免許証の有効期限"],
+      ["パスワード有効期限"],
+      ["Password expiry", "exp"],
+      // India's PAN card, a tax ID's.
+      ["PAN card number"],
+    ]) {
+      expect(texts.some(otherCardIn), texts.join(" / ")).toBe(true);
+      expect(cardHintIn(texts), texts.join(" / ")).toBe(false);
+    }
+    // A card's own verification code and expiry stay card words.
+    for (const text of ["Card verification code", "cardVerificationCode", "Expiry date"]) {
+      expect(otherCardIn(text), text).toBe(false);
+      expect(cardHintIn([text]), text).toBe(true);
+    }
+    // A word inside another names nothing: `sent` in `present`, `otp` in `footprint`.
+    expect(otherCardIn("Present card number")).toBe(false);
+    expect(otherCardIn("footprint")).toBe(false);
   });
 });
 

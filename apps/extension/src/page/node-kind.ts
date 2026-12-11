@@ -9,26 +9,37 @@ import { elementProperty, nodeProperty } from "./form-native";
 
 const html = "http://www.w3.org/1999/xhtml";
 
+/**
+ * `node`'s `nodeType`, read once: a walk that tells several kinds of one node apart reads
+ * it here and compares, rather than calling each helper below in turn.
+ */
+export const nodeType = (node: Node): number => nodeProperty(node, "nodeType");
+
+/** Whether a node of `type` is a text node (a CDATA section included, as `Text` holds it). */
+export const isTextType = (type: number): boolean =>
+  type === Node.TEXT_NODE || type === Node.CDATA_SECTION_NODE;
+
 /** Whether `node` is an element, of any realm. */
 export const isElement = (node: Node | null | undefined): node is Element =>
-  node !== null && node !== undefined && nodeProperty(node, "nodeType") === Node.ELEMENT_NODE;
+  node !== null && node !== undefined && nodeType(node) === Node.ELEMENT_NODE;
 
 /** Whether `node` is a text node (a CDATA section included, as `Text` holds it), of any realm. */
-export function isText(node: Node | null | undefined): node is Text {
-  if (node === null || node === undefined) return false;
-  const type = nodeProperty(node, "nodeType");
-  return type === Node.TEXT_NODE || type === Node.CDATA_SECTION_NODE;
-}
+export const isText = (node: Node | null | undefined): node is Text =>
+  node !== null && node !== undefined && isTextType(nodeType(node));
+
+/** Whether `element`, known to be an element, is an HTML one, of any realm. */
+export const isHtmlNamespace = (element: Element): boolean =>
+  elementProperty(element, "namespaceURI") === html;
 
 /** Whether `node` is a document, of any realm. */
 export const isDocument = (node: Node | null | undefined): node is Document =>
-  node !== null && node !== undefined && nodeProperty(node, "nodeType") === Node.DOCUMENT_NODE;
+  node !== null && node !== undefined && nodeType(node) === Node.DOCUMENT_NODE;
 
 /** Whether `node` is a shadow root, of any realm. */
 export const isShadowRoot = (node: Node | null | undefined): node is ShadowRoot =>
   node !== null &&
   node !== undefined &&
-  nodeProperty(node, "nodeType") === Node.DOCUMENT_FRAGMENT_NODE &&
+  nodeType(node) === Node.DOCUMENT_FRAGMENT_NODE &&
   Object.prototype.toString.call(node) === "[object ShadowRoot]";
 
 /**
@@ -43,7 +54,7 @@ export function isHtmlElement(node: Node | null | undefined): node is HTMLElemen
 export function isHtmlElement(node: Node | null | undefined, name?: string): boolean {
   return (
     isElement(node) &&
-    elementProperty(node, "namespaceURI") === html &&
+    isHtmlNamespace(node) &&
     (name === undefined || elementProperty(node, "localName") === name)
   );
 }

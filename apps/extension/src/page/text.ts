@@ -1,5 +1,13 @@
 import { elementProperty, nodeProperty } from "./form-native";
-import { isElement, isHtmlElement, isShadowRoot, isText } from "./node-kind";
+import {
+  isDocument,
+  isElement,
+  isHtmlElement,
+  isHtmlNamespace,
+  isShadowRoot,
+  isTextType,
+  nodeType,
+} from "./node-kind";
 import {
   closestAcross,
   composedParent,
@@ -263,7 +271,7 @@ function fadingIn(element: Element): boolean {
  * text, as a trap, is not.
  */
 function revealedByLabel(element: Element): boolean {
-  if (!(element instanceof HTMLInputElement) || !fieldInputTypes.has(element.type)) return false;
+  if (!isHtmlElement(element, "input") || !fieldInputTypes.has(element.type)) return false;
   const view = element.ownerDocument.defaultView;
   if (!view || Number(view.getComputedStyle(element).opacity) === 0) return false;
   return [...(element.labels ?? [])].some((label) => {
@@ -299,7 +307,7 @@ const controlSelector = "input, select, textarea, button";
  * extension reads the input's own opacity, so it leaves such an input out.
  */
 function overDrawnBoxes(element: Element): boolean {
-  if (!(element instanceof HTMLInputElement) || !fieldInputTypes.has(element.type)) return false;
+  if (!isHtmlElement(element, "input") || !fieldInputTypes.has(element.type)) return false;
   const view = element.ownerDocument.defaultView;
   const parent = composedParent(element);
   // Its siblings: in a shadow root it sits in directly, that root's children.
@@ -307,7 +315,7 @@ function overDrawnBoxes(element: Element): boolean {
   if (
     !view ||
     !parent ||
-    !(siblings instanceof Element || siblings instanceof ShadowRoot) ||
+    !(isElement(siblings) || isShadowRoot(siblings)) ||
     element.disabled ||
     element.readOnly ||
     element.tabIndex < 0 ||
@@ -319,12 +327,13 @@ function overDrawnBoxes(element: Element): boolean {
   if (box.width < 2 || box.height < 2) return false;
   // The tree it is in answers with the input itself, a document with a shadow tree's host.
   const tree = element.getRootNode();
-  if (!(tree instanceof Document || tree instanceof ShadowRoot)) return false;
+  if (!(isDocument(tree) || isShadowRoot(tree))) return false;
   if (tree.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) !== element)
     return false;
   const labels = [...(element.labels ?? [])];
-  const children =
-    siblings instanceof ShadowRoot ? siblings.children : elementProperty(siblings, "children");
+  const children = isShadowRoot(siblings)
+    ? siblings.children
+    : elementProperty(siblings, "children");
   return [...children].some((sibling) => {
     if (
       sibling === element ||
@@ -442,7 +451,11 @@ export function renderedText(
   // The flat tree, as it renders: a host's shadow tree instead of its children, and a
   // slot's assigned nodes instead of its fallback content (ADR 0070).
   const enqueue = (parent: Element) => {
-    const assigned = isHtmlElement(parent, "slot") ? parent.assignedNodes() : [];
+    // `parent` is an element already: only its name is read.
+    const assigned =
+      elementProperty(parent, "localName") === "slot" && isHtmlNamespace(parent)
+        ? (parent as HTMLSlotElement).assignedNodes()
+        : [];
     if (assigned.length > 0) {
       for (let at = assigned.length - 1; at >= 0; at--) pending.push(assigned[at] as ChildNode);
       return;
@@ -458,25 +471,35 @@ export function renderedText(
   enqueue(root);
   while (pending.length > 0 && text.length <= limit) {
     const node = pending.pop();
-    if (node === undefined) text += separator;
-    else if (isText(node)) text += node.data.replace(/\p{Cf}+/gu, "").replaceAll(separator, " ");
-    else if (
-      isElement(node) &&
-      !textless.has(elementProperty(node, "tagName")) &&
-      shown(node) &&
-      !(skip && Element.prototype.matches.call(node, skip)) &&
-      !leave?.has(node)
-    ) {
-      if (isHtmlElement(node, "br")) text += separator;
-      else if (
-        elementProperty(node, "localName") !== "wbr" &&
-        (everyElement || !view?.getComputedStyle(node).display.startsWith("inline"))
-      ) {
-        text += separator;
-        pending.push(undefined);
-      }
-      enqueue(node);
+    if (node === undefined) {
+      text += separator;
+      continue;
     }
+    // Each node's kind is read once: this loop runs over every node of the text read.
+    const type = nodeType(node);
+    if (isTextType(type)) {
+      text += (node as Text).data.replace(/\p{Cf}+/gu, "").replaceAll(separator, " ");
+      continue;
+    }
+    if (type !== Node.ELEMENT_NODE) continue;
+    const element = node as Element;
+    if (
+      textless.has(elementProperty(element, "tagName")) ||
+      !shown(element) ||
+      (skip && Element.prototype.matches.call(element, skip)) ||
+      leave?.has(element)
+    )
+      continue;
+    const name = elementProperty(element, "localName");
+    if (name === "br" && isHtmlNamespace(element)) text += separator;
+    else if (
+      name !== "wbr" &&
+      (everyElement || !view?.getComputedStyle(element).display.startsWith("inline"))
+    ) {
+      text += separator;
+      pending.push(undefined);
+    }
+    enqueue(element);
   }
   return text;
 }

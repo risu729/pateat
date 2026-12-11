@@ -1,4 +1,5 @@
 import { splitCodeOf } from "../page/code-submission";
+import { isHtmlElement } from "../page/node-kind";
 import {
   closestAcross,
   composedOrder,
@@ -359,10 +360,10 @@ function inKey(element: Element, area: Element, seen: Map<Element, boolean>): bo
  * digit. A read-only field, such as the account shown above a code, does not count.
  */
 function otherEntryField(area: Element, field: HTMLElement): boolean {
-  const split = field instanceof HTMLInputElement && field.maxLength === 1;
+  const split = isHtmlElement(field, "input") && field.maxLength === 1;
   // The other inputs of a code split into inputs that declare no `maxlength` (ADR 0027
   // amendment of 2026-11-04).
-  const digits = field instanceof HTMLInputElement ? splitCodeOf(field, visible) : undefined;
+  const digits = isHtmlElement(field, "input") ? splitCodeOf(field, visible) : undefined;
   for (const element of queryAll<HTMLElement>(area, typedFields)) {
     if (element === field || containsAcross(field, element) || !shown(element)) continue;
     // A disabled or read-only field, or one kept out of reach as a form's trap for bots is.
@@ -373,7 +374,7 @@ function otherEntryField(area: Element, field: HTMLElement): boolean {
       closestAcross(element, "[aria-hidden='true' i]")
     )
       continue;
-    if (split && element instanceof HTMLInputElement && element.maxLength === 1) continue;
+    if (split && isHtmlElement(element, "input") && element.maxLength === 1) continue;
     if (digits?.includes(element as HTMLInputElement)) continue;
     return true;
   }

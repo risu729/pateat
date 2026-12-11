@@ -352,10 +352,15 @@ export function cardFormResultFits(
   );
 }
 
-/** Whether a frame's origin, as the browser gave it, is the page's own or of the page's site. */
+/**
+ * Whether a frame's origin, as the browser gave it, is the page's own or of the page's
+ * site: the same registrable domain on the page's scheme, so an `http:` frame on an
+ * `https:` page, which anyone on the network can change, is never the page's own.
+ */
 function ofPageSite(pageOrigin: string, origin: string | undefined): boolean {
   if (origin === undefined) return false;
   if (origin === pageOrigin) return true;
+  if (URL.parse(origin)?.protocol !== URL.parse(pageOrigin)?.protocol) return false;
   const site = registrableSite(pageOrigin);
   return site !== undefined && registrableSite(origin) === site;
 }
@@ -371,9 +376,13 @@ function ofPageSite(pageOrigin: string, origin: string | undefined): boolean {
  * its judged `payment-provider` role, or none of the fillable ones. So a payment service's
  * frame inside an advertisement's frame takes the advertisement's role, and a payment
  * service's frame inside a frame of the page's own site takes the role the top page's
- * judgement gave it. A frame without an origin, as a sandboxed one, is not of the page's
- * site, and its judged `same-site` gives it none. A frame whose chain names a frame not
- * listed, or loops, gets none. Read each role with `cardFrameFillable`.
+ * judgement gave it. A frame of the page's registrable domain on another scheme, as an
+ * `http:` frame on an `https:` page, is of another site. An outermost frame of another site
+ * without an origin, as a sandboxed one or one whose origin is no HTTP(S) origin
+ * (`loginOriginSchema`), gives itself and every frame inside it none, whatever the
+ * judgement said: nothing tells what it is, so it is never filled (the agent's choice).
+ * A frame whose chain names a frame not listed, or loops, gets none. Read each role with
+ * `cardFrameFillable`.
  */
 export function cardFrameFillRoles(
   pageOrigin: string,
@@ -403,6 +412,10 @@ export function cardFrameFillRoles(
     const outermost = [...chain].reverse().find((at) => !ofPageSite(pageOrigin, at.origin));
     if (!outermost) {
       roles.set(frame.id, "same-site");
+      continue;
+    }
+    if (outermost.origin === undefined || !v.is(loginOriginSchema, outermost.origin)) {
+      roles.set(frame.id, undefined);
       continue;
     }
     const role = judged.find((entry) => entry.frame === outermost.id)?.role;

@@ -1,4 +1,9 @@
-import { cardFormRequestSchema, loginOriginSchema, type CardFormRequest } from "@pateat/contracts";
+import {
+  cardFormRequestSchema,
+  loginOriginSchema,
+  MAX_CARD_FRAMES,
+  type CardFormRequest,
+} from "@pateat/contracts";
 import * as v from "valibot";
 import { browser, type Browser } from "wxt/browser";
 import { senderDocumentOrigin } from "../messaging/sender";
@@ -17,13 +22,24 @@ type Sender = Browser.runtime.MessageSender;
  */
 export const CARD_FRAME_REPORT_MS = 1_000;
 
+/**
+ * How many nonces one watch keeps reports of: a description posts at most
+ * `MAX_CARD_FRAMES`, and the rest only the top page's own script could make, which may
+ * only make a description drop its frames.
+ */
+const MAX_WATCHED_NONCES = MAX_CARD_FRAMES * 4;
+
 /** Which frame of the tab one of the top page's frame elements shows. */
 export type CardFrameBinding = {
   /** The frame element's ID in the description, as `frame:2`. */
   id: string;
   frameId: number;
   documentId: string;
-  /** The frame document's origin as the browser gave it; none when it is opaque. */
+  /**
+   * The frame document's origin as the browser gave it; none when it is opaque or no
+   * HTTP(S) origin, and then the frame is not in the request and neither it nor any frame
+   * inside it is filled (`cardFrameFillRoles`).
+   */
   origin?: string;
   /**
    * The ID of the nearest listed frame around this one, for an element inside a frame of
@@ -35,7 +51,10 @@ export type CardFrameBinding = {
 /** One document's description, ready for the card judgement's call. */
 export type CardDescription = {
   request: Omit<CardFormRequest, "deviceModel">;
-  /** For a top document: the frames its listed frame elements show, by their IDs. */
+  /**
+   * For a top document: the frames its frame elements show, by their IDs: each the request
+   * lists, and each without an origin, which it does not.
+   */
   frames: CardFrameBinding[];
 };
 
@@ -43,7 +62,8 @@ export type CardDescription = {
  * Why a document gave no description: it did not answer (`no-answer`), answered something
  * else (`unexpected-answer`), could not be described (`unsupported-page`,
  * `no-candidates`, `no-locator`), or has nothing to judge (`nothing`): a frame without
- * inputs, or a top document without inputs or a frame the browser named.
+ * inputs, or a top document without inputs or a frame the browser named with an HTTP(S)
+ * origin.
  */
 export type CardDescribeFailure =
   | "no-answer"
@@ -58,7 +78,8 @@ type Report = { frameId: number; documentId: string; origin: string | undefined 
 /**
  * The frames' reports of the nonces their top page posted them (`card.frame`), kept only
  * for a tab whose top page is being described: each with the frame's ID, document and
- * origin as the browser's sender gives them.
+ * origin as the browser's sender gives them, for up to `MAX_WATCHED_NONCES` nonces a
+ * watch.
  */
 export function createCardFrameReports() {
   const watches = new Map<number, Set<{ reports: Map<string, Report[]>; heard(): void }>>();
@@ -76,6 +97,8 @@ export function createCardFrameReports() {
       )
         return undefined;
       for (const watch of watches.get(tabId) ?? []) {
+        if (!watch.reports.has(parsed.output.nonce) && watch.reports.size >= MAX_WATCHED_NONCES)
+          continue;
         const reports = watch.reports.getOrInsertComputed(parsed.output.nonce, () => []);
         // A frame reports each nonce once; the same frame twice is no second frame.
         if (!reports.some((report) => report.documentId === sender.documentId))
@@ -147,9 +170,11 @@ const sendToDocument: CardDescribeSend = (target, message) =>
  * each with the origin of the frame it shows as the browser gives it. A frame element is
  * matched to its frame by the nonce its top page posted it, which only that frame's
  * content script reports, within {@link CARD_FRAME_REPORT_MS}; an element no frame
- * reported, as one still loading or showing `about:blank`, is left out of the request,
- * never sent as a frame without an origin, so the judgement does not cover it and a later
- * description sends it again. A frame inside a frame of the top page's origin keeps, in
+ * reported, as one still loading or showing `about:blank`, is left out of the request and
+ * the bindings, so the judgement does not cover it and a later description sends it
+ * again. A frame whose origin is opaque, as a sandboxed one's, or no HTTP(S) origin is
+ * left out of the request too, never sent as a frame without an origin; its binding stays,
+ * without an origin, so neither it nor a frame inside it is filled. A frame inside a frame of the top page's origin keeps, in
  * its binding only, the nearest listed frame around it (`parent`), for the device to judge
  * it by its outermost frame of another site (`cardFrameFillRoles`); the request does not
  * carry it. The request is checked as the service checks it (`cardFormRequestSchema`).
@@ -208,7 +233,7 @@ export async function describeCardDocument(
         ...(origin === undefined ? {} : { origin }),
         ...(parent === undefined ? {} : { parent }),
       });
-      return [{ ...frame, ...(origin === undefined ? {} : { origin }) }];
+      return origin === undefined ? [] : [{ ...frame, origin }];
     });
     const request = v.safeParse(cardFormRequestSchema, {
       version: 1,

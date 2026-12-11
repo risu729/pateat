@@ -218,6 +218,24 @@ describe("radio groups on a payment page", () => {
     }
   });
 
+  it("reads a document and a radio group container through the platform, whatever the page names its elements", () => {
+    // A form named `getElementsByName` hides `document.getElementsByName`.
+    document.body.innerHTML = `<form name="getElementsByName">${radios("brand", false)}</form>`;
+    expect(Reflect.get(document, "getElementsByName")).toBeInstanceOf(HTMLFormElement);
+    expect(radioGroups(document).map(({ draft, target }) => [draft.label, target])).toEqual([
+      ["Card brand", { by: "name", value: "brand" }],
+    ]);
+    // A radio group container that is a form, with a control named `getAttribute`.
+    document.body.innerHTML = `<form role="radiogroup" aria-label="Card type">
+      <input type="radio" name="kind"><input type="radio" name="kind">
+      <input type="hidden" name="getAttribute"></form>`;
+    const form = document.querySelector("form")!;
+    expect(Reflect.get(form, "getAttribute")).toBeInstanceOf(HTMLInputElement);
+    expect(radioGroups(document).map(({ draft, target }) => [draft.label, target])).toEqual([
+      ["Card type", { by: "name", value: "kind" }],
+    ]);
+  });
+
   it("counts a styled radio button whose label shows", () => {
     document.body.innerHTML = `<form>
       <label><input type="radio" name="brand" style="opacity: 0; position: absolute"> Visa</label>

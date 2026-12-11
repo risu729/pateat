@@ -1,3 +1,4 @@
+import { MAX_CARD_FRAMES } from "@pateat/contracts";
 import * as v from "valibot";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cardDescribedSchema } from "./card-form-wire";
@@ -184,6 +185,40 @@ describe("a frame's nonce report", () => {
     fromTop();
     await posted();
     expect(sent).toEqual([{ channel: "card", message: { version: 1, type: "card.frame", nonce } }]);
+  });
+
+  it("reports no more nonces in a second than one description posts", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const frame = await frameWith(`<p>Frame</p>`);
+      const fromTop = (at: number) =>
+        frame.contentWindow!.postMessage(
+          {
+            pateat: "card-frame",
+            nonce: `00000000-0000-4000-8000-${String(at).padStart(12, "0")}`,
+          },
+          "*",
+        );
+      // The top page's own script posts nonces of its own, far more than one description.
+      for (let at = 0; at < 100; at++) fromTop(at);
+      await posted();
+      expect(sent).toHaveLength(MAX_CARD_FRAMES);
+      // The next second reports as many more, of the nonces not reported yet.
+      vi.advanceTimersByTime(1_000);
+      for (let at = 0; at < 100; at++) fromTop(at);
+      await posted();
+      expect(sent).toHaveLength(MAX_CARD_FRAMES * 2);
+      vi.advanceTimersByTime(999);
+      fromTop(500);
+      await posted();
+      expect(sent).toHaveLength(MAX_CARD_FRAMES * 2);
+      vi.advanceTimersByTime(1);
+      fromTop(500);
+      await posted();
+      expect(sent).toHaveLength(MAX_CARD_FRAMES * 2 + 1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("reports from a frame nested in another, only what the top page's window posts", async () => {
