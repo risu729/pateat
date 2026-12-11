@@ -225,7 +225,7 @@ test("a judgement that runs shows at once, then its result", async () => {
     destinations: [],
     reasons: [{ code: "checking" }],
   };
-  let release = (_: CardSectionResponse) => {};
+  let release: (response: CardSectionResponse) => void = () => {};
   const cards = cardClient({ version: 1, ok: true, section: pending });
   cards.ensure.mockImplementation(
     () =>
