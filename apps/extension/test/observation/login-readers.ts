@@ -321,6 +321,42 @@ export function registerLoginReaders({
     ]);
   });
 
+  it("labels a field nothing else names by its cell's own header only", () => {
+    const row = (header: string, cell: string) => `<tr><th>${header}</th>${cell}</tr>`;
+    page(
+      `<form><table>
+        ${row("会員番号", `<td><div><div><div><div><input id="deep"></div></div></div></div></td>`)}
+        ${row("暗証番号", `<td><input id="pin" type="password"><input id="show" type="checkbox"></td>`)}
+        ${row("生年月日", `<td><input id="year" size="4"><input id="month" size="2"></td>`)}
+        ${row("カード番号", `<td><input id="first"></td><td><input id="second"></td>`)}
+        ${row("<button type='button'>?</button>合言葉", `<td><input id="helped"></td>`)}
+        <tr><th hidden>隠れた見出し</th><td><input id="hidden-header"></td></tr>
+        ${row("名前", `<td><div><div><div><div><input id="titled" title="お名前（全角）"></div></div></div></div></td>`)}
+      </table>
+      <dl><div><dt>お客様番号</dt><dd><span><span><span><input id="defined"></span></span></span></dd></div></dl></form>
+      <table><tr><th>会員ログイン</th><td><form><input id="whole-form"></form></td></tr></table>`,
+    );
+    const labels = Object.fromEntries(
+      summary(observe()).flatMap(({ target, label }) =>
+        target.by === "id" ? [[target.value, label]] : [],
+      ),
+    );
+    expect(labels).toEqual({
+      deep: "会員番号",
+      pin: "暗証番号",
+      show: undefined,
+      year: undefined,
+      month: undefined,
+      first: "カード番号",
+      second: undefined,
+      helped: undefined,
+      "hidden-header": undefined,
+      titled: "お名前（全角）",
+      defined: "お客様番号",
+      "whole-form": undefined,
+    });
+  });
+
   it("does not borrow a label across another field's area", () => {
     page(`<div><span>Customer number</span><input id="one"><input id="two"></div>`);
     expect(summary(observe())).toEqual([

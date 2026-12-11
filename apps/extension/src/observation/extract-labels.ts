@@ -1,7 +1,7 @@
 import { closestAcross, composedParent, containsAcross, queryAll, treeOf } from "../page/shadow";
 import { renderedText, shown } from "../page/text";
 import { rawLimit, uncutText, visibleText } from "./extract-text";
-import { controls, fields } from "./extract-controls";
+import { controls, fields, typedFields } from "./extract-controls";
 
 const labelDepth = 3;
 
@@ -111,8 +111,43 @@ function adjacentText(
 }
 
 /**
+ * The text of the header that heads a field's table cell or definition, as
+ * `<tr><th>セキュリティコード</th><td>…<input>…</td></tr>` does (EPOS Net, 2026-12-11), for
+ * a field nothing else labels: the `<th>` right before the field's innermost `<td>`, or
+ * the `<dt>` right before its innermost `<dd>`, however deep inside the cell the field
+ * sits and whatever keypad or note sits beside it. None when a `<form>` sits between the
+ * field and the cell, as a whole form laid out in one cell does; when the cell holds
+ * another shown, enabled field to type in or select, whose name the header may be
+ * instead (a checkbox, a radio button or a button, such as a software keyboard's key,
+ * does not count); when another element sits between the header and the cell; or when
+ * the header holds another control or another field's `<label for>`. The keys of a
+ * page's software keyboards (`keys`, ADR 0067) give no text. A header over several rows
+ * (`rowspan`), a column's header and the `headers` and `scope` attributes are not read.
+ */
+function cellHeaderText(input: Element, keys?: ReadonlySet<Element>): string | undefined {
+  let cell: Element | null = composedParent(input);
+  while (cell && cell.localName !== "td" && cell.localName !== "dd") {
+    if (cell instanceof HTMLFormElement || cell === cell.ownerDocument.body) return undefined;
+    cell = composedParent(cell);
+  }
+  if (!cell) return undefined;
+  const header = cell.previousElementSibling;
+  if (header?.localName !== (cell.localName === "td" ? "th" : "dt")) return undefined;
+  const others = queryAll<HTMLElement>(cell, `${typedFields}, select`).some(
+    (field) =>
+      field !== input &&
+      !containsAcross(field, input) &&
+      shown(field) &&
+      !field.matches(":disabled, [aria-disabled='true' i]"),
+  );
+  if (others || otherControl(header, input)) return undefined;
+  return uncutText(renderedText(header, rawLimit, { leave: keys }));
+}
+
+/**
  * A field's label: its `aria-labelledby` text, `aria-label`, `<label>` text, the nearby
- * text that labels it by layout, or its `title`, in that order. The keys of a page's
+ * text that labels it by layout, its `title`, or else the header of its table cell or
+ * definition ({@link cellHeaderText}), in that order. The keys of a page's
  * software keyboards (`keys`, ADR 0067), with their labels and order, are never part of
  * it; the rest of a label around them is.
  */
@@ -129,7 +164,8 @@ export function fieldLabel(
     uncutText(input.getAttribute("aria-label")) ??
     uncutText(labels.join(" ")) ??
     adjacentText(input, keys) ??
-    uncutText(input.title)
+    uncutText(input.title) ??
+    cellHeaderText(input, keys)
   );
 }
 

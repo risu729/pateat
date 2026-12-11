@@ -35,6 +35,47 @@ export function registerSignedInReaders({
     expect(JSON.stringify(observation)).not.toContain("English");
   });
 
+  it("labels a field by its table row's header past a software keyboard (EPOS Net, #1467)", () => {
+    // EPOS Net's 本人様確認 as read in a real Chrome on 2026-12-11, its keys' values filled
+    // in: the only name of the code field is the row's header, five parents up, with the
+    // page's keypad between them.
+    const keys = [1, 3, 7, 2, 9, 5, 8, 6, 0, 4]
+      .map((digit) => `<div class="col"><input type="button" value="${digit}"></div>`)
+      .join("");
+    page(
+      `<div id="mainContainer"><article id="mainContents"><div class="formArea">
+      <form name="certifyForm" method="post" action="/memberservice/pc/certify/certify_check.do">
+        <h1 class="heading01">ご本人様確認</h1>
+        <p>エポスカード裏面のセキュリティコードをご入力ください。</p>
+        <table class="responsiveTable01"><tbody><tr>
+          <th class="headingCell01">セキュリティコード</th>
+          <td class="detailCell01"><div class="numInputWrap setNum">
+            <p class="txtNote01"><span class="ast">※</span>セキュリティ確保のため、キーボードでなく、以下ボタンでご入力ください。</p>
+            <div class="numberInputCol"><div class="numberInputArea">
+              <div class="numberInput numInput">${keys}</div>
+              <div class="paragraph01"><input type="password" name="securityCode" maxlength="3" class="input01 numOutput" id="input_pass"></div>
+              <p class="btnLink01"><input type="button" class="oneDelete" value="一つ消す"></p>
+            </div><figure class="imgR"><img src="data:," alt=""></figure></div>
+          </div></td>
+        </tr></tbody></table>
+        <div class="confirmArea">
+          <p class="btnLink01 alC"><input type="submit" name="doButton" value="次へ"></p>
+          <p class="btnLink01 back"><input type="submit" name="cancelButton" value="キャンセル"></p>
+        </div>
+      </form></div></article></div>`,
+      "ご本人様確認｜エポスカード会員サイト EPOS Net",
+    );
+    for (const observation of [signedIn(), observe()])
+      expect(summary(observation)).toContainEqual(
+        expect.objectContaining({
+          role: "password",
+          target: { by: "id", value: "input_pass" },
+          label: "セキュリティコード",
+          maxLength: 3,
+        }),
+      );
+  });
+
   it("describes a page's selects by their labels, for a split birth date (ADR 0061)", () => {
     page(
       `<form><p>Confirm your date of birth</p>

@@ -1121,10 +1121,11 @@ the code and accepted at 08:58:31 UTC ("進める").
   `validateGeneratedSets` over the identifier sets the recipe keeps: every set on a
   start page, the first alone on any other) names each custom-field slot from its
   element's text, the first that gives a name: the label (which already holds the
-  `<label>`, `aria-label`, the text before the field up to three levels up and the
-  `title`), the placeholder, the `aria-describedby` description, then the `id`, `name`
-  or test ID locator value. A field with none is `欄 N`, or `field N` on an English
-  page, N counting the page's fill fields without a name from the top.
+  `<label>`, `aria-label`, the text before the field up to three levels up, the `title`
+  and the header of its table cell, ADR 0016's amendment of 2026-12-11), the
+  placeholder, the `aria-describedby` description, then the `id`, `name` or test ID
+  locator value. A field with none is `欄 N`, or `field N` on an English page, N
+  counting the page's fill fields without a name from the top.
 - **Skipped text.** Text holding a redaction mark (`[number]`, `[email]`, `[masked]`,
   `[account]`) or a number anywhere, even past the 60-character cut, is skipped, as the
   label locator skips it (ADR 0037), so a value a later page shows back never becomes a

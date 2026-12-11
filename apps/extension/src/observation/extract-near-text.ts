@@ -9,7 +9,7 @@ import {
   treeOf,
 } from "../page/shadow";
 import { openModals, renderedText, shown } from "../page/text";
-import { landmarks, visible } from "./extract-controls";
+import { landmarks, typedFields, visible } from "./extract-controls";
 import { rawLimit, observedText, uncutText, visibleText } from "./extract-text";
 import { idList, liveRegions } from "./extract-labels";
 
@@ -341,18 +341,6 @@ function inKey(element: Element, area: Element, seen: Map<Element, boolean>): bo
   }
   return false;
 }
-
-/**
- * Fields a person types in: inputs other than buttons, checkboxes, radios, hidden and
- * other non-text inputs, text areas, and editable text.
- */
-const typedFields = [
-  "input:not([type='hidden' i], [type='checkbox' i], [type='radio' i], [type='submit' i], [type='button' i], [type='reset' i], [type='image' i], [type='file' i], [type='range' i], [type='color' i])",
-  "textarea",
-  "[contenteditable]:not([contenteditable='false' i])",
-  "[role~='textbox' i]",
-  "[role~='searchbox' i]",
-].join(", ");
 
 /**
  * Whether `area` holds a shown, enabled and writable field to type in other than the code
