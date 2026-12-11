@@ -16,6 +16,12 @@ export const VAULT_RATE_LIMIT_MS = 15 * 60_000;
 export const VAULT_CHECK_WAIT_MS = 5_000;
 /** How long a replacement waits for page announcements being handled to finish. */
 export const VAULT_IDLE_WAIT_MS = 2_000;
+/**
+ * Past the deferral limit, how long a replacement keeps new pages and passkey requests out
+ * while those already holding the vault finish: as long as a starting login may wait for a
+ * check (`VAULT_CHECK_WAIT_MS`), so no page waits longer than it already may (#1819).
+ */
+export const VAULT_DRAIN_WAIT_MS = VAULT_CHECK_WAIT_MS;
 /** The alarm that checks while no page is opened (ADR 0025). */
 export const VAULT_SYNC_ALARM = "pateat.vault-sync";
 export const VAULT_SYNC_ALARM_MINUTES = 5;
@@ -282,13 +288,13 @@ export function createVaultAutoSync(deps: {
   >();
   const lastSkip = new Map<string, VaultSkipReason>();
   /** Resolves true once no page or passkey request is being handled, false after a while. */
-  function settled(): Promise<boolean> {
+  function settled(waitMs = VAULT_IDLE_WAIT_MS): Promise<boolean> {
     if (starting === 0) return Promise.resolve(true);
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
         idle = idle.filter((waiter) => waiter !== done);
         resolve(false);
-      }, VAULT_IDLE_WAIT_MS);
+      }, waitMs);
       const done = () => {
         clearTimeout(timer);
         resolve(true);
@@ -348,17 +354,45 @@ export function createVaultAutoSync(deps: {
         return { reason, over };
       };
     }
+    /**
+     * Past the limit, while pages hold the vault: the hold is taken at once, so no new page
+     * or passkey request enters, and becomes the replacement's once those inside leave, at
+     * most `VAULT_DRAIN_WAIT_MS` later. Otherwise it is given back and the check defers, so
+     * a stream of short holds, each ending before the next begins, no longer keeps a found
+     * change out for hours (#1819).
+     */
+    async function drain(): Promise<(() => void) | undefined> {
+      const { promise: gate, resolve: open } = Promise.withResolvers<void>();
+      applying = gate;
+      const release = () => {
+        open();
+        if (applying === gate) applying = undefined;
+      };
+      if (!(await settled(VAULT_DRAIN_WAIT_MS)) || starting > 0) {
+        release();
+        answer({ reason: "pages", over: true });
+        return undefined;
+      }
+      answer({ reason: undefined, over: true });
+      applies += 1;
+      return release;
+    }
     return {
       refusal: () => (blocked === undefined ? undefined : { blockedBy: blocked, overLimit }),
       async ready() {
-        answer((await waitAdmissible())());
+        const found = (await waitAdmissible())();
+        // Past the limit, pages no longer keep the vault from being fetched: `take` keeps
+        // new ones out and waits for those inside (#1819).
+        answer(found.reason === "pages" && found.over ? { reason: undefined, over: true } : found);
         return blocked === undefined;
       },
       async take() {
         const admissible = await waitAdmissible();
         // The last check and the hold run with no await between them, so no page can
         // start in between.
-        answer(admissible());
+        const found = admissible();
+        if (found.reason === "pages" && found.over) return drain();
+        answer(found);
         if (blocked) return undefined;
         const { promise: current, resolve: release } = Promise.withResolvers<void>();
         applying = current;
