@@ -245,9 +245,11 @@ export async function startSyncService({
     const db = await runtime.getD1Database("DB", config.name);
     const migrations = join(project, "migrations");
     for (const name of (await readdir(migrations)).filter((file) => file.endsWith(".sql")).sort())
+      // oxlint-disable-next-line no-await-in-loop -- migrations apply in order
       for (const statement of (await readFile(join(migrations, name), "utf8")).split(
         "--> statement-breakpoint",
       ))
+        // oxlint-disable-next-line no-await-in-loop -- the statements of a migration apply in order
         if (statement.trim()) await db.prepare(statement).run();
 
     const ownerId = crypto.randomUUID();

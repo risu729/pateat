@@ -274,14 +274,12 @@ export function createConnectionSetupService(deps: ConnectionSetupDependencies) 
         taken = undefined;
         try {
           const result = await job();
-          if (
-            !(
-              result.ok &&
-              (result.kind === "mfa-required" ||
-                result.kind === "new-device-verification-required" ||
-                result.kind === "email-code")
-            )
-          )
+          if (!(
+            result.ok &&
+            (result.kind === "mfa-required" ||
+              result.kind === "new-device-verification-required" ||
+              result.kind === "email-code")
+          ))
             end();
           return result;
         } catch {

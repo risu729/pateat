@@ -281,6 +281,7 @@ export async function repairChooserForm(
     // A first step that names no element, as a wait for something to go, shows anywhere.
     .filter((step) => step?.path === live.path && loginReadiness(step).targets.length > 0);
   for (const step of branchSteps)
+    // oxlint-disable-next-line no-await-in-loop -- stops at the first branch step that shows
     if (await showsNow(rt, live, loginReadiness(step!))) {
       if (rt.documents.get(key) === live) log("skipped", "branch");
       return;

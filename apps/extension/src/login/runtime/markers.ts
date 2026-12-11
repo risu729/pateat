@@ -179,6 +179,7 @@ export async function showsAnyMarker(
     () => undefined,
   );
   const all = [recipe, ...(layouts ?? []).filter((other) => other.layout !== recipe.layout)];
+  // oxlint-disable-next-line no-await-in-loop -- stops at the first layout whose marker shows
   for (const layout of all) if (await showsMarker(rt, live, layout)) return true;
   return false;
 }
