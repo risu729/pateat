@@ -12,8 +12,8 @@ import { FUMI_PLUGIN_ID } from "./manifest";
 // fumi's owner offer protocol (`fumi-offer-v1`, fumi's docs/routing-dispatch.md and
 // src/plugin-offer.ts at 810c11a), as Pateat's `FumiOffer` takes it (ADR 0092 delivery 5).
 // fumi sends an owner request with exactly the fields its protocol lists, and an `input`
-// with exactly the fields the adoption granted, which are a subset of the manifest's
-// `offerInputFields`; no extra field is ever expected, so every object is strict and a
+// with exactly the manifest's `offerInputFields` (fumi's ADR 0015: the manifest is the only
+// grant); no extra field is ever expected, so every object is strict and a
 // request without one of the fields Pateat requests is refused as malformed. Only where
 // fumi's ADR 0014 does not say a field is always sent is its absence taken: a missing
 // `authenticatedDomain` is `null`, as fumi gives for mail without an aligned signature,

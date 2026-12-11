@@ -974,7 +974,8 @@ with the methods of fumi's `RoutingOfferService`. Every answer is fumi's receipt
   requests: `channel` (`mail` or `sms`), `from`, `to`, `subject`, `text`,
   `authenticatedDomain` and `signIn`
   (`{ codes: [{ value, display }], links: [{ url, host }] }`). Every object is strict,
-  because fumi sends only the fields its protocol lists and the adoption granted; only
+  because fumi sends only the fields its protocol lists and the manifest's
+  `offerInputFields` request; only
   where fumi's ADR 0014 does not say a field is always sent is its absence taken: a
   missing or `null` `authenticatedDomain` is `null`, and a missing `signIn.codes` or
   `signIn.links` is empty. A request that fails the schema, or whose canonical JSON as
@@ -1008,7 +1009,13 @@ with the methods of fumi's `RoutingOfferService`. Every answer is fumi's receipt
   malformed request.
 - `manifest()` answers `{ json, sha256 }`: the owner manifest's exact bytes
   (`src/fumi/manifest.ts`) and their SHA-256, which fumi's
-  `GET /api/admin/routing/owner-manifest/pateat` reads and checks. The manifest is
+  `GET /api/admin/routing/owner-manifest/pateat` reads and checks. Once fumi's owner has
+  adopted it, fumi reads it every 5 minutes and pins new bytes by itself only when their
+  `version` is above the pinned one
+  ([fumi ADR 0015](https://github.com/risu729/fumi/blob/main/docs/adr/0015-name-owners-once-and-trust-their-manifests.md)):
+  new bytes under the same version are refused, so every manifest change raises
+  `version` (a positive integer), and a test holds each published version's SHA-256. The
+  manifest is
   `pluginId` `pateat`, `version` `1`, `protocol` `fumi-offer-v1`, `mode` `exclusive`,
   `inputFields` `["channel"]`, `offerInputFields`
   `["channel", "signIn", "authenticatedDomain", "to", "from", "subject", "text"]`,
