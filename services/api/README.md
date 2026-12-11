@@ -810,40 +810,39 @@ holds, and never logs them. It stamps `since` with its own clock; `expires` is t
 minutes later. A wait is the registering device's, and an owner holds at most 8 live
 waits.
 
-`offer(source)` is a plain RPC method; fumi reaches it through `FumiOffer`, which is
-not built yet, so only tests call it. Each wait is matched with the senders it was
+`offer(source)` is a plain RPC method; fumi reaches it through `FumiOffer`, which is not
+built yet, so only tests call it. Each wait is matched with the senders it was
 registered with. It first checks the source with Valibot (`src/code-waits/offer.ts`): an
-ISO timestamp or null as
-`receivedAt`, bounded strings, at most 20 codes of 4 to 10 digits and 50 `https` links
-of at most 2,048 characters; a source that fails matches nothing and leaves no result. A
-source matches a wait when fumi's receive time is in `[since, expires)` (none matches
-nothing), the channel fits, and: for mail, the DMARC-passing domain's registrable domain
-is the site (step 1), or the domain equals, ignoring case and a trailing dot, one of the
-wait's learned `email` senders (step 2; a learned `mail.example.com` matches neither
-`example.com` nor `other.example.com`, and a learned `example.com` does not match
-`mail.example.com`); for SMS, which gives only codes, the text names the site's
-registrable domain as a whole host name (step 1), or the sender equals one of the wait's
-learned `sms` senders, both trimmed and compared ignoring case (step 2). A text with a
-WebOTP line
-(`@site #code`) names only the site that line gives, whatever other domains it holds;
-otherwise a URL or domain in it counts, never a part of a longer name such as
-`notluma.com` or `evil_luma.com`. No IP address passes as a site, a listed domain, a
-DMARC domain or a link's host. The model check (step 3 of both, for mail of another
-domain and SMS that name the site only in words) is not built, so such a source matches
-nothing. A code wait takes the one distinct code of `codeLength` (any length without
-one); a link wait, from mail that passed step 1 or 2 only, the one distinct `https`
-link, by its normalized URL, whose host's registrable domain is the site or that of a
-learned `email` sender and that has no user name or password, and it is given that
-normalized URL. Exactly one matching wait is given the value (`handled`); two or
-more become `ambiguous` (`not_applicable`); a matching wait that already holds a value
-becomes `spoiled` (`handled`), and one already ambiguous or spoiled stays the person's
-(`not_applicable`), so fumi still tells the person. Each result is kept by `operationId`
-with its `requestSha256` for seven days: the same pair again, or `receipt()`, answers it
-without matching again; the same `operationId` with another hash answers
-`not_applicable` without matching, and `receipt()` answers `not_found` for that hash.
-Offers run one at a time (`blockConcurrencyWhile`). If sealing the value fails, the
-wait is spoiled and the source answers `not_applicable`, as nothing of it was stored;
-the failure is caught so the object is never reset.
+ISO timestamp or null as `receivedAt`, bounded strings, at most 20 codes of 4 to 10
+digits and 50 `https` links of at most 2,048 characters; a source that fails matches
+nothing and leaves no result. A source matches a wait when fumi's receive time is in
+`[since, expires)` (none matches nothing), the channel fits, and: for mail, the
+DMARC-passing domain's registrable domain is the site (step 1), or the domain equals,
+ignoring case and a trailing dot, one of the wait's learned `email` senders (step 2; a
+learned `mail.example.com` matches neither `example.com` nor `other.example.com`, and a
+learned `example.com` does not match `mail.example.com`); for SMS, which gives only
+codes, the text names the site's registrable domain as a whole host name (step 1), or
+the sender equals one of the wait's learned `sms` senders, both trimmed and compared
+ignoring case (step 2). A text with a WebOTP line (`@site #code`) names only the site
+that line gives, whatever other domains it holds; otherwise a URL or domain in it
+counts, never a part of a longer name such as `notluma.com` or `evil_luma.com`. No IP
+address passes as a site, a listed domain, a DMARC domain or a link's host. The model
+check (step 3 of both, for mail of another domain and SMS that name the site only in
+words) is not built, so such a source matches nothing. A code wait takes the one
+distinct code of `codeLength` (any length without one); a link wait, from mail that
+passed step 1 or 2 only, the one distinct `https` link, by its normalized URL, whose
+host's registrable domain is the site or a learned `email` sender itself and that has no
+user name or password, and it is given that normalized URL. Exactly one matching wait is
+given the value (`handled`); two or more become `ambiguous` (`not_applicable`); a
+matching wait that already holds a value becomes `spoiled` (`handled`), and one already
+ambiguous or spoiled stays the person's (`not_applicable`), so fumi still tells the
+person. Each result is kept by `operationId` with its `requestSha256` for seven days:
+the same pair again, or `receipt()`, answers it without matching again; the same
+`operationId` with another hash answers `not_applicable` without matching, and
+`receipt()` answers `not_found` for that hash. Offers run one at a time
+(`blockConcurrencyWhile`). If sealing the value fails, the wait is spoiled and the
+source answers `not_applicable`, as nothing of it was stored; the failure is caught so
+the object is never reset.
 
 The value is stored only sealed to the wait's key: an ephemeral P-256 ECDH key,
 HKDF-SHA-256 with the wait ID as salt and `pateat code-wait v1` as info, and AES-256-GCM

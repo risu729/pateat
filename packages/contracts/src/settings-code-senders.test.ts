@@ -8,6 +8,7 @@ import {
   learnCodeSender,
   localSettingsSchema,
   MAX_CODE_SENDERS,
+  MAX_CODE_SENDERS_BYTES,
   MAX_CODE_WAIT_SENDERS,
   MAX_SETTINGS_DOCUMENT_BYTES,
   newestCodeSenders,
@@ -128,6 +129,28 @@ describe("learning a code sender (ADR 0092)", () => {
     expect(learnCodeSender(full, { ...full[0]!, learnedAt: at(59) })).toHaveLength(
       MAX_CODE_SENDERS,
     );
+  });
+
+  it(`keeps the list within ${MAX_CODE_SENDERS_BYTES} bytes when names are long`, () => {
+    // A site of 71 characters and a sender of 191: 300 of them take about 100 KiB.
+    const label = (index: number, fill: string) =>
+      `${String(index).padStart(3, "0")}${fill.repeat(60)}`;
+    const site = (index: number) => `${label(index, "s")}.example`;
+    const sender = (index: number) => `${label(index, "a")}.${label(index, "b")}.${site(index)}`;
+    const entries = Array.from({ length: MAX_CODE_SENDERS }, (_, index) =>
+      email(sender(index), index % 60, site(index)),
+    );
+    const kept = newestCodeSenders(entries);
+    const bytes = new TextEncoder().encode(JSON.stringify(kept)).length;
+    expect(bytes).toBeLessThanOrEqual(MAX_CODE_SENDERS_BYTES);
+    expect(kept.length).toBeGreaterThan(50);
+    expect(kept.length).toBeLessThan(MAX_CODE_SENDERS);
+    // The newest learned are the ones kept.
+    expect(kept).toContainEqual(entries[59]);
+    expect(kept).not.toContainEqual(entries[0]);
+    expect(v.is(localSettingsSchema, settings(kept))).toBe(true);
+    expect(v.is(localSettingsSchema, settings(entries))).toBe(false);
+    expect(settingsDocumentBytes(settings(kept))).toBeLessThan(MAX_SETTINGS_DOCUMENT_BYTES);
   });
 
   it("drops the same entries on every device when instants tie", () => {

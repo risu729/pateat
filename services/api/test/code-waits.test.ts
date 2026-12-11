@@ -580,16 +580,16 @@ describe("matching links", () => {
 
   it("gives a learned mail sender's links, and only from its mail or the site's", async () => {
     const device = await enrollOwner();
-    const senders = learned(["mail.anthropic.com"]);
+    const senders = learned(["anthropic.com"]);
     const wait = await register(device, { site: "claude.ai", kind: "link", senders });
     const links = [link("https://anthropic.com/magic?token=synthetic")];
-    // A learned sender's registrable domain gives links, but only in mail that passed the
-    // site's or a learned sender's check.
+    // A learned sender gives links of its domain, but only in mail that passed the site's
+    // or a learned sender's check.
     expect(
       await offer(device, mail({ authenticatedDomain: "other.example", codes: [], links })),
     ).toBe("not_applicable");
     expect(
-      await offer(device, mail({ authenticatedDomain: "mail.anthropic.com", codes: [], links })),
+      await offer(device, mail({ authenticatedDomain: "anthropic.com", codes: [], links })),
     ).toBe("handled");
     expect(await readyCode(device, wait)).toMatchObject({
       kind: "link",
@@ -606,9 +606,13 @@ describe("matching links", () => {
       expect(await offer(device, mail({ authenticatedDomain, codes: [], links }))).toBe(
         "not_applicable",
       );
-    const wait = { site: "claude.ai", senders: learned(["mail.anthropic.com"]) };
+    const wait = { site: "claude.ai", senders: learned(["anthropic.com"]) };
     expect(linkHostFits("www.anthropic.com", wait)).toBe(true);
     expect(linkHostFits("claude.ai", wait)).toBe(true);
+    // A learned sender that is not a registrable domain itself gives no link host.
+    const sub = { site: "claude.ai", senders: learned(["mail.anthropic.com"]) };
+    expect(linkHostFits("mail.anthropic.com", sub)).toBe(false);
+    expect(linkHostFits("www.anthropic.com", sub)).toBe(false);
     expect(linkHostFits("anthropic.com.example", wait)).toBe(false);
     expect(linkHostFits("192.0.2.1", { ...wait, senders: learned(["192.0.2.1"]) })).toBe(false);
   });

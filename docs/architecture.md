@@ -4379,13 +4379,13 @@ The owner part `codeSenders` holds at most 300 senders learned for a site's code
 lowercase domain that passed DMARC, or `sms` with the trimmed sender the phone reported
 (at most 32 characters), and the ISO 8601 instant it was learned. There is one entry per
 site, channel and sender, ignoring case (`codeSenderKey`); `learnCodeSender` replaces an
-entry learned again in place with its new instant and, past 300, drops the entry learned
-longest ago, and device sync merges the list entry by entry like `ssoMappings` and then
-drops the oldest learned past 300 the same way, so two devices that each learned some
-never refuse a merge. An import counts each changed sender as another setting. Nothing
-adds to the list yet: the `sent-code` handler learns a sender after a login that a code
-matched through the model check completed (ADR 0092, deliveries 5 and 6). No settings
-page shows or edits it.
+entry learned again in place with its new instant and, past 300 entries or 32 KiB of
+JSON (`MAX_CODE_SENDERS_BYTES`), drops the entry learned longest ago, and device sync
+merges the list entry by entry like `ssoMappings` and then drops the oldest learned past
+those caps the same way, so two devices that each learned some never refuse a merge. An
+import counts each changed sender as another setting. Nothing adds to the list yet: the
+`sent-code` handler learns a sender after a login that a code matched through the model
+check completed (ADR 0092, deliveries 5 and 6). No settings page shows or edits it.
 
 The extension's side of a wait (`apps/extension/src/service/code-waits.ts`, not used by
 logins yet) sends only the page's registrable domain (none for an IP address,

@@ -58,6 +58,11 @@ export class CodeWaits extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    // A table made before waits carried their senders is dropped: a wait lives ten minutes
+    // at most, and no login used one before this column existed.
+    const columns = ctx.storage.sql.exec<{ name: string }>("PRAGMA table_info(waits)").toArray();
+    if (columns.length && !columns.some((column) => column.name === "senders"))
+      ctx.storage.sql.exec("DROP TABLE waits");
     ctx.storage.sql.exec(`
       CREATE TABLE IF NOT EXISTS waits (
         id TEXT PRIMARY KEY,

@@ -212,8 +212,8 @@ that site, and later sources from it match without a model call:
 - Only a code learns a sender, and only one that matched through the model; a link
   never does.
 - They merge between devices entry by entry like the other synced lists
-  ([ADR 0076](0076-settings-profiles-delivered.md)). The list holds at most 300 entries;
-  past that the oldest learned entry goes.
+  ([ADR 0076](0076-settings-profiles-delivered.md)). The list holds at most 300 entries
+  and 32 KiB of JSON; past that the oldest learned entry goes.
 - No settings page shows or edits them (owner, 05:43 UTC). A wrong one lets that
   sender's codes skip the model for that site and its mail's links match; the recipient
   check on the device and the one-wait rule still hold.

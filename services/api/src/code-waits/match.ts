@@ -60,12 +60,13 @@ export function mailStep(
 
 /**
  * Whether a link's host may sign in for a wait: its registrable domain is the wait's site
- * or that of one of the wait's learned email senders.
+ * or one of the wait's learned email senders itself, so a learned `mail.example.com` gives
+ * no link host.
  */
 export function linkHostFits(host: string, wait: Pick<MatchedWait, "site" | "senders">): boolean {
   const found = siteOf(host);
   if (found === undefined || siteOf(wait.site) !== wait.site) return false;
-  return found === wait.site || wait.senders.email.some((learned) => siteOf(learned) === found);
+  return found === wait.site || wait.senders.email.some((learned) => plainHost(learned) === found);
 }
 
 /**

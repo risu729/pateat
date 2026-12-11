@@ -71,6 +71,14 @@ export type CodeSender = v.InferOutput<typeof codeSenderSchema>;
 
 /** At most this many learned senders; past it the oldest learned one goes (ADR 0092). */
 export const MAX_CODE_SENDERS = 300;
+/**
+ * At most this many UTF-8 bytes of the list's JSON, so it never pushes the 120 KiB settings
+ * document over its cap: 300 usual entries take about 30 KiB, long names fewer entries.
+ */
+export const MAX_CODE_SENDERS_BYTES = 32 * 1024;
+
+const listBytes = (senders: readonly CodeSender[]) =>
+  new TextEncoder().encode(JSON.stringify(senders)).length;
 
 /**
  * The key of a learned sender: one entry per site, channel and sender. A sender is compared
@@ -86,15 +94,17 @@ export const codeSendersSchema = v.pipe(
     (senders) => new Set(senders.map(codeSenderKey)).size === senders.length,
     "Duplicate code senders",
   ),
+  v.check((senders) => listBytes(senders) <= MAX_CODE_SENDERS_BYTES, "Too many code senders"),
 );
 
 /**
- * `senders` cut to `MAX_CODE_SENDERS` by dropping the oldest learned ones, in their order.
- * Among entries learned at the same instant the one with the smaller key goes first, so
- * every device keeps the same ones.
+ * `senders` cut to `MAX_CODE_SENDERS` entries and `MAX_CODE_SENDERS_BYTES` by dropping the
+ * oldest learned ones, in their order. Among entries learned at the same instant the one
+ * with the smaller key goes first, so every device keeps the same ones.
  */
 export function newestCodeSenders(senders: readonly CodeSender[]): CodeSender[] {
-  if (senders.length <= MAX_CODE_SENDERS) return [...senders];
+  if (senders.length <= MAX_CODE_SENDERS && listBytes(senders) <= MAX_CODE_SENDERS_BYTES)
+    return [...senders];
   const learned = (entry: CodeSender) => parseInstant(entry.learnedAt) ?? -1n;
   // Sorted on a copy: packages that read the contracts compile without ES2023's toSorted.
   const oldestFirst = [...senders].sort((left, right) => {
@@ -102,8 +112,15 @@ export function newestCodeSenders(senders: readonly CodeSender[]): CodeSender[] 
     if (a !== b) return a < b ? -1 : 1;
     return codeSenderKey(left) < codeSenderKey(right) ? -1 : 1;
   });
-  const dropped = new Set(oldestFirst.slice(0, senders.length - MAX_CODE_SENDERS));
-  return senders.filter((entry) => !dropped.has(entry));
+  const dropped = new Set(oldestFirst.slice(0, Math.max(0, senders.length - MAX_CODE_SENDERS)));
+  let kept = senders.filter((entry) => !dropped.has(entry));
+  for (const entry of oldestFirst) {
+    if (listBytes(kept) <= MAX_CODE_SENDERS_BYTES) break;
+    if (dropped.has(entry)) continue;
+    dropped.add(entry);
+    kept = kept.filter((known) => known !== entry);
+  }
+  return kept;
 }
 
 /**
