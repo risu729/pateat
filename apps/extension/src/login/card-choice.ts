@@ -136,3 +136,39 @@ export function chooseCard(input: {
   if (all) return { card: all, by: "default" };
   return {};
 }
+
+/** Why the keyboard shortcut opens the popup instead of filling a card. */
+export type CardShortcutHold =
+  /** The page shows no card form Pateat knows of, or on a site it leaves out. */
+  | "no-section"
+  /** The page holds no card form Pateat may fill now, or a judgement still runs. */
+  | "not-ready"
+  /** The site's default and the card the page's digits decide differ. */
+  | "conflict"
+  /** No step of the order decides a card, and no card was filled on this device. */
+  | "undecided";
+
+/**
+ * The card the keyboard shortcut fills (ADR 0035 amendment of 2026-12-11), from the
+ * popup's section for the tab: the card the section chooses (`chooseCard`: the only one,
+ * the site's default, the one the page's digits decide, the default for all sites), else
+ * the card last filled on this device (`uses`, by {@link cardKey}). None while the page is
+ * not ready to fill or the site's default and the digits' card differ: the popup opens then.
+ */
+export function shortcutCard(
+  section: CardSection | undefined,
+  uses: ReadonlyMap<string, number>,
+): { card: CardChoice; by: CardChoiceSource | "last-used" } | { hold: CardShortcutHold } {
+  if (!section?.documentId) return { hold: "no-section" };
+  if (!section.ready || section.pending) return { hold: "not-ready" };
+  if (section.conflict) return { hold: "conflict" };
+  const { preselect } = section;
+  const chosen = preselect && section.cards.find((card) => cardKey(card) === cardKey(preselect));
+  if (preselect && chosen) return { card: chosen, by: preselect.by };
+  let last: { card: CardChoice; at: number } | undefined;
+  for (const card of section.cards) {
+    const at = uses.get(cardKey(card));
+    if (at !== undefined && (!last || at > last.at)) last = { card, at };
+  }
+  return last ? { card: last.card, by: "last-used" } : { hold: "undecided" };
+}

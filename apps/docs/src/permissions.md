@@ -8,7 +8,7 @@ its manifest and what Pateat does with it.
 | Access to all sites (`https://*/*` and `http://*/*`) | Finding and completing login pages, answering passkey requests, and reaching your Bitwarden server, Pateat service and, with your own key, Anthropic's API |
 | `storage` | Keeping its settings, recipe copy, vault connection records, service pairing and Anthropic API key in Chrome |
 | `offscreen` | Running the Bitwarden SDK in a hidden extension page, where it decrypts the vault and signs passkey requests |
-| `alarms` | Checking every 5 minutes, even while its service worker sleeps, whether the vault is due to sync again, and ending a vault timeout |
+| `alarms` | Checking every 5 minutes, even while its service worker sleeps, whether the vault is due to sync again; ending a vault timeout; ending a login's wait for the site's answer to a step; and taking the card shortcut's mark off the toolbar icon |
 | `idle` | Locking the vaults, or logging out, when the computer goes idle or is locked, if you chose that [vault timeout](./setup.md#vault-timeout); Chrome shows no warning for it |
 
 Pateat does not request `tabs`, `scripting`, `activeTab`, `cookies`, `webRequest`,

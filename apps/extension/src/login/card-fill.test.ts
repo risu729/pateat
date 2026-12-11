@@ -8,7 +8,10 @@ vi.mock("wxt/browser", () => ({ browser: { tabs: {}, runtime: {} } }));
 
 const { createCardFill, destinationAllowed, documentValues } = await import("./card-fill");
 const { createCardFrameReports } = await import("./card-form-describe");
+const { createCardFillWatches, createCardShortcut } = await import("./card-shortcut");
+const { createCardNotices } = await import("./card-notice");
 type CardFillLine = import("./card-fill").CardFillLine;
+type CardFillDone = import("./card-fill").CardFillDone;
 
 // ADR 0035 amendment of 2026-12-11: the popup's card Fill in the worker. Synthetic pages,
 // vault labels and card values only; the test card number is a well-known test number.
@@ -236,6 +239,7 @@ function setup(
     pause?: PauseState;
     vouch?: Vouch;
     waitMs?: number;
+    filled?: (done: CardFillDone) => void;
   } = {},
 ) {
   const vaults = options.catalog ?? catalog();
@@ -247,6 +251,7 @@ function setup(
   const got = new Map<string, unknown>();
   const sent: { documentId: string; type: string }[] = [];
   const notes: unknown[][] = [];
+  const done: CardFillDone[] = [];
   const askMasterPassword = vi.fn(async () => options.reprompt ?? "verified");
   let pause = options.pause;
   const pauseOf = vi.fn(async () => pause);
@@ -289,6 +294,10 @@ function setup(
     uses: { all: async () => new Map(), note: async (...args) => void notes.push(args) },
     askMasterPassword,
     report: (line) => lines.push(line),
+    filled: (entry) => {
+      done.push(entry);
+      options.filled?.(entry);
+    },
     pause: pauseOf,
     tab: async () => ({ url }),
     send: async (target, message) => {
@@ -351,6 +360,7 @@ function setup(
     got,
     sent,
     notes,
+    done,
     askMasterPassword,
     pauseOf,
     setPause: (next: PauseState | undefined) => (pause = next),
@@ -410,6 +420,99 @@ describe("the popup's card Fill", () => {
       expect.objectContaining({ outcome: "filled", documents: 2, frames: 1 }),
     ]);
     expect(JSON.stringify(run.lines)).not.toMatch(/4111|1111|123|TARO|04\/31/u);
+  });
+
+  it("names the documents that hold a fill's values, and marks the shortcut's lines", async () => {
+    const popup = setup();
+    await popup.press();
+    // The popup's Fill is no shortcut's: its lines carry no mark.
+    expect(popup.lines.some((line) => "via" in line)).toBe(false);
+    expect(popup.done).toEqual([
+      {
+        tabId: TAB,
+        top: "top-1",
+        fillId: expect.any(String),
+        documents: [
+          { frameId: 0, documentId: "top-1" },
+          { frameId: 3, documentId: "pay-1" },
+        ],
+        at: expect.any(Number),
+      },
+    ]);
+    const run = setup();
+    await expect(
+      run.fill.fill(
+        { tabId: TAB, documentId: "top-1", connectionId: "personal", itemId: "card-1" },
+        { via: "shortcut", by: "last-used" },
+      ),
+    ).resolves.toMatchObject({ ok: true });
+    expect(run.lines).toEqual([
+      expect.objectContaining({ document: "top", outcome: "filled", via: "shortcut" }),
+      expect.objectContaining({ document: "frame", outcome: "filled", via: "shortcut" }),
+      expect.objectContaining({ outcome: "filled", via: "shortcut", by: "last-used" }),
+    ]);
+    expect(run.lines[0]).not.toHaveProperty("by");
+    // A refused shortcut fill is marked too, and records no watch.
+    const moved = setup();
+    moved.navigate(`${SHOP}/thanks`);
+    await moved.fill.fill(
+      { tabId: TAB, documentId: "top-1", connectionId: "personal", itemId: "card-1" },
+      { via: "shortcut", by: "only" },
+    );
+    expect(moved.lines.at(-1)).toMatchObject({
+      outcome: "page-changed",
+      via: "shortcut",
+      by: "only",
+    });
+    expect(moved.done).toEqual([]);
+  });
+
+  it("answers the shortcut the popup's section for the tab as its state is now", async () => {
+    const run = setup();
+    const shown = await run.fill.sectionOf(TAB);
+    expect(shown).toMatchObject({
+      section: { documentId: "top-1", ready: true },
+      page: `${SHOP}/checkout`,
+    });
+    run.setState(undefined);
+    expect(await run.fill.sectionOf(TAB)).toEqual({});
+  });
+
+  it("fills once when the shortcut is pressed while another fill is finishing", async () => {
+    // The session store answers after a turn of the event loop, as `storage.session` does.
+    let stored: unknown;
+    const later = <T>(value: T) => new Promise<T>((resolve) => setTimeout(resolve, 0, value));
+    const watches = createCardFillWatches({
+      getValue: () => later(stored),
+      setValue: async (value) => {
+        stored = await later(value);
+      },
+    });
+    const run = setup({ filled: (entry) => void watches.note(entry) });
+    const first = run.press();
+    const shortcut = createCardShortcut({
+      state: (tabId) => run.fill.sectionOf(tabId),
+      fill: (request, marker) => run.fill.fill(request, marker),
+      idle: (tabId) => run.fill.idle(tabId),
+      // The press reads the card's uses while the popup's Fill finishes.
+      uses: { all: async () => (await first, new Map()) },
+      watches,
+      ask: async (_target, message) => ({
+        ok: true,
+        watching: run.done.some((entry) => entry.fillId === (message as { fillId: string }).fillId),
+      }),
+      openPopup: async () => undefined,
+      notices: createCardNotices({
+        store: { getValue: async () => undefined, setValue: async () => undefined },
+        badge: { card: () => undefined },
+      }),
+      report: () => undefined,
+    });
+    const pressed = shortcut.press({ id: TAB });
+    await expect(first).resolves.toMatchObject({ ok: true });
+    await expect(pressed).resolves.toEqual({ kind: "popup", reason: "watching", opened: true });
+    expect(run.done).toHaveLength(1);
+    expect(run.lines.filter((line) => line.outcome === "filled" && !line.document)).toHaveLength(1);
   });
 
   it("refuses when the tab shows another page, or the state is for another document", async () => {
@@ -680,8 +783,15 @@ describe("the popup's card Fill", () => {
     await asking;
     await expect(run.press()).resolves.toEqual({ ok: false, reason: "busy" });
     expect(run.lines.at(-1)).toMatchObject({ outcome: "busy" });
+    // `idle` settles once the fill that holds the tab ends, and at once in a free tab.
+    let idle = false;
+    void run.fill.idle(TAB).then(() => (idle = true));
+    await run.fill.idle(TAB + 1);
+    expect(idle).toBe(false);
     release();
     await expect(first).resolves.toMatchObject({ ok: true });
+    await run.fill.idle(TAB);
+    expect(idle).toBe(true);
     // Once it ended, the tab takes the next one.
     await expect(run.press()).resolves.toMatchObject({ ok: true });
     expect(run.sent.filter((entry) => entry.documentId === "pay-1")).toHaveLength(2);

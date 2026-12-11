@@ -243,7 +243,8 @@ A new verification page may be described to make a recipe, even when filling is 
 restarted extension worker does not replay an uncertain fill; a reloaded page is a new
 page. After a browser restart, Pateat needs a newly confirmed login in the tab before it
 fills a verification page with that login's account. Outside a login, Pateat fills only
-card forms, and only when you press **Fill** in the popup's **Card details**; with
+card forms, and only when you press **Fill** in the popup's **Card details** or the card
+shortcut below; with
 **Other personal-detail forms** set to **Off** for a site, it fills no card there.
 Personal details asked during a login follow the **Sign-in pages** setting.
 
@@ -342,9 +343,28 @@ fill. These checks catch the usual ways of hiding an input, not every one: a pag
 hiding an input can still do so, as with a text shadow drawn over it, and a page's own
 scripts can read the card details once they are filled in any case, so fill a card only
 on a site you trust with it. Check the details, then submit the form yourself. Pateat
-never fills a card without **Fill**, and nothing under the inputs or in the page's menu
-offers one. When nothing can be filled, the popup says why, such as a locked vault or a
-page that is still being checked.
+never fills a card without **Fill** or the card shortcut, and nothing under the inputs
+or in the page's menu offers one. When nothing can be filled, the popup says why, such
+as a locked vault or a page that is still being checked.
+
+A keyboard shortcut can fill a card without the popup. It has no key until you set one:
+open `chrome://extensions/shortcuts` and give Pateat's **Fill a card into the page's
+payment form** a key. On a payment page, the shortcut fills the card the popup would
+choose, as above, or else the card you last filled on this device, with the same checks
+as **Fill** (and the master password for a card that asks for it). Pateat's toolbar icon
+then shows a green `✓` for that tab, and its tooltip names the card and where its
+details went, such as "Pateat filled Visa: Card number, Security code →
+pay.example.com". When nothing was filled, the icon shows a red `!` and the tooltip says
+why; when the popup could not open, it shows `?` and the tooltip asks you to click the
+icon. The mark goes when the tab moves to another page or the card's vault locks.
+Whether the card is still in the page is checked when the tab loads or moves, and the
+mark goes at once when the page takes the details back; otherwise it stays for up to 10
+minutes. Pateat asks for no extra permission for this. The
+shortcut opens the popup instead when no card is decided, when the site's default card
+and the page's digits name different cards, when the page is not ready (still being
+checked, paused, or showing no card form Pateat knows of), when the card item cannot be
+used, and when you press it again while the card it filled is still in the page, so a
+page never gets a second card this way.
 
 To try a login that automatic conditions have stopped, choose the page and matching
 account in the popup and press **Log in now**. It works on a paused site, in a private

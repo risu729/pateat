@@ -61,7 +61,7 @@ export function CardDefaults({
             tone: "idle",
             icon: Info,
             text: t(
-              "On a payment page the popup chooses the only card, else the site's default card, else the card whose last digits the page shows, else the default card for all sites. Applies on all your devices.",
+              "On a payment page the popup chooses the only card, else the site's default card, else the card whose last digits the page shows, else the default card for all sites. The keyboard shortcut fills the same card, or else the card last used on this device. Applies on all your devices.",
             ),
           },
         ]}

@@ -182,6 +182,8 @@ function install(view: Window, origin: string, pathname = "/checkout") {
       return { fillId, result };
     },
     clear: (fillId: string) => tell({ version: 1, type: "card.fill.clear", fillId }),
+    /** The shortcut's question: does this document still watch the fill's values? */
+    watching: (fillId: string) => tell({ version: 1, type: "card.fill.watching", fillId }),
     hints: (target: CardFillInput["target"]) => tell({ version: 1, type: "card.hints", target }),
   };
 }
@@ -906,6 +908,22 @@ describe("the popup's card Fill in a document", () => {
     await filled.clear(fillId);
     expect(value(window, "number")).toBe("");
     expect(value(window, "cvc")).toBe("");
+  });
+
+  it("tells the shortcut whether it still watches a fill's values", async () => {
+    document.body.innerHTML = `<form><input id="number" type="tel"></form>`;
+    const filled = install(window, TOP);
+    const inputs = [{ field: "card-number" as const, target: byId("number") }];
+    const { fillId } = await filled.fill(inputs);
+    expect(await filled.watching(fillId)).toEqual({ ok: true, watching: true });
+    expect(await filled.watching(crypto.randomUUID())).toEqual({ ok: true, watching: false });
+    // A submitted form ends the watch: its values are the person's to send.
+    document.forms[0]!.addEventListener("submit", (event) => event.preventDefault());
+    document.forms[0]!.requestSubmit();
+    expect(await filled.watching(fillId)).toEqual({ ok: true, watching: false });
+    const again = await filled.fill(inputs); // So does the worker's word.
+    await filled.clear(again.fillId);
+    expect(await filled.watching(again.fillId)).toEqual({ ok: true, watching: false });
   });
 
   it("takes back a fill the worker gave up while it ran, and watches nothing", async () => {

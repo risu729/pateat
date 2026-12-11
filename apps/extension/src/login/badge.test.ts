@@ -803,3 +803,65 @@ describe("site count", () => {
     expect(h.calls.filter((call) => call.tabId === 8)).toHaveLength(1);
   });
 });
+
+describe("the card shortcut's notice (ADR 0035)", () => {
+  const TEAL = { color: "#115e59", textColor: "#ffffff" };
+  const counted = (usable: number) =>
+    ({ kind: "count", count: { usable, matching: usable, unevaluated: 0 } }) as const;
+  const filled = (until = Date.now() + 60_000) => ({
+    mark: "filled" as const,
+    until,
+    title: () => "Pateat filled Visa: Card number → shop.example",
+  });
+
+  it("shows below a waiting choice and over a pause, a result and the count, until it ends", async () => {
+    const h = harness();
+    h.badge.loaded(tabId, `${origin}/pay`);
+    h.badge.count(tabId, origin, counted(2));
+    h.badge.paused(tabId, { rule: true });
+    h.badge.card(tabId, filled());
+    await h.flush();
+    expect(h.view()).toMatchObject({
+      ...SUCCEEDED,
+      title: "Pateat filled Visa: Card number → shop.example",
+    });
+    h.badge.choice(tabId, { count: 2 });
+    await h.flush();
+    expect(h.view()).toMatchObject({ text: "2", ...CHOICE });
+    h.badge.choice(tabId, undefined);
+    h.badge.paused(tabId, undefined);
+    await h.flush();
+    expect(h.view().text).toBe("✓");
+    // Its bound ends it, and the count comes back.
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(h.view()).toMatchObject({ text: "2", ...TEAL });
+    h.badge.card(tabId, { mark: "failed", until: Date.now() + 1000, title: () => "failed" });
+    await h.flush();
+    expect(h.view()).toMatchObject({ ...FAILED, title: "failed" });
+    h.badge.card(tabId, { mark: "choose", until: Date.now() + 1000, title: () => "choose" });
+    await h.flush();
+    expect(h.view()).toMatchObject({ text: "?", ...CHOICE, title: "choose" });
+    h.badge.card(tabId, undefined);
+    await h.flush();
+    expect(h.view().text).toBe("2");
+  });
+
+  it("goes with another origin's page, moves with a replaced tab, and redraws after a restart", async () => {
+    const h = harness();
+    h.badge.loaded(tabId, `${origin}/pay`);
+    h.badge.card(tabId, filled());
+    h.badge.replaced(8, tabId);
+    await h.flush();
+    expect(h.view(8).text).toBe("✓");
+    // Chrome resets the badge of a new page; the notice does not come back on it.
+    h.badge.loaded(8, "https://other.example/");
+    h.badge.count(8, "https://other.example", counted(1));
+    await h.flush();
+    expect(h.view(8)).toMatchObject({ text: "1", ...TEAL });
+    // A worker that never drew the tab clears what a stopped worker left on it.
+    const restarted = harness();
+    restarted.badge.card(9, undefined);
+    await restarted.flush();
+    expect(restarted.view(9)).toMatchObject(NONE);
+  });
+});

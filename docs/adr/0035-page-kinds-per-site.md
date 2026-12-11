@@ -13,7 +13,7 @@ not. Its card part is being designed: the owner's answers so far are in the
 [amendment of 2026-12-11](#amendment-2026-12-11-card-details-on-payment-forms-decisions-so-far),
 and its judgement of card inputs, the device's descriptions of a payment page, and when
 the worker sends a page, what it keeps and each tab's state, the popup's card section
-with its **Fill**, and default cards are built; the keyboard shortcut is not.
+with its **Fill**, default cards and the keyboard shortcut are built.
 Deliveries 2 and 3 conservatively leave code inputs and software keyboards to the
 person. Delivery 3's session scope and conservative input limits are recorded below.
 Amends [ADR 0012](0012-inference-request-log.md) (retention of evaluation rows) and
@@ -1167,9 +1167,9 @@ on 2026-12-11. The judgement of card inputs
 page and its local hint ([below](#implementation-of-the-page-descriptions)), and when
 the worker sends a page, the judgements it keeps and each tab's state
 ([below](#implementation-of-the-triggers-and-the-kept-judgements)), and the popup's card
-section and its **Fill** ([below](#implementation-of-the-popups-fill)), and default
-cards ([below](#implementation-of-the-default-cards)) are built. The keyboard shortcut
-is not built yet.
+section and its **Fill** ([below](#implementation-of-the-popups-fill)), default
+cards ([below](#implementation-of-the-default-cards)) and the keyboard shortcut
+([below](#implementation-of-the-keyboard-shortcut)) are built.
 
 Decisions (owner, 2026-12-11, on decision cards after a subagent-reviewed proposal; the
 keyboard shortcut below widens the first one):
@@ -1258,6 +1258,15 @@ frame; the popup shows the top site prominently for that reason.
   When the site's default and the card the last digits decide differ, the shortcut
   opens the popup, since a page that replaces a card shows the old card's digits.
   Rejected: the last-used card only, as the official extension does, and defaults only.
+- Where the shortcut shows what it did (2026-12-11 15:45 UTC, on a decision card): the
+  toolbar icon's badge and its tooltip (the action's title) for the tab. After a fill
+  the badge marks it and the tooltip names the card and where each detail went, such as
+  "Pateat filled Visa: Card number, Security code → shop.example"; a press that filled
+  nothing, or whose popup could not open, says so there too. Rejected: a Chrome
+  notification, which needs the `notifications` permission (the official extension
+  declares it for its notices), and opening the popup after the fill to show the result,
+  which would undo "without the popup". Pateat asks for no new permission for the
+  shortcut.
 
 All the card questions of the proposal are answered; building it is the next step.
 
@@ -1676,8 +1685,9 @@ The agent's choices, not confirmed by the owner:
 ### Implementation of the popup's Fill
 
 The fourth part shows the tab's card form in the popup and fills a card item when the
-person presses **Fill** there. The keyboard shortcut is not built yet; the card the
-popup preselects follows the order of the
+person presses **Fill** there; the
+[keyboard shortcut](#implementation-of-the-keyboard-shortcut) runs the same **Fill**.
+The card the popup preselects follows the order of the
 [default cards](#implementation-of-the-default-cards).
 
 - The popup asks `card.state` when it opens, so the section shows at once, then
@@ -2045,7 +2055,8 @@ The agent's choices, not confirmed by the owner:
 ### Implementation of the default cards
 
 The fifth part stores the person's default cards and makes the popup preselect a card by
-the owner's order. The keyboard shortcut, which reads the same choice, is not built yet.
+the owner's order. The [keyboard shortcut](#implementation-of-the-keyboard-shortcut)
+reads the same choice.
 
 - The settings hold `cardSiteDefaults`, one entry per site, and `cardDefault`, the one
   for all sites (`packages/contracts/src/settings/card-defaults.ts`), each absent while
@@ -2069,7 +2080,7 @@ the owner's order. The keyboard shortcut, which reads the same choice, is not bu
   one the synced policy no longer allows with its number is ignored, and the next step
   of the order decides. When the site's default and the digits' card differ, no card is
   chosen and the section says `conflict`, with a line that the page shows another card's
-  digits; the shortcut will open the popup then. The section names why a card was chosen
+  digits; the shortcut opens the popup then. The section names why a card was chosen
   (`preselect.by`: `only`, `site-default`, `page-digits` or `default`) and the defaults
   among its cards (`defaults.site`, `defaults.all`), which the popup marks "Default for
   this site" and "Default for all sites" beside the card's account. The cards stay in
@@ -2121,3 +2132,127 @@ The agent's choices, not confirmed by the owner:
   standing. A page with no registrable domain, as a bare public suffix, takes no site
   default.
 - The conflict line is neutral and names no digits.
+
+### Implementation of the keyboard shortcut
+
+The sixth part is the keyboard shortcut: a press fills the card the owner's order
+decides without the popup, or opens the popup.
+
+- The manifest declares the command `fill_card`, described as "Fill a card into the
+  page's payment form" (「ページの支払いフォームにカード情報を入力」, by Chrome's own UI
+  language from `public/_locales`), with no suggested key, as the official extension's
+  `autofill_card` has none: the person sets one at `chrome://extensions/shortcuts`. The
+  worker hears it in `commands.onCommand`
+  (`apps/extension/src/login/card-forms-runtime.ts`,
+  `apps/extension/src/login/card-shortcut.ts`) for the tab Chrome names, the active tab
+  of the focused window.
+- A press reads the popup's section for the tab as its card state is now (`sectionOf`,
+  what `card.state` answers), judging nothing. Its card is the one the section chooses
+  (`chooseCard`: the only card, the site's default, the one the page's last four digits
+  or brand decide, the default for all sites), else the card listed there that was last
+  filled on this device (`pateat.card-uses.v1`; `shortcutCard` in
+  `apps/extension/src/login/card-choice.ts`). The popup opens instead
+  (`action.openPopup` for the tab's window) when the tab has no section (a page with no
+  card form Pateat knows of, a site the exclusions or the allowed sites leave out, a
+  page that is not https), when the section is not ready (a judgement runs, a look
+  stopped, as on a paused site, in a private window before the popup asked, with
+  `personal-details` off or a locked vault, or the page holds no complete form), when
+  the site's default and the digits' card differ (`conflict`), and when nothing decides
+  a card. A page never judged opens the popup, whose own trigger judges it.
+- A decided card is filled by the popup's **Fill** itself (`card.fill`'s worker side,
+  with the section's top document): every check it makes, its one fill per tab (`busy`),
+  the site's pause read again, the master password of a re-prompt card asked every time
+  in the account chooser's window, and the card's use recorded. A fill refused with
+  `page-changed` or `not-ready`, or for an item that is no card Pateat may use
+  (`not-a-card`), opens the popup, as before a fill; any other refusal is shown on the
+  badge (below).
+- What a press did shows on the toolbar icon's badge and its tooltip for the tab
+  ([decision](#amendment-2026-12-11-card-details-on-payment-forms-decisions-so-far),
+  `apps/extension/src/login/card-notice.ts`, drawn by the login badge of
+  [ADR 0038](0038-login-status-badge.md) below a waiting account choice, a model
+  request in flight and a code wait, over a pause, a login's result and the site count).
+  Once filled, a green `✓` and the tooltip "Pateat filled Visa: Card number, Security
+  code → shop.oracle.com; Expiry date → js.pay.example" (the card item's name, then each
+  host and the details it took as the popup's destination lines read them, the host
+  decoded by the popup's rule) with a second line asking the person to check them and
+  submit the form. A refusal shows a red `!` and "Pateat did not fill a card." with the
+  popup's text for the reason; a fill that another one in the tab still runs (`busy`)
+  has the shortcut's own words ("Press the shortcut again once it is done"), not the
+  popup's "Press Fill again". The tooltip follows the extension's language when it is
+  drawn. One notice is kept per tab: the next press replaces it, and a press that opens
+  the popup ends it, except one that opened it because the earlier fill's values are
+  still in the page.
+- A notice ends 10 minutes after the press at the latest (`CARD_FILL_WATCH_MS`, the
+  longest a filled form is watched; an alarm, `pateat.card-notice`, wakes a stopped
+  worker for it). It ends sooner when the tab moves to another page (origin and path)
+  or closes, a notice of a press that filled nothing when a page starts loading in the
+  tab, a busy tab's (`busy`) once the fill that holds the tab ends, and a notice of a
+  filled card once no document still holds and watches the fill (asked with
+  `card.fill.watching` at each load or move of the tab, as after a reload or a submitted
+  form), when the page took the values back (`card.fill.changed`), when another fill
+  filled the tab, or when the vault of the card's connection locks (or is logged out or
+  removed; asked at each change of a vault's state, every notice of a filled card ending
+  when the states cannot be read), so a card item's name never stays in the tooltip
+  while its vault is locked. Each tab's notice is kept in `storage.session`
+  (`pateat.card-notices.v1`: the tab, its top page, the bound and what the press did,
+  the card's name, connection and hosts included, at most 100 tabs; a top page longer
+  than the tab's card state keeps, 8192 characters, or a name over 1000 is cut), so a
+  restarted worker draws it again, and redraws a tab whose notice ended while it was
+  stopped. An end, a move or a close of the tab that comes before the restarted worker
+  read the stored notices wins over them, and a busy tab's notice is not drawn again,
+  since no fill outlives the worker.
+- A second press while an earlier fill's values are still in the page opens the popup.
+  Each fill that filled every document it named, from the popup or the shortcut, is kept
+  per tab in `storage.session` (`pateat.card-fill-watches.v1`: the top document, the
+  fill's ID and its documents' frame and document IDs, at most 100 tabs) until its
+  documents' watch must have ended, 10 minutes after the fill (`CARD_FILL_WATCH_MS`). A
+  press in the same top document asks each of those documents whether it still holds and
+  watches the fill (`card.fill.watching`, answered from the document's running and
+  watched fills, each asked at most a second, `CARD_WATCH_ASK_MS`, a bound,
+  [ADR 0082](0082-waits-on-signals.md)). The question is asked once the fill holds the
+  tab's one-fill lock (`CardFillMarker.unless`), so a second press, or the popup's
+  **Fill** and a press, can never both pass it before either fills; when one does, the
+  popup opens, and when none
+  does (the form was submitted, the document left, each input edited by the person or
+  gone, the values taken back), the entry goes and the press fills as above. A reload or
+  another page is another top document, which the entry never matches.
+- When the popup cannot open (`openPopup` throws, as without a focused browser window),
+  the badge shows an amber `?` and the tooltip says to click Pateat's icon to choose a
+  card, unless the press was for an earlier card still in the page (`watching`) whose
+  filled notice is shown: that notice stays.
+- The fill's `card.fill` lines carry `via: shortcut`, and the fill's own line also `by`,
+  why the card was chosen (`only`, `site-default`, `page-digits`, `default` or
+  `last-used`); a press that opened the popup logs a `card.fill` line with the outcome
+  `popup` and its reason (`no-section`, `not-ready`, `conflict`, `undecided`,
+  `watching`, `page-changed`, `not-a-card`, with `:not-opened` when the popup could not
+  open) and the top page's origin as the tab's card state names it. They stay on the
+  device like every `card.fill` line.
+
+The agent's choices, not confirmed by the owner:
+
+- The badge's marks: `✓` on the login result's green for a card filled, `!` on its red
+  for a press that filled nothing, and `?` on the account choice's amber for a popup to
+  open by hand; and the notice's place among the badge's states.
+- How long a notice lasts and what ends it, as above; a notice of a filled card names
+  the card item's name and the hosts, never a value or a digit.
+- The command's name, `fill_card`, follows Pateat's **Fill** rather than the official
+  `autofill_card`.
+- A press reads the tab's state as it is and never starts a judgement: a page not judged
+  yet opens the popup, which asks for one, rather than holding the press until a call
+  ends.
+- An earlier fill from the popup's **Fill** counts for a second press as one from the
+  shortcut does, so a press never puts a second card in a page that holds one.
+- A filled card's notice ends when its vault locks rather than keeping the notice and
+  dropping the card's name, so the badge never shows a fill it can no longer describe.
+- When the popup cannot open for a press whose earlier card is still in the page
+  (`watching`), the filled card's notice stays instead of the `?`: it already says what
+  the page holds.
+- Whether an earlier fill's values are still in the page is asked of its documents at
+  the press, rather than kept as a flag the documents clear, so a document that went or
+  was frozen counts as holding none.
+- A fill refused for a changed page, as not ready, or for an item that is no card
+  Pateat may use opens the popup; other refusals are shown on the badge.
+- The notice shows a decoded host without its Punycode beside it.
+- In a private window the shortcut fills, as the popup's **Fill** does (the person's own
+  request), but only once the popup asked about the page there, since a page's hint is
+  not sent in a private window.
