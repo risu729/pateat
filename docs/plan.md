@@ -1557,13 +1557,12 @@ names items the owner mentioned and gates still open on 2026-10-11.
   has no Japanese address model, and no widely used extension covers them. It recommends
   Japanese forms as the first candidate if identity filling is designed later (not
   decided). Card items on payment forms after a login
-  ([#1300](https://github.com/risu729/pateat/issues/1300)) are being designed as the
-  card part of
+  ([#1300](https://github.com/risu729/pateat/issues/1300)) are the card part of
   [ADR 0035](adr/0035-page-kinds-per-site.md#amendment-2026-12-11-card-details-on-payment-forms-decisions-so-far)
   delivery 4: filled only from the popup or a shortcut, inputs and other-site frames
   judged by the AI. The judgement, the page descriptions, the pages sent, the device's
   kept judgements, the popup's card section with its **Fill**, default cards and the
-  keyboard shortcut are built.
+  keyboard shortcut are built; the check in a real Chrome on Oracle is pending.
 - CAPTCHA solving is out of scope because it is heavy (owner, 2026-10-12 05:35 UTC). A
   login page that shows a CAPTCHA is filled and its button left to the person (owner,
   2026-10-12 20:23 UTC, [ADR 0029](adr/0029-local-sign-in-state.md)). The
