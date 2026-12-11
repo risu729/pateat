@@ -19,6 +19,17 @@ export const nodeType = (node: Node): number => nodeProperty(node, "nodeType");
 export const isTextType = (type: number): boolean =>
   type === Node.TEXT_NODE || type === Node.CDATA_SECTION_NODE;
 
+/** Whether `value`, such as an event's target, is a node, of any realm. */
+export function isNode(value: unknown): value is Node {
+  try {
+    // The getter refuses a receiver that is no node, a window included.
+    Reflect.get(Node.prototype, "nodeType", value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Whether `node` is an element, of any realm. */
 export const isElement = (node: Node | null | undefined): node is Element =>
   node !== null && node !== undefined && nodeType(node) === Node.ELEMENT_NODE;

@@ -4,6 +4,7 @@ import {
   isElement,
   isHtmlElement,
   isHtmlNamespace,
+  isNode,
   isShadowRoot,
   isText,
   isTextType,
@@ -56,6 +57,12 @@ describe("a node's kind, of any realm", () => {
       expect(isHtmlNamespace(own.querySelector("svg a")!)).toBe(false);
       expect(isElement(null)).toBe(false);
       expect(isText(undefined)).toBe(false);
+      // An event's target may be a node, of either realm, or a window.
+      expect(isNode(paragraph)).toBe(true);
+      expect(isNode(own)).toBe(true);
+      expect(isNode(own.defaultView)).toBe(false);
+      expect(isNode(null)).toBe(false);
+      expect(isNode({ nodeType: 1 })).toBe(false);
     }
   });
 });

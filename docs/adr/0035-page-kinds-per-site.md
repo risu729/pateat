@@ -1385,14 +1385,19 @@ Nothing sends a description or reads the hint yet; the part that sends pages wil
   like, or カード番号, 有効期限, セキュリティコード, カード名義 or 名義人. English words
   are matched as whole words after NFKC, case folding and splitting at `camelCase`,
   digits and punctuation, so `exp` is no part of `export`; Japanese ones anywhere. `PAN`
-  alone is no card word: it is also India's tax ID, so only `card pan` (`cardPan`) is.
-  An input whose texts also name another card (ポイント, 会員, ギフト, マイナンバー,
-  口座, `gift`, `IC` or `PAN card` as words), a sign-in code (`verification code` but
-  for a `card verification code`, `one time`, `OTP`, `sent`, `SMS`, 認証, 確認コード,
-  ワンタイム, so "the security code we sent by SMS" is none) or another document's or a
-  password's expiry (`passport`, `license`, `licence`, `password expiry`, パスポート,
-  免許, パスワード有効期限) is no hint. No list of payment-provider hosts is read
-  ([ADR 0033](0033-no-site-specific-features.md)).
+  alone is no card word: it is also India's tax ID, so only `card pan` (`cardPan`) is. A
+  bare `pan` input (`name="pan"`) is no hint; only `card pan`, a `cc-*` token or a label
+  holding another card word makes it one. An input whose texts also name another card
+  (ポイント, 会員, ギフト, マイナンバー, 口座, `gift`, `IC` or `PAN card` as words), a
+  code sent for a sign-in (`one time`, `OTP`, `sent`, `SMS`, ワンタイム, so "the
+  security code we sent by SMS" is none), a verification code (`verification code`,
+  認証, 確認コード) in a text that holds no card security code word (CVC, CVV, CVN, CSC,
+  security code, `card security`, card verification, `cc verification`,
+  セキュリティコード: "CVV / Verification code", `ccVerificationCode` and
+  本人認証用セキュリティコード are card hints, 認証コード is none) or another document's
+  or a password's expiry (`passport`, `license`, `licence`, `password expiry`,
+  パスポート, 免許, パスワード有効期限) is no hint. No list of payment-provider hosts is
+  read ([ADR 0033](0033-no-site-specific-features.md)).
 - A document's description (`extractCardObservation`) holds its title, headings and the
   inputs that may take a card's detail: shown, enabled text, email, tel, number and
   password inputs that are no site search, single-choice selects (an expiry month or
@@ -1431,10 +1436,14 @@ Nothing sends a description or reads the hint yet; the part that sends pages wil
   (their position, border and padding), its headings and texts read from the document
   that holds it, which the top page's site wrote, and the ID of that frame (`parent`). A
   frame of another origin is never read into, so a frame inside it is not described. A
-  frame's document has its own realm, whose nodes are no `instanceof` the top page's
-  constructors, so the shared helpers that walk a page's trees and read its text
-  (`apps/extension/src/page/shadow.ts`, `text.ts`) tell a node's kind from the node
-  itself (`apps/extension/src/page/node-kind.ts`).
+  frame's document has its own realm, whose nodes and animations are no `instanceof` the
+  top page's constructors, so the shared helpers that walk a page's trees and read its
+  text (`apps/extension/src/page/shadow.ts`, `text.ts`, its button, link and name
+  helpers and its check of an animation's `KeyframeEffect` included) and the code
+  submission check (`code-submission.ts`) tell a node's kind from the node itself
+  (`apps/extension/src/page/node-kind.ts`). The form-control checks that still use
+  `instanceof` (`inputsOf` in `shadow.ts`, `targets.ts`, `extract-labels.ts`) read only
+  the document of the content script that runs them, never a frame walked into.
 - The worker sends `card.describe` to one document by its `documentId`
   (`apps/extension/src/login/card-form-describe.ts`, `describeCardDocument`; the content
   side in `content-card-form.ts`), which answers its description and, from the top
@@ -1469,14 +1478,14 @@ Nothing sends a description or reads the hint yet; the part that sends pages wil
   the bound frames with their origins and parents, the page's origin and the top page's
   judged roles, it walks each frame's chain from the top. A frame whose origin is the
   page's or of the page's site (`registrableSite`) is `same-site` whatever the judgement
-  said, only on the page's scheme (an `http:` frame of the site on an `https:` page is
-  of another site); the outermost frame of another site decides for itself and every
-  frame inside it, filled only when judged `payment-provider` and never when it has no
-  origin. So Oracle's card frame of `shop.oracle.com` is `same-site`, a payment
-  service's frame right in the page or inside a frame of the page's site takes the role
-  the top page's judgement gave it, and a payment service's frame inside an
-  advertisement's frame is never filled. The role it gives each frame is the one
-  `cardFormComplete` takes (`cardFrameFillable`).
+  said, on the page's scheme or on `https:` (an `https:` frame of the site on an `http:`
+  page is of the site, an `http:` one on an `https:` page of another site); the
+  outermost frame of another site decides for itself and every frame inside it, filled
+  only when judged `payment-provider` and never when it has no origin. So Oracle's card
+  frame of `shop.oracle.com` is `same-site`, a payment service's frame right in the page
+  or inside a frame of the page's site takes the role the top page's judgement gave it,
+  and a payment service's frame inside an advertisement's frame is never filled. The
+  role it gives each frame is the one `cardFormComplete` takes (`cardFrameFillable`).
 - Limits: only frames inside frames of the top page's own origin are described. A
   payment frame inside a frame of the same site but another origin (top page
   `www.example.com`, a frame of `checkout.example.com`, the card frame inside it) is not
@@ -1500,5 +1509,5 @@ The agent's choices, not confirmed by the owner:
   origin, is never filled, nor is any frame inside it, whatever the judgement says: it
   is left out of the request, and its binding, kept without an origin, gives it and the
   frames inside it no role when it is their outermost frame of another site.
-- A frame counts as of the page's site only on the page's scheme.
+- A frame counts as of the page's site only on the page's scheme or on `https:`.
 - The report limits: 16 a second in a frame, 64 nonces a description in the worker.

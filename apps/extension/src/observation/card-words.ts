@@ -46,6 +46,8 @@ const englishWords = [
   "security code",
   "securitycode",
   "card verification",
+  "card security",
+  "cc verification",
   "cardholder",
   "card holder",
   "cardholdername",
@@ -66,9 +68,8 @@ const japaneseWords = [
 /**
  * Words that say an input is for another number or date than a payment card's, English
  * ones as whole words: points, a membership, a gift card, an IC card, a My Number card,
- * India's PAN card (a tax ID's) or a bank account; a sign-in code, as "the security code
- * we sent by SMS" or a one-time password (`verification code`, but not a card's
- * `card verification code`, `one time`, `otp`, `sent`, `sms`, 認証, 確認コード,
+ * India's PAN card (a tax ID's) or a bank account; a code sent for a sign-in, as "the
+ * security code we sent by SMS" or a one-time password (`one time`, `otp`, `sent`, `sms`,
  * ワンタイム); and a passport's, a driving licence's or a password's expiry (`passport`,
  * `license`, `licence`, `password expiry`, パスポート, 免許, パスワード有効期限).
  */
@@ -76,8 +77,6 @@ const otherCards = {
   english: [
     "ic",
     "gift",
-    // Not after `card`: a card verification code is a card's security code.
-    "(?<! card )verification code",
     "one time",
     "onetime",
     "otp",
@@ -96,8 +95,6 @@ const otherCards = {
     "ギフト",
     "マイナンバー",
     "口座",
-    "認証",
-    "確認コード",
     "ワンタイム",
     "パスポート",
     "免許",
@@ -105,8 +102,37 @@ const otherCards = {
   ],
 } as const;
 
+/**
+ * Words that name a sign-in's verification code (`verification code`, 認証, 確認コード),
+ * unless the same text holds a card's security code word ({@link cvcWords}): "CVV /
+ * Verification code" and 本人認証用セキュリティコード are a card's, 「認証コード」 is not.
+ */
+const signInCodes = {
+  english: ["verification code"],
+  japanese: ["認証", "確認コード"],
+} as const;
+
+/** A card's security code words, which keep {@link signInCodes} off a card's own code. */
+const cvcWords = {
+  english: [
+    "cvc",
+    "cvv",
+    "cvn",
+    "csc",
+    "ccv",
+    "security code",
+    "securitycode",
+    "card verification",
+    "card security",
+    "cc verification",
+  ],
+  japanese: ["セキュリティコード"],
+} as const;
+
 const englishPattern = new RegExp(` (?:${englishWords.join("|")}) `, "u");
 const otherEnglishPattern = new RegExp(` (?:${otherCards.english.join("|")}) `, "u");
+const signInEnglishPattern = new RegExp(` (?:${signInCodes.english.join("|")}) `, "u");
+const cvcEnglishPattern = new RegExp(` (?:${cvcWords.english.join("|")}) `, "u");
 
 /**
  * A text's words, as {@link englishWords} reads them: NFKC, split before an upper-case
@@ -137,13 +163,25 @@ export function cardWordsIn(text: string): boolean {
 
 /**
  * Whether `text` names another card than a payment card, a sign-in code or another
- * document's expiry ({@link otherCards}).
+ * document's expiry ({@link otherCards}); a verification code ({@link signInCodes}) only
+ * when the text holds no card security code word ({@link cvcWords}).
  */
 export function otherCardIn(text: string): boolean {
   const normalized = text.normalize("NFKC");
-  return (
-    otherEnglishPattern.test(words(text)) ||
+  const read = words(text);
+  if (
+    otherEnglishPattern.test(read) ||
     otherCards.japanese.some((word) => normalized.includes(word))
+  ) {
+    return true;
+  }
+  const signInCode =
+    signInEnglishPattern.test(read) ||
+    signInCodes.japanese.some((word) => normalized.includes(word));
+  return (
+    signInCode &&
+    !cvcEnglishPattern.test(read) &&
+    !cvcWords.japanese.some((word) => normalized.includes(word))
   );
 }
 

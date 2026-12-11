@@ -625,7 +625,7 @@ describe("the role a nested frame is filled by (ADR 0035 amendment of 2026-12-11
     }
   });
 
-  it("calls a frame of the page's registrable domain on another scheme no frame of the page's site", () => {
+  it("calls an http frame of the page's registrable domain on an https page no frame of the page's site", () => {
     const http = { id: "frame:1", origin: "http://pay.shop.example" };
     expect(cardFrameFillRoles(page, [http], [{ frame: "frame:1", role: "same-site" }])).toEqual(
       new Map([["frame:1", undefined]]),
@@ -635,6 +635,21 @@ describe("the role a nested frame is filled by (ADR 0035 amendment of 2026-12-11
     expect(
       cardFrameFillRoles(page, [{ id: "frame:1", origin: "https://pay.shop.example" }]),
     ).toEqual(new Map([["frame:1", "same-site"]]));
+    // On an `http:` page, a frame of its site on `https:`, a stricter scheme, is the page's
+    // own too, as one on `http:` is; a frame of another site still is not.
+    expect(
+      cardFrameFillRoles("http://shop.example", [
+        { id: "frame:1", origin: "https://pay.shop.example" },
+        { id: "frame:2", origin: "http://pay.shop.example" },
+        { id: "frame:3", origin: "https://pay.other.example" },
+      ]),
+    ).toEqual(
+      new Map([
+        ["frame:1", "same-site"],
+        ["frame:2", "same-site"],
+        ["frame:3", undefined],
+      ]),
+    );
   });
 
   it("fills no frame whose chain breaks", () => {

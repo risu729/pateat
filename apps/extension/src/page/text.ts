@@ -5,6 +5,7 @@ import {
   isHtmlElement,
   isHtmlNamespace,
   isShadowRoot,
+  isText,
   isTextType,
   nodeType,
 } from "./node-kind";
@@ -201,6 +202,13 @@ function forward(animation: Animation, timing: ComputedEffectTiming): boolean {
 }
 
 /**
+ * Whether `effect` is a `KeyframeEffect`, of any realm: an element of a same-origin frame
+ * runs its animations in its frame's realm, so `instanceof` would refuse them (node-kind.ts).
+ */
+const isKeyframeEffect = (effect: AnimationEffect | null): effect is KeyframeEffect =>
+  Object.prototype.toString.call(effect) === "[object KeyframeEffect]";
+
+/**
  * Whether an animation of `element` that has not finished, running or paused, still
  * takes its opacity above 0 in its current iteration: a CSS animation, a CSS transition
  * or a script's `animate()` with a keyframe ahead of its current progress, in the
@@ -214,7 +222,7 @@ function fades(element: Element): boolean {
     const effect = animation.effect;
     if (
       (animation.playState !== "running" && animation.playState !== "paused") ||
-      !(effect instanceof KeyframeEffect)
+      !isKeyframeEffect(effect)
     )
       return false;
     const timing = effect.getComputedTiming();
@@ -533,8 +541,8 @@ const buttonTextLimit = 120;
 /** A control the executor clicks: a `<button>` or an `<input type="submit|button|image">`. */
 export function isButton(element: Element): element is HTMLButtonElement | HTMLInputElement {
   return (
-    element instanceof HTMLButtonElement ||
-    (element instanceof HTMLInputElement && buttonInputTypes.has(element.type))
+    isHtmlElement(element, "button") ||
+    (isHtmlElement(element, "input") && buttonInputTypes.has(element.type))
   );
 }
 
@@ -604,7 +612,7 @@ export function opensHere(link: HTMLAnchorElement): boolean {
  * else, a route step's click by that name included, it stays a link.
  */
 export function isFragmentButton(element: Element): element is HTMLAnchorElement {
-  if (!(element instanceof HTMLAnchorElement)) return false;
+  if (!isHtmlElement(element, "a")) return false;
   const href = parsedHref(element);
   if (
     !element.hasAttribute("href") ||
@@ -674,7 +682,7 @@ function tabStopControl(element: HTMLElement): boolean {
     !element.hasAttribute("role") &&
     element.hasAttribute("tabindex") &&
     element.tabIndex >= 0 &&
-    !(element instanceof HTMLLabelElement) &&
+    !isHtmlElement(element, "label") &&
     element.localName !== "summary" &&
     !element.isContentEditable &&
     pointer(element) &&
@@ -697,14 +705,14 @@ function tabStopControl(element: HTMLElement): boolean {
  */
 export function isScriptButton(element: Element): boolean {
   if (
-    !(element instanceof HTMLElement) ||
-    element instanceof HTMLButtonElement ||
-    element instanceof HTMLInputElement ||
-    element instanceof HTMLSelectElement ||
-    element instanceof HTMLTextAreaElement
+    !isHtmlElement(element) ||
+    isHtmlElement(element, "button") ||
+    isHtmlElement(element, "input") ||
+    isHtmlElement(element, "select") ||
+    isHtmlElement(element, "textarea")
   )
     return false;
-  if (element instanceof HTMLAnchorElement)
+  if (isHtmlElement(element, "a"))
     return element.hasAttribute("href")
       ? scriptHref(element)
       : element.hasAttribute("onclick") || roleButton(element) || pointer(element);
@@ -720,7 +728,7 @@ export function isScriptButton(element: Element): boolean {
  * has its text, and the extractor gives one a text locator only inside a login form.
  */
 export function isScriptLink(element: Element): element is HTMLAnchorElement {
-  return element instanceof HTMLAnchorElement && isScriptButton(element);
+  return isHtmlElement(element, "a") && isScriptButton(element);
 }
 
 /**
@@ -728,7 +736,7 @@ export function isScriptLink(element: Element): element is HTMLAnchorElement {
  * a `<div tabindex="0">` that sets a pointer cursor ({@link tabStopControl}).
  */
 export function isRoleButton(element: Element): element is HTMLElement {
-  return !(element instanceof HTMLAnchorElement) && isScriptButton(element);
+  return !isHtmlElement(element, "a") && isScriptButton(element);
 }
 
 /**
@@ -742,13 +750,12 @@ export function isRoleButton(element: Element): element is HTMLElement {
 export function hasNativeButton(document: Document, text: string): boolean {
   return queryAll(document, "button, input").some((element) => {
     if (!isButton(element)) return false;
-    const raw =
-      element instanceof HTMLButtonElement
-        ? [
-            element.textContent ?? "",
-            ...queryAll(element, "img[alt]").map((image) => image.getAttribute("alt")!),
-          ]
-        : [element.type === "image" ? element.alt : element.value];
+    const raw = isHtmlElement(element, "button")
+      ? [
+          element.textContent ?? "",
+          ...queryAll(element, "img[alt]").map((image) => image.getAttribute("alt")!),
+        ]
+      : [element.type === "image" ? element.alt : element.value];
     return raw.some((part) => collapseText(part) === text);
   });
 }
@@ -770,14 +777,14 @@ export function buttonText(element: Element): string | undefined {
   if (!(isButton(element) || isScriptButton(element)) || !shown(element)) return undefined;
   const readLimit = buttonTextLimit * 4;
   let raw =
-    !isButton(element) || element instanceof HTMLButtonElement
+    !isButton(element) || isHtmlElement(element, "button")
       ? renderedText(element, readLimit)
       : element.type === "image"
         ? element.alt
         : element.value;
   // A read cut short could collapse to a prefix ("Sign in" of "Sign in and delete").
   if (raw === undefined || raw.length > readLimit) return undefined;
-  if (element instanceof HTMLButtonElement && !collapseText(raw)) raw = imageText(element);
+  if (isHtmlElement(element, "button") && !collapseText(raw)) raw = imageText(element);
   const text = collapseText(raw);
   return text && text.length <= buttonTextLimit ? text : undefined;
 }
@@ -788,7 +795,7 @@ export function buttonText(element: Element): string | undefined {
  * rendered, or its text is empty or longer than 120 code units.
  */
 export function linkText(element: Element): string | undefined {
-  if (!(element instanceof HTMLAnchorElement) || !element.hasAttribute("href") || !shown(element))
+  if (!isHtmlElement(element, "a") || !element.hasAttribute("href") || !shown(element))
     return undefined;
   const readLimit = buttonTextLimit * 4;
   let raw = renderedText(element, readLimit);
@@ -810,11 +817,7 @@ const fieldNameLimit = 120;
  * longer than 120 code units, has none; a later source is never tried in its place.
  */
 export function fieldName(element: Element): string | undefined {
-  if (
-    !(element instanceof HTMLInputElement) ||
-    !fieldInputTypes.has(element.type) ||
-    !shown(element)
-  )
+  if (!isHtmlElement(element, "input") || !fieldInputTypes.has(element.type) || !shown(element))
     return undefined;
   return firstName([
     () => readNames(labelledBy(element)),
@@ -939,13 +942,13 @@ export function controlContent(element: Element): string | undefined {
   while (pending.length > 0) {
     const node = pending.pop()!;
     let part = "";
-    if (node instanceof Text) part = node.data;
-    else if (node instanceof Element) {
+    if (isText(node)) part = node.data;
+    else if (isElement(node)) {
       if (codeElements.has(node.localName)) continue;
-      if (node instanceof HTMLImageElement) part = node.alt;
-      else if (node instanceof HTMLInputElement && labelInputTypes.has(node.type))
+      if (isHtmlElement(node, "img")) part = node.alt;
+      else if (isHtmlElement(node, "input") && labelInputTypes.has(node.type))
         part = node.type === "image" ? node.alt : node.value;
-      const root = node instanceof HTMLElement ? shadowRootOf(node) : undefined;
+      const root = isHtmlElement(node) ? shadowRootOf(node) : undefined;
       const children = [...(root?.childNodes ?? []), ...node.childNodes];
       for (let index = children.length - 1; index >= 0; index--) pending.push(children[index]!);
     }

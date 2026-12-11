@@ -97,7 +97,8 @@ describe("card words", () => {
       ["One-time security code"],
       ["otpSecurityCode"],
       ["SMSで送信されたセキュリティコード"],
-      ["認証用セキュリティコード"],
+      ["認証コード"],
+      ["Enter the verification code we sent"],
       ["確認コード", "security-code"],
       ["ワンタイムセキュリティコード"],
       ["Passport expiry date"],
@@ -115,6 +116,18 @@ describe("card words", () => {
     }
     // A card's own verification code and expiry stay card words.
     for (const text of ["Card verification code", "cardVerificationCode", "Expiry date"]) {
+      expect(otherCardIn(text), text).toBe(false);
+      expect(cardHintIn([text]), text).toBe(true);
+    }
+    // A verification code beside a card's security code word in the same text is a card's.
+    for (const text of [
+      "CVV / Verification code",
+      "Verification code (CVV)",
+      "Card Security / Verification Code",
+      "ccVerificationCode",
+      "セキュリティコード（カード確認コード）",
+      "本人認証用セキュリティコード",
+    ]) {
       expect(otherCardIn(text), text).toBe(false);
       expect(cardHintIn([text]), text).toBe(true);
     }

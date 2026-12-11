@@ -1,11 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  buttonText,
   collapseText,
   controlContent,
   controlName,
+  fieldName,
+  isButton,
   isFragmentButton,
   isRoleButton,
   isScriptButton,
+  isScriptLink,
+  linkText,
   readBehindModal,
   renderedText,
   shown,
@@ -205,6 +210,55 @@ describe("a same-origin frame's document (ADR 0035 amendment of 2026-12-11)", ()
     expect(shown(by("labelled"))).toBe(true);
     expect(shown(by("drawn"))).toBe(true);
     expect(shown(by("trap"))).toBe(false);
+  });
+
+  it("counts an element of the frame as opaque while its ancestor fades in", async () => {
+    const frame = document.createElement("iframe");
+    const loaded = new Promise((resolve) =>
+      frame.addEventListener("load", resolve, { once: true }),
+    );
+    frame.srcdoc = `<div id="fade" style="opacity: 0"><b id="text">Sign in</b></div>`;
+    document.body.append(frame);
+    await loaded;
+    const own = frame.contentDocument!;
+    const text = own.getElementById("text")!;
+    expect(shown(text)).toBe(false);
+    // The frame's animation and its effect are of the frame's realm.
+    const animation = own.getElementById("fade")!.animate([{ opacity: 0 }, { opacity: 1 }], 5000);
+    animation.pause();
+    expect(animation.effect instanceof KeyframeEffect).toBe(false);
+    expect(shown(text)).toBe(true);
+  });
+
+  it("reads the frame's buttons, links and fields and their names", async () => {
+    const frame = document.createElement("iframe");
+    frame.style.cssText = "width: 400px; height: 300px";
+    const loaded = new Promise((resolve) =>
+      frame.addEventListener("load", resolve, { once: true }),
+    );
+    frame.srcdoc = `<button id="button">Pay <img alt="now"></button>
+      <input id="submit" type="submit" value="Confirm">
+      <a id="script" onclick="return false">Next</a>
+      <div id="role" role="button" aria-label="Close">x</div>
+      <a id="link" href="/help">Help</a>
+      <label>Email <input id="email"></label>`;
+    document.body.append(frame);
+    await loaded;
+    const own = frame.contentDocument!;
+    const by = (id: string) => own.getElementById(id)!;
+    expect(isButton(by("button"))).toBe(true);
+    expect(isButton(by("submit"))).toBe(true);
+    expect(buttonText(by("button"))).toBe("Pay");
+    expect(buttonText(by("submit"))).toBe("Confirm");
+    expect(isScriptButton(by("script"))).toBe(true);
+    expect(isScriptLink(by("script"))).toBe(true);
+    expect(isScriptButton(by("button"))).toBe(false);
+    expect(isRoleButton(by("role"))).toBe(true);
+    expect(controlName(by("role"))).toBe("Close");
+    expect(linkText(by("link"))).toBe("Help");
+    expect(isFragmentButton(by("link"))).toBe(false);
+    expect(fieldName(by("email"))).toBe("Email");
+    expect(controlContent(by("button"))).toBe("Pay now");
   });
 });
 

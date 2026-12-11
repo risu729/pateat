@@ -354,13 +354,15 @@ export function cardFormResultFits(
 
 /**
  * Whether a frame's origin, as the browser gave it, is the page's own or of the page's
- * site: the same registrable domain on the page's scheme, so an `http:` frame on an
- * `https:` page, which anyone on the network can change, is never the page's own.
+ * site: the same registrable domain on the page's scheme or on `https:`, so an `https:`
+ * frame on an `http:` page of the same site is the page's own, but an `http:` frame on an
+ * `https:` page, which anyone on the network can change, never is.
  */
 function ofPageSite(pageOrigin: string, origin: string | undefined): boolean {
   if (origin === undefined) return false;
   if (origin === pageOrigin) return true;
-  if (URL.parse(origin)?.protocol !== URL.parse(pageOrigin)?.protocol) return false;
+  const scheme = URL.parse(origin)?.protocol;
+  if (scheme !== URL.parse(pageOrigin)?.protocol && scheme !== "https:") return false;
   const site = registrableSite(pageOrigin);
   return site !== undefined && registrableSite(origin) === site;
 }
@@ -376,8 +378,8 @@ function ofPageSite(pageOrigin: string, origin: string | undefined): boolean {
  * its judged `payment-provider` role, or none of the fillable ones. So a payment service's
  * frame inside an advertisement's frame takes the advertisement's role, and a payment
  * service's frame inside a frame of the page's own site takes the role the top page's
- * judgement gave it. A frame of the page's registrable domain on another scheme, as an
- * `http:` frame on an `https:` page, is of another site. An outermost frame of another site
+ * judgement gave it. A frame of the page's registrable domain on `http:` on an `https:`
+ * page is of another site; an `https:` one on an `http:` page is of the page's site. An outermost frame of another site
  * without an origin, as a sandboxed one or one whose origin is no HTTP(S) origin
  * (`loginOriginSchema`), gives itself and every frame inside it none, whatever the
  * judgement said: nothing tells what it is, so it is never filled (the agent's choice).
