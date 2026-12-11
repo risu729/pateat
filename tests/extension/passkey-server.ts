@@ -93,6 +93,44 @@ if (location.search === '?unattended') window.pending = window.request({ challen
 </script></body></html>`;
 
 /**
+ * A sign-in page whose passkey button stays disabled until its account input holds text
+ * (ADR 0027 amendment of 2026-12-11). The button records what the input held and requests
+ * a passkey, modal, naming the one credential `allow` (base64url); its answer signs in.
+ * "Sign in with a password" only counts its presses.
+ */
+export const identifierPasskeyPageHtml = (
+  allow: string,
+) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Synthetic sign-in</title></head><body>
+<main id="app"><h1>Sign in</h1><label>User ID<input id="account" name="id" autocomplete="username"></label>
+<button id="passkey" type="button" disabled>Sign in with a passkey</button>
+<button id="password-login" type="button">Sign in with a password</button></main><script>
+const b64u = (buffer) => btoa(String.fromCharCode(...new Uint8Array(buffer)))
+  .replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+const fromB64u = (value) => Uint8Array.from(atob(value.replaceAll('-', '+').replaceAll('_', '/')), (char) => char.charCodeAt(0));
+const account = document.getElementById('account');
+const passkey = document.getElementById('passkey');
+window.evidence = { passkeyClicks: 0, passwordClicks: 0, account: null };
+account.addEventListener('input', () => { passkey.disabled = account.value === ''; });
+document.getElementById('password-login').addEventListener('click', () => { window.evidence.passwordClicks++; });
+passkey.addEventListener('click', () => {
+  window.evidence.passkeyClicks++;
+  window.evidence.account = account.value;
+  const publicKey = {
+    challenge: crypto.getRandomValues(new Uint8Array(32)),
+    allowCredentials: [{ type: 'public-key', id: fromB64u(${JSON.stringify(allow)}) }],
+  };
+  window.pending = navigator.credentials.get({ publicKey }).then((credential) => {
+    document.getElementById('app').innerHTML = '<p id="authenticated">Signed in</p>';
+    return {
+      id: credential.id,
+      userHandle: credential.response.userHandle && b64u(credential.response.userHandle),
+      clientData: JSON.parse(new TextDecoder().decode(credential.response.clientDataJSON)),
+    };
+  }, (error) => ({ error: error.name }));
+});
+</script></body></html>`;
+
+/**
  * A passkey provider that wraps `get` after Pateat, shaped like the official Bitwarden page script
  * (browser-v2026.6.1 `fido2-page-script.ts`): it saves the current `get`, assigns its own, rejects
  * public-key requests it cannot serve unless it falls back, and `restoreProvider()` writes the

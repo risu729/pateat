@@ -32,6 +32,7 @@ const schema = v.variant("action", [
       "passkey",
       "uri",
       "uri-totp",
+      "uri-passkey",
       "sso",
       "sso-exact-uri",
       "sso-passkey",
