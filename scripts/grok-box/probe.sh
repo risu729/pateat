@@ -6,16 +6,18 @@
 # chrome.storage or IndexedDB contents. Process arguments are reduced to flag names,
 # script paths and a few Chrome flag values, and token-like strings are redacted.
 # Usage: bash probe.sh   (writes /workspace/pateat-probe/report-<UTC time>.txt)
-set -u
+# pipefail: a pipeline in this shell fails when any stage fails. run() reports the
+# exit status of its command itself.
+set -u -o pipefail
 
 EXT_ID="ekcnbbomcllhpomkeofikjagmjoibffk"
 PROFILE_ROOT="/home/box/chrome-profile"
-PROFILE="${PROBE_PROFILE:-$PROFILE_ROOT/Fork-2}"
+PROFILE="${PROBE_PROFILE:-${PROFILE_ROOT}/Fork-2}"
 CHROME_PROXY="${PROBE_PROXY:-http://127.0.0.1:8791}"
 PROXY_PORT="${CHROME_PROXY##*:}"
 PROXY_PORT="${PROXY_PORT%%/*}"
 OUT_DIR="${PROBE_OUT:-/workspace/pateat-probe}"
-REPORT="$OUT_DIR/report-$(date -u +%Y%m%dT%H%M%SZ).txt"
+REPORT="${OUT_DIR}/report-$(date -u +%Y%m%dT%H%M%SZ).txt"
 KNOWN_REVISIONS="a930bcc1ad1b44ec3b0084b3ddbf7bcd47d15633 7e6c024676d70a84865e0816d25f95729a188d9b"
 PROBE_PID=$$
 export PROBE_PID EXT_ID PROFILE_ROOT PROFILE CHROME_PROXY PROXY_PORT OUT_DIR KNOWN_REVISIONS
@@ -27,12 +29,12 @@ section() { printf '\n===== %s =====\n' "$1"; }
 # Runs one command with a time limit (seconds, default 30) and labels its output.
 run() {
 	local limit=30
-	if [ "$1" = "--limit" ]; then
+	if [[ $1 == "--limit" ]]; then
 		limit="$2"
 		shift 2
 	fi
 	printf '\n$ %s\n' "$*"
-	timeout -k 5 "$limit" bash -c "$*" </dev/null 2>&1 | head -c 20000
+	timeout -k 5 "${limit}" bash -c "$*" </dev/null 2>&1 | head -c 20000
 	printf '[exit %s]\n' "${PIPESTATUS[0]}"
 }
 
@@ -210,7 +212,7 @@ print("from Chrome flags" if data else "fallback: no Chrome flags seen", file=sy
 
 # Pateat's entry in Chrome's preferences: only the fields needed to see what is loaded.
 pateat_prefs() {
-	python3 -I - "$1" "$EXT_ID" <<'PY'
+	python3 -I - "$1" "${EXT_ID}" <<'PY'
 import json, os, sys
 path, ext = sys.argv[1], sys.argv[2]
 try:
@@ -242,21 +244,25 @@ try:
     path = json.load(open(sys.argv[1])).get("extensions", {}).get("settings", {}).get(sys.argv[2], {}).get("path", "")
 except Exception:
     path = ""
-print(path)' "$file" "$EXT_ID" | grep . && return
+print(path)' "${file}" "${EXT_ID}" | grep . && return
 	done
 }
 
 # Build facts for one unpacked extension folder.
 build_facts() {
-	local dir="$1" sw revision
-	echo "folder: $dir"
-	stat -c "manifest.json mtime %y" "$dir/manifest.json"
-	sha256sum "$dir/manifest.json" | cut -c1-16
-	grep -E '"(version|version_name|service_worker|name)"' "$dir/manifest.json"
-	sw=$(grep -o '"service_worker": *"[^"]*"' "$dir/manifest.json" | sed -E 's/.*"([^"]*)"$/\1/')
-	[ -n "$sw" ] && echo "service worker $sw $(sha256sum "$dir/$sw" | cut -c1-16)"
-	for revision in $KNOWN_REVISIONS; do
-		echo "files naming $revision: $(grep -rlF "$revision" "$dir" 2>/dev/null | head -3 | tr '\n' ' ')"
+	local dir="$1" sw sw_hash revision named
+	echo "folder: ${dir}"
+	stat -c "manifest.json mtime %y" "${dir}/manifest.json"
+	sha256sum "${dir}/manifest.json" | cut -c1-16
+	grep -E '"(version|version_name|service_worker|name)"' "${dir}/manifest.json"
+	sw=$(grep -o '"service_worker": *"[^"]*"' "${dir}/manifest.json" | sed -E 's/.*"([^"]*)"$/\1/')
+	if [[ -n ${sw} ]]; then
+		sw_hash=$(sha256sum "${dir}/${sw}" | cut -c1-16)
+		echo "service worker ${sw} ${sw_hash}"
+	fi
+	for revision in ${KNOWN_REVISIONS}; do
+		named=$(grep -rlF "${revision}" "${dir}" 2>/dev/null | head -3 | tr '\n' ' ')
+		echo "files naming ${revision}: ${named}"
 	done
 }
 
@@ -268,43 +274,53 @@ cdp_list() {
 # One URL through three routes: no proxy, the environment proxy, and Chrome's proxy.
 reach() {
 	local env_proxy="${https_proxy:-${HTTPS_PROXY:-none}}"
-	case "$1" in http://*) env_proxy="${http_proxy:-none}" ;; esac
+	case "$1" in
+	http://*) env_proxy="${http_proxy:-none}" ;;
+	*) ;; # Other URLs keep the HTTPS proxy.
+	esac
 	curl -sS -m 30 --noproxy '*' -o /dev/null -w "%{http_code} %{time_total}s no proxy\n" "$1" 2>&1
-	if [ "$env_proxy" != none ]; then
+	if [[ ${env_proxy} != none ]]; then
 		curl -sS -m 30 -o /dev/null -w "%{http_code} %{time_total}s environment proxy ${env_proxy##*@}\n" "$1" 2>&1
 	fi
-	curl -sS -m 30 --noproxy '' --proxy "$CHROME_PROXY" -o /dev/null -w "%{http_code} %{time_total}s chrome proxy $CHROME_PROXY\n" "$1" 2>&1
+	curl -sS -m 30 --noproxy '' --proxy "${CHROME_PROXY}" -o /dev/null -w "%{http_code} %{time_total}s chrome proxy ${CHROME_PROXY}\n" "$1" 2>&1
 }
 
 # Lists files containing TEXT under the given roots, staying on each root's filesystem.
 # Transcripts, logs and this probe's own files merely quote the text, so they are skipped.
 find_text() {
-	local text="$1" found
+	local text="$1" found matches
 	shift
 	found=$(
 		timeout -k 5 100 find "$@" -xdev \( -name proc -o -name sys -o -name workspace \
 			-o -name chrome-profile -o -name pateat-probe -o -name sand-data -o -name .claude \) -prune \
 			-o -type f -size -400M ! -name '*.jsonl' ! -name '*.log' ! -name '*.db' ! -name '*.db-wal' \
 			! -name '*.sqlite*' ! -name 'probe*.sh' ! -name 'report-*.txt' -print0 2>/dev/null |
-			xargs -0 -r grep -lsF -- "$text" 2>/dev/null
+			xargs -0 -r grep -lsF -- "${text}" 2>/dev/null
 		echo "find exit ${PIPESTATUS[0]} (124 = cut off at 100 s)"
 	)
-	if [ "$(printf '%s\n' "$found" | grep -vc '^find exit')" -gt 0 ]; then
-		printf '%s\n' "$found" | grep -v '^find exit' | head -10
+	matches=$(printf '%s\n' "${found}" | grep -vc '^find exit')
+	if [[ ${matches} -gt 0 ]]; then
+		printf '%s\n' "${found}" | grep -v '^find exit' | head -10
 	else
 		echo "none found"
 	fi
-	printf '%s\n' "$found" | grep '^find exit'
+	printf '%s\n' "${found}" | grep '^find exit'
 	echo "searched (readable files under 400 MiB) in: $*"
 }
 
-seconds_since() { awk -v s="$1" -v e="$(date +%s.%N)" 'BEGIN { printf "%.2f", e - s }'; }
+seconds_since() {
+	local now
+	now=$(date +%s.%N)
+	awk -v s="$1" -v e="${now}" 'BEGIN { printf "%.2f", e - s }'
+}
 
 export -f procs chrome_profile pateat_prefs pateat_path build_facts cdp_list reach find_text seconds_since
 
 main() {
-	echo "Pateat Grok box probe, $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-	echo "default profile=$PROFILE chrome proxy=$CHROME_PROXY"
+	local started
+	started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+	echo "Pateat Grok box probe, ${started}"
+	echo "default profile=${PROFILE} chrome proxy=${CHROME_PROXY}"
 
 	section "1. System and limits"
 	run 'uname -a; cat /etc/os-release'
@@ -331,14 +347,14 @@ main() {
 	run 'procs chrome'
 	run 'pgrep -fc -- "--type[=]renderer"'
 	for bin in google-chrome google-chrome-stable chromium chromium-browser chrome; do
-		have "$bin" || continue
-		run "path=\$(command -v $bin); real=\$(readlink -f \"\$path\"); echo \"\$path -> \$real\"; if [ \"\$(head -c2 \"\$real\")\" = '#!' ]; then echo 'wrapper script:'; head -40 \"\$real\"; else \"\$real\" --version; fi"
-		run "dpkg -S \"\$(readlink -f \"\$(command -v $bin)\")\" 2>&1 || rpm -qf \"\$(readlink -f \"\$(command -v $bin)\")\" 2>&1"
+		have "${bin}" || continue
+		run "path=\$(command -v ${bin}); real=\$(readlink -f \"\$path\"); echo \"\$path -> \$real\"; if [ \"\$(head -c2 \"\$real\")\" = '#!' ]; then echo 'wrapper script:'; head -40 \"\$real\"; else \"\$real\" --version; fi"
+		run "dpkg -S \"\$(readlink -f \"\$(command -v ${bin})\")\" 2>&1 || rpm -qf \"\$(readlink -f \"\$(command -v ${bin})\")\" 2>&1"
 	done
 	run 'dpkg -l 2>/dev/null | grep -iE "chrom|playwright" | head'
 	run 'ls -d /opt/google/chrome* /ms-playwright* /root/.cache/ms-playwright* "$HOME"/.cache/ms-playwright* 2>&1'
 	for dir in /etc/opt/chrome/policies /etc/chromium/policies /etc/opt/chromium/policies; do
-		run "ls -laR $dir; for f in \$(find $dir -name '*.json' 2>/dev/null); do echo \"--- \$f\"; head -c 6000 \"\$f\"; echo; done"
+		run "ls -laR ${dir}; for f in \$(find ${dir} -name '*.json' 2>/dev/null); do echo \"--- \$f\"; head -c 6000 \"\$f\"; echo; done"
 	done
 	run 'ls -la "$PROFILE_ROOT"; du -sh "$PROFILE_ROOT"/* 2>/dev/null'
 
@@ -346,13 +362,13 @@ main() {
 	run 'for dir in "$PROFILE_ROOT"/* $(procs chrome | grep -o -- "--user-data-dir=[^ ]*" | cut -d= -f2-); do [ -f "$dir/DevToolsActivePort" ] && echo "$dir: port $(head -1 "$dir/DevToolsActivePort")"; done; echo checked'
 	local port seen=0
 	for port in $(seq 9222 9240); do
-		if curl -sf -m 2 --noproxy '*' "http://127.0.0.1:$port/json/version" -o /dev/null; then
+		if curl -sf -m 2 --noproxy '*' "http://127.0.0.1:${port}/json/version" -o /dev/null; then
 			seen=1
-			run "curl -s -m 5 --noproxy '*' http://127.0.0.1:$port/json/version"
-			run "cdp_list $port"
+			run "curl -s -m 5 --noproxy '*' http://127.0.0.1:${port}/json/version"
+			run "cdp_list ${port}"
 		fi
 	done
-	[ "$seen" = 1 ] || echo "no DevTools endpoint answered on 127.0.0.1:9222-9240"
+	[[ ${seen} == 1 ]] || echo "no DevTools endpoint answered on 127.0.0.1:9222-9240"
 
 	section "6. Who talks to Chrome and to the proxy (browser tool location)"
 	run 'procs sockets listen | sort -u'
@@ -378,7 +394,7 @@ main() {
 	run 'curl -sS -m 10 https://www.cloudflare.com/cdn-cgi/trace | grep -E "^(ip|colo|loc|http|tls|warp)="; echo "(environment proxy)"'
 	local url
 	for url in https://pateat.takuk.me/health https://pateat.takuk.me/v1/device https://api.bitwarden.com/config https://api.bitwarden.eu/config http://example.com/; do
-		run --limit 100 "reach $url"
+		run --limit 100 "reach ${url}"
 	done
 	run 'timeout 6 bash -c "</dev/tcp/github.com/22" && echo "tcp 22 open" || echo "tcp 22 blocked or timed out"'
 
@@ -390,7 +406,7 @@ main() {
 	run 'ls -la --time-style=full-iso /workspace/pateat-ext/'
 	local dir
 	for dir in /workspace/pateat-ext/unpacked /workspace/pateat-ext/unpacked-old-*; do
-		[ -d "$dir" ] && run "build_facts '$dir'"
+		[[ -d ${dir} ]] && run "build_facts '${dir}'"
 	done
 	run 'git -c safe.directory=/workspace/pateat-src -C /workspace/pateat-src log -1 --format="%H %ci %s"; git --no-optional-locks -c safe.directory=/workspace/pateat-src -C /workspace/pateat-src status --short | head'
 	run 'ls -la --time-style=full-iso /workspace/pateat-src/apps/extension/.output/chrome-mv3/'
@@ -400,26 +416,27 @@ main() {
 		echo "python3 missing; preference fields not read"
 		return
 	fi
-	local profile path
-	profile=$(chrome_profile 2>"$OUT_DIR/.profile-source")
-	echo "profile directory: $profile ($(cat "$OUT_DIR/.profile-source"))"
-	rm -f "$OUT_DIR/.profile-source"
-	for file in "$profile/Preferences" "$profile/Secure Preferences"; do
-		printf '\n--- %s\n' "$file"
-		pateat_prefs "$file"
+	local profile profile_source path
+	profile=$(chrome_profile 2>"${OUT_DIR}/.profile-source")
+	profile_source=$(cat "${OUT_DIR}/.profile-source")
+	echo "profile directory: ${profile} (${profile_source})"
+	rm -f "${OUT_DIR}/.profile-source"
+	for file in "${profile}/Preferences" "${profile}/Secure Preferences"; do
+		printf '\n--- %s\n' "${file}"
+		pateat_prefs "${file}"
 	done
-	path=$(pateat_path "$profile")
-	if [ -n "$path" ] && [ -d "$path" ]; then
-		run "build_facts '$path'"
+	path=$(pateat_path "${profile}")
+	if [[ -n ${path} ]] && [[ -d ${path} ]]; then
+		run "build_facts '${path}'"
 	else
 		echo "no loaded Pateat folder found in preferences"
 	fi
 	run 'procs chrome | grep -E "^CHROME"; ps -o pid,lstart -C chrome 2>/dev/null | head -3'
-	run "ls -la '$profile/IndexedDB/' | grep -F $EXT_ID"
-	run "ls -la '$profile/IndexedDB/chrome-extension_${EXT_ID}_0.indexeddb.leveldb'"
+	run "ls -la '${profile}/IndexedDB/' | grep -F ${EXT_ID}"
+	run "ls -la '${profile}/IndexedDB/chrome-extension_${EXT_ID}_0.indexeddb.leveldb'"
 }
 
-mkdir -p "$OUT_DIR"
-main </dev/null 2>&1 | redact | tee "$REPORT"
+mkdir -p "${OUT_DIR}"
+main </dev/null 2>&1 | redact | tee "${REPORT}"
 echo
-echo "Report saved to $REPORT"
+echo "Report saved to ${REPORT}"
