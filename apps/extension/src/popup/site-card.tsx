@@ -92,7 +92,10 @@ export function cardReasonText(reason: CardSection["reasons"][number], t: TFunct
   return texts[reason.code]();
 }
 
-/** One destination line: the details Pateat fills into a document, and its host. */
+/**
+ * One destination line: the details Pateat fills into a document, and its host, decoded
+ * when it is readable (`unicodeHost`); the section shows its Punycode beside a decoded one.
+ */
 export function cardDestinationText(
   destination: CardSection["destinations"][number],
   t: TFunction,
@@ -194,7 +197,14 @@ export function CardFillSection({
         >
           {section.destinations.map((destination) => (
             <Line key={destination.host} tone="idle">
-              {cardDestinationText(destination, t)}
+              <span className="popup-choice-main">
+                <span>{cardDestinationText(destination, t)}</span>
+                {unicodeHost(destination.host) !== destination.host && (
+                  <span className="popup-choice-sub">
+                    {t("Punycode: {{host}}", { host: destination.host })}
+                  </span>
+                )}
+              </span>
             </Line>
           ))}
         </ul>

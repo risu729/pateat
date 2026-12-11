@@ -84,6 +84,129 @@ describe("whether a card input shows", () => {
     expect(cardControlRendered(root.getElementById("inner")!)).toBe(false);
   });
 
+  it("refuses an input drawn through an SVG filter or a mask", () => {
+    const cases = [
+      `<svg width="0" height="0"><filter id="gone"><feComponentTransfer><feFuncA type="table" tableValues="0 0"/></feComponentTransfer></filter></svg>
+        <div style="filter: url(#gone)"><input id="number" type="tel"></div>`,
+      `<div style="mask-image: linear-gradient(transparent, transparent)"><input id="number" type="tel"></div>`,
+      `<input id="number" type="tel" style="-webkit-mask-image: linear-gradient(transparent, transparent)">`,
+    ];
+    for (const html of cases) {
+      document.body.innerHTML = html;
+      expect(cardControlRendered(input()), html).toBe(false);
+    }
+  });
+
+  it("refuses an input whose text is fully transparent", () => {
+    for (const style of [
+      "color: transparent",
+      "color: rgb(0 0 0 / 0%)",
+      "-webkit-text-fill-color: transparent",
+    ]) {
+      document.body.innerHTML = `<input id="number" type="tel" style="${style}">`;
+      expect(cardControlRendered(input()), style).toBe(false);
+    }
+    document.body.innerHTML = `<input id="number" type="tel" style="color: rgb(0 0 0 / 60%)">`;
+    expect(showCardControl(input())).toBe(true);
+  });
+
+  it("reads the input's own clip-path and clip", () => {
+    const cases: [string, boolean][] = [
+      [`<input id="number" type="tel" style="clip-path: inset(50%)">`, false],
+      [`<input id="number" type="tel" style="clip-path: inset(0 0 100% 0)">`, false],
+      [`<input id="number" type="tel" style="position: absolute; clip: rect(0, 0, 0, 0)">`, false],
+      // A circle 2 pixels wide leaves the centre, but not a square of the least size.
+      [
+        `<input id="number" type="tel" style="width: 200px; height: 30px; clip-path: circle(2px)">`,
+        false,
+      ],
+      [
+        `<div style="clip-path: circle(2px at 108px 23px)"><input id="number" type="tel" style="width: 200px; height: 30px"></div>`,
+        false,
+      ],
+      // Rounded corners leave it shown; `clip` applies only to a placed element.
+      [`<input id="number" type="tel" style="clip-path: inset(0 round 6px)">`, true],
+      [`<input id="number" type="tel" style="clip: rect(0, 0, 0, 0)">`, true],
+    ];
+    for (const [html, shown] of cases) {
+      document.body.innerHTML = html;
+      expect(showCardControl(input()), html).toBe(shown);
+    }
+  });
+
+  it("reads a top-layer dialog or popover apart from the elements around it", () => {
+    const cases: [string, (element: HTMLElement) => void][] = [
+      [
+        `<div style="height: 10px; overflow: hidden; transform: translateZ(0)"><dialog id="layer"><input id="number" type="tel"></dialog></div>`,
+        (element) => (element as HTMLDialogElement).showModal(),
+      ],
+      [
+        `<div style="clip-path: inset(0 0 100% 0)"><dialog id="layer"><input id="number" type="tel"></dialog></div>`,
+        (element) => (element as HTMLDialogElement).showModal(),
+      ],
+      [
+        `<div style="opacity: 0.3"><dialog id="layer"><input id="number" type="tel"></dialog></div>`,
+        (element) => (element as HTMLDialogElement).showModal(),
+      ],
+      [
+        `<div style="height: 10px; overflow: hidden; contain: paint"><div popover id="layer"><input id="number" type="tel"></div></div>`,
+        (element) => element.showPopover(),
+      ],
+    ];
+    for (const [html, open] of cases) {
+      document.body.innerHTML = html;
+      expect(cardControlRendered(input()), html).toBe(false);
+      open(document.getElementById("layer")!);
+      expect(showCardControl(input()), html).toBe(true);
+    }
+  });
+
+  it("reads which ancestors hold a fixed input", () => {
+    const fixed = `<input id="number" type="tel" style="position: fixed; top: 300px; width: 200px; height: 30px">`;
+    for (const holder of [
+      "transform-style: preserve-3d",
+      "will-change: contain",
+      "will-change: filter",
+    ]) {
+      document.body.innerHTML = `<div style="${holder}; height: 10px; overflow: hidden; margin-top: 100px">${fixed}</div>`;
+      expect(cardControlRendered(input()), holder).toBe(false);
+    }
+    // A size container holds no fixed element.
+    document.body.innerHTML = `<div style="container-type: inline-size; height: 10px; overflow: hidden; margin-top: 100px">${fixed}</div>`;
+    expect(showCardControl(input())).toBe(true);
+  });
+
+  it("keeps the body's overflow its own when the root element or the body is contained", () => {
+    document.body.setAttribute(
+      "style",
+      "overflow: hidden; height: 50px !important; min-height: 0 !important; margin: 0",
+    );
+    document.body.innerHTML = `<input id="number" type="tel" style="margin-top: 100px; width: 200px; height: 30px">`;
+    // Uncontained, the body's overflow is the viewport's: the input shows below it.
+    expect(showCardControl(input())).toBe(true);
+    for (const [element, contain] of [
+      [document.body, "contain: paint"],
+      [document.body, "contain: style"],
+      [document.documentElement, "contain: layout"],
+    ] as const) {
+      element.style.setProperty("contain", contain.slice("contain: ".length));
+      expect(cardControlRendered(input()), contain).toBe(false);
+      element.style.removeProperty("contain");
+    }
+  });
+
+  it("leaves out ancestors of display: contents, which draw no box", () => {
+    for (const style of [
+      "opacity: 0.1",
+      "overflow: hidden; height: 5px",
+      "clip-path: inset(0 0 100% 0)",
+      "filter: opacity(0.1)",
+    ]) {
+      document.body.innerHTML = `<div style="display: contents; ${style}"><input id="number" type="tel" style="width: 200px; height: 30px"></div>`;
+      expect(showCardControl(input()), style).toBe(true);
+    }
+  });
+
   it("scrolls to an input that content-visibility: auto skips while out of view", async () => {
     document.body.innerHTML = `<div style="height: 3000px"></div>
       <section style="content-visibility: auto; contain-intrinsic-size: auto 100px">
@@ -98,35 +221,50 @@ describe("whether a card input shows", () => {
   });
 });
 
-describe("whether a frame's input lies in the part of the frame in view", () => {
-  const area = (left: number, top: number, right: number, bottom: number) => ({
-    left,
-    top,
-    right,
-    bottom,
-  });
-  const box = area(10, 250, 110, 280);
+describe("whether a frame's input shows whole in the tab's view", () => {
+  const rect = (left: number, top: number, right: number, bottom: number) =>
+    DOMRectReadOnly.fromRect({ x: left, y: top, width: right - left, height: bottom - top });
+  const box = rect(10, 250, 110, 280);
+  const reading = (area: DOMRectReadOnly, visible = true) => ({ area, visible });
+  const frame = reading(rect(0, 0, 300, 300));
 
-  it("holds an input whole inside an area large enough", () => {
-    expect(insideFrameArea(box, area(0, 0, 300, 300))).toBe(true);
-    expect(insideFrameArea(box, area(10, 250, 110, 280))).toBe(true);
+  it("holds an input whose part in view is its whole box, read as visible", () => {
+    expect(insideFrameArea(box, reading(box), undefined)).toBe(true);
     // Give or take the browser's rounding of the area.
-    expect(insideFrameArea(box, area(10.5, 250.5, 109.5, 279.5))).toBe(true);
+    expect(insideFrameArea(box, reading(rect(10.5, 250.5, 109.5, 279.5)), undefined)).toBe(true);
+    // Covered by something the frame draws over it, as an icon in its padding: the frame's
+    // root element, read as visible, says the page around the frame covers none of it.
+    expect(insideFrameArea(box, reading(box, false), frame)).toBe(true);
   });
 
-  it("refuses an input partly or wholly outside, or no area", () => {
-    expect(insideFrameArea(box, undefined)).toBe(false);
-    // The top 10 pixels of a frame shown, as a wrapper or clip-path leaves it.
-    expect(insideFrameArea(box, area(0, 0, 300, 10))).toBe(false);
-    expect(insideFrameArea(box, area(0, 263, 300, 273))).toBe(false);
-    expect(insideFrameArea(box, area(0, 260, 300, 300))).toBe(false);
-    expect(insideFrameArea(box, area(20, 0, 300, 300))).toBe(false);
+  it("refuses an input clipped in or around the frame, or not read", () => {
+    expect(insideFrameArea(box, undefined, frame)).toBe(false);
+    // Only its top 10 pixels in view, as a wrapper or clip-path around the frame leaves it.
+    expect(insideFrameArea(box, reading(rect(10, 250, 110, 260)), frame)).toBe(false);
+    expect(insideFrameArea(box, reading(rect(20, 250, 110, 280)), frame)).toBe(false);
   });
 
-  it("refuses an area under the least size each way", () => {
+  it("refuses an input not read as visible outside the root element's visible part", () => {
+    // Absolutely placed content beyond a root element that has no box of its own.
+    expect(insideFrameArea(box, reading(box, false), reading(rect(0, 0, 300, 0), false))).toBe(
+      false,
+    );
+    // The page around the frame covers it.
+    expect(insideFrameArea(box, reading(box, false), reading(rect(0, 0, 300, 300), false))).toBe(
+      false,
+    );
+    // Below a root element 40 pixels tall.
+    expect(insideFrameArea(box, reading(box, false), reading(rect(0, 0, 300, 40)))).toBe(false);
+    expect(insideFrameArea(box, reading(box, false), undefined)).toBe(false);
+  });
+
+  it("refuses a part in view under the least size each way", () => {
     const tiny = MIN_CARD_INPUT_PX - 1;
-    expect(insideFrameArea(area(0, 0, 4, 4), area(0, 0, tiny, 300))).toBe(false);
-    expect(insideFrameArea(area(0, 0, 4, 4), area(0, 0, 300, tiny))).toBe(false);
-    expect(insideFrameArea(area(0, 0, 4, 4), area(0, 0, MIN_CARD_INPUT_PX, 300))).toBe(true);
+    const narrow = rect(0, 0, tiny, 30);
+    expect(insideFrameArea(narrow, reading(narrow), frame)).toBe(false);
+    const low = rect(0, 0, 30, tiny);
+    expect(insideFrameArea(low, reading(low), frame)).toBe(false);
+    const least = rect(0, 0, MIN_CARD_INPUT_PX, MIN_CARD_INPUT_PX);
+    expect(insideFrameArea(least, reading(least), frame)).toBe(true);
   });
 });

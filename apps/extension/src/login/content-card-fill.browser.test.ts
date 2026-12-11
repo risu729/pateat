@@ -660,6 +660,95 @@ describe("the popup's card Fill in a document", () => {
     expect(sent.at(-1)).toMatchObject({ type: "card.fill.changed" });
   });
 
+  it("keeps the person's edits inside a shadow tree, and ends once each is edited", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = host.attachShadow({ mode: "open" });
+    root.innerHTML = `<form><input id="number" type="tel">
+      <input id="cvc" type="text" maxlength="3"><input id="holder" type="text"></form>`;
+    const inner = (id: string) => root.getElementById(id) as HTMLInputElement;
+    const { result } = await install(window, TOP).fill([
+      { field: "card-number", target: byId("number") },
+      { field: "card-code", target: byId("cvc") },
+      { field: "card-name", target: byId("holder") },
+    ]);
+    expect(result).toEqual({ ok: true });
+    const { userEvent } = await import("vitest/browser");
+    // The person types in the name, in the shadow tree: Pateat leaves it.
+    inner("holder").focus();
+    await userEvent.type(inner("holder"), "X");
+    const replaced = document.createElement("input");
+    replaced.id = "cvc";
+    inner("cvc").replaceWith(replaced);
+    await vi.waitFor(() => expect(inner("number").value).toBe(""));
+    expect(inner("holder").value).toBe("TARO YAMADAX");
+    // Filled again, each input edited by the person ends the watch.
+    root.innerHTML = `<form><input id="number" type="tel">
+      <input id="cvc" type="text" maxlength="3"></form>`;
+    const again = await install(window, TOP).fill([
+      { field: "card-number", target: byId("number") },
+      { field: "card-code", target: byId("cvc") },
+    ]);
+    expect(again.result).toEqual({ ok: true });
+    const listening = vi.spyOn(root, "removeEventListener");
+    try {
+      // The code input is full: a character typed is refused, and only a deletion edits it.
+      for (const id of ["number", "cvc"]) {
+        inner(id).focus();
+        // oxlint-disable-next-line no-await-in-loop -- one input at a time
+        await userEvent.type(inner(id), "{Backspace}");
+      }
+      await vi.waitFor(() =>
+        expect(listening.mock.calls.map(([type]) => type)).toEqual(
+          expect.arrayContaining(["beforeinput", "input", "change"]),
+        ),
+      );
+    } finally {
+      listening.mockRestore();
+    }
+    expect(inner("number").value).toBe("411111111111111");
+  });
+
+  it("counts an edit the page cancels as none, and one it makes itself as the person's", async () => {
+    for (const makes of [false, true]) {
+      document.body.innerHTML = `<form><input id="number" type="tel">
+        <input id="cvc" type="text" maxlength="3"></form>`;
+      const number = typed(window, "number");
+      // As a masked input's script: it cancels the browser's edit, and may make its own.
+      number.addEventListener("beforeinput", (event) => {
+        if (!event.isTrusted) return;
+        event.preventDefault();
+        if (makes) number.value = `${number.value}${event.data ?? ""}`;
+      });
+      // oxlint-disable-next-line no-await-in-loop -- one page at a time
+      const { result } = await install(window, TOP).fill([
+        { field: "card-number", target: byId("number") },
+        { field: "card-code", target: byId("cvc") },
+      ]);
+      expect(result).toEqual({ ok: true });
+      // oxlint-disable-next-line no-await-in-loop -- one page at a time
+      const { userEvent } = await import("vitest/browser");
+      number.focus();
+      // oxlint-disable-next-line no-await-in-loop -- one page at a time
+      await userEvent.type(number, "9");
+      const listening = vi.spyOn(document, "removeEventListener");
+      try {
+        const replaced = document.createElement("input");
+        replaced.id = "cvc";
+        document.getElementById("cvc")!.replaceWith(replaced);
+        // The watch ends at the change, having taken back what the person did not edit.
+        // oxlint-disable-next-line no-await-in-loop -- one page at a time
+        await vi.waitFor(() =>
+          expect(listening.mock.calls.map(([type]) => type)).toContain("beforeinput"),
+        );
+      } finally {
+        listening.mockRestore();
+      }
+      expect(number.value, String(makes)).toBe(makes ? "41111111111111119" : "");
+      for (const cleanup of cleanups.splice(0)) cleanup();
+    }
+  });
+
   it("takes the values back and stops listening when the fill throws", async () => {
     document.body.innerHTML = `<form><input id="number" type="tel">
       <input id="cvc" type="text" maxlength="3"></form>`;
@@ -716,10 +805,11 @@ describe("the popup's card Fill in a document", () => {
       expect(removed()).not.toContain("beforeinput");
       // The person edits each filled input: nothing is left to take back.
       const { userEvent } = await import("vitest/browser");
+      // The code input is full: a character typed is refused, and only a deletion edits it.
       for (const id of ["number", "cvc"]) {
         typed(window, id).focus();
         // oxlint-disable-next-line no-await-in-loop -- one input at a time
-        await userEvent.type(typed(window, id), "9");
+        await userEvent.type(typed(window, id), "{Backspace}");
       }
       // The watch ends: its listeners for the person's edits are gone.
       await vi.waitFor(() =>

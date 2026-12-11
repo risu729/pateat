@@ -312,33 +312,51 @@ test("why nothing can be filled, in neutral words", async () => {
 });
 
 test("an internationalized site shows readably, with its Punycode beside it", async () => {
+  const site = new URL("https://お名前.jp/").hostname;
+  const provider = new URL("https://決済.example/").hostname;
   const cards = cardClient({
     version: 1,
     ok: true,
     section: {
       ...ready,
-      site: { host: "shop.xn--mnchen-3ya.de", registrable: "xn--mnchen-3ya.de" },
-      destinations: [{ host: "shop.xn--mnchen-3ya.de", details: ["card-number"] }],
+      site: { host: `shop.${site}`, registrable: site },
+      destinations: [
+        { host: `shop.${site}`, details: ["card-name"] },
+        { host: `js.${provider}`, details: ["card-number"] },
+      ],
     },
   });
   await mount(cards);
   const section = cardSection();
-  await expect.element(section.getByText("münchen.de", { exact: true })).toBeVisible();
-  await expect.element(section.getByText("Punycode: xn--mnchen-3ya.de")).toBeVisible();
-  await expect.element(section.getByText("Card number → shop.münchen.de")).toBeVisible();
+  await expect.element(section.getByText("お名前.jp", { exact: true })).toBeVisible();
+  await expect.element(section.getByText(`Punycode: ${site}`, { exact: true })).toBeVisible();
+  // Each destination's host decoded, with its Punycode beside it too.
+  await expect.element(section.getByText("Name on card → shop.お名前.jp")).toBeVisible();
+  await expect.element(section.getByText(`Punycode: shop.${site}`, { exact: true })).toBeVisible();
+  await expect.element(section.getByText("Card number → js.決済.example")).toBeVisible();
+  await expect
+    .element(section.getByText(`Punycode: js.${provider}`, { exact: true }))
+    .toBeVisible();
 });
 
 test("a site name that could pass for another shows in Punycode alone", async () => {
-  // "аpple.com" with a Cyrillic "а".
+  // "аpple.com" with a Cyrillic "а", and "gıthub.com" with a dotless "ı".
+  const lookalike = new URL("https://gıthub.com/").hostname;
   const cards = cardClient({
     version: 1,
     ok: true,
-    section: { ...ready, site: { host: "xn--pple-43d.com", registrable: "xn--pple-43d.com" } },
+    section: {
+      ...ready,
+      site: { host: "xn--pple-43d.com", registrable: "xn--pple-43d.com" },
+      destinations: [{ host: lookalike, details: ["card-number"] }],
+    },
   });
   await mount(cards);
   const section = cardSection();
   await expect.element(section.getByText("xn--pple-43d.com", { exact: true })).toBeVisible();
+  await expect.element(section.getByText(`Card number → ${lookalike}`)).toBeVisible();
   expect(section.getByText("аpple.com").query()).toBeNull();
+  expect(section.getByText(/gıthub/u).query()).toBeNull();
   expect(section.getByText(/^Punycode:/u).query()).toBeNull();
 });
 

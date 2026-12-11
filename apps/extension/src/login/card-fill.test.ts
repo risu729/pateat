@@ -419,14 +419,61 @@ describe("the popup's card Fill", () => {
   it("reports a form that changed after the fill", async () => {
     const run = setup({
       answers: {
-        "top-1": async (_message, authorize) => {
+        "pay-1": async (_message, authorize) => {
           await authorize();
           return { ok: false, reason: "form-changed" };
         },
       },
     });
     await expect(run.press()).resolves.toEqual({ ok: false, reason: "form-changed" });
-    expect(run.sent).toContainEqual({ documentId: "pay-1", type: "card.fill.clear" });
+    // The top document filled first, and is told to take its values back.
+    expect(run.sent).toContainEqual({ documentId: "top-1", type: "card.fill.clear" });
+    // Once the top document's form changed, the frame gets no values.
+    const first = setup({
+      answers: {
+        "top-1": async (_message, authorize) => {
+          await authorize();
+          return { ok: false, reason: "form-changed" };
+        },
+      },
+    });
+    await expect(first.press()).resolves.toEqual({ ok: false, reason: "form-changed" });
+    expect(first.got.get("pay-1")).toEqual({ ok: false });
+    expect(first.sent).not.toContainEqual({ documentId: "pay-1", type: "card.fill.clear" });
+  });
+
+  it("has the documents check and fill one after another, the top one first", async () => {
+    const steps: string[] = [];
+    const step =
+      (name: string): DocumentAnswer =>
+      async (_message, authorize) => {
+        steps.push(`${name} checks`);
+        const grant = (await authorize()) as { ok: boolean };
+        steps.push(`${name} fills`);
+        // Its fill takes a while: the next document waits for its answer.
+        await Promise.resolve();
+        steps.push(`${name} answers`);
+        return grant.ok ? { ok: true } : { ok: false, reason: "not-authorized" };
+      };
+    const run = setup({ answers: { "top-1": step("top"), "pay-1": step("pay") } });
+    await expect(run.press()).resolves.toMatchObject({ ok: true });
+    expect(steps).toEqual([
+      "top checks",
+      "pay checks",
+      "top fills",
+      "top answers",
+      "pay fills",
+      "pay answers",
+    ]);
+    // A document that cannot fill leaves the later ones unasked.
+    const stopped = setup({
+      answers: { "top-1": async () => ({ ok: false, reason: "input-hidden" }) },
+    });
+    await expect(stopped.press()).resolves.toEqual({ ok: false, reason: "not-filled" });
+    expect(stopped.sent.map((entry) => entry.documentId)).toEqual(["top-1"]);
+    expect(stopped.lines).toContainEqual(
+      expect.objectContaining({ origin: PAY, outcome: "not-filled", reason: "not-authorized" }),
+    );
   });
 
   it("asks for the master password of a re-prompt card every time, on any site", async () => {

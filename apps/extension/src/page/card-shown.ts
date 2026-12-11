@@ -1,3 +1,4 @@
+import type { FrameReading } from "./frame-shown";
 import { closestAcross, composedParent } from "./shadow";
 
 // Whether a payment form's input shows to the person, as the popup's card fill reads it
@@ -29,18 +30,91 @@ function filterOpacity(filter: string): number {
   return amount;
 }
 
+/** The mask properties whose image, other than `none`, may hide what it masks. */
+const maskImages = ["mask-image", "-webkit-mask-image", "-webkit-mask-box-image-source"];
+
+/**
+ * Whether an element of computed `style` draws itself and what it holds through an effect
+ * whose result cannot be read: an SVG filter (`url()` in its `filter`) or a mask image,
+ * either of which can make it fully transparent.
+ */
+function unreadableEffect(style: CSSStyleDeclaration): boolean {
+  return (
+    style.filter.includes("url(") ||
+    maskImages.some((property) => {
+      const value = style.getPropertyValue(property);
+      return value !== "" && value !== "none";
+    })
+  );
+}
+
+/**
+ * Whether `element` is in the top layer, as an open modal dialog, popover or fullscreen
+ * element: its containing block is the viewport, and the elements around it neither clip
+ * it nor draw it at their opacity. A selector the browser does not know matches nothing.
+ */
+function inTopLayer(element: Element): boolean {
+  return [":modal", ":popover-open", ":fullscreen"].some((selector) => {
+    try {
+      return Element.prototype.matches.call(element, selector);
+    } catch {
+      return false;
+    }
+  });
+}
+
+/**
+ * The elements `element` is drawn through, itself first, across shadow trees: each
+ * element around it up to the first in the top layer ({@link inTopLayer}), leaving out
+ * those of `display: contents`, which have no box to clip, place or draw it with.
+ */
+function* drawnThrough(element: Element, view: Window) {
+  for (let at: Element | null = element; at; at = composedParent(at)) {
+    const style = view.getComputedStyle(at);
+    if (at === element || style.display !== "contents") yield { at, style };
+    if (inTopLayer(at)) return;
+  }
+}
+
 /**
  * The opacity `element` is drawn at: its own `opacity` and `filter` `opacity()` values
- * multiplied by those of every element around it, across shadow trees.
+ * multiplied by those of every element it is drawn through ({@link drawnThrough}); 0 when
+ * one of them has an SVG filter or a mask ({@link unreadableEffect}).
  */
 function drawnOpacity(element: Element, view: Window): number {
   let amount = 1;
-  for (let at: Element | null = element; at; at = composedParent(at)) {
-    const style = view.getComputedStyle(at);
+  for (const { style } of drawnThrough(element, view)) {
+    if (unreadableEffect(style)) return 0;
     const own = Number.parseFloat(style.opacity);
     amount *= (Number.isFinite(own) ? own : 1) * filterOpacity(style.filter);
   }
   return amount;
+}
+
+/** Whether a computed colour is fully transparent. */
+function transparent(color: string): boolean {
+  const value = color.trim();
+  if (value === "transparent") return true;
+  // `rgba(0, 0, 0, 0)`, or the alpha after a slash in the other colour functions.
+  const alpha =
+    /^rgba\([^)]*,\s*([^,)]+)\)$/u.exec(value)?.[1] ?? /\/\s*([^)]+)\)$/u.exec(value)?.[1];
+  return alpha !== undefined && Number.parseFloat(alpha) === 0;
+}
+
+/**
+ * Whether the text `element` shows is drawn fully transparent, its `color` or its
+ * `-webkit-text-fill-color`: a text input or select whose value the person cannot read.
+ */
+function transparentText(element: Element, style: CSSStyleDeclaration): boolean {
+  const text =
+    element instanceof HTMLSelectElement ||
+    (element instanceof HTMLInputElement &&
+      element.type !== "radio" &&
+      element.type !== "checkbox");
+  return (
+    text &&
+    (transparent(style.color) || transparent(style.getPropertyValue("-webkit-text-fill-color")))
+  );
 }
 
 /** The `overflow` values whose box the person can scroll. */
@@ -61,9 +135,9 @@ function holdsFixed(style: CSSStyleDeclaration): boolean {
     set(style.perspective) ||
     set(style.filter) ||
     set(style.backdropFilter) ||
+    style.transformStyle === "preserve-3d" ||
     /\b(?:layout|paint|strict|content)\b/u.test(style.contain) ||
-    /\b(?:transform|translate|rotate|scale|perspective|filter)\b/u.test(style.willChange) ||
-    (style.containerType !== "" && style.containerType !== "normal") ||
+    /\b(?:transform|translate|rotate|scale|perspective|filter|contain)\b/u.test(style.willChange) ||
     style.contentVisibility === "auto" ||
     style.contentVisibility === "hidden"
   );
@@ -82,52 +156,144 @@ function holds(position: string, style: CSSStyleDeclaration, root: boolean): boo
 }
 
 /**
- * The part of `element`'s box that the clips of the elements around it, across shadow
- * trees, leave visible. Each ancestor with a `clip-path` or a `clip` cuts it to its own
- * box. An ancestor's `overflow` other than `visible` cuts it only when that ancestor is
- * in the element's chain of containing blocks, as an overflow clip leaves out a fixed
- * element and an absolutely placed one whose containing block lies beyond it. The root
- * element's `overflow`, or `<body>`'s while the root element's is `visible`, is the
- * viewport's, which cuts it along the viewport's box. With `scrollable`, an ancestor the
- * person can scroll along an axis (`overflow` `auto` or `scroll`) does not cut it along
- * that axis, as scrolling it brings the element into view.
+ * Whether an element of computed `style` applies any containment (`contain`,
+ * `container-type` or `content-visibility`), which keeps `<body>`'s `overflow` from
+ * being the viewport's when it is on the root element or `<body>`.
+ */
+function contained(style: CSSStyleDeclaration): boolean {
+  return (
+    (style.contain !== "" && style.contain !== "none") ||
+    (style.containerType !== "" && style.containerType !== "normal") ||
+    (style.contentVisibility !== "" && style.contentVisibility !== "visible")
+  );
+}
+
+/** A length of a computed value in CSS pixels, or a percentage of `whole`. */
+function lengthOf(text: string, whole: number): number | undefined {
+  const value = text.trim();
+  const number = Number.parseFloat(value);
+  if (!Number.isFinite(number)) return undefined;
+  if (/^-?[\d.]+(?:e-?\d+)?%$/u.test(value)) return (number / 100) * whole;
+  if (/^-?[\d.]+(?:e-?\d+)?(?:px)?$/u.test(value)) return number;
+  return undefined;
+}
+
+/**
+ * The box a computed `clip-path` or (on an absolutely placed or fixed element) `clip`
+ * leaves of an element of box `rect`: an `inset()` or `rect()` it can measure cuts it to
+ * the part it leaves; any other cuts it to `rect`. `undefined` when it has neither.
+ */
+function clipOf(style: CSSStyleDeclaration, of: Box): Box | undefined {
+  // A `DOMRect`'s edges are getters, which spreading it leaves out.
+  const rect: Box = { left: of.left, top: of.top, right: of.right, bottom: of.bottom };
+  const width = rect.right - rect.left;
+  const height = rect.bottom - rect.top;
+  const { clipPath, clip, position } = style;
+  const clips = position === "absolute" || position === "fixed";
+  let box: Box | undefined;
+  if (clipPath !== "" && clipPath !== "none") {
+    box = { ...rect };
+    const inset = /^(?:[a-z-]+\s+)?inset\(([^)]*)\)(?:\s+[a-z-]+)?$/u.exec(clipPath)?.[1];
+    const sides = inset
+      ?.split(/\s+round\s+/u)[0]!
+      .trim()
+      .split(/\s+/u);
+    if (sides && sides.length >= 1 && sides.length <= 4) {
+      const [top, right = top, bottom = top, left = right] = sides as [string, ...string[]];
+      const t = lengthOf(top, height);
+      const r = lengthOf(right!, width);
+      const b = lengthOf(bottom!, height);
+      const l = lengthOf(left!, width);
+      if (t !== undefined && r !== undefined && b !== undefined && l !== undefined)
+        box = {
+          left: rect.left + l,
+          top: rect.top + t,
+          right: rect.right - r,
+          bottom: rect.bottom - b,
+        };
+    }
+  }
+  if (clips && clip !== "" && clip !== "auto") {
+    const edges = /^rect\(([^)]*)\)$/u.exec(clip)?.[1]?.split(/\s*,\s*|\s+/u);
+    let cut: Box = { ...rect };
+    if (edges?.length === 4) {
+      const [top, right, bottom, left] = edges.map((edge) =>
+        edge === "auto" ? undefined : lengthOf(edge, 0),
+      );
+      cut = {
+        left: rect.left + (left ?? 0),
+        top: rect.top + (top ?? 0),
+        right: right === undefined ? rect.right : rect.left + right,
+        bottom: bottom === undefined ? rect.bottom : rect.top + bottom,
+      };
+    }
+    box = box ? intersect(box, cut) : cut;
+  }
+  return box;
+}
+
+/** The part two boxes share; empty boxes keep their edges crossed. */
+function intersect(a: Box, b: Box): Box {
+  return {
+    left: Math.max(a.left, b.left),
+    top: Math.max(a.top, b.top),
+    right: Math.min(a.right, b.right),
+    bottom: Math.min(a.bottom, b.bottom),
+  };
+}
+
+/**
+ * The part of `element`'s box that the clips of the elements it is drawn through
+ * ({@link drawnThrough}) leave visible. Its own `clip-path` or `clip`, and each such
+ * ancestor's, cuts it ({@link clipOf}). An ancestor's `overflow` other than `visible` cuts
+ * it only when that ancestor is in the element's chain of containing blocks, as an
+ * overflow clip leaves out a fixed element and an absolutely placed one whose containing
+ * block lies beyond it. The root element's `overflow`, or `<body>`'s while the root
+ * element's is `visible` and neither applies containment, is the viewport's, which cuts it
+ * along the viewport's box. With `scrollable`, an ancestor the person can scroll along an
+ * axis (`overflow` `auto` or `scroll`) does not cut it along that axis, as scrolling it
+ * brings the element into view. The walk ends at an element in the top layer, whose
+ * containing block is the viewport.
  */
 function clippedBox(element: Element, scrollable: boolean): Box {
   const rect = element.getBoundingClientRect();
-  const box: Box = { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
+  let box: Box = { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
   const view = element.ownerDocument.defaultView;
   if (!view) return box;
   const { documentElement: root, body } = element.ownerDocument;
   const rootStyle = view.getComputedStyle(root);
   const bodyGivesViewport =
-    body !== null && rootStyle.overflowX === "visible" && rootStyle.overflowY === "visible";
+    body !== null &&
+    rootStyle.overflowX === "visible" &&
+    rootStyle.overflowY === "visible" &&
+    !contained(rootStyle) &&
+    !contained(view.getComputedStyle(body));
   // How the element whose containing block comes next is placed.
-  let position = view.getComputedStyle(element).position;
-  for (let at = composedParent(element); at; at = composedParent(at)) {
-    const style = view.getComputedStyle(at);
-    const contains = holds(position, style, at === root);
-    if (contains) position = style.position;
-    const cuts =
-      (style.clipPath !== "" && style.clipPath !== "none") ||
-      (style.clip !== "" && style.clip !== "auto");
+  let position = "";
+  for (const { at, style } of drawnThrough(element, view)) {
+    const own = at === element;
+    const contains = !own && holds(position, style, at === root);
+    if (own || contains) position = style.position;
+    const cut = clipOf(style, own ? box : at.getBoundingClientRect());
+    if (cut) box = intersect(box, cut);
+    if (own) continue;
     let { overflowX, overflowY } = style;
     if (at === body && bodyGivesViewport) overflowX = overflowY = "visible";
     else if (at === root && bodyGivesViewport) {
       const viewport = view.getComputedStyle(body!);
       ({ overflowX, overflowY } = viewport);
     }
-    const overflows = contains && (overflowX !== "visible" || overflowY !== "visible");
-    if (!cuts && !overflows) continue;
+    if (!contains || (overflowX === "visible" && overflowY === "visible")) continue;
     // The root element's overflow is the viewport's, which cuts along the viewport.
     const around =
-      at === root && !cuts
+      at === root
         ? { left: 0, top: 0, right: view.innerWidth, bottom: view.innerHeight }
         : at.getBoundingClientRect();
-    if (cuts || (overflows && (!scrollable || !scrolls.has(overflowX)))) {
+    if (!scrollable || !scrolls.has(overflowX)) {
       box.left = Math.max(box.left, around.left);
       box.right = Math.min(box.right, around.right);
     }
-    if (cuts || (overflows && (!scrollable || !scrolls.has(overflowY)))) {
+    if (!scrollable || !scrolls.has(overflowY)) {
       box.top = Math.max(box.top, around.top);
       box.bottom = Math.min(box.bottom, around.bottom);
     }
@@ -136,39 +302,62 @@ function clippedBox(element: Element, scrollable: boolean): Box {
 }
 
 /**
- * Whether a click at `element`'s centre (`x`, `y`, in its document's viewport) lands on
- * it, or on one of its labels or what such a label holds, in the tree that holds it.
+ * Whether clicks in `box` around its centre (`x`, `y`, in `element`'s document's
+ * viewport), at that centre and at the corners of a square of {@link MIN_CARD_INPUT_PX}
+ * kept inside the box's part in the viewport, each land on `element`, or on one of its
+ * labels or what such a label holds, in the tree that holds it: nothing covers it there,
+ * and no clip it is drawn through, of any shape, leaves less of it.
  */
-function uncovered(element: Element, x: number, y: number): boolean {
+function uncovered(element: Element, box: Box, view: Window): boolean {
   const root = element.getRootNode() as Document | ShadowRoot;
-  const hit = root.elementFromPoint(x, y);
-  if (!hit) return false;
-  if (hit === element || element.contains(hit)) return true;
   const labels = "labels" in element ? [...((element as HTMLInputElement).labels ?? [])] : [];
-  return labels.some((label) => label === hit || label.contains(hit));
+  const lands = (x: number, y: number) => {
+    const hit = root.elementFromPoint(x, y);
+    if (!hit) return false;
+    if (hit === element || element.contains(hit)) return true;
+    return labels.some((label) => label === hit || label.contains(hit));
+  };
+  const half = (MIN_CARD_INPUT_PX - 1) / 2;
+  const left = Math.max(box.left, 0);
+  const right = Math.min(box.right, view.innerWidth);
+  const top = Math.max(box.top, 0);
+  const bottom = Math.min(box.bottom, view.innerHeight);
+  const x = (box.left + box.right) / 2;
+  const y = (box.top + box.bottom) / 2;
+  const cx = Math.min(Math.max(x, left + half + 0.5), right - half - 0.5);
+  const cy = Math.min(Math.max(y, top + half + 0.5), bottom - half - 0.5);
+  return [
+    [x, y],
+    [cx - half, cy - half],
+    [cx + half, cy - half],
+    [cx - half, cy + half],
+    [cx + half, cy + half],
+  ].every(([px, py]) => lands(px!, py!));
 }
 
 /**
  * The box `element` shows in wherever it lies against the viewport: connected, rendered,
  * not `inert`, drawn at an opacity of at least {@link MIN_CARD_INPUT_OPACITY} together
- * with every element around it (`opacity` and `opacity()` filters multiplied), and at
- * least {@link MIN_CARD_INPUT_PX} each way once the elements around it clip it
- * (`scrollable`: as {@link clippedBox} reads it). Content that `content-visibility: auto`
- * skips counts as hidden only when it is read in view (without `scrollable`), as
- * scrolling it into view renders it. `undefined` when it does not.
+ * with every element it is drawn through (`opacity` and `opacity()` filters multiplied;
+ * none through an SVG filter or a mask), its text not fully transparent, and at least
+ * {@link MIN_CARD_INPUT_PX} each way once the elements around it clip it (`scrollable`:
+ * as {@link clippedBox} reads it). Content that `content-visibility: auto` skips counts as
+ * hidden only when it is read in view (without `scrollable`), as scrolling it into view
+ * renders it. `undefined` when it does not.
  */
 function renderedBox(element: Element, scrollable: boolean): Box | undefined {
   const view = element.ownerDocument.defaultView;
   if (!view || !element.isConnected || closestAcross(element, "[inert]")) return undefined;
+  // Opacity is read by `drawnOpacity`, which stops at the top layer as drawing does.
   if (
     !Element.prototype.checkVisibility.call(element, {
-      opacityProperty: true,
       visibilityProperty: true,
       contentVisibilityAuto: !scrollable,
     })
   )
     return undefined;
   if (drawnOpacity(element, view) < MIN_CARD_INPUT_OPACITY) return undefined;
+  if (transparentText(element, view.getComputedStyle(element))) return undefined;
   const box = clippedBox(element, scrollable);
   if (box.right - box.left < MIN_CARD_INPUT_PX || box.bottom - box.top < MIN_CARD_INPUT_PX)
     return undefined;
@@ -188,8 +377,8 @@ export function cardControlRendered(element: Element): boolean {
 /**
  * Whether `element` shows to the person now: rendered ({@link renderedBox}), the centre
  * of its clipped box inside its document's viewport, at least {@link MIN_CARD_INPUT_PX}
- * of that box each way inside the viewport, and not covered at that centre by another
- * element ({@link uncovered}). With `whole`, as for an input of a frame, its whole box
+ * of that box each way inside the viewport, and neither covered by another element nor
+ * clipped away around that centre ({@link uncovered}). With `whole`, as for an input of a frame, its whole box
  * also lies inside the viewport.
  */
 export function cardControlShown(element: Element, { whole = false } = {}): boolean {
@@ -210,31 +399,52 @@ export function cardControlShown(element: Element, { whole = false } = {}): bool
     const rect = element.getBoundingClientRect();
     if (rect.left < 0 || rect.top < 0 || rect.right > width || rect.bottom > height) return false;
   }
-  return uncovered(element, x, y);
+  return uncovered(element, box, view);
 }
 
 /**
- * How far, in CSS pixels, an input's box may reach past a frame's area in view: the
- * browser rounds the area it reads from the page around a frame of another origin.
+ * How far, in CSS pixels, an input's box may differ from its part a frame's observer read
+ * in view: the browser rounds the area it reads from the page around a frame of another
+ * origin.
  */
 const AREA_ROUNDING_PX = 1;
 
 /**
- * Whether a frame's input of box `rect` lies inside `area`, the part of the frame's
- * viewport its observer last read as in the tab's view (`FrameShown.area`; both in the
- * frame viewport's coordinates), and that part is at least {@link MIN_CARD_INPUT_PX} each
- * way: a frame clipped by the page around it shows only that part, which its visibility
- * tracking does not read.
+ * Whether a frame's element of box `rect` shows whole in the tab's view, as the frame's
+ * observer last read it (`FrameShown.reading`, all in the frame viewport's coordinates):
+ * the part of it in view (`own`) is its whole box, within {@link AREA_ROUNDING_PX}, and at
+ * least {@link MIN_CARD_INPUT_PX} each way, so nothing in or around the frame clips it;
+ * and nothing of the page around the frame covers it, as its own reading is visible, or
+ * it lies inside the part of the frame's root element in view read as visible (`frame`).
+ * The root element's reading leaves out what the frame itself draws over the element,
+ * as an icon or a label drawn over an input, which `cardControlShown` reads at its centre;
+ * the element's own reading counts those as covering it.
  */
-export function insideFrameArea(rect: Box, area: Box | undefined): boolean {
+export function insideFrameArea(
+  rect: Box,
+  own: FrameReading | undefined,
+  frame: FrameReading | undefined,
+): boolean {
+  if (!own) return false;
+  const area = own.area;
+  const near = (a: number, b: number) => Math.abs(a - b) <= AREA_ROUNDING_PX;
+  if (
+    area.right - area.left < MIN_CARD_INPUT_PX ||
+    area.bottom - area.top < MIN_CARD_INPUT_PX ||
+    !near(rect.left, area.left) ||
+    !near(rect.top, area.top) ||
+    !near(rect.right, area.right) ||
+    !near(rect.bottom, area.bottom)
+  )
+    return false;
+  if (own.visible) return true;
   return (
-    area !== undefined &&
-    area.right - area.left >= MIN_CARD_INPUT_PX &&
-    area.bottom - area.top >= MIN_CARD_INPUT_PX &&
-    rect.left >= area.left - AREA_ROUNDING_PX &&
-    rect.top >= area.top - AREA_ROUNDING_PX &&
-    rect.right <= area.right + AREA_ROUNDING_PX &&
-    rect.bottom <= area.bottom + AREA_ROUNDING_PX
+    frame !== undefined &&
+    frame.visible &&
+    area.left >= frame.area.left - AREA_ROUNDING_PX &&
+    area.top >= frame.area.top - AREA_ROUNDING_PX &&
+    area.right <= frame.area.right + AREA_ROUNDING_PX &&
+    area.bottom <= frame.area.bottom + AREA_ROUNDING_PX
   );
 }
 

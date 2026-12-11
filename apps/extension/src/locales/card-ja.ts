@@ -52,7 +52,7 @@ export const cardJa = {
   "This page shows no card form Pateat can fill now.":
     "このページには、今 Pateat が入力できるカードフォームがありません。",
   "Pateat is still filling a card in this tab. Press Fill again once it is done.":
-    "このタブではカードを入力中です。終わってからもう一度押してください。",
+    "このタブではカードを入力中です。終わってからもう一度「入力」を押してください。",
   "Pateat is paused on this site, so nothing was filled.":
     "このサイトでは Pateat が一時停止中のため、何も入力していません。",
   "Pateat cannot use this card item. Choose another one.":

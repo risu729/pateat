@@ -5,73 +5,47 @@
 // file is CommonJS, so it is read through its default export.
 import punycode from "punycode/punycode.js";
 
-/**
- * Scripts whose letters look like Latin ones (`а` for `a`): a label with any of them
- * shows as Punycode, as a name made with them can pass for another site's.
- */
-const lookalikes = /[\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Armenian}\p{Script=Cherokee}]/u;
+/** The scripts written together in Japanese, Korean or Chinese, by name. */
+const cjk = ["Han", "Hiragana", "Katakana", "Hangul", "Bopomofo"].map(
+  (name) => [name, new RegExp(`^\\p{Script=${name}}$`, "u")] as const,
+);
 
-/** Characters of no one script, as digits, hyphens and `ー`, which any label may hold. */
-const shared = /[\p{Script=Common}\p{Script=Inherited}]/u;
-
-/** The scripts a label's letters are told apart by; any other is `Other`. */
-const scripts = [
-  "Latin",
-  "Han",
-  "Hiragana",
-  "Katakana",
-  "Hangul",
-  "Bopomofo",
-  "Arabic",
-  "Hebrew",
-  "Thai",
-  "Lao",
-  "Khmer",
-  "Myanmar",
-  "Devanagari",
-  "Bengali",
-  "Gurmukhi",
-  "Gujarati",
-  "Tamil",
-  "Telugu",
-  "Kannada",
-  "Malayalam",
-  "Sinhala",
-  "Tibetan",
-  "Georgian",
-  "Ethiopic",
-].map((name) => [name, new RegExp(`\\p{Script=${name}}`, "u")] as const);
-
-/**
- * The scripts one label may mix, as Chrome shows such names decoded: ASCII Latin with the
- * scripts written together in Japanese, Korean or Chinese.
- */
-const combinations = [
-  ["Latin", "Han", "Hiragana", "Katakana"],
-  ["Latin", "Han", "Hangul"],
-  ["Latin", "Han", "Bopomofo"],
+/** The scripts one label may mix with ASCII letters: one CJK language's. */
+const languages = [
+  ["Han", "Hiragana", "Katakana"],
+  ["Han", "Hangul"],
+  ["Han", "Bopomofo"],
 ];
 
+/** The Japanese prolonged sound mark, of no one script, which follows a kana. */
+const PROLONGED = "\u30fc";
+
 /**
- * Whether a decoded label is shown as it is: none of its letters is of a script that
- * looks like Latin ({@link lookalikes}), and its letters are of one script, or only of
- * ASCII Latin and scripts one CJK language writes together ({@link combinations}).
+ * Whether a decoded label is shown as it is: each of its characters an ASCII letter,
+ * digit or hyphen, or of the scripts one CJK language writes together ({@link languages}:
+ * Han with Hiragana and Katakana, with Hangul, or with Bopomofo), `ー` only after a kana,
+ * and no combining mark left once the browser composed it. Any other letter, as a
+ * non-ASCII Latin one (`ı`, `ɑ`), one of a script that looks like Latin (Cyrillic `а`,
+ * Lisu `ꓮ`) or of any other script, keeps the label in Punycode: a name made with it can
+ * pass for another site's.
  */
 function readableLabel(label: string): boolean {
-  if (lookalikes.test(label)) return false;
+  if (/\p{M}/u.test(label)) return false;
   const found = new Set<string>();
-  let nonAsciiLatin = false;
+  let previous = "";
   for (const character of label) {
-    if (shared.test(character)) continue;
-    const script = scripts.find(([, pattern]) => pattern.test(character))?.[0] ?? "Other";
+    const after = previous;
+    previous = character;
+    if (/^[a-z0-9-]$/u.test(character)) continue;
+    if (character === PROLONGED) {
+      if (!/^[\p{Script=Hiragana}\p{Script=Katakana}\u30fc]$/u.test(after)) return false;
+      continue;
+    }
+    const script = cjk.find(([, pattern]) => pattern.test(character))?.[0];
+    if (!script) return false;
     found.add(script);
-    nonAsciiLatin ||= script === "Latin" && character > "\u007f";
   }
-  if (found.size <= 1) return true;
-  return (
-    !nonAsciiLatin &&
-    combinations.some((allowed) => [...found].every((script) => allowed.includes(script)))
-  );
+  return languages.some((allowed) => [...found].every((script) => allowed.includes(script)));
 }
 
 /**

@@ -94,6 +94,14 @@ type FillDocument = {
    */
   values?: (CardFillValue | null)[] | undefined;
   authorized: boolean;
+  /** Settles once it asked for its values, its own checks done. */
+  asked: PromiseWithResolvers<void>;
+  /**
+   * Settles once the document before it answered, true when that one filled: it gets its
+   * values only then, so the documents fill one after another, each scrolling its inputs
+   * into view alone.
+   */
+  turn: Promise<boolean>;
   /** The details its values filled, known once it was answered. */
   filled: CardDetail[];
 };
@@ -462,7 +470,15 @@ export function createCardFill(options: {
       const fillId = crypto.randomUUID();
       const expiresAt = now() + waitMs;
       let settle!: (ok: boolean) => void;
-      const settled = new Promise<boolean>((resolve) => (settle = resolve));
+      /** A document could not fill, or the bound passed: no further document is asked. */
+      let refused = false;
+      const settled = new Promise<boolean>(
+        (resolve) =>
+          (settle = (ok) => {
+            refused ||= !ok;
+            resolve(ok);
+          }),
+      );
       const bound = setTimeout(() => settle(false), waitMs);
       let checked: Promise<boolean> | undefined;
       /** The tab, its state or the settings changed while the documents checked theirs. */
@@ -474,7 +490,14 @@ export function createCardFill(options: {
         documents: new Map(
           documents.map((entry) => [
             entry.documentId,
-            { state: entry, inputs: fillInputs(entry), authorized: false, filled: [] },
+            {
+              state: entry,
+              inputs: fillInputs(entry),
+              authorized: false,
+              asked: Promise.withResolvers<void>(),
+              turn: Promise.resolve(true),
+              filled: [],
+            },
           ]),
         ),
         values,
@@ -511,30 +534,49 @@ export function createCardFill(options: {
         );
       }
       fills.set(fillId, running);
-      const results = await Promise.all(
-        documents.map(async (entry) => {
-          const command: CardFillCommand = {
-            version: 1,
-            type: "card.fill.document",
-            fillId,
-            origin: entry.origin,
-            path: entry.path,
-            expiresAt,
-            inputs: running.documents.get(entry.documentId)!.inputs,
-          };
-          const answer = await send(
-            { tabId, frameId: entry.frameId, documentId: entry.documentId },
-            command,
-          ).catch(() => undefined);
-          const parsed = v.safeParse(cardDocumentResultSchema, answer);
-          const result: CardDocumentResult = parsed.success
-            ? parsed.output
-            : { ok: false, reason: "page-changed" };
-          // A document that cannot fill stops the others before they get their values.
-          if (!result.ok) settle(false);
-          return { entry, result };
-        }),
-      );
+      /** One document's command, answered once it checked and filled its inputs. */
+      const ask = async (entry: CardDocumentState) => {
+        const command: CardFillCommand = {
+          version: 1,
+          type: "card.fill.document",
+          fillId,
+          origin: entry.origin,
+          path: entry.path,
+          expiresAt,
+          inputs: running.documents.get(entry.documentId)!.inputs,
+        };
+        const answer = await send(
+          { tabId, frameId: entry.frameId, documentId: entry.documentId },
+          command,
+        ).catch(() => undefined);
+        const parsed = v.safeParse(cardDocumentResultSchema, answer);
+        const result: CardDocumentResult = parsed.success
+          ? parsed.output
+          : { ok: false, reason: "page-changed" };
+        // A document that cannot fill stops the others before they get their values.
+        if (!result.ok) settle(false);
+        return { entry, result };
+      };
+      // The documents check their inputs one after another, in the state's order, the top
+      // document first: each is asked once the one before asked for its values (or
+      // answered), and fills once the one before answered, as each scrolls its inputs into
+      // the tab's view and reads them there. None is asked once one could not fill.
+      const answers: Promise<{ entry: CardDocumentState; result: CardDocumentResult }>[] = [];
+      let previous = Promise.resolve(true);
+      for (const entry of documents) {
+        if (refused) {
+          answers.push(Promise.resolve({ entry, result: { ok: false, reason: "not-authorized" } }));
+          continue;
+        }
+        const next = running.documents.get(entry.documentId)!;
+        next.turn = previous;
+        const answer = ask(entry);
+        answers.push(answer);
+        previous = answer.then(({ result }) => result.ok);
+        // eslint-disable-next-line no-await-in-loop -- one document's checks at a time
+        await Promise.race([next.asked.promise, answer, settled]);
+      }
+      const results = await Promise.all(answers);
       clearTimeout(bound);
       fills.delete(fillId);
       for (const entry of running.documents.values()) entry.values = undefined;
@@ -601,8 +643,8 @@ export function createCardFill(options: {
    * A document's request for its values during a fill: only from the document the fill
    * named, in its tab and frame and at its origin, once; its destinations off its origin
    * each https and of its own or the top page's registrable domain. The values are given
-   * once every document of the fill asked, and the tab, its state and the settings are
-   * still those of the fill.
+   * once every document of the fill asked, the tab, its state and the settings are still
+   * those of the fill, and each document before it filled.
    */
   async function authorize(request: unknown, sender: Sender): Promise<unknown> {
     const parsed = v.safeParse(cardFillAuthorizeSchema, request);
@@ -622,6 +664,7 @@ export function createCardFill(options: {
       parsed.output.lengths.length !== entry.inputs.length
     )
       return { ok: false };
+    entry.asked.resolve();
     if (
       parsed.output.destinations.some(
         (url) => !destinationAllowed(url, entry.state.origin, running.topOrigin),
@@ -640,7 +683,8 @@ export function createCardFill(options: {
     entry.values = values;
     entry.authorized = true;
     if ([...running.documents.values()].every((other) => other.authorized)) running.settle(true);
-    const ready = await running.ready;
+    // The documents before it fill first: it gets nothing once one of them did not fill.
+    const ready = (await running.ready) && (await entry.turn);
     entry.values = undefined;
     if (!ready) return { ok: false };
     entry.filled = CARD_DETAIL_ORDER.filter((detail) =>

@@ -26,7 +26,7 @@ import { watchFrameShown, type FrameShown } from "../page/frame-shown";
 import { nextFrame } from "../page/frames";
 import { pageChange } from "../page/page-change";
 import { chooseOption, optionFor } from "../page/select-option";
-import { formOf, shadowRootOf, shadowRoots } from "../page/shadow";
+import { composedParent, formOf, shadowRootOf, shadowRoots } from "../page/shadow";
 import { choosable, writable } from "../page/target-state";
 import { autocompleteTokens, findTargets } from "../page/targets";
 import {
@@ -176,13 +176,13 @@ function shownBy(located: Located, radio?: HTMLInputElement): Element[] {
 }
 
 /**
- * Whether a located element of a frame shows whole in the part of the frame's viewport
- * that `frame` last read as in the tab's view (`insideFrameArea`), by one of the elements
- * it shows by ({@link shownBy}).
+ * Whether a located element of a frame shows whole in the tab's view, uncovered by the
+ * page around the frame, as `frame` last read it (`insideFrameArea`), by one of the
+ * elements it shows by ({@link shownBy}).
  */
 const inFrameArea = (frame: FrameShown, located: Located, radio?: HTMLInputElement) =>
   shownBy(located, radio).some((element) =>
-    insideFrameArea(element.getBoundingClientRect(), frame.area()),
+    insideFrameArea(element.getBoundingClientRect(), frame.reading(element), frame.reading()),
   );
 
 /** Whether `value` fits its located element before anything is filled. */
@@ -294,9 +294,9 @@ export function installCardFillContent(
  * form or none, and each, brought into view in turn, shows (`showCardControl`). A
  * frame's document shows in the tab's page as the browser's visibility tracking reads it
  * (`watchFrameShown`), its viewport is at least {@link MIN_CARD_INPUT_PX} each way and
- * holds each input whole, and each input lies whole in the part of the frame the
- * observer, asked afresh once the input is in view, reads as in the tab's view
- * (`insideFrameArea`), as that tracking does not see the page around the frame clip it.
+ * holds each input whole, and each input shows whole in the tab's view as the observer,
+ * asked afresh once the input is in view, reads the input itself (`insideFrameArea`), as
+ * that tracking does not see the page around the frame clip it.
  * No form or submit button around them sends them where the page
  * refuses (`formDestinations`, `submitterDestinations`). The worker then checks the
  * destinations off the document's origin and answers the values; the inputs and
@@ -353,25 +353,30 @@ export async function fillDocument(
       await settledBy(frame.read, command.expiresAt);
       if (!frame.shown()) return fail("input-hidden");
     }
-    /** The observer's fresh reading of the frame, bounded by the command's end. */
-    const reread = async (watch: FrameShown) =>
-      (await settledBy(watch.fresh(), command.expiresAt)) && pageCurrent() && watch.shown();
+    /**
+     * The observer's fresh reading of the frame and of the elements `control` shows by in
+     * the frame's viewport, bounded by the command's end.
+     */
+    const reread = async (watch: FrameShown, control: Located, radio?: HTMLInputElement) =>
+      (await settledBy(watch.fresh(shownBy(control, radio)), command.expiresAt)) &&
+      pageCurrent() &&
+      watch.shown();
     /**
      * Brings a located element into view and reads whether it shows there. In a frame, the
-     * observer reads the frame afresh, and the element must lie whole in the part of the
-     * frame in the tab's view; when it does not, as the page around the frame scrolls it
-     * out of view, the element is scrolled into the tab's view and read afresh once more.
+     * observer reads the frame and the element afresh, and the element must show whole in
+     * the tab's view; when it does not, as the page around the frame scrolls it out of
+     * view, the element is scrolled into the tab's view and read afresh once more.
      */
     const shows = async (control: Located, radio?: HTMLInputElement) => {
       if (!showLocated(control, whole, radio)) return false;
       if (!frame) return true;
-      if (!(await reread(frame))) return false;
+      if (!(await reread(frame, control, radio))) return false;
       if (inFrameArea(frame, control, radio)) return true;
       const [element] = shownBy(control, radio);
       if (!element) return false;
       // The browser scrolls the page around the frame too, of another origin or not.
       element.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
-      return (await reread(frame)) && inFrameArea(frame, control, radio);
+      return (await reread(frame, control, radio)) && inFrameArea(frame, control, radio);
     };
     // Each input is brought into view in turn and read there.
     for (const control of controls)
@@ -447,6 +452,23 @@ async function settledBy(promise: Promise<void>, until: number): Promise<boolean
   return settled;
 }
 
+/** The events that tell of the person's edit of an input. */
+const editEvents = ["beforeinput", "input", "change"];
+
+/**
+ * `document` and the shadow roots, open or closed, that hold the located elements: the
+ * trees whose listeners hear the person's edits of them.
+ */
+function editTrees(document: Document, controls: readonly Located[]): (Document | ShadowRoot)[] {
+  const trees = new Set<Document | ShadowRoot>([document]);
+  for (const control of controls)
+    for (const element of control.kind === "radios" ? control.radios : [control.element]) {
+      const root = element.getRootNode();
+      if (root instanceof ShadowRoot) trees.add(root);
+    }
+  return [...trees];
+}
+
 /** Puts each value in, then watches the filled form. */
 async function enterValues(
   view: Window,
@@ -467,20 +489,43 @@ async function enterValues(
   /** Elements the person edited since the fill began, which are never taken back. */
   const edited = new WeakSet<Element>();
   /**
+   * Inputs the person began to edit (a trusted `beforeinput`) with the value each held
+   * then, until the watch's next check, at the next frame, or the fill's end reads whether
+   * it changed: a page may cancel the edit, which leaves the value as it was, or make it
+   * itself, which fires no trusted `input`. No value is held here longer.
+   */
+  const touched = new Map<HTMLInputElement, string>();
+  /** Counts as edited each input touched whose value changed since. */
+  const readTouched = () => {
+    for (const [element, before] of touched) if (element.value !== before) edited.add(element);
+    touched.clear();
+  };
+  /**
    * Pateat's own click on a radio button runs, whose `input` and `change` the browser
    * fires as trusted events.
    */
   let clicking = false;
   const onEdit = (event: Event) => {
-    if (event.isTrusted && !clicking && event.target instanceof Element) edited.add(event.target);
+    if (!event.isTrusted || clicking) return;
+    // The element itself, also inside a shadow tree the listener's tree holds.
+    const [target] = event.composedPath();
+    if (!(target instanceof Element)) return;
+    if (event.type !== "beforeinput") edited.add(target);
+    else if (target instanceof HTMLInputElement && !touched.has(target))
+      touched.set(target, target.value);
   };
-  for (const type of ["beforeinput", "input", "change"])
-    document.addEventListener(type, onEdit, true);
+  // Events in a shadow tree reach the document with the host as their target, and a
+  // `change` does not leave the tree: each filled element's shadow root listens too.
+  const trees = editTrees(document, controls);
+  for (const tree of trees)
+    for (const type of editEvents) tree.addEventListener(type, onEdit, true);
   const unlisten = () => {
-    for (const type of ["beforeinput", "input", "change"])
-      document.removeEventListener(type, onEdit, true);
+    for (const tree of trees)
+      for (const type of editEvents) tree.removeEventListener(type, onEdit, true);
+    touched.clear();
   };
   const clear = (): boolean => {
+    readTouched();
     let cleared = false;
     for (const entry of filled) {
       if (entry.kind === "input") {
@@ -522,12 +567,14 @@ async function enterValues(
    * Whether nothing filled is left to take back: each filled element was edited by the
    * person or is gone, as `clear` leaves those alone.
    */
-  const settled = () =>
-    filled.every((entry) =>
+  const settled = () => {
+    readTouched();
+    return filled.every((entry) =>
       entry.kind === "radios"
         ? entry.radios.some((radio) => edited.has(radio) || !radio.isConnected)
         : edited.has(entry.element) || !entry.element.isConnected,
     );
+  };
   try {
     for (const [at, value] of values.entries()) {
       if (value === null) continue;
@@ -656,9 +703,17 @@ function watchFilled(
     }
   };
   const observer = new MutationObserver((records) => {
+    // Each element added is scanned once, through the outermost one added that holds it.
+    const added = new Set<Element>();
     for (const record of records)
       for (const node of record.addedNodes)
-        if (node.nodeType === Node.ELEMENT_NODE) watchUnder(node as Element);
+        if (node.nodeType === Node.ELEMENT_NODE && node.isConnected) added.add(node as Element);
+    for (const element of added) {
+      let inside = false;
+      for (let at = composedParent(element); at && !inside; at = composedParent(at))
+        inside = added.has(at);
+      if (!inside) watchUnder(element);
+    }
     schedule();
   });
   // The watch's end, a bound only (ADR 0082).
@@ -694,8 +749,10 @@ function watchFilled(
   // A submitted form carries the values the person sent; the watch ends there.
   (form ?? document).addEventListener("submit", end, { capture: true, signal: stop.signal });
   view.addEventListener("pagehide", end, { signal: stop.signal });
-  // The person's edit, which may change no element, is read at the next frame too.
-  for (const type of ["beforeinput", "input", "change"])
-    document.addEventListener(type, schedule, { capture: true, signal: stop.signal });
+  // The person's edit, which may change no element, is read at the next frame too, also
+  // in the shadow trees that hold the filled elements, whose `change` stays in them.
+  for (const tree of editTrees(document, controls))
+    for (const type of editEvents)
+      tree.addEventListener(type, schedule, { capture: true, signal: stop.signal });
   for (const tree of [document, ...shadowRoots(document)]) watch(tree);
 }

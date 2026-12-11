@@ -1690,12 +1690,15 @@ yet; the popup preselects only the only card or the one the page's digits decide
   only the popup asked about until it holds a card form. The registrable domain is shown
   first and large, decoded when the browser gives it as Punycode
   (`apps/extension/src/popup/unicode-host.ts`, with punycode.js) with the Punycode
-  beside it. A name is shown decoded only when each label's letters are of one script,
-  or only of ASCII Latin with Han, Hiragana and Katakana (Japanese), Han and Hangul or
-  Han and Bopomofo, and no label holds a Cyrillic, Greek, Armenian or Cherokee letter,
-  which can pass for a Latin one (`xn--pple-43d.com`, `аpple.com` with a Cyrillic `а`,
-  stays in Punycode); otherwise the ASCII host is shown alone. Each destination reads as
-  "Card number, Security code → js.pay.example". The reasons are neutral: a judgement
+  beside it. A name is shown decoded only when each label holds only ASCII letters,
+  digits and hyphens and the scripts of one CJK language: Han, Hiragana and Katakana
+  (Japanese, with `ー` after a kana), Han and Hangul, or Han and Bopomofo, and no
+  combining mark is left once the browser composed it. Any other letter, as a non-ASCII
+  Latin one (`gıthub.com`, `pɑypal.com`), a Cyrillic or Lisu one that can pass for a
+  Latin one (`xn--pple-43d.com`, `аpple.com` with a Cyrillic `а`), or one of any other
+  script, keeps the name in Punycode, and the ASCII host is shown alone. Each
+  destination reads as "Card number, Security code → js.pay.example", its host decoded
+  by the same rule with its Punycode beside it. The reasons are neutral: a judgement
   running, no card item, a locked vault, no AI, the AI not answering, the day's or
   month's count used, the site paused or a private window, `personal-details` off for
   the page or a frame's host, the page's inputs not read, no complete card form, a
@@ -1742,28 +1745,46 @@ yet; the popup preselects only the only card or the one the page's digits decide
   other inputs' form, or of none), all in one form or none, each shown once brought into
   view in turn (`apps/extension/src/page/card-shown.ts`: rendered, not `inert`, drawn at
   an opacity of at least 0.5 once its own `opacity` and `opacity()` filters and those of
-  every element around it, across shadow roots, are multiplied, at least 8 by 8 CSS
-  pixels inside the viewport once the elements around it clip it, its centre inside the
-  viewport and not covered there, read with `elementFromPoint`; an element's `overflow`
-  clips only an input whose chain of containing blocks passes through it, so a fixed
+  every element around it, across shadow roots, are multiplied, never through an SVG
+  filter (`filter: url()`) or a mask image, its text not fully transparent (`color` or
+  `-webkit-text-fill-color`), at least 8 by 8 CSS pixels inside the viewport once its
+  own `clip-path` or `clip` and the elements around it clip it (an `inset()` or
+  `rect()` measured, any other shape cutting to its element's box), its centre inside
+  the viewport, and clicks at that centre and at the corners of an 8 by 8 square around
+  it landing on it, read with `elementFromPoint`, so nothing covers it there and no clip
+  of any shape leaves less of it; an element's `overflow` clips only an input whose
+  chain of containing blocks passes through it (a fixed one's only through a
+  transformed, filtered, `perspective`, `preserve-3d`, paint- or layout-contained
+  element, or one whose `will-change` names such a property or `contain`), so a fixed
   dialog that scrolls itself over a page whose `<body>` does not scroll is filled, and
-  the root element's `overflow`, or `<body>`'s while the root's is `visible`, clips
-  along the viewport; an input the elements around it clip away along an axis the
+  the root element's `overflow`, or `<body>`'s while the root's is `visible` and neither
+  applies containment, clips along the viewport; an element of `display: contents`,
+  which has no box, neither clips it nor draws it at its opacity; the walk up ends at an
+  open modal dialog, popover or fullscreen element, which the top layer draws apart from
+  the elements around it; an input the elements around it clip away along an axis the
   person cannot scroll is not scrolled to; one that `content-visibility: auto` skips out
   of view counts as rendered until it is scrolled to), a frame's document showing in the
   tab's page (`watchFrameShown`, [ADR 0086](0086-logins-in-frames-like-top-pages.md),
   here with the observer's visibility tracking, `trackVisibility` with its least `delay`
-  of 100 ms: shown only once read and while Chromium reads the frame as uncovered,
-  untransformed and opaque; a browser without it never shows a frame), a frame's
-  viewport at least 8 by 8 CSS pixels holding each input whole, and each input of a
-  frame, once in view, lying whole inside the part of the frame the observer reads as in
-  the tab's view (its `intersectionRect`, read afresh after the scroll by observing the
-  frame's root element anew, at least 8 by 8 CSS pixels; when the input lies outside it,
+  of 100 ms: shown only once read and while Chromium reads the frame's root element as
+  uncovered, untransformed and opaque; a root element with no box, as of absolutely
+  placed content, is never read as visible, so its frame shows while it intersects; a
+  browser without the tracking never shows a frame), a frame's viewport at least 8 by 8
+  CSS pixels holding each input whole, and each input of a frame, once in view, showing
+  whole in the tab's view as the same observer reads the input itself, asked afresh
+  after the scroll by observing the input and the root element anew: the part of the
+  input in view (its `intersectionRect`) is its whole box within a pixel's rounding and
+  at least 8 by 8 CSS pixels, and either the input's own reading is visible or it lies
+  inside the part of the root element in view read as visible. When it does not show,
   the input is scrolled into the tab's view, which scrolls the pages around the frame,
-  and read once more). The visibility tracking does not see the page around a frame
-  clip it with `overflow` or `clip-path`; this area does, from inside a frame of another
-  origin too. That area covers only the root element's box, so an input outside it, as
-  in a frame whose content is all absolutely placed, is refused. The document also
+  and read once more. The visibility tracking does not see the page around a frame clip
+  it with `overflow` or `clip-path`; the input's area does, from inside a frame of
+  another origin too, wherever the input lies against the root element's box (absolutely
+  placed content, a short root element, or content scrolling past a root element as
+  tall as the viewport). The input's own visibility counts what the frame draws over it,
+  as a card brand icon or a floating label, as covering it, so it is needed only where
+  the root element's reading cannot vouch for the input's part of the frame. The
+  document also
   checks that no form or submit button around the inputs, a hidden one included, sends
   them where the page refuses (`formDestinations`, `submitterDestinations`; a
   `javascript:` action is the page's own). It then sends the worker its destinations off
@@ -1772,10 +1793,13 @@ yet; the popup preselects only the only card or the one the page's digits decide
   and answers the values only once every document of the fill asked, and the tab, its
   state, the settings and the site's pause are still those of the fill. Each document's
   values are made when it asks; one whose inputs cannot take them, as digit groups the
-  number does not fit, stops the fill before any document gets a value. A document that
-  cannot fill stops the others before they get a value, and one that filled is told to
-  take its values back (`card.fill.clear`). Each document gets only its own inputs'
-  values.
+  number does not fit, stops the fill before any document gets a value. The documents
+  check and fill one after another, in the state's order with the top one first, so no
+  two scroll the tab at once: each is sent its command once the one before asked for its
+  values or answered, and gets its values, once every document asked, only after the
+  one before answered having filled. A document that cannot fill stops the others
+  before they get a value, the later ones unasked, and one that filled is told to take
+  its values back (`card.fill.clear`). Each document gets only its own inputs' values.
 - The values are made in the worker by ADR 0061's rules (`detailValue`,
   `detailFieldValues`): the number's digits cut into its digit groups by each group's
   `maxlength`, the expiry date in the judged format or its month and year parts (a
@@ -1795,11 +1819,16 @@ yet; the popup preselects only the only card or the one the page's digits decide
   minutes pass (`CARD_FILL_WATCH_MS`). An input replaced, a new destination, or the page
   emptying the values takes the values back, except in inputs the person edited, and
   reports `form-changed` (`card.fill.changed` once the fill was answered); a radio
-  button put back fires `input` and `change` as a select does. The page's DOM changes,
-  in the document and in each shadow tree it held or an added element brought, and the
-  person's edits are read together at its next frame, so the form is checked at most
-  once a frame, and not while the page is quiet; a shadow tree attached later to an
-  element already in the page is not watched. A page that marks a value invalid is only
+  button put back fires `input` and `change` as a select does. The person's edit is a
+  trusted `input` or `change`, or a trusted `beforeinput` after which the input's value
+  changed by the next check (a page may cancel it, which edits nothing, or make the
+  edit itself), heard in the document and in each shadow root, open or closed, that
+  holds a filled element, read at the element itself. The page's DOM changes, in the
+  document and in each shadow tree it held or an added element brought (each added
+  element scanned once, through the outermost one added), and the person's edits are
+  read together at its next frame, so the form is checked at most once a frame, and not
+  while the page is quiet; a shadow tree attached later to an element already in the
+  page is not watched. A page that marks a value invalid is only
   noted. If filling throws, what was filled is taken back and the fill stops with
   `field-changed`.
 - Each document and each fill logs a `card.fill` line
@@ -1823,13 +1852,19 @@ The agent's choices, not confirmed by the owner:
   viewport, and one that still does not show there fills nothing; while another input is
   filled, the others are checked only as rendered.
 - A second **Fill** in a tab while one runs is refused with `busy`.
-- A frame's input must lie whole inside the frame's viewport, and inside the part of it
-  the observer last read as in the tab's view, read afresh after each scroll; one
-  outside that part is scrolled into the tab's view once.
+- A frame's input must lie whole inside the frame's viewport and show whole in the
+  tab's view as the observer reads the input itself, read afresh after each scroll; one
+  that does not is scrolled into the tab's view once. The documents of a fill check and
+  fill one after another rather than together.
 - An input drawn at an opacity under 0.5, its own and its ancestors' multiplied, fills
-  nothing.
-- The decoded host shows only by the script rule above, a simpler one than Chrome's
-  (which also keeps a whole-label Cyrillic name that does not look Latin decoded).
+  nothing, nor one drawn through an SVG filter or a mask image, whose effect cannot be
+  read, or whose text is fully transparent.
+- A frame's input needs its own visibility reading only where the root element's reading
+  does not cover it, as Chromium counts an icon or a label the frame draws over the
+  input as covering it.
+- The decoded host shows only by the script rule above, stricter than Chrome's: only
+  ASCII with one CJK language's scripts is decoded, so a name of one other script that
+  Chrome shows decoded (`münchen.de`, `пример.рф`, `ไทย.com`) shows in Punycode here.
 - The post-fill watch lasts at most 10 minutes; the person's edits are never taken back.
 - The re-prompt uses the account chooser's window with its login wording.
 - Punycode is decoded by punycode.js (Mathias Bynens, MIT; `toUnicode`), imported as
