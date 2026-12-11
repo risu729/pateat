@@ -220,7 +220,10 @@ export type CardFillCommand = v.InferOutput<typeof cardFillCommandSchema>;
 
 /** Why a document filled nothing, or took back what it filled. */
 export const cardDocumentFailureSchema = v.picklist([
-  /** The document is not the one judged, or its command expired or was withdrawn. */
+  /**
+   * The document is not the one judged, or its command expired or was withdrawn (a fill the
+   * worker withdrew may also answer another reason; the worker no longer reads it).
+   */
   "page-changed",
   /** An input is not found once, or is no input its detail goes into. */
   "input-missing",
