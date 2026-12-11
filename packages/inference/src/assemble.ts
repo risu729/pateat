@@ -183,13 +183,27 @@ export function appendPageSteps(
   }
   const steps = [...before, ...page.steps];
   const variants = [steps, ...alternatives];
-  const { accountSwitch: kept, ...rest } = base ?? {};
+  const { accountSwitch: kept, ...held } = base ?? {};
+  // A page that continues the base after its own click on the `sent` button shows that the
+  // button leads on to another page of the route, as an identifier-first Continue before
+  // the password page, instead of sending a code or link: the `sent` route and its link
+  // pages go (ADR 0092, delivery 8).
+  const leadsOn =
+    base?.sent !== undefined &&
+    base.steps.some(
+      (step) =>
+        step.kind === "click" &&
+        step.path === base.sent!.path &&
+        sameTarget(step.target, base.sent!.target),
+    );
+  const rest = leadsOn ? withoutSentRoute(held) : held;
   const passkey = base?.passkey?.target ?? page.passkey;
   // Elements the switch must not be: the base's handlers, rejection and markers, and the
   // button that sends a code or link.
-  const sent = base?.sent?.target ?? page.sent;
+  const sent = (leadsOn ? undefined : base?.sent?.target) ?? page.sent;
   const taken = [
     ...(sent ? [sent] : []),
+    // A `link` page names no element.
     ...(base?.handlers ?? []).flatMap(handlerTargets),
     ...(base?.rejection ? [base.rejection] : []),
     ...(base?.completion ?? []).map((marker) => marker.target),
@@ -234,6 +248,15 @@ export function appendPageSteps(
   return recipe.success
     ? { ok: true, recipe: recipe.output }
     : { ok: false, reason: "invalid-recipe" };
+}
+
+/** The recipe's parts without its `sent` route and the `link` pages that follow its press. */
+function withoutSentRoute<Recipe extends Partial<Pick<LoginRecipe, "sent" | "handlers">>>(
+  recipe: Recipe,
+): Recipe {
+  const { sent: _sent, handlers, ...kept } = recipe;
+  const others = handlers?.filter((handler) => handler.kind !== "link");
+  return { ...kept, ...(others?.length ? { handlers: others } : {}) } as Recipe;
 }
 
 /**

@@ -2,11 +2,11 @@ import * as v from "valibot";
 import { codeNoticeReasonSchema, codeWaitChannelSchema, type CodeNotice } from "./code-wait-wire";
 
 // Codes that came for a login's wait and were not typed, and sign-in links that were not
-// opened (ADR 0092, "What the person sees", delivery 8): fumi does not notify the person of a source the service claimed, so the popup
-// says once, on a page of the site, that one came. Only the site, the channel, why it was
-// not typed and when are kept, never the code, its sender or its recipient, in
-// `storage.session` so a worker that stops between the code and the popup's opening still
-// has it; never sent anywhere.
+// opened (ADR 0092, "What the person sees", delivery 8): fumi does not notify the person of
+// a source the service claimed, so the popup says once, on a page of the site, that one
+// came. Only the site, the channel, why it was not typed and when are kept, never the code,
+// its sender or its recipient, in `storage.session` so a worker that stops between the code
+// and the popup's opening still has it; never sent anywhere.
 
 /** The notices waiting for a popup of their site. */
 export const CODE_NOTICES_KEY = "session:pateat.code-notices.v1";

@@ -495,8 +495,11 @@ the owner. No setting and no page was added (owner, 2026-12-11).
 
 ## Delivery 8: the `sent` route and the `link` page
 
-Chosen by an agent while building delivery 8 where this ADR is silent; not confirmed by
-the owner:
+Chosen by an agent while building delivery 8 where this ADR is silent, and tightened
+after the delivery's independent review (2026-12-11: the item's excluded password and
+unreadable passkeys, an identifier-first Continue, the focused window, a recipe without
+the route, a link of the model check, token path segments and the notices' wording); not
+confirmed by the owner:
 
 - **The route's first step** is a recipe member `sent: { path, target }`, the start
   page's button that sends the code or link, from the generation plan's new optional
@@ -512,16 +515,44 @@ the owner:
   (no `username` typed on its path, or an element the recipe already uses as a field,
   handler, marker, rejection, passkey button or account switch) is dropped and the page
   kept, as a passkey button is; a later page never adds one. Generation's instructions
-  name it, so the prompt version changed.
+  name it, so the prompt version changed. The start page cannot tell an email-only
+  page's Continue from an identifier-first page's, so once a continuation follows the
+  click on the button (the click led to another page of the route, as a password page),
+  assembly drops the button and its `link` pages, and a recipe in which a variant clicks
+  the button with another step after it has no `sent` route (`sentButtonLeadsOn`); an
+  email-only recipe, whose Continue ends the route, keeps it.
 - **Which item takes it**: after the `passkey` and `password` routes refused, an item
   whose binding's `username` field is allowed and, by the catalog's value-free `empty`
   flag, holds a value, and that holds neither a password nor any passkey, discoverable
-  or not. Never for an SSO hand-off, a sign-in fill
+  or not. Its built-in password field must hold no value whether or not the account may
+  fill it, so an item whose password the person excluded never sends a mail. Its
+  passkeys are searched in the vault for this decision even on a page whose passkey
+  requests Pateat does not answer, and the route is refused when the search fails, could
+  not finish (an RP ID's search, the item's RP IDs or a related origins list could not
+  be read) or cannot be made (fail closed); a site whose passkey requests go to the
+  browser ([ADR 0007](0007-existing-passkey-assertions.md)) never takes it, as the vault
+  does not hold its passkeys. Never for an SSO hand-off, a sign-in fill
   ([ADR 0035](0035-page-kinds-per-site.md)), a method the person chose on the page, or a
   login that only fills.
+- **A recipe without it**: for such an item on a page that may take the route, a
+  generated recipe that lacks it but whose start page types the username before its
+  first effect, and whose first effect is no `advance` with more steps after it (an
+  identifier-first Continue, which a repair would only name again), names `sent` as the
+  route it lacks
+  ([ADR 0058](0058-automatic-recipe-removal.md) A), so its start page is sent for repair
+  under the same guards as the other routes (a new top-document login at the first step,
+  a claim per recipe and route every 3 days on the device, logged as `recipe.unfit` with
+  `route` `sent`; a third missing route beside ADR 0058's `passkey` and `password`, so
+  at most three claims per recipe). A repair answer that differs from a layout only by
+  the button merges it into that layout when the layout can hold it, and writes nothing
+  when the layout already has a button or cannot hold the answer's, as an
+  identifier-first Continue.
 - **Where it starts**: "a page the person opened" is read as a new login in the top
-  document of the tab its window shows (`tabs.get` `active`; the window's focus is not
-  checked). A login resumed on a later page keeps its route; an automatic re-login after
+  document of the tab its window shows (`tabs.get` `active`), in the focused window
+  (`windows.get(tab.windowId).focused`, read once the route is chosen), so a window
+  restored at startup or left behind another never sends a mail. Whether the window
+  stays focused while the popup's **Log in now** is pressed is not checked in Chrome
+  yet. A login resumed on a later page keeps its route; an automatic re-login after
   a logout ([ADR 0062](0062-log-in-again-after-a-logout.md) A, a finished record
   released), a paused site, a start at a later step
   ([ADR 0049](0049-start-at-a-later-step.md)) and an account chooser's login
@@ -532,12 +563,14 @@ the owner:
 - **The wait before the press**: a `sent` login registers its wait just before the
   press, for a `link` by email when its recipe knows only a link page, for a `code` of
   its `sent-code` handlers' channel when it knows only code pages, and otherwise, as on
-  the first run before the judge has named the next page, for `any` of those channels
-  (`any` without a code page). The service seals an `any` wait's value as
-  `{ kind: "any", value, url }`, the source's one code and one link, each `null` when it
-  gives none; an SMS and mail that matched through the model give the code alone, and
-  only a code is ever asked of the model. The page the login reaches takes the one it
-  asks for: a `sent-code` page types the code, a link page opens the link.
+  the first run before the judge has named the next page, for `any`: on `email` when
+  every code page is by email, and otherwise on any channel, since a link comes only by
+  email and a link page beside an SMS code page must still get its link. The service
+  seals an `any` wait's value as `{ kind: "any", value, url }`, the source's one code
+  and one link, each `null` when it gives none; an SMS and mail that matched through the
+  model give the code alone, and only a code is ever asked of the model. The page the
+  login reaches takes the one it asks for: a `sent-code` page types the code, a link
+  page opens the link.
 - **The judge's `link`**: a challenge answer `link: true`, kept only when it names no
   code and the page shows no input other than a search box (else logged as
   `linkDropped`: `code` or `input`). The service keeps it as a handler
@@ -555,14 +588,20 @@ the owner:
   without user info, and its registrable domain is the site's or a learned email
   sender's, checked again on the device; the item's username, read only then and dropped
   at once, is not another address than the recipient (an address that cannot be compared
-  opens it, as for a code); and the tab still shows the link page's origin and path.
-  Then `chrome.tabs.update(tabId, { url })`, once per wait however often the page is
-  entered, with nothing pressed; the value is blanked, and the watched login reads the
-  page it opens as after any move ([ADR 0029](0029-local-sign-in-state.md)) and
-  acknowledges the wait when it ends. A link not opened is told in the popup as "A
-  sign-in link arrived by email but Pateat did not open it: <why>." (another address,
-  not a link of the site, the page changed, the login ended, a second source, two
-  matching waits).
+  opens it, as for a code); the service matched it by the site or a learned sender,
+  never the model check, which gives a code alone (one marked `model` is refused as
+  `unreadable`); and the tab still shows the link page's origin and path, the path read
+  as observed ([ADR 0039](0039-redacted-token-path-segments.md)) so a token segment as
+  in `/login/check-email/<uuid>` matches the handler's. Then
+  `chrome.tabs.update(tabId, { url })`, once per wait however often the page is entered,
+  with nothing pressed; the value is blanked, and the watched login reads the page it
+  opens as after any move ([ADR 0029](0029-local-sign-in-state.md)) and acknowledges the
+  wait when it ends. A link not opened is told in the popup as "A sign-in link arrived
+  by email but Pateat did not open it: <why>." (another address, not a link of the site,
+  the page changed, the login ended, a second source, two matching waits). A notice
+  words what arrived: an `any` wait's value with a link alone, or with both on the link
+  page, is told as a link, one with a code as a code, each by its own channel; a notice
+  without a value is worded by what the wait awaited.
 - **The log** (`login.code-wait`) adds `link` when the login waits on the link page and
   `opened` with `via-<step>` (`site`, `learned`); a link not opened is `ended` with its
   reason. The link is never logged; the attempt lines of the page it opens keep its path
@@ -575,7 +614,9 @@ the owner:
 - **Tests**: the probe build's `demo-sent-link` recipe and its probe-only `password:
   "empty"` fact serve the browser test, whose fake service seals a link to the
   fixture's own `.example.test` host; the probe lists that recipe's start only with that
-  fact, so every other probe keeps its starts within the wire's bound of 32.
+  fact, so every other probe keeps its starts within the wire's bound of 32. The probe
+  item's configured passkey stands in for the vault's passkey search, as for its other
+  facts.
 
 ## Delivery
 

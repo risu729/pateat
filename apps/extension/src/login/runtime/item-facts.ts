@@ -61,3 +61,40 @@ export async function itemFacts(
     discoverablePasskey: held?.passkey === true && held.discoverable,
   };
 }
+
+/**
+ * Whether the item's built-in password field holds a value, whatever the account may fill,
+ * from the catalog's value-free `empty` flag (ADR 0092, delivery 8): an item whose password
+ * the person excluded from filling still has one, so it never takes the `sent` route. No
+ * value is read.
+ */
+export function passwordHeld(
+  connection: Pick<VaultConnectionMetadata, "items">,
+  itemId: string,
+): boolean {
+  const item = connection.items.find((entry) => entry.id === itemId);
+  return (
+    item?.fields.some((field) => field.id === "login.password" && field.empty !== true) ?? true
+  );
+}
+
+/**
+ * Whether the item holds any passkey for the origin, discoverable or not, from one vault
+ * search made also where the page's passkey requests are not answered (ADR 0092, delivery
+ * 8): the `sent` route is only for an item that holds none. Undefined when the search could
+ * not tell, as without a vault search, one that failed or one that could not finish, so
+ * the route is not taken (fail closed). The synthetic probe item's configured passkey
+ * stands in for the search, as in `itemFacts`.
+ */
+export async function passkeyHeld(
+  rt: Runtime,
+  owner: { origin: string; connectionId: string; itemId: string },
+): Promise<boolean | undefined> {
+  if (probeMode && owner.origin === rt.vars.origin) return rt.vars.probePasskey !== undefined;
+  if (!rt.options.passkeys) return undefined;
+  const held = await rt.options
+    .passkeys({ origin: owner.origin, connectionId: owner.connectionId, itemId: owner.itemId })
+    .catch(() => undefined);
+  if (!held || held.incomplete) return undefined;
+  return held.passkey;
+}

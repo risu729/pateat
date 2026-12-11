@@ -340,9 +340,13 @@ export type LoginRuntimeOptions = {
   repairs?: RecipeRepairs;
   /**
    * The account item's passkey facts, read once when a login starts (ADR 0027). Without
-   * it the item counts as holding no passkey, so a `passkey` handler is never run.
+   * it the item counts as holding no passkey, so a `passkey` handler is never run, and no
+   * login takes the `sent` route, which needs the search to tell the item holds none
+   * (`incomplete` unset, ADR 0092 delivery 8).
    */
-  passkeys?: (account: LoginAccount) => Promise<{ passkey: boolean; discoverable: boolean }>;
+  passkeys?: (
+    account: LoginAccount,
+  ) => Promise<{ passkey: boolean; discoverable: boolean; incomplete?: true }>;
   /**
    * The items holding a discoverable, usable passkey for the origin, by the criterion of
    * `passkeys`, from one vault search per RP ID (ADR 0034). Without it no popup choice

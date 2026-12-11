@@ -58,6 +58,8 @@ export function createBrowserFake() {
     incognito: new Set<number>(),
     /** Tabs another tab of their window hides: `tabs.get` says they are not active. */
     inactive: new Set<number>(),
+    /** Tabs whose window is not the focused one, as one restored behind another. */
+    unfocused: new Set<number>(),
     /** Each `tabs.update`, as a sign-in link opened in its tab (ADR 0092, delivery 8). */
     tabUpdates: [] as { tabId: number; url?: string }[],
     /** Completion, then rejection target states reported by observation. */
@@ -263,6 +265,8 @@ export function createBrowserFake() {
         })),
       get: async (id: number) => ({
         id,
+        // Each tab has a window of its own, so a tab's window is focused unless `unfocused`.
+        windowId: 100 + id,
         url: state.tabUrls[id] ?? state.pageUrl,
         incognito: state.incognito.has(id),
         active: !state.inactive.has(id),
@@ -492,6 +496,10 @@ export function createBrowserFake() {
     },
     windows: {
       getAll: async () => state.windows.map((incognito, id) => ({ id, incognito })),
+      get: async (windowId: number) => ({
+        id: windowId,
+        focused: !state.unfocused.has(windowId - 100),
+      }),
       onRemoved: {
         addListener: (listener: (windowId: number) => void) => {
           state.windowRemoved.push(listener);

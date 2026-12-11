@@ -6,7 +6,9 @@ import { parseLoginRecipe } from "./login/account";
 import { loginRecipeSchema, sentRouteSteps } from "./login/route-schema";
 import {
   handlerSteps,
+  heldRouteMissing,
   recipeHasRoute,
+  sentButtonLeadsOn,
   routeFillTargets,
   routePaths,
   routeSlots,
@@ -127,6 +129,82 @@ describe("the sent route (ADR 0092, delivery 8)", () => {
     expect(sentRouteFits(parsed, { ...none, passkey: true }, true)).toBe(false);
     const { sent: _sent, handlers: _handlers, ...plain } = recipe;
     expect(sentRouteFits(parseLoginRecipe(plain), none, true)).toBe(false);
+  });
+
+  it("is no route when its button is clicked with another step after it", () => {
+    const password = { by: "id", value: "password" } as const;
+    // An identifier-first page: Continue leads to the password page.
+    const identifierFirst = parseLoginRecipe({
+      ...recipe,
+      slots: ["username", "password"],
+      steps: [
+        ...recipe.steps,
+        { kind: "fill", path: "/password", fields: [{ slot: "password", target: password }] },
+        {
+          kind: "click",
+          path: "/password",
+          target: { by: "id", value: "login" },
+          purpose: "submit",
+        },
+      ],
+      handlers: undefined,
+      maxSubmissions: 2,
+    });
+    expect(sentButtonLeadsOn(identifierFirst)).toBe(true);
+    expect(recipeHasRoute(identifierFirst, "sent")).toBe(false);
+    const none = { password: false, passkey: false };
+    expect(sentRouteFits(identifierFirst, none, true)).toBe(false);
+    // The email-only page's Continue ends the route.
+    expect(sentButtonLeadsOn(parseLoginRecipe(recipe))).toBe(false);
+    expect(sentRouteFits(parseLoginRecipe(recipe), none, true)).toBe(true);
+  });
+
+  it("is the route a recipe lacks for an item it fits, on a start page typing the username", () => {
+    const { sent: _sent, handlers: _handlers, ...plain } = recipe;
+    const lacking = parseLoginRecipe(plain);
+    const none = { password: false, passkey: false, discoverablePasskey: false };
+    expect(heldRouteMissing(lacking, none, true, true)).toBe("sent");
+    expect(heldRouteMissing(lacking, none, false, true)).toBe("sent");
+    // Not without a username, with a password or any passkey, or a passkey search that
+    // failed (unknown), nor for a recipe that has the route.
+    expect(heldRouteMissing(lacking, none, true, false)).toBeUndefined();
+    // (A password on this recipe, which fills none, lacks the password route instead.)
+    expect(heldRouteMissing(lacking, { ...none, password: true }, true, true)).toBe("password");
+    expect(heldRouteMissing(lacking, { ...none, passkey: true }, true, true)).toBeUndefined();
+    expect(
+      heldRouteMissing(lacking, { password: false, discoverablePasskey: false }, true, true),
+    ).toBeUndefined();
+    expect(heldRouteMissing(parseLoginRecipe(recipe), none, true, true)).toBeUndefined();
+    // Nor for a start page that types no username before its first effect.
+    const noUsername = parseLoginRecipe({
+      ...plain,
+      slots: ["account"],
+      steps: [
+        { kind: "fill", path: "/signin", fields: [{ slot: "account", target: email }] },
+        recipe.steps[1],
+      ],
+    });
+    expect(heldRouteMissing(noUsername, none, true, true)).toBeUndefined();
+    // Nor for an identifier-first page, whose Continue leads to the password page.
+    const identifierFirst = parseLoginRecipe({
+      ...plain,
+      slots: ["username", "password"],
+      steps: [
+        ...recipe.steps,
+        {
+          kind: "fill",
+          path: "/password",
+          fields: [{ slot: "password", target: { by: "id", value: "password" } }],
+        },
+        {
+          kind: "click",
+          path: "/password",
+          target: { by: "id", value: "login" },
+          purpose: "submit",
+        },
+      ],
+    });
+    expect(heldRouteMissing(identifierFirst, none, true, true)).toBeUndefined();
   });
 
   it("starts a login with no variant, in the top page only", () => {

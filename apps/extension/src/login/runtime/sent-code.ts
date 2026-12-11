@@ -139,8 +139,10 @@ export function sentCodeChannel(recipe: LoginRecipe): "email" | "sms" | "any" | 
  * the recipe knows only a page that says a link was sent, a `code` of its `sent-code`
  * handlers' channel when it knows only code pages, and either (`any`) when it knows both or
  * neither yet, as on its first run, where the press comes before the judge names the next
- * page; a link comes only by email. On another route, a code of the `sent-code` handlers'
- * channel. Undefined for a login on another route whose recipe has no `sent-code` handler.
+ * page. A link comes only by email, so an `any` wait is on `email` only when every code
+ * page names email too, and otherwise on `any` channel, so a link page beside an SMS code
+ * page still gets its link. On another route, a code of the `sent-code` handlers' channel.
+ * Undefined for a login on another route whose recipe has no `sent-code` handler.
  */
 export function sentWaitOf(
   run: Pick<Execution, "recipe" | "metadata">,
@@ -151,7 +153,7 @@ export function sentWaitOf(
   const links = (run.recipe.handlers ?? []).some((handler) => handler.kind === "link");
   if (links && codes === undefined) return { kind: "link", channel: "email" };
   if (codes !== undefined && !links) return { kind: "code", channel: codes };
-  return { kind: "any", channel: codes ?? "any" };
+  return { kind: "any", channel: codes === "email" ? "email" : "any" };
 }
 
 /**

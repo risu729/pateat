@@ -202,10 +202,51 @@ export function passwordOnly(
  * (ADR 0053); every other recipe has it.
  */
 export function recipeHasRoute(recipe: LoginRecipe, route: LoginRoute): boolean {
-  if (route === "sent") return sentRouteSteps(recipe).length > 0;
+  if (route === "sent") return sentRouteSteps(recipe).length > 0 && !sentButtonLeadsOn(recipe);
   return route === "passkey"
     ? recipe.passkey !== undefined
     : route === "password" && passwordVariants(recipe).length > 0;
+}
+/**
+ * Whether the recipe shows that its `sent` button leads on to another page of a route
+ * instead of sending a code or link (ADR 0092, delivery 8): a password variant clicks it on
+ * its path and has another step after that click, as an identifier-first page's Continue
+ * before its password page. Such a recipe offers no `sent` route.
+ */
+export function sentButtonLeadsOn(
+  recipe: Pick<LoginRecipe, "steps" | "alternatives" | "sent">,
+): boolean {
+  const { sent } = recipe;
+  if (!sent) return false;
+  return [recipe.steps, ...(recipe.alternatives ?? []).map((variant) => variant.steps)].some(
+    (steps) =>
+      steps.some(
+        (step, index) =>
+          index < steps.length - 1 &&
+          step.kind === "click" &&
+          step.path === sent.path &&
+          sameLoginTarget(step.target, sent.target),
+      ),
+  );
+}
+/**
+ * Whether a `sent` button could be learned on the recipe's start page (ADR 0092, delivery
+ * 8): the recipe has no `sent` route, its first password variant types a `username` on its
+ * start path before its first effect, as the route would, and that first effect is no
+ * `advance` with more steps after it, as an identifier-first page's Continue, which a
+ * repair would only name again as the button.
+ */
+function sentRouteLearnable(recipe: LoginRecipe): boolean {
+  const { steps } = recipe;
+  const path = steps[0]?.path;
+  const first = steps.findIndex((step) => loginStepEffect(step) !== "prepare");
+  return (
+    path !== undefined &&
+    !recipe.passkeyOnly &&
+    !recipeHasRoute(recipe, "sent") &&
+    !(first !== -1 && first < steps.length - 1 && loginStepEffect(steps[first]!) === "advance") &&
+    sentRouteSteps({ ...recipe, sent: { path, target: { by: "id", value: "" } } }).length > 0
+  );
 }
 /**
  * Whether `layout` is the page a click on `button`'s passkey button leads to, where the
@@ -312,13 +353,18 @@ export function sentRouteFits(
  * `password` variant of the recipe fills a `password` slot: a passkey-only recipe, or a
  * layout learned on a one-time-code page that shares the sign-in form's path and asks
  * for the code alone, which an item without its TOTP secret cannot run (an agent's
- * choice, 2026-11-17, #1676). A recipe generated again for the page may have that route.
- * A passkey that is not discoverable never counts.
+ * choice, 2026-11-17, #1676); else `sent` when the item holds a username on a page that may
+ * take that route (`username`), neither a password nor any passkey (`passkey` false, as a
+ * vault search found, never merely unknown), and the recipe lacks the route but types the
+ * username on its start page (ADR 0092, delivery 8). A recipe generated again for the page
+ * may have that route. A passkey that is not discoverable never counts for `passkey`.
  */
 export function heldRouteMissing(
   recipe: LoginRecipe,
-  facts: Pick<LoginItemFacts, "password" | "discoverablePasskey">,
+  facts: Pick<LoginItemFacts, "password" | "discoverablePasskey"> &
+    Partial<Pick<LoginItemFacts, "passkey">>,
   passkeyPage: boolean,
+  username = false,
 ): LoginRoute | undefined {
   if (facts.discoverablePasskey && passkeyPage && !recipeHasRoute(recipe, "passkey"))
     return "passkey";
@@ -327,6 +373,8 @@ export function heldRouteMissing(
       (step) => step.kind === "fill" && step.fields.some((field) => field.slot === "password"),
     );
   if (facts.password && !passwordVariants(recipe).some(fillsPassword)) return "password";
+  if (username && !facts.password && facts.passkey === false && sentRouteLearnable(recipe))
+    return "sent";
   return undefined;
 }
 /**

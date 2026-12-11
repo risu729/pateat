@@ -4,7 +4,8 @@ import type { CodeNotice, CodeNoticeReason, CodeWaitShown } from "../login/code-
 
 // The popup's lines about a code or sign-in link sent to the person (ADR 0092, deliveries 7
 // and 8): what the tab's login waits for and how long it still waits, and, once, that a
-// code came for the site and was not typed, or a link and was not opened. Neither ever shows the code, its sender or its recipient.
+// code came for the site and was not typed, or a link and was not opened. Neither ever
+// shows the code, its sender or its recipient.
 
 const MINUTE_MS = 60_000;
 

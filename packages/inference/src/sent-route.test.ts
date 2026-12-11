@@ -1,4 +1,9 @@
-import { builtInLoginSlots, recipeHasRoute, type LoginObservation } from "@pateat/contracts";
+import {
+  builtInLoginSlots,
+  recipeHasRoute,
+  sentButtonLeadsOn,
+  type LoginObservation,
+} from "@pateat/contracts";
 import { describe, expect, it } from "vitest";
 import { addHandler, appendPageSteps } from "./assemble";
 import { createCompletionJudge } from "./completion";
@@ -102,6 +107,69 @@ describe("generation of the sent route's first step (ADR 0092, delivery 8)", () 
       sendButton: "magic",
     });
     expect(validated.ok && validated.plan.sendTarget).toEqual({ by: "id", value: "magic" });
+  });
+});
+
+describe("an identifier-first Continue named as the send button (ADR 0092, delivery 8)", () => {
+  const passwordPage = (path: string) => ({
+    pageKind: "sign-in" as const,
+    id: "synthetic-sent",
+    origin: emailOnly.origin,
+    steps: [
+      {
+        kind: "fill" as const,
+        path,
+        fields: [{ slot: "password", target: { by: "id" as const, value: "password" } }],
+        effect: "prepare" as const,
+      },
+      {
+        kind: "click" as const,
+        path,
+        target: { by: "id" as const, value: "login" },
+        purpose: "submit" as const,
+      },
+    ],
+  });
+
+  it("drops the sent route and its link pages once Continue leads to a password page", () => {
+    const { recipe } = recipeOf("continue");
+    const linked = addHandler(recipe, page("/check-email", []), { kind: "link" });
+    if (!linked.ok) throw new Error(linked.reason);
+    for (const base of [recipe, linked.recipe]) {
+      const continued = appendPageSteps(base, passwordPage("/password"));
+      if (!continued.ok) throw new Error(continued.reason);
+      expect(continued.recipe.sent).toBeUndefined();
+      expect(continued.recipe.handlers).toBeUndefined();
+      expect(recipeHasRoute(continued.recipe, "sent")).toBe(false);
+      expect(recipeHasRoute(continued.recipe, "password")).toBe(true);
+    }
+  });
+
+  it("never offers it on a recipe whose Continue is followed by another step", () => {
+    const { recipe } = recipeOf("continue");
+    const continued = { ...recipe, steps: [...recipe.steps, ...passwordPage("/signin").steps] };
+    expect(recipe.sent).toBeDefined();
+    expect(recipeHasRoute(continued, "sent")).toBe(false);
+    expect(sentButtonLeadsOn(continued)).toBe(true);
+    // The email-only page, whose Continue ends the route, still offers it.
+    expect(sentButtonLeadsOn(recipe)).toBe(false);
+    expect(recipeHasRoute(recipe, "sent")).toBe(true);
+  });
+
+  it("keeps a separate send button beside an identifier-first Continue", () => {
+    const form = page("/signin", [
+      element("email", "email", "Email"),
+      element("continue", "button", "Continue"),
+      element("magic", "button", "Email me a sign-in link"),
+    ]);
+    const { recipe } = recipeOf("magic", username, form);
+    const continued = appendPageSteps(recipe, passwordPage("/password"));
+    if (!continued.ok) throw new Error(continued.reason);
+    expect(continued.recipe.sent).toEqual({
+      path: "/signin",
+      target: { by: "id", value: "magic" },
+    });
+    expect(recipeHasRoute(continued.recipe, "sent")).toBe(true);
   });
 });
 

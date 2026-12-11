@@ -780,9 +780,10 @@ function passkeyButtonOf(
  *
  * Only a start page keeps alternatives, a passkey button (ADR 0027) and a button that
  * sends a code or link (`sendButtonOf`, ADR 0092). On another page (`startPage` false) the
- * alternatives are still checked but dropped, as are those buttons, and the slots are named from the first set alone, so a stored name never
- * depends on a set that is not stored. `carried` holds the names the owner's saved
- * bindings give the request's custom-field slots ({@link carriedSlotNames}).
+ * alternatives are still checked but dropped, as are those buttons, and the slots are
+ * named from the first set alone, so a stored name never depends on a set that is not
+ * stored. `carried` holds the names the owner's saved bindings give the request's
+ * custom-field slots ({@link carriedSlotNames}).
  */
 export function validateGeneratedPage(
   observation: LoginObservation,

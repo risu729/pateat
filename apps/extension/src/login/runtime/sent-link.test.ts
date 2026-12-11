@@ -12,11 +12,19 @@ import type { Execution } from "./types";
 const tabs = vi.hoisted(() => ({
   url: "https://login.example/check",
   updates: [] as { tabId: number; url?: string }[],
+  active: true,
+  focused: true as boolean | undefined,
 }));
 vi.mock("wxt/browser", () => ({
   browser: {
+    windows: {
+      get: async (id: number) => {
+        if (tabs.focused === undefined) throw new Error("No window");
+        return { id, focused: tabs.focused };
+      },
+    },
     tabs: {
-      get: async (id: number) => ({ id, url: tabs.url, active: true }),
+      get: async (id: number) => ({ id, windowId: 7, url: tabs.url, active: tabs.active }),
       update: async (id: number, change: { url?: string }) => {
         tabs.updates.push({ tabId: id, ...change });
         return { id };
@@ -34,7 +42,9 @@ vi.mock("./plan-2", () => ({
   }),
 }));
 const { awaitSentLink, linkFits } = await import("./sent-link");
-const { sentRouteAllowed, usernameHeld } = await import("./sent-route");
+const { defaultUsernameHeld, sentRouteAllowed, usernameHeld, windowFocused } =
+  await import("./sent-route");
+const { passwordHeld } = await import("./item-facts");
 const { sentWaitOf } = await import("./sent-code");
 
 const target = (value: string) => ({ by: "id" as const, value });
@@ -90,10 +100,20 @@ describe("sentWaitOf", () => {
   it("asks for a link, a code or either on the sent route, by what the recipe knows", () => {
     expect(sentWaitOf(run("sent"))).toEqual({ kind: "link", channel: "email" });
     expect(sentWaitOf(run("sent", [code]))).toEqual({ kind: "code", channel: "sms" });
+    // A link comes only by email: beside an SMS code page the wait is on any channel, so the
+    // link page still gets its link; beside an emailed code page it stays on email.
     expect(sentWaitOf(run("sent", [code, { kind: "link", path: "/check" }]))).toEqual({
       kind: "any",
-      channel: "sms",
+      channel: "any",
     });
+    expect(
+      sentWaitOf(
+        run("sent", [
+          { ...code, channel: "email" },
+          { kind: "link", path: "/check" },
+        ]),
+      ),
+    ).toEqual({ kind: "any", channel: "email" });
     const { handlers: _handlers, ...first } = recipe();
     expect(
       sentWaitOf({ recipe: parseLoginRecipe(first), metadata: { route: "sent" } } as never),
@@ -166,6 +186,44 @@ describe("usernameHeld", () => {
         { slot: "username", fieldId: "custom.1" },
       ]),
     ).toBe(false);
+  });
+});
+
+describe("what keeps an item off the sent route (ADR 0092, delivery 8)", () => {
+  const connection = (fields: { id: string; empty?: true }[]) =>
+    ({ provider: "bitwarden", items: [{ id: "item", fields }] }) as never;
+  afterEach(() => {
+    tabs.active = true;
+    tabs.focused = true;
+  });
+
+  it("counts a password the account may not fill as a password", () => {
+    // No account field list is read: an excluded password still holds a value.
+    expect(passwordHeld(connection([{ id: "login.password" }]), "item")).toBe(true);
+    expect(passwordHeld(connection([{ id: "login.password", empty: true }]), "item")).toBe(false);
+    expect(passwordHeld(connection([]), "item")).toBe(false);
+  });
+
+  it("reads the built-in username on a recipe without the route", () => {
+    const account = { itemId: "item", fieldIds: ["login.username"] };
+    expect(defaultUsernameHeld(connection([{ id: "login.username" }]), account)).toBe(true);
+    expect(defaultUsernameHeld(connection([{ id: "login.username", empty: true }]), account)).toBe(
+      false,
+    );
+    expect(
+      defaultUsernameHeld(connection([{ id: "login.username" }]), { ...account, fieldIds: [] }),
+    ).toBe(false);
+  });
+
+  it("takes only a shown tab of the focused window", async () => {
+    expect(await windowFocused(1)).toBe(true);
+    tabs.focused = false;
+    expect(await windowFocused(1)).toBe(false);
+    tabs.focused = undefined;
+    expect(await windowFocused(1)).toBe(false);
+    tabs.focused = true;
+    tabs.active = false;
+    expect(await windowFocused(1)).toBe(false);
   });
 });
 
@@ -273,6 +331,8 @@ describe("awaitSentLink", () => {
     ["the login left the tab", ({ rt }) => void rt.attempts.clear(), {}],
     ["the link is another site's", () => undefined, { url: "https://other.example/magic" }],
     ["the address differs", () => undefined, { recipient: "someone@example.com" }],
+    // The model check never gives a link; one that says it did is not opened.
+    ["the link came through the model check", () => undefined, { via: "model" }],
   ])("never opens it when %s", async (_, change, overrides) => {
     const { promise, resolve } = Promise.withResolvers<CodeWaitResult>();
     const state = setup(promise);
@@ -289,6 +349,17 @@ describe("awaitSentLink", () => {
     );
     expect(tabs.updates).toEqual([]);
     expect(JSON.stringify(state.reports)).not.toContain("magic");
+  });
+
+  it("opens it on a link page whose path holds a token segment (ADR 0039)", async () => {
+    const { promise, resolve } = Promise.withResolvers<CodeWaitResult>();
+    const state = setup(promise);
+    tabs.url = "https://login.example/login/check-email/0b8a8d4e-2f1c-4c55-9e2a-6c1f0e9d7a31";
+    const path = "/login/check-email/[id]";
+    (state.run.live as { path: string }).path = path;
+    expect(await awaitSentLink(state.rt, state.run, path, async () => undefined)).toBe(true);
+    resolve(linked());
+    await vi.waitFor(() => expect(tabs.updates).toEqual([{ tabId: 1, url: link }]));
   });
 
   it("is not entered for a wait that asks for a code only", async () => {

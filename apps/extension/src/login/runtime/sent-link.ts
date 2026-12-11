@@ -5,6 +5,7 @@ import {
   recipientFits,
   type CodeWaitResult,
 } from "../../service/code-waits";
+import { observedPath } from "../../observation/path";
 import { loginUsernameFieldId } from "../vault";
 import { terminal } from "./attempt-state";
 import { allowed } from "./plan-2";
@@ -63,7 +64,9 @@ async function tabOnPage(scope: SentLinkScope): Promise<boolean> {
     shown !== undefined &&
     shown !== null &&
     shown.origin === scope.origin &&
-    shown.pathname === scope.path &&
+    // The scope's path is the handler's, as observed (ADR 0039): a token segment of the
+    // page's own path, as `/login/check-email/<uuid>`, reads as one there.
+    observedPath(shown.pathname) === scope.path &&
     registrableSite(shown.origin) === scope.site
   );
 }
@@ -98,6 +101,9 @@ async function refusal(
 ): Promise<Refusal | undefined> {
   const run = scopedRun(rt, scope);
   if (!run) return "unwatched";
+  // Only a link of mail the service matched by its site or a learned sender is opened: the
+  // model check gives a code alone, so a link through it is refused as not the site's.
+  if (result.via === "model") return "unreadable";
   const settings = await rt.settings
     .handle({ version: 1, type: "settings.get" })
     .catch(() => undefined);

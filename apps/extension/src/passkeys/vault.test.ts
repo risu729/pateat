@@ -553,18 +553,21 @@ describe("a login item's passkeys (ADR 0027)", () => {
     });
   });
 
-  it.each<[string, Awaited<ReturnType<PasskeySource["candidates"]>>]>([
-    ["an incomplete search", { complete: false, candidates: [stored(first)] }],
+  it.each<[string, Awaited<ReturnType<PasskeySource["candidates"]>>, boolean]>([
+    ["an incomplete search", { complete: false, candidates: [stored(first)] }, true],
     [
       "a passkey with a counter",
       { complete: true, candidates: [{ ...stored(first), counter: 3 }] },
+      false,
     ],
-    ["no passkey", { complete: true, candidates: [] }],
-    ["no answer", undefined],
-  ])("counts %s as no passkey", async (_label, answer) => {
+    ["no passkey", { complete: true, candidates: [] }, false],
+    ["no answer", undefined, true],
+  ])("counts %s as no passkey", async (_label, answer, incomplete) => {
+    // A search that could not finish is told, so the `sent` route is not taken on it (ADR
+    // 0092, delivery 8).
     expect(
       await itemPasskeyFacts({ candidates: vi.fn(async () => answer) }, { origin, ...only }),
-    ).toEqual({ passkey: false, discoverable: false });
+    ).toEqual({ passkey: false, discoverable: false, ...(incomplete ? { incomplete } : {}) });
   });
 });
 
