@@ -618,16 +618,16 @@ confirmed by the owner:
 - **Where it starts**: "a page the person opened" is read as a new login in the top
   document of the tab its window shows (`tabs.get` `active`), in the focused window
   (`windows.get(tab.windowId).focused`, read once the route is chosen), so a window
-  restored at startup or left behind another never sends a mail. Whether the window
-  stays focused while the popup's **Log in now** is pressed is not checked in Chrome
-  yet. A login resumed on a later page keeps its route; an automatic re-login after
-  a logout ([ADR 0062](0062-log-in-again-after-a-logout.md) A, a finished record
+  restored at startup or left behind another never sends a mail. A pick in the popup,
+  **Log in now** included, is not checked: the open popup holds the focus (amendment of
+  2026-12-12). A login resumed on a later page keeps its route; an automatic re-login
+  after a logout ([ADR 0062](0062-log-in-again-after-a-logout.md) A, a finished record
   released), a paused site, a start at a later step
   ([ADR 0049](0049-start-at-a-later-step.md)) and an account chooser's login
-  ([ADR 0028](0028-account-chooser-login-pages.md)) never take it. A pick in the
-  popup and **Log in now** ([ADR 0088](0088-popup-manual-login.md)) may. The login
-  record refuses a `sent` login with a variant, a stop, a later start, a fill-only or
-  sign-in fill mode, a hand-off, a chooser or a frame.
+  ([ADR 0028](0028-account-chooser-login-pages.md)) never take it. A pick in the popup
+  and **Log in now** ([ADR 0088](0088-popup-manual-login.md)) may. The login record
+  refuses a `sent` login with a variant, a stop, a later start, a fill-only or sign-in
+  fill mode, a hand-off, a chooser or a frame.
 - **The wait before the press**: a `sent` login registers its wait just before the
   press, for a `link` by email when its recipe knows only a link page, for a `code` of
   its `sent-code` handlers' channel when it knows only code pages, and otherwise, as on
@@ -842,3 +842,17 @@ only "the vault item has neither a password nor a passkey". So:
   learn the button less than 3 days ago), `repair-not-sent`, or the answer's outcome
   when the repair got no recipe back (`repair-abstained` and `repair-failed`: the popup
   says the AI was asked but named no button).
+
+## Amendment 2026-12-12: a press in the popup and the focused window
+
+**Problem.** On 2026-12-12 at 01:54 UTC, in the owner's Chrome on build `9399495`, the
+owner pressed **Log in now** on `https://zenn.dev/enter` with a username-only item. The
+repair learned the `sent` route, but the login was refused with `no-route`
+`sent-not-taken:window-unfocused`: while the toolbar popup is open, Chrome reads the
+page's window as not focused (`windows.get(tab.windowId).focused` is false), so a press
+in the popup could never take the route.
+
+**Decision** (by an agent, fixing a check that delivery 8 meant for windows nobody
+looks at): a login whose account was picked in the popup (`source` `pick`, which **Log
+in now** also is) skips the focused-window check; the tab must still be the one its
+window shows (`tab-not-shown`). A login the page starts by itself is still checked.
