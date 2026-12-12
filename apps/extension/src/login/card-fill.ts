@@ -31,7 +31,9 @@ import {
   type CardFillFailure,
   type CardFillInput,
   type CardFillResponse,
+  type CardFillRequest,
   type CardFillValue,
+  type CardSection,
   type CardSectionResponse,
   CARD_DETAIL_ORDER,
 } from "./card-fill-wire";
@@ -80,6 +82,34 @@ export type CardFillLine = {
   /** The card item asked for the master password first. */
   reprompt?: boolean;
   ms?: number;
+  /** The keyboard shortcut started the fill, or opened the popup instead (`popup`). */
+  via?: "shortcut";
+  /** The shortcut's fill line: why it chose the card, as `site-default` or `last-used`. */
+  by?: string;
+};
+
+/**
+ * What started a fill other than the popup's **Fill**, for its log lines. `unless` runs
+ * once the fill holds the tab's lock, before anything else: when it answers true the fill
+ * is refused with `watching`, so a check and the fill it allows are never split by another.
+ */
+export type CardFillMarker = { via: "shortcut"; by: string; unless?: () => Promise<boolean> };
+
+/** A marked fill's refusal when its `unless` answered true: no log line, no response. */
+export type CardFillHeld = { ok: false; reason: "watching" };
+
+/**
+ * A fill that filled every document it named: the documents that hold its values while
+ * each watches its form (`card.fill.watching` asks them by `fillId`).
+ */
+export type CardFillDone = {
+  tabId: number;
+  /** The top document the fill was for. */
+  top: string;
+  fillId: string;
+  documents: { frameId: number; documentId: string }[];
+  /** When it ended (ms since the epoch). */
+  at: number;
 };
 
 /** The card fields each detail is read from. */
@@ -276,6 +306,8 @@ export function createCardFill(options: {
     signal: AbortSignal;
   }) => Promise<MasterPasswordAnswer>;
   report(line: CardFillLine): void;
+  /** A fill filled every document it named; its documents watch their forms now. */
+  filled?(fill: CardFillDone): void;
   /**
    * The frames' reports of the nonces their top page posts them (`card.frame`), which the
    * card judgement keeps too: a frame's document gets its values only once the top
@@ -316,8 +348,8 @@ export function createCardFill(options: {
   /** Each tab's page that showed a card hint, by the URL its state is kept for. */
   const hinted = new Map<number, string>();
   const fills = new Map<string, RunningFill>();
-  /** The tabs a **Fill** runs in: one at a time in each. */
-  const filling = new Set<number>();
+  /** The tabs a **Fill** runs in, one at a time in each, and when each fill ends. */
+  const filling = new Map<number, Promise<void>>();
   const sections = createCardSections({
     settings,
     fields: options.fields,
@@ -374,31 +406,44 @@ export function createCardFill(options: {
     return pause !== undefined;
   }
 
-  /** The popup's **Fill**: one at a time in a tab, a second refused while the first runs. */
+  /**
+   * The popup's **Fill**, or the keyboard shortcut's (`marker`): one at a time in a tab, a
+   * second refused while the first runs.
+   */
   async function fill(
     request: v.InferOutput<typeof cardFillRequestSchema>,
-  ): Promise<CardFillResponse> {
+    marker?: CardFillMarker,
+  ): Promise<CardFillResponse | CardFillHeld> {
+    const report = (line: CardFillLine) =>
+      options.report(
+        marker ? { ...line, via: marker.via, ...(line.document ? {} : { by: marker.by }) } : line,
+      );
     if (filling.has(request.tabId)) {
-      options.report({ tabId: request.tabId, outcome: "busy" });
+      report({ tabId: request.tabId, outcome: "busy" });
       return { ok: false, reason: "busy" };
     }
-    filling.add(request.tabId);
+    let release!: () => void;
+    filling.set(request.tabId, new Promise<void>((resolve) => (release = resolve)));
     try {
-      return await fillOnce(request);
+      if (marker?.unless && (await marker.unless().catch(() => false)))
+        return { ok: false, reason: "watching" };
+      return await fillOnce(request, report);
     } finally {
       filling.delete(request.tabId);
+      release();
     }
   }
 
   async function fillOnce(
     request: v.InferOutput<typeof cardFillRequestSchema>,
+    report: (line: CardFillLine) => void,
   ): Promise<CardFillResponse> {
     const started = now();
     const { tabId } = request;
     let origin: string | undefined;
     let reprompted = false;
     const fail = (reason: CardFillFailure): CardFillResponse => {
-      options.report({
+      report({
         tabId,
         origin,
         outcome: reason,
@@ -628,7 +673,7 @@ export function createCardFill(options: {
       const done = results.filter(({ result }) => result.ok);
       for (const { entry, result } of results) {
         const filled = running.documents.get(entry.documentId)!.filled;
-        options.report({
+        report({
           tabId,
           origin: entry.origin,
           document: entry.document,
@@ -669,7 +714,17 @@ export function createCardFill(options: {
       });
       if (!filled.length) return fail("unreadable");
       await options.uses.note(connection.id, item.id, now()).catch(() => undefined);
-      options.report({
+      options.filled?.({
+        tabId,
+        top: request.documentId,
+        fillId,
+        documents: results.map(({ entry }) => ({
+          frameId: entry.frameId,
+          documentId: entry.documentId,
+        })),
+        at: now(),
+      });
+      report({
         tabId,
         origin: topOrigin,
         outcome: "filled",
@@ -789,6 +844,24 @@ export function createCardFill(options: {
       }
       return cardForms.handle(request, sender);
     },
+    /**
+     * The popup's section for the tab as its card state is now, as `card.state` answers
+     * it, judging nothing, and the top page the state is for (origin and path): what the
+     * keyboard shortcut reads.
+     */
+    async sectionOf(tabId: number): Promise<{ section?: CardSection; page?: string }> {
+      const response = await cardForms
+        .handle({ version: 1, type: "card.state", tabId }, {})
+        .catch(() => undefined);
+      const page = (response as { state?: CardTabState } | undefined)?.state?.top.page;
+      const { section: shown } = await section(tabId, response);
+      return { ...(shown ? { section: shown } : {}), ...(page ? { page } : {}) };
+    },
+    /** Settles once the fill that holds the tab, if one does, ends. */
+    idle: (tabId: number): Promise<void> => filling.get(tabId) ?? Promise.resolve(),
+    /** The keyboard shortcut's fill, as the popup's **Fill** with its log lines marked. */
+    fill: (request: CardFillRequest, marker: CardFillMarker) =>
+      fill({ version: 1, type: "card.fill", ...request }, marker),
     /** The tab moved to another URL or closed: its hint goes with the page. */
     tabUpdated(tabId: number, url: string | undefined): void {
       if (hinted.get(tabId) !== cardStatePage(url)) hinted.delete(tabId);

@@ -1,5 +1,5 @@
 import {
-  isCodeField,
+  firstCodeField,
   loginObservationSchema,
   type LoginObservation,
   type ObservedCandidate,
@@ -88,8 +88,10 @@ export function observe(
     ),
   ].slice(0, maxHeadings);
   const headerText = positionFree(header);
-  // A split code's first input comes first in page order.
-  const codeAt = near ? candidates.findIndex(isCodeField) : -1;
+  // A split code's first input, also one whose inputs declare no `maxlength` (ADR 0027
+  // amendment of 2026-12-11).
+  const first = near ? firstCodeField({ candidates }) : undefined;
+  const codeAt = candidates.findIndex((candidate) => candidate === first);
   const code = candidates[codeAt];
   const repeated = new Set([title, ...headings, code?.label, code?.placeholder, code?.description]);
   // A text that repeats one the page already carries, or with fewer than two letters

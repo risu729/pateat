@@ -425,6 +425,63 @@ describe("the sent route's guards and first run (ADR 0092, delivery 8)", () => {
           expect.objectContaining({ type: "unfit", route: "sent", outcome: "not-due" }),
         ),
       );
+      // A repair not due names it, as on sizu.me in the owner's Chrome on 2026-12-11.
+      await vi.waitFor(() =>
+        expect(report).toHaveBeenCalledWith(
+          expect.objectContaining({ type: "refused", detail: "sent-not-taken:repair-not-due" }),
+        ),
+      );
+      nothingSent(waits);
+    });
+
+    it("sends it for repair on the item's first login, with no saved binding", async () => {
+      // As on zenn.dev and sizu.me in the owner's Chrome on 2026-12-11: a generated recipe
+      // that types the email and presses 確認コードを送信, the item never used there yet.
+      const { generation, claimRepair } = repairing();
+      const { createRecipeRepairs } = await import("../repair");
+      const repairs = createRecipeRepairs({
+        read: async () => fake.state.storage["repairs"],
+        write: async (value) => {
+          fake.state.storage["repairs"] = value;
+        },
+      });
+      const identifier = parseLoginRecipe({
+        ...plain,
+        id: generatedId,
+        completion: undefined,
+        steps: [
+          { ...steps[0], effect: "prepare" },
+          { ...steps[1], purpose: "advance" },
+        ],
+      });
+      const waits = codeWaits();
+      const { h, report } = signIn(waits, {
+        used: identifier,
+        settings: { bindings: [] },
+        live: { generation, repairs },
+      });
+      expect(await h.hello()).toEqual({ ok: false, reason: "generating" });
+      await vi.waitFor(() => expect(claimRepair).toHaveBeenCalledWith(generatedId, "sent"));
+      await vi.waitFor(() =>
+        expect(report).toHaveBeenCalledWith(
+          expect.objectContaining({ type: "unfit", route: "sent", outcome: "not-due" }),
+        ),
+      );
+      nothingSent(waits);
+    });
+
+    it("names why it is not taken when the vault cannot tell about passkeys", async () => {
+      const waits = codeWaits();
+      const passkeys = vi.fn(async () => ({
+        passkey: false,
+        discoverable: false,
+        incomplete: true,
+      }));
+      const { h, report } = signIn(waits, { used: lacking, live: { passkeys } });
+      expect(await h.hello()).toMatchObject({ ok: false, reason: "no-route" });
+      expect(report).toHaveBeenCalledWith(
+        expect.objectContaining({ type: "refused", detail: "sent-not-taken:passkey-unknown" }),
+      );
       nothingSent(waits);
     });
 

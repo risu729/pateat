@@ -2475,3 +2475,46 @@ presses the recipe's `sent` button, which makes the site send a code or a sign-i
 Its next page is a `sent-code` page or a `link` page, which has no element and which
 only a `sent` login reads. The `link` fact is no item fact: the link comes from the
 login's wait, as a sent code does.
+
+## Amendment 2026-12-11: split code inputs without one-time-code
+
+**Problem.** On 2026-12-11 at 15:40 UTC, in the owner's Chrome on build `eaee36bb`,
+SNAR's second step (`moneyforward-recruit.snar.jp/tfaMailLogin.aspx`,
+"登録されているメールアドレスに送信された認証コードを入力してください") showed six
+`<input type="text" inputmode="numeric">` `txtCode1` to `txtCode6`, named
+認証コードの1桁目 to 6桁目, without `maxlength` or `autocomplete`. The judge named the
+first as the code, sent by email, but the service refused the `sent-code` handler with
+`several-code-fields`: a split code without `maxlength` needed its first input marked
+`autocomplete="one-time-code"` (amendment of 2026-11-04), so the six read as six
+separate code inputs. A `totp` handler on the same page would have been refused the same
+way. The person typed the code.
+
+**Decision** (owner, 2026-12-11 15:48 UTC: treat it as the TOTP rule does, with no
+separate rule for sent codes):
+
+- The split code of the amendment of 2026-11-04 no longer needs its first input marked
+  `one-time-code`: every fill-role input of one form (or of no form), 6 to 8, the first
+  without a `maxlength`, each a text input with `inputmode="numeric"`, or a `tel` or
+  `number` input, that declares no `maxlength` or 1 and whose `autocomplete` names
+  nothing but `off` or `one-time-code`. Any other shown, writable text input in the form
+  still refuses it, and so does a part of a phone number, birth date, postal code or
+  card marked by its `autocomplete`.
+- The handler's field, the first input, must still pass the code rule on its own: marked
+  `one-time-code`, or, unmarked, the shape the judge may name (`judgedCodeInput`: a text
+  input with no `inputmode` or `text` or `numeric`, no `maxlength` or 6 to 10, no
+  `autocomplete` but `off`), as SNAR's is. Six unmarked `tel` or `number` inputs are
+  still refused (`not-code-field`), although the page description reads them as a split.
+- The page digest of judged inputs (ADR 0029) now reads such inputs as one split code
+  rather than a code input, so a page kept before, as SNAR's `challenge` row, is judged
+  again once.
+- It is one rule for every code a handler types (`totp` and `sent-code`): the service's
+  `splitCodeInputs` and the extension's `splitCodeInputs`, which reads the inputs as the
+  page's description shows them, change together.
+- The words that say where the code comes from (`codeSourceOf`, amendment of
+  2026-11-17) are read around the first input of such a split code too, as around a
+  single code field: the page description sends the texts near it (`nearCode`), and the
+  service reads the judged page's code source from them (`firstCodeField`). On
+  2026-12-11 at 17:22 UTC, on `hrbrain-recruit.snar.jp/tfaMailLogin.aspx` on build
+  `89ae74a6`, the split was taken but the handler was still refused with `words-unsent`:
+  the description found no code field there, so it sent no `nearCode`, and the service
+  read no code source.

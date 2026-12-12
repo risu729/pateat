@@ -30,9 +30,12 @@ import { composedParent, formOf, readingPage, shadowRootOf, shadowRoots } from "
 import { choosable, writable } from "../page/target-state";
 import { autocompleteTokens, findTargets } from "../page/targets";
 import {
+  CARD_FILL_SETTLE_MS,
+  CARD_FILL_WATCH_MS,
   cardFillClearSchema,
   cardFillCommandSchema,
   cardFillGrantSchema,
+  cardFillWatchingSchema,
   cardHintsRequestSchema,
   type CardDocumentFailure,
   type CardDocumentResult,
@@ -46,17 +49,6 @@ import { acceptsSecret } from "./inputs";
 // the inputs the worker names, asks the worker for their values only once every check
 // passed, fills them as a person would, and takes them back when the form changes
 // afterwards. Card values never leave this handler; none is kept once filled.
-
-/**
- * How long after a fill the document waits, at most, for the page's first reaction before
- * it answers: a bound on a wait for the page's next change (ADR 0082).
- */
-export const CARD_FILL_SETTLE_MS = 500;
-/**
- * How long a filled form is watched for a replaced input or a new destination, at most;
- * the watch ends sooner when the form is submitted or the document is left.
- */
-export const CARD_FILL_WATCH_MS = 10 * 60 * 1000;
 
 /** The `autocomplete` tokens of sign-in and code inputs, which no card detail goes into. */
 const signInTokens = ["username", "email", "current-password", "new-password", "one-time-code"];
@@ -280,6 +272,12 @@ export function installCardFillContent(
       filled?.clear();
       filled?.stop();
       respond({ ok: true });
+      return false;
+    }
+    const watching = v.safeParse(cardFillWatchingSchema, message);
+    if (watching.success) {
+      // A fill running or watched here still holds the values it typed (`watchFilled`).
+      respond({ ok: true, watching: fills.has(watching.output.fillId) });
       return false;
     }
     const command = v.safeParse(cardFillCommandSchema, message);

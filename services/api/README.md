@@ -100,6 +100,11 @@ Stored documents are revalidated on read and fail closed with a
 devices receive as revoked
 ([minimal service](../../docs/architecture.md#minimal-service)).
 
+A profile's default cards (ADR 0035's amendment of 2026-12-11) are `cardSiteDefaults`,
+at most 200, one per `site` (a registrable domain), and `cardDefault`, the one for all
+sites; each names a card item by `provider`, `server`, `userId` and `itemId` only, never
+its name or a value. Both are absent while none is set.
+
 Settings PUTs replace the selected profile's settings and the owner's shared bindings,
 personal-detail links, SSO mappings and learned code senders at the expected owner
 revision. An SSO mapping names a site item's method, its identity provider's item and
@@ -850,7 +855,7 @@ judgement requests are counted per UTC day in `card_form_judgements`, one row ea
 written just before its first model call, the device's own key's included, however many
 calls a refusal's fallback or fast mode's retry made; a request answered without a call
 writes none, and the owner's earlier days' rows go with the next one written. Past
-`CARD_FORM_JUDGEMENTS_PER_DAY` (50) a request answers `unavailable` `card-form-limit`
+`CARD_FORM_JUDGEMENTS_PER_DAY` (100) a request answers `unavailable` `card-form-limit`
 without a call. A device's own key is checked against the count on the request's first
 pass only (`deviceModel.responses` empty): once the device has paid for a call, its
 request is never refused for the count. Deleting the request log
@@ -974,7 +979,8 @@ with the methods of fumi's `RoutingOfferService`. Every answer is fumi's receipt
   requests: `channel` (`mail` or `sms`), `from`, `to`, `subject`, `text`,
   `authenticatedDomain` and `signIn`
   (`{ codes: [{ value, display }], links: [{ url, host }] }`). Every object is strict,
-  because fumi sends only the fields its protocol lists and the adoption granted; only
+  because fumi sends only the fields its protocol lists and the manifest's
+  `offerInputFields` request; only
   where fumi's ADR 0014 does not say a field is always sent is its absence taken: a
   missing or `null` `authenticatedDomain` is `null`, and a missing `signIn.codes` or
   `signIn.links` is empty. A request that fails the schema, or whose canonical JSON as
@@ -1008,7 +1014,13 @@ with the methods of fumi's `RoutingOfferService`. Every answer is fumi's receipt
   malformed request.
 - `manifest()` answers `{ json, sha256 }`: the owner manifest's exact bytes
   (`src/fumi/manifest.ts`) and their SHA-256, which fumi's
-  `GET /api/admin/routing/owner-manifest/pateat` reads and checks. The manifest is
+  `GET /api/admin/routing/owner-manifest/pateat` reads and checks. Once fumi's owner has
+  adopted it, fumi reads it every 5 minutes and pins new bytes by itself only when their
+  `version` is above the pinned one
+  ([fumi ADR 0015](https://github.com/risu729/fumi/blob/main/docs/adr/0015-name-owners-once-and-trust-their-manifests.md)):
+  new bytes under the same version are refused, so every manifest change raises
+  `version` (a positive integer), and a test holds each published version's SHA-256. The
+  manifest is
   `pluginId` `pateat`, `version` `1`, `protocol` `fumi-offer-v1`, `mode` `exclusive`,
   `inputFields` `["channel"]`, `offerInputFields`
   `["channel", "signIn", "authenticatedDomain", "to", "from", "subject", "text"]`,

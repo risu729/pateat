@@ -1403,7 +1403,9 @@ names items the owner mentioned and gates still open on 2026-10-11.
   owner, 2026-12-11 10:50 UTC) are built and tested with synthetic offers, synthetic
   pages and a fake service only. Every delivery is built; none has met real mail, SMS, a
   real site or a real model. `FumiOffer` takes nothing until the owner sets
-  `FUMI_OWNER_ID` and fumi's owner deploys fumi's side and adopts Pateat's manifest.
+  `FUMI_OWNER_ID` and fumi's owner deploys fumi's side and adopts Pateat's manifest;
+  both were done on 2026-12-11 (fumi adopted it at 15:21 UTC, `FUMI_OWNER_ID` set at
+  15:34 UTC).
   Mail from another domain than the site's goes to the model for codes only, and a
   sender that gave a working code is learned, with no settings page (owner, 2026-12-11
   05:42 UTC). fumi, the owner's mail and SMS archive, offers each received mail or SMS
@@ -1555,13 +1557,12 @@ names items the owner mentioned and gates still open on 2026-10-11.
   has no Japanese address model, and no widely used extension covers them. It recommends
   Japanese forms as the first candidate if identity filling is designed later (not
   decided). Card items on payment forms after a login
-  ([#1300](https://github.com/risu729/pateat/issues/1300)) are being designed as the
-  card part of
+  ([#1300](https://github.com/risu729/pateat/issues/1300)) are the card part of
   [ADR 0035](adr/0035-page-kinds-per-site.md#amendment-2026-12-11-card-details-on-payment-forms-decisions-so-far)
   delivery 4: filled only from the popup or a shortcut, inputs and other-site frames
   judged by the AI. The judgement, the page descriptions, the pages sent, the device's
-  kept judgements and the popup's card section with its **Fill** are built; default
-  cards and the keyboard shortcut are next.
+  kept judgements, the popup's card section with its **Fill**, default cards and the
+  keyboard shortcut are built; the check in a real Chrome on Oracle is pending.
 - CAPTCHA solving is out of scope because it is heavy (owner, 2026-10-12 05:35 UTC). A
   login page that shows a CAPTCHA is filled and its button left to the person (owner,
   2026-10-12 20:23 UTC, [ADR 0029](adr/0029-local-sign-in-state.md)). The

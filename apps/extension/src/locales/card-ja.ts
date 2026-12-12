@@ -65,4 +65,48 @@ export const cardJa = {
     "何も入力していません。入力欄が隠れていたか覆われていたかカード情報を受け付けなかったか、フォームが変わったか、フォームがカード情報をほかのサイトへ送る可能性があります。",
   "The form changed after the fill, so Pateat took the card details back out.":
     "入力後にフォームが変わったため、入力したカード情報を消去しました。",
+  "Pateat filled {{card}}: {{destinations}}": "Pateat が {{card}} を入力しました：{{destinations}}",
+  cardDestinationSeparator: "／",
+  "Check the card details, then submit the form yourself.":
+    "カード情報を確認してから、フォームを送信してください。",
+  "Pateat did not fill a card.": "Pateat はカードを入力しませんでした。",
+  "Pateat is still filling a card in this tab. Press the shortcut again once it is done.":
+    "Pateat はこのタブでまだカードを入力しています。終わってからもう一度ショートカットを押してください。",
+  "Pateat could not open its popup. Click Pateat's icon to choose a card.":
+    "Pateat のポップアップを開けませんでした。Pateat のアイコンをクリックしてカードを選んでください。",
+  cardMarkSeparator: "・",
+  "Default for this site": "このサイトの既定",
+  "Default for all sites": "すべてのサイトの既定",
+  "Use as default for this site": "このサイトの既定にする",
+  "Stop using as default for this site": "このサイトの既定をやめる",
+  "Use as default for all sites": "すべてのサイトの既定にする",
+  "Stop using as default for all sites": "すべてのサイトの既定をやめる",
+  "{{name}} is now the default card for all sites.":
+    "{{name}} をすべてのサイトの既定のカードにしました。",
+  "No card is the default for all sites now.": "すべてのサイトの既定のカードをなくしました。",
+  "{{name}} is now the default card for {{site}}.":
+    "{{name}} を {{site}} の既定のカードにしました。",
+  "{{site}} no longer has a default card.": "{{site}} の既定のカードをなくしました。",
+  "The default card may not have been saved. Reopen this popup to see it.":
+    "既定のカードが保存されていない可能性があります。このポップアップを開き直して確認してください。",
+  "The page changed, so the default card was not saved. Try again.":
+    "ページが変わったため、既定のカードを保存しませんでした。もう一度お試しください。",
+  "Too many sites have a default card. Remove some in the settings, then try again.":
+    "既定のカードがあるサイトが多すぎます。設定でいくつか削除してから、もう一度お試しください。",
+  "The default card could not be saved. Reopen this popup and try again.":
+    "既定のカードを保存できませんでした。このポップアップを開き直して、もう一度お試しください。",
+  "The page shows the last digits of another card than this site's default. Choose the card to fill.":
+    "ページに表示されている下 4 桁は、このサイトの既定とは別のカードのものです。入力するカードを選んでください。",
+  Cards: "カード",
+  "A card that Pateat cannot use on this device": "この端末で Pateat が使えないカード",
+  "On a payment page the popup chooses the only card, else the site's default card, else the card whose last digits the page shows, else the default card for all sites. The keyboard shortcut fills the same card, or else the card last used on this device. Applies on all your devices.":
+    "支払いページでは、ポップアップはカードが 1 枚だけならそのカード、なければサイトの既定のカード、なければページに表示されている下 4 桁のカード、なければすべてのサイトの既定のカードを選びます。キーボードショートカットは同じカードを、なければこの端末で最後に使ったカードを入力します。すべての端末に適用されます。",
+  "Default card for all sites": "すべてのサイトの既定のカード",
+  None: "なし",
+  "{{name}} ({{account}})": "{{name}}（{{account}}）",
+  "Default cards of sites ({{count}} of {{max}})":
+    "サイトごとの既定のカード（{{count}} / {{max}}）",
+  "Remove the default card of {{site}}": "{{site}} の既定のカードを削除",
+  'No site has a default card. Choose one with "Use as default for this site" in the popup on a payment page.':
+    "既定のカードがあるサイトはありません。支払いページでポップアップの「このサイトの既定にする」から選んでください。",
 } satisfies Record<keyof typeof cardEn, string>;

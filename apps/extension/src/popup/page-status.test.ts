@@ -438,6 +438,27 @@ describe("pageStatusLines", () => {
 
   it.each([
     ["password-empty:no-passkey", "the vault item has neither a password nor a passkey"],
+    // An item with a username alone, which the `sent` route would have used (ADR 0092).
+    [
+      "sent-not-taken:passkey-unknown",
+      "the vault item has only a username, and Pateat did not have the site send a sign-in email: the vault could not tell whether the item holds a passkey",
+    ],
+    [
+      "sent-not-taken:repair-recipe-in-use",
+      "the vault item has only a username, and Pateat did not have the site send a sign-in email: the recipe was not sent to learn the button that sends the email (recipe-in-use)",
+    ],
+    [
+      "sent-not-taken:repair-not-due",
+      "the vault item has only a username, and Pateat did not have the site send a sign-in email: the recipe was sent to learn the button that sends the email less than 3 days ago",
+    ],
+    [
+      "sent-not-taken:repair-abstained",
+      "the vault item has only a username, and Pateat did not have the site send a sign-in email: the AI was asked to learn the button that sends the email, but named none",
+    ],
+    [
+      "sent-not-taken:something-new",
+      "the vault item has only a username, and Pateat did not have the site send a sign-in email: something-new",
+    ],
     // ADR 0007: a passkey-only item on a site listed by "Always for this site".
     [
       "password-empty:passkey-browser-site",

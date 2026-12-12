@@ -67,6 +67,7 @@ function cardClient(
       ok: true,
       filled: [{ host: "pay.shop.example", details: ["card-number"] }],
     }),
+    setDefault: vi.fn<CardClient["setDefault"]>().mockResolvedValue({ ok: true }),
   };
 }
 
@@ -166,7 +167,10 @@ test("Fill fills only the chosen card, bound to the section's top document", asy
   const cards = cardClient({
     version: 1,
     ok: true,
-    section: { ...ready, preselect: { connectionId: "demo-work", itemId: "amex" } },
+    section: {
+      ...ready,
+      preselect: { connectionId: "demo-work", itemId: "amex", by: "page-digits" },
+    },
   });
   await mount(cards, {
     accounts: [{ connectionId: "demo-personal", itemId: "primary", uri: true, passkey: false }],
@@ -196,7 +200,7 @@ test("a refused Fill says why", async () => {
     section: {
       ...ready,
       cards: [ready.cards[0]!],
-      preselect: { connectionId: "demo-personal", itemId: "visa" },
+      preselect: { connectionId: "demo-personal", itemId: "visa", by: "only" },
     },
   });
   cards.fill.mockResolvedValue({ ok: false, reason: "page-changed" });
@@ -255,7 +259,7 @@ test("a judgement that runs shows at once, then its result", async () => {
     section: {
       ...ready,
       cards: [ready.cards[0]!],
-      preselect: { connectionId: "demo-personal", itemId: "visa" },
+      preselect: { connectionId: "demo-personal", itemId: "visa", by: "only" },
     },
   };
   cards.state.mockResolvedValue(judged);

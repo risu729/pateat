@@ -343,7 +343,8 @@ export const pageObservationSchema = v.pipe(
     "Account entries need a list of accounts",
   ),
   v.check(
-    (observation) => observation.nearCode === undefined || observation.candidates.some(isCodeField),
+    (observation) =>
+      observation.nearCode === undefined || firstCodeField(observation) !== undefined,
     "Text near a code field needs a code field",
   ),
   v.check(
@@ -646,9 +647,10 @@ export function isCodeField(candidate: ObservedCandidate): boolean {
  * owner decision 2026-10-12 19:21 UTC), in page order, when there are 6 to 8 and each has
  * an attribute or visible-name locator: every fill-role input of its form that
  * {@link isCodeField} accepts, when each takes one character (`maxlength` 1); or every
- * fill-role input of its form, when the first is marked `one-time-code` and declares no
- * `maxlength` and each is an `unmarkedDigit` (ADR 0027 amendment of 2026-11-07, as Epic
- * Games' six inputs are, and Notion's of 2026-11-04). Undefined for any other field.
+ * fill-role input of its form, when the first declares no `maxlength` and each is an
+ * `unmarkedDigit` (ADR 0027 amendment of 2026-11-07, as Epic Games' six inputs are, and
+ * Notion's of 2026-11-04; amendment of 2026-12-11: the first need not be marked
+ * `one-time-code`, as on SNAR, where none is). Undefined for any other field.
  */
 export function splitCodeInputs(
   page: Pick<LoginObservation, "candidates">,
@@ -669,16 +671,32 @@ export function splitCodeInputs(
   const inputs = typed.filter((candidate) => isCodeField(candidate));
   if (located(inputs) && inputs.every((input) => input.maxLength === 1)) return inputs;
   // A code split into inputs that declare no `maxlength`, as the extension's
-  // `splitCodeInputs` reads it (ADR 0027 amendments of 2026-11-04 and 2026-11-07): every
-  // fill-role input of the form, the first marked `one-time-code` without a `maxlength`.
+  // `splitCodeInputs` reads it (ADR 0027 amendments of 2026-11-04, 2026-11-07 and
+  // 2026-12-11): every fill-role input of the form, the first without a `maxlength`,
+  // whether or not it is marked `one-time-code`.
   const first = typed[0];
   return first !== undefined &&
-    first.autocomplete === "one-time-code" &&
     first.maxLength === undefined &&
     located(typed) &&
     typed.every(unmarkedDigit)
     ? typed
     : undefined;
+}
+
+/**
+ * The page's first code field: the first input {@link isCodeField} accepts, or else the
+ * first input of a code split into one input per digit ({@link splitCodeInputs}), as
+ * SNAR's six `inputmode="numeric"` inputs without `maxlength` or `autocomplete` are (ADR
+ * 0027 amendment of 2026-12-11): its texts tell where the code comes from, as a single
+ * code field's do. Undefined on a page with neither.
+ */
+export function firstCodeField(page: {
+  candidates: ObservedCandidate[];
+}): ObservedCandidate | undefined {
+  return (
+    page.candidates.find(isCodeField) ??
+    page.candidates.find((candidate) => splitCodeInputs(page, candidate)?.[0] === candidate)
+  );
 }
 
 /**

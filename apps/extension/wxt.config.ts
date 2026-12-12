@@ -58,6 +58,9 @@ export default defineConfig({
     },
     // `idle` for the vault timeout's "On system idle" and "On system lock" (ADR 0075).
     permissions: ["storage", "offscreen", "alarms", "idle"],
+    // The card shortcut, like the official extension's `autofill_card`, with no suggested
+    // key: the person sets one at chrome://extensions/shortcuts (ADR 0035).
+    commands: { fill_card: { description: "__MSG_commandFillCard__" } },
     // Owner-approved install-time site access (ADR 0009, HTTP since ADR 0050). The login
     // content script runs on every HTTP(S) page; only non-excluded sites with a cached
     // recipe can execute. Chrome can still re-request these hosts if the user withholds

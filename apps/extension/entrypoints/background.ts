@@ -158,6 +158,11 @@ export default defineBackground(() => {
       void siteCounter.refresh();
       diagnosticsLog.vaultStateMayChange();
       ssoNotices.notify();
+      // A card shortcut's notice names no card of a vault that locked (ADR 0035); asked
+      // after this setup, which creates the card runtime below.
+      void Promise.resolve()
+        .then(() => cardForms.vaultStateMayChange())
+        .catch(() => undefined);
     },
     // A sync or a restore serves its snapshot only after the record write notified.
     onVaultOpened: () => void siteCounter.refresh(),
@@ -666,7 +671,7 @@ export default defineBackground(() => {
     loginBadge.replaced(added, removed);
     siteCounter.removed(removed);
     showCount(added);
-    cardForms.tabReplaced(removed);
+    cardForms.tabReplaced(added, removed);
     void signIns.replaced(added, removed).catch(() => {});
   });
   // Saving bumps the revision every login attempt checks; never stop a running login with it.
@@ -871,6 +876,7 @@ export default defineBackground(() => {
   // card section and its Fill.
   const cardForms = createCardFormsRuntime({
     settings,
+    settingsSaved,
     pause: login.pauseOf,
     service: generationService,
     judgeCardForm: (origin, ...request) =>
@@ -879,6 +885,13 @@ export default defineBackground(() => {
     fields: loginFields,
     askMasterPassword,
     reportFill: diagnosticsLog.cardFill,
+    badge: loginBadge,
+    async openVaults() {
+      const states = await connections.vaultStatesById();
+      const open = [...states].flatMap(([id, state]) => (state === "active" ? [id] : []));
+      // The probe build's synthetic vaults never lock.
+      return new Set([...open, ...(catalog?.connections.map((connection) => connection.id) ?? [])]);
+    },
   });
   listenForBackgroundMessages({
     settings: (request) =>

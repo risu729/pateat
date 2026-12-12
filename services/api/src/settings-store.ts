@@ -17,8 +17,9 @@ import { hasProfile } from "./profile-store";
  * login in private windows (ADR 0062) says how the profile's browsers log in, as its site
  * rules do, so it is a profile part too; absent while off. So are what its devices send to
  * the service on their own (ADR 0055), the passkey flags they claim (ADR 0007), the vault
- * timeout (ADR 0075), the pages' language and theme, and the spend limits of a device's own
- * key (ADR 0040): settings are synced by default (ADR 0024).
+ * timeout (ADR 0075), the pages' language and theme, the spend limits of a device's own
+ * key (ADR 0040) and the default cards (ADR 0035 amendment of 2026-12-11): settings are
+ * synced by default (ADR 0024).
  */
 export const profileDocument = (document: LocalSettings) => ({
   accountPolicies: document.accountPolicies,
@@ -43,6 +44,9 @@ export const profileDocument = (document: LocalSettings) => ({
   ...(document.modelSpendLimits ? { modelSpendLimits: document.modelSpendLimits } : {}),
   // Kept only while it hides the popup's page status; absent means shown.
   ...(document.popupPageSection === false && { popupPageSection: false }),
+  // The default cards the person set (ADR 0035 amendment of 2026-12-11); absent while none.
+  ...(document.cardSiteDefaults?.length ? { cardSiteDefaults: document.cardSiteDefaults } : {}),
+  ...(document.cardDefault ? { cardDefault: document.cardDefault } : {}),
 });
 
 /**

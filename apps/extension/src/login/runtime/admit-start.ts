@@ -58,7 +58,7 @@ import { planFor } from "./plan";
 import { drive } from "./run-steps";
 import type { Runtime } from "./state";
 import type { AdmitStartContext } from "./admit-context";
-import { sentRouteAllowed } from "./sent-route";
+import { sentRepairDetail, sentRouteMiss } from "./sent-miss";
 
 export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<Readiness> {
   const savedBefore = rt.vars.remembered;
@@ -161,14 +161,14 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
     (ctx.previous === undefined || pick.attemptId !== ctx.previous.id);
 
   // Each `sent` press sends a mail: only a page the person opened takes it (ADR 0092).
-  const sent = sentRouteAllowed(ctx, shownTab);
+  const sentMiss = sentRouteMiss(ctx, shownTab);
 
   const planOf = async (
     route: LoginRecipe,
     from: typeof ctx.later,
   ): Promise<Awaited<ReturnType<typeof planFor>> | undefined> => {
     let planned = await planFor(rt, snapshot, ctx.live, route, {
-      ...(sent ? { sent } : {}),
+      ...(sentMiss === undefined ? { sent: true } : { sentMiss }),
       ...(asking ? { asking } : {}),
       ...(fill ? { fill } : {}),
       ...(pausedStart ? { paused: true } : {}),
@@ -391,16 +391,17 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
     }
     const refused = await ctx.refuse(
       plan.reason,
-      "detail" in plan && typeof plan.detail === "string"
-        ? plan.detail
-        : plan.reason === "account-asked"
-          ? // Why the tab asks: its own rejection or stopped login, or another tab's
-            // rejection (ADR 0021 D).
-            ctx.ask
-          : // No vault item matches the page, which a vault sync may change.
-            "noUriMatch" in plan && plan.noUriMatch
-            ? "no-uri-match"
-            : undefined,
+      (unfit === "sent" && sentRepairDetail(rt, ctx, deferred, pausedStart)) ||
+        ("detail" in plan && typeof plan.detail === "string"
+          ? plan.detail
+          : plan.reason === "account-asked"
+            ? // Why the tab asks: its own rejection or stopped login, or another tab's
+              // rejection (ADR 0021 D).
+              ctx.ask
+            : // No vault item matches the page, which a vault sync may change.
+              "noUriMatch" in plan && plan.noUriMatch
+              ? "no-uri-match"
+              : undefined),
       undefined,
       candidates?.length,
     );

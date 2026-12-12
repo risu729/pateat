@@ -209,6 +209,20 @@ describe("the code source of a judged page (ADR 0029 amendment of 2026-11-17)", 
     );
   });
 
+  it("reads the first input of a code split into inputs none marked, as on SNAR", () => {
+    // ADR 0027 amendment of 2026-12-11: six text inputs, inputmode numeric, no maxlength or
+    // autocomplete, each labelled 認証コードのN桁目.
+    const digits = [1, 2, 3, 4, 5, 6].map((at) =>
+      plain(`txtCode${at}`, { inputMode: "numeric", label: "認証コードの[number]桁目" }),
+    );
+    const sent = { ...page(digits, ["多段階認証"]), nearCode: ["認証コードを送信しました"] };
+    expect(judgedCodeSource(sent)).toBe("sent");
+    // Without words that say so, it says neither.
+    expect(judgedCodeSource(page(digits, ["多段階認証"]))).toBe("");
+    // Five such inputs are no split code, nor a code field.
+    expect(judgedCodeSource({ ...sent, candidates: digits.slice(0, 5) })).toBe("");
+  });
+
   it("prefers a code field the rules take on their own", () => {
     const marked = plain("otp", { autocomplete: "one-time-code", label: "Code we sent you" });
     expect(judgedCodeSource(page([plain("search"), marked], ["Verify"]))).toBe("sent");

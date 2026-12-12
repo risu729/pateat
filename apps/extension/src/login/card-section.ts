@@ -14,6 +14,14 @@ import * as v from "valibot";
 import { cardBrandOf, cardBrands, MAX_CARD_LAST_4 } from "../page/card-hints";
 import type { CardDocumentState, CardTabState } from "./card-form-state";
 import { CARD_DETAIL_ORDER, type CardReason, type CardSection } from "./card-fill-wire";
+import {
+  cardChoices,
+  cardDefaults,
+  cardKey,
+  cardReference,
+  chooseCard,
+  type CardChoice,
+} from "./card-choice";
 import type { CardUses } from "./card-uses";
 import { cardLast4, MAX_CARD_GUESS_READS, rankCards, type CardFacts } from "./details";
 import type { LoginFieldSource } from "./vault";
@@ -68,45 +76,6 @@ function judgementReason(document: CardDocumentState): CardReason | undefined {
       return limitReasons.has(judgement.reason) ? "daily-limit" : "ai-unavailable";
   }
 }
-
-/** A card item Pateat may fill, as the popup lists it. */
-export type CardChoice = CardSection["cards"][number];
-
-/**
- * The card items Pateat may use (ADR 0023): an active item with a card number, of a
- * connection whose vault is open, that the synced policy allows with its number. Also
- * whether a locked vault may hold more.
- */
-export function cardChoices(
-  settings: LocalSettings,
-  catalog: VaultCatalog,
-): { cards: CardChoice[]; locked: boolean } {
-  const cards: CardChoice[] = [];
-  let locked = false;
-  for (const connection of catalog.connections) {
-    if (connection.state === "locked" || connection.state === "unavailable") {
-      locked ||= connection.state === "locked";
-      continue;
-    }
-    for (const item of connection.items) {
-      if (item.inactive || connection.quarantinedItemIds?.includes(item.id)) continue;
-      if (!item.fields.some((field) => field.id === "card.number" && !field.empty)) continue;
-      const eligibility = getItemEligibility(settings, catalog, connection.id, item.id);
-      if (!eligibility.eligible || !eligibility.fieldIds.includes("card.number")) continue;
-      cards.push({
-        connectionId: connection.id,
-        itemId: item.id,
-        name: item.label,
-        account: connection.label,
-        ...(item.reprompt ? { reprompt: true as const } : {}),
-      });
-    }
-  }
-  return { cards, locked };
-}
-
-const cardKey = (card: Pick<CardChoice, "connectionId" | "itemId">) =>
-  JSON.stringify([card.connectionId, card.itemId]);
 
 /** The cards by their last fill on this device, the latest first, then by name. */
 export function orderCards(cards: CardChoice[], uses: ReadonlyMap<string, number>): CardChoice[] {
@@ -401,23 +370,43 @@ export function createCardSections(options: {
     if (!ready && !state.pending && !reasons.length && (hinted || judgedCard)) add("incomplete");
     if (!ready && !((state.pending && hinted) || (reasons.length && (hinted || judgedCard))))
       return undefined;
-    const ordered = orderCards(cards, await options.uses.all().catch(() => new Map()));
-    let preselect: CardSection["preselect"];
-    if (ordered.length === 1)
-      preselect = { connectionId: ordered[0]!.connectionId, itemId: ordered[0]!.itemId };
-    else if (ready && ordered.length > 1) {
-      const chosen = await guess(tabId, state, ordered, response.snapshot, response.catalog).catch(
+    const listed = orderCards(cards, await options.uses.all().catch(() => new Map())).slice(0, 100);
+    // The person's defaults count only for a card listed here: one that is gone, locked
+    // or no longer allowed is ignored.
+    const defaults = cardDefaults(settings, response.catalog, listed, registrable);
+    const ref = (card: CardChoice) => ({ connectionId: card.connectionId, itemId: card.itemId });
+    // Chosen by the owner's order (`chooseCard`) once the page holds a form to fill; the
+    // only card is chosen at once.
+    let choice: ReturnType<typeof chooseCard> = {};
+    if (listed.length === 1) choice = chooseCard({ cards: listed });
+    else if (ready && listed.length > 1) {
+      const chosen = await guess(tabId, state, listed, response.snapshot, response.catalog).catch(
         () => undefined,
       );
-      const card = ordered.find((entry) => cardKey(entry) === chosen);
-      if (card) preselect = { connectionId: card.connectionId, itemId: card.itemId };
+      choice = chooseCard({
+        cards: listed,
+        ...defaults,
+        digits: listed.find((entry) => cardKey(entry) === chosen),
+      });
     }
     return {
       ...base,
       ready,
       destinations,
-      cards: ordered.slice(0, 100),
-      ...(preselect ? { preselect } : {}),
+      // A card with no synced reference can be no default; the popup offers none for it.
+      cards: listed.map((card) =>
+        cardReference(card, response.catalog) ? card : { ...card, noDefault: true as const },
+      ),
+      ...(choice.card && choice.by ? { preselect: { ...ref(choice.card), by: choice.by } } : {}),
+      ...(choice.conflict ? { conflict: true as const } : {}),
+      ...(defaults.site || defaults.all
+        ? {
+            defaults: {
+              ...(defaults.site ? { site: ref(defaults.site) } : {}),
+              ...(defaults.all ? { all: ref(defaults.all) } : {}),
+            },
+          }
+        : {}),
       reasons,
     };
   }

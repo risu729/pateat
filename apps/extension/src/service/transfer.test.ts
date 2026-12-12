@@ -343,6 +343,30 @@ describe("export and import", () => {
     });
   });
 
+  it("carries default cards and counts each site and the default for all sites as another setting", async () => {
+    const card = (itemId: string) => ({ ...owner, server: "cloud-us" as const, itemId });
+    const file = await exported(
+      setup({
+        settings: settingsOf({
+          cardSiteDefaults: [
+            { site: "shop.example", ...card("card-1") },
+            { site: "travel.example", ...card("card-2") },
+          ],
+          cardDefault: card("card-1"),
+        }),
+      }),
+    );
+    expect(file.settings.cardDefault).toEqual(card("card-1"));
+    const device = setup({
+      settings: settingsOf({ cardSiteDefaults: [{ site: "shop.example", ...card("card-1") }] }),
+    });
+    expect(await device.transfer.handle(importRequest(file, false))).toMatchObject({
+      sites: [],
+      policies: 0,
+      others: 2,
+    });
+  });
+
   it("counts an item limit the file drops as a change", async () => {
     const exclusion = {
       ...owner,

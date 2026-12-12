@@ -98,6 +98,7 @@ export function registerAfterFirst({
       allowedSites: [],
       allowedSitesEnabled: false,
       siteDefaults: [account("https://bank.example", "item-service")],
+      cardSiteDefaults: [],
       bindings: [binding("https://bank.example", "totp")],
       detailLinks: [],
       ssoMappings: [],

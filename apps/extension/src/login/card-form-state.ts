@@ -125,6 +125,9 @@ export const cardFrameStateSchema = v.strictObject({
 });
 export type CardFrameState = v.InferOutput<typeof cardFrameStateSchema>;
 
+/** The longest top page (origin and path) a tab's card state keeps. */
+export const CARD_PAGE_MAX = 8192;
+
 /**
  * A tab's card state (ADR 0035 amendment of 2026-12-11), for its top document and the path
  * it showed (no document when a send condition failed before the worker asked the page):
@@ -143,7 +146,7 @@ export const cardTabStateSchema = v.strictObject({
     /** The top document; none when the look stopped before asking the page. */
     documentId: v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(128))),
     /** The tab's URL without its query and fragment when the state was made. */
-    page: v.pipe(v.string(), v.minLength(1), v.maxLength(8192)),
+    page: v.pipe(v.string(), v.minLength(1), v.maxLength(CARD_PAGE_MAX)),
   }),
   trigger: v.picklist(["page", "popup"]),
   updatedAt: count,

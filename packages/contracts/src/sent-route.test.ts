@@ -165,6 +165,9 @@ describe("the sent route (ADR 0092, delivery 8)", () => {
     const none = { password: false, passkey: false, discoverablePasskey: false };
     expect(heldRouteMissing(lacking, none, true, true)).toBe("sent");
     expect(heldRouteMissing(lacking, none, false, true)).toBe("sent");
+    // An item's first login there binds the username, so the repair that learns the
+    // button can start (ADR 0092 amendment of 2026-12-11).
+    expect(routeSlots(lacking, { route: "sent" })).toEqual(["username"]);
     // Not without a username, with a password or any passkey, or a passkey search that
     // failed (unknown), nor for a recipe that has the route.
     expect(heldRouteMissing(lacking, none, true, false)).toBeUndefined();

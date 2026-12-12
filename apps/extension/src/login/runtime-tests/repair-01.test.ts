@@ -784,7 +784,8 @@ describe("repairing a recipe the chosen item cannot run (ADR 0058 A, amended by 
         claim: claimed(),
       });
       expect(await h.hello()).toEqual({ ok: false, reason: "no-route" });
-      expect(refusals(reports)).toMatchObject([{ detail: "password-empty:no-passkey" }]);
+      // Nor for the `sent` route, which a password page after Continue cannot learn.
+      expect(refusals(reports)).toMatchObject([{ detail: "sent-not-taken:not-learnable" }]);
       expect(generation.claimRepair).not.toHaveBeenCalled();
     });
     it("an item whose login ADR 0036's stop carries", async () => {

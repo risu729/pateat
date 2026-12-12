@@ -44,7 +44,10 @@ UTC, below), with the choices listed in
 [delivery 9](#delivery-9-codes-with-letters-and-learned-keywords). With it every
 delivery is implemented; none has been used with real mail, SMS, a real site or a real
 model, and none takes a real code or link until fumi's side is live and the owner sets
-`FUMI_OWNER_ID`.
+`FUMI_OWNER_ID`. Both happened on 2026-12-11: fumi adopted Pateat's manifest in
+production at 15:21 UTC, and `FUMI_OWNER_ID` was set to the owner's ID at 15:34 UTC
+(owner, 15:33 UTC); the first real offers answered `not_applicable`, as no wait was
+live.
 
 At 05:42 UTC the owner chose how mail from a domain other than the site's is matched
 (such as `anthropic.com` mail for `claude.ai`): its codes go to the same model check
@@ -782,3 +785,60 @@ is read come from it:
 7. The badge and popup.
 8. The `sent` route, generation of its first step, and the judge's `link`.
 9. Codes with letters, and learned keywords (owner, 2026-12-11 10:50 UTC).
+
+## Amendment 2026-12-11: the `sent` route on an item's first login, and its reason
+
+**Problem.** On 2026-12-11 at 15:56 UTC, in the owner's Chrome on build `eaee36bb`, the
+owner pressed **Log in now** on `https://zenn.dev/enter` and `https://sizu.me/enter`
+with items that hold the email as their username and neither a password nor a passkey.
+Each page got a generated recipe that types the email and presses its button
+(確認コードを送信, メールを送信) as an `advance`, without the `sent` route. The login
+was refused with `no-route` `password-empty:no-passkey`, and the popup said "the vault
+item has neither a password nor a passkey": no repair was asked to learn the `sent`
+button, so no mail was sent. The `sent` route's account was resolved with the slots of
+the route as the recipe holds it, none for a recipe without the route, so an item with
+no saved binding for the recipe, as on its first login there, found no binding
+(`binding-not-found`) and the route was dropped without a word.
+
+**Decision** (owner, 2026-12-11 15:57 UTC in the Real Chrome thread: the popup's reason
+should change, since such an item now has a way in):
+
+- The `sent` route is resolved with the `username` slot alone, also on a recipe that
+  lacks the route, so an item's first login on the site reaches the repair of ADR 0058 A
+  that learns the button.
+- Where an item holds a username the account may fill and no password, and the password
+  route's refusal is `password-empty:no-passkey`, the refusal's detail is instead
+  `sent-not-taken:<why>`, naming why the `sent` route was not taken: the login was no
+  new one on a page the person opened (`tab-not-shown`, `frame`, `relogin`, `resumed`,
+  `later-start`, `chooser`), another way was chosen (`sso-handoff`, `sign-in-fill`,
+  `method-picked`), the vault could not tell about passkeys (`passkey-unknown`), the
+  recipe's route does not fit (`route-unfit`), the window was not focused
+  (`window-unfocused`), the recipe cannot learn the route (`not-learnable`), or its
+  repair did not start (`repair-<condition>`, as `repair-recipe-in-use`). The popup
+  says "the vault item has only a username, and Pateat did not have the site send a
+  sign-in email" with that reason. A login kept from the route before the item was read
+  searches no passkey for it. The detail stays `password-empty:no-passkey` on a paused
+  site, whose pick answers `paused-no-password` from it
+  ([ADR 0062](0062-log-in-again-after-a-logout.md)), in a plan on a later page or step,
+  and for an item whose account the `sent` route cannot resolve or that the site only
+  fills.
+
+**Follow-up** (2026-12-11 17:28 UTC, `https://sizu.me/enter` on build `89ae74a6`, the
+owner pressing **Log in now**): the repair was sent, but Clef answered it, as it
+answered the page's first generation ([ADR 0083](0083-clef-first-for-sign-in-forms.md)),
+and Clef never names the button that sends a code or link, so the answer had no `sent`
+and nothing was learned; the next login found the repair not due for 3 days and said
+only "the vault item has neither a password nor a passkey". So:
+
+- A start page asked for an item with a `username` slot and no `password` slot goes to
+  Claude without asking Clef, as a passkey-only page does: only Claude names the
+  `sent` route's button. This also covers the page's first generation, so such a
+  recipe has the route from the start. The service sees only the slots, so a start page
+  asked for an item with a passkey and no password, an SSO hand-off's username alone, or
+  an item whose password the account may not fill goes to Claude too, at Claude's cost;
+  and a page also matched by an item with a password still goes to Clef first.
+- When the `sent` route's repair is not sent, the refusal's detail is
+  `sent-not-taken:repair-<outcome>`: `repair-not-due` (popup: the recipe was sent to
+  learn the button less than 3 days ago), `repair-not-sent`, or the answer's outcome
+  when the repair got no recipe back (`repair-abstained` and `repair-failed`: the popup
+  says the AI was asked but named no button).

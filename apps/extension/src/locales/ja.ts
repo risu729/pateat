@@ -293,6 +293,31 @@ export const ja = {
     "保管庫のアイテムにパスワードがなく、設定に登録されたこのサイトでは、Pateat はパスキーのリクエストをブラウザーに任せています",
   "the vault item has no password, and the recipe has no way on without one":
     "保管庫のアイテムにパスワードがなく、パスワードなしで進める手順がレシピにありません",
+  "the tab was not the one shown in its window":
+    "タブがウィンドウで表示中のものではありませんでした",
+  "the sign-in form is in a frame": "ログインフォームがフレームの中にあります",
+  "this was an automatic login again after a logout": "ログアウト後の自動再ログインでした",
+  "the login was already running": "ログインがすでに進行中でした",
+  "the login started on a later page": "ログインが途中のページから始まりました",
+  "the page lists accounts to choose from": "ページがアカウントの選択画面です",
+  "the login hands on to a single sign-on provider": "シングルサインオンへ引き継ぐログインです",
+  "Pateat only fills this page": "このページは入力だけを行います",
+  "another way to sign in was picked": "別のログイン方法が選ばれました",
+  "the vault could not tell whether the item holds a passkey":
+    "アイテムにパスキーがあるかを保管庫から確認できませんでした",
+  "the recipe's email step does not fit this item":
+    "レシピのメール送信の手順がこのアイテムに合いません",
+  "the window was not the focused one": "ウィンドウが前面にありませんでした",
+  "the recipe has no step that types the username on its first page":
+    "レシピの最初のページにユーザー名を入力する手順がありません",
+  "the recipe was sent to learn the button that sends the email less than 3 days ago":
+    "メールを送るボタンを覚えるための修復を送ってから 3 日たっていません",
+  "the AI was asked to learn the button that sends the email, but named none":
+    "メールを送るボタンを AI に尋ねましたが、答えがありませんでした",
+  "the recipe was not sent to learn the button that sends the email ({{why}})":
+    "メールを送るボタンを覚えるための修復に送りませんでした ({{why}})",
+  "the vault item has only a username, and Pateat did not have the site send a sign-in email: {{because}}":
+    "保管庫のアイテムにはユーザー名しかなく、サイトにログイン用のメールを送らせませんでした: {{because}}",
   "the vault item has no password": "保管庫のアイテムにパスワードがありません",
   "the site's sign-in link": "サイトのログインリンク",
   "the site's list of accounts": "サイトのアカウント一覧",

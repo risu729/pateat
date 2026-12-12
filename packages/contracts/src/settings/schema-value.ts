@@ -18,6 +18,7 @@ import {
 import { pagePermissionDefaultsSchema, sitePagePermissionsSchema } from "./page-permissions";
 import { ssoMappingsSchema } from "./sso-mappings";
 import { codeSendersSchema } from "./code-senders";
+import { cardItemReferenceSchema, cardSiteDefaultsSchema } from "./card-defaults";
 
 export const localSettingsSchema = v.pipe(
   v.strictObject({
@@ -180,6 +181,13 @@ export const localSettingsSchema = v.pipe(
      * them.
      */
     codeSenders: v.optional(codeSendersSchema),
+    /**
+     * The default cards the person set (ADR 0035 amendment of 2026-12-11): one per site,
+     * the top page's registrable domain, and one for all sites, each only the card item's
+     * reference. Absent while none is set. Synced as part of the profile (ADR 0024).
+     */
+    cardSiteDefaults: v.optional(cardSiteDefaultsSchema),
+    cardDefault: v.optional(cardItemReferenceSchema),
     /** Synced account bindings (ADR 0013). */
     bindings: v.pipe(
       v.array(savedLoginBindingSchema),

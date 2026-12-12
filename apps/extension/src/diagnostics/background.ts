@@ -466,14 +466,17 @@ export function createDiagnosticsLog(options: {
       });
     },
     /**
-     * The popup's card fill (ADR 0035 amendment of 2026-12-11): warn for a fill or document
-     * that filled nothing, info otherwise.
+     * The popup's or the keyboard shortcut's card fill (ADR 0035 amendment of 2026-12-11):
+     * info for a fill or document that filled and for a press of the shortcut that opened
+     * the popup (`popup`), warn otherwise, as for a popup that could not open
+     * (`:not-opened`).
      */
     cardFill(line: CardFillLine) {
       const { tabId, ...fields } = line;
+      const opened = line.outcome === "popup" && !line.reason?.endsWith(":not-opened");
       void logger.log("card.fill", fields, {
         source: { tabId, origin: line.origin ?? "" },
-        level: line.outcome === "filled" ? "info" : "warn",
+        level: line.outcome === "filled" || opened ? "info" : "warn",
       });
     },
     /** The page's log requests; never rejects. */

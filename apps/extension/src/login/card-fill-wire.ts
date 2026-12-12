@@ -99,12 +99,39 @@ export const cardSectionSchema = v.strictObject({
         account: label,
         /** Bitwarden asks for the master password before this item is used. */
         reprompt: v.optional(v.literal(true)),
+        /**
+         * The card can be no default: its account is not known yet or is connected here
+         * twice, so it has no synced reference to store (`cardReference`).
+         */
+        noDefault: v.optional(v.literal(true)),
       }),
     ),
     v.maxLength(100),
   ),
-  /** The card chosen for the person: the only one, or the one the page's digits decide. */
-  preselect: v.optional(v.strictObject({ connectionId: id, itemId: id })),
+  /**
+   * The card chosen for the person and why (`chooseCard`): the only one, the site's
+   * default, the one the page's last four digits and brand decide, or the default for all
+   * sites.
+   */
+  preselect: v.optional(
+    v.strictObject({
+      connectionId: id,
+      itemId: id,
+      by: v.picklist(["only", "site-default", "page-digits", "default"]),
+    }),
+  ),
+  /**
+   * The site's default and the card the page's digits decide differ, so none is chosen:
+   * the keyboard shortcut opens the popup then.
+   */
+  conflict: v.optional(v.literal(true)),
+  /** The person's default cards among `cards`: the site's and the one for all sites. */
+  defaults: v.optional(
+    v.strictObject({
+      site: v.optional(v.strictObject({ connectionId: id, itemId: id })),
+      all: v.optional(v.strictObject({ connectionId: id, itemId: id })),
+    }),
+  ),
   reasons: v.pipe(
     v.array(v.strictObject({ code: cardReasonSchema, host: v.optional(host) })),
     v.maxLength(8),
@@ -163,20 +190,22 @@ export const cardFillFailureSchema = v.picklist([
 ]);
 export type CardFillFailure = v.InferOutput<typeof cardFillFailureSchema>;
 
+/** The details a fill filled, by document, in its document order, the top one first. */
+export const cardFilledSchema = v.pipe(
+  v.array(
+    v.strictObject({
+      host,
+      details: v.pipe(v.array(cardDetailSchema), v.minLength(1), v.maxLength(5)),
+    }),
+  ),
+  v.minLength(1),
+  v.maxLength(17),
+);
+
 export const cardFillResponseSchema = v.variant("ok", [
   v.strictObject({
     ok: v.literal(true),
-    /** The details filled, by document, in the fill's document order, the top one first. */
-    filled: v.pipe(
-      v.array(
-        v.strictObject({
-          host,
-          details: v.pipe(v.array(cardDetailSchema), v.minLength(1), v.maxLength(5)),
-        }),
-      ),
-      v.minLength(1),
-      v.maxLength(17),
-    ),
+    filled: cardFilledSchema,
   }),
   v.strictObject({ ok: v.literal(false), reason: cardFillFailureSchema }),
 ]);
@@ -314,6 +343,22 @@ export const cardFillClearSchema = v.strictObject({
 });
 
 /**
+ * The worker's question to a document a fill filled, at a press of the keyboard shortcut:
+ * does it still hold and watch the values of `fillId` (its post-fill watch runs)?
+ */
+export const cardFillWatchingSchema = v.strictObject({
+  version: v.literal(1),
+  type: v.literal("card.fill.watching"),
+  fillId: v.pipe(v.string(), v.uuid()),
+});
+
+/** The document's answer to `card.fill.watching`. */
+export const cardFillWatchingAnswerSchema = v.strictObject({
+  ok: v.literal(true),
+  watching: v.boolean(),
+});
+
+/**
  * The worker's request to the tab's top document, before it gives a frame's document its
  * values: does the frame element of this ID in your last description (`card.describe`)
  * still show its frame, as do the frame elements around it up to you
@@ -345,6 +390,54 @@ export const cardHintsRequestSchema = v.strictObject({
   type: v.literal("card.hints"),
   target: loginMarkerTargetSchema,
 });
+
+/**
+ * The popup's request to make a card the default of the tab's site (`site`: the top page's
+ * registrable domain, as the section for `documentId` shows it) or of all sites (`all`), or
+ * with no card to clear that default (ADR 0035 amendment of 2026-12-11). The worker checks
+ * the card is one Pateat may use and stores only its provider account and item ID.
+ */
+export const cardDefaultRequestSchema = v.strictObject({
+  version: v.literal(1),
+  type: v.literal("card.default"),
+  tabId: tabIdSchema,
+  documentId: id,
+  scope: v.picklist(["site", "all"]),
+  card: v.nullable(v.strictObject({ connectionId: id, itemId: id })),
+});
+export type CardDefaultRequest = Omit<
+  v.InferOutput<typeof cardDefaultRequestSchema>,
+  "version" | "type"
+>;
+
+export const cardDefaultFailureSchema = v.picklist([
+  /** The tab shows another page since the section, or one without a site for `site`. */
+  "page-changed",
+  /** The item is no card Pateat may use, or its account is connected here twice. */
+  "not-a-card",
+  /** As many sites as the settings hold already have a default card. */
+  "full",
+  /** The settings could not be read or written. */
+  "unavailable",
+]);
+export type CardDefaultFailure = v.InferOutput<typeof cardDefaultFailureSchema>;
+
+export const cardDefaultResponseSchema = v.variant("ok", [
+  v.strictObject({ ok: v.literal(true) }),
+  v.strictObject({ ok: v.literal(false), reason: cardDefaultFailureSchema }),
+]);
+export type CardDefaultResponse = v.InferOutput<typeof cardDefaultResponseSchema>;
+
+/**
+ * How long after a fill the document waits, at most, for the page's first reaction before
+ * it answers: a bound on a wait for the page's next change (ADR 0082).
+ */
+export const CARD_FILL_SETTLE_MS = 500;
+/**
+ * How long a filled form is watched for a replaced input or a new destination, at most;
+ * the watch ends sooner when the form is submitted or the document is left.
+ */
+export const CARD_FILL_WATCH_MS = 10 * 60 * 1000;
 
 /** The order the popup names a document's card details in. */
 export const CARD_DETAIL_ORDER: readonly CardDetail[] = [
@@ -387,6 +480,17 @@ export function cardFillFailureText(reason: CardFillFailure, t: TFunction): stri
   }[reason]();
 }
 
+/** The popup's message for a default card that was not saved. */
+export function cardDefaultFailureText(reason: CardDefaultFailure, t: TFunction): string {
+  return {
+    "page-changed": () => t("The page changed, so the default card was not saved. Try again."),
+    "not-a-card": () => t("Pateat cannot use this card item. Choose another one."),
+    full: () =>
+      t("Too many sites have a default card. Remove some in the settings, then try again."),
+    unavailable: () => t("The default card could not be saved. Reopen this popup and try again."),
+  }[reason]();
+}
+
 /** What the popup may ask the worker about the tab's card form. */
 export interface CardClient {
   /** The section as the worker's state is now, without judging anything. */
@@ -394,6 +498,8 @@ export interface CardClient {
   /** Judges the page if needed, then answers the section. */
   ensure(tabId: number): Promise<CardSectionResponse>;
   fill(request: CardFillRequest): Promise<CardFillResponse>;
+  /** Makes a card the default of the tab's site or of all sites, or clears that default. */
+  setDefault(request: CardDefaultRequest): Promise<CardDefaultResponse>;
 }
 
 export function createCardClient(send: (message: unknown) => Promise<unknown>): CardClient {
@@ -404,5 +510,10 @@ export function createCardClient(send: (message: unknown) => Promise<unknown>): 
       v.parse(cardSectionResponseSchema, await send({ version: 1, type: "card.ensure", tabId })),
     fill: async (request) =>
       v.parse(cardFillResponseSchema, await send({ version: 1, type: "card.fill", ...request })),
+    setDefault: async (request) =>
+      v.parse(
+        cardDefaultResponseSchema,
+        await send({ version: 1, type: "card.default", ...request }),
+      ),
   };
 }
