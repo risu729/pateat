@@ -15,6 +15,6 @@
     "@pateat/contracts": "workspace:*",
     "@valibot/to-json-schema": "1.8.1",
     "ai": "7.1.4",
-    "valibot": "1.5.0"
+    "valibot": "1.6.0"
   }
 }
