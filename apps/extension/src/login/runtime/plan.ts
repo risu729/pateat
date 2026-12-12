@@ -52,7 +52,7 @@ import { listedBrowserSite } from "./pause";
 import type { Runtime } from "./state";
 import { bindingReviewSnapshot } from "./binding-review";
 import { itemFacts } from "./item-facts";
-import { windowFocused } from "./sent-route";
+import { pickedForPage, windowFocused } from "./sent-route";
 import { sentItemOf, sentMissBefore, sentMissShown, sentNotTaken } from "./sent-miss";
 import type { BindingIssue } from "./binding-review-state";
 
@@ -744,10 +744,9 @@ export async function planFor(
   }
   const password = await passwordPlan();
   // Last, the `sent` route, for an item with a username and neither a password nor any
-  // passkey, on a page the person opened (ADR 0092, delivery 8). Never on a site whose
-  // passkey requests go to the browser (ADR 0007), whose passkeys the vault does not hold.
+  // passkey, on a page the person opened (ADR 0092), never on a site whose passkey requests
+  // go to the browser (ADR 0007); or why it was not taken, in place of the refusal.
   if (!password.ok) {
-    // Why the `sent` route was not taken, in place of the refusal (ADR 0092, 2026-12-11).
     const miss = sentMissBefore(request, { handoff, signInFill, explicitMethod, browserSite });
     const sent =
       miss === undefined ? await sentPlan(password) : await sentCandidate(miss, password);
@@ -764,9 +763,9 @@ export async function planFor(
     };
   return password;
   /**
-   * The `sent` route's plan for an item that fits it (`sentItemOf`, ADR 0092 delivery 8)
-   * in a focused window; on a recipe without the route, the refusal names `sent` as the
-   * route it lacks (ADR 0058 A); otherwise why not (`miss`), or undefined.
+   * The `sent` route's plan for an item that fits it (`sentItemOf`, ADR 0092) in a focused
+   * window or picked in the popup (`pickedForPage`); on a recipe without it, the refusal
+   * names `sent` as the route it lacks (ADR 0058 A); otherwise `miss`, or undefined.
    */
   async function sentPlan(
     refused: Extract<Awaited<ReturnType<typeof passwordPlan>>, { ok: false }>,
@@ -776,7 +775,8 @@ export async function planFor(
     const { resolved, known, username } = item;
     if (item.has) {
       if (!sentRouteFits(recipe, known, username)) return { miss: "route-unfit" };
-      if (!(await windowFocused(live.document.tabId))) return { miss: "window-unfocused" };
+      if (!pickedForPage(chosen) && !(await windowFocused(live.document.tabId)))
+        return { miss: "window-unfocused" };
       return { ...resolved, facts: known };
     }
     if (refused.reason !== "no-route" || "unfit" in refused) return undefined;
