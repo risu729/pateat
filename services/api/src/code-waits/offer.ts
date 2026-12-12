@@ -45,8 +45,9 @@ export const codeOfferSchema = v.strictObject({
    */
   sender: partySchema,
   /**
-   * Mail only: the From domain fumi verified by an aligned DKIM signature (fumi ADR 0014);
-   * null when it verified none, and always for an SMS.
+   * Mail only: the From domain that passed DMARC in Cloudflare's Authentication-Results,
+   * as fumi reads them (fumi ADR 0014, amended 2026-12-12); null when none passed, and
+   * always for an SMS.
    */
   authenticatedDomain: v.nullable(hostSchema),
   /** Mail only: the subject, which only the model check reads, masked. */

@@ -4724,7 +4724,7 @@ use in `recipe_layout_uses` and which call made each part of a recipe in
 The owner part `codeSenders` holds at most 300 senders and keywords learned for a site's
 codes. A sender is `{ site, channel, sender, learnedAt }`: the site's registrable
 domain, `email` with the lowercase authenticated domain fumi offers (the From domain
-with an aligned DKIM signature), or `sms` with the trimmed sender the phone reported (at
+that passed DMARC), or `sms` with the trimmed sender the phone reported (at
 most 32 characters), and the ISO 8601 instant it was learned. A keyword is
 `{ site, channel, keyword, learnedAt }`: a word that names the site in a mail's sender
 or subject, or an SMS's sender or text, NFKC-normalized, 2 to 40 characters, holding a

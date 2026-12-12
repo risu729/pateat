@@ -895,8 +895,8 @@ letters and digits (owner, 2026-12-11 10:50 UTC), each with fumi's `display`, an
 `https` links of at most 2,048 characters; a source that fails matches nothing and
 leaves no result. A source matches a wait when fumi's receive time is in
 `[since, expires)` (none matches nothing), the channel fits, and: for mail, the
-authenticated domain's (the From domain with an aligned DKIM signature, as fumi offers
-it) registrable domain is the site (step 1), or the domain equals, ignoring case and a
+authenticated domain's (the From domain that passed DMARC, as fumi offers it)
+registrable domain is the site (step 1), or the domain equals, ignoring case and a
 trailing dot, one of the wait's learned `email` senders (step 2; a learned
 `mail.example.com` matches neither `example.com` nor `other.example.com`, and a learned
 `example.com` does not match `mail.example.com`); for SMS, which gives only codes, the
