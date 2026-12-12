@@ -2,6 +2,7 @@ import { loginFieldSource, type VaultConnectionMetadata } from "@pateat/contract
 import { browser } from "wxt/browser";
 import { loginUsernameFieldId } from "../vault";
 import type { AdmitStartContext } from "./admit-context";
+import type { Choice } from "./types";
 
 // The `sent` route (ADR 0092, delivery 8): an item with a username and neither a password
 // nor a passkey types its username on the start page and presses the button that makes
@@ -64,6 +65,16 @@ export function defaultUsernameHeld(
     account.fieldIds.includes(fieldId) &&
     item?.fields.some((field) => field.id === fieldId && field.empty !== true) === true
   );
+}
+
+/**
+ * Whether the account was picked in the popup for this very page (`pick`, **Log in now**
+ * included), whose open popup holds the window's focus, so the focused-window check is
+ * skipped (ADR 0092 amendment of 2026-12-12); never a pick carried on from an earlier
+ * login (`attemptId`), as one past an account switch.
+ */
+export function pickedForPage(chosen: Pick<Choice, "source" | "pick"> | undefined): boolean {
+  return chosen?.source === "pick" && chosen.pick?.attemptId === undefined;
 }
 
 /**

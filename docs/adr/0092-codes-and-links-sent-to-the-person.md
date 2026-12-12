@@ -853,6 +853,8 @@ page's window as not focused (`windows.get(tab.windowId).focused` is false), so 
 in the popup could never take the route.
 
 **Decision** (by an agent, fixing a check that delivery 8 meant for windows nobody
-looks at): a login whose account was picked in the popup (`source` `pick`, which **Log
-in now** also is) skips the focused-window check; the tab must still be the one its
-window shows (`tab-not-shown`). A login the page starts by itself is still checked.
+looks at): a login whose account was picked in the popup for that page (`source`
+`pick`, which **Log in now** also is, and not a pick carried on from an earlier login,
+as one past an account switch) skips the focused-window check; the tab was the one its
+window shows when the login was admitted (`tab-not-shown`). A login the page starts by
+itself is still checked.
