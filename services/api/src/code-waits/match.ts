@@ -56,7 +56,7 @@ const plainHost = (host: string) => host.toLowerCase().replace(/\.$/u, "");
 
 /**
  * Which step of the mail check (ADR 0092, Matching) the authenticated domain fumi offers
- * (the From domain that passed DMARC) meets for a wait: `site` when its
+ * (the From domain Cloudflare authenticated) meets for a wait: `site` when its
  * registrable domain is the wait's site (step 1), `learned` when it is exactly, ignoring
  * letter case, one of the wait's learned email senders (step 2).
  * A learned sender is not widened, so `mail.example.com` learned never matches mail of
