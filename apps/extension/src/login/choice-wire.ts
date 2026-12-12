@@ -1,5 +1,11 @@
 import type { TFunction } from "i18next";
 import * as v from "valibot";
+import {
+  codeNoticeSchema,
+  codeWaitShownSchema,
+  codeWaitStopResponseSchema,
+  type CodeWaitStopResponse,
+} from "./code-wait-wire";
 
 /** The lengths the person chooses from when pausing (ADR 0062), in milliseconds. */
 export const PAUSE_LENGTHS = { "10m": 10 * 60_000, "1h": 60 * 60_000 } as const;
@@ -319,6 +325,11 @@ export const statusRequestSchema = v.strictObject({
   version: v.literal(1),
   type: v.literal("login.status.get"),
   tabId,
+  /**
+   * The origin of the page the popup shows, which a notice of a code that was not typed
+   * must share its site with to be given (ADR 0092); without it none is.
+   */
+  pageOrigin: v.optional(v.pipe(v.string(), v.maxLength(2048))),
 });
 /** A state, outcome or reason as the log names it. */
 const code = v.pipe(v.string(), v.maxLength(200));
@@ -393,6 +404,16 @@ export const statusResponseSchema = v.variant("ok", [
      * ADR 0086): the frame's origin.
      */
     mismatchedFrame: v.optional(v.strictObject({ origin: v.string() })),
+    /**
+     * The code the tab's running login waits for, sent to the person by email or SMS (ADR
+     * 0092): its channel and when the wait ends. Never the code.
+     */
+    codeWait: v.optional(codeWaitShownSchema),
+    /**
+     * A code that came for a login on this page's site and was not typed (ADR 0092), given
+     * once: the worker drops it once a popup asked. Never the code, its sender or recipient.
+     */
+    codeNotice: v.optional(codeNoticeSchema),
     /** The tab's last page sent for generation on this origin's page, and what came back. */
     generation: v.optional(
       v.strictObject({
@@ -440,6 +461,11 @@ export const pauseResponseSchema = v.variant("ok", [
     ok: v.literal(true),
     /** While paused: when the pause ends, in epoch milliseconds. */
     until: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
+    /**
+     * The code the tab's login waits for (ADR 0092), so the popup offers to stop it also
+     * while the settings hide the page section; only `login.pause.get` sends it.
+     */
+    codeWait: v.optional(codeWaitShownSchema),
   }),
   v.strictObject({ ok: v.literal(false), reason: v.picklist(["no-site", "storage-unavailable"]) }),
 ]);
@@ -454,7 +480,7 @@ export interface ChoiceClient {
   get(tabId: number): Promise<ChoiceResponse>;
   pick(request: PickRequest): Promise<PickResponse>;
   /** What Pateat did on the tab's page, for the popup's page section (ADR 0038). */
-  status(tabId: number): Promise<StatusResponse>;
+  status(tabId: number, pageOrigin: string): Promise<StatusResponse>;
   /** Logs the tab out of its site and in again with another account (ADR 0063). */
   switchTo(request: SwitchRequest): Promise<SwitchResponse>;
   /** Pauses automatic login of the tab's site, or resumes it (ADR 0062). */
@@ -465,6 +491,8 @@ export interface ChoiceClient {
   reprompt(tabId: number): Promise<RepromptResponse>;
   /** Starts the tab's login with the site default the popup just saved. */
   defaultChosen(tabId: number): Promise<DefaultChosenResponse>;
+  /** Stops the code the tab's login waits for (ADR 0092); the page is left to the person. */
+  stopCodeWait(tabId: number): Promise<CodeWaitStopResponse>;
 }
 
 export function createChoiceClient(send: (message: unknown) => Promise<unknown>): ChoiceClient {
@@ -479,10 +507,10 @@ export function createChoiceClient(send: (message: unknown) => Promise<unknown>)
         pickResponseSchema,
         await send({ version: 1, type: "login.choice.pick", ...request }),
       ),
-    status: async (tab) =>
+    status: async (tab, pageOrigin) =>
       v.parse(
         statusResponseSchema,
-        await send({ version: 1, type: "login.status.get", tabId: tab }),
+        await send({ version: 1, type: "login.status.get", tabId: tab, pageOrigin }),
       ),
     switchTo: async (request) =>
       v.parse(
@@ -505,6 +533,11 @@ export function createChoiceClient(send: (message: unknown) => Promise<unknown>)
       v.parse(
         defaultChosenResponseSchema,
         await send({ version: 1, type: "login.default.chosen", tabId: tab }),
+      ),
+    stopCodeWait: async (tab) =>
+      v.parse(
+        codeWaitStopResponseSchema,
+        await send({ version: 1, type: "login.code-wait.stop", tabId: tab }),
       ),
   };
 }

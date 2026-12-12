@@ -277,6 +277,109 @@ describe("background messages", () => {
     expect(worker.areas.card).toHaveBeenCalledTimes(1);
   });
 
+  it("answers a tab's card hint from a content script, its state from the popup (ADR 0035)", async () => {
+    const hint = { version: 1, type: "card.page", hint: true };
+    expect(await worker.send(content, "card", hint)).toEqual({
+      area: "card",
+      request: hint,
+      sender: content,
+    });
+    expect(await worker.send(popup, "card", hint)).toBeUndefined();
+    // The fake carries one sender at a time, so each send waits for the one before.
+    const sends = ["card.ensure", "card.state"].flatMap((type) => {
+      const request = { version: 1, type, tabId: 7 };
+      return [popup, content, options, otherExtension].map((sender) => ({ sender, request }));
+    });
+    const answers: unknown[] = [];
+    for (const { sender, request } of sends)
+      // oxlint-disable-next-line no-await-in-loop -- the fake delivers one at a time
+      answers.push(await worker.send(sender, "card", request));
+    // Only the popup reads a tab's card state, never a page or another extension page.
+    expect(answers).toEqual([
+      expect.objectContaining({ area: "card", request: sends[0]!.request }),
+      undefined,
+      undefined,
+      undefined,
+      expect.objectContaining({ area: "card", request: sends[4]!.request }),
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    expect(worker.areas.card).toHaveBeenCalledTimes(3);
+  });
+
+  it("takes a card Fill from the popup, a document's part of it from a content script (ADR 0035)", async () => {
+    const fill = {
+      version: 1,
+      type: "card.fill",
+      tabId: 7,
+      documentId: "document-a",
+      connectionId: "personal",
+      itemId: "card-1",
+    };
+    const parts = ["card.fill.authorize", "card.fill.changed"].map((type) => ({
+      version: 1,
+      type,
+      fillId: "00000000-0000-4000-8000-000000000001",
+    }));
+    const answers: unknown[] = [];
+    for (const [sender, request] of [
+      [popup, fill],
+      [content, fill],
+      [options, fill],
+      [otherExtension, fill],
+      ...parts.flatMap((part) => [
+        [content, part],
+        [popup, part],
+        [options, part],
+        [otherExtension, part],
+      ]),
+    ] as const)
+      // oxlint-disable-next-line no-await-in-loop -- the fake delivers one at a time
+      answers.push(await worker.send(sender, "card", request));
+    expect(answers).toEqual([
+      expect.objectContaining({ area: "card", request: fill }),
+      undefined,
+      undefined,
+      undefined,
+      expect.objectContaining({ area: "card", request: parts[0] }),
+      undefined,
+      undefined,
+      undefined,
+      expect.objectContaining({ area: "card", request: parts[1] }),
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    expect(worker.areas.card).toHaveBeenCalledTimes(3);
+  });
+
+  it.each(["site", "all"])(
+    "takes a default card (%s) from the popup only (ADR 0035)",
+    async (scope) => {
+      const request = {
+        version: 1,
+        type: "card.default",
+        tabId: 7,
+        documentId: "document-a",
+        scope,
+        card: { connectionId: "personal", itemId: "card-1" },
+      };
+      const answers: unknown[] = [];
+      for (const sender of [popup, content, options, otherExtension])
+        // oxlint-disable-next-line no-await-in-loop -- the fake delivers one at a time
+        answers.push(await worker.send(sender, "card", request));
+      // A page could otherwise set a card for itself; the settings page edits its draft.
+      expect(answers).toEqual([
+        expect.objectContaining({ area: "card", request }),
+        undefined,
+        undefined,
+        undefined,
+      ]);
+      expect(worker.areas.card).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it("sends no error back when a handler fails", async () => {
     worker.areas.login.mockRejectedValueOnce(new Error("synthetic vault secret"));
     const ready = { version: 1, type: "login.document.ready", token: "t" };

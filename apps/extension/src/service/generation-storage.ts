@@ -169,7 +169,7 @@ const replacementsSchema = v.strictObject({
         service: v.pipe(v.string(), v.maxLength(2048)),
         deviceId: v.pipe(v.string(), v.maxLength(200)),
         recipeId: syncRecipeIdSchema,
-        route: v.picklist(["passkey", "password", "sso"]),
+        route: v.picklist(["passkey", "password", "sso", "sent"]),
         at: v.pipe(v.number(), v.integer(), v.minValue(0)),
       }),
     ),

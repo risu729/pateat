@@ -9,10 +9,12 @@ reviewed against the code by subagents before each round. Deliveries 1 to 3 are
 implemented ([delivery 1](#implementation-of-delivery-1),
 [delivery 2](#implementation-of-delivery-2),
 [delivery 3](#implementation-of-delivery-3)); personal-data autofill in delivery 4 is
-not. Its card part is being designed: the owner's answers so far are in the
+not. Its card part, decided in the
 [amendment of 2026-12-11](#amendment-2026-12-11-card-details-on-payment-forms-decisions-so-far),
-and only its judgement of card inputs and the device's descriptions of a payment page
-are built.
+is built: the judgement of card inputs, the device's descriptions of a payment page,
+when the worker sends a page, what it keeps and each tab's state, the popup's card
+section with its **Fill**, default cards and the keyboard shortcut. Its check in a real
+Chrome on the page of [#1300](https://github.com/risu729/pateat/issues/1300) is pending.
 Deliveries 2 and 3 conservatively leave code inputs and software keyboards to the
 person. Delivery 3's session scope and conservative input limits are recorded below.
 Amends [ADR 0012](0012-inference-request-log.md) (retention of evaluation rows) and
@@ -1161,10 +1163,14 @@ revoked once this is deployed.
 payment method" form, reached after the login, gets nothing. Its card inputs are in a
 frame of `shop.oracle.com` inside `cloud.oracle.com`. Filling a card item there is the
 card part of delivery 4 (`personal-details`). All the proposal's questions were answered
-on 2026-12-11. Only the judgement of card inputs
-([below](#implementation-of-the-card-judgement)) and the device's descriptions of a
-payment page and its local hint ([below](#implementation-of-the-page-descriptions)) are
-built; nothing calls them yet.
+on 2026-12-11. The judgement of card inputs
+([below](#implementation-of-the-card-judgement)), the device's descriptions of a payment
+page and its local hint ([below](#implementation-of-the-page-descriptions)), and when
+the worker sends a page, the judgements it keeps and each tab's state
+([below](#implementation-of-the-triggers-and-the-kept-judgements)), and the popup's card
+section and its **Fill** ([below](#implementation-of-the-popups-fill)), default
+cards ([below](#implementation-of-the-default-cards)) and the keyboard shortcut
+([below](#implementation-of-the-keyboard-shortcut)) are built.
 
 Decisions (owner, 2026-12-11, on decision cards after a subagent-reviewed proposal; the
 keyboard shortcut below widens the first one):
@@ -1253,13 +1259,23 @@ frame; the popup shows the top site prominently for that reason.
   When the site's default and the card the last digits decide differ, the shortcut
   opens the popup, since a page that replaces a card shows the old card's digits.
   Rejected: the last-used card only, as the official extension does, and defaults only.
+- Where the shortcut shows what it did (2026-12-11 15:45 UTC, on a decision card): the
+  toolbar icon's badge and its tooltip (the action's title) for the tab. After a fill
+  the badge marks it and the tooltip names the card and where each detail went, such as
+  "Pateat filled Visa: Card number, Security code → shop.example"; a press that filled
+  nothing, or whose popup could not open, says so there too. Rejected: a Chrome
+  notification, which needs the `notifications` permission (the official extension
+  declares it for its notices), and opening the popup after the fill to show the result,
+  which would undo "without the popup". Pateat asks for no new permission for the
+  shortcut.
 
 All the card questions of the proposal are answered; building it is the next step.
 
 ### Implementation of the card judgement
 
 The first part is the judgement of a payment page's card inputs, on the service and the
-devices, with nothing on the device that calls it yet. Its new role, `card-form`
+devices; the [third part](#implementation-of-the-triggers-and-the-kept-judgements)
+calls it. Its new role, `card-form`
 (`packages/inference/src/card-form.ts`), is reached at `POST /v1/card-forms`
 (`packages/generation/src/card-form.ts`, `services/api/src/routes/card-forms.ts`;
 request and answer shapes in
@@ -1334,26 +1350,27 @@ frame named `same-site` only when it is of the page's site (`cardFormResultFits`
   page's judgement gave it) and is true when the top page and the frames whose role is
   filled (`same-site` or `payment-provider`, `cardFrameFillable`) together name a card
   number with an expiry date or code, and no detail in two of them, which would be two
-  forms. A frame that is not filled counts for nothing. Nothing calls it yet; the
-  device's part that sends pages and fills them will.
+  forms. A frame that is not filled counts for nothing. The tab's card state reads it
+  ([third part](#implementation-of-the-triggers-and-the-kept-judgements)).
 - Every call goes to Claude, never Clef
   ([ADR 0083](0083-clef-first-for-sign-in-forms.md) answers sign-in forms only).
+
+The daily count is the owner's, set on 2026-12-11 (15:44 UTC) in place of the agent's
+first choice of 50: 100 card judgements per owner per UTC day
+(`CARD_FORM_JUDGEMENTS_PER_DAY`), counted wherever the page was judged and answered
+`unavailable` `card-form-limit` past it. It counts requests, each once just before its
+first model call, however many calls a refusal's fallback or fast mode's retry at the
+standard speed made: the service keeps a row per request in `card_form_judgements`, the
+owner's earlier days' rows going with the next one written, and an unpaired device keeps
+the times in `pateat.device-generation.v1`. Deleting the owner's request log deletes the
+rows too, so the day's count starts again. A paired device's own key sends its request
+again with each call's response: only the first pass, with no response yet, is checked
+against the count, so a request whose calls the device paid for is never refused for it;
+requests running at once may pass the count by as many.
 
 The agent's choices, not confirmed by the owner:
 
 - The role uses the owner's judge models; there is no separate model setting.
-- The daily count of 50 card judgements per owner per UTC day is the agent's own choice,
-  not the owner's: the owner set no number. It is `CARD_FORM_JUDGEMENTS_PER_DAY`,
-  counted wherever the page was judged and answered `unavailable` `card-form-limit` past
-  it. It counts requests, each once just before its first model call, however many
-  calls a refusal's fallback or fast mode's retry at the standard speed made: the
-  service keeps a row per request in `card_form_judgements`, the owner's earlier days'
-  rows going with the next one written, and an unpaired device keeps the times in
-  `pateat.device-generation.v1`. Deleting the owner's request log deletes the rows too,
-  so the day's count starts again. A paired device's own key sends its request again
-  with each call's response: only the first pass, with no response yet, is checked
-  against the count, so a request whose calls the device paid for is never refused for
-  it; requests running at once may pass the count by as many.
 - Migration `0043_inference_log_card_form` rebuilds `inference_log` so its role `CHECK`
   admits `card-form` and creates `card_form_judgements`; the owner dashboard counts the
   role on its own.
@@ -1373,7 +1390,8 @@ The agent's choices, not confirmed by the owner:
 
 The second part is the device's description of one document of a payment page, ready
 for the judgement's call, and the local hint that says a document is worth describing.
-Nothing sends a description or reads the hint yet; the part that sends pages will.
+The [third part](#implementation-of-the-triggers-and-the-kept-judgements) reads the hint
+and sends the descriptions.
 
 - The hint (`apps/extension/src/observation/card-words.ts`, `showsCardHint`) is a shown,
   enabled text, email, tel, number or password input or single-choice select of the
@@ -1511,3 +1529,731 @@ The agent's choices, not confirmed by the owner:
   frames inside it no role when it is their outermost frame of another site.
 - A frame counts as of the page's site only on the page's scheme or on `https:`.
 - The report limits: 16 a second in a frame, 64 nonces a description in the worker.
+
+### Implementation of the triggers and the kept judgements
+
+The third part sends payment pages for the judgement, keeps what it answered on the
+device and tells the popup, through each tab's state, what each document of the page is.
+The popup's section and its **Fill** read that state
+([below](#implementation-of-the-popups-fill)).
+
+- Every https document watches for the local hint
+  (`apps/extension/src/login/content-card-hint.ts`) at the page's own signals (ADR
+  0082): a DOM change in the document or a shadow tree, a stylesheet or frame loading, a
+  CSS animation or transition ending, a popover toggling, a same-document URL change or
+  a custom element defined, read at the next frame and at most once per 500 ms
+  (`CARD_HINT_GAP_MS`, a gap between reads, never a wait for the page). It tells the
+  worker (`card.page` on the `card` channel, carrying only whether it shows a hint) when
+  a hint first shows and when an input with a hint shows that did not before. The tab's
+  top document, once the worker asked it (`card.ask`) or it showed a hint itself, also
+  tells when a shown frame element appears that it did not show before. A same-document
+  move to another path counts as a new page, and so does a document the browser restores
+  from its back/forward cache (`pageshow` with `persisted`), whose state the worker
+  dropped when the tab left it. A plain-http document does not watch: the worker sends
+  https pages only.
+- Trigger A, the page: a `card.page` with a hint from any document of the tab starts a
+  look at the tab's page. A hint in a frame makes the worker ask the top document to
+  report itself (`card.ask`, answered by a `card.page` whose browser-given sender names
+  the top document), waiting for that report at most a second. Trigger B, the popup:
+  `card.ensure` with the tab's ID (from the popup only, which the popup is to send when
+  it opens) asks the top document the same way and looks at the page whatever it shows;
+  a page with neither inputs nor frames is not sent (`nothing`). `card.ensure` answers
+  once the look it started, or the next look of a look already running, ended, never
+  after later ones; `card.state` answers the state as it is. The worker makes the calls
+  and keeps their results, so closing the popup loses nothing.
+- Each look checks the send conditions first, before it asks the page anything, in this
+  order, and keeps the first that fails as the state's `blocked` reason: an https top
+  page (`not-https`), readable settings (`settings-unavailable`), an active card item
+  with a card number of a connection the synced policy uses and that the policy allows
+  (`getItemEligibility`; `vault-locked` when none is allowed while a vault is locked,
+  else `no-card`), a top site no exclusion covers (`site-excluded`) that the allowed
+  sites allow (`site-not-allowed`, [ADR 0077](0077-allowed-sites.md)) and that is not
+  paused (`site-paused`, `private-window`, `pause-unreadable`,
+  [ADR 0062](0062-log-in-again-after-a-logout.md), read for the tab's own window), and
+  `personal-details` not `off` for the top page's host (`personal-details-off`) and a
+  pairing or a key of the device's own (`not-connected`,
+  [ADR 0040](0040-running-without-the-service.md)). A state blocked before the page was
+  asked names no top document. Then the top document is described (`card.describe`); a
+  description that fails is the `blocked` reason too (`nothing`, `no-answer` and the
+  others of `describeCardDocument`). The daily count is no send condition: kept
+  judgements still show while it is reached, and only calls stop (below).
+- The top document is judged first. Only once it is judged, each bound frame whose role
+  is filled (`cardFrameFillRoles` over the top page's judgement: `same-site` or
+  `payment-provider`), whose origin is https and whose host allows `personal-details`,
+  is described and judged on its own, those frames at once. A top page that abstained,
+  or whose call gave no judgement, sends no frame, one of its own site included, and
+  fills none (`no-role`). A frame whose role is not filled (`unrelated`, `unclear`,
+  none) is never sent, nor read. A frame without inputs is left out; one whose host has
+  `personal-details` `off` or that is not https is described locally but kept as
+  `not-sent` with that reason.
+- The calls go through `apps/extension/src/service/card-form.ts`: the paired service, or
+  without a pairing the device's own key (ADR 0040), kept alive while they run. A call
+  for a document whose call with the same description is still running is joined. Each
+  tab runs one look at a time; a trigger while it runs makes it look once more when it
+  ends, and a popup's trigger is not replaced by a page's. A run makes at most four
+  looks (`MAX_LOOKS_PER_RUN`); a page change heard during its last one is let go, and
+  the page's next report starts a new run, but a popup's trigger heard then gets one
+  look more, so the popup is answered by a look of its own.
+- A page is judged again only when it changes (owner): a document whose description
+  lists the same inputs and frames (by the digest of their keys, below) as at its last
+  look in the same top document keeps its last outcome, a judgement with the frames'
+  roles it named (an `unclear` one too), an abstention, or a call that gave no
+  judgement. Only a document no call was made for (`not-sent`) or whose call the worker
+  lost (`interrupted`) is sent again. A look that a send condition or the top
+  document's description stops (`vault-locked`, `not-connected`, `no-answer` and the
+  others) changes no document's outcome or calls: the worker keeps each document's last
+  outcome in memory by tab and document ID while the tab shows the same page (at most 32
+  documents a tab), and a blocked state of the same top document keeps the documents
+  and frames the tab's state had, but is never `complete`.
+- The device keeps judgements in `pateat.card-forms.v1` (`storage.local`, trusted
+  contexts only; `apps/extension/src/login/card-form-cache.ts`), one per origin, path
+  (as the description carries it, token segments as `[id]`) and kind of document (`top`
+  or `frame`), at most 200, the oldest stored going first. An entry holds the locators
+  that name each input the judged description listed (its role and locator) and each
+  frame (its browser-given origin and its element's `id`, `name` and `title`), the role
+  the judgement named for each frame, and the details by input; never a value. A read
+  waits for the writes started before it, a second at most (`CARD_FORM_WRITE_WAIT_MS`),
+  then reads the judgements as they were before a write that did not land. It covers a
+  later description only when every input and frame of it is one the judgement
+  described, each named by a key no other input or frame shares; then its details and
+  roles are read in the new description's IDs, and no call is made. A frame or input it
+  did not describe makes the page not judged, and it is sent again; a frame added later
+  never takes a judged frame's role. A frame judged `unclear` is not kept, so a page
+  loaded again that shows it is judged again. An abstention is kept like a judgement. A
+  call that `failed`, was `unavailable` or `skipped` is not kept. `card-form-limit` and
+  `daily-limit` stop every call until the next UTC day, `monthly-limit` until the next
+  UTC month; meanwhile a document no kept judgement covers is `not-sent` with
+  `card-form-limit`. A document gets at most four calls (`MAX_SENDS_PER_DOCUMENT`, then
+  `send-limit`), and an origin and path at most eight calls an hour, whatever its
+  documents (`MAX_CALLS_PER_PATH`, then `path-limit`), so reloading a page or swapping
+  its path does not drain the count. When no call may be made, a judgement or abstention
+  the document had stays, and only the line says why.
+- Each tab's state (`apps/extension/src/login/card-form-state.ts`, `cardTabStateSchema`,
+  in `storage.session` under `pateat.card-form-tabs.v1`, at most 100 tabs) is kept for
+  its top document and the tab's URL without its query and fragment: what started it
+  (`page` or `popup`), whether a call runs (`pending`), the `blocked` reason, each
+  document described (top or frame, its frame ID, document ID, origin and path, the
+  frame element it is shown by, the digest of its description, its calls, for a judged
+  top document the frames' roles by key, and its judgement: `judged` with each detail's
+  candidate, field, format or part and locator, from a `call` or the `cache`;
+  `abstained`; `pending`; or `failed`, `unavailable`, `skipped` or `not-sent` with a
+  reason), each frame element of the latest top description bound to its frame (frame
+  ID, document ID, origin, `parent`, the judged role, the role it is filled by,
+  `fillable`, and why not: `unclear`, `unrelated`, `no-origin` or `no-role`), and
+  whether the filled documents make one card form (`complete`, `cardFormComplete`). A
+  state is answered only while the tab shows the same URL; the fill is to read it only
+  for the top document it fills (`state` with the document's ID), so a state another
+  document of the same URL left, as before a reload, fills nothing. It is dropped when
+  the tab moves to another page or closes, and a look still running for the page the tab
+  left publishes nothing, whether a state was kept for it or not. A page's report in a
+  private window, where only the popup is answered, never replaces the state the popup
+  left. A restarted worker reads each tab's entry on its own, a damaged one holding no
+  state, and keeps a document whose call the old worker was making as `failed` with
+  `interrupted` and its calls counted, so it is sent again at the next look.
+- Each document judged or not sent, and each look's result, logs a `card.form` line
+  ([architecture](../architecture.md#local-log)) with codes and counts only. These lines
+  stay on the device, like passkey reports, even as warnings
+  ([ADR 0066](0066-problem-lines-sent-to-the-service.md)): their origins name the shops
+  the person pays on.
+
+The agent's choices, not confirmed by the owner:
+
+- A frame whose role is not filled is not sent for its own judgement, and frames are
+  sent after the top page's judgement, not with it, and only when it judged the page.
+  The popup's trigger sends the same frames as a page's hint does: those the top page's
+  judgement lets be filled that show inputs, whether they show a hint or not.
+- Whether a judgement covers a page is read by input and frame (an input's role and
+  locator; a frame's origin, `id`, `name` and `title`), and an input the page no longer
+  shows leaves the judgement covering it, without its detail.
+- The popup's trigger is answered in a private window while automatic login is off
+  there, as the person's own passkey request is (ADR 0062 E); a page's hint there is not
+  sent. A timed pause, an exclusion and the allowed sites stop both. The send conditions
+  read the top page's site rules and pause only; a frame's host is checked for its
+  `personal-details` permission and https.
+- The top document reports frames only after the worker asked it or it showed a hint;
+  the watch reads a document at most every 500 ms and only an https one; the worker
+  waits a second at most for the top document's report; four calls per document, eight
+  per origin and path an hour, four looks per run; the daily and monthly limits stop
+  calls until the next UTC day or month; 100 tabs of state and 200 kept judgements.
+- The judgements are kept on the device only, never on the service, so another device
+  judges a page again. The time the daily or monthly count stops calls until, and each
+  origin and path's calls, are kept in the worker's memory: a restarted worker may make
+  one more call, which is answered `card-form-limit` again, or up to eight more for a
+  path.
+- `card.form` lines stay on the device
+  ([`LOCAL_ONLY_EVENTS`](../../packages/contracts/src/problems.ts)).
+
+### Implementation of the popup's Fill
+
+The fourth part shows the tab's card form in the popup and fills a card item when the
+person presses **Fill** there; the
+[keyboard shortcut](#implementation-of-the-keyboard-shortcut) runs the same **Fill**.
+The card the popup preselects follows the order of the
+[default cards](#implementation-of-the-default-cards).
+
+- The popup asks `card.state` when it opens, so the section shows at once, then
+  `card.ensure` (trigger B), and reads the state again every second while a judgement
+  runs. The worker answers both with the popup's section
+  (`apps/extension/src/login/card-section.ts`, `cardSectionSchema`) instead of the raw
+  state: the top page's host and registrable domain, one line per host it fills, in the
+  order of the first document of that host it fills (the top one first), with the card
+  details the host's documents take merged and named in a fixed order (a provider can
+  split the card over several frames of one host), the card items it may use and the one
+  it chooses, and the reasons nothing can be filled. The section shows under "This page"
+  whether or not the settings hide the page's status
+  (`apps/extension/src/popup/site-card.tsx`), and none shows on an excluded site, one
+  the allowed sites leave out, a page that is not https or shows no card form, or a page
+  only the popup asked about until it holds a card form. The registrable domain is shown
+  first and large, decoded when the browser gives it as Punycode
+  (`apps/extension/src/popup/unicode-host.ts`, with punycode.js) with the Punycode
+  beside it. A name is shown decoded only when each label holds only ASCII digits and
+  hyphens and the scripts of one CJK language: Han, Hiragana and Katakana (Japanese,
+  with `ー` after a kana), Han and Hangul, or Han and Bopomofo, and no combining mark is
+  left once the browser composed it. A label that mixes ASCII letters with any of those
+  scripts stays in Punycode, as a Han `丨` among Latin letters can pass for an `l`
+  (`xn--googe-en1h.com`, `goog丨e.com`), and so does one where a character that can pass
+  for a digit, a letter or a stroke stands beside a character of another script, as an
+  ASCII digit or hyphen: the Han and Bopomofo ones Chromium's IDN spoof checker lists
+  (`一 ㄧ 丨 乛 七 丅 十 〇 ㄒ ㄚ ㄟ ㄨ ㄩ ㄈ ㆺ ㆳ 工 ㆲ 讠 丁 丶`, the ideographs it
+  reads Kangxi radicals as, `亅 二 亠 冖 宀 巛`, with `口` and `乙` added) beside
+  anything but Han, kana or Bopomofo on either side, and, as Chromium, its slashes
+  (`ノ ン ソ ゾ 丶 乀 乁 丿`) between two of anything but Han or kana
+  (`xn--1236-ix3c.cn`, `123〇6.cn`; `xn--0120456-8t3k.jp`, `0120一456.jp`; `1ノ2.jp`),
+  so `マンション123.jp` and `パン-1.jp` show decoded. Any other letter, as a non-ASCII
+  Latin one (`gıthub.com`, `pɑypal.com`), a Cyrillic or Lisu one that can pass for a
+  Latin one (`xn--pple-43d.com`, `аpple.com` with a Cyrillic `а`), or one of any other
+  script, keeps the name in Punycode, and the ASCII host is shown alone. Each
+  destination reads as "Card number, Security code → js.pay.example", its host decoded
+  by the same rule with its Punycode beside it. The reasons are neutral: a judgement
+  running, no card item, a locked vault, no AI, the AI not answering, the day's or
+  month's count used, the site paused or a private window, `personal-details` off for
+  the page or a frame's host, the page's inputs not read, no complete card form, a frame
+  Pateat does not fill (one judged `unclear` always; an `unrelated` one or one without
+  an origin only when the page holds no complete form, so an advertisement beside a
+  checkout is not named), and, first so that the list's bound of 8 never drops it, a
+  document to fill on a site the exclusions or the allowed sites leave out
+  (`frame-site-excluded`, with its host). When the site's matching login items are
+  listed and none matches, the section also says the vault holds no account for the
+  site.
+- The cards are every connection's active items with a card number that the synced
+  policy allows with `card.number`, by the last successful fill on this device, then by
+  name. The last fill is kept per connection and item ID with its time in
+  `pateat.card-uses.v1` (`storage.local`, trusted contexts, 200 items;
+  `apps/extension/src/login/card-uses.ts`), never synced or sent. One card is chosen for
+  the person when it is the only one, or by the order of the
+  [default cards](#implementation-of-the-default-cards), where the page's digits decide
+  a card when its last four digits, or with none its one brand, beside the card number's
+  input name exactly one card (`cardHints` answered by the document that holds the
+  number, `card.hints`; then `rankCards` over the cards' numbers and brands read on the
+  device, never a re-prompt card's). Otherwise none is chosen and **Fill** waits for the
+  person's pick.
+- **Fill** (`card.fill`, from the popup only) names the tab, the top document the
+  section was for and the card item; the worker
+  (`apps/extension/src/login/card-fill.ts`) reads the tab's state for that document
+  again and refuses with `page-changed` when it is gone, `busy` when another **Fill**
+  still runs in the tab, `not-ready` when the page holds no complete form, a judgement
+  runs, a look stopped, or the top page or a document to fill is excluded, not allowed,
+  not https or has `personal-details` off, `site-paused` when the site's pause, read
+  again as the person's own request reads it (`pauseOf`,
+  [ADR 0062](0062-log-in-again-after-a-logout.md)), pauses it, `not-a-card` for an item
+  it may not use and `unavailable` for a locked vault. The section marks a frame to fill
+  on an excluded or not allowed site as one Pateat does not fill, and is not ready while
+  one is. An item with Bitwarden's re-prompt asks for the master password at every fill,
+  on any site, in the account chooser's window
+  ([ADR 0021](0021-account-choice-outside-settings.md)); after it, the state and the
+  settings are read again. Only the card's fields the documents' inputs take are read,
+  each allowed by the policy.
+- The worker sends each document to fill (the top one and each frame filled by its role)
+  its inputs by locator, with the judged origin and path and a bound of 15 seconds
+  (`CARD_FILL_WAIT_MS`), and no value (`card.fill.document`, by frame and document ID).
+  Each document checks before it asks for a value
+  (`apps/extension/src/login/content-card-fill.ts`): https, its origin and path, each
+  input found once and one its detail goes into (never one marked `username`, `email`,
+  `current-password`, `new-password` or `one-time-code`; a brand's radio group of the
+  other inputs' form, or of none), all in one form or none, each shown once brought into
+  view in turn (`apps/extension/src/page/card-shown.ts`: rendered, not `inert`, drawn at
+  an opacity of at least 0.5 once its own `opacity` and `opacity()` filters and those of
+  every element around it, across shadow roots, are multiplied, never through an SVG
+  filter (`filter: url()`) or a mask image, its text not fully transparent (`color` or
+  `-webkit-text-fill-color`), at least 8 by 8 CSS pixels inside the viewport once its
+  own `clip-path` or `clip` and the elements around it clip it (an `inset()` or `rect()`
+  measured, any other shape cutting to its element's box), its centre inside the
+  viewport, and clicks at that centre and at the corners of an 8 by 8 square around it
+  reaching it, read with `elementsFromPoint` while a sheet adopted by the document and
+  each shadow root for that one task makes every element and pseudo-element hit-testable
+  (`*, ::before, ::after { pointer-events: auto !important }`), so an overlay of
+  `pointer-events: none` is found too; each element found over the input there must draw
+  nothing at that point, as a transparent container of notices over the page or a text
+  field's notched outline drawn after its input, or be one of the input's labels, or
+  inside one, where neither it nor any element up to the label has a background colour
+  that is not fully transparent or a background image, as a floating label; that walk up
+  stops at the first element that holds the input, whose background lies under it, as a
+  label drawn as a filled text field around its input with a ripple laid over it all,
+  but a label found around the input itself, drawn over an input below it, is read whole
+  (`apps/extension/src/page/card-covered.ts`). An element is judged by what it
+  draws at the point (`apps/extension/src/page/card-paint.ts`): one drawn at an opacity
+  under 0.5, its own and those of the elements around it down to the one it shares with
+  the input multiplied, draws nothing,
+  nor does a colour whose alpha at that opacity is under 0.5, as a focus overlay at 0.12
+  or a shadow of `rgba(0, 0, 0, .175)`; otherwise text of its own (but at a point less
+  than a pixel inside the edge of its box, as layout places a box at fractions of a
+  pixel, so a narrow field's floating label whose box ends half a pixel into the square
+  read does not count), an image, canvas,
+  video, frame or form control, or an SVG or MathML element draws, and so do, inside its
+  border box, a background colour or image, a border image, a filter, a backdrop filter
+  or a column rule; a side of its border only along that side, within its width; an
+  inset box shadow only in its band inside each side of its padding box, as wide as its
+  spread and blur and its offset away from that side (the top by spread + blur + y
+  offset, the bottom by spread + blur − y offset), over the whole padding box only where
+  the bands of opposite sides meet (rounded corners read as square); an outline where it
+  lies; its own `content` of more than white space, a list marker, a top-layer
+  `::backdrop`, and a `::before` or `::after` that draws (content of more than white
+  space, as a clearfix's `" "` or a no-break space is not, or a box that draws; never
+  one hidden, or scaled to nothing along an axis by its `transform` or `scale`), read
+  inside the element's box, and at a point outside it where clicks found the element:
+  its text, image, counter or quote wherever it lies, and its box where it is placed and
+  draws, read as for an element around the input below but whatever their paint order,
+  so the underline that an overlay laid over a whole field draws by its pseudo-elements
+  along the field's edge counts only there; a box it cannot place counts at any such
+  point where it draws at all. An outer box shadow draws only past its box. An element
+  around the input, found over it there by a pseudo-element drawn over it, draws there
+  only by what it draws over what it holds: its own background, border, inset shadow,
+  text and content as a form control lie under the input and do not count, but its
+  outline does, and so does a `::before` or `::after` of it as above that is painted
+  after the input (at a higher `z-index` level, positioned over an input in flow, or at
+  the same level and kind an `::after`): text, an image, a counter or a quote wherever
+  it lies, and otherwise its box, read from its computed offsets, size and margins in
+  the element's padding box where it is absolutely placed in a positioned element (or
+  one that holds fixed boxes, or fixed in the latter) and neither is transformed but for
+  a translation, moved back by how far the element is scrolled (but for the root element
+  and the document's scrolling element, whose scrolling is the viewport's), by its
+  background over that box, a side of its border or an inset shadow's band by which the
+  point lies, its outline, or an outer shadow past it; a box it cannot read so counts at
+  any point where clicks found the element when it paints a background,
+  an image, a filter or a column rule, and is left out where it draws only lines or
+  shadows. So a text field's underline, a control's own background drawn by its
+  `::before` under a positioned input, and a focus ring around the input do not cover
+  it. Where the input lies under that element's own box, at a negative `z-index` level
+  of a stacking context the element does not make, the element is judged as any other.
+  Lengths of computed style (border, outline and shadow widths, a pseudo-element's
+  offsets, and a clip's lengths) are read at the element's effective CSS zoom
+  (`currentCSSZoom`), which scales its box but not those lengths. A shadow host found
+  there whose tree the check reads (open, or closed through
+  `dom.openOrClosedShadowRoot`) is read through: its root's `elementsFromPoint` at the
+  point, each element of its tree judged the same way down to the input or the host, a
+  nested host's tree in turn, and then the host by its own style, as a component that
+  shows a slotted input under its outline; a host whose tree is not read, as another
+  extension's closed overlay, by its own style alone. While the sheet applies, the check
+  also walks the document and each shadow root it reads, one query and a computed style
+  per element, for what clicks cannot find there: an element still of
+  `pointer-events: none` (its own `style` attribute's or an `@layer`'s `!important`, or
+  a transition with `allow-discrete`) or `inert` whose box holds one of those points and
+  that draws there by the same rules (a label of the input as above); an outline drawn
+  at a point, also one of an element around the input, which is drawn over what that
+  element holds; an outer box shadow reaching a point past its element's box (each side
+  by its spread and blur less its offset towards the other side, as the top by spread +
+  blur − y offset); and a top-layer element's `::backdrop` that draws, unless the input
+  is inside that element or the element is a modal dialog opened before the input's. But
+  for the backdrop and an outline around the input, each counts only when it may be
+  drawn over the input, as the paint order reads roughly: one in the top layer is over
+  an input outside it, but for a modal dialog under the input's (clicks reached the
+  input, so its dialog is the modal one opened last, which blocks every other), else the
+  higher `z-index` level of the stacking context they share, a positioned element over
+  one in flow at the same level, and the later in tree order at the same level and kind,
+  but for an outline, drawn after everything in flow at its level; an element hidden,
+  drawn at an opacity under 0.5 as above or of no box is left out, and so is an outline
+  or a shadow whose colour does not cover. The page cannot change what the check reads,
+  but it can learn that the check ran from the transition events of such an
+  `allow-discrete` transition. The whole check runs as each input is brought into view
+  and once its value is typed; between the characters typed it reads only what clicks
+  find, as the page has them, without the sheet and the walk, as adopting the sheet
+  restyles the whole page twice and the walk reads every element (together about 40 to
+  70 ms on a page of 16,000 elements in Chromium, for each character, against about
+  3 ms for the clicks alone). So Pateat refuses an input it
+  finds hidden or covered by these checks, and no clip of any shape leaves less of it;
+  the checks are defence in depth, since the page's own scripts can read a filled value
+  anyway, and a page set on hiding an input can still do so. Known gaps: text shadows; a
+  `drop-shadow()` filter's shadow past its element's box; a pseudo-element placed
+  outside its element's box that keeps `pointer-events: none`; the border of a rotated
+  or skewed element, read along its bounding box; custom scrollbars; another extension's
+  closed overlay, read only by its host's own style (a page can attach such a tree to
+  its own element right under `<body>`); a paint order the rough reading above gets
+  wrong, as the order of an element's pseudo-elements against the input it holds; a
+  pseudo-element of an element around the input whose box is not read as above and that
+  draws only lines or shadows; and a cover drawn after the check, while the value is
+  typed: one that lets clicks through is found only once the value is typed, which takes
+  the values back, and one drawn after that is not; an element's `overflow` clips only
+  an input whose chain of containing blocks passes through it (a fixed one's only
+  through a transformed, filtered, `perspective`, `preserve-3d`, paint- or
+  layout-contained element, or one whose `will-change` names such a property or
+  `contain`), so a fixed dialog that
+  scrolls itself over a page whose `<body>` does not scroll is filled, and the root
+  element's `overflow`, or `<body>`'s while the root's is `visible` and neither applies
+  containment, clips along the viewport; an element of `display: contents`, which has no
+  box, neither clips it nor draws it at its opacity; the walk up ends at an open modal
+  dialog, popover or fullscreen element, which the top layer draws apart from the
+  elements around it; an input the elements around it clip away along an axis the person
+  cannot scroll is not scrolled to; one that `content-visibility: auto` skips out of
+  view counts as rendered until it is scrolled to), a frame's document showing in the
+  tab's page (`watchFrameShown`, [ADR 0086](0086-logins-in-frames-like-top-pages.md),
+  here with the observer's visibility tracking, `trackVisibility` with its least `delay`
+  of 100 ms: shown only once read and while Chromium reads the frame's root element as
+  uncovered, untransformed and opaque; a root element with no box, as of absolutely
+  placed content, is never read as visible, so its frame shows while it intersects; a
+  browser without the tracking never shows a frame), a frame's viewport at least 8 by 8
+  CSS pixels holding each input whole within a pixel's rounding (a viewport is a whole
+  number of pixels: a frame 19.2 pixels tall, holding an input as tall, has an
+  `innerHeight` of 19), and each input of a frame, once in view, showing whole in the
+  tab's view as the same observer reads the input itself, asked afresh after the scroll
+  by observing the input and the root element anew: the part of the
+  input in view (its `intersectionRect`) is its whole box within a pixel's rounding and
+  at least 8 by 8 CSS pixels, and either the input's own reading is visible or it lies
+  inside the part of the root element in view read as visible. When it does not show,
+  the input is scrolled into the tab's view, which scrolls the pages around the frame,
+  and read once more. The visibility tracking does not see the page around a frame clip
+  it with `overflow` or `clip-path`; the input's area does, from inside a frame of
+  another origin too, wherever the input lies against the root element's box (absolutely
+  placed content, a short root element, or content scrolling past a root element as tall
+  as the viewport), but only by the clip's bounding box, and neither sees a mask
+  (`mask-image`, `-webkit-mask-box-image`) around the frame. So each frame element
+  around the document, up to the tab's top page, must show its frame
+  (`frameElementShown`): rendered and drawn as an input must be wherever it lies against
+  the viewport (not `inert`, an opacity of at least 0.5 with every element around it,
+  through no SVG filter or mask, at least 8 by 8 CSS pixels once clipped), and neither
+  it nor any element around it up to the top layer clipped by a `clip-path` other than
+  an `inset()` (Chromium computes `rect()` and `xywh()` to one) or a reference box
+  alone; a polygon, circle, ellipse, path or SVG clip path refuses it. A frame reads
+  those frame elements itself where each page around it is of its own origin
+  (`elementsShown`), and the worker asks the tab's top document for the rest: before a
+  frame's document gets its values, the worker sends the top document `card.fill.frame`
+  with the frame element's ID from its last description, and the top document's content
+  script, which holds that element and reads each frame element up from it (each in a
+  page of the top page's origin, as the description walked them), answers with a new
+  nonce it posts the frame only when they all show their frames; the frame reports it
+  (`card.frame`) and the worker gives the values only when that report comes from the
+  frame and document it fills, by the fill's 15-second bound
+  (`apps/extension/src/login/card-fill-frame.ts`). A top document that does not answer,
+  does not hold the element or reads it as hidden, or a report from another document or
+  none, fills no frame and takes back what the documents before it filled. This is read
+  once per frame, just before its values are given; a page that masks the frame later,
+  while the frame types, is not seen. The input's own visibility counts what the frame
+  draws over it, as a card brand icon or a floating label, as covering it, so it is
+  needed only where the root element's reading cannot vouch for the input's part of the
+  frame, and only for an input the frame's own cover check above (which finds an overlay
+  of `pointer-events: none`) passed first. The document also checks that no form or
+  submit button around the inputs, a hidden one included, sends them where the page
+  refuses (`formDestinations`, `submitterDestinations`; a `javascript:` action is the
+  page's own). It then sends the worker its destinations off its own origin and each
+  input's `maxlength` (`card.fill.authorize`); the worker allows a destination only on
+  https and the document's or the top page's registrable domain, and answers the values
+  only once every document of the fill asked, and the tab, its state, the settings and
+  the site's pause are still those of the fill, read again for each document after the
+  first when its turn comes. Each document's values are made when it asks; one whose
+  inputs cannot take them, as digit groups the number does not fit, stops the fill
+  before any document gets a value. The documents check and fill one after another, in
+  the state's order with the top one first, so no two scroll the tab at once: each is
+  sent its command once the one before asked for its values or answered, and gets its
+  values, once every document asked, only after the one before answered having filled. A
+  document that cannot fill stops the others before they get a value, the later ones
+  unasked, and one that filled is told to take its values back (`card.fill.clear`). A
+  document still unanswered one second past the fill's 15-second bound is given up: the
+  fill and the tab's lock end, and that document is sent `card.fill.clear` too, which a
+  fill still running there honours by stopping at its next check, taking back what it
+  typed and watching nothing. Each document gets only its own inputs' values.
+- The values are made in the worker by ADR 0061's rules (`detailValue`,
+  `detailFieldValues`): the number's digits cut into its digit groups by each group's
+  `maxlength`, the expiry date in the judged format or its month and year parts (a
+  part without a format: a year in two digits in a two-character input, else four), the
+  security code, the holder's name trimmed (`card-name`, into one text input) and the
+  brand as `card.brand` names it (`card-brand`). The document puts the brand in by its
+  text, never by its place: the one select option, or the one radio button of the
+  group its `name` locates, whose label, image text, title or value names that brand
+  and no other, in English or Japanese (`apps/extension/src/page/card-brand.ts`). Text
+  is typed as the confirm fill types it (`typeValue`), replacing what the input held,
+  and selects are chosen with `chooseOption`. Inputs and destinations are checked again
+  before each input, which is brought into view and must show then (a brand's radio
+  button: the one chosen, or one of its labels).
+- After the fill the document waits for the page's first change, bounded by 500 ms
+  (`CARD_FILL_SETTLE_MS`), and then watches the form until it is submitted, the
+  document is left, each filled input was edited by the person or is gone, or 10
+  minutes pass (`CARD_FILL_WATCH_MS`). An input replaced, a new destination, or the page
+  emptying the values takes the values back, except in inputs the person edited, and
+  reports `form-changed` (`card.fill.changed` once the fill was answered); a radio
+  button put back fires `input` and `change` as a select does. The person's edit is a
+  trusted `input` or `change`, or a trusted `beforeinput` after which the input's value
+  changed by the next check (a page may cancel it, which edits nothing, or make the
+  edit itself), heard in the document and in each shadow root, open or closed, that
+  holds a filled element, read at the element itself. The page's DOM changes, in the
+  document and in each shadow tree it held or an added element brought (each added
+  element scanned once, through the outermost one added), and the person's edits are
+  read together at its next frame, so the form is checked at most once a frame, and not
+  while the page is quiet; a shadow tree attached later to an element already in the
+  page is not watched. A page that marks a value invalid is only
+  noted. If filling throws, what was filled is taken back and the fill stops with
+  `field-changed`.
+- Each document and each fill logs a `card.fill` line
+  ([architecture](../architecture.md#local-log)): the document's kind and origin, the
+  details filled as codes, the outcome and reason codes, the documents and frames
+  filled, whether the master password was asked and the time; never a value or a
+  digit. These lines stay on the device, like `card.form`.
+
+The agent's choices, not confirmed by the owner:
+
+- The section is made in the worker and answers `card.state` and `card.ensure` in place
+  of the raw state, so the vault catalog and the page's digits stay in the worker.
+- Card values reach a document only in the worker's answer to that document's
+  `card.fill.authorize`, after every document of the fill passed its checks, rather
+  than in the fill's command.
+- A number's digit groups are cut by each input's live `maxlength`, and a group without
+  one fills nothing. The brand is matched by text only.
+- An excluded site, or one the allowed sites leave out, shows no card section, since
+  the pause row says why Pateat does nothing there.
+- Each input is scrolled into view at once, in turn, when part of it is outside the
+  viewport, and one that still does not show there fills nothing; while another input is
+  filled, the others are checked only as rendered. Between the characters typed into an
+  input, its cover check reads only what clicks find, as the page has them; the whole
+  check runs before it is typed and once it is, so a cover that lets clicks through,
+  drawn while it is typed, takes the values back once it is typed rather than stopping
+  the typing.
+- A second **Fill** in a tab while one runs is refused with `busy`.
+- A frame's input must lie whole inside the frame's viewport and show whole in the
+  tab's view as the observer reads the input itself, read afresh after each scroll; one
+  that does not is scrolled into the tab's view once. The documents of a fill check and
+  fill one after another rather than together.
+- An input drawn at an opacity under 0.5, its own and its ancestors' multiplied, fills
+  nothing, nor one drawn through an SVG filter or a mask image, whose effect cannot be
+  read, or whose text is fully transparent.
+- What lies over an input is read with every element made hit-testable, and only an
+  element that draws nothing where the input is read, or a label of the input without a
+  background, may lie over it, so a transparent container of notices that lets clicks
+  through over the whole page, a text field's notched outline whose border runs along
+  the input's edge, or a focus overlay drawn at an opacity under 0.5 does not stop a
+  fill, while an opaque one, or a label with a background, does. A shadow tree found
+  over the input is read through when the check can read it, so a component that wraps
+  its input fills, and another extension's closed overlay is read by its host's own
+  style alone.
+- A frame's document gets its values only once the tab's top document vouched for its
+  frame element and each one around it (`card.fill.frame`), read once per frame just
+  before its values are given rather than before each input, and only once the frame
+  reported the nonce that vouch posted it, so an element that now holds another
+  document vouches for nothing.
+- A frame's input needs its own visibility reading only where the root element's reading
+  does not cover it, as Chromium counts an icon or a label the frame draws over the
+  input as covering it.
+- The decoded host shows only by the script rule above, stricter than Chrome's: only
+  one CJK language's scripts with ASCII digits and hyphens are decoded, never mixed
+  with ASCII letters in one label (`abcストア.jp` shows in Punycode), so a name of one
+  other script that Chrome shows decoded (`münchen.de`, `пример.рф`, `ไทย.com`) shows
+  in Punycode here.
+- The post-fill watch lasts at most 10 minutes; the person's edits are never taken back.
+- The re-prompt uses the account chooser's window with its login wording.
+- Punycode is decoded by punycode.js (Mathias Bynens, MIT; `toUnicode`), imported as
+  `punycode/punycode.js` so that Node's deprecated core module is never resolved in its
+  place, rather than by a decoder of the extension's own; the decoded name is shown only
+  when the browser encodes it back to the same host. The owner approved the library on
+  2026-12-11 ([development](../development.md#dependency-policy)).
+
+### Implementation of the default cards
+
+The fifth part stores the person's default cards and makes the popup preselect a card by
+the owner's order. The [keyboard shortcut](#implementation-of-the-keyboard-shortcut)
+reads the same choice.
+
+- The settings hold `cardSiteDefaults`, one entry per site, and `cardDefault`, the one
+  for all sites (`packages/contracts/src/settings/card-defaults.ts`), each absent while
+  none is set. An entry names the card item by its provider account (provider, server,
+  user ID) and item ID, as the other synced references do
+  ([ADR 0023](0023-synced-vault-policy.md)): a vault connection's own ID is this
+  device's, so the decision's "vault connection" is stored as the account it connects,
+  and a device maps it back to its connection (`siteDefaultConnection`). No name, label
+  or value of the card is stored. A site is the top page's registrable domain
+  (`cardDefaultSite`, tldts with private suffixes, the host itself for `localhost` or an
+  IP address); the schema refuses any other host. Both are profile parts
+  ([ADR 0024](0024-settings-profiles.md)), carried by the service's profile document,
+  three-way sync (`cardSiteDefaults` per site, `cardDefault` as one value), profile
+  copying and file transfer.
+- The popup's section (`card-section.ts`) lists the cards as before and, with
+  `chooseCard` (`apps/extension/src/login/card-choice.ts`), chooses the only card at
+  once, and once the page holds a form to fill the site's default, else the one card the
+  page's last four digits or one brand decide, else the default for all sites. A default
+  counts only for a card the section lists: an item that is gone, in the trash, waiting
+  for review, in a locked vault, of an account not connected here or connected twice, or
+  one the synced policy no longer allows with its number is ignored, and the next step
+  of the order decides. When the site's default and the digits' card differ, no card is
+  chosen and the section says `conflict`, with a line that the page shows another card's
+  digits; the shortcut opens the popup then. The section names why a card was chosen
+  (`preselect.by`: `only`, `site-default`, `page-digits` or `default`) and the defaults
+  among its cards (`defaults.site`, `defaults.all`), which the popup marks "Default for
+  this site" and "Default for all sites" beside the card's account. The cards stay in
+  the order of their last fill on this device.
+- Under the cards, once a card is chosen on a page ready to fill, two controls side by
+  side set the defaults. "Use as default for this site" (「このサイトの既定にする」)
+  makes it the site's default, and on the site's default it reads "Stop using as
+  default for this site" (「このサイトの既定をやめる」) and clears it. "Use as default
+  for all sites" (「すべてのサイトの既定にする」) makes it the default for all sites,
+  and on that default it reads "Stop using as default for all sites"
+  (「すべてのサイトの既定をやめる」) and clears it. A page without a site of its own
+  shows only the second. A card without a synced reference, of an account not known yet
+  or connected here twice, shows neither (the section marks it `noDefault`). Each sends
+  `card.default` (tab, the section's top document, `scope` `site` or `all`, and the
+  card, or none), which only the popup may send; the worker
+  (`apps/extension/src/login/card-defaults.ts`) refuses with `page-changed` when the
+  tab's card state for that document is gone or its top page is not https, for either
+  scope, takes the site for `site` from that state, and in the settings store's queue
+  checks that the card is one the section would list (`not-a-card` otherwise) before it
+  writes the reference, with the change cause `card-default`. A default already as asked
+  writes nothing.
+- Pairing with an existing profile replaces this device's default cards as its other
+  site settings, so the pairing warning counts them too: "Your default card for all
+  sites and your default cards for 3 sites are replaced too.", or the sentence for only
+  one of them (`apps/extension/src/options/service-connection.tsx`).
+- The settings page's **Cards** section (`apps/extension/src/options/card-defaults.tsx`)
+  chooses or clears the default for all sites among the cards Pateat may use on this
+  device that have a synced reference, and lists each site's default with its card, or
+  "A card that Pateat cannot use on this device" when none matches here, with
+  **Remove**. It edits the draft and saves it as every other setting there.
+
+The agent's choices, not confirmed by the owner:
+
+- At most 200 sites (`MAX_CARD_SITE_DEFAULTS`), about 33–36 KB of the 120 KB settings
+  document when full with Bitwarden's UUIDs and the sites' hosts. A new site past it is
+  refused (`full`, "Too many sites have a default card. Remove some in the settings."),
+  as a full list of login site defaults saves nothing, rather than dropping another
+  site's choice. A sync merge past the limit keeps the service's entries first and then
+  this device's in order (`cardSiteDefaultsWithin`), as learned code senders are cut, so
+  two devices that each set defaults near the limit never stop syncing.
+- A popup change is its own settings cause, `card-default`, and a choice-only one
+  ([architecture](../architecture.md#choice-only-revisions)): no login or fill reads the
+  defaults, so it stops no running login, passkey request or **Fill**. The settings
+  page, whose saves are whole drafts, keeps writing through `settings.save`;
+  `card.default` is accepted from the popup only.
+- The site's default and the digits' card are compared only once the page is ready, and
+  the digits are read as before (never a re-prompt card's); the brand alone decides
+  only when one card has it, so a brand two cards share leaves the site's default
+  standing. A page with no registrable domain, as a bare public suffix, takes no site
+  default.
+- The conflict line is neutral and names no digits.
+
+### Implementation of the keyboard shortcut
+
+The sixth part is the keyboard shortcut: a press fills the card the owner's order
+decides without the popup, or opens the popup.
+
+- The manifest declares the command `fill_card`, described as "Fill a card into the
+  page's payment form" (「ページの支払いフォームにカード情報を入力」, by Chrome's own UI
+  language from `public/_locales`), with no suggested key, as the official extension's
+  `autofill_card` has none: the person sets one at `chrome://extensions/shortcuts`. The
+  worker hears it in `commands.onCommand`
+  (`apps/extension/src/login/card-forms-runtime.ts`,
+  `apps/extension/src/login/card-shortcut.ts`) for the tab Chrome names, the active tab
+  of the focused window.
+- A press reads the popup's section for the tab as its card state is now (`sectionOf`,
+  what `card.state` answers), judging nothing. Its card is the one the section chooses
+  (`chooseCard`: the only card, the site's default, the one the page's last four digits
+  or brand decide, the default for all sites), else the card listed there that was last
+  filled on this device (`pateat.card-uses.v1`; `shortcutCard` in
+  `apps/extension/src/login/card-choice.ts`). The popup opens instead
+  (`action.openPopup` for the tab's window) when the tab has no section (a page with no
+  card form Pateat knows of, a site the exclusions or the allowed sites leave out, a
+  page that is not https), when the section is not ready (a judgement runs, a look
+  stopped, as on a paused site, in a private window before the popup asked, with
+  `personal-details` off or a locked vault, or the page holds no complete form), when
+  the site's default and the digits' card differ (`conflict`), and when nothing decides
+  a card. A page never judged opens the popup, whose own trigger judges it.
+- A decided card is filled by the popup's **Fill** itself (`card.fill`'s worker side,
+  with the section's top document): every check it makes, its one fill per tab (`busy`),
+  the site's pause read again, the master password of a re-prompt card asked every time
+  in the account chooser's window, and the card's use recorded. A fill refused with
+  `page-changed` or `not-ready`, or for an item that is no card Pateat may use
+  (`not-a-card`), opens the popup, as before a fill; any other refusal is shown on the
+  badge (below).
+- What a press did shows on the toolbar icon's badge and its tooltip for the tab
+  ([decision](#amendment-2026-12-11-card-details-on-payment-forms-decisions-so-far),
+  `apps/extension/src/login/card-notice.ts`, drawn by the login badge of
+  [ADR 0038](0038-login-status-badge.md) below a waiting account choice, a model
+  request in flight and a code wait, over a pause, a login's result and the site count).
+  Once filled, a green `✓` and the tooltip "Pateat filled Visa: Card number, Security
+  code → shop.oracle.com; Expiry date → js.pay.example" (the card item's name, then each
+  host and the details it took as the popup's destination lines read them, the host
+  decoded by the popup's rule) with a second line asking the person to check them and
+  submit the form. A refusal shows a red `!` and "Pateat did not fill a card." with the
+  popup's text for the reason; a fill that another one in the tab still runs (`busy`)
+  has the shortcut's own words ("Press the shortcut again once it is done"), not the
+  popup's "Press Fill again". The tooltip follows the extension's language when it is
+  drawn. One notice is kept per tab: the next press replaces it, and a press that opens
+  the popup ends it, except one that opened it because the earlier fill's values are
+  still in the page.
+- A notice ends 10 minutes after the press at the latest (`CARD_FILL_WATCH_MS`, the
+  longest a filled form is watched; an alarm, `pateat.card-notice`, wakes a stopped
+  worker for it). It ends sooner when the tab moves to another page (origin and path)
+  or closes, a notice of a press that filled nothing when a page starts loading in the
+  tab, a busy tab's (`busy`) once the fill that holds the tab ends, and a notice of a
+  filled card once no document still holds and watches the fill (asked with
+  `card.fill.watching` at each load or move of the tab, as after a reload or a submitted
+  form), when the page took the values back (`card.fill.changed`), when another fill
+  filled the tab, or when the vault of the card's connection locks (or is logged out or
+  removed; asked at each change of a vault's state, every notice of a filled card ending
+  when the states cannot be read), so a card item's name never stays in the tooltip
+  while its vault is locked. Each tab's notice is kept in `storage.session`
+  (`pateat.card-notices.v1`: the tab, its top page, the bound and what the press did,
+  the card's name, connection and hosts included, at most 100 tabs; a top page longer
+  than the tab's card state keeps, 8192 characters, or a name over 1000 is cut), so a
+  restarted worker draws it again, and redraws a tab whose notice ended while it was
+  stopped. An end, a move or a close of the tab that comes before the restarted worker
+  read the stored notices wins over them, and a busy tab's notice is not drawn again,
+  since no fill outlives the worker.
+- A second press while an earlier fill's values are still in the page opens the popup.
+  Each fill that filled every document it named, from the popup or the shortcut, is kept
+  per tab in `storage.session` (`pateat.card-fill-watches.v1`: the top document, the
+  fill's ID and its documents' frame and document IDs, at most 100 tabs) until its
+  documents' watch must have ended, 10 minutes after the fill (`CARD_FILL_WATCH_MS`). A
+  press in the same top document asks each of those documents whether it still holds and
+  watches the fill (`card.fill.watching`, answered from the document's running and
+  watched fills, each asked at most a second, `CARD_WATCH_ASK_MS`, a bound,
+  [ADR 0082](0082-waits-on-signals.md)). The question is asked once the fill holds the
+  tab's one-fill lock (`CardFillMarker.unless`), so a second press, or the popup's
+  **Fill** and a press, can never both pass it before either fills; when one does, the
+  popup opens, and when none
+  does (the form was submitted, the document left, each input edited by the person or
+  gone, the values taken back), the entry goes and the press fills as above. A reload or
+  another page is another top document, which the entry never matches.
+- When the popup cannot open (`openPopup` throws, as without a focused browser window),
+  the badge shows an amber `?` and the tooltip says to click Pateat's icon to choose a
+  card, unless the press was for an earlier card still in the page (`watching`) whose
+  filled notice is shown: that notice stays.
+- The fill's `card.fill` lines carry `via: shortcut`, and the fill's own line also `by`,
+  why the card was chosen (`only`, `site-default`, `page-digits`, `default` or
+  `last-used`); a press that opened the popup logs a `card.fill` line with the outcome
+  `popup` and its reason (`no-section`, `not-ready`, `conflict`, `undecided`,
+  `watching`, `page-changed`, `not-a-card`, with `:not-opened` when the popup could not
+  open) and the top page's origin as the tab's card state names it. They stay on the
+  device like every `card.fill` line.
+
+The agent's choices, not confirmed by the owner:
+
+- The badge's marks: `✓` on the login result's green for a card filled, `!` on its red
+  for a press that filled nothing, and `?` on the account choice's amber for a popup to
+  open by hand; and the notice's place among the badge's states.
+- How long a notice lasts and what ends it, as above; a notice of a filled card names
+  the card item's name and the hosts, never a value or a digit.
+- The command's name, `fill_card`, follows Pateat's **Fill** rather than the official
+  `autofill_card`.
+- A press reads the tab's state as it is and never starts a judgement: a page not judged
+  yet opens the popup, which asks for one, rather than holding the press until a call
+  ends.
+- An earlier fill from the popup's **Fill** counts for a second press as one from the
+  shortcut does, so a press never puts a second card in a page that holds one.
+- A filled card's notice ends when its vault locks rather than keeping the notice and
+  dropping the card's name, so the badge never shows a fill it can no longer describe.
+- When the popup cannot open for a press whose earlier card is still in the page
+  (`watching`), the filled card's notice stays instead of the `?`: it already says what
+  the page holds.
+- Whether an earlier fill's values are still in the page is asked of its documents at
+  the press, rather than kept as a flag the documents clear, so a document that went or
+  was frozen counts as holding none.
+- A fill refused for a changed page, as not ready, or for an item that is no card
+  Pateat may use opens the popup; other refusals are shown on the badge.
+- The notice shows a decoded host without its Punycode beside it.
+- In a private window the shortcut fills, as the popup's **Fill** does (the person's own
+  request), but only once the popup asked about the page there, since a page's hint is
+  not sent in a private window.

@@ -259,6 +259,62 @@ card
 ([ADR 0061](adr/0061-personal-details-during-a-login.md#items-with-bitwardens-re-prompt);
 owner, 2026-10-23 21:50 UTC).
 
+A card item with re-prompt is the exception: the popup's card **Fill** asks for the
+master password at every fill, on any site, before the card is read
+([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-popups-fill)), since a
+card number is no site's login and nothing fills a card without the person.
+
+## Card details on payment forms
+
+The official extension fills a card from its popup, its inline menu under a focused
+input, its context menu and a keyboard shortcut, choosing the inputs by local rules
+([Bitwarden help](https://bitwarden.com/help/auto-fill-browser/)). Pateat's side is the
+popup's card section and **Fill**
+([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-popups-fill); owner's
+decisions of 2026-12-11).
+
+- Pateat fills a card only when the person presses **Fill** in its popup or its card
+  shortcut. It has no inline menu and no context menu entry,
+  and opening a page never fills a card: a card item has no URIs, so anything automatic
+  would give the number to any page that looks like a payment form.
+- Pateat's AI judges which inputs take the card details, reading a page's description
+  with its Japanese and English words (as カード番号, 有効期限 or セキュリティコード),
+  and the device's local rules only check what it names. The official extension reads
+  the inputs' attributes and English words by its own rules.
+- Pateat fills a frame of another site than the tab's page only when the AI judged it
+  the page's payment provider (or of the page's site), from the top page's side, and
+  never a frame judged unrelated, as an advertisement, or unclear. Before it fills, each
+  input must show in the viewport (not hidden, tiny, clipped or covered, and drawn at an
+  opacity of at least 0.5 with everything around it; in a frame, inside the part of the
+  frame the page around it leaves in view),
+  and Pateat refuses a form or submit button that would send the values anywhere other
+  than over https to the page's or the document's own site. Inputs outside any form and
+  a form with a `javascript:` action get no destination check, and, as with any
+  autofill, the page's own scripts can read what is filled.
+- The values are taken back when the form changes after the fill (an input replaced or a
+  new destination), and every fill logs a value-free line that stays on the device.
+- The official extension orders cards by their last use and has no default card. Pateat
+  lists them the same way, but preselects the only card, else a default card the person
+  set for the site (the top page's registrable domain), else the one card the page's
+  last four digits or brand decide, else the person's default card for all sites; the
+  defaults sync with the settings profile and hold only the item's reference
+  ([default cards](adr/0035-page-kinds-per-site.md#implementation-of-the-default-cards)).
+- Both have a card command without a default key: the official `autofill_card`
+  ([Bitwarden help](https://bitwarden.com/help/keyboard-shortcuts/)) and Pateat's
+  `fill_card`. The official one, with the vault unlocked, fills the next card in its
+  order of last use and moves to the following card at each press; with the vault locked
+  it opens its unlock window and fills after the unlock. Pateat's fills the card the
+  popup would choose, else the card last filled on this device, through the popup's own
+  **Fill** and its checks, and then names the card and the hosts its details went to on
+  the toolbar icon's badge and tooltip for the tab (owner, 2026-12-11 15:45 UTC). The
+  official extension declares the `notifications` permission
+  ([manifest.v3.json](https://github.com/bitwarden/clients/blob/8246ae9c9a484a0a69f8b27203034555fb872523/apps/browser/src/manifest.v3.json#L49-L66));
+  Pateat asks for none and shows no notification. It never moves to another card: a
+  press while the first card's values are still in the page, or when no card is decided,
+  the site's default and the page's digits differ, the vault is locked or the page is
+  not ready, opens the popup instead
+  ([keyboard shortcut](adr/0035-page-kinds-per-site.md#implementation-of-the-keyboard-shortcut)).
+
 ## Decrypted items in memory
 
 - While a vault is unlocked, the official clients keep every decrypted item in memory

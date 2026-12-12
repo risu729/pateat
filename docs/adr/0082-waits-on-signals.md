@@ -9,6 +9,11 @@ only, not yet on a real site. Amends [ADR 0067](0067-software-keyboard-entry.md)
 keypad's 25 ms reads) and [ADR 0070](0070-shadow-roots-as-page-content.md) (the
 half-second count of undefined custom elements).
 
+Amended on 2026-12-11 by
+[ADR 0035](0035-page-kinds-per-site.md#implementation-of-the-triggers-and-the-kept-judgements)
+(the agent's choice, not confirmed by the owner): the card hint watch reads a page at
+most once per 500 ms (decision 3).
+
 Date: 2026-11-03
 
 ## Context
@@ -48,7 +53,11 @@ a poll adds half its interval on average to every wait.
    at the next frame after a change, but at most once per 100 ms, so a page that changes
    every frame, as a spinner does, is not checked every frame for as long as it is
    watched. That 100 ms bounds the watch's work, not a wait for the page: a change after
-   a quiet spell is checked at once.
+   a quiet spell is checked at once. The watch for a payment page's card hint
+   ([ADR 0035](0035-page-kinds-per-site.md#implementation-of-the-triggers-and-the-kept-judgements),
+   `CARD_HINT_GAP_MS`) reads the page at the next frame after a change, but at most once
+   per 500 ms, for the same reason: it runs in every https document for as long as it is
+   open, and it only spaces its reads, never waiting for the page.
 4. A wait for the page's own handlers after Pateat's events (between a fill's fields and
    a split code's digits) waits for the page's next rendered frame (`nextFrame` in
    `src/page/frames.ts`): by then the handlers, their microtasks and the timers they set

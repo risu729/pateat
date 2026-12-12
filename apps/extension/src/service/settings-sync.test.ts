@@ -19,6 +19,7 @@ import { registerVaultPolicy } from "../../test/service/settings-sync/vault-poli
 import { registerDetailLinks } from "../../test/service/settings-sync/detail-links";
 import { registerSsoMappings } from "../../test/service/settings-sync/sso-mappings";
 import { registerCodeSenders } from "../../test/service/settings-sync/code-senders";
+import { registerCardDefaults } from "../../test/service/settings-sync/card-defaults";
 
 // Synthetic service, credential and vault references only.
 
@@ -797,6 +798,18 @@ describe("learned code senders (ADR 0092)", () => {
     localConnection,
     site,
     OTHER_PROFILE,
+  });
+});
+
+describe("default cards (ADR 0035 amendment of 2026-12-11)", () => {
+  registerCardDefaults({
+    setup,
+    settingsOf,
+    state,
+    baseOf,
+    CONNECTION,
+    never,
+    localConnection,
   });
 });
 

@@ -105,9 +105,11 @@ export * from "./sso";
 export {
   codeSourceDecisionPromptVersion,
   codeSourceInstructions,
+  codeSourceKeywords,
   codeSourcePromptVersion,
   createCodeSourceDecider,
   createCodeSourceJudge,
   type CodeSourceAnswer,
   type CodeSourceRequest,
+  type CodeSourceVerdict,
 } from "./code-source";

@@ -332,6 +332,11 @@ export async function generateRecipe(
   // the `passkey` route of a recipe's first page only. A chooser branch's pages all follow
   // the click on the list, so none of them is a start page.
   const startPage = baseRecipe === undefined && chooser === undefined;
+  // Clef never names the `sent` route's button (ADR 0092 amendment of 2026-12-11).
+  const sendable =
+    startPage &&
+    slots.some((slot) => slot.id === "username") &&
+    !slots.some((slot) => slot.id === "password");
   // Whether an earlier page of the route fills the account's password: a continuation page
   // where none does gets the start page's custom-field rule (ADR 0035, amended 2026-11-23).
   const passwordFilled = startPage
@@ -399,8 +404,10 @@ export async function generateRecipe(
         ...(signedIn === undefined ? {} : { signedIn }),
       }),
     // Clef answers a sign-in form first (ADR 0083); a list of accounts, a passkey-only
-    // page and a page the device saw signed in go to generation alone.
-    ...(list || passkeyOnly || signedIn === true || slots.length === 0
+    // page, a page the device saw signed in, and a start page asked for an item with a
+    // username and no password, whose button that sends a code or link only Claude names
+    // (ADR 0092 amendment of 2026-12-11), go to generation alone.
+    ...(list || passkeyOnly || signedIn === true || slots.length === 0 || sendable
       ? {}
       : {
           firstChoice: {

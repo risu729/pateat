@@ -87,10 +87,12 @@ async function seal(publicKey: PublicJwk, waitId: string, value: unknown) {
 /**
  * A fake service's code waits: registers each wait and answers its held request with the
  * synthetic code, sealed to its key, as mail from the site's own domain would bring it.
+ * With `hold`, no code comes: each held request is answered only once its wait is removed.
  */
-function fakeCodeWaits() {
+function fakeCodeWaits({ hold = false } = {}) {
   const seen: { method: string; path: string; site?: string; channel?: string }[] = [];
   const keys = new Map<string, PublicJwk>();
+  const held = new Map<string, PromiseWithResolvers<void>>();
   const handle = async ({
     method,
     path,
@@ -115,6 +117,12 @@ function fakeCodeWaits() {
     const [, id, action] = /^\/v1\/code-waits\/([^/]+)(?:\/(ack))?$/u.exec(path) ?? [];
     const key = id ? keys.get(id) : undefined;
     if (!id || !key) return { status: 404, body: { error: "not-found" } };
+    if (method === "GET" && hold) {
+      const removed = held.get(id) ?? Promise.withResolvers<void>();
+      held.set(id, removed);
+      await removed.promise;
+      return { status: 404, body: { error: "not-found" } };
+    }
     if (method === "GET")
       return {
         status: 200,
@@ -131,7 +139,9 @@ function fakeCodeWaits() {
         },
       };
     keys.delete(id);
-    return { status: action === "ack" || method === "DELETE" ? 204 : 405 };
+    held.get(id)?.resolve();
+    if (method === "DELETE") return { status: 200, body: { given: false } };
+    return { status: action === "ack" ? 204 : 405 };
   };
   return { seen, handle };
 }
@@ -251,6 +261,84 @@ test("types the code a fake paired service brings on a page that says it was ema
         ]);
         for (const secret of [code, "person@example.com", "mail.example.test"])
           expect(logged).not.toContain(secret);
+      },
+      { args: ["--ignore-certificate-errors"] },
+    );
+  } finally {
+    await service.close();
+  }
+});
+
+type BadgeChrome = {
+  tabs: {
+    query: (query: { url: string }) => Promise<{ id?: number }[]>;
+    create: (value: { url: string; active: boolean }) => Promise<unknown>;
+  };
+  action: {
+    getBadgeText: (details: { tabId: number }) => Promise<string>;
+    getTitle: (details: { tabId: number }) => Promise<string>;
+  };
+};
+
+/** The toolbar badge of the tab showing the site's code page, as Chrome draws it. */
+function badge(worker: Worker) {
+  return worker.evaluate(async (pattern) => {
+    const { chrome } = globalThis as unknown as { chrome: BadgeChrome };
+    const [tab] = await chrome.tabs.query({ url: pattern });
+    if (tab?.id === undefined) return undefined;
+    const [text, title] = await Promise.all([
+      chrome.action.getBadgeText({ tabId: tab.id }),
+      chrome.action.getTitle({ tabId: tab.id }),
+    ]);
+    return { text, title };
+  }, `${site}/*`);
+}
+
+test("shows the wait in the badge and popup while the service holds it, and the popup stops it (ADR 0092)", async () => {
+  const waits = fakeCodeWaits({ hold: true });
+  const service = await startSyncService({ codeWaits: waits.handle });
+  try {
+    await withLoginExtension(
+      async (context, worker, id) => {
+        await serveSite(context);
+        const options = await context.newPage();
+        await options.goto(`chrome-extension://${id}/options.html`);
+        await expect(options.locator("#settings-status")).toContainText("Saved settings loaded");
+        await pair(options, worker, service);
+        await configure(options);
+        const tab = await context.newPage();
+        await tab.goto(`${site}/sent-code`);
+        await expect(tab).toHaveURL(`${site}/sent-code-page`, { timeout: 15_000 });
+        // The login holds the wait's request, which the fake service never answers.
+        await expect.poll(() => waits.seen.some((request) => request.method === "GET")).toBe(true);
+        await expect.poll(async () => (await badge(worker))?.text).toBe("✉");
+        expect((await badge(worker))?.title).toMatch(
+          /^Pateat: waiting for the code sent by email, until \d\d:\d\d\. Click to stop waiting\.$/u,
+        );
+        // The popup, opened beside the site's tab, which stays the active one.
+        const opened = context.waitForEvent("page", (entry) => entry.url().endsWith("/popup.html"));
+        await options.evaluate(async (url) => {
+          const { chrome } = globalThis as unknown as { chrome: BadgeChrome };
+          await chrome.tabs.create({ url, active: false });
+        }, `chrome-extension://${id}/popup.html`);
+        const popup = await opened;
+        await expect(popup.locator("#popup-page-code-wait")).toHaveText(
+          /^Waiting for the code sent by email — (10|9) minutes left$/u,
+        );
+        await popup.getByRole("button", { name: "Stop waiting", exact: true }).click();
+        // The wait is removed on the service, and the page is left to the person.
+        await expect.poll(() => waits.seen.map((request) => request.method)).toContain("DELETE");
+        await expect(popup.locator("#popup-page-login")).toHaveText(
+          "Waiting for you to finish the site's other step, such as a code.",
+        );
+        await expect(popup.locator("#popup-page-code-wait")).toHaveCount(0);
+        await expect.poll(async () => (await badge(worker))?.text).not.toBe("✉");
+        await expect(tab.locator("#code")).toHaveValue("");
+        expect(await tab.evaluate(() => sessionStorage.getItem("verifyClicks"))).toBeNull();
+        expect(await logs(worker, "login.code-wait")).toEqual([
+          expect.objectContaining({ outcome: "registered", channel: "email" }),
+          expect.objectContaining({ outcome: "ended", reason: "stopped" }),
+        ]);
       },
       { args: ["--ignore-certificate-errors"] },
     );

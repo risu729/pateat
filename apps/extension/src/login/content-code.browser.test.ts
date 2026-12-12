@@ -120,6 +120,13 @@ describe("a totp handler's code (ADR 0027 amendment of 2026-11-07)", () => {
     expect(values()).toEqual(["1", "2", "3", "4", "5", "6"]);
   });
 
+  it("types one digit into each of six inputs none marked one-time-code, as on SNAR", async () => {
+    // ADR 0027 amendment of 2026-12-11.
+    await install(`<form>${digits("")}${button}</form>`);
+    await fillCode("d0");
+    expect(values()).toEqual(["1", "2", "3", "4", "5", "6"]);
+  });
+
   it("types one digit into number inputs whose first alone declares maxlength 1", async () => {
     // The description leaves a number input's length out, so the service reads them as a
     // split without maxlength.

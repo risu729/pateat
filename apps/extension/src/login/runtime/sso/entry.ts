@@ -18,7 +18,7 @@ import { frameKey, acceptedObservation, documentKey } from "../steps";
 import { publish, saveSession, send } from "../attempt";
 import { startsFor } from "../generation-scope";
 import { quietly } from "../session-store";
-import { itemFacts } from "../plan";
+import { itemFacts } from "../item-facts";
 import { listedBrowserSite, pauseOf } from "../pause";
 import { endManual, manualAuthorizationCurrent, manualChoosing } from "../manual-scope";
 import { tabAttempt, heldForLogin } from "../hold";

@@ -120,3 +120,54 @@ export function sentCodeRefusal(
     return "code-not-sent";
   return input.value === "" ? undefined : "code-typed";
 }
+
+/** Strings of `length` digits a digits-only `pattern` takes: all zeros, and counting up. */
+const digitStrings = (length: number) => [
+  "0".repeat(length),
+  Array.from({ length }, (_, index) => String((index + 1) % 10)).join(""),
+];
+
+/**
+ * Whether `input` takes digits only: a number or tel input, `inputmode="numeric"`,
+ * `"decimal"` or `"tel"`, or a `pattern` that refuses `characters` but takes a string of
+ * as many digits (read as the browser reads it, whole and with the `v` flag; a pattern
+ * that does not compile is ignored, as the browser does). A pattern that refuses digits of
+ * that length too refuses something other than letters: the fill's own checks answer it as
+ * for any value a page's pattern refuses (`fill-rejected`, `input-pattern-mismatch`).
+ */
+function digitsOnly(input: HTMLInputElement, characters: string): boolean {
+  if (input.type === "number" || input.type === "tel") return true;
+  const mode = input.getAttribute("inputmode")?.trim().toLowerCase();
+  if (mode === "numeric" || mode === "decimal" || mode === "tel") return true;
+  const pattern = input.getAttribute("pattern");
+  if (pattern === null) return false;
+  let compiled: RegExp;
+  try {
+    compiled = new RegExp(`^(?:${pattern})$`, "v");
+  } catch {
+    return false;
+  }
+  return (
+    !compiled.test(characters) &&
+    digitStrings([...characters].length).some((digits) => compiled.test(digits))
+  );
+}
+
+/**
+ * A code sent to the person that holds a letter goes only into inputs that take letters
+ * (owner, 2026-12-11 10:50 UTC: codes with letters are typed too): `code-letters` when its
+ * input, or for a split code the input of any of its characters, takes digits only
+ * (`digitsOnly`), so the page is left to the person rather than given part of a code.
+ * Undefined for a code of digits, or one its inputs take. Never keeps a value.
+ */
+export function sentCodeLetters(
+  inputs: readonly HTMLInputElement[],
+  code: string,
+): "code-letters" | undefined {
+  if (!/[^0-9]/u.test(code)) return undefined;
+  const refused =
+    inputs.length > 1
+      ? inputs.some((input, index) => digitsOnly(input, code[index] ?? ""))
+      : inputs.some((input) => digitsOnly(input, code));
+  return refused ? "code-letters" : undefined;
+}

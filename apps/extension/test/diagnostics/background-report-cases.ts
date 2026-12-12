@@ -391,4 +391,107 @@ export function registerBackgroundReportCases() {
     });
     vi.restoreAllMocks();
   });
+
+  it("logs a payment page's card judgement as codes and counts (ADR 0035)", async () => {
+    const log = createDiagnosticsLog({
+      build: { version: "0.1.0", revision: "1c42ad3" },
+      settings: async () => {
+        throw new Error("not needed");
+      },
+      recipeCache: async () => undefined,
+      connections: async () => ({ ok: true, kind: "status", connections: [] }),
+      databaseName: `log-test-${crypto.randomUUID()}`,
+      scope: { addEventListener: () => undefined } as never,
+    });
+    for (const level of ["debug", "info", "warn"] as const)
+      vi.spyOn(console, level).mockImplementation(() => undefined);
+    await log.logger.enableDebug();
+    const lines = async () =>
+      (await log.logger.entries()).filter((entry) => entry.event === "card.form");
+    const origin = "https://shop.example.test";
+    const base = { tabId: 4, origin, trigger: "page" as const, document: "top" as const };
+    log.cardForm({ ...base, outcome: "judged", source: "call", details: 3, frames: 2, ms: 900 });
+    log.cardForm({ ...base, outcome: "judged", source: "cache", details: 3, frames: 2 });
+    log.cardForm({ ...base, outcome: "failed", reason: "timeout", source: "call", ms: 30_000 });
+    log.cardForm({ tabId: 4, origin, trigger: "popup", outcome: "not-sent", reason: "no-card" });
+    await vi.waitFor(async () => expect(await lines()).toHaveLength(4));
+    expect(
+      (await lines()).map(({ level, fields }) => ({ level, outcome: fields["outcome"] })),
+    ).toEqual([
+      { level: "info", outcome: "judged" },
+      { level: "debug", outcome: "judged" },
+      { level: "warn", outcome: "failed" },
+      { level: "debug", outcome: "not-sent" },
+    ]);
+    expect((await lines())[2]!.fields).toMatchObject({
+      document: "top",
+      trigger: "page",
+      reason: "timeout",
+      source: "call",
+      ms: 30_000,
+    });
+    vi.restoreAllMocks();
+  });
+
+  it("logs the popup's card fill as kinds, details and codes, never a value (ADR 0035)", async () => {
+    const log = createDiagnosticsLog({
+      build: { version: "0.1.0", revision: "1c42ad3" },
+      settings: async () => {
+        throw new Error("not needed");
+      },
+      recipeCache: async () => undefined,
+      connections: async () => ({ ok: true, kind: "status", connections: [] }),
+      databaseName: `log-test-${crypto.randomUUID()}`,
+      scope: { addEventListener: () => undefined } as never,
+    });
+    for (const level of ["debug", "info", "warn"] as const)
+      vi.spyOn(console, level).mockImplementation(() => undefined);
+    const lines = async () =>
+      (await log.logger.entries()).filter((entry) => entry.event === "card.fill");
+    const shop = "https://shop.example.test";
+    log.cardFill({
+      tabId: 4,
+      origin: "https://js.pay.example",
+      document: "frame",
+      outcome: "filled",
+      details: "card-number:card-expiry:card-code:card-name:card-brand",
+    });
+    log.cardFill({ tabId: 4, origin: shop, outcome: "filled", documents: 2, frames: 1, ms: 80 });
+    log.cardFill({
+      tabId: 4,
+      origin: shop,
+      document: "top",
+      outcome: "not-filled",
+      reason: "input-hidden",
+      details: "card-name",
+    });
+    log.cardFill({ tabId: 4, origin: shop, outcome: "form-changed", reprompt: true, ms: 90 });
+    // The shortcut's press that opened the popup, and one whose popup could not open.
+    log.cardFill({ tabId: 4, origin: shop, outcome: "popup", reason: "conflict", via: "shortcut" });
+    log.cardFill({
+      tabId: 4,
+      origin: shop,
+      outcome: "popup",
+      reason: "conflict:not-opened",
+      via: "shortcut",
+    });
+    await vi.waitFor(async () => expect(await lines()).toHaveLength(6));
+    expect(
+      (await lines()).map(({ level, fields }) => ({ level, outcome: fields["outcome"] })),
+    ).toEqual([
+      { level: "info", outcome: "filled" },
+      { level: "info", outcome: "filled" },
+      { level: "warn", outcome: "not-filled" },
+      { level: "warn", outcome: "form-changed" },
+      { level: "info", outcome: "popup" },
+      { level: "warn", outcome: "popup" },
+    ]);
+    expect((await lines())[0]!.fields).toMatchObject({
+      document: "frame",
+      details: "card-number:card-expiry:card-code:card-name:card-brand",
+    });
+    expect((await lines())[2]!.fields).toMatchObject({ reason: "input-hidden" });
+    expect((await lines())[3]!.fields).toMatchObject({ reprompt: true });
+    vi.restoreAllMocks();
+  });
 }

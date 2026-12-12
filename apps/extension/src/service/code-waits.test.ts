@@ -1,4 +1,10 @@
-import type { CodeSender, CodeWaitPlainValue } from "@pateat/contracts";
+import {
+  createDefaultSettings,
+  localSettingsSchema,
+  type CodeSender,
+  type CodeWaitPlainValue,
+} from "@pateat/contracts";
+import * as v from "valibot";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { sealValue } from "../../../../services/api/src/code-waits/seal";
 import type { SessionItem } from "../passkeys/sign-ins";
@@ -374,6 +380,55 @@ describe("learnedCodeWaitSenders", () => {
     expect(learnedCodeWaitSenders(undefined, "luma.com")).toEqual({ email: [], sms: [] });
   });
 
+  it("sends the site's keywords of each channel apart from its senders, newest first", () => {
+    const keyword = (site: string, channel: "email" | "sms", word: string, minute: number) =>
+      ({
+        site,
+        channel,
+        keyword: word,
+        learnedAt: new Date(Date.UTC(2026, 11, 11, 6, minute)).toISOString(),
+      }) as const;
+    const list = [
+      learned("luma.com", "sms", "LUMA", 1),
+      keyword("luma.com", "sms", "Luma Old", 2),
+      keyword("luma.com", "email", "Luma Mail", 3),
+      keyword("other.example", "sms", "Other", 4),
+      keyword("luma.com", "sms", "Luma New", 5),
+    ];
+    expect(learnedCodeWaitSenders(list, "luma.com")).toEqual({
+      email: [],
+      sms: ["LUMA"],
+      keywords: { email: ["Luma Mail"], sms: ["Luma New", "Luma Old"] },
+    });
+    const many = Array.from({ length: 25 }, (_, minute) =>
+      keyword("luma.com", "email", `Word${minute}`, minute),
+    );
+    const { keywords } = learnedCodeWaitSenders(many, "luma.com");
+    expect(keywords?.email).toHaveLength(20);
+    expect(keywords?.email[0]).toBe("Word24");
+  });
+
+  it("leaves out a synced keyword no longer learned, which the list still holds", () => {
+    const list = [
+      { site: "luma.com", channel: "sms", keyword: "Your", learnedAt: "2026-12-11T06:00:00.000Z" },
+      {
+        site: "luma.com",
+        channel: "sms",
+        keyword: "lumapay",
+        learnedAt: "2026-12-11T06:01:00.000Z",
+      },
+      { site: "luma.com", channel: "sms", keyword: "Luma", learnedAt: "2026-12-11T06:02:00.000Z" },
+    ] as const;
+    // A stop-listed or lower-case word still parses: the list is read by shape alone.
+    expect(v.is(localSettingsSchema, { ...createDefaultSettings(), codeSenders: list })).toBe(true);
+    expect(learnedCodeWaitSenders(list, "luma.com")).toEqual({
+      email: [],
+      sms: [],
+      keywords: { email: [], sms: ["Luma"] },
+    });
+    expect(learnedCodeWaitSenders(list.slice(0, 2), "luma.com")).toEqual({ email: [], sms: [] });
+  });
+
   it("sends at most 20 of each channel, the newest", () => {
     const list = Array.from({ length: 25 }, (_, minute) =>
       learned("luma.com", "sms", `S${minute}`, minute),
@@ -710,7 +765,7 @@ describe("ackCodeWait and removeCodeWait", () => {
   ] as const)("%s sends %s once and forgets the wait's key", async (name, method, path) => {
     const fixture = setup();
     const handle = await registered(fixture);
-    fixture.answer({ status: 204 });
+    fixture.answer(method === "DELETE" ? { status: 200, body: { given: false } } : { status: 204 });
     await fixture.waits[name](handle);
     expect(fixture.requests).toMatchObject([{ method, url: `${ORIGIN}${path}` }]);
     expect(fixture.fetch.mock.calls.at(-1)![1]!.headers).toEqual({
@@ -753,10 +808,26 @@ describe("ackCodeWait and removeCodeWait", () => {
     const again = await registered(fixture);
     fixture.answer(answer, answer);
     await expect(fixture.waits.ackCodeWait(handle)).resolves.toBeUndefined();
-    await expect(fixture.waits.removeCodeWait(again)).resolves.toBeUndefined();
+    await expect(fixture.waits.removeCodeWait(again)).resolves.toBe(false);
     expect(fixture.requests).toHaveLength(2);
     expect(fixture.storage.value).toEqual(kept);
   });
+
+  it.each([
+    [{ status: 200, body: { given: true } }, true],
+    [{ status: 200, body: { given: false } }, false],
+    [{ status: 200, body: { given: "yes" } }, false],
+    [{ status: 204 }, false],
+  ])(
+    "removeCodeWait says whether the service had given the wait a value: %j",
+    async (answer, given) => {
+      const fixture = setup();
+      const handle = await registered(fixture);
+      fixture.answer(answer);
+      expect(await fixture.waits.removeCodeWait(handle)).toBe(given);
+      expect(fixture.storage.value).toBeNull();
+    },
+  );
 });
 
 describe("removeLeftoverCodeWaits", () => {

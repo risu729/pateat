@@ -54,12 +54,13 @@ export const unmarkedDigit = (input: HTMLInputElement) =>
  * - the inputs of its form, or of no form when it has none, that `usable` accepts, the
  *   TOTP fill rule accepts and that take one character (`maxlength` 1); or
  * - when `first` shows no `maxlength` (ADR 0027 amendment of 2026-11-04, Notion's six
- *   inputs, where only the first is marked `autocomplete="one-time-code"`): every input
- *   of its form that the page's description shows as a fill field and that `usable`
- *   accepts, when `first` is marked `one-time-code` and each of them is an
- *   `unmarkedDigit` (ADR 0027 amendment of 2026-11-07: a search, date or other input the
- *   description leaves out takes no digit and is not counted). Such a digit takes a
- *   code's digit only as one of these inputs, never on its own.
+ *   inputs): every input of its form that the page's description shows as a fill field
+ *   and that `usable` accepts, when each of them is an `unmarkedDigit` (ADR 0027
+ *   amendment of 2026-11-07: a search, date or other input the description leaves out
+ *   takes no digit and is not counted), whether or not `first` is marked
+ *   `autocomplete="one-time-code"` (ADR 0027 amendment of 2026-12-11, SNAR's six
+ *   inputs, none marked). Such a digit takes a code's digit only as one of these inputs,
+ *   never on its own.
  *
  * A `totp` handler's code goes into them one digit per input.
  */
@@ -79,8 +80,7 @@ export function splitCodeInputs(
     );
     if (digits[0] === first && digits.length === length) return digits;
   }
-  if (!noDescribedLimit(first) || !autocompleteTokens(first).includes("one-time-code"))
-    return undefined;
+  if (!noDescribedLimit(first)) return undefined;
   const typed = inputs.filter((input) => describedField(input) && usable(input));
   return typed[0] === first && typed.length === length && typed.every(unmarkedDigit)
     ? typed

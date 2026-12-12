@@ -458,18 +458,29 @@ export function createConnectionRuntime(
   function timeoutChecked(): Promise<void> {
     return (options.vaultTimeout?.check() ?? Promise.resolve()).catch(() => undefined);
   }
-  async function vaultStates(): Promise<VaultRecordState[]> {
+  /** Each configured connection's vault state, by its connection ID. */
+  async function vaultStatesById(): Promise<Map<string, VaultRecordState>> {
     const configurations = await registry.list();
-    return Promise.all(
-      configurations.map(async (configuration) => {
-        const vault = vaultFor(configuration.profile);
-        const record = await vault.store.read();
-        // A locked record unlocked in this browser session is as usable as an active one.
-        if (record.ok && record.data?.state === "locked")
-          return (await vault.manager.keyFor(record.data)) ? "active" : "locked";
-        return vaultRecordState(record);
-      }),
+    return new Map(
+      await Promise.all(
+        configurations.map(async (configuration) => {
+          const vault = vaultFor(configuration.profile);
+          const record = await vault.store.read();
+          let state = vaultRecordState(record);
+          // A locked record unlocked in this browser session is as usable as an active one.
+          if (
+            record.ok &&
+            record.data?.state === "locked" &&
+            (await vault.manager.keyFor(record.data))
+          )
+            state = "active";
+          return [configuration.profile.connectionId, state] as const;
+        }),
+      ),
     );
+  }
+  async function vaultStates(): Promise<VaultRecordState[]> {
+    return [...(await vaultStatesById()).values()];
   }
   /**
    * The vault timeout's action on every vault of this device, or on `only` (ADR 0075):
@@ -551,6 +562,7 @@ export function createConnectionRuntime(
     registry,
     vaultFor,
     vaultStates,
+    vaultStatesById,
     current,
     account,
     attach,

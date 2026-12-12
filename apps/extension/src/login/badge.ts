@@ -1,7 +1,8 @@
 // The toolbar badge tells, per tab, what Pateat is doing or just did there (ADR 0038): a
-// waiting account choice, a model request in flight, and how the last login ended; below
-// them, how many vault items match the site (ADR 0021). It also keeps the tab's last login
-// and model request for the popup's page section.
+// waiting account choice, a model request in flight, a code it waits for (ADR 0092), what
+// the card shortcut's last press did (ADR 0035), and how the last login ended; below them,
+// how many vault items match the site (ADR 0021). It also keeps the tab's last login and
+// model request for the popup's page section.
 import type { TFunction } from "i18next";
 import * as v from "valibot";
 import { browser } from "wxt/browser";
@@ -119,6 +120,28 @@ export type PageStatus = {
   };
 };
 
+/**
+ * A code sent to the person that the tab's login waits for (ADR 0092): the channel the
+ * wait asks for and when the service ends it, in epoch milliseconds.
+ */
+export type BadgeCodeWait = {
+  channel: "email" | "sms" | "any";
+  /** A sign-in link, or a code or link before the next page is known (ADR 0092). */
+  kind?: "link" | "any" | undefined;
+  expires: number;
+};
+
+/**
+ * What the card keyboard shortcut's last press in the tab did (ADR 0035): a card it filled
+ * (`filled`), a fill that filled nothing (`failed`), or a popup it could not open
+ * (`choose`), with its tooltip, translated when drawn, until `until` at the latest.
+ */
+export type BadgeCardNotice = {
+  mark: "filled" | "failed" | "choose";
+  until: number;
+  title(t: TFunction): string;
+};
+
 type Shown = Required<Omit<BadgeDetails, "tabId">>;
 /**
  * A waiting account choice: how many accounts match, why the tab asks (ADR 0021 D, ADR
@@ -134,13 +157,33 @@ const STYLES = {
   succeeded: { color: "#15803d", textColor: "#ffffff" },
   unsettled: { color: "#facc15", textColor: "#1e293b" },
   paused: { color: "#6b7280", textColor: "#ffffff" },
+  waiting: { color: "#0369a1", textColor: "#ffffff" },
   usable: { color: "#115e59", textColor: "#ffffff" },
   excluded: { color: "#cbd5e1", textColor: "#1e293b" },
 } as const;
 /** The badge text of a tab whose site has automatic login paused (ADR 0062). */
 export const PAUSED_TEXT = "II";
+/** The badge text of a tab whose login waits for a code sent to the person (ADR 0092). */
+export const CODE_WAIT_TEXT = "✉";
+/** The tooltip of a tab whose login waits for a code, by the wait's channel. */
+const CODE_WAIT_TITLES = {
+  email: "Pateat: waiting for the code sent by email, until {{time}}. Click to stop waiting.",
+  sms: "Pateat: waiting for the code sent by SMS, until {{time}}. Click to stop waiting.",
+  any: "Pateat: waiting for the code sent by email or SMS, until {{time}}. Click to stop waiting.",
+} as const;
+/** The tooltip of a tab whose login waits for a sign-in link, or either (ADR 0092). */
+const LINK_WAIT_TITLES = {
+  link: "Pateat: waiting for the sign-in link sent by email, until {{time}}. Click to stop waiting.",
+  any: "Pateat: waiting for the code or sign-in link sent to you, until {{time}}. Click to stop waiting.",
+} as const;
 
 const RESULT_TEXT = { failed: "!", succeeded: "✓", unsettled: "!" } as const;
+/** The card shortcut's marks: a card filled, nothing filled, a popup to open by hand. */
+const CARD_MARKS = {
+  filled: { text: "✓", ...STYLES.succeeded },
+  failed: { text: "!", ...STYLES.failed },
+  choose: { text: "?", ...STYLES.choice },
+} as const;
 
 function resultTitle(result: BadgeResult, t: TFunction): string {
   if (result.kind === "succeeded") return t("Pateat: logged in.");
@@ -333,6 +376,13 @@ export function createLoginBadge(deps: {
   // The pause of each tab's site (ADR 0062), and the timers that redraw when one ends.
   const pauses = new Map<number, PauseState>();
   const pauseTimers = new Map<number, ReturnType<typeof setTimeout>>();
+  // The code each tab's login waits for (ADR 0092), in memory only: a restarted worker
+  // holds no wait. Each goes by itself at its expiry, a bound, as the login ends with it.
+  const codeWaits = new Map<number, BadgeCodeWait>();
+  const codeWaitTimers = new Map<number, ReturnType<typeof setTimeout>>();
+  // The card shortcut's notice of each tab, and the timers that end them (ADR 0035).
+  const cards = new Map<number, BadgeCardNotice>();
+  const cardTimers = new Map<number, ReturnType<typeof setTimeout>>();
   const results = new Map<number, BadgeResult>();
   // Each tab's site count, for the origin it was counted for (ADR 0021).
   const counts = new Map<number, { origin: string; state: SiteCountState }>();
@@ -369,7 +419,23 @@ export function createLoginBadge(deps: {
       };
     if (spinning(tabId))
       return { text: BUSY_FRAMES[frame] ?? "", ...STYLES.busy, title: t("Pateat: asking the AI…") };
-    // A waiting choice and a running model request show over a pause (ADR 0062).
+    // A code wait shows below them and over the rest: its login runs, so a pause or an
+    // earlier result is not what the tab does now (ADR 0092).
+    const codeWait = codeWaits.get(tabId);
+    if (codeWait && codeWait.expires > now())
+      return {
+        text: CODE_WAIT_TEXT,
+        ...STYLES.waiting,
+        title: t(
+          codeWait.kind ? LINK_WAIT_TITLES[codeWait.kind] : CODE_WAIT_TITLES[codeWait.channel],
+          { time: localClock(codeWait.expires) },
+        ),
+      };
+    // The card shortcut's last press shows below them: a login waits on the person there.
+    const card = cards.get(tabId);
+    if (card && card.until > now()) return { ...CARD_MARKS[card.mark], title: card.title(t) };
+    // A waiting choice, a running model request and a code wait show over a pause (ADR
+    // 0062).
     const paused = pauses.get(tabId);
     if (paused && (!("until" in paused) || paused.until > now()))
       return {
@@ -445,7 +511,8 @@ export function createLoginBadge(deps: {
   function save(): void {
     const value: Stored = {
       results: [...results],
-      busy: [...new Set([...spins].map((spin) => spin.tabId))],
+      // Spinning tabs and those that wait for a code, which a restarted worker draws again.
+      busy: [...new Set([...[...spins].map((spin) => spin.tabId), ...codeWaits.keys()])],
       statuses: [...statuses],
     };
     saved = saved.then(() => deps.storage.setValue(value)).catch(() => undefined);
@@ -583,10 +650,59 @@ export function createLoginBadge(deps: {
     } else pauses.delete(tabId);
     return changed;
   }
+  /** Sets or drops the tab's code wait; true when that changed it. */
+  function setCodeWait(tabId: number, wait: BadgeCodeWait | undefined): boolean {
+    const before = codeWaits.get(tabId);
+    if (JSON.stringify(before) === JSON.stringify(wait)) return false;
+    clearTimeout(codeWaitTimers.get(tabId));
+    codeWaitTimers.delete(tabId);
+    if (!wait) {
+      codeWaits.delete(tabId);
+      return true;
+    }
+    codeWaits.set(tabId, wait);
+    codeWaitTimers.set(
+      tabId,
+      setTimeout(
+        () => {
+          codeWaitTimers.delete(tabId);
+          if (codeWaits.get(tabId) !== wait) return;
+          codeWaits.delete(tabId);
+          save();
+          draw(tabId);
+        },
+        Math.max(0, wait.expires - now()),
+      ),
+    );
+    return true;
+  }
+  /** Sets or drops the tab's card notice; true when one was there or is now. */
+  function setCard(tabId: number, notice: BadgeCardNotice | undefined): boolean {
+    clearTimeout(cardTimers.get(tabId));
+    cardTimers.delete(tabId);
+    const had = cards.delete(tabId);
+    if (!notice) return had;
+    cards.set(tabId, notice);
+    cardTimers.set(
+      tabId,
+      setTimeout(
+        () => {
+          cardTimers.delete(tabId);
+          if (cards.get(tabId) !== notice) return;
+          cards.delete(tabId);
+          draw(tabId);
+        },
+        Math.max(0, notice.until - now()),
+      ),
+    );
+    return true;
+  }
   function forget(tabId: number): void {
     touched.add(tabId);
     tops.delete(tabId);
     setPause(tabId, undefined);
+    setCodeWait(tabId, undefined);
+    setCard(tabId, undefined);
     choices.delete(tabId);
     notes.delete(tabId);
     counts.delete(tabId);
@@ -611,6 +727,24 @@ export function createLoginBadge(deps: {
       // A tab not drawn since the worker started may still show the `II` of a pause that
       // ended while the worker was stopped, so it is drawn whatever changed.
       if (setPause(tabId, pause) || !shown.has(tabId)) draw(tabId);
+    },
+    /**
+     * The code the tab's login waits for (ADR 0092), or undefined once the wait ended: an
+     * envelope on blue, below a waiting choice and a spin and over everything else.
+     */
+    codeWait(tabId: number, wait: BadgeCodeWait | undefined): void {
+      if (!setCodeWait(tabId, wait)) return;
+      save();
+      draw(tabId);
+    },
+    /**
+     * What the card shortcut's last press in the tab did (ADR 0035), or undefined once the
+     * card runtime ends it: below a waiting choice, a spin and a code wait, over the rest.
+     * A tab not drawn since the worker started may still show a notice that ended while
+     * the worker was stopped, so it is drawn whatever changed.
+     */
+    card(tabId: number, notice: BadgeCardNotice | undefined): void {
+      if (setCard(tabId, notice) || !shown.has(tabId)) draw(tabId);
     },
     /**
      * A tooltip for a tab that shows no badge, such as why its login is held, as a catalog
@@ -691,6 +825,7 @@ export function createLoginBadge(deps: {
       if (before !== undefined && before !== origin) {
         choices.delete(tabId);
         notes.delete(tabId);
+        setCard(tabId, undefined);
         // A pause covers the whole site (ADR 0062); another site's pause, if any, is set
         // again once the runtime reads it.
         if (pauseSite(before) !== pauseSite(origin)) setPause(tabId, undefined);
@@ -704,6 +839,8 @@ export function createLoginBadge(deps: {
       if (
         choices.has(tabId) ||
         pauses.has(tabId) ||
+        codeWaits.has(tabId) ||
+        cards.has(tabId) ||
         notes.has(tabId) ||
         counts.has(tabId) ||
         results.has(tabId) ||
@@ -732,6 +869,8 @@ export function createLoginBadge(deps: {
       if (added === removed) return;
       const choice = choices.get(removed);
       const paused = pauses.get(removed);
+      const codeWait = codeWaits.get(removed);
+      const card = cards.get(removed);
       const note = notes.get(removed);
       const count = counts.get(removed);
       const result = results.get(removed);
@@ -745,6 +884,8 @@ export function createLoginBadge(deps: {
       if (status) statuses.set(added, status);
       if (choice) choices.set(added, choice);
       setPause(added, paused);
+      setCodeWait(added, codeWait);
+      setCard(added, card);
       if (note) notes.set(added, note);
       if (count) counts.set(added, count);
       for (const spin of moved) {
@@ -759,8 +900,8 @@ export function createLoginBadge(deps: {
       draw(added);
     },
     /**
-     * Rewrites the badges a stopped worker left: results still due, and spins that died
-     * with it. Run once at worker start.
+     * Rewrites the badges a stopped worker left: results still due, and spins and code
+     * waits that died with it. Run once at worker start.
      */
     async restore(): Promise<void> {
       let stored: unknown;

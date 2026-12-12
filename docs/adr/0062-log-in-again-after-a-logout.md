@@ -325,3 +325,11 @@ page while automatic login is paused, including in a private window or on a
 site left out of the allowed list. Its successful login does not end a timed
 pause, change a site rule or retain the account for later logins. Ordinary
 popup picks keep the behavior described above.
+
+## Amendment 2026-12-11: no `sent` route after a logout
+
+The `sent` route of [ADR 0092](0092-codes-and-links-sent-to-the-person.md) (delivery 8)
+makes the site send a mail with each press, so the login that part A starts after a
+finished login was released never takes it, nor does a login on a paused site. The
+person still signs in on the page, and a pick in the popup or **Log in now** may take
+the route in a tab that the window shows.

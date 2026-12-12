@@ -1,11 +1,22 @@
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n";
-import { Bug, CircleCheck, CircleX, Info, LoaderCircle, TriangleAlert } from "lucide-react";
+import {
+  Bug,
+  CircleCheck,
+  CircleStop,
+  CircleX,
+  Info,
+  LoaderCircle,
+  TriangleAlert,
+} from "lucide-react";
+import { Button } from "../options/button";
 import type { ReactNode } from "react";
 import { normalizeHostname } from "@pateat/contracts";
 import type { StatusResponse } from "../login/choice-wire";
+import type { CodeWaitShown } from "../login/code-wait-wire";
 import { DESCRIBED_WATCH_MAX_MS } from "../login/wire/constants";
+import { codeNoticeText, codeWaitText, useCodeWaitClock } from "./code-wait";
 
 type Status = Extract<StatusResponse, { ok: true }>;
 export type StatusTone = "idle" | "busy" | "ok" | "warn" | "err";
@@ -148,9 +159,48 @@ const HELD_PASSKEY = new Set([
   "later-start",
 ]);
 
+/**
+ * Why a login of a vault item with a username and neither a password nor a passkey did not
+ * take the `sent` route, which types the username and presses the button that makes the
+ * site send a code or a sign-in link (ADR 0092), by the `sent-not-taken:<why>` detail.
+ */
+const SENT_NOT_TAKEN: Record<string, string> = {
+  "tab-not-shown": "the tab was not the one shown in its window",
+  frame: "the sign-in form is in a frame",
+  relogin: "this was an automatic login again after a logout",
+  resumed: "the login was already running",
+  "later-start": "the login started on a later page",
+  chooser: "the page lists accounts to choose from",
+  "sso-handoff": "the login hands on to a single sign-on provider",
+  "sign-in-fill": "Pateat only fills this page",
+  "method-picked": "another way to sign in was picked",
+  "passkey-unknown": "the vault could not tell whether the item holds a passkey",
+  "route-unfit": "the recipe's email step does not fit this item",
+  "window-unfocused": "the window was not the focused one",
+  "not-learnable": "the recipe has no step that types the username on its first page",
+  "repair-not-due":
+    "the recipe was sent to learn the button that sends the email less than 3 days ago",
+  "repair-abstained": "the AI was asked to learn the button that sends the email, but named none",
+  "repair-failed": "the AI was asked to learn the button that sends the email, but named none",
+};
+
 /** A refusal the badge shows as a failure, in plain words. */
 function refusalText(refused: NonNullable<Status["refused"]>, t: TFunction): string {
   const { reason, detail } = refused;
+  if (reason === "no-route" && detail?.startsWith("sent-not-taken:")) {
+    const why = detail.slice("sent-not-taken:".length);
+    const because = Object.hasOwn(SENT_NOT_TAKEN, why)
+      ? t(SENT_NOT_TAKEN[why] ?? why)
+      : why.startsWith("repair-")
+        ? t("the recipe was not sent to learn the button that sends the email ({{why}})", {
+            why: why.slice("repair-".length),
+          })
+        : why;
+    return t(
+      "the vault item has only a username, and Pateat did not have the site send a sign-in email: {{because}}",
+      { because },
+    );
+  }
   if (reason === "no-route" && detail?.startsWith("password-empty")) {
     const why = detail.slice("password-empty:".length);
     const text = t(
@@ -251,7 +301,7 @@ function recipeLines(status: Status, t: TFunction): StatusLine[] {
   return lines;
 }
 
-function loginLines(status: Status, t: TFunction): StatusLine[] {
+function loginLines(status: Status, t: TFunction, now: number): StatusLine[] {
   // A refusal is kept only until a login of the tab moves on, so it came after any shown.
   const refusal: StatusLine[] = status.refused
     ? [
@@ -276,7 +326,15 @@ function loginLines(status: Status, t: TFunction): StatusLine[] {
         },
       ]
     : [];
-  return [...attemptLines(status, t), ...refusal, ...frame];
+  // A code the login waits for says what it waits for in place of "Logging in…" (ADR
+  // 0092); a code that came and was not typed is said once, after the login's own line.
+  const waiting: StatusLine[] = status.codeWait
+    ? [{ id: "code-wait", tone: "busy", text: codeWaitText(status.codeWait, now, t) }]
+    : attemptLines(status, t);
+  const notice: StatusLine[] = status.codeNotice
+    ? [{ id: "code-notice", tone: "warn", text: codeNoticeText(status.codeNotice, t) }]
+    : [];
+  return [...waiting, ...notice, ...refusal, ...frame];
 }
 
 /** An origin's hostname, as the popup names a site. */
@@ -433,16 +491,18 @@ function attemptLines(status: Status, t: TFunction): StatusLine[] {
 
 /**
  * The popup's page section as lines (ADR 0038): the site's recipe and the AI's last answer
- * for it, then the tab's last login on the page. Codes without a plain sentence show as the
- * log names them; no value, recipe step or query ever shows.
+ * for it, then the tab's last login on the page, or the code it waits for at `now` (ADR
+ * 0092). Codes without a plain sentence show as the log names them; no value, recipe step
+ * or query ever shows.
  */
 export function pageStatusLines(
   status: Status,
   t: TFunction = i18n.t.bind(i18n),
   inPrivate = false,
+  now: number = Date.now(),
 ): StatusLine[] {
   const shown = inPrivate ? privateStatus(status) : status;
-  return [...recipeLines(shown, t), ...loginLines(shown, t)];
+  return [...recipeLines(shown, t), ...loginLines(shown, t, now)];
 }
 
 /**
@@ -480,23 +540,44 @@ const ICONS = {
  */
 export function PageStatusSection({
   status,
+  codeWait: hiddenCodeWait,
   inPrivate = false,
   children,
   onOpenDiagnostics,
+  onStopCodeWait,
+  busy = false,
 }: {
   status: Status | undefined;
+  /**
+   * The code the tab's login waits for while the settings hide the page's status (ADR
+   * 0092): its line and Stop still show, as it is what the tab does now.
+   */
+  codeWait?: CodeWaitShown | undefined;
   children?: ReactNode;
+  /** Stops the code the tab's login waits for (ADR 0092), offered while it waits. */
+  onStopCodeWait?: (() => void) | undefined;
+  /** Another change of the popup runs, so its controls wait. */
+  busy?: boolean;
   /** The tab is in a private window whose automatic login is off (ADR 0062). */
   inPrivate?: boolean;
   onOpenDiagnostics?: (() => void) | undefined;
 }) {
   const { t } = useTranslation(undefined, { i18n });
+  const codeWait = status ? status.codeWait : hiddenCodeWait;
+  // The display timer redraws the wait's minutes left as they change; the status reads
+  // only give the wait and its expiry.
+  const now = useCodeWaitClock(codeWait?.expires);
+  const lines: StatusLine[] = status
+    ? pageStatusLines(status, t, inPrivate, now)
+    : codeWait
+      ? [{ id: "code-wait", tone: "busy", text: codeWaitText(codeWait, now, t) }]
+      : [];
   return (
     <section className="popup-section" aria-labelledby="popup-page-heading">
       <h2 id="popup-page-heading">{t("This page")}</h2>
-      {status && (
+      {(status || lines.length > 0) && (
         <ul id="popup-page-status" className="popup-lines" aria-live="polite">
-          {pageStatusLines(status, t, inPrivate).map((line) => {
+          {lines.map((line) => {
             const Icon = ICONS[line.tone];
             return (
               <li
@@ -510,6 +591,20 @@ export function PageStatusSection({
             );
           })}
         </ul>
+      )}
+      {codeWait && onStopCodeWait && (
+        <Button
+          id="popup-stop-code-wait"
+          type="button"
+          variant="outline"
+          className="w-full gap-2"
+          disabled={busy}
+          focusableWhenDisabled={busy}
+          onClick={onStopCodeWait}
+        >
+          <CircleStop size={16} strokeWidth={2} aria-hidden="true" />
+          {t("Stop waiting")}
+        </Button>
       )}
       {children}
       {onOpenDiagnostics && (

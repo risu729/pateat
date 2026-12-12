@@ -44,6 +44,9 @@ read it, and removing the extension deletes it.
   field limits you set for each vault and which vault item holds each personal detail a
   site asked for, the vault timeout, the language and theme, and the AI key's spend
   limits; and the pairing credential for the service.
+- **Your last card fills**: for each card item, its vault connection and item ID and
+  when you last filled it from the popup on this device, which orders the popup's cards.
+  Never the card's number or name, and never sent anywhere.
 - **Login progress**: for each tab and site, how far a login went, which account you
   picked, the sites you paused for 10 minutes or an hour, and when Pateat last logged in
   to each site, kept so that a login is not repeated or resumed by mistake.
@@ -67,7 +70,13 @@ extension only into a login page of a site where that item may be used: a site t
 matches the item's website in your vault, or one you chose the item for. A personal
 detail from an identity or card item, such as a card number, which has no website, goes
 only into the site of the login item you linked it to, after you confirmed the link in
-the popup.
+the popup. A card you fill from the popup's **Card details** goes only into the payment
+page you pressed **Fill** on, into the inputs Pateat's AI judged to take it. Pateat
+refuses to fill when the inputs' form, or a submit button of it, would send the card
+anywhere other than over HTTPS to the page's own site or that of the payment frame that
+holds the input. Inputs outside any form, and a form whose action is a `javascript:`
+URL, get no such destination check: the page's own scripts decide where they send them.
+As with any autofill, the page's own scripts can read what Pateat filled.
 
 ## SSO methods
 

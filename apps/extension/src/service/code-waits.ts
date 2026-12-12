@@ -2,16 +2,19 @@ import {
   MAX_CODE_WAIT_SENDERS,
   MAX_CODE_WAIT_TITLE,
   parseInstant,
+  codeKeywordAllowed,
   codeWaitCodeLengthSchema,
   codeWaitCreatedSchema,
   codeWaitPlainValueSchema,
+  codeWaitRemovedSchema,
   codeWaitRequestSchema,
   codeWaitSiteSchema,
   codeWaitStatusSchema,
-  type CodeSender,
+  isCodeKeyword,
   type CodeWaitPlainValue,
   type CodeWaitRequest,
   type CodeWaitSenders,
+  type LearnedCodeEntry,
   type SealedCodeWaitValue,
 } from "@pateat/contracts";
 import { registrableSite } from "@pateat/contracts/site";
@@ -217,11 +220,14 @@ function recordedWaits(storage: SessionItem) {
 }
 
 /**
- * The senders learned for `site` in the owner's synced `codeSenders` (ADR 0092), as a wait
- * sends them: each channel's newest learned first, at most `MAX_CODE_WAIT_SENDERS` each.
+ * The senders and keywords learned for `site` in the owner's synced `codeSenders` (ADR
+ * 0092, Learned senders and keywords), as a wait sends them: each channel's newest learned
+ * first, at most `MAX_CODE_WAIT_SENDERS` senders and as many keywords each. A stored keyword
+ * the rule of what is learned no longer takes (`codeKeywordAllowed`), as one a later stop
+ * list names, is left out rather than refused, and stays in the list.
  */
 export function learnedCodeWaitSenders(
-  codeSenders: readonly CodeSender[] | undefined,
+  codeSenders: readonly LearnedCodeEntry[] | undefined,
   site: string,
 ): CodeWaitSenders {
   const newestFirst = (codeSenders ?? [])
@@ -230,12 +236,22 @@ export function learnedCodeWaitSenders(
       const [a, b] = [parseInstant(left.learnedAt) ?? -1n, parseInstant(right.learnedAt) ?? -1n];
       return a === b ? 0 : a > b ? -1 : 1;
     });
-  const of = (channel: CodeSender["channel"]) =>
+  const of = (channel: "email" | "sms", keywords: boolean) =>
     newestFirst
-      .filter((entry) => entry.channel === channel)
-      .map((entry) => entry.sender)
+      .filter(
+        (entry) =>
+          entry.channel === channel &&
+          isCodeKeyword(entry) === keywords &&
+          (!isCodeKeyword(entry) || codeKeywordAllowed(entry.keyword)),
+      )
+      .map((entry) => (isCodeKeyword(entry) ? entry.keyword : entry.sender))
       .slice(0, MAX_CODE_WAIT_SENDERS);
-  return { email: of("email"), sms: of("sms") };
+  const keywords = { email: of("email", true), sms: of("sms", true) };
+  return {
+    email: of("email", false),
+    sms: of("sms", false),
+    ...(keywords.email.length || keywords.sms.length ? { keywords } : {}),
+  };
 }
 
 /** An email address as `recipientFits` compares it: one `@` with something on each side. */
@@ -343,13 +359,21 @@ export function createCodeWaits(options: {
     const current = connection ?? (await options.service.connection().catch(() => undefined));
     return current && !current.rejected ? current : undefined;
   };
-  /** Sends `DELETE` or `ack`; true when the service answered, so the record can go. */
+  /**
+   * Sends `DELETE` or `ack`: `answered` when the service answered, so the record can go, and
+   * `given` when its `DELETE` said the wait held a code or link it had given it.
+   */
   const send = async (connection: ServiceConnection, id: string, ack: boolean) => {
     const response = await call(connection.origin, ack ? `${path(id)}/ack` : path(id), {
       method: ack ? "POST" : "DELETE",
       headers: authorization(connection),
     }).catch(() => undefined);
-    return response !== undefined && !("failed" in response) && response.status < 500;
+    const answered = response !== undefined && !("failed" in response) && response.status < 500;
+    const removed =
+      !ack && answered && response.status === 200
+        ? v.safeParse(codeWaitRemovedSchema, response.body)
+        : undefined;
+    return { answered, given: removed?.success === true && removed.output.given };
   };
 
   async function registerCodeWait(wait: {
@@ -508,14 +532,19 @@ export function createCodeWaits(options: {
    * be opened; never throws. Without the key, as after a worker restart, no value of the
    * wait was opened here, so it is removed (`DELETE`) rather than acknowledged. Best
    * effort: the service forgets the wait at its expiry anyway. Its record stays only while
-   * the service could not be reached, for `removeLeftoverCodeWaits`.
+   * the service could not be reached, for `removeLeftoverCodeWaits`. True when the service
+   * said, removing it, that the wait held a code or link it had given it, which nothing
+   * here read.
    */
-  async function end(handle: CodeWaitHandle, ack: boolean): Promise<void> {
+  async function end(handle: CodeWaitHandle, ack: boolean): Promise<boolean> {
     const secret = secrets.get(handle.id);
     secrets.delete(handle.id);
     const connection = await usable(secret?.connection);
-    const answered = connection ? await send(connection, handle.id, ack && !!secret) : true;
+    const { answered, given } = connection
+      ? await send(connection, handle.id, ack && !!secret)
+      : { answered: true, given: false };
     if (answered) await recorded.remove([handle.id]);
+    return given;
   }
 
   /**
@@ -529,7 +558,9 @@ export function createCodeWaits(options: {
     if (!leftover.length) return;
     const connection = await usable();
     const answered = await Promise.all(
-      leftover.map(async (id) => (connection ? send(connection, id, false) : true)),
+      leftover.map(async (id) =>
+        connection ? (await send(connection, id, false)).answered : true,
+      ),
     );
     await recorded.remove(leftover.filter((_, index) => answered[index]));
   }
@@ -538,8 +569,14 @@ export function createCodeWaits(options: {
     registerCodeWait,
     awaitCodeWait,
     /** Tells the service the value arrived, so it forgets it with the wait. */
-    ackCodeWait: (handle: CodeWaitHandle) => end(handle, true),
-    /** Removes the wait when its login ends without using a value, or after `lost`. */
+    ackCodeWait: async (handle: CodeWaitHandle): Promise<void> => {
+      await end(handle, true);
+    },
+    /**
+     * Removes the wait when its login ends without using a value, or after `lost`: true
+     * when the service had given it a code or link, as one that came while the held
+     * request was stopped, which the person is then told of (ADR 0092).
+     */
     removeCodeWait: (handle: CodeWaitHandle) => end(handle, false),
     removeLeftoverCodeWaits,
   };

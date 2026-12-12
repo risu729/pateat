@@ -1,5 +1,8 @@
+import * as v from "valibot";
 import {
+  loginLayoutSchema,
   loginStepEffect,
+  sentButtonLeadsOn,
   MAX_RECIPE_LAYOUTS,
   newLayoutKey,
   storedLayouts,
@@ -30,18 +33,37 @@ const firstPage = (steps: readonly LoginStep[]) => {
   return steps.slice(0, end < 0 ? undefined : end + 1);
 };
 
+/** A start-page button a repair's answer may add to a layout that lacks it. */
+type StartButton = "passkey" | "sent";
+
 /**
  * What a route does on its start page, locators and their values included: each variant's
- * steps there, its account switch and, unless `passkey` is false, its passkey button.
+ * steps there, its account switch, and its passkey button and the button that sends a code
+ * or link (ADR 0092, delivery 8) unless `without` names them.
  */
-function startPage(route: LoginRouteBody, passkey = true): string {
+function startPage(route: LoginRouteBody, without: readonly StartButton[] = []): string {
   return JSON.stringify([
     firstPage(route.steps),
     (route.alternatives ?? []).map((variant) => firstPage(variant.steps)),
     route.accountSwitch ?? null,
-    passkey ? (route.passkey ?? null) : null,
+    without.includes("passkey") ? null : (route.passkey ?? null),
+    without.includes("sent") ? null : (route.sent ?? null),
   ]);
 }
+
+/**
+ * Whether the layout can hold the answer's button that sends a code or link (ADR 0092,
+ * delivery 8): it is still a valid layout with it, and none of its variants clicks the
+ * button with another step after it, as an identifier-first Continue before the password
+ * page, which leads on instead of sending a mail.
+ */
+function holdsSent(layout: LoginLayout, sent: NonNullable<LoginRouteBody["sent"]>): boolean {
+  return !sentButtonLeadsOn({ ...layout, sent }) && v.is(loginLayoutSchema, { ...layout, sent });
+}
+
+/** Whether two optional buttons are the same, or one of them is absent. */
+const agrees = (held: unknown, answered: unknown) =>
+  held === undefined || answered === undefined || JSON.stringify(held) === JSON.stringify(answered);
 
 /** A start-page step without its locators: what it does, not which element it does it on. */
 const stepShape = (step: LoginStep) =>
@@ -85,10 +107,14 @@ export type RepairWrite<Document = LoginRecipeDocument> =
 /**
  * Writes a repair's answer into the recipe (ADR 0041). For a start page (`later` unset), an
  * answer whose start page a layout already has writes nothing, and one that only adds a
- * passkey button to a layout's start page is merged into that layout, which keeps what it
- * learned: the same steps there, locators included, or the same steps by another locator
- * while the page still shows every element the layout's start page names (`shown`). For a later step's page, the answer is the stale layout cut before that step and
- * continued, and only a layout with the same steps makes it `same`. Anything else is a new
+ * passkey button, or a button that sends a code or link (the `sent` route, ADR 0092,
+ * delivery 8) the layout can hold, to a layout's start page is merged into that layout,
+ * which keeps what it learned: the same steps there, locators included, or the same steps
+ * by another locator while the page still shows every element the layout's start page
+ * names (`shown`). An answer that differs from a layout only by a send button the layout
+ * already has, or cannot hold, writes nothing. For a later step's page, the answer is the
+ * stale layout cut before that step and continued, and only a layout with the same steps
+ * makes it `same`. Anything else is a new
  * layout with the page's language; with `MAX_RECIPE_LAYOUTS` already, it takes the place of
  * the one least recently used: the later of its creation and its last use (`lastUsed`).
  */
@@ -120,31 +146,52 @@ export function repairWrite(
     if (same) return { kind: "same", layout: same.key };
     // The model may name a start page's elements by other locators than the layout's, so
     // a layout doing the same on the page, whose every element the page still shows, takes
-    // the button too, as its own locators found them.
-    const withoutButton = startPage(route, false);
+    // a button it lacks too, as its own locators found them: a passkey button, or a button
+    // that sends a code or link that the layout can hold.
+    const bare = startPage(route, ["passkey", "sent"]);
     const shape = startShape(route);
     const onPage = (layout: LoginLayout) =>
       startTargets(layout).every((target) =>
         options.shown?.some((shown) => sameLoginTarget(shown, target)),
       );
-    const merged =
-      route.passkey &&
-      recipe.layouts.find(
-        (layout) =>
-          !layout.passkey &&
-          (startPage(layout, false) === withoutButton ||
-            (startShape(layout) === shape && onPage(layout))),
-      );
+    const addsPasskey = (layout: LoginLayout) => route.passkey !== undefined && !layout.passkey;
+    const addsSent = (layout: LoginLayout) =>
+      route.sent !== undefined && !layout.sent && holdsSent(layout, route.sent);
+    const merged = recipe.layouts.find(
+      (layout) =>
+        (addsPasskey(layout) || addsSent(layout)) &&
+        agrees(layout.passkey, route.passkey) &&
+        agrees(layout.sent, route.sent) &&
+        (startPage(layout, ["passkey", "sent"]) === bare ||
+          (startShape(layout) === shape && onPage(layout))),
+    );
     if (merged)
       return {
         kind: "merged",
         layout: merged.key,
         recipe: next(
           recipe.layouts.map((layout) =>
-            layout === merged ? { ...layout, passkey: route.passkey! } : layout,
+            layout === merged
+              ? {
+                  ...layout,
+                  ...(addsPasskey(layout) ? { passkey: route.passkey! } : {}),
+                  ...(addsSent(layout) ? { sent: route.sent! } : {}),
+                }
+              : layout,
           ),
         ),
       };
+    // A layout doing the same that already has the answer's send button's place filled, or
+    // cannot hold it, gains nothing from the answer: one whose own button the model did not
+    // name again, or one whose Continue the model named as the button though it leads on.
+    const unsent = startPage(route, ["sent"]);
+    const kept = recipe.layouts.find(
+      (layout) =>
+        startPage(layout, ["sent"]) === unsent &&
+        (route.sent === undefined ? layout.sent !== undefined : !addsSent(layout)) &&
+        agrees(layout.sent, route.sent),
+    );
+    if (kept) return { kind: "same", layout: kept.key };
   }
   // Keys are unique over the recipe's sign-in layouts and its list's (ADR 0060).
   const key = newLayoutKey(

@@ -398,5 +398,38 @@ export function createSiteActions({
       setBusy(false);
     }
   }
-  return { change, pick, switchTo, allowSite, setPause, fillDetail, removeDetail, askAgain };
+  /**
+   * Stops the code the tab's login waits for (ADR 0092): the login leaves the code's page
+   * to the person, and the page section shows it once the status is read again.
+   */
+  async function stopCodeWait() {
+    if (tabId === undefined || busy) return;
+    setBusy(true);
+    try {
+      const response = await choices.stopCodeWait(tabId);
+      if (response.ok) setNotice({ tone: "success" });
+      else
+        say((translate) => translate("Pateat no longer waits for a code on this page."), "success");
+      await Promise.all(
+        ["page-status", "pause-state"].map((query) =>
+          queryClient.invalidateQueries({ queryKey: ["popup", query, tabId] }),
+        ),
+      );
+    } catch {
+      say((translate) => translate("Pateat could not stop waiting. Try again."), "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return {
+    change,
+    pick,
+    switchTo,
+    allowSite,
+    setPause,
+    fillDetail,
+    removeDetail,
+    askAgain,
+    stopCodeWait,
+  };
 }

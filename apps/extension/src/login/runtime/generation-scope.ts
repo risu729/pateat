@@ -40,7 +40,7 @@ import type { Runtime } from "./state";
 export async function startsFor(rt: Runtime, documentOrigin: string): Promise<LoginReadiness[]> {
   const all =
     probeMode && documentOrigin === rt.vars.origin
-      ? probeStarts(rt.vars.origin)
+      ? probeStarts(rt.vars.origin, rt.vars.probeNoPassword)
       : await rt.recipes.starts(documentOrigin).catch(() => []);
   // A chooser's list is ready once one of its buttons or a listed account shows, and so
   // is its path once it shows the `other` branch's first step instead (ADR 0028).

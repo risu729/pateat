@@ -355,12 +355,14 @@ describe("an item without a password, up to its password (ADR 0036)", () => {
       passkeys: vi.fn(async () => ({ passkey: false, discoverable: false })),
     });
     expect(await h.hello()).toEqual({ ok: false, reason: "no-route" });
-    // The log names why it does not go on to a passkey, never a value.
+    // The log names why it does not go on to a passkey, never a value: for an item with a
+    // username, why it does not take the `sent` route either, which this recipe, whose
+    // password follows its Continue, cannot learn (ADR 0092).
     expect(report).toHaveBeenCalledWith(
       expect.objectContaining({
         type: "refused",
         reason: "no-route",
-        detail: "password-empty:no-passkey",
+        detail: "sent-not-taken:not-learnable",
       }),
     );
     expect(executed()).toEqual([]);
@@ -399,7 +401,7 @@ describe("an item without a password, up to its password (ADR 0036)", () => {
           tabId: 1,
           text: "!",
           title:
-            "Pateat: the login did not succeed (no-route: password-empty:no-passkey). Click for details.",
+            "Pateat: the login did not succeed (no-route: sent-not-taken:not-learnable). Click for details.",
         }),
       ),
     );
@@ -413,7 +415,7 @@ describe("an item without a password, up to its password (ADR 0036)", () => {
       ok: true,
       origin,
       recipe: "page",
-      refused: { reason: "no-route", detail: "password-empty:no-passkey" },
+      refused: { reason: "no-route", detail: "sent-not-taken:not-learnable" },
     });
   });
   it("still refuses an item without a password in a frame, naming the frame", async () => {

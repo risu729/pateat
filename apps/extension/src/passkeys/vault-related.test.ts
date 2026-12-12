@@ -81,17 +81,36 @@ describe("a login item's passkeys of related origins (ADR 0084)", () => {
     });
     expect(rpIds).not.toHaveBeenCalled();
     expect(allows).not.toHaveBeenCalled();
-    // RP IDs that cannot be read, or a list that cannot, count as none.
+    // RP IDs that cannot be read, or a list that cannot, count as none, and the search as
+    // incomplete, which keeps the item off the `sent` route (ADR 0092, delivery 8).
     candidates.mockResolvedValue({ complete: true, candidates: [] });
     rpIds.mockRejectedValueOnce(new Error("locked"));
     expect(await itemPasskeyFacts({ candidates, rpIds }, { origin, ...only }, { allows })).toEqual({
       passkey: false,
       discoverable: false,
+      incomplete: true,
     });
     allows.mockRejectedValueOnce(new Error("offline"));
     expect(await itemPasskeyFacts({ candidates, rpIds }, { origin, ...only }, { allows })).toEqual({
       passkey: false,
       discoverable: false,
+      incomplete: true,
+    });
+    expect(await itemPasskeyFacts({ candidates, rpIds }, { origin, ...only }, { allows })).toEqual({
+      passkey: false,
+      discoverable: false,
+    });
+  });
+
+  it("tells a search that could not finish as incomplete (ADR 0092, delivery 8)", async () => {
+    const candidates = vi.fn<PasskeySource["candidates"]>(async () => ({
+      complete: false,
+      candidates: [],
+    }));
+    expect(await itemPasskeyFacts({ candidates }, { origin, ...only })).toEqual({
+      passkey: false,
+      discoverable: false,
+      incomplete: true,
     });
   });
 });

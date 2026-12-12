@@ -207,6 +207,8 @@ test("production package permits local storage, the crypto host and the HTTPS lo
     },
   ]);
   expect(manifest.permissions).toEqual(["storage", "offscreen", "alarms", "idle"]);
+  // The card shortcut, with no suggested key: the person sets one (ADR 0035).
+  expect(manifest.commands).toEqual({ fill_card: { description: "__MSG_commandFillCard__" } });
   expect(manifest.host_permissions).toEqual(["https://*/*", "http://*/*"]);
   // Chrome omits an optional entry the required hosts already cover, with a warning.
   expect(manifest.optional_host_permissions).toBeUndefined();

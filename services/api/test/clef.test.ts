@@ -39,7 +39,7 @@ const page: LoginObservation = {
     element("sign-in", "button", "Sign in"),
   ],
 };
-const plan = JSON.stringify({
+let plan = JSON.stringify({
   result: {
     decision: "plan",
     pageKind: "sign-in",
@@ -127,7 +127,9 @@ afterAll(() => {
   vi.restoreAllMocks();
 });
 const bindings = env as unknown as { AI?: unknown };
+const signInPlan = plan;
 beforeEach(() => {
+  plan = signInPlan;
   runs = [];
   messages = 0;
   clef = { confidence: 0.9 };
@@ -291,6 +293,37 @@ describe("Clef first for sign-in forms (ADR 0083)", () => {
     expect((await generate(device, { signedIn: true })).status).toBe("recipe");
     expect(runs).toHaveLength(0);
     expect(messages).toBe(1);
+  });
+
+  it("leaves a start page asked for an item with no password to Claude, which names its send button", async () => {
+    // Clef never names the button that sends a code or link (ADR 0092 amendment of
+    // 2026-12-11), as sizu.me's メールを送信 beside its email input.
+    const device = await owner();
+    plan = JSON.stringify({
+      result: {
+        decision: "plan",
+        pageKind: "sign-in",
+        irreversible: "no",
+        fields: [{ slot: "username", candidate: "email" }],
+        action: { candidate: "send", purpose: "advance" },
+        sendButton: "send",
+      },
+    });
+    const result = await generate(device, {
+      observation: {
+        ...page,
+        origin: "https://mail-only.example.test",
+        path: "/enter",
+        candidates: [element("email", "email", "Email"), element("send", "button", "Send email")],
+      },
+      slots: [{ id: "username", kind: "identifier", description: "account email address" }],
+    });
+    expect(result.status).toBe("recipe");
+    expect(runs).toHaveLength(0);
+    expect(messages).toBe(1);
+    expect(result.status === "recipe" && result.change.recipe).toMatchObject({
+      layouts: [{ sent: { path: "/enter", target: { by: "id", value: "send" } } }],
+    });
   });
 
   it("asks Claude alone without the binding", async () => {

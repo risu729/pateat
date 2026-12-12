@@ -67,6 +67,8 @@ import { probeMode } from "./constants";
 import { type Sender, type Execution } from "./types";
 import { change, send, current, saveSession, report, inProgress, unsubmitted } from "./attempt";
 import { forgetSentCode, sentCodeTyped, sweepSentCodes } from "./sent-code";
+import { stopSentCode } from "./sent-code-shown";
+import { codeWaitStopRequestSchema } from "../code-wait-wire";
 import { popupChoice, popupStatus, pickFor, clearChoice, defaultChosenFor } from "./choice";
 import {
   pauseFor,
@@ -188,12 +190,14 @@ export async function handle(rt: Runtime, message: unknown, sender: Sender): Pro
       rt.vars.account = config.output.account ?? DEMO_PROBE_ACCOUNT;
       rt.vars.probePasskey = config.output.passkey;
       rt.vars.probeTotp = config.output.totp === true;
+      rt.vars.probeNoPassword = config.output.password === "empty";
       rt.vars.probeStepWaitMs = config.output.stepWaitMs;
       await rt.probeConfig.write({
         origin: rt.vars.origin,
         ...(config.output.account ? { account: rt.vars.account } : {}),
         ...(rt.vars.probePasskey ? { passkey: rt.vars.probePasskey } : {}),
         ...(rt.vars.probeTotp ? { totp: true } : {}),
+        ...(rt.vars.probeNoPassword ? { password: "empty" as const } : {}),
         ...(rt.vars.probeStepWaitMs === undefined ? {} : { stepWaitMs: rt.vars.probeStepWaitMs }),
       });
       return { ok: true };
@@ -255,7 +259,9 @@ export async function handle(rt: Runtime, message: unknown, sender: Sender): Pro
     const pauseState = v.safeParse(pauseStateRequestSchema, message);
     if (pauseState.success) return pauseStateFor(rt, pauseState.output.tabId);
     const asked = v.safeParse(statusRequestSchema, message);
-    if (asked.success) return popupStatus(rt, asked.output.tabId);
+    if (asked.success) return popupStatus(rt, asked.output.tabId, asked.output.pageOrigin);
+    const stopWait = v.safeParse(codeWaitStopRequestSchema, message);
+    if (stopWait.success) return stopSentCode(rt, stopWait.output.tabId);
     const pick = v.safeParse(pickRequestSchema, message);
     if (pick.success) return pickFor(rt, pick.output);
     const switched = v.safeParse(switchRequestSchema, message);

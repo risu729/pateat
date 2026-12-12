@@ -3,7 +3,14 @@ import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { app } from "../src/app";
-import { linkHostFits, mailStep, textNamesSite } from "../src/code-waits/match";
+import {
+  linkHostFits,
+  mailStep,
+  matchOffer,
+  needsModelCheck,
+  textNamesSite,
+  type MatchedWait,
+} from "../src/code-waits/match";
 import type { CodeOffer } from "../src/code-waits/offer";
 import { openValue, sealValue } from "../src/code-waits/seal";
 import { codeWaitsOf } from "../src/routes/code-waits";
@@ -22,7 +29,7 @@ async function waitKey() {
 type WaitInput = {
   site?: string;
   channel?: "email" | "sms" | "any";
-  kind?: "code" | "link";
+  kind?: "code" | "link" | "any";
   codeLength?: number;
   senders?: { email: string[]; sms: string[] };
 };
@@ -171,9 +178,33 @@ describe("code waits", () => {
     expect(ack.status).toBe(204);
     expect((await api(device, `/v1/code-waits/${first.id}`)).status).toBe(404);
     const removed = await api(device, `/v1/code-waits/${other.id}`, { method: "DELETE" });
-    expect(removed.status).toBe(204);
+    expect(removed.status).toBe(200);
+    expect(await removed.json()).toEqual({ given: false });
     expect((await api(device, `/v1/code-waits/${other.id}`)).status).toBe(404);
     expect((await api(device, "/v1/code-waits/not-a-wait")).status).toBe(404);
+    expect((await api(device, `/v1/code-waits/${other.id}`, { method: "DELETE" })).status).toBe(
+      404,
+    );
+  });
+
+  it("answers on DELETE whether the wait held a code it was given", async () => {
+    const device = await enrollOwner();
+    const given = await register(device, { channel: "email" });
+    expect(await offer(device, mail())).toBe("handled");
+    expect(await peek(device, given.id)).toMatchObject({ status: "ready" });
+    const removed = await api(device, `/v1/code-waits/${given.id}`, { method: "DELETE" });
+    expect(removed.status).toBe(200);
+    expect(await removed.json()).toEqual({ given: true });
+    // A wait two sources made ambiguous holds none.
+    const first = await register(device, { channel: "email" });
+    const second = await register(device, { channel: "email" });
+    expect(await offer(device, mail())).toBe("not_applicable");
+    const answers = await Promise.all(
+      [first, second].map(async (wait) =>
+        (await api(device, `/v1/code-waits/${wait.id}`, { method: "DELETE" })).json(),
+      ),
+    );
+    expect(answers).toEqual([{ given: false }, { given: false }]);
   });
 
   it("wakes a held GET when its wait is removed", async () => {
@@ -388,7 +419,9 @@ describe("matching mail", () => {
 
   it.each([
     ["a receive time that is no ISO timestamp", { receivedAt: "yesterday" }],
-    ["a code with a letter", { codes: [{ value: "12345a", display: "12345a" }] }],
+    ["a code with a separator", { codes: [{ value: "ABC-D1E", display: "ABC-D1E" }] }],
+    ["a code of other letters", { codes: [{ value: "12345é", display: "12345é" }] }],
+    ["a code too long", { codes: [{ value: "ABCDE123456", display: "ABCDE123456" }] }],
     ["a code without a display", { codes: [{ value: "123456", display: "" }] }],
     ["a code too short", { codes: [{ value: "123", display: "123" }] }],
     [
@@ -634,6 +667,71 @@ describe("matching links", () => {
     const device = await enrollOwner();
     await register(device, { kind: "link" });
     expect(await offer(device, mail({ codes: [], links: urls.map(link) }))).toBe("not_applicable");
+  });
+});
+
+describe("matching a code or a link (ADR 0092, delivery 8)", () => {
+  const link = (url: string) => ({ url, host: URL.parse(url)?.hostname ?? "" });
+  const verify = link("https://luma.com/auth/verify?token=synthetic");
+  const wait: MatchedWait = {
+    site: "luma.com",
+    channel: "any",
+    kind: "any",
+    codeLength: null,
+    since: 0,
+    expires: Number.MAX_SAFE_INTEGER,
+    senders: learned(),
+  };
+
+  it("gives an any wait the site's mail's code and link together", async () => {
+    const device = await enrollOwner();
+    const registered = await register(device, { kind: "any" });
+    expect(await offer(device, mail({ links: [verify] }))).toBe("handled");
+    expect(await readyCode(device, registered)).toMatchObject({
+      kind: "any",
+      value: "123456",
+      url: "https://luma.com/auth/verify?token=synthetic",
+      channel: "email",
+      via: "site",
+    });
+  });
+
+  it("gives the link alone, or the code alone, when the source holds one", () => {
+    expect(matchOffer(wait, mail({ codes: [], links: [verify] }))).toEqual({
+      kind: "any",
+      value: null,
+      url: "https://luma.com/auth/verify?token=synthetic",
+      via: "site",
+    });
+    expect(matchOffer(wait, mail())).toEqual({
+      kind: "any",
+      value: "123456",
+      url: null,
+      via: "site",
+    });
+    expect(matchOffer(wait, mail({ codes: [], links: [] }))).toBeUndefined();
+  });
+
+  it("takes only a code from an SMS, and no link through the model check", () => {
+    const text = "Your Luma code is 123456 https://luma.com/auth/verify?token=synthetic";
+    expect(matchOffer(wait, sms(text, { links: [verify] }))).toEqual({
+      kind: "any",
+      value: "123456",
+      url: null,
+      via: "site",
+    });
+    const unknown = mail({ authenticatedDomain: "mailer.example", links: [verify] });
+    expect(needsModelCheck(wait, unknown)).toBe(true);
+    expect(matchOffer(wait, unknown, true)).toEqual({
+      kind: "any",
+      value: "123456",
+      url: null,
+      via: "model",
+    });
+    // A link alone from such mail never reaches the model.
+    const linkOnly = mail({ authenticatedDomain: "mailer.example", codes: [], links: [verify] });
+    expect(needsModelCheck(wait, linkOnly)).toBe(false);
+    expect(matchOffer(wait, linkOnly, true)).toBeUndefined();
   });
 });
 

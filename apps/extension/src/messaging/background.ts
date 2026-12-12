@@ -25,9 +25,13 @@ export interface BackgroundAreas {
   chooser(request: unknown, sender: Sender): Promise<unknown> | undefined;
   login(request: unknown, sender: Sender): Promise<unknown>;
   /**
-   * `card.frame`, from a content script in a tab's frame: the nonce its top page posted
-   * it, which tells the worker which frame a described frame element shows (ADR 0035
-   * amendment of 2026-12-11).
+   * The card judgement (ADR 0035 amendment of 2026-12-11): `card.frame`, from a content
+   * script in a tab's frame, the nonce its top page posted it, which tells the worker which
+   * frame a described frame element shows; `card.page`, from a tab's content script, a
+   * card hint shown; `card.ensure` and `card.state`, from the popup, a tab's card section;
+   * `card.fill`, the popup's **Fill**; `card.default`, the popup's default card of the
+   * tab's site or of all sites; and during a fill `card.fill.authorize` and
+   * `card.fill.changed`, from a tab's content script.
    */
   card(request: unknown, sender: Sender): unknown;
   passkeyCreate(request: unknown, sender: Sender): Promise<unknown>;
@@ -106,13 +110,27 @@ export function listenForBackgroundMessages(areas: BackgroundAreas): void {
       ? areas.login(request, sender)
       : undefined,
   );
-  answer("card", (request, sender) =>
-    requestType(request)?.startsWith("card.") &&
-    sender.id === browser.runtime.id &&
-    sender.tab?.id !== undefined
+  // A tab's content script reports frames, hints and its part of a fill; the popup asks for
+  // a tab's card section and fills it.
+  answer("card", (request, sender) => {
+    const type = requestType(request);
+    if (
+      type === "card.frame" ||
+      type === "card.page" ||
+      type === "card.fill.authorize" ||
+      type === "card.fill.changed"
+    )
+      return sender.id === browser.runtime.id && sender.tab?.id !== undefined
+        ? areas.card(request, sender)
+        : undefined;
+    return (type === "card.ensure" ||
+      type === "card.state" ||
+      type === "card.fill" ||
+      type === "card.default") &&
+      fromPage(sender, "/popup.html")
       ? areas.card(request, sender)
-      : undefined,
-  );
+      : undefined;
+  });
   answer("passkey", (request, sender) => {
     const type = requestType(request);
     if (!type?.startsWith("passkey.") || fromChooser(sender)) return undefined;

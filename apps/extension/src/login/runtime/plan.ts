@@ -1,7 +1,8 @@
 import { ssoChild } from "./sso-state";
 import { ssoScope } from "./sso-scope";
-import { sameLoginDocument } from "@pateat/contracts";
 import {
+  sameLoginDocument,
+  sentRouteFits,
   onlyChoicesSince,
   fillOnlyStep,
   routeSteps,
@@ -13,7 +14,6 @@ import {
   heldRouteMissing,
   identifierOnlyBefore,
   handoffStopOrMiss,
-  loginFieldFacts,
   loginFieldSource,
   loginDisplayNames,
   passkeyAnswersRequest,
@@ -36,7 +36,6 @@ import {
   type SettingsResponse,
   type SettingsSnapshot,
   type VaultCatalog,
-  type VaultConnectionMetadata,
 } from "@pateat/contracts";
 import { type DestinationAnswer } from "../wire";
 import { grantProbeOrigin, probeBinding } from "../dummy";
@@ -52,6 +51,9 @@ import { signInPermission } from "./page-permission";
 import { listedBrowserSite } from "./pause";
 import type { Runtime } from "./state";
 import { bindingReviewSnapshot } from "./binding-review";
+import { itemFacts } from "./item-facts";
+import { windowFocused } from "./sent-route";
+import { sentItemOf, sentMissBefore, sentMissShown, sentNotTaken } from "./sent-miss";
 import type { BindingIssue } from "./binding-review-state";
 
 /**
@@ -393,56 +395,6 @@ export async function bindingFor(
 }
 
 /**
- * The item's facts for a new login (ADR 0027): its password and TOTP fields from the
- * catalog's value-free flags and the account's allowed fields, and its passkeys from one
- * vault search. Read once per login; never sent anywhere. Without `passkeys`, as on a site
- * whose passkey requests go to the browser (ADR 0007), the item holds no passkey here and
- * the vault is not searched.
- */
-export async function itemFacts(
-  rt: Runtime,
-  connection: VaultConnectionMetadata,
-  owner: { origin: string; connectionId: string; itemId: string; fieldIds: string[] },
-  passkeys = true,
-): Promise<LoginItemFacts> {
-  const item = connection.items.find((entry) => entry.id === owner.itemId);
-  const fieldFacts = item
-    ? loginFieldFacts(item, owner.fieldIds)
-    : { password: false, totp: false };
-  // The synthetic probe item names its password field `password`; it holds a value.
-  if (probeMode && owner.origin === rt.vars.origin && owner.fieldIds.includes("password"))
-    fieldFacts.password = true;
-  // Its synthetic `totp` field counts as a TOTP secret only when the probe says so.
-  if (
-    probeMode &&
-    owner.origin === rt.vars.origin &&
-    rt.vars.probeTotp &&
-    owner.fieldIds.includes("totp")
-  )
-    fieldFacts.totp = true;
-  if (!passkeys) return { ...fieldFacts, passkey: false, discoverablePasskey: false };
-  // The synthetic item's configured passkey stands in for the vault search.
-  if (probeMode && owner.origin === rt.vars.origin && rt.vars.probePasskey)
-    return {
-      ...fieldFacts,
-      passkey: true,
-      discoverablePasskey: rt.vars.probePasskey === "discoverable",
-    };
-  const held = await Promise.resolve(
-    rt.options.passkeys?.({
-      origin: owner.origin,
-      connectionId: owner.connectionId,
-      itemId: owner.itemId,
-    }),
-  ).catch(() => undefined);
-  return {
-    ...fieldFacts,
-    passkey: held?.passkey === true,
-    discoverablePasskey: held?.passkey === true && held.discoverable,
-  };
-}
-
-/**
  * The chosen item named as a saved default names it, for a login whose route fills
  * nothing (ADR 0027); undefined when its connection or item cannot name it.
  */
@@ -504,6 +456,10 @@ export async function planFor(
      * the popup logs in, once, on the password route.
      */
     paused?: boolean;
+    /** The page may take the `sent` route (`sentRouteAllowed`, ADR 0092 delivery 8). */
+    sent?: boolean;
+    /** Why it may not, for the log (`sentRouteMiss`), when `sent` is unset. */
+    sentMiss?: string;
   } = {},
 ) {
   snapshot = await bindingReviewSnapshot(rt, snapshot, live, recipe, request.route !== undefined);
@@ -787,6 +743,17 @@ export async function planFor(
     // Otherwise the password route decides, with its own refusals.
   }
   const password = await passwordPlan();
+  // Last, the `sent` route, for an item with a username and neither a password nor any
+  // passkey, on a page the person opened (ADR 0092, delivery 8). Never on a site whose
+  // passkey requests go to the browser (ADR 0007), whose passkeys the vault does not hold.
+  if (!password.ok) {
+    // Why the `sent` route was not taken, in place of the refusal (ADR 0092, 2026-12-11).
+    const miss = sentMissBefore(request, { handoff, signInFill, explicitMethod, browserSite });
+    const sent =
+      miss === undefined ? await sentPlan(password) : await sentCandidate(miss, password);
+    if (sent && "ok" in sent) return sent;
+    if (sent) return sentNotTaken(password, sent.miss);
+  }
   // A paused site never hands a login on to the browser's passkey sign-in: an item
   // without a password stops before anything, pressing nothing (ADR 0062).
   if ((request.paused || signInFill) && password.ok && "stopAt" in password)
@@ -796,6 +763,42 @@ export async function planFor(
       detail: `${handoff ? "sso-identifier" : "password-empty"}:${request.paused ? "paused" : "sign-in-fill"}`,
     };
   return password;
+  /**
+   * The `sent` route's plan for an item that fits it (`sentItemOf`, ADR 0092 delivery 8)
+   * in a focused window; on a recipe without the route, the refusal names `sent` as the
+   * route it lacks (ADR 0058 A); otherwise why not (`miss`), or undefined.
+   */
+  async function sentPlan(
+    refused: Extract<Awaited<ReturnType<typeof passwordPlan>>, { ok: false }>,
+  ) {
+    const item = await sentItem();
+    if (!item.held) return item.miss === undefined ? undefined : { miss: item.miss };
+    const { resolved, known, username } = item;
+    if (item.has) {
+      if (!sentRouteFits(recipe, known, username)) return { miss: "route-unfit" };
+      if (!(await windowFocused(live.document.tabId))) return { miss: "window-unfocused" };
+      return { ...resolved, facts: known };
+    }
+    if (refused.reason !== "no-route" || "unfit" in refused) return undefined;
+    return heldRouteMissing(recipe, { ...known, passkey: false }, passkeyPage, username) === "sent"
+      ? { ...refused, unfit: "sent" as const }
+      : { miss: "not-learnable" };
+  }
+  /** `miss` for an item the `sent` route would fit, read without a passkey search. */
+  async function sentCandidate(miss: string, refused: { reason: string; detail?: unknown }) {
+    if (!sentMissShown(miss, refused)) return undefined;
+    const item = await sentItem(false);
+    return item.held || item.miss !== undefined ? { miss } : undefined;
+  }
+  /** The chosen item as the `sent` route reads it (`sentItemOf`), or why it could not. */
+  async function sentItem(passkeys = true) {
+    const resolved = await resolveRoute({ route: "sent" });
+    if (!resolved.ok || "fillOnly" in resolved) return { held: false as const, miss: undefined };
+    const known = facts ?? (await factsOf(resolved));
+    facts = known;
+    const item = await sentItemOf(rt, live.document.origin, recipe, resolved, known, passkeys);
+    return item.held ? { ...item, resolved, known } : item;
+  }
   /**
    * The first password variant that fits, or why none does. A saved binding is first tried
    * as it is on every variant, so an item keeps the variant its binding fits even when an

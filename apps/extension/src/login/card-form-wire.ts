@@ -82,3 +82,51 @@ export const cardFrameMessageSchema = v.strictObject({
   pateat: v.literal("card-frame"),
   nonce: cardFrameNonceSchema,
 });
+
+/**
+ * What a document's content script tells the worker on the `card` channel when it first
+ * shows a card hint (`showsCardHint`), when a hinted input or, in a tab's top document
+ * the worker has asked about, a shown frame element appears that it did not show before,
+ * and when the worker asks the top document (`card.ask`, then `asked`). `hint` says
+ * whether the document shows a hint now. The worker reads the document, frame and origin
+ * from the browser's sender; no value or page text crosses it.
+ */
+export const cardPageSchema = v.strictObject({
+  version: v.literal(1),
+  type: v.literal("card.page"),
+  hint: v.boolean(),
+  asked: v.optional(v.literal(true)),
+});
+export type CardPage = v.InferOutput<typeof cardPageSchema>;
+
+/**
+ * The worker's request to a tab's top document (frame 0): report yourself with
+ * `card.page`, whose sender names the document; from then on report new frame elements
+ * too.
+ */
+export const cardAskSchema = v.strictObject({
+  version: v.literal(1),
+  type: v.literal("card.ask"),
+});
+export type CardAsk = v.InferOutput<typeof cardAskSchema>;
+
+const tabIdSchema = v.pipe(v.number(), v.integer(), v.minValue(0));
+
+/**
+ * The popup's request when it opens on a tab (trigger B of the ADR 0035 amendment of
+ * 2026-12-11): judge the tab's page if it shows inputs and is not judged yet, and answer
+ * the tab's card state once the worker's calls for it ended. Closing the popup loses
+ * nothing: the worker keeps the result.
+ */
+export const cardEnsureSchema = v.strictObject({
+  version: v.literal(1),
+  type: v.literal("card.ensure"),
+  tabId: tabIdSchema,
+});
+
+/** The popup's read of a tab's card state as it is now, without judging anything. */
+export const cardStateRequestSchema = v.strictObject({
+  version: v.literal(1),
+  type: v.literal("card.state"),
+  tabId: tabIdSchema,
+});

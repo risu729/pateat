@@ -1,0 +1,185 @@
+import { registrableSite } from "@pateat/contracts/site";
+import { CODE_WAIT_CLOCK_SLACK_MS, type CodeWaitResult } from "../../service/code-waits";
+import type {
+  CodeNotice,
+  CodeNoticeReason,
+  CodeWaitShown,
+  CodeWaitShownKind,
+  CodeWaitStopResponse,
+} from "../code-wait-wire";
+import type { SentCodeWait } from "./sent-code";
+import type { Runtime } from "./state";
+
+// What the person sees of a login's wait for a code sent to them (ADR 0092, delivery 7):
+// the tab's badge and the popup's page section while it waits, the popup's stop of it, and
+// a notice, once, of a code the service gave the wait that was not typed. Nothing here
+// holds the code, its sender or its recipient.
+
+/**
+ * Whether the wait still waits for its code: none came yet (`arrived`, which also covers a
+ * code the fill is about to type), and it was neither ended, stopped nor typed over.
+ */
+function waiting(wait: SentCodeWait): boolean {
+  return !wait.ended && !wait.arrived && !wait.delivered && !wait.stopped && !wait.typed;
+}
+
+/**
+ * The tab the wait's login runs in now, as a tab Chrome replaced takes it on; else the
+ * last one known.
+ */
+function tabOf(rt: Runtime, wait: SentCodeWait): number {
+  for (const [tabId, run] of rt.attempts)
+    if (rt.sentCodes.get(run.metadata.id) === wait) wait.tabId = tabId;
+  return wait.tabId;
+}
+
+/**
+ * What the wait brings, as the person is told (ADR 0092, delivery 8): a link once its login
+ * reached a page that says one was sent, or for a wait registered for one; either before
+ * the `sent` route's next page is known; nothing for a code.
+ */
+function shownKind(
+  wait: Pick<SentCodeWait, "kind" | "link">,
+): { kind: CodeWaitShownKind } | Record<never, never> {
+  if (wait.link || wait.kind === "link") return { kind: "link" };
+  return wait.kind === "any" ? { kind: "any" } : {};
+}
+
+/** What the badge and the popup show of a wait that still waits. */
+const shownOf = (wait: SentCodeWait): CodeWaitShown => ({
+  channel: wait.channel,
+  ...shownKind(wait),
+  expires: wait.handle.expires,
+});
+
+/** Shows the wait on its tab's badge while it waits, or takes it off (`shown` false). */
+export function showSentCode(rt: Runtime, wait: SentCodeWait, shown = true): void {
+  rt.badge.codeWait?.(tabOf(rt, wait), shown && waiting(wait) ? shownOf(wait) : undefined);
+}
+
+/**
+ * A notice's link mark, by what arrived (ADR 0092, delivery 8): a link, or for an `any`
+ * wait's value a link alone, or a link and a code on the link page; else a code. Without
+ * a value, as for a source the service claimed and did not give, by what the wait awaited:
+ * a link once its login reached a page that says one was sent, or for a wait registered for
+ * a link alone.
+ */
+function noticeKind(
+  wait: Pick<SentCodeWait, "link"> & Partial<Pick<SentCodeWait, "kind">>,
+  result?: Exclude<CodeWaitResult, { status: unknown }>,
+): { kind: "link" } | Record<never, never> {
+  const link =
+    result === undefined
+      ? wait.link === true || wait.kind === "link"
+      : result.kind === "any"
+        ? result.url !== null && (result.value === null || wait.link === true)
+        : result.kind === "link";
+  return link ? { kind: "link" } : {};
+}
+
+/**
+ * What the popup says of a wait's answer that was not typed, by `reason`, or undefined
+ * when no code came: a code or link, worded by what arrived and by its own channel, or a
+ * source the service claimed for the wait and did not give it (`spoiled`, `ambiguous`), or
+ * a value its key does not open (`unreadable`), worded by the wait.
+ */
+export function unusedNotice(
+  wait: Pick<SentCodeWait, "channel" | "link"> & Partial<Pick<SentCodeWait, "kind">>,
+  result: CodeWaitResult,
+  reason: CodeNoticeReason = "ended",
+): CodeNotice | undefined {
+  if (!("status" in result))
+    return { channel: result.channel, ...noticeKind(wait, result), reason };
+  const kind = noticeKind(wait);
+  if (result.status === "spoiled" || result.status === "ambiguous")
+    return { channel: wait.channel, ...kind, reason: result.status };
+  if (result.status === "failed" && result.error === "unreadable")
+    return { channel: wait.channel, ...kind, reason: "unreadable" };
+  return undefined;
+}
+
+/**
+ * What the popup says when the service, removing the wait, said it had given the wait a
+ * code that nothing here read, as one that came while the person stopped the wait or typed,
+ * or as its tab closed: the wait's channel, as the code's own is sealed.
+ */
+export function givenNotice(
+  wait: Pick<SentCodeWait, "channel" | "stopped" | "typed" | "link"> &
+    Partial<Pick<SentCodeWait, "kind">>,
+): CodeNotice {
+  return {
+    channel: wait.channel,
+    ...noticeKind(wait),
+    reason: wait.stopped ? "stopped" : wait.typed ? "typed" : "ended",
+  };
+}
+
+/**
+ * Keeps the notice for the popup of the wait's site, once per wait: fumi does not notify
+ * the person of a source the service claimed (ADR 0092).
+ */
+export function noticeSentCode(
+  rt: Runtime,
+  wait: SentCodeWait,
+  notice: CodeNotice | undefined,
+): void {
+  delete wait.unread;
+  if (!notice || wait.noticed || !wait.site) return;
+  wait.noticed = true;
+  void rt.codeNotices.add(wait.site, notice).catch(() => undefined);
+}
+
+/**
+ * The code the tab's running login waits for, for the popup (ADR 0092): none once the held
+ * request would have ended at the wait's expiry and its clock slack, as the badge, which
+ * goes at the expiry, no longer shows it either.
+ */
+export function sentCodeShown(rt: Runtime, tabId: number): CodeWaitShown | undefined {
+  const run = rt.attempts.get(tabId);
+  const wait = run && rt.sentCodes.get(run.metadata.id);
+  return wait && waiting(wait) && Date.now() <= wait.handle.expires + CODE_WAIT_CLOCK_SLACK_MS
+    ? shownOf(wait)
+    : undefined;
+}
+
+/**
+ * The notice of a code that came for the page's site and was not typed, given once: only
+ * when the popup asked for the page it shows (`shownOrigin`) and that page is of the same
+ * site as the tab's page now, so a notice is never taken by a read the popup drops.
+ */
+export async function sentCodeNotice(
+  rt: Runtime,
+  pageOrigin: string,
+  shownOrigin: string | undefined,
+): Promise<CodeNotice | undefined> {
+  const site = registrableSite(pageOrigin);
+  if (!site || !shownOrigin || registrableSite(shownOrigin) !== site) return undefined;
+  return rt.codeNotices.take(site).catch(() => undefined);
+}
+
+/**
+ * The popup stops the code the tab's login waits for (ADR 0092): the wait is removed on the
+ * service at once, so no later source is claimed for it, and the held request ends. The
+ * login's fill then reads `stopped` and ends `challenge`, leaving the code's page to the
+ * person: at once while it holds the wait, else when it reaches that page.
+ */
+export function stopSentCode(rt: Runtime, tabId: number): CodeWaitStopResponse {
+  const run = rt.attempts.get(tabId);
+  const wait = run && rt.sentCodes.get(run.metadata.id);
+  if (!wait || !waiting(wait)) return { ok: false, reason: "no-wait" };
+  showSentCode(rt, wait, false);
+  wait.stopped = true;
+  delete wait.candidate;
+  delete wait.learn;
+  wait.ended = true;
+  wait.controller.abort();
+  // A code the service gave the wait as the person stopped it is told, as fumi does not.
+  void rt.codeWaits
+    ?.removeCodeWait(wait.handle)
+    .then((given) => {
+      if (given) noticeSentCode(rt, wait, givenNotice(wait));
+      return undefined;
+    })
+    .catch(() => undefined);
+  return { ok: true };
+}

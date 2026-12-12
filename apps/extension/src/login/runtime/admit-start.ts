@@ -58,6 +58,7 @@ import { planFor } from "./plan";
 import { drive } from "./run-steps";
 import type { Runtime } from "./state";
 import type { AdmitStartContext } from "./admit-context";
+import { sentRepairDetail, sentRouteMiss } from "./sent-miss";
 
 export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<Readiness> {
   const savedBefore = rt.vars.remembered;
@@ -74,8 +75,10 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
   if (!manualCurrent()) return ctx.refuse("manual-request-ended");
 
   // A close/navigation can happen while settings storage was awaited.
+  let shownTab = false;
   try {
     const tab = await browser.tabs.get(ctx.document.tabId);
+    shownTab = tab.active;
     if (
       !tab.url ||
       rt.documents.get(ctx.key) !== ctx.live ||
@@ -157,11 +160,15 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
     pick !== manual?.pick &&
     (ctx.previous === undefined || pick.attemptId !== ctx.previous.id);
 
+  // Each `sent` press sends a mail: only a page the person opened takes it (ADR 0092).
+  const sentMiss = sentRouteMiss(ctx, shownTab);
+
   const planOf = async (
     route: LoginRecipe,
     from: typeof ctx.later,
   ): Promise<Awaited<ReturnType<typeof planFor>> | undefined> => {
     let planned = await planFor(rt, snapshot, ctx.live, route, {
+      ...(sentMiss === undefined ? { sent: true } : { sentMiss }),
       ...(asking ? { asking } : {}),
       ...(fill ? { fill } : {}),
       ...(pausedStart ? { paused: true } : {}),
@@ -290,16 +297,16 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
   }
 
   // A generated recipe the chosen item cannot run, where it holds what a route the recipe
-  // lacks needs, has its start page sent for repair in this visit (ADR 0058 A, amended by
-  // ADR 0041): only for a new login of the tab's page, or of a frame of it for the
-  // password route (ADR 0086), that starts at the recipe's first step, neither while the tab asks nor after an account switch, nor on a chooser's
+  // lacks needs (also `sent`, ADR 0092 delivery 8), has its start page sent for repair in
+  // this visit (ADR 0058 A, amended by ADR 0041): only for a new login of the tab's page,
+  // or of a frame of it for the password route (ADR 0086), that starts at the recipe's
+  // first step, neither while the tab asks nor after an account switch, nor on a chooser's
   // list, and while no login of the recipe runs or is watched in any tab. Until the answer
   // the page waits as for a generation; a page the repair did not answer with a recipe is
   // refused as it would have been.
+  const missing = !plan.ok && "unfit" in plan ? plan.unfit : undefined;
   const unfit =
-    !plan.ok && "unfit" in plan && (plan.unfit === "passkey" || plan.unfit === "password")
-      ? plan.unfit
-      : undefined;
+    missing === "passkey" || missing === "password" || missing === "sent" ? missing : undefined;
 
   // Such a recipe still answers the page's own passkey request, which may come only after
   // this start (ADR 0034 amendment of 2026-10-25).
@@ -384,16 +391,17 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
     }
     const refused = await ctx.refuse(
       plan.reason,
-      "detail" in plan && typeof plan.detail === "string"
-        ? plan.detail
-        : plan.reason === "account-asked"
-          ? // Why the tab asks: its own rejection or stopped login, or another tab's
-            // rejection (ADR 0021 D).
-            ctx.ask
-          : // No vault item matches the page, which a vault sync may change.
-            "noUriMatch" in plan && plan.noUriMatch
-            ? "no-uri-match"
-            : undefined,
+      (unfit === "sent" && sentRepairDetail(rt, ctx, deferred, pausedStart)) ||
+        ("detail" in plan && typeof plan.detail === "string"
+          ? plan.detail
+          : plan.reason === "account-asked"
+            ? // Why the tab asks: its own rejection or stopped login, or another tab's
+              // rejection (ADR 0021 D).
+              ctx.ask
+            : // No vault item matches the page, which a vault sync may change.
+              "noUriMatch" in plan && plan.noUriMatch
+              ? "no-uri-match"
+              : undefined),
       undefined,
       candidates?.length,
     );

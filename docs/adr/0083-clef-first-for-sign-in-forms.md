@@ -17,7 +17,12 @@ and so does a paired device with its own key, through the device-model protocol
 [ADR 0003](0003-service-and-ai.md) and [ADR 0014](0014-claude-generation-provider.md).
 Amended on 2026-11-23 by
 [ADR 0035](0035-page-kinds-per-site.md#amendment-2026-11-23-a-custom-field-in-a-sign-ins-password-input):
-Clef's plan follows the same custom-field rule as a generated sign-in.
+Clef's plan follows the same custom-field rule as a generated sign-in. Amended on
+2026-12-11 by
+[ADR 0092, delivery 9](0092-codes-and-links-sent-to-the-person.md#delivery-9-codes-with-letters-and-learned-keywords):
+the code source check asks Claude beside Clef, not after it, while the site has no
+learned keyword on the source's channel, for the words that name the site; Clef's sure
+answer still decides.
 
 Date: 2026-11-04
 

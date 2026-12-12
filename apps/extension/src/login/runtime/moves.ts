@@ -205,7 +205,11 @@ export async function judgeMove(
       recipe.revision,
       // The service knows no `passkey` route on a recipe without its button; the page's
       // own request stands for that route the same way (ADR 0034), as for any judged page.
-      record.route === "passkey" && !passkeyAnswersRequest(recipe) ? "passkey" : "password",
+      record.route === "sent"
+        ? "sent"
+        : record.route === "passkey" && !passkeyAnswersRequest(recipe)
+          ? "passkey"
+          : "password",
       hidden.observation,
       spin.sent(() => reportJudge("sent")),
       // A description that left out a disabled field says so (ADR 0029); only `signed-in`

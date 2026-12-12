@@ -1,5 +1,6 @@
 import * as v from "valibot";
 import {
+  CODE_VALUE,
   MAX_OFFER_CODES,
   MAX_OFFER_FIELD,
   MAX_OFFER_LINKS,
@@ -11,8 +12,8 @@ import { FUMI_PLUGIN_ID } from "./manifest";
 // fumi's owner offer protocol (`fumi-offer-v1`, fumi's docs/routing-dispatch.md and
 // src/plugin-offer.ts at 810c11a), as Pateat's `FumiOffer` takes it (ADR 0092 delivery 5).
 // fumi sends an owner request with exactly the fields its protocol lists, and an `input`
-// with exactly the fields the adoption granted, which are a subset of the manifest's
-// `offerInputFields`; no extra field is ever expected, so every object is strict and a
+// with exactly the manifest's `offerInputFields` (fumi's ADR 0015: the manifest is the only
+// grant); no extra field is ever expected, so every object is strict and a
 // request without one of the fields Pateat requests is refused as malformed. Only where
 // fumi's ADR 0014 does not say a field is always sent is its absence taken: a missing
 // `authenticatedDomain` is `null`, as fumi gives for mail without an aligned signature,
@@ -155,10 +156,18 @@ export async function requestHashMatches(request: object, requestSha256: string)
 }
 
 /**
- * fumi's request as `CodeWaits` matches it: codes of 4 to 10 digits only (a wait's
- * `codeLength` counts digits, ADR 0092), the mail's `To` header or the SMS's line as the
- * recipient, and as the sender the mail's authenticated domain, which is what a learned
- * email sender is, or the sender the phone reported for an SMS. An SMS has no subject.
+ * A code as it is typed: fumi's `value` without the spaces and hyphens its extractor keeps
+ * in a code of letters (`ABC-D1E` types `ABCD1E`, as a split input or a `maxlength` of the
+ * code's characters takes it).
+ */
+const typedCode = (value: string) => value.replaceAll(/[\s-]/gu, "");
+
+/**
+ * fumi's request as `CodeWaits` matches it: codes of 4 to 10 letters and digits, typed
+ * without separators (a wait's `codeLength` counts their characters, ADR 0092; owner,
+ * 2026-12-11 10:50 UTC), the mail's `To` header or the SMS's line as the recipient, and as
+ * the sender the mail's authenticated domain, which is what a learned email sender is, or
+ * the sender the phone reported for an SMS. An SMS has no subject.
  */
 export function codeOfferOf(request: FumiOfferRequest): CodeOffer {
   const { input } = request;
@@ -173,7 +182,9 @@ export function codeOfferOf(request: FumiOfferRequest): CodeOffer {
     authenticatedDomain: mail ? input.authenticatedDomain : null,
     ...(mail ? { subject: input.subject } : {}),
     text: input.text,
-    codes: input.signIn.codes.filter((code) => /^\d{4,10}$/u.test(code.value)),
+    codes: input.signIn.codes
+      .map((code) => ({ value: typedCode(code.value), display: code.display }))
+      .filter((code) => CODE_VALUE.test(code.value)),
     links: input.signIn.links,
   };
 }

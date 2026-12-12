@@ -95,6 +95,12 @@ describe("settings profile isolation", () => {
 
   it("creates a new profile while pairing, which the device's first sync fills", async () => {
     const { by, device, settings } = await setup();
+    const card = {
+      provider: "bitwarden",
+      server: "cloud-us" as const,
+      userId: "owner-user",
+      itemId: "card-1",
+    };
     const shared = {
       ...createDefaultSettings(),
       connections: [],
@@ -108,6 +114,8 @@ describe("settings profile isolation", () => {
       theme: "dark" as const,
       modelSpendLimits: { dailyUsd: 1, monthlyUsd: 20 },
       passkeyBrowserSites: [{ hostname: "default-passkeys.example" }],
+      cardSiteDefaults: [{ site: "shop.example", ...card }],
+      cardDefault: card,
     };
     expect((await save(device.credential, settings.revision, shared)).status).toBe(200);
     const created = await pair(by, undefined, { label: "Agent", newProfile: "Agent browser" });
@@ -133,7 +141,14 @@ describe("settings profile isolation", () => {
     expect(state.settings).not.toHaveProperty("loginInPrivateWindows");
     expect(state.settings).not.toHaveProperty("serviceReports");
     expect(state.settings).not.toHaveProperty("passkeyPolicy");
-    for (const key of ["vaultTimeout", "language", "theme", "modelSpendLimits"])
+    for (const key of [
+      "vaultTimeout",
+      "language",
+      "theme",
+      "modelSpendLimits",
+      "cardSiteDefaults",
+      "cardDefault",
+    ])
       expect(state.settings).not.toHaveProperty(key);
     const {
       loginInPrivateWindows: _on,
@@ -143,6 +158,8 @@ describe("settings profile isolation", () => {
       language: _language,
       theme: _theme,
       modelSpendLimits: _limits,
+      cardSiteDefaults: _cardSites,
+      cardDefault: _card,
       ...off
     } = shared;
     const filled = await save(agent.credential, state.revision, {
@@ -193,6 +210,13 @@ describe("settings profile isolation", () => {
     });
     for (const key of ["vaultTimeout", "language", "theme", "modelSpendLimits"])
       expect(after.settings).not.toHaveProperty(key);
+    // So are the default cards (ADR 0035 amendment of 2026-12-11).
+    expect(original.settings).toMatchObject({
+      cardSiteDefaults: [{ site: "shop.example", ...card }],
+      cardDefault: card,
+    });
+    expect(after.settings).not.toHaveProperty("cardSiteDefaults");
+    expect(after.settings).not.toHaveProperty("cardDefault");
     expect(original.settings?.passkeyBrowserSites).toEqual([
       { hostname: "default-passkeys.example" },
     ]);

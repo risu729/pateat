@@ -501,7 +501,7 @@ export async function judgeCompletion(
     let changed: LoginRecipe | undefined;
     // Kinds and refusal reasons only: never an element, label or value.
     const handlers: {
-      kind: "passkey" | "password" | "authenticator" | "totp" | "sent-code" | "detail";
+      kind: "passkey" | "password" | "authenticator" | "totp" | "sent-code" | "link" | "detail";
       kept: boolean;
       reason?: string;
     }[] = [];
@@ -546,6 +546,16 @@ export async function judgeCompletion(
     else if (judgement.sentCode) keep({ kind: "sent-code", ...judgement.sentCode });
     if (judgement.sentCodeDropped && !stop && !beside)
       handlers.push({ kind: "sent-code", kept: false, reason: judgement.sentCodeDropped });
+    // A page that only says a sign-in link was sent (ADR 0092, delivery 8) follows the
+    // `sent` route's press, so only a `sent` login's page keeps one; never a stop's page
+    // or one beside the sign-in form.
+    if (judgement.link && (stop || beside))
+      handlers.push({ kind: "link", kept: false, reason: stop ? "stop" : "beside" });
+    else if (judgement.link && route !== "sent")
+      handlers.push({ kind: "link", kept: false, reason: "not-sent-route" });
+    else if (judgement.link) keep({ kind: "link" });
+    if (judgement.linkDropped && !stop && !beside)
+      handlers.push({ kind: "link", kept: false, reason: `link-${judgement.linkDropped}` });
     // Nor are a stop's details (ADR 0036, ADR 0061); each dropped input is logged by why.
     if (judgement.detail && stop) handlers.push({ kind: "detail", kept: false, reason: "stop" });
     else if (judgement.detail) keep({ kind: "detail", ...judgement.detail });

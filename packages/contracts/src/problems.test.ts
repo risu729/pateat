@@ -196,6 +196,8 @@ describe("problem report contract (ADR 0066)", () => {
         ["passkey.request", { origin: "https://bank.example", rpId: "bank.example" }],
         ["passkey.create", { origin: "https://bank.example", outcome: "failed" }],
         ["passkey.request", {}],
+        ["card.form", { origin: "https://shop.example", outcome: "failed", reason: "timeout" }],
+        ["card.fill", { origin: "https://shop.example", outcome: "not-filled" }],
       ] as const)
         expect(
           accepts(problemReportSchema, report({ ...line, level, event, fields })),
@@ -208,6 +210,8 @@ describe("problem report contract (ADR 0066)", () => {
     );
     expect(accepts(problemReportSchema, withFields("login.start", { fillOnly: true }))).toBe(false);
     expect(problemLocalOnly("passkey.create", {})).toBe(true);
+    expect(problemLocalOnly("card.form", { outcome: "failed" })).toBe(true);
+    expect(problemLocalOnly("card.fill", { outcome: "form-changed" })).toBe(true);
     expect(problemLocalOnly("login.attempt", { fillOnly: true })).toBe(true);
     expect(problemLocalOnly("login.attempt", { ssoChild: true })).toBe(true);
     expect(problemLocalOnly("login.attempt", { ssoChild: false })).toBe(false);

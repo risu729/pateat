@@ -27,6 +27,7 @@ import {
 } from "@pateat/contracts";
 import type { VaultSsoSource } from "../sso-vault";
 import type { CodeWaits } from "../../service/code-waits";
+import type { CodeNotices } from "../code-notices";
 import type { ServiceTiming } from "../../service/transport";
 import { type LoginBadge } from "../badge";
 import { type LoginReadiness } from "../wire";
@@ -315,6 +316,11 @@ export type LoginRuntimeOptions = {
     CodeWaits,
     "registerCodeWait" | "awaitCodeWait" | "ackCodeWait" | "removeCodeWait"
   >;
+  /**
+   * Codes that came for a wait and were not typed, which the popup says once (ADR 0092);
+   * without them they are kept in `storage.session` under `CODE_NOTICES_KEY`.
+   */
+  codeNotices?: CodeNotices;
   /** Local method discovery and validated mapping choice; no SSO executor is enabled by it. */
   sso?: VaultSsoSource;
   /** Secret-free service/device/settings-profile identity for document-scoped binding repair. */
@@ -334,9 +340,13 @@ export type LoginRuntimeOptions = {
   repairs?: RecipeRepairs;
   /**
    * The account item's passkey facts, read once when a login starts (ADR 0027). Without
-   * it the item counts as holding no passkey, so a `passkey` handler is never run.
+   * it the item counts as holding no passkey, so a `passkey` handler is never run, and no
+   * login takes the `sent` route, which needs the search to tell the item holds none
+   * (`incomplete` unset, ADR 0092 delivery 8).
    */
-  passkeys?: (account: LoginAccount) => Promise<{ passkey: boolean; discoverable: boolean }>;
+  passkeys?: (
+    account: LoginAccount,
+  ) => Promise<{ passkey: boolean; discoverable: boolean; incomplete?: true }>;
   /**
    * The items holding a discoverable, usable passkey for the origin, by the criterion of
    * `passkeys`, from one vault search per RP ID (ADR 0034). Without it no popup choice
@@ -371,11 +381,11 @@ export type LoginRuntimeOptions = {
    * The toolbar badge (ADR 0038): the account choice a tab waits on, a tooltip, and a
    * spin while a model request for its page is in flight, from the request's `sent` until
    * it returns; and the tab's last login and model request it read from the reports, for
-   * the popup's page section. Without one the runtime writes `chrome.action` itself and
-   * keeps nothing across worker restarts.
+   * the popup's page section; a code the tab's login waits for (ADR 0092). Without one the
+   * runtime writes `chrome.action` itself and keeps nothing across worker restarts.
    */
   badge?: Pick<LoginBadge, "choice" | "note" | "spin" | "status" | "asking"> &
-    Partial<Pick<LoginBadge, "paused">>;
+    Partial<Pick<LoginBadge, "paused" | "codeWait">>;
   /**
    * The paused sites (ADR 0062); without it they are kept in `storage.session` under
    * `LOGIN_PAUSES_KEY`.

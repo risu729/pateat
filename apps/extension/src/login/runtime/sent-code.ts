@@ -1,11 +1,15 @@
 import * as v from "valibot";
 import {
   attemptPlan,
+  codeKeywordAllowed,
+  codeKeywordEntrySchema,
   codeSenderSchema,
   learnCodeSender,
+  normalizeCodeKeyword,
   loginStepEffect,
   MAX_SETTINGS_DOCUMENT_BYTES,
   settingsDocumentBytes,
+  type LearnedCodeEntry,
   type LoginOperation,
   type LoginRecipe,
 } from "@pateat/contracts";
@@ -15,6 +19,7 @@ import {
   learnedCodeWaitSenders,
   recipientFits,
   type CodeWaitHandle,
+  type CodeWaitKind,
   type CodeWaitResult,
 } from "../../service/code-waits";
 import { exportedSettings } from "../../service/settings-sync";
@@ -26,6 +31,8 @@ import { codeStep } from "./steps";
 import type { LoginReport } from "./report";
 import type { Authorized, Execution } from "./types";
 import type { Runtime } from "./state";
+import type { CodeWaitChannel } from "../code-wait-wire";
+import { givenNotice, noticeSentCode, showSentCode, unusedNotice } from "./sent-code-shown";
 
 // A login's wait for a code sent to the person by email or SMS (ADR 0092, delivery 6): it
 // is registered just before the click that leads to a `sent-code` handler's page, or on
@@ -33,12 +40,36 @@ import type { Runtime } from "./state";
 // checks the address it was sent to against the item's username, and types it. Nothing of
 // the code, its sender, its recipient or the page's title is logged.
 
-/** The sender a code the model check matched would teach (ADR 0092, Learned senders). */
-type SentCodeLearn = { site: string; channel: "email" | "sms"; sender: string };
+/**
+ * The sender and the keywords that name the site a code the model check matched would
+ * teach (ADR 0092, Learned senders and keywords); at least one of them.
+ */
+type SentCodeLearn = {
+  site: string;
+  channel: "email" | "sms";
+  sender: string | null;
+  keywords: string[];
+};
 
 /** One login's wait, in memory only (`Runtime.sentCodes`). */
 export type SentCodeWait = {
   handle: CodeWaitHandle;
+  /** The channel the wait asks for, and the login's registrable site, for the popup. */
+  channel: CodeWaitChannel;
+  site?: string;
+  /**
+   * What the wait was registered for: a code, a link, or either before the `sent` route's
+   * next page is known (ADR 0092, delivery 8).
+   */
+  kind: CodeWaitKind;
+  /**
+   * The login reached a page that only says a sign-in link was sent: the wait now brings
+   * the link the login opens in its tab, and is kept while the login is watched there
+   * (`sent-link.ts`).
+   */
+  link?: true;
+  /** The tab the wait was registered in, whose badge shows it (ADR 0092). */
+  tabId: number;
   /** Ends the held request: the login ended, or the person typed into the code input. */
   controller: AbortController;
   registeredAt: number;
@@ -49,14 +80,30 @@ export type SentCodeWait = {
    * its recipient nor its sender stays after its fill, nor after the wait ends.
    */
   result?: Promise<CodeWaitResult>;
+  /**
+   * The held request answered: the wait no longer waits, so the badge and the popup's Stop
+   * go at once, before the fill reads the answer (ADR 0092).
+   */
+  arrived?: true;
   /** The person typed into the code input during the wait, or after the code came. */
   typed?: true;
   /** A code of the wait was opened, so its end acknowledges it rather than removes it. */
   opened?: true;
   /** The code went to the page: no later fill types it again. */
   delivered?: true;
+  /** The channel the delivered code came by, for a notice if the page refuses it. */
+  came?: "email" | "sms";
   /** The wait ended on the service. */
   ended?: true;
+  /** The person stopped the wait in the popup: the login leaves the code's page to them. */
+  stopped?: true;
+  /**
+   * What the popup would say of an answer nothing read yet, without the code; told when
+   * the wait goes unread, as when its tab closed (`noticeSentCode`).
+   */
+  unread?: ReturnType<typeof unusedNotice>;
+  /** The popup was told once that a code of the wait came and was not typed. */
+  noticed?: true;
   /** The sender the typed code would teach, until the step that submits the code. */
   candidate?: SentCodeLearn;
   /**
@@ -68,7 +115,7 @@ export type SentCodeWait = {
 
 type CodeWaitReport = Extract<LoginReport, { type: "code-wait" }>;
 
-function reportWait(
+export function reportWait(
   rt: Runtime,
   run: Execution,
   outcome: CodeWaitReport["outcome"],
@@ -100,14 +147,37 @@ export function sentCodeChannel(recipe: LoginRecipe): "email" | "sms" | "any" | 
 }
 
 /**
+ * What a login's wait asks for (ADR 0092): on the `sent` route (delivery 8), a `link` when
+ * the recipe knows only a page that says a link was sent, a `code` of its `sent-code`
+ * handlers' channel when it knows only code pages, and either (`any`) when it knows both or
+ * neither yet, as on its first run, where the press comes before the judge names the next
+ * page. A link comes only by email, so an `any` wait is on `email` only when every code
+ * page names email too, and otherwise on `any` channel, so a link page beside an SMS code
+ * page still gets its link. On another route, a code of the `sent-code` handlers' channel.
+ * Undefined for a login on another route whose recipe has no `sent-code` handler.
+ */
+export function sentWaitOf(
+  run: Pick<Execution, "recipe" | "metadata">,
+): { kind: CodeWaitKind; channel: CodeWaitChannel } | undefined {
+  const codes = sentCodeChannel(run.recipe);
+  if (run.metadata.route !== "sent")
+    return codes === undefined ? undefined : { kind: "code", channel: codes };
+  const links = (run.recipe.handlers ?? []).some((handler) => handler.kind === "link");
+  if (links && codes === undefined) return { kind: "link", channel: "email" };
+  if (codes !== undefined && !links) return { kind: "code", channel: codes };
+  return { kind: "any", channel: codes === "email" ? "email" : "any" };
+}
+
+/**
  * Whether the plan step at `index` is the click that leads to a `sent-code` handler's page
  * (ADR 0092, "When it is registered"): the route's last step that submits, as a password
- * page's submit, in a login that may enter the handler after it. A fill-only login, a
- * sign-in fill and a hand-off never reach it.
+ * page's submit, in a login that may enter the handler after it, or the `sent` route's
+ * press, which makes the site send its mail (delivery 8). A fill-only login, a sign-in
+ * fill and a hand-off never reach it.
  */
 export function leadsToSentCode(run: Execution, index: number): boolean {
   if (
-    sentCodeChannel(run.recipe) === undefined ||
+    sentWaitOf(run) === undefined ||
     run.metadata.fillOnly === true ||
     run.metadata.signInFill === true ||
     run.metadata.ssoHandoff === true
@@ -131,9 +201,11 @@ export async function registerSentCode(
 ): Promise<SentCodeWait | undefined> {
   sweepSentCodes(rt);
   const known = rt.sentCodes.get(run.metadata.id);
-  if (known && !known.ended) return known;
-  const channel = sentCodeChannel(run.recipe);
-  if (!rt.codeWaits || channel === undefined) return undefined;
+  // A wait the person stopped stays, so its handler leaves the page to them (ADR 0092).
+  if (known && (!known.ended || known.stopped)) return known;
+  const asked = sentWaitOf(run);
+  if (!rt.codeWaits || asked === undefined) return undefined;
+  const { kind, channel } = asked;
   const titled = v.safeParse(
     titleReplySchema,
     await send(rt, run.live, { type: "login.title" }).catch(() => undefined),
@@ -146,7 +218,7 @@ export async function registerSentCode(
     origin: run.recipe.origin,
     title: titled.success ? titled.output.title : "",
     channel,
-    kind: "code",
+    kind,
     ...(site && settings?.ok
       ? { senders: learnedCodeWaitSenders(settings.snapshot.settings.codeSenders, site) }
       : {}),
@@ -170,10 +242,15 @@ export async function registerSentCode(
   }
   const wait: SentCodeWait = {
     handle: registration.handle,
+    channel,
+    kind,
+    ...(site ? { site } : {}),
+    tabId: run.live.document.tabId,
     controller: new AbortController(),
     registeredAt: Date.now(),
   };
   rt.sentCodes.set(run.metadata.id, wait);
+  showSentCode(rt, wait);
   reportWait(rt, run, "registered", { channel });
   return wait;
 }
@@ -212,6 +289,11 @@ export async function sentCodeValue(
     );
     return undefined;
   };
+  // The person stopped the wait in the popup (ADR 0092): the page is theirs.
+  if (wait?.stopped && !wait.delivered) {
+    reportWait(rt, run, "ended", { reason: "stopped" });
+    return leave("code-wait-stopped");
+  }
   // A restarted worker holds no wait, nor its key: the code is the person's. A code already
   // typed is not typed again.
   if (!wait || wait.ended || wait.delivered || !rt.codeWaits || !field) {
@@ -236,24 +318,50 @@ export async function sentCodeValue(
     if ((watched as { ok?: unknown } | undefined)?.ok !== true) return leave("code-field-gone");
     wait.watched = run.live.document.documentId;
   }
-  wait.result ??= rt.codeWaits.awaitCodeWait(wait.handle, { signal: wait.controller.signal });
+  if (!wait.result) {
+    const held = rt.codeWaits.awaitCodeWait(wait.handle, { signal: wait.controller.signal });
+    wait.result = held;
+    // An answer nothing reads, as when the tab closes meanwhile, is still told once. Once
+    // it came the wait no longer waits: a Stop then answers `no-wait`.
+    void held.then((answer) => {
+      if (wait.result !== held) return undefined;
+      wait.unread = unusedNotice(wait, answer);
+      wait.arrived = true;
+      showSentCode(rt, wait, false);
+      return undefined;
+    });
+  }
   const result = await wait.result;
   // A login that goes on in another run reads the same answer there.
   if (!current(rt, run) || terminal(run.metadata)) return undefined;
   delete wait.result;
+  delete wait.unread;
+  // Whatever came, the wait is no longer awaited.
+  showSentCode(rt, wait, false);
   const waitedMs = Math.max(0, Date.now() - wait.registeredAt);
-  if (wait.typed) {
+  // The person typed or stopped the wait before the code could be typed: the page is theirs.
+  const unused = () => {
+    noticeSentCode(rt, wait, unusedNotice(wait, result, wait.typed ? "typed" : "stopped"));
     forgetResult(result);
+    if (wait.stopped) {
+      reportWait(rt, run, "ended", { reason: "stopped", waitedMs });
+      return leave("code-wait-stopped");
+    }
     reportWait(rt, run, "typed", { waitedMs });
     return leave("code-typed");
-  }
+  };
+  if (wait.typed || wait.stopped) return unused();
   if ("status" in result) {
+    noticeSentCode(rt, wait, unusedNotice(wait, result));
     const reason = result.status === "failed" ? result.error : result.status;
     reportWait(rt, run, "ended", { reason, waitedMs });
     return leave(`code-wait-${reason}`);
   }
   wait.opened = true;
-  if (result.kind !== "code") {
+  // An `any` wait's value brings the code the page asks for, when the source held one.
+  const code = result.kind === "code" ? result.value : result.kind === "any" ? result.value : null;
+  if (code === null) {
+    noticeSentCode(rt, wait, unusedNotice(wait, result, "unreadable"));
     forgetResult(result);
     reportWait(rt, run, "ended", { reason: "unreadable", waitedMs });
     return leave("code-wait-unreadable");
@@ -271,19 +379,29 @@ export async function sentCodeValue(
       })
       .catch(() => undefined);
   if (!current(rt, run)) {
+    // Nothing types the code now: the popup is told, by the login's end when it still runs,
+    // as another run of it may read the answer again, else at once.
+    const notice = unusedNotice(wait, result);
+    if (rt.sentCodes.get(run.metadata.id) === wait) wait.unread = notice;
+    else noticeSentCode(rt, wait, notice);
     forgetResult(result);
     return undefined;
   }
+  // The person typed in the code's inputs while the username was read: no code goes in, and
+  // none teaches a sender.
+  if (wait.typed || wait.stopped) return unused();
   const fits = username ? recipientFits(result.recipient, username) : "unknown";
   username = "";
   if (fits === "differs") {
+    noticeSentCode(rt, wait, unusedNotice(wait, result, "recipient-differs"));
     forgetResult(result);
     reportWait(rt, run, "recipient-differs", { via: result.via, waitedMs });
     return leave("recipient-differs");
   }
   const site = registrableSite(run.recipe.origin);
-  if (result.via === "model" && result.sender && site)
-    wait.candidate = { site, channel: result.channel, sender: result.sender };
+  const keywords = result.via === "model" ? [...(result.keywords ?? [])] : [];
+  if (result.via === "model" && (result.sender || keywords.length) && site)
+    wait.candidate = { site, channel: result.channel, sender: result.sender || null, keywords };
   reportWait(rt, run, "arrived", {
     channel: result.channel,
     via: result.via,
@@ -291,16 +409,18 @@ export async function sentCodeValue(
     waitedMs,
   });
   wait.delivered = true;
-  const { value } = result;
+  wait.came = result.channel;
+  const value = code;
   forgetResult(result);
   return value;
 }
 
 /**
  * The document refused to type the sent code (ADR 0092): the person typed into its inputs,
- * no watch of their typing ran there, or the page no longer says a code was sent, as after
- * the person switched it to an authenticator app's code. The page is left to them as
- * `challenge`, and the code teaches nothing. False for another failure.
+ * no watch of their typing ran there, the page no longer says a code was sent, as after
+ * the person switched it to an authenticator app's code, or the code holds a letter and
+ * its input takes digits only (`code-letters`). The page is left to them as `challenge`,
+ * and the code teaches nothing. False for another failure.
  */
 export async function sentCodeRefused(
   rt: Runtime,
@@ -309,12 +429,30 @@ export async function sentCodeRefused(
   output: { detail?: string | undefined; mutation: "none" | "possible" },
 ): Promise<boolean> {
   const { detail } = output;
-  if (detail !== "code-typed" && detail !== "code-not-sent" && detail !== "code-unwatched")
+  if (
+    detail !== "code-typed" &&
+    detail !== "code-not-sent" &&
+    detail !== "code-unwatched" &&
+    detail !== "code-letters"
+  )
     return false;
   const wait = rt.sentCodes.get(run.metadata.id);
   if (wait) {
     delete wait.candidate;
     delete wait.learn;
+    // The code came and went to the page, which refused it: the person is told once.
+    if (wait.delivered)
+      noticeSentCode(rt, wait, {
+        channel: wait.came ?? wait.channel,
+        reason:
+          detail === "code-typed"
+            ? "typed"
+            : detail === "code-not-sent"
+              ? "not-sent"
+              : detail === "code-letters"
+                ? "letters"
+                : "unwatched",
+      });
   }
   if (detail === "code-typed") reportWait(rt, run, "typed");
   else reportWait(rt, run, "ended", { reason: detail.slice("code-".length) });
@@ -335,12 +473,17 @@ export async function sentCodeRefused(
 }
 
 /** Blanks what a wait's answer carried, once nothing reads it any more. */
-function forgetResult(result: CodeWaitResult): void {
+export function forgetResult(result: CodeWaitResult): void {
   if ("status" in result) return;
   if (result.kind === "code") result.value = "";
-  else result.url = "";
+  else if (result.kind === "link") result.url = "";
+  else {
+    if (result.value !== null) result.value = "";
+    if (result.url !== null) result.url = "";
+  }
   result.recipient = "";
   if (result.sender !== undefined) result.sender = "";
+  delete result.keywords;
 }
 
 /**
@@ -355,6 +498,7 @@ export function sentCodeTyped(rt: Runtime, run: Execution): void {
   wait.typed = true;
   delete wait.candidate;
   delete wait.learn;
+  showSentCode(rt, wait, false);
   if (!wait.delivered) wait.controller.abort();
 }
 
@@ -413,7 +557,10 @@ export async function sentCodeChanged(rt: Runtime, run: Execution): Promise<void
   const { state } = run.metadata;
   if (wait.learn && (!toResult.has(state) || idle(run.metadata))) delete wait.learn;
   if (wait.candidate && (!toSubmission.has(state) || idle(run.metadata))) delete wait.candidate;
-  if (terminal(run.metadata) || idle(run.metadata)) await settleSentCode(rt, run);
+  // A wait that brings a sign-in link stays while its login is watched on the link's page,
+  // which the person cannot fill (ADR 0092, delivery 8); it ends with the login.
+  const linkWatched = wait.link === true && !terminal(run.metadata) && state === "watching";
+  if ((terminal(run.metadata) || idle(run.metadata)) && !linkWatched) await settleSentCode(rt, run);
 }
 
 /**
@@ -439,15 +586,29 @@ async function settleSentCode(rt: Runtime, run: Execution): Promise<void> {
 export function forgetSentCode(rt: Runtime, attemptId: string): void {
   const wait = rt.sentCodes.get(attemptId);
   if (!wait) return;
+  showSentCode(rt, wait, false);
   rt.sentCodes.delete(attemptId);
+  // A code that came and that nothing read, as after its tab closed (ADR 0092).
+  if (wait.unread) noticeSentCode(rt, wait, wait.unread);
   delete wait.result;
   delete wait.candidate;
   delete wait.learn;
   if (wait.ended) return;
   wait.ended = true;
   wait.controller.abort();
-  const end = wait.opened ? rt.codeWaits?.ackCodeWait : rt.codeWaits?.removeCodeWait;
-  void end?.(wait.handle);
+  if (wait.opened) {
+    void rt.codeWaits?.ackCodeWait(wait.handle);
+    return;
+  }
+  // A code the service gave the wait as its held request was ended, as by the person's
+  // typing or a closed tab, is told too (ADR 0092).
+  void rt.codeWaits
+    ?.removeCodeWait(wait.handle)
+    .then((given) => {
+      if (given) noticeSentCode(rt, wait, givenNotice(wait));
+      return undefined;
+    })
+    .catch(() => undefined);
 }
 
 /**
@@ -466,18 +627,39 @@ export function sweepSentCodes(rt: Runtime): void {
 }
 
 /**
- * Adds the sender to the owner's synced `codeSenders` (ADR 0092), saved at once and
- * uploaded like an SSO mapping (ADR 0085), so its later codes for the site match without a
- * model call. A sender the list refuses, or one that would push the settings document over
- * its cap, is not learned; the log says why, never the sender.
+ * The entries a learned code teaches: its sender and its keywords, each checked by the
+ * contract, and each keyword also by the rule of what is learned (`codeKeywordAllowed`);
+ * those they refuse are left out.
+ */
+function learnedEntries(learn: SentCodeLearn, learnedAt: string): LearnedCodeEntry[] {
+  const { site, channel } = learn;
+  const sender =
+    learn.sender === null
+      ? undefined
+      : v.safeParse(codeSenderSchema, {
+          site,
+          channel,
+          sender: channel === "email" ? learn.sender.toLowerCase() : learn.sender.trim(),
+          learnedAt,
+        });
+  const keywords = learn.keywords
+    .map(normalizeCodeKeyword)
+    .filter(codeKeywordAllowed)
+    .map((keyword) => v.safeParse(codeKeywordEntrySchema, { site, channel, keyword, learnedAt }));
+  return [sender, ...keywords].flatMap((entry) => (entry?.success ? [entry.output] : []));
+}
+
+/**
+ * Adds the sender and the keywords that name the site to the owner's synced `codeSenders`
+ * (ADR 0092, Learned senders and keywords), saved at once and uploaded like an SSO mapping
+ * (ADR 0085), so its later codes for the site match without a model call. An entry the
+ * list refuses is left out; when none is left, or the entries would push the settings
+ * document over its cap, nothing is learned. The log says why, and how many keywords were
+ * learned, never the sender or a keyword.
  */
 async function learnSender(rt: Runtime, run: Execution, learn: SentCodeLearn): Promise<void> {
-  const entry = v.safeParse(codeSenderSchema, {
-    ...learn,
-    sender: learn.channel === "email" ? learn.sender.toLowerCase() : learn.sender.trim(),
-    learnedAt: new Date().toISOString(),
-  });
-  if (!entry.success) {
+  const entries = learnedEntries(learn, new Date().toISOString());
+  if (!entries.length) {
     reportWait(rt, run, "not-learned", { channel: learn.channel, reason: "sender-invalid" });
     return;
   }
@@ -488,7 +670,7 @@ async function learnSender(rt: Runtime, run: Execution, learn: SentCodeLearn): P
   let refused: string | undefined;
   try {
     await rt.settings.update(undefined, "code-sender", (snapshot) => {
-      const codeSenders = learnCodeSender(snapshot.settings.codeSenders ?? [], entry.output);
+      const codeSenders = entries.reduce(learnCodeSender, snapshot.settings.codeSenders ?? []);
       const settings = { ...snapshot.settings, codeSenders };
       if (settingsDocumentBytes(exportedSettings(settings)) > MAX_SETTINGS_DOCUMENT_BYTES) {
         refused = "settings-limit";
@@ -503,5 +685,10 @@ async function learnSender(rt: Runtime, run: Execution, learn: SentCodeLearn): P
     });
     return;
   }
-  reportWait(rt, run, "learned", { channel: learn.channel, via: "model" });
+  const keywords = entries.filter((entry) => "keyword" in entry).length;
+  reportWait(rt, run, "learned", {
+    channel: learn.channel,
+    via: "model",
+    ...(keywords ? { keywords } : {}),
+  });
 }

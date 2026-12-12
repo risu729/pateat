@@ -693,7 +693,8 @@ to reopen it a little later, while the worker finishes the search, and the saved
 shows by its saved labels. Under the header, a "This page" section (its status and log
 link shown unless the synced `popupPageSection` setting is `false`, set by the settings
 page's **Show "This page" in the popup** checkbox under the Theme select, while the
-personal details a page asks for and the pause row, which then asks for the site's pause
+personal details a page asks for, the payment page's card section and the pause row,
+which then asks for the site's pause
 alone with `login.pause.get`, still show and the account switch is hidden with the
 section; [ADR 0038](adr/0038-login-status-badge.md#popup) and its 2026-10-23 amendment;
 `apps/extension/src/popup/page-status.tsx`) asks the worker every second with
@@ -706,8 +707,22 @@ yet whose next pages are checked, for a watched login or one whose result settle
 unknown, an ended sign-in that could not be confirmed, or why it did not start, stopped
 or did not succeed, with a note that a broken recipe is not made again automatically),
 and a refusal the badge shows, such as "the vault item has neither a password nor a
-passkey". A `no-route` refusal of an item without a password says why its login could
-not go on without one, by each `password-empty:<why>`
+passkey". While the tab's login waits for a code sent to the person ([ADR
+0092](adr/0092-codes-and-links-sent-to-the-person.md#delivery-7-the-badge-and-popup),
+`apps/extension/src/popup/code-wait.tsx`), the login's line says what it waits for and
+the minutes left from the wait's `expires`, as "Waiting for the code sent by email — 9
+minutes left", redrawn by one display timer when the count changes, and a **Stop
+waiting** button (`login.code-wait.stop`) removes the wait and ends the login
+`challenge`; both go once a code came, and both show also while the settings hide the
+page section. A code that came for the site and was not typed is said once, with why
+and never the code, its sender or recipient, from a notice the worker keeps per site in
+`chrome.storage.session` for at most 10 minutes and gives only to a status read whose
+page (`pageOrigin`) is of that site. A wait for a sign-in link reads "Waiting for the
+sign-in link sent by email — 9 minutes left", one before the next page is known "the
+code or sign-in link sent to you", and a link that came and was not opened "A sign-in
+link arrived by email but Pateat did not open it: <why>" (ADR 0092, delivery 8). A
+`no-route` refusal of an item without a password says why its login could not go on
+without one, by each `password-empty:<why>`
 ([ADR 0036](adr/0036-passkey-after-the-identifier.md), `later-start` of
 [ADR 0049](adr/0049-start-at-a-later-step.md)), and, outside a frame for an item that
 holds a passkey, that the passkey signs in only when it needs no username and the page
@@ -729,12 +744,15 @@ recipe must still match. Broken built-in fields and changed recipe slots stay ou
 this repair. Recipe and pairing mutation epochs and the vault's current open snapshot
 are checked synchronously at the final settings mutation, after its asynchronous
 authorization reads. The service keeps
-excluded sites, allowed sites, site defaults and the synced vault policy per settings
-profile, and bindings, personal-detail links (`detailLinks`,
-[ADR 0061](adr/0061-personal-details-during-a-login.md)), SSO mappings
+excluded sites, allowed sites, site defaults, default cards (`cardSiteDefaults`,
+`cardDefault`,
+[ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-default-cards)) and the
+synced vault policy per settings profile, and bindings, personal-detail links
+(`detailLinks`, [ADR 0061](adr/0061-personal-details-during-a-login.md)), SSO mappings
 (`ssoMappings`, [ADR 0085](adr/0085-one-item-for-native-and-sso-login.md)) and learned
-code senders (`codeSenders`,
-[ADR 0092](adr/0092-codes-and-links-sent-to-the-person.md#learned-senders)) per owner,
+code senders and keywords (`codeSenders`,
+[ADR 0092](adr/0092-codes-and-links-sent-to-the-person.md#learned-senders-and-keywords))
+per owner,
 under one owner
 revision ([ADR 0024](adr/0024-settings-profiles.md),
 [ADR 0076](adr/0076-settings-profiles-delivered.md)). Each device uses one profile,
@@ -938,7 +956,7 @@ vocabulary contains login operations only.
 
 ### Choice-only revisions
 
-Every settings revision records its cause. Four causes write only a choice the person
+Every settings revision records its cause. Five causes write only a choice the person
 made, or a fact a completed login taught, which nothing already authorized depends on:
 a hostname chosen "Always for this
 site" in the passkey chooser (`passkey-browser-site`,
@@ -951,7 +969,11 @@ mapping saved or removed (`sso-mapping`,
 which a running login or flow never reads again and an open offer compares itself, and
 a code sender learned for a site (`code-sender`,
 [ADR 0092](adr/0092-codes-and-links-sent-to-the-person.md#delivery-6-the-sent-code-handler)),
-which only a later wait reads. All four are written at once, with no session buffer and
+which only a later wait reads, and a default card, a site's or the one for all sites,
+set or cleared in the popup (`card-default`,
+[ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-default-cards)), which
+only chooses the card the popup offers and no login or fill reads. All five are written
+at once, with no session buffer and
 no wait for a running login. A
 login, an open offer (a login's account choice being saved, a binding review, a
 confirmation, a detail fill from the popup or a vault passkey picked in the chooser) or
@@ -996,6 +1018,10 @@ a cache:
 | The spend counted against this device's own Anthropic key ([ADR 0040](adr/0040-running-without-the-service.md)) | `storage.local` `pateat.device-model-spend.v1` | It counts calls made with a key only this device holds; the limits it is held to sync |
 | Generated slot maps: the vault field each custom slot of a recipe generated here names ([ADR 0027](adr/0027-per-account-login-routes.md#custom-fields-in-generation)) | `storage.local` `pateat.generated-slots.v1` | It names this device's vault fields for the recipe until a login saves a binding, which syncs; ADR 0027 accepts that other devices cannot fill those slots before that |
 | Blocks of entry recipes this device holds as its own without a pairing ([ADR 0040](adr/0040-running-without-the-service.md), [ADR 0031](adr/0031-sign-in-entry-pages.md#amendment-2026-11-16-the-block-is-the-owners)) | `storage.local` `pateat.login-entry-blocks.v1` | Not a cache: without a pairing they are the only copy, as the recipes they block are. Once the device pairs and uploads a recipe, its block is copied to the service's revision and syncs |
+| Payment pages' card judgements ([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-triggers-and-the-kept-judgements)) | `storage.local` `pateat.card-forms.v1`, and each tab's card state in `storage.session` `pateat.card-form-tabs.v1` | A judgement is no setting but this device's cache of what the model answered; another device judges the page again. It names the shops the person pays on, which stay off the service |
+| The last card fills ([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-popups-fill)) | `storage.local` `pateat.card-uses.v1` | Device data like the official extension's `lastUsedDate`, which orders the popup's cards and is the card shortcut's last choice: each card item's connection and item ID with the time of its last successful fill here, never a card's value or name |
+| Each tab's last card fill still in its page ([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-keyboard-shortcut)) | `storage.session` `pateat.card-fill-watches.v1` | The tab's top document, the fill's ID and its documents' frame and document IDs, for at most the fill's 10-minute watch, so a second press of the card shortcut opens the popup; no card, value or host |
+| The card shortcut's last notice in each tab ([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-keyboard-shortcut)) | `storage.session` `pateat.card-notices.v1` | The tab, its top page, when the notice ends (10 minutes at most) and what the press did: the card item's name, its connection and each host with the details it took, or why nothing was filled; never a value or a digit. It lets a restarted worker draw the badge again |
 | Copies of synced state: recipes, the settings base, the blocks of synced entry recipes and the owner web UI's theme | `storage.local`, and the web UI's `localStorage` `pateat.theme` | Caches only, for a page to render or a login to start before the service answers; the service's copy replaces them |
 
 ### Hostnames Pateat does not run on
@@ -1974,8 +2000,8 @@ when the handler is chosen if none was registered; without one (no paired servic
 registrable site, a refusal) the handler is not entered (`no-code-wait`). The handler's
 fill asks the content script to watch the code input (`login.sent-code.watch`, again
 when the login goes on in a new document) and holds the wait's request until the code
-comes: a trusted `beforeinput`, `input` or `paste` that began (`composedPath()[0]`) on
-a text input that is the code input, found again at each event as a page may render it
+comes: a trusted `beforeinput`, `input` or `paste` that began (`composedPath()[0]`) on a
+text input that is the code input, found again at each event as a page may render it
 anew, another text input of its form (`formOf`, across a shadow host), or, outside any
 form, another input of its split code (`splitCodeOf`), says only that the person typed
 (`login.document.code-typed`), which stops the wait. Each shadow root gets its own
@@ -1988,35 +2014,73 @@ slot `sent-code` and its button clicked as a `totp` handler's; the wait's answer
 the code, its recipient and sender, is dropped as soon as the fill reads it, and a
 retried fill types nothing more. In the task that types it, the content script refuses
 the code, typing nothing (`mutation: none`), when no watch ran in the document
-(`code-unwatched`), the person typed during it or the input holds a value
-(`code-typed`, also checked between its characters), or the page's words no longer read
-`sent`, as after the person switched it in place to an authenticator app's code
-(`code-not-sent`); this holds whatever the worker knew when it sent the fill. Any such
-refusal or other end (the person typed, another recipient, the wait expired, was
-ambiguous, spoiled, lost or failed, the input gone) ends the login `challenge` and
-leaves the page to the person. When the login settles, is left watching, or leaves
-`rt.attempts` without ending (a watch abandoned, a paused site's stop, a released
-record, a manual restart, an account switch, a closed tab), the wait is acknowledged if
-a code of it was opened, else removed, and its entry goes; the waits of logins neither
-running nor kept unended are also swept when another is registered or a tab is
-forgotten, while a replaced tab's login keeps its wait. A code that matched through the
-model check (`via: "model"`) teaches its sender only when the login reaches
-`authenticated`, not unconfirmed, straight from the submission of the code Pateat typed
-(its fill that submits, its button, or the page submitting it): a refused, failed or
-shown-again code, a CAPTCHA or any other wait for the person, a state outside
-`awaiting-result` and `reconciling` after that submission, or the person typing into
-the code's inputs teaches nothing. The sender is then learned into `codeSenders` as a
-choice-only settings change (`code-sender`).
-A watched login, in the tab's page on the recipe's own origin, that does not
-only fill, whose item has a TOTP and that types no code, enters a `totp` handler once
-too, on a page that asks for another sign-in step: its code field must be empty on a
-page that names an authenticator app (`watched-totp-code`, missed as `code-typed`,
-`code-sent` or `code-unnamed`). Without such a handler on the path, the page is judged
-only when its description names an authenticator app, and a `totp` handler the judge
-learns there is taken over and entered. The watch reads a code page its own document
-swaps in place, as Luma's dialog does: the document says once when its first code
-field's digest (code source and nearby headings, never a text) changes, checked at each
-change of the page, and that page is read as the tab's next page
+(`code-unwatched`), the person typed during it or the input holds a value (`code-typed`,
+also checked between its characters), or the page's words no longer read `sent`, as
+after the person switched it in place to an authenticator app's code (`code-not-sent`);
+this holds whatever the worker knew when it sent the fill. Any such refusal or other end
+(the person typed, another recipient, the wait expired, was ambiguous, spoiled, lost or
+failed, the input gone) ends the login `challenge` and leaves the page to the person.
+When the login settles, is left watching, or leaves `rt.attempts` without ending (a
+watch abandoned, a paused site's stop, a released record, a manual restart, an account
+switch, a closed tab), the wait is acknowledged if a code of it was opened, else
+removed, and its entry goes; the waits of logins neither running nor kept unended are
+also swept when another is registered or a tab is forgotten, while a replaced tab's
+login keeps its wait. A code that matched through the model check (`via: "model"`)
+teaches its sender only when the login reaches `authenticated`, not unconfirmed,
+straight from the submission of the code Pateat typed (its fill that submits, its
+button, or the page submitting it): a refused, failed or shown-again code, a CAPTCHA or
+any other wait for the person, a state outside `awaiting-result` and `reconciling` after
+that submission, or the person typing into the code's inputs teaches nothing. The
+sender, and the keywords the model check named the site by (sealed with the value as
+`keywords`), are then learned into `codeSenders` as one choice-only settings change
+(`code-sender`). A code with letters (owner, 2026-12-11 10:50 UTC) is typed only into
+inputs that take letters: for a number or tel input, `inputmode="numeric"`, `"decimal"`
+or `"tel"`, or a `pattern` that refuses it but takes as many digits, the document types
+nothing (`code-letters`) and the login ends `challenge`; a pattern that refuses digits
+of that length too is left to the fill's own checks
+([ADR 0092, delivery 9](adr/0092-codes-and-links-sent-to-the-person.md#delivery-9-codes-with-letters-and-learned-keywords)).
+An item with a username and neither a password nor any passkey takes the `sent` route
+([ADR 0092, delivery 8](adr/0092-codes-and-links-sent-to-the-person.md#delivery-8-the-sent-route-and-the-link-page)),
+tried after the `passkey` and `password` routes refused, when the recipe has its `sent`
+button (generation's `sendButton`, `packages/inference/src/send-button.ts`): it types
+the `username` that the `password` route's first variant types on the start page and
+presses the button, which makes the site send a code or a sign-in link
+(`sentRouteSteps`). The item's own password field must hold no value, even one the
+account may not fill, and a vault search for its passkeys, made also where the page's
+passkey requests are not answered, must finish and find none; a site whose passkey
+requests go to the browser (ADR 0007) never takes it. A recipe whose `sent` button a
+variant clicks with another step after it, as an identifier-first Continue before the
+password page, has no such route (`sentButtonLeadsOn`; assembly drops the button and its
+`link` pages when a continuation follows that click). Only a new login in the top
+document of the tab its window shows, in the focused window, takes it, never an
+automatic re-login after a logout (ADR 0062 A), a paused site, a later-step start or a
+chooser's login (`apps/extension/src/login/runtime/sent-route.ts`). A generated recipe
+without the route, whose start page types the username and does not lead on to
+another page with an `advance` first, is sent for repair for such an
+item as `recipe.unfit` with `route` `sent` (ADR 0058 A), and a repair that only adds the
+button merges it into the layout. Its wait is registered just before the press, for a
+`link`, a `code` or, before the recipe knows its next page, `any` (on `email` only when
+every code page is by email, since a link comes only by email), whose sealed value holds
+the source's one code and one link. A code page types the code as above. A page the
+judge answered `link` (a challenge that asks for nothing) gives a `link` handler with no
+element, which only a `sent` login reads, once the route's fill fields are gone from its
+path: the login ends `challenge` there, watched, and keeps its wait; when the link comes
+it is opened once with `chrome.tabs.update` in the login's tab, only while the same
+login is watched in the same top document, the tab still shows that page, the link is an
+https link of the site or a learned email sender, and the recipient is not another
+address than the item's username, and never one the service's model check matched
+(`apps/extension/src/login/runtime/sent-link.ts`). Nothing is pressed on the page it
+opens, which the watched login reads as after any move. The link is blanked once used
+and never logged. A watched login, in the tab's page on the recipe's own origin, that
+does not only fill, whose item has a TOTP and that types no code, enters a `totp`
+handler once too, on a page that asks for another sign-in step: its code field must be
+empty on a page that names an authenticator app (`watched-totp-code`, missed as
+`code-typed`, `code-sent` or `code-unnamed`). Without such a handler on the path, the
+page is judged only when its description names an authenticator app, and a `totp`
+handler the judge learns there is taken over and entered. The watch reads a code page
+its own document swaps in place, as Luma's dialog does: the document says once when its
+first code field's digest (code source and nearby headings, never a text) changes,
+checked at each change of the page, and that page is read as the tab's next page
 ([ADR 0027 amendment of 2026-11-17](adr/0027-per-account-login-routes.md#part-3-the-authenticator-apps-code-during-a-watch)).
 Route steps that fill the `totp` slot are not checked this way. A handler that
 already ran counts as shown again when its elements show as its entering check needs
@@ -2540,6 +2604,24 @@ its badge. Results and spinning tabs are kept in `chrome.storage.session`, so a
 restarted worker redraws them. Each frame is an extension API call, so a spin keeps the
 worker running, at most for those two minutes; the model call keeps it running anyway.
 
+Below a waiting choice, a spin and a code wait and over a pause, a login's result and
+the site count, the badge shows what the card keyboard shortcut's last press did in the
+tab: a green `✓` titled with the card it filled and where each detail went, a red `!`
+titled with why it filled nothing, or an amber `?` when the popup it would have opened
+did not open ([ADR
+0035](adr/0035-page-kinds-per-site.md#implementation-of-the-keyboard-shortcut); owner,
+2026-12-11 15:45 UTC, instead of a Chrome notification).
+
+While a tab's login waits for a code sent to the person by email or SMS ([ADR
+0092](adr/0092-codes-and-links-sent-to-the-person.md#delivery-7-the-badge-and-popup)),
+the badge shows a white `✉` on blue (`#0369a1`), titled with the channel and the wait's
+end as a local time, from the wait's registration until a code is typed, the person
+types or stops it, or the wait ends, and at the latest at its `expires`. It stands below
+a waiting choice and the spinner and over a paused site's `II`, a login's result and the
+site count. The wait is held in the worker's memory only; its tab is stored with the
+spinning tabs, so a restarted worker, which holds no wait, draws the badge again without
+it.
+
 Below those states the badge counts the vault items that match the tab's HTTP(S) origin
 ([ADR 0021](adr/0021-account-choice-outside-settings.md#site-count-badge);
 `apps/extension/src/login/site-count.ts`): the usable count in teal (`#115e59`), or the
@@ -2861,8 +2943,8 @@ as before; changing the provisional log level does not change it (ADR 0038).
 | `settings.changed` | info | `synced` (a settings sync wrote local settings) or `saved` (the settings page); the settings revision when the entry is written. Running logins and passkey requests stop; a watched login stops only if the new settings no longer allow its account |
 | `login.attempt` | debug when a new page resumes the attempt without changing its state or outcome, once per document, state, outcome and step, as a restarted worker admits its page again ([ADR 0019 amendment of 2026-12-10](adr/0019-local-diagnostics-and-logs.md#extended-to-every-unchanged-resume-2026-12-10)); otherwise info for `authenticated` and `retryable`, for a route change and for the end of a fill-only login while its tab asks, warn for other `blocked` and unknown results without a watch, info while a result remains watched (including `watching` and `unknown-submit`, marked `settled`), then warn only if its final result failed, info for `document-gone` with a reason other than `no-receiver` and for `captcha-shown`, warn when its tab closed while its result was watched, otherwise info on tab closure, else debug | origin, recipe ID and revision (`recipeRevision`), route and `password` variant, state, step, step count, the current step's kind (`fill`, `click`, `wait`, `assert`) and effect (`prepare`, `advance`, `submit`), the entered handler the step belongs to, outcome (`challenge-abandoned` or `watch-abandoned` when a watched login's first step showed again before it signed in, [ADR 0027](adr/0027-per-account-login-routes.md#watching-after-a-challenge)); for `policy-changed`, its cause (`paused` when a pause of its site stopped it, ADR 0062) and a refused plan's reason; else `fill-only` as the reason for a login that only fills the form while its tab asks (ADR 0062 B); `routeChange` when the login changed route ([ADR 0034](adr/0034-answer-page-passkey-requests.md)): `page-request` (to the `passkey` route, because the page asked for a passkey), or back to the `password` route as `request-missing`, `answer-failed`, `sign-in-rejected` or `sign-in-shown`, or `passkey-button` (from the `passkey` route to the `password` route of the layout its button led to, which asks for the account first, [ADR 0060 amendment of 2026-11-18](adr/0060-recipe-layouts.md#amendment-2026-11-18-a-passkey-button-that-leads-to-a-step-asking-for-the-account)), or `identifier-first` (still on the `passkey` route, whose button could not be pressed, it types the account identifier before the click, [ADR 0027 amendment of 2026-12-11](adr/0027-per-account-login-routes.md#amendment-2026-12-11-a-passkey-button-that-waits-for-the-identifier)); `layout` and `layoutFrom` when the login switched to another layout of its recipe where the layouts part ([ADR 0060](adr/0060-recipe-layouts.md#running-one-layout)) or after its passkey button, logged at info; `stop` (`password`) on every entry of a login that stops before its item's missing password, also one whose stop lies just past its route's last step, and `password-empty` as the reason when it ends `challenge` at that stop (for a login that went on after its passkey button, whose item may hold a password, `passkey-button` as both its `stop` and that reason), or `password-empty:<why>` (such as `password-empty:fills-lacking`) when a continuation of a stop past the plan's last step could not take the stop over ([ADR 0036](adr/0036-passkey-after-the-identifier.md)); the item's lack of a password shows as the `no-route` detail does, never a value. A result that settles as unknown (`unknown-submit`) on a page that still shows a sign-in element of the route, with no failure that acted (S1, [ADR 0029](adr/0029-local-sign-in-state.md)), names `sign-in-shown` as its `cause`, and so does one the judge gate held back for a route's sign-in input it found there, even hidden ([ADR 0029 amendment of 2026-12-09](adr/0029-local-sign-in-state.md#amendment-a-modal-dialog-in-front-of-a-hidden-sign-in-form-2026-12-09)). A completion whose own document showed the recipe's first step again within 30 seconds is logged once more as `blocked`, `unknown-submit`, with the reason `sign-in-shown` and `corrected`, and without times, which went with the completion ([ADR 0029, amended 2026-11-03](adr/0029-local-sign-in-state.md#amendment-read-the-result-at-once-and-correct-it-2026-11-03)). A login that failed or was cancelled names its `cause` when one is known (a plain wait timeout or a cancel without a reason has none): the step's elements did not show in time (`elements-timeout`, with the check that still failed when the wait ran out as the reason: `path` on another path, else the first target's check, as `missing`, `matches-2` to `matches-9`, `not-writable`, `not-clickable`, `hidden-attr` or `not-rendered`, else a username or password target on an input marked `one-time-code` (`code-input`), or a later step's `identifier`, `absent`, `form-input` or `new-password`; none for a chooser's list), a code page neither submitted the code nor took the click (`code-not-submitted`), no operation could be built (`no-operation`), the login's item could not answer the page's passkey request (`answer-failed`), the operation no longer validated (`operation-invalid`), a field had no vault binding (`slot-unbound`), the value of an identifier split over several inputs does not fit them, so the login ends `challenge` before the page gets the step (`identifier-unfit`, [ADR 0089](adr/0089-identifiers-split-over-several-inputs.md)), the page did not answer or its answer failed its check (`no-answer`), the tab closed before the login ended or while it was watched (`tab-closed`, with the state, step, outcome and `settled` it had reached and no URL; it sends no outcome or login record, and a tab Chrome replaced writes none, [ADR 0019, amended 2026-11-04](adr/0019-local-diagnostics-and-logs.md#amendment-2026-11-04-a-closed-tabs-login-and-dropped-debug-lines)), a code page said it submitted the code itself but no check confirmed it (`page-submitted`), the page showed a CAPTCHA, so the click was left to the person and the attempt waits in `awaiting-result` (`captcha-shown`; also logged, without a change of state, when the page shows a CAPTCHA after the step and its result waits for the person, ADR 0029 amendment of 2026-11-07), the document stopped answering, as when a submit replaced it, so the attempt waits in `reconciling` for the next document to resume it (`document-gone`, with what the browser said as the reason: `no-receiver` when no listener was left or the page went into the back/forward cache, logged at debug as a submit's usual navigation, else `port-closed` when the listener did not answer or `send-failed`, logged at info as they may hide a fault), or the page's own reason: the worker did not authorize the step (`not-authorized`), the document was cancelled (`document-cancelled`), the operation was used (`operation-used`) or expired (`operation-expired`), the page moved to another path (`page-changed`, also with a `timeout` outcome when the wait ended on another path), a field changed under the fill (`field-changed`), the step threw (`threw`), the form was replaced (`form-replaced`), the target is missing or not writable, or a `password` handler's button no longer names the password at the press ([ADR 0048](adr/0048-password-method-button.md)), or an `authenticator` handler's no longer names an authenticator app ([ADR 0081](adr/0081-authenticator-method-button.md)) (`target-missing`), the form changed before a click (`form-changed`), an `assert` did not hold (`assert-failed`), the step was sent values it does not fill (`unexpected-values`), two of its fields name the same input (`fields-shared`), its fields are in different forms (`fields-split`), a split identifier's inputs are not the ones its recipe field names (`split-mismatch`, ADR 0089), no group of a secret's chosen characters is found from the first input its recipe field names, or the group has another number of inputs (`characters-mismatch`, [ADR 0091](adr/0091-chosen-characters-of-a-secret.md)), the worker refused the positions the page names for them, so nothing was filled or pressed (`characters-refused`, ADR 0091), an input refused its secret (`secret-refused`), the page's inputs have no value setter (`unsupported-input`), a code field's submission watch could not start (`code-watch-failed`), the form or the clicked button would send the form off the document's origin to a destination the background did not allow (`form-off-origin`), or the background could not decide that now (`form-destination-unchecked`, [ADR 0051](adr/0051-form-destinations-by-item-uri-match.md)); `unconfirmed` for an undecided completion without a confirmed sign-in (ADR 0029), `unsubmitted` while nothing was submitted yet and the login is in the document this worker began it in (ADR 0066); `fillOnly` on every entry of a fill-only login while its tab asks, which keeps it on the device (ADR 0066); `ssoChild` on every entry of the IdP's own login inside an SSO flow, which keeps it on the device and out of the badge, the first-login result, the login records and the recipe use, where its parent stands for the login ([ADR 0026, amended 2026-11-18](adr/0026-sign-in-through-identity-providers.md#amendment-2026-11-18-the-idps-own-login-is-logged-and-goes-on-past-its-submit)); on the entry where a login ends signed in or blocked (a watched login when its watch ends), how long it took: `totalMs`, `serviceMs`, `networkMs`, `personMs`, `pageMs` and `otherMs` ([timing](#request-and-login-timing)), and, when the device kept them, the sign-in methods it used (`used`) and its item holds (`held`) and why it did not use a better one (`why`), as its login record names them, kept on the device and left out of its problem line ([ADR 0055](adr/0055-login-records-sent-to-the-service.md#amendment-2026-11-18-which-sign-in-method-a-login-used)) |
 | `login.route` | warn | origin, recipe ID and revision (`recipeRevision`), the layout, the route, the sign-in methods the login used (`used`) and its item holds (`held`) as the login record names them, why it did not use the passkey or SSO method (`why`: `no-passkey-route`, `request-missing`, `answer-failed`, `sign-in-rejected`, `sign-in-shown`, `passkey-refused`, `later-start` or `unknown`; the person's pick, a fill-only login, a sign-in fill, an item whose SSO methods are none automatic, a passkey route that ended before it answered (also one that went on after its passkey button to the step asking for the account, [ADR 0060 amendment of 2026-11-18](adr/0060-recipe-layouts.md#amendment-2026-11-18-a-passkey-button-that-leads-to-a-step-asking-for-the-account)), and a cancelled, policy-changed, account-switched, wrong-account, account-not-listed or left-origin end log nothing) and the outcome; logged when the login ended, or for a login that signed in once a passkey can no longer come as its second factor (`RESULT_CORRECTION_MS`, the worker kept up meanwhile), and goes to the service ([ADR 0066](adr/0066-problem-lines-sent-to-the-service.md#amendment-a-login-that-passed-over-a-passkey-2026-11-18)) |
-| `login.code-wait` | info | origin, recipe ID and revision (`recipeRevision`), what happened to a login's wait for a code sent to the person ([ADR 0092](adr/0092-codes-and-links-sent-to-the-person.md#delivery-6-the-sent-code-handler)): `registered`, `unavailable` or `failed` (none could be registered; `reason` is the refusal or transport failure), `arrived` (a code came; `via` is the service's step that matched it, `site`, `learned` or `model`, and `reason` is `recipient-fits` or `recipient-unknown`), `typed` (the person typed into the code's inputs during the wait, or the document refused the code because they had), `recipient-differs`, `ended` (no code to type: `expired`, `ambiguous`, `spoiled`, `gone`, `stopped`, `lost`, `unreadable`, `delivered` for a fill retried after the code went in, `not-sent` or `unwatched` when the document refused the code, or a transport failure), `learned` or `not-learned` (with `sender-invalid`, `no-settings`, `settings-limit` or `save-failed`); the channel and how long it waited (`waitedMs`); never the code, its sender or recipient, or the page's title |
-| `login.handler` | info | origin, recipe ID and revision (`recipeRevision`), handler index, kind (`passkey`, `password`, `authenticator`, `totp`, `sent-code` or `detail`), step count; `entered`, `no-code-wait` (a `sent-code` handler with no wait for its code, ADR 0092), `not-shown` (a handler this login has not run yet is on the page's path, but its elements do not show as it needs; `why` names the check that decided each of its own targets, as `ok.missing`, or `code-sent.ok` for a `totp` handler's code field on a page whose words say its code was sent (ADR 0027 amendment of 2026-11-17), or, in a watch, `code-sent`, `code-unnamed` (a page whose words do not name an authenticator app) or `code-typed` (a field that holds a value) for its code field, then `sign-in-shown` when a route field still shows beside it, or `moved` when the page left the path first; logged once the login leaves the page to the person without that handler, or at once in a watch, never while the page still renders before it is entered; ADR 0066 amendment of 2026-11-07), `shown-again` (left to the person after this login ran it), `missing-fact` (the item lacks what the handler needs, including a `totp` handler's code field: the built-in TOTP field, or the flagged Text or Hidden custom field a saved binding or the default names for `totp`), `code-used` (a `totp` handler in a login that already types a TOTP code), `no-room` (the attempt's step or submission budget is spent), `detail-unlinked` (a `detail` handler, for which no usable vault field is linked yet), `detail-reprompt` (its only linked value is in an item with Bitwarden's re-prompt and the login does not hold the master password, which the chooser window then asks for), `detail-manual` (a `detail` handler whose inputs ask only for details Pateat never fills; none today), `detail-unreadable` (the linked value is no date or expiry month and year, or has too few or too many digits), `detail-unavailable` (the vault could not give the linked value), `detail-saved` (a link filled from the popup was saved after the login was confirmed), `detail-not-saved` (it could not be written and was dropped), `detail-forgotten` (a refused value's link was removed) or `detail-kept` (that link could not be written, as when the settings could not be read or written; the device then uses it no more until a later login's end removes it; ADR 0061) |
+| `login.code-wait` | info | origin, recipe ID and revision (`recipeRevision`), what happened to a login's wait for a code sent to the person ([ADR 0092](adr/0092-codes-and-links-sent-to-the-person.md#delivery-6-the-sent-code-handler)): `registered`, `unavailable` or `failed` (none could be registered; `reason` is the refusal or transport failure), `arrived` (a code came; `via` is the service's step that matched it, `site`, `learned` or `model`, and `reason` is `recipient-fits` or `recipient-unknown`), `typed` (the person typed into the code's inputs during the wait, or the document refused the code because they had), `recipient-differs`, `ended` (no code to type: `expired`, `ambiguous`, `spoiled`, `gone`, `stopped`, `lost`, `unreadable`, `delivered` for a fill retried after the code went in, `not-sent`, `unwatched` or `letters` (a code with letters for an input that takes digits only, ADR 0092 delivery 9) when the document refused the code, or a transport failure), `learned` (with `keywords`, how many keywords it learned besides the sender) or `not-learned` (with `sender-invalid`, `no-settings`, `settings-limit` or `save-failed`), `link` (a `sent` login waits on a page that says a sign-in link was sent) or `opened` (the link was opened in the login's tab; `reason` is `via-site` or `via-learned`), and for a link `ended` with `unreadable` (no link came, or one not of the site or a learned sender, or one the model check matched), `recipient-differs`, `unwatched` (the login left the link page), `ended`, `stopped`, `delivered` (the wait's link was already opened) or `update-failed` (the tab could not be moved to the link), ADR 0092 delivery 8; the channel and how long it waited (`waitedMs`); never the code, the link, its sender, keywords or recipient, or the page's title |
+| `login.handler` | info | origin, recipe ID and revision (`recipeRevision`), handler index, kind (`passkey`, `password`, `authenticator`, `totp`, `sent-code`, `link` or `detail`), step count; `entered`, `no-code-wait` (a `sent-code` handler with no wait for its code, or a `link` handler with no wait that can bring a link, ADR 0092), `link-wait` (a `link` page where the login waits, watched, for the sign-in link, ADR 0092 delivery 8), `not-shown` (a handler this login has not run yet is on the page's path, but its elements do not show as it needs; `why` names the check that decided each of its own targets, as `ok.missing`, or `code-sent.ok` for a `totp` handler's code field on a page whose words say its code was sent (ADR 0027 amendment of 2026-11-17), or, in a watch, `code-sent`, `code-unnamed` (a page whose words do not name an authenticator app) or `code-typed` (a field that holds a value) for its code field, then `sign-in-shown` when a route field still shows beside it, or `moved` when the page left the path first; logged once the login leaves the page to the person without that handler, or at once in a watch, never while the page still renders before it is entered; ADR 0066 amendment of 2026-11-07), `shown-again` (left to the person after this login ran it), `missing-fact` (the item lacks what the handler needs, including a `totp` handler's code field: the built-in TOTP field, or the flagged Text or Hidden custom field a saved binding or the default names for `totp`), `code-used` (a `totp` handler in a login that already types a TOTP code), `no-room` (the attempt's step or submission budget is spent), `detail-unlinked` (a `detail` handler, for which no usable vault field is linked yet), `detail-reprompt` (its only linked value is in an item with Bitwarden's re-prompt and the login does not hold the master password, which the chooser window then asks for), `detail-manual` (a `detail` handler whose inputs ask only for details Pateat never fills; none today), `detail-unreadable` (the linked value is no date or expiry month and year, or has too few or too many digits), `detail-unavailable` (the vault could not give the linked value), `detail-saved` (a link filled from the popup was saved after the login was confirmed), `detail-not-saved` (it could not be written and was dropped), `detail-forgotten` (a refused value's link was removed) or `detail-kept` (that link could not be written, as when the settings could not be read or written; the device then uses it no more until a later login's end removes it; ADR 0061) |
 | `login.entry` | info for `pressed` and for the first `refused` of each reason on a document, debug for `refused` with `no-return-target` or `in-progress` and for a reason the document already logged, warn for `blocked` ([ADR 0019](adr/0019-local-diagnostics-and-logs.md#amendment-what-the-log-records)'s levels) | a site's sign-in entry ([ADR 0031](adr/0031-sign-in-entry-pages.md)): origin, recipe ID and revision (`recipeRevision`) and outcome. `pressed` when the document answered that it clicked the link. `refused` with the check before the press that failed: `frame`, `storage-unavailable`, `blocked` (the revision is blocked, by this device or, through the recipe sync, by another), `tab-unavailable` (the tab could not be read), `page-changed`, `recipe-changed`, `no-return-target` (the URL names no other path of the site), `no-site`, `site-record` (the tab ran a login of the site), `site-held` (another tab's login holds it), `press-limit` (the tab pressed an entry in the last 10 minutes), `settings-unavailable`, `paused` (automatic login of the site is paused, ADR 0062), `destination-excluded`, `no-vault-match`, `in-progress` (another document of the tab is being pressed), `no-answer`, `target-missing`, `target-ambiguous`, the element's refusal (`not-link`, `script-link`, `hidden`, `no-text`, `new-window`, `download`), the `href`'s (`link-not-https`, `link-off-site`, `link-query-off-site`, `link-same-page`), `target-changed`, `cancelled`, `unconfirmed` (the document never answered the press, which still counts against the tab's limit) or `exception`. `blocked` with why the page after the press blocked the revision: `left-site`, `no-sign-in` or `sign-up`, and the detail `storage-unavailable` when the block holds in this worker only |
 | `login.state` | debug for a later page of an attempt that already settled as unknown, else info | origin, recipe ID and revision (`recipeRevision`), route; the page signs of [ADR 0029](adr/0029-local-sign-in-state.md) that show, as flags: a sign-in element of the route (`s1`), a password input not for a new password and not in a form with two or more shown password inputs (`s2`), a code input (`s3`), a CAPTCHA widget (`s4`), a passkey request of the top document after the step, outside conditional mediation, and, when the step itself asked for a passkey (the `passkey` route's step or a `passkey` handler's click), after Pateat's last answer to it (`s5`), a new invalid mark on the step's sign-in inputs (`f1`) or new alert text, read as the fill check reads it (`f2`), next to the sign-in fields in the submitted document, or, with `reshown`, any invalid mark on the route's sign-in inputs or any text of an alert next to the form in the first new top document after a password submission, within 30 seconds of it, that shows the sign-in form again, a signed-in marker on any path (`e1`), the username in the header or navigation (`e2`), the return target the sign-in page's URL named (`e3`); and what the ADR would do (`rejected`, `unknown`, `continuing`, `signed-in`, `judge`); `settled` for a later page of an attempt that already settled as unknown; `reshown` when S1 holds in the first new top document after the attempt's password submission, announced within 30 seconds of it, where `rejected` needs no CAPTCHA (`s4`) and also ends a watched login. When S1 holds without `reshown`, `reshownMiss` says why: no effect step of the attempt is known (`no-effect`, as after a worker restart), the last one asked for a passkey (`passkey-step`) or did not submit (`not-submit`, as an `advance`), the page is the document the step ran in (`same-document`), no other top document came within 30 seconds of the step (`late`), or the page is a later document than the first one that did (`later-document`). With `reshown` and no F2, `alertMiss` says why no alert next to the form counted: none outside the sign-in inputs shows text (`no-alert`), none of the route's sign-in elements is a single shown writable input (`no-input`), or the first rule failed by the region closest to counting: its nearest common container with the form is the body or the root (`body`), or holds page chrome (`chrome`), another form that asks for input (`other-form`) or the main area (`main`). Both are codes only, never page text. When an `advance` whose next step is on its own path ([ADR 0013](adr/0013-service-held-recipes-and-settings.md)) settles without being confirmed, four more codes say why, each listing up to four of that step's targets in order, joined by `.`: their states as the content script measured them just before the advance (`advanceBefore`: `missing`, `unique`, `ambiguous`, `unusable`, or `unmeasured` without that measurement, as after a worker restart), their states with the same requirement when it settled (`advanceAfter`), the check that decided each of those (`advanceWhy`, which explains `advanceAfter` only: `ok`, `missing`, `matches-2` to `matches-9` for several elements, 9 or more; for the input or button test, an element the content script's visibility check does not see, under a `hidden` attribute (`hidden-attr`) or not rendered otherwise (`not-rendered`), or one it sees that is disabled, read-only or no such control (`not-writable`, `not-clickable`); or else the first reason the page's description does not see the element: an `inert`, `aria-hidden` or `hidden` attribute (`hidden-attr`), not rendered otherwise (`not-rendered`), moved before the page's start (`off-start`), transparent and neither fading in, shown by its own label nor over boxes drawn for it (`transparent`) or under 2 pixels (`tiny`)), and whether the page was on the step's path (`advancePath`: `same` or `other`). They are read in a top document only, once, just before the sign-in state is read once the result's budget ran out (2026-10-19, agent change after UNSW's stall after Next). Logged for a page after an effect step that no check explained, before the judge is asked. On the `password` and `passkey` routes a `signed-in` reading of the loaded document after a step that is not an `advance` is logged once, as it completes the login, also before the result's budget ran out (ADR 0029, amended 2026-11-03); readings that act on nothing before the budget are not logged. Once the budget ran out, a reading of a document still loading is taken again, afresh, once its `load` event fired (at most 10 seconds) and that reading is the one logged, for every decision but `unknown` and for an `unknown` reading of the sign-in form shown again with its password input and no other sign, before the tab asks again (ADR 0021 D). A confirmed `signed-in` completes the login without the judge and a confirmed `rejected` ends it `credential-rejected` on the `password` route, and on the `passkey` route of a recipe with a passkey button only in a document other than the one Pateat's answer to the step's passkey request went to and the one the step ran in, once that answer went back; otherwise it rejects no credential there and goes on as before (amended 2026-11-08); the rest go to the judge as described above (ADR 0029). E1 reads the recipe's signed-in markers as the completion check does: a marker counts on any path, but not while one of its `absent` elements is there, even hidden, except in a new document after the login's own step, where only a shown one counts ([ADR 0029 amendment of 2026-11-21](adr/0029-local-sign-in-state.md#amendment-a-sign-in-form-kept-hidden-after-the-submit-2026-11-21)). A login in a frame is read in its frame's document, where `reshown` is read in the first new document of that frame and the advance codes are read too ([ADR 0086](adr/0086-logins-in-frames-like-top-pages.md)) |
 | `login.move` | info | a login's tab moved to a page of another origin that did not complete it ([ADR 0022](adr/0022-login-attempts-per-tab-and-origin.md)), logged unless the judge decided the move (`recipe.judge` with `moved`): that page's origin, recipe ID and revision (`recipeRevision`), route, and why. The login then ends without resubmitting (`login.attempt` on its own origin) unless `kept` below, and the new page may start its own login; nothing of the ended login runs on that page. The reasons: no step fits the move (`no-factor`, as a move to another site right after an identifier's Next with no password, code or passkey answer, whose page asked for no passkey once read, or any move more than 30 seconds after the login's last step or credential step, such as another site the person opens in the tab of a login settled as unknown or watched, whose page is not read), the account has no username to look for after a step that sent no credential (`no-username`), the page could not be read (`unreadable`), shows a password field, code input or CAPTCHA (`sign-in-shown`) or asked for a passkey since the step (`passkey-request`), or never read quiet twice (`not-quiet`); `frame` when a frame of the new page announced first and ended the login; a frame that announced first while the top page could still complete or hold the login is refused `tab-busy` and asked to announce again once the top page ended it. A login in a frame whose page was replaced, by a new top document or by a URL change in place once the frame went away, within 30 seconds of its last step or during its watch, is read the same way on the tab's new page, with `no-vault-match` when the login's item does not match that page's URL; it then ends `cancelled`, or where it stopped when watched ([ADR 0086](adr/0086-logins-in-frames-like-top-pages.md)). `page-gone` with `kept` when the page went away before its quiet readings answered, as a redirect through another page does: the login is not ended there, and the tab's next page is checked instead, which must still come within the same 30 seconds; a page that goes away while it is judged still ends the login. `passkey-request` with `kept` when the page, of any site, asked for a passkey at most 30 seconds after the step: the login waits for the tab's next page, which a passkey answered there with the login's own item lets complete it |
@@ -2879,8 +2961,10 @@ as before; changing the provisional log level does not change it (ADR 0038).
 | `recipe.judge` | warn for `retry` after a request that failed (any reason but `not-connected`, where nothing was sent), for an undecided answer that completed the login (`completed`, ADR 0029, also a `not-sent` page of click layers only) or that did not complete it only because a disabled field was left out or the login stops before its item's missing password (`notCompleted`), and for a watched login's `unclear` or `challenge` or its `not-sent` `page-limit`, which leave it without a result (ADR 0027), else info; `unclear` stays info even with a failure code such as `timeout`, since it also covers permanent refusals such as `already-judged`, and its reason tells them apart; `sent` is logged just before the request leaves the device and is kept because it is all that is left when no answer comes | origin, recipe ID and revision (`recipeRevision`), route; `sent` when the page goes out, then the verdict (`signed-in`, `rejected`, `challenge`, `optional`, `unclear`, `retry`); for `unclear` and `retry`, the transport, service or model code (for example `already-judged`, `busy`, `timeout`), or `no-layout` for a login on a recipe without a layout key, as the probe build's, which is never sent ([ADR 0060](adr/0060-recipe-layouts.md)); for a returned revision, whether this login took it over; `watched` for a page of a watched login; `rejudge` for a page with no sign whose route input is hidden in a closed dialog, watched or not, never one whose code field's words say where its code comes from, which the service judges afresh for that login and keeps nothing of ([ADR 0029 amendment of 2026-12-10](adr/0029-local-sign-in-state.md#amendment-a-closed-sign-in-dialog-2026-12-10)), kept on the device and left out of a problem line (the service's inference log has it for each request it received); `completed` when the judge did not decide a page with no sign and no evidence, or found it `optional` ([ADR 0065](adr/0065-optional-pages-after-a-sign-in.md)), and the login completed on it, or with `not-sent` `no-candidates` when a page of click layers only completed it unconfirmed without a request, else with `emptyMiss` naming the first condition that kept it from completing ([ADR 0029 amendment of 2026-11-28](adr/0029-local-sign-in-state.md#amendment-a-page-with-nothing-to-describe-completes-unconfirmed-2026-11-28)); `moved` for a page of another origin of the site that a login's tab moved to, on any route, right after a step that sent no password, code or passkey answer, as an identifier's Next, or a page that replaced a frame login's page during its watch past its credential's 30 seconds (ADR 0086), judged once, whose verdict alone decides the login (ADR 0022, amended 2026-11-08: within 30 seconds of such a credential step a quiet page of any site completes the login without the judge), with that page's origin; `disabledLeftOut` on each entry of a page whose description left out a disabled field that may not be a sign-in field, which completes the login only on `signed-in`, and `notCompleted` (`disabled-left-out`) when an undecided answer would otherwise have completed it (ADR 0029), or `hidden-field` when a route's sign-in input is kept hidden in a new document after the login's own step, or in a closed dialog on a page with no sign, which completes the login only on `signed-in` ([ADR 0029 amendment of 2026-11-21](adr/0029-local-sign-in-state.md#amendment-a-sign-in-form-kept-hidden-after-the-submit-2026-11-21)), or `password-empty` for a login that stops before its item's missing password, which ends `challenge` instead ([ADR 0036](adr/0036-passkey-after-the-identifier.md)); `stop` (`password`) on each entry of the page judged at such a login's stop for a passkey button beside the password field, `not-sent` with `stop-judged` when the attempt sent it already, or with `chooser` for a chooser login's stop, which the service does not judge; `beside` on each entry of a page sent beside the sign-in form for a `detail` handler ([ADR 0061](adr/0061-personal-details-during-a-login.md)); `not-sent` when the page after an effect step is not sent to the judge, with why: the step's two pages, or the watch's, were already sent (`page-limit`), a sign-in field of the route is still there on a sign-in path, even hidden, or shown in a new document after the login's own step (ADR 0029 amendment of 2026-11-21), and on a page with no sign also not when it is only hidden in a closed dialog, whether or not another modal dialog is open ([ADR 0029 amendment of 2026-12-10](adr/0029-local-sign-in-state.md#amendment-a-closed-sign-in-dialog-2026-12-10)), with no form beside it to judge (`sign-in-shown`), a signed-in marker shows but does not prove the sign-in, as more than once or beside one of its `absent` elements, except on a page whose route input is hidden in a closed dialog, sent with `rejudge` instead (`marker-shown`), one that cannot be filled and may be a sign-in field (`unfillable-field`: a password or email input, one with any autocomplete token the description carries other than `off`, such as `username`, `current-password`, `one-time-code` or a personal-data token such as `tel`, or a short numeric field; other read-only, disabled, transparent or tiny fields, as a read-only date picker, are left out, and so is a read-only field that holds a value, by the login page's rule above, whatever its other tokens, so a signed-in page whose only field it is is complete), one that may be a sign-in field without a usable locator, as above, except a password field of a form with two or more of them or for a new password (`unlocated-field`; other fields without one are left out), more than 48 fields (`too-many-fields`), nothing to describe (`no-candidates`), a description that fails its schema (`unsupported-page`; a path that may carry a token is sent with `[id]` instead, as on every page since ADR 0039), an extractor that threw (`extract-error`), a response that fails its check (`invalid-page`), a cancelled login (`cancelled`), a page that changed meanwhile (`page-changed`) or could not be asked (`unreachable`), a username that could not be read to hide it (`username-unread`) or that shows where it cannot be hidden (`username-shown`), a sign-in page after a recipe's final `advance` step, which is sent to continue the recipe instead (`continuation`), a watched login's code page whose description does not name an authenticator app (`code-unnamed`, ADR 0027 amendment of 2026-11-17), a stay-signed-in question whose Yes button was pressed instead ([ADR 0065 amendment of 2026-11-22](adr/0065-optional-pages-after-a-sign-in.md#amendment-2026-11-22-a-native-login-presses-yes-on-a-stay-signed-in-question)) (`stay-signed-in`), or, for a `moved` page, a recipe revision no longer at hand (`recipe-unavailable`) or no paired service (`no-service`); once answered or failed, how long the request took: `roundTripMs`, `serverMs`, `networkMs`, `tokenMs` and `modelMs` ([timing](#request-and-login-timing)) |
 | `recipe.sample` | debug for `sent`, `recent`, `gone` and `not-sent`, info for `kept` and `refused`, warn for `failed` | origin, recipe ID and revision (`recipeRevision`), route; a repeat login's signed-in page sample ([ADR 0029](adr/0029-local-sign-in-state.md#amendment-signed-in-page-samples-2026-10-18)): `sent` just before it leaves the device, then `kept` (the service logged it), `recent` (the service had a sample of the recipe and branch from the last 30 days), `gone` (a 404: the service no longer holds the recipe revision, as when it was revoked meanwhile), `refused` (a 400: the service turned the page away, as one still showing a fill field of the route) or `failed` with the transport's code or `device-rejected`; `not-sent` with why when one was due: the page changed (`page-changed`), the site was paused since the login started (`paused`, checked again just before the request), the settings could not be read, the description's own `not-sent` codes of `recipe.judge`, a disabled field left out (`disabled-left-out`) or a record that could not be stored (`storage-unavailable`). Nothing is logged when no sample is due, or for a login on a recipe without a layout key, as the probe build's, whose sample the service could not file (`no-layout`, [ADR 0060](adr/0060-recipe-layouts.md)) |
 | `recipe.repair` | info for `due`, else debug | origin, recipe ID and revision (`recipeRevision`) of a generated recipe whose page was or was not sent for repair ([ADR 0041](adr/0041-repair-stale-recipes.md)); the outcome `due` or `skipped`, with why it was skipped as `reason`: `status`, `unusable`, `no-detail`, `after-sign-in`, `signed-in`, `running`, `held`, `repeat`, `unavailable`, `no-listed-account` for a list by names that names no matching item and shows no control for another account ([ADR 0079](adr/0079-passkey-button-beside-an-account-list.md)), or a generation miss such as `no-vault-match` |
-| `recipe.unfit` | info for `claimed` and `newer`, warn for `not-sent`, else debug | origin, recipe ID and revision (`recipeRevision`) of a new login's recipe the chosen item cannot run ([ADR 0058](adr/0058-automatic-recipe-removal.md#a-a-recipe-the-chosen-item-cannot-run), amended by ADR 0041); `route`, the route the item would take that the recipe lacks (`passkey` or `password`); the outcome: `newer` when a pull brought a newer revision, which the page tries before any repair, or the repair's claim: `claimed`, `not-due` with `not-connected`, with `no-form` when a passkey-only recipe's page shows no sign-in or identifier input, nor a list of accounts beside its button (sent as a list, ADR 0079), at that moment ([ADR 0053](adr/0053-passkey-only-generation.md)), or when the `password` route of a recipe that has one but fills no password with it is missing and the page shows no writable password input outside a one-time-code or new-password form ([ADR 0058 amendment of 2026-11-17](adr/0058-automatic-recipe-removal.md#amendment-2026-11-17-a-route-that-fills-no-password)), so nothing is claimed or sent, or without a reason when this device sent one for the recipe and route in the last 3 days, or `not-sent` with `storage-unavailable` or `error`; as `detail`, the plan's refusal (its `no-route` detail, such as `password-empty:no-advance` or `no-totp`, or its reason) |
+| `recipe.unfit` | info for `claimed` and `newer`, warn for `not-sent`, else debug | origin, recipe ID and revision (`recipeRevision`) of a new login's recipe the chosen item cannot run ([ADR 0058](adr/0058-automatic-recipe-removal.md#a-a-recipe-the-chosen-item-cannot-run), amended by ADR 0041); `route`, the route the item would take that the recipe lacks (`passkey`, `password`, or `sent` for an item with a username and nothing else on a recipe whose start page types it, [ADR 0092 delivery 8](adr/0092-codes-and-links-sent-to-the-person.md#delivery-8-the-sent-route-and-the-link-page)); the outcome: `newer` when a pull brought a newer revision, which the page tries before any repair, or the repair's claim: `claimed`, `not-due` with `not-connected`, with `no-form` when a passkey-only recipe's page shows no sign-in or identifier input, nor a list of accounts beside its button (sent as a list, ADR 0079), at that moment ([ADR 0053](adr/0053-passkey-only-generation.md)), or when the `password` route of a recipe that has one but fills no password with it is missing and the page shows no writable password input outside a one-time-code or new-password form ([ADR 0058 amendment of 2026-11-17](adr/0058-automatic-recipe-removal.md#amendment-2026-11-17-a-route-that-fills-no-password)), so nothing is claimed or sent, or without a reason when this device sent one for the recipe and route in the last 3 days, or `not-sent` with `storage-unavailable` or `error`; as `detail`, the plan's refusal (its `no-route` detail, such as `password-empty:no-advance` or `no-totp`, or its reason) |
 | `passkey.request` | info | the passkey report described in [development](development.md#why-a-passkey-request-was-delegated), with `confirm-fill` as the delegate reason for a re-verification after Pateat's login in the tab ([ADR 0035](adr/0035-page-kinds-per-site.md#passkey-re-verification)) |
+| `card.form` | warn for a call that `failed`, debug for a judgement read from the device's cache and for `not-sent`, else info; never sent to the service ([ADR 0066](adr/0066-problem-lines-sent-to-the-service.md#amendment-card-judgement-lines-stay-local-2026-12-11)) | a payment page's card judgement ([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-triggers-and-the-kept-judgements)): origin, the `document` (`top` or `frame`), the `trigger` (`page` or `popup`), the `outcome` (`judged`, `abstained`, `failed`, `unavailable`, `skipped`, `not-sent`, or `page` for a look's result), the `reason` code (a send condition such as `no-card`, `site-paused` or `personal-details-off`, an abstention, the call's failure, or a call not made: `card-form-limit`, `send-limit` or `path-limit`), its `source` (`call` or `cache`), how many card inputs (`details`) and frames (`frames`) it named, or for `page` the documents (`documents`) and frames filled (`frames`) and whether they make one card form (`complete`), and the call's time (`ms`); never a value, a card digit or the page's text |
+| `card.fill` | info for a document or fill that `filled` and for a shortcut press that opened the popup (`popup`), else warn, as for a press whose popup could not open (`:not-opened`); never sent to the service ([ADR 0066](adr/0066-problem-lines-sent-to-the-service.md#amendment-card-judgement-lines-stay-local-2026-12-11)) | the popup's card fill ([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-popups-fill)): origin, the `document` (`top` or `frame`) for a document's line, the `outcome` (`filled`, `not-filled`, or for the fill's own line a failure such as `page-changed`, `not-ready`, `busy`, `unavailable`, `no-master-password` or `form-changed`), the document's `reason` code (as `input-hidden`, `form-destination`, `not-authorized` or `form-changed`, also logged as a `not-filled` document line when a filled document later reports that its form changed and its values were taken back, or `rejected` for a value the page marked invalid), the card details filled or to fill as codes (`details`, as `card-number:card-code`), the documents (`documents`) and frames (`frames`) filled, whether the master password was asked (`reprompt`) and the time (`ms`); `via` `shortcut` on the lines of a fill the card shortcut started, whose own line also names `by` why its card was chosen (`only`, `site-default`, `page-digits`, `default` or `last-used`), and the shortcut's `popup` line with why it opened the popup (`no-section`, `not-ready`, `conflict`, `undecided`, `watching`, `page-changed`, `not-a-card`, with `:not-opened` when it could not); never a value, a card digit or a card's name |
 | `passkey.create` | info | the registration check described in [development](development.md#why-a-passkey-request-was-delegated) |
 | `error.unhandled` | error | `error` or `rejection`, class name, message only when it is a Pateat error code, up to five `file.js:line:column` positions inside the extension |
 | `log.dropped` | warn; debug when only `debug` events were dropped | origin, the dropped event's name (`dropped`) and how many of it were dropped over the page limit |
@@ -3155,8 +3239,9 @@ worker (`apps/extension/src/service/problems.ts`) sends the local log's `warn` a
 `detail-unavailable` or `detail-unfit`, a `login.code-wait` that was `unavailable`,
 `failed`, `ended`, `recipient-differs`, `typed` or `not-learned`, and a
 `recipe.generate` that was `skipped`, `abstained` or `unavailable`),
-except passkey reports (`LOCAL_ONLY_EVENTS`), the lines of a fill-only login of a tab
-that asks, which carry `fillOnly` (`login.start`, `login.attempt`, `login.exception`),
+except passkey reports and card judgement lines (`LOCAL_ONLY_EVENTS`), the lines of a
+fill-only login of a tab that asks, which carry `fillOnly` (`login.start`,
+`login.attempt`, `login.exception`),
 and the `login.attempt` lines of the IdP's own login inside an SSO flow, which carry
 `ssoChild` (both in `LOCAL_ONLY_FLAGS`;
 [ADR 0026, amended 2026-11-18](adr/0026-sign-in-through-identity-providers.md#amendment-2026-11-18-the-idps-own-login-is-logged-and-goes-on-past-its-submit)),
@@ -4006,7 +4091,7 @@ counted per UTC day, each once before its first model call whatever fallbacks it
 in `card_form_judgements` on the service (deleted with the owner's request log) and in
 `pateat.device-generation.v1` on an unpaired device; a paired device's own key is
 checked against the count on its request's first pass only, so a request it paid calls
-for is never refused for it. Nothing triggers it yet. The extension has its transport
+for is never refused for it. The extension has its transport
 (`apps/extension/src/service/card-form.ts`), which keeps a judged answer only when its
 inputs and frames are the request's own and a `same-site` frame is of the page's site
 (`cardFormResultFits`), and the request's making
@@ -4030,11 +4115,142 @@ site (`cardFrameFillRoles`): a frame of the page's site on the page's scheme is
 `same-site`, and the outermost frame of another site on its chain fills it only when
 judged `payment-provider` and never when that frame has no origin. A payment frame
 inside a frame of another origin of the page's site, and inputs in an `about:blank` or
-`srcdoc` frame, are not described. A local hint (`showsCardHint`: a `cc-*` token or
-a card word in an input's own texts, read in the document that holds it) will decide
-when a document is described. Sign-in recipes, the synced detail links and the sign-in
-judge take the sign-in details only (`signInDetailSchema`), never a card's holder name
-or brand.
+`srcdoc` frame, are not described. Sign-in recipes, the synced detail links and the
+sign-in judge take the sign-in details only (`signInDetailSchema`), never a card's
+holder name or brand.
+
+When a payment page is sent
+([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-triggers-and-the-kept-judgements),
+widening the pages observed of
+[ADR 0016](adr/0016-recipe-generation-trigger.md#amendment-2026-12-11-payment-pages-with-a-card-hint)):
+every https document watches for the local hint (`showsCardHint`: a `cc-*` token or a
+card word in an input's own texts) at the page's own changes, at most every 500 ms, and
+tells the worker (`card.page`) when one first shows or a new hinted input shows; the top
+document, once asked (`card.ask`) or hinted, also tells of new frame elements. Such a
+report from any document of the tab, or the popup's `card.ensure` for the tab, starts
+one look at the tab's page; a later trigger makes it look once more when it ends, at
+most four looks a run. A look asks the page nothing and sends nothing unless the synced
+policy allows a card item, the top page is https on an allowed site that is not excluded
+or paused, `personal-details` is not `off` for its host and a pairing or a device key
+can judge; the first condition that fails is kept as the tab's `blocked` reason. The top
+document goes first, then, only once it is judged, at once, each frame the top page's
+judgement lets be filled (`cardFrameFillRoles`) whose host is https and allows
+`personal-details`. A document whose inputs and frames did not change keeps its last
+outcome: a page is judged again only when it changes. The device keeps judgements in
+`pateat.card-forms.v1` (`storage.local`, trusted contexts, 200 entries, oldest first)
+per origin, path and kind of document; one covers a later description only when every
+input (by role and locator) and frame (by browser-given origin and the element's `id`,
+`name` and `title`) is one it described, so a page with another input or frame is sent
+again, a frame added later never takes a judged role, and an `unclear` frame is not
+kept. An abstention is kept; a call that gave no judgement is made again only for other
+inputs or frames, at most four calls a document and eight an origin and path an hour,
+and the daily count stops every call until the next UTC day while kept judgements still
+show. Each tab's state (`pateat.card-form-tabs.v1` in `storage.session`,
+`cardTabStateSchema`) holds the documents judged with their details by locator, the
+frames bound with their roles and whether each is filled, whether the filled documents
+make one card form (`cardFormComplete`), pending calls and the reasons nothing was sent;
+the popup reads it with `card.state`, the fill only for the top document it fills, and
+it is dropped when the tab moves to another page or closes.
+
+The popup's card section and its **Fill**
+([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-popups-fill)) are made
+from that state in the worker (`apps/extension/src/login/card-section.ts`,
+`apps/extension/src/login/card-fill.ts`), which answers `card.state` and `card.ensure`
+with the section: the top page's registrable domain (shown decoded, with its Punycode
+beside it, only when each label holds nothing but one CJK language's scripts and ASCII
+digits and hyphens, no ASCII letter among them, no character that can pass for a digit,
+a letter or a stroke beside one of another script, as `〇` beside a digit, nor one that
+can pass for a slash between two, as `ノ` in `1ノ2`, and no combining mark; else in
+Punycode alone), each host to fill, once (decoded by the same rule, its Punycode beside
+it), with the card details its documents take, the allowed card items with a
+number ordered by their last fill on this device (`pateat.card-uses.v1`), the card
+chosen for the person and why (`apps/extension/src/login/card-choice.ts`, `chooseCard`:
+the only card, else the site's default, else the one card the page's last four digits
+or brand decide, else the default for all sites; none, marked as a conflict, when the
+site's default and the digits' card differ), the person's default cards among the cards,
+and neutral reasons nothing can be filled. The section's "Use as default for this site"
+and "Use as default for all sites" send `card.default` (popup only, `scope` `site` or
+`all`), and the worker writes the card's provider account and item ID for the top
+page's registrable domain or for all sites, or clears it; a card without a synced
+reference (`noDefault`) offers neither
+([default cards](adr/0035-page-kinds-per-site.md#implementation-of-the-default-cards)).
+It shows under "This page" whatever `popupPageSection` says. Only a press of **Fill**
+(`card.fill`), or of the card shortcut below, fills a card: the worker checks the state,
+the settings and the item again, asks a re-prompt card's master password every time,
+reads the site's pause again, refuses a document on a site the exclusions or the allowed
+sites leave out, runs one **Fill** at a time per tab, and sends each document its inputs
+without values (`card.fill.document`), one document after another so no two scroll the
+tab at once. Each document checks its inputs are found once, fit their detail, sit in
+one form, show once scrolled into view (at least 8 by 8 pixels inside the viewport with
+their centre in it, not clipped by their own clip or their containing blocks up to the
+top layer, not covered at their centre nor around it, read with every element made
+hit-testable so an overlay of `pointer-events: none` counts, where only an element that
+draws nothing at the point read or a label of the input without a background over it may
+lie there, judged by what it draws (a border only along its side, an inset shadow only
+in its bands inside its edges, an outer shadow only past its box, nothing drawn at an
+opacity or alpha under 0.5, an element around the input only by its outline and by what
+a `::before` or `::after` painted after the input draws at the point, so a text field's
+underline or a focus ring along its edge does not count, and lengths at the element's
+CSS zoom), a shadow tree found there read through when it can be read, and where an
+element still of `pointer-events: none` or `inert`, an outline, an outer box shadow or a
+top-layer backdrop (not an earlier modal dialog's) that clicks cannot find but that may
+be drawn over them refuses them too; between the characters typed only what clicks find
+is read, and the whole check runs again once an input is typed
+(`apps/extension/src/page/card-covered.ts`; defence in depth, since the page's scripts
+can read a filled value anyway, with the gaps the ADR lists), drawn at an opacity of at
+least 0.5 with every element around them and through no SVG filter or mask, their text
+not transparent; in a frame, whole inside the frame's viewport within a pixel's rounding
+and whole in the tab's view as Chromium's observer reads each input afresh, in a frame
+its visibility tracking reads as shown and uncovered, and each frame element around it
+of the frame's own origin not masked, clipped by a `clip-path` other than an `inset()`
+or reference box, filtered or transparent) and are sent nowhere it refuses, then asks
+for its values (`card.fill.authorize`) with its destinations off its origin, which the
+worker allows only on https and the document's or the top page's registrable domain. The
+worker makes each document's values when it asks, answers once every document has its
+own and the tab is unchanged, and each document gets only its own values, once the one
+before it filled and the tab, its state and the settings are read again; a frame's
+document gets them only once the tab's top document vouched for its frame element and
+each one around it by the same rules (`card.fill.frame`, as the observer inside a frame
+of another origin sees no mask around it and only a clip's bounding box) and the frame
+reported the nonce that vouch posted it. A document that cannot fill stops the fill, and
+each one that filled is told to take its values back (`card.fill.clear`); one still
+unanswered a second past the fill's 15-second bound is given up, which ends the fill and
+the tab's lock, and is sent `card.fill.clear` too, so a fill still running there stops
+and takes back what it typed. Each document types its values in, replacing what the
+inputs held; a brand is chosen by its name in an option's or radio button's text. A
+replaced input, a new destination or the page emptying a value takes the values back
+(`form-changed`) until the form is submitted, the document is left, each filled input
+was edited or is gone, or 10 minutes pass. Each document and fill logs a local-only
+`card.fill` line.
+
+The manifest's command `fill_card`, with no suggested key, is the card shortcut
+([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-keyboard-shortcut);
+`apps/extension/src/login/card-shortcut.ts`). In `commands.onCommand` the worker reads
+the popup's section for the active tab as its state is, judging nothing, takes the card
+the section chooses or else the listed card last filled on this device (`shortcutCard`),
+and runs the popup's **Fill** for it with every check that makes. What the press did
+shows on the toolbar icon's badge and in its tooltip for the tab, one notice per tab
+(owner, 2026-12-11 15:45 UTC; `apps/extension/src/login/card-notice.ts`): a green `✓`
+with "Pateat filled Visa: Card number, Security code → shop.example", a red `!` with why
+nothing was filled, or an amber `?` when the popup could not open. The login badge draws
+it below a waiting account choice, a model request and a code wait, over the rest. It
+ends when the tab moves to another page or closes, when a page loads after a press that
+filled nothing, when no document still watches a filled card's fill or the page took its
+values back, or 10 minutes after the press at the latest (an alarm wakes a stopped
+worker for that); `storage.session` (`pateat.card-notices.v1`) keeps it across a worker
+restart, and an end that comes before a restarted worker read it wins. A filled card's
+notice also ends once the vault of its connection locks, so the card's name never stays
+in the tooltip of a locked vault, and a busy tab's once the fill that holds the tab
+ends. No `notifications` permission is used. The press opens the popup
+(`action.openPopup`) when the tab has no section, the section is not ready, the site's
+default and the digits' card differ, nothing decides a card, or a fill is refused with
+`page-changed`, `not-ready` or `not-a-card`. Each fill that filled every document is
+kept per tab in `storage.session` (`pateat.card-fill-watches.v1`) for at most the
+10-minute watch; once a press's fill holds the tab's one-fill lock, it asks those
+documents, for the same top document, whether they still watch the fill
+(`card.fill.watching`, a second at most each) and opens the popup when one does, so
+neither a second press nor the popup's **Fill** and a press put another card in the
+page.
 
 Split inference into independently configured recipe generation/repair and
 finite selection/classification roles. Adapters may share an underlying provider
@@ -4505,29 +4721,38 @@ use in `recipe_layout_uses` and which call made each part of a recipe in
 `recipe_unit_sources` ([recipe layouts](#recipe-layouts)), as described in
 [its README](../services/api/README.md).
 
-The owner part `codeSenders` holds at most 300 senders learned for a site's codes, each
-`{ site, channel, sender, learnedAt }`: the site's registrable domain, `email` with the
-lowercase authenticated domain fumi offers (the From domain with an aligned DKIM
-signature), or `sms` with the trimmed sender the phone reported (at most 32 characters),
-and the ISO 8601 instant it was learned. There is one entry per site, channel and
-sender, ignoring case (`codeSenderKey`); `learnCodeSender` replaces an entry learned
-again in place with its new instant and, past 300 entries or 32 KiB of JSON
+The owner part `codeSenders` holds at most 300 senders and keywords learned for a site's
+codes. A sender is `{ site, channel, sender, learnedAt }`: the site's registrable
+domain, `email` with the lowercase authenticated domain fumi offers (the From domain
+with an aligned DKIM signature), or `sms` with the trimmed sender the phone reported (at
+most 32 characters), and the ISO 8601 instant it was learned. A keyword is
+`{ site, channel, keyword, learnedAt }`: a word that names the site in a mail's sender
+or subject, or an SMS's sender or text, NFKC-normalized, 2 to 40 characters, holding a
+letter and no `[code]` or `[link]` (`codeKeywordShaped`, ADR 0092 delivery 9); the list
+is read by that shape alone. A keyword is learned only when the rule of what is learned
+takes it (`codeKeywordAllowed`: at least 3 characters, or 2 in Chinese, Japanese or
+Korean writing; shaped like a name; no generic word of the contract's stop list), and
+`learnedCodeWaitSenders` leaves out a stored one it no longer takes. There is one entry
+per site, channel and sender, ignoring case, and one per site, channel and keyword after
+NFKC, ignoring case (`codeSenderKey`); `learnCodeSender` replaces an entry learned again
+in place with its new instant and, past 300 entries or 32 KiB of JSON
 (`MAX_CODE_SENDERS_BYTES`), drops the entry learned longest ago, and device sync merges
 the list entry by entry like `ssoMappings` and then drops the oldest learned past those
 caps the same way, so two devices that each learned some never refuse a merge. An import
 counts each changed sender as another setting. The `sent-code` handler learns a sender
 when a login completes straight from submitting the code it typed, which matched through
-the model check (ADR 0092, deliveries 5 and 6): the service seals which step matched the
-source (`via`: `site`, `learned` or `model`) with the value. No settings page shows or
-edits it.
+the model check (ADR 0092, deliveries 5 and 6), and with it the keywords the model named
+the site by (delivery 9): the service seals which step matched the source (`via`:
+`site`, `learned` or `model`) and, with `model`, those keywords with the value. No
+settings page shows or edits it.
 
 The extension's side of a wait (`apps/extension/src/service/code-waits.ts`, used by the
 `sent-code` handler) sends only the page's registrable domain (none for an IP address,
 `localhost` or a bare public suffix), its title, the channel, the kind, a code length
-within the contract's bounds, the site's learned senders and the public half of a P-256
-ECDH key made for that wait. `learnedCodeWaitSenders` picks a site's senders from
-`codeSenders`, the 20 learned last of each channel; the service matches the wait with
-those senders only
+within the contract's bounds, the site's learned senders and keywords and the public
+half of a P-256 ECDH key made for that wait. `learnedCodeWaitSenders` picks a site's
+senders and keywords from `codeSenders`, the 20 learned last of each kind and channel;
+the service matches the wait with those only
 ([API](../services/api/README.md#codes-and-links-sent-to-the-person)).
 The private key cannot be exported and is kept only in the worker's memory, by wait ID,
 never in storage; acknowledging or removing the wait forgets it, and a wait whose key a

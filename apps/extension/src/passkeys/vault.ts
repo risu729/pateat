@@ -180,7 +180,9 @@ export async function findVaultPasskeys(input: {
 /**
  * The passkey facts of a login's item (ADR 0027): any usable passkey (a zero counter) for an
  * RP ID the origin may use, and whether one of them is discoverable. A search that could not
- * finish counts as no passkey for its RP ID. With `related`, an RP ID of the item's own
+ * finish counts as no passkey for its RP ID, and is told by `incomplete`, so the `sent`
+ * route, which only an item without any passkey takes, is not taken on it (ADR 0092,
+ * delivery 8). With `related`, an RP ID of the item's own
  * passkeys that belongs to another site counts too when that RP lists the origin (WebAuthn
  * related origins, ADR 0084), as on `https://chatgpt.com` for a passkey of `openai.com`; it
  * is looked up only when the origin's own RP IDs gave no discoverable passkey.
@@ -189,13 +191,19 @@ export async function itemPasskeyFacts(
   source: Pick<PasskeySource, "candidates" | "rpIds">,
   account: { origin: string } & PasskeyItem,
   related?: RelatedOrigins,
-): Promise<{ passkey: boolean; discoverable: boolean }> {
-  const facts = { passkey: false, discoverable: false };
+): Promise<{ passkey: boolean; discoverable: boolean; incomplete?: true }> {
+  const facts: { passkey: boolean; discoverable: boolean; incomplete?: true } = {
+    passkey: false,
+    discoverable: false,
+  };
   const item = { connectionId: account.connectionId, itemId: account.itemId };
   const search = async (rpId: string) => {
     // Never aborted: the vault source does not cancel host queries.
     const found = await source.candidates(account.origin, rpId, new AbortController().signal, item);
-    if (!found?.complete) return;
+    if (!found?.complete) {
+      facts.incomplete = true;
+      return;
+    }
     for (const candidate of found.candidates) {
       if (candidate.counter !== 0) continue;
       facts.passkey = true;
@@ -208,10 +216,14 @@ export async function itemPasskeyFacts(
   for (const rpId of own) await search(rpId);
   if (facts.discoverable || !related || !source.rpIds) return facts;
   const stored = await source.rpIds(item).catch(() => undefined);
+  if (!stored) facts.incomplete = true;
   for (const rpId of stored ?? []) {
     if (own.includes(rpId) || !needsRelatedOrigins(account.origin, rpId)) continue;
     // eslint-disable-next-line no-await-in-loop
-    if (await related.allows(account.origin, rpId).catch(() => false)) await search(rpId);
+    const allowed = await related.allows(account.origin, rpId).catch(() => undefined);
+    if (allowed === undefined) facts.incomplete = true;
+    // eslint-disable-next-line no-await-in-loop
+    else if (allowed) await search(rpId);
   }
   return facts;
 }

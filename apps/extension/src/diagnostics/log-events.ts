@@ -639,6 +639,45 @@ export const LOG_EVENTS = {
       sinceSignIn: "count",
     },
   },
+  // A payment page's card judgement (ADR 0035 amendment of 2026-12-11): one line per
+  // document judged or not sent, and one per page with what it came to. No value, no
+  // card digit and no page text.
+  "card.form": {
+    level: "info",
+    fields: {
+      origin: "origin",
+      document: "code",
+      trigger: "code",
+      outcome: "code",
+      reason: "code",
+      source: "code",
+      details: "count",
+      frames: "count",
+      documents: "count",
+      complete: "flag",
+      ms: "time",
+    },
+  },
+  // The popup's or the keyboard shortcut's card fill (ADR 0035 amendment of 2026-12-11):
+  // one line per document it filled or could not, and one for the fill, or for a press of
+  // the shortcut that opened the popup. The details are named, never a value, a card digit
+  // or the card's name.
+  "card.fill": {
+    level: "info",
+    fields: {
+      origin: "origin",
+      document: "code",
+      outcome: "code",
+      reason: "code",
+      details: "code",
+      documents: "count",
+      frames: "count",
+      reprompt: "flag",
+      ms: "time",
+      via: "code",
+      by: "code",
+    },
+  },
   "error.unhandled": {
     level: "error",
     fields: { source: "code", name: "name", message: "code", stack: "stack" },

@@ -82,14 +82,14 @@ These limits apply to Pateat only and do not change anything in Bitwarden.
 4. If the service already holds settings, choose a **Settings profile**: an existing
    one, or **New profile with this device's site settings** with a **New profile name**.
    A profile holds the sites paused until turned back on, the allowed sites, the sites
-   that ask for the master password, the default accounts, page behavior and whether
-   Pateat logs in automatically in private windows. Devices sharing a profile share
-   these choices.
+   that ask for the master password, the default accounts, the default cards, page
+   behavior and whether Pateat logs in automatically in private windows. Devices sharing
+   a profile share these choices.
    Choosing an existing profile replaces this device's own lists with the profile's.
    Pateat asks first (**Pair and replace**) when this device has paused sites, allowed
-   sites, sites that ask for the master password or default accounts, has **Log in
-   automatically only on allowed sites** on, or has changed page behavior defaults or
-   site rules.
+   sites, sites that ask for the master password, default accounts or default cards, has
+   **Log in automatically only on allowed sites** on, or has changed page behavior
+   defaults or site rules.
 
 When pairing succeeds, the page says **This device is paired.** Pateat then syncs its
 profile's settings and the recipes from the service and keeps a copy on this device.
@@ -154,8 +154,9 @@ Bitwarden's master password re-prompt is honoured on the sites you list. Turn
 sites, a login item marked for re-prompt, and its passkeys, are used only after you
 enter the master password in Pateat's window. Elsewhere such an item is used like any
 other. Re-prompt is checked on the login item only: a personal detail from a linked
-card or identity item is filled without asking, even when that item is marked. The list
-starts empty.
+card or identity item is filled without asking, even when that item is marked. A marked
+card item filled from the popup's **Card details** asks for the master password every
+time, on any site. The list starts empty.
 
 ### Allowed sites
 
@@ -241,9 +242,11 @@ you press the page's button.
 A new verification page may be described to make a recipe, even when filling is off. A
 restarted extension worker does not replay an uncertain fill; a reloaded page is a new
 page. After a browser restart, Pateat needs a newly confirmed login in the tab before it
-fills a verification page with that login's account. **Other personal-detail forms** are
-not filled yet. Personal details asked during a login follow the **Sign-in pages**
-setting.
+fills a verification page with that login's account. Outside a login, Pateat fills only
+card forms, and only when you press **Fill** in the popup's **Card details** or the card
+shortcut below; with
+**Other personal-detail forms** set to **Off** for a site, it fills no card there.
+Personal details asked during a login follow the **Sign-in pages** setting.
 
 ### Private windows
 
@@ -299,6 +302,69 @@ host, and, when a page asks for a personal detail such as a card's number, link 
 vault item that holds it and press **Fill**.
 The service's **Sites** page lists every site with a recipe, a default account or a
 pause, one settings profile at a time.
+
+On a payment page, the popup's **Card details** (under **This page**, also while it is
+hidden) shows the site the card goes to in large type, so you can check it first (a
+non-ASCII name shows as written, with its `xn--` form beside it, only when each part
+between dots holds nothing but Japanese, Chinese or Korean script, ASCII digits and
+hyphens, with no ASCII letter mixed in, no character that looks like a digit or a
+letter, such as `〇` or `一`, next to a digit or hyphen, and no character that looks
+like a slash, such as `ノ`, between two digits or hyphens; any other shows in its `xn--`
+form alone), then the inputs Pateat fills in each part of the page, such as "Card
+number, Security code → pay.example.com", and your card items, the one you last filled
+on this device first. Pateat's AI judges which inputs take the card, and a frame of
+another site is filled only when it is judged the page's payment provider. A card is
+chosen for you when it is your only one; otherwise, in this order, when it is the site's
+default card, when the page's last four digits decide it (or, when the page shows no
+digits, when only one of your cards matches the card brand it shows), or when it is your
+default card for all sites. When the site's default card and the card the page's digits
+decide differ, none is chosen, and the popup says so. To make the chosen card the site's
+default, press **Use as default for this site**; on the site's default,
+**Stop using as default for this site** clears it. Likewise,
+**Use as default for all sites** makes it your default card for all sites, and
+**Stop using as default for all sites** clears that. The site is the page's registrable
+domain, such as `oracle.com`, never that of a payment provider's frame. The cards mark
+**Default for this site** and **Default for all sites**. On the settings page, **Cards**
+also chooses the default card for all sites and lists each site's default card, up to
+200 sites, with **Remove**. Default cards sync with your settings profile; Pateat stores
+only which vault item it is, never the card's name or number, and ignores a default
+whose item is gone, locked or no longer allowed. Choose a card and press **Fill**:
+Pateat fills the card into the page once and presses nothing. It fills nothing when an
+input is hidden, nearly transparent, covered (also by something drawn over it that lets
+clicks through, by an outline or shadow drawn over it, or by a label with a background
+drawn over it; something drawn over it at less than half opacity, such as a faint focus
+highlight, does not count, nor does a focus ring or an underline drawn along its edges,
+or the background of a label drawn around it as a filled text field) or cannot be
+scrolled into view, when the page around a frame that holds an input hides that frame
+behind something, makes it nearly transparent, masks it or clips it to a shape other
+than a rectangle, when the site is paused, or when the form would send the card to
+another site, and it takes the card details back out when the form changes after the
+fill. These checks catch the usual ways of hiding an input, not every one: a page set on
+hiding an input can still do so, as with a text shadow drawn over it, and a page's own
+scripts can read the card details once they are filled in any case, so fill a card only
+on a site you trust with it. Check the details, then submit the form yourself. Pateat
+never fills a card without **Fill** or the card shortcut, and nothing under the inputs
+or in the page's menu offers one. When nothing can be filled, the popup says why, such
+as a locked vault or a page that is still being checked.
+
+A keyboard shortcut can fill a card without the popup. It has no key until you set one:
+open `chrome://extensions/shortcuts` and give Pateat's **Fill a card into the page's
+payment form** a key. On a payment page, the shortcut fills the card the popup would
+choose, as above, or else the card you last filled on this device, with the same checks
+as **Fill** (and the master password for a card that asks for it). Pateat's toolbar icon
+then shows a green `✓` for that tab, and its tooltip names the card and where its
+details went, such as "Pateat filled Visa: Card number, Security code →
+pay.example.com". When nothing was filled, the icon shows a red `!` and the tooltip says
+why; when the popup could not open, it shows `?` and the tooltip asks you to click the
+icon. The mark goes when the tab moves to another page or the card's vault locks.
+Whether the card is still in the page is checked when the tab loads or moves, and the
+mark goes at once when the page takes the details back; otherwise it stays for up to 10
+minutes. Pateat asks for no extra permission for this. The
+shortcut opens the popup instead when no card is decided, when the site's default card
+and the page's digits name different cards, when the page is not ready (still being
+checked, paused, or showing no card form Pateat knows of), when the card item cannot be
+used, and when you press it again while the card it filled is still in the page, so a
+page never gets a second card this way.
 
 To try a login that automatic conditions have stopped, choose the page and matching
 account in the popup and press **Log in now**. It works on a paused site, in a private

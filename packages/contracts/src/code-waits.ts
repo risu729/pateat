@@ -1,8 +1,10 @@
 import * as v from "valibot";
 import {
   codeEmailSenderSchema,
+  codeKeywordSchema,
   codeSiteSchema,
   codeSmsSenderSchema,
+  MAX_CODE_SOURCE_KEYWORDS,
 } from "./settings/code-senders";
 
 // A wait for a code or sign-in link sent to the person (ADR 0092): what a device sends
@@ -13,7 +15,7 @@ export const MAX_CODE_WAIT_TITLE = 300;
 
 /**
  * The code input's `maxlength`, or its number of one-character inputs, that a wait may
- * name.
+ * name: the code's characters, letters and digits alike (owner, 2026-12-11 10:50 UTC).
  */
 export const codeWaitCodeLengthSchema = v.pipe(
   v.number(),
@@ -44,21 +46,36 @@ export const codeWaitPublicKeySchema = v.strictObject({
  */
 export const codeWaitSiteSchema = codeSiteSchema;
 
-/** Learned senders of each channel one wait may send. */
+/** Learned senders, and learned keywords, of each channel one wait may send. */
 export const MAX_CODE_WAIT_SENDERS = 20;
 
 /**
- * The site's learned senders (ADR 0092, Learned senders), from the owner's synced
- * `codeSenders`: authenticated mail domains fumi offered (the From domain with an aligned
- * DKIM signature) and SMS senders whose codes match without the model check.
+ * The site's learned senders and keywords (ADR 0092, Learned senders and keywords), from
+ * the owner's synced `codeSenders`: authenticated mail domains fumi offered (the From
+ * domain with an aligned DKIM signature) and SMS senders whose codes match without the
+ * model check, and words that name the site in a mail's or SMS's sender, subject or text,
+ * whose codes match without it too. Absent `keywords` is the same as none.
  */
 export const codeWaitSendersSchema = v.strictObject({
   email: v.pipe(v.array(codeEmailSenderSchema), v.maxLength(MAX_CODE_WAIT_SENDERS)),
   sms: v.pipe(v.array(codeSmsSenderSchema), v.maxLength(MAX_CODE_WAIT_SENDERS)),
+  keywords: v.optional(
+    v.strictObject({
+      email: v.pipe(v.array(codeKeywordSchema), v.maxLength(MAX_CODE_WAIT_SENDERS)),
+      sms: v.pipe(v.array(codeKeywordSchema), v.maxLength(MAX_CODE_WAIT_SENDERS)),
+    }),
+  ),
 });
 
 export const codeWaitChannelSchema = v.picklist(["email", "sms", "any"]);
-export const codeWaitKindSchema = v.picklist(["code", "link"]);
+/**
+ * `code` and `link` wait for that kind of value only. `any` is the `sent` route's wait,
+ * registered before the press that sends a mail when the recipe does not yet know whether
+ * the next page asks for a code or says a link was sent (ADR 0092, delivery 8): the source
+ * gives it its one code, its one link, or both, sealed together, and the page the login
+ * reaches takes the one it asks for.
+ */
+export const codeWaitKindSchema = v.picklist(["code", "link", "any"]);
 
 export const codeWaitRequestSchema = v.pipe(
   v.strictObject({
@@ -109,10 +126,17 @@ const codeWaitSourceFields = {
   /**
    * Which step of the service's check let the source through (ADR 0092, Matching):
    * `site` (mail of the site's own domain, an SMS that names it), `learned` (a learned
-   * sender) or `model` (the model check). Only a code that came through `model` teaches
-   * the extension its sender.
+   * sender or keyword) or `model` (the model check). Only a code that came through `model`
+   * teaches the extension its sender and keywords.
    */
   via: v.picklist(["site", "learned", "model"]),
+  /**
+   * With `model` only: the words of the masked sender, subject or text that the model said
+   * name the site, checked by the service (ADR 0092, Learned senders and keywords).
+   */
+  keywords: v.optional(
+    v.pipe(v.array(codeKeywordSchema), v.minLength(1), v.maxLength(MAX_CODE_SOURCE_KEYWORDS)),
+  ),
 };
 
 /**
@@ -122,6 +146,19 @@ const codeWaitSourceFields = {
 export const codeWaitPlainValueSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("code"), value: v.string(), ...codeWaitSourceFields }),
   v.strictObject({ kind: v.literal("link"), url: v.string(), ...codeWaitSourceFields }),
+  /**
+   * An `any` wait's value: the source's one code and its one link, each `null` when the
+   * source gives none, never both (ADR 0092, delivery 8).
+   */
+  v.pipe(
+    v.strictObject({
+      kind: v.literal("any"),
+      value: v.nullable(v.string()),
+      url: v.nullable(v.string()),
+      ...codeWaitSourceFields,
+    }),
+    v.check((any) => any.value !== null || any.url !== null, "An any value holds a code or link"),
+  ),
 ]);
 
 export const codeWaitStatusSchema = v.variant("status", [
@@ -132,6 +169,13 @@ export const codeWaitStatusSchema = v.variant("status", [
   v.strictObject({ status: v.literal("expired") }),
 ]);
 
+/**
+ * The answer to `DELETE /v1/code-waits/:id`: whether the wait held a code or link the
+ * service had given it (`ready`), which the device then never read, so it can tell the
+ * person that one came.
+ */
+export const codeWaitRemovedSchema = v.strictObject({ given: v.boolean() });
+
 export type CodeWaitRequest = v.InferOutput<typeof codeWaitRequestSchema>;
 export type CodeWaitSenders = v.InferOutput<typeof codeWaitSendersSchema>;
 export type CodeWaitPublicKey = v.InferOutput<typeof codeWaitPublicKeySchema>;
@@ -139,3 +183,4 @@ export type CodeWaitCreated = v.InferOutput<typeof codeWaitCreatedSchema>;
 export type SealedCodeWaitValue = v.InferOutput<typeof sealedCodeWaitValueSchema>;
 export type CodeWaitPlainValue = v.InferOutput<typeof codeWaitPlainValueSchema>;
 export type CodeWaitStatus = v.InferOutput<typeof codeWaitStatusSchema>;
+export type CodeWaitRemoved = v.InferOutput<typeof codeWaitRemovedSchema>;

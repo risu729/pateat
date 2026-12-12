@@ -23,6 +23,7 @@ import { detailInput, asksAnotherQuestion, forgetDetail, offerDetails } from "./
 import { popupDetailFill } from "./detail-popup";
 import { allowed } from "./plan-2";
 import { registerSentCode, sentCodeSubmitted } from "./sent-code";
+import { awaitSentLink } from "./sent-link";
 import type { Runtime } from "./state";
 
 /**
@@ -151,6 +152,9 @@ export async function enterHandler(
         (handler.kind !== "detail" ||
           run.metadata.handlers.some((entry) => entry.index === index))) ||
       (stop && handler.kind !== "passkey") ||
+      // Only a `sent` login, which pressed the button that sends the mail, reads a page that
+      // says a sign-in link was sent (ADR 0092, delivery 8).
+      (handler.kind === "link" && run.metadata.route !== "sent") ||
       (passwordAhead && handler.kind === "passkey") ||
       (!choosesPassword && handler.kind === "password") ||
       (!choosesAuthenticator && handler.kind === "authenticator")
@@ -166,6 +170,8 @@ export async function enterHandler(
           (target) => handler.target !== undefined && sameLoginTarget(target, handler.target),
         )) ||
         (handler.kind === "passkey" && typesPassword) ||
+        // A link page has no element: it shows when the route's fill fields are gone.
+        handler.kind === "link" ||
         handler.kind === "password" ||
         handler.kind === "authenticator");
     const targets = handlerTargets(handler);
@@ -366,8 +372,8 @@ export async function enterHandler(
         ? ("detail-manual" as const)
         : ("detail-unlinked" as const);
     }
-    // A sent code comes from the login's wait, not the item (ADR 0092).
-    if (handler.kind === "sent-code") return undefined;
+    // A sent code or link comes from the login's wait, not the item (ADR 0092).
+    if (handler.kind === "sent-code" || handler.kind === "link") return undefined;
     const fact = handlerFact[handler.kind];
     if (!run.metadata.facts[fact]) return "missing-fact" as const;
     // A login that already typed or means to type a code never goes on to another one,
@@ -479,6 +485,19 @@ export async function enterHandler(
     return true;
   }
   if (!current(rt, run)) return true;
+  // A page that only says a sign-in link was sent (ADR 0092, delivery 8): the login leaves it
+  // to the person, watched, and opens the link its wait brings in its own tab. Without a
+  // wait that can bring one, the page is the person's.
+  if (fresh.handler.kind === "link") {
+    const waiting = await awaitSentLink(rt, run, path, async () => {
+      reportHandler(fresh, "link-wait");
+      await challenge();
+    });
+    if (waiting || !current(rt, run)) return true;
+    reportHandler(fresh, "no-code-wait");
+    await challenge();
+    return true;
+  }
   if (fresh.handler.kind === "totp" || fresh.handler.kind === "authenticator") {
     // The code is made from the item's code field: its built-in TOTP, or the Text or
     // Hidden custom field its saved binding names, which the account must allow. The

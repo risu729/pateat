@@ -398,6 +398,25 @@ export function registerSignedInReaders({
     expect(observe()).not.toHaveProperty("nearCode");
   });
 
+  it("sends the texts near the first input of a code split into inputs none marked, as on SNAR", () => {
+    // ADR 0027 amendment of 2026-12-11: six text inputs, inputmode numeric, with neither a
+    // maxlength nor an autocomplete; the code's own inputs never stop the climb.
+    const digits = [1, 2, 3, 4, 5, 6]
+      .map(
+        (at) =>
+          `<input type="text" id="txtCode${at}" inputmode="numeric" aria-label="認証コードの${at}桁目">`,
+      )
+      .join("");
+    page(
+      `<h2>多段階認証</h2><form id="form1"><div>
+        <p>ご登録のメールアドレスに認証コードを送信しました。</p>
+        <div><div>${digits}</div></div>
+        <a id="lkb_CodeSubmit" href="#">認証する</a>
+        <a id="lkb_CodeReSend" href="#">認証コードを再送する (60秒)</a></div></form>`,
+    );
+    expect(signedIn().nearCode).toEqual(["ご登録のメールアドレスに認証コードを送信しました。"]);
+  });
+
   it("reads text up to six parents above the code field, below any other field to type in (ADR 0027)", () => {
     // A code input wrapped in several elements, with the sentence that names the code's
     // source outside its form, e.g. a site whose sentence sits outside the form: text in

@@ -24,7 +24,7 @@ export function registerPopupPageCases({
       ["popup-page-recipe", "This site has a recipe for this page."],
       ["popup-page-login", "Logged in."],
     ]);
-    expect(choices.status).toHaveBeenCalledWith(7);
+    expect(choices.status).toHaveBeenCalledWith(7, "https://bank.example");
     // The section comes first, before the site's accounts.
     await expect.element(page.getByRole("group", { name: "Default account" })).toBeVisible();
     const section = document.querySelector("#popup-page-status")!;
@@ -214,7 +214,7 @@ export function registerPopupPageCases({
     host.settingsChanged();
     await expect.element(page.getByRole("heading", { name: "This page" })).toBeVisible();
     await expect.element(page.getByRole("link", { name: "Open the detailed log" })).toBeVisible();
-    expect(choices.status).toHaveBeenCalledWith(7);
+    expect(choices.status).toHaveBeenCalledWith(7, "https://bank.example");
     // Hidden again: the polling stops.
     replace(saved(2, hidden));
     host.settingsChanged();
