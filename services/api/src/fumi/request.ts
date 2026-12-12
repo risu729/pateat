@@ -16,8 +16,8 @@ import { FUMI_PLUGIN_ID } from "./manifest";
 // grant); no extra field is ever expected, so every object is strict and a
 // request without one of the fields Pateat requests is refused as malformed. Only where
 // fumi's ADR 0014 does not say a field is always sent is its absence taken: a missing
-// `authenticatedDomain` is `null`, as fumi gives for mail without an aligned signature,
-// and missing `signIn.codes` or `signIn.links` are empty.
+// `authenticatedDomain` is `null`, as fumi gives for mail whose From domain Cloudflare did
+// not authenticate, and missing `signIn.codes` or `signIn.links` are empty.
 
 const hex64 = v.pipe(v.string(), v.regex(/^[a-f0-9]{64}$/u));
 const field = v.pipe(v.string(), v.maxLength(MAX_OFFER_FIELD));
