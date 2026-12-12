@@ -189,9 +189,10 @@ code page; a code that arrived earlier is the person's that time.
 
 - fumi's receive time is at or after `since` and before `expires`; a source without one
   matches nothing.
-- **Mail**, by the authenticated domain fumi offers (the From domain with an aligned
-  DKIM signature), in this order (owner, 05:42 UTC). Mail that passed nothing matches
-  nothing.
+- **Mail**, by the authenticated domain fumi offers (the From domain Cloudflare
+  authenticated: DMARC passed, or the domain publishes no DMARC record and a DKIM
+  signature of it or a parent passed), in this order (owner, 05:42 UTC). Mail that
+  passed nothing matches nothing.
   1. The domain has the wait's `site` as its registrable domain.
   2. The domain is a learned sender of the wait (below).
   3. For a `code` wait only, the sender or subject holds a learned keyword of the wait
@@ -401,8 +402,16 @@ are silent; not confirmed by the owner:
   ([delivery 9](#delivery-9-codes-with-letters-and-learned-keywords)).
 - **A mail's sender is its authenticated domain** in the sealed value, as a learned
   email sender is a domain; an SMS's is the phone's `from`. The recipient is the mail's
-  `To` header (DKIM-signed when `authenticatedDomain` is set) or the SMS's line, not the
-  SMTP envelope, which for mail relayed by Gmail is fumi's own address.
+  `To` header or the SMS's line, not the SMTP envelope, which for mail relayed by Gmail
+  is fumi's own address. Since fumi
+  [097c8b3](https://github.com/risu729/fumi/commit/097c8b3) (2026-12-12) takes
+  `authenticatedDomain` from Cloudflare's verdict instead of its own DKIM check, the
+  `To` header is known to be DKIM-signed only in mail that carries sign-in links (fumi
+  still offers links only from mail whose signature covers `To`). For codes the
+  recipient check sorts mail between the owner's accounts; it does not stop a sender of
+  the authenticated domain, or a relay that kept its DMARC pass, from naming another
+  recipient. The owner accepted this weaker check over a flag or a fumi change
+  (2026-12-12 09:53 UTC).
 - **The model check runs under the judge role**: the judge's model choices, Clef's
   threshold of 0.7 for yes (0.3 or less is no, between asks Claude), and a log row with
   role `judge` and an empty recipe, rather than a third role in the model configuration
