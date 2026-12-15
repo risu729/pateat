@@ -27,7 +27,7 @@
   "devDependencies": {
     "@tailwindcss/vite": "4.3.5",
     "@types/punycode": "2.1.4",
-    "@types/react": "19.3.3",
+    "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@wxt-dev/module-react": "1.2.2",
     "tailwindcss": "4.3.5"

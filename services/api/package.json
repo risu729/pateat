@@ -22,7 +22,7 @@
   "devDependencies": {
     "@cloudflare/vite-plugin": "2.0.0-rc.9",
     "@tailwindcss/vite": "4.3.5",
-    "@types/react": "19.3.3",
+    "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "drizzle-kit": "0.31.11",
     "tailwindcss": "4.3.5"
