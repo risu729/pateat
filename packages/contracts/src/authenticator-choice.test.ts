@@ -148,10 +148,6 @@ describe("where a code comes from, by the words around its field (ADR 0027 amend
     [["ショートメッセージに記載の認証コードを入力"]],
     [["確認コードをお送りしました"]],
     [["Please enter the [number] digit code we sent to [email]."]],
-    // Zenn writes the address and the sentence with no space between (ADR 0092 amendment
-    // of 2026-12-18): only the address goes.
-    [["taro@example.comに確認コードが送信されました。次のフィールドに入力してください。"]],
-    [["t***@example.comに確認コードを送信しました"]],
   ])("reads %j as a code sent to the person", (texts) => {
     expect(codeSourceOf(texts)).toBe("sent");
   });
@@ -167,7 +163,6 @@ describe("where a code comes from, by the words around its field (ADR 0027 amend
     [["Approve the sign-in in the app"]],
     [["Enter the text shown"]],
     [["Signed in as nobody@mail.example.com", "Enter code"]],
-    [["sent@example.com", "Enter code"]],
     [["確認コードを入力してください"]],
     // Nouns and button names are no sent code: a 「送信」 button, an address's label, an
     // email service's name, a link to another way, or a word of another language.

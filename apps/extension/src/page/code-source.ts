@@ -12,10 +12,10 @@ import {
  * field (`nearCodeTexts`, each kept whatever its length), the text its `aria-describedby`
  * names without links, buttons and other controls (`nearCodeDescription`), the headings
  * of the field's part of the page (`nearCodeHeadings`), and the field's own label
- * (`fieldLabel`) and placeholder, as the service reads a judged page's (`judgedCodeSource`):
- * Zenn's sentence 「…に確認コードが送信されました。」 is its input's label only (ADR 0092
- * amendment of 2026-12-18). Only the class leaves this function: the texts are never sent
- * or logged.
+ * (`fieldLabel`, whose addresses read `[email]`) and placeholder, as the service reads a
+ * judged page's (`judgedCodeSource`): Zenn's sentence 「…に確認コードが送信されました。」 is
+ * its input's label only (ADR 0092 amendment of 2026-12-18). Only the class leaves this
+ * function: the texts are never sent or logged.
  */
 export function codeFieldSource(field: HTMLElement): CodeSource | undefined {
   const description = nearCodeDescription(field);

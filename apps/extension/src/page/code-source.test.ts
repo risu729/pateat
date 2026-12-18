@@ -189,6 +189,10 @@ describe("a sent-code handler's code field (ADR 0092)", () => {
     const zenn = { by: "label", value: "[number]-[number]" } as const;
     expect(codeFieldSource(document.querySelector("input")!)).toBe("sent");
     expect(targetCheck(document, zenn, "sent-code")).toBe("ok");
+    // A label that names neither leaves an authenticator app's page as it was.
+    document.body.innerHTML = `<form><p>Enter the code from your authenticator app.</p>
+      <label>Verification code <input autocomplete="one-time-code" placeholder="123456"></label></form>`;
+    expect(codeFieldSource(field())).toBe("authenticator");
   });
 
   it("still names a field it cannot write by why", () => {
