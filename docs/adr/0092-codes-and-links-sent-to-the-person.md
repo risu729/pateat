@@ -867,3 +867,55 @@ looks at): a login whose account was picked in the popup for that page (`source`
 as one past an account switch) skips the focused-window check; the tab was the one its
 window shows when the login was admitted (`tab-not-shown`). A login the page starts by
 itself is still checked.
+
+## Amendment 2026-12-18: a mailed code's tel input with no ID, name or label
+
+**Problem.** On 2026-12-18 at 17:08 UTC, in the owner's Chrome on build `7a18c62`, the
+`sent` route pressed **送信する** on `https://zenn.dev/enter` and Zenn mailed its code.
+The dialog then showed the code's input 0.9 s after the press:
+
+```html
+<p><code>ADDRESS</code>に確認コードが送信されました。次のフィールドに入力してください。</p>
+<input placeholder="1234-5678" required spellcheck="false" type="tel" value="">
+<button disabled>送信する</button>
+```
+
+The judge's description (inference log `01a28a20-0393-73c7-8966-7d94bdf25482`) held the
+page's buttons alone, with no input: a tel input with no `maxlength` was no sign-in
+field on a signed-in page (`mayBeSignIn`), so it needed a lasting attribute, and it has
+none; its only name, the placeholder, holds a run of digits, which a locator never
+carried. The judge had kept `unclear` for that description on 2026-12-12, answered
+`already-judged`, and the login ended `unknown-submit` with the mailed code untyped.
+
+**Decision** (by an agent, fixing the fault the owner reported on 2026-12-18 17:08 UTC,
+「ログイン完了判定がおかしい」):
+
+- A tel input that declares no `maxlength` (or one past 1024) and whose `autocomplete`
+  names nothing the description shows but `off` may be a `totp` or `sent-code` handler's
+  code field when the judge names it (`judgedCodeInput` on the service, `judgedTelInput`
+  in the extension's fill rule for `otp`). This reverses the line of ADR 0027's
+  amendment of 2026-11-07 that kept such an input out as a phone number's: the same
+  holds for the numeric text input that amendment took, and there too the judge's
+  answer, on a page whose words say where the code comes from, is what names it a code.
+  `isCodeField` is unchanged, so it makes no page a code page anywhere else.
+- On a signed-in page's description, the page's only such tel input counts as a field
+  that may be a sign-in field: it is located by its visible name as a login page's field
+  is, and one nothing can locate leaves the page incomplete (`unlocated-field`). Two or
+  more, as a phone number's parts, do not count.
+- A field's visible name (ADR 0037) reads each run of four or more digits as `[number]`,
+  as the page's description writes it, on every side that compares it (the locator
+  index, the description and the executor), so Zenn's field is
+  `{ "by": "label", "value": "[number]-[number]" }` and no digit leaves the page. A
+  name that holds `@` or three masking characters keeps its digits, so an address such
+  as `taro1990@example.com` is still refused whole rather than sent as
+  `taro[number]@example.com`. No stored locator holds such a run, as one was never
+  sent, so none stops matching.
+- The page's first code field (`firstCodeField`) is, after a code field and a
+  split code's first input, the page's only tel input that `judgedCodeInput` takes,
+  whatever text inputs it shows, so the texts near it are carried and its page's code
+  source is read from them. A plain text input's are not, as a page's only text input
+  is as often a search box. Since such a tel input may as well be a phone number's, its
+  page also carries the texts near its buttons, as a page without a code field does.
+
+The kept `unclear` row does not answer the page again: its inputs' digest now holds the
+tel input, so the judge sees the page afresh.

@@ -1,3 +1,4 @@
+import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 import {
   codeSourceOf,
@@ -5,6 +6,12 @@ import {
   namesAuthenticatorChoice,
   namesOtherThanAuthenticator,
 } from "./authenticator-choice";
+import {
+  firstCodeField,
+  judgedCodeInput,
+  loginObservationSchema,
+  type ObservedCandidate,
+} from "./observation";
 
 describe("a button that goes on to an authenticator app's code (ADR 0081)", () => {
   it.each([
@@ -221,6 +228,45 @@ describe("the code source of a judged page (ADR 0029 amendment of 2026-11-17)", 
     expect(judgedCodeSource(page(digits, ["多段階認証"]))).toBe("");
     // Five such inputs are no split code, nor a code field.
     expect(judgedCodeSource({ ...sent, candidates: digits.slice(0, 5) })).toBe("");
+  });
+
+  it("reads the only tel input with no maxlength and the texts near it, as on Zenn", () => {
+    // ADR 0092 amendment of 2026-12-18: Zenn's mailed code goes in an
+    // `<input type="tel" placeholder="1234-5678">` with no ID, name, label or maxlength,
+    // inside a dialog whose sentence says the code was sent.
+    const tel = {
+      id: "c1",
+      role: "tel",
+      target: { by: "label", value: "[number]-[number]" },
+      placeholder: "[number]-[number]",
+      group: "f1",
+    } as ObservedCandidate;
+    const button = {
+      id: "c2",
+      role: "button",
+      target: { by: "text", value: "送信する" },
+      label: "送信する",
+      group: "f1",
+    } as ObservedCandidate;
+    const sent = {
+      ...page([tel, button], ["メールアドレスでログイン"]),
+      language: "ja",
+      nearCode: ["[email]に確認コードが送信されました。次のフィールドに入力してください。"],
+    };
+    expect(v.is(loginObservationSchema, sent)).toBe(true);
+    expect(firstCodeField(sent)).toBe(tel);
+    expect(judgedCodeSource(sent)).toBe("sent");
+    // A tel input that limits its length, or names a phone number by autocomplete, is
+    // none; nor is the only plain text input, whose near texts are not carried.
+    expect(judgedCodeInput({ ...tel, autocomplete: "tel" })).toBe(false);
+    expect(judgedCodeInput({ ...tel, maxLength: 20 })).toBe(false);
+    expect(firstCodeField(page([plain("q"), button], []))).toBeUndefined();
+    // A text input beside it, as a site search, does not hide it.
+    const search = plain("search");
+    expect(firstCodeField({ ...sent, candidates: [search, tel, button] })).toBe(tel);
+    expect(judgedCodeSource({ ...sent, candidates: [search, tel, button] })).toBe("sent");
+    // Two such inputs leave the page without one.
+    expect(firstCodeField(page([tel, { ...tel, id: "c3" }, button], []))).toBeUndefined();
   });
 
   it("prefers a code field the rules take on their own", () => {

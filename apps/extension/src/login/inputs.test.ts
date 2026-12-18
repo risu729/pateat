@@ -72,7 +72,8 @@ describe("secret input rule", () => {
     ["otp", input({ type: "email" }), false],
     ["otp", longTel, false],
     // A numeric text input without a maxlength, as HCP Cloud's code input (ADR 0027
-    // amendment of 2026-11-07); never a tel input without one, as a phone number's.
+    // amendment of 2026-11-07), and a tel input without one, as Zenn's mailed code's
+    // (ADR 0092 amendment of 2026-12-18); the judge's answer names it a code field.
     ["otp", input({ inputMode: "numeric" }), true],
     ["otp", input({ inputMode: "numeric", autocomplete: "off" }), true],
     ["otp", input({ inputMode: "numeric", autocomplete: "username" }), false],
@@ -83,7 +84,9 @@ describe("secret input rule", () => {
     ["otp", input({ inputMode: "numeric", maxLength: 0 }), false],
     ["otp", input({ maxLength: 0 }), false],
     ["otp", input({ inputMode: "numeric", maxLength: 2000 }), true],
-    ["otp", unboundedTel, false],
+    ["otp", unboundedTel, true],
+    ["otp", input({ type: "tel", autocomplete: "tel" }), false],
+    ["otp", input({ type: "tel", maxLength: 2000 }), true],
     ["hidden", input({ inputMode: "numeric" }), false],
     ["hidden", password, true],
     ["hidden", declared, true],

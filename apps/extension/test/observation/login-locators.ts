@@ -304,10 +304,23 @@ export function registerLoginLocators({
       { by: "id", value: "mantine-k2j4h6g8f" },
       { by: "text", value: "ログインする" },
     ]);
-    // A name redaction would change, as an example address, is never used.
+    // A name redaction would change, as an example address, is never used; a run of four
+    // or more digits, as a sample number, is read as [number] (ADR 0092 amendment of
+    // 2026-12-18).
     page(
       `<form><input id="mantine-v0zmrhrmb" type="email" placeholder="taro@example.com">
         <input id="mantine-k2j4h6g8f" placeholder="会員番号 12345678">
+        <button type="submit">ログインする</button></form>`,
+    );
+    expect(observe().candidates.map(({ target }) => target)).toEqual([
+      { by: "id", value: "mantine-v0zmrhrmb" },
+      { by: "label", value: "会員番号 [number]" },
+      { by: "text", value: "ログインする" },
+    ]);
+    // An address keeps its digits, so one with a number is never sent half redacted.
+    page(
+      `<form><input id="mantine-v0zmrhrmb" placeholder="taro1990@example.com">
+        <input id="mantine-k2j4h6g8f" type="password" placeholder="1234●●●●">
         <button type="submit">ログインする</button></form>`,
     );
     expect(observe().candidates.map(({ target }) => target)).toEqual([

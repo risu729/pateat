@@ -93,8 +93,8 @@ export function registerUnboundedCodeCases({
 
   it.each([
     [
-      "a tel input",
-      field({ role: "tel", inputMode: undefined, maxLength: undefined }),
+      "a tel input marked as a phone number",
+      field({ role: "tel", inputMode: undefined, maxLength: undefined, autocomplete: "tel" }),
       "not-code-field",
     ],
     [
@@ -120,6 +120,16 @@ export function registerUnboundedCodeCases({
   ])("drops %s without a maxlength", async (_label, candidate, why) => {
     expect(await judged([candidate, submit()], answer())).toMatchObject({
       value: { totpDropped: why },
+    });
+  });
+
+  it("keeps the code in a tel input without a maxlength when the judge names it", async () => {
+    // Zenn's mailed code's `<input type="tel" placeholder="1234-5678">` (ADR 0092
+    // amendment of 2026-12-18).
+    const zenn = field({ role: "tel", inputMode: undefined, maxLength: undefined });
+    expect(await judged([zenn, submit()], answer())).toMatchObject({
+      status: "ok",
+      value: { decision: "challenge", totp: kept },
     });
   });
 

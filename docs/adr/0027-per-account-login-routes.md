@@ -1783,7 +1783,8 @@ Decision:
   takes the same input, reading `autocomplete` as the description does: a token it does
   not describe, such as `transaction-amount`, counts as none (`cc-csc` did until ADR
   0035's amendment of 2026-12-11). A `tel` input without a `maxlength`
-  still does not, as a phone number's field is one, nor a number input.
+  still does not, as a phone number's field is one (until ADR 0092's amendment of
+  2026-12-18, which takes it too), nor a number input.
 - Only the judge's code takes such an input on the service. `isCodeField` is unchanged,
   so such an input does not make a page a code page anywhere else: the service never
   plans a recipe's own `totp` slot into it, and it counts for neither the sign-in
