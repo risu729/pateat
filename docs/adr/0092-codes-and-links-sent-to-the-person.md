@@ -953,3 +953,19 @@ closed", which the owner read as wrong.
   「Pateat が入力する前にタブが閉じられました」.
 - `ended`: "the login had ended before Pateat could type it",
   「Pateat が入力する前に、このログインは終わっていました」.
+
+## Amendment 2026-12-18: the code input's own label says the code was sent
+
+**Problem.** On 2026-12-18 at 19:23 UTC, in the owner's Chrome on build `85f06c4`,
+Zenn's `/enter` started its login by itself and the judge named its code page `email`
+with the `sent-code` handler, but the handler was never entered (`login.handler`
+`not-shown`, `code-not-sent`): the extension read no word saying a code was sent. Zenn
+writes `<p><code>ADDRESS</code>に確認コードが送信されました。…</p>` before its input.
+The `code` element makes the paragraph no text near the field
+([ADR 0027](0027-per-account-login-routes.md)), and the paragraph is the input's label
+only, which the service reads (`judgedCodeSource`) and the extension did not
+(`codeFieldSource`).
+
+**Decision** (by an agent, fixing that fault): the extension reads a code field's own
+label (`fieldLabel`, with its addresses as `[email]`) and placeholder too, as the
+service reads a judged page's, so both read the same words.
