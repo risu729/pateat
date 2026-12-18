@@ -46,8 +46,10 @@ export const codeWaitEn = {
   "it has letters but the page's code field takes digits only":
     "it has letters but the page's code field takes digits only",
   "you stopped waiting for it": "you stopped waiting for it",
-  "the login ended before Pateat could type it, as when its tab was closed":
-    "the login ended before Pateat could type it, as when its tab was closed",
+  "its tab was closed before Pateat could type it":
+    "its tab was closed before Pateat could type it",
+  "the login had ended before Pateat could type it":
+    "the login had ended before Pateat could type it",
   "A sign-in link arrived by email but Pateat did not open it: {{why}}.":
     "A sign-in link arrived by email but Pateat did not open it: {{why}}.",
   "it could not be read as a sign-in link for this site":
@@ -57,6 +59,8 @@ export const codeWaitEn = {
   "it matched more than one login waiting for a code or link":
     "it matched more than one login waiting for a code or link",
   "the page changed before Pateat could open it": "the page changed before Pateat could open it",
-  "the login ended before Pateat could open it, as when its tab was closed":
-    "the login ended before Pateat could open it, as when its tab was closed",
+  "its tab was closed before Pateat could open it":
+    "its tab was closed before Pateat could open it",
+  "the login had ended before Pateat could open it":
+    "the login had ended before Pateat could open it",
 } as const;

@@ -396,7 +396,7 @@ describe("the badge and popup of a code wait (ADR 0092)", () => {
     expect(waitReports(report).map((entry) => entry.outcome)).toEqual(["registered", "typed"]);
   });
 
-  it("tells the popup the login ended when its tab closes during the recipient read", async () => {
+  it("tells the popup the tab closed when it closes during the recipient read", async () => {
     const { h, waits, read, reading } = heldRecipientRead();
     expect(await h.hello()).toEqual({ ok: true });
     await until(() => reading.started);
@@ -406,7 +406,7 @@ describe("the badge and popup of a code wait (ADR 0092)", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(codeFills()).toEqual([]);
     expect(learnedSenders(h)).toBe(0);
-    expect((await pageStatus(h)).codeNotice).toEqual({ channel: "email", reason: "ended" });
+    expect((await pageStatus(h)).codeNotice).toEqual({ channel: "email", reason: "closed" });
   });
 
   it("types nothing when a code still came for a wait the person stopped first", async () => {
@@ -455,7 +455,8 @@ describe("the badge and popup of a code wait (ADR 0092)", () => {
 
   it.each([
     ["typed", "the person typed"],
-    ["ended", "its tab closed"],
+    // The tab was closed, so the popup says so (ADR 0092 amendment of 2026-12-18).
+    ["closed", "its tab closed"],
   ] as const)(
     "tells the popup of a code the service gave a wait ended as %s (%s)",
     async (reason, _why) => {

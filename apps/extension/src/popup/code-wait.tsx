@@ -52,7 +52,8 @@ const NOTICE_REASONS = {
   unwatched: "the page changed before Pateat could type it",
   letters: "it has letters but the page's code field takes digits only",
   stopped: "you stopped waiting for it",
-  ended: "the login ended before Pateat could type it, as when its tab was closed",
+  closed: "its tab was closed before Pateat could type it",
+  ended: "the login had ended before Pateat could type it",
 } as const satisfies Record<CodeNoticeReason, string>;
 
 /**
@@ -65,7 +66,8 @@ const LINK_NOTICE_REASONS = {
   spoiled: "more than one code or link arrived for this login",
   ambiguous: "it matched more than one login waiting for a code or link",
   unwatched: "the page changed before Pateat could open it",
-  ended: "the login ended before Pateat could open it, as when its tab was closed",
+  closed: "its tab was closed before Pateat could open it",
+  ended: "the login had ended before Pateat could open it",
 } as const satisfies Record<CodeNoticeReason, string>;
 
 /** "A code arrived by email but Pateat did not type it: …", in the popup's language. */

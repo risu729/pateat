@@ -780,7 +780,7 @@ export function forgetTab(rt: Runtime, tabId: number, closed = false): void {
   // A closed tab's wait for a sent code is removed: nothing types its code (ADR 0092). A
   // replaced tab's login goes on in the new tab with its wait; any other wait whose login
   // is gone goes too.
-  if (gone && closed) forgetSentCode(rt, gone.metadata.id);
+  if (gone && closed) forgetSentCode(rt, gone.metadata.id, true);
   rt.attempts.delete(tabId);
   sweepSentCodes(rt);
   rt.effects.delete(tabId);

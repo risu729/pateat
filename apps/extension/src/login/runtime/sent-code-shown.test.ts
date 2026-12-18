@@ -59,6 +59,11 @@ describe("givenNotice", () => {
       reason: "typed",
     });
     expect(givenNotice({ channel: "sms" })).toEqual({ channel: "sms", reason: "ended" });
+    // Only a closed tab says it was closed (ADR 0092 amendment of 2026-12-18).
+    expect(givenNotice({ channel: "sms", closed: true })).toEqual({
+      channel: "sms",
+      reason: "closed",
+    });
   });
 });
 

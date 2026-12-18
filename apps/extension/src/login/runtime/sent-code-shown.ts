@@ -104,13 +104,13 @@ export function unusedNotice(
  * or as its tab closed: the wait's channel, as the code's own is sealed.
  */
 export function givenNotice(
-  wait: Pick<SentCodeWait, "channel" | "stopped" | "typed" | "link"> &
+  wait: Pick<SentCodeWait, "channel" | "stopped" | "typed" | "link" | "closed"> &
     Partial<Pick<SentCodeWait, "kind">>,
 ): CodeNotice {
   return {
     channel: wait.channel,
     ...noticeKind(wait),
-    reason: wait.stopped ? "stopped" : wait.typed ? "typed" : "ended",
+    reason: wait.stopped ? "stopped" : wait.typed ? "typed" : wait.closed ? "closed" : "ended",
   };
 }
 
@@ -126,7 +126,11 @@ export function noticeSentCode(
   delete wait.unread;
   if (!notice || wait.noticed || !wait.site) return;
   wait.noticed = true;
-  void rt.codeNotices.add(wait.site, notice).catch(() => undefined);
+  // A wait whose tab was closed says so, whichever path told it (ADR 0092 amendment of
+  // 2026-12-18).
+  const told =
+    wait.closed && notice.reason === "ended" ? { ...notice, reason: "closed" as const } : notice;
+  void rt.codeNotices.add(wait.site, told).catch(() => undefined);
 }
 
 /**

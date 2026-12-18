@@ -45,8 +45,9 @@ export const codeWaitJa = {
   "it has letters but the page's code field takes digits only":
     "英字を含むコードですが、ページのコード欄は数字しか受け付けません",
   "you stopped waiting for it": "「待つのをやめる」ボタンが押されました",
-  "the login ended before Pateat could type it, as when its tab was closed":
-    "Pateat が入力する前にログインが終わりました（タブを閉じた場合など）",
+  "its tab was closed before Pateat could type it": "Pateat が入力する前にタブが閉じられました",
+  "the login had ended before Pateat could type it":
+    "Pateat が入力する前に、このログインは終わっていました",
   "A sign-in link arrived by email but Pateat did not open it: {{why}}.":
     "メールでログイン用リンクが届きましたが、Pateat は開きませんでした：{{why}}。",
   "it could not be read as a sign-in link for this site":
@@ -56,6 +57,7 @@ export const codeWaitJa = {
   "it matched more than one login waiting for a code or link":
     "コードやリンクを待っている複数のログインに当てはまりました",
   "the page changed before Pateat could open it": "Pateat が開く前にページが変わりました",
-  "the login ended before Pateat could open it, as when its tab was closed":
-    "Pateat が開く前にログインが終わりました（タブを閉じた場合など）",
+  "its tab was closed before Pateat could open it": "Pateat が開く前にタブが閉じられました",
+  "the login had ended before Pateat could open it":
+    "Pateat が開く前に、このログインは終わっていました",
 } satisfies Record<keyof typeof codeWaitEn, string>;
