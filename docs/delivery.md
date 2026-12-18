@@ -311,9 +311,11 @@ key is the `release` environment's secret `BOT_PRIVATE_KEY`; the App needs conte
 pull requests write access to this repository. The `release` environment accepts only
 `main`, so a workflow on another branch cannot read the key (owner, 2026-11-07 13:25
 UTC). `pricing.yml` uses the same App and environment for its rates PR. Until the
-variable is set, the `Release PR` job is skipped. The App is `pateat-release-bot` (App
+variable is set, the `Release PR` job is skipped. The App is `risu729-pateat-bot` (App
 ID 5594177), owned by risu729, private, with no webhook, Contents and Pull requests read
-and write, and installed on this repository only; it was created on 2026-11-03 from the
+and write, and installed on this repository only. The owner renamed it from
+`pateat-release-bot` on 2026-12-18 17:52 UTC (2026-12-19 02:52 JST); its ID, client ID,
+key and installation did not change. It was created on 2026-11-03 from the
 owner's PC at the owner's request, its private key went straight into the secret and the
 downloaded file was deleted. Its first run,
 [41630408709](https://github.com/risu729/pateat/actions/runs/41630408709), made the
