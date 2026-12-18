@@ -568,7 +568,18 @@ export function createCardForms(options: {
     const checked = await conditions(shown.url, known?.incognito ?? shown.incognito, trigger);
     if ("blocked" in checked) return blockedBy(checked.blocked, known?.documentId);
     const top = known ?? (await askTop(tabId));
-    if (!top) return;
+    if (!top) {
+      // The top document did not report itself (`card.ask`): no content script answered,
+      // as on a page loaded before the extension. The tab's state stays as it was.
+      options.report({
+        tabId,
+        trigger,
+        origin: pageOrigin,
+        outcome: "not-sent",
+        reason: "no-report",
+      });
+      return;
+    }
     state = { ...state, top: { documentId: top.documentId, page } };
     const prior =
       stored?.top.documentId === top.documentId && stored.top.page === page ? stored : undefined;
@@ -613,6 +624,9 @@ export function createCardForms(options: {
     const frames = frameStates(request.observation.origin, bindings, judgedTop.frames, topJudged);
     // The top document's outcome and its frames' roles land together.
     await show(judgedTop.entry, { frames });
+    /** Logs why a fillable frame is not sent; the page's line still counts it. */
+    const frameNotSent = (origin: string, reason: string) =>
+      options.report({ tabId, trigger, origin, document: "frame", outcome: "not-sent", reason });
     // Once the top document is judged, each frame its judgement lets be filled is judged
     // on its own (`fillable` is never true otherwise).
     await Promise.all(
@@ -623,9 +637,15 @@ export function createCardForms(options: {
           { reports, ...(send ? { send } : {}), boundMs },
           target,
         );
-        const frameRequest = own.ok ? own.description.request : undefined;
-        // A frame without inputs, or one that moved to another origin, has nothing to judge.
-        if (!frameRequest || frameRequest.observation.origin !== frame.origin) return;
+        // A frame with nothing to judge is only logged, with why: its description's failure
+        // (`no-inputs` for a frame without inputs; inputs in a frame of another origin
+        // inside it are not described, ADR 0035 "Limits"), or `frame-moved` for one that
+        // shows another origin now. The tab's state gets no entry for it.
+        if (!own.ok)
+          return frameNotSent(frame.origin, own.reason === "nothing" ? "no-inputs" : own.reason);
+        const frameRequest = own.description.request;
+        if (frameRequest.observation.origin !== frame.origin)
+          return frameNotSent(frame.origin, "frame-moved");
         const blocked =
           URL.parse(frame.origin)?.protocol !== "https:"
             ? "not-https"
@@ -634,14 +654,7 @@ export function createCardForms(options: {
               ? "personal-details-off"
               : undefined;
         if (blocked) {
-          options.report({
-            tabId,
-            trigger,
-            origin: frame.origin,
-            document: "frame",
-            outcome: "not-sent",
-            reason: blocked,
-          });
+          frameNotSent(frame.origin, blocked);
           await show({
             document: "frame",
             frameId: frame.frameId,

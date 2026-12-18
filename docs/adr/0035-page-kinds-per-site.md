@@ -1583,9 +1583,14 @@ The popup's section and its **Fill** read that state
   is described and judged on its own, those frames at once. A top page that abstained,
   or whose call gave no judgement, sends no frame, one of its own site included, and
   fills none (`no-role`). A frame whose role is not filled (`unrelated`, `unclear`,
-  none) is never sent, nor read. A frame without inputs is left out; one whose host has
+  none) is never sent, nor read. A frame without inputs (`no-inputs`, as one whose card
+  inputs are in a frame of another origin inside it, which is not described: see
+  Limits), whose description failed (`no-answer`, `unsupported-page` and the others of
+  `describeCardDocument`) or that shows another origin now (`frame-moved`) is left out
+  of the tab's state, and only its `card.form` line says why; one whose host has
   `personal-details` `off` or that is not https is described locally but kept as
-  `not-sent` with that reason.
+  `not-sent` with that reason. A top document that does not report itself when asked
+  (`card.ask`) leaves the tab's state as it was, logged as `not-sent` with `no-report`.
 - The calls go through `apps/extension/src/service/card-form.ts`: the paired service, or
   without a pairing the device's own key (ADR 0040), kept alive while they run. A call
   for a document whose call with the same description is still running is joined. Each
