@@ -245,8 +245,10 @@ tool that publishes provenance (`[tools."npm:oxlint".provenance]`, written by
 `mise install`, not `mise lock`): later installs, including the next version an update
 moves to, must show npm provenance from that repository, and format 5 keeps the pin
 when the pinned entries are gone. The repository-wide tasks live in the root
-`tasks.toml`, which the root `mise.toml` loads with `[task_config] includes` (owner
-decision, 2026-10-12); each project's tasks stay in its own `mise.toml`. Use native
+`mise.toml` under `[tasks]`, with no `tasks.toml` or `[task_config] includes`; a file
+task goes in `mise-tasks/`, which mise loads by default (owner decision, 2026-12-18,
+replacing the `tasks.toml` include of 2026-10-12). Each project's tasks stay in its own
+`mise.toml`. Use native
 workspace mise tasks, not package.json scripts or wrapper scripts that duplicate the
 task graph. aube installs dependencies; pinned supported Node executes tools that
 require it, notably cf, and Bun writes the lockfile and runs the two inference scripts
@@ -319,12 +321,12 @@ has a `test` task (the extension's `test` runs its `test:<area>` tasks) and each
 everything. mise reads the workspace graph, so `mise run --affected '//...:test'` tests
 the workspace packages with changes since `HEAD~1` (including uncommitted and untracked
 files) and the packages that depend on them. A change outside a workspace package, such
-as `docs/`, `scripts/`, `tests/*`, the root `mise.toml` or `tasks.toml`, selects every
+as `docs/`, `scripts/`, `tests/*` or the root `mise.toml`, selects every
 package, and the `tests/*` suites are not workspace packages, so `--affected` never
 selects them. Repository-wide tasks (`install`, `check`, `fix`, `check:runtime`,
 `check:docs`, `check:sdk-source`, `test:tools`, `coverage:summary`, `browser:install`,
 the probe servers, `render:icons` and `generate:oidc-key`) stay in the root
-`tasks.toml`. Run them by their plain names from the root, or as `//:check:runtime` from
+`mise.toml`. Run them by their plain names from the root, or as `//:check:runtime` from
 inside a project.
 
 `check:runtime` is one dependency graph rather than a list of separate `mise run` calls:
@@ -388,7 +390,7 @@ mise exec -- hk check --all --no-fail-fast
 
 The shared checks include Oxlint, Oxfmt, separate TypeScript checking,
 Markdown/TOML/YAML validation, GitHub Actions hygiene, `mise fmt` for `mise.toml`,
-`mise task validate` for `mise.toml` and `tasks.toml`, `hk validate` and Pkl formatting
+`mise task validate` for `mise.toml`, `hk validate` and Pkl formatting
 for `hk.pkl`, and Betterleaks secret scanning. Betterleaks reports only medium- and
 high-confidence matches: fixtures, tests and the synthetic corpus are full of
 low-confidence generic matches such as `password: "password"`, while vendor token
