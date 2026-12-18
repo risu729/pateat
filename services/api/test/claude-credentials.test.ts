@@ -53,7 +53,7 @@ function fakeTokenEndpoint(respond: () => Response | Promise<Response>) {
 
 const granted = () =>
   Response.json({
-    access_token: "sk-ant-oat01-synthetic",
+    access_token: "sk-ant-oat01-synthetic", // betterleaks:allow
     token_type: "Bearer",
     expires_in: 600,
     scope: "workspace:inference",
