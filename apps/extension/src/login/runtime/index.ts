@@ -483,7 +483,7 @@ function startRuntime(rt: Runtime) {
   browser.windows?.onRemoved?.addListener(() => void incognitoClosed(rt));
 
   // A page refused the `sent` route only while out of view starts once shown (ADR 0092).
-  browser.tabs.onActivated.addListener(({ tabId }) => retryShownSent(rt, tabId));
+  browser.tabs.onActivated?.addListener(({ tabId }) => retryShownSent(rt, tabId));
   browser.windows?.onFocusChanged?.addListener((id) => void retryFocusedSent(rt, id));
 
   // Chrome gives a tab a new ID when it discards it to save memory. It is the same tab to
