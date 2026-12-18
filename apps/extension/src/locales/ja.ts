@@ -293,8 +293,6 @@ export const ja = {
     "保管庫のアイテムにパスワードがなく、設定に登録されたこのサイトでは、Pateat はパスキーのリクエストをブラウザーに任せています",
   "the vault item has no password, and the recipe has no way on without one":
     "保管庫のアイテムにパスワードがなく、パスワードなしで進める手順がレシピにありません",
-  "the tab was not the one shown in its window":
-    "タブがウィンドウで表示中のものではありませんでした",
   "the sign-in form is in a frame": "ログインフォームがフレームの中にあります",
   "this was an automatic login again after a logout": "ログアウト後の自動再ログインでした",
   "the login was already running": "ログインがすでに進行中でした",
@@ -307,7 +305,6 @@ export const ja = {
     "アイテムにパスキーがあるかを保管庫から確認できませんでした",
   "the recipe's email step does not fit this item":
     "レシピのメール送信の手順がこのアイテムに合いません",
-  "the window was not the focused one": "ウィンドウが前面にありませんでした",
   "the recipe has no step that types the username on its first page":
     "レシピの最初のページにユーザー名を入力する手順がありません",
   "the recipe was sent to learn the button that sends the email less than 3 days ago":

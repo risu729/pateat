@@ -52,7 +52,6 @@ import { listedBrowserSite } from "./pause";
 import type { Runtime } from "./state";
 import { bindingReviewSnapshot } from "./binding-review";
 import { itemFacts } from "./item-facts";
-import { pickedForPage, windowFocused } from "./sent-route";
 import { sentItemOf, sentMissBefore, sentMissShown, sentNotTaken } from "./sent-miss";
 import type { BindingIssue } from "./binding-review-state";
 
@@ -763,8 +762,8 @@ export async function planFor(
     };
   return password;
   /**
-   * The `sent` route's plan for an item that fits it (`sentItemOf`, ADR 0092) in a focused
-   * window or picked in the popup (`pickedForPage`); on a recipe without it, the refusal
+   * The `sent` route's plan for an item that fits it (`sentItemOf`, ADR 0092), in any tab
+   * (ADR 0092 amendment of 2026-12-18); on a recipe without it, the refusal
    * names `sent` as the route it lacks (ADR 0058 A); otherwise `miss`, or undefined.
    */
   async function sentPlan(
@@ -775,8 +774,6 @@ export async function planFor(
     const { resolved, known, username } = item;
     if (item.has) {
       if (!sentRouteFits(recipe, known, username)) return { miss: "route-unfit" };
-      if (!pickedForPage(chosen) && !(await windowFocused(live.document.tabId)))
-        return { miss: "window-unfocused" };
       return { ...resolved, facts: known };
     }
     if (refused.reason !== "no-route" || "unfit" in refused) return undefined;

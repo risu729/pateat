@@ -291,7 +291,6 @@ export const en = {
     "the vault item has no password, and Pateat leaves passkey requests on this site to the browser, as listed in its settings",
   "the vault item has no password, and the recipe has no way on without one":
     "the vault item has no password, and the recipe has no way on without one",
-  "the tab was not the one shown in its window": "the tab was not the one shown in its window",
   "the sign-in form is in a frame": "the sign-in form is in a frame",
   "this was an automatic login again after a logout":
     "this was an automatic login again after a logout",
@@ -306,7 +305,6 @@ export const en = {
     "the vault could not tell whether the item holds a passkey",
   "the recipe's email step does not fit this item":
     "the recipe's email step does not fit this item",
-  "the window was not the focused one": "the window was not the focused one",
   "the recipe has no step that types the username on its first page":
     "the recipe has no step that types the username on its first page",
   "the recipe was sent to learn the button that sends the email less than 3 days ago":
