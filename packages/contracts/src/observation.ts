@@ -313,7 +313,9 @@ export const pageObservationSchema = v.pipe(
     /**
      * Up to three short texts a signed-in page without a code field shows near its
      * buttons, redacted as the rest of that page, for the judge to tell what a button
-     * whose label says little starts (ADR 0027); no other page carries it.
+     * whose label says little starts (ADR 0027); no other page carries it, but one whose
+     * first code field is a tel input only the judge may name, as it may be a phone
+     * number's (ADR 0092 amendment of 2026-12-18).
      */
     nearButtons: v.optional(v.pipe(v.array(observedText), v.minLength(1), v.maxLength(3))),
     // The extractor sets false when it dropped an element a recipe may need; such an

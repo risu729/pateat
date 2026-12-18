@@ -111,7 +111,7 @@ export function observe(
   // one whose code field only the judge may name, as a lone tel input may be a phone
   // number's (ADR 0092 amendment of 2026-12-18).
   const buttons =
-    near && (code === undefined || !isCodeField(code))
+    near && (code === undefined || (code.role === "tel" && !isCodeField(code)))
       ? chosen.filter((_, at) => candidates[at]!.role === "button")
       : [];
   for (const text of nearCode) repeated.add(text);
