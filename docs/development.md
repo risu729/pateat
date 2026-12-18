@@ -246,12 +246,12 @@ tool that publishes provenance (`[tools."npm:oxlint".provenance]`, written by
 moves to, must show npm provenance from that repository, and format 5 keeps the pin
 when the pinned entries are gone. The repository-wide tasks live in the root
 `mise.toml` under `[tasks]`, with no `tasks.toml` or `[task_config] includes`; a file
-task goes in `mise-tasks/`, which mise loads by default (owner decision, 2026-12-18,
-replacing the `tasks.toml` include of 2026-10-12). Each project's tasks stay in its own
-`mise.toml`. Use native
-workspace mise tasks, not package.json scripts or wrapper scripts that duplicate the
-task graph. aube installs dependencies; pinned supported Node executes tools that
-require it, notably cf, and Bun writes the lockfile and runs the two inference scripts
+task goes in `mise-tasks/`, which mise loads by default (owner decision, 2026-12-18
+18:04 UTC, replacing the `tasks.toml` include of 2026-10-12). Each project's tasks stay
+in its own `mise.toml`. Use native workspace mise tasks, not package.json scripts or
+wrapper scripts that duplicate the task graph. aube installs dependencies; pinned
+supported Node executes tools that require it, notably cf, and Bun writes the lockfile
+and runs the two inference scripts
 that use it. aube's settings are in `aube-workspace.yaml`: its `packages` list must
 match the `workspaces` globs in `package.json`, which Bun and Renovate read, and
 `paranoid: true` makes an install fail on a dependency build script missing from
