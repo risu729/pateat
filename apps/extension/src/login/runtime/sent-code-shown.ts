@@ -126,7 +126,11 @@ export function noticeSentCode(
   delete wait.unread;
   if (!notice || wait.noticed || !wait.site) return;
   wait.noticed = true;
-  void rt.codeNotices.add(wait.site, notice).catch(() => undefined);
+  // A wait whose tab was closed says so, whichever path told it (ADR 0092 amendment of
+  // 2026-12-18).
+  const told =
+    wait.closed && notice.reason === "ended" ? { ...notice, reason: "closed" as const } : notice;
+  void rt.codeNotices.add(wait.site, told).catch(() => undefined);
 }
 
 /**

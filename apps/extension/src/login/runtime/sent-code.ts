@@ -593,12 +593,7 @@ export function forgetSentCode(rt: Runtime, attemptId: string, closed = false): 
   rt.sentCodes.delete(attemptId);
   // A code that came and that nothing read, as after its tab closed (ADR 0092), says the
   // tab closed only when it did (ADR 0092 amendment of 2026-12-18).
-  if (wait.unread)
-    noticeSentCode(
-      rt,
-      wait,
-      closed && wait.unread.reason === "ended" ? { ...wait.unread, reason: "closed" } : wait.unread,
-    );
+  if (wait.unread) noticeSentCode(rt, wait, wait.unread);
   delete wait.result;
   delete wait.candidate;
   delete wait.learn;
