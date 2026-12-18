@@ -1,23 +1,26 @@
 amends "https://raw.githubusercontent.com/risu729/hk-config/v4.4.1/presets.pkl"
 
 import "https://raw.githubusercontent.com/risu729/hk-config/v4.4.1/helpers.pkl"
+import "https://raw.githubusercontent.com/risu729/hk-config/v4.7.0/oxfmt.pkl"
 
 steps = (
-  helpers.pick(new Listing {
-    "oxlint"
-    "oxfmt"
-    "github-actions"
-    "shell"
-    "tombi"
-    "rumdl"
-    "yaml"
-    "typos"
-    "hygiene"
-    "mise"
-    "hk-validate"
-    "pkl-format"
-    "betterleaks"
-  })
+  oxfmt.withNativeOxfmt(
+    helpers.pick(new Listing {
+      "oxlint"
+      "oxfmt"
+      "github-actions"
+      "shell"
+      "tombi"
+      "rumdl"
+      "yaml"
+      "typos"
+      "hygiene"
+      "mise"
+      "hk-validate"
+      "pkl-format"
+      "betterleaks"
+    }),
+  )
 ) {
   ["betterleaks"] {
     // Fixtures, tests and the synthetic corpus hold low-confidence generic matches

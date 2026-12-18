@@ -42,7 +42,7 @@ vi.mock("./plan-2", () => ({
   }),
 }));
 const { awaitSentLink, linkFits } = await import("./sent-link");
-const { defaultUsernameHeld, sentRouteAllowed, usernameHeld, windowFocused } =
+const { defaultUsernameHeld, pickedForPage, sentRouteAllowed, usernameHeld, windowFocused } =
   await import("./sent-route");
 const { passwordHeld } = await import("./item-facts");
 const { sentWaitOf } = await import("./sent-code");
@@ -157,6 +157,18 @@ describe("sentRouteAllowed", () => {
       { document: { tabId: 1, frameId: 2, documentId: "d", origin: "https://login.example" } },
     ])
       expect(sentRouteAllowed(ctx(overrides), true), JSON.stringify(overrides)).toBe(false);
+  });
+});
+
+describe("pickedForPage (ADR 0092 amendment of 2026-12-12)", () => {
+  it("is a pick in the popup for this page only, never one carried on from a login", () => {
+    const pick = { tabId: 1, origin: "https://login.example", documentId: "d" };
+    expect(pickedForPage({ source: "pick", pick } as never)).toBe(true);
+    expect(pickedForPage({ source: "pick", pick: { ...pick, attemptId: "a" } } as never)).toBe(
+      false,
+    );
+    expect(pickedForPage({ source: "saved" } as never)).toBe(false);
+    expect(pickedForPage(undefined)).toBe(false);
   });
 });
 

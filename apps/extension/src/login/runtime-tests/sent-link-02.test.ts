@@ -256,7 +256,7 @@ describe("the sent route's guards and first run (ADR 0092, delivery 8)", () => {
       nothingSent(waits);
     });
 
-    it("takes it for Log in now in the popup on an excluded site (ADR 0088)", async () => {
+    it("takes it for Log in now in the popup on an excluded site, the popup focused (ADR 0088)", async () => {
       realTime();
       pressSends();
       const waits = codeWaits();
@@ -278,6 +278,9 @@ describe("the sent route's guards and first run (ADR 0092, delivery 8)", () => {
       expect(offer.ok).toBe(true);
       const [page] = offer.targets;
       fake.state.onReconnect = async () => void (await h.hello());
+      // The open popup holds the focus, so Chrome reads the page's window as unfocused, as
+      // on zenn.dev in the owner's Chrome on 2026-12-12 (ADR 0092 amendment of 2026-12-12).
+      fake.state.unfocused = new Set([1]);
       expect(
         await h.login.handle(
           {
