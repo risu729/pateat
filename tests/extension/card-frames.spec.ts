@@ -397,11 +397,14 @@ test("a payment frame inside a frame of another site is never described, bound o
         await page
           .frameLocator("#ad")
           .locator("body")
-          .evaluate(() => {
-            addEventListener("message", (event) =>
-              document.querySelector("iframe")!.contentWindow!.postMessage(event.data, "*"),
-            );
-          });
+          .evaluate((_body, top) => {
+            // Passes on only what the top page posts, as an advertisement relaying the
+            // page's nonce would.
+            addEventListener("message", (event) => {
+              if (event.origin !== top) return;
+              document.querySelector("iframe")!.contentWindow!.postMessage(event.data, "*");
+            });
+          }, CLOUD);
         const watch = reports.watch(tabId, CLOUD);
         await page.evaluate((nonce) => {
           document
