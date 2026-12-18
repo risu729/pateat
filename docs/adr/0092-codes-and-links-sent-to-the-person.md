@@ -817,19 +817,19 @@ should change, since such an item now has a way in):
 - Where an item holds a username the account may fill and no password, and the password
   route's refusal is `password-empty:no-passkey`, the refusal's detail is instead
   `sent-not-taken:<why>`, naming why the `sent` route was not taken: the login was no
-  new one on a page the person opened (`tab-not-shown`, `frame`, `relogin`, `resumed`,
-  `later-start`, `chooser`), another way was chosen (`sso-handoff`, `sign-in-fill`,
-  `method-picked`), the vault could not tell about passkeys (`passkey-unknown`), the
-  recipe's route does not fit (`route-unfit`), the window was not focused
-  (`window-unfocused`), the recipe cannot learn the route (`not-learnable`), or its
-  repair did not start (`repair-<condition>`, as `repair-recipe-in-use`). The popup
-  says "the vault item has only a username, and Pateat did not have the site send a
-  sign-in email" with that reason. A login kept from the route before the item was read
-  searches no passkey for it. The detail stays `password-empty:no-passkey` on a paused
-  site, whose pick answers `paused-no-password` from it
-  ([ADR 0062](0062-log-in-again-after-a-logout.md)), in a plan on a later page or step,
-  and for an item whose account the `sent` route cannot resolve or that the site only
-  fills.
+  new one in a top document (`frame`, `relogin`, `resumed`, `later-start`, `chooser`;
+  `tab-not-shown` until the amendment of 2026-12-18), another way was chosen
+  (`sso-handoff`, `sign-in-fill`, `method-picked`), the vault could not tell about
+  passkeys (`passkey-unknown`), the recipe's route does not fit (`route-unfit`), the
+  window was not focused (`window-unfocused`, until the amendment of 2026-12-18), the
+  recipe cannot learn the route (`not-learnable`), or its repair did not start
+  (`repair-<condition>`, as `repair-recipe-in-use`). The popup says "the vault item has
+  only a username, and Pateat did not have the site send a sign-in email" with that
+  reason. A login kept from the route before the item was read searches no passkey for
+  it. The detail stays `password-empty:no-passkey` on a paused site, whose pick answers
+  `paused-no-password` from it ([ADR 0062](0062-log-in-again-after-a-logout.md)), in a
+  plan on a later page or step, and for an item whose account the `sent` route cannot
+  resolve or that the site only fills.
 
 **Follow-up** (2026-12-11 17:28 UTC, `https://sizu.me/enter` on build `89ae74a6`, the
 owner pressing **Log in now**): the repair was sent, but Clef answered it, as it
@@ -852,6 +852,8 @@ only "the vault item has neither a password nor a passkey". So:
   says the AI was asked but named no button).
 
 ## Amendment 2026-12-12: a press in the popup and the focused window
+
+Replaced by the amendment of 2026-12-18 "the `sent` route logs in in a background tab".
 
 **Problem.** On 2026-12-12 at 01:54 UTC, in the owner's Chrome on build `9399495`, the
 owner pressed **Log in now** on `https://zenn.dev/enter` with a username-only item. The
@@ -920,6 +922,8 @@ The kept `unclear` row does not answer the page again: its inputs' digest now ho
 tel input, so the judge sees the page afresh.
 
 ## Amendment 2026-12-18: a page refused out of view starts once shown
+
+Replaced by the amendment of 2026-12-18 "the `sent` route logs in in a background tab".
 
 **Problem.** On 2026-12-18 from 16:38 to 17:06 UTC, in the owner's Chrome, Zenn's
 `/enter` was refused `no-route` `sent-not-taken:tab-not-shown` every one or two minutes,

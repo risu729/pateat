@@ -270,7 +270,8 @@ describe("the sent route's guards and first run (ADR 0092, delivery 8)", () => {
       const [page] = offer.targets;
       fake.state.onReconnect = async () => void (await h.hello());
       // The open popup holds the focus, so Chrome reads the page's window as unfocused, as
-      // on zenn.dev in the owner's Chrome on 2026-12-12 (ADR 0092 amendment of 2026-12-12).
+      // on zenn.dev in the owner's Chrome on 2026-12-12; no window needs the focus (ADR
+      // 0092 amendment of 2026-12-18).
       fake.state.unfocused = new Set([1]);
       expect(
         await h.login.handle(

@@ -2052,7 +2052,7 @@ requests go to the browser (ADR 0007) never takes it. A recipe whose `sent` butt
 variant clicks with another step after it, as an identifier-first Continue before the
 password page, has no such route (`sentButtonLeadsOn`; assembly drops the button and its
 `link` pages when a continuation follows that click). Only a new login in the top
-document of the tab its window shows, in the focused window, takes it, never an
+document of a tab, shown or not (ADR 0092 amendment of 2026-12-18), takes it, never an
 automatic re-login after a logout (ADR 0062 A), a paused site, a later-step start or a
 chooser's login (`apps/extension/src/login/runtime/sent-route.ts`). A generated recipe
 without the route, whose start page types the username and does not lead on to
