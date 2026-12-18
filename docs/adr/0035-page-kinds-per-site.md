@@ -13,11 +13,15 @@ not. Its card part, decided in the
 [amendment of 2026-12-11](#amendment-2026-12-11-card-details-on-payment-forms-decisions-so-far),
 is built: the judgement of card inputs, the device's descriptions of a payment page,
 when the worker sends a page, what it keeps and each tab's state, the popup's card
-section with its **Fill**, default cards and the keyboard shortcut. Its check in a real
-Chrome on the page of [#1300](https://github.com/risu729/pateat/issues/1300) is pending.
-Deliveries 2 and 3 conservatively leave code inputs and software keyboards to the
-person. Delivery 3's session scope and conservative input limits are recorded below.
-Amends [ADR 0012](0012-inference-request-log.md) (retention of evaluation rows) and
+section with its **Fill**, default cards and the keyboard shortcut. The
+[amendment of 2026-12-18](#amendment-2026-12-18-card-frames-inside-a-frame-of-the-pages-site)
+lets the document of a frame of the page's site describe the frames it shows, as the
+card frame of [#1300](https://github.com/risu729/pateat/issues/1300) inside a frame of
+`shop.oracle.com`; it is built. Its check in a real Chrome on the page of
+[#1300](https://github.com/risu729/pateat/issues/1300) is pending. Deliveries 2 and 3
+conservatively leave code inputs and software keyboards to the person. Delivery 3's
+session scope and conservative input limits are recorded below. Amends
+[ADR 0012](0012-inference-request-log.md) (retention of evaluation rows) and
 [ADR 0024](0024-settings-profiles.md) (two more profile parts). Amended on 2026-10-18 by
 [ADR 0012](0012-inference-request-log.md#amendment-2026-10-18-rows-for-a-real-page-corpus)
 ([below](#amendment-2026-10-18-request-log-rows)): the request log's recipe ID and
@@ -1200,14 +1204,17 @@ keyboard shortcut below widens the first one):
   outermost frame of another site, so a real payment frame inside an advertisement
   frame is not filled. The device's own checks (https, the input shown and not covered,
   form destinations, the same document as when offered) still apply whatever the role.
-- What that judgement reads (04:42 UTC, 「トップ側だけで判定」): only the top page's
-  description and the frame's current origin: the frame element's title, ID, name, size
-  and position, and the headings and text around it. The frame's own text is never part
-  of it, because an advertisement can write "this is the official payment form" in its
-  frame, while the frame element and the page around it cannot be changed from another
-  origin. The frame's text is read only by the separate judgement of its inputs, as
-  [ADR 0086](0086-logins-in-frames-like-top-pages.md) describes each frame's page today.
-  Rejected: showing the frame's text in the same judgement, and letting it only refuse.
+- What that judgement reads (04:42 UTC, 「トップ側だけで判定」; replaced on 2026-12-18
+  by "the top page or the nearest document of the page's site around the frame",
+  [below](#amendment-2026-12-18-card-frames-inside-a-frame-of-the-pages-site)): only the
+  top page's description and the frame's current origin: the frame element's title, ID,
+  name, size and position, and the headings and text around it. The frame's own text is
+  never part of it, because an advertisement can write "this is the official payment
+  form" in its frame, while the frame element and the page around it cannot be changed
+  from another origin. The frame's text is read only by the separate judgement of its
+  inputs, as [ADR 0086](0086-logins-in-frames-like-top-pages.md) describes each frame's
+  page today. Rejected: showing the frame's text in the same judgement, and letting it
+  only refuse.
 
 Out of scope of the frame rule: a top page that draws a card form itself, or a script or
 `about:blank` frame of the top's origin that does, can collect the number without any
@@ -1293,19 +1300,23 @@ frame named `same-site` only when it is of the page's site (`cardFormResultFits`
 
 - One request describes one document: the tab's top page or one frame's own page. Only
   the top page's lists frames, each as the top page shows the frame element (current
-  origin, title, ID, name, box, and the headings and text around it), never the frame's
-  own text. A top page that lists frames may have no inputs of its own, as a page whose
-  card inputs are all in frames (the contract's `pageObservationSchema` is the login
-  page's description without its rule that a page shows inputs or accounts); a request
-  with neither inputs nor frames is refused. The answer names card inputs in the judge's
-  `details` shape (`card-number`, its digit groups as parts; `card-expiry` with a
-  format, or `month` and `year` parts; `card-code`; and two new details, `card-name` and
-  `card-brand`) and, for the top page, each frame's `role`. The model may abstain. The
-  answer's contract ties a format to the field and part: only `card-expiry` has one, a
-  whole date's `mmyy`, `mm/yy`, `mmyyyy` or `mm/yyyy`, a month part's `mm` or `m`, a
-  year part's `yy` or `yyyy`; a card number's digit groups have none. A year in a select
-  keeps the format the model named (`yyyy` when it named none): the device matches the
-  select's options by the year's four digits or two whatever the format says
+  origin, title, ID, name, box, and the headings and text around it; for a frame nested
+  in a frame of the page's site, as that frame's document shows it, with `parent`, since
+  the
+  [amendment of 2026-12-18](#amendment-2026-12-18-card-frames-inside-a-frame-of-the-pages-site)),
+  never the frame's own text. A top page that lists frames may have no inputs of its
+  own, as a page whose card inputs are all in frames (the contract's
+  `pageObservationSchema` is the login page's description without its rule that a page
+  shows inputs or accounts); a request with neither inputs nor frames is refused. The
+  answer names card inputs in the judge's `details` shape (`card-number`, its digit
+  groups as parts; `card-expiry` with a format, or `month` and `year` parts;
+  `card-code`; and two new details, `card-name` and `card-brand`) and, for the top page,
+  each frame's `role`. The model may abstain. The answer's contract ties a format to the
+  field and part: only `card-expiry` has one, a whole date's `mmyy`, `mm/yy`, `mmyyyy`
+  or `mm/yyyy`, a month part's `mm` or `m`, a year part's `yy` or `yyyy`; a card
+  number's digit groups have none. A year in a select keeps the format the model named
+  (`yyyy` when it named none): the device matches the select's options by the year's
+  four digits or two whatever the format says
   ([ADR 0061](0061-personal-details-during-a-login.md)), so a `yy` answer is right too
   and is not rewritten.
 - No text of the description may hold a number: the contract refuses any `\p{Number}` in
@@ -1470,27 +1481,34 @@ and sends the descriptions.
   so the top document's content script posts each frame element's window a new random
   nonce, and the content script of any frame, a nested one included, reports a trusted
   message whose source is the top page's window to the worker (`card.frame` on the
-  `card` channel); a frame of another origin around it cannot post as that window. The
-  worker takes the frame's ID, document and origin from the browser's sender of that
-  report, which no page can change. The binding trusts the top page's origin: the top
-  page's own script, or one of a frame of its origin, which can run code as the top
-  page's window, can post a frame any nonce, and a frame's own script reads the nonce
-  posted to it. Misused, a nonce only makes frames drop out: one that two frames
-  reported names neither, and an element whose nonce no frame reported is left out. A
-  frame reports at most 16 nonces a second (as many as one description posts), and the
-  worker keeps reports of at most 64 nonces per description, so a page that posts
-  nonces of its own sends the worker little and at worst drops its own frames. The
-  worker waits for the reports and at most one second (`CARD_FRAME_REPORT_MS`, a bound,
-  [ADR 0082](0082-waits-on-signals.md)), and leaves out of the request a frame element
-  no frame reported, as one still loading, rather than send it without an origin,
-  which would let the judgement call any frame of another site `same-site`. A frame
-  that reported but whose origin is opaque, as a sandboxed one's, or no HTTP(S) origin
-  is left out of the request too; its binding stays, without an origin, so that neither
-  it nor a frame inside it is filled. The result is the request for
-  `apps/extension/src/service/card-form.ts` and, for each listed frame element, the
-  frame ID, document and origin it shows and, for a nested one, the nearest listed frame
-  around it (`parent`, skipping one left out: every frame walked into was of the top
-  page's origin). The request does not carry `parent`; the device uses it.
+  `card` channel); a frame of another origin around it cannot post as that window.
+  (Since the
+  [amendment of 2026-12-18](#amendment-2026-12-18-card-frames-inside-a-frame-of-the-pages-site)
+  it reports one that its parent's window, or the window of any document around that up
+  to the top page, posts too, with the message's origin, which the worker matches with
+  the document that posted the nonce.) The worker takes the frame's
+  ID, document and origin from the browser's sender of that report, which no page can
+  change. The binding trusts the top page's origin: the top page's own script, or one of
+  a frame of its origin, which can run code as the top page's window, can post a frame
+  any nonce, and a frame's own script reads the nonce posted to it. Misused, a nonce
+  only makes frames drop out: one that two frames reported names neither, and an element
+  whose nonce no frame reported is left out. A frame reports at most 16 nonces a second
+  (as many as one description posts), and the worker keeps reports of at most 64 nonces
+  per description, so a page that posts nonces of its own sends the worker little and at
+  worst drops its own frames. The worker waits for the reports and at most one second
+  (`CARD_FRAME_REPORT_MS`, a bound, [ADR 0082](0082-waits-on-signals.md)), and leaves
+  out of the request a frame element no frame reported, as one still loading, rather
+  than send it without an origin, which would let the judgement call any frame of
+  another site `same-site`. A frame that reported but whose origin is opaque, as a
+  sandboxed one's, or no HTTP(S) origin is left out of the request too; its binding
+  stays, without an origin, so that neither it nor a frame inside it is filled. The
+  result is the request for `apps/extension/src/service/card-form.ts` and, for each
+  listed frame element, the frame ID, document and origin it shows and, for a nested
+  one, the nearest listed frame around it (`parent`, skipping one left out: every frame
+  walked into was of the top page's origin). The request does not carry `parent`; the
+  device uses it (replaced on 2026-12-18 by "the request carries `parent`, which must
+  name a frame listed before it",
+  [below](#amendment-2026-12-18-card-frames-inside-a-frame-of-the-pages-site)).
 - Which frames are filled follows "a nested frame is judged by its outermost frame of
   another site" (`cardFrameFillRoles` in `packages/contracts/src/card-form.ts`): from
   the bound frames with their origins and parents, the page's origin and the top page's
@@ -1504,12 +1522,14 @@ and sends the descriptions.
   or inside a frame of the page's site takes the role the top page's judgement gave it,
   and a payment service's frame inside an advertisement's frame is never filled. The
   role it gives each frame is the one `cardFormComplete` takes (`cardFrameFillable`).
-- Limits: only frames inside frames of the top page's own origin are described. A
-  payment frame inside a frame of the same site but another origin (top page
-  `www.example.com`, a frame of `checkout.example.com`, the card frame inside it) is not
-  described, as the top page cannot read that frame's document, nor are inputs inside
-  an `about:blank` or `srcdoc` frame, whose content script does not run, so no nonce is
-  reported for it.
+- Limits: the top page describes only frames inside frames of its own origin. A payment
+  frame inside a frame of the same site but another origin (top page `www.example.com`,
+  a frame of `checkout.example.com`, the card frame inside it) is described by that
+  frame's own document since the
+  [amendment of 2026-12-18](#amendment-2026-12-18-card-frames-inside-a-frame-of-the-pages-site),
+  two levels of such documents below the top page at most; a frame inside a frame of
+  another site is never described. Nor are inputs inside an `about:blank` or `srcdoc`
+  frame, whose content script does not run, so no nonce is reported for it.
 
 The agent's choices, not confirmed by the owner:
 
@@ -1520,9 +1540,11 @@ The agent's choices, not confirmed by the owner:
   as words, the sign-in code's and the other documents' and password's expiry words),
   `PAN` counted only as `card pan`, the one-second bound and the rule that a radio
   group's choices are not described.
-- A nested frame's `parent` stays on the device rather than in the judgement's request,
-  and a nested frame whose outer frame no frame reported is kept with the next listed
-  frame around it as its parent, or as the top page's own.
+- A nested frame's `parent` stays on the device rather than in the judgement's request
+  (replaced on 2026-12-18: the request carries it,
+  [below](#amendment-2026-12-18-card-frames-inside-a-frame-of-the-pages-site)), and a
+  nested frame whose outer frame no frame reported is kept with the next listed frame
+  around it as its parent, or as the top page's own.
 - A frame without an origin, as a sandboxed one or one whose origin is no HTTP(S)
   origin, is never filled, nor is any frame inside it, whatever the judgement says: it
   is left out of the request, and its binding, kept without an origin, gives it and the
@@ -1546,7 +1568,10 @@ The popup's section and its **Fill** read that state
   worker (`card.page` on the `card` channel, carrying only whether it shows a hint) when
   a hint first shows and when an input with a hint shows that did not before. The tab's
   top document, once the worker asked it (`card.ask`) or it showed a hint itself, also
-  tells when a shown frame element appears that it did not show before. A same-document
+  tells when a shown frame element appears that it did not show before, and so does a
+  frame's document the worker asked to describe its frame elements
+  ([amendment of 2026-12-18](#amendment-2026-12-18-card-frames-inside-a-frame-of-the-pages-site)).
+  A same-document
   move to another path counts as a new page, and so does a document the browser restores
   from its back/forward cache (`pageshow` with `persisted`), whose state the worker
   dropped when the tab left it. A plain-http document does not watch: the worker sends
@@ -1583,9 +1608,11 @@ The popup's section and its **Fill** read that state
   is described and judged on its own, those frames at once. A top page that abstained,
   or whose call gave no judgement, sends no frame, one of its own site included, and
   fills none (`no-role`). A frame whose role is not filled (`unrelated`, `unclear`,
-  none) is never sent, nor read. A frame without inputs (`no-inputs`, as one whose card
-  inputs are in a frame of another origin inside it, which is not described: see
-  Limits), whose description failed (`no-answer`, `unsupported-page` and the others of
+  none) is never sent, nor read. A frame without inputs (`no-inputs`, as a frame of the
+  page's site whose card inputs are in a frame inside it, which the top page's judgement
+  lists since the
+  [amendment of 2026-12-18](#amendment-2026-12-18-card-frames-inside-a-frame-of-the-pages-site)),
+  whose description failed (`no-answer`, `unsupported-page` and the others of
   `describeCardDocument`) or that shows another origin now (`frame-moved`) is left out
   of the tab's state, and only its `card.form` line says why; one whose host has
   `personal-details` `off` or that is not https is described locally but kept as
@@ -2262,3 +2289,106 @@ The agent's choices, not confirmed by the owner:
 - In a private window the shortcut fills, as the popup's **Fill** does (the person's own
   request), but only once the popup asked about the page there, since a page's hint is
   not sent in a private window.
+
+## Amendment 2026-12-18: card frames inside a frame of the page's site
+
+On [#1300](https://github.com/risu729/pateat/issues/1300) in a real Chrome, Oracle
+Cloud's "Add payment method" nests its frames as: the top page of `cloud.oracle.com`, a
+frame of the same origin with no inputs (`/plugins/maui-preact`), in it a frame of
+`shop.oracle.com` (`/app/paymentservice/`, the same registrable domain, another origin)
+with no card inputs, and in that, once "Credit Card" is pressed, a frame of a third,
+other-site origin, likely a payment service's, with the Card Type radio buttons, the
+card number, the expiry month and year selects and the CVN. The top page cannot read the
+`shop.oracle.com` document, so it never described that innermost frame, and the popup
+said the page holds no complete card form.
+
+Decision (owner, 2026-12-18 18:34 UTC, on a decision card after a subagent-reviewed
+proposal, option A′): what judges a frame's role is no longer "only the top page's side"
+(the decision of 2026-12-11 04:42 UTC, 「トップ側だけで判定」) but "the top page or the
+nearest document of the page's site around the frame". A frame of the page's site
+already gets the card number directly, as a `same-site` frame, so its own description
+of the frame element it shows, its title, ID, name, box and the text around it, is as
+trustworthy as the top page's; a document of another site still neither describes a
+frame nor binds one. The frame's own text is still never part of its role's judgement.
+Rejected: describing the frame of another site through a frame of another site, and
+leaving such pages unfilled.
+
+What is built:
+
+- Describing (`describeCardPage` in `apps/extension/src/login/card-form-describe.ts`):
+  after the top document's description, the worker asks each bound frame whose origin is
+  https, of the page's site (`cardFrameOfPageSite`: the page's origin or the same
+  registrable domain by `registrableSite`) and not the origin of the document that
+  described it (whose frames of its own origin that document walked into already) to
+  describe its frame elements too: `card.describe` with `frames`, the most it may
+  describe. Only the worker decides which documents qualify; a frame cannot know it is
+  of the page's site. Such a document describes its frame elements as the top page does
+  (`describeCardFrames`, walking into its frames of its own origin), posts each a new
+  nonce, and answers its own inputs too, which its own judgement reuses. Its frame
+  elements are asked in turn, down to two levels of such documents below the top page
+  (`MAX_DESCRIBING_DEPTH`; the top page, a frame of the site, a frame of the site in
+  it). Their frame elements join the top page's one request as frames nested in the
+  frame whose document described them: one frame ID space per page, numbered after the
+  top page's (`frame:4` and on, never a second `frame:1`), `parent` naming that frame
+  (or the nearest bound frame of its own origin inside it), the box offset by that
+  frame's box in the top page (roughly: that frame's border and padding are not known),
+  and at most `MAX_CARD_FRAMES` (16) frames for the whole page. The request carries
+  `parent` now, which must name a frame listed before it, so the judge knows which frame
+  holds which; the judge's instructions say that a frame with a parent is nested inside
+  that listed frame, that its element and the text around it come from that frame's
+  document, and that its box is only roughly placed (the prompt version, a digest of the
+  instructions, changes with them). The binding keeps the describing document
+  (`holder`, with the element's own ID there) for the fill.
+- Binding: a frame's content script reports a nonce from a trusted message whose source
+  is the window of its parent or of any document around that up to the tab's top window
+  (the top page and a describing frame of the site both post their frame elements
+  directly, those nested in their frames of their own origin included), with the
+  message's `origin`, which the browser sets. The worker takes a
+  nonce only from a report whose `origin` is that of the document that posted it: the
+  top page's for its own, the describing frame's for its. So a frame of another site
+  that reads a real nonce posted to it and posts it on to a frame inside it binds
+  nothing: that frame's report carries the other site's origin.
+- Judging: still one AI call per page for the frames' roles. A frame nested in a frame
+  of the site is judged from its frame element and the text around it in that frame's
+  document; its own text is never read for its role.
+- Fill roles do not change (`cardFrameFillRoles`): the outermost frame of another site
+  decides, so the card frame is filled only when judged `payment-provider`, and the
+  frame of the site stays `same-site`.
+- Vouches before a frame's values (`frameVouched`): for a frame a frame of the site
+  described, that frame's document vouches for its element (`vouchForFrame`, the element
+  and each one around it up to that document shown and not clipped,
+  `frameElementShown`), and the top document then vouches for that frame's own element,
+  each matched by the reporting frame's document ID and the poster's origin. A
+  describing frame's document vouches only for the frame elements it last described.
+- Kept judgements: a frame's key holds the digest of the key of the frame it is nested
+  in, so the top page's description signature changes when a frame appears or goes
+  inside a frame of the site, and a frame now right in the top page, or in another
+  frame, never takes a role judged for it nested.
+- A late frame: the document of a frame of the site asked for its frame elements reports
+  a new shown frame element (`card.page` without a hint) as the top document does, and
+  the worker starts a look for it while the tab shows the page that look was for; the
+  card frame's own hint starts one too.
+
+The safety properties above stay: a misused nonce only drops frames; an opaque,
+sandboxed or originless frame is never filled, nor anything inside it; an `about:blank`
+or `srcdoc` frame is still not described.
+
+The agent's choices, not confirmed by the owner:
+
+- `parent` goes into the judgement's request, where the request had none before (the
+  earlier agent's choice kept it on the device), so the judge can tell which frame holds
+  which.
+- The frames of one level are asked at once, each told how many of the page's 16 frames
+  are left, and their answers are taken in page order until none are left.
+- A frame of the site's origin inside a describing frame of another origin of the site
+  (as one of the top page's origin inside `shop.oracle.com`) is asked too, depth
+  permitting.
+- A frame's report of a nonce is kept by its poster's origin and nonce in the frame, and
+  the worker's watch counts only reports of the expected poster: one posted from another
+  origin is dropped before the watch's cap of 64 nonces, so a frame of another site that
+  posts the frames inside it nonces of its own pushes out none of the real ones.
+- A frame takes a nonce from any window around it up to the top page rather than its
+  parent's only, so a frame inside a describing frame's frame of its own origin, which
+  that document posts directly, binds; the poster's origin still decides.
+- The worker keeps which frames it asked for their frame elements in memory only; a
+  restarted worker hears their new frame elements again after its next look.

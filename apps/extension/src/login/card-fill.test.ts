@@ -217,11 +217,18 @@ function state(overrides: Partial<CardTabState> = {}): CardTabState {
   };
 }
 
-/** A frame's report of a nonce, as the browser's sender names that frame. */
-type ReportFrom = (nonce: string, frame: { frameId: number; documentId: string }) => void;
+/**
+ * A frame's report of a nonce, as the browser's sender names that frame, posted from
+ * `poster` (the top page's origin unless named).
+ */
+type ReportFrom = (
+  nonce: string,
+  frame: { frameId: number; documentId: string },
+  poster?: string,
+) => void;
 
-/** The top document's answer to `card.fill.frame` for the frame element `frame`. */
-type Vouch = (frame: string, report: ReportFrom) => Promise<unknown>;
+/** A describing document's answer to `card.fill.frame` for its frame element `frame`. */
+type Vouch = (frame: string, report: ReportFrom, by: string) => Promise<unknown>;
 
 type DocumentAnswer = (
   message: { fillId: string; inputs: CardFillInput[] },
@@ -256,9 +263,9 @@ function setup(
   let pause = options.pause;
   const pauseOf = vi.fn(async () => pause);
   const reports = createCardFrameReports();
-  const reportFrom: ReportFrom = (nonce, frame) =>
+  const reportFrom: ReportFrom = (nonce, frame, poster = SHOP) =>
     reports.report(
-      { version: 1, type: "card.frame", nonce },
+      { version: 1, type: "card.frame", nonce, origin: poster },
       { tab: { id: TAB } as never, ...frame, origin: PAY },
     );
   /** The top document's own answer: the element shows, and its frame reports the nonce. */
@@ -308,7 +315,8 @@ function setup(
         frame: string;
       };
       sent.push({ documentId: target.documentId, type: typed.type });
-      if (typed.type === "card.fill.frame") return vouch(typed.frame, reportFrom);
+      if (typed.type === "card.fill.frame")
+        return vouch(typed.frame, reportFrom, target.documentId);
       if (typed.type !== "card.fill.document") return { ok: true };
       const entry = tabState!.documents.find((doc) => doc.documentId === target.documentId)!;
       const authorize = async (
@@ -895,6 +903,48 @@ describe("the top document's word for a frame (card.fill.frame)", () => {
     });
     await expect(run.press()).resolves.toMatchObject({ ok: true });
     expect(asked).toEqual(["frame:1"]);
+  });
+
+  it("has a frame of the site vouch for the card frame it described, then the top document", async () => {
+    // ADR 0035 amendment of 2026-12-18: the card frame is nested in a frame of the page's
+    // site, whose document described it as its own `frame:1`.
+    const CHECKOUT = "https://checkout.example.test";
+    const base = state();
+    const pay = { ...base.frames[0]!, id: "frame:2", parent: "frame:1" };
+    const nested = state({
+      documents: base.documents.map((doc) =>
+        doc.documentId === "pay-1" ? { ...doc, frame: "frame:2" } : doc,
+      ),
+      frames: [
+        {
+          id: "frame:1",
+          frameId: 2,
+          documentId: "checkout-1",
+          origin: CHECKOUT,
+          judged: "unrelated",
+          role: "same-site",
+          fillable: true,
+        },
+        { ...pay, holder: { frameId: 2, documentId: "checkout-1", id: "frame:1" } },
+      ],
+    });
+    const asked: [string, string][] = [];
+    const run = setup({
+      state: nested,
+      vouch: async (frame, report, by) => {
+        asked.push([by, frame]);
+        const nonce = crypto.randomUUID();
+        if (by === "checkout-1") report(nonce, { frameId: 3, documentId: "pay-1" }, CHECKOUT);
+        else report(nonce, { frameId: 2, documentId: "checkout-1" });
+        return { ok: true, nonce };
+      },
+    });
+    await expect(run.press()).resolves.toMatchObject({ ok: true });
+    expect(asked).toEqual([
+      ["checkout-1", "frame:1"],
+      ["top-1", "frame:1"],
+    ]);
+    expect(run.got.get("pay-1")).toMatchObject({ ok: true });
   });
 
   it("gives the frame nothing when the top document reads its element as hidden", async () => {

@@ -2963,7 +2963,7 @@ as before; changing the provisional log level does not change it (ADR 0038).
 | `recipe.repair` | info for `due`, else debug | origin, recipe ID and revision (`recipeRevision`) of a generated recipe whose page was or was not sent for repair ([ADR 0041](adr/0041-repair-stale-recipes.md)); the outcome `due` or `skipped`, with why it was skipped as `reason`: `status`, `unusable`, `no-detail`, `after-sign-in`, `signed-in`, `running`, `held`, `repeat`, `unavailable`, `no-listed-account` for a list by names that names no matching item and shows no control for another account ([ADR 0079](adr/0079-passkey-button-beside-an-account-list.md)), or a generation miss such as `no-vault-match` |
 | `recipe.unfit` | info for `claimed` and `newer`, warn for `not-sent`, else debug | origin, recipe ID and revision (`recipeRevision`) of a new login's recipe the chosen item cannot run ([ADR 0058](adr/0058-automatic-recipe-removal.md#a-a-recipe-the-chosen-item-cannot-run), amended by ADR 0041); `route`, the route the item would take that the recipe lacks (`passkey`, `password`, or `sent` for an item with a username and nothing else on a recipe whose start page types it, [ADR 0092 delivery 8](adr/0092-codes-and-links-sent-to-the-person.md#delivery-8-the-sent-route-and-the-link-page)); the outcome: `newer` when a pull brought a newer revision, which the page tries before any repair, or the repair's claim: `claimed`, `not-due` with `not-connected`, with `no-form` when a passkey-only recipe's page shows no sign-in or identifier input, nor a list of accounts beside its button (sent as a list, ADR 0079), at that moment ([ADR 0053](adr/0053-passkey-only-generation.md)), or when the `password` route of a recipe that has one but fills no password with it is missing and the page shows no writable password input outside a one-time-code or new-password form ([ADR 0058 amendment of 2026-11-17](adr/0058-automatic-recipe-removal.md#amendment-2026-11-17-a-route-that-fills-no-password)), so nothing is claimed or sent, or without a reason when this device sent one for the recipe and route in the last 3 days, or `not-sent` with `storage-unavailable` or `error`; as `detail`, the plan's refusal (its `no-route` detail, such as `password-empty:no-advance` or `no-totp`, or its reason) |
 | `passkey.request` | info | the passkey report described in [development](development.md#why-a-passkey-request-was-delegated), with `confirm-fill` as the delegate reason for a re-verification after Pateat's login in the tab ([ADR 0035](adr/0035-page-kinds-per-site.md#passkey-re-verification)) |
-| `card.form` | warn for a call that `failed`, debug for a judgement read from the device's cache and for `not-sent`, else info; never sent to the service ([ADR 0066](adr/0066-problem-lines-sent-to-the-service.md#amendment-card-judgement-lines-stay-local-2026-12-11)) | a payment page's card judgement ([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-triggers-and-the-kept-judgements)): origin, the `document` (`top` or `frame`), the `trigger` (`page` or `popup`), the `outcome` (`judged`, `abstained`, `failed`, `unavailable`, `skipped`, `not-sent`, or `page` for a look's result), the `reason` code (a send condition such as `no-card`, `site-paused` or `personal-details-off`, an abstention, the call's failure, or a call not made: `card-form-limit`, `send-limit` or `path-limit`; for a top page whose document did not report itself, `no-report`; for a frame the top page's judgement lets be filled but that is not judged, its description's failure, as `no-inputs` for one without inputs of its own, whose card inputs in a frame of another origin inside it are not described, `no-answer` or `unsupported-page`, or `frame-moved` for one that shows another origin now), its `source` (`call` or `cache`), how many card inputs (`details`) and frames (`frames`) it named, or for `page` the documents (`documents`) and frames filled (`frames`) and whether they make one card form (`complete`), and the call's time (`ms`); never a value, a card digit or the page's text |
+| `card.form` | warn for a call that `failed`, debug for a judgement read from the device's cache and for `not-sent`, else info; never sent to the service ([ADR 0066](adr/0066-problem-lines-sent-to-the-service.md#amendment-card-judgement-lines-stay-local-2026-12-11)) | a payment page's card judgement ([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-triggers-and-the-kept-judgements)): origin, the `document` (`top` or `frame`), the `trigger` (`page` or `popup`), the `outcome` (`judged`, `abstained`, `failed`, `unavailable`, `skipped`, `not-sent`, or `page` for a look's result), the `reason` code (a send condition such as `no-card`, `site-paused` or `personal-details-off`, an abstention, the call's failure, or a call not made: `card-form-limit`, `send-limit` or `path-limit`; for a top page whose document did not report itself, `no-report`; for a frame the top page's judgement lets be filled but that is not judged, its description's failure, as `no-inputs` for one without inputs of its own (as a frame of the page's site whose card inputs are in a frame inside it, which the top page's judgement lists), `no-answer` or `unsupported-page`, or `frame-moved` for one that shows another origin now), its `source` (`call` or `cache`), how many card inputs (`details`) and frames (`frames`) it named, or for `page` the documents (`documents`) and frames filled (`frames`) and whether they make one card form (`complete`), and the call's time (`ms`); never a value, a card digit or the page's text |
 | `card.fill` | info for a document or fill that `filled` and for a shortcut press that opened the popup (`popup`), else warn, as for a press whose popup could not open (`:not-opened`); never sent to the service ([ADR 0066](adr/0066-problem-lines-sent-to-the-service.md#amendment-card-judgement-lines-stay-local-2026-12-11)) | the popup's card fill ([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-popups-fill)): origin, the `document` (`top` or `frame`) for a document's line, the `outcome` (`filled`, `not-filled`, or for the fill's own line a failure such as `page-changed`, `not-ready`, `busy`, `unavailable`, `no-master-password` or `form-changed`), the document's `reason` code (as `input-hidden`, `form-destination`, `not-authorized` or `form-changed`, also logged as a `not-filled` document line when a filled document later reports that its form changed and its values were taken back, or `rejected` for a value the page marked invalid), the card details filled or to fill as codes (`details`, as `card-number:card-code`), the documents (`documents`) and frames (`frames`) filled, whether the master password was asked (`reprompt`) and the time (`ms`); `via` `shortcut` on the lines of a fill the card shortcut started, whose own line also names `by` why its card was chosen (`only`, `site-default`, `page-digits`, `default` or `last-used`), and the shortcut's `popup` line with why it opened the popup (`no-section`, `not-ready`, `conflict`, `undecided`, `watching`, `page-changed`, `not-a-card`, with `:not-opened` when it could not); never a value, a card digit or a card's name |
 | `passkey.create` | info | the registration check described in [development](development.md#why-a-passkey-request-was-delegated) |
 | `error.unhandled` | error | `error` or `rejection`, class name, message only when it is a Pateat error code, up to five `file.js:line:column` positions inside the extension |
@@ -4103,21 +4103,30 @@ brand only) with every number hidden; the top document also describes its shown 
 elements from its own side, walking into its frames of its own origin to describe the
 frame elements there too (each with its `parent` frame; a frame of another origin is
 never read into), and posts each frame a nonce that the frame's content script, nested
-or not, reports to the worker (`card.frame`) when the top page's window posted it, whose
-browser-given sender names the frame, its document and its current origin. The binding
-trusts the top page's origin: its own script, or a frame's of its origin, can post a
-frame any nonce, and a frame's script reads its own, but a misused nonce only drops
-frames (one two frames reported names neither), and frames report at most 16 nonces a
-second and the worker keeps at most 64 a description. A frame element no frame reported
-within the one-second bound, or whose frame has no HTTP(S) origin (as a sandboxed one),
-is left out of the request. The device fills a frame by its outermost frame of another
-site (`cardFrameFillRoles`): a frame of the page's site on the page's scheme is
-`same-site`, and the outermost frame of another site on its chain fills it only when
-judged `payment-provider` and never when that frame has no origin. A payment frame
-inside a frame of another origin of the page's site, and inputs in an `about:blank` or
-`srcdoc` frame, are not described. Sign-in recipes, the synced detail links and the
-sign-in judge take the sign-in details only (`signInDetailSchema`), never a card's
-holder name or brand.
+or not, reports to the worker (`card.frame`) with the message's origin when the window
+of its parent or of any document around that up to the top page posted it, whose
+browser-given sender names the frame, its document and its current origin. The worker
+also asks each bound https frame of the page's site and of another origin than the
+document that described it (`describeCardPage`, two levels of such documents below the
+top page at most) to describe its own frame elements the same way
+([ADR 0035](adr/0035-page-kinds-per-site.md#amendment-2026-12-18-card-frames-inside-a-frame-of-the-pages-site)),
+and lists them in the top page's one request nested in that frame (`parent`, one frame
+ID space and at most 16 frames per page, the box offset by that frame's). A report binds
+a frame only when its message's origin is that of the document that posted the nonce, so
+a frame of another site that posts on a nonce it was posted binds nothing. The binding
+trusts the describing document's origin: its own script, or a frame's of its origin, can
+post a frame any nonce, and a frame's script reads its own, but a misused nonce only
+drops frames (one two frames reported names neither), and frames report at most 16
+nonces a second and the worker keeps at most 64 a watch, counting only reports posted
+from the origin that watch expects. A frame element no frame reported within the
+one-second bound, or whose frame has no HTTP(S) origin (as a sandboxed one), is left out
+of the request. The device fills a frame by its outermost frame of another site
+(`cardFrameFillRoles`): a frame of the page's site on the page's scheme is `same-site`,
+and the outermost frame of another site on its chain fills it only when judged
+`payment-provider` and never when that frame has no origin. Frames inside a frame of
+another site, and inputs in an `about:blank` or `srcdoc` frame, are not described.
+Sign-in recipes, the synced detail links and the sign-in judge take the sign-in details
+only (`signInDetailSchema`), never a card's holder name or brand.
 
 When a payment page is sent
 ([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-triggers-and-the-kept-judgements),
@@ -4126,31 +4135,33 @@ widening the pages observed of
 every https document watches for the local hint (`showsCardHint`: a `cc-*` token or a
 card word in an input's own texts) at the page's own changes, at most every 500 ms, and
 tells the worker (`card.page`) when one first shows or a new hinted input shows; the top
-document, once asked (`card.ask`) or hinted, also tells of new frame elements. Such a
-report from any document of the tab, or the popup's `card.ensure` for the tab, starts
-one look at the tab's page; a later trigger makes it look once more when it ends, at
-most four looks a run. A look asks the page nothing and sends nothing unless the synced
-policy allows a card item, the top page is https on an allowed site that is not excluded
-or paused, `personal-details` is not `off` for its host and a pairing or a device key
-can judge; the first condition that fails is kept as the tab's `blocked` reason. The top
-document goes first, then, only once it is judged, at once, each frame the top page's
-judgement lets be filled (`cardFrameFillRoles`) whose host is https and allows
-`personal-details`. A document whose inputs and frames did not change keeps its last
-outcome: a page is judged again only when it changes. The device keeps judgements in
-`pateat.card-forms.v1` (`storage.local`, trusted contexts, 200 entries, oldest first)
-per origin, path and kind of document; one covers a later description only when every
-input (by role and locator) and frame (by browser-given origin and the element's `id`,
-`name` and `title`) is one it described, so a page with another input or frame is sent
-again, a frame added later never takes a judged role, and an `unclear` frame is not
-kept. An abstention is kept; a call that gave no judgement is made again only for other
-inputs or frames, at most four calls a document and eight an origin and path an hour,
-and the daily count stops every call until the next UTC day while kept judgements still
-show. Each tab's state (`pateat.card-form-tabs.v1` in `storage.session`,
-`cardTabStateSchema`) holds the documents judged with their details by locator, the
-frames bound with their roles and whether each is filled, whether the filled documents
-make one card form (`cardFormComplete`), pending calls and the reasons nothing was sent;
-the popup reads it with `card.state`, the fill only for the top document it fills, and
-it is dropped when the tab moves to another page or closes.
+document, once asked (`card.ask`) or hinted, and a frame of the page's site once asked
+to describe its frame elements, also tell of new frame elements. Such a report (a
+frame's without a hint only from a frame the last look asked so), or the popup's
+`card.ensure` for the tab, starts one look at the tab's page; a later trigger makes it
+look once more when it ends, at most four looks a run. A look asks the page nothing and
+sends nothing unless the synced policy allows a card item, the top page is https on an
+allowed site that is not excluded or paused, `personal-details` is not `off` for its
+host and a pairing or a device key can judge; the first condition that fails is kept as
+the tab's `blocked` reason. The top document goes first, then, only once it is judged,
+at once, each frame the top page's judgement lets be filled (`cardFrameFillRoles`) whose
+host is https and allows `personal-details`. A document whose inputs and frames did not
+change keeps its last outcome: a page is judged again only when it changes. The device
+keeps judgements in `pateat.card-forms.v1` (`storage.local`, trusted contexts, 200
+entries, oldest first) per origin, path and kind of document; one covers a later
+description only when every input (by role and locator) and frame (by browser-given
+origin, the element's `id`, `name` and `title`, and the frame it is nested in) is one it
+described, so a page with another input or frame is sent again, a frame added later
+never takes a judged role, and an `unclear` frame is not kept. An abstention is kept; a
+call that gave no judgement is made again only for other inputs or frames, at most four
+calls a document and eight an origin and path an hour, and the daily count stops every
+call until the next UTC day while kept judgements still show. Each tab's state
+(`pateat.card-form-tabs.v1` in `storage.session`, `cardTabStateSchema`) holds the
+documents judged with their details by locator, the frames bound with their roles and
+whether each is filled, whether the filled documents make one card form
+(`cardFormComplete`), pending calls and the reasons nothing was sent; the popup reads it
+with `card.state`, the fill only for the top document it fills, and it is dropped when
+the tab moves to another page or closes.
 
 The popup's card section and its **Fill**
 ([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-popups-fill)) are made
@@ -4212,7 +4223,9 @@ before it filled and the tab, its state and the settings are read again; a frame
 document gets them only once the tab's top document vouched for its frame element and
 each one around it by the same rules (`card.fill.frame`, as the observer inside a frame
 of another origin sees no mask around it and only a clip's bounding box) and the frame
-reported the nonce that vouch posted it. A document that cannot fill stops the fill, and
+reported the nonce that vouch posted it; for a frame a frame of the page's site
+described, that frame's document vouches for its element first, and the top document
+for that frame's. A document that cannot fill stops the fill, and
 each one that filled is told to take its values back (`card.fill.clear`); one still
 unanswered a second past the fill's 15-second bound is given up, which ends the fill and
 the tab's lock, and is sent `card.fill.clear` too, so a fill still running there stops

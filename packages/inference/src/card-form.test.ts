@@ -204,6 +204,26 @@ describe("card judgement (ADR 0035 amendment of 2026-12-11)", () => {
     expect(JSON.parse(text?.type === "text" ? text.text : "")).toMatchObject({ frames: [frame] });
   });
 
+  it("shows the model a frame nested in a frame of the page's site (amendment of 2026-12-18)", async () => {
+    const site = { ...frame, origin: "https://checkout.example.test" };
+    const nested: CardFrame = { ...frame, id: "frame:2", parent: "frame:1" };
+    const { model, judge: run } = judge(
+      cardForm([], [{ frame: "frame:2", role: "payment-provider" }]),
+    );
+    expect(await run(top(frameTop, [site, nested]))).toMatchObject({
+      status: "ok",
+      value: { frames: [{ frame: "frame:2", role: "payment-provider" }] },
+    });
+    const user = model.doGenerateCalls[0]!.prompt.find((message) => message.role === "user")!;
+    const text = user.content.find((part) => part.type === "text");
+    expect(JSON.parse(text?.type === "text" ? text.text : "")).toMatchObject({
+      frames: [site, nested],
+    });
+    expect(cardFormInstructions).toContain(
+      "A frame with a parent is nested inside that listed frame",
+    );
+  });
+
   it("abstains when the model does, or names nothing", async () => {
     expect(
       await judge(answer({ decision: "abstain", reason: "no-card-form" })).judge(top()),

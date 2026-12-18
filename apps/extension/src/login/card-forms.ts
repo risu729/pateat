@@ -26,6 +26,7 @@ import {
 import {
   CARD_FRAME_REPORT_MS,
   describeCardDocument,
+  describeCardPage,
   type CardDescribeSend,
   type CardDescription,
   type CardFrameBinding,
@@ -230,6 +231,12 @@ export function createCardForms(options: {
    * same page: only a change of the page sends it again. Dropped with the tab's page.
    */
   const outcomes = new Map<number, Map<string, { page: string; entry: CardDocumentState }>>();
+  /**
+   * The documents of frames of each tab's page that its last look asked for their frame
+   * elements (ADR 0035 amendment of 2026-12-18): a new frame element one of them reports
+   * makes the worker look again, as the top document's does. Dropped with the tab's page.
+   */
+  const describing = new Map<number, { page: string; documents: Set<string> }>();
   /** When each origin and path's recent calls were made ({@link MAX_CALLS_PER_PATH}). */
   const pathCalls = new Map<string, number[]>();
   /** No call is made before this time: the daily or monthly count was reached. */
@@ -584,14 +591,20 @@ export function createCardForms(options: {
     const prior =
       stored?.top.documentId === top.documentId && stored.top.page === page ? stored : undefined;
     const topTarget = { tabId, frameId: 0, documentId: top.documentId };
-    const described = await describeCardDocument(
-      { reports, ...(send ? { send } : {}), boundMs },
-      topTarget,
-    );
+    const described = pageOrigin
+      ? await describeCardPage(
+          { reports, ...(send ? { send } : {}), boundMs },
+          topTarget,
+          pageOrigin,
+        )
+      : ({ ok: false, reason: "unexpected-answer" } as const);
     if (!described.ok) return blockedBy(described.reason, top.documentId);
     const { request, frames: bindings } = described.description;
     if (request.observation.origin !== pageOrigin)
       return blockedBy("page-changed", top.documentId, request.observation.origin);
+    // The frames of the page's site asked for their frame elements report new ones too.
+    if (epochs.get(tabId) === epoch)
+      describing.set(tabId, { page, documents: new Set(described.documents.keys()) });
     const context = {
       tabId,
       trigger,
@@ -633,14 +646,15 @@ export function createCardForms(options: {
       frames.map(async (frame) => {
         if (!frame.fillable || !frame.origin) return;
         const target = { tabId, frameId: frame.frameId, documentId: frame.documentId };
-        const own = await describeCardDocument(
-          { reports, ...(send ? { send } : {}), boundMs },
-          target,
-        );
+        // A frame of the page's site asked for its frame elements was described already.
+        const own =
+          described.documents.get(frame.documentId) ??
+          (await describeCardDocument({ reports, ...(send ? { send } : {}), boundMs }, target));
         // A frame with nothing to judge is only logged, with why: its description's failure
-        // (`no-inputs` for a frame without inputs; inputs in a frame of another origin
-        // inside it are not described, ADR 0035 "Limits"), or `frame-moved` for one that
-        // shows another origin now. The tab's state gets no entry for it.
+        // (`no-inputs` for a frame without inputs, as one of the page's site whose card
+        // inputs are in a frame inside it, which the top page's judgement covers), or
+        // `frame-moved` for one that shows another origin now. The tab's state gets no
+        // entry for it.
         if (!own.ok)
           return frameNotSent(frame.origin, own.reason === "nothing" ? "no-inputs" : own.reason);
         const frameRequest = own.description.request;
@@ -743,7 +757,16 @@ export function createCardForms(options: {
     )
       return undefined;
     if (sender.frameId !== 0) {
-      if (parsed.output.hint) void schedule(tabId, undefined, "page");
+      // A frame of the page's site the last look asked for its frame elements reports a
+      // new one as the top document does (ADR 0035 amendment of 2026-12-18).
+      const asked = describing.get(tabId);
+      if (
+        parsed.output.hint ||
+        (asked?.documents.has(sender.documentId) &&
+          asked.page === cardStatePage(sender.tab?.url) &&
+          asked.page === pages.get(tabId))
+      )
+        void schedule(tabId, undefined, "page");
       return undefined;
     }
     const top = { documentId: sender.documentId, incognito: sender.tab?.incognito };
@@ -793,6 +816,7 @@ export function createCardForms(options: {
       if (before === page) return;
       epochs.set(tabId, {});
       outcomes.delete(tabId);
+      describing.delete(tabId);
       if (page) pages.set(tabId, page);
       else pages.delete(tabId);
       const state = await tabs.get(tabId);
@@ -803,6 +827,7 @@ export function createCardForms(options: {
       epochs.delete(tabId);
       pages.delete(tabId);
       outcomes.delete(tabId);
+      describing.delete(tabId);
       await tabs.delete(tabId);
     },
   };

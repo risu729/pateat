@@ -165,6 +165,20 @@ describe("the card judgement's request (ADR 0035 amendment of 2026-12-11)", () =
       false,
     );
   });
+
+  it("takes a frame nested in a frame listed before it (ADR 0035 amendment of 2026-12-18)", () => {
+    const site = { ...frame, origin: "https://checkout.example.test" };
+    const nested = { ...frame, id: "frame:2", parent: "frame:1" };
+    expect(v.is(cardFormRequestSchema, { ...request, frames: [site, nested] })).toBe(true);
+    // Its parent is listed after it, not at all, or is itself.
+    expect(v.is(cardFormRequestSchema, { ...request, frames: [nested, site] })).toBe(false);
+    expect(
+      v.is(cardFormRequestSchema, { ...request, frames: [site, { ...nested, parent: "frame:3" }] }),
+    ).toBe(false);
+    expect(
+      v.is(cardFormRequestSchema, { ...request, frames: [{ ...site, parent: "frame:1" }] }),
+    ).toBe(false);
+  });
 });
 
 describe("the card judgement's answer", () => {

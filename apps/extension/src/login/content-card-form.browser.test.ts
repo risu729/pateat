@@ -92,7 +92,12 @@ describe("card.describe (ADR 0035 amendment of 2026-12-11)", () => {
     expect(sent).toEqual([
       {
         channel: "card",
-        message: { version: 1, type: "card.frame", nonce: parsed.frames[0]!.nonce },
+        message: {
+          version: 1,
+          type: "card.frame",
+          nonce: parsed.frames[0]!.nonce,
+          origin: location.origin,
+        },
       },
     ]);
     // The nonce is new each time.
@@ -184,18 +189,21 @@ describe("card.fill.frame: the top page vouches for a frame element", () => {
     await posted();
     // The frame reports it, so the worker learns which document the element holds now.
     expect(sent).toEqual([
-      { channel: "card", message: { version: 1, type: "card.frame", nonce: answer.nonce } },
+      {
+        channel: "card",
+        message: { version: 1, type: "card.frame", nonce: answer.nonce, origin: location.origin },
+      },
     ]);
     // An ID the last description did not name answers no; another sender, nothing.
     expect(vouch("frame:9")).toEqual({ ok: false });
     expect(
       ask({ version: 1, type: "card.fill.frame", frame: frame!.id }, { id: "other-extension" }),
     ).toBeUndefined();
-    // A frame's own document vouches for nothing.
+    // A document vouches only for the frame elements it last described.
     const element = document.querySelector("iframe")!;
     const known = new Map([[frame!.id, new WeakRef(element)]]);
-    expect(vouchForFrame(window, element.contentWindow, known, frame!.id)).toEqual({ ok: false });
-    expect(vouchForFrame(window, window, known, frame!.id)).toMatchObject({ ok: true });
+    expect(vouchForFrame(window, new Map(), frame!.id)).toEqual({ ok: false });
+    expect(vouchForFrame(window, known, frame!.id)).toMatchObject({ ok: true });
   });
 
   it("answers no for a frame element masked, clipped to a shape or gone", async () => {
@@ -268,7 +276,12 @@ describe("a frame's nonce report", () => {
     fromTop();
     fromTop();
     await posted();
-    expect(sent).toEqual([{ channel: "card", message: { version: 1, type: "card.frame", nonce } }]);
+    expect(sent).toEqual([
+      {
+        channel: "card",
+        message: { version: 1, type: "card.frame", nonce, origin: location.origin },
+      },
+    ]);
   });
 
   it("reports no more nonces in a second than one description posts", async () => {
@@ -305,7 +318,7 @@ describe("a frame's nonce report", () => {
     }
   });
 
-  it("reports from a frame nested in another, only what the top page's window posts", async () => {
+  it("reports from a frame nested in another what a window around it posts", async () => {
     const outer = await frameWith(`<iframe title="Inner" srcdoc="<p>Inner</p>"></iframe>`, null);
     const inner = outer.contentDocument!.querySelector("iframe")!;
     await new Promise((resolve) =>
@@ -314,15 +327,184 @@ describe("a frame's nonce report", () => {
         : inner.addEventListener("load", resolve, { once: true }),
     );
     cleanups.push(installCardFormContent(inner.contentWindow!, { top: window }));
-    // The frame around it posts as itself, not as the top page.
+    // The frame around it posts as itself: reported with its origin, which the worker
+    // matches with the document that posted the nonce (ADR 0035 amendment of 2026-12-18).
     const view = outer.contentWindow! as Window & { eval(code: string): unknown };
     view.eval(
       `document.querySelector("iframe").contentWindow.postMessage({ pateat: "card-frame", nonce: "${nonce}" }, "*")`,
     );
     await posted();
-    expect(sent).toEqual([]);
-    inner.contentWindow!.postMessage({ pateat: "card-frame", nonce }, "*");
+    expect(sent).toEqual([
+      {
+        channel: "card",
+        message: { version: 1, type: "card.frame", nonce, origin: location.origin },
+      },
+    ]);
+    // The top page posts it directly, as into a frame nested in a frame of its origin.
+    const other = "7a2b3c4d-5e6f-4a1b-8c9d-0e1f2a3b4c5d";
+    inner.contentWindow!.postMessage({ pateat: "card-frame", nonce: other }, "*");
     await posted();
-    expect(sent).toEqual([{ channel: "card", message: { version: 1, type: "card.frame", nonce } }]);
+    expect(sent.at(-1)).toEqual({
+      channel: "card",
+      message: { version: 1, type: "card.frame", nonce: other, origin: location.origin },
+    });
+    // A window not around it, as the frame's own child's, is not heard.
+    sent.length = 0;
+    inner.contentDocument!.body.insertAdjacentHTML("beforeend", "<iframe></iframe>");
+    const child = inner.contentDocument!.querySelector("iframe")!;
+    (child.contentWindow as Window & { eval(code: string): unknown }).eval(
+      `parent.postMessage({ pateat: "card-frame", nonce: "${nonce.replace("6f", "5f")}" }, "*")`,
+    );
+    await posted();
+    expect(sent).toEqual([]);
+  });
+});
+
+describe("a frame of the page's site describes its frames (ADR 0035 amendment of 2026-12-18)", () => {
+  /**
+   * This page standing for a frame of the page's site (its top window is another, hidden
+   * one), holding a card frame; both run the content script, this page's installed last.
+   */
+  async function asFrameOfSite(body: string, card = true) {
+    const hidden = document.createElement("iframe");
+    hidden.style.display = "none";
+    document.body.append(hidden);
+    document.body.insertAdjacentHTML("afterbegin", body);
+    if (card) await frameWith(`<input autocomplete="cc-number" id="number">`, hidden.contentWindow);
+    cleanups.push(installCardFormContent(window, { top: hidden.contentWindow }));
+  }
+
+  it("describes its frame elements only when the worker asks, and posts each a nonce", async () => {
+    await asFrameOfSite(`<h2>Payment</h2><p>Enter your card details</p>`);
+    expect(ask(describeMessage)).toEqual({ ok: false, reason: "nothing" });
+    await posted();
+    expect(sent).toEqual([]);
+    const parsed = v.parse(cardDescribedSchema, ask({ ...describeMessage, frames: 4 }));
+    if (!parsed.ok || !parsed.frames) throw new Error("no description");
+    expect(parsed.document).toBe("frame");
+    expect(parsed.frames).toEqual([
+      expect.objectContaining({
+        id: "frame:1",
+        title: "Card details",
+        headings: ["Payment"],
+      }),
+    ]);
+    await posted();
+    // The card frame reports the nonce its parent posted, with its parent's origin.
+    expect(sent).toEqual([
+      {
+        channel: "card",
+        message: {
+          version: 1,
+          type: "card.frame",
+          nonce: parsed.frames[0]!.nonce,
+          origin: location.origin,
+        },
+      },
+    ]);
+    sent.length = 0;
+    // It vouches for the frame element it described, as the top document does for its own.
+    const answer = ask({ version: 1, type: "card.fill.frame", frame: "frame:1" }) as {
+      ok: boolean;
+      nonce: string;
+    };
+    expect(answer).toEqual({ ok: true, nonce: expect.any(String) });
+    await posted();
+    expect(sent).toEqual([
+      {
+        channel: "card",
+        message: { version: 1, type: "card.frame", nonce: answer.nonce, origin: location.origin },
+      },
+    ]);
+  });
+
+  it("posts a frame inside its frame of its own origin directly, which reports it", async () => {
+    // As a frame of the site holding a frame of its own origin, and the card frame in that:
+    // the card frame's parent is the middle frame, but the describing document posts it.
+    const hidden = document.createElement("iframe");
+    hidden.style.display = "none";
+    document.body.append(hidden);
+    const top = hidden.contentWindow;
+    const middle = document.createElement("iframe");
+    middle.style.cssText = "width: 420px; height: 120px";
+    middle.title = "Checkout";
+    const loaded = new Promise((resolve) =>
+      middle.addEventListener("load", resolve, { once: true }),
+    );
+    middle.srcdoc = `<iframe title="Card details" style="width: 400px; height: 80px"
+      srcdoc="<input autocomplete=cc-number>"></iframe>`;
+    document.body.append(middle);
+    await loaded;
+    const card = middle.contentDocument!.querySelector("iframe")!;
+    await new Promise((resolve) =>
+      card.contentDocument?.readyState === "complete"
+        ? resolve(undefined)
+        : card.addEventListener("load", resolve, { once: true }),
+    );
+    cleanups.push(installCardFormContent(card.contentWindow!, { top }));
+    // This page's content script, installed last, answers the worker.
+    cleanups.push(installCardFormContent(window, { top }));
+    const parsed = v.parse(cardDescribedSchema, ask({ ...describeMessage, frames: 4 }));
+    if (!parsed.ok || !parsed.frames) throw new Error("no description");
+    expect(parsed.frames).toEqual([
+      expect.objectContaining({ id: "frame:1", title: "Checkout" }),
+      expect.objectContaining({ id: "frame:2", title: "Card details", parent: "frame:1" }),
+    ]);
+    await posted();
+    // The card frame reports the nonce of its element, posted from this window, its
+    // parent's parent; the middle frame runs no content script here.
+    expect(sent).toEqual([
+      {
+        channel: "card",
+        message: {
+          version: 1,
+          type: "card.frame",
+          nonce: parsed.frames[1]!.nonce,
+          origin: location.origin,
+        },
+      },
+    ]);
+  });
+
+  it("describes no more frame elements than the worker asks for", async () => {
+    await asFrameOfSite(
+      `<iframe title="One" style="width: 100px; height: 40px"></iframe>
+        <iframe title="Two" style="width: 100px; height: 40px"></iframe>`,
+      false,
+    );
+    const parsed = v.parse(cardDescribedSchema, ask({ ...describeMessage, frames: 1 }));
+    expect(parsed.ok && parsed.frames?.map((frame) => frame.title)).toEqual(["One"]);
+  });
+
+  it("reports a nonce a frame of another origin posted on with that origin, in Chromium", async () => {
+    // A frame of another origin (a `data:` document, of an opaque origin) that posts on to
+    // the frame inside it what is posted to it, as an advertisement could with a nonce.
+    const forwarder = document.createElement("iframe");
+    forwarder.style.cssText = "width: 300px; height: 120px";
+    forwarder.src = `data:text/html,${encodeURIComponent(
+      `<iframe src="${location.origin}/pateat-card-frame-test"></iframe><script>
+        addEventListener("message", (event) => frames[0].postMessage(event.data, "*"));
+      </script>`,
+    )}`;
+    document.body.append(forwarder);
+    // The frame inside it is of this page's origin, so the test reaches it to install the
+    // content script.
+    const inner = await vi.waitFor(
+      () => {
+        const view = forwarder.contentWindow?.frames[0] as Window | undefined;
+        if (view?.document.readyState !== "complete") throw new Error("not loaded");
+        return view;
+      },
+      { timeout: 5_000 },
+    );
+    cleanups.push(installCardFormContent(inner, { top: window }));
+    const nonce = "3c2b1a09-8f7e-4d6c-9b5a-4f3e2d1c0b9a";
+    forwarder.contentWindow!.postMessage({ pateat: "card-frame", nonce }, "*");
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    // The browser gives the frame the forwarder's opaque origin, never the top page's: the
+    // worker, which matches it with the top page's, binds nothing to this report.
+    expect(sent).toEqual([
+      { channel: "card", message: { version: 1, type: "card.frame", nonce, origin: "null" } },
+    ]);
   });
 });

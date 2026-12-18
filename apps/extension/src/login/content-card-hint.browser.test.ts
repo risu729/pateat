@@ -133,6 +133,35 @@ describe("card hints (ADR 0035 amendment of 2026-12-11)", () => {
     expect(sent).toHaveLength(0);
   });
 
+  it("reports a frame's new frames once the worker asked it to describe its own", async () => {
+    // A frame of the page's site (ADR 0035 amendment of 2026-12-18), as Oracle's frame of
+    // `shop.oracle.com` that shows the card frame after "Credit Card" is pressed.
+    document.body.innerHTML = `<p>Payment</p>`;
+    frame();
+    watch({ top: null });
+    const askDescribe = (frames?: number) => {
+      for (const listener of [...listeners])
+        listener(
+          { version: 1, type: "card.describe", ...(frames ? { frames } : {}) },
+          { id: "synthetic-extension" },
+          () => undefined,
+        );
+    };
+    // Asked only for its own inputs, it reports no frame.
+    askDescribe();
+    frame();
+    await looked();
+    expect(sent).toHaveLength(0);
+    askDescribe(16);
+    document.body.append(document.createElement("p"));
+    await looked();
+    expect(sent).toHaveLength(0);
+    frame();
+    expect(await reports(1)).toEqual([
+      { channel: "card", version: 1, type: "card.page", hint: false },
+    ]);
+  });
+
   it("counts a same-document move to another path as a new page", async () => {
     document.body.innerHTML = `<label>Card number <input id="number"></label>`;
     watch();
