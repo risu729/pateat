@@ -934,4 +934,6 @@ the tab it shows), a top document of that tab whose last login was refused `no-r
 only as `sent-not-taken:tab-not-shown` or `sent-not-taken:window-unfocused` is asked to
 announce again (`login.reconnect`, `retryShownSent`). Its login then runs every check
 again, the shown tab and focused window included, as on a page opened in view. Nothing
-waits for a time; a page refused for any other reason is not asked.
+waits for a time; a page refused for any other reason is not asked. Any activation
+counts, however long after the refusal, as Chrome's own choice of the next tab when one
+closes does: the page is then the one its window shows, as a page opened in view is.

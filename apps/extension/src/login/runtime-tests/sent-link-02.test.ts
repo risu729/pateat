@@ -540,4 +540,26 @@ describe("the sent route's guards and first run (ADR 0092, delivery 8)", () => {
       expect(claimRepair).not.toHaveBeenCalled();
     });
   });
+  describe("a page refused out of view (ADR 0092 amendment of 2026-12-18)", () => {
+    it("starts the login once when the page announces again in view", async () => {
+      fake.browser.tabs.onActivated.clear();
+      fake.browser.windows.onFocusChanged.clear();
+      realTime();
+      pressSends();
+      fake.state.inactive = new Set([1]);
+      // The mail never comes here: the login waits for it until its tab closes.
+      const waits = codeWaits(() => new Promise<CodeWaitResult>(() => undefined));
+      const { h } = signIn(waits);
+      expect(await h.hello()).toMatchObject({ ok: false, reason: "no-route" });
+      fake.state.onReconnect = async () => void (await h.hello());
+      fake.state.inactive = new Set();
+      // Both events may come for one look at the page; one mail is sent.
+      fake.browser.tabs.onActivated.emit({ tabId: 1, windowId: 101 });
+      fake.browser.windows.onFocusChanged.emit(101);
+      await vi.waitFor(() => expect(waits.registerCodeWait).toHaveBeenCalledOnce(), {
+        timeout: 6_000,
+      });
+      expect(presses()).toBe(1);
+    });
+  });
 });
