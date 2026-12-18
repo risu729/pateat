@@ -919,3 +919,21 @@ carried. The judge had kept `unclear` for that description on 2026-12-12, answer
 
 The kept `unclear` row does not answer the page again: its inputs' digest now holds the
 tel input, so the judge sees the page afresh.
+
+## Amendment 2026-12-18: a page refused out of view starts once shown
+
+**Problem.** On 2026-12-18 from 16:38 to 17:06 UTC, in the owner's Chrome, Zenn's
+`/enter` was refused `no-route` `sent-not-taken:tab-not-shown` every one or two minutes,
+and `window-unfocused` once the popup opened: the page had announced while its tab was
+behind another, and nothing asked it again once the owner looked at it, so the login
+never started by itself (「そもそもログイン自動でするべき」).
+
+**Decision** (by an agent, fixing that fault): when a tab becomes the one its window
+shows (`tabs.onActivated`), or a window takes the focus (`windows.onFocusChanged`, for
+the tab it shows), a top document of that tab whose last login was refused `no-route`
+only as `sent-not-taken:tab-not-shown` or `sent-not-taken:window-unfocused` is asked to
+announce again (`login.reconnect`, `retryShownSent`). Its login then runs every check
+again, the shown tab and focused window included, as on a page opened in view. Nothing
+waits for a time; a page refused for any other reason is not asked. Any activation
+counts, however long after the refusal, as Chrome's own choice of the next tab when one
+closes does: the page is then the one its window shows, as a page opened in view is.

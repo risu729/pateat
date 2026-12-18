@@ -2,6 +2,7 @@ import { loginFieldSource, type VaultConnectionMetadata } from "@pateat/contract
 import { browser } from "wxt/browser";
 import { loginUsernameFieldId } from "../vault";
 import type { AdmitStartContext } from "./admit-context";
+import type { Runtime } from "./state";
 import type { Choice } from "./types";
 
 // The `sent` route (ADR 0092, delivery 8): an item with a username and neither a password
@@ -87,4 +88,41 @@ export async function windowFocused(tabId: number): Promise<boolean> {
   if (!tab?.active || tab.windowId === undefined) return false;
   const window = await browser.windows.get(tab.windowId).catch(() => undefined);
   return window?.focused === true;
+}
+
+/** The `sent` route's refusals a page gets only because its tab or window was not in view. */
+const outOfView = new Set(["sent-not-taken:tab-not-shown", "sent-not-taken:window-unfocused"]);
+
+/**
+ * Asks the top document of `tabId` to announce again when its last login was refused
+ * only because its tab was not the one its window showed, or its window was not the
+ * focused one (`outOfView`), now that the person brought it into view (ADR 0092
+ * amendment of 2026-12-18): the login then starts as it would have on a page opened in
+ * view, under every other check again. Nothing waits; the browser's tab and window events
+ * call it.
+ */
+export function retryShownSent(rt: Runtime, tabId: number): void {
+  for (const live of rt.documents.values())
+    if (
+      live.document.tabId === tabId &&
+      live.document.frameId === 0 &&
+      live.state === "denied" &&
+      live.reason === "no-route" &&
+      live.refusal !== undefined &&
+      outOfView.has(live.refusal)
+    )
+      void browser.tabs
+        .sendMessage(
+          tabId,
+          { version: 1, type: "login.reconnect" },
+          { frameId: 0, documentId: live.document.documentId },
+        )
+        .catch(() => undefined);
+}
+
+/** {@link retryShownSent} for the tab the window that just took the focus shows. */
+export async function retryFocusedSent(rt: Runtime, windowId: number): Promise<void> {
+  if (windowId === browser.windows.WINDOW_ID_NONE) return;
+  const tabs = await browser.tabs.query({ active: true, windowId }).catch(() => []);
+  for (const tab of tabs) if (tab.id !== undefined) retryShownSent(rt, tab.id);
 }

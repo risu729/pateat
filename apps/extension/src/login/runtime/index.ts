@@ -71,6 +71,7 @@ import { explicitlyPicked, pagePermission, signInPermission } from "./page-permi
 import { createRuntimeState } from "./state";
 import { moveConfirmTab } from "./confirm-state";
 import { trackReconnect } from "./confirm-announce";
+import { retryFocusedSent, retryShownSent } from "./sent-route";
 import type { SettingsRuntime, LoginRuntimeOptions } from "./deps";
 
 export { LOGIN_SITE_WAIT_ALARM } from "./constants";
@@ -480,6 +481,10 @@ function startRuntime(rt: Runtime) {
   });
 
   browser.windows?.onRemoved?.addListener(() => void incognitoClosed(rt));
+
+  // A page refused the `sent` route only while out of view starts once shown (ADR 0092).
+  browser.tabs.onActivated?.addListener(({ tabId }) => retryShownSent(rt, tabId));
+  browser.windows?.onFocusChanged?.addListener((id) => void retryFocusedSent(rt, id));
 
   // Chrome gives a tab a new ID when it discards it to save memory. It is the same tab to
   // the user: what the tab did moves to the new ID, and the gone page is forgotten as on
