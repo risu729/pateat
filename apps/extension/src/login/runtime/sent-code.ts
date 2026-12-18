@@ -97,6 +97,8 @@ export type SentCodeWait = {
   ended?: true;
   /** The person stopped the wait in the popup: the login leaves the code's page to them. */
   stopped?: true;
+  /** The login's tab was closed: its notice says so rather than that the login ended. */
+  closed?: true;
   /**
    * What the popup would say of an answer nothing read yet, without the code; told when
    * the wait goes unread, as when its tab closed (`noticeSentCode`).
@@ -583,13 +585,20 @@ async function settleSentCode(rt: Runtime, run: Execution): Promise<void> {
  * or acknowledged when a code of it was opened, as nothing types its code; with it go the
  * answer it held and any sender it would teach.
  */
-export function forgetSentCode(rt: Runtime, attemptId: string): void {
+export function forgetSentCode(rt: Runtime, attemptId: string, closed = false): void {
   const wait = rt.sentCodes.get(attemptId);
   if (!wait) return;
+  if (closed) wait.closed = true;
   showSentCode(rt, wait, false);
   rt.sentCodes.delete(attemptId);
-  // A code that came and that nothing read, as after its tab closed (ADR 0092).
-  if (wait.unread) noticeSentCode(rt, wait, wait.unread);
+  // A code that came and that nothing read, as after its tab closed (ADR 0092), says the
+  // tab closed only when it did (ADR 0092 amendment of 2026-12-18).
+  if (wait.unread)
+    noticeSentCode(
+      rt,
+      wait,
+      closed && wait.unread.reason === "ended" ? { ...wait.unread, reason: "closed" } : wait.unread,
+    );
   delete wait.result;
   delete wait.candidate;
   delete wait.learn;

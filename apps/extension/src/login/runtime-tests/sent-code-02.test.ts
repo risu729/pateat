@@ -455,7 +455,8 @@ describe("the badge and popup of a code wait (ADR 0092)", () => {
 
   it.each([
     ["typed", "the person typed"],
-    ["ended", "its tab closed"],
+    // The tab was closed, so the popup says so (ADR 0092 amendment of 2026-12-18).
+    ["closed", "its tab closed"],
   ] as const)(
     "tells the popup of a code the service gave a wait ended as %s (%s)",
     async (reason, _why) => {

@@ -937,3 +937,19 @@ again, the shown tab and focused window included, as on a page opened in view. N
 waits for a time; a page refused for any other reason is not asked. Any activation
 counts, however long after the refusal, as Chrome's own choice of the next tab when one
 closes does: the page is then the one its window shows, as a page opened in view is.
+
+## Amendment 2026-12-18: the popup says the tab closed only when it did
+
+**Problem.** On 2026-12-18 at 17:08 UTC Zenn's login ended `unknown-submit` with its tab
+still open on the code's page, and the popup said "A code arrived by email or SMS but
+Pateat did not type it: the login ended before Pateat could type it, as when its tab was
+closed", which the owner read as wrong.
+
+**Decision** (by an agent): a code or link the login never read is told with the reason
+`closed` only when its wait ended because its tab was closed, and otherwise with
+`ended`; a link's notice says "open" in place of "type":
+
+- `closed`: "its tab was closed before Pateat could type it",
+  「Pateat が入力する前にタブが閉じられました」.
+- `ended`: "the login had ended before Pateat could type it",
+  「Pateat が入力する前に、このログインは終わっていました」.

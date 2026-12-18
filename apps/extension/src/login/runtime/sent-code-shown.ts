@@ -104,13 +104,13 @@ export function unusedNotice(
  * or as its tab closed: the wait's channel, as the code's own is sealed.
  */
 export function givenNotice(
-  wait: Pick<SentCodeWait, "channel" | "stopped" | "typed" | "link"> &
+  wait: Pick<SentCodeWait, "channel" | "stopped" | "typed" | "link" | "closed"> &
     Partial<Pick<SentCodeWait, "kind">>,
 ): CodeNotice {
   return {
     channel: wait.channel,
     ...noticeKind(wait),
-    reason: wait.stopped ? "stopped" : wait.typed ? "typed" : "ended",
+    reason: wait.stopped ? "stopped" : wait.typed ? "typed" : wait.closed ? "closed" : "ended",
   };
 }
 
