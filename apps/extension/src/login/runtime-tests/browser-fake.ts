@@ -257,12 +257,15 @@ export function createBrowserFake() {
         };
       })(),
       onCreated: createBrowserEvent<[{ id?: number; openerTabId?: number; url?: string }]>(),
-      query: async () =>
-        (state.openTabs ?? []).map((id) => ({
-          id,
-          url: state.tabUrls[id] ?? state.pageUrl,
-          incognito: state.incognito.has(id),
-        })),
+      onActivated: createBrowserEvent<[{ tabId: number; windowId: number }]>(),
+      query: async (query: { active?: boolean; windowId?: number } = {}) =>
+        (query.windowId !== undefined ? [query.windowId - 100] : (state.openTabs ?? [])).map(
+          (id) => ({
+            id,
+            url: state.tabUrls[id] ?? state.pageUrl,
+            incognito: state.incognito.has(id),
+          }),
+        ),
       get: async (id: number) => ({
         id,
         // Each tab has a window of its own, so a tab's window is focused unless `unfocused`.
@@ -495,6 +498,8 @@ export function createBrowserFake() {
       },
     },
     windows: {
+      WINDOW_ID_NONE: -1,
+      onFocusChanged: createBrowserEvent<[number]>(),
       getAll: async () => state.windows.map((incognito, id) => ({ id, incognito })),
       get: async (windowId: number) => ({
         id: windowId,

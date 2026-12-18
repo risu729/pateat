@@ -222,6 +222,49 @@ describe("the sent route's guards and first run (ADR 0092, delivery 8)", () => {
       nothingSent(waits);
     });
 
+    // ADR 0092 amendment of 2026-12-18: zenn.dev in the owner's Chrome was refused
+    // `tab-not-shown` every minute or two and never started once the person looked at it.
+    it.each([
+      [
+        "its tab is shown",
+        "inactive",
+        () => fake.browser.tabs.onActivated.emit({ tabId: 1, windowId: 101 }),
+      ],
+      [
+        "its window takes the focus",
+        "unfocused",
+        () => fake.browser.windows.onFocusChanged.emit(101),
+      ],
+    ] as const)("asks the page to announce again once %s", async (_, hidden, show) => {
+      fake.browser.tabs.onActivated.clear();
+      fake.browser.windows.onFocusChanged.clear();
+      fake.state[hidden] = new Set([1]);
+      const waits = codeWaits();
+      const { h } = signIn(waits);
+      expect(await h.hello()).toMatchObject({ ok: false, reason: "no-route" });
+      nothingSent(waits);
+      // Another tab or no window taking the focus asks nothing.
+      fake.browser.tabs.onActivated.emit({ tabId: 2, windowId: 102 });
+      fake.browser.windows.onFocusChanged.emit(-1);
+      fake.state[hidden] = new Set();
+      show();
+      await vi.waitFor(() =>
+        expect(fake.state.reconnects).toEqual([
+          { tabId: 1, frameId: 0, documentId: expect.any(String) },
+        ]),
+      );
+    });
+
+    it("asks nothing again of a page refused for another reason", async () => {
+      fake.browser.tabs.onActivated.clear();
+      const waits = codeWaits();
+      const { h } = signIn(waits, { live: { pendingBrowserSite: () => true } });
+      expect(await h.hello()).toMatchObject({ ok: false, reason: "no-route" });
+      fake.browser.tabs.onActivated.emit({ tabId: 1, windowId: 101 });
+      await Promise.resolve();
+      expect(fake.state.reconnects).toEqual([]);
+    });
+
     it("never offers it where its Continue leads to a password page (identifier first)", async () => {
       const waits = codeWaits();
       const identifierFirst = parseLoginRecipe({
