@@ -816,18 +816,25 @@ const fieldNameLimit = 120;
  * empty, collapsed, with each run of four or more digits read as `[number]`, as a page's
  * description writes it, so a sample code such as Zenn's placeholder `1234-5678` names its
  * field as `[number]-[number]` without the digits leaving the page (ADR 0092 amendment of
- * 2026-12-18). An input that is not shown or not fillable, or whose first name is longer
+ * 2026-12-18); a name that holds `@` or three masking characters keeps its digits, so an
+ * address such as `taro1990@example.com` is never sent as `taro[number]@…`. An input that
+ * is not shown or not fillable, or whose first name is longer
  * than 120 code units, has none; a later source is never tried in its place.
  */
 export function fieldName(element: Element): string | undefined {
   if (!isHtmlElement(element, "input") || !fieldInputTypes.has(element.type) || !shown(element))
     return undefined;
-  return firstName([
+  const name = firstName([
     () => readNames(labelledBy(element)),
     () => readNames([...(element.labels ?? [])]),
     () => collapseText(element.getAttribute("aria-label") ?? ""),
     () => collapseText(element.placeholder),
-  ])?.replace(digitRun, "[number]");
+  ]);
+  // A name with what may be an email address or masked text keeps its digits, so the
+  // locator's checks still see the address, as `observedText` reads it whole.
+  return name === undefined || /[@＠]|[*●•＊]{3}/u.test(name)
+    ? name
+    : name.replace(digitRun, "[number]");
 }
 
 /** A run of four or more digits, which a page's description writes as `[number]`. */

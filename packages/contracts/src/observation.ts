@@ -688,8 +688,8 @@ export function splitCodeInputs(
  * first input of a code split into one input per digit ({@link splitCodeInputs}), as
  * SNAR's six `inputmode="numeric"` inputs without `maxlength` or `autocomplete` are (ADR
  * 0027 amendment of 2026-12-11): its texts tell where the code comes from, as a single
- * code field's do. Else the page's only input the judge may name a code field
- * ({@link judgedCodeInput}) when it is a tel input, as Zenn's
+ * code field's do. Else the page's only tel input the judge may name a code field
+ * ({@link judgedCodeInput}), whatever text inputs it shows, as Zenn's
  * `<input type="tel" placeholder="1234-5678">` (ADR 0092 amendment of 2026-12-18): its
  * texts are carried too, while a text input's are not, as a page's only text input is as
  * often a search box. Undefined on a page with none of these.
@@ -697,11 +697,13 @@ export function splitCodeInputs(
 export function firstCodeField(page: {
   candidates: ObservedCandidate[];
 }): ObservedCandidate | undefined {
-  const judged = page.candidates.filter(judgedCodeInput);
+  const tels = page.candidates.filter(
+    (candidate) => candidate.role === "tel" && judgedCodeInput(candidate),
+  );
   return (
     page.candidates.find(isCodeField) ??
     page.candidates.find((candidate) => splitCodeInputs(page, candidate)?.[0] === candidate) ??
-    (judged.length === 1 && judged[0]!.role === "tel" ? judged[0] : undefined)
+    (tels.length === 1 ? tels[0] : undefined)
   );
 }
 

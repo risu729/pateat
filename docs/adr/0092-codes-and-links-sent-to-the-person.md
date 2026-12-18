@@ -905,12 +905,17 @@ carried. The judge had kept `unclear` for that description on 2026-12-12, answer
 - A field's visible name (ADR 0037) reads each run of four or more digits as `[number]`,
   as the page's description writes it, on every side that compares it (the locator
   index, the description and the executor), so Zenn's field is
-  `{ "by": "label", "value": "[number]-[number]" }` and no digit leaves the page. No
-  stored locator holds such a run, as one was never sent, so none stops matching.
-- The page's first code field (`firstCodeField`) is, after a code field and a split
-  code's first input, the page's only `judgedCodeInput` that is a tel input, so the
-  texts near it are carried and its page's code source is read from them. A plain text
-  input's are not, as a page's only text input is as often a search box.
+  `{ "by": "label", "value": "[number]-[number]" }` and no digit leaves the page. A
+  name that holds `@` or three masking characters keeps its digits, so an address such
+  as `taro1990@example.com` is still refused whole rather than sent as
+  `taro[number]@example.com`. No stored locator holds such a run, as one was never
+  sent, so none stops matching.
+- The page's first code field (`firstCodeField`) is, after a code field and a
+  split code's first input, the page's only tel input that `judgedCodeInput` takes,
+  whatever text inputs it shows, so the texts near it are carried and its page's code
+  source is read from them. A plain text input's are not, as a page's only text input
+  is as often a search box. Since such a tel input may as well be a phone number's, its
+  page also carries the texts near its buttons, as a page without a code field does.
 
 The kept `unclear` row does not answer the page again: its inputs' digest now holds the
 tel input, so the judge sees the page afresh.

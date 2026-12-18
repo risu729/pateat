@@ -446,6 +446,19 @@ export function registerSignedInReaders({
     expect(JSON.stringify(observation)).not.toMatch(/1234|5678|taro/u);
   });
 
+  it("carries the texts near a lone tel input and near its buttons, as it may be a phone's", () => {
+    // ADR 0092 amendment of 2026-12-18: only the judge may name such an input a code field.
+    page(
+      `<input id="search" placeholder="Search">
+      <div><form><label>Phone <input type="tel" name="phone"></label>
+        <p>We use it for your deliveries.</p></form></div>
+      <div><p>Save your changes before you leave.</p><button id="save">Save</button></div>`,
+    );
+    const observation = signedIn();
+    expect(observation.nearCode).toEqual(["We use it for your deliveries."]);
+    expect(observation.nearButtons).toEqual(["Save your changes before you leave."]);
+  });
+
   it("reads text up to six parents above the code field, below any other field to type in (ADR 0027)", () => {
     // A code input wrapped in several elements, with the sentence that names the code's
     // source outside its form, e.g. a site whose sentence sits outside the form: text in

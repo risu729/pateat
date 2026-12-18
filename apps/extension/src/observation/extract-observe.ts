@@ -1,5 +1,6 @@
 import {
   firstCodeField,
+  isCodeField,
   loginObservationSchema,
   type LoginObservation,
   type ObservedCandidate,
@@ -106,9 +107,14 @@ export function observe(
       : undefined;
   };
   const nearCode = code === undefined ? [] : nearCodeTexts(chosen[codeAt]!.draft.element, keepNear);
-  // A page without a code field carries the texts near its buttons instead.
+  // A page without a code field carries the texts near its buttons instead, and so does
+  // one whose code field only the judge may name, as a lone tel input may be a phone
+  // number's (ADR 0092 amendment of 2026-12-18).
   const buttons =
-    near && code === undefined ? chosen.filter((_, at) => candidates[at]!.role === "button") : [];
+    near && (code === undefined || !isCodeField(code))
+      ? chosen.filter((_, at) => candidates[at]!.role === "button")
+      : [];
+  for (const text of nearCode) repeated.add(text);
   for (const button of buttons) {
     const candidate = candidates[chosen.indexOf(button)]!;
     if (candidate.label) repeated.add(candidate.label);

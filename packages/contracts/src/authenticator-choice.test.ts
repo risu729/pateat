@@ -261,6 +261,10 @@ describe("the code source of a judged page (ADR 0029 amendment of 2026-11-17)", 
     expect(judgedCodeInput({ ...tel, autocomplete: "tel" })).toBe(false);
     expect(judgedCodeInput({ ...tel, maxLength: 20 })).toBe(false);
     expect(firstCodeField(page([plain("q"), button], []))).toBeUndefined();
+    // A text input beside it, as a site search, does not hide it.
+    const search = plain("search");
+    expect(firstCodeField({ ...sent, candidates: [search, tel, button] })).toBe(tel);
+    expect(judgedCodeSource({ ...sent, candidates: [search, tel, button] })).toBe("sent");
     // Two such inputs leave the page without one.
     expect(firstCodeField(page([tel, { ...tel, id: "c3" }, button], []))).toBeUndefined();
   });

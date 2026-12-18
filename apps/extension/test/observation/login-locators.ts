@@ -317,6 +317,17 @@ export function registerLoginLocators({
       { by: "label", value: "会員番号 [number]" },
       { by: "text", value: "ログインする" },
     ]);
+    // An address keeps its digits, so one with a number is never sent half redacted.
+    page(
+      `<form><input id="mantine-v0zmrhrmb" placeholder="taro1990@example.com">
+        <input id="mantine-k2j4h6g8f" type="password" placeholder="1234●●●●">
+        <button type="submit">ログインする</button></form>`,
+    );
+    expect(observe().candidates.map(({ target }) => target)).toEqual([
+      { by: "id", value: "mantine-v0zmrhrmb" },
+      { by: "id", value: "mantine-k2j4h6g8f" },
+      { by: "text", value: "ログインする" },
+    ]);
     // Nor one holding a number, as a counter that changes while the person types.
     page(
       `<form><label for="mantine-v0zmrhrmb">ID <span>0/20</span></label>
