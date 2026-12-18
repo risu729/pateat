@@ -1,7 +1,7 @@
-amends "https://raw.githubusercontent.com/risu729/hk-config/v5.0.1/presets.pkl"
+amends "https://raw.githubusercontent.com/risu729/hk-config/v5.1.1/presets.pkl"
 
-import "https://raw.githubusercontent.com/risu729/hk-config/v5.0.1/helpers.pkl"
-import "https://raw.githubusercontent.com/risu729/hk-config/v5.0.1/oxfmt.pkl"
+import "https://raw.githubusercontent.com/risu729/hk-config/v5.1.1/helpers.pkl"
+import "https://raw.githubusercontent.com/risu729/hk-config/v5.1.1/oxfmt.pkl"
 
 steps = (
   oxfmt.withNativeOxfmt(
