@@ -174,6 +174,23 @@ describe("a sent-code handler's code field (ADR 0092)", () => {
     expect(targetCheck(document, code, "sent-code")).toBe("code-not-sent");
   });
 
+  it("takes Zenn's code input, whose only words are its label beside the address", () => {
+    // Captured on zenn.dev/enter on 2026-12-18 (ADR 0092 amendment of 2026-12-18): the
+    // sentence that says the code was sent holds the address in a `code` element, so it is
+    // no text near the field, and it is the input's label, written with no space after
+    // the address.
+    document.body.innerHTML = `<div tabindex="-1" role="dialog" aria-modal="true"><div><div>
+      <div><h2>メールアドレスでログイン</h2><button aria-label="閉じる"><svg></svg></button></div>
+      <div><div><form><div>
+        <p><code>taro@example.com</code>に確認コードが送信されました。次のフィールドに入力してください。</p>
+        <input placeholder="1234-5678" required spellcheck="false" type="tel" value="">
+        <button disabled>送信する</button>
+      </div></form></div></div></div></div></div>`;
+    const zenn = { by: "label", value: "[number]-[number]" } as const;
+    expect(codeFieldSource(document.querySelector("input")!)).toBe("sent");
+    expect(targetCheck(document, zenn, "sent-code")).toBe("ok");
+  });
+
   it("still names a field it cannot write by why", () => {
     luma(emailCode);
     field().disabled = true;

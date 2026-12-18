@@ -95,13 +95,23 @@ const appOrCodeAnywhere = /\b(?:apps?|codes?)\b|アプリ|コード/iu;
  * "Email", "e-mail", "mail", "inbox", "SMS", メール, "phone", "mobile", "device", "code",
  * "app", "message" and a bare "text" stay neutral, as a page's label for the account's
  * address (「ログイン中のメールアドレス」) or a link to another way is no sent code, as
- * they do for {@link namesAuthenticatorChoice}. An email address, and the observation's
+ * they do for {@link namesAuthenticatorChoice}. An email address ({@link address}), and the observation's
  * `[email]`, `[masked]` and `[number]` that stand for a redacted one, a masked value or a
  * number, are read as no word. Matched case-insensitively, after width folding. A
  * language is added here, never a site.
  */
 const sentWords =
   /(?<![\p{L}\p{N}])(?:sent|resent|delivered|e\s*mailed|mailed|texted|text\s+messages?|(?:re)?send(?:ing)?\s+(?:(?:a|an|the|new|another|me|you|us|it|your|one|this)\s+){0,3}(?:codes?|again|in|links?|e\s*mails?|sms|text|messages?|verification|otp|pin|one\s*time))(?![\p{L}\p{N}])|(?:送信|送付)(?:しま|した|され|さ[せれ]|済)|(?<!見)送[りらっ]|再送|届[いきく]|ショートメッセージ/iu;
+
+/**
+ * An email address as a page writes one, masked or not (`n***@example.com`), or a WebOTP
+ * line's `@example.com`: its ASCII local part, the `@` and its ASCII domain, so the words
+ * written right beside it without a space stay, as Zenn's
+ * `taro@example.comに確認コードが送信されました` (ADR 0092 amendment of 2026-12-18). It
+ * starts only where such a run starts (the lookbehind), so a long text without an `@` is
+ * scanned once.
+ */
+const address = /(?<![\w.%+*•●-])[\w.%+*•●-]*@[\w.-]*/gu;
 
 /**
  * Where the code a code field takes comes from, as the texts its page shows around the
@@ -117,14 +127,10 @@ export function codeSourceOf(texts: readonly string[]): CodeSource | undefined {
   let authenticator = false;
   let sent = false;
   for (const text of texts) {
-    // Each whitespace-separated piece holding an `@` is an address; split first, so the
-    // match never scans the rest of the text again from each character.
     const folded = text
       .normalize("NFKC")
       .replaceAll(/\[(?:email|masked|number)\]/gu, " ")
-      .split(/\s+/u)
-      .filter((piece) => !piece.includes("@"))
-      .join(" ");
+      .replaceAll(address, " ");
     const spaced = words(folded);
     if (
       authenticatorWords.test(spaced) ||
