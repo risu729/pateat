@@ -214,6 +214,68 @@ describe("sending a payment page for the card judgement (ADR 0035 amendment of 2
     ]);
   });
 
+  it("logs why a frame it lets be filled is not judged, and keeps the page's counts", async () => {
+    // A payment frame without inputs of its own, as one whose card inputs are in a frame
+    // of another origin inside it, which is not described (ADR 0035 "Limits").
+    const test = setup();
+    test.page({
+      ...page(),
+      frames: [{ frameId: 3, documentId: "pay-1", origin: PAY, name: "card", inputs: [] }],
+    });
+    await test.hint();
+    expect(test.judge.mock.calls.map(([request]) => request.document)).toEqual(["top"]);
+    expect(test.lines).toEqual(
+      expect.arrayContaining([
+        {
+          tabId: TAB,
+          trigger: "page",
+          origin: PAY,
+          document: "frame",
+          outcome: "not-sent",
+          reason: "no-inputs",
+        },
+        expect.objectContaining({ outcome: "page", documents: 1, frames: 1, complete: false }),
+      ]),
+    );
+    // The tab's state gets no entry for the frame.
+    expect((await test.state())?.documents.map((entry) => entry.document)).toEqual(["top"]);
+  });
+
+  it("logs a frame's failed description and a frame that moved to another origin", async () => {
+    const test = setup();
+    const answer = test.send.getMockImplementation()!;
+    let frameAnswer: unknown = { ok: false, reason: "unsupported-page" };
+    test.send.mockImplementation(async (target) =>
+      target.documentId === "pay-1" ? (frameAnswer as never) : answer(target),
+    );
+    test.page({ ...page(), frames: [page().frames[0]!] });
+    await test.hint();
+    expect(test.lines).toContainEqual(
+      expect.objectContaining({
+        origin: PAY,
+        document: "frame",
+        outcome: "not-sent",
+        reason: "unsupported-page",
+      }),
+    );
+    frameAnswer = undefined;
+    await test.hint();
+    expect(test.lines).toContainEqual(
+      expect.objectContaining({ origin: PAY, document: "frame", reason: "no-answer" }),
+    );
+    frameAnswer = {
+      ok: true,
+      document: "frame",
+      observation: observation(ADS, ["cardnumber"], "/elements"),
+    };
+    await test.hint();
+    expect(test.lines).toContainEqual(
+      expect.objectContaining({ origin: PAY, document: "frame", reason: "frame-moved" }),
+    );
+    // Only the top page was sent.
+    expect(test.judge.mock.calls.map(([request]) => request.document)).toEqual(["top"]);
+  });
+
   it("records a failed call and sends again only once the page changed", async () => {
     const test = setup({ judge: () => ({ outcome: "failed", reason: "timeout" }) });
     await test.hint();
@@ -554,6 +616,9 @@ describe("the popup's card.ensure (trigger B)", () => {
       await test.forms.handle({ version: 1, type: "card.ensure", tabId: TAB }, {} as never),
     ).toEqual({ version: 1, ok: true });
     expect(test.judge).not.toHaveBeenCalled();
+    expect(test.lines).toEqual([
+      { tabId: TAB, trigger: "popup", origin: SHOP, outcome: "not-sent", reason: "no-report" },
+    ]);
   });
 
   it("says why a page with neither inputs nor frames is not sent", async () => {
