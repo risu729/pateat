@@ -42,8 +42,7 @@ vi.mock("./plan-2", () => ({
   }),
 }));
 const { awaitSentLink, linkFits } = await import("./sent-link");
-const { defaultUsernameHeld, pickedForPage, sentRouteAllowed, usernameHeld, windowFocused } =
-  await import("./sent-route");
+const { defaultUsernameHeld, sentRouteAllowed, usernameHeld } = await import("./sent-route");
 const { passwordHeld } = await import("./item-facts");
 const { sentWaitOf } = await import("./sent-code");
 
@@ -145,9 +144,8 @@ describe("sentRouteAllowed", () => {
       ...overrides,
     }) as never;
 
-  it("allows a new login in the top page of a shown tab only", () => {
-    expect(sentRouteAllowed(ctx(), true)).toBe(true);
-    expect(sentRouteAllowed(ctx(), false)).toBe(false);
+  it("allows a new login in a tab's top page only, shown or not", () => {
+    expect(sentRouteAllowed(ctx())).toBe(true);
     for (const overrides of [
       { relogin: true },
       { paused: true },
@@ -156,19 +154,7 @@ describe("sentRouteAllowed", () => {
       { chooser: { id: "chooser" } },
       { document: { tabId: 1, frameId: 2, documentId: "d", origin: "https://login.example" } },
     ])
-      expect(sentRouteAllowed(ctx(overrides), true), JSON.stringify(overrides)).toBe(false);
-  });
-});
-
-describe("pickedForPage (ADR 0092 amendment of 2026-12-12)", () => {
-  it("is a pick in the popup for this page only, never one carried on from a login", () => {
-    const pick = { tabId: 1, origin: "https://login.example", documentId: "d" };
-    expect(pickedForPage({ source: "pick", pick } as never)).toBe(true);
-    expect(pickedForPage({ source: "pick", pick: { ...pick, attemptId: "a" } } as never)).toBe(
-      false,
-    );
-    expect(pickedForPage({ source: "saved" } as never)).toBe(false);
-    expect(pickedForPage(undefined)).toBe(false);
+      expect(sentRouteAllowed(ctx(overrides)), JSON.stringify(overrides)).toBe(false);
   });
 });
 
@@ -225,17 +211,6 @@ describe("what keeps an item off the sent route (ADR 0092, delivery 8)", () => {
     expect(
       defaultUsernameHeld(connection([{ id: "login.username" }]), { ...account, fieldIds: [] }),
     ).toBe(false);
-  });
-
-  it("takes only a shown tab of the focused window", async () => {
-    expect(await windowFocused(1)).toBe(true);
-    tabs.focused = false;
-    expect(await windowFocused(1)).toBe(false);
-    tabs.focused = undefined;
-    expect(await windowFocused(1)).toBe(false);
-    tabs.focused = true;
-    tabs.active = false;
-    expect(await windowFocused(1)).toBe(false);
   });
 });
 

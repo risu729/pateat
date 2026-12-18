@@ -319,8 +319,9 @@ An item with a username and neither a password nor a passkey gets the route `sen
 tried last (passkey, SSO, password, `sent`). Generation learns the first step: the
 username and the button that sends the code or link ("Continue with email"). The wait
 is registered just before that press. Each press makes the site send a mail, so this
-route starts only on a page the person opened, never in an automatic re-login
-([ADR 0062](0062-log-in-again-after-a-logout.md)). The next page is a `sent-code` page,
+route starts only in a new login, never in an automatic re-login
+([ADR 0062](0062-log-in-again-after-a-logout.md)); it runs in a background tab as in a
+shown one (amendment of 2026-12-18, owner). The next page is a `sent-code` page,
 or a page that only says a link was sent, which the judge answers with the new
 `link` (a challenge with no input). A link that arrives is opened in the login's tab
 (`chrome.tabs.update`); nothing is pressed on the page it opens, whose state is read as
@@ -624,11 +625,9 @@ confirmed by the owner:
   the button merges it into that layout when the layout can hold it, and writes nothing
   when the layout already has a button or cannot hold the answer's, as an
   identifier-first Continue.
-- **Where it starts**: "a page the person opened" is read as a new login in the top
-  document of the tab its window shows (`tabs.get` `active`), in the focused window
-  (`windows.get(tab.windowId).focused`, read once the route is chosen), so a window
-  restored at startup or left behind another never sends a mail. A pick in the popup,
-  **Log in now** included, is not checked: the open popup holds the focus (amendment of
+- **Where it starts**: a new login in the top document of any tab, shown in its window
+  or not, its window focused or not (amendment of 2026-12-18, owner, which replaced the
+  shown-tab and focused-window checks of this delivery and of the amendment of
   2026-12-12). A login resumed on a later page keeps its route; an automatic re-login
   after a logout ([ADR 0062](0062-log-in-again-after-a-logout.md) A, a finished record
   released), a paused site, a start at a later step
@@ -818,19 +817,19 @@ should change, since such an item now has a way in):
 - Where an item holds a username the account may fill and no password, and the password
   route's refusal is `password-empty:no-passkey`, the refusal's detail is instead
   `sent-not-taken:<why>`, naming why the `sent` route was not taken: the login was no
-  new one on a page the person opened (`tab-not-shown`, `frame`, `relogin`, `resumed`,
-  `later-start`, `chooser`), another way was chosen (`sso-handoff`, `sign-in-fill`,
-  `method-picked`), the vault could not tell about passkeys (`passkey-unknown`), the
-  recipe's route does not fit (`route-unfit`), the window was not focused
-  (`window-unfocused`), the recipe cannot learn the route (`not-learnable`), or its
-  repair did not start (`repair-<condition>`, as `repair-recipe-in-use`). The popup
-  says "the vault item has only a username, and Pateat did not have the site send a
-  sign-in email" with that reason. A login kept from the route before the item was read
-  searches no passkey for it. The detail stays `password-empty:no-passkey` on a paused
-  site, whose pick answers `paused-no-password` from it
-  ([ADR 0062](0062-log-in-again-after-a-logout.md)), in a plan on a later page or step,
-  and for an item whose account the `sent` route cannot resolve or that the site only
-  fills.
+  new one in a top document (`frame`, `relogin`, `resumed`, `later-start`, `chooser`;
+  `tab-not-shown` until the amendment of 2026-12-18), another way was chosen
+  (`sso-handoff`, `sign-in-fill`, `method-picked`), the vault could not tell about
+  passkeys (`passkey-unknown`), the recipe's route does not fit (`route-unfit`), the
+  window was not focused (`window-unfocused`, until the amendment of 2026-12-18), the
+  recipe cannot learn the route (`not-learnable`), or its repair did not start
+  (`repair-<condition>`, as `repair-recipe-in-use`). The popup says "the vault item has
+  only a username, and Pateat did not have the site send a sign-in email" with that
+  reason. A login kept from the route before the item was read searches no passkey for
+  it. The detail stays `password-empty:no-passkey` on a paused site, whose pick answers
+  `paused-no-password` from it ([ADR 0062](0062-log-in-again-after-a-logout.md)), in a
+  plan on a later page or step, and for an item whose account the `sent` route cannot
+  resolve or that the site only fills.
 
 **Follow-up** (2026-12-11 17:28 UTC, `https://sizu.me/enter` on build `89ae74a6`, the
 owner pressing **Log in now**): the repair was sent, but Clef answered it, as it
@@ -853,6 +852,8 @@ only "the vault item has neither a password nor a passkey". So:
   says the AI was asked but named no button).
 
 ## Amendment 2026-12-12: a press in the popup and the focused window
+
+Replaced by the amendment of 2026-12-18 "the `sent` route logs in in a background tab".
 
 **Problem.** On 2026-12-12 at 01:54 UTC, in the owner's Chrome on build `9399495`, the
 owner pressed **Log in now** on `https://zenn.dev/enter` with a username-only item. The
@@ -922,6 +923,8 @@ tel input, so the judge sees the page afresh.
 
 ## Amendment 2026-12-18: a page refused out of view starts once shown
 
+Replaced by the amendment of 2026-12-18 "the `sent` route logs in in a background tab".
+
 **Problem.** On 2026-12-18 from 16:38 to 17:06 UTC, in the owner's Chrome, Zenn's
 `/enter` was refused `no-route` `sent-not-taken:tab-not-shown` every one or two minutes,
 and `window-unfocused` once the popup opened: the page had announced while its tab was
@@ -969,3 +972,23 @@ only, which the service reads (`judgedCodeSource`) and the extension did not
 **Decision** (by an agent, fixing that fault): the extension reads a code field's own
 label (`fieldLabel`, with its addresses as `[email]`) and placeholder too, as the
 service reads a judged page's, so both read the same words.
+
+## Amendment 2026-12-18: the `sent` route logs in in a background tab
+
+**Problem.** Delivery 8 let the `sent` route start only in the tab its window shows, in
+the focused window, so that a window restored at startup or left behind another would
+never send a mail; that was an agent's choice, never the owner's. On 2026-12-18 at
+19:15 UTC Zenn's `/enter`, opened in a background tab, was refused
+`sent-not-taken:tab-not-shown`, and started only once the owner switched to it.
+
+**Decision** (owner, 19:23 UTC (04:23 JST, 12-19), in the owner's Chrome thread: "why do
+we need to open the tab. it should log in in the background"): the `sent` route starts
+in any tab, shown or not, in any window, focused or not, as the password and passkey
+routes already do. The `tab-not-shown` and `window-unfocused` refusals, the skip of the
+focus check for a popup pick (amendment of 2026-12-12) and the retry once shown
+(amendment "a page refused out of view starts once shown") go. Every other guard stays:
+only a new login in a top document, never an automatic re-login after a logout, a paused
+site, a resumed login, a later step's start or an account chooser's login, and the limit
+of [ADR 0062](0062-log-in-again-after-a-logout.md) C on repeated automatic logins. No
+new limit is added: a sign-in page Chrome restores at startup now sends its mail as any
+newly opened one does.

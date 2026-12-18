@@ -165,7 +165,6 @@ const HELD_PASSKEY = new Set([
  * site send a code or a sign-in link (ADR 0092), by the `sent-not-taken:<why>` detail.
  */
 const SENT_NOT_TAKEN: Record<string, string> = {
-  "tab-not-shown": "the tab was not the one shown in its window",
   frame: "the sign-in form is in a frame",
   relogin: "this was an automatic login again after a logout",
   resumed: "the login was already running",
@@ -176,7 +175,6 @@ const SENT_NOT_TAKEN: Record<string, string> = {
   "method-picked": "another way to sign in was picked",
   "passkey-unknown": "the vault could not tell whether the item holds a passkey",
   "route-unfit": "the recipe's email step does not fit this item",
-  "window-unfocused": "the window was not the focused one",
   "not-learnable": "the recipe has no step that types the username on its first page",
   "repair-not-due":
     "the recipe was sent to learn the button that sends the email less than 3 days ago",

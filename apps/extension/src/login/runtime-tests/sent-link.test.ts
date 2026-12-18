@@ -270,13 +270,18 @@ describe("signing in with a link sent by email (ADR 0092, delivery 8)", () => {
     expect(waits.registerCodeWait).not.toHaveBeenCalled();
   });
 
-  it("never takes it in a tab its window does not show", async () => {
+  // ADR 0092 amendment of 2026-12-18 (owner): the login runs in the background, as in a
+  // tab its window does not show, behind another window.
+  it("takes it in a tab its window does not show, in a window that is not focused", async () => {
+    pressSends();
     fake.state.inactive = new Set([1]);
+    fake.state.unfocused = new Set([1]);
     const waits = codeWaits();
     const { h } = signIn(waits);
-    expect(await h.hello()).toMatchObject({ ok: false, reason: "no-route" });
-    expect(status() ?? []).toEqual([]);
-    expect(presses()).toBe(0);
-    expect(waits.registerCodeWait).not.toHaveBeenCalled();
-  });
+    expect(await h.hello()).toEqual({ ok: true });
+    await vi.waitFor(() => expect(fake.state.tabUpdates).toHaveLength(1), { timeout: 6_000 });
+    expect(waits.pressedAtRegister).toEqual([0]);
+    expect(presses()).toBe(1);
+    expect(status()).toMatchObject([{ route: "sent", state: "watching" }]);
+  }, 10_000);
 });

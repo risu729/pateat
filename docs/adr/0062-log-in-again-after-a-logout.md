@@ -332,4 +332,4 @@ The `sent` route of [ADR 0092](0092-codes-and-links-sent-to-the-person.md) (deli
 makes the site send a mail with each press, so the login that part A starts after a
 finished login was released never takes it, nor does a login on a paused site. The
 person still signs in on the page, and a pick in the popup or **Log in now** may take
-the route in a tab that the window shows.
+the route (in any tab since ADR 0092's amendment of 2026-12-18).

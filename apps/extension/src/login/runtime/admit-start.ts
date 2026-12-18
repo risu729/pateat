@@ -75,10 +75,8 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
   if (!manualCurrent()) return ctx.refuse("manual-request-ended");
 
   // A close/navigation can happen while settings storage was awaited.
-  let shownTab = false;
   try {
     const tab = await browser.tabs.get(ctx.document.tabId);
-    shownTab = tab.active;
     if (
       !tab.url ||
       rt.documents.get(ctx.key) !== ctx.live ||
@@ -160,8 +158,9 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
     pick !== manual?.pick &&
     (ctx.previous === undefined || pick.attemptId !== ctx.previous.id);
 
-  // Each `sent` press sends a mail: only a page the person opened takes it (ADR 0092).
-  const sentMiss = sentRouteMiss(ctx, shownTab);
+  // Each `sent` press sends a mail: only a new login in a top document takes it, in any
+  // tab, shown or not (ADR 0092 amendment of 2026-12-18).
+  const sentMiss = sentRouteMiss(ctx);
 
   const planOf = async (
     route: LoginRecipe,
