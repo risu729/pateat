@@ -1,4 +1,4 @@
-import { codeInput, shortNumericInput } from "../login/inputs";
+import { codeInput, judgedTelInput, shortNumericInput } from "../login/inputs";
 import { authenticatorChoice } from "../page/authenticator-choice";
 import { autocompleteTokens } from "../page/targets";
 import { closestAcross, composedOrder, queryAll, readingPage } from "../page/shadow";
@@ -31,7 +31,8 @@ import { overlaidLabel } from "../page/overlaid-control";
  * Whether a field the executor cannot fill may still be a sign-in field: a password or an
  * email field, one marked for a username, an email, a password or a one-time code, or a
  * short numeric field as a code goes in (the executor's rule). Read-only password fields
- * are common with software keyboards.
+ * are common with software keyboards. The page's only tel input the judge may name a code
+ * field counts too (`judgedTelInput`, `describeSignedIn`).
  */
 function mayBeSignIn(input: HTMLInputElement): boolean {
   const hint = autocomplete(input);
@@ -146,11 +147,19 @@ function describeSignedIn(document: Document): ObservationResult {
     const text = buttonText(element);
     return text !== undefined && index.get("link-text")!.has(text);
   };
+  // The page's only tel input the judge may name a code field counts as a sign-in field,
+  // as its code's field; two or more, as a phone number's parts, do not (ADR 0092
+  // amendment of 2026-12-18), as the service reads only one (`firstCodeField`).
+  const tels = fieldEntries.filter(
+    ({ draft: { element } }) => element instanceof HTMLInputElement && judgedTelInput(element),
+  );
+  const loneTel = tels.length === 1 ? tels[0]!.draft.element : undefined;
+  const signInField = (element: Element): element is HTMLInputElement =>
+    element instanceof HTMLInputElement && (mayBeSignIn(element) || element === loneTel);
   const located = (entries: typeof fieldEntries) =>
     entries.flatMap((entry) => {
       const { element } = entry.draft;
-      const signIn =
-        element instanceof HTMLInputElement && fillTypes[element.type] && mayBeSignIn(element);
+      const signIn = signInField(element) && fillTypes[element.type] !== undefined;
       const target = locate(element, index, {
         redactAttributes: true,
         links: true,
@@ -179,8 +188,7 @@ function describeSignedIn(document: Document): ObservationResult {
   else if (
     fieldEntries.some(
       ({ form, draft: { element } }) =>
-        element instanceof HTMLInputElement &&
-        mayBeSignIn(element) &&
+        signInField(element) &&
         !(
           element.type === "password" &&
           (autocompleteTokens(element).includes("new-password") ||

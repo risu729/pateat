@@ -61,6 +61,7 @@ const describedInputModes: ReadonlySet<string> = new Set(observedInputModes);
 function judgedTextInput(input: SecretInput): boolean {
   const mode = input.getAttribute("inputmode")?.trim().toLowerCase();
   const maxLength = input.maxLength ?? -1;
+  if (input.type === "tel") return judgedTelInput(input);
   return (
     input.type === "text" &&
     (mode === undefined ||
@@ -70,6 +71,23 @@ function judgedTextInput(input: SecretInput): boolean {
     // The description leaves out a `maxlength` past 1024, as no limit; an input with one
     // of 0 takes no character and is no field there (ADR 0027 amendment of 2026-11-22).
     (maxLength < 0 || maxLength > 1024 || (maxLength >= 6 && maxLength <= 10)) &&
+    !autocompleteTokens(input).some((token) => describedTokens.has(token))
+  );
+}
+
+/**
+ * A tel input that declares no `maxlength` (or one past 1024, which the page's description
+ * leaves out too) and whose `autocomplete` names no token the page's description shows, as
+ * the service's `judgedCodeInput` reads one (ADR 0092 amendment of 2026-12-18): a `totp` or
+ * `sent-code` handler's code may go in, as Zenn's `<input type="tel" placeholder="1234-5678">`
+ * for the code it mails. One with a `maxlength` of 1 to 10 is a code input anywhere
+ * (`shortNumericInput`).
+ */
+export function judgedTelInput(input: SecretInput): boolean {
+  const maxLength = input.maxLength ?? -1;
+  return (
+    input.type === "tel" &&
+    (maxLength < 0 || maxLength > 1024) &&
     !autocompleteTokens(input).some((token) => describedTokens.has(token))
   );
 }
@@ -104,7 +122,8 @@ export function maskedSecret(secret: LoginSecretKind | undefined): boolean {
 /**
  * Secret values go only where a login form expects them, so a recipe cannot place a
  * password in a search box or comment field. A TOTP code may also use a short numeric
- * field, or a text input that declares no `maxlength` or one of 6 to 10 (`judgedTextInput`),
+ * field, a text input that declares no `maxlength` or one of 6 to 10 (`judgedTextInput`),
+ * or a tel input that declares none (`judgedTelInput`),
  * and a Hidden custom field may use a password input or a short numeric field
  * (for example a PIN), never a plain text input. A personal detail (ADR 0061) goes into
  * a text, tel or number input, a split date's part also into a single-choice select, a

@@ -350,6 +350,9 @@ export function registerSignedInCandidates({
       `<input type="email">`,
       `<input autocomplete="username"><input autocomplete="username">`,
       `<input inputmode="numeric" maxlength="6">`,
+      // The page's only tel input with no maxlength may be a code's field, as Zenn's
+      // (ADR 0092 amendment of 2026-12-18).
+      `<input type="tel">`,
       `<input class="q"><input class="q" type="password">`,
       // One password field of its form, beside one of another form.
       `<form><input type="password"></form><form><input type="password"></form>`,

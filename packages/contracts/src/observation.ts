@@ -688,14 +688,20 @@ export function splitCodeInputs(
  * first input of a code split into one input per digit ({@link splitCodeInputs}), as
  * SNAR's six `inputmode="numeric"` inputs without `maxlength` or `autocomplete` are (ADR
  * 0027 amendment of 2026-12-11): its texts tell where the code comes from, as a single
- * code field's do. Undefined on a page with neither.
+ * code field's do. Else the page's only input the judge may name a code field
+ * ({@link judgedCodeInput}) when it is a tel input, as Zenn's
+ * `<input type="tel" placeholder="1234-5678">` (ADR 0092 amendment of 2026-12-18): its
+ * texts are carried too, while a text input's are not, as a page's only text input is as
+ * often a search box. Undefined on a page with none of these.
  */
 export function firstCodeField(page: {
   candidates: ObservedCandidate[];
 }): ObservedCandidate | undefined {
+  const judged = page.candidates.filter(judgedCodeInput);
   return (
     page.candidates.find(isCodeField) ??
-    page.candidates.find((candidate) => splitCodeInputs(page, candidate)?.[0] === candidate)
+    page.candidates.find((candidate) => splitCodeInputs(page, candidate)?.[0] === candidate) ??
+    (judged.length === 1 && judged[0]!.role === "tel" ? judged[0] : undefined)
   );
 }
 
@@ -722,19 +728,24 @@ function unmarkedDigit(candidate: ObservedCandidate): boolean {
  * `maxlength` or one of 6 to 10, and whose `autocomplete` names nothing or only `off` (ADR
  * 0027 amendments of 2026-11-07, 2026-11-08 and 2026-11-21), as HCP Cloud's "Enter your
  * one-time code", Supabase's "Authentication code" and ImmiAccount's
- * `<input id="authenticationCode" maxlength="6">` are: a `totp` handler's code field when
+ * `<input id="authenticationCode" maxlength="6">` are, or a tel input that declares no
+ * `maxlength`, as Zenn's sent code's `<input type="tel" placeholder="1234-5678">` (ADR 0092
+ * amendment of 2026-12-18): a `totp` or `sent-code` handler's code field when
  * the judge names it, though {@link isCodeField} does not count it as a code input
  * anywhere else. The extension's TOTP fill rule takes it the same way (`acceptsSecret`).
  */
 export function judgedCodeInput(candidate: ObservedCandidate): boolean {
+  if (candidate.autocomplete !== undefined && candidate.autocomplete !== "off") return false;
+  // A tel input with no `maxlength`, as Zenn's code field (ADR 0092 amendment of
+  // 2026-12-18); one with a `maxlength` of 1 to 10 is a code field anywhere (`isCodeField`).
+  if (candidate.role === "tel")
+    return candidate.maxLength === undefined && candidate.characters === undefined;
   return (
     candidate.role === "text" &&
     (candidate.inputMode === undefined ||
       candidate.inputMode === "text" ||
       candidate.inputMode === "numeric") &&
-    (candidate.maxLength === undefined ||
-      (candidate.maxLength >= 6 && candidate.maxLength <= 10)) &&
-    (candidate.autocomplete === undefined || candidate.autocomplete === "off")
+    (candidate.maxLength === undefined || (candidate.maxLength >= 6 && candidate.maxLength <= 10))
   );
 }
 

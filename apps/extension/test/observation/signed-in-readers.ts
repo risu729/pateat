@@ -417,6 +417,35 @@ export function registerSignedInReaders({
     expect(signedIn().nearCode).toEqual(["ご登録のメールアドレスに認証コードを送信しました。"]);
   });
 
+  it("describes a tel code input with no ID, name or label, as on Zenn", () => {
+    // Zenn's /enter dialog as read in a real Chrome on 2026-12-18, the address replaced
+    // (ADR 0092 amendment of 2026-12-18): the code input's only name is its placeholder,
+    // a sample code, which names it with its digits as [number].
+    page(
+      `<main><button type="button">メールアドレスでログイン</button></main>
+      <div tabindex="-1" role="dialog" aria-modal="true"><div>
+        <h2>メールアドレスでログイン</h2><button type="button" aria-label="閉じる">×</button>
+        <form><div><p><code>taro@example.com</code>に確認コードが送信されました。次のフィールドに入力してください。</p>
+          <input placeholder="1234-5678" required spellcheck="false" type="tel" value="">
+          <button disabled>送信する</button></div></form></div></div>`,
+    );
+    const observation = signedIn();
+    expect(observation.complete).toBe(true);
+    // The sentence before it, which says the code was sent, is its label, so the texts
+    // near it do not repeat it.
+    expect(observation.candidates).toContainEqual(
+      expect.objectContaining({
+        role: "tel",
+        target: { by: "label", value: "[number]-[number]" },
+        label: "[email]に確認コードが送信されました。次のフィールドに入力してください。",
+        placeholder: "[number]-[number]",
+        group: "f1",
+      }),
+    );
+    expect(observation.nearCode).toBeUndefined();
+    expect(JSON.stringify(observation)).not.toMatch(/1234|5678|taro/u);
+  });
+
   it("reads text up to six parents above the code field, below any other field to type in (ADR 0027)", () => {
     // A code input wrapped in several elements, with the sentence that names the code's
     // source outside its form, e.g. a site whose sentence sits outside the form: text in

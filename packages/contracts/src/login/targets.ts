@@ -125,7 +125,8 @@ export const loginTextTargetSchema = v.strictObject({
  * email, tel, number or password) whose name equals the value. The name is the rendered
  * text of the elements its `aria-labelledby` names, else of its `<label>` elements, else
  * its `aria-label`, else its `placeholder`, the first that is not empty, with whitespace
- * collapsed to single spaces and format characters removed, and at most 120 characters.
+ * collapsed to single spaces and format characters removed, and at most 120 characters,
+ * each run of four or more digits read as `[number]` (ADR 0092 amendment of 2026-12-18).
  * It names fields only, for a field with no unique `id`, `name`, `data-testid` or
  * `autocomplete` locator but a stable one; hidden inputs never match. A control is named
  * by its accessible name with {@link loginAccessibleNameTargetSchema} instead, which is

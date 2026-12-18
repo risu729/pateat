@@ -813,8 +813,11 @@ const fieldNameLimit = 120;
  * The visible name a `{ by: "label" }` locator compares (ADR 0037): for a shown fillable
  * `<input>`, the rendered text of the elements its `aria-labelledby` names, else of its
  * `<label>` elements, else its `aria-label`, else its `placeholder`, the first that is not
- * empty, collapsed. An input that is not shown or not fillable, or whose first name is
- * longer than 120 code units, has none; a later source is never tried in its place.
+ * empty, collapsed, with each run of four or more digits read as `[number]`, as a page's
+ * description writes it, so a sample code such as Zenn's placeholder `1234-5678` names its
+ * field as `[number]-[number]` without the digits leaving the page (ADR 0092 amendment of
+ * 2026-12-18). An input that is not shown or not fillable, or whose first name is longer
+ * than 120 code units, has none; a later source is never tried in its place.
  */
 export function fieldName(element: Element): string | undefined {
   if (!isHtmlElement(element, "input") || !fieldInputTypes.has(element.type) || !shown(element))
@@ -824,8 +827,11 @@ export function fieldName(element: Element): string | undefined {
     () => readNames([...(element.labels ?? [])]),
     () => collapseText(element.getAttribute("aria-label") ?? ""),
     () => collapseText(element.placeholder),
-  ]);
+  ])?.replace(digitRun, "[number]");
 }
+
+/** A run of four or more digits, which a page's description writes as `[number]`. */
+const digitRun = /[0-9０-９]{4,}/gu;
 
 /** The elements `element`'s `aria-labelledby` names, in its order. */
 function labelledBy(element: Element): Element[] {
