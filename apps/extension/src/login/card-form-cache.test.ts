@@ -106,6 +106,30 @@ describe("the device's card judgements (ADR 0035 amendment of 2026-12-11)", () =
     ).toBeUndefined();
   });
 
+  it("tells a frame nested in another listed frame from the same frame elsewhere", () => {
+    // ADR 0035 amendment of 2026-12-18: a payment frame inside a frame of the page's site.
+    const site = frame("frame:1", "https://checkout.example.test", "checkout");
+    const nested = { ...frame("frame:2", "https://js.pay.example", "card"), parent: "frame:1" };
+    const withNested = top(undefined, [site, nested]);
+    const roles = { ...judged, frames: [{ frame: "frame:2", role: "payment-provider" as const }] };
+    const entry = cacheEntry(withNested, roles, 1);
+    expect(coveredJudgement(entry, withNested)).toMatchObject({
+      frames: [{ frame: "frame:2", role: "payment-provider" }],
+    });
+    // The card frame appearing inside the frame of the site is a change of the page.
+    expect(descriptionSignature(withNested)).not.toBe(descriptionSignature(top(undefined, [site])));
+    // The same frame element right in the top page, or inside another frame, is another
+    // frame: it takes no role judged for the nested one.
+    const moved = top(undefined, [site, frame("frame:2", "https://js.pay.example", "card")]);
+    expect(descriptionSignature(moved)).not.toBe(descriptionSignature(withNested));
+    expect(coveredJudgement(entry, moved)).toBeUndefined();
+    const elsewhere = top(undefined, [
+      frame("frame:1", "https://other.example.test", "checkout"),
+      nested,
+    ]);
+    expect(coveredJudgement(entry, elsewhere)).toBeUndefined();
+  });
+
   it("covers nothing when two frames or inputs share a key", () => {
     const twin = [
       frame("frame:1", "https://js.pay.example"),

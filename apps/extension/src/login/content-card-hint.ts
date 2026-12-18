@@ -6,7 +6,7 @@ import { cardFrameShown } from "../observation/extract-card-frames";
 import { ELEMENT_DEFINED } from "../page/element-definitions";
 import { nextFrame } from "../page/frames";
 import { queryAll, shadowRoots } from "../page/shadow";
-import { cardAskSchema } from "./card-form-wire";
+import { cardAskSchema, cardDescribeSchema } from "./card-form-wire";
 
 /**
  * The least time between two looks at the document for card hints: a page that changes
@@ -27,8 +27,10 @@ const treeEvents = ["load", "animationend", "transitionend", "toggle"] as const;
  * 2026-12-11: `showsCardHint`, read in the document that holds the input) and tells the
  * worker (`card.page`) when one first shows and when an input with a hint shows that did
  * not before. A tab's top document the worker asked about (`card.ask`), or that showed a
- * hint itself, also tells when a shown frame element appears that it did not show
- * before, since a frame added later is judged again. It looks at the page's own signals,
+ * hint itself, and a frame's document the worker asked to describe its frame elements (a
+ * frame of the page's site, ADR 0035 amendment of 2026-12-18), also tell when a shown
+ * frame element appears that they did not show before, since a frame added later is
+ * judged again. It looks at the page's own signals,
  * never at set times (ADR 0082): a DOM change in the document or one of its shadow trees,
  * one of {@link treeEvents}, a same-document URL change or a custom element defined, at
  * the next frame and at most once per {@link CARD_HINT_GAP_MS}. A same-document URL
@@ -52,6 +54,11 @@ export function installCardHintWatch(
   let frames = new WeakSet<Element>();
   /** Whether new frame elements are reported: once asked, or once a hint showed here. */
   let engaged = false;
+  /**
+   * Whether this document reports new frame elements at all: the top document, and a
+   * frame's once the worker asked it to describe its own.
+   */
+  let describes = isTop;
   let path = view.location.pathname;
   let cancelled = false;
   const report = (hint: boolean, asked?: true) =>
@@ -97,7 +104,7 @@ export function installCardHintWatch(
     const freshInput = hinted.some((input) => !inputs.has(input));
     for (const input of hinted) inputs.add(input);
     let freshFrame = false;
-    if (isTop)
+    if (describes)
       for (const frame of shownFrames()) {
         if (!frames.has(frame) && engaged) freshFrame = true;
         frames.add(frame);
@@ -134,17 +141,30 @@ export function installCardHintWatch(
     },
     windowOptions,
   );
+  /** From now on, a frame element this document did not show yet is reported. */
+  const engage = () => {
+    if (!engaged) for (const frame of shownFrames()) frames.add(frame);
+    engaged = true;
+  };
   // The worker asks the tab's top document to report itself, as when a frame showed a hint
-  // or the popup opened.
+  // or the popup opened, and a frame of the page's site to describe its frame elements,
+  // which `installCardFormContent` answers.
   const listener: Parameters<typeof browser.runtime.onMessage.addListener>[0] = (
     message,
     sender,
     respond,
   ) => {
-    if (!isTop || sender.id !== browser.runtime.id || sender.tab) return false;
+    if (sender.id !== browser.runtime.id || sender.tab) return false;
+    if (!isTop) {
+      const describe = v.safeParse(cardDescribeSchema, message);
+      if (describe.success && describe.output.frames !== undefined) {
+        describes = true;
+        engage();
+      }
+      return false;
+    }
     if (!v.is(cardAskSchema, message)) return false;
-    if (!engaged) for (const frame of shownFrames()) frames.add(frame);
-    engaged = true;
+    engage();
     report(cardHintInputs(document).length > 0, true);
     // The answer only says the script heard; the report's sender names the document.
     respond(true);

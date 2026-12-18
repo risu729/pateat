@@ -153,6 +153,8 @@ type RunningFill = {
   tabId: number;
   top: string;
   topOrigin: string;
+  /** The page's frames as the state bound them, which vouch for the frames' documents. */
+  frames: CardTabState["frames"];
   /** The fill's bound (ms since the epoch), as each document's command carries it. */
   expiresAt: number;
   documents: Map<string, FillDocument>;
@@ -310,9 +312,9 @@ export function createCardFill(options: {
   filled?(fill: CardFillDone): void;
   /**
    * The frames' reports of the nonces their top page posts them (`card.frame`), which the
-   * card judgement keeps too: a frame's document gets its values only once the top
-   * document vouched for its frame element and the frame reported that nonce
-   * (`frameVouched`).
+   * card judgement keeps too: a frame's document gets its values only once the documents
+   * that described its frame element and those around it vouched for them and the frame
+   * reported that nonce (`frameVouched`).
    */
   reports: CardFrameReports;
   /**
@@ -564,6 +566,7 @@ export function createCardFill(options: {
         tabId,
         top: request.documentId,
         topOrigin,
+        frames: state.frames,
         expiresAt,
         documents: new Map(
           documents.map((entry) => [
@@ -749,8 +752,8 @@ export function createCardFill(options: {
    * once every document of the fill asked, the tab, its state and the settings are still
    * those of the fill, and each document before it filled; for a document after the
    * first, once they are read again then; and for a frame's document, once the top
-   * document vouched for the frame element that shows it (`frameVouched`), by the fill's
-   * bound.
+   * document, and for a frame a frame of the page's site described that frame's document
+   * too, vouched for the frame elements that show it (`frameVouched`), by the fill's bound.
    */
   async function authorize(request: unknown, sender: Sender): Promise<unknown> {
     const parsed = v.safeParse(cardFillAuthorizeSchema, request);

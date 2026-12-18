@@ -78,7 +78,10 @@ export function cardFrameRoleFits(
   return site !== undefined && registrableSite(frame.origin) === site;
 }
 
-/** The most frames one top page's description holds. */
+/**
+ * The most frames one page's description holds: the top page's frame elements and those
+ * the documents of frames of its site describe, together.
+ */
 export const MAX_CARD_FRAMES = 16;
 /** A frame element's ID in the description, local to it, as `frame:2`. */
 export const cardFrameIdSchema = v.pipe(v.string(), v.regex(/^frame:[0-9]{1,4}$/u));
@@ -89,14 +92,18 @@ const texts = (max: number) =>
   v.pipe(v.array(observedTextSchema), v.minLength(1), v.maxLength(max));
 
 /**
- * One frame element of the top page, as only the top page shows it (ADR 0035 amendment of
- * 2026-12-11, 「トップ側だけで判定」): the frame's current origin, which the worker reads
- * from the browser and no page can change (absent when it is no HTTP(S) origin, as for
- * `about:blank`), the element's `title`, `id` and `name`, its box in CSS pixels of the
- * top page, and the headings and short texts around it. Never the frame's own text.
+ * One frame element of the page, as only the page around it shows it (ADR 0035 amendments
+ * of 2026-12-11, 「トップ側だけで判定」, and of 2026-12-18): the frame's current origin,
+ * which the worker reads from the browser and no page can change (absent when it is no
+ * HTTP(S) origin, as for `about:blank`), the element's `title`, `id` and `name`, its box in
+ * CSS pixels of the top page, and the headings and short texts around it. For an element
+ * inside another listed frame, `parent` names that frame: its element, headings and texts
+ * are read from that frame's document, the top page's or another of the page's site, and
+ * its box is offset by that frame's. Never the frame's own text.
  */
 export const cardFrameSchema = v.strictObject({
   id: cardFrameIdSchema,
+  parent: v.optional(cardFrameIdSchema),
   origin: v.optional(loginOriginSchema),
   title: v.optional(observedTextSchema),
   elementId: v.optional(observedTextSchema),
@@ -194,6 +201,15 @@ export const cardFormRequestSchema = v.pipe(
       new Set((request.frames ?? []).map((frame) => frame.id)).size ===
       (request.frames ?? []).length,
     "Duplicate frame IDs",
+  ),
+  v.check(
+    ({ frames = [] }) =>
+      frames.every(
+        (frame, at) =>
+          frame.parent === undefined ||
+          frames.slice(0, at).some((outer) => outer.id === frame.parent),
+      ),
+    "A frame's parent is a frame listed before it",
   ),
   v.check(
     ({ observation }) =>
@@ -358,7 +374,7 @@ export function cardFormResultFits(
  * frame on an `http:` page of the same site is the page's own, but an `http:` frame on an
  * `https:` page, which anyone on the network can change, never is.
  */
-function ofPageSite(pageOrigin: string, origin: string | undefined): boolean {
+export function cardFrameOfPageSite(pageOrigin: string, origin: string | undefined): boolean {
   if (origin === undefined) return false;
   if (origin === pageOrigin) return true;
   const scheme = URL.parse(origin)?.protocol;
@@ -411,7 +427,9 @@ export function cardFrameFillRoles(
       roles.set(frame.id, undefined);
       continue;
     }
-    const outermost = [...chain].reverse().find((at) => !ofPageSite(pageOrigin, at.origin));
+    const outermost = [...chain]
+      .reverse()
+      .find((at) => !cardFrameOfPageSite(pageOrigin, at.origin));
     if (!outermost) {
       roles.set(frame.id, "same-site");
       continue;

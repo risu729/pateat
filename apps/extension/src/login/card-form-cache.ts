@@ -40,7 +40,7 @@ const entrySchema = v.strictObject({
   /** Every input the judged description listed, by its key ({@link candidateKey}). */
   candidates: v.pipe(v.array(keySchema), v.maxLength(48)),
   /**
-   * The top document's frames it listed, by key ({@link frameKey}), with the role the
+   * The top document's frames it listed, by key ({@link frameKeys}), with the role the
    * judgement named, none when it named none. An `unclear` frame is left out, so a page
    * that shows it is judged again.
    */
@@ -77,46 +77,65 @@ const cacheSchema = v.strictObject({
 export const candidateKey = (candidate: Pick<ObservedCandidate, "role" | "target">) =>
   JSON.stringify([candidate.role, candidate.target]);
 
+type RequestFrame = NonNullable<CardFormRequest["frames"]>[number];
+
+/** FNV-1a over `text`, as 8 hex digits. */
+function digest(text: string): string {
+  let hash = 0x811c9dc5;
+  for (const char of text) {
+    hash ^= char.codePointAt(0)!;
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(16).padStart(8, "0");
+}
+
 /**
- * One frame element's key: the frame's origin as the browser gave it and the element's
- * `id`, `name` and `title` as the top page shows them. A frame of another origin, or one
- * whose element the page named otherwise, is another frame, so it never takes over a
- * judged frame's role.
+ * Each frame element's key, in `frames`' order: the frame's origin as the browser gave it,
+ * the element's `id`, `name` and `title` as the page around it shows them, and, for a frame
+ * nested in a listed frame (`parent`; ADR 0035 amendment of 2026-12-18), a digest of that
+ * frame's key. A frame of another origin, one whose element the page named otherwise, or
+ * one now in another frame or right in the top page, is another frame, so it never takes
+ * over a judged frame's role.
  */
-export const frameKey = (frame: NonNullable<CardFormRequest["frames"]>[number]) =>
-  JSON.stringify([
-    frame.origin ?? null,
-    frame.elementId ?? null,
-    frame.name ?? null,
-    frame.title ?? null,
-  ]);
+export function frameKeys(frames: readonly RequestFrame[] = []): string[] {
+  const byId = new Map<string, string>();
+  return frames.map((frame) => {
+    const key = JSON.stringify([
+      frame.origin ?? null,
+      frame.elementId ?? null,
+      frame.name ?? null,
+      frame.title ?? null,
+      // The digest of the parent's key, which holds its own parent's: a key stays short
+      // however deep its frame is nested.
+      ...(frame.parent === undefined ? [] : [digest(byId.get(frame.parent) ?? "")]),
+    ]);
+    byId.set(frame.id, key);
+    return key;
+  });
+}
 
 /**
  * A short digest of a description's inputs and frames, by their keys: two descriptions
- * with the same one list the same inputs and frames, so the page did not change in what a
- * judgement reads of it (FNV-1a over the sorted keys).
+ * with the same one list the same inputs and frames, nested in the same frames, so the page
+ * did not change in what a judgement reads of it (FNV-1a over the sorted keys).
  */
 export function descriptionSignature(request: Pick<CardFormRequest, "observation" | "frames">) {
   const keys = [
     ...request.observation.candidates.map((candidate) => `c${candidateKey(candidate)}`),
-    ...(request.frames ?? []).map((frame) => `f${frameKey(frame)}`),
+    ...frameKeys(request.frames).map((key) => `f${key}`),
   ].toSorted();
-  let hash = 0x811c9dc5;
-  for (const char of keys.join("\n")) {
-    hash ^= char.codePointAt(0)!;
-    hash = Math.imul(hash, 0x01000193) >>> 0;
-  }
-  return `${keys.length}:${hash.toString(16).padStart(8, "0")}`;
+  return `${keys.length}:${digest(keys.join("\n"))}`;
 }
 
-/** One frame's role by its key ({@link frameKey}), as the tab's state keeps a judgement's. */
+/** One frame's role by its key ({@link frameKeys}), as the tab's state keeps a judgement's. */
 export type CardFrameRoleByKey = { key: string; role: CardFrameRole };
 
 /** The keys of `request`'s frames that name one frame each, by that frame. */
 function uniqueFrameKeys(request: Pick<CardFormRequest, "frames">) {
   const counts = new Map<string, number>();
-  const keyed = (request.frames ?? []).map((frame) => {
-    const key = frameKey(frame);
+  const keys = frameKeys(request.frames);
+  const keyed = (request.frames ?? []).map((frame, at) => {
+    const key = keys[at]!;
     counts.set(key, (counts.get(key) ?? 0) + 1);
     return { frame, key };
   });
@@ -197,7 +216,11 @@ export function coveredJudgement(
   if (entry.origin !== request.observation.origin || entry.path !== request.observation.path)
     return undefined;
   const candidates = unique(request.observation.candidates, candidateKey);
-  const frames = unique(request.frames ?? [], frameKey);
+  const keys = frameKeys(request.frames);
+  const frames = unique(
+    (request.frames ?? []).map((frame, at) => ({ frame, key: keys[at]! })),
+    (keyed) => keyed.key,
+  );
   const judgedFrames = unique(entry.frames ?? [], (frame) => frame.key);
   if (!candidates || !frames || !judgedFrames) return undefined;
   const described = new Set(entry.candidates);
@@ -210,7 +233,7 @@ export function coveredJudgement(
       const candidate = candidates.get(key);
       return candidate ? [{ ...detail, candidate: candidate.id, target: candidate.target }] : [];
     }),
-    frames: [...frames].flatMap(([key, frame]) => {
+    frames: [...frames].flatMap(([key, { frame }]) => {
       const role = judgedFrames.get(key)?.role;
       return role ? [{ frame: frame.id, role }] : [];
     }),
@@ -240,10 +263,11 @@ export function cacheEntry(
       ? (result.frames ?? []).map((frame) => [frame.frame, frame.role])
       : [],
   );
-  const frames = (request.frames ?? []).flatMap((frame) => {
+  const keys = frameKeys(request.frames);
+  const frames = (request.frames ?? []).flatMap((frame, at) => {
     const role = roles.get(frame.id);
     if (role === "unclear") return [];
-    return [{ key: frameKey(frame), ...(role ? { role } : {}) }];
+    return [{ key: keys[at]!, ...(role ? { role } : {}) }];
   });
   return {
     document: request.document,

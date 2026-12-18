@@ -74,7 +74,13 @@ export type FrameDoc = {
   origin: string | undefined;
   name: string;
   inputs: string[];
+  /** Frames inside it, which it describes when the worker asks it for them. */
+  frames?: FrameDoc[];
 };
+
+/** Every frame of `frames`, those inside them included. */
+export const allFrames = (frames: readonly FrameDoc[]): FrameDoc[] =>
+  frames.flatMap((frame) => [frame, ...allFrames(frame.frames ?? [])]);
 
 /** A synthetic tab: its top document's inputs and frames, each with its own inputs. */
 export function page(options: { url?: string; inputs?: string[]; frames?: FrameDoc[] } = {}) {
@@ -170,20 +176,25 @@ export function setup(
     url: frame.origin ? `${frame.origin}/elements` : "about:blank",
     ...(frame.origin ? { origin: frame.origin } : {}),
   });
-  const send = vi.fn(async (target: { documentId: string }) => {
+  /** A describing document's frame elements, each posted a nonce its frame reports. */
+  const describeFrames = (frames: readonly FrameDoc[], poster: string) => {
+    const shown = frames.map((frame, at) => ({
+      id: `frame:${at + 1}`,
+      name: frame.name,
+      box: { x: 0, y: 80 * at, width: 400, height: 60 },
+      nonce: crypto.randomUUID(),
+    }));
+    shown.forEach((frame, at) =>
+      reports.report(
+        { version: 1, type: "card.frame", nonce: frame.nonce, origin: poster },
+        frameSender(frames[at]!) as never,
+      ),
+    );
+    return shown;
+  };
+  const send = vi.fn(async (target: { documentId: string }, message?: { frames?: number }) => {
     if (target.documentId === tab.documentId) {
-      const shown = tab.frames.map((frame, at) => ({
-        id: `frame:${at + 1}`,
-        name: frame.name,
-        box: { x: 0, y: 80 * at, width: 400, height: 60 },
-        nonce: crypto.randomUUID(),
-      }));
-      shown.forEach((frame, at) =>
-        reports.report(
-          { version: 1, type: "card.frame", nonce: frame.nonce },
-          frameSender(tab.frames[at]!) as never,
-        ),
-      );
+      const shown = describeFrames(tab.frames, new URL(tab.url).origin);
       return {
         ok: true,
         document: "top",
@@ -191,13 +202,16 @@ export function setup(
         ...(shown.length ? { frames: shown } : {}),
       };
     }
-    const frame = tab.frames.find((entry) => entry.documentId === target.documentId);
+    const frame = allFrames(tab.frames).find((entry) => entry.documentId === target.documentId);
     if (!frame?.origin) return undefined;
-    return frame.inputs.length
+    const shown =
+      message?.frames === undefined ? [] : describeFrames(frame.frames ?? [], frame.origin);
+    return frame.inputs.length || shown.length
       ? {
           ok: true,
           document: "frame",
           observation: observation(frame.origin, frame.inputs, "/elements"),
+          ...(shown.length ? { frames: shown } : {}),
         }
       : { ok: false, reason: "nothing" };
   });

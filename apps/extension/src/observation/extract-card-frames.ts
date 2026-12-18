@@ -6,11 +6,11 @@ import { headingElements, nearFrameTexts } from "./extract-near-text";
 import { uncutText, visibleText, withoutNumbers } from "./extract-text";
 
 /**
- * A frame element as the top page shows it, before the worker adds the frame's origin:
- * with `parent`, the ID of the described frame whose document holds the element, for a
- * frame inside a frame of the top page's own origin.
+ * A frame element as the describing document shows it, before the worker adds the frame's
+ * origin: with `parent`, the ID of the described frame whose document holds the element,
+ * for a frame inside a frame of the describing document's own origin.
  */
-export type ShownCardFrame = Omit<CardFrame, "origin"> & { parent?: string };
+export type ShownCardFrame = Omit<CardFrame, "origin">;
 
 /** An `<iframe>` or `<frame>` element, of any document's realm. */
 export type CardFrameElement = HTMLIFrameElement | HTMLFrameElement;
@@ -75,37 +75,44 @@ function contentOrigin(
 }
 
 /**
- * The top page's frame elements for its card judgement (ADR 0035 amendment of 2026-12-11,
- * 「トップ側だけで判定」), in page order, shadow trees included, up to 16: each shown
- * `<iframe>` or `<frame>` (`cardFrameShown`) as `frame:1`, `frame:2`…, with its `title`, `id`
- * and `name`, its box in CSS pixels of the top page's viewport, the up to three nearest
- * shown headings before it in page order (none inside a live region) and up to three
- * short texts around it (`nearFrameTexts`) that repeat neither its title nor those
- * headings and hold two letters or more. Every text has its numbers hidden
- * (`withoutNumbers`), an `id` and `name` included, since the card judgement's texts show
- * none.
+ * The frame elements of a describing document, the top page or a frame of its site the
+ * worker asked (ADR 0035 amendments of 2026-12-11, 「トップ側だけで判定」, and of
+ * 2026-12-18), for the card judgement, in page order, shadow trees included, up to `max`
+ * (16 at most): each shown `<iframe>` or `<frame>` (`cardFrameShown`) as `frame:1`,
+ * `frame:2`…, with its `title`, `id` and `name`, its box in CSS pixels of the top page's
+ * viewport, the up to three nearest shown headings before it in page order (none inside a
+ * live region) and up to three short texts around it (`nearFrameTexts`) that repeat
+ * neither its title nor those headings and hold two letters or more. Every text has its
+ * numbers hidden (`withoutNumbers`), an `id` and `name` included, since the card
+ * judgement's texts show none.
  *
- * A shown frame whose document is of the top page's origin, which `contentDocument`
- * alone lets this realm read, is walked into right after its own description, so its
- * frame elements are described too, as Oracle Cloud's card frame of `shop.oracle.com`
- * inside a frame of `cloud.oracle.com`: each with its box offset by every frame around
- * it, its headings and texts from the document that holds it, which the top page's site
- * wrote, and `parent`, the ID of the frame whose document holds it. Nothing is read from
- * a frame's document of another origin, which could claim to be anything: only the side
- * of it that the top page's origin shows. `elements` holds each frame element at its
- * description's index, for the device to tell which frame each describes.
+ * A shown frame whose document is of the describing document's origin, which
+ * `contentDocument` alone lets this realm read, is walked into right after its own
+ * description, so its frame elements are described too, as Oracle Cloud's frame of
+ * `shop.oracle.com` inside a frame of `cloud.oracle.com`: each with its box offset by every
+ * frame around it, its headings and texts from the document that holds it, which the
+ * describing document's origin wrote, and `parent`, the ID of the frame whose document
+ * holds it. Nothing is read from a frame's document of another origin, which could claim
+ * to be anything: only the side of it that this origin shows. The worker asks such a
+ * frame's own document to describe its frame elements when it is of the page's site
+ * (`describeCardPage`). `elements` holds each frame element at its description's index,
+ * for the device to tell which frame each describes.
  */
-export function describeCardFrames(document: Document): {
+export function describeCardFrames(
+  document: Document,
+  max = MAX_CARD_FRAMES,
+): {
   frames: ShownCardFrame[];
   elements: CardFrameElement[];
 } {
+  const limit = Math.min(max, MAX_CARD_FRAMES);
   return readingPage(() => {
     const frames: ShownCardFrame[] = [];
     const elements: CardFrameElement[] = [];
     const walk = (held: Document, offset: { x: number; y: number }, parent?: string) => {
       let headings: string[] = [];
       for (const element of queryAll<HTMLElement>(held, `${headingElements}, iframe, frame`)) {
-        if (frames.length >= MAX_CARD_FRAMES) return;
+        if (frames.length >= limit) return;
         if (!isFrameElement(element)) {
           if (closestAcross(element, liveRegions)) continue;
           const text = visibleText(element);

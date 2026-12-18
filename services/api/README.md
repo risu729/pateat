@@ -816,14 +816,19 @@ its title, headings and inputs only (no `headerText`, `nearCode`, `nearButtons` 
 `accounts`), whose inputs may include a `radio-group` (the radio buttons of one `name`,
 located by that `name`, which no other description holds); only a `top` document lists
 `frames`, up to 16, each
-`{ id: "frame:<n>", origin?, title?, elementId?, name?, box: { x, y, width, height },
-headings?, nearText? }` as the top page shows the frame element. A `top` document that
-lists frames may have no candidates, as a page whose card inputs are all in frames; any
-other document needs at least one, and no candidate carries a login page's `split`,
-`characters`, `keypad` or `overlaid`. No text of the description, a frame's included and
-the value of a `text`, `label`, `accessible-name` or `password-form-text` locator, may
-hold a number (`\p{Number}`): the device hides each as `[number]`, as on a signed-in
-page. Any other body is 400.
+`{ id, parent?, origin?, title?, elementId?, name?, box, headings?, nearText? }` (`id`
+as `"frame:<n>"`, `box` as `{ x, y, width, height }`) as the page around it shows the
+frame element: `parent` names the listed frame it is nested in, which must be listed
+before it, and then its element, headings and texts are read from that frame's document,
+the top page's or another of the page's site, and its box is offset by that frame's
+roughly
+([ADR 0035](../../docs/adr/0035-page-kinds-per-site.md#amendment-2026-12-18-card-frames-inside-a-frame-of-the-pages-site)).
+A `top` document that lists frames may have no candidates, as a page whose card inputs
+are all in frames; any other document needs at least one, and no candidate carries a
+login page's `split`, `characters`, `keypad` or `overlaid`. No text of the description,
+a frame's included and the value of a `text`, `label`, `accessible-name` or
+`password-form-text` locator, may hold a number (`\p{Number}`): the device hides each as
+`[number]`, as on a signed-in page. Any other body is 400.
 
 It answers 200 `{ version: 1, status: "judged", details, frames? }`, where each detail
 is `{ candidate, field, format?, part? }` with `field` one of `card-number`,

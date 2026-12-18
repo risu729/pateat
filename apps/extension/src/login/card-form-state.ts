@@ -104,8 +104,9 @@ export type CardDocumentState = v.InferOutput<typeof cardDocumentStateSchema>;
 
 /**
  * One frame element of the top page's latest description, bound to the frame it shows
- * (`describeCardDocument`): the frame's ID, document and origin as the browser gave them,
- * the nearest listed frame around it (`parent`), the role the top page's judgement named
+ * (`describeCardPage`): the frame's ID, document and origin as the browser gave them,
+ * the nearest bound frame around it (`parent`), the frame of the page's site that
+ * described it (`holder`), the role the top page's judgement named
  * for the element (`judged`), and the role it is filled by (`role`, `cardFrameFillRoles`:
  * a nested frame takes its outermost frame of another site's). `fillable` only for a
  * `same-site` or `payment-provider` role; otherwise `reason` says why: `unclear`,
@@ -118,6 +119,18 @@ export const cardFrameStateSchema = v.strictObject({
   documentId: v.pipe(v.string(), v.minLength(1), v.maxLength(128)),
   origin: v.optional(loginOriginSchema),
   parent: v.optional(cardFrameIdSchema),
+  /**
+   * For an element a frame of the page's site described (ADR 0035 amendment of
+   * 2026-12-18): that frame's frame and document IDs and the element's ID in its own
+   * description, which the fill asks it to vouch for.
+   */
+  holder: v.optional(
+    v.strictObject({
+      frameId: count,
+      documentId: v.pipe(v.string(), v.minLength(1), v.maxLength(128)),
+      id: cardFrameIdSchema,
+    }),
+  ),
   judged: v.optional(cardFrameRoleSchema),
   role: v.optional(cardFrameRoleSchema),
   fillable: v.boolean(),
