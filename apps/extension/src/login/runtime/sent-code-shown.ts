@@ -126,10 +126,12 @@ export function noticeSentCode(
   delete wait.unread;
   if (!notice || wait.noticed || !wait.site) return;
   wait.noticed = true;
-  // A wait whose tab was closed says so, whichever path told it (ADR 0092 amendment of
-  // 2026-12-18).
+  // A wait whose tab was closed, or whose page the login left to the person, says so,
+  // whichever path told it (ADR 0092 amendments of 2026-12-18).
   const told =
-    wait.closed && notice.reason === "ended" ? { ...notice, reason: "closed" as const } : notice;
+    notice.reason === "ended" && (wait.closed || wait.left)
+      ? { ...notice, reason: wait.closed ? ("closed" as const) : ("left" as const) }
+      : notice;
   void rt.codeNotices.add(wait.site, told).catch(() => undefined);
 }
 
