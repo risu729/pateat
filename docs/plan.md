@@ -1264,7 +1264,8 @@ Once the fixes have settled:
   to main updates a release PR, and merging it builds the release extension with its
   source and publishes the GitHub Release
   ([extension releases](delivery.md#extension-releases); owner, 2026-11-03 03:19 UTC).
-  The bot App `pateat-release-bot` is set up (2026-11-03). The source is the tag's own
+  The bot App `risu729-pateat-bot` (named `pateat-release-bot` until 2026-12-18) is set
+  up (2026-11-03). The source is the tag's own
   archive plus the SDK's upstream link ([release source](sdk-source.md#release-source)).
   Open: loading the first release's ZIP in the owner's Chrome. The owner has a Chrome
   Web Store developer account and will also publish there if the store's policies allow
