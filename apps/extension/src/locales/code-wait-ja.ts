@@ -46,6 +46,8 @@ export const codeWaitJa = {
     "英字を含むコードですが、ページのコード欄は数字しか受け付けません",
   "you stopped waiting for it": "「待つのをやめる」ボタンが押されました",
   "its tab was closed before Pateat could type it": "Pateat が入力する前にタブが閉じられました",
+  "Pateat had already left the code's page to you":
+    "Pateat はコードのページの入力をすでに手動に任せていました",
   "the login had ended before Pateat could type it":
     "Pateat が入力する前に、このログインは終わっていました",
   "A sign-in link arrived by email but Pateat did not open it: {{why}}.":
@@ -58,6 +60,7 @@ export const codeWaitJa = {
     "コードやリンクを待っている複数のログインに当てはまりました",
   "the page changed before Pateat could open it": "Pateat が開く前にページが変わりました",
   "its tab was closed before Pateat could open it": "Pateat が開く前にタブが閉じられました",
+  "Pateat had already left the page to you": "Pateat はこのページをすでに手動に任せていました",
   "the login had ended before Pateat could open it":
     "Pateat が開く前に、このログインは終わっていました",
 } satisfies Record<keyof typeof codeWaitEn, string>;

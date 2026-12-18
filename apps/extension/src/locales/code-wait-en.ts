@@ -48,6 +48,8 @@ export const codeWaitEn = {
   "you stopped waiting for it": "you stopped waiting for it",
   "its tab was closed before Pateat could type it":
     "its tab was closed before Pateat could type it",
+  "Pateat had already left the code's page to you":
+    "Pateat had already left the code's page to you",
   "the login had ended before Pateat could type it":
     "the login had ended before Pateat could type it",
   "A sign-in link arrived by email but Pateat did not open it: {{why}}.":
@@ -61,6 +63,7 @@ export const codeWaitEn = {
   "the page changed before Pateat could open it": "the page changed before Pateat could open it",
   "its tab was closed before Pateat could open it":
     "its tab was closed before Pateat could open it",
+  "Pateat had already left the page to you": "Pateat had already left the page to you",
   "the login had ended before Pateat could open it":
     "the login had ended before Pateat could open it",
 } as const;

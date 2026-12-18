@@ -100,6 +100,11 @@ export type SentCodeWait = {
   /** The login's tab was closed: its notice says so rather than that the login ended. */
   closed?: true;
   /**
+   * The login left the code's page to the person and watches it: its notice says so
+   * rather than that the login ended (ADR 0092 amendment of 2026-12-18).
+   */
+  left?: true;
+  /**
    * What the popup would say of an answer nothing read yet, without the code; told when
    * the wait goes unread, as when its tab closed (`noticeSentCode`).
    */
@@ -576,6 +581,7 @@ async function settleSentCode(rt: Runtime, run: Execution): Promise<void> {
   if (!wait) return;
   const learn =
     run.metadata.state === "authenticated" && !run.metadata.unconfirmed ? wait.learn : undefined;
+  if (!terminal(run.metadata) && idle(run.metadata)) wait.left = true;
   forgetSentCode(rt, run.metadata.id);
   if (learn) await learnSender(rt, run, learn);
 }

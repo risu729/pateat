@@ -53,6 +53,7 @@ const NOTICE_REASONS = {
   letters: "it has letters but the page's code field takes digits only",
   stopped: "you stopped waiting for it",
   closed: "its tab was closed before Pateat could type it",
+  left: "Pateat had already left the code's page to you",
   ended: "the login had ended before Pateat could type it",
 } as const satisfies Record<CodeNoticeReason, string>;
 
@@ -67,6 +68,7 @@ const LINK_NOTICE_REASONS = {
   ambiguous: "it matched more than one login waiting for a code or link",
   unwatched: "the page changed before Pateat could open it",
   closed: "its tab was closed before Pateat could open it",
+  left: "Pateat had already left the page to you",
   ended: "the login had ended before Pateat could open it",
 } as const satisfies Record<CodeNoticeReason, string>;
 
