@@ -66,13 +66,13 @@ Rules and their reasons:
   `ubuntu-slim`.
 - `.github/actions/setup` holds the mise install (`jdx/mise-action` with the pinned mise
   version, which runs `mise install --locked` because `mise.lock` exists) and, with
-  `browser: "true"`, the browser install, for every
-  job in `ci.yml`, `pricing.yml` and `release.yml` that runs mise; the first `mise run`
-  or `mise exec` of the job then makes the frozen aube install. Jobs call it as
-  `uses: $/.github/actions/setup`, GitHub's
+  `browser: "true"`, the browser install, for every job in `ci.yml`, `pricing.yml` and
+  `release.yml` that runs mise; the first `mise run` or `mise exec` of the job then
+  makes the frozen aube install. Jobs call it as `uses: $/.github/actions/setup`,
+  GitHub's
   [self-repository syntax](https://github.blog/changelog/2026-07-30-reference-same-repository-actions-with-self-repository-syntax/),
-  which loads it from the running commit; zizmor's `self-repository` audit flags the
-  `./` form.
+  which loads it from the running commit and lets `.github/workflows/actions.lock`
+  record the actions it uses; arbitre flags the `./` form.
 
 The other workflows:
 
@@ -496,7 +496,8 @@ for the typed-config/test-harness compatibility gate.
    release, migrations must be additive and backward-compatible, and the previous Worker
    must still run against the new schema; before it, neither is required
    ([compatibility before release](development.md#compatibility-before-release)).
-4. Use the owner's deployment action, pinned to a reviewed full commit SHA, with
+4. Use the owner's deployment action, at a reviewed release tag locked in
+   `.github/workflows/actions.lock`, with
    prebuilt output, matching production build/mode, exact Worker/account identity,
    and the normal versions strategy. Set `deploy-triggers: true` explicitly so the
    same tested build also reconciles its declared routing and other triggers. Review
