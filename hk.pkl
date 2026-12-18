@@ -1,7 +1,7 @@
-amends "https://raw.githubusercontent.com/risu729/hk-config/v4.7.0/presets.pkl"
+amends "https://raw.githubusercontent.com/risu729/hk-config/v5.0.0/presets.pkl"
 
-import "https://raw.githubusercontent.com/risu729/hk-config/v4.7.0/helpers.pkl"
-import "https://raw.githubusercontent.com/risu729/hk-config/v4.7.0/oxfmt.pkl"
+import "https://raw.githubusercontent.com/risu729/hk-config/v5.0.0/helpers.pkl"
+import "https://raw.githubusercontent.com/risu729/hk-config/v5.0.0/oxfmt.pkl"
 
 steps = (
   oxfmt.withNativeOxfmt(
@@ -30,12 +30,13 @@ steps = (
         argv =
           List(
             "betterleaks",
-            "dir",
+            "fs",
+            "--log-level=warn",
             "--redact",
-            "--verbose",
             "--no-banner",
             "--confidence",
             "medium",
+            "--",
             "{{files}}",
           )
       }
