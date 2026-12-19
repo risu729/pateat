@@ -9,6 +9,7 @@ import {
   keyable,
   passwordChoice,
   pressable,
+  targetCheck,
   targetState,
   writable,
 } from "../page/target-state";
@@ -839,17 +840,29 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
         const fragment = named && command.passwordChoice === true;
         const [only, other] = matches(step.target);
         const pressed = other === undefined && pressable(only, { fragment, shows: step.shows });
-        if (!pressed || (named && !command.passwordChoice && !isButton(only)))
+        // A button the page keeps disabled beside a CAPTCHA the person has not solved yet
+        // goes on to be left to them below, as a pressable one under such a CAPTCHA is
+        // (ADR 0029, S4, amendment of 2026-12-19).
+        const target =
+          pressed ||
+          (other === undefined &&
+            only instanceof HTMLElement &&
+            targetCheck(document, step.target, "clickable") === "not-clickable" &&
+            showsCaptcha(document) &&
+            !passedCaptcha(document))
+            ? only
+            : undefined;
+        if (!target || (named && !command.passwordChoice && !isButton(target)))
           return fail("structural-mismatch", "target-missing");
         // A `password` handler's button whose text no longer names the password, as one
         // the page rendered again with other text, is never pressed (ADR 0048).
-        if (command.passwordChoice && !passwordChoice(only, { fragment }))
+        if (command.passwordChoice && !passwordChoice(target, { fragment }))
           return fail("structural-mismatch", "target-missing");
         // Likewise an `authenticator` handler's button whose text no longer names an
         // authenticator app's code (ADR 0081).
-        if (command.authenticatorChoice && !authenticatorChoice(only))
+        if (command.authenticatorChoice && !authenticatorChoice(target))
           return fail("structural-mismatch", "target-missing");
-        element = only;
+        element = target;
       }
       // A click that submits a form sends it, through the button's own `formaction` too,
       // only to this document's origin or a destination the background allows (ADR 0051),

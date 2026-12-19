@@ -598,6 +598,7 @@ export async function codeSubmitted(rt: Runtime, run: Execution): Promise<boolea
   // Held as after the click: a page that shows "Verifying" with the button still there
   // is neither judged nor settled while it verifies.
   run.heldClick = run.metadata.stepIndex;
+  delete run.heldForCaptcha;
   await reconcileBounded(rt, run);
   return true;
 }

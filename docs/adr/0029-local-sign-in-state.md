@@ -217,7 +217,8 @@ then answered 04:51 and 04:54 UTC):
     not pressed (owner, 20:23 UTC): the person
     solves the CAPTCHA and presses it. The login then waits as for a held click
     ([ADR 0027](0027-per-account-login-routes.md)): while the button shows, the page is
-    neither judged nor settled for up to two minutes, then the login ends `challenge`,
+    neither judged nor settled for up to ten minutes (`CAPTCHA_WAIT_MS`; two minutes
+    before the amendment of 2026-12-19 below), then the login ends `challenge`,
     watched as below; once the person's press moves the page on, it is read as after
     Pateat's own click. A rejection already shown is not taken as the person's. A
     chooser's click on its list is not held.
@@ -946,8 +947,9 @@ loaded document, with or without a CAPTCHA; on the `passkey` route such a failur
 as `unknown` does, but in a new document after Pateat's answer (amendment of 2026-11-08
 below). A page that moved on otherwise, as
 to a code page, gets the step's usual budget again for its answer, and a reading that
-fails changes nothing about a running wait. Each wait lasts at most two minutes
-(`HELD_CLICK_WAIT_MS`, as for a held click) from when it began or changed between the
+fails changes nothing about a running wait. Each wait lasts at most ten minutes
+(`CAPTCHA_WAIT_MS`; two minutes, `HELD_CLICK_WAIT_MS`, before the amendment of
+2026-12-19 below) from when it began or changed between the
 two kinds; then the login ends `challenge` and is watched. The wait is the person's time
 (`personMs`, ADR 0019), and its start is logged as `login.attempt` with the cause
 `captcha-shown`. Pateat does not solve CAPTCHAs, press the button again, or read the
@@ -1606,3 +1608,53 @@ labels; otherwise the page is judged again as for other inputs.
   ([ADR 0040](0040-running-without-the-service.md)) runs the same code, so its rows
   change digest with the extension's release.
 - The digest of an SSO return page (`judgedMarkers`) is unchanged.
+
+## Amendment: a button disabled until a CAPTCHA is solved (2026-12-19)
+
+On Zenn (`zenn.dev/enter`) on 2026-12-19, in the owner's Chrome on build
+`80b079b6`, a mailed-code login started by itself in a background tab (ADR 0092).
+The recipe filled the email at 08:39:00 UTC, and its next step clicks 確認コードを送信,
+which Zenn keeps `disabled` until Cloudflare Turnstile (a visible
+`challenges.cloudflare.com` frame, S4) passes. In a background tab Turnstile did
+not finish, so the step's readiness wait missed `not-clickable` three times
+(08:39:10.951, 08:39:21.023, 08:39:31.071, each `structural-mismatch`
+`elements-timeout`) and the login ended `blocked` `retry-limit` at 08:39:31.075,
+31 seconds after it began. The owner opened the tab at 08:41, Turnstile passed and
+the button became enabled at 08:41:08, the owner pressed it at 08:42:04 and Zenn
+showed its code input at 08:42:05, but no login was left to type the code. The
+popup said "The login did not succeed: the steps kept failing, and the retry limit
+was reached." The owner (08:42:59 UTC):
+「人を待ってる間に勝手にこう落ちた二様にして」, that is, a login must not give
+itself up while it waits for the person.
+
+Decision (the owner's ask; the details are an agent's):
+
+- A click step whose button the page keeps disabled (`not-clickable`) while the top
+  document shows a CAPTCHA the person has not solved (S4 with no token, the same
+  `captchaUnsolved` reading as the amendment of 2026-11-07) is not a failed step. Once
+  the step's readiness wait runs out, the click is sent as usual; the document finds the
+  one target still disabled beside that CAPTCHA and answers `captcha`, as it already
+  did for a pressable button under one, so the form stays filled and the click is held
+  for the person (S4). Nothing is retried and Pateat never presses the button: the
+  person's press, once the CAPTCHA passed, is read as Pateat's own click, and a
+  sent-code step's code wait, registered before the click was sent (ADR 0092), takes
+  the code.
+- A held click left to the person under a CAPTCHA, and the wait for a result while a
+  CAPTCHA shows (amendment of 2026-11-07), last up to ten minutes (`CAPTCHA_WAIT_MS` in
+  `apps/extension/src/login/wire/constants.ts`) instead of two, the same as a code wait
+  (`CODE_WAIT_MS`) and a watched login (ADR 0027): a person who comes back to a
+  background tab some minutes later still finds the login waiting. Then the login ends
+  `challenge` and is watched, as before. Other held clicks (a handler's or the passkey
+  route's) keep their two minutes (`HELD_CLICK_WAIT_MS`). The longest wait the site's
+  move limit allows for (`SITE_WAIT_MS`) grows with it.
+- The wait is the person's time (`personMs`, ADR 0019), as any held click's is.
+- A disabled button with no unsolved CAPTCHA beside it, a list's click (a chooser) and a
+  fill step still fail and are retried as before (#1139). A button that a selector
+  matches more than once is not held either.
+- Not chosen: pressing the button once the CAPTCHA passed (S4: the person presses it);
+  a longer readiness wait for every disabled button (a fixed wait, ADR 0082); bringing
+  the tab to the front to let the CAPTCHA run (the owner's decision of 2026-12-18 in
+  ADR 0092 that a login runs in the background).
+- A code wait is registered before the click is sent, so a person who takes almost all
+  of the ten minutes to solve the CAPTCHA leaves the code wait only its rest; a code
+  that comes after the code wait ended is not typed, and the login is watched as before.

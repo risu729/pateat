@@ -54,7 +54,7 @@ import {
 } from "./attempt-state";
 import { watchCode, readChangedCode } from "./code-watch";
 import { DocumentGone } from "./document-gone";
-import { watchPage, reconcileBounded } from "./sign-in";
+import { captchaUnsolved, watchPage, reconcileBounded } from "./sign-in";
 import { switchToPasskey, answerRequest } from "./passkey";
 import { stopBeforePassword } from "./stop";
 import { allowed } from "./plan-2";
@@ -304,20 +304,32 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
         // Another layout's step may show where the layouts part (ADR 0060).
         if (await switchLayout(rt, run)) continue;
         if (!current(rt, run) || run.metadata.state !== "ready") return;
+        // A button the page keeps disabled beside a CAPTCHA the person has not solved yet,
+        // as Zenn's send button beside Cloudflare Turnstile, is no failed step: the click
+        // is sent, the document leaves it to the person, and the login waits for their
+        // press as for any click under a CAPTCHA (ADR 0029, S4, amendment of 2026-12-19).
+        const captchaHolds =
+          miss === "not-clickable" &&
+          !onList &&
+          upcoming.kind === "click" &&
+          (await captchaUnsolved(rt, run));
+        if (!current(rt, run) || run.metadata.state !== "ready") return;
         // Which check still failed, as `not-clickable` for a disabled button (#1139). A
         // fill-only login keeps `fill-only` as its reason (ADR 0066).
-        await change(
-          rt,
-          run,
-          { type: "FAILED", reason: "structural-mismatch" },
-          undefined,
-          "elements-timeout",
-          undefined,
-          run.metadata.fillOnly ? undefined : miss,
-        );
-        return;
-      }
-      if (waited !== "ready" || !(await timed(rt, run, "checkMs", () => allowed(rt, run)))) return;
+        if (!captchaHolds) {
+          await change(
+            rt,
+            run,
+            { type: "FAILED", reason: "structural-mismatch" },
+            undefined,
+            "elements-timeout",
+            undefined,
+            run.metadata.fillOnly ? undefined : miss,
+          );
+          return;
+        }
+      } else if (waited !== "ready") return;
+      if (!(await timed(rt, run, "checkMs", () => allowed(rt, run)))) return;
       // A request the page made while the step waited still decides the route before the
       // first submission, as a chooser login's click on its list is (ADR 0034).
       if (!run.metadata.signInFill && (await switchToPasskey(rt, run))) continue;
@@ -929,6 +941,7 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       // Its button is held until the person presses it or the hold ends (ADR 0029, S4),
       // and a rejection the page already showed is not taken as the person's.
       run.heldClick = operation.stepIndex;
+      run.heldForCaptcha = true;
       run.staleRejection = true;
       await reconcileBounded(rt, run);
       if (run.metadata.state !== "ready") return;
@@ -970,8 +983,10 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
     sentCodeSubmitted(rt, run, operation.stepIndex);
     // A handler's click and the passkey route's click are held (ADR 0027).
     const done = attemptPlan(run.recipe, run.metadata)?.[operation.stepIndex];
-    if (done && (done.handler !== undefined || run.metadata.route === "passkey"))
+    if (done && (done.handler !== undefined || run.metadata.route === "passkey")) {
       run.heldClick = operation.stepIndex;
+      delete run.heldForCaptcha;
+    }
     // DOM navigation can replace this document. A same-page result is observed with a finite budget.
     await reconcileBounded(rt, run);
     if (run.metadata.state !== "ready") return;

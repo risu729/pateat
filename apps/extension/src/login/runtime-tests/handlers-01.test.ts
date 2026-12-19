@@ -38,6 +38,7 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
     fake.state.unobservable = new Set();
     fake.state.disabled = new Set();
     fake.state.awaited = { ok: true };
+    fake.state.awaitReply = undefined;
     fake.state.onAwait = undefined;
     fake.state.executeReply = undefined;
     fake.state.switchReply = { ok: true };
@@ -268,6 +269,14 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
     });
   });
   describe("under a CAPTCHA before a click (ADR 0029, S4)", () => {
+    /** The login button shows disabled: its step's wait for it runs out on `not-clickable`. */
+    const disabledLogin = () => {
+      fake.state.disabled = new Set(["login"]);
+      fake.state.awaitReply = (readiness) =>
+        fake.state.disabled.has("login") && JSON.stringify(readiness).includes('"login"')
+          ? ({ ok: false, reason: "timeout", miss: "not-clickable" } as { ok: boolean })
+          : undefined;
+    };
     const captchaOnLogin = () => {
       fake.state.onExecute = async (message) => {
         const step = (
@@ -358,7 +367,51 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
       await until(settled("authenticated"));
       expect(clicks("login")).toBe(1);
     });
-    it("ends as a challenge when the button still shows after two minutes", async () => {
+    // ADR 0029 amendment of 2026-12-19: Zenn's send button stayed disabled beside
+    // Cloudflare Turnstile in a background tab, and three 10-second waits for it ended the
+    // login `retry-limit` before the owner could solve the check.
+    it("waits for the person's press when the button is disabled beside an unsolved CAPTCHA", async () => {
+      vi.useFakeTimers();
+      captchaOnLogin();
+      disabledLogin();
+      fake.state.signs = {
+        password: true,
+        code: false,
+        captcha: true,
+        captchaUnsolved: true,
+        invalid: false,
+        alert: false,
+      };
+      const service = generation(async () => ({ verdict: "signed-in" }));
+      const h = harness({}, { generation: service });
+      h.recipes.recipe.mockResolvedValue(plain);
+      expect(await h.hello()).toEqual({ ok: true });
+      await until(() => clicks("login") === 1);
+      // The person takes five minutes over the check; no step is retried meanwhile.
+      await vi.advanceTimersByTimeAsync(300_000);
+      expect(status()![0]).toMatchObject({ state: "awaiting-result", retries: 0 });
+      expect(service.judge).not.toHaveBeenCalled();
+      // The check passes, the button turns pressable and the person presses it.
+      fake.state.disabled = new Set();
+      fake.state.signs = undefined;
+      fake.state.executeReply = undefined;
+      fake.state.observedPath = "/home";
+      fake.state.present = new Set(["logout"]);
+      fake.state.extracted = { "signed-in": homePage };
+      await until(settled("authenticated"));
+      expect(clicks("login")).toBe(1);
+    });
+    it("fails the step as before when the disabled button has no CAPTCHA beside it", async () => {
+      vi.useFakeTimers();
+      captchaOnLogin();
+      disabledLogin();
+      const h = harness({}, { generation: generation() });
+      h.recipes.recipe.mockResolvedValue(plain);
+      expect(await h.hello()).toEqual({ ok: true });
+      await until(() => status()?.[0]?.["outcome"] === "retry-limit");
+      expect(clicks("login")).toBe(0);
+    });
+    it("ends as a challenge when the button still shows after ten minutes", async () => {
       vi.useFakeTimers();
       captchaOnLogin();
       const service = generation();
@@ -366,7 +419,7 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
       h.recipes.recipe.mockResolvedValue(plain);
       expect(await h.hello()).toEqual({ ok: true });
       await until(() => clicks("login") === 1);
-      await vi.advanceTimersByTimeAsync(115_000);
+      await vi.advanceTimersByTimeAsync(595_000);
       expect(status()![0]).toMatchObject({ state: "awaiting-result" });
       await until(settled("watching", "challenge"), 10_000);
       expect(service.judge).not.toHaveBeenCalled();

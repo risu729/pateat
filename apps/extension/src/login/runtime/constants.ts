@@ -1,4 +1,4 @@
-import { DESCRIBED_WATCH_MAX_MS, HELD_CLICK_WAIT_MS } from "../wire";
+import { CAPTCHA_WAIT_MS, DESCRIBED_WATCH_MAX_MS } from "../wire";
 
 /**
  * Automatic logins of a site that may end `authenticated` within `RELOGIN_WINDOW_MS`; the
@@ -73,12 +73,13 @@ export const SITE_MOVE_MS = 30_000;
 
 /**
  * The longest a login waits for the site's answer to a step (ADR 0022, amended 2026-11-03):
- * the waits kept in memory, as for a held click's button (`HELD_CLICK_WAIT_MS`) or for the
+ * the waits kept in memory, as for a held click's button (`HELD_CLICK_WAIT_MS`), the person's
+ * CAPTCHA (`CAPTCHA_WAIT_MS`, the longest of them) or for the
  * tab's next page after a page of another origin asked for a passkey, decide before it. It
  * bounds a wait that a worker stop lost, which then ends when it ran out, however much later
  * that is noticed.
  */
-export const SITE_WAIT_MS = HELD_CLICK_WAIT_MS + SITE_MOVE_MS;
+export const SITE_WAIT_MS = CAPTCHA_WAIT_MS + SITE_MOVE_MS;
 
 /** The `browser.alarms` alarm that wakes the worker when such a wait runs out. */
 export const LOGIN_SITE_WAIT_ALARM = "pateat.login-site-wait";

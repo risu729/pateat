@@ -223,24 +223,24 @@ describe("a CAPTCHA the page shows after a step (ADR 0029, S4)", () => {
     expect(executed()).toEqual(["fill:email", "click:next", "fill:password", "click:login"]);
     expect(service.generate).toHaveBeenCalledTimes(1);
   });
-  it("ends as a challenge once the CAPTCHA was left unsolved for two minutes", async () => {
+  it("ends as a challenge once the CAPTCHA was left unsolved for ten minutes", async () => {
     const { h, service } = start();
     expect(await h.hello()).toEqual({ ok: true });
     await until(() => executed().length === 2);
-    await vi.advanceTimersByTimeAsync(100_000);
+    await vi.advanceTimersByTimeAsync(580_000);
     unsettled();
     await until(settled("watching", "challenge"), 60_000);
     expect(service.generate).not.toHaveBeenCalled();
     expect(service.judge).not.toHaveBeenCalled();
   });
-  it("keeps its two-minute bound when a reading of the page fails", async () => {
+  it("keeps its ten-minute bound when a reading of the page fails", async () => {
     const { h, service } = start();
     expect(await h.hello()).toEqual({ ok: true });
     await until(() => executed().length === 2);
     // One reading in five cannot be read, as a page that answered nothing would.
     let reads = 0;
     fake.state.signs = () => (++reads % 5 === 0 ? { broken: true } : unsolved);
-    await until(settled("watching", "challenge"), 150_000);
+    await until(settled("watching", "challenge"), 650_000);
     expect(service.generate).not.toHaveBeenCalled();
   });
   it("rejects in the round that reads a failure next to the form, CAPTCHA or not", async () => {
