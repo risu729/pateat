@@ -330,6 +330,8 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
       ).toEqual(["fill", "click"]);
       await until(settled("watching", "challenge"), 10_000);
       expect(status()).toMatchObject([{ restarted: true }]);
+      // Its mark, stored before the first login was let go, went with the restart.
+      expect(fake.state.session["pateat.login-restarts.v1"]).toEqual([]);
       // That login ends at a challenge too: the tab then fills once, without pressing
       // anything (ADR 0021 D), and asks.
       const again = executed().length;
@@ -359,6 +361,25 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
       expect(fake.state.badges[1]?.title).toBe(
         "Pateat: the last login on this site stopped in this tab. Click to choose an account.",
       );
+      expect(reports).toHaveBeenCalledWith(
+        expect.objectContaining({ type: "start", tabId: 1, fillOnly: true }),
+      );
+      const popup = {
+        id: "synthetic-extension",
+        url: "chrome-extension://synthetic-extension/popup.html",
+      } as never;
+      expect(
+        await h.login.handle({ version: 1, type: "login.choice.get", tabId: 1 }, popup),
+      ).toMatchObject({ ok: true, ask: "stopped-login" });
+      expect(status() ?? []).toEqual([]);
+      // Another tab, or a new one, logs in as before and presses the button.
+      const before = executed().length;
+      expect(await signInPage(h, 2, "other-tab")).toEqual({ ok: true });
+      expect(
+        executed()
+          .slice(before)
+          .map((step) => step.kind),
+      ).toEqual(["fill", "click"]);
     });
     it("keeps the site from another tab while the watch lasts, so no second code is sent", async () => {
       const { h } = await watched();

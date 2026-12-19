@@ -745,7 +745,7 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
         document: ctx.document,
         ...(ctx.document.frameId === 0 ? {} : { pageOrigin: ctx.siteOrigin }),
         accountSwitched: ctx.switched,
-        ...(ctx.restarted ? { restarted: true } : {}),
+        ...(rt.restarts.has(ctx.askKey) ? { restarted: true } : {}),
         fillOnly: "fillOnly" in plan,
         signInFill: "signInFill" in plan,
         fillPermissionSource: signInPermission(snapshot.snapshot.settings, ctx.live).source,
@@ -962,13 +962,13 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
 
   // A login started while the tab asks, as by a pick, ends the tab's asking for this
   // origin, and that of the origin's other tabs it began; filling the page only does not,
-  // and the document is not filled again on this path.
+  // and the document is not filled again on this path. It takes the tab's restart mark.
   if (metadata.fillOnly) {
     addAskFill(rt, filledKey);
     sessionChanged = true;
   } else if (!ctx.previous) {
-    const rejected = rt.rejectedAsks.delete(ctx.askKey);
-    if (rt.stoppedAsks.delete(ctx.askKey) || rejected) sessionChanged = true;
+    for (const marks of [rt.rejectedAsks, rt.stoppedAsks, rt.restarts])
+      if (marks.delete(ctx.askKey)) sessionChanged = true;
   }
 
   // clearChoice saves the completed update before notifying a badge that may reenter.

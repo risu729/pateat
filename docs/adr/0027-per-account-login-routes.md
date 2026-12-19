@@ -2542,8 +2542,12 @@ Decision (the owner's choice; the details are an agent's):
 - Once: the new login records `restarted`. If it ends at a challenge too, the tab asks
   and only fills, as before this amendment, so a site that goes back to its sign-in page
   by itself after a challenge, as Oracle Cloud did on 2026-10-13, never sends a request
-  or a mail again and again.
+  or a mail again and again. The tab's mark that its next login is that restart is kept
+  with the tab's asks in session storage (`session:pateat.login-restarts.v1`), stored
+  before the ended login is let go, so a page replaced before the restart starts, or a
+  restarted worker, does not lose it. The tab's next login of the origin takes the mark.
+- A login with an account the person picked in the popup, or switched to, still makes
+  the tab ask: a new start would take the site's usual account instead.
 - A login watched after a result read as unknown (`watch-abandoned`), one that
   stopped after a submission for another reason, a rejected one, a fill-only login and
-  a login in a frame still make the tab ask, as before. Releasing a watch from another
-  tab of the site still makes the watched tab ask.
+  a login in a frame still make the tab ask, as before.

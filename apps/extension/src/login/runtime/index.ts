@@ -18,6 +18,7 @@ import {
   PICKS_KEY,
   CHOICES_KEY,
   STOPPED_ASKS_KEY,
+  RESTARTS_KEY,
   SSO_CANCELS_KEY,
   SSO_HANDOFFS_KEY,
   REJECTED_ASKS_KEY,
@@ -279,6 +280,7 @@ function startRuntime(rt: Runtime) {
       PICKS_KEY,
       CHOICES_KEY,
       STOPPED_ASKS_KEY,
+      RESTARTS_KEY,
       REJECTED_ASKS_KEY,
       ASK_FILLS_KEY,
       SSO_CANCELS_KEY,
@@ -312,6 +314,9 @@ function startRuntime(rt: Runtime) {
     const stopped = v.safeParse(v.array(askSchema), stored[STOPPED_ASKS_KEY] ?? []);
     if (stopped.success)
       for (const entry of stopped.output) rt.stoppedAsks.add(recordKey(entry.tabId, entry.origin));
+    const restarts = v.safeParse(v.array(askSchema), stored[RESTARTS_KEY] ?? []);
+    if (restarts.success)
+      for (const entry of restarts.output) rt.restarts.add(recordKey(entry.tabId, entry.origin));
     const rejected = v.safeParse(v.array(askSchema), stored[REJECTED_ASKS_KEY] ?? []);
     if (rejected.success)
       for (const entry of rejected.output)
@@ -510,7 +515,7 @@ function startRuntime(rt: Runtime) {
       key.startsWith(`${removed} `) ? `${added}${key.slice(String(removed).length)}` : key;
     void rt.vars.sessionLoaded.then(async () => {
       let changed = false;
-      for (const keys of [rt.stoppedAsks, rt.rejectedAsks])
+      for (const keys of [rt.stoppedAsks, rt.rejectedAsks, rt.restarts])
         for (const key of [...keys])
           if (moved(key) !== key) {
             keys.delete(key);

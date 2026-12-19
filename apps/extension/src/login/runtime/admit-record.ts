@@ -224,19 +224,18 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
     if (own) rt.attempts.delete(tabId);
     // Nor does a wait for a code sent to the person outlive it (ADR 0092).
     forgetSentCode(rt, watchedLogin.id);
-    if (rt.picked.get(tabId)?.attemptId === watchedLogin.id) rt.picked.delete(tabId);
+    const unpicked = rt.picked.get(tabId)?.attemptId === watchedLogin.id && rt.picked.delete(tabId);
     // A login watched after a challenge starts again in this page, once (ADR 0027
-    // amendment of 2026-12-19); any other the tab asks for, and it must keep asking after
-    // a restart, so its ask is stored first.
-    const again = startsAgain(watchedLogin) && tabId === ctx.document.tabId;
-    if (!again) {
-      rt.stoppedAsks.add(watchedKey);
-      try {
-        await saveSession(rt);
-      } catch {
-        rt.stoppedAsks.delete(watchedKey);
-        return ctx.refuse("storage-unavailable");
-      }
+    // amendment of 2026-12-19); any other the tab asks for. Either must hold after a
+    // restart of the worker, so it is stored first.
+    const marks = startsAgain(watchedLogin, unpicked) ? rt.restarts : rt.stoppedAsks;
+    const marked = !marks.has(watchedKey);
+    marks.add(watchedKey);
+    try {
+      await saveSession(rt);
+    } catch {
+      if (marked) marks.delete(watchedKey);
+      return ctx.refuse("storage-unavailable");
     }
     reportAttempt(
       rt,
@@ -254,7 +253,6 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
     // A page of that tab admitted meanwhile may have resumed the record; it stops too.
     if (rt.attempts.get(tabId)?.metadata.id === watchedLogin.id) rt.attempts.delete(tabId);
     if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
-    if (again) ctx.restarted = true;
     return undefined;
   };
 
@@ -441,18 +439,15 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
       rt.picked.get(ctx.document.tabId)?.attemptId === released.id &&
       rt.picked.delete(ctx.document.tabId);
     // A login that ended at a challenge starts again, once (ADR 0027 amendment of
-    // 2026-12-19); the tab asks after any other.
-    const again = startsAgain(released);
-    if (again) {
-      if (unpicked) void quietly(rt, () => saveSession(rt));
-    } else {
-      rt.stoppedAsks.add(ctx.askKey);
-      try {
-        await saveSession(rt);
-      } catch {
-        rt.stoppedAsks.delete(ctx.askKey);
-        return ctx.refuse("storage-unavailable");
-      }
+    // 2026-12-19); the tab asks after any other. Either is stored first.
+    const marks = startsAgain(released, unpicked) ? rt.restarts : rt.stoppedAsks;
+    const marked = !marks.has(ctx.askKey);
+    marks.add(ctx.askKey);
+    try {
+      await saveSession(rt);
+    } catch {
+      if (marked) marks.delete(ctx.askKey);
+      return ctx.refuse("storage-unavailable");
     }
     try {
       await forget(rt, ctx.askKey);
@@ -461,7 +456,6 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
     }
     if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
     ctx.recorded = undefined;
-    if (again) ctx.restarted = true;
   }
 
   return admitRecipe(rt, ctx);
@@ -470,12 +464,16 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
 /**
  * Whether a tab's login that ended starts again by itself when its first step shows in a
  * new page of the tab (owner, 2026-12-19, ADR 0027): one that ended at a challenge, in the
- * tab's page, that was not itself such a restart. Any other asks, as before.
+ * tab's page, that was not itself such a restart. One with an account the person picked
+ * (`picked`) or switched to asks, since a new start takes the site's usual account. Any
+ * other asks, as before.
  */
-export function startsAgain(login: LoginAttemptMetadata): boolean {
+export function startsAgain(login: LoginAttemptMetadata, picked = false): boolean {
   return (
     (login.outcome === "challenge" || login.outcome === "challenge-abandoned") &&
     login.restarted !== true &&
+    !picked &&
+    login.accountSwitched !== true &&
     login.document.frameId === 0 &&
     login.fillOnly !== true &&
     login.signInFill !== true
