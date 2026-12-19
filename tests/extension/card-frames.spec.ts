@@ -119,7 +119,8 @@ async function bridge(worker: Worker) {
     });
   });
   const reports = createCardFrameReports();
-  let taken = 0;
+  /** Every report the worker heard that `drain` took into `reports`, in order. */
+  const taken: { message: unknown; sender: Sender }[] = [];
   /** Takes the reports the worker heard so far into `reports`. */
   const drain = async () => {
     const heard = await worker.evaluate(
@@ -129,9 +130,9 @@ async function bridge(worker: Worker) {
             pateatCardReports: { message: unknown; sender: Sender }[];
           }
         ).pateatCardReports.slice(from),
-      taken,
+      taken.length,
     );
-    taken += heard.length;
+    taken.push(...heard);
     for (const { message, sender } of heard) reports.report(message, sender as never);
   };
   /**
@@ -184,20 +185,17 @@ async function bridge(worker: Worker) {
     worker.evaluate((granted) => {
       (globalThis as unknown as { pateatCardGrant?: unknown }).pateatCardGrant = granted;
     }, value);
-  /** The origins each report of `nonce` came with, once taken into `reports`. */
+  /**
+   * The origins each report of `nonce` came with, once taken into `reports`. It reads what
+   * `drain` took, not the worker's list again: a report that arrived between the two reads
+   * would be counted here but missing from `reports`.
+   */
   const reportedFrom = async (nonce: string) => {
     await drain();
-    return worker.evaluate(
-      (wanted) =>
-        (
-          globalThis as unknown as {
-            pateatCardReports: { message: { nonce: string; origin: string } }[];
-          }
-        ).pateatCardReports
-          .filter((report) => report.message.nonce === wanted)
-          .map((report) => report.message.origin),
-      nonce,
-    );
+    return taken
+      .map(({ message }) => message as { nonce: string; origin: string })
+      .filter((message) => message.nonce === nonce)
+      .map((message) => message.origin);
   };
   return { reports, send, grant, reportedFrom };
 }
