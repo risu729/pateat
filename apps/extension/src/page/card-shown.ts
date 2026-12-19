@@ -10,7 +10,7 @@ import {
   zoomOf,
 } from "./card-style";
 import type { FrameReading } from "./frame-shown";
-import { closestAcross, readingPage } from "./shadow";
+import { flatParent, readingPage } from "./shadow";
 
 // Whether a payment form's input shows to the person, as the popup's card fill reads it
 // before it puts a card's detail in (ADR 0035 amendment of 2026-12-11): stricter than the
@@ -265,7 +265,9 @@ function clippedBox(element: Element, scrollable: boolean): Box {
 function renderedBox(element: Element, scrollable: boolean): Box | CardControlHidden {
   const view = element.ownerDocument.defaultView;
   if (!view || !element.isConnected) return "not-rendered";
-  if (closestAcross(element, "[inert]")) return "inert";
+  // `inert` makes the elements of the flat tree below it inert, a slotted one too.
+  for (let at: Element | null = element; at; at = flatParent(at))
+    if (Element.prototype.hasAttribute.call(at, "inert")) return "inert";
   // Opacity is read by `drawnOpacity`, which stops at the top layer as drawing does.
   if (
     !Element.prototype.checkVisibility.call(element, {

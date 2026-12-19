@@ -21,8 +21,9 @@ import { isShadowRoot } from "./node-kind";
 import {
   closestAcross,
   composedOrder,
-  composedParent,
   containsAcross,
+  flatContains,
+  flatParent,
   selectAll,
   shadowRootOf,
   shadowRoots,
@@ -237,9 +238,9 @@ function mayLieOver(
   if (!label) return !drawsAt(element, point, input, view, found);
   // The label and each element of it from the one found up to it.
   // Found itself around the input, as it is drawn over an input below it, it is read whole.
-  const holds = containsAcross(element, input);
+  const holds = flatContains(element, input);
   for (let at: Element | null = element; at; at = at === label ? null : at.parentElement) {
-    if (!holds && containsAcross(at, input)) break;
+    if (!holds && flatContains(at, input)) break;
     if (!noBackground(view.getComputedStyle(at))) return false;
   }
   return true;
@@ -263,7 +264,8 @@ function paintLevel(chain: readonly Element[], around: string, view: Window): Pa
     const z = stackingZ(style, parent);
     if (z !== undefined) return { z, positioned: true };
     if (style.position !== "static") positioned = true;
-    parent = style.display;
+    // A box of `display: contents`, as a slot, leaves its parent's display to what it holds.
+    if (style.display !== "contents") parent = style.display;
   }
   return { z: 0, positioned };
 }
@@ -293,10 +295,13 @@ function stackingZ(style: CSSStyleDeclaration, parent: string): number | undefin
   return undefined;
 }
 
-/** `element` and the elements around it across shadow trees, itself first. */
+/**
+ * `element` and the elements around it in the flat tree ({@link flatParent}), itself
+ * first, as boxes are drawn: through the slot that shows an element of a host's own tree.
+ */
 function ancestry(element: Element): Element[] {
   const chain: Element[] = [];
-  for (let at: Element | null = element; at; at = composedParent(at)) chain.push(at);
+  for (let at: Element | null = element; at; at = flatParent(at)) chain.push(at);
   return chain;
 }
 
@@ -366,7 +371,7 @@ function holderDrawsAt(
   const chain = ancestry(input);
   const level = paintLevel(chain.slice(0, chain.indexOf(holder)).reverse(), around.display, view);
   if (level.z < 0) {
-    const parent = composedParent(holder);
+    const parent = flatParent(holder);
     const context =
       !parent || stackingZ(around, view.getComputedStyle(parent).display) !== undefined;
     if (!context) return !mayLieOver(holder, labels, point, input, view, true);
@@ -419,7 +424,12 @@ function drawnAbove(element: Element, input: Element, view: Window, outline = fa
   const ownLayer = ownChain.findLast(inTopLayer);
   const theirLayer = theirChain.findLast(inTopLayer);
   if (ownLayer || theirLayer) return ownLayer !== undefined && !modalBelow(ownLayer, theirLayer);
-  const around = view.getComputedStyle(own[common]!).display;
+  // The display of the closest box they share: a slot of `display: contents` has none.
+  let around = "contents";
+  for (const at of own.slice(common)) {
+    around = view.getComputedStyle(at).display;
+    if (around !== "contents") break;
+  }
   const mine = paintLevel(ownChain, around, view);
   const its = paintLevel(theirChain, around, view);
   if (mine.z !== its.z) return mine.z > its.z;
@@ -485,7 +495,7 @@ function unseenCover(
       const shadow = shadowReach(style.boxShadow, 1) !== undefined;
       const backdrop = topLayer.has(element) && drawsBackdrop(element, view);
       if (!resists && !outline && !shadow && !backdrop) continue;
-      const around = containsAcross(element, input);
+      const around = flatContains(element, input);
       if (backdrop && !around && !modalBelow(element, inputLayer)) return true;
       if (
         !Element.prototype.checkVisibility.call(element, {
@@ -569,7 +579,7 @@ export function uncovered(
         const reached = reach(inner, point, hit);
         if (reached !== undefined) return reached;
       }
-      const covers = containsAcross(hit, element)
+      const covers = flatContains(hit, element)
         ? holderDrawsAt(hit, labels, point, element, view)
         : !mayLieOver(hit, labels, point, element, view, true);
       if (covers) return false;

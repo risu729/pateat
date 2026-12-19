@@ -1,4 +1,4 @@
-import { composedParent, containsAcross } from "./shadow";
+import { flatContains, flatParent } from "./shadow";
 
 // Readings of computed style that both halves of the card fill's check of whether an input
 // shows use: how the input itself is rendered and clipped (`card-shown.ts`) and whether
@@ -82,12 +82,14 @@ export function holdsFixed(style: CSSStyleDeclaration): boolean {
 }
 
 /**
- * The elements `element` is drawn through, itself first, across shadow trees: each
- * element around it up to the first in the top layer ({@link inTopLayer}), leaving out
- * those of `display: contents`, which have no box to clip, place or draw it with.
+ * The elements `element` is drawn through, itself first, in the flat tree ({@link
+ * flatParent}): each element around it up to the first in the top layer ({@link
+ * inTopLayer}), through the slot that shows an element of a shadow host's own tree and
+ * the elements of the shadow tree around that slot, leaving out those of `display:
+ * contents`, as a slot, which have no box to clip, place or draw it with.
  */
 export function* drawnThrough(element: Element, view: Window) {
-  for (let at: Element | null = element; at; at = composedParent(at)) {
+  for (let at: Element | null = element; at; at = flatParent(at)) {
     const style = view.getComputedStyle(at);
     if (at === element || style.display !== "contents") yield { at, style };
     if (inTopLayer(at)) return;
@@ -130,13 +132,14 @@ function unreadableEffect(style: CSSStyleDeclaration): boolean {
  * multiplied by those of every element it is drawn through ({@link drawnThrough}). For an
  * input (no `over`), 0 when one of them has an SVG filter or a mask ({@link
  * unreadableEffect}), as it may hide the input. For an element drawn over the input
- * `over`, the walk ends below the first element that holds `over` too, whose opacity
+ * `over`, the walk ends below the first element that holds `over` too in the flat tree
+ * (`flatContains`), whose opacity
  * draws both alike, and such an effect is read as none, as it may leave the cover opaque.
  */
 export function drawnOpacity(element: Element, view: Window, over?: Element): number {
   let amount = 1;
   for (const { at, style } of drawnThrough(element, view)) {
-    if (over && at !== element && containsAcross(at, over)) break;
+    if (over && at !== element && flatContains(at, over)) break;
     if (unreadableEffect(style)) {
       if (!over) return 0;
       continue;

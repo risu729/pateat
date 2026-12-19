@@ -220,6 +220,32 @@ describe("whether a card input shows", () => {
     }
   });
 
+  it("reads the elements of a shadow tree around the slot that shows an input", () => {
+    const slotted = (around: string, own = "") => {
+      document.body.innerHTML = `<x-card id="host"><input id="number" type="tel" style="width: 200px; height: 30px; ${own}"></x-card>`;
+      document.getElementById("host")!.attachShadow({ mode: "open" }).innerHTML = around;
+      return input();
+    };
+    expect(showCardControl(slotted(`<div><slot></slot></div>`))).toBe(true);
+    for (const [label, around, own] of [
+      ["transparent", `<div style="opacity: 0"><slot></slot></div>`, ""],
+      [
+        "an SVG filter or mask",
+        `<div style="mask-image: linear-gradient(transparent, transparent)"><slot></slot></div>`,
+        "",
+      ],
+      // A transformed box holds a fixed input, so its overflow clips it.
+      [
+        "clipped by a transformed box",
+        `<div style="transform: scaleX(-1); overflow: hidden; height: 4px"><slot></slot></div>`,
+        "position: fixed; top: 20px",
+      ],
+      ["clipped to a sliver", `<div style="clip-path: inset(0 0 100% 0)"><slot></slot></div>`, ""],
+      ["inert", `<div inert><slot></slot></div>`, ""],
+    ] as const)
+      expect(cardControlRendered(slotted(around, own)), label).toBe(false);
+  });
+
   it("scrolls to an input that content-visibility: auto skips while out of view", async () => {
     document.body.innerHTML = `<div style="height: 3000px"></div>
       <section style="content-visibility: auto; contain-intrinsic-size: auto 100px">
@@ -318,6 +344,22 @@ describe("whether anything is drawn over a card input", () => {
       expect(cardControlShown(input()), label).toBe(true);
     }
   });
+
+  it("orders a slotted input by the stacking context of the shadow tree around its slot", () => {
+    const page = (z: number) => {
+      // A box above the input whose shadow, which clicks never find, reaches over it.
+      document.body.innerHTML = `<div style="position: relative; width: 300px; margin-top: 60px"><x-card id="host">${field}</x-card>
+        <div style="position: absolute; left: 0; top: -50px; width: 300px; height: 10px; z-index: ${z}; box-shadow: 0 50px 0 40px white"></div></div>`;
+      document.getElementById("host")!.attachShadow({
+        mode: "open",
+      }).innerHTML = `<div style="position: relative; z-index: 1"><slot></slot></div>`;
+    };
+    // The box around the slot draws the input above the cover, at its own z-index.
+    page(0);
+    expect(cardControlShown(input())).toBe(true);
+    page(2);
+    expect(cardControlShown(input())).toBe(false);
+  });
 });
 
 describe("whether a frame element shows its frame", () => {
@@ -369,6 +411,21 @@ describe("whether a frame element shows its frame", () => {
     expect(frameElementShown(frame())).toBe(false);
     (document.getElementById("layer") as HTMLDialogElement).showModal();
     expect(frameElementShown(frame())).toBe(true);
+  });
+
+  it("reads the elements of a shadow tree around the slot that shows the frame", () => {
+    const slotted = (around: string) => {
+      document.body.innerHTML = `<x-card id="host">${at("")}</x-card>`;
+      document.getElementById("host")!.attachShadow({ mode: "open" }).innerHTML = around;
+      return frame();
+    };
+    expect(frameElementShown(slotted(`<div><slot></slot></div>`))).toBe(true);
+    for (const around of [
+      `<div style="opacity: 0"><slot></slot></div>`,
+      `<div style="clip-path: circle(10px)"><slot></slot></div>`,
+      `<div style="mask-image: linear-gradient(transparent, transparent)"><slot></slot></div>`,
+    ])
+      expect(frameElementShown(slotted(around)), around).toBe(false);
   });
 });
 

@@ -1808,7 +1808,9 @@ The card the popup preselects follows the order of the
   other inputs' form, or of none), all in one form or none, each shown once brought into
   view in turn (`apps/extension/src/page/card-shown.ts`: rendered, not `inert`, drawn at
   an opacity of at least 0.5 once its own `opacity` and `opacity()` filters and those of
-  every element around it, across shadow roots, are multiplied, never through an SVG
+  every element around it as the page draws it (the flat tree: across shadow roots, and
+  from an element of a host's own tree through the slot that shows it to the elements of
+  the shadow tree around that slot) are multiplied, never through an SVG
   filter (`filter: url()`) or a mask image, its text not fully transparent (`color` or
   `-webkit-text-fill-color`), at least 8 by 8 CSS pixels inside the viewport once its
   own `clip-path` or `clip` and the elements around it clip it (an `inset()` or `rect()`
@@ -2474,9 +2476,11 @@ What is built:
   `apps/extension/src/page/frame-covered.ts`) reads each frame element from the one it
   described up to itself, through the frames of its own origin between, as before
   (`frameElementShown`), and with an area also:
-  - neither the frame element nor an element it is drawn through has a `transform` other
-    than a 2D translation, a `rotate` of an angle other than zero, a `scale` other than
-    1, a `translate` along the third axis or an `offset-path`, nor is an SVG element,
+  - neither the frame element nor an element it is drawn through (in the flat tree, as
+    for an input of the top page, so the shadow tree around a slot counts) has a
+    `transform` other than a 2D translation, a `rotate` of an angle other than zero, a
+    `scale` other than 1, a `translate` along the third axis or an `offset-path`, nor is
+    an SVG element,
     as a `<foreignObject>` whose drawing's `viewBox` scales the frame while every
     computed transform is `none` (`transformed`), nor has any `filter` or a
     `mix-blend-mode` other than `normal` (`filtered`); an opacity under 0.5 was already

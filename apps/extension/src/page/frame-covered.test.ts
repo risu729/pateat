@@ -145,6 +145,38 @@ describe("a frame element read for the frame's inputs", () => {
     }
   });
 
+  it("reads the elements of a shadow tree around the slot that shows the frame", async () => {
+    /** A frame in a host's own tree, shown by the slot in the host's shadow tree `around`. */
+    const slotted = async (around: string) => {
+      const host = add(`<x-card></x-card>`);
+      host.attachShadow({ mode: "open" }).innerHTML = around;
+      const element = await frame(BASE);
+      const loaded = new Promise((resolve) =>
+        element.addEventListener("load", resolve, { once: true }),
+      );
+      host.append(element);
+      await loaded;
+      return element;
+    };
+    const plain = await slotted(`<div><slot></slot></div>`);
+    expect(frameAreaShown(plain, areaOf(plain))).toEqual({
+      boxes: [{ left: 20, top: 30, right: 220, bottom: 54 }],
+      width: innerWidth,
+      height: innerHeight,
+    });
+    plain.remove();
+    for (const around of [
+      // Mirrored, so its input is drawn where the page may put something else.
+      `<div style="transform: scaleX(-1)"><slot></slot></div>`,
+      `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="100" style="position: absolute; left: 0; top: 0"><g transform="translate(300 0) scale(-1 1)"><foreignObject width="300" height="100"><slot></slot></foreignObject></g></svg>`,
+    ]) {
+      // oxlint-disable-next-line no-await-in-loop -- one frame at a time
+      const element = await slotted(around);
+      expect(frameAreaShown(element, areaOf(element)), around).toBe("transformed");
+      element.remove();
+    }
+  });
+
   it("moves the boxes by the frame element's CSS zoom, and refuses one resized since read", async () => {
     // A zoom of 2 draws the frame's viewport of 300 by 100 pixels at 600 by 200 here.
     const zoomed = await frame(`${BASE}; zoom: 2`);
