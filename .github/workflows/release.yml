@@ -43,7 +43,7 @@ jobs:
       sha: ${{ steps.release.outputs.sha }}
     steps:
       # A PR or tag made with GITHUB_TOKEN starts no workflow, so the release PR would get no
-      # CI Check; the bot App's token does.
+      # required checks; the bot App's token does.
       - name: Create the bot GitHub App token
         uses: actions/create-github-app-token@v3.5.0
         id: github-app
