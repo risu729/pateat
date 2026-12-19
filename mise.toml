@@ -16,7 +16,7 @@ config_roots = [
 [tools]
 aube = "v2.12.1"
 # Writes bun.lock (ADR 0032) and runs the inference benchmark and the Formasaurus import.
-bun = "1.4.5"
+bun = "1.5.0"
 node = "26.15.1"
 hk = "2.17.0"
 "npm:oxlint" = "1.98.0"
