@@ -824,6 +824,8 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
       const waited = await deferredLoad();
       if (waited) return waited;
       let element: HTMLElement | undefined;
+      // A disabled button left to the person beside an unsolved CAPTCHA (ADR 0029, S4).
+      let leftForCaptcha = false;
       if (command.list) {
         // A chooser's click on its list goes where the list's choice is now (ADR 0028).
         const choice = listChoice(document, command.list);
@@ -843,15 +845,18 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
         // A button the page keeps disabled beside a CAPTCHA the person has not solved yet
         // goes on to be left to them below, as a pressable one under such a CAPTCHA is
         // (ADR 0029, S4, amendment of 2026-12-19).
-        const target =
-          pressed ||
-          (other === undefined &&
-            only instanceof HTMLElement &&
-            targetCheck(document, step.target, "clickable") === "not-clickable" &&
-            showsCaptcha(document) &&
-            !passedCaptcha(document))
-            ? only
-            : undefined;
+        // Only a control the page disabled counts, never another element that is not
+        // clickable; it is never pressed, even once the CAPTCHA passed meanwhile.
+        const disabled =
+          !pressed &&
+          other === undefined &&
+          only instanceof HTMLElement &&
+          (only.matches(":disabled") || only.getAttribute("aria-disabled") === "true") &&
+          targetCheck(document, step.target, "clickable") === "not-clickable" &&
+          showsCaptcha(document) &&
+          !passedCaptcha(document);
+        leftForCaptcha = disabled;
+        const target = pressed || disabled ? only : undefined;
         if (!target || (named && !command.passwordChoice && !isButton(target)))
           return fail("structural-mismatch", "target-missing");
         // A `password` handler's button whose text no longer names the password, as one
@@ -930,7 +935,7 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
       // A CAPTCHA the page shows and that has not passed is left to the person, who
       // presses the button after solving it; the background reads the page as after a
       // click (ADR 0029, S4).
-      if (!command.list && showsCaptcha(document) && !passedCaptcha(document))
+      if (!command.list && (leftForCaptcha || (showsCaptcha(document) && !passedCaptcha(document))))
         return fail("captcha");
       mutated = true;
       // The page may change between the press's events, as the fill's checks allow for:

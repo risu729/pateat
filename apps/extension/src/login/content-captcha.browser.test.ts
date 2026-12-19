@@ -11,9 +11,10 @@ type Listener = (
   sender: { id: string },
   respond: (value: unknown) => void,
 ) => boolean | undefined;
-const { sent, listeners } = vi.hoisted(() => ({
+const { sent, listeners, hooks } = vi.hoisted(() => ({
   sent: [] as Record<string, unknown>[],
   listeners: [] as Listener[],
+  hooks: { destination: undefined as (() => void) | undefined },
 }));
 vi.mock("wxt/browser", () => ({
   browser: {
@@ -33,6 +34,10 @@ vi.mock("../messaging/protocol", () => ({
   sendMessage: async (_channel: string, message: Record<string, unknown>) => {
     sent.push(message);
     if (message["type"] === "login.operation.authorize") return true;
+    if (message["type"] === "login.destination.check") {
+      hooks.destination?.();
+      return { ok: true };
+    }
     return { ok: false, reason: "stale-document" };
   },
 }));
@@ -40,6 +45,7 @@ let uninstall: (() => void) | undefined;
 let operation = 0;
 beforeEach(() => {
   operation = 0;
+  hooks.destination = undefined;
   sent.length = 0;
   listeners.length = 0;
 });
@@ -123,6 +129,38 @@ test("still misses a disabled button once the CAPTCHA passed, or without one", a
   sent.length = 0;
   listeners.length = 0;
   await install(page().replace(turnstile, ""));
+  expect(await fillEmail()).toMatchObject({ ok: true });
+  expect(await pressSend()).toMatchObject({
+    ok: false,
+    reason: "structural-mismatch",
+    detail: "target-missing",
+  });
+});
+
+test("never presses the disabled button when the CAPTCHA passes during the click's checks", async () => {
+  // The form posts to another origin, so the click asks the background about it first;
+  // Turnstile writes its token meanwhile.
+  await install(page().replace("<form>", '<form action="https://other.example/send">'));
+  const send = document.getElementById("send")!;
+  const pressed: string[] = [];
+  for (const type of ["pointerdown", "mousedown", "click"])
+    send.addEventListener(type, () => pressed.push(type));
+  expect(await fillEmail()).toMatchObject({ ok: true });
+  const checks = sent.length;
+  hooks.destination = () => {
+    (document.querySelector('[name="cf-turnstile-response"]') as HTMLInputElement).value =
+      "synthetic-token";
+  };
+  const answer = await pressSend();
+  expect(answer).toMatchObject({ ok: false, reason: "captcha" });
+  expect(sent.slice(checks).some((entry) => entry["type"] === "login.destination.check")).toBe(
+    true,
+  );
+  expect(pressed).toEqual([]);
+});
+
+test("misses an element that is not clickable for another reason beside the CAPTCHA", async () => {
+  await install(page().replace('<button id="send" disabled>', '<button id="send" inert>'));
   expect(await fillEmail()).toMatchObject({ ok: true });
   expect(await pressSend()).toMatchObject({
     ok: false,

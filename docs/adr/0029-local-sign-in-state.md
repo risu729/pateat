@@ -1645,12 +1645,15 @@ Decision (the owner's ask; the details are an agent's):
   (`CODE_WAIT_MS`) and a watched login (ADR 0027): a person who comes back to a
   background tab some minutes later still finds the login waiting. Then the login ends
   `challenge` and is watched, as before. Other held clicks (a handler's or the passkey
-  route's) keep their two minutes (`HELD_CLICK_WAIT_MS`). The longest wait the site's
-  move limit allows for (`SITE_WAIT_MS`) grows with it.
+  route's) keep their two minutes (`HELD_CLICK_WAIT_MS`). The site's own wait
+  (`SITE_WAIT_MS`) is unchanged: these waits are the person's time, which it does not
+  count.
 - The wait is the person's time (`personMs`, ADR 0019), as any held click's is.
 - A disabled button with no unsolved CAPTCHA beside it, a list's click (a chooser) and a
   fill step still fail and are retried as before (#1139). A button that a selector
-  matches more than once is not held either.
+  matches more than once is not held either, nor an element that is not clickable for
+  another reason than `disabled` or `aria-disabled="true"`. A button left to the person
+  this way is never pressed, even when the CAPTCHA passes while the click's checks run.
 - Not chosen: pressing the button once the CAPTCHA passed (S4: the person presses it);
   a longer readiness wait for every disabled button (a fixed wait, ADR 0082); bringing
   the tab to the front to let the CAPTCHA run (the owner's decision of 2026-12-18 in

@@ -370,6 +370,8 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
     // Known before its intent is recorded, so a stop in between takes the intent back.
     run.operation = operation;
     run.delivered = false;
+    // A CAPTCHA's longer hold belongs to the click it was left for alone.
+    delete run.heldForCaptcha;
     await change(rt, run, {
       type: "PREPARE",
       operationId: operation.operationId,

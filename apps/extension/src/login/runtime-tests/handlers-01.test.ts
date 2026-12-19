@@ -411,6 +411,44 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
       await until(() => status()?.[0]?.["outcome"] === "retry-limit");
       expect(clicks("login")).toBe(0);
     });
+    it("gives a handler's click held after a CAPTCHA's its own two minutes", async () => {
+      vi.useFakeTimers();
+      fake.state.onExecute = async (message) => {
+        const step = (
+          message["operation"] as { step: { kind: string; target?: { value: string } } }
+        ).step;
+        fake.state.executeReply =
+          step.kind === "click" && step.target?.value === "login" && fake.state.signs
+            ? { ok: false, reason: "captcha" }
+            : undefined;
+      };
+      fake.state.signs = {
+        password: true,
+        code: false,
+        captcha: true,
+        captchaUnsolved: true,
+        invalid: false,
+        alert: false,
+      };
+      const service = generation();
+      const h = harness({}, { passkeys: withPasskey, generation: service });
+      h.recipes.recipe.mockResolvedValue(
+        parseLoginRecipe({ ...unlearned, handlers: [keyHandler] }),
+      );
+      expect(await h.hello()).toEqual({ ok: true });
+      await until(() => clicks("login") === 1);
+      // The person solves the CAPTCHA and presses the button: the page asks for a key.
+      fake.state.signs = undefined;
+      fake.state.observedPath = toWebauthn.path;
+      fake.state.present = new Set(toWebauthn.present);
+      fake.state.extracted = { "signed-in": toWebauthn.extracted };
+      await until(() => clicks("Use security key") === 1);
+      // The handler's button still shows: its hold is two minutes, not a CAPTCHA's ten.
+      await vi.advanceTimersByTimeAsync(115_000);
+      expect(status()![0]).toMatchObject({ state: "awaiting-result" });
+      await until(settled("watching", "challenge"), 10_000);
+      expect(service.judge).not.toHaveBeenCalled();
+    });
     it("ends as a challenge when the button still shows after ten minutes", async () => {
       vi.useFakeTimers();
       captchaOnLogin();
