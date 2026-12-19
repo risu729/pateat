@@ -76,6 +76,15 @@ export type CardFillLine = {
   reason?: string | undefined;
   /** The card details filled or to fill in the document, as `card-number:card-code`. */
   details?: string | undefined;
+  /**
+   * A document's failure: where it stopped (`find`, `frame`, `show`, `enter` or `after`),
+   * the input by its detail and part, the check, and how many inputs it had begun to write
+   * (`CardDocumentCause`).
+   */
+  stage?: string | undefined;
+  input?: string | undefined;
+  check?: string | undefined;
+  typed?: number | undefined;
   /** The fill's line: how many documents it filled, frames among them. */
   documents?: number;
   frames?: number;
@@ -681,7 +690,7 @@ export function createCardFill(options: {
           origin: entry.origin,
           document: entry.document,
           outcome: result.ok ? "filled" : "not-filled",
-          ...(result.ok ? {} : { reason: result.reason }),
+          ...(result.ok ? {} : { reason: result.reason, ...result.cause }),
           ...(result.ok && result.rejected ? { reason: "rejected" } : {}),
           details: (filled.length ? filled : documentDetails(entry)).join(":"),
         });

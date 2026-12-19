@@ -1,206 +1,32 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { observedPath } from "../observation/path";
-import type { CardDocumentResult, CardFillInput } from "./card-fill-wire";
+import { describe, expect, it, vi } from "vitest";
 import { installCardFillContent } from "./content-card-fill";
+import {
+  blob,
+  byId,
+  cardFillPages,
+  cleanups,
+  fills,
+  frame,
+  listeners,
+  MONTHS,
+  sent,
+  TOP,
+  typed,
+  value,
+  YEARS,
+} from "./content-card-fill-fixture";
 
 // ADR 0035 amendment of 2026-12-11: a document's side of the popup's card Fill, on
-// synthetic pages in Chromium. Each frame is a blob document of the test's own server,
-// told by `place` which https origin it stands for; a fake worker answers its values as
-// the real one makes them (`documentValues`) and refuses destinations as it does
-// (`destinationAllowed`). The card is a well-known test number.
+// synthetic pages in Chromium (`content-card-fill-fixture.ts`). Inputs and frames that do
+// not show are in `content-card-fill-shown.browser.test.ts`.
 
-type Listener = (
-  message: unknown,
-  sender: { id: string; tab?: object },
-  respond: (value: unknown) => void,
-) => boolean | undefined;
-const { sent, listeners, fills } = vi.hoisted(() => ({
-  sent: [] as Record<string, unknown>[],
-  listeners: [] as Listener[],
-  fills: new Map<string, { inputs: CardFillInput[]; origin: string }>(),
-}));
+vi.mock("wxt/browser", async () => (await import("./content-card-fill-fixture")).browserMock);
+vi.mock(
+  "../messaging/protocol",
+  async () => (await import("./content-card-fill-fixture")).protocolMock,
+);
 
-vi.mock("wxt/browser", () => ({
-  browser: {
-    runtime: {
-      id: "synthetic-extension",
-      onMessage: {
-        addListener: (listener: Listener) => listeners.push(listener),
-        removeListener: (listener: Listener) => listeners.splice(listeners.indexOf(listener), 1),
-      },
-    },
-    tabs: {},
-  },
-}));
-vi.mock("../messaging/protocol", () => ({
-  sendMessage: async (_channel: string, message: Record<string, unknown>) => {
-    sent.push(message);
-    if (message["type"] !== "card.fill.authorize") return { ok: true };
-    const { destinationAllowed, documentValues } = await import("./card-fill");
-    const fill = fills.get(message["fillId"] as string);
-    if (!fill) return { ok: false };
-    const destinations = message["destinations"] as string[];
-    if (destinations.some((url) => !destinationAllowed(url, fill.origin, TOP)))
-      return { ok: false };
-    const values = documentValues(fill.inputs, message["lengths"] as number[], CARD);
-    return values ? { ok: true, values } : { ok: false };
-  },
-}));
-
-const TOP = "https://shop.example.test";
-const CARD = {
-  "card.number": "4111 1111 1111 1111",
-  "card.expMonth": "4",
-  "card.expYear": "2031",
-  "card.code": "123",
-  "card.cardholderName": "TARO YAMADA",
-  "card.brand": "Visa",
-};
-
-/**
- * In the extension each frame runs its own content script, whose `instanceof` checks see
- * the frame's own constructors. Here one script reads every frame, so each interface
- * the page helpers check also takes an instance of a same-origin frame's own constructor.
- */
-const realmChecked = [
-  "Node",
-  "Element",
-  "HTMLElement",
-  "HTMLInputElement",
-  "HTMLSelectElement",
-  "HTMLOptionElement",
-  "HTMLButtonElement",
-  "HTMLAnchorElement",
-  "HTMLTextAreaElement",
-  "HTMLFormElement",
-  "HTMLLabelElement",
-  "Document",
-  "DocumentFragment",
-  "ShadowRoot",
-] as const;
-beforeAll(() => {
-  for (const name of realmChecked) {
-    const own = (globalThis as unknown as Record<string, abstract new () => unknown>)[name]!;
-    Object.defineProperty(own, Symbol.hasInstance, {
-      configurable: true,
-      value: (value: unknown) => {
-        if (Function.prototype[Symbol.hasInstance].call(own, value)) return true;
-        if (typeof value !== "object" || value === null) return false;
-        const node = value as { ownerDocument?: Document | null; defaultView?: Window | null };
-        const view = node.ownerDocument?.defaultView ?? node.defaultView ?? null;
-        const theirs =
-          view && view !== window ? (view as unknown as Record<string, unknown>)[name] : undefined;
-        return (
-          typeof theirs === "function" && Function.prototype[Symbol.hasInstance].call(theirs, value)
-        );
-      },
-    });
-  }
-});
-afterAll(() => {
-  for (const name of realmChecked)
-    Reflect.deleteProperty(
-      (globalThis as unknown as Record<string, object>)[name]!,
-      Symbol.hasInstance,
-    );
-});
-
-const cleanups: (() => void)[] = [];
-const urls: string[] = [];
-beforeEach(() => {
-  sent.length = 0;
-  fills.clear();
-});
-afterEach(() => {
-  for (const cleanup of cleanups.splice(0)) cleanup();
-  for (const url of urls.splice(0)) URL.revokeObjectURL(url);
-  listeners.length = 0;
-  document.body.innerHTML = "";
-  document.documentElement.removeAttribute("style");
-  window.scrollTo(0, 0);
-});
-
-/** A blob document of the test's origin holding `html`, for a frame's `src`. */
-function blob(html: string): string {
-  const url = URL.createObjectURL(
-    new Blob([`<!doctype html><meta charset="utf-8"><body style="margin:0">${html}</body>`], {
-      type: "text/html",
-    }),
-  );
-  urls.push(url);
-  return url;
-}
-
-/** A frame in `parent` (in `into`, its body unless given) showing `src`, loaded. */
-async function frame(
-  parent: Document,
-  src: string,
-  style = "width: 380px; height: 260px",
-  into: Element = parent.body,
-) {
-  // oxlint-disable-next-line react/iframe-missing-sandbox -- a frame of the page, as a shop's
-  const element = parent.createElement("iframe");
-  element.style.cssText = `border: 0; display: block; ${style}`;
-  const loaded = new Promise((resolve) =>
-    element.addEventListener("load", resolve, { once: true }),
-  );
-  element.src = src;
-  into.append(element);
-  await loaded;
-  return element;
-}
-
-/** A document with the content script, standing for `origin`: its listener answers it. */
-function install(view: Window, origin: string, pathname = "/checkout") {
-  const at = listeners.length;
-  cleanups.push(
-    installCardFillContent(view, {
-      top: window,
-      place: () => ({ protocol: "https:", origin, pathname }),
-    }),
-  );
-  const listener = listeners[at]!;
-  const tell = (message: unknown) =>
-    new Promise<unknown>((resolve) => {
-      if (!listener(message, { id: "synthetic-extension" }, resolve)) return;
-    });
-  return {
-    view,
-    /** The worker's command to fill `inputs` here, answered once the document did. */
-    async fill(inputs: CardFillInput[]) {
-      const fillId = crypto.randomUUID();
-      fills.set(fillId, { inputs, origin });
-      const result = (await tell({
-        version: 1,
-        type: "card.fill.document",
-        fillId,
-        origin,
-        path: observedPath(pathname),
-        expiresAt: Date.now() + 15_000,
-        inputs,
-      })) as CardDocumentResult;
-      return { fillId, result };
-    },
-    clear: (fillId: string) => tell({ version: 1, type: "card.fill.clear", fillId }),
-    /** The shortcut's question: does this document still watch the fill's values? */
-    watching: (fillId: string) => tell({ version: 1, type: "card.fill.watching", fillId }),
-    hints: (target: CardFillInput["target"]) => tell({ version: 1, type: "card.hints", target }),
-  };
-}
-
-const byId = (value: string) => ({ by: "id" as const, value });
-const value = (view: Window, id: string) =>
-  (view.document.getElementById(id) as HTMLInputElement | HTMLSelectElement).value;
-const typed = (view: Window, id: string) => view.document.getElementById(id) as HTMLInputElement;
-
-const MONTHS = Array.from(
-  { length: 12 },
-  (_, at) => `<option value="${String(at + 1).padStart(2, "0")}">${at + 1}</option>`,
-).join("");
-const YEARS = Array.from(
-  { length: 11 },
-  (_, at) => `<option value="${2026 + at}">${2026 + at}</option>`,
-).join("");
+const install = cardFillPages(installCardFillContent);
 
 describe("the popup's card Fill in a document", () => {
   it("fills an Oracle-like card frame inside a frame of the page's own origin", async () => {
@@ -295,7 +121,11 @@ describe("the popup's card Fill in a document", () => {
     expect(value(ad.contentWindow!, "ad-name")).toBe("");
     // An email input named as the card's name is never filled.
     expect((await adDocument.fill([{ field: "card-name", target: byId("email") }])).result).toEqual(
-      { ok: false, reason: "input-missing" },
+      {
+        ok: false,
+        reason: "input-missing",
+        cause: { stage: "find", input: "card-name", check: "not-fit" },
+      },
     );
   });
 
@@ -339,41 +169,6 @@ describe("the popup's card Fill in a document", () => {
     expect(value(window, "name")).toBe("TARO YAMADA");
   });
 
-  it("refuses a hidden, transparent, tiny or covered input, and fills nothing", async () => {
-    const page = (number: string) =>
-      `<form><div style="position: relative">${number}</div>
-        <input id="cvc" type="text" maxlength="3"></form>`;
-    for (const html of [
-      page(`<input id="number" type="tel" style="visibility: hidden">`),
-      page(`<div style="opacity: 0"><input id="number" type="tel"></div>`),
-      page(`<input id="number" type="tel" style="width: 4px; height: 4px; padding: 0; border: 0">`),
-      page(`<div style="overflow: hidden; height: 3px"><input id="number" type="tel"></div>`),
-      page(`<input id="number" type="tel" style="width: 200px; height: 24px">
-        <div style="position: absolute; inset: 0; background: white"></div>`),
-      // A cover that lets clicks through, and an opaque label of the input over it.
-      page(`<input id="number" type="tel" style="width: 200px; height: 24px">
-        <div style="position: absolute; inset: 0; background: white; pointer-events: none"></div>`),
-      page(`<input id="number" type="tel" style="width: 200px; height: 24px">
-        <label for="number" style="position: absolute; inset: 0; background: white"></label>`),
-    ]) {
-      document.body.innerHTML = html;
-      // oxlint-disable-next-line no-await-in-loop -- one page at a time
-      const { result } = await install(window, TOP).fill([
-        { field: "card-number", target: byId("number") },
-        { field: "card-code", target: byId("cvc") },
-      ]);
-      // One the page's locators cannot see is not found at all.
-      expect(result, html).toEqual({
-        ok: false,
-        reason: html.includes("visibility") ? "input-missing" : "input-hidden",
-      });
-      expect(value(window, "number")).toBe("");
-      expect(value(window, "cvc")).toBe("");
-      for (const cleanup of cleanups.splice(0)) cleanup();
-    }
-    expect(sent).toEqual([]);
-  });
-
   it("takes the values back when a cover is drawn over an input while it is typed", async () => {
     // A cover that lets clicks through is read by the whole check once the input is typed.
     for (const events of ["auto", "none"]) {
@@ -395,55 +190,16 @@ describe("the popup's card Fill in a document", () => {
         { field: "card-number", target: byId("number") },
         { field: "card-code", target: byId("cvc") },
       ]);
-      expect(result, events).toEqual({ ok: false, reason: "field-changed" });
+      // Read once the number is typed: its values are taken back.
+      expect(result, events).toEqual({
+        ok: false,
+        reason: "field-changed",
+        cause: { stage: "enter", input: "card-number", check: "covered", typed: 1 },
+      });
       expect(value(window, "number"), events).toBe("");
       expect(value(window, "cvc"), events).toBe("");
       for (const cleanup of cleanups.splice(0)) cleanup();
     }
-  });
-
-  it("refuses an input scrolling cannot bring into view, and fills nothing", async () => {
-    const tall = `<div style="height: 3000px"></div>`;
-    const cases: [string, string, () => void][] = [
-      [
-        "fixed below the viewport",
-        `${tall}<input id="number" type="tel" style="position: fixed; top: 120vh">`,
-        () => undefined,
-      ],
-      [
-        "before the page's start on a scrolled page",
-        `${tall}<input id="number" type="tel" style="position: absolute; top: -50px">`,
-        () => window.scrollTo(0, 1000),
-      ],
-      [
-        "far right under overflow-x: hidden",
-        `${tall}<input id="number" type="tel" style="position: absolute; left: 5000px; top: 10px">`,
-        () => document.documentElement.setAttribute("style", "overflow-x: hidden"),
-      ],
-      [
-        "under a filter of opacity 0",
-        `<div style="filter: opacity(0)"><input id="number" type="tel"></div>`,
-        () => undefined,
-      ],
-    ];
-    for (const [label, number, arrange] of cases) {
-      document.body.innerHTML = `<form><input id="cvc" type="text" maxlength="3">${number}</form>`;
-      arrange();
-      // oxlint-disable-next-line no-await-in-loop -- one page at a time
-      const { result } = await install(window, TOP).fill([
-        { field: "card-number", target: byId("number") },
-        { field: "card-code", target: byId("cvc") },
-      ]);
-      expect(result, label).toEqual({ ok: false, reason: "input-hidden" });
-      expect(value(window, "number"), label).toBe("");
-      expect(value(window, "cvc"), label).toBe("");
-      // The page is not left scrolled sideways.
-      expect(window.scrollX, label).toBe(0);
-      for (const cleanup of cleanups.splice(0)) cleanup();
-      document.documentElement.removeAttribute("style");
-      window.scrollTo(0, 0);
-    }
-    expect(sent).toEqual([]);
   });
 
   it("brings each input into view in turn, as on a form longer than the window", async () => {
@@ -458,187 +214,6 @@ describe("the popup's card Fill in a document", () => {
     expect(result).toEqual({ ok: true });
     expect(value(window, "number")).toBe("4111111111111111");
     expect(value(window, "cvc")).toBe("123");
-  });
-
-  it("refuses a frame the page around it covers, or too small for its inputs", async () => {
-    // Blob frames share the test's origin: the parent's side of a frame of another origin,
-    // drawn in a process of its own, is read the same way by Chromium's observer but is
-    // not run here.
-    const inputs = `<input id="number" type="tel" style="width: 200px">
-      <input id="cvc" type="text" maxlength="3" style="width: 200px">`;
-    const covered = await frame(document, blob(inputs), "width: 300px; height: 80px");
-    const cover = document.createElement("div");
-    cover.setAttribute(
-      "style",
-      "position: absolute; left: 0; top: 0; width: 400px; height: 120px; background: white",
-    );
-    document.body.append(cover);
-    const fill = (view: Window) =>
-      install(view, "https://js.pay.example").fill([
-        { field: "card-number", target: byId("number") },
-        { field: "card-code", target: byId("cvc") },
-      ]);
-    expect((await fill(covered.contentWindow!)).result).toEqual({
-      ok: false,
-      reason: "input-hidden",
-    });
-    cover.remove();
-    expect((await fill(covered.contentWindow!)).result).toEqual({ ok: true });
-    for (const style of ["width: 300px; height: 6px", "width: 120px; height: 80px"]) {
-      // oxlint-disable-next-line no-await-in-loop -- one frame at a time
-      const small = await frame(document, blob(inputs), style);
-      // oxlint-disable-next-line no-await-in-loop -- one frame at a time
-      expect((await fill(small.contentWindow!)).result, style).toEqual({
-        ok: false,
-        reason: "input-hidden",
-      });
-      expect(value(small.contentWindow!, "number"), style).toBe("");
-    }
-  });
-
-  it("refuses a frame the page around it clips, and scrolls one it can into view", async () => {
-    // The observer reads such a frame as visible, with a smaller area in view (B1 of the
-    // review of 2026-12-11; a frame of another origin was checked the same way in Chromium).
-    const inputs = `<div style="height: 250px"></div>
-      <input id="number" type="tel" style="width: 200px; height: 24px">
-      <input id="cvc" type="text" maxlength="3" style="width: 200px; height: 24px">`;
-    const fill = (view: Window) =>
-      install(view, "https://js.pay.example").fill([
-        { field: "card-number", target: byId("number") },
-        { field: "card-code", target: byId("cvc") },
-      ]);
-    const cases: [string, string, string][] = [
-      ["a wrapper 10 pixels tall", "height: 10px; overflow: hidden", ""],
-      ["a clip-path on the frame", "", "clip-path: inset(0 0 290px 0)"],
-      ["a clip-path on a wrapper", "clip-path: inset(0 0 290px 0)", ""],
-    ];
-    for (const [label, wrapper, clip] of cases) {
-      const around = document.createElement("div");
-      around.setAttribute("style", wrapper);
-      document.body.append(around);
-      // oxlint-disable-next-line no-await-in-loop -- one frame at a time
-      const clipped = await frame(
-        document,
-        blob(inputs),
-        `width: 300px; height: 330px; ${clip}`,
-        around,
-      );
-      // oxlint-disable-next-line no-await-in-loop -- one frame at a time
-      expect((await fill(clipped.contentWindow!)).result, label).toEqual({
-        ok: false,
-        reason: "input-hidden",
-      });
-      expect(value(clipped.contentWindow!, "number"), label).toBe("");
-      around.remove();
-    }
-    expect(sent).toEqual([]);
-    // A box the person can scroll is scrolled to bring the inputs into the tab's view.
-    const scrolling = document.createElement("div");
-    scrolling.setAttribute("style", "height: 200px; overflow: auto");
-    scrolling.innerHTML = `<div style="height: 100px"></div>`;
-    document.body.append(scrolling);
-    const below = await frame(document, blob(inputs), "width: 300px; height: 330px", scrolling);
-    expect((await fill(below.contentWindow!)).result).toEqual({ ok: true });
-    expect(value(below.contentWindow!, "number")).toBe("4111111111111111");
-    expect(value(below.contentWindow!, "cvc")).toBe("123");
-    expect(scrolling.scrollTop).toBeGreaterThan(0);
-  });
-
-  it("refuses a frame's input its frame covers, or a frame its page masks or clips to a shape", async () => {
-    // The frame's root element reads as visible, so its cover is found inside the frame.
-    const covered = await frame(
-      document,
-      blob(`<div style="position: relative; width: 200px">
-        <input id="number" type="tel" style="width: 200px; height: 24px; display: block">
-        <div style="position: absolute; inset: 0; background: white; pointer-events: none"></div></div>
-        <input id="cvc" type="text" maxlength="3" style="width: 200px">`),
-      "width: 300px; height: 80px",
-    );
-    const fill = (view: Window) =>
-      install(view, "https://js.pay.example").fill([
-        { field: "card-number", target: byId("number") },
-        { field: "card-code", target: byId("cvc") },
-      ]);
-    expect((await fill(covered.contentWindow!)).result).toEqual({
-      ok: false,
-      reason: "input-hidden",
-    });
-    covered.remove();
-    // The page around a frame of its origin, read from the frame elements.
-    const inputs = `<input id="number" type="tel" style="width: 200px">
-      <input id="cvc" type="text" maxlength="3" style="width: 200px">`;
-    for (const style of [
-      "mask-image: linear-gradient(black 30%, transparent 30%)",
-      "clip-path: polygon(0 0, 100% 0, 100% 30%, 0 30%)",
-    ]) {
-      // oxlint-disable-next-line no-await-in-loop -- one frame at a time
-      const masked = await frame(document, blob(inputs), `width: 300px; height: 80px; ${style}`);
-      // oxlint-disable-next-line no-await-in-loop -- one frame at a time
-      expect((await fill(masked.contentWindow!)).result, style).toEqual({
-        ok: false,
-        reason: "input-hidden",
-      });
-      expect(value(masked.contentWindow!, "number"), style).toBe("");
-      masked.remove();
-    }
-    expect(sent).toEqual([]);
-  });
-
-  it("chooses a brand's radio button of the card's own form, and only one that shows", async () => {
-    const radios = (form: string, style = "") => `<fieldset>
-        <label style="${style}"><input type="radio" name="cardType" value="VI"> Visa</label>
-        <label><input type="radio" name="cardType" value="MC"> MasterCard</label></fieldset>
-        ${form}`;
-    document.body.innerHTML = `<form id="other">${radios("")}</form>
-      <form id="pay">${radios(`<input id="number" type="tel"><input id="cvc" maxlength="3">`)}</form>`;
-    const inputs: CardFillInput[] = [
-      { field: "card-brand", target: { by: "name", value: "cardType" } },
-      { field: "card-number", target: byId("number") },
-      { field: "card-code", target: byId("cvc") },
-    ];
-    const checked = (form: string) =>
-      [...document.querySelectorAll<HTMLInputElement>(`#${form} input[type=radio]`)].map(
-        (radio) => radio.checked,
-      );
-    const filled = install(window, TOP);
-    const { fillId, result } = await filled.fill(inputs);
-    expect(result).toEqual({ ok: true });
-    expect(checked("pay")).toEqual([true, false]);
-    expect(checked("other")).toEqual([false, false]);
-    // Taken back as a person's choice is: the page hears it.
-    const heard: string[] = [];
-    for (const type of ["input", "change"])
-      document.addEventListener(type, (event) => {
-        const target = event.target as HTMLInputElement;
-        if (target.type === "radio") heard.push(`${type} ${target.value}`);
-      });
-    await filled.clear(fillId);
-    expect(checked("pay")).toEqual([false, false]);
-    expect(heard).toEqual(["input VI", "change VI"]);
-    // Only MasterCard's button shows: the Visa card fills nothing.
-    for (const cleanup of cleanups.splice(0)) cleanup();
-    document.body.innerHTML = `<form id="pay">${radios(
-      `<input id="number" type="tel"><input id="cvc" maxlength="3">`,
-      "display: none",
-    )}</form>`;
-    const hidden = await install(window, TOP).fill(inputs);
-    expect(hidden.result).toEqual({ ok: false, reason: "input-hidden" });
-    expect(checked("pay")).toEqual([false, false]);
-    expect(value(window, "number")).toBe("");
-  });
-
-  it("refuses a frame that does not show in the page", async () => {
-    const hidden = await frame(
-      document,
-      blob(`<input id="number" type="tel"><input id="cvc" type="text" maxlength="3">`),
-      "width: 300px; height: 40px; visibility: hidden",
-    );
-    const { result } = await install(hidden.contentWindow!, "https://js.pay.example").fill([
-      { field: "card-number", target: byId("number") },
-      { field: "card-code", target: byId("cvc") },
-    ]);
-    expect(result).toEqual({ ok: false, reason: "input-hidden" });
-    expect(sent).toEqual([]);
   });
 
   it("refuses a form whose hidden submit button sends the card to another site", async () => {
@@ -842,7 +417,11 @@ describe("the popup's card Fill in a document", () => {
         { field: "card-number", target: byId("number") },
         { field: "card-code", target: byId("cvc") },
       ]);
-      expect(result).toEqual({ ok: false, reason: "field-changed" });
+      expect(result).toEqual({
+        ok: false,
+        reason: "field-changed",
+        cause: { stage: "enter", input: "card-number", check: "threw", typed: 1 },
+      });
       expect(value(window, "number")).toBe("");
       expect(value(window, "cvc")).toBe("");
       // The listeners for the person's edits are gone.
@@ -950,7 +529,11 @@ describe("the popup's card Fill in a document", () => {
         { field: "card-code", target: byId("cvc") },
       ]);
       expect(await withdrawn).toEqual({ ok: true });
-      expect(result).toEqual({ ok: false, reason: "page-changed" });
+      expect(result).toEqual({
+        ok: false,
+        reason: "page-changed",
+        cause: { stage: "after", check: "withdrawn", typed: 2 },
+      });
       expect(value(window, "number")).toBe("");
       expect(value(window, "cvc")).toBe("");
       // The listeners for the person's edits are gone, and no watch began.

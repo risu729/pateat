@@ -273,13 +273,74 @@ export const cardDocumentFailureSchema = v.picklist([
 ]);
 export type CardDocumentFailure = v.InferOutput<typeof cardDocumentFailureSchema>;
 
+/**
+ * The check that stopped a document's fill, for the `card.fill` log line: never a value,
+ * a digit or the page's text.
+ */
+export const cardDocumentCheckSchema = v.picklist([
+  /** While the inputs are found: none found once, two the same element, or one that does not fit. */
+  "not-found",
+  "same-element",
+  "not-fit",
+  /** A frame's viewport is too small, its observer did not read it in time, or it does not show. */
+  "frame-small",
+  "frame-unread",
+  "frame-hidden",
+  /** An input does not show (`cardControlHidden`), or no longer shows when read again. */
+  "not-rendered",
+  "inert",
+  "transparent",
+  "tiny",
+  "clipped",
+  "out-of-view",
+  "not-whole",
+  "covered",
+  "not-shown",
+  /** A frame's observer did not read an input afresh in time, or read it outside the tab's view. */
+  "stale",
+  "outside-frame",
+  /** The document is no longer the judged one, or the worker gave the fill up. */
+  "page",
+  "withdrawn",
+  /** An input was replaced or no longer fits, or a destination changed. */
+  "replaced",
+  "destination",
+  /** A value does not fit its input, the page refused it, or a choice did not stay chosen. */
+  "value",
+  "refused",
+  "not-chosen",
+  /** The page emptied a filled input, or a page's handler threw. */
+  "emptied",
+  "threw",
+]);
+export type CardDocumentCheck = v.InferOutput<typeof cardDocumentCheckSchema>;
+
+/**
+ * Where a document's fill stopped and why, beside its `reason`: the `stage` (`find` while
+ * its inputs are found, `frame` while its frame is read before any input, `show` in the
+ * first pass over its inputs, `enter` once the values came, `after` at the page's first
+ * reaction), the input by its card detail (and part, as `card-expiry:month`), the check,
+ * and how many inputs it had begun to write (`typed`), all taken back.
+ */
+export const cardDocumentCauseSchema = v.strictObject({
+  stage: v.picklist(["find", "frame", "show", "enter", "after"]),
+  input: v.optional(v.pipe(v.string(), v.regex(/^card-[a-z]+(?::[a-z0-9]+)?$/u))),
+  check: v.optional(cardDocumentCheckSchema),
+  typed: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(12))),
+});
+export type CardDocumentCause = v.InferOutput<typeof cardDocumentCauseSchema>;
+
 export const cardDocumentResultSchema = v.variant("ok", [
   v.strictObject({
     ok: v.literal(true),
     /** Whether the page marked a value invalid once its handlers ran (`rejectsFill`). */
     rejected: v.optional(v.literal(true)),
   }),
-  v.strictObject({ ok: v.literal(false), reason: cardDocumentFailureSchema }),
+  v.strictObject({
+    ok: v.literal(false),
+    reason: cardDocumentFailureSchema,
+    cause: v.optional(cardDocumentCauseSchema),
+  }),
 ]);
 export type CardDocumentResult = v.InferOutput<typeof cardDocumentResultSchema>;
 

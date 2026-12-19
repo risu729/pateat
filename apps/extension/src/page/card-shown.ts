@@ -22,6 +22,23 @@ import { closestAcross, readingPage } from "./shadow";
 export const MIN_CARD_INPUT_PX = 8;
 
 /**
+ * Why a card input does not show now ({@link cardControlHidden}), as the card fill's log
+ * names it: not rendered (disconnected, not drawn, or content skipped), `inert`, drawn
+ * transparent, smaller than {@link MIN_CARD_INPUT_PX} either way itself (`tiny`) or once
+ * the elements around it clip it (`clipped`), out of the viewport, not whole in a frame's
+ * viewport, or covered.
+ */
+export type CardControlHidden =
+  | "not-rendered"
+  | "inert"
+  | "transparent"
+  | "tiny"
+  | "clipped"
+  | "out-of-view"
+  | "not-whole"
+  | "covered";
+
+/**
  * Whether the text `element` shows is drawn fully transparent, its `color` or its
  * `-webkit-text-fill-color`: a text input or select whose value the person cannot read.
  */
@@ -243,11 +260,12 @@ function clippedBox(element: Element, scrollable: boolean): Box {
  * {@link MIN_CARD_INPUT_PX} each way once the elements around it clip it (`scrollable`:
  * as {@link clippedBox} reads it). Content that `content-visibility: auto` skips counts as
  * hidden only when it is read in view (without `scrollable`), as scrolling it into view
- * renders it. `undefined` when it does not.
+ * renders it. Why it does not ({@link CardControlHidden}) when it does not.
  */
-function renderedBox(element: Element, scrollable: boolean): Box | undefined {
+function renderedBox(element: Element, scrollable: boolean): Box | CardControlHidden {
   const view = element.ownerDocument.defaultView;
-  if (!view || !element.isConnected || closestAcross(element, "[inert]")) return undefined;
+  if (!view || !element.isConnected) return "not-rendered";
+  if (closestAcross(element, "[inert]")) return "inert";
   // Opacity is read by `drawnOpacity`, which stops at the top layer as drawing does.
   if (
     !Element.prototype.checkVisibility.call(element, {
@@ -255,12 +273,14 @@ function renderedBox(element: Element, scrollable: boolean): Box | undefined {
       contentVisibilityAuto: !scrollable,
     })
   )
-    return undefined;
-  if (drawnOpacity(element, view) < MIN_CARD_INPUT_OPACITY) return undefined;
-  if (transparentText(element, view.getComputedStyle(element))) return undefined;
+    return "not-rendered";
+  if (drawnOpacity(element, view) < MIN_CARD_INPUT_OPACITY) return "transparent";
+  if (transparentText(element, view.getComputedStyle(element))) return "transparent";
   const box = clippedBox(element, scrollable);
-  if (box.right - box.left < MIN_CARD_INPUT_PX || box.bottom - box.top < MIN_CARD_INPUT_PX)
-    return undefined;
+  if (box.right - box.left < MIN_CARD_INPUT_PX || box.bottom - box.top < MIN_CARD_INPUT_PX) {
+    const own = element.getBoundingClientRect();
+    return own.width < MIN_CARD_INPUT_PX || own.height < MIN_CARD_INPUT_PX ? "tiny" : "clipped";
+  }
   return box;
 }
 
@@ -271,7 +291,7 @@ function renderedBox(element: Element, scrollable: boolean): Box | undefined {
  * is filled.
  */
 export function cardControlRendered(element: Element): boolean {
-  return renderedBox(element, true) !== undefined;
+  return typeof renderedBox(element, true) !== "string";
 }
 
 /**
@@ -289,7 +309,7 @@ export function frameElementShown(element: Element): boolean {
   const view = element.ownerDocument.defaultView;
   if (!view) return false;
   for (const { style } of drawnThrough(element, view)) if (!boxClip(style)) return false;
-  return renderedBox(element, true) !== undefined;
+  return typeof renderedBox(element, true) !== "string";
 }
 
 /**
@@ -339,27 +359,45 @@ function insideViewport(rect: Box, view: Window): boolean {
  * Without `unseen`, as while a value is typed, the cover check reads only what clicks at
  * those points find, and leaves out its walk of the whole page for what they cannot.
  */
-export function cardControlShown(element: Element, { whole = false, unseen = true } = {}): boolean {
-  // One reading of the page: each closed root is asked for once.
-  return readingPage(() => shownNow(element, whole, unseen));
+export function cardControlShown(element: Element, options: ShownOptions = {}): boolean {
+  return cardControlHidden(element, options) === undefined;
 }
 
-function shownNow(element: Element, whole: boolean, unseen: boolean): boolean {
+type ShownOptions = { whole?: boolean; unseen?: boolean };
+
+/**
+ * Why `element` does not show to the person now, as {@link cardControlShown} reads it;
+ * `undefined` when it shows.
+ */
+export function cardControlHidden(
+  element: Element,
+  { whole = false, unseen = true }: ShownOptions = {},
+): CardControlHidden | undefined {
+  // One reading of the page: each closed root is asked for once.
+  return readingPage(() => hiddenNow(element, whole, unseen));
+}
+
+function hiddenNow(
+  element: Element,
+  whole: boolean,
+  unseen: boolean,
+): CardControlHidden | undefined {
   const view = element.ownerDocument.defaultView;
+  if (!view) return "not-rendered";
   const box = renderedBox(element, false);
-  if (!view || !box) return false;
+  if (typeof box === "string") return box;
   const width = view.innerWidth;
   const height = view.innerHeight;
   const x = (box.left + box.right) / 2;
   const y = (box.top + box.bottom) / 2;
-  if (x < 0 || y < 0 || x >= width || y >= height) return false;
+  if (x < 0 || y < 0 || x >= width || y >= height) return "out-of-view";
   if (
     Math.min(box.right, width) - Math.max(box.left, 0) < MIN_CARD_INPUT_PX ||
     Math.min(box.bottom, height) - Math.max(box.top, 0) < MIN_CARD_INPUT_PX
   )
-    return false;
-  if (whole && !insideViewport(element.getBoundingClientRect(), view)) return false;
-  return uncovered(element, probePoints(box, view), view, { unseen });
+    return "out-of-view";
+  if (whole && !insideViewport(element.getBoundingClientRect(), view)) return "not-whole";
+  return uncovered(element, probePoints(box, view), view, { unseen }) ? undefined : "covered";
 }
 
 /**
