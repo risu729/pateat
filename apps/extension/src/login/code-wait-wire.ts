@@ -38,7 +38,9 @@ export type CodeWaitShown = v.InferOutput<typeof codeWaitShownSchema>;
  * page no longer said a code was sent (`not-sent`) or changed before the code could be
  * typed (`unwatched`), the code held a letter and the page's code input takes digits only
  * (`letters`), the person stopped the wait in the popup (`stopped`), the login's tab was
- * closed before reading it (`closed`), or the login ended otherwise before reading it, as
+ * closed before reading it (`closed`), the login had left the code's page to the person
+ * and watched it (`left`, ADR 0092 amendment of 2026-12-18), or the login ended otherwise
+ * before reading it, as
  * one whose result was not known with its tab still open (`ended`, ADR 0092 amendment of
  * 2026-12-18).
  */
@@ -53,6 +55,7 @@ export const CODE_NOTICE_REASONS = [
   "letters",
   "stopped",
   "closed",
+  "left",
   "ended",
 ] as const;
 export const codeNoticeReasonSchema = v.picklist(CODE_NOTICE_REASONS);

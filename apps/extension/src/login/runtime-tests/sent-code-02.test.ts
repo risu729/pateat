@@ -480,6 +480,25 @@ describe("the badge and popup of a code wait (ADR 0092)", () => {
     },
   );
 
+  // ADR 0092 amendment of 2026-12-18: Zenn's code page, which the extension did not read
+  // as saying a code was sent, was left to the person while the code came.
+  it("tells the popup the page was left to the person when the login watches it", async () => {
+    fake.state.codeSent = new Set();
+    onClick({ login: toCode, confirm: toHome });
+    const { waits } = codeWaits(stopped);
+    waits.removeCodeWait.mockResolvedValue(true);
+    const h = harness({}, { passkeys: noPasskey, codeWaits: waits });
+    h.recipes.recipe.mockResolvedValue(sent);
+    expect(await h.hello()).toEqual({ ok: true });
+    // The login watches the code's page, which it leaves to the person (`unknown-submit`).
+    await until(() => waits.removeCodeWait.mock.calls.length === 1);
+    expect(status()).toMatchObject([{ outcome: "unknown-submit", settled: true }]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(waits.awaitCodeWait).not.toHaveBeenCalled();
+    expect(codeFills()).toEqual([]);
+    expect((await pageStatus(h)).codeNotice).toEqual({ channel: "email", reason: "left" });
+  });
+
   it("clears the badge of the tab Chrome replaced the wait's tab with", async () => {
     const tabBadge = createLoginBadge({ setBadge: setActionBadge, storage: memoryBadgeStorage() });
     onClick({ login: toCode, confirm: toHome });

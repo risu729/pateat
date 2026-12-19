@@ -992,3 +992,19 @@ site, a resumed login, a later step's start or an account chooser's login, and t
 of [ADR 0062](0062-log-in-again-after-a-logout.md) C on repeated automatic logins. No
 new limit is added: a sign-in page Chrome restores at startup now sends its mail as any
 newly opened one does.
+
+## Amendment 2026-12-18: the popup says the page was left to the person
+
+**Problem.** On 2026-12-18 at 19:23 UTC Zenn's login left the code's page to the owner
+and watched it, and the popup showed both "Waiting for you to finish the site's other
+step, such as a code" and "A code arrived by email or SMS but Pateat did not type it:
+the login had ended before Pateat could type it", which read as a contradiction.
+
+**Decision** (by an agent): a code or link the login never read because it had left the
+page to the person and watched it (the login settled or watching, not ended) is told
+with the new reason `left`, and `ended` stays for a login that ended:
+
+- code: "Pateat had already left the code's page to you",
+  「Pateat はコードのページの入力をすでに手動に任せていました」.
+- link: "Pateat had already left the page to you",
+  「Pateat はこのページをすでに手動に任せていました」.
