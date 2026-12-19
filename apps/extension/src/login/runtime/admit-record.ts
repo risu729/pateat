@@ -224,7 +224,8 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
     if (own) rt.attempts.delete(tabId);
     // Nor does a wait for a code sent to the person outlive it (ADR 0092).
     forgetSentCode(rt, watchedLogin.id);
-    const unpicked = rt.picked.get(tabId)?.attemptId === watchedLogin.id && rt.picked.delete(tabId);
+    const pick = rt.picked.get(tabId);
+    const unpicked = pick?.attemptId === watchedLogin.id && rt.picked.delete(tabId);
     // A login watched after a challenge starts again in this page, once (ADR 0027
     // amendment of 2026-12-19); any other the tab asks for. Either must hold after a
     // restart of the worker, so it is stored first.
@@ -234,7 +235,9 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
     try {
       await saveSession(rt);
     } catch {
+      // The pick stays, so the tab's next page still knows the account was picked.
       if (marked) marks.delete(watchedKey);
+      if (unpicked) rt.picked.set(tabId, pick);
       return ctx.refuse("storage-unavailable");
     }
     reportAttempt(
@@ -435,9 +438,8 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
     if (rt.attempts.get(ctx.document.tabId)?.metadata.id === released.id)
       rt.attempts.delete(ctx.document.tabId);
     forgetSentCode(rt, released.id);
-    const unpicked =
-      rt.picked.get(ctx.document.tabId)?.attemptId === released.id &&
-      rt.picked.delete(ctx.document.tabId);
+    const pick = rt.picked.get(ctx.document.tabId);
+    const unpicked = pick?.attemptId === released.id && rt.picked.delete(ctx.document.tabId);
     // A login that ended at a challenge starts again, once (ADR 0027 amendment of
     // 2026-12-19); the tab asks after any other. Either is stored first.
     const marks = startsAgain(released, unpicked) ? rt.restarts : rt.stoppedAsks;
@@ -447,6 +449,7 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
       await saveSession(rt);
     } catch {
       if (marked) marks.delete(ctx.askKey);
+      if (unpicked) rt.picked.set(ctx.document.tabId, pick);
       return ctx.refuse("storage-unavailable");
     }
     try {

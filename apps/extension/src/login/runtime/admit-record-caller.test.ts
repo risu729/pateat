@@ -418,6 +418,30 @@ describe("a login that ended at a challenge starts again once (ADR 0027, 2026-12
     );
   });
 
+  it("keeps a picked account's pick when the ask could not be stored", async () => {
+    const h = harness(challenge());
+    h.ctx.start = { path: "/signin" };
+    const pick = {
+      tabId: 1,
+      origin,
+      documentId: "earlier",
+      attemptId: "attempt",
+      connectionId: "connection",
+      itemId: "item",
+      makeDefault: false,
+      waitedMs: 0,
+    };
+    h.rt.picked.set(1, pick);
+    calls.saveSession.mockRejectedValueOnce(new Error("quota"));
+    expect(await h.run()).toEqual({ ok: false, reason: "storage-unavailable" });
+    expect(h.rt.picked.get(1)).toBe(pick);
+    expect(h.rt.stoppedAsks.size + h.rt.restarts.size).toBe(0);
+    // The next page still asks, not starting again with the site's usual account.
+    expect(await h.run()).toEqual({ ok: true });
+    expect([...h.rt.stoppedAsks]).toEqual([key]);
+    expect(h.rt.restarts.size).toBe(0);
+  });
+
   it.each(["restarted", "picked", "switched", "fill-only", "frame"] as const)(
     "asks instead after a login that was %s",
     async (kind) => {
