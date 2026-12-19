@@ -434,10 +434,13 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
       noteShown();
     }
   }
+  const handlerOnly = () => !starts.some((entry) => !entry.handler && ready(entry));
   /** The first steps watched on this path, other than a chooser's list or a later step. */
   function watchedHere(): LoginReadiness[] {
     const path = pagePath();
-    return starts.filter((start) => start.path === path && !start.accounts && !start.later);
+    return starts.filter(
+      (start) => start.path === path && !start.accounts && !start.later && !start.handler,
+    );
   }
   /**
    * Whether the page asks for a sign-in: a password, username or one-time-code input, or,
@@ -463,7 +466,7 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
    */
   function startMiss(): StartMiss | undefined {
     const path = pagePath();
-    const watched = starts.filter((start) => start.path === path && !start.later);
+    const watched = starts.filter((start) => start.path === path && !start.later && !start.handler);
     if (!watched.length) return undefined;
     const missing = new Map<string, LoginTarget>();
     // A target some watched step may still use as it is, as a disabled button another
@@ -659,7 +662,10 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
       version: 1,
       type: "login.document.ready",
       token,
-      ...(start ? { start: { path: pagePath() } } : {}),
+      // Only a `passkey` handler a login may start at is ready (ADR 0049, 2026-12-19).
+      ...(start
+        ? { start: { path: pagePath(), ...(handlerOnly() ? { handler: true as const } : {}) } }
+        : {}),
       ...(signIn
         ? {
             signIn: {

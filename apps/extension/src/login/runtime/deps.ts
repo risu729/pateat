@@ -67,6 +67,11 @@ export type LoginRecipeStart = {
   list?: LoginTarget[];
   /** What the later steps a login may start at when no first step shows wait for (ADR 0049). */
   later?: LoginReadiness[];
+  /**
+   * What the `passkey` handlers a login may start at when no first or later step shows wait
+   * for (ADR 0049 amendment of 2026-12-19).
+   */
+  handlers?: LoginReadiness[];
 };
 
 /**
@@ -124,6 +129,11 @@ export interface LoginRecipes {
    * start at (ADR 0049, ADR 0060).
    */
   later?(origin: string, path: string): Promise<LoginRecipe[]>;
+  /**
+   * Each layout of the origin's login recipes with a `passkey` handler on the path a login
+   * may start at (ADR 0049 amendment of 2026-12-19).
+   */
+  handlers?(origin: string, path: string): Promise<LoginRecipe[]>;
   /**
    * The chooser recipe (ADR 0028) whose list shows on the path, or a chooser login's own
    * recipe by ID after navigation: one layout of it, the one named or else the newest.

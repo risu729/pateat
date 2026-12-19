@@ -428,6 +428,7 @@ export const LOG_EVENTS = {
       permissionSource: "code",
       startStep: "count",
       startPartial: "flag",
+      startHandler: "count",
       list: "code",
       listUsername: "code",
       listEntries: "count",

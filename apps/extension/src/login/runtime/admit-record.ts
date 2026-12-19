@@ -121,7 +121,11 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
       {
         frameId: ctx.document.frameId,
         documentId: ctx.document.documentId,
-        showsFirstStep: ctx.start?.path === ctx.live.path,
+        // A `passkey` handler shown alone counts only as a logout after a finished login
+        // (ADR 0062 A); it never ends a watched or stopped one (ADR 0049, 2026-12-19).
+        showsFirstStep:
+          (ctx.start ?? (phase.startsWith("finished") ? ctx.handlerStart : undefined))?.path ===
+          ctx.live.path,
         hasTopUrl: Boolean(ctx.live.topUrl),
         paused: ctx.paused,
         probe: probeMode && ctx.document.origin === rt.vars.origin,

@@ -614,7 +614,8 @@ Decisions (3 approved by the owner, the others the agent's):
    after a challenge keeps it: its watch may enter a handler on the IdP's next page, and
    the RP return, which needs the RP's own evidence, completes the flow.
 
-Proposed, not implemented (needs the owner's decision): **a start at a handler**. Where
+Proposed on 2026-11-18, settled for `passkey` handlers on 2026-12-19 (below): **a start
+at a handler**. Where
 the IdP shows a later state of the recipe with no first step, as a method chooser after
 a remembered session, the smallest general change is a third start beside the first step
 and ADR 0049's later step: a page on the recipe's path that shows none of its first or
@@ -628,6 +629,18 @@ handler for a button such as a security-key or platform-authenticator method exi
 where the judge named it (`passkeyButton`, which an
 [ADR 0081](0081-authenticator-method-button.md) `authenticator` handler never is), so a
 recipe without one needs a new revision from the judge, which is a paid call.
+
+Settled on 2026-12-19 by the owner (16:00 UTC, decision card 「A:
+パスキー分岐から始める」), in
+[ADR 0049](0049-start-at-a-later-step.md#amendment-2026-12-19-a-start-at-a-passkey-handler):
+a page that shows a recipe's `passkey` handler and none of the origin's recipes' first
+or later steps starts a login at that handler, for an item that holds a passkey for the
+page. The other kinds of the proposal are refused: an `authenticator`, `totp` or
+`sent-code` handler needs the code or approval its earlier steps start, which no page
+shown alone proves, and the page's own passkey request without a handler is still
+answered only for a login that runs (ADR 0034). The start goes through the tab's
+ordinary admission; an IdP page that an SSO flow reads first (`ssoAdmit`) is not
+changed, and a start there was not checked.
 
 Checked with local runtime tests only
 (`apps/extension/src/login/runtime-tests/sso-idp-later-page.test.ts`), not on the real

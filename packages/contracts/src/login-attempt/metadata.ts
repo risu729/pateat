@@ -256,7 +256,10 @@ export const attemptMetadataSchema = v.pipe(
     /**
      * A `password` login that started at a later step of its variant, because its page
      * showed that step and none of the recipe's first steps (ADR 0049): that step's index,
-     * where the route starts again after an answered passkey request falls back to it.
+     * where the route starts again after an answered passkey request falls back to it. A
+     * login that started at a `passkey` handler (ADR 0049 amendment of 2026-12-19) records
+     * that handler as entered at this index, just past its variant's steps
+     * (`startedAtHandler`).
      */
     startStep: v.optional(integer(MAX_ATTEMPT_STEPS)),
     /**

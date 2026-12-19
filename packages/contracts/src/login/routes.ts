@@ -187,6 +187,32 @@ export function laterStartSteps(recipe: LoginRecipe): {
   );
 }
 /**
+ * The handlers a new login may start at when the page shows one of them and none of the
+ * origin's recipes' first or later steps (ADR 0049 amendment of 2026-12-19): only
+ * `passkey` handlers, each with its index in the recipe's handlers and its one click,
+ * and only on a recipe with a `password` route, whose plan the login records. A `totp`,
+ * `sent-code`, `authenticator` or `password` handler never starts one.
+ */
+export function handlerStartSteps(
+  recipe: LoginRecipe,
+): { handler: number; step: Extract<LoginStep, { kind: "click" }> }[] {
+  if (!passwordVariants(recipe).length) return [];
+  return (recipe.handlers ?? []).flatMap((handler, index) => {
+    const [step] = handlerSteps(handler);
+    return handler.kind === "passkey" && step?.kind === "click" ? [{ handler: index, step }] : [];
+  });
+}
+/**
+ * Whether the attempt started at its `passkey` handler (ADR 0049 amendment of
+ * 2026-12-19): its plan begins at that handler's click, entered before any route step.
+ */
+export function startedAtHandler(
+  metadata: Pick<LoginAttemptStart, "handlers" | "startStep">,
+): boolean {
+  return metadata.startStep !== undefined && metadata.handlers[0]?.start === metadata.startStep;
+}
+type LoginAttemptStart = { handlers: readonly { start: number }[]; startStep?: number | undefined };
+/**
  * A `fill` step with only its password fields (ADR 0049), when it also fills an account
  * identifier, such as the username or a branch and account number; otherwise undefined.
  * A TOTP field it fills is dropped too.

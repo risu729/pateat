@@ -59,6 +59,7 @@ import { admitStart } from "./admit-start";
 import type { AdmitContext, AdmitStartContext } from "./admit-context";
 import { passiveSignIn, pageOff } from "./sign-in-fill";
 import { admitConfirmShown } from "./confirm-admit";
+import { admitHandlerStart } from "./handler-start";
 import { pagePermission } from "./page-permission";
 
 export async function admitRecipe(rt: Runtime, ctx: AdmitContext): Promise<Readiness> {
@@ -384,6 +385,11 @@ export async function admitRecipe(rt: Runtime, ctx: AdmitContext): Promise<Readi
       if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
     }
   }
+
+  // A page that shows only a recipe's `passkey` handler starts a login there (ADR 0049
+  // amendment of 2026-12-19): `start` is set then.
+  const handlerStale = await admitHandlerStart(rt, ctx);
+  if (handlerStale) return handlerStale;
 
   // A new attempt starts only once the document reports a first step of its recipe ready:
   // any route's or variant's, or the path alone when one of them needs no element. Until

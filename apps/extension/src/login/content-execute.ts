@@ -166,7 +166,7 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
       context.filledAttempt = operation.attemptId;
     }
     // The account the page shows, and the check a fill left to the next press (ADR 0049).
-    const { otherAccount, deferredLoad, deferredOther } = accountChecks(context, operation, fail);
+    const { otherAccount, deferredLoad, deferredOther } = accountChecks(context, command, fail);
     // With an advance whose next step is on its path, that step's elements just before
     // the click or the first input; the answer reports them (ADR 0013).
     const measureNext = () => {

@@ -92,6 +92,7 @@ export function createLoginReporter(logger: Pick<ReturnType<typeof createLogger>
             permissionSource: report.permissionSource,
             startStep: report.startStep,
             startPartial: report.startPartial,
+            startHandler: report.startHandler,
             list: report.click,
             listUsername: report.listMiss?.username,
             listEntries: report.listMiss?.entries,

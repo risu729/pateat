@@ -6,6 +6,7 @@ import {
   isChooserDocument,
   isLoginRecipeDocument,
   laterStartSteps,
+  handlerStartSteps,
   loginLayoutCandidates,
   loginRecipesForOrigin,
   newestLayout,
@@ -30,7 +31,7 @@ import {
   type StoredLoginRecipe,
 } from "@pateat/contracts";
 import type { LoginRecipeStart, LoginRecipes } from "../login/runtime/deps";
-import { laterReadiness, loginReadiness } from "../login/wire";
+import { handlerReadiness, laterReadiness, loginReadiness } from "../login/wire";
 
 /** The recipes a lookup reads. */
 type Held = { recipes: readonly StoredLoginRecipe[] };
@@ -172,6 +173,12 @@ export function createRecipeLookups(source: RecipeLookupSource): LoginRecipes {
     const choosers = list ? chooserLayouts(list).map((chooser) => projectionOn(chooser, path)) : [];
     // A later step a login may start at when no first step shows (ADR 0049).
     const later = once(layouts.flatMap((recipe) => laterStartSteps(recipe).map(laterReadiness)));
+    // A `passkey` handler a login may start at when neither shows (ADR 0049, 2026-12-19).
+    const handlers = once(
+      layouts.flatMap((recipe) =>
+        handlerStartSteps(recipe).map(({ step }) => handlerReadiness(step)),
+      ),
+    );
     const buttons = once(
       choosers.flatMap((recipe): LoginTarget[] =>
         [recipe.chooser.other, recipe.chooser.continue].filter((target) => target !== undefined),
@@ -195,6 +202,7 @@ export function createRecipeLookups(source: RecipeLookupSource): LoginRecipes {
       ]),
       ...(list ? { list: buttons } : {}),
       ...(later.length ? { later } : {}),
+      ...(handlers.length ? { handlers } : {}),
     };
   }
   /**
@@ -392,6 +400,18 @@ export function createRecipeLookups(source: RecipeLookupSource): LoginRecipes {
           ),
         )
         .filter((recipe) => laterStartSteps(recipe).some(({ step }) => step.path === path));
+    },
+    async handlers(origin: string, path: string) {
+      const cache = await source.current(false);
+      if (!cache) return [];
+      // As for `later`: each layout, on another start path its projection there.
+      return loginRecipesForOrigin(cache.recipes, origin)
+        .flatMap((stored) =>
+          loginLayoutCandidates(stored).map((candidate) =>
+            startsOnPath(stored, path) ? projectionOn(candidate.recipe, path) : candidate.recipe,
+          ),
+        )
+        .filter((recipe) => handlerStartSteps(recipe).some(({ step }) => step.path === path));
     },
     async routes(origin: string) {
       const cache = await source.current(false);

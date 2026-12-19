@@ -1,0 +1,46 @@
+import { startedAtHandler, type LoginOperation } from "@pateat/contracts";
+import { loginFillsUsername, loginUsernameFieldId } from "../vault";
+import { timed } from "./spans";
+import type { Authorized, Execution } from "./types";
+import type { Runtime } from "./state";
+
+/**
+ * The item's username to compare with the account the page shows before a step, or
+ * undefined when the step is not compared or the username cannot be read (the page is then
+ * not compared). A step that fills a secret but not the username, such as a password page
+ * for a remembered account, must not show another account (owner decision, 2026-10-11);
+ * nor must the page of the press a login that started at a `passkey` handler makes there
+ * (ADR 0049 amendment of 2026-12-19).
+ */
+export async function shownAccountUsername(
+  rt: Runtime,
+  run: Execution,
+  operation: Pick<LoginOperation, "step" | "stepIndex">,
+  authorized: Pick<Authorized, "connection" | "binding">,
+  values: readonly { secret?: string | undefined }[],
+): Promise<string | undefined> {
+  const { connection } = authorized;
+  const { itemId } = run.metadata.account;
+  const { step } = operation;
+  const compared =
+    step.kind === "fill"
+      ? values.some((entry) => entry.secret) &&
+        !step.fields.some((field) =>
+          authorized.binding.slots.some(
+            (entry) =>
+              entry.slot === field.slot && loginFillsUsername(connection, itemId, entry.fieldId),
+          ),
+        )
+      : step.kind === "click" &&
+        startedAtHandler(run.metadata) &&
+        operation.stepIndex === run.metadata.startStep;
+  const fieldId = compared ? loginUsernameFieldId(connection, itemId) : undefined;
+  if (!fieldId) return undefined;
+  try {
+    return await timed(rt, run, "vaultMs", () =>
+      rt.fields({ account: run.metadata.account, connection, fieldId }),
+    );
+  } catch {
+    return undefined;
+  }
+}

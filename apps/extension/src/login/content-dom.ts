@@ -202,6 +202,9 @@ export function stepMiss(readiness: LoginReadiness): LaterMiss | undefined {
   // A later step is no start while the page also asks for an identifier the step does not
   // fill, as a form for another account with its own email input (ADR 0049).
   if (readiness.later && credentialInputs(readiness.targets).identifier) return "identifier";
+  // A `passkey` handler starts no login while the page shows a field to type text in, as
+  // a code page beside its Verify button does (ADR 0049 amendment of 2026-12-19).
+  if (readiness.handler && typesText()) return "text-input";
   return readiness.absent ? passwordAloneMiss(readiness.targets, readiness.absent) : undefined;
 }
 /**
@@ -307,6 +310,21 @@ const untyped: ReadonlySet<string> = new Set([
   "image",
   "hidden",
 ]);
+/**
+ * Whether the page shows a visible input to type text in, password and code inputs
+ * included, or a visible textarea, either writable now.
+ */
+function typesText(): boolean {
+  const shown = (element: HTMLElement) => presence(element) === "visible";
+  return (
+    queryAll<HTMLInputElement>(document, "input").some(
+      (input) => !untyped.has(input.type) && writable(input) && shown(input),
+    ) ||
+    queryAll<HTMLTextAreaElement>(document, "textarea").some(
+      (area) => !area.readOnly && !area.matches(":disabled") && shown(area),
+    )
+  );
+}
 /** Whether the signed-in extractor finds nothing to describe (`no-candidates`). */
 export function describesNothing(): boolean {
   try {

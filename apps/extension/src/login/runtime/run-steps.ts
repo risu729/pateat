@@ -29,7 +29,8 @@ import {
 } from "../wire";
 import { timed, withholdSpans } from "./spans";
 import { methodUsed } from "./methods";
-import { loginFillsUsername, loginSecretKind, loginUsernameFieldId } from "../vault";
+import { loginSecretKind } from "../vault";
+import { shownAccountUsername } from "./shown-account";
 import { newId } from "@pateat/contracts/ids";
 import { type Execution } from "./types";
 import {
@@ -578,44 +579,12 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
             ...(secret ? { secret } : {}),
           });
         }
-        // A step that fills a secret but no username, such as a password page for a
-        // remembered account, must not show another account (owner decision,
-        // 2026-10-11). Without a readable username the page is not compared.
-        const usernameField = loginUsernameFieldId(
-          authorized.connection,
-          run.metadata.account.itemId,
-        );
-        if (
-          usernameField &&
-          values.some((entry) => entry.secret) &&
-          !operation.step.fields.some((field) =>
-            authorized.binding.slots.some(
-              (entry) =>
-                entry.slot === field.slot &&
-                loginFillsUsername(
-                  authorized.connection,
-                  run.metadata.account.itemId,
-                  entry.fieldId,
-                ),
-            ),
-          )
-        ) {
-          let username: string | undefined;
-          try {
-            username = await timed(rt, run, "vaultMs", () =>
-              rt.fields({
-                account: run.metadata.account,
-                connection: authorized.connection,
-                fieldId: usernameField,
-              }),
-            );
-          } catch {
-            username = undefined;
-          }
-          if (!current(rt, run)) return;
-          if (username) expected = { username };
-        }
       }
+      // A fill of a secret without the username, or the press of a login that started at a
+      // `passkey` handler, is compared with the account the page shows (`shownAccount`).
+      const username = await shownAccountUsername(rt, run, operation, authorized, values);
+      if (!current(rt, run)) return;
+      if (username) expected = { username };
       // A chooser login's click on its list goes where the list's choice for its account
       // is now (ADR 0028), read just before the click as a fill's values are.
       const onList = operation.stepIndex === 0 ? listOf(rt, run) : undefined;
