@@ -558,18 +558,22 @@ async function coverCardFrame(page: Page, when: "now" | "typed") {
     .frameLocator("#opayifrm")
     .locator("#card-frame")
     .boundingBox())!;
-  await page.evaluate((at) => {
-    addEventListener("message", (event) => {
-      if (event.data !== "pateat-test-cover") return;
-      const cover = document.createElement("div");
-      cover.setAttribute(
-        "style",
-        `position: absolute; left: ${at.x + scrollX}px; top: ${at.y + scrollY}px; ` +
-          `width: ${at.width}px; height: ${at.height}px; background: white; z-index: 1`,
-      );
-      document.body.append(cover);
-    });
-  }, box);
+  await page.evaluate(
+    ({ at, senders }) => {
+      addEventListener("message", (event) => {
+        // Only the top page itself or the card frame asks for the cover.
+        if (!senders.includes(event.origin) || event.data !== "pateat-test-cover") return;
+        const cover = document.createElement("div");
+        cover.setAttribute(
+          "style",
+          `position: absolute; left: ${at.x + scrollX}px; top: ${at.y + scrollY}px; ` +
+            `width: ${at.width}px; height: ${at.height}px; background: white; z-index: 1`,
+        );
+        document.body.append(cover);
+      });
+    },
+    { at: box, senders: [CLOUD, PAY] },
+  );
   const cvn = cardFrame(page).locator("#cvn");
   if (when === "now") await page.evaluate(() => postMessage("pateat-test-cover", "*"));
   // The card frame, of another site, tells the top page, which draws over it.
