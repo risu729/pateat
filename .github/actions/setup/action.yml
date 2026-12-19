@@ -14,7 +14,7 @@ runs:
   steps:
     - uses: jdx/mise-action@v5.6.2
       with:
-        version: 2026.12.11
+        version: 2026.12.12
         cache: ${{ inputs.cache }}
     - name: Install isolated browser runtime
       if: ${{ inputs.browser == 'true' }}
