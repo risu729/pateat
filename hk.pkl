@@ -13,6 +13,8 @@ steps = (
       "tombi"
       "rumdl"
       "ryl"
+      "repository"
+      "renovate-policy"
       "hygiene"
       "mise"
       "hk-validate"
