@@ -19,18 +19,18 @@ split over these jobs (times from main
 | `Verify` | `mise run check` with `PATEAT_SKIP_E2E=1`, `PATEAT_SKIP_ORDERS=1`, `PATEAT_SKIP_COMPONENTS=1` and `PATEAT_COVERAGE=1`: hk's static checks, every typecheck and unit test (with [coverage](development.md#test-coverage)) and the server build checks, without a browser, with hk's findings and failed steps also reported as GitHub annotations and in the job summary (`--github-annotations`, added when `GITHUB_ACTIONS` is set); on a main push it also packs the server and docs artifacts | always | 4 to 6 minutes before 2026-11-06 (5m48s in that run) |
 | `Orders and components` | `mise run //packages/contracts:test:orders` (the walks over every order of events of the small logins) beside the three Chromium component suites `//tests/options:test`, `//apps/extension:test:dom` and `//tests/manage:test` (one at a time, with coverage) | always | about 3 minutes expected |
 | `Browser (1/6)` to `(6/6)` | `mise run //tests/extension:test` with `PATEAT_E2E_SHARD=<n>/6`, the packaged-extension Playwright suite | always | 2.5 to 4 minutes |
-| `CI Check` | fails unless every job above succeeded (a failed, cancelled or skipped job fails it); the only required status check | always, even after a failure | seconds |
-| `Deploy tested server` | releases the tested server (below) | main push after `CI Check` passed | about 1 minute |
-| `Deploy tested docs` | releases the tested docs website ([docs website delivery](#docs-website-delivery)) | main push after `CI Check` passed | about 1 minute expected |
+| `Browser` | rejects failed, cancelled or unexpectedly skipped browser runs | skipped on matrix success | seconds |
+| `Deploy tested server` | releases the tested server (below) | main push after all verification jobs succeeded | about 1 minute |
+| `Deploy tested docs` | releases the tested docs website ([docs website delivery](#docs-website-delivery)) | main push after all verification jobs succeeded | about 1 minute expected |
 
 Rules and their reasons:
 
-- No workflow-level path filters: a skipped workflow reports no `CI Check`. Every PR,
-  documentation-only ones included, runs every job; the `Browser` shards are shorter
-  than `Verify` and run beside it, so they add no time. A `Changes` job with
-  dorny/paths-filter skipped them for documentation-only PRs until 2026-11-06; the
-  owner removed it after it hung for 10 minutes on a main push, failed `CI Check` and
-  stopped that deployment
+- No workflow-level path filters: a skipped workflow reports no required checks. Every
+  PR, documentation-only ones included, runs all verification suites; the `Browser`
+  shards are shorter than `Verify` and run beside it, so they add no time. A `Changes`
+  job with dorny/paths-filter skipped them for documentation-only PRs until 2026-11-06;
+  the owner removed it after it hung for 10 minutes on a main push, failed `CI Check`
+  and stopped that deployment
   ([run 42060813609](https://github.com/risu729/pateat/actions/runs/42060813609)).
 - The three `PATEAT_SKIP_*` variables only move work into parallel jobs; a local
   `mise run check` without them runs everything. The order walks and the Chromium
@@ -62,8 +62,8 @@ Rules and their reasons:
   otherwise frequent merges would cancel every main run before it could deploy. A main
   run can still end `cancelled` when its waiting `Deploy tested server` job is replaced
   by a later one (see below); that is expected.
-- Linux jobs pin `ubuntu-26.04`; `CI Check` only compares results and runs on
-  `ubuntu-slim`.
+- Linux jobs pin `ubuntu-26.04`. Check the individual browser shards when the
+  `Browser` guard skips. Both deploy jobs depend on the suites directly.
 - `.github/actions/setup` holds the mise install (`jdx/mise-action` with the pinned mise
   version, which runs `mise install --locked` because `mise.lock` exists) and, with
   `browser: "true"`, the browser install, for every job in `ci.yml`, `pricing.yml` and
@@ -171,8 +171,8 @@ The owner decided these on 2026-10-11, following the kogane repository:
   (`cf workers secrets update FUMI_OWNER_ID --worker pateat-api ...`); a value that
   names no owner keeps it inert too. It is set in production since 2026-12-11 15:34 UTC
   (owner, 15:33 UTC).
-- Delivery: the `Deploy tested server` job of `ci.yml` releases automatically after
-  `CI Check` passes on a main push (the owner chose this single workflow on
+- Delivery: the `Deploy tested server` job of `ci.yml` releases automatically after all
+  three verification suites pass on a main push (the owner chose this single workflow on
   2026-10-12; it replaced a separate `deploy-server.yml` started by `workflow_run`).
 - Preview: there is no preview deployment for now. Without the owner web UI there is
   nothing to review in a browser: the routes outside Access are `/health`, the OIDC
@@ -224,47 +224,46 @@ production token), after which the next main push releases normally. (The earlie
 needed a run lookup, and `workflow_dispatch` with a CI run ID for retries and
 replacements. The owner dropped both on 2026-10-12: the job releases its own run's
 artifact, a retry is a re-run, and no dispatch replaces a live revision outside main.) A
-waiting release that is cancelled makes its run show as cancelled while its `CI Check`
-passed. The job fails before any change when the token is empty or the account ID is not
-a 32-character hex ID. It restores only the hashed artifact of its own run (revision,
-run ID, event, branch, per-file and migration digests, Worker name, the account ID and a
-health URL on the Worker's Custom Domain), applies the released migrations, deploys
-through the pinned action without rebuilding, and verifies returned deployment IDs and
-the hosted revision; it tries `/health` up to 30 times, 2 seconds apart, while the new
-version propagates. The action creates the 100% deployment and then reads it back from
-the Cloudflare API within a fixed 30 seconds; it never repeats an upload or activation
-itself, and a late or missing answer fails with `deployment_readback_pending`. On
-2026-10-12, three of four releases between 12:26 and 12:54 UTC failed in activation:
-ffa712f and e199920 with `deployment_readback_pending` (about 31.5 s after the upload;
-the passing releases read the deployment back about 3 s after it), and 0a73b56 with
-`504 Gateway Timeout` on the version upload (no version or deployment was created). The
-action prints no HTTP statuses, so the reason for the missing readback (error 10336
-"not visible yet" or no timely answer) is not confirmed. The job therefore runs the
-activation a second time, right away, when the first one fails. Until 2026-11-06 it
-first waited 30 seconds; the owner removed that fixed wait (in 100 main runs from
-2026-10-20 the retry ran once, in
+waiting release that is cancelled makes its run show as cancelled even though
+verification passed. The job fails before any change when the token is empty or the
+account ID is not a 32-character hex ID. It restores only the hashed artifact of its own
+run (revision, run ID, event, branch, per-file and migration digests, Worker name, the
+account ID and a health URL on the Worker's Custom Domain), applies the released
+migrations, deploys through the pinned action without rebuilding, and verifies returned
+deployment IDs and the hosted revision; it tries `/health` up to 30 times, 2 seconds
+apart, while the new version propagates. The action creates the 100% deployment and then
+reads it back from the Cloudflare API within a fixed 30 seconds; it never repeats an
+upload or activation itself, and a late or missing answer fails with
+`deployment_readback_pending`. On 2026-10-12, three of four releases between 12:26 and
+12:54 UTC failed in activation: ffa712f and e199920 with `deployment_readback_pending`
+(about 31.5 s after the upload; the passing releases read the deployment back about 3 s
+after it), and 0a73b56 with `504 Gateway Timeout` on the version upload (no version or
+deployment was created). The action prints no HTTP statuses, so the reason for the
+missing readback (error 10336 "not visible yet" or no timely answer) is not confirmed.
+The job therefore runs the activation a second time, right away, when the first one
+fails. Until 2026-11-06 it first waited 30 seconds; the owner removed that fixed wait
+(in 100 main runs from 2026-10-20 the retry ran once, in
 [run 41823239311](https://github.com/risu729/pateat/actions/runs/41823239311), and
-passed). The retry must
-pass the same strict readback, and when both fail the job fails (check `/health` before
-re-running; a re-run is safe in either case). The retry runs after any failed first
-activation, including a readback that found a different current deployment, which the
-action alone would refuse; only an out-of-band change (a dashboard rollback, a manual
-`cf deploy`) within that window can cause it, and the retry then deploys the newest
-released build over it. The lock serializes releases, so a retry never re-activates an
-older version. Before `cf d1 migrations apply`, it reads the database by the recorded ID
-and requires the name `pateat`; afterwards no migration may remain unapplied. A failed
-migration stops the release before activation. Before the first public release,
-migrations need not be additive and the previously serving Worker need not keep running
-on the new schema
+passed). The retry must pass the same strict readback, and when both fail the job fails
+(check `/health` before re-running; a re-run is safe in either case). The retry runs
+after any failed first activation, including a readback that found a different current
+deployment, which the action alone would refuse; only an out-of-band change (a dashboard
+rollback, a manual `cf deploy`) within that window can cause it, and the retry then
+deploys the newest released build over it. The lock serializes releases, so a retry
+never re-activates an older version. Before `cf d1 migrations apply`, it reads the
+database by the recorded ID and requires the name `pateat`; afterwards no migration may
+remain unapplied. A failed migration stops the release before activation. Before the
+first public release, migrations need not be additive and the previously serving Worker
+need not keep running on the new schema
 ([compatibility before release](development.md#compatibility-before-release)); cf
 compares applied migrations by name only, so an applied migration file is never edited.
 `cf d1 migrations` is a preview command of the pinned beta cf; recheck this step when cf
 is updated. Only the activation is retried automatically, once; otherwise the next
 successful main CI run releases its revision if that is ahead of the live one, or re-run
-the failed main run's jobs. Routine releases now reconcile declared triggers from
-the same tested output as the Worker version, including the API Custom Domain.
-The complete service release gates below remain planned, including automatic
-promotion/failure acknowledgement.
+the failed main run's jobs. Routine releases now reconcile declared triggers from the
+same tested output as the Worker version, including the API Custom Domain. The complete
+service release gates below remain planned, including automatic promotion/failure
+acknowledgement.
 
 ## Extension releases
 
@@ -304,7 +303,7 @@ release-plz (owner, 2026-11-03 03:19 UTC:
    is published, never after.
 
 The release PR and the tag are made with the bot GitHub App's token, because a PR or tag
-made with `GITHUB_TOKEN` starts no workflow and the release PR would get no `CI Check`.
+made with `GITHUB_TOKEN` starts no workflow and the release PR would get no checks.
 The App's client ID is the repository variable `BOT_APP_CLIENT_ID`, which a job's `if`
 can read (an environment's variables come only after the job starts), and its private
 key is the `release` environment's secret `BOT_PRIVATE_KEY`; the App needs contents and
@@ -347,17 +346,18 @@ SDK's upstream archive (owner, 2026-11-03 12:45 UTC:
 ## Repository configuration
 
 Follow Kogane/Kuebiko: public repository, main default branch, squash-only merges,
-automatic branch deletion, auto-merge and update-branch available, web commit
-signoff required, issues enabled, discussions/wiki/projects/downloads disabled.
-Apply their default-branch rules: prohibit deletion/force-push/creation, require
-linear history, signatures and PRs, zero required approvals, dismiss earlier approvals
-when a commit is pushed, required `CI Check` from GitHub Actions, and a CodeQL rule from
-[codeql.yml](../.github/workflows/codeql.yml) that blocks every new alert a PR
-introduces, of any severity or level (no Code Quality rule). The repository
-administrator bypass works only through a PR, never as a direct push; do not weaken
-rules just because the first PR has no CI. Pateat, Kogane, Kuebiko and Fumi share
-these rules, and the owner's other active repositories run the same `codeql.yml`
-(owner, 2026-11-07 13:25 UTC: 「codeqlは他と合わせて。pushしたときにapproveも併せて。
+automatic branch deletion, auto-merge and update-branch available, web commit signoff
+required, issues enabled, discussions/wiki/projects/downloads disabled. Apply their
+default-branch rules: prohibit deletion/force-push/creation, require linear history,
+signatures and PRs, zero required approvals, dismiss earlier approvals when a commit is
+pushed, required `Verify`, `Orders and components` and `Browser` from GitHub Actions,
+and a CodeQL rule from [codeql.yml](../.github/workflows/codeql.yml) that blocks every
+new alert a PR introduces, of any severity or level (no Code Quality rule). The
+repository administrator bypass works only through a PR, never as a direct push; do not
+weaken rules just because the first PR has no CI. Pateat, Kogane, Kuebiko and Fumi share
+this policy with repository-specific check names. The owner's other active
+repositories run the same `codeql.yml` (owner,
+2026-11-07 13:25 UTC: 「codeqlは他と合わせて。pushしたときにapproveも併せて。
 管理者のbypassはprだけに合わせて」).
 
 The initial main commit has an empty tree. The owner authorized the documentation
@@ -439,8 +439,7 @@ labels (`bun`, `mise`, `github-actions`, ...) are added by Renovate.
 ## Complete-service CI requirements
 
 - Trigger on every PR and main push; no top-level path filter may leave the
-  required check pending. A final aggregate job named exactly `CI Check` always
-  evaluates all required results, including skipped/cancelled/failing jobs.
+  required checks pending. Keep the browser guard independent of the shard count.
 - Install immutable-pinned Actions, exact mise tools and frozen dependencies.
   Run the hk/mise verification graph, documentation links, lint, formatting,
   type checks, unit/runtime tests, extension packaging and relevant browser
@@ -471,7 +470,7 @@ package manager and Node the runtime. See [research](research/2026-10-10-feasibi
 for the typed-config/test-harness compatibility gate.
 
 1. Inside trusted main CI, produce a production-mode `.cloudflare/output/v1/`
-   artifact and validate that exact output before `CI Check` can pass. Archive
+   artifact and validate that exact output before `Verify` can pass. Archive
    it unchanged with migration SQL from the same tested revision. Record commit,
    workflow run, mode, tool versions and digests. A main-only deployment consumes
    that artifact, verifies its provenance/digests, and never rebuilds inside
@@ -564,7 +563,7 @@ assets and before creating the Worker or its routes.
 
 Every CI run packages and checks the docs without credentials. A trusted main-push
 Verify job archives the tested output as `docs-<sha>`, recording repository,
-revision, run ID and file digests. After `CI Check` passes, `Deploy tested docs`
+revision, run ID and file digests. After verification succeeds, `Deploy tested docs`
 downloads that artifact from the same run, verifies its provenance, asset-only
 configuration and digests, and deploys that exact output with the pinned deployment
 action. A failed activation is repeated once right away with the same inputs, as for

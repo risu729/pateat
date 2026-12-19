@@ -1,5 +1,5 @@
 name: CI
-# No workflow-level path filters: every PR must receive the required aggregate result.
+# No workflow-level path filters: every PR must receive every required check.
 
 "on":
   pull_request: {}
@@ -144,36 +144,30 @@ jobs:
           path: test-results/extension/
           if-no-files-found: ignore
           retention-days: 7
-  ci-check:
-    name: CI Check
+  # A skipped guard is expected. Only a bad matrix result needs a runner.
+  browser-guard:
+    name: Browser
     needs:
-      - verify
-      - orders
       - browser
-    if: ${{ always() }}
-    runs-on: ubuntu-slim
-    timeout-minutes: 5
+    if: >-
+      ${{ !cancelled() && needs.browser.result != 'success' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 2
     permissions: {}
     steps:
-      # Any result other than success fails the check: failure, cancelled, or skipped.
-      - name: Require all verification to succeed
-        if: >-
-          ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') ||
-          contains(needs.*.result, 'skipped') }}
-        env:
-          RESULTS: ${{ toJSON(needs.*.result) }}
-        run: |-
-          echo "::error::Not every job succeeded: ${RESULTS}"
-          exit 1
+      - run: exit 1
   deploy:
     name: Deploy tested server
     # Every main push whose CI passed releases; there is no enable switch. Until the owner
     # has set the production credentials, the first step fails before any change.
     needs:
-      - ci-check
+      - verify
+      - orders
+      - browser
     if: >-
-      ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.ci-check.result ==
-      'success' }}
+      ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      needs.verify.result == 'success' && needs.orders.result == 'success' &&
+      needs.browser.result == 'success' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     environment: production
@@ -336,12 +330,15 @@ jobs:
         run: mise exec -- node services/api/smoke/hosted.ts
   deploy-docs:
     name: Deploy tested docs
-    # CI Check needs Verify, which archived the docs artifact this job downloads.
+    # Verify archived the docs artifact this job downloads.
     needs:
-      - ci-check
+      - verify
+      - orders
+      - browser
     if: >-
-      ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.ci-check.result ==
-      'success' }}
+      ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      needs.verify.result == 'success' && needs.orders.result == 'success' &&
+      needs.browser.result == 'success' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     environment: docs
