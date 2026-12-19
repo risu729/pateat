@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@base-ui/react": "1.9.0",
+    "@base-ui/react": "1.10.0",
     "@hono/standard-validator": "0.4.2",
     "@pateat/contracts": "workspace:*",
     "@pateat/generation": "workspace:*",
