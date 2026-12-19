@@ -35,8 +35,6 @@ jobs:
       - uses: $/.github/actions/setup
       - name: Run the complete local verification graph
         env:
-          # hk profile for the checks that call the GitHub API (hk-config ADR 0004).
-          HK_PROFILE: ci
           # Use the read-only job token for arbitre's online lookups of upstream actions.
           GITHUB_TOKEN: ${{ github.token }}
           # The browser shards below run the packaged-extension browser tests.
