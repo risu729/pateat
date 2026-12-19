@@ -23,6 +23,13 @@ export const LOGOUT_REACTION_MS = 5000;
  * passkey", during a WebAuthn exchange; the passkey chooser's limit.
  */
 export const HELD_CLICK_WAIT_MS = 120_000;
+/**
+ * How long a login waits for the person to solve a CAPTCHA (ADR 0029, S4): a click left to
+ * them under one, and a result read while one shows; a code wait's 10 minutes, as a code
+ * the site sends once the person presses its button still comes to the login (ADR 0029
+ * amendment of 2026-12-19, owner 08:42:59 UTC).
+ */
+export const CAPTCHA_WAIT_MS = 10 * 60_000;
 /** The longest a `login.extract.watch` lasts: a watched login's 10 minutes (`WATCH_MS`, ADR 0027). */
 export const DESCRIBED_WATCH_MAX_MS = 10 * 60_000;
 /**

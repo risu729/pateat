@@ -136,6 +136,7 @@ export async function switchAfterButton(rt: Runtime, run: Execution): Promise<bo
     if (plan.choice && !run.bindingRepair) run.choice = plan.choice;
     else delete run.choice;
     delete run.heldClick;
+    delete run.heldForCaptcha;
     delete run.inPlace;
     delete run.siblingsInPlace;
     delete run.qualified;

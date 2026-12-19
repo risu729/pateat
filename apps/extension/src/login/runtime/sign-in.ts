@@ -9,7 +9,7 @@ import {
   sameLoginTarget,
   type LoginTarget,
 } from "@pateat/contracts";
-import { stateResultSchema, HELD_CLICK_WAIT_MS, type InPlaceNext } from "../wire";
+import { stateResultSchema, CAPTCHA_WAIT_MS, HELD_CLICK_WAIT_MS, type InPlaceNext } from "../wire";
 import {
   decideSignInState,
   reachedReturnTarget,
@@ -400,6 +400,21 @@ export async function readSignInState(
 }
 
 /**
+ * Whether the login's document shows a CAPTCHA the person has not solved yet (ADR 0029,
+ * S4), read alone: no vault field is read for it. False when the page could not be read.
+ */
+export async function captchaUnsolved(rt: Runtime, run: Execution): Promise<boolean> {
+  let response: unknown;
+  try {
+    response = await send(rt, run.live, { type: "login.state" });
+  } catch {
+    return false;
+  }
+  const parsed = v.safeParse(stateResultSchema, response);
+  return parsed.success && parsed.output.ok && parsed.output.signs.captchaUnsolved === true;
+}
+
+/**
  * Whether the page a step's result is read on waits for the person over a CAPTCHA (ADR
  * 0029, S4, amendment of 2026-11-07), as a site that asks for one only once its button was
  * pressed does. Only a page that still shows the sign-in form (S1) with no failure next to
@@ -440,8 +455,10 @@ export async function reconcileBounded(rt: Runtime, run: Execution): Promise<voi
   // out before it is settled or judged.
   const budget = () => (run.metadata.operationEffect === "advance" ? stepWaitMs(rt) : 3000);
   let until = Date.now() + budget();
-  // A held click's button may show this long before the page is left to the person.
-  const holdUntil = Date.now() + HELD_CLICK_WAIT_MS;
+  // A held click's button may show this long before the page is left to the person; one
+  // left to them under a CAPTCHA as long as they may take to solve it (ADR 0029, S4).
+  const holdUntil =
+    Date.now() + (run.heldForCaptcha === true ? CAPTCHA_WAIT_MS : HELD_CLICK_WAIT_MS);
   // The CAPTCHA wait of this result, if any: whether a CAPTCHA showed, what the page
   // waits for now, and until when it may (ADR 0029, S4, amendment of 2026-11-07). A later
   // document of the login reads its own result in its own call.
@@ -471,7 +488,7 @@ export async function reconcileBounded(rt: Runtime, run: Execution): Promise<voi
             reportAttempt(rt, run.metadata, run.recipe, undefined, {
               stop: "captcha-shown",
             });
-          captcha = { wait, until: Date.now() + HELD_CLICK_WAIT_MS };
+          captcha = { wait, until: Date.now() + CAPTCHA_WAIT_MS };
         }
         if (Date.now() >= captcha.until) {
           await change(rt, run, {

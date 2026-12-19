@@ -9,6 +9,7 @@ import {
   keyable,
   passwordChoice,
   pressable,
+  targetCheck,
   targetState,
   writable,
 } from "../page/target-state";
@@ -823,6 +824,8 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
       const waited = await deferredLoad();
       if (waited) return waited;
       let element: HTMLElement | undefined;
+      // A disabled button left to the person beside an unsolved CAPTCHA (ADR 0029, S4).
+      let leftForCaptcha = false;
       if (command.list) {
         // A chooser's click on its list goes where the list's choice is now (ADR 0028).
         const choice = listChoice(document, command.list);
@@ -839,17 +842,30 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
         const fragment = named && command.passwordChoice === true;
         const [only, other] = matches(step.target);
         const pressed = other === undefined && pressable(only, { fragment, shows: step.shows });
-        if (!pressed || (named && !command.passwordChoice && !isButton(only)))
+        // A control the page keeps disabled beside a CAPTCHA the person has not solved is
+        // left to them below, as a pressable one under it is, and never pressed even once
+        // the CAPTCHA passed meanwhile (ADR 0029, S4, amendment of 2026-12-19).
+        const disabled =
+          !pressed &&
+          other === undefined &&
+          only instanceof HTMLElement &&
+          (only.matches(":disabled") || only.getAttribute("aria-disabled") === "true") &&
+          targetCheck(document, step.target, "clickable") === "not-clickable" &&
+          showsCaptcha(document) &&
+          !passedCaptcha(document);
+        leftForCaptcha = disabled;
+        const target = pressed || disabled ? only : undefined;
+        if (!target || (named && !command.passwordChoice && !isButton(target)))
           return fail("structural-mismatch", "target-missing");
         // A `password` handler's button whose text no longer names the password, as one
         // the page rendered again with other text, is never pressed (ADR 0048).
-        if (command.passwordChoice && !passwordChoice(only, { fragment }))
+        if (command.passwordChoice && !passwordChoice(target, { fragment }))
           return fail("structural-mismatch", "target-missing");
         // Likewise an `authenticator` handler's button whose text no longer names an
         // authenticator app's code (ADR 0081).
-        if (command.authenticatorChoice && !authenticatorChoice(only))
+        if (command.authenticatorChoice && !authenticatorChoice(target))
           return fail("structural-mismatch", "target-missing");
-        element = only;
+        element = target;
       }
       // A click that submits a form sends it, through the button's own `formaction` too,
       // only to this document's origin or a destination the background allows (ADR 0051),
@@ -917,7 +933,7 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
       // A CAPTCHA the page shows and that has not passed is left to the person, who
       // presses the button after solving it; the background reads the page as after a
       // click (ADR 0029, S4).
-      if (!command.list && showsCaptcha(document) && !passedCaptcha(document))
+      if (!command.list && (leftForCaptcha || (showsCaptcha(document) && !passedCaptcha(document))))
         return fail("captcha");
       mutated = true;
       // The page may change between the press's events, as the fill's checks allow for:

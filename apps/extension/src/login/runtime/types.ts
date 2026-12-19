@@ -292,6 +292,11 @@ export type Execution = {
    */
   heldClick?: number;
   /**
+   * The held click was left to the person under a CAPTCHA (ADR 0029, S4): its button is
+   * held for `CAPTCHA_WAIT_MS` rather than `HELD_CLICK_WAIT_MS` (amendment of 2026-12-19).
+   */
+  heldForCaptcha?: true;
+  /**
    * The stay-signed-in press sent to the document, and how far the document's
    * authorization of its phases went: `spent` once its click was authorized.
    */
