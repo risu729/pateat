@@ -45,7 +45,7 @@ jobs:
       # A PR or tag made with GITHUB_TOKEN starts no workflow, so the release PR would get no
       # CI Check; the bot App's token does.
       - name: Create the bot GitHub App token
-        uses: actions/create-github-app-token@v3.4.0
+        uses: actions/create-github-app-token@v3.5.0
         id: github-app
         with:
           client-id: ${{ vars.BOT_APP_CLIENT_ID }}
