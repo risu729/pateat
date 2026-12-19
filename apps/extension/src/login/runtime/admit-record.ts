@@ -224,13 +224,20 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
     if (own) rt.attempts.delete(tabId);
     // Nor does a wait for a code sent to the person outlive it (ADR 0092).
     forgetSentCode(rt, watchedLogin.id);
-    if (rt.picked.get(tabId)?.attemptId === watchedLogin.id) rt.picked.delete(tabId);
-    // The tab must keep asking after a restart, so its ask is stored first.
-    rt.stoppedAsks.add(watchedKey);
+    const pick = rt.picked.get(tabId);
+    const unpicked = pick?.attemptId === watchedLogin.id && rt.picked.delete(tabId);
+    // A login watched after a challenge starts again in this page, once (ADR 0027
+    // amendment of 2026-12-19); any other the tab asks for. Either must hold after a
+    // restart of the worker, so it is stored first.
+    const marks = startsAgain(watchedLogin, unpicked) ? rt.restarts : rt.stoppedAsks;
+    const marked = !marks.has(watchedKey);
+    marks.add(watchedKey);
     try {
       await saveSession(rt);
     } catch {
-      rt.stoppedAsks.delete(watchedKey);
+      // The pick stays, so the tab's next page still knows the account was picked.
+      if (marked) marks.delete(watchedKey);
+      if (unpicked) rt.picked.set(tabId, pick);
       return ctx.refuse("storage-unavailable");
     }
     reportAttempt(
@@ -431,13 +438,18 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
     if (rt.attempts.get(ctx.document.tabId)?.metadata.id === released.id)
       rt.attempts.delete(ctx.document.tabId);
     forgetSentCode(rt, released.id);
-    if (rt.picked.get(ctx.document.tabId)?.attemptId === released.id)
-      rt.picked.delete(ctx.document.tabId);
-    rt.stoppedAsks.add(ctx.askKey);
+    const pick = rt.picked.get(ctx.document.tabId);
+    const unpicked = pick?.attemptId === released.id && rt.picked.delete(ctx.document.tabId);
+    // A login that ended at a challenge starts again, once (ADR 0027 amendment of
+    // 2026-12-19); the tab asks after any other. Either is stored first.
+    const marks = startsAgain(released, unpicked) ? rt.restarts : rt.stoppedAsks;
+    const marked = !marks.has(ctx.askKey);
+    marks.add(ctx.askKey);
     try {
       await saveSession(rt);
     } catch {
-      rt.stoppedAsks.delete(ctx.askKey);
+      if (marked) marks.delete(ctx.askKey);
+      if (unpicked) rt.picked.set(ctx.document.tabId, pick);
       return ctx.refuse("storage-unavailable");
     }
     try {
@@ -450,4 +462,23 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
   }
 
   return admitRecipe(rt, ctx);
+}
+
+/**
+ * Whether a tab's login that ended starts again by itself when its first step shows in a
+ * new page of the tab (owner, 2026-12-19, ADR 0027): one that ended at a challenge, in the
+ * tab's page, that was not itself such a restart. One with an account the person picked
+ * (`picked`) or switched to asks, since a new start takes the site's usual account. Any
+ * other asks, as before.
+ */
+export function startsAgain(login: LoginAttemptMetadata, picked = false): boolean {
+  return (
+    (login.outcome === "challenge" || login.outcome === "challenge-abandoned") &&
+    login.restarted !== true &&
+    !picked &&
+    login.accountSwitched !== true &&
+    login.document.frameId === 0 &&
+    login.fillOnly !== true &&
+    login.signInFill !== true
+  );
 }

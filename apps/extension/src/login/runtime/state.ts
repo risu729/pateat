@@ -364,6 +364,12 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
   const rejectedAsks = new Set<string>();
 
   /**
+   * By `recordKey`: tabs whose login ended at a challenge; their next login of the origin
+   * is that login started again, which does not start again itself (ADR 0027).
+   */
+  const restarts = new Set<string>();
+
+  /**
    * Documents filled once while their tab asks, each as `tabId documentId path`, so neither
    * a re-announcement nor a restarted worker fills over what the user typed (ADR 0021 D); a
    * whole document, as `tabId documentId`, that showed the site's rejection of a login is
@@ -594,6 +600,7 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
     noted,
     stoppedAsks,
     rejectedAsks,
+    restarts,
     askFills,
     ssoCancels,
     ssoHandoffs,

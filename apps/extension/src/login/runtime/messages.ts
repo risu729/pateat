@@ -810,7 +810,7 @@ export function forgetTab(rt: Runtime, tabId: number, closed = false): void {
       (entry) => entry.tabId === tabId,
     ))
       if (!ended.has(asked)) ended.set(asked, "stopped-login");
-    for (const keys of [rt.stoppedAsks, rt.rejectedAsks])
+    for (const keys of [rt.stoppedAsks, rt.rejectedAsks, rt.restarts])
       for (const key of keys)
         if (key.startsWith(`${tabId} `)) changed = keys.delete(key) || changed;
     for (const [asked, ask] of ended)

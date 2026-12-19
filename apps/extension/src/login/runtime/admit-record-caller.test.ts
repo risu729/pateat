@@ -119,6 +119,7 @@ function harness(entry = record()) {
     sentCodes: new Map(),
     rejectedAsks: new Set(),
     stoppedAsks: new Set(),
+    restarts: new Set(),
     askFills: new Set(),
     vars: { origin: "https://probe.example" },
     recipes: { withdrawn: vi.fn(async () => false) },
@@ -347,4 +348,129 @@ describe("stale-document guards around skipped reads", () => {
     expect(calls.saveSession).not.toHaveBeenCalled();
     expect(calls.admitRecipe).not.toHaveBeenCalled();
   });
+});
+
+describe("a login that ended at a challenge starts again once (ADR 0027, 2026-12-19)", () => {
+  const challenge = (overrides: Partial<LoginAttemptMetadata> = {}) =>
+    record({ state: "blocked", outcome: "challenge", ...overrides });
+  const key = `1 ${origin}`;
+
+  it("stores the restart mark before letting the login go, not an ask", async () => {
+    const h = harness(challenge());
+    h.ctx.start = { path: "/signin" };
+    calls.forget.mockImplementation(async () => {
+      expect(h.rt.restarts.has(key)).toBe(true);
+      expect(calls.saveSession).toHaveBeenCalledOnce();
+    });
+    expect(await h.run()).toEqual({ ok: true });
+    expect([...h.rt.restarts]).toEqual([key]);
+    expect(h.rt.stoppedAsks.size).toBe(0);
+    expect(calls.admitRecipe).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the mark when a newer page replaced the one that let the login go", async () => {
+    const h = harness(challenge());
+    h.ctx.start = { path: "/signin" };
+    calls.forget.mockImplementation(async () => {
+      h.rt.documents.delete(h.ctx.key);
+    });
+    expect(await h.run()).toEqual({ ok: false, reason: "stale-document" });
+    expect([...h.rt.restarts]).toEqual([key]);
+    expect(calls.admitRecipe).not.toHaveBeenCalled();
+  });
+
+  it("drops the mark again when it could not be stored", async () => {
+    const h = harness(challenge());
+    h.ctx.start = { path: "/signin" };
+    calls.saveSession.mockRejectedValue(new Error("quota"));
+    expect(await h.run()).toEqual({ ok: false, reason: "storage-unavailable" });
+    expect(h.rt.restarts.size).toBe(0);
+    expect(calls.forget).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])("ends a watch the same way, picked: %s", async (picked) => {
+    const h = harness(
+      challenge({
+        state: "watching",
+        watch: { since: now - 60_000, documentId: "watch-page", pages: 0 },
+      }),
+    );
+    h.ctx.start = { path: "/signin" };
+    if (picked)
+      h.rt.picked.set(1, {
+        tabId: 1,
+        origin,
+        documentId: "earlier",
+        attemptId: "attempt",
+        connectionId: "connection",
+        itemId: "item",
+        makeDefault: false,
+        waitedMs: 0,
+      });
+    expect(await h.run()).toEqual({ ok: true });
+    expect([...h.rt.restarts]).toEqual(picked ? [] : [key]);
+    expect([...h.rt.stoppedAsks]).toEqual(picked ? [key] : []);
+    expect(calls.saveSession).toHaveBeenCalledOnce();
+    expect(calls.reportAttempt).toHaveBeenCalledWith(
+      h.rt,
+      expect.objectContaining({ outcome: "challenge-abandoned" }),
+      undefined,
+    );
+  });
+
+  it("keeps a picked account's pick when the ask could not be stored", async () => {
+    const h = harness(challenge());
+    h.ctx.start = { path: "/signin" };
+    const pick = {
+      tabId: 1,
+      origin,
+      documentId: "earlier",
+      attemptId: "attempt",
+      connectionId: "connection",
+      itemId: "item",
+      makeDefault: false,
+      waitedMs: 0,
+    };
+    h.rt.picked.set(1, pick);
+    calls.saveSession.mockRejectedValueOnce(new Error("quota"));
+    expect(await h.run()).toEqual({ ok: false, reason: "storage-unavailable" });
+    expect(h.rt.picked.get(1)).toBe(pick);
+    expect(h.rt.stoppedAsks.size + h.rt.restarts.size).toBe(0);
+    // The next page still asks, not starting again with the site's usual account.
+    expect(await h.run()).toEqual({ ok: true });
+    expect([...h.rt.stoppedAsks]).toEqual([key]);
+    expect(h.rt.restarts.size).toBe(0);
+  });
+
+  it.each(["restarted", "picked", "switched", "fill-only", "frame"] as const)(
+    "asks instead after a login that was %s",
+    async (kind) => {
+      const h = harness(
+        challenge({
+          ...(kind === "restarted" ? { restarted: true } : {}),
+          ...(kind === "switched" ? { accountSwitched: true } : {}),
+          ...(kind === "fill-only" ? { fillOnly: true } : {}),
+          ...(kind === "frame"
+            ? { document: { origin, tabId: 1, frameId: 3, documentId: "earlier" } }
+            : {}),
+        }),
+      );
+      h.ctx.start = { path: "/signin" };
+      if (kind === "picked")
+        h.rt.picked.set(1, {
+          tabId: 1,
+          origin,
+          documentId: "earlier",
+          attemptId: "attempt",
+          connectionId: "connection",
+          itemId: "item",
+          makeDefault: false,
+          waitedMs: 0,
+        });
+      await h.run();
+      expect(h.rt.restarts.size).toBe(0);
+      if (kind !== "fill-only" && kind !== "frame") expect([...h.rt.stoppedAsks]).toEqual([key]);
+      if (kind === "picked") expect(h.rt.picked.size).toBe(0);
+    },
+  );
 });

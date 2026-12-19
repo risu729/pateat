@@ -44,6 +44,8 @@ export function createAttemptMetadata(input: {
   /** The origin of the tab's page, for a frame's login. */
   pageOrigin?: string;
   accountSwitched?: boolean;
+  /** It starts again after the tab's login ended at a challenge (ADR 0027). */
+  restarted?: boolean;
   fillOnly?: boolean;
   signInFill?: boolean;
   fillPermissionSource?: "site" | "default";
@@ -115,6 +117,7 @@ export function createAttemptMetadata(input: {
     maxRetries: 2,
     usedOperationIds: [],
     ...(input.accountSwitched ? { accountSwitched: true } : {}),
+    ...(input.restarted ? { restarted: true } : {}),
     ...(input.fillOnly ? { fillOnly: true } : {}),
     ...(input.signInFill
       ? {

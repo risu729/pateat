@@ -160,6 +160,11 @@ export const attemptMetadataSchema = v.pipe(
     /** This attempt follows an account switch in its tab; it never clicks another one. */
     accountSwitched: v.optional(v.literal(true)),
     /**
+     * The login started by itself in a tab whose previous login of the origin ended at a
+     * challenge (ADR 0027 amendment of 2026-12-19): if it ends at one too, the tab asks.
+     */
+    restarted: v.optional(v.literal(true)),
+    /**
      * When the stored record last changed, in epoch milliseconds; another tab's login
      * that has not succeeded holds its origin for a limited time after it (ADR 0022).
      */

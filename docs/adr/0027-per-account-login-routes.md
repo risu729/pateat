@@ -2520,3 +2520,34 @@ separate rule for sent codes):
   `89ae74a6`, the split was taken but the handler was still refused with `words-unsent`:
   the description found no code field there, so it sent no `nearCode`, and the service
   read no code source.
+
+## Amendment 2026-12-19: a login that ended at a challenge starts again
+
+On 2026-12-19 in the owner's Chrome (build `4758de11`), a Zenn mailed-code login ended
+`challenge` after its watch ran out (12:53:14 UTC). When the sign-in page was opened
+again in that tab, nothing was filled and no login started (13:09:38 to 13:11:22 UTC,
+`login.refused` `no-route` `password-empty:no-passkey`): the tab asked, as the release
+rule above says, and a `sent` login has nothing to fill without pressing its button. A
+new tab started at once. The owner chose (decision card, 15:36:41 UTC) that a login that
+ended at a challenge starts again when its sign-in page is opened again in the same tab.
+
+Decision (the owner's choice; the details are an agent's):
+
+- A login of the tab's page that ended at a challenge (`challenge`, after its watch ran
+  out or it left the site, or `challenge-abandoned`, when its first step showed in a new
+  page while it was watched) no longer makes the tab ask. The tab's next page that shows
+  the recipe's first step logs in as a new tab would, pressing its buttons, and a `sent`
+  login sends a new mail. Until that page shows, the tab keeps watching for it, as
+  before.
+- Once: the new login records `restarted`. If it ends at a challenge too, the tab asks
+  and only fills, as before this amendment, so a site that goes back to its sign-in page
+  by itself after a challenge, as Oracle Cloud did on 2026-10-13, never sends a request
+  or a mail again and again. The tab's mark that its next login is that restart is kept
+  with the tab's asks in session storage (`session:pateat.login-restarts.v1`), stored
+  before the ended login is let go, so a page replaced before the restart starts, or a
+  restarted worker, does not lose it. The tab's next login of the origin takes the mark.
+- A login with an account the person picked in the popup, or switched to, still makes
+  the tab ask: a new start would take the site's usual account instead.
+- A login watched after a result read as unknown (`watch-abandoned`), one that
+  stopped after a submission for another reason, a rejected one, a fill-only login and
+  a login in a frame still make the tab ask, as before.

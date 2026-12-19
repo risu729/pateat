@@ -308,8 +308,9 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
     }
     const abandoned = (outcome: string, tabId = 1) =>
       expect.objectContaining({ type: "attempt", tabId, state: "blocked", outcome });
-    it("ends a watch that never signed in when its first step shows again: this tab only fills", async () => {
-      const { h } = await watched();
+    it("starts a login that ended at a challenge again, once, when its first step shows again", async () => {
+      // Its restart ends at a challenge too.
+      const { h } = await watched(["challenge"]);
       const steps = executed().length;
       // The approval expired and the site went back to its sign-in page (owner, 2026-10-13).
       expect(await open(h, "/signin", ["password", "login"], 0)).toEqual({
@@ -320,16 +321,35 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
       expect(await h.hello({ documentId: "document-signin" })).toEqual({ ok: true });
       await vi.advanceTimersByTimeAsync(5_000);
       expect(reports).toHaveBeenCalledWith(abandoned("challenge-abandoned"));
-      expect(fake.state.session["pateat.login-stopped-asks.v1"]).toEqual([{ tabId: 1, origin }]);
-      // The tab fills the form once, without pressing anything (ADR 0021 D).
+      // The tab logs in again by itself and presses the button (owner, 2026-12-19).
+      expect(fake.state.session["pateat.login-stopped-asks.v1"] ?? []).toEqual([]);
       expect(
         executed()
           .slice(steps)
           .map((step) => step.kind),
+      ).toEqual(["fill", "click"]);
+      await until(settled("watching", "challenge"), 10_000);
+      expect(status()).toMatchObject([{ restarted: true }]);
+      // Its mark, stored before the first login was let go, went with the restart.
+      expect(fake.state.session["pateat.login-restarts.v1"]).toEqual([]);
+      // That login ends at a challenge too: the tab then fills once, without pressing
+      // anything (ADR 0021 D), and asks.
+      const again = executed().length;
+      fake.state.pageUrl = `${origin}/signin`;
+      fake.state.observedPath = "/signin";
+      fake.state.present = new Set(["password", "login"]);
+      expect(await h.hello({ documentId: "document-signin-again" }, false)).toEqual({
+        ok: true,
+        starts: expect.any(Array),
+      });
+      expect(await h.hello({ documentId: "document-signin-again" })).toEqual({ ok: true });
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(fake.state.session["pateat.login-stopped-asks.v1"]).toEqual([{ tabId: 1, origin }]);
+      expect(
+        executed()
+          .slice(again)
+          .map((step) => step.kind),
       ).toEqual(["fill"]);
-      expect(reports).toHaveBeenCalledWith(
-        expect.objectContaining({ type: "start", tabId: 1, fillOnly: true }),
-      );
       expect(reports).toHaveBeenCalledWith(
         expect.objectContaining({
           type: "refused",
@@ -340,6 +360,9 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
       );
       expect(fake.state.badges[1]?.title).toBe(
         "Pateat: the last login on this site stopped in this tab. Click to choose an account.",
+      );
+      expect(reports).toHaveBeenCalledWith(
+        expect.objectContaining({ type: "start", tabId: 1, fillOnly: true }),
       );
       const popup = {
         id: "synthetic-extension",
@@ -357,12 +380,6 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
           .slice(before)
           .map((step) => step.kind),
       ).toEqual(["fill", "click"]);
-      expect(reports).not.toHaveBeenCalledWith(
-        expect.objectContaining({ type: "start", tabId: 2, fillOnly: true }),
-      );
-      expect(reports).not.toHaveBeenCalledWith(
-        expect.objectContaining({ type: "refused", tabId: 2, reason: "account-asked" }),
-      );
     });
     it("keeps the site from another tab while the watch lasts, so no second code is sent", async () => {
       const { h } = await watched();
@@ -595,7 +612,7 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
           .map((step) => step.kind),
       ).toEqual(["fill", "click"]);
     });
-    it("ends a watched login that leaves its origin where it stopped, so its form is no logout", async () => {
+    it("ends a watched login that leaves its origin where it stopped, and starts it again", async () => {
       const { h } = await watched();
       // The site's timeout goes through another origin, which shows no signed-in page, past
       // the password's 30 seconds (ADR 0022).
@@ -606,16 +623,17 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
       ).toMatchObject({ ok: false });
       expect(status()).toMatchObject([{ state: "blocked", outcome: "challenge" }]);
       expect(status()![0]).not.toHaveProperty("watch");
-      // Once the hold ends, the tab's own sign-in page asks and only fills.
+      // Once the hold ends, the tab's own sign-in page logs in again, as it ended at a
+      // challenge (owner, 2026-12-19).
       await vi.advanceTimersByTimeAsync(5 * 60_000);
       const steps = executed().length;
       expect(await signInPage(h, 1, "back")).toEqual({ ok: true });
-      expect(fake.state.session["pateat.login-stopped-asks.v1"]).toEqual([{ tabId: 1, origin }]);
+      expect(fake.state.session["pateat.login-stopped-asks.v1"] ?? []).toEqual([]);
       expect(
         executed()
           .slice(steps)
           .map((step) => step.kind),
-      ).toEqual(["fill"]);
+      ).toEqual(["fill", "click"]);
       // Another tab logs in as before.
       const before = executed().length;
       expect(await signInPage(h, 2, "other-tab")).toEqual({ ok: true });
@@ -625,7 +643,7 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
           .map((step) => step.kind),
       ).toEqual(["fill", "click"]);
     });
-    it("asks on a page the watch followed once its first step shows after the watch", async () => {
+    it("starts again on a page the watch followed once its first step shows after the watch", async () => {
       const { h } = await watched(["unclear"]);
       await open(h, "/next");
       const steps = executed().length;
@@ -636,13 +654,15 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
       fake.state.present = new Set(["password", "login"]);
       expect(await h.hello({ documentId: "document-next" })).toEqual({ ok: true });
       await vi.advanceTimersByTimeAsync(5_000);
-      expect(fake.state.session["pateat.login-stopped-asks.v1"]).toEqual([{ tabId: 1, origin }]);
+      // The login ended at a challenge when its watch ran out: it starts again (owner,
+      // 2026-12-19).
+      expect(fake.state.session["pateat.login-stopped-asks.v1"] ?? []).toEqual([]);
       expect(
         executed()
           .slice(steps)
           .map((step) => step.kind),
-      ).toEqual(["fill"]);
-      expect(status() ?? []).toEqual([]);
+      ).toEqual(["fill", "click"]);
+      expect(status()).toMatchObject([{ restarted: true }]);
     });
     it("ends the watch after 10 minutes where the login stopped", async () => {
       const { h, service } = await watched(["signed-in"]);

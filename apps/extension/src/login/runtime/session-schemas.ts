@@ -33,6 +33,13 @@ export const CHOICES_KEY = "session:pateat.login-choices.v1";
 export const STOPPED_ASKS_KEY = "session:pateat.login-stopped-asks.v1";
 
 /**
+ * Tabs whose login of an origin ended at a challenge and starts again by itself when its
+ * first step shows on a later page; that restarted login is not started again (ADR 0027
+ * amendment of 2026-12-19).
+ */
+export const RESTARTS_KEY = "session:pateat.login-restarts.v1";
+
+/**
  * Tabs whose login of an origin the site rejected; they ask for an account, and so do the
  * origin's other tabs while one asks, each filling a page once without pressing anything
  * (ADR 0021 D).
