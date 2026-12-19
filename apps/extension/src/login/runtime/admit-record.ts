@@ -225,13 +225,18 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
     // Nor does a wait for a code sent to the person outlive it (ADR 0092).
     forgetSentCode(rt, watchedLogin.id);
     if (rt.picked.get(tabId)?.attemptId === watchedLogin.id) rt.picked.delete(tabId);
-    // The tab must keep asking after a restart, so its ask is stored first.
-    rt.stoppedAsks.add(watchedKey);
-    try {
-      await saveSession(rt);
-    } catch {
-      rt.stoppedAsks.delete(watchedKey);
-      return ctx.refuse("storage-unavailable");
+    // A login watched after a challenge starts again in this page, once (ADR 0027
+    // amendment of 2026-12-19); any other the tab asks for, and it must keep asking after
+    // a restart, so its ask is stored first.
+    const again = startsAgain(watchedLogin) && tabId === ctx.document.tabId;
+    if (!again) {
+      rt.stoppedAsks.add(watchedKey);
+      try {
+        await saveSession(rt);
+      } catch {
+        rt.stoppedAsks.delete(watchedKey);
+        return ctx.refuse("storage-unavailable");
+      }
     }
     reportAttempt(
       rt,
@@ -249,6 +254,7 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
     // A page of that tab admitted meanwhile may have resumed the record; it stops too.
     if (rt.attempts.get(tabId)?.metadata.id === watchedLogin.id) rt.attempts.delete(tabId);
     if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
+    if (again) ctx.restarted = true;
     return undefined;
   };
 
@@ -431,14 +437,22 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
     if (rt.attempts.get(ctx.document.tabId)?.metadata.id === released.id)
       rt.attempts.delete(ctx.document.tabId);
     forgetSentCode(rt, released.id);
-    if (rt.picked.get(ctx.document.tabId)?.attemptId === released.id)
+    const unpicked =
+      rt.picked.get(ctx.document.tabId)?.attemptId === released.id &&
       rt.picked.delete(ctx.document.tabId);
-    rt.stoppedAsks.add(ctx.askKey);
-    try {
-      await saveSession(rt);
-    } catch {
-      rt.stoppedAsks.delete(ctx.askKey);
-      return ctx.refuse("storage-unavailable");
+    // A login that ended at a challenge starts again, once (ADR 0027 amendment of
+    // 2026-12-19); the tab asks after any other.
+    const again = startsAgain(released);
+    if (again) {
+      if (unpicked) void quietly(rt, () => saveSession(rt));
+    } else {
+      rt.stoppedAsks.add(ctx.askKey);
+      try {
+        await saveSession(rt);
+      } catch {
+        rt.stoppedAsks.delete(ctx.askKey);
+        return ctx.refuse("storage-unavailable");
+      }
     }
     try {
       await forget(rt, ctx.askKey);
@@ -447,7 +461,23 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
     }
     if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
     ctx.recorded = undefined;
+    if (again) ctx.restarted = true;
   }
 
   return admitRecipe(rt, ctx);
+}
+
+/**
+ * Whether a tab's login that ended starts again by itself when its first step shows in a
+ * new page of the tab (owner, 2026-12-19, ADR 0027): one that ended at a challenge, in the
+ * tab's page, that was not itself such a restart. Any other asks, as before.
+ */
+export function startsAgain(login: LoginAttemptMetadata): boolean {
+  return (
+    (login.outcome === "challenge" || login.outcome === "challenge-abandoned") &&
+    login.restarted !== true &&
+    login.document.frameId === 0 &&
+    login.fillOnly !== true &&
+    login.signInFill !== true
+  );
 }

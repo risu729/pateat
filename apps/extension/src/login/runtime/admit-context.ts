@@ -45,6 +45,11 @@ export type AdmitContext = {
    * 0092, delivery 8).
    */
   relogin?: true;
+  /**
+   * This admission released the tab's login that ended at a challenge, so the login it
+   * starts is that login started again (ADR 0027 amendment of 2026-12-19).
+   */
+  restarted?: true;
   askKey: string;
   ask: AskReason | undefined;
   switched: boolean;

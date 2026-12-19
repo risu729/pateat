@@ -294,10 +294,13 @@ describe("the sent route's guards and first run (ADR 0092, delivery 8)", () => {
       expect(waits.registerCodeWait).toHaveBeenCalledTimes(1);
     }, 10_000);
 
-    it("ends the watch, unopened, when the person goes back to the sign-in page", async () => {
+    it("ends the watch, unopened, and starts again when the person goes back to the sign-in page", async () => {
       pressSends();
       const arrived = Promise.withResolvers<void>();
+      let asked = 0;
       const waits = codeWaits(async () => {
+        // The login started again waits for its own mail, which does not come here.
+        if (++asked > 1) return new Promise<never>(() => undefined);
         await arrived.promise;
         return { ...linked };
       });
@@ -306,17 +309,21 @@ describe("the sent route's guards and first run (ADR 0092, delivery 8)", () => {
       await vi.waitFor(() => expect(status()).toMatchObject([{ state: "watching" }]), {
         timeout: 6_000,
       });
-      // Back on the email page in a new document: the watched login is abandoned, and the
-      // page asks instead of pressing again (ADR 0027).
+      // Back on the email page in a new document: the watched login is abandoned, and as
+      // it ended at a challenge, the page logs in again and sends a new mail (owner,
+      // 2026-12-19, ADR 0027).
+      const first = status()![0]!["id"];
       fake.state.observedPath = "/signin";
       fake.state.pageUrl = `${origin}/signin`;
       fake.state.present = new Set(["email", "continue"]);
       await h.hello({ documentId: "back-document" });
-      await vi.waitFor(() => expect(status() ?? []).toEqual([]), { timeout: 6_000 });
+      await vi.waitFor(() => expect(presses()).toBe(2), { timeout: 6_000 });
+      expect(status()).toMatchObject([{ restarted: true }]);
+      expect(status()![0]!["id"]).not.toBe(first);
+      expect(waits.registerCodeWait).toHaveBeenCalledTimes(2);
+      // The abandoned login's link never opens.
       arrived.resolve();
       await vi.waitFor(() => expect(waits.awaitCodeWait).toHaveBeenCalled());
-      expect(presses()).toBe(1);
-      expect(waits.registerCodeWait).toHaveBeenCalledTimes(1);
       expect(fake.state.tabUpdates).toEqual([]);
       expect(waitReports(report).map(([outcome]) => outcome)).not.toContain("opened");
     }, 10_000);

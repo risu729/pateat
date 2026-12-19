@@ -745,6 +745,7 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
         document: ctx.document,
         ...(ctx.document.frameId === 0 ? {} : { pageOrigin: ctx.siteOrigin }),
         accountSwitched: ctx.switched,
+        ...(ctx.restarted ? { restarted: true } : {}),
         fillOnly: "fillOnly" in plan,
         signInFill: "signInFill" in plan,
         fillPermissionSource: signInPermission(snapshot.snapshot.settings, ctx.live).source,

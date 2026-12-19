@@ -402,7 +402,8 @@ the person; on Sony Bank (04:16 UTC) a password login whose result settled as un
 saw its sign-in page again, was logged `login.logout` `watched`, and every other tab of
 the site then only filled. Now such a login ends `challenge-abandoned` (from a
 `challenge`) or `watch-abandoned` (from a result settled as unknown), and only the
-watched login's tab asks and fills without pressing anything, as after a stopped login
+watched login's tab asks and fills without pressing anything (but after a challenge,
+which starts again once: ADR 0027 amendment of 2026-12-19), as after a stopped login
 above (`pateat.login-stopped-asks.v1`, `logged-out` with `stopped-login`). The site's
 other tabs and new tabs log in as before, which may show the challenge again there.
 Since 2026-10-23 (owner) only the watched tab's own first step ends the watch; until it

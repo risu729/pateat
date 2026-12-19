@@ -297,6 +297,12 @@ describe("production login document admission", () => {
         false,
       ],
       ["blocked challenge", "challenge", idle, false],
+      [
+        "blocked challenge of a login started again",
+        "challenge",
+        { ...idle, restarted: true },
+        false,
+      ],
     ] as const)(
       "decides whether the tab's own %s record lets a new page of it log in",
       async (_name, outcome, extra, released) => {
@@ -342,7 +348,12 @@ describe("production login document admission", () => {
           expect(await restarted.hello({ documentId: "next-page" })).toEqual({ ok: true });
           await vi.waitFor(() => expect(executes().length).toBeGreaterThan(sent));
           if (released) expect(at(origin)?.id).not.toBe(record!.id);
-          else {
+          else if (outcome === "challenge" && !("restarted" in extra)) {
+            // A login that ended at a challenge starts again once its form shows again, as
+            // a new login that remembers it (owner, 2026-12-19, ADR 0027).
+            expect(at(origin)).toMatchObject({ restarted: true });
+            expect(at(origin)?.id).not.toBe(record!.id);
+          } else {
             // Once the form shows again, the tab asks for an account and only fills, so it
             // never submits again (ADR 0021 D).
             await vi.waitFor(async () => expect(await restarted.login.active()).toBe(false));
