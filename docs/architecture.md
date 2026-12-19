@@ -4238,29 +4238,39 @@ can read a filled value anyway, with the gaps the ADR lists), drawn at an opacit
 least 0.5 with every element around them and through no SVG filter or mask, their text
 not transparent; in a frame, whole inside the frame's viewport within a pixel's rounding
 and whole in the tab's view as Chromium's observer reads each input afresh, in a frame
-its visibility tracking reads as shown and uncovered, and each frame element around it
-of the frame's own origin not masked, clipped by a `clip-path` other than an `inset()`
-or reference box, filtered or transparent) and are sent nowhere it refuses, then asks
-for its values (`card.fill.authorize`) with its destinations off its origin, which the
-worker allows only on https and the document's or the top page's registrable domain. The
-worker makes each document's values when it asks, answers once every document has its
-own and the tab is unchanged, and each document gets only its own values, once the one
-before it filled and the tab, its state and the settings are read again; a frame's
-document gets them only once the tab's top document vouched for its frame element and
-each one around it by the same rules (`card.fill.frame`, as the observer inside a frame
-of another origin sees no mask around it and only a clip's bounding box) and the frame
-reported the nonce that vouch posted it; for a frame a frame of the page's site
-described, that frame's document vouches for its element first, and the top document
-for that frame's. A document that cannot fill stops the fill, and
-each one that filled is told to take its values back (`card.fill.clear`); one still
-unanswered a second past the fill's 15-second bound is given up, which ends the fill and
-the tab's lock, and is sent `card.fill.clear` too, so a fill still running there stops
-and takes back what it typed. Each document types its values in, replacing what the
-inputs held; a brand is chosen by its name in an option's or radio button's text. A
-replaced input, a new destination or the page emptying a value takes the values back
-(`form-changed`) until the form is submitted, the document is left, each filled input
-was edited or is gone, or 10 minutes pass. Each document and fill logs a local-only
-`card.fill` line.
+its visibility tracking reads as shown and uncovered (or, when it cannot confirm that,
+as in a Chrome that reads every element as covered, by its area in view alone, each
+document around the frame then reading what covers its inputs as below), and each frame
+element around it of the frame's own origin not masked, clipped by a `clip-path` other
+than an `inset()` or reference box, filtered or transparent) and are sent nowhere it
+refuses, then asks for its values (`card.fill.authorize`) with its destinations off its
+origin, which the worker allows only on https and the document's or the top page's
+registrable domain. The worker makes each document's values when it asks, answers once
+every document has its own and the tab is unchanged, and each document gets only its own
+values, once the one before it filled and the tab, its state and the settings are read
+again; a frame's document gets them only once the tab's top document vouched for its
+frame element and each one around it by the same rules (`card.fill.frame`, as the
+observer inside a frame of another origin sees no mask around it and only a clip's
+bounding box) and the frame reported the nonce that vouch posted it; for a frame a frame
+of the page's site described, that frame's document vouches for its element first, and
+the top document for that frame's. A frame read by area alone sends where its inputs lie
+in its viewport, and each of those documents also refuses it when a frame element up to
+it is transformed other than moved, filtered or blended, or when anything drawn there
+covers the inputs' boxes moved into its viewport, read by the same rule as a top page's
+input (a layer that draws nothing and another extension's closed overlay do not count);
+the worker has them read the boxes the frame answers once more after the typing, and
+takes the values back when they refuse. A refusal's `card.fill` line names the check and
+the document around the frame that found it (`around`: `top`, `frame-1`, ...;
+[ADR 0035 amendment of 2026-12-19](adr/0035-page-kinds-per-site.md#amendment-2026-12-19-frames-when-the-browser-cannot-confirm-visibility)).
+A document that cannot fill stops the fill, and each one that filled is told to take its
+values back (`card.fill.clear`); one still unanswered a second past the fill's 15-second
+bound is given up, which ends the fill and the tab's lock, and is sent `card.fill.clear`
+too, so a fill still running there stops and takes back what it typed. Each document
+types its values in, replacing what the inputs held; a brand is chosen by its name in an
+option's or radio button's text. A replaced input, a new destination or the page
+emptying a value takes the values back (`form-changed`) until the form is submitted, the
+document is left, each filled input was edited or is gone, or 10 minutes pass. Each
+document and fill logs a local-only `card.fill` line.
 
 The manifest's command `fill_card`, with no suggested key, is the card shortcut
 ([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-keyboard-shortcut);

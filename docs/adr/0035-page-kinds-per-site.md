@@ -17,11 +17,14 @@ section with its **Fill**, default cards and the keyboard shortcut. The
 [amendment of 2026-12-18](#amendment-2026-12-18-card-frames-inside-a-frame-of-the-pages-site)
 lets the document of a frame of the page's site describe the frames it shows, as the
 card frame of [#1300](https://github.com/risu729/pateat/issues/1300) inside a frame of
-`shop.oracle.com`; it is built. Its check in a real Chrome on the page of
-[#1300](https://github.com/risu729/pateat/issues/1300) is pending. Deliveries 2 and 3
-conservatively leave code inputs and software keyboards to the person. Delivery 3's
-session scope and conservative input limits are recorded below. Amends
-[ADR 0012](0012-inference-request-log.md) (retention of evaluation rows) and
+`shop.oracle.com`; it is built. The
+[amendment of 2026-12-19](#amendment-2026-12-19-frames-when-the-browser-cannot-confirm-visibility)
+has the documents around a card frame read it with Pateat's own checks when the browser
+cannot confirm the frame visible, as in the owner's Chrome; it is built. Their check in
+a real Chrome on the page of [#1300](https://github.com/risu729/pateat/issues/1300) is
+pending. Deliveries 2 and 3 conservatively leave code inputs and software keyboards to
+the person. Delivery 3's session scope and conservative input limits are recorded below.
+Amends [ADR 0012](0012-inference-request-log.md) (retention of evaluation rows) and
 [ADR 0024](0024-settings-profiles.md) (two more profile parts). Amended on 2026-10-18 by
 [ADR 0012](0012-inference-request-log.md#amendment-2026-10-18-rows-for-a-real-page-corpus)
 ([below](#amendment-2026-10-18-request-log-rows)): the request log's recipe ID and
@@ -1992,6 +1995,14 @@ The card the popup preselects follows the order of the
   fill and the tab's lock end, and that document is sent `card.fill.clear` too, which a
   fill still running there honours by stopping at its next check, taking back what it
   typed and watching nothing. Each document gets only its own inputs' values.
+- Since the
+  [amendment of 2026-12-19](#amendment-2026-12-19-frames-when-the-browser-cannot-confirm-visibility),
+  a frame whose visibility Chromium's tracking cannot confirm before the values are
+  asked for is read by its area in view alone, and each page around it reads the frame
+  element with the checks above instead: not transformed other than moved, not filtered
+  or blended, and nothing drawn over the boxes of the frame's inputs, at the points and
+  by the rules of an input's cover check, before the values are given and once they are
+  typed. The known gaps above apply to each page around such a frame too.
 - The values are made in the worker by ADR 0061's rules (`detailValue`,
   `detailFieldValues`): the number's digits cut into its digit groups by each group's
   `maxlength`, the expiry date in the judged format or its month and year parts (a
@@ -2399,3 +2410,110 @@ The agent's choices, not confirmed by the owner:
   that document posts directly, binds; the poster's origin still decides.
 - The worker keeps which frames it asked for their frame elements in memory only; a
   restarted worker hears their new frame elements again after its next look.
+
+## Amendment 2026-12-19: frames when the browser cannot confirm visibility
+
+On [#1300](https://github.com/risu729/pateat/issues/1300) in the owner's Chrome (Beta
+160 with extensions), **Fill** on Oracle Cloud's "Add payment method" filled nothing:
+the card frame's line was `reason: input-hidden`, `stage: frame`, `check: frame-hidden`
+(build `89c91fc0`, 2026-12-19 16:00 and 16:15 UTC). A frame's document read whether it
+shows with the observer's visibility tracking (`isVisible` of an `IntersectionObserver`
+with `trackVisibility`), and in that Chrome `isVisible` was `false` for every ordinary
+element of every page checked, with nothing to be seen over them: a paragraph and boxes
+of `example.com`, a fixed box at a `z-index` of 1000000, and a box at 2147483647 placed
+first in `<html>`; only that box placed last in `<body>` read `true`. Chrome 156 without
+extensions, and the cloud Chromium on `zenn.dev` and `oracle.com`, read `true`. The
+cause is not known: an extension's invisible layer, or a change of `isVisible` in Chrome
+160. So in that Chrome no card input inside a frame could ever be filled, while inputs
+of the top page, which Pateat checks itself (`uncovered`), could.
+
+Decision (owner, 2026-12-19 17:08 UTC, on a decision card after a subagent-reviewed
+proposal, option A, 「外側の文書ごとに自前の確認でやり直す」, "check again with Pateat's
+own checks in each outer document"; the owner had said that an invisible cover is no
+cover and should be ignored): when the browser cannot confirm that a frame is visible,
+its frame is no longer refused at once; every document around it reads it with Pateat's
+own checks instead, the same checks the top page's inputs get. When the browser reads
+the frame as visible, nothing changes. Rejected: doing so only when Pateat finds a layer
+that draws nothing (option B), which does not help when the cause is another extension's
+closed overlay or the browser, and is no stronger against a page that places such a
+layer itself; and keeping the refusal with a note in the popup (option C).
+
+What is built:
+
+- The frame (`checkAndFill` in `apps/extension/src/login/content-card-fill.ts`): when
+  the observer's reading of the frame, or of an input against the frame's visible part,
+  is not visible but its area alone passes (`FrameShown.shown({ area: true })`,
+  `insideFrameArea(..., { area: true })`), the frame reads itself by area from then on:
+  its viewport in the tab's view, each input whole in the tab's view, nothing in the
+  frame over it. Clipping and being out of view still stop it. From the ask for values
+  on, the mode no longer changes, so a frame the browser read as visible then is still
+  read so while it types, as before. A frame read by area sends with
+  `card.fill.authorize` where its inputs lie in its own viewport (`area`: each input's
+  or select's box, a radio group's buttons and labels, at most 48 boxes, and the
+  viewport's size), and once it has typed, its answer carries the boxes of the inputs it
+  filled (for a radio group, the button chosen and its labels).
+- The worker (`authorize` and the document's answer in
+  `apps/extension/src/login/card-fill.ts`, `frameVouched` in `card-fill-frame.ts`): with
+  an area, `card.fill.frame` carries it to each document around the frame, innermost
+  first, as the frame's vouches already went (the document of a frame of the page's site
+  that described the card frame, then the top document); each answers the area in its
+  own viewport, which the next one out reads. After a frame read by area answers that it
+  filled, the worker asks again with the area of its answer; a refusal, or an answer
+  without an area, fails the document (`input-hidden`) and every document holding values
+  is told to take them back (`card.fill.clear`), as when another document fails.
+- Each document around the frame (`vouchForFrame` and `frameChainShown` in
+  `content-card-form.ts`, `frameAreaShown` in
+  `apps/extension/src/page/frame-covered.ts`) reads each frame element from the one it
+  described up to itself, through the frames of its own origin between, as before
+  (`frameElementShown`), and with an area also:
+  - neither the frame element nor an element it is drawn through has a `transform` other
+    than a 2D translation, a `rotate` of an angle other than zero, a `scale` other than
+    1, a `translate` along the third axis or an `offset-path` (`transformed`), nor any
+    `filter` or a `mix-blend-mode` other than `normal` (`filtered`); an opacity under
+    0.5 was already refused;
+  - each box, moved into this document's viewport by the frame element's content box
+    (its border box less its borders and padding at its CSS zoom) and scaled by that
+    box's size against the frame's viewport, is read at the points an input's cover
+    check reads (`probePoints`, those inside the viewport) by the same rule as an input
+    of the top page (`uncovered`) against the frame element: anything that draws there
+    over it refuses it (`covered`), an image, a video or a frame included; an element
+    that draws nothing there, such as a transparent layer over the whole page that lets
+    clicks through, and another extension's closed overlay are not counted; a box with
+    no part in this document's viewport is not read, and with none read the frame is
+    refused (`out-of-view`).
+- Logs: a refused frame's `card.fill` line names `stage: frame`, the check (`covered`,
+  `transformed`, `filtered`, `out-of-view`, `frame-hidden`, or `unvouched` when a
+  document did not answer, answered without the area, or another frame reported the
+  nonce) and, new, `around`: the document that refused it, `top` or `frame-1` (a frame
+  of the top page), `frame-2` and deeper. A refusal before the values keeps the reason
+  `not-authorized`; one after the typing is `input-hidden` with how many inputs were
+  given values (`typed`).
+
+What this weakens: when the browser cannot confirm a frame visible, the frame is checked
+to the level of the top page's inputs, no more. The checks' known gaps listed in the
+[implementation of the popup's Fill](#implementation-of-the-popups-fill) apply to the
+page around the frame too: text shadows, a `drop-shadow()` past its element's box,
+custom scrollbars, and a page's own closed shadow root right under `<body>` or `<html>`,
+which is read as another extension's overlay and not counted, are not seen. As before,
+these checks are defence in depth: the page's own scripts can read what is typed. In the
+owner's Chrome a cover that does draw something would still stop the fill, and its line
+then names the document that found it.
+
+The agent's choices, not confirmed by the owner:
+
+- `mix-blend-mode` other than `normal` counts as a filter, as a blend can hide a frame
+  as fully as a filter.
+- The boxes are scaled by the frame element's content box against the frame's viewport
+  size, so a CSS `zoom` around the frame moves them correctly; a frame's own report of
+  its boxes is trusted, as the frame is the document the values go to.
+- The second reading runs in the worker once the frame answered that it filled, after
+  the page's first reaction (at most 500 ms), with the boxes the frame reads then,
+  rather than in the frame between its typing and that wait, so the end-to-end test, in
+  which the test stands for the worker, can read it too; a cover found then takes the
+  values back as another failure does.
+- Only the inputs whose boxes lie in a document's viewport when it reads them are read
+  there: on a frame whose form is taller than the tab's view, the inputs scrolled out of
+  view at the ask and after the typing are not read for covers around the frame, though
+  each was whole in the tab's view when it was filled.
+- A frame the browser reads as visible sends no area, and the documents around it read
+  only what they did before, as the owner's decision leaves that case unchanged.

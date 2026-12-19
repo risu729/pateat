@@ -1,0 +1,162 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { frameAreaOf, frameAreaShown, type FrameArea } from "./frame-covered";
+
+// ADR 0035 amendment of 2026-12-19: what a document around a frame reads of it once the
+// browser could not confirm that the frame is visible, in Chromium. The frames are of the
+// test page's origin, which the reading treats as any other.
+
+const added: Element[] = [];
+afterEach(() => {
+  for (const element of added.splice(0)) element.remove();
+  document.documentElement.removeAttribute("style");
+});
+
+/** Appends `html`'s element to `into` (the body unless given), removed after the test. */
+function add(html: string, into: Element = document.body): HTMLElement {
+  const holder = document.createElement("div");
+  holder.innerHTML = html;
+  const element = holder.firstElementChild as HTMLElement;
+  into.append(element);
+  added.push(element);
+  return element;
+}
+
+/** A frame at the page's top left, styled `style`, once its document of `body` loaded. */
+async function frame(
+  style: string,
+  body = `<input id="number" style="position: absolute; left: 20px; top: 30px; width: 200px; height: 24px; box-sizing: border-box">`,
+  parent: Document = document,
+): Promise<HTMLIFrameElement> {
+  // oxlint-disable-next-line react/iframe-missing-sandbox -- a frame of the page, as a shop's
+  const element = parent.createElement("iframe");
+  element.setAttribute("style", `position: absolute; left: 0; top: 0; ${style}`);
+  element.srcdoc = `<!doctype html><body style="margin: 0">${body}</body>`;
+  const loaded = new Promise((resolve) =>
+    element.addEventListener("load", resolve, { once: true }),
+  );
+  parent.body.append(element);
+  if (parent === document) added.push(element);
+  await loaded;
+  return element;
+}
+
+/** The area of the frame's card number input, as the frame sends it. */
+const areaOf = (element: HTMLIFrameElement): FrameArea =>
+  frameAreaOf(element.contentWindow!, [element.contentDocument!.getElementById("number")!]);
+
+const BASE = "width: 300px; height: 100px; border: 0";
+
+describe("a frame element read for the frame's inputs", () => {
+  it("answers the inputs' boxes in its own viewport, past its border and padding", async () => {
+    const element = await frame(`${BASE}; border: 5px solid; padding: 7px`);
+    expect(frameAreaShown(element, areaOf(element))).toEqual({
+      boxes: [{ left: 32, top: 42, right: 232, bottom: 66 }],
+      width: innerWidth,
+      height: innerHeight,
+    });
+  });
+
+  it("refuses inputs something drawn covers, but not a layer that draws nothing", async () => {
+    const element = await frame(BASE);
+    const area = areaOf(element);
+    // A layer over the whole page that lets clicks through and draws nothing, as some
+    // extensions keep, last in the root element at the highest z-index.
+    add(
+      `<div style="position: fixed; inset: 0; z-index: 2147483647; pointer-events: none"></div>`,
+      document.documentElement,
+    );
+    expect(frameAreaShown(element, area)).toMatchObject({ boxes: [expect.any(Object)] });
+    // A cover over the input that lets clicks through but draws, and an image or a frame.
+    for (const cover of [
+      `<div style="position: absolute; left: 10px; top: 20px; width: 260px; height: 50px; background: white; pointer-events: none"></div>`,
+      `<img alt="" style="position: absolute; left: 10px; top: 20px; width: 260px; height: 50px">`,
+      `<iframe style="position: absolute; left: 10px; top: 20px; width: 260px; height: 50px; border: 0"></iframe>`,
+    ]) {
+      const over = add(cover);
+      expect(frameAreaShown(element, area), cover).toBe("covered");
+      over.remove();
+    }
+    // A cover beside the input, over another part of the frame, does not count.
+    add(
+      `<div style="position: absolute; left: 0; top: 70px; width: 300px; height: 30px; background: white"></div>`,
+    );
+    expect(frameAreaShown(element, area)).toMatchObject({ boxes: [expect.any(Object)] });
+  });
+
+  it("refuses a frame turned, scaled or skewed, but not one moved", async () => {
+    for (const [style, expected] of [
+      ["transform: translate(10px, 5px)", { boxes: [{ left: 30, top: 35 }] }],
+      ["translate: 10px 5px", { boxes: [{ left: 30, top: 35 }] }],
+      ["transform: rotate(10deg)", "transformed"],
+      ["rotate: 1deg", "transformed"],
+      ["transform: scale(1.5)", "transformed"],
+      ["scale: 0.9", "transformed"],
+      ["transform: skewX(10deg)", "transformed"],
+      ["transform: perspective(100px) translateZ(20px)", "transformed"],
+      ["offset-path: path('M 0 0 L 10 10')", "transformed"],
+    ] as const) {
+      // oxlint-disable-next-line no-await-in-loop -- one frame at a time
+      const element = await frame(`${BASE}; ${style}`);
+      const shown = frameAreaShown(element, areaOf(element));
+      if (typeof expected === "string") expect(shown, style).toBe(expected);
+      else
+        expect(shown, style).toMatchObject({ boxes: [expect.objectContaining(expected.boxes[0])] });
+      element.remove();
+    }
+    // A wrapper around the frame counts as the frame element itself does.
+    const wrapper = add(`<div style="transform: rotate(180deg)"></div>`);
+    const inside = await frame(BASE, undefined);
+    wrapper.append(inside);
+    await new Promise((resolve) => inside.addEventListener("load", resolve, { once: true }));
+    expect(frameAreaShown(inside, areaOf(inside))).toBe("transformed");
+  });
+
+  it("refuses a frame drawn through a filter or a blend", async () => {
+    for (const style of ["filter: blur(1px)", "filter: invert(1)", "mix-blend-mode: screen"]) {
+      // oxlint-disable-next-line no-await-in-loop -- one frame at a time
+      const element = await frame(`${BASE}; ${style}`);
+      expect(frameAreaShown(element, areaOf(element)), style).toBe("filtered");
+      element.remove();
+    }
+    document.documentElement.style.filter = "grayscale(1)";
+    const element = await frame(BASE);
+    expect(frameAreaShown(element, areaOf(element))).toBe("filtered");
+  });
+
+  it("reads no input out of its viewport, and refuses when none is in it", async () => {
+    const element = await frame(`${BASE}; top: ${innerHeight + 100}px`);
+    expect(frameAreaShown(element, areaOf(element))).toBe("out-of-view");
+  });
+
+  it("translates the boxes through two frames, read in each document around them", async () => {
+    // The page holds a frame (border 4, padding 6) that holds the card frame (left 50,
+    // top 40, border 2) whose input lies at (20, 30) in its viewport.
+    const outer = await frame(`width: 500px; height: 300px; border: 4px solid; padding: 6px`, "");
+    const inner = await frame(
+      `left: 50px; top: 40px; width: 300px; height: 100px; border: 2px solid`,
+      undefined,
+      outer.contentDocument!,
+    );
+    const middle = frameAreaShown(inner, areaOf(inner));
+    expect(middle).toMatchObject({ boxes: [{ left: 72, top: 72, right: 272, bottom: 96 }] });
+    const top = frameAreaShown(outer, middle as FrameArea);
+    expect(top).toMatchObject({ boxes: [{ left: 82, top: 82, right: 282, bottom: 106 }] });
+    // A cover in the page over that spot refuses the inputs; one in the middle document
+    // over the same spot of its own viewport, which lies elsewhere, refuses them there.
+    const over = add(
+      `<div style="position: absolute; left: 80px; top: 80px; width: 210px; height: 30px; background: white"></div>`,
+    );
+    expect(frameAreaShown(outer, middle as FrameArea)).toBe("covered");
+    over.remove();
+    const between = outer.contentDocument!.createElement("div");
+    between.setAttribute(
+      "style",
+      "position: absolute; left: 70px; top: 70px; width: 210px; height: 30px; background: white",
+    );
+    outer.contentDocument!.body.append(between);
+    expect(frameAreaShown(inner, areaOf(inner))).toBe("covered");
+    expect(frameAreaShown(outer, middle as FrameArea)).toMatchObject({
+      boxes: [expect.any(Object)],
+    });
+  });
+});

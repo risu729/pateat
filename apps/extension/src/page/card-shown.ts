@@ -317,7 +317,7 @@ export function frameElementShown(element: Element): boolean {
  * corners of a square of {@link MIN_CARD_INPUT_PX} around it kept inside the box's part in
  * the viewport.
  */
-function probePoints(box: Box, view: Window): Point[] {
+export function probePoints(box: Box, view: Window): Point[] {
   const half = (MIN_CARD_INPUT_PX - 1) / 2;
   const left = Math.max(box.left, 0);
   const right = Math.min(box.right, view.innerWidth);
@@ -407,6 +407,9 @@ function hiddenNow(
  * least {@link MIN_CARD_INPUT_PX} each way, so nothing in or around the frame clips it;
  * and nothing of the page around the frame covers it, as its own reading is visible, or
  * it lies inside the part of the frame's root element in view read as visible (`frame`).
+ * With `area`, as once the browser could not confirm that the frame is visible (ADR 0035
+ * amendment of 2026-12-19), only the part in view is read, and the documents around the
+ * frame read what covers it (`frameAreaShown`).
  * The root element's reading leaves out what the frame itself draws over the element,
  * as an icon or a label drawn over an input; the element's own reading counts those as
  * covering it. So the root element's reading may stand in for the element's own only
@@ -417,6 +420,7 @@ export function insideFrameArea(
   rect: Box,
   own: FrameReading | undefined,
   frame: FrameReading | undefined,
+  { area: byArea = false }: { area?: boolean } = {},
 ): boolean {
   if (!own) return false;
   const area = own.area;
@@ -430,7 +434,7 @@ export function insideFrameArea(
     !near(rect.bottom, area.bottom)
   )
     return false;
-  if (own.visible) return true;
+  if (byArea || own.visible) return true;
   return (
     frame !== undefined &&
     frame.visible &&

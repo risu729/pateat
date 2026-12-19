@@ -218,7 +218,12 @@ describe("card.fill.frame: the top page vouches for a frame element", () => {
       element.style.cssText = `width: 400px; height: 80px; ${style}`;
       // oxlint-disable-next-line no-await-in-loop -- one description at a time
       const [frame] = await described();
-      expect(vouch(frame!.id), style).toEqual({ ok: false });
+      // The test page is itself a frame of the runner's page: its depth names it.
+      expect(vouch(frame!.id), style).toEqual({
+        ok: false,
+        check: "frame-hidden",
+        around: expect.stringMatching(/^(?:top|frame-\d+)$/u),
+      });
       // oxlint-disable-next-line no-await-in-loop -- nothing is posted
       await posted();
       expect(sent, style).toEqual([]);
@@ -250,7 +255,7 @@ describe("card.fill.frame: the top page vouches for a frame element", () => {
     expect(vouch(nested.id)).toMatchObject({ ok: true });
     // The page masks the frame of its own origin around the card frame.
     outer.style.setProperty("-webkit-mask-image", "linear-gradient(transparent, transparent)");
-    expect(vouch(nested.id)).toEqual({ ok: false });
+    expect(vouch(nested.id)).toMatchObject({ ok: false, check: "frame-hidden" });
   });
 });
 

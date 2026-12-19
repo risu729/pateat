@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Worker } from "@playwright/test";
 import { cardFrameFillRoles, type CardFrameRole } from "../../packages/contracts/src/index";
 import { frameVouched } from "../../apps/extension/src/login/card-fill-frame";
+import type { FrameArea } from "../../apps/extension/src/page/frame-covered";
 import {
   createCardFrameReports,
   describeCardDocument,
@@ -17,7 +18,9 @@ import { startRedirectHops, type RedirectHops } from "./sso-redirect-server";
 // over https by a local server from its own host, so every frame of another origin runs in
 // a process of its own. The worker's own describing, binding, roles and vouches run here,
 // in the test, talking to the real content scripts through the extension's service worker;
-// the card judgement is a synthetic one.
+// the card judgement is a synthetic one. The amendment of 2026-12-19 is checked here too:
+// under a layer that draws nothing the browser cannot confirm the card frame visible, and
+// the documents around it read where its inputs lie instead.
 
 const CLOUD = "https://cloud.example.test";
 const SHOP = "https://shop.example.test";
@@ -99,20 +102,23 @@ type Chrome = {
 /**
  * The worker's sends and the frames' reports, through the extension's service worker. A
  * listener the test adds there keeps each `card.frame` report with its browser-given
- * sender, and answers each `card.fill.authorize` with `grant` before the worker's own
- * fill, which runs no fill here, refuses it.
+ * sender, and each `card.fill.authorize`, and answers each `card.fill.authorize` with
+ * `grant` before the worker's own fill, which runs no fill here, refuses it.
  */
 async function bridge(worker: Worker) {
   await worker.evaluate(() => {
     const scope = globalThis as unknown as {
       chrome: Chrome;
       pateatCardReports?: { message: unknown; sender: Sender }[];
+      pateatCardAsks?: unknown[];
       pateatCardGrant?: unknown;
     };
     scope.pateatCardReports = [];
+    scope.pateatCardAsks = [];
     scope.chrome.runtime.onMessage.addListener((message, sender, respond) => {
       const data = (message as { data?: { type?: string } } | undefined)?.data;
       if (data?.type === "card.frame") scope.pateatCardReports!.push({ message: data, sender });
+      if (data?.type === "card.fill.authorize") scope.pateatCardAsks!.push(data);
       if (data?.type === "card.fill.authorize" && scope.pateatCardGrant !== undefined)
         respond({ res: scope.pateatCardGrant });
       return false;
@@ -177,6 +183,11 @@ async function bridge(worker: Worker) {
     worker.evaluate((granted) => {
       (globalThis as unknown as { pateatCardGrant?: unknown }).pateatCardGrant = granted;
     }, value);
+  /** Each `card.fill.authorize` the documents sent, in order. */
+  const asks = () =>
+    worker.evaluate(
+      () => (globalThis as unknown as { pateatCardAsks: unknown[] }).pateatCardAsks,
+    ) as Promise<{ area?: FrameArea }[]>;
   /**
    * The origins each report of `nonce` came with, once taken into `reports`. It reads what
    * `drain` took, not the worker's list again: a report that arrived between the two reads
@@ -189,7 +200,7 @@ async function bridge(worker: Worker) {
       .filter((message) => message.nonce === nonce)
       .map((message) => message.origin);
   };
-  return { reports, send, grant, reportedFrom };
+  return { reports, send, grant, asks, reportedFrom };
 }
 
 /** The tab ID of `page`, as the worker knows it. */
@@ -311,7 +322,7 @@ test("a payment frame inside a frame of the page's site is judged, vouched for a
             entry,
             Date.now() + 5_000,
           ),
-        ).toBe(true);
+        ).toEqual({ ok: true });
         // The card frame's document fills its inputs with the values the worker grants.
         await grant({
           ok: true,
@@ -410,6 +421,246 @@ test("a payment frame inside a frame of another site is never described, bound o
         const [bound] = await watch.frames([forwarded], 0);
         watch.stop();
         expect(bound?.origin).toBe(ADS);
+      },
+      { args: hops.args },
+    );
+  });
+});
+
+/**
+ * The Oracle-like page described, judged and bound as the worker does it, with the card
+ * frame's own description: what a fill of the card frame needs.
+ */
+async function paymentPage(page: Page, worker: Worker) {
+  const tabId = await tabOf(worker, page);
+  const link = await bridge(worker);
+  const { reports, send } = link;
+  const described = await describeCardPage(
+    { reports, send },
+    { tabId, frameId: 0, documentId: "top" },
+    CLOUD,
+  );
+  if (!described.ok) throw new Error(`Not described: ${described.reason}`);
+  const { request, frames } = described.description;
+  const roles = cardFrameFillRoles(
+    CLOUD,
+    frames,
+    judge(request.frames ?? [], { "card-frame": "payment-provider" }),
+  );
+  const pay = frames[2]!;
+  const own = await describeCardDocument({ reports, send }, { tabId, ...pay });
+  if (!own.ok) throw new Error(`Card frame not described: ${own.reason}`);
+  const byId = (id: string) =>
+    own.description.request.observation.candidates.find(
+      (candidate) => candidate.target.by === "id" && candidate.target.value === id,
+    )!.target;
+  const states = frames.map((binding) => ({
+    ...binding,
+    role: roles.get(binding.id),
+    fillable: true,
+  })) as CardFrameState[];
+  const entry = {
+    document: "frame" as const,
+    frameId: pay.frameId,
+    documentId: pay.documentId,
+    origin: PAY,
+    path: own.description.request.observation.path,
+    frame: pay.id,
+    signature: "s",
+    sends: 1,
+    judgement: { outcome: "judged" as const, source: "call" as const, details: [] },
+  };
+  const target = { tabId, frameId: pay.frameId, documentId: pay.documentId };
+  /** The word of the documents around the card frame for its inputs at `area`. */
+  const vouch = (area?: FrameArea) =>
+    frameVouched(
+      { reports, send },
+      { tabId, top: "top", topOrigin: CLOUD, frames: states },
+      entry,
+      Date.now() + 5_000,
+      area,
+    );
+  /** The worker's command to fill the card frame, answered once the frame did. */
+  const fill = async () => {
+    const fillId = crypto.randomUUID();
+    const result = (await send(target, {
+      version: 1,
+      type: "card.fill.document",
+      fillId,
+      origin: PAY,
+      path: entry.path,
+      expiresAt: Date.now() + 15_000,
+      inputs: [
+        { field: "card-number", target: byId("number") },
+        { field: "card-expiry", part: "month", format: "mm", target: byId("month") },
+        { field: "card-expiry", part: "year", format: "yyyy", target: byId("year") },
+        { field: "card-code", target: byId("cvn") },
+      ],
+    })) as { ok: boolean; area?: FrameArea };
+    return { fillId, result };
+  };
+  const clear = (fillId: string) => send(target, { version: 1, type: "card.fill.clear", fillId });
+  const values = {
+    ok: true,
+    values: [
+      { kind: "text", value: "4111111111111111" },
+      { kind: "text", value: "04", part: "month" },
+      { kind: "text", value: "2031", part: "year" },
+      { kind: "text", value: "123" },
+    ],
+  };
+  return { ...link, vouch, fill, clear, values };
+}
+
+/** The card frame of the Oracle-like page, from the top page through its two frames. */
+const cardFrame = (page: Page) =>
+  page
+    .frameLocator("#sandbox-maui-preact-container")
+    .frameLocator("#opayifrm")
+    .frameLocator("#card-frame");
+
+/**
+ * Lays over the whole top page a layer that draws nothing and lets clicks through, last
+ * in its root element at the highest z-index, as the owner's Chrome reads every page
+ * (#1300), and answers whether the browser's visibility tracking then still reads the
+ * card frame's number input as visible.
+ */
+async function invisibleLayer(page: Page): Promise<boolean> {
+  await page.evaluate(() => {
+    const layer = document.createElement("div");
+    layer.setAttribute(
+      "style",
+      "position: fixed; inset: 0; z-index: 2147483647; pointer-events: none",
+    );
+    document.documentElement.append(layer);
+  });
+  return cardFrame(page)
+    .locator("#number")
+    .evaluate(
+      (input) =>
+        new Promise<boolean>((resolve) => {
+          const observer = new IntersectionObserver(
+            ([entry]) => {
+              observer.disconnect();
+              resolve((entry as IntersectionObserverEntry & { isVisible: boolean }).isVisible);
+            },
+            { trackVisibility: true, delay: 100 } as IntersectionObserverInit,
+          );
+          observer.observe(input);
+        }),
+    );
+}
+
+/** Draws a white box over the card frame in the top page, now or once `cvn` is typed. */
+async function coverCardFrame(page: Page, when: "now" | "typed") {
+  const box = (await page
+    .frameLocator("#sandbox-maui-preact-container")
+    .frameLocator("#opayifrm")
+    .locator("#card-frame")
+    .boundingBox())!;
+  await page.evaluate((at) => {
+    addEventListener("message", (event) => {
+      if (event.data !== "pateat-test-cover") return;
+      const cover = document.createElement("div");
+      cover.setAttribute(
+        "style",
+        `position: absolute; left: ${at.x + scrollX}px; top: ${at.y + scrollY}px; ` +
+          `width: ${at.width}px; height: ${at.height}px; background: white; z-index: 1`,
+      );
+      document.body.append(cover);
+    });
+  }, box);
+  const cvn = cardFrame(page).locator("#cvn");
+  if (when === "now") await page.evaluate(() => postMessage("pateat-test-cover", "*"));
+  // The card frame, of another site, tells the top page, which draws over it.
+  else
+    await cvn.evaluate((input) =>
+      input.addEventListener("input", () => top!.postMessage("pateat-test-cover", "*"), {
+        once: true,
+      }),
+    );
+}
+
+test("fills the payment frame the browser cannot confirm visible under a layer that draws nothing", async () => {
+  await withPages(async (hops) => {
+    await withLoginExtension(
+      async (context, worker) => {
+        const page = await context.newPage();
+        await page.goto(`${CLOUD}/billing`);
+        const card = cardFrame(page);
+        await expect(card.locator("#number")).toBeVisible();
+        const run = await paymentPage(page, worker);
+        expect(await invisibleLayer(page)).toBe(false);
+        await run.grant(run.values);
+        const { result } = await run.fill();
+        expect(result).toMatchObject({ ok: true, area: { boxes: expect.any(Array) } });
+        // The frame asked with where its inputs lie, which each document around it reads
+        // as uncovered, before the values and once they are typed.
+        const [asked] = await run.asks();
+        expect(asked?.area?.boxes.length).toBeGreaterThan(0);
+        expect(await run.vouch(asked!.area)).toEqual({ ok: true });
+        expect(await run.vouch(result.area)).toEqual({ ok: true });
+        await expect(card.locator("#number")).toHaveValue("4111111111111111");
+        await expect(card.locator("#cvn")).toHaveValue("123");
+      },
+      { args: hops.args },
+    );
+  });
+});
+
+test("gives the payment frame nothing when the top page draws over it", async () => {
+  await withPages(async (hops) => {
+    await withLoginExtension(
+      async (context, worker) => {
+        const page = await context.newPage();
+        await page.goto(`${CLOUD}/billing`);
+        const card = cardFrame(page);
+        await expect(card.locator("#number")).toBeVisible();
+        const run = await paymentPage(page, worker);
+        expect(await invisibleLayer(page)).toBe(false);
+        await coverCardFrame(page, "now");
+        // The worker's own fill, which runs none here, refuses the values.
+        const { result } = await run.fill();
+        expect(result).toEqual({ ok: false, reason: "not-authorized" });
+        const [asked] = await run.asks();
+        // The top page, around the frames of its own origin and the frame of its site, finds
+        // the cover over the card frame's inputs.
+        expect(await run.vouch(asked!.area)).toEqual({
+          ok: false,
+          check: "covered",
+          around: "top",
+        });
+        await expect(card.locator("#number")).toHaveValue("");
+      },
+      { args: hops.args },
+    );
+  });
+});
+
+test("takes the payment frame's values back when the top page covers it while they are typed", async () => {
+  await withPages(async (hops) => {
+    await withLoginExtension(
+      async (context, worker) => {
+        const page = await context.newPage();
+        await page.goto(`${CLOUD}/billing`);
+        const card = cardFrame(page);
+        await expect(card.locator("#number")).toBeVisible();
+        const run = await paymentPage(page, worker);
+        expect(await invisibleLayer(page)).toBe(false);
+        await coverCardFrame(page, "typed");
+        await run.grant(run.values);
+        const { fillId, result } = await run.fill();
+        expect(result).toMatchObject({ ok: true, area: { boxes: expect.any(Array) } });
+        // Read once the values are typed, the inputs are covered: the worker takes them back.
+        expect(await run.vouch(result.area)).toEqual({
+          ok: false,
+          check: "covered",
+          around: "top",
+        });
+        await run.clear(fillId);
+        await expect(card.locator("#number")).toHaveValue("");
+        await expect(card.locator("#month")).toHaveValue("");
+        await expect(card.locator("#cvn")).toHaveValue("");
       },
       { args: hops.args },
     );

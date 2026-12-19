@@ -434,6 +434,15 @@ describe("whether a frame's input shows whole in the tab's view", () => {
     expect(insideFrameArea(box, reading(box, false), reading(rect(0, 0, 300, 300), false))).toBe(
       false,
     );
+    // Read by its area alone, the documents around the frame read the cover instead.
+    expect(
+      insideFrameArea(box, reading(box, false), reading(rect(0, 0, 300, 300), false), {
+        area: true,
+      }),
+    ).toBe(true);
+    expect(
+      insideFrameArea(box, reading(rect(10, 250, 110, 260), false), undefined, { area: true }),
+    ).toBe(false);
     // Below a root element 40 pixels tall.
     expect(insideFrameArea(box, reading(box, false), reading(rect(0, 0, 300, 40)))).toBe(false);
     expect(insideFrameArea(box, reading(box, false), undefined)).toBe(false);

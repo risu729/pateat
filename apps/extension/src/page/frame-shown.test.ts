@@ -140,6 +140,9 @@ describe("whether a frame shows in the tab's page", () => {
       await tracked.read;
       await vi.waitFor(() => expect(plain.shown()).toBe(true));
       expect(tracked.shown()).toBe(false);
+      // By its area alone, as once the browser cannot confirm it visible, it shows: the
+      // documents around it read the cover then (ADR 0035 amendment of 2026-12-19).
+      expect(tracked.shown({ area: true })).toBe(true);
       plain.stop();
       // Uncovered, it shows at the observer's next reading.
       cover.remove();
