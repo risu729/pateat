@@ -203,16 +203,6 @@ export function handlerStartSteps(
   });
 }
 /**
- * Whether the attempt started at its `passkey` handler (ADR 0049 amendment of
- * 2026-12-19): its plan begins at that handler's click, entered before any route step.
- */
-export function startedAtHandler(
-  metadata: Pick<LoginAttemptStart, "handlers" | "startStep">,
-): boolean {
-  return metadata.startStep !== undefined && metadata.handlers[0]?.start === metadata.startStep;
-}
-type LoginAttemptStart = { handlers: readonly { start: number }[]; startStep?: number | undefined };
-/**
  * A `fill` step with only its password fields (ADR 0049), when it also fills an account
  * identifier, such as the username or a branch and account number; otherwise undefined.
  * A TOTP field it fills is dropped too.

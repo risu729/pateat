@@ -1,4 +1,4 @@
-import { startedAtHandler, type LoginOperation } from "@pateat/contracts";
+import type { LoginOperation } from "@pateat/contracts";
 import { loginFillsUsername, loginUsernameFieldId } from "../vault";
 import { timed } from "./spans";
 import type { Authorized, Execution } from "./types";
@@ -32,7 +32,7 @@ export async function shownAccountUsername(
           ),
         )
       : step.kind === "click" &&
-        startedAtHandler(run.metadata) &&
+        run.metadata.startHandler !== undefined &&
         operation.stepIndex === run.metadata.startStep;
   const fieldId = compared ? loginUsernameFieldId(connection, itemId) : undefined;
   if (!fieldId) return undefined;

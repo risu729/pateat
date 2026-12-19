@@ -176,6 +176,7 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
       ...(ctx.previous ? { route: attemptRouteChoice(ctx.previous) } : {}),
       ...(pageRequest ? { pageRequest } : {}),
       ...(from && !from.button ? { later: true } : {}),
+      ...(ctx.handler === undefined ? {} : { handlerStart: true }),
     });
     if (rt.documents.get(ctx.key) !== ctx.live) return undefined;
     if (
@@ -191,6 +192,7 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
         ...(asking ? { asking } : {}),
         ...(pausedStart ? { paused: true } : {}),
         ...(from && !from.button ? { later: true } : {}),
+        ...(ctx.handler === undefined ? {} : { handlerStart: true }),
       });
       if (rt.documents.get(ctx.key) !== ctx.live) return undefined;
       if (
@@ -226,6 +228,7 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
       plan = next;
       ctx.recipe = choice.recipe;
       ctx.later = choice.later;
+      if (choice.handler !== undefined) ctx.handler = choice.handler;
     }
   }
 

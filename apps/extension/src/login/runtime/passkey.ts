@@ -167,8 +167,8 @@ export function passkeyAnswered(
 
 /**
  * When a passkey Pateat returned to the tab's page of `live`, of the site `siteOrigin`,
- * outside a login of it, signed that page in, within `PASSKEY_SIGN_IN_MS`, or undefined: the site moves on by itself, so
- * a new login does not start there (ADR 0034 rule 6).
+ * outside a login of it, signed that page in, within `PASSKEY_SIGN_IN_MS`, or undefined:
+ * the site moves on by itself, so a new login does not start there (ADR 0034 rule 6).
  */
 export function passkeySignedInAt(
   rt: Runtime,

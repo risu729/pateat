@@ -158,6 +158,7 @@ export function createAttemptMetadata(input: {
     ...(input.ssoHandoff ? { ssoHandoff: true } : {}),
     ...(startAt === undefined ? {} : { startStep: startAt }),
     ...(input.startAt !== undefined && input.startPartial ? { startPartial: true } : {}),
+    ...(handler ? { startHandler: input.startHandler } : {}),
     timing: input.timing,
   });
 }

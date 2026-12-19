@@ -724,8 +724,10 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
           ...(accountAtPress ? { accountAtPress: true as const } : {}),
           ...(list ? { list } : {}),
           // One switch per tab: an attempt that follows a switch never clicks another.
-          // A fill-only login never clicks, not even a switch (ADR 0021 D).
+          // A fill-only login never clicks, not even a switch (ADR 0021 D), nor does one
+          // that started at a `passkey` handler: another account ends it (ADR 0049).
           ...(expected &&
+          run.metadata.startHandler === undefined &&
           !run.metadata.accountSwitched &&
           !run.metadata.fillOnly &&
           !run.metadata.signInFill

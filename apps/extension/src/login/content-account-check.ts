@@ -1,5 +1,5 @@
 import type { LoginTarget } from "@pateat/contracts";
-import { fillShowsNone, fillShowsOther, pageShowsOther } from "../page/accounts";
+import { fillShowsNone, fillShowsOther, pressShowsOther } from "../page/accounts";
 import type { ExecuteCommand } from "./content-command";
 import type { ContentSession } from "./content-session";
 import {
@@ -19,9 +19,9 @@ type Stop = "document-cancelled" | "operation-expired" | "page-changed";
  * The account checks of one native operation (`executeNative`): its answer when the page
  * shows another account (`otherAccount`), and the check a fill left to the next click or
  * Enter (`deferredAccount`, ADR 0049 amendment of 2026-11-03), with its wait for the
- * page's load (`deferredLoad`) and the check itself (`deferredOther`), which also runs a
- * click's own check (`command.account`, ADR 0049 amendment of 2026-12-19). `fail` builds
- * the operation's failure, as `executeNative`'s does.
+ * page's load (`deferredLoad`) and the check itself (`deferredOther`), and a click's own
+ * check (`clickOther`, ADR 0049 amendment of 2026-12-19). `fail` builds the operation's
+ * failure, as `executeNative`'s does.
  */
 export function accountChecks<Failure extends object>(
   context: ContentSession,
@@ -79,8 +79,6 @@ export function accountChecks<Failure extends object>(
    * on a page that still shows none leaves it for the next press.
    */
   const deferredOther = (submit: boolean) => {
-    const pressed = pressOther();
-    if (pressed) return pressed;
     const deferred = context.deferredAccount;
     if (!deferred) return undefined;
     if (!submit && nothingShown(deferred)) return undefined;
@@ -92,21 +90,19 @@ export function accountChecks<Failure extends object>(
     return otherAccount(deferred);
   };
   /**
-   * A click sent with the account, the press of a login that started at a `passkey`
-   * handler (ADR 0049 amendment of 2026-12-19), compared just before the press, with no
-   * wait: the page's text (`formAccounts` of the page, as a fill outside any form reads it)
-   * and its header, navigation and first headings (`pageShowsOther`). Another account shown
-   * there presses nothing; none shown, or the item's own, presses.
+   * A click's own check, for a click sent with the account, as the press of a login that
+   * started at a `passkey` handler (ADR 0049 amendment of 2026-12-19): run just before the
+   * press of `element`, with no wait, on the account shown beside it and in the page's
+   * header, navigation and first headings (`pressShowsOther`). Another account shown there
+   * presses nothing and ends `wrong-account`; the background sends no switch with such a
+   * click. None shown, or the item's own, presses.
    */
-  const pressOther = () => {
+  const clickOther = (element: Element) => {
     const { account } = command;
     if (operation.step.kind !== "click" || !account) return undefined;
     const { username } = account;
     account.username = "";
-    const shown = { form: null, inputs: [], username, masked: false };
-    if (!fillShowsOther(document, shown) && !pageShowsOther(document, username, shown))
-      return undefined;
-    return otherAccount(command);
+    return pressShowsOther(document, element, username) ? otherAccount(command) : undefined;
   };
-  return { otherAccount, deferredLoad, deferredOther };
+  return { otherAccount, deferredLoad, deferredOther, clickOther };
 }

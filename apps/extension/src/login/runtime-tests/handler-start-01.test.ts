@@ -11,7 +11,8 @@ const fake = await vi.hoisted(async () => (await import("./browser-fake")).creat
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
 vi.stubEnv("MODE", "production");
 const { createRuntimeTestHarness } = await import("./harness");
-const { target, recipe, savedBinding, harness, sender } = createRuntimeTestHarness(fake);
+const { origin, connectionId, itemId, target, recipe, savedBinding, harness, sender } =
+  createRuntimeTestHarness(fake);
 
 describe("a login that starts at a passkey handler its page shows alone (ADR 0049)", () => {
   afterEach(() => {
@@ -323,4 +324,189 @@ describe("a login that starts at a passkey handler its page shows alone (ADR 004
       timeout: 10_000,
     });
   }, 30_000);
+  it("asks instead of starting a third time within 10 minutes (relogin-limit)", async () => {
+    shows(["Verify"]);
+    const { handlerHello, reports } = start([remembered()]);
+    // Each login ends before the next page shows.
+    /* eslint-disable no-await-in-loop */
+    for (const documentId of ["first", "after-logout"]) {
+      shows(["Verify"]);
+      fake.state.observedPath = "/signin";
+      expect(await handlerHello({ documentId })).toEqual({ ok: true });
+      await vi.waitFor(() => expect(status()).toMatchObject([{ state: "authenticated" }]), {
+        timeout: 10_000,
+      });
+    }
+    /* eslint-enable no-await-in-loop */
+    shows(["Verify"]);
+    fake.state.observedPath = "/signin";
+    expect(await handlerHello({ documentId: "again" })).toMatchObject({
+      ok: false,
+      reason: "relogin-limit",
+    });
+    expect(executed()).toEqual(["click:Verify", "click:Verify"]);
+    expect(refusals(reports)).toContain("relogin-limit ");
+  }, 30_000);
+  it("starts for an item with a passkey and no password, whose variant never runs", async () => {
+    shows(["Verify"]);
+    const { h, handlerHello, reports } = start([remembered()]);
+    // The item's password field holds no value.
+    const original = h.store.handle.getMockImplementation()!;
+    h.store.handle.mockImplementation(async () => {
+      const response = await original();
+      if (response.ok) {
+        const item = response.catalog.connections[0]!.items[0]!;
+        item.fields = item.fields.map((field) =>
+          field.id === "login.password" ? { ...field, empty: true } : field,
+        ) as never;
+      }
+      return response;
+    });
+    expect(await handlerHello()).toEqual({ ok: true });
+    await vi.waitFor(() => expect(status()).toMatchObject([{ state: "authenticated" }]), {
+      timeout: 10_000,
+    });
+    expect(executed()).toEqual(["click:Verify"]);
+    expect(status()![0]).not.toHaveProperty("stopAt");
+    expect(reports).toContainEqual(expect.objectContaining({ type: "start", startHandler: 0 }));
+    // The password is never read.
+    expect(h.fields.mock.calls.map(([request]) => request.fieldId)).not.toContain("login.password");
+  }, 20_000);
+  it("starts at the handler for a discoverable passkey beside a first-page passkey button", async () => {
+    shows(["Verify"]);
+    const used = parseLoginRecipe({
+      ...remembered(),
+      passkey: { path: "/signin", target: target("passkey") },
+    });
+    const { handlerHello, reports } = start([used], {
+      passkeys: vi.fn(async () => ({ passkey: true, discoverable: true })),
+    });
+    expect(await handlerHello()).toEqual({ ok: true });
+    await vi.waitFor(() => expect(status()).toMatchObject([{ state: "authenticated" }]), {
+      timeout: 10_000,
+    });
+    // The first page's button is not there: the login takes the password route's plan.
+    expect(executed()).toEqual(["click:Verify"]);
+    expect(status()![0]).toMatchObject({ route: "password", startHandler: 0 });
+    expect(refusals(reports)).toEqual([]);
+  }, 20_000);
+  it("sends no account switch with the press, even on a recipe that has one", async () => {
+    shows(["Verify"]);
+    fake.state.executeReply = { ok: false, reason: "wrong-account" };
+    const used = parseLoginRecipe({ ...remembered(), accountSwitch: target("switch") });
+    const { handlerHello } = start([used]);
+    fake.state.onExecute = undefined;
+    expect(await handlerHello()).toEqual({ ok: true });
+    await vi.waitFor(() =>
+      expect(status()).toMatchObject([{ state: "blocked", outcome: "wrong-account" }]),
+    );
+    expect(executes()).toHaveLength(1);
+    expect(executes()[0]).not.toHaveProperty("accountSwitch");
+    expect(executes()[0]).not.toHaveProperty("otherSwitch");
+    expect(fake.state.messages.filter((entry) => entry.type === "login.switch")).toEqual([]);
+  }, 20_000);
+  it("ends wrong-account again, pressing nothing, on the tab's next document", async () => {
+    // A login stopped before it submitted holds no tab (ADR 0022), as at a first step: the
+    // next page that shows the handler alone starts again and is compared again.
+    shows(["Verify"]);
+    fake.state.executeReply = { ok: false, reason: "wrong-account" };
+    const { handlerHello } = start([remembered()]);
+    fake.state.onExecute = undefined;
+    expect(await handlerHello()).toEqual({ ok: true });
+    await vi.waitFor(() =>
+      expect(status()).toMatchObject([{ state: "blocked", outcome: "wrong-account" }]),
+    );
+    const first = status()![0]!["id"];
+    expect(await handlerHello({ documentId: "next" })).toEqual({ ok: true });
+    await vi.waitFor(() =>
+      expect(status()).toMatchObject([
+        { state: "blocked", outcome: "wrong-account", document: { documentId: "next" } },
+      ]),
+    );
+    expect(status()![0]!["id"]).not.toBe(first);
+    expect(executes()).toHaveLength(2);
+    expect(executes().every((entry) => entry.account?.username === "me@example.com")).toBe(true);
+    expect(fake.state.messages.filter((entry) => entry.type === "login.switch")).toEqual([]);
+  }, 20_000);
+  it("never starts while the tab holds a login of the origin it switched away from", async () => {
+    // An account-switched record keeps the tab (ADR 0078): its page never starts this way.
+    shows(["Verify"]);
+    const used = remembered();
+    const { handlerHello } = start([used]);
+    fake.state.onExecute = () => new Promise(() => undefined);
+    expect(await handlerHello()).toEqual({ ok: true });
+    await vi.waitFor(() => expect(status()).toMatchObject([{ state: "submit-intent" }]));
+    const [record] = status()!;
+    const query = fake.browser.tabs.query;
+    fake.browser.tabs.query = async () => [{ id: 1 }] as never;
+    try {
+      fake.state.storage["pateat.login-attempts.v5"] = [
+        {
+          ...record!,
+          state: "blocked",
+          outcome: "account-switched",
+          mutationIntent: undefined,
+          changedAt: Date.now() - 6 * 60_000,
+        },
+      ];
+      fake.state.onExecute = undefined;
+      const restarted = start([used]);
+      const sent = executes().length;
+      await restarted.handlerHello({ documentId: "next-page" });
+      expect(executes()).toHaveLength(sent);
+      expect(refusals(restarted.reports)).toContain("not-started handler-recorded");
+      expect(status()).toMatchObject([{ id: record!["id"], outcome: "account-switched" }]);
+    } finally {
+      fake.browser.tabs.query = query;
+    }
+  }, 20_000);
+  it("takes another layout whose handler shows when the first one's plan does not pass", async () => {
+    // Two layouts of one generated recipe (ADR 0060); the first asks for a slot the item's
+    // binding cannot fill, and puts its `passkey` handler second.
+    shows(["Verify"]);
+    const id = `gen-${"d".repeat(32)}`;
+    const base = remembered(undefined, id);
+    const first = parseLoginRecipe({
+      ...base,
+      layout: "1000",
+      slots: ["username", "password", "pin"],
+      steps: [
+        {
+          kind: "fill",
+          path: "/signin",
+          fields: [
+            { slot: "username", target: target("email") },
+            { slot: "password", target: target("password") },
+            { slot: "pin", target: target("pin") },
+          ],
+        },
+        base.steps[1],
+      ],
+      handlers: [
+        { kind: "authenticator", path: "/signin", target: target("app") },
+        { kind: "passkey", path: "/signin", target: verify },
+      ],
+    });
+    const second = parseLoginRecipe({ ...base, layout: "2000" });
+    const { handlerHello, reports } = start([first, second]);
+    // Both layouts are one recipe, whose ID the tab's next page looks up.
+    expect(await handlerHello()).toEqual({ ok: true });
+    await vi.waitFor(() => expect(status()).toMatchObject([{ state: "authenticated" }]), {
+      timeout: 10_000,
+    });
+    expect(executed()).toEqual(["click:Verify"]);
+    expect(status()![0]).toMatchObject({ layout: "2000", startHandler: 0 });
+    expect(reports).toContainEqual(expect.objectContaining({ type: "start", layouts: 2 }));
+  }, 20_000);
+  it("answers the page's passkey request only with the login's item while it runs", async () => {
+    shows(["Verify"]);
+    const { h, handlerHello } = start([remembered()]);
+    fake.state.onExecute = () => new Promise(() => undefined);
+    expect(await handlerHello()).toEqual({ ok: true });
+    await vi.waitFor(() => expect(status()).toMatchObject([{ state: "submit-intent" }]));
+    // The passkey bridge answers this tab's request of the origin with that item alone.
+    expect(await h.login.loginAccount(1, origin)).toEqual({ connectionId, itemId });
+    expect(await h.login.loginAccount(2, origin)).toBeUndefined();
+    expect(await h.login.loginAccount(1, "https://other.example")).toBeUndefined();
+  }, 20_000);
 });

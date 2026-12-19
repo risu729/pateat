@@ -65,11 +65,15 @@ const starts = [
   { path: "/ui/signin", require: "clickable", targets: [verify], handler: true },
 ];
 const refused = () => ({ ok: false, reason: "form-not-ready", starts });
-/** The passkey page of a remembered account, with `extra` beside its button. */
+/**
+ * The passkey page of a remembered account, its name and `account` above its button in
+ * a card, with `extra` beside the card.
+ */
 const passkeyPage = (account: string, extra = "") => `<main>
-  <h1>FIDO Authenticator Verification</h1><p>Synthetic Person</p><p>${account}</p>
+  <div class="card"><h1>FIDO Authenticator Verification</h1><div class="account">
+  <p>Synthetic Person</p><p>${account}</p></div><div class="actions">
   <button type="button">Verify</button><a href="#other">Show alternative login methods</a>
-  ${extra}</main>`;
+  </div></div>${extra}</main>`;
 const signInPage = `<main><form><label>User name <input id="username" type="text"></label>
   <label>Password <input id="password" type="password"></label>
   <button type="submit">Sign In</button></form></main>`;
@@ -106,8 +110,8 @@ describe("a page that shows a passkey handler alone (ADR 0049 amendment of 2026-
   });
 
   describe("the press of a login that started there", () => {
-    async function press(account: string, username: string) {
-      await show(passkeyPage(account));
+    async function press(account: string, username: string, extra = "") {
+      await show(passkeyPage(account, extra));
       const button = document.querySelector("button")!;
       const pressed = vi.fn();
       button.addEventListener("click", pressed);
@@ -151,10 +155,58 @@ describe("a page that shows a passkey handler alone (ADR 0049 amendment of 2026-
       expect(pressed).toHaveBeenCalledOnce();
     });
 
+    it("compares the shown account ignoring case", async () => {
+      const { answer, pressed } = await press("Me@Example.com", "me@example.com");
+      expect(answer).toMatchObject({ ok: true });
+      expect(pressed).toHaveBeenCalledOnce();
+    });
+
+    it("presses beside the account's name and a support address outside it", async () => {
+      const help = "<p>Need help? Write to help@example.com</p>";
+      const { answer, pressed } = await press("", "me@example.com", help);
+      expect(answer).toMatchObject({ ok: true });
+      expect(pressed).toHaveBeenCalledOnce();
+    });
+
     it("presses nothing and answers wrong-account while it shows another", async () => {
       const { answer, pressed } = await press("other@example.com", "me@example.com");
       expect(answer).toMatchObject({ ok: false, reason: "wrong-account" });
+      // Such a login is sent no switch to click (ADR 0049 amendment of 2026-12-19).
+      expect(answer).not.toHaveProperty("switchable");
       expect(pressed).not.toHaveBeenCalled();
     });
+
+    it("presses nothing while the page's header shows another account", async () => {
+      const header = "<header>Signed in as other@example.com</header>";
+      const { answer, pressed } = await press("", "me@example.com", header);
+      expect(answer).toMatchObject({ ok: false, reason: "wrong-account" });
+      expect(pressed).not.toHaveBeenCalled();
+    });
+  });
+});
+
+describe("a page whose handler start is refused (ADR 0053, ADR 0049 of 2026-12-19)", () => {
+  it("is still offered as a page with a passkey button", async () => {
+    history.replaceState(null, "", "/ui/signin");
+    document.body.innerHTML = `<main><h1>Welcome back</h1>
+      <button id="login-key">Sign in with a passkey</button></main>`;
+    const key = { by: "text", value: "Sign in with a passkey" };
+    const handlerOnly = [
+      { path: "/ui/signin", require: "clickable", targets: [key], handler: true },
+    ];
+    // Every announcement is refused, the handler's start too, and the page may be sent.
+    const refusedAll = () => ({
+      ok: false,
+      reason: "form-not-ready",
+      starts: handlerOnly,
+      generate: true,
+    });
+    for (let reply = 0; reply < 20; reply += 1) replies.push(refusedAll);
+    uninstall = installLoginContent();
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(announced()).toContainEqual({ path: "/ui/signin", handler: true });
+    expect(sent).toContainEqual(
+      expect.objectContaining({ signIn: { path: "/ui/signin", passkey: true } }),
+    );
   });
 });

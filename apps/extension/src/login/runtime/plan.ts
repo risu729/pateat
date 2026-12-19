@@ -1,9 +1,6 @@
-import { ssoChild } from "./sso-state";
-import { ssoScope } from "./sso-scope";
 import {
   sameLoginDocument,
   sentRouteFits,
-  onlyChoicesSince,
   fillOnlyStep,
   routeSteps,
   bindingGaps,
@@ -37,13 +34,11 @@ import {
   type SettingsSnapshot,
   type VaultCatalog,
 } from "@pateat/contracts";
-import { type DestinationAnswer } from "../wire";
 import { grantProbeOrigin, probeBinding } from "../dummy";
 import { findLiveSiteCandidates } from "../../vault/site-candidates";
 import { passkeyScriptsRun } from "../../passkeys/rp-id";
-import { type LiveDocument, type Execution, type Choice, type UnsavedChoice } from "./types";
-import { withItemOrigin, sameSiteAs, accountTargetsOn, codeFieldOf, passwordMiss } from "./steps";
-import { probeDocument } from "./messages";
+import { type LiveDocument, type Choice, type UnsavedChoice } from "./types";
+import { withItemOrigin, accountTargetsOn, codeFieldOf, passwordMiss } from "./steps";
 import { probeMode } from "./constants";
 import { choose } from "./choice-save";
 import { recordFor } from "./hold";
@@ -188,96 +183,6 @@ export async function topScope(
       snapshotId: matched.snapshotId,
     };
   return undefined;
-}
-
-/**
- * Why a step's form may not submit to `destination`, an HTTP(S) URL off the document's
- * origin (ADR 0051): it must be on the document's site, with no credentials in the URL
- * (`cross-site`), through HTTPS
- * unless the document itself is HTTP (`insecure`), at a site Pateat may act on
- * (`no-site-access`, also for an excluded site), and matched by the login's item under
- * its URI match detection (`item-mismatch`). `unchecked` when the settings changed or the
- * item's rules could not be evaluated now.
- */
-export async function destinationRefusal(
-  rt: Runtime,
-  run: Execution,
-  destination: URL,
-): Promise<Exclude<DestinationAnswer, { ok: true }>["reason"] | undefined> {
-  if (ssoChild(rt.sso, run.metadata)) {
-    const parent = rt.sso.flows.get(run.metadata.document.tabId);
-    if (
-      !parent ||
-      parent.childId !== run.metadata.id ||
-      destination.origin !== parent.selected.origin
-    )
-      return "item-mismatch";
-    const refusal = await accountDestinationRefusal(
-      rt,
-      {
-        origin: run.live.document.origin,
-        account: run.metadata.account,
-        policyRevision: run.metadata.policyRevision,
-      },
-      destination,
-    );
-    if (refusal) return refusal;
-    return (await ssoScope(rt, parent, run.live))?.() ? undefined : "unchecked";
-  }
-  return accountDestinationRefusal(
-    rt,
-    {
-      origin: run.live.document.origin,
-      account: run.metadata.account,
-      policyRevision: run.metadata.policyRevision,
-    },
-    destination,
-  );
-}
-
-/** The same destination policy for an ordinary step and a document-bound detail fill. */
-export async function accountDestinationRefusal(
-  rt: Runtime,
-  context: {
-    origin: string;
-    account: { connectionId: string; itemId: string };
-    policyRevision: number;
-  },
-  destination: URL,
-): Promise<Exclude<DestinationAnswer, { ok: true }>["reason"] | undefined> {
-  const page = new URL(context.origin);
-  // HTTPS, or HTTP from an HTTP document (ADR 0050); the content script sends no other.
-  if (
-    destination.protocol !== "https:" &&
-    (destination.protocol !== "http:" || page.protocol !== "http:")
-  )
-    return "insecure";
-  if (destination.username || destination.password || !sameSiteAs(page.origin)(destination))
-    return "cross-site";
-  const admission = probeDocument(rt, destination)
-    ? "admitted"
-    : await rt.sites?.admission(destination).catch(() => "settings-unavailable" as const);
-  if (admission === "settings-unavailable") return "unchecked";
-  if (admission !== "admitted") return "no-site-access";
-  const snapshot = await rt.settings
-    .handle({ version: 1, type: "settings.get" })
-    .catch(() => undefined);
-  if (!snapshot?.ok || !onlyChoicesSince(snapshot.snapshot, context.policyRevision))
-    return "unchecked";
-  const matched = await itemMatchesUrl(
-    rt,
-    snapshot,
-    context.account,
-    destination.href,
-    snapshot.catalog,
-  );
-  if (!("reason" in matched)) return undefined;
-  // A Bitwarden connection without a snapshot is one whose vault is not readable now.
-  const connection = snapshot.catalog.connections.find(
-    (entry) => entry.id === context.account.connectionId,
-  );
-  const unreadable = connection?.provider === "bitwarden" && !connection.snapshotId;
-  return matched.reason === "mismatch" && !unreadable ? "item-mismatch" : "unchecked";
 }
 
 /**
@@ -450,6 +355,12 @@ export async function planFor(
      * first page, is not there to click.
      */
     later?: boolean;
+    /**
+     * The login starts at a `passkey` handler its page shows alone (ADR 0049 amendment of
+     * 2026-12-19): the first page's passkey button is not there either, and the variant's
+     * steps never run, so the variant needs none of the values it fills.
+     */
+    handlerStart?: boolean;
     /**
      * Automatic login of the page's site is paused (ADR 0062): only an account picked in
      * the popup logs in, once, on the password route.
@@ -710,7 +621,7 @@ export async function planFor(
   const pageRequest =
     request.pageRequest === true && !chosen?.fillOnly && passkeyAnswersRequest(recipe);
   const { passkey: _button, ...buttonless } = recipe;
-  const routeRecipe: LoginRecipe = request.later ? buttonless : recipe;
+  const routeRecipe: LoginRecipe = request.later || request.handlerStart ? buttonless : recipe;
   // A pick on a paused site takes the route any pick takes (ADR 0062, amended 2026-11-08):
   // its login answers the passkey request of its own step with the picked item, as the
   // bridge asks no chooser while a login runs.
@@ -899,6 +810,9 @@ export async function planFor(
         missing[index] = `sso-identifier:${stop.miss}`;
         continue;
       }
+      // A start at a `passkey` handler runs none of the variant's steps; its passkey is
+      // checked by the caller (`handlerPlanMiss`).
+      if (request.handlerStart) return { ...resolved, facts: known };
       const unheld = lacking[0]?.source;
       if (unheld) {
         const miss = passwordMiss(item, resolved.account.fieldIds);

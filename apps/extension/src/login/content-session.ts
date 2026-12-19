@@ -272,7 +272,7 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
     // 0053). The page right after a submitted sign-in form offers none of them.
     // A frame that does not show yet offers nothing (ADR 0086).
     const bare =
-      !cancelled && !starts.some(ready) && !showsSignIn() && !afterSubmitted() && inTab.shown();
+      !cancelled && !startReady() && !showsSignIn() && !afterSubmitted() && inTab.shown();
     // A page asking a secret answer is a verification, never a site's sign-in entry, even
     // when its URL names the page it guards (ADR 0035, #1376): it waits for the window,
     // which counts it.
@@ -313,13 +313,13 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
     offered = true;
     watch(starts);
     watchLate();
-    const bare = !cancelled && !starts.some(ready) && !showsSignIn() && !afterSubmitted();
+    const bare = !cancelled && !startReady() && !showsSignIn() && !afterSubmitted();
     const accounts = bare && !answerInput(document) ? listedAccounts(document) : undefined;
     if (accounts && logOnly(accounts)) void announce(false, false, accounts).catch(() => undefined);
     // Nothing was sent: the log says why (ADR 0019). A secret answer of `type="text"` looks
     // like a verification that is never sent, so it is counted (ADR 0035) when no sign-in
     // reason holds, also on a page with a list of accounts.
-    else if (!cancelled && !starts.some(ready))
+    else if (!cancelled && !startReady())
       void sendMessage("login", {
         version: 1,
         type: "login.document.ready",
@@ -434,7 +434,10 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
       noteShown();
     }
   }
-  const handlerOnly = () => !starts.some((entry) => !entry.handler && ready(entry));
+  /** Whether a start other than a `passkey` handler's (ADR 0049, 2026-12-19) is ready. */
+  function startReady(): boolean {
+    return starts.some((entry) => !entry.handler && ready(entry));
+  }
   /** The first steps watched on this path, other than a chooser's list or a later step. */
   function watchedHere(): LoginReadiness[] {
     const path = pagePath();
@@ -664,7 +667,7 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
       token,
       // Only a `passkey` handler a login may start at is ready (ADR 0049, 2026-12-19).
       ...(start
-        ? { start: { path: pagePath(), ...(handlerOnly() ? { handler: true as const } : {}) } }
+        ? { start: { path: pagePath(), ...(startReady() ? {} : { handler: true as const }) } }
         : {}),
       ...(signIn
         ? {
@@ -798,7 +801,7 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
         offeredPaths.has(path) ||
         !showsSignIn() ||
         !inTab.shown() ||
-        starts.some(ready) ||
+        startReady() ||
         afterSubmitted()
       )
         return;
@@ -828,7 +831,7 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
     urlWatch?.();
     const { later, stop: unlook } = lookOnChange(document, () => {
       if (cancelled || !mayOffer) return stop();
-      if (!showsSignIn() || !inTab.shown() || starts.some(ready) || afterSubmitted()) return;
+      if (!showsSignIn() || !inTab.shown() || startReady() || afterSubmitted()) return;
       stop();
       offeredPaths.add(pagePath());
       void announce(false, true, undefined, false, false, true).catch(() => undefined);

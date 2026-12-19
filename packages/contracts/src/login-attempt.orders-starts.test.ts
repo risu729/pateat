@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { click, fill, walk } from "./__fixtures__/login-orders";
 import { createAttemptMetadata } from "./login-attempt";
 import { attemptPlan } from "./login-attempt/operations";
-import { handlerStartSteps, startedAtHandler } from "./login/routes";
+import { handlerStartSteps } from "./login/routes";
 import { parseLoginRecipe } from "./login/account";
 
 // Logins that start apart from a plain one: on a chooser's list (ADR 0028), only filling
@@ -86,10 +86,10 @@ describe("a login that starts at a passkey handler (ADR 0049 amendment of 2026-1
     expect(metadata).toMatchObject({
       handlers: [{ index: 1, start: 4 }],
       startStep: 4,
+      startHandler: 1,
       stepIndex: 4,
       stepCount: 5,
     });
-    expect(startedAtHandler(metadata)).toBe(true);
     expect(attemptPlan(parsed, metadata)?.[4]?.step).toMatchObject({
       kind: "click",
       target: verify,
