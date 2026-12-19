@@ -77,7 +77,7 @@ jobs:
       # A push or PR made with GITHUB_TOKEN starts no workflow, and the repository does not
       # let GitHub Actions create pull requests; the bot App's token does both.
       - name: Create the bot GitHub App token
-        uses: actions/create-github-app-token@v3.4.0
+        uses: actions/create-github-app-token@v3.5.0
         id: github-app
         with:
           client-id: ${{ vars.BOT_APP_CLIENT_ID }}
