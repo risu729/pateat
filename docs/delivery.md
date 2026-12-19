@@ -355,7 +355,8 @@ and a CodeQL rule from [codeql.yml](../.github/workflows/codeql.yml) that blocks
 new alert a PR introduces, of any severity or level (no Code Quality rule). The
 repository administrator bypass works only through a PR, never as a direct push; do not
 weaken rules just because the first PR has no CI. Pateat, Kogane, Kuebiko and Fumi share
-these rules, and the owner's other active repositories run the same `codeql.yml` (owner,
+this policy with repository-specific check names. The owner's other active
+repositories run the same `codeql.yml` (owner,
 2026-11-07 13:25 UTC: 「codeqlは他と合わせて。pushしたときにapproveも併せて。
 管理者のbypassはprだけに合わせて」).
 
