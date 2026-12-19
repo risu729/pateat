@@ -53,6 +53,8 @@
   large; a focused separate PR now is fine ([merging](docs/delivery.md#merging)).
 - Use mise tasks and the shared hk checks once bootstrapped; do not add package
   scripts or download-on-demand tool commands.
+- Commit through the pre-commit hook, which runs the hk checks on the staged files
+  before CI does; do not bypass it with `git commit --no-verify` or `HK=0`.
 - Follow the [merge procedure](docs/delivery.md#merging) and the
   [Windows notes](docs/development.md#windows-notes).
 - Never make the extension wait a set time for a page to react; wait on a signal and

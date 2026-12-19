@@ -127,3 +127,10 @@ sources = [
 ]
 outputs = ["node_modules"]
 run = "aube {% if env.CI | default(value='') == 'true' %}ci{% else %}install --frozen-lockfile{% endif %}"
+
+[hooks]
+postinstall = """
+{% if env.CI is undefined %}
+  hk install --mise
+{% endif %}
+"""

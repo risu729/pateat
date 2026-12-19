@@ -382,7 +382,8 @@ Deployment retains its existing artifact flow. This extends the existing install
 policy without changing its package manager or lockfile format.
 
 Install the pinned tools, then use the complete check entrypoint; its `mise exec`
-installs the frozen dependencies first:
+installs the frozen dependencies first. Outside CI, `mise install` also installs the hk
+pre-commit hook (`[hooks] postinstall` runs `hk install --mise`):
 
 ```sh
 mise install
