@@ -7,6 +7,7 @@ import { brandOption, brandRadio } from "../page/card-brand";
 import { cardHints } from "../page/card-hints";
 import {
   cardChoiceRendered,
+  cardControlHidden,
   cardControlRendered,
   cardControlShown,
   insideFrameArea,
@@ -37,6 +38,8 @@ import {
   cardFillGrantSchema,
   cardFillWatchingSchema,
   cardHintsRequestSchema,
+  type CardDocumentCause,
+  type CardDocumentCheck,
   type CardDocumentFailure,
   type CardDocumentResult,
   type CardFillCommand,
@@ -168,6 +171,28 @@ function shownBy(located: Located, radio?: HTMLInputElement): Element[] {
 }
 
 /**
+ * Why a located element does not show now, read once its check failed: for a radio group,
+ * the first reason other than `not-rendered` of the elements it shows by, as a styled
+ * group's native buttons are not drawn; `not-shown` when one shows by the time it is read.
+ */
+function hiddenBy(located: Located, whole: boolean, radio?: HTMLInputElement): CardDocumentCheck {
+  const elements: Element[] =
+    located.kind === "radios"
+      ? (radio ? [radio] : located.radios).flatMap((entry) => [entry, ...(entry.labels ?? [])])
+      : [located.element];
+  const reasons = elements.map((element) => cardControlHidden(element, { whole }));
+  if (reasons.includes(undefined)) return "not-shown";
+  return reasons.find((reason) => reason !== "not-rendered") ?? "not-rendered";
+}
+
+/** An input's name in the log: its card detail, and its part when it has one. */
+const inputName = (input: CardFillInput) =>
+  input.part === undefined ? input.field : `${input.field}:${input.part}`;
+
+/** Which check failed, and at which input of the command when one did. */
+type Miss = { check?: CardDocumentCheck | undefined; at?: number | undefined };
+
+/**
  * Whether a located element of a frame shows whole in the tab's view, uncovered by the
  * page around the frame, as `frame` last read it (`insideFrameArea`), by one of the
  * elements it shows by ({@link shownBy}). Each such element passed `cardControlShown`
@@ -203,13 +228,17 @@ type Before =
 /** The checks a fill makes again while it puts the values in. */
 type FillChecks = {
   /**
-   * The inputs, destinations and frame are still those checked: each input rendered, and
-   * with `at` that one shown in the viewport now; without `unseen`, as between the
-   * characters typed into it, read only by what clicks find over it (`cardControlShown`).
+   * What is no longer as checked, if anything: the inputs, destinations and frame are
+   * still those checked, each input rendered, and with `at` that one shown in the viewport
+   * now; without `unseen`, as between the characters typed into it, read only by what
+   * clicks find over it (`cardControlShown`).
    */
-  unchanged(at?: number, options?: { unseen?: boolean }): boolean;
-  /** Brings the input at `at` into view and reads whether it shows; `radio` to choose. */
-  shows(at: number, radio?: HTMLInputElement): Promise<boolean>;
+  differs(at?: number, options?: { unseen?: boolean }): Miss | undefined;
+  /**
+   * Brings the input at `at` into view and reads whether it shows, or why it does not;
+   * `radio` to choose.
+   */
+  shows(at: number, radio?: HTMLInputElement): Promise<CardDocumentCheck | undefined>;
   destinations(): FormDestination[];
   /** Aborted once the worker gave the fill up (`card.fill.clear`) while it ran. */
   withdrawn: AbortSignal;
@@ -359,7 +388,15 @@ async function checkAndFill(
   withdrawn: AbortSignal,
 ): Promise<CardDocumentResult> {
   const { document } = view;
-  const fail = (reason: CardDocumentFailure): CardDocumentResult => ({ ok: false, reason });
+  const fail = (
+    reason: CardDocumentFailure,
+    stage?: CardDocumentCause["stage"],
+    miss?: Miss,
+  ): CardDocumentResult => ({
+    ok: false,
+    reason,
+    ...(stage && { cause: causeOf(command, stage, miss, stage === "enter" ? 0 : undefined) }),
+  });
   const pageCurrent = () => {
     const here = place(view);
     return (
@@ -379,13 +416,17 @@ async function checkAndFill(
   const owner = anchor ? formOf(anchor.element) : undefined;
   const find = (input: CardFillInput) => locate(document, input, owner);
   const located = command.inputs.map(find);
-  if (located.some((entry) => entry === undefined)) return fail("input-missing");
+  const missing = located.indexOf(undefined);
+  if (missing >= 0) return fail("input-missing", "find", { check: "not-found", at: missing });
   const controls = located as Located[];
   const elements = controls.map((entry) => entry.element);
-  if (new Set(elements).size !== elements.length) return fail("input-missing");
-  if (command.inputs.some((input, at) => !fits(input, controls[at]!))) return fail("input-missing");
+  const twice = elements.findIndex((element, at) => elements.indexOf(element) !== at);
+  if (twice >= 0) return fail("input-missing", "find", { check: "same-element", at: twice });
+  const unfit = command.inputs.findIndex((input, at) => !fits(input, controls[at]!));
+  if (unfit >= 0) return fail("input-missing", "find", { check: "not-fit", at: unfit });
   const form = formOf(elements[0]!);
-  if (elements.some((element) => formOf(element) !== form)) return fail("several-forms");
+  const apart = elements.findIndex((element) => formOf(element) !== form);
+  if (apart >= 0) return fail("several-forms", "find", { at: apart });
   // A frame's inputs show whole in its viewport, which shows in the tab's page.
   const whole = top !== view;
   const frame: FrameShown | undefined = whole
@@ -394,40 +435,56 @@ async function checkAndFill(
   try {
     if (frame) {
       if (view.innerWidth < MIN_CARD_INPUT_PX || view.innerHeight < MIN_CARD_INPUT_PX)
-        return fail("input-hidden");
+        return fail("input-hidden", "frame", { check: "frame-small" });
       // The frame's observer reads it at its next rendering, bounded by the command's end.
-      await settledBy(frame.read, command.expiresAt);
-      if (!frame.shown()) return fail("input-hidden");
+      const read = await settledBy(frame.read, command.expiresAt);
+      if (!frame.shown())
+        return fail("input-hidden", "frame", { check: read ? "frame-hidden" : "frame-unread" });
     }
     /**
      * The observer's fresh reading of the frame and of the elements `control` shows by in
-     * the frame's viewport, bounded by the command's end.
+     * the frame's viewport, bounded by the command's end: what failed, if anything.
      */
-    const reread = async (watch: FrameShown, control: Located, radio?: HTMLInputElement) =>
-      (await settledBy(watch.fresh(shownBy(control, radio)), command.expiresAt)) &&
-      pageCurrent() &&
-      watch.shown();
+    const reread = async (
+      watch: FrameShown,
+      control: Located,
+      radio?: HTMLInputElement,
+    ): Promise<CardDocumentCheck | undefined> => {
+      if (!(await settledBy(watch.fresh(shownBy(control, radio)), command.expiresAt)))
+        return "stale";
+      if (!pageCurrent()) return "page";
+      return watch.shown() ? undefined : "frame-hidden";
+    };
     /**
-     * Brings a located element into view and reads whether it shows there. In a frame, the
-     * observer reads the frame and the element afresh, and the element must show whole in
-     * the tab's view; when it does not, as the page around the frame scrolls it out of
-     * view, the element is scrolled into the tab's view and read afresh once more.
+     * Brings a located element into view and reads whether it shows there, or why it does
+     * not. In a frame, the observer reads the frame and the element afresh, and the element
+     * must show whole in the tab's view; when it does not, as the page around the frame
+     * scrolls it out of view, the element is scrolled into the tab's view and read afresh
+     * once more.
      */
-    const shows = async (control: Located, radio?: HTMLInputElement) => {
-      if (!showLocated(control, whole, radio)) return false;
-      if (!frame) return true;
-      if (!(await reread(frame, control, radio))) return false;
-      if (inFrameArea(frame, control, radio)) return true;
+    const shows = async (
+      control: Located,
+      radio?: HTMLInputElement,
+    ): Promise<CardDocumentCheck | undefined> => {
+      if (!showLocated(control, whole, radio)) return hiddenBy(control, whole, radio);
+      if (!frame) return undefined;
+      const first = await reread(frame, control, radio);
+      if (first) return first;
+      if (inFrameArea(frame, control, radio)) return undefined;
       const [element] = shownBy(control, radio);
-      if (!element) return false;
+      if (!element) return hiddenBy(control, whole, radio);
       // The browser scrolls the page around the frame too, of another origin or not.
       element.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
-      return (await reread(frame, control, radio)) && inFrameArea(frame, control, radio);
+      const again = await reread(frame, control, radio);
+      if (again) return again;
+      return inFrameArea(frame, control, radio) ? undefined : "outside-frame";
     };
     // Each input is brought into view in turn and read there.
-    for (const control of controls)
+    for (const [at, control] of controls.entries()) {
       // eslint-disable-next-line no-await-in-loop -- one scroll and reading at a time
-      if (!(await shows(control))) return fail("input-hidden");
+      const check = await shows(control);
+      if (check) return fail("input-hidden", "show", { check, at });
+    }
     const formControls = elements as (HTMLInputElement | HTMLSelectElement)[];
     const destinations = (): FormDestination[] => [
       ...formControls.flatMap((element) => formDestinations(element, "fill")),
@@ -435,26 +492,25 @@ async function checkAndFill(
     ];
     const before = destinations();
     if (before.some((entry) => entry.kind === "refused")) return fail("form-destination");
-    // One reading of the page: each closed root is asked for once.
-    const unchanged = (current?: number, { unseen = true } = {}) =>
-      readingPage(
-        () =>
-          pageCurrent() &&
-          command.inputs.every((input, at) => {
-            const now = find(input);
-            return (
-              now !== undefined &&
-              now.element === elements[at] &&
-              fits(input, now) &&
-              (at === current && now.kind !== "radios"
-                ? cardControlShown(now.element, { whole, unseen }) &&
-                  (!frame || inFrameArea(frame, now))
-                : rendered(now))
-            );
-          }) &&
-          (!frame || frame.shown()) &&
-          JSON.stringify(destinations()) === JSON.stringify(before),
-      );
+    /** What is no longer as checked, in the order it is read; one reading of the page. */
+    const differs = (current?: number, { unseen = true } = {}): Miss | undefined =>
+      readingPage(() => {
+        if (!pageCurrent()) return { check: "page" };
+        for (const [at, input] of command.inputs.entries()) {
+          const now = find(input);
+          if (now === undefined || now.element !== elements[at]) return { check: "replaced", at };
+          if (!fits(input, now)) return { check: "not-fit", at };
+          if (at === current && now.kind !== "radios") {
+            const hidden = cardControlHidden(now.element, { whole, unseen });
+            if (hidden) return { check: hidden, at };
+            if (frame && !inFrameArea(frame, now)) return { check: "outside-frame", at };
+          } else if (!rendered(now)) return { check: "not-rendered", at };
+        }
+        if (frame && !frame.shown()) return { check: "frame-hidden" };
+        return JSON.stringify(destinations()) === JSON.stringify(before)
+          ? undefined
+          : { check: "destination" };
+      });
     // No value is asked for once the document changed or the worker gave it up.
     if (!pageCurrent()) return fail("page-changed");
     const answer = await sendMessage("card", {
@@ -473,11 +529,14 @@ async function checkAndFill(
     const values = granted.output.values.map((value) => (value ? { ...value } : null));
     if (granted.output.values.length !== controls.length) return fail("not-authorized");
     try {
-      if (!unchanged()) return fail("field-changed");
-      if (values.some((value, at) => value !== null && !valueFits(controls[at]!, value)))
-        return fail("value-unfit");
+      const miss = differs();
+      if (miss) return fail("field-changed", "enter", miss);
+      const unfitting = values.findIndex(
+        (value, at) => value !== null && !valueFits(controls[at]!, value),
+      );
+      if (unfitting >= 0) return fail("value-unfit", "enter", { check: "value", at: unfitting });
       return await enterValues(view, command, controls, values, fills, find, {
-        unchanged,
+        differs,
         shows: (at, radio) => shows(controls[at]!, radio),
         destinations: () => passiveDestinations(formControls),
         withdrawn,
@@ -504,6 +563,22 @@ async function settledBy(promise: Promise<void>, until: number): Promise<boolean
   ]);
   clearTimeout(bound);
   return settled;
+}
+
+/** A document's cause of failure at `stage`, by the check and input `miss` names. */
+function causeOf(
+  command: CardFillCommand,
+  stage: CardDocumentCause["stage"],
+  miss: Miss | undefined,
+  typed?: number,
+): CardDocumentCause {
+  const input = miss?.at === undefined ? undefined : command.inputs[miss.at];
+  return {
+    stage,
+    ...(input && { input: inputName(input) }),
+    ...(miss?.check && { check: miss.check }),
+    ...(typed !== undefined && { typed }),
+  };
 }
 
 /** The events that tell of the person's edit of an input. */
@@ -540,6 +615,8 @@ async function enterValues(
   )?.set;
   if (!setter) return { ok: false, reason: "field-changed" };
   const filled: Before[] = [];
+  /** The input of the command being filled, which a cause names when no other is. */
+  let current: number | undefined;
   /** Elements the person edited since the fill began, which are never taken back. */
   const edited = new WeakSet<Element>();
   /**
@@ -612,10 +689,21 @@ async function enterValues(
     }
     return cleared;
   };
-  const stopped = (reason: CardDocumentFailure): CardDocumentResult => {
+  /**
+   * Stops the fill and takes back what it filled: its cause names the check, its input
+   * (by default the one being filled), and how many inputs were begun before the stop.
+   */
+  const stopped = (
+    reason: CardDocumentFailure,
+    miss: Miss | CardDocumentCheck,
+    stage: "enter" | "after" = "enter",
+  ): CardDocumentResult => {
+    const typed = filled.length;
     clear();
     unlisten();
-    return { ok: false, reason };
+    const named = typeof miss === "string" ? { check: miss } : miss;
+    const at = named.at ?? (stage === "enter" ? current : undefined);
+    return { ok: false, reason, cause: causeOf(command, stage, { ...named, at }, typed) };
   };
   /**
    * Whether nothing filled is left to take back: each filled element was edited by the
@@ -632,19 +720,23 @@ async function enterValues(
   try {
     for (const [at, value] of values.entries()) {
       if (value === null) continue;
+      current = at;
       const located = controls[at]!;
       // The page's handlers for the previous input run first.
       // eslint-disable-next-line no-await-in-loop
       if (filled.length) await nextFrame(view);
-      if (!checks.unchanged()) return stopped("field-changed");
+      let miss = checks.differs();
+      if (miss) return stopped("field-changed", miss);
       if (located.kind === "radios") {
-        if (value.kind !== "brand") return stopped("value-unfit");
+        if (value.kind !== "brand") return stopped("value-unfit", "value");
         const radio = brandRadio(located.radios, value.brand);
-        if (!radio) return stopped("value-unfit");
+        if (!radio) return stopped("value-unfit", "value");
         // The button chosen shows, not only another of its group.
         // eslint-disable-next-line no-await-in-loop
-        if (!(await checks.shows(at, radio))) return stopped("input-hidden");
-        if (!checks.unchanged()) return stopped("field-changed");
+        const hidden = await checks.shows(at, radio);
+        if (hidden) return stopped("input-hidden", hidden);
+        miss = checks.differs();
+        if (miss) return stopped("field-changed", miss);
         filled.push({
           kind: "radios",
           radios: located.radios,
@@ -656,7 +748,7 @@ async function enterValues(
         } finally {
           clicking = false;
         }
-        if (!radio.checked) return stopped("field-changed");
+        if (!radio.checked) return stopped("field-changed", "not-chosen");
         continue;
       }
       if (located.kind === "select") {
@@ -664,59 +756,80 @@ async function enterValues(
           value.kind === "brand"
             ? brandOption(located.element, value.brand)
             : optionFor(located.element, value);
-        if (!option) return stopped("value-unfit");
+        if (!option) return stopped("value-unfit", "value");
         // eslint-disable-next-line no-await-in-loop
-        if (!(await checks.shows(at))) return stopped("input-hidden");
-        if (!checks.unchanged()) return stopped("field-changed");
+        const hidden = await checks.shows(at);
+        if (hidden) return stopped("input-hidden", hidden);
+        miss = checks.differs();
+        if (miss) return stopped("field-changed", miss);
         filled.push({
           kind: "select",
           element: located.element,
           index: located.element.selectedIndex,
         });
-        if (!chooseOption(located.element, option)) return stopped("field-changed");
+        if (!chooseOption(located.element, option)) return stopped("field-changed", "not-chosen");
         continue;
       }
-      if (value.kind !== "text") return stopped("value-unfit");
+      if (value.kind !== "text") return stopped("value-unfit", "value");
       // The whole cover check runs as the input is brought into view and once it is
       // typed; between, only what clicks find over it is read again, as walking the whole
       // page for each character is slow on a large one.
       // eslint-disable-next-line no-await-in-loop
-      if (!(await checks.shows(at))) return stopped("input-hidden");
-      if (!checks.unchanged(at, { unseen: false })) return stopped("field-changed");
+      const hidden = await checks.shows(at);
+      if (hidden) return stopped("input-hidden", hidden);
+      miss = checks.differs(at, { unseen: false });
+      if (miss) return stopped("field-changed", miss);
       filled.push({ kind: "input", element: located.element });
       // The person pressed Fill: a value already in the input is replaced, as Bitwarden's
       // own fill does.
+      const between: { miss?: Miss | undefined } = {};
       // eslint-disable-next-line no-await-in-loop
       const typed = await typeValue(located.element, value.value, setter, {
-        between: () => (checks.unchanged(at, { unseen: false }) ? undefined : "field-changed"),
+        between: () => {
+          between.miss = checks.differs(at, { unseen: false });
+          return between.miss ? "field-changed" : undefined;
+        },
       });
       value.value = "";
-      if (typed === "refused") return stopped("value-unfit");
-      if (typed || !checks.unchanged(at)) return stopped("field-changed");
+      if (typed === "refused") return stopped("value-unfit", "refused");
+      if (typed) return stopped("field-changed", between.miss ?? {});
+      miss = checks.differs(at);
+      if (miss) return stopped("field-changed", miss);
     }
+    current = undefined;
     const inputs = filled.flatMap((entry) => (entry.kind === "radios" ? [] : [entry.element]));
     const baseline = fillBaseline(inputs);
     const shownDestinations = JSON.stringify(checks.destinations());
     /** Why the filled form no longer takes the values: an input replaced, or a new destination. */
-    const changed = (): "gone" | "changed" | undefined => {
+    const changedBy = (): "gone" | Miss | undefined => {
       const now = command.inputs.map(find);
       if (controls.every((entry) => !entry.element.isConnected)) return "gone";
-      if (now.some((entry, at) => entry !== undefined && entry.element !== controls[at]!.element))
-        return "changed";
-      return JSON.stringify(checks.destinations()) === shownDestinations ? undefined : "changed";
+      const at = now.findIndex(
+        (entry, index) => entry !== undefined && entry.element !== controls[index]!.element,
+      );
+      if (at >= 0) return { check: "replaced", at };
+      return JSON.stringify(checks.destinations()) === shownDestinations
+        ? undefined
+        : { check: "destination" };
+    };
+    const changed = () => {
+      const by = changedBy();
+      return by === "gone" ? by : by && "changed";
     };
     // The page's first reaction, bounded (ADR 0082), or the worker's giving the fill up.
     await pageChange(document, Date.now() + CARD_FILL_SETTLE_MS, checks.withdrawn);
     // A fill the worker gave up keeps no value, and is not watched.
-    if (checks.withdrawn.aborted) return stopped("page-changed");
-    if (changed() === "changed" || emptiedFill(inputs, baseline, (input) => writable(input)))
-      return stopped("form-changed");
+    if (checks.withdrawn.aborted) return stopped("page-changed", "withdrawn", "after");
+    const differed = changedBy();
+    if (differed && differed !== "gone") return stopped("form-changed", differed, "after");
+    if (emptiedFill(inputs, baseline, (input) => writable(input)))
+      return stopped("form-changed", "emptied", "after");
     const rejected = rejectsFill(inputs, baseline);
     watchFilled(view, command, controls, fills, { clear, unlisten, changed, settled });
     return rejected ? { ok: true, rejected: true } : { ok: true };
   } catch {
     // A page's handler or a broken element threw while Pateat filled: nothing stays.
-    return stopped("field-changed");
+    return stopped("field-changed", "threw", current === undefined ? "after" : "enter");
   }
 }
 

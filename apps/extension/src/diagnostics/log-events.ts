@@ -661,7 +661,8 @@ export const LOG_EVENTS = {
   // The popup's or the keyboard shortcut's card fill (ADR 0035 amendment of 2026-12-11):
   // one line per document it filled or could not, and one for the fill, or for a press of
   // the shortcut that opened the popup. The details are named, never a value, a card digit
-  // or the card's name.
+  // or the card's name; a document that filled nothing names where it stopped, the input
+  // by its detail, the check and how many inputs it had begun to write.
   "card.fill": {
     level: "info",
     fields: {
@@ -670,6 +671,10 @@ export const LOG_EVENTS = {
       outcome: "code",
       reason: "code",
       details: "code",
+      stage: "code",
+      input: "code",
+      check: "code",
+      typed: "count",
       documents: "count",
       frames: "count",
       reprompt: "flag",

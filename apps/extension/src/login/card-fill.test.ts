@@ -538,10 +538,22 @@ describe("the popup's card Fill", () => {
   it("fills no document when another refuses: values taken back from those that filled", async () => {
     const run = setup({
       answers: {
-        "pay-1": async () => ({ ok: false, reason: "input-hidden" }),
+        "pay-1": async () => ({
+          ok: false,
+          reason: "input-hidden",
+          cause: { stage: "enter", input: "card-brand", check: "covered", typed: 2 },
+        }),
       },
     });
     await expect(run.press()).resolves.toEqual({ ok: false, reason: "not-filled" });
+    // The frame's line names where it stopped, never a value.
+    expect(run.lines.find((line) => line.origin === PAY)).toMatchObject({
+      reason: "input-hidden",
+      stage: "enter",
+      input: "card-brand",
+      check: "covered",
+      typed: 2,
+    });
     // The top document asked first and was refused its values once the frame failed, so
     // it filled nothing and has nothing to take back.
     expect(run.got.get("top-1")).toEqual({ ok: false });

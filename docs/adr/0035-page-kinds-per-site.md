@@ -2027,7 +2027,14 @@ The card the popup preselects follows the order of the
   ([architecture](../architecture.md#local-log)): the document's kind and origin, the
   details filled as codes, the outcome and reason codes, the documents and frames
   filled, whether the master password was asked and the time; never a value or a
-  digit. These lines stay on the device, like `card.form`.
+  digit. These lines stay on the device, like `card.form`. A document that filled
+  nothing answers a cause beside its reason (`CardDocumentCause`), which its line
+  carries: where it stopped (`stage`: `find`, `frame`, `show`, `enter` or `after`), the
+  input by its detail and part, the check that failed (as `frame-hidden`, `covered`,
+  `clipped`, `out-of-view` or `outside-frame`, read again once the check failed, or
+  `not-shown` when it shows by then) and how many inputs it had begun to write
+  (`typed`), so a refusal on a real page says which input and check stopped it. The
+  checks and what is taken back are the same as without it.
 
 The agent's choices, not confirmed by the owner:
 
