@@ -45,7 +45,7 @@ jobs:
       # A PR or tag made with GITHUB_TOKEN starts no workflow, so the release PR would get no
       # CI Check; the bot App's token does.
       - name: Create the bot GitHub App token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@v3.4.0
         id: github-app
         with:
           client-id: ${{ vars.BOT_APP_CLIENT_ID }}
@@ -53,7 +53,7 @@ jobs:
           permission-contents: write # for the release PR branch, the tag and the draft release
           permission-pull-requests: write # for the release PR
       - name: Update the release PR, or tag and draft a merged one
-        uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
+        uses: googleapis/release-please-action@v5.0.3
         id: release
         with:
           token: ${{ steps.github-app.outputs.token }}
@@ -76,7 +76,7 @@ jobs:
     outputs:
       version: ${{ steps.pack.outputs.version }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ env.PATEAT_REVISION }}
           persist-credentials: false
@@ -113,7 +113,7 @@ jobs:
             cat SHA256SUMS
             echo '```'
           } >> "${GITHUB_STEP_SUMMARY}"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: extension-release-${{ env.PATEAT_REVISION }}
           path: work/extension-release/
@@ -139,7 +139,7 @@ jobs:
       VERSION: ${{ needs.pack.outputs.version }}
     steps:
       # No checkout: this job runs no repository code while it holds a write token.
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: extension-release-${{ needs.release-please.outputs.sha }}
           path: work/extension-release/

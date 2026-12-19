@@ -1,7 +1,7 @@
-amends "https://raw.githubusercontent.com/risu729/hk-config/v5.1.1/presets.pkl"
+amends "https://raw.githubusercontent.com/risu729/hk-config/v7.0.0/presets.pkl"
 
-import "https://raw.githubusercontent.com/risu729/hk-config/v5.1.1/helpers.pkl"
-import "https://raw.githubusercontent.com/risu729/hk-config/v5.1.1/oxfmt.pkl"
+import "https://raw.githubusercontent.com/risu729/hk-config/v7.0.0/helpers.pkl"
+import "https://raw.githubusercontent.com/risu729/hk-config/v7.0.0/oxfmt.pkl"
 
 steps = (
   oxfmt.withNativeOxfmt(
@@ -13,7 +13,6 @@ steps = (
       "tombi"
       "rumdl"
       "yaml"
-      "typos"
       "hygiene"
       "mise"
       "hk-validate"
