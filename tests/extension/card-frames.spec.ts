@@ -162,16 +162,8 @@ async function bridge(worker: Worker) {
       .poll(
         async () => {
           await drain();
-          return worker.evaluate(
-            (wanted) =>
-              wanted.every((nonce) =>
-                (
-                  globalThis as unknown as {
-                    pateatCardReports: { message: { nonce: string } }[];
-                  }
-                ).pateatCardReports.some((report) => report.message.nonce === nonce),
-              ),
-            nonces,
+          return nonces.every((nonce) =>
+            taken.some((report) => (report.message as { nonce: string }).nonce === nonce),
           );
         },
         { timeout: 3_000 },
