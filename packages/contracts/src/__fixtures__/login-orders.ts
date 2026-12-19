@@ -485,7 +485,14 @@ function broken(
     !(type === "IDENTIFIER_LAYOUT" && to.layout !== from.layout) &&
     // A click left to the person under a CAPTCHA that passed by itself is pressed once by
     // Pateat (ADR 0029, S4, owner 2026-12-19).
-    !(type === "CAPTCHA_PASSED" && from.captchaPressed !== true && to.captchaPressed === true)
+    !(
+      type === "CAPTCHA_PASSED" &&
+      from.captchaPressed !== true &&
+      to.captchaPressed === true &&
+      from.operationKind === "click" &&
+      to.stepIndex === from.stepIndex &&
+      to.maxSubmissions === from.maxSubmissions + 1
+    )
   )
     names.push("possibly submitted step taken again");
   if (from.captchaPressed === true && to.captchaPressed !== true)

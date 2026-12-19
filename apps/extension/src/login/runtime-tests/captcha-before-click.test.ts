@@ -34,6 +34,7 @@ describe("a click under a CAPTCHA (ADR 0029, S4)", () => {
     fake.state.disabled = new Set();
     fake.state.awaited = { ok: true };
     fake.state.awaitReply = undefined;
+    fake.state.inactive = new Set();
     fake.state.onAwait = undefined;
     fake.state.executeReply = undefined;
     fake.state.switchReply = { ok: true };
@@ -240,8 +241,9 @@ describe("a click under a CAPTCHA (ADR 0029, S4)", () => {
     });
     // The owner on 2026-12-19: a CAPTCHA that passes by itself in a background tab may be
     // followed by Pateat's own press, once (ADR 0029, S4).
-    it("presses the button once when the CAPTCHA passed by itself", async () => {
+    it("presses the button once when the CAPTCHA passed by itself in a hidden tab", async () => {
       vi.useFakeTimers();
+      fake.state.inactive = new Set([1]);
       captchaOnLogin();
       disabledLogin();
       const unsolved = {
@@ -280,6 +282,7 @@ describe("a click under a CAPTCHA (ADR 0029, S4)", () => {
     });
     it("waits for the person again, without a second press, when the CAPTCHA comes back", async () => {
       vi.useFakeTimers();
+      fake.state.inactive = new Set([1]);
       captchaOnLogin();
       disabledLogin();
       const unsolved = {
@@ -292,7 +295,7 @@ describe("a click under a CAPTCHA (ADR 0029, S4)", () => {
       };
       const { captchaUnsolved: _solved, ...passed } = unsolved;
       fake.state.signs = unsolved;
-      const service = generation();
+      const service = generation(async () => ({ verdict: "signed-in" }));
       const h = harness({}, { generation: service });
       h.recipes.recipe.mockResolvedValue(plain);
       expect(await h.hello()).toEqual({ ok: true });
@@ -305,11 +308,49 @@ describe("a click under a CAPTCHA (ADR 0029, S4)", () => {
       fake.state.disabled = new Set(["login"]);
       await vi.advanceTimersByTimeAsync(300_000);
       expect(status()![0]).toMatchObject({ state: "awaiting-result", retries: 0 });
-      // Passing again is the person's to press now.
+      // Passing again is the person's to press now, and the login goes on after it.
       fake.state.signs = passed;
       fake.state.disabled = new Set();
       await vi.advanceTimersByTimeAsync(60_000);
       expect(clicks("login")).toBe(2);
+      expect(status()![0]).toMatchObject({ state: "awaiting-result", maxSubmissions: 2 });
+      fake.state.signs = undefined;
+      fake.state.executeReply = undefined;
+      fake.state.observedPath = "/home";
+      fake.state.present = new Set(["logout"]);
+      fake.state.extracted = { "signed-in": homePage };
+      await until(settled("authenticated"));
+      expect(clicks("login")).toBe(2);
+    });
+    it("leaves a CAPTCHA passed in a shown tab to the person", async () => {
+      vi.useFakeTimers();
+      captchaOnLogin();
+      disabledLogin();
+      const unsolved = {
+        password: true,
+        code: false,
+        captcha: true,
+        captchaUnsolved: true as const,
+        invalid: false,
+        alert: false,
+      };
+      const { captchaUnsolved: _solved, ...passed } = unsolved;
+      fake.state.signs = unsolved;
+      const h = harness({}, { generation: generation() });
+      h.recipes.recipe.mockResolvedValue(plain);
+      expect(await h.hello()).toEqual({ ok: true });
+      await until(() => clicks("login") === 1);
+      // The person solves it with the tab in front, as a checkbox CAPTCHA asks.
+      fake.state.signs = passed;
+      fake.state.disabled = new Set();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(clicks("login")).toBe(1);
+      // A tab hidden only after it passed is still the person's.
+      fake.state.inactive = new Set([1]);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(clicks("login")).toBe(1);
+      expect(status()![0]).toMatchObject({ state: "awaiting-result" });
+      expect(status()![0]!["captchaPressed"]).toBeUndefined();
     });
     it("fails the step as before when the disabled button has no CAPTCHA beside it", async () => {
       vi.useFakeTimers();

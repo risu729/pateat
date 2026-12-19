@@ -1680,9 +1680,14 @@ card, 13:08:33 UTC): Pateat may press the button once the CAPTCHA passed by itse
 Decision (the owner's choice; the details are an agent's):
 
 - While a click is held for the person under a CAPTCHA (S4, `run.heldForCaptcha`), each
-  round of the held wait reads the page. Once `login.state` reads no unsolved CAPTCHA (a
-  token is there, or the widget went away) and the click's target shows on the step's
-  path as one pressable element (`clickable`), the login goes back to that click with
+  round of the held wait reads the page and whether the tab is hidden (not its window's
+  shown tab, or in a minimized window). A CAPTCHA passed by itself only when the wait's
+  last unsolved reading was in a hidden tab and it reads passed (`login.state` reads no
+  unsolved CAPTCHA: a token is there, or the widget went away) with the tab still
+  hidden: one passed where the person can see the tab, as a checkbox they tick, is
+  theirs to press, and so is one whose tab was hidden only after it passed. Then, once
+  the click's target shows on the step's path as one pressable element (`clickable`),
+  the login goes back to that click with
   `CAPTCHA_PASSED`, and its steps press it as any click: readiness, settings, the form's
   destination and the content's own checks run again, and a sent-code step's wait
   registered before the first click is kept.
@@ -1691,8 +1696,10 @@ Decision (the owner's choice; the details are an agent's):
   submission to the login's budget (`maxSubmissions`, at most `MAX_ATTEMPT_SUBMISSIONS`)
   for Pateat's own press. The person's time ends there (ADR 0019).
 - A CAPTCHA that comes back, or one that never passes, is left to the person as before:
-  the login waits up to ten minutes for their press and goes on after it. A second pass
-  is never pressed by Pateat.
+  the login waits up to ten minutes for their press and goes on after it; one that comes
+  back as Pateat presses starts a new wait of up to ten minutes. A second pass is never
+  pressed by Pateat. A login the machine would not take back, as one whose budget is
+  already at its cap, keeps waiting for the person.
 - A CAPTCHA after the step (amendment of 2026-11-07) is not pressed again: there the
   click already ran.
 - The exhaustive walks of the attempt's events send `CAPTCHA_PASSED` in one walk of its
