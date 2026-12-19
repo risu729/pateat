@@ -24,7 +24,7 @@
     "@vitest/istanbul-lib-coverage": "2.2.0",
     "@vitest/ui": "5.1.2",
     "cf": "1.0.0-rc.7",
-    "fast-check": "4.11.1",
+    "fast-check": "5.0.1",
     "miniflare": "5.20261201.0-beta",
     "react": "19.3.1",
     "react-dom": "19.3.1",
