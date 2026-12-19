@@ -842,11 +842,9 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
         const fragment = named && command.passwordChoice === true;
         const [only, other] = matches(step.target);
         const pressed = other === undefined && pressable(only, { fragment, shows: step.shows });
-        // A button the page keeps disabled beside a CAPTCHA the person has not solved yet
-        // goes on to be left to them below, as a pressable one under such a CAPTCHA is
-        // (ADR 0029, S4, amendment of 2026-12-19).
-        // Only a control the page disabled counts, never another element that is not
-        // clickable; it is never pressed, even once the CAPTCHA passed meanwhile.
+        // A control the page keeps disabled beside a CAPTCHA the person has not solved is
+        // left to them below, as a pressable one under it is, and never pressed even once
+        // the CAPTCHA passed meanwhile (ADR 0029, S4, amendment of 2026-12-19).
         const disabled =
           !pressed &&
           other === undefined &&
