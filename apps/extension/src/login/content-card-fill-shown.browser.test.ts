@@ -159,10 +159,18 @@ describe("the popup's card Fill of inputs that do not show", () => {
         { field: "card-number", target: byId("number") },
         { field: "card-code", target: byId("cvc") },
       ]);
-    // The browser's visibility tracking reads the frame as not shown before any input.
-    expect((await fill(covered.contentWindow!)).result).toEqual(
-      hidden({ stage: "frame", check: "frame-hidden" }),
-    );
+    // The browser's visibility tracking cannot confirm the frame visible, so the frame
+    // sends where its inputs lie, and the page around it finds them covered before any
+    // value is given (ADR 0035 amendment of 2026-12-19).
+    expect((await fill(covered.contentWindow!)).result).toEqual({
+      ok: false,
+      reason: "not-authorized",
+    });
+    expect(sent).toEqual([
+      expect.objectContaining({ type: "card.fill.authorize", area: expect.anything() }),
+    ]);
+    expect(value(covered.contentWindow!, "number")).toBe("");
+    sent.length = 0;
     cover.remove();
     expect((await fill(covered.contentWindow!)).result).toEqual({ ok: true });
     for (const [style, expected] of [
@@ -342,5 +350,137 @@ describe("the popup's card Fill of inputs that do not show", () => {
     ]);
     expect(result).toEqual(hidden({ stage: "frame", check: "frame-hidden" }));
     expect(sent).toEqual([]);
+  });
+});
+
+/**
+ * Whether the browser's visibility tracking reads the root element of the frame of `view`
+ * as visible, from inside the frame.
+ */
+const trackedVisible = (view: Window) =>
+  new Promise<boolean>((resolve) => {
+    const Observer = (view as Window & typeof globalThis).IntersectionObserver;
+    const observer = new Observer(
+      ([entry]) => {
+        observer.disconnect();
+        resolve((entry as IntersectionObserverEntry & { isVisible: boolean }).isVisible);
+      },
+      { trackVisibility: true, delay: 100 } as IntersectionObserverInit,
+    );
+    observer.observe(view.document.documentElement);
+  });
+
+describe("a frame the browser cannot confirm visible (ADR 0035 amendment of 2026-12-19)", () => {
+  const inputs = `<input id="number" type="tel" style="width: 200px">
+    <input id="cvc" type="text" maxlength="3" style="width: 200px">`;
+  const fill = (view: Window) =>
+    install(view, "https://js.pay.example").fill([
+      { field: "card-number", target: byId("number") },
+      { field: "card-code", target: byId("cvc") },
+    ]);
+  /** A layer over the whole page that draws nothing and lets clicks through, last in `<html>`. */
+  const layer = () => {
+    const element = document.createElement("div");
+    element.setAttribute(
+      "style",
+      "position: fixed; inset: 0; z-index: 2147483647; pointer-events: none",
+    );
+    document.documentElement.append(element);
+    cleanups.push(() => element.remove());
+  };
+
+  it("fills a frame under a layer that draws nothing, read by the page around it", async () => {
+    const shown = await frame(document, blob(inputs), "width: 300px; height: 80px");
+    layer();
+    // The layer is what the browser reads as covering the frame.
+    expect(await trackedVisible(shown.contentWindow!)).toBe(false);
+    // Its answer says where the filled inputs lie now, for the page to read once more.
+    expect((await fill(shown.contentWindow!)).result).toEqual({
+      ok: true,
+      area: expect.objectContaining({ boxes: [expect.any(Object), expect.any(Object)] }),
+    });
+    expect(value(shown.contentWindow!, "number")).toBe("4111111111111111");
+    expect(value(shown.contentWindow!, "cvc")).toBe("123");
+    // The frame sent where its inputs lie, in its own viewport; never a value.
+    expect(sent).toEqual([
+      expect.objectContaining({
+        type: "card.fill.authorize",
+        area: {
+          boxes: [expect.any(Object), expect.any(Object)],
+          width: 300,
+          height: 80,
+        },
+      }),
+    ]);
+    expect(JSON.stringify(sent)).not.toMatch(/4111|123"/u);
+  });
+
+  it("takes the values back when the page covers the frame while they are typed", async () => {
+    const shown = await frame(document, blob(inputs), "width: 300px; height: 80px");
+    layer();
+    const view = shown.contentWindow!;
+    const box = shown.getBoundingClientRect();
+    // Once the number is typed, the page draws a cover over the frame.
+    typed(view, "cvc").addEventListener(
+      "input",
+      () => {
+        const cover = document.createElement("div");
+        cover.setAttribute(
+          "style",
+          `position: absolute; left: ${box.left}px; top: ${box.top + scrollY}px; width: 300px; height: 80px; background: white`,
+        );
+        document.body.append(cover);
+      },
+      { once: true },
+    );
+    const { result } = await fill(view);
+    expect(result).toEqual(
+      hidden({ stage: "frame", check: "covered", around: expect.any(String) as string }),
+    );
+    expect(value(view, "number")).toBe("");
+    expect(value(view, "cvc")).toBe("");
+  });
+
+  it("brings inputs that fit in the tab's view together into it before the page reads them", async () => {
+    // A frame nearly as tall as the view, half way down it on a taller page, its inputs at
+    // its top and bottom: the code, below the fold, is centred in the view, which leaves
+    // the number above it, so the frame brings both into view before it sends where they
+    // lie, and again once they are typed.
+    const height = Math.floor(innerHeight * 0.9);
+    const spacer = document.createElement("div");
+    spacer.style.height = `${Math.floor(innerHeight / 2)}px`;
+    document.body.append(spacer);
+    const far = await frame(
+      document,
+      blob(`<input id="number" type="tel" style="width: 200px; display: block">
+        <div style="height: ${height - 70}px"></div>
+        <input id="cvc" type="text" maxlength="3" style="width: 200px; display: block">`),
+      `width: 300px; height: ${height}px`,
+    );
+    const after = document.createElement("div");
+    after.style.height = `${innerHeight * 2}px`;
+    document.body.append(after);
+    layer();
+    expect(await trackedVisible(far.contentWindow!)).toBe(false);
+    expect((await fill(far.contentWindow!)).result).toEqual({
+      ok: true,
+      area: expect.objectContaining({ boxes: [expect.any(Object), expect.any(Object)] }),
+    });
+    expect(value(far.contentWindow!, "number")).toBe("4111111111111111");
+    expect(value(far.contentWindow!, "cvc")).toBe("123");
+  });
+
+  it("refuses a frame its page draws through a filter, and gives it nothing", async () => {
+    const filtered = await frame(
+      document,
+      blob(inputs),
+      "width: 300px; height: 80px; filter: grayscale(1)",
+    );
+    expect(await trackedVisible(filtered.contentWindow!)).toBe(false);
+    expect((await fill(filtered.contentWindow!)).result).toEqual({
+      ok: false,
+      reason: "not-authorized",
+    });
+    expect(value(filtered.contentWindow!, "number")).toBe("");
   });
 });

@@ -10,7 +10,7 @@ import {
   zoomOf,
 } from "./card-style";
 import type { FrameReading } from "./frame-shown";
-import { closestAcross, readingPage } from "./shadow";
+import { flatParent, readingPage } from "./shadow";
 
 // Whether a payment form's input shows to the person, as the popup's card fill reads it
 // before it puts a card's detail in (ADR 0035 amendment of 2026-12-11): stricter than the
@@ -265,7 +265,9 @@ function clippedBox(element: Element, scrollable: boolean): Box {
 function renderedBox(element: Element, scrollable: boolean): Box | CardControlHidden {
   const view = element.ownerDocument.defaultView;
   if (!view || !element.isConnected) return "not-rendered";
-  if (closestAcross(element, "[inert]")) return "inert";
+  // `inert` makes the elements of the flat tree below it inert, a slotted one too.
+  for (let at: Element | null = element; at; at = flatParent(at))
+    if (Element.prototype.hasAttribute.call(at, "inert")) return "inert";
   // Opacity is read by `drawnOpacity`, which stops at the top layer as drawing does.
   if (
     !Element.prototype.checkVisibility.call(element, {
@@ -315,14 +317,18 @@ export function frameElementShown(element: Element): boolean {
 /**
  * The points a cover check reads in `box` (in `view`'s viewport): its centre, and the
  * corners of a square of {@link MIN_CARD_INPUT_PX} around it kept inside the box's part in
- * the viewport.
+ * the viewport, of `size` when given (as less its scroll bars), else of its inner size.
  */
-function probePoints(box: Box, view: Window): Point[] {
+export function probePoints(
+  box: Box,
+  view: Window,
+  size: { width: number; height: number } = { width: view.innerWidth, height: view.innerHeight },
+): Point[] {
   const half = (MIN_CARD_INPUT_PX - 1) / 2;
   const left = Math.max(box.left, 0);
-  const right = Math.min(box.right, view.innerWidth);
+  const right = Math.min(box.right, size.width);
   const top = Math.max(box.top, 0);
-  const bottom = Math.min(box.bottom, view.innerHeight);
+  const bottom = Math.min(box.bottom, size.height);
   const x = (box.left + box.right) / 2;
   const y = (box.top + box.bottom) / 2;
   const cx = Math.min(Math.max(x, left + half + 0.5), right - half - 0.5);
@@ -407,6 +413,9 @@ function hiddenNow(
  * least {@link MIN_CARD_INPUT_PX} each way, so nothing in or around the frame clips it;
  * and nothing of the page around the frame covers it, as its own reading is visible, or
  * it lies inside the part of the frame's root element in view read as visible (`frame`).
+ * With `area`, as once the browser could not confirm that the frame is visible (ADR 0035
+ * amendment of 2026-12-19), only the part in view is read, and the documents around the
+ * frame read what covers it (`frameAreaShown`).
  * The root element's reading leaves out what the frame itself draws over the element,
  * as an icon or a label drawn over an input; the element's own reading counts those as
  * covering it. So the root element's reading may stand in for the element's own only
@@ -417,6 +426,7 @@ export function insideFrameArea(
   rect: Box,
   own: FrameReading | undefined,
   frame: FrameReading | undefined,
+  { area: byArea = false }: { area?: boolean } = {},
 ): boolean {
   if (!own) return false;
   const area = own.area;
@@ -430,7 +440,7 @@ export function insideFrameArea(
     !near(rect.bottom, area.bottom)
   )
     return false;
-  if (own.visible) return true;
+  if (byArea || own.visible) return true;
   return (
     frame !== undefined &&
     frame.visible &&

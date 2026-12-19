@@ -19,8 +19,13 @@ export type FrameReading = {
 
 /** A watch of whether this document shows in its tab's page. */
 export type FrameShown = {
-  /** Whether the document shows now. */
-  shown(): boolean;
+  /**
+   * Whether the document shows now. With `area`, as once the browser could not confirm
+   * that a frame whose visibility is tracked is visible (ADR 0035 amendment of
+   * 2026-12-19), the observer's reading counts by its area in view alone, and the
+   * documents around the frame read what covers it.
+   */
+  shown(options?: { area?: boolean }): boolean;
   /** Settles at the observer's first reading, or at once without one. */
   read: Promise<void>;
   /**
@@ -144,8 +149,9 @@ export function watchFrameShown(
       "trackVisibility" in Observer.prototype &&
       own.IntersectionObserverEntry?.prototype !== undefined &&
       "isVisible" in own.IntersectionObserverEntry.prototype);
-  // Unread until the observer's first reading, which comes at the frame's next rendering.
-  let intersecting: boolean | undefined;
+  // Unread until the observer's first reading, which comes at the frame's next rendering:
+  // whether the root element intersects with some area, and whether it is also visible.
+  let intersecting: { area: boolean; visible: boolean } | undefined;
   let rootReading: FrameReading | undefined;
   /** The elements the last fresh reading asked for, and their readings. */
   const observed = new Set<Element>();
@@ -156,13 +162,14 @@ export function watchFrameShown(
   // The observer also sees a frame clipped away by an ancestor's overflow or `clip-path`;
   // until its first reading, a frame whose elements all show up to the tab's page shows,
   // unless its visibility is tracked.
-  const shown = () => {
+  const shown = ({ area = false }: { area?: boolean } = {}) => {
     if (!tracks || view.innerWidth <= 1 || view.innerHeight <= 1) return false;
     const elements = elementsShown(view, visible);
     if (!elements.shown) return false;
     if (intersecting === undefined) return !visible && elements.top;
     return (
-      intersecting || (visible && [...readings.values()].some((entry) => size(entry.area) > 0))
+      (area ? intersecting.area : intersecting.visible) ||
+      (visible && [...readings.values()].some((entry) => size(entry.area) > 0))
     );
   };
   let last = shown();
@@ -192,10 +199,8 @@ export function watchFrameShown(
       // one is never read as visible, so whether it is covered is left to the readings
       // of the elements the card fill reads.
       const empty = size(root.boundingClientRect) === 0;
-      intersecting =
-        root.isIntersecting &&
-        (size(root.intersectionRect) > 0 || empty) &&
-        (!visible || visibleOf(root) || empty);
+      const area = root.isIntersecting && (size(root.intersectionRect) > 0 || empty);
+      intersecting = { area, visible: area && (!visible || visibleOf(root) || empty) };
       rootReading = { area: root.intersectionRect, visible: visibleOf(root) };
       first.resolve();
     }

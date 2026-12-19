@@ -23,6 +23,7 @@ import {
   submitterDestinations,
   type FormDestination,
 } from "../page/form-destination";
+import { frameAreaOf, showTogether, type FrameArea } from "../page/frame-covered";
 import { watchFrameShown, type FrameShown } from "../page/frame-shown";
 import { nextFrame } from "../page/frames";
 import { pageChange } from "../page/page-change";
@@ -198,12 +199,42 @@ type Miss = { check?: CardDocumentCheck | undefined; at?: number | undefined };
  * elements it shows by ({@link shownBy}). Each such element passed `cardControlShown`
  * first, which finds what the frame draws over it, of `pointer-events: none` too, so the
  * root element's reading, which `insideFrameArea` takes for an element whose own reading
- * counts such a cover, never stands in for a covered one.
+ * counts such a cover, never stands in for a covered one. With `area`, only its part in
+ * view is read: the documents around the frame read what covers it.
  */
-const inFrameArea = (frame: FrameShown, located: Located, radio?: HTMLInputElement) =>
+const inFrameArea = (
+  frame: FrameShown,
+  located: Located,
+  radio: HTMLInputElement | undefined,
+  area: boolean,
+) =>
   shownBy(located, radio).some((element) =>
-    insideFrameArea(element.getBoundingClientRect(), frame.reading(element), frame.reading()),
+    insideFrameArea(element.getBoundingClientRect(), frame.reading(element), frame.reading(), {
+      area,
+    }),
   );
+
+/**
+ * Where a frame's located elements lie in its viewport, for the documents around it to
+ * read what covers them (`frameAreaOf`; ADR 0035 amendment of 2026-12-19), once they are
+ * brought into the tab's view together as far as they fit (`showTogether`): each input
+ * and select, and a radio group's rendered buttons and labels (`cardControlRendered`; all
+ * when none is), once `filled` only the one chosen. `undefined` for too many to send.
+ */
+function areaOf(view: Window, controls: readonly Located[], filled: boolean) {
+  const elements = controls.flatMap((control): Element[] => {
+    if (control.kind !== "radios") return [control.element];
+    const chosen = control.radios.filter((radio) => radio.checked);
+    const all = (filled && chosen.length ? chosen : control.radios).flatMap((radio) => [
+      radio,
+      ...(radio.labels ?? []),
+    ]);
+    const drawn = all.filter((element) => cardControlRendered(element));
+    return drawn.length ? drawn : all;
+  });
+  showTogether(elements);
+  return frameAreaOf(view, elements);
+}
 
 /** Whether `value` fits its located element before anything is filled. */
 function valueFits(located: Located, value: CardFillValue): boolean {
@@ -242,6 +273,11 @@ type FillChecks = {
   destinations(): FormDestination[];
   /** Aborted once the worker gave the fill up (`card.fill.clear`) while it ran. */
   withdrawn: AbortSignal;
+  /**
+   * For a frame the browser could not confirm visible, where its filled inputs lie now,
+   * which its answer carries for the documents around it to read once more.
+   */
+  area?: (() => FrameArea | undefined) | undefined;
 };
 
 /**
@@ -363,12 +399,15 @@ export async function fillDocument(
  * group: the buttons of its name in the other inputs' form, or of none), all are in one
  * form or none, and each, brought into view in turn, shows (`showCardControl`). A
  * frame's document shows in the tab's page as the browser's visibility tracking reads it
- * (`watchFrameShown`), its viewport is at least {@link MIN_CARD_INPUT_PX} each way and
- * holds each input whole, and each input shows whole in the tab's view as the observer,
+ * (`watchFrameShown`), or by area alone once that tracking does not confirm it before
+ * the values are asked for (ADR 0035 amendment of 2026-12-19), its viewport is at least
+ * {@link MIN_CARD_INPUT_PX} each way and holds each input whole, and each input shows whole in the tab's view as the observer,
  * asked afresh once the input is in view, reads the input itself (`insideFrameArea`), as
  * that tracking does not see the page around the frame clip it. The worker gives a
- * frame its values only once the tab's top document vouched for its frame element
- * (`card.fill.frame`), as that tracking sees no mask around it either.
+ * frame its values only once the documents around it vouched for its frame element
+ * (`card.fill.frame`), as that tracking sees no mask around it either; unconfirmed, the
+ * frame sends where its inputs lie, which they read for covers there, and does again in
+ * its answer once the values are typed.
  * No form or submit button around them sends them where the page
  * refuses (`formDestinations`, `submitterDestinations`). The worker then checks the
  * destinations off the document's origin and answers the values; the inputs and
@@ -432,14 +471,33 @@ async function checkAndFill(
   const frame: FrameShown | undefined = whole
     ? watchFrameShown(view, () => {}, { visible: true })
     : undefined;
+  /**
+   * Whether the browser's visibility tracking read the frame as visible. Once it did not,
+   * before the values are asked for, the frame's readings count by their area alone, and
+   * the documents around it read what covers it, before its values are given and once
+   * they are typed (ADR 0035 amendment of 2026-12-19); from the ask on it no longer
+   * changes, so a frame read visible then stays read so.
+   */
+  let confirmed = true;
+  let asked = false;
+  /** Reads `read` as the frame is read now, or by area alone once that lets it pass. */
+  const confirmOrArea = (read: (area: boolean) => boolean): boolean => {
+    if (read(!confirmed)) return true;
+    if (!confirmed || asked || !read(true)) return false;
+    confirmed = false;
+    return true;
+  };
+  const frameShown = (watch: FrameShown) => confirmOrArea((area) => watch.shown({ area }));
+  const inArea = (watch: FrameShown, control: Located, radio?: HTMLInputElement) =>
+    confirmOrArea((area) => inFrameArea(watch, control, radio, area));
   try {
     if (frame) {
       if (view.innerWidth < MIN_CARD_INPUT_PX || view.innerHeight < MIN_CARD_INPUT_PX)
         return fail("input-hidden", "frame", { check: "frame-small" });
       // The frame's observer reads it at its next rendering, bounded by the command's end.
       const read = await settledBy(frame.read, command.expiresAt);
-      if (!frame.shown())
-        return fail("input-hidden", "frame", { check: read ? "frame-hidden" : "frame-unread" });
+      if (!read) return fail("input-hidden", "frame", { check: "frame-unread" });
+      if (!frameShown(frame)) return fail("input-hidden", "frame", { check: "frame-hidden" });
     }
     /**
      * The observer's fresh reading of the frame and of the elements `control` shows by in
@@ -453,7 +511,7 @@ async function checkAndFill(
       if (!(await settledBy(watch.fresh(shownBy(control, radio)), command.expiresAt)))
         return "stale";
       if (!pageCurrent()) return "page";
-      return watch.shown() ? undefined : "frame-hidden";
+      return frameShown(watch) ? undefined : "frame-hidden";
     };
     /**
      * Brings a located element into view and reads whether it shows there, or why it does
@@ -470,14 +528,14 @@ async function checkAndFill(
       if (!frame) return undefined;
       const first = await reread(frame, control, radio);
       if (first) return first;
-      if (inFrameArea(frame, control, radio)) return undefined;
+      if (inArea(frame, control, radio)) return undefined;
       const [element] = shownBy(control, radio);
       if (!element) return hiddenBy(control, whole, radio);
       // The browser scrolls the page around the frame too, of another origin or not.
       element.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
       const again = await reread(frame, control, radio);
       if (again) return again;
-      return inFrameArea(frame, control, radio) ? undefined : "outside-frame";
+      return inArea(frame, control, radio) ? undefined : "outside-frame";
     };
     // Each input is brought into view in turn and read there.
     for (const [at, control] of controls.entries()) {
@@ -503,16 +561,19 @@ async function checkAndFill(
           if (at === current && now.kind !== "radios") {
             const hidden = cardControlHidden(now.element, { whole, unseen });
             if (hidden) return { check: hidden, at };
-            if (frame && !inFrameArea(frame, now)) return { check: "outside-frame", at };
+            if (frame && !inArea(frame, now)) return { check: "outside-frame", at };
           } else if (!rendered(now)) return { check: "not-rendered", at };
         }
-        if (frame && !frame.shown()) return { check: "frame-hidden" };
+        if (frame && !frameShown(frame)) return { check: "frame-hidden" };
         return JSON.stringify(destinations()) === JSON.stringify(before)
           ? undefined
           : { check: "destination" };
       });
     // No value is asked for once the document changed or the worker gave it up.
     if (!pageCurrent()) return fail("page-changed");
+    asked = true;
+    const area = frame && !confirmed ? areaOf(view, controls, false) : undefined;
+    if (frame && !confirmed && !area) return fail("input-hidden", "frame", { check: "too-many" });
     const answer = await sendMessage("card", {
       version: 1,
       type: "card.fill.authorize",
@@ -523,6 +584,7 @@ async function checkAndFill(
       lengths: elements.map((element) =>
         element instanceof HTMLInputElement && element.type !== "radio" ? element.maxLength : -1,
       ),
+      ...(area && { area }),
     }).catch(() => undefined);
     const granted = v.safeParse(cardFillGrantSchema, answer);
     if (!granted.success || !granted.output.ok) return fail("not-authorized");
@@ -540,6 +602,7 @@ async function checkAndFill(
         shows: (at, radio) => shows(controls[at]!, radio),
         destinations: () => passiveDestinations(formControls),
         withdrawn,
+        area: frame && !confirmed ? () => areaOf(view, controls, true) : undefined,
       });
     } finally {
       for (const value of values) if (value?.kind === "text") value.value = "";
@@ -826,7 +889,10 @@ async function enterValues(
       return stopped("form-changed", "emptied", "after");
     const rejected = rejectsFill(inputs, baseline);
     watchFilled(view, command, controls, fills, { clear, unlisten, changed, settled });
-    return rejected ? { ok: true, rejected: true } : { ok: true };
+    // The worker has the documents around a frame read its inputs once more, and takes the
+    // values back (`card.fill.clear`) when they no longer show it.
+    const area = checks.area?.();
+    return { ok: true, ...(rejected && { rejected: true }), ...(area && { area }) };
   } catch {
     // A page's handler or a broken element threw while Pateat filled: nothing stays.
     return stopped("field-changed", "threw", current === undefined ? "after" : "enter");

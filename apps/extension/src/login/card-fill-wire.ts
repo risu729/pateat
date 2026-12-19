@@ -299,6 +299,21 @@ export const cardDocumentCheckSchema = v.picklist([
   /** A frame's observer did not read an input afresh in time, or read it outside the tab's view. */
   "stale",
   "outside-frame",
+  /**
+   * For a frame the browser could not confirm visible (ADR 0035 amendment of 2026-12-19):
+   * a document around it found its frame element, or an element that element is drawn
+   * through, transformed other than moved or inside an SVG drawing (`transformed`), drawn
+   * through a filter or a blend (`filtered`), or of another size than the frame's
+   * viewport at its zoom (`resized`); `tiny`, `out-of-view` and `covered` above name the
+   * same checks of the frame's inputs' boxes in that document. `unvouched`: a document
+   * around it did not vouch for its frame element at all. `too-many`: the frame has more
+   * input boxes than it may send.
+   */
+  "transformed",
+  "filtered",
+  "resized",
+  "unvouched",
+  "too-many",
   /** The document is no longer the judged one, or the worker gave the fill up. */
   "page",
   "withdrawn",
@@ -316,25 +331,65 @@ export const cardDocumentCheckSchema = v.picklist([
 export type CardDocumentCheck = v.InferOutput<typeof cardDocumentCheckSchema>;
 
 /**
+ * The document around a frame whose check stopped the frame's fill: `top`, the tab's top
+ * document, or `frame-1` for a frame of it, `frame-2` for a frame inside that, and so on.
+ */
+export const cardAroundSchema = v.pipe(v.string(), v.regex(/^(?:top|frame-[1-9]\d?)$/u));
+
+/**
  * Where a document's fill stopped and why, beside its `reason`: the `stage` (`find` while
- * its inputs are found, `frame` while its frame is read before any input, `show` in the
- * first pass over its inputs, `enter` once the values came, `after` at the page's first
- * reaction), the input by its card detail (and part, as `card-expiry:month`), the check,
+ * its inputs are found, `frame` while its frame is read before any input or by the
+ * documents around it, `show` in the first pass over its inputs, `enter` once the values
+ * came, `after` at the page's first reaction), the input by its card detail (and part, as
+ * `card-expiry:month`), the check, the document around a frame that found it (`around`),
  * and how many inputs it had begun to write (`typed`), all taken back.
  */
 export const cardDocumentCauseSchema = v.strictObject({
   stage: v.picklist(["find", "frame", "show", "enter", "after"]),
   input: v.optional(v.pipe(v.string(), v.regex(/^card-[a-z]+(?::[a-z0-9]+)?$/u))),
   check: v.optional(cardDocumentCheckSchema),
+  around: v.optional(cardAroundSchema),
   typed: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(12))),
 });
 export type CardDocumentCause = v.InferOutput<typeof cardDocumentCauseSchema>;
+
+/** A coordinate in CSS pixels of a document's viewport, as far as any page lays out. */
+const coordinate = v.pipe(v.number(), v.finite(), v.minValue(-1e7), v.maxValue(1e7));
+/** A viewport's size in CSS pixels. */
+const extent = v.pipe(v.number(), v.finite(), v.gtValue(0), v.maxValue(1e7));
+
+/**
+ * Where a frame's card inputs lie in a document's viewport, and that viewport's size
+ * (`FrameArea`): what the documents around the frame read once the browser could not
+ * confirm that the frame is visible (ADR 0035 amendment of 2026-12-19). Never a value.
+ */
+export const cardFrameAreaSchema = v.strictObject({
+  boxes: v.pipe(
+    v.array(
+      v.strictObject({
+        left: coordinate,
+        top: coordinate,
+        right: coordinate,
+        bottom: coordinate,
+      }),
+    ),
+    v.minLength(1),
+    v.maxLength(48),
+  ),
+  width: extent,
+  height: extent,
+});
 
 export const cardDocumentResultSchema = v.variant("ok", [
   v.strictObject({
     ok: v.literal(true),
     /** Whether the page marked a value invalid once its handlers ran (`rejectsFill`). */
     rejected: v.optional(v.literal(true)),
+    /**
+     * A frame the browser could not confirm visible: where its filled inputs lie now, which
+     * the documents around it read once more before the values stay.
+     */
+    area: v.optional(cardFrameAreaSchema),
   }),
   v.strictObject({
     ok: v.literal(false),
@@ -360,6 +415,11 @@ export const cardFillAuthorizeSchema = v.strictObject({
     v.minLength(1),
     v.maxLength(12),
   ),
+  /**
+   * A frame's document whose visibility the browser could not confirm: where its inputs
+   * lie in its viewport, which each document around it reads (`card.fill.frame`).
+   */
+  area: v.optional(cardFrameAreaSchema),
 });
 
 /** One value of an input, made in the worker; a brand is named as `card.brand` reads. */
@@ -420,26 +480,52 @@ export const cardFillWatchingAnswerSchema = v.strictObject({
 });
 
 /**
- * The worker's request to the tab's top document, before it gives a frame's document its
- * values: does the frame element of this ID in your last description (`card.describe`)
- * still show its frame, as do the frame elements around it up to you
- * (`frameElementShown`)? A frame inside a page of another origin cannot read what that
- * page draws over or around it, as a mask or a polygon clip.
+ * The worker's request to a describing document (the tab's top document, or a frame of
+ * the page's site), before it gives a frame's document its values: does the frame element
+ * of this ID in your last description (`card.describe`) still show its frame, as do the
+ * frame elements around it up to you (`frameElementShown`)? A frame inside a page of
+ * another origin cannot read what that page draws over or around it, as a mask or a
+ * polygon clip. With `area`, where the frame's inputs lie in the frame's viewport, as for
+ * a frame whose visibility the browser could not confirm, each of those frame elements
+ * must also show the inputs there (`frameAreaShown`; ADR 0035 amendment of 2026-12-19).
  */
 export const cardFillFrameSchema = v.strictObject({
   version: v.literal(1),
   type: v.literal("card.fill.frame"),
   frame: cardFrameIdSchema,
+  area: v.optional(cardFrameAreaSchema),
 });
 
+/** Why a describing document did not vouch for a frame element. */
+export const cardFrameRefusalSchema = v.picklist([
+  "frame-hidden",
+  "transformed",
+  "filtered",
+  "resized",
+  "tiny",
+  "covered",
+  "out-of-view",
+]);
+export type CardFrameRefusal = v.InferOutput<typeof cardFrameRefusalSchema>;
+
 /**
- * The top document's answer to `card.fill.frame`: the frame element shows its frame, and
- * the nonce it posted that frame (`card-frame`), whose report (`card.frame`) tells the
- * worker which frame and document the element holds now; or not.
+ * A describing document's answer to `card.fill.frame`: the frame element shows its frame,
+ * and the nonce it posted that frame (`card-frame`), whose report (`card.frame`) tells the
+ * worker which frame and document the element holds now, with the inputs' area in its own
+ * viewport when it was asked with one; or not, with the check and the document that
+ * refused it when one did.
  */
 export const cardFillFrameAnswerSchema = v.variant("ok", [
-  v.strictObject({ ok: v.literal(true), nonce: cardFrameNonceSchema }),
-  v.strictObject({ ok: v.literal(false) }),
+  v.strictObject({
+    ok: v.literal(true),
+    nonce: cardFrameNonceSchema,
+    area: v.optional(cardFrameAreaSchema),
+  }),
+  v.strictObject({
+    ok: v.literal(false),
+    check: v.optional(cardFrameRefusalSchema),
+    around: v.optional(cardAroundSchema),
+  }),
 ]);
 
 /**

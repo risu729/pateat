@@ -26,6 +26,7 @@ import {
   cardFillAuthorizeSchema,
   cardFillChangedSchema,
   cardFillRequestSchema,
+  type CardDocumentCause,
   type CardDocumentResult,
   type CardFillCommand,
   type CardFillFailure,
@@ -37,7 +38,7 @@ import {
   type CardSectionResponse,
   CARD_DETAIL_ORDER,
 } from "./card-fill-wire";
-import { frameVouched } from "./card-fill-frame";
+import { frameVouched, type FrameVouch } from "./card-fill-frame";
 import type { CardFrameReports } from "./card-form-describe";
 import { createCardSections, documentDetails, fillDocuments } from "./card-section";
 import type { CardUses } from "./card-uses";
@@ -84,6 +85,8 @@ export type CardFillLine = {
   stage?: string | undefined;
   input?: string | undefined;
   check?: string | undefined;
+  /** The document around a frame whose check stopped it (`top`, `frame-1`, ...). */
+  around?: string | undefined;
   typed?: number | undefined;
   /** The fill's line: how many documents it filled, frames among them. */
   documents?: number;
@@ -155,7 +158,27 @@ type FillDocument = {
   filled: CardDetail[];
   /** Whether it is the fill's first document, whose turn comes at once. */
   first: boolean;
+  /**
+   * A frame the browser could not confirm visible asked with its inputs' area (ADR 0035
+   * amendment of 2026-12-19): the documents around it read them again once it filled.
+   */
+  unconfirmed?: true;
+  /** How many inputs its values were given for. */
+  given?: number;
+  /** Where the documents around it stopped it, which its log line names. */
+  stopped?: CardDocumentCause;
 };
+
+/** The cause a refused vouch for a frame names in its document's log line. */
+const vouchCause = (
+  vouch: Extract<FrameVouch, { ok: false }>,
+  typed?: number,
+): CardDocumentCause => ({
+  stage: "frame",
+  check: vouch.check,
+  ...(vouch.around && { around: vouch.around }),
+  ...(typed !== undefined && { typed }),
+});
 
 /** A running fill, which the documents' `card.fill.authorize` read. */
 type RunningFill = {
@@ -651,9 +674,34 @@ export function createCardFill(options: {
         if (reply === undefined) unanswered.add(entry.documentId);
         const answer = reply?.answer;
         const parsed = v.safeParse(cardDocumentResultSchema, answer);
-        const result: CardDocumentResult = parsed.success
+        let result: CardDocumentResult = parsed.success
           ? parsed.output
           : { ok: false, reason: "page-changed" };
+        // A frame the browser could not confirm visible: the documents around it read its
+        // filled inputs once more before its values stay (ADR 0035 amendment of 2026-12-19).
+        const own = running.documents.get(entry.documentId)!;
+        if (result.ok && (own.unconfirmed || result.area)) {
+          const vouch: FrameVouch = result.area
+            ? await frameVouched(
+                { reports: options.reports, send, now },
+                running,
+                entry,
+                running.expiresAt,
+                result.area,
+              )
+            : { ok: false, check: "unvouched" };
+          if (!vouch.ok) {
+            own.stopped = vouchCause(vouch, own.given);
+            // It holds its values: they are taken back now, not once every other document
+            // answered, and again with the others', as an unanswered one's are.
+            void send(
+              { tabId, frameId: entry.frameId, documentId: entry.documentId },
+              { version: 1, type: "card.fill.clear", fillId },
+            ).catch(() => undefined);
+            unanswered.add(entry.documentId);
+            result = { ok: false, reason: "input-hidden", cause: own.stopped };
+          }
+        }
         // A document that cannot fill stops the others before they get their values.
         if (!result.ok) settle(false);
         return { entry, result };
@@ -690,7 +738,13 @@ export function createCardFill(options: {
           origin: entry.origin,
           document: entry.document,
           outcome: result.ok ? "filled" : "not-filled",
-          ...(result.ok ? {} : { reason: result.reason, ...result.cause }),
+          ...(result.ok
+            ? {}
+            : {
+                reason: result.reason,
+                ...result.cause,
+                ...running.documents.get(entry.documentId)!.stopped,
+              }),
           ...(result.ok && result.rejected ? { reason: "rejected" } : {}),
           details: (filled.length ? filled : documentDetails(entry)).join(":"),
         });
@@ -762,7 +816,10 @@ export function createCardFill(options: {
    * those of the fill, and each document before it filled; for a document after the
    * first, once they are read again then; and for a frame's document, once the top
    * document, and for a frame a frame of the page's site described that frame's document
-   * too, vouched for the frame elements that show it (`frameVouched`), by the fill's bound.
+   * too, vouched for the frame elements that show it (`frameVouched`), by the fill's bound:
+   * with the area of its inputs when it sends one, as a frame the browser could not
+   * confirm visible does, each also reads what covers them (ADR 0035 amendment of
+   * 2026-12-19). A refused vouch's check and document are kept for its log line.
    */
   async function authorize(request: unknown, sender: Sender): Promise<unknown> {
     const parsed = v.safeParse(cardFillAuthorizeSchema, request);
@@ -800,21 +857,29 @@ export function createCardFill(options: {
     }
     entry.values = values;
     entry.authorized = true;
+    entry.given = values.filter((value) => value !== null).length;
+    const area = entry.state.document === "frame" ? parsed.output.area : undefined;
+    if (area) entry.unconfirmed = true;
     if ([...running.documents.values()].every((other) => other.authorized)) running.settle(true);
     // The documents before it fill first: it gets nothing once one of them did not fill.
     // A later one's turn may come long after `ready` read the tab, so it is read again;
-    // a frame's is given only once the top document vouched for its frame element.
-    const ready =
-      (await running.ready) &&
-      (await entry.turn) &&
-      (entry.first || (await running.current())) &&
-      (entry.state.document === "top" ||
-        (await frameVouched(
-          { reports: options.reports, send, now },
-          running,
-          entry.state,
-          running.expiresAt,
-        )));
+    // a frame's is given only once the documents around it vouched for its frame element,
+    // with its inputs' area when the browser could not confirm it visible.
+    let ready =
+      (await running.ready) && (await entry.turn) && (entry.first || (await running.current()));
+    if (ready && entry.state.document === "frame") {
+      const vouch = await frameVouched(
+        { reports: options.reports, send, now },
+        running,
+        entry.state,
+        running.expiresAt,
+        area,
+      );
+      if (!vouch.ok) {
+        entry.stopped = vouchCause(vouch);
+        ready = false;
+      }
+    }
     entry.values = undefined;
     if (!ready) return { ok: false };
     entry.filled = CARD_DETAIL_ORDER.filter((detail) =>

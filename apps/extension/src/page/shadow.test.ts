@@ -3,6 +3,7 @@ import {
   closestAcross,
   composedOrder,
   containsAcross,
+  flatParent,
   formOf,
   inputsOf,
   queryAll,
@@ -163,6 +164,21 @@ describe("ancestors across shadow boundaries", () => {
     expect(closestAcross(input, "nav")?.id).toBe("nav");
     expect(containsAcross(document.querySelector("#f")!, input)).toBe(true);
     expect(containsAcross(input, document.querySelector("#f")!)).toBe(false);
+  });
+
+  it("goes up the flat tree through the slot that shows an element, open or closed", () => {
+    for (const mode of ["open", "closed"] as const) {
+      document.body.innerHTML = `<main id="page"><x-card id="host"><input id="in"><i id="unslotted" slot="none"></i></x-card></main>`;
+      const host = document.querySelector("#host")!;
+      const root = shadow(host, `<div id="mirror"><slot id="slot"></slot></div>`, mode);
+      const input = document.querySelector("#in")!;
+      expect(flatParent(input), mode).toBe(root.querySelector("#slot"));
+      expect(flatParent(root.querySelector("#slot")!), mode).toBe(root.querySelector("#mirror"));
+      expect(flatParent(root.querySelector("#mirror")!), mode).toBe(host);
+      // An element no slot shows has its parent element.
+      expect(flatParent(document.querySelector("#unslotted")!), mode).toBe(host);
+      expect(flatParent(host), mode).toBe(document.querySelector("#page"));
+    }
   });
 
   it("gives a component's fields the form that holds the component", () => {

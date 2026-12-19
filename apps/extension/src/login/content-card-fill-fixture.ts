@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach } from "vitest";
 import { observedPath } from "../observation/path";
+import type { FrameArea } from "../page/frame-covered";
 import type { CardDocumentResult, CardFillInput } from "./card-fill-wire";
 import type { installCardFillContent } from "./content-card-fill";
 
@@ -7,7 +8,10 @@ import type { installCardFillContent } from "./content-card-fill";
 // 2026-12-11), in Chromium. Each frame is a blob document of the test's own server, told
 // by `place` which https origin it stands for; a fake worker answers its values as the
 // real one makes them (`documentValues`) and refuses destinations as it does
-// (`destinationAllowed`). The card is a well-known test number. A test that imports this
+// (`destinationAllowed`). For a frame that sends where its inputs lie, as one the browser
+// could not confirm visible, the frame elements around it up to the test page read them as
+// the documents around a frame do (`frameChainShown`), before its values are given and
+// once it answers. The card is a well-known test number. A test that imports this
 // mocks `wxt/browser` with {@link browserMock} and `../messaging/protocol` with
 // {@link protocolMock} first, importing this module inside each factory, so the content
 // script it then imports sends and listens here.
@@ -21,8 +25,20 @@ type Listener = (
 /** What the documents sent the worker, in order. */
 export const sent: Record<string, unknown>[] = [];
 export const listeners: Listener[] = [];
-/** Each fill's inputs and its document's origin, by `fillId`, as the worker knows them. */
-export const fills = new Map<string, { inputs: CardFillInput[]; origin: string }>();
+/** Each fill's inputs, its document's origin and window, by `fillId`, as the worker knows them. */
+export const fills = new Map<string, { inputs: CardFillInput[]; origin: string; view: Window }>();
+
+/**
+ * The word of the documents around the frame of `view` for its inputs at `area`, up to the
+ * test page, as the worker gathers it (`frameVouched`): whether its frame elements show
+ * them, or the check and document that refused them.
+ */
+async function aroundFrame(view: Window, area: FrameArea) {
+  const { frameChainShown } = await import("./content-card-form");
+  return view.frameElement
+    ? frameChainShown(view.frameElement, window, area)
+    : ({ ok: false, check: "frame-hidden", around: "top" } as const);
+}
 
 export const TOP = "https://shop.example.test";
 const CARD = {
@@ -57,6 +73,8 @@ export const protocolMock = {
     const destinations = message["destinations"] as string[];
     if (destinations.some((url) => !destinationAllowed(url, fill.origin, TOP)))
       return { ok: false };
+    const area = message["area"] as FrameArea | undefined;
+    if (area && !(await aroundFrame(fill.view, area)).ok) return { ok: false };
     const values = documentValues(fill.inputs, message["lengths"] as number[], CARD);
     return values ? { ok: true, values } : { ok: false };
   },
@@ -155,8 +173,8 @@ export function cardFillPages(installer: typeof installCardFillContent) {
       /** The worker's command to fill `inputs` here, answered once the document did. */
       async fill(inputs: CardFillInput[]) {
         const fillId = crypto.randomUUID();
-        fills.set(fillId, { inputs, origin });
-        const result = (await tell({
+        fills.set(fillId, { inputs, origin, view });
+        let result = (await tell({
           version: 1,
           type: "card.fill.document",
           fillId,
@@ -165,6 +183,18 @@ export function cardFillPages(installer: typeof installCardFillContent) {
           expiresAt: Date.now() + 15_000,
           inputs,
         })) as CardDocumentResult;
+        // Read once more once filled, its values taken back when no longer shown.
+        if (result.ok && result.area) {
+          const around = await aroundFrame(view, result.area);
+          if (!around.ok) {
+            await tell({ version: 1, type: "card.fill.clear", fillId });
+            result = {
+              ok: false,
+              reason: "input-hidden",
+              cause: { stage: "frame", check: around.check, around: around.around },
+            };
+          }
+        }
         return { fillId, result };
       },
       clear: (fillId: string) => tell({ version: 1, type: "card.fill.clear", fillId }),

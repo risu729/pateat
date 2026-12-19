@@ -5,7 +5,9 @@ import { sendMessage } from "../messaging/protocol";
 import { extractCardObservation } from "../observation/extract-card";
 import { describeCardFrames, type CardFrameElement } from "../observation/extract-card-frames";
 import { frameElementShown } from "../page/card-shown";
-import { cardFillFrameSchema } from "./card-fill-wire";
+import { frameAreaShown, type FrameArea } from "../page/frame-covered";
+import { readingPage } from "../page/shadow";
+import { cardFillFrameSchema, type CardFrameRefusal } from "./card-fill-wire";
 import { cardDescribeSchema, cardFrameMessageSchema, type CardDescribed } from "./card-form-wire";
 
 /** How many nonces a frame remembers having reported, so it reports each once. */
@@ -61,48 +63,86 @@ export function cardDocumentDescription(
 }
 
 /**
+ * The document of `view` as a card fill's log names it among the documents around a
+ * frame: `top`, or `frame-` and how many frames deep it lies. A window's `parent` is
+ * readable across origins.
+ */
+export function aroundOf(view: Window): string {
+  let depth = 0;
+  for (let at = view; at.parent !== at && depth < 99; at = at.parent) depth += 1;
+  return depth === 0 ? "top" : `frame-${depth}`;
+}
+
+/** Whether a describing document's frame elements show a frame, or why they do not. */
+export type FrameChainShown =
+  | { ok: true; area?: FrameArea }
+  | { ok: false; check: CardFrameRefusal; around: string };
+
+/**
  * Whether the frame element `element`, of this describing document or of a frame of its
  * origin inside it, shows its frame (`frameElementShown`), as does each frame element
  * around it up to this document: what a frame of another origin cannot read of the page
- * around it.
+ * around it. With `area`, where the frame's inputs lie in its viewport, as once the
+ * browser could not confirm that the frame is visible (ADR 0035 amendment of 2026-12-19),
+ * each of those frame elements must also show them in its own document
+ * (`frameAreaShown`: drawn moved only, unfiltered and uncovered there), and the answer
+ * holds the inputs' area in this document's viewport. Why not, and in which document
+ * (`aroundOf`), when it does not.
  */
-function frameChainShown(element: Element, view: Window): boolean {
-  for (let at: Element | null = element; at;) {
-    if (!at.isConnected || !frameElementShown(at)) return false;
-    const owner: Window | null = at.ownerDocument.defaultView;
-    if (!owner) return false;
-    if (owner === view) return true;
-    try {
-      at = owner.frameElement;
-    } catch {
-      return false;
+export function frameChainShown(element: Element, view: Window, area?: FrameArea): FrameChainShown {
+  // One reading of each page: each closed root is asked for once.
+  return readingPage(() => {
+    let inner = area;
+    for (let at: Element | null = element; at;) {
+      const owner: Window | null = at.ownerDocument.defaultView;
+      const around = aroundOf(owner ?? view);
+      if (!owner || !at.isConnected || !frameElementShown(at))
+        return { ok: false, check: "frame-hidden", around };
+      if (inner) {
+        const shown = frameAreaShown(at, inner);
+        if (typeof shown === "string") return { ok: false, check: shown, around };
+        inner = shown;
+      }
+      if (owner === view) return { ok: true, ...(inner && { area: inner }) };
+      try {
+        at = owner.frameElement;
+      } catch {
+        return { ok: false, check: "frame-hidden", around };
+      }
     }
-  }
-  return false;
+    return { ok: false, check: "frame-hidden", around: aroundOf(view) };
+  });
 }
 
 /**
  * A describing document's answer to the worker's `card.fill.frame` for the frame element
  * `id` of its last description of its frame elements: when it and each frame element
- * around it up to this document show its frame ({@link frameChainShown}), it posts the
- * frame a new nonce, as a description does, and answers it; the frame's report of it
- * (`card.frame`) tells the worker which document the element holds now. The tab's top
- * document vouches for its frame elements, and the document of a frame of the page's site
- * for those it described when the worker asked it (ADR 0035 amendment of 2026-12-18); the
- * worker asks the top document for that frame's own element too. An ID this document did
- * not describe last, or a frame element gone or hidden, answers no.
+ * around it up to this document show its frame ({@link frameChainShown}, with `area` its
+ * inputs there too), it posts the frame a new nonce, as a description does, and answers
+ * it, with the inputs' area in this document's viewport when asked with one; the frame's
+ * report of it (`card.frame`) tells the worker which document the element holds now. The
+ * tab's top document vouches for its frame elements, and the document of a frame of the
+ * page's site for those it described when the worker asked it (ADR 0035 amendment of
+ * 2026-12-18); the worker asks the top document for that frame's own element too. An ID
+ * this document did not describe last, or a frame element gone or hidden, answers no,
+ * with the check and the document that failed when one did.
  */
 export function vouchForFrame(
   view: Window,
   frames: ReadonlyMap<string, WeakRef<CardFrameElement>>,
   id: string,
-): { ok: true; nonce: string } | { ok: false } {
+  area?: FrameArea,
+):
+  | { ok: true; nonce: string; area?: FrameArea }
+  | { ok: false; check?: CardFrameRefusal; around?: string } {
   const element = frames.get(id)?.deref();
   const target = element?.contentWindow;
-  if (!element || !target || !frameChainShown(element, view)) return { ok: false };
+  if (!element || !target) return { ok: false };
+  const shown = frameChainShown(element, view, area);
+  if (!shown.ok) return { ok: false, check: shown.check, around: shown.around };
   const nonce = crypto.randomUUID();
   target.postMessage({ pateat: "card-frame", nonce }, "*");
-  return { ok: true, nonce };
+  return { ok: true, nonce, ...(shown.area && { area: shown.area }) };
 }
 
 /**
@@ -152,7 +192,7 @@ export function installCardFormContent(
     if (sender.id !== browser.runtime.id || sender.tab) return false;
     const vouch = v.safeParse(cardFillFrameSchema, message);
     if (vouch.success) {
-      respond(vouchForFrame(view, frames, vouch.output.frame));
+      respond(vouchForFrame(view, frames, vouch.output.frame, vouch.output.area));
       return false;
     }
     const describe = v.safeParse(cardDescribeSchema, message);
