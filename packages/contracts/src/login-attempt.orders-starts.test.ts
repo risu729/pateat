@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { click, fill, walk } from "./__fixtures__/login-orders";
 import { createAttemptMetadata } from "./login-attempt";
+import { parseAttemptMetadata } from "./login-attempt/metadata";
 import { attemptPlan } from "./login-attempt/operations";
 import { handlerStartSteps } from "./login/routes";
 import { parseLoginRecipe } from "./login/account";
@@ -94,6 +95,11 @@ describe("a login that starts at a passkey handler (ADR 0049 amendment of 2026-1
       kind: "click",
       target: verify,
     });
+    // The recorded handler is the one the attempt entered at its start step.
+    expect(parseAttemptMetadata(metadata)).toEqual(metadata);
+    expect(() => parseAttemptMetadata({ ...metadata, startHandler: 0 })).toThrow(
+      "one at a handler enters it there",
+    );
     // Never a login that stops early or switches route.
     expect(() =>
       createAttemptMetadata({

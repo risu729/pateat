@@ -18,9 +18,9 @@ import type { Runtime } from "./state";
  * still shows as its readiness asks (its button, and no writable text input), the handlers
  * of one recipe alone show, and no signed-in marker of the origin's recipes shows. Then
  * `recipe`, `handler`, `start` and, when several layouts' handlers show, `layoutChoices`
- * are set, and the login is planned as any new one (`handlerPlanMiss`). Otherwise the page is not started, and why is logged as
- * `login.refused` `not-started` `handler-<why>`. Answers a refusal only for a stale
- * document.
+ * are set, and the login is planned as any new one (`handlerPlanMiss`). Otherwise the page
+ * is not started, and why is logged as `login.refused` `not-started` `handler-<why>`.
+ * Answers a refusal only for a stale document.
  */
 export async function admitHandlerStart(
   rt: Runtime,

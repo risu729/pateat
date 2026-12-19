@@ -360,6 +360,10 @@ Consequences:
   for that address: the login ends `wrong-account` without pressing, the safe side.
   A page that keeps its button directly in `main` or the body is compared on its header,
   navigation and headings only.
+- Known limit: when the item's username is an email address and the page shows another
+  address of the same account, the start ends `wrong-account` with nothing pressed. It
+  fails safe and repeats at most once per page load, never in a loop, and the person can
+  press the button themselves.
 - A page that shows its account only as a picture or not at all is pressed for the
   default account, as a first step's page is.
 - A recipe without a `passkey` handler for the page's button still does not start; a
