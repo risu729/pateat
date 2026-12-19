@@ -619,12 +619,13 @@ test("gives the payment frame nothing when the top page draws over it", async ()
         const run = await paymentPage(page, worker);
         expect(await invisibleLayer(page)).toBe(false);
         await coverCardFrame(page, "now");
-        // The worker's own fill, which runs none here, refuses the values.
+        // No grant is set, so the worker's own fill, which runs none here, refuses the values
+        // whatever covers the frame: this result does not show that the cover was found.
         const { result } = await run.fill();
         expect(result).toEqual({ ok: false, reason: "not-authorized" });
         const [asked] = await run.asks();
-        // The top page, around the frames of its own origin and the frame of its site, finds
-        // the cover over the card frame's inputs.
+        // The vouch is what shows it: the top page, around the frames of its own origin and
+        // the frame of its site, finds the cover over the card frame's inputs.
         expect(await run.vouch(asked!.area)).toEqual({
           ok: false,
           check: "covered",

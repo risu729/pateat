@@ -4253,13 +4253,16 @@ frame element and each one around it by the same rules (`card.fill.frame`, as th
 observer inside a frame of another origin sees no mask around it and only a clip's
 bounding box) and the frame reported the nonce that vouch posted it; for a frame a frame
 of the page's site described, that frame's document vouches for its element first, and
-the top document for that frame's. A frame read by area alone sends where its inputs lie
-in its viewport, and each of those documents also refuses it when a frame element up to
-it is transformed other than moved, filtered or blended, or when anything drawn there
-covers the inputs' boxes moved into its viewport, read by the same rule as a top page's
-input (a layer that draws nothing and another extension's closed overlay do not count);
-the worker has them read the boxes the frame answers once more after the typing, and
-takes the values back when they refuse. A refusal's `card.fill` line names the check and
+the top document for that frame's. A frame read by area alone brings its inputs into
+the tab's view together as far as they fit and sends where they lie in its viewport, and
+each of those documents also refuses it when a frame element up to it is transformed
+other than moved, inside an SVG drawing, filtered or blended, or not the size of the
+frame's viewport at its CSS zoom, when an input's box moved into its viewport is under
+8 pixels either way or has no part in view, or when anything drawn there covers such a
+box, read by the same rule as a top page's input (a layer that draws nothing and another
+extension's closed overlay do not count); the worker has them read the boxes the frame
+answers once more after the typing, and has the frame take the values back at once when
+they refuse. A refusal's `card.fill` line names the check and
 the document around the frame that found it (`around`: `top`, `frame-1`, ...;
 [ADR 0035 amendment of 2026-12-19](adr/0035-page-kinds-per-site.md#amendment-2026-12-19-frames-when-the-browser-cannot-confirm-visibility)).
 A document that cannot fill stops the fill, and each one that filled is told to take its

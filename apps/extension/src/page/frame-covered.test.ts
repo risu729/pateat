@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { frameAreaOf, frameAreaShown, type FrameArea } from "./frame-covered";
+import { MIN_CARD_INPUT_PX } from "./card-shown";
+import { frameAreaOf, frameAreaShown, showTogether, type FrameArea } from "./frame-covered";
 
 // ADR 0035 amendment of 2026-12-19: what a document around a frame reads of it once the
 // browser could not confirm that the frame is visible, in Chromium. The frames are of the
@@ -42,7 +43,7 @@ async function frame(
 
 /** The area of the frame's card number input, as the frame sends it. */
 const areaOf = (element: HTMLIFrameElement): FrameArea =>
-  frameAreaOf(element.contentWindow!, [element.contentDocument!.getElementById("number")!]);
+  frameAreaOf(element.contentWindow!, [element.contentDocument!.getElementById("number")!])!;
 
 const BASE = "width: 300px; height: 100px; border: 0";
 
@@ -123,9 +124,119 @@ describe("a frame element read for the frame's inputs", () => {
     expect(frameAreaShown(element, areaOf(element))).toBe("filtered");
   });
 
-  it("reads no input out of its viewport, and refuses when none is in it", async () => {
+  it("refuses a frame inside an SVG drawing, scaled by its viewBox or not", async () => {
+    for (const [size, viewBox] of [
+      ['width="30" height="10"', "0 0 300 100"],
+      ['width="300" height="100"', "0 0 300 100"],
+    ] as const) {
+      const svg = add(
+        `<svg xmlns="http://www.w3.org/2000/svg" ${size} viewBox="${viewBox}" preserveAspectRatio="none" style="position: absolute; left: 0; top: 0"><foreignObject width="300" height="100"></foreignObject></svg>`,
+      );
+      // oxlint-disable-next-line no-await-in-loop -- one frame at a time
+      const element = await frame(BASE, undefined);
+      svg.querySelector("foreignObject")!.append(element);
+      // oxlint-disable-next-line no-await-in-loop -- one frame at a time
+      await new Promise((resolve) => element.addEventListener("load", resolve, { once: true }));
+      // No style the check reads shows the scaling.
+      for (let at: Element | null = element; at; at = at.parentElement)
+        expect(getComputedStyle(at).transform, size).toBe("none");
+      expect(frameAreaShown(element, areaOf(element)), size).toBe("transformed");
+      svg.remove();
+    }
+  });
+
+  it("moves the boxes by the frame element's CSS zoom, and refuses one resized since read", async () => {
+    // A zoom of 2 draws the frame's viewport of 300 by 100 pixels at 600 by 200 here.
+    const zoomed = await frame(`${BASE}; zoom: 2`);
+    expect(zoomed.contentWindow!.innerWidth).toBe(300);
+    expect(frameAreaShown(zoomed, areaOf(zoomed))).toMatchObject({
+      boxes: [{ left: 40, top: 60, right: 440, bottom: 108 }],
+    });
+    zoomed.remove();
+    // The input lies 20 pixels from the frame's right edge: once the page widens the frame
+    // after the frame read where it lies, its box there is no longer where it was read, and
+    // a cover over where it lies now would not be seen at the box scaled to the new width.
+    const element = await frame(
+      BASE,
+      `<input id="number" style="position: absolute; right: 20px; top: 30px; width: 100px; height: 24px; box-sizing: border-box">`,
+    );
+    const area = areaOf(element);
+    element.style.width = "390px";
+    // The page lays the frame out again before the frame reads where its input lies now.
+    expect(element.getBoundingClientRect().width).toBe(390);
+    add(
+      `<div style="position: absolute; left: 310px; top: 20px; width: 90px; height: 50px; background: white"></div>`,
+    );
+    expect(frameAreaShown(element, area)).toBe("resized");
+    expect(frameAreaShown(element, areaOf(element))).toBe("covered");
+    // A pixel of rounding either way is not a resize.
+    element.style.width = "300.6px";
+    expect(frameAreaShown(element, area)).toMatchObject({ boxes: [expect.any(Object)] });
+  });
+
+  it("refuses an input's box smaller than the least size once translated", async () => {
+    // At a zoom of a quarter, the input of 24 pixels is 6 here.
+    const element = await frame(`${BASE}; zoom: 0.25`);
+    expect(24 * 0.25).toBeLessThan(MIN_CARD_INPUT_PX);
+    expect(frameAreaShown(element, areaOf(element))).toBe("tiny");
+  });
+
+  it("refuses unless every input has a point in its viewport", async () => {
     const element = await frame(`${BASE}; top: ${innerHeight + 100}px`);
     expect(frameAreaShown(element, areaOf(element))).toBe("out-of-view");
+    element.remove();
+    // Two inputs, one in the viewport and one below it.
+    const tall = await frame(
+      `width: 300px; height: ${innerHeight + 200}px; border: 0`,
+      `<input id="number" style="position: absolute; left: 20px; top: 30px; width: 200px; height: 24px">
+       <input id="cvc" style="position: absolute; left: 20px; top: ${innerHeight + 100}px; width: 200px; height: 24px">`,
+    );
+    const both = (inner: HTMLIFrameElement) =>
+      frameAreaOf(inner.contentWindow!, [
+        inner.contentDocument!.getElementById("number")!,
+        inner.contentDocument!.getElementById("cvc")!,
+      ])!;
+    expect(frameAreaShown(tall, both(tall))).toBe("out-of-view");
+    tall.remove();
+  });
+
+  it("brings inputs that fit in the view together into it, once each was centred", async () => {
+    // A frame as tall as most of the view, below a page taller than it, its inputs at its
+    // top and bottom: centring the last one leaves the first above the view.
+    const height = Math.floor(innerHeight * 0.9);
+    add(`<div style="height: ${innerHeight * 3}px"></div>`);
+    const element = await frame(
+      `width: 300px; height: ${height}px; border: 0; top: ${innerHeight}px`,
+      `<input id="number" style="position: absolute; left: 20px; top: 10px; width: 200px; height: 24px">
+       <input id="cvc" style="position: absolute; left: 20px; top: ${height - 40}px; width: 200px; height: 24px">`,
+    );
+    const inner = element.contentDocument!;
+    const inputs = [inner.getElementById("number")!, inner.getElementById("cvc")!];
+    inputs[1]!.scrollIntoView({ block: "center", behavior: "instant" });
+    const area = () => frameAreaOf(element.contentWindow!, inputs)!;
+    expect(frameAreaShown(element, area())).toBe("out-of-view");
+    showTogether(inputs);
+    expect(frameAreaShown(element, area())).toMatchObject({
+      boxes: [expect.any(Object), expect.any(Object)],
+    });
+    scrollTo(0, 0);
+  });
+
+  it("sends no area for more inputs than it may send", async () => {
+    const element = await frame(BASE);
+    const number = element.contentDocument!.getElementById("number")!;
+    expect(
+      frameAreaOf(
+        element.contentWindow!,
+        Array.from({ length: 48 }, () => number),
+      ),
+    ).toEqual(expect.objectContaining({ boxes: expect.any(Array) }));
+    expect(
+      frameAreaOf(
+        element.contentWindow!,
+        Array.from({ length: 49 }, () => number),
+      ),
+    ).toBe(undefined);
   });
 
   it("translates the boxes through two frames, read in each document around them", async () => {

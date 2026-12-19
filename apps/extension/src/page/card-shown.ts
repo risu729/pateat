@@ -315,14 +315,18 @@ export function frameElementShown(element: Element): boolean {
 /**
  * The points a cover check reads in `box` (in `view`'s viewport): its centre, and the
  * corners of a square of {@link MIN_CARD_INPUT_PX} around it kept inside the box's part in
- * the viewport.
+ * the viewport, of `size` when given (as less its scroll bars), else of its inner size.
  */
-export function probePoints(box: Box, view: Window): Point[] {
+export function probePoints(
+  box: Box,
+  view: Window,
+  size: { width: number; height: number } = { width: view.innerWidth, height: view.innerHeight },
+): Point[] {
   const half = (MIN_CARD_INPUT_PX - 1) / 2;
   const left = Math.max(box.left, 0);
-  const right = Math.min(box.right, view.innerWidth);
+  const right = Math.min(box.right, size.width);
   const top = Math.max(box.top, 0);
-  const bottom = Math.min(box.bottom, view.innerHeight);
+  const bottom = Math.min(box.bottom, size.height);
   const x = (box.left + box.right) / 2;
   const y = (box.top + box.bottom) / 2;
   const cx = Math.min(Math.max(x, left + half + 0.5), right - half - 0.5);

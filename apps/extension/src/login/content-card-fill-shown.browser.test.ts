@@ -441,6 +441,35 @@ describe("a frame the browser cannot confirm visible (ADR 0035 amendment of 2026
     expect(value(view, "cvc")).toBe("");
   });
 
+  it("brings inputs that fit in the tab's view together into it before the page reads them", async () => {
+    // A frame nearly as tall as the view, half way down it on a taller page, its inputs at
+    // its top and bottom: the code, below the fold, is centred in the view, which leaves
+    // the number above it, so the frame brings both into view before it sends where they
+    // lie, and again once they are typed.
+    const height = Math.floor(innerHeight * 0.9);
+    const spacer = document.createElement("div");
+    spacer.style.height = `${Math.floor(innerHeight / 2)}px`;
+    document.body.append(spacer);
+    const far = await frame(
+      document,
+      blob(`<input id="number" type="tel" style="width: 200px; display: block">
+        <div style="height: ${height - 70}px"></div>
+        <input id="cvc" type="text" maxlength="3" style="width: 200px; display: block">`),
+      `width: 300px; height: ${height}px`,
+    );
+    const after = document.createElement("div");
+    after.style.height = `${innerHeight * 2}px`;
+    document.body.append(after);
+    layer();
+    expect(await trackedVisible(far.contentWindow!)).toBe(false);
+    expect((await fill(far.contentWindow!)).result).toEqual({
+      ok: true,
+      area: expect.objectContaining({ boxes: [expect.any(Object), expect.any(Object)] }),
+    });
+    expect(value(far.contentWindow!, "number")).toBe("4111111111111111");
+    expect(value(far.contentWindow!, "cvc")).toBe("123");
+  });
+
   it("refuses a frame its page draws through a filter, and gives it nothing", async () => {
     const filtered = await frame(
       document,

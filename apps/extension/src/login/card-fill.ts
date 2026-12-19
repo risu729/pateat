@@ -692,7 +692,12 @@ export function createCardFill(options: {
             : { ok: false, check: "unvouched" };
           if (!vouch.ok) {
             own.stopped = vouchCause(vouch, own.given);
-            // It holds its values: they are taken back as an unanswered one's are.
+            // It holds its values: they are taken back now, not once every other document
+            // answered, and again with the others', as an unanswered one's are.
+            void send(
+              { tabId, frameId: entry.frameId, documentId: entry.documentId },
+              { version: 1, type: "card.fill.clear", fillId },
+            ).catch(() => undefined);
             unanswered.add(entry.documentId);
             result = { ok: false, reason: "input-hidden", cause: own.stopped };
           }

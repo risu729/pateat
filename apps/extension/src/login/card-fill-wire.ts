@@ -300,14 +300,20 @@ export const cardDocumentCheckSchema = v.picklist([
   "stale",
   "outside-frame",
   /**
-   * A document around a frame, read once the browser could not confirm that the frame is
-   * visible (ADR 0035 amendment of 2026-12-19), found its frame element transformed other
-   * than moved, or drawn through a filter or a blend (with `out-of-view` and `covered`
-   * for its inputs' boxes there); or it did not vouch for the frame element at all.
+   * For a frame the browser could not confirm visible (ADR 0035 amendment of 2026-12-19):
+   * a document around it found its frame element, or an element that element is drawn
+   * through, transformed other than moved or inside an SVG drawing (`transformed`), drawn
+   * through a filter or a blend (`filtered`), or of another size than the frame's
+   * viewport at its zoom (`resized`); `tiny`, `out-of-view` and `covered` above name the
+   * same checks of the frame's inputs' boxes in that document. `unvouched`: a document
+   * around it did not vouch for its frame element at all. `too-many`: the frame has more
+   * input boxes than it may send.
    */
   "transformed",
   "filtered",
+  "resized",
   "unvouched",
+  "too-many",
   /** The document is no longer the judged one, or the worker gave the fill up. */
   "page",
   "withdrawn",
@@ -495,6 +501,8 @@ export const cardFrameRefusalSchema = v.picklist([
   "frame-hidden",
   "transformed",
   "filtered",
+  "resized",
+  "tiny",
   "covered",
   "out-of-view",
 ]);

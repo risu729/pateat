@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("wxt/browser", () => ({ browser: { tabs: {}, runtime: {} } }));
 
-const { PAY, setup, state } = await import("./card-fill-fixture");
+const { PAY, detail, setup, state } = await import("./card-fill-fixture");
 type Vouch = import("./card-fill-fixture").Vouch;
 type FrameArea = import("../page/frame-covered").FrameArea;
 
@@ -213,5 +213,61 @@ describe("a frame the browser could not confirm visible (ADR 0035 amendment of 2
         typed: 3,
       });
     }
+  });
+
+  it("takes the values back at once, while another document has not answered yet", async () => {
+    // A second frame after the card frame.
+    const base = state();
+    const OTHER = "https://other.pay.example";
+    const held = Promise.withResolvers<void>();
+    const run = setup({
+      state: state({
+        documents: [
+          ...base.documents,
+          {
+            ...base.documents[1]!,
+            frameId: 5,
+            documentId: "pay-2",
+            origin: OTHER,
+            frame: "frame:3",
+            judgement: {
+              outcome: "judged",
+              source: "call",
+              details: [detail("name", "card-name")],
+            },
+          },
+        ],
+        frames: [
+          ...base.frames,
+          { ...base.frames[0]!, id: "frame:3", frameId: 5, documentId: "pay-2", origin: OTHER },
+        ],
+      }),
+      vouch: vouchBy((inner) =>
+        inner?.boxes[0]?.left === 16 ? { ok: false, check: "covered", around: "top" } : undefined,
+      ),
+      answers: {
+        "pay-1": async (_message, authorize) => {
+          const grant = (await authorize([], undefined, area(8))) as { ok: boolean };
+          return grant.ok ? { ok: true, area: area(16) } : { ok: false, reason: "not-authorized" };
+        },
+        // It asks for its values, which wait for the card frame's turn, and answers only once
+        // released.
+        "pay-2": async (_message, authorize) => {
+          await authorize();
+          await held.promise;
+          return { ok: false, reason: "not-authorized" };
+        },
+      },
+    });
+    const pressed = run.press();
+    // The card frame is told to take its values back while the other frame still holds
+    // the fill open.
+    await vi.waitFor(() =>
+      expect(run.sent).toContainEqual({ documentId: "pay-1", type: "card.fill.clear" }),
+    );
+    expect(run.lines).toEqual([]);
+    held.resolve();
+    await expect(pressed).resolves.toEqual({ ok: false, reason: "not-filled" });
+    expect(run.sent).toContainEqual({ documentId: "top-1", type: "card.fill.clear" });
   });
 });

@@ -23,7 +23,7 @@ import {
   submitterDestinations,
   type FormDestination,
 } from "../page/form-destination";
-import { frameAreaOf, type FrameArea } from "../page/frame-covered";
+import { frameAreaOf, showTogether, type FrameArea } from "../page/frame-covered";
 import { watchFrameShown, type FrameShown } from "../page/frame-shown";
 import { nextFrame } from "../page/frames";
 import { pageChange } from "../page/page-change";
@@ -216,21 +216,25 @@ const inFrameArea = (
 
 /**
  * Where a frame's located elements lie in its viewport, for the documents around it to
- * read what covers them (`frameAreaOf`; ADR 0035 amendment of 2026-12-19): each input and
- * select, and a radio group's buttons with their labels, once `filled` only the one chosen.
+ * read what covers them (`frameAreaOf`; ADR 0035 amendment of 2026-12-19), once they are
+ * brought into the tab's view together as far as they fit (`showTogether`): each input
+ * and select, and a radio group's rendered buttons and labels (`cardControlRendered`; all
+ * when none is), once `filled` only the one chosen. `undefined` for too many to send.
  */
-const areaOf = (view: Window, controls: readonly Located[], filled: boolean) =>
-  frameAreaOf(
-    view,
-    controls.flatMap((control): Element[] => {
-      if (control.kind !== "radios") return [control.element];
-      const chosen = control.radios.filter((radio) => radio.checked);
-      return (filled && chosen.length ? chosen : control.radios).flatMap((radio) => [
-        radio,
-        ...(radio.labels ?? []),
-      ]);
-    }),
-  );
+function areaOf(view: Window, controls: readonly Located[], filled: boolean) {
+  const elements = controls.flatMap((control): Element[] => {
+    if (control.kind !== "radios") return [control.element];
+    const chosen = control.radios.filter((radio) => radio.checked);
+    const all = (filled && chosen.length ? chosen : control.radios).flatMap((radio) => [
+      radio,
+      ...(radio.labels ?? []),
+    ]);
+    const drawn = all.filter((element) => cardControlRendered(element));
+    return drawn.length ? drawn : all;
+  });
+  showTogether(elements);
+  return frameAreaOf(view, elements);
+}
 
 /** Whether `value` fits its located element before anything is filled. */
 function valueFits(located: Located, value: CardFillValue): boolean {
@@ -273,7 +277,7 @@ type FillChecks = {
    * For a frame the browser could not confirm visible, where its filled inputs lie now,
    * which its answer carries for the documents around it to read once more.
    */
-  area?: (() => FrameArea) | undefined;
+  area?: (() => FrameArea | undefined) | undefined;
 };
 
 /**
@@ -568,6 +572,8 @@ async function checkAndFill(
     // No value is asked for once the document changed or the worker gave it up.
     if (!pageCurrent()) return fail("page-changed");
     asked = true;
+    const area = frame && !confirmed ? areaOf(view, controls, false) : undefined;
+    if (frame && !confirmed && !area) return fail("input-hidden", "frame", { check: "too-many" });
     const answer = await sendMessage("card", {
       version: 1,
       type: "card.fill.authorize",
@@ -578,7 +584,7 @@ async function checkAndFill(
       lengths: elements.map((element) =>
         element instanceof HTMLInputElement && element.type !== "radio" ? element.maxLength : -1,
       ),
-      ...(frame && !confirmed ? { area: areaOf(view, controls, false) } : {}),
+      ...(area && { area }),
     }).catch(() => undefined);
     const granted = v.safeParse(cardFillGrantSchema, answer);
     if (!granted.success || !granted.output.ok) return fail("not-authorized");
