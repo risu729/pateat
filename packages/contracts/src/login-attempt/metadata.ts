@@ -209,6 +209,11 @@ export const attemptMetadataSchema = v.pipe(
      */
     stopJudged: v.optional(v.literal(true)),
     /**
+     * The login went back to a click left to the person once its CAPTCHA passed by itself
+     * (`CAPTCHA_PASSED`, ADR 0029, S4): at most once per attempt.
+     */
+    captchaPressed: v.optional(v.literal(true)),
+    /**
      * The steps before the stop type nothing but the account identifier, as the login's
      * binding reads them when it starts or takes over a continuation
      * (`identifierOnlyBefore`, #1847); a login with a stop never switches layouts.

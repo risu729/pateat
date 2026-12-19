@@ -109,6 +109,12 @@ export type WalkStart = {
    * flight, which every guard refuses alike.
    */
   focused?: boolean;
+  /**
+   * Sends `CAPTCHA_PASSED` too, a CAPTCHA that passed by itself under a click left to the
+   * person (ADR 0029, S4): walked for one recipe only, since it adds a press to every
+   * state with a click in flight.
+   */
+  captcha?: boolean;
 };
 
 type AttemptEvent = Record<string, unknown>;
@@ -310,7 +316,7 @@ function eventsFor(
   metadata: LoginAttemptMetadata,
   recipes: readonly LoginRecipe[],
   document: LoginDocument,
-  { routes = false, focused = false }: WalkStart,
+  { routes = false, focused = false, captcha = false }: WalkStart,
 ): AttemptEvent[] {
   const prepares: AttemptEvent[] = [];
   const operationId = fresh(metadata);
@@ -343,6 +349,7 @@ function eventsFor(
     ...planEvents(metadata, recipe, operationId),
     ...recipeEvents(metadata, recipes, metadata.document, routes),
     ...fixedEvents(document, focused),
+    ...(captcha ? [{ type: "CAPTCHA_PASSED", document: metadata.document }] : []),
   ];
 }
 
@@ -475,9 +482,21 @@ function broken(
     !(type === "ROUTE" && to.route !== from.route) &&
     // After a passkey button, the layout it led to starts at its own first step (ADR 0060
     // amendment of 2026-11-18): the button's click is none of its steps.
-    !(type === "IDENTIFIER_LAYOUT" && to.layout !== from.layout)
+    !(type === "IDENTIFIER_LAYOUT" && to.layout !== from.layout) &&
+    // A click left to the person under a CAPTCHA that passed by itself is pressed once by
+    // Pateat (ADR 0029, S4, owner 2026-12-19).
+    !(
+      type === "CAPTCHA_PASSED" &&
+      from.captchaPressed !== true &&
+      to.captchaPressed === true &&
+      from.operationKind === "click" &&
+      to.stepIndex === from.stepIndex &&
+      to.maxSubmissions === from.maxSubmissions + 1
+    )
   )
     names.push("possibly submitted step taken again");
+  if (from.captchaPressed === true && to.captchaPressed !== true)
+    names.push("lost that the login pressed after a CAPTCHA");
   // Before a submission a login changes route once each way (ADR 0034): back on the
   // password route, it never takes the passkey route again.
   // The record of it never goes away, and every way back to the password route makes it.
