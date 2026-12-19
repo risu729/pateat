@@ -1,5 +1,6 @@
 import * as v from "valibot";
 import {
+  attemptPlan,
   awaitPerson,
   followPage,
   personAnswered,
@@ -21,7 +22,7 @@ import type { AlertMiss } from "../../page/sign-in-state";
 import { loginUsernameFieldId } from "../vault";
 import { type Execution, type SignInReading } from "./types";
 import { type AdvanceMiss } from "./report";
-import { formAgain, sameMarkers, markerProof } from "./steps";
+import { formAgain, sameMarkers, markerProof, stepTargets } from "./steps";
 import {
   ADVANCE_LOG_TARGETS,
   SIGN_IN_LOAD_WAIT_MS,
@@ -404,14 +405,48 @@ export async function readSignInState(
  * S4), read alone: no vault field is read for it. False when the page could not be read.
  */
 export async function captchaUnsolved(rt: Runtime, run: Execution): Promise<boolean> {
+  return (await stateSigns(rt, run))?.captchaUnsolved === true;
+}
+
+/** The page's sign-in signs, as `login.state` reads them, or `undefined` unread. */
+async function stateSigns(rt: Runtime, run: Execution) {
   let response: unknown;
   try {
     response = await send(rt, run.live, { type: "login.state" });
   } catch {
-    return false;
+    return undefined;
   }
   const parsed = v.safeParse(stateResultSchema, response);
-  return parsed.success && parsed.output.ok && parsed.output.signs.captchaUnsolved === true;
+  return parsed.success && parsed.output.ok ? parsed.output.signs : undefined;
+}
+
+/**
+ * A click left to the person under a CAPTCHA whose CAPTCHA passed by itself, as Cloudflare
+ * Turnstile does in a background tab, while its button shows pressable on the step's path:
+ * the login goes back to that click, which its steps then press as their own, once per
+ * login (ADR 0029, S4, owner 2026-12-19). Returns whether it went back.
+ */
+async function pressAfterCaptcha(rt: Runtime, run: Execution): Promise<boolean> {
+  const { stepIndex } = run.metadata;
+  const step = attemptPlan(run.recipe, run.metadata)?.[stepIndex]?.step;
+  if (
+    run.heldForCaptcha !== true ||
+    run.heldClick !== stepIndex ||
+    run.metadata.captchaPressed === true ||
+    step?.kind !== "click"
+  )
+    return false;
+  const signs = await stateSigns(rt, run);
+  if (!signs || signs.captchaUnsolved === true || !current(rt, run)) return false;
+  const observed = await observe(rt, run, stepTargets(step), ["clickable"]);
+  if (!observed || observed.path !== step.path || observed.targets[0] !== "unique") return false;
+  if (!current(rt, run) || run.metadata.stepIndex !== stepIndex) return false;
+  // The person's wait ends here; the press is Pateat's own.
+  run.metadata = followPage(personAnswered(run.metadata));
+  delete run.heldClick;
+  delete run.heldForCaptcha;
+  await change(rt, run, { type: "CAPTCHA_PASSED", document: run.live.document });
+  return current(rt, run) && run.metadata.state === "ready";
 }
 
 /**
@@ -535,6 +570,8 @@ export async function reconcileBounded(rt: Runtime, run: Execution): Promise<voi
     // press is then waited for.
     if (!held) run.metadata = followPage(personAnswered(run.metadata));
     if (held) {
+      if (await pressAfterCaptcha(rt, run)) return;
+      if (!current(rt, run) || !observing()) return;
       if (Date.now() >= holdUntil) {
         await change(rt, run, {
           type: "OBSERVED",

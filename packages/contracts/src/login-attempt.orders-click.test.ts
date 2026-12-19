@@ -21,3 +21,24 @@ it(
       expect(types).toContain(type);
   },
 );
+
+it(
+  "keeps an attempt's limits in every order of events: a click left under a CAPTCHA",
+  { timeout: 120_000 },
+  () => {
+    // The press after a CAPTCHA passed by itself (ADR 0029, S4), walked on its own so the
+    // other walks keep their size.
+    const { states, types, failures } = walk(
+      {
+        id: "synthetic-captcha-click",
+        slots: ["username", "password"],
+        steps: [fill("username", "password"), click("login", "submit")],
+        maxSubmissions: 2,
+      },
+      { focused: true, captcha: true },
+    );
+    expect(failures).toEqual([]);
+    expect(states).toBeGreaterThan(1000);
+    expect(types).toContain("CAPTCHA_PASSED");
+  },
+);

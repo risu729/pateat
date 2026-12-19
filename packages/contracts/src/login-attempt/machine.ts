@@ -413,6 +413,20 @@ function createLoginAttemptMachine() {
         // A login with a stop never goes back to the password it lacks (ADR 0036).
         !(event.route === "password" && context.stopAt !== undefined),
       // After the passkey answer, once, to the variant the login recorded.
+      // Once per attempt, for the click in flight, which the runtime left to the person.
+      captchaPassed: ({ context, event }) =>
+        event.type === "CAPTCHA_PASSED" &&
+        context.captchaPressed !== true &&
+        context.operationId !== undefined &&
+        context.operationKind === "click" &&
+        context.mutationIntent === true &&
+        context.submissions > 0 &&
+        context.maxSubmissions < MAX_ATTEMPT_SUBMISSIONS &&
+        context.fillOnly !== true &&
+        context.signInFill !== true &&
+        context.settled !== true &&
+        beforeStop(context, context.stepIndex) &&
+        sameScope(context.document, event.document),
       canFallBack: ({ context, event }) =>
         event.type === "ROUTE" &&
         event.route === "password" &&
@@ -620,6 +634,7 @@ function createLoginAttemptMachine() {
             actions: "record",
           },
           ROUTE: { guard: "canFallBack", target: "ready", actions: "record" },
+          CAPTCHA_PASSED: { guard: "captchaPassed", target: "ready", actions: "record" },
           FAILED: [{ guard: "staleFailure" }, { target: "reconciling", actions: "record" }],
         },
       },

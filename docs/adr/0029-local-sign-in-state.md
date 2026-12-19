@@ -215,7 +215,8 @@ then answered 04:51 and 04:54 UTC):
     and no token field of those services (`g-recaptcha-response`, `h-captcha-response`,
     `cf-turnstile-response`) holds a token yet, the form stays filled and the button is
     not pressed (owner, 20:23 UTC): the person
-    solves the CAPTCHA and presses it. The login then waits as for a held click
+    solves the CAPTCHA and presses it (or Pateat presses it once when the CAPTCHA passed
+    by itself, amendment of 2026-12-19 below). The login then waits as for a held click
     ([ADR 0027](0027-per-account-login-routes.md)): while the button shows, the page is
     neither judged nor settled for up to ten minutes (`CAPTCHA_WAIT_MS`; two minutes
     before the amendment of 2026-12-19 below), then the login ends `challenge`,
@@ -1654,10 +1655,45 @@ Decision (the owner's ask; the details are an agent's):
   matches more than once is not held either, nor an element that is not clickable for
   another reason than `disabled` or `aria-disabled="true"`. A button left to the person
   this way is never pressed, even when the CAPTCHA passes while the click's checks run.
-- Not chosen: pressing the button once the CAPTCHA passed (S4: the person presses it);
+- Not chosen at first: pressing the button once the CAPTCHA passed (S4: the person
+  presses it); the owner chose it later the same day, in the next amendment;
   a longer readiness wait for every disabled button (a fixed wait, ADR 0082); bringing
   the tab to the front to let the CAPTCHA run (the owner's decision of 2026-12-18 in
   ADR 0092 that a login runs in the background).
 - A code wait is registered before the click is sent, so a person who takes almost all
   of the ten minutes to solve the CAPTCHA leaves the code wait only its rest; a code
   that comes after the code wait ended is not typed, and the login is watched as before.
+
+## Amendment: a CAPTCHA that passes by itself (2026-12-19)
+
+The owner's Chrome on build `4758de11`, 2026-12-19: a Zenn login started at 12:33:02 UTC
+in a tab that was not shown, and its send button was left to the person beside an
+unsolved Turnstile at 12:33:14 (`captcha-shown`). Turnstile passed by itself at 12:37:15
+while the tab stayed hidden, and the button became pressable, but nobody was at the tab:
+the button was disabled again at 12:42:05 (likely the token expiring) and the login
+ended `challenge` at 12:43:14, ten minutes after its wait began. The owner (decision
+card, 13:08:33 UTC): Pateat may press the button once the CAPTCHA passed by itself; and
+(13:08:59 UTC)
+「裏で通ったら押していいけど、通らなくてもエラーにならずに人の介入？を待つように
+してねってことね。で、その後も続くように」.
+
+Decision (the owner's choice; the details are an agent's):
+
+- While a click is held for the person under a CAPTCHA (S4, `run.heldForCaptcha`), each
+  round of the held wait reads the page. Once `login.state` reads no unsolved CAPTCHA (a
+  token is there, or the widget went away) and the click's target shows on the step's
+  path as one pressable element (`clickable`), the login goes back to that click with
+  `CAPTCHA_PASSED`, and its steps press it as any click: readiness, settings, the form's
+  destination and the content's own checks run again, and a sent-code step's wait
+  registered before the first click is kept.
+- Once per login (`captchaPressed` in the attempt record). The click left to the person
+  counts as submitted, as the person's press would have, so `CAPTCHA_PASSED` adds one
+  submission to the login's budget (`maxSubmissions`, at most `MAX_ATTEMPT_SUBMISSIONS`)
+  for Pateat's own press. The person's time ends there (ADR 0019).
+- A CAPTCHA that comes back, or one that never passes, is left to the person as before:
+  the login waits up to ten minutes for their press and goes on after it. A second pass
+  is never pressed by Pateat.
+- A CAPTCHA after the step (amendment of 2026-11-07) is not pressed again: there the
+  click already ran.
+- The exhaustive walks of the attempt's events send `CAPTCHA_PASSED` in one walk of its
+  own (a fill, then a click), so the other walks keep their size.

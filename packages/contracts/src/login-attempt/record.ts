@@ -358,6 +358,19 @@ export function record(
         retryRequired: undefined,
         settled: undefined,
       };
+    case "CAPTCHA_PASSED":
+      return {
+        captchaPressed: true,
+        // The click left to the person counts as submitted, as the person's press would
+        // have; Pateat's own press of it takes one more.
+        maxSubmissions: context.maxSubmissions + 1,
+        operationId: undefined,
+        operationKind: undefined,
+        operationEffect: undefined,
+        mutationIntent: undefined,
+        outcome: undefined,
+        retryRequired: undefined,
+      };
     case "RETRY":
       return {
         retries: context.retries + 1,
