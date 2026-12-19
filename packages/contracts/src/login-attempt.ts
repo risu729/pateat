@@ -1,7 +1,12 @@
 import * as v from "valibot";
 import { transition } from "xstate";
 import type { ChooserClick } from "./login/branch-schema";
-import { routeSteps, type LoginItemFacts, type LoginRouteChoice } from "./login/routes";
+import {
+  handlerSteps,
+  routeSteps,
+  type LoginItemFacts,
+  type LoginRouteChoice,
+} from "./login/routes";
 import { parseLoginRecipe, type LoginAccount, type LoginDocument } from "./login/account";
 import type { LoginRecipe } from "./login/route-schema";
 import { signInFillTransition } from "./login-attempt-sign-in-fill";
@@ -65,6 +70,13 @@ export function createAttemptMetadata(input: {
   /** The login starts at `startAt` with that step's password fields alone (ADR 0049). */
   startPartial?: boolean;
   /**
+   * The recipe's `passkey` handler the login starts at, entered before any route step, when
+   * its page shows that handler and none of the origin's recipes' first or later steps (ADR
+   * 0049 amendment of 2026-12-19): the plan starts at its click, after the chosen
+   * `password` variant's steps, which never run.
+   */
+  startHandler?: number;
+  /**
    * The other start path of the recipe (`starts`) the login starts on, the path of the
    * recipe's projection there (ADR 0060 amendment of 2026-11-18).
    */
@@ -79,6 +91,23 @@ export function createAttemptMetadata(input: {
     throw new Error("Attempt origin does not match recipe");
   if (input.start !== undefined && input.start !== recipe.steps[0]!.path)
     throw new Error("A login's other start path is where its recipe starts");
+  const routeLength = routeSteps(recipe, input.choice).length;
+  const handler =
+    input.startHandler === undefined ? undefined : recipe.handlers?.[input.startHandler];
+  if (
+    input.startHandler !== undefined &&
+    (handler?.kind !== "passkey" ||
+      input.choice.route !== "password" ||
+      input.startAt !== undefined ||
+      input.stopAt !== undefined ||
+      input.fillOnly ||
+      input.signInFill ||
+      input.chooser !== undefined ||
+      input.ssoHandoff)
+  )
+    throw new Error("Only a password login without a stop starts at a passkey handler");
+  // A start at the handler records it as entered at the end of the route's steps.
+  const startAt = handler ? routeLength : input.startAt;
   return parseAttemptMetadata({
     version: 1,
     id: input.id,
@@ -95,12 +124,12 @@ export function createAttemptMetadata(input: {
         ? {}
         : { variant: input.fallback }),
     facts: input.facts,
-    handlers: [],
+    handlers: handler ? [{ index: input.startHandler!, start: routeLength }] : [],
     document: input.document,
     ...(input.pageOrigin === undefined ? {} : { pageOrigin: input.pageOrigin }),
     state: "detected",
-    stepIndex: input.choice.route === "password" ? (input.startAt ?? 0) : 0,
-    stepCount: routeSteps(recipe, input.choice).length,
+    stepIndex: input.choice.route === "password" ? (startAt ?? 0) : 0,
+    stepCount: routeLength + (handler ? handlerSteps(handler).length : 0),
     submissions: 0,
     // A stop just past the route's last step keeps one more submission for its passkey
     // answer, which the recipe's budget does not count (ADR 0036).
@@ -109,7 +138,7 @@ export function createAttemptMetadata(input: {
       recipe.maxSubmissions +
         (input.choice.route === "password" &&
         input.stopAt !== undefined &&
-        input.stopAt === routeSteps(recipe, input.choice).length
+        input.stopAt === routeLength
           ? 1
           : 0),
     ),
@@ -130,8 +159,9 @@ export function createAttemptMetadata(input: {
     ...(input.stopAt === undefined ? {} : { stopAt: input.stopAt }),
     ...(input.stopAt !== undefined && input.identifierStop ? { identifierStop: true } : {}),
     ...(input.ssoHandoff ? { ssoHandoff: true } : {}),
-    ...(input.startAt === undefined ? {} : { startStep: input.startAt }),
+    ...(startAt === undefined ? {} : { startStep: startAt }),
     ...(input.startAt !== undefined && input.startPartial ? { startPartial: true } : {}),
+    ...(handler ? { startHandler: input.startHandler } : {}),
     timing: input.timing,
   });
 }

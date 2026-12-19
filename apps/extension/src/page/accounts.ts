@@ -279,6 +279,46 @@ export function pageShowsOther(
   return showsOtherAccount(shownAccounts(text), username, { masked });
 }
 
+/** The nearest block an account shown beside a pressed control is read up to. */
+const accountBlock = [
+  "form, fieldset, section, article, dialog",
+  "[role~='dialog' i], [role~='form' i], [role~='group' i], [role~='region' i]",
+].join(", ");
+/** Where the read of an account beside a pressed control stops, never reading it. */
+const pageRoot = "body, main, [role~='main' i]";
+
+/**
+ * Whether the page shows another account than `username` beside `element`, a control about
+ * to be pressed, as a passkey page for a remembered account shows its name and address
+ * above its button (ADR 0049 amendment of 2026-12-19). The account area is the nearest
+ * ancestor of `element` whose rendered text shows an account identifier
+ * ({@link shownAccounts}), read up to the nearest form, fieldset, section, article,
+ * dialog, group or region, and never as far as the page's `main` or body; inside it, the
+ * page's header, navigation, contacts (`mailto:` links, `<address>`), footer, outputs,
+ * editable text and live regions are skipped, and an input's value is never read. So a
+ * support address elsewhere on the page ("Write to help@example.com") is not taken for
+ * the account. The page's header, navigation and first headings are compared too
+ * ({@link pageShowsOther}). Addresses are compared ignoring case, as every check does.
+ */
+export function pressShowsOther(document: Document, element: Element, username: string): boolean {
+  const options = { everyElement: true, skip: notShownAccount };
+  for (
+    let block = composedParent(element);
+    block && !block.matches(pageRoot) && !closestAcross(block, notShownAccount);
+    block = composedParent(block)
+  ) {
+    const found = shownAccounts(
+      (renderedText(block, readLimit, options) ?? "").slice(0, readLimit),
+    );
+    if (found.length) {
+      if (showsOtherAccount(found, username, { masked: false })) return true;
+      break;
+    }
+    if (block.matches(accountBlock)) break;
+  }
+  return pageShowsOther(document, username, { masked: false });
+}
+
 /** A field the person types text into: a text-like input, a textarea or editable text. */
 const typedField = [
   "input:not([type]), input[type='text' i], input[type='email' i], input[type='tel' i]",

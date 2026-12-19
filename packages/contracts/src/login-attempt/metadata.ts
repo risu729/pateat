@@ -261,9 +261,17 @@ export const attemptMetadataSchema = v.pipe(
     /**
      * A `password` login that started at a later step of its variant, because its page
      * showed that step and none of the recipe's first steps (ADR 0049): that step's index,
-     * where the route starts again after an answered passkey request falls back to it.
+     * where the route starts again after an answered passkey request falls back to it. A
+     * login that started at a `passkey` handler (`startHandler`) records that handler as
+     * entered at this index, just past its variant's steps.
      */
     startStep: v.optional(integer(MAX_ATTEMPT_STEPS)),
+    /**
+     * The login started at its recipe's `passkey` handler of this index, because its page
+     * showed that handler and none of the origin's recipes' first or later steps (ADR 0049
+     * amendment of 2026-12-19): its plan runs from that handler's press at `startStep`.
+     */
+    startHandler: v.optional(integer(MAX_ATTEMPT_STEPS)),
     /**
      * The login started at `startStep` with that step's password fields alone, as the page
      * showed its password input without the account identifier, as for an account the
@@ -286,8 +294,13 @@ export const attemptMetadataSchema = v.pipe(
     "A later start needs a password variant, inside its plan and before any stop",
   ),
   v.check(
-    (metadata) => metadata.startPartial === undefined || metadata.startStep !== undefined,
-    "A start with the password alone needs its step",
+    (metadata) =>
+      (metadata.startPartial === undefined || metadata.startStep !== undefined) &&
+      (metadata.startHandler === undefined ||
+        (metadata.startPartial === undefined &&
+          metadata.handlers[0]?.index === metadata.startHandler &&
+          metadata.handlers[0].start === metadata.startStep)),
+    "A start with the password alone needs its step; one at a handler enters it there",
   ),
   v.check(
     (metadata) =>

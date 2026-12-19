@@ -29,7 +29,7 @@ import {
   confirmReprompt,
   sameAuthority,
 } from "./confirm-scope";
-import { accountDestinationRefusal } from "./plan";
+import { accountDestinationRefusal } from "./step-destination";
 import {
   CONFIRM_ATTEMPT_PREFIX,
   CONFIRM_PICK_ATTEMPT_PREFIX,

@@ -166,7 +166,7 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
       context.filledAttempt = operation.attemptId;
     }
     // The account the page shows, and the check a fill left to the next press (ADR 0049).
-    const { otherAccount, deferredLoad, deferredOther } = accountChecks(context, operation, fail);
+    const checks = accountChecks(context, command, fail);
     // With an advance whose next step is on its path, that step's elements just before
     // the click or the first input; the answer reports them (ADR 0013).
     const measureNext = () => {
@@ -189,7 +189,7 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
      * person, who then presses Enter or the button.
      */
     const pressEnter = async (target: LoginTarget, submit: boolean) => {
-      const waited = await deferredLoad();
+      const waited = await checks.deferredLoad();
       if (waited) return waited;
       const found = matches(target);
       const field = found.length === 1 ? found[0] : undefined;
@@ -247,7 +247,7 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
         })
       )
         return fail("structural-mismatch", "form-changed");
-      const other = deferredOther(submit);
+      const other = checks.deferredOther(submit);
       if (other) return other;
       measureNext();
       context.submitted = submittedPage(document, formInputs.filter(writable));
@@ -397,7 +397,7 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
           const fill = { form, inputs: checked.inputs, username: command.account.username, masked };
           const other = fillShowsOther(document, fill);
           command.account.username = fill.username = "";
-          if (other) return otherAccount(command);
+          if (other) return checks.otherAccount(command);
         }
       }
       // A `totp` handler without a button types its code as the submission: the page
@@ -821,7 +821,7 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
     if (step.kind === "click" && step.press === "enter")
       return await pressEnter(step.target, step.purpose === "submit");
     if (step.kind === "click") {
-      const waited = await deferredLoad();
+      const waited = await checks.deferredLoad();
       if (waited) return waited;
       let element: HTMLElement | undefined;
       // A disabled button left to the person beside an unsolved CAPTCHA (ADR 0029, S4).
@@ -924,7 +924,7 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
         })
       )
         return fail("structural-mismatch", "form-changed");
-      const other = deferredOther(step.purpose === "submit");
+      const other = checks.clickOther(element) ?? checks.deferredOther(step.purpose === "submit");
       if (other) return other;
       // An advance's next step is measured in this task, just before the click, and so
       // is what the page shows before it (ADR 0029).

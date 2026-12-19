@@ -203,6 +203,18 @@ account identifier first, typed with the recipe's leading `password` route fills
 then pressed once it can be
 ([A passkey button that waits for the identifier](#amendment-2026-12-11-a-passkey-button-that-waits-for-the-identifier)).
 
+Amended on 2026-12-19 by
+[ADR 0049](0049-start-at-a-later-step.md#amendment-2026-12-19-a-start-at-a-passkey-handler)
+(owner, 16:00 UTC, decision card 「A: パスキー分岐から始める」; implemented, local tests
+only): a handler is no longer entered only after an effect step or during the watch. A
+page that shows a recipe's `passkey` handler's element and none of the origin's recipes'
+first or later steps starts a new login with that handler entered at its start: the
+attempt's plan is the variant's steps, never run, followed by the handler's press, and
+its `handlers` holds the handler from that step. Such a login never switches route, as
+any login with a handler entered. Only `passkey` handlers start a login this way;
+`totp`, `sent-code`, `authenticator`, `password` and `detail` handlers are still entered
+only after an effect step.
+
 Date: 2026-10-11
 
 ## Context

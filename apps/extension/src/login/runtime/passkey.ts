@@ -166,6 +166,29 @@ export function passkeyAnswered(
 }
 
 /**
+ * When a passkey Pateat returned to the tab's page of `live`, of the site `siteOrigin`,
+ * outside a login of it, signed that page in, within `PASSKEY_SIGN_IN_MS`, or undefined:
+ * the site moves on by itself, so a new login does not start there (ADR 0034 rule 6).
+ */
+export function passkeySignedInAt(
+  rt: Runtime,
+  live: LiveDocument,
+  siteOrigin: string,
+): number | undefined {
+  const { tabId, frameId, documentId } = live.document;
+  const answer = rt.passkeyAnswers.get(`${tabId} ${siteOrigin}`);
+  const top =
+    frameId === 0
+      ? documentId
+      : rt.documents.get(frameKey({ tabId, frameId: 0 }))?.document.documentId;
+  return answer?.signedIn !== undefined &&
+    answer.signedIn === top &&
+    Date.now() - answer.at < PASSKEY_SIGN_IN_MS
+    ? answer.at
+    : undefined;
+}
+
+/**
  * Asks a page refused as signed in by a passkey to announce again once that answer's
  * window ends, so a page whose sign-in form still shows then logs in (ADR 0034 rule 6).
  */

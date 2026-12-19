@@ -11,7 +11,7 @@ import { browser } from "wxt/browser";
 import { send } from "./attempt";
 import { identify } from "./messages";
 import { ssoCurrent, ssoScope } from "./sso-scope";
-import { accountDestinationRefusal } from "./plan";
+import { accountDestinationRefusal } from "./step-destination";
 import type { Runtime } from "./state";
 import type { SsoWork } from "./sso-state";
 import type { LiveDocument, Sender } from "./types";

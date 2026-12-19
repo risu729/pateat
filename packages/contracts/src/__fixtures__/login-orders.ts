@@ -97,6 +97,11 @@ export type WalkStart = {
   chooser?: ChooserClick;
   fillOnly?: boolean;
   accountSwitched?: boolean;
+  /**
+   * The `passkey` handler a login starts at when its page shows it alone (ADR 0049
+   * amendment of 2026-12-19).
+   */
+  startHandler?: number;
   /** A login in a frame of the tab (ADR 0022), never watched. */
   frame?: boolean;
   /** Sends `ROUTE` too, as a page whose own passkey request comes and goes (ADR 0034). */
@@ -690,6 +695,7 @@ export function exploreLogin(
       ...(start.chooser === undefined ? {} : { chooser: start.chooser }),
       ...(start.fillOnly ? { fillOnly: true } : {}),
       ...(start.accountSwitched ? { accountSwitched: true } : {}),
+      ...(start.startHandler === undefined ? {} : { startHandler: start.startHandler }),
     }),
     { type: "RESOLVE" },
     0,

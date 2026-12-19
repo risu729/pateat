@@ -316,6 +316,7 @@ export const PROBLEM_EVENT_FIELDS = {
     candidates: "count",
     startStep: "count",
     startPartial: "flag",
+    startHandler: "count",
     list: "code",
     listUsername: "code",
     listEntries: "count",

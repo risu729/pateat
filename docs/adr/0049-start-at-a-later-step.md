@@ -43,6 +43,10 @@ number in a shown read-only input marked `autocomplete="username"` of the form (
 document, for a fill outside any form), as a member number shown again above the
 password, without spaces, hyphens or leading zeros on either side, so a form for
 another member ends `wrong-account`.
+Amended on 2026-12-19 (owner, 16:00 UTC, decision card 「A: パスキー分岐から始める」,
+implemented; local tests only):
+[a page that shows only a recipe's `passkey` handler starts a login there](#amendment-2026-12-19-a-start-at-a-passkey-handler),
+which rule 1 below did not allow, since a handler's press is a `click`.
 
 Date: 2026-10-18
 
@@ -83,14 +87,16 @@ the service and the AI prompts are unchanged.
 1. **Steps a login may start at.** A `fill` step after the first, of any `password`
    variant (ADR 0027), on the page's path, that fills a field other than a one-time
    code, and is ready as a first step is: each target is one writable input. A `click`,
-   `wait` or `assert` step never starts a login. The step is not ready while the page
-   also shows a visible, writable username or email input it does not fill (a
-   `type="email"` input, or one whose `autocomplete` names a username or an email),
-   since such a page asks for an account too, as Cloudflare's other-profile form with
-   its email and password inputs. The branches of a chooser recipe (ADR 0028) never
-   start mid-way: which branch runs depends on what was pressed on the list; the
-   `other-shown` start of [#625](https://github.com/risu729/pateat/pull/625) stays as it
-   was.
+   `wait` or `assert` step never starts a login, except the press of a `passkey` handler
+   under the
+   [amendment of 2026-12-19](#amendment-2026-12-19-a-start-at-a-passkey-handler). The
+   step is not ready while the page also shows a visible, writable username or email
+   input it does not fill (a `type="email"` input, or one whose `autocomplete` names a
+   username or an email), since such a page asks for an account too, as Cloudflare's
+   other-profile form with its email and password inputs. The branches of a chooser
+   recipe (ADR 0028) never start mid-way: which branch runs depends on what was pressed
+   on the list; the `other-shown` start of
+   [#625](https://github.com/risu729/pateat/pull/625) stays as it was.
 2. **Order.** A recipe's first step ready on the page wins, also over another recipe's
    later step, so a recipe generated for `/signin/pwd` before this ADR still starts
    there. Otherwise the recipe whose later step shows starts at the earliest such step
@@ -264,3 +270,101 @@ before that press: the person pressing Sign in while the press waits, or a page 
 submits or replaces its form by itself after the fill, where the login observes
 instead of clicking. An attempt that ends before its press leaves the typed password in
 the form.
+
+## Amendment 2026-12-19: a start at a passkey handler
+
+Status: accepted by the owner on 2026-12-19 (16:00 UTC, decision card
+「パスキー確認画面だけが出たとき、自動で Verify を押してログインしますか?」, option
+「A: パスキー分岐から始める」). Implemented; local tests only, not checked on the real
+site.
+
+Context: Oracle Cloud's sign-in page (2026-12-19) showed a remembered account's
+"FIDO Authenticator Verification" on the recipe's start path: the account's name and
+address, a Verify button and a link to other methods, and no input. The recipe's first
+step fills the username and password there, and its `passkey` handler (ADR 0027)
+presses Verify on the same path. No step of the recipe showed, so the page logged
+`login.refused` `not-started` `first-step-missing` and the person had to press Verify.
+[ADR 0026](0026-sign-in-through-identity-providers.md) had proposed a start at a
+handler and left it to the owner.
+
+Decision: a page that shows a recipe's `passkey` handler's element, and none of the
+origin's recipes' first or later steps, starts a new login at that handler. It presses
+the handler's button and answers the page's passkey request with the login's item's own
+passkey, as a handler entered after an effect step does
+([ADR 0029 amendment of 2026-10-24](0029-local-sign-in-state.md)). It starts only
+when all of these hold:
+
+1. The page is on the handler's path, in the tab's top document on the recipe's origin
+   (never a frame).
+2. The tab holds no login record of the origin: a watched or stopped login is never
+   ended or released by such a page. After a finished login the page counts as the first
+   step showing again, as a logout ([ADR 0062](0062-log-in-again-after-a-logout.md) A),
+   so the relogin guard (two logins in ten minutes, ADR 0062 C) applies as to any login.
+3. The page shows no visible writable input to type in (any input but a checkbox,
+   radio, range, color, file, button or hidden one, password and code inputs included,
+   or a text area), so a form that asks for an account or a code never starts this way,
+   and no signed-in marker of the origin's recipes.
+4. The handlers of one recipe alone show; among its layouts whose handler shows, the
+   first whose plan passes for the account is taken, as among a later step's layouts
+   ([ADR 0060](0060-recipe-layouts.md)).
+5. The account is planned as for any new login, on the `password` route, without the
+   first page's passkey button, which is not there (as for a later start): the login's
+   item must hold a passkey for the page (`passkey` among its facts). The variant's
+   steps never run, so the item needs none of their values: an item with a passkey and
+   no password ([ADR 0036](0036-passkey-after-the-identifier.md)) starts too, and so
+   does one with a discoverable passkey on a recipe that also has a first-page passkey
+   button. A fill-only login and another route do not start.
+6. Only `passkey` handlers start a login: never `totp`, `sent-code`, `authenticator` or
+   any other kind, whose codes or approvals need a step before them.
+
+Pressing is the same as a first step's (rule 4 above, the owner's 「1 ステップ目と同じ」
+of 2026-10-18): just before the press the content script compares the item's username
+with the account the page shows, ignoring case (`pressShowsOther`). It reads the account
+beside the button: the rendered text of the button's nearest ancestor that shows an
+email address or masked ID, read up to the nearest form, fieldset, section, article,
+dialog, group or region and never as far as the page's `main` or body, without the
+page's header, navigation, contacts (`mailto:` links, `<address>`), footer, outputs,
+editable text or live regions and never an input's value; and the page's header,
+navigation and first eight headings, as the shown-account check of every fill does. A
+support address elsewhere on the page ("Write to <help@example.com>") is not read. As
+the owner was told on the card (「別アカウントが出ていれば押さずに wrong-account
+で止めます」), another account shown ends the login `wrong-account` with nothing
+pressed: no switch is sent with this press, neither the recipe's nor the page's own
+([ADR 0078](0078-the-pages-own-account-switch.md)). No account shown, or the item's own,
+presses. The passkey answer is limited to the login's item as for any handler (ADR
+0034's `allowCredentials` filter). No model is called. The login completes, fails and is
+logged as any login.
+
+The attempt's plan is the variant's steps, never run, followed by the handler's press:
+the login's `startStep` is the handler's first step, its `handlers` holds that handler
+from that step, and its `startHandler` names the handler's index in the recipe.
+`login.start` logs `startHandler` with that `startStep`. A page that shows the handler
+but does not start logs `login.refused` `not-started` with `handler-recorded`,
+`handler-frame`, `handler-chooser`, `handler-missing`, `handler-ambiguous`,
+`handler-unread` (the origin's recipes could not be read) or `handler-signed-in`; one
+whose plan does not fit logs `no-route` with `handler-start:no-passkey` (the item holds
+no passkey for the page), `handler-start:fill-only` (the login would only fill) or
+`handler-start:route` (the plan took another route, or would stop). The content script
+announces such a page as `start` with `handler: true` only while no first or later step
+of the origin is ready, and a handler's readiness misses with `text-input` while a
+writable text input shows. A ready handler does not hold back the offers of a page
+without inputs (ADR 0028, ADR 0031, ADR 0053), so a page whose start is refused is
+offered as before.
+
+Consequences:
+
+- A remembered account's passkey page signs in without the person's press, with the
+  recipe the site already has and no generation cost.
+- An account shown only by its name beside the button, with an address elsewhere in the
+  same block (up to the nearest form, section or dialog, or the page's `main`), is taken
+  for that address: the login ends `wrong-account` without pressing, the safe side.
+  A page that keeps its button directly in `main` or the body is compared on its header,
+  navigation and headings only.
+- Known limit: when the item's username is an email address and the page shows another
+  address of the same account, the start ends `wrong-account` with nothing pressed. It
+  fails safe and repeats at most once per page load, never in a loop, and the person can
+  press the button themselves.
+- A page that shows its account only as a picture or not at all is pressed for the
+  default account, as a first step's page is.
+- A recipe without a `passkey` handler for the page's button still does not start; a
+  handler is learned only from a judged result page, which is a paid call.

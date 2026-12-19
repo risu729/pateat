@@ -87,7 +87,7 @@ import { routedHere, describedHere, changedHere, terminal, idle } from "./attemp
 import { drive } from "./run-steps";
 import { frameKey, choiceKey } from "./steps";
 import { ready } from "./generation";
-import { destinationRefusal, accountDestinationRefusal } from "./plan";
+import { destinationRefusal, accountDestinationRefusal } from "./step-destination";
 import { allowed } from "./plan-2";
 import { reviewRequests, secondFactorAfterCompletion } from "./passkey";
 import { armSiteWait, quietly, scopes } from "./session-store";

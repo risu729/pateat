@@ -57,6 +57,13 @@ export type AdmitContext = {
   later: LaterStart | undefined;
   revised: boolean;
   start: { path: string } | undefined;
+  /**
+   * The page shows only a recipe's `passkey` handler a login may start at (ADR 0049
+   * amendment of 2026-12-19): no first step, so `start` is unset. Once such a start is
+   * admitted, `start` is its path and `handler` the handler's index in `recipe`.
+   */
+  handlerStart?: { path: string };
+  handler?: number;
   signIn: { path: string; identifier?: true | undefined; passkey?: true | undefined } | undefined;
   shown: Shown | undefined;
   list: ListOffer | undefined;

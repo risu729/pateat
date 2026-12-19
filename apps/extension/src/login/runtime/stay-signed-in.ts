@@ -5,7 +5,7 @@ import { ssoInspectResultSchema, stayAuthorizeSchema } from "../sso-operation-wi
 import { type Execution, type Sender } from "./types";
 import { current, send } from "./attempt";
 import { allowed } from "./plan-2";
-import { destinationRefusal } from "./plan";
+import { destinationRefusal } from "./step-destination";
 import { ssoChild } from "./sso-state";
 import { moveUsername } from "./moves";
 import { credentialSent, notJudged } from "./judge";

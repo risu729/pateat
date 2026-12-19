@@ -75,7 +75,7 @@ export async function admit(
   token: string,
   helloKey: string,
   sequence: number,
-  start?: { path: string },
+  start?: { path: string; handler?: true | undefined },
   signIn?: { path: string; identifier?: true | undefined; passkey?: true | undefined },
   shown?: Shown,
   list?: ListOffer,
@@ -394,6 +394,7 @@ export async function admit(
               carried.metadata.outcome === "account-switched") ||
             (carried.metadata.watch !== undefined &&
               start?.path === observedPath(new URL(url).pathname) &&
+              !start.handler &&
               document.documentId !== carried.metadata.watch.documentId))
         )));
   if (duplicate && (!(frameConfirmation || pickedConfirmation) || oldLive.token !== token)) {
@@ -542,7 +543,10 @@ export async function admit(
     shownOther: undefined!,
     later: undefined!,
     revised: undefined!,
-    start: start,
+    // A `passkey` handler shown alone is no first step: it may start a login only where
+    // no login record of the tab is left (ADR 0049 amendment of 2026-12-19).
+    start: start?.handler ? undefined : start,
+    ...(start?.handler ? { handlerStart: { path: start.path } } : {}),
     signIn: signIn,
     shown: shown,
     list: list,

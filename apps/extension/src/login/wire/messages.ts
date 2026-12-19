@@ -23,8 +23,12 @@ export const helloSchema = v.strictObject({
   version: v.literal(1),
   type: v.literal("login.document.ready"),
   token: id,
-  /** The first step's elements are ready on this path; a new attempt may start. */
-  start: v.optional(v.strictObject({ path })),
+  /**
+   * The first step's elements are ready on this path; a new attempt may start. `handler`
+   * when only a recipe's `passkey` handler a login may start at is (ADR 0049 amendment of
+   * 2026-12-19).
+   */
+  start: v.optional(v.strictObject({ path, handler: v.optional(v.literal(true)) })),
   /**
    * The document changed in place after Pateat clicked an account switch in it, and is
    * announced as a new page (ADR 0078).

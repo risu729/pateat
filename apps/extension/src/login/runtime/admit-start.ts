@@ -25,15 +25,9 @@ import { observedPath } from "../../observation/path";
 import { newId } from "@pateat/contracts/ids";
 import { quietly } from "./session-store";
 import type { PickedAccount } from "./session-schemas";
-import { frameKey, documentKey, codeAwaitsClick, autoSubmitted } from "./steps";
+import { documentKey, codeAwaitsClick, autoSubmitted } from "./steps";
 import { asksEveryTime } from "./entry-press";
-import {
-  probeMode,
-  CHOICE_SAVED,
-  REPROMPT_GRANT_MS,
-  PASSKEY_SIGN_IN_MS,
-  PASSKEY_SIGNED_IN,
-} from "./constants";
+import { probeMode, CHOICE_SAVED, REPROMPT_GRANT_MS, PASSKEY_SIGNED_IN } from "./constants";
 import { pauseOf } from "./pause";
 import { saveSession, reportAttempt, publish, report, startTiming, save } from "./attempt";
 import { addSpan, openSpans } from "./spans";
@@ -50,7 +44,13 @@ import { askMasterPassword, holdPassword } from "./master-password";
 import { type PolicyChange } from "./report";
 import { addAskFill, reloginLimited } from "./relogin";
 import { noteChoice } from "./choice-save";
-import { reviewRequests, parkedOn, restartForRequest, retryAfterPasskey } from "./passkey";
+import {
+  reviewRequests,
+  parkedOn,
+  restartForRequest,
+  retryAfterPasskey,
+  passkeySignedInAt,
+} from "./passkey";
 import { startsFor } from "./generation-scope";
 import { offerBindingReview, attachBindingReview, detachBindingReview } from "./binding-review";
 import { repairUnfit, repairChooser } from "./repair-run";
@@ -59,6 +59,7 @@ import { drive } from "./run-steps";
 import type { Runtime } from "./state";
 import type { AdmitStartContext } from "./admit-context";
 import { sentRepairDetail, sentRouteMiss } from "./sent-miss";
+import { handlerPlanMiss } from "./handler-start";
 
 export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<Readiness> {
   const savedBefore = rt.vars.remembered;
@@ -145,6 +146,7 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
   // (ADR 0034 amendment of 2026-11-17).
   const pageRequest =
     !ctx.previous &&
+    ctx.handler === undefined &&
     ctx.document.frameId === 0 &&
     parkedOn(rt, ctx.document, ctx.live.path) !== undefined;
 
@@ -174,6 +176,7 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
       ...(ctx.previous ? { route: attemptRouteChoice(ctx.previous) } : {}),
       ...(pageRequest ? { pageRequest } : {}),
       ...(from && !from.button ? { later: true } : {}),
+      ...(ctx.handler === undefined ? {} : { handlerStart: true }),
     });
     if (rt.documents.get(ctx.key) !== ctx.live) return undefined;
     if (
@@ -189,6 +192,7 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
         ...(asking ? { asking } : {}),
         ...(pausedStart ? { paused: true } : {}),
         ...(from && !from.button ? { later: true } : {}),
+        ...(ctx.handler === undefined ? {} : { handlerStart: true }),
       });
       if (rt.documents.get(ctx.key) !== ctx.live) return undefined;
       if (
@@ -224,6 +228,7 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
       plan = next;
       ctx.recipe = choice.recipe;
       ctx.later = choice.later;
+      if (choice.handler !== undefined) ctx.handler = choice.handler;
     }
   }
 
@@ -303,7 +308,7 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
   // list, and while no login of the recipe runs or is watched in any tab. Until the answer
   // the page waits as for a generation; a page the repair did not answer with a recipe is
   // refused as it would have been.
-  const missing = !plan.ok && "unfit" in plan ? plan.unfit : undefined;
+  const missing = !plan.ok && "unfit" in plan && ctx.handler === undefined ? plan.unfit : undefined;
   const unfit =
     missing === "passkey" || missing === "password" || missing === "sent" ? missing : undefined;
 
@@ -632,22 +637,12 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
   // returned while it waited counts too. A pick in the popup or an account switch still
   // logs in, and the page announces again when the answer's window ends, so a step the
   // site shows after the passkey, such as a one-time code, is filled then.
-  if (!ctx.previous && !picking) {
-    const answer = rt.passkeyAnswers.get(`${ctx.document.tabId} ${ctx.siteOrigin}`);
-    const top =
-      ctx.document.frameId === 0
-        ? ctx.document.documentId
-        : rt.documents.get(frameKey({ tabId: ctx.document.tabId, frameId: 0 }))?.document
-            .documentId;
-    if (
-      answer?.signedIn !== undefined &&
-      answer.signedIn === top &&
-      Date.now() - answer.at < PASSKEY_SIGN_IN_MS
-    ) {
-      const refused = await ctx.refuse(PASSKEY_SIGNED_IN);
-      retryAfterPasskey(rt, ctx.live, answer.at);
-      return refused;
-    }
+  const answeredAt =
+    ctx.previous || picking ? undefined : passkeySignedInAt(rt, ctx.live, ctx.siteOrigin);
+  if (answeredAt !== undefined) {
+    const refused = await ctx.refuse(PASSKEY_SIGNED_IN);
+    retryAfterPasskey(rt, ctx.live, answeredAt);
+    return refused;
   }
 
   let metadata: LoginAttemptMetadata;
@@ -698,6 +693,8 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
   } else {
     // A new login's plan carries the facts it chose its route with.
     if (!("facts" in plan)) return ctx.refuse("no-route");
+    const handlerMiss = ctx.handler === undefined ? undefined : handlerPlanMiss(plan);
+    if (handlerMiss) return ctx.refuse("no-route", `handler-start:${handlerMiss}`);
     // A login that starts past the first page's passkey button (ADR 0049), for its record.
     const pastButton = !!ctx.later && !ctx.later.button && ctx.recipe.passkey !== undefined;
     // An account whose route is the passkey button that shows beside the later step
@@ -764,6 +761,7 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
           ? { startPartial: true }
           : {}),
         ...(start === undefined ? {} : { start }),
+        ...(ctx.handler === undefined ? {} : { startHandler: ctx.handler }),
         timing,
       }),
       { type: "RESOLVE" },
@@ -889,6 +887,7 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
         : {}),
       ...(metadata.startStep === undefined ? {} : { startStep: metadata.startStep }),
       ...(metadata.startPartial ? { startPartial: true as const } : {}),
+      ...(ctx.handler === undefined ? {} : { startHandler: ctx.handler }),
       ...(click ? { click } : {}),
       ...(listMiss ? { listMiss } : {}),
     });

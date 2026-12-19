@@ -60,6 +60,12 @@ asks for an account instead of logging in again.
 Amended on 2026-11-11 by [ADR 0088](0088-popup-manual-login.md) for the explicit
 one-time popup login.
 
+Amended on 2026-12-19 by
+[ADR 0049](0049-start-at-a-later-step.md#amendment-2026-12-19-a-start-at-a-passkey-handler)
+(owner, 16:00 UTC, decision card 「A: パスキー分岐から始める」): a recipe's `passkey`
+handler shown alone, which may start a login, counts in A as a first step shown again
+after a finished login. It never ends a watched login or releases a stopped one.
+
 Date: 2026-10-23
 
 ## Context
@@ -90,7 +96,8 @@ included.
 ### A. A logout is followed by an ordinary login
 
 - When a Pateat login in a tab has finished and a recipe's first step (or a later step a
-  login may start at, [ADR 0049](0049-start-at-a-later-step.md)) shows again, the tab's
+  login may start at, [ADR 0049](0049-start-at-a-later-step.md), or a `passkey`
+  handler shown alone, its amendment of 2026-12-19) shows again, the tab's
   [ADR 0022](0022-login-attempts-per-tab-and-origin.md) record is released as before,
   and an ordinary login starts with the account an automatic login would use: an account
   switch's pick ([ADR 0063](0063-switch-accounts-from-the-popup.md)), else the saved

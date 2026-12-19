@@ -1,5 +1,5 @@
 import type { LoginTarget } from "@pateat/contracts";
-import { fillShowsNone, fillShowsOther } from "../page/accounts";
+import { fillShowsNone, fillShowsOther, pressShowsOther } from "../page/accounts";
 import type { ExecuteCommand } from "./content-command";
 import type { ContentSession } from "./content-session";
 import {
@@ -19,14 +19,16 @@ type Stop = "document-cancelled" | "operation-expired" | "page-changed";
  * The account checks of one native operation (`executeNative`): its answer when the page
  * shows another account (`otherAccount`), and the check a fill left to the next click or
  * Enter (`deferredAccount`, ADR 0049 amendment of 2026-11-03), with its wait for the
- * page's load (`deferredLoad`) and the check itself (`deferredOther`). `fail` builds the
- * operation's failure, as `executeNative`'s does.
+ * page's load (`deferredLoad`) and the check itself (`deferredOther`), and a click's own
+ * check (`clickOther`, ADR 0049 amendment of 2026-12-19). `fail` builds the operation's
+ * failure, as `executeNative`'s does.
  */
 export function accountChecks<Failure extends object>(
   context: ContentSession,
-  operation: ExecuteCommand["operation"],
+  command: Pick<ExecuteCommand, "operation" | "account" | "accountSwitch" | "otherSwitch">,
   fail: (reason: "wrong-account" | "cancelled", detail?: Stop) => Failure,
 ) {
+  const { operation } = command;
   // The page shows another account: its switch, the recipe's or the page's own (ADR
   // 0078), is clicked only by `login.switch`, once the background has recorded it.
   const otherAccount = (switches: {
@@ -87,5 +89,20 @@ export function accountChecks<Failure extends object>(
     clearTyped(deferred.inputs);
     return otherAccount(deferred);
   };
-  return { otherAccount, deferredLoad, deferredOther };
+  /**
+   * A click's own check, for a click sent with the account, as the press of a login that
+   * started at a `passkey` handler (ADR 0049 amendment of 2026-12-19): run just before the
+   * press of `element`, with no wait, on the account shown beside it and in the page's
+   * header, navigation and first headings (`pressShowsOther`). Another account shown there
+   * presses nothing and ends `wrong-account`; the background sends no switch with such a
+   * click. None shown, or the item's own, presses.
+   */
+  const clickOther = (element: Element) => {
+    const { account } = command;
+    if (operation.step.kind !== "click" || !account) return undefined;
+    const { username } = account;
+    account.username = "";
+    return pressShowsOther(document, element, username) ? otherAccount(command) : undefined;
+  };
+  return { otherAccount, deferredLoad, deferredOther, clickOther };
 }

@@ -33,6 +33,12 @@ export const loginReadinessSchema = v.strictObject({
    */
   later: v.optional(v.literal(true)),
   /**
+   * A recipe's `passkey` handler a new login may start at (ADR 0049 amendment of
+   * 2026-12-19): ready only while the page shows no visible writable text input, so a code
+   * page with its own Verify button never starts one.
+   */
+  handler: v.optional(v.literal(true)),
+  /**
    * The targets a later step started with its password alone drops (ADR 0049): ready only
    * while none of them shows writable, no other text input shares the password's form and
    * neither the password input nor its form is marked `new-password`.
@@ -65,6 +71,10 @@ export function laterReadiness(entry: {
     later: true,
     ...(entry.absent?.length ? { absent: entry.absent } : {}),
   };
+}
+/** What a `passkey` handler a new login may start at waits for (ADR 0049 amendment of 2026-12-19). */
+export function handlerReadiness(step: LoginStep): LoginReadiness {
+  return { ...loginReadiness(step), handler: true };
 }
 /**
  * Whether a fill of `slot` types the account's sign-in itself, its username or password,
@@ -113,7 +123,9 @@ export function loginReadiness(step: LoginStep): LoginReadiness {
  * password target matches an input marked `one-time-code` (issue #1413); `identifier`, the page shows
  * another identifier input; for a step started with its password alone, `absent`, a target
  * it drops shows writable, `form-input`, another text input shares the password's form,
- * or `new-password`, the form is marked for a new password.
+ * or `new-password`, the form is marked for a new password; for a `passkey` handler a login
+ * may start at, `text-input`, the page shows a writable text input (ADR 0049 amendment of
+ * 2026-12-19).
  */
 export const LATER_MISSES = [
   "target",
@@ -122,6 +134,7 @@ export const LATER_MISSES = [
   "absent",
   "form-input",
   "new-password",
+  "text-input",
 ] as const;
 export type LaterMiss = (typeof LATER_MISSES)[number];
 export const shownLaterSchema = v.strictObject({

@@ -362,6 +362,11 @@ export type LoginReport = (
       /** It started at that step with the step's password fields alone (ADR 0049). */
       startPartial?: true;
       /**
+       * The recipe's `passkey` handler the login started at, because the page showed it
+       * alone (ADR 0049 amendment of 2026-12-19); `startStep` is then the handler's step.
+       */
+      startHandler?: number;
+      /**
        * For a login on a chooser's list (ADR 0028): what it clicks there, or `none` when
        * it ends `account-not-listed`; `other-shown` when its path showed the `other`
        * branch's form instead, so it clicked nothing there.
