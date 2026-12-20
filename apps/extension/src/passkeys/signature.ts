@@ -1,5 +1,5 @@
+import { concatBytes } from "@risu729/recludat-provider/webauthn";
 import { DER } from "@noble/curves/abstract/der.js";
-import { concatBytes } from "./encoding";
 
 const P256_SCALAR_BYTES = 32;
 const P256_SCALAR_LIMIT = 1n << BigInt(P256_SCALAR_BYTES * 8);

@@ -1,10 +1,5 @@
-import { createLocalFieldSnapshot } from "../../../../packages/bitwarden/src/fields";
-import { generateLocalTotp } from "../../../../packages/bitwarden/src/totp";
-import {
-  bitwardenTotpTime,
-  rfcTotpSecrets,
-  steamTotpSecret,
-} from "../../../../packages/bitwarden/src/__fixtures__/totp";
+import { createLocalFieldSnapshot, generateLocalTotp } from "@risu729/recludat-provider";
+import { bitwardenTotpTime, rfcTotpSecrets, steamTotpSecret } from "../../test/bitwarden/totp";
 
 /** Fixed public vectors only; no page input or secret values leave the host. */
 export function localFieldVectors(item: unknown) {

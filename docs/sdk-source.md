@@ -6,24 +6,29 @@ its GPLv3 option; the commercial package is not selected.
 
 ## Pinned upstream source
 
-The exact npm version is pinned in `packages/bitwarden/package.json` and
-`bun.lock`. The installed package's `VERSION` identifies the matching upstream
+The extension pins `@risu729/recludat-provider` and `@risu729/recludat-client`
+to the same release in [its manifest](../apps/extension/package.json). The
+installed provider pins the exact OSS SDK version. The build checks all three
+packages against `bun.lock` and resolves the SDK from the provider's own
+dependency tree. The installed SDK's `VERSION` identifies the matching upstream
 source commit. The package contains generated JavaScript, WASM and declarations;
 it is not the preferred Rust source for modifying the SDK.
 
 Both production and probe builds render `THIRD-PARTY-NOTICES.md` and
-`legal.html` from the installed SDK's version and `VERSION`, including links to
+`legal.html` from the installed provider version and the SDK's version and
+`VERSION`, including links to
 the exact source archive, license selection and upstream build instructions.
 Their tracked files in `apps/extension/public/` are templates; use the rendered
 files in the built extension for those links. A stale install or a manifest/lock
 mismatch fails the build.
 
-`mise run check:sdk-source`, part of `mise run check`, checks the same metadata
-and renders the same notices without writing files. It prints the resolved npm
-version and source commit. Normal Renovate SDK updates therefore update the
-notices through the build; no separate documentation version or Renovate
-post-upgrade command needs maintenance. This removes duplicated version records,
-not the requirement to provide matching source with a distributed binary.
+`mise run check:sdk-source`, part of `mise run check`, checks the same metadata,
+renders the notices in memory and prints the resolved SDK version and source
+commit. It also checks that the Vaultwarden fixtures pin the extension's
+provider version and builds the managed adapter in memory to check that its
+bundle excludes the SDK and provider transport. Normal provider and SDK
+updates therefore update the notices through the build. Every distributed
+binary still needs matching source.
 
 Pateat integrates the unmodified OSS package through its own local cryptographic
 boundary as of 2026-10-10. No Bitwarden endorsement or trademark grant is
@@ -57,13 +62,13 @@ notices as a reproducible-build result.
 ## Binary distribution gate
 
 Before conveying an extension ZIP, make its exact Pateat source revision and the
-matching SDK source available from the same release page, as most GPL projects
-do (GPLv3 section 6(d)): the repository at the release tag holds the build and
-install scripts, configuration, lockfiles, interfaces, copyright notices and
-license texts, and `bun.lock` pins every other package. Verify the links for
-that artifact. Keep the source available as long as the binary is offered;
-Pateat never deletes a release. A notice promising future source does not
-satisfy this gate.
+matching Recludat provider and SDK source available from the same release page,
+as most GPL projects do (GPLv3 section 6(d)): the repository at the release tag
+holds the build and install scripts, configuration, lockfiles, interfaces,
+copyright notices and license texts, and `bun.lock` pins every other package.
+Verify the links for that artifact. Keep the source available as long as the
+binary is offered; Pateat never deletes a release. A notice promising future
+source does not satisfy this gate.
 
 ### Release source
 
@@ -79,6 +84,9 @@ projects. The release text links:
 - the tag's "Source code" archives, which GitHub attaches to every release: the
   exact Pateat revision, including the service code, which the gate allows but
   does not require;
+- the [Recludat](https://github.com/risu729/recludat) source archive for the
+  installed provider's release tag, including the shared WebAuthn helpers
+  and package build instructions;
 - the SDK source: `bitwarden/sdk-internal` at the commit the installed package's
   `VERSION` names, with its archive URL, as the built notices also do;
 - `bun.lock`, in the tag archive, for the version of every other package.

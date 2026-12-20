@@ -1,6 +1,9 @@
 import * as v from "valibot";
-import { toBase64Url } from "./encoding";
-import { INITIAL_PASSKEY_POLICY, type PasskeyPolicy } from "./policy";
+import {
+  toBase64Url,
+  INITIAL_PASSKEY_POLICY,
+  type PasskeyPolicy,
+} from "@risu729/recludat-provider/webauthn";
 import type { PasskeySource } from "./runtime";
 import type { PasskeyCandidate } from "./select";
 import { importAssertionKey, signAssertion } from "./signature";

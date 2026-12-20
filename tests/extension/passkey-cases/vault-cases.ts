@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash, createPrivateKey, createPublicKey, verify } from "node:crypto";
-import { fidoPrivateKey } from "../../../packages/bitwarden/src/__fixtures__/crypto";
+import { fidoPrivateKey } from "../../../apps/extension/test/bitwarden/crypto";
 import { parseLoginRecipe, toLoginLayout } from "../../../packages/contracts/src/index";
 import { sendToBackground as send } from "../background-message";
 import { logs } from "../login-fixture";

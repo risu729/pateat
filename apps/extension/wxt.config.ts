@@ -24,7 +24,7 @@ function releaseBuild(): boolean {
   return process.env["PATEAT_RELEASE"] === "true";
 }
 
-/** The SDK version the bundled Bitwarden package pins, shown on the diagnostics page. */
+/** The SDK version the bundled Recludat provider pins, shown on the diagnostics page. */
 function bitwardenSdkVersion(): string {
   return readBitwardenSdkSource().version;
 }

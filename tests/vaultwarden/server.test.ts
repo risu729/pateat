@@ -1,5 +1,5 @@
-// Self-check of the Vaultwarden harness: what it seeds, Pateat's own Bitwarden package reads
-// back from a real server over `http://localhost`. Synthetic accounts and items only.
+// The installed Recludat provider reads back what the Vaultwarden harness seeds
+// on a real server over `http://localhost`. Synthetic accounts and items only.
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
 
@@ -9,8 +9,8 @@ import {
   createLocalCryptoSession,
   derivePasswordAuthentication,
   type BitwardenTransport,
-} from "../../packages/bitwarden/src/index";
-import { nodeSdk } from "../../packages/bitwarden/src/__fixtures__/node-sdk";
+} from "@risu729/recludat-provider";
+import { nodeSdk } from "../../apps/extension/test/bitwarden/node-sdk";
 import { readTwoStepCode } from "./mailpit";
 import {
   addImportedPasskeyLogin,
@@ -87,7 +87,7 @@ async function passwordToken(
   return token.data;
 }
 
-it("registers, signs in, syncs, maps and decrypts through Pateat's Bitwarden package", async () => {
+it("registers, signs in, syncs, maps and decrypts through the Recludat provider", async () => {
   const account = await seedAccount();
   const plainId = await addLogin(account, {
     name: "Synthetic loopback site",

@@ -1,5 +1,5 @@
+import { resolveRpId } from "@risu729/recludat-provider/webauthn";
 import { parse } from "tldts";
-import { resolveRpId } from "./rp-id";
 
 /**
  * How many registrable origin labels one RP's list may name before further labels are

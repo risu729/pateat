@@ -6,7 +6,7 @@ synthetic use with an injected client. The installed extension still uses its
 local vault. This amends [ADR 0001](0001-local-login-boundary.md),
 [ADR 0007](0007-existing-passkey-assertions.md) and
 [ADR 0021](0021-account-choice-outside-settings.md) for the managed backend
-only.
+only. Amended by [ADR 0094](0094-recludat-packages.md) on 2026-12-20.
 
 Date: 2026-12-20
 
@@ -73,3 +73,10 @@ connection or another account to complete an operation. See the
 - Send private keys to the extension for signing. Keeping signing in the
   Vault lets the extension operate without those keys and confines each
   request to a WebAuthn assertion.
+
+## Amendment: Managed client package (2026-12-20)
+
+[ADR 0094](0094-recludat-packages.md) adds a factory that composes the
+adapter with Recludat's packaged client. The separate managed host must
+supply an authenticated exchange. The same authorization and acceptance
+conditions apply.

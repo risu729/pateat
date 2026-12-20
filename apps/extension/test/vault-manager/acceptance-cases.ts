@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { vaultFailure } from "../../src/vault/record";
-import { v1Password } from "../../../../packages/bitwarden/src/__fixtures__/crypto";
-import { preparedVault } from "../../../../packages/bitwarden/src/__fixtures__/unlock";
+import { v1Password } from "../bitwarden/crypto";
+import { preparedVault } from "../bitwarden/unlock";
 import type { VaultManagerTestContext } from "./context";
 
 export function registerAcceptanceCases({

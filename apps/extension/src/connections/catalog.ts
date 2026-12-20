@@ -1,4 +1,4 @@
-import type { LocalVaultMetadata } from "@pateat/bitwarden";
+import type { LocalVaultMetadata } from "@risu729/recludat-provider";
 import type { VaultCatalog, VaultServer } from "@pateat/contracts";
 
 /** The settings catalog's entry for an open vault's metadata projection. */

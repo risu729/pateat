@@ -1,14 +1,9 @@
-import { createLocalCryptoSession } from "../../../../packages/bitwarden/src/local-crypto";
+import { createLocalCryptoSession, derivePasswordAuthentication } from "@risu729/recludat-provider";
 import { initializeSyntheticCryptoHost } from "./host";
 import { mappedAccountVectors } from "./account-vectors";
 import { localFieldVectors } from "./field-vectors";
 import { localUriVectors } from "./uri-vectors";
-import { derivePasswordAuthentication } from "../../../../packages/bitwarden/src/auth-crypto";
-import {
-  authPassword,
-  pbkdf2Auth,
-  argon2Auth,
-} from "../../../../packages/bitwarden/src/__fixtures__/auth";
+import { authPassword, pbkdf2Auth, argon2Auth } from "../../test/bitwarden/auth";
 import {
   argon2Expected,
   kdfPassword,
@@ -27,7 +22,7 @@ import {
   V2_SECURITY_STATE,
   V2_SIGNED_PUBLIC_KEY,
   V2_SIGNING_KEY,
-} from "../../../../packages/bitwarden/src/__fixtures__/crypto";
+} from "../../test/bitwarden/crypto";
 
 // One fixed synthetic job per Worker. No message or page data selects credentials
 // or controls a cryptographic operation inside this host.

@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { v1Email } from "../../packages/bitwarden/src/__fixtures__/crypto";
+import { v1Email } from "../../apps/extension/test/bitwarden/crypto";
 import { sendToBackground } from "./background-message";
 import { beginInput, setupProbe, setupRequest } from "./connection-fixture";
 import { withVaultProfile } from "./vault-fixture";

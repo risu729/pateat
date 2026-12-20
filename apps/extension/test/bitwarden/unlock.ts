@@ -1,7 +1,9 @@
 // Synthetic-only composition of the pinned public/account-generated fixtures.
 // Browser safe: this module imports no native SDK and performs no provider I/O.
-import { createBitwardenAccountMapper } from "../account";
-import { parsePasswordTokenOutcome } from "../auth-models";
+import {
+  createBitwardenAccountMapper,
+  parsePasswordTokenOutcome,
+} from "@risu729/recludat-provider";
 import {
   accountNow,
   accountProfile,

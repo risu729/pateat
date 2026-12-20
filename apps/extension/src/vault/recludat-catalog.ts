@@ -5,7 +5,7 @@ import {
   vaultDisplayLabel,
   vaultFieldName,
   type BitwardenUriMatchContext,
-} from "@pateat/bitwarden";
+} from "@risu729/recludat-provider/metadata";
 import {
   customFieldReviewSchema,
   localSettingsSchema,

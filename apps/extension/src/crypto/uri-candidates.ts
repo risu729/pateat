@@ -1,4 +1,7 @@
-import { createBitwardenUriMatcher, type BitwardenUriMatchContext } from "@pateat/bitwarden";
+import {
+  createBitwardenUriMatcher,
+  type BitwardenUriMatchContext,
+} from "@risu729/recludat-provider/metadata";
 import { countsOnHttpPage, pageMatches } from "./http-page";
 import type { RegexRunner } from "./regex";
 import type { UriCandidates } from "./wire";

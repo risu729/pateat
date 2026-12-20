@@ -8,7 +8,7 @@ import {
   type BitwardenMismatchCheck,
   type BitwardenProfile,
   type PreparedBitwardenAccount,
-} from "@pateat/bitwarden";
+} from "@risu729/recludat-provider";
 
 export const MAX_VAULT_RECORD_BYTES = 16 * 1024 * 1024;
 export type VaultErrorCode =

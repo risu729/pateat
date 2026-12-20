@@ -6,11 +6,8 @@
 import { createHash, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import * as v from "valibot";
 
-import {
-  derivePasswordAuthentication,
-  generateLocalTotp,
-} from "../../packages/bitwarden/src/index";
-import { nodeSdk } from "../../packages/bitwarden/src/__fixtures__/node-sdk";
+import { derivePasswordAuthentication, generateLocalTotp } from "@risu729/recludat-provider";
+import { nodeSdk } from "../../apps/extension/test/bitwarden/node-sdk";
 import { readTwoStepCode } from "./mailpit";
 
 const { PureCrypto } = nodeSdk;

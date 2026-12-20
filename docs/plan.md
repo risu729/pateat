@@ -1490,7 +1490,10 @@ still open on 2026-10-11.
 
 - [Managed browser vault access](https://github.com/risu729/pateat/issues/2142).
   [ADR 0093](adr/0093-recludat-managed-vault.md) defines the current trust
-  boundary. The [adapter](architecture.md#managed-browser-backend) has
+  boundary. [ADR 0094](adr/0094-recludat-packages.md) records the local
+  provider and the separate managed client. The
+  [adapter](architecture.md#managed-browser-backend) accepts an injected
+  transport through the managed client factory and has
   [synthetic tests](../apps/extension/src/vault/recludat.test.ts). Before
   enabling it, connect a separately packaged managed extension to an
   authenticated host, inspect its dependency graph, permissions and logs,
@@ -1893,13 +1896,14 @@ still needs the Chrome use coexistence probe.
 
 ## Bitwarden transport progress
 
-The first M3 slice isolates provider endpoints and transport in
-`packages/bitwarden`. It covers official US/EU environments and standard HTTPS
-self-hosted service paths, with fixed prelogin and encrypted-sync operations.
-Redirects, browser cookies, automatic retries and arbitrary caller-supplied
-request destinations are excluded. Response size, cancellation and parsing
-boundaries have synthetic tests; errors do not expose request or response
-bodies.
+The first M3 slice isolates provider endpoints and transport in the local
+`@risu729/recludat-provider` dependency
+([ADR 0094](adr/0094-recludat-packages.md)). It covers official US/EU
+environments and standard HTTPS self-hosted service paths, with fixed prelogin
+and encrypted-sync operations. Redirects, browser cookies, automatic retries and
+arbitrary caller-supplied request destinations are excluded. Response size,
+cancellation and parsing boundaries have synthetic tests; errors do not expose
+request or response bodies.
 
 The connection setup below integrates this library with extension settings and
 the local cache. The isolated authentication and account-mapping operations are
@@ -2031,8 +2035,8 @@ Disposing a snapshot prevents later resolution. The host must still enforce
 destination policy and invalidate stale operations.
 
 OTPAuth supplies the HMAC-based one-time password; `generateLocalTotp` in
-`packages/bitwarden/src/totp.ts` reads the key exactly as the official SDK's
-`Totp::from_str` and `decode_b32` do
+[`totp.ts`](https://github.com/risu729/recludat/blob/main/packages/provider/src/totp.ts)
+reads the key exactly as the official SDK's `Totp::from_str` and `decode_b32` do
 ([sdk-internal `totp.rs`](https://github.com/bitwarden/sdk-internal/blob/main/crates/bitwarden-vault/src/totp.rs)),
 so Pateat fills the code the person sees in Bitwarden (owner, 2026-10-23: full
 parity). The whole key is lower-cased first. In an `otpauth://` URI the host is
@@ -2734,7 +2738,7 @@ Worker, extension and web UI tests cover it.
 ## Passkey progress
 
 [ADR 0007](adr/0007-existing-passkey-assertions.md) records the M5 bridge and
-presence policy. The Bitwarden package maps one decrypted FIDO2 credential view
+presence policy. The Recludat provider maps one decrypted FIDO2 credential view
 per item into secret-free metadata: ECDSA P-256 public-key credentials, GUID or
 `b64.` credential IDs, canonical user handles, lowercase ASCII domain RP IDs (no
 IP literals) and decimal counters. Items with several credentials are rejected

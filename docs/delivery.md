@@ -367,12 +367,13 @@ version (fixed `key`, HTTP(S) host access). It writes to
 - `pateat-<version>-chrome.zip`: the built extension.
 - `SHA256SUMS`: its SHA-256.
 - `notes.md`: the release text, with links to the revision and the run, the
-  tag's "Source code" archives that GitHub attaches to every release, and the
-  Bitwarden SDK source at the commit the bundled package's `VERSION` names.
+  tag's "Source code" archives that GitHub attaches to every release, the
+  matching Recludat provider archive, and the Bitwarden SDK source at the commit
+  the bundled package's `VERSION` names.
 
 The release attaches no source archive of its own: like most GPL projects, its
 source is the repository at the release tag, with `bun.lock` pinning the other
-packages, and the SDK's upstream archive (owner, 2026-11-03 12:45 UTC:
+packages, and the provider and SDK source archives (owner, 2026-11-03 12:45 UTC:
 「一般より手厚くするの不要なため、できるだけ配布物が小さくなるようにして」;
 [release source](sdk-source.md#release-source)). Releases are never deleted
 (owner, 2026-11-03 12:34 UTC, "ずっと残す").
@@ -453,7 +454,7 @@ GitHub's defaults.
 | `type: refactor` | Code change with no change in behaviour |
 | `type: docs` | Documentation only |
 | `type: task` | Maintenance or tracking work that is none of the above |
-| `area: extension` | `apps/extension` and `packages/bitwarden`: content scripts, worker, popup, options |
+| `area: extension` | `apps/extension`, including content scripts, worker, popup, options and provider integration |
 | `area: service` | `services/api` and `packages/inference`: API, `/manage`, recipe generation |
 | `area: ci` | GitHub Actions, build and release |
 | `security` | Affects how credentials or vault data are protected |

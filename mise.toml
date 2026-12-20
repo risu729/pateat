@@ -78,7 +78,7 @@ depends = [
 run = "node scripts/check-docs.mjs"
 
 [tasks."check:sdk-source"]
-description = "Validate installed SDK metadata and render exact source notices."
+description = "Validate provider and SDK notices and check the managed client bundle."
 run = "node scripts/check-sdk-source.mjs"
 
 [tasks."test:tools"]

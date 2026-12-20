@@ -1,12 +1,8 @@
 import * as v from "valibot";
 import type { CryptoHost } from "../crypto/host";
-import { preparedVault } from "../../../../packages/bitwarden/src/__fixtures__/unlock";
-import { accountProfile } from "../../../../packages/bitwarden/src/__fixtures__/account";
-import {
-  regexUriCiphertexts,
-  uriCiphertexts,
-  v1Password,
-} from "../../../../packages/bitwarden/src/__fixtures__/crypto";
+import { preparedVault } from "../../test/bitwarden/unlock";
+import { accountProfile } from "../../test/bitwarden/account";
+import { regexUriCiphertexts, uriCiphertexts, v1Password } from "../../test/bitwarden/crypto";
 import { createIndexedDbVaultStore } from "./storage";
 import { createLocalVaultManager } from "./manager";
 import type { VaultCheckpoint, LocalVaultHandle } from "./manager-types";

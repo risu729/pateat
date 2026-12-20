@@ -1,4 +1,4 @@
-import { fromBase64Url, toBase64Url } from "../passkeys/encoding";
+import { fromBase64Url, toBase64Url } from "@risu729/recludat-provider/webauthn";
 
 type CustomField = {
   name?: string | null | undefined;

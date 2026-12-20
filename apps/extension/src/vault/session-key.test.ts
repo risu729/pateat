@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { admitSessionKey, memorySessionKeyStore, sessionKeyStorageKey } from "./session-key";
-import { legacyItemKey } from "../../../../packages/bitwarden/src/__fixtures__/crypto";
+import { legacyItemKey } from "../../test/bitwarden/crypto";
 import { revision } from "./__fixtures__/vault";
 
 describe("session key admission", () => {

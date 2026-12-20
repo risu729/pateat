@@ -6,7 +6,7 @@ import {
   type BitwardenServerConfig,
   type BitwardenTransportOptions,
   type LocalFieldReference,
-} from "@pateat/bitwarden";
+} from "@risu729/recludat-provider";
 import {
   getItemEligibility,
   type SettingsResponse,

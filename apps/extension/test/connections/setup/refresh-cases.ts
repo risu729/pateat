@@ -1,11 +1,8 @@
 import { expect, it, vi } from "vitest";
 import { parseSetupReply } from "../../../src/connections/wire";
-import {
-  accountNow,
-  accountProfile,
-} from "../../../../../packages/bitwarden/src/__fixtures__/account";
-import { rawCustomAccount } from "../../../../../packages/bitwarden/src/__fixtures__/connection";
-import { v1Password } from "../../../../../packages/bitwarden/src/__fixtures__/crypto";
+import { accountNow, accountProfile } from "../../bitwarden/account";
+import { rawCustomAccount } from "../../bitwarden/connection";
+import { v1Password } from "../../bitwarden/crypto";
 import type { SetupTestContext } from "./context";
 
 export function registerRefreshCases({

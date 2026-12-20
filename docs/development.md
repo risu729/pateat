@@ -20,11 +20,13 @@ and `setup-reply.ts` owns the settings reply sanitization boundary. The public
 service API and existing test files stay unchanged; cancellation, publication
 and retirement retain their ordering.
 
-`packages/bitwarden/src/local-crypto-admission.ts` owns structural context
-schemas, encrypted DTO admission and ciphertext framing checks.
-`local-crypto.ts` keeps native SDK initialization, session operations and
-cleanup, and re-exports the original admission API. Structural acceptance still
-grants no cryptographic trust.
+The local provider and managed client are exact npm dependencies from
+[Recludat](https://github.com/risu729/recludat)
+([ADR 0094](adr/0094-recludat-packages.md)). Renovate groups the two packages.
+Use the provider's public entry points. The local crypto Worker imports
+`/browser-sdk`. The managed adapter uses `/metadata` and `/webauthn` plus a
+separate client package. `/field-evidence` computes review evidence, which
+Pateat caches locally.
 
 The extension's `service/generation-storage.ts` owns local generation record
 schemas, retention rules and serialized mutations for attempts, slot maps,
@@ -32,18 +34,12 @@ samples and repairs. `generation.ts` coordinates requests and outcomes and
 re-exports the public storage contracts and constants. Queue ownership and
 mutation order are preserved.
 
-The passkey runtime keeps request admission, cancellation and conditional-login
-waiting in `passkeys/runtime.ts`. `runtime-answer.ts` owns passkey selection,
-chooser interaction, current-settings revalidation and signing.
-`runtime-shared.ts` owns their contracts and existing utilities. The caller
-retains the mutable deadline and report cause, updated through synchronous
-callbacks at the original points.
-
-The Bitwarden provider's `account.ts` keeps cached-context readmission and the
-public exports. `account-map.ts` owns live response correlation;
-`account-response.ts` owns pure provider DTO normalization and consistency
-decisions; `account-types.ts` holds their shared contracts. Existing account
-tests retain their files and assertions.
+The passkey runtime calls the shared request admission helper and owns
+cancellation and conditional-login waiting in `passkeys/runtime.ts`.
+`runtime-answer.ts` owns passkey selection, chooser interaction,
+current-settings revalidation and signing. `runtime-shared.ts` owns their
+contracts and existing utilities. The caller retains the mutable deadline and
+report cause, updated through synchronous callbacks at the original points.
 
 Continuation page admission and generation submission live in
 `login/runtime/continuation-question.ts`; `continuation.ts` retains
@@ -124,7 +120,6 @@ apps/extension/       WXT entrypoints and extension shell
 apps/docs/            VitePress docs website with the user-facing pages
 services/api/         Cloudflare Worker sync API and D1 schema
 packages/contracts/  Shared Valibot schemas and inferred types
-packages/bitwarden/  Provider-specific endpoint and transport boundary
 packages/inference/  Offline AI role adapters, evaluation corpora and harness
 tests/extension/      Isolated synthetic browser fixtures and tests
 tests/options/        React component tests in isolated Chromium
@@ -292,8 +287,9 @@ are not checked here yet
 as aube: with `minimumReleaseAge = "1d"`, `bun add`, `bun update` and Renovate's
 lock updates resolve only versions published at least a day ago, transitive ones
 included, while versions `bun.lock` already pins install as locked. It exempts
-`@risu729/tsconfigs`, which the shared Renovate preset updates right after a
-release.
+`@risu729/tsconfigs`, `@risu729/recludat-provider` and
+`@risu729/recludat-client`, which the shared Renovate preset updates
+right after a release.
 
 `paranoid: true` runs the `esbuild` and `workerd` install scripts in aube's
 build jail, which on Linux needs Landlock and seccomp in the kernel. Where
@@ -454,8 +450,6 @@ Focused tasks are available for diagnosis:
 | `mise run probe:passkeys` | Serve the synthetic passkey relying party on loopback port 3848 |
 | `mise run //apps/extension:typecheck` | Check extension source after WXT preparation |
 | `mise run //packages/contracts:test` | Test shared schemas, eligibility and revisioned settings storage |
-| `mise run //packages/bitwarden:test` | Test provider endpoints and bounded transport with synthetic responses |
-| `mise run //packages/bitwarden:typecheck` | Check provider source and test types |
 | `mise run //apps/extension:test:login` | Test login executor sources with synthetic vault results |
 | `mise run //apps/extension:test:service` | Test sync service pairing and transport with synthetic responses |
 | `mise run //packages/inference:test` | Score AI role adapters on the synthetic corpus with fake providers and check the real-page corpus |
@@ -479,7 +473,7 @@ Focused tasks are available for diagnosis:
 | `mise run browser:install` | Install the pinned isolated Chromium browser |
 | `mise run //tests/extension:test` | Exercise the extension against synthetic local pages |
 | `mise run //tests/options:test` | Exercise settings components with a synthetic client in Chromium |
-| `mise run //tests/vaultwarden:test` | Seed a synthetic Vaultwarden server in Docker and read it back with the Bitwarden package ([Vaultwarden test server](#vaultwarden-test-server)) |
+| `mise run //tests/vaultwarden:test` | Seed a synthetic Vaultwarden server in Docker and read it back with the Recludat provider ([Vaultwarden test server](#vaultwarden-test-server)) |
 | `mise run //apps/extension:test:dom` | Extract observations, resolve element locators, collect diagnostics and run the vault, provider-session and diagnostics stores on native IndexedDB in Chromium |
 | `mise run //tests/options:typecheck` | Check component-test and browser-provider types |
 | `mise run check:docs` | Check local documentation links |
@@ -1041,21 +1035,20 @@ so they stay outside the production coverage root. Each file follows the
 1,000-line limit. When changing the layout, compare the expanded test names and
 counts and run the local Worker tests.
 
-### Local crypto test organization
+### Provider integration tests
 
-`packages/bitwarden/src/local-crypto.test.ts` is the discovered entry for the
-local crypto suite. It owns the synthetic account and SDK helpers, the shared
-`sessions` array, the root `afterEach` that disposes sessions and restores
-mocks, and the account initialization, cipher isolation and item repair describe
-scopes. Plain modules in `packages/bitwarden/test/local-crypto/` export
-synchronous registration functions for those three groups, which the entry calls
-inside the matching scope with the same helper, session and constant references;
-importing a module registers no cases. The modules import `vitest`, the SDK, the
-production exports and the fixture values they use directly. The entry exports
-its `LocalCryptoTestFixtures` type, and `context.ts` builds the module contexts
-from it with `import type`, so the modules create no runtime import cycle. The
-modules sit outside `src/`, so they stay outside the production coverage root
-and are not discovered as test files. Each file follows the 1,000-line limit.
+The
+[Recludat provider](https://github.com/risu729/recludat/tree/main/packages/provider)
+owns the provider unit tests, including account mapping, crypto admission and
+URI matching. Pateat tests its extension against the packaged exports. Synthetic
+account and SDK fixtures in `apps/extension/test/bitwarden/` support these tests
+and the probe build. The Node fixture resolves the SDK through the installed
+provider. The root provider dependency supports `tests/vaultwarden/`.
+Together with the vault tests, the [source checks](sdk-source.md) verify the
+installed dependency graph without contacting real accounts.
+`mise run check:sdk-source` also bundles the managed client entry in memory. It
+requires the packaged client, rejects SDK modules and restricts provider code to
+the reviewed metadata and WebAuthn modules.
 
 ### Crypto host and vault manager test organization
 
@@ -1092,43 +1085,6 @@ cleanup list; importing a module registers no cases. Each directory's
 `context.ts` holds the shared types, derived from the harness where it can be,
 and each registrar takes the references it uses as a `Pick<>` of them. Each file
 follows the 1,000-line limit.
-
-### Bitwarden account test organization
-
-`packages/bitwarden/src/account.test.ts` is the discovered entry for the main
-account mapping cases; `connection-fixtures.test.ts` and `local-unlock.test.ts`
-also exercise the account mapper. It owns the shared mapper, transport and
-local-crypto session helpers, the session cleanup hook, all five describe scopes
-and the native local-crypto cases. Plain modules in
-`packages/bitwarden/test/account/` export synchronous registration functions for
-the provider binding admission, strict modern metadata, received-envelope item
-mapping and same-account URI context groups, which the entry calls inside those
-scopes with the same helper references; importing a module registers no cases.
-The same-account URI module defines its local constants and helpers inside its
-registration function. The modules import `vitest`, the production exports and
-the fixtures they use directly. The entry exports its `AccountTestFixtures` and
-`AccountTestRaw` types, and `context.ts` builds the module contexts from them
-with `import type`. The modules sit outside `src/`, so they stay outside the
-coverage root and are not discovered as test files. Each file follows the
-1,000-line limit.
-
-### Bitwarden URI test organization
-
-`packages/bitwarden/src/uri.test.ts` is the discovered entry for the URI
-matcher's unit cases; the account and crypto Worker suites cover matching
-through their own entries. It owns the seven describe scopes and the shared
-`target`, `saved`, `emptyResult` and `userDomains` helpers. Plain modules in
-`packages/bitwarden/test/uri/` export synchronous registration functions for
-ordinary semantics, equivalent domains, retained context, strict admission,
-caller-answered Regex URIs, the destination grant and the authenticated SDK
-case. The entry calls each inside its describe scope with the helpers that scope
-uses; importing a module registers no cases. Each registrar holds its scope's
-local constants and helpers with its cases. The modules import `vitest`, the
-production exports and the `__fixtures__` values they use directly. The entry
-exports its `UriTestFixtures` type, and `context.ts` builds the module contexts
-from it with `import type`. The modules sit outside `src/`, so they stay outside
-the coverage root and are not discovered as test files. Each file follows the
-1,000-line limit.
 
 ### Recipe contract test organization
 
@@ -1998,7 +1954,7 @@ remain in use. WXT drives Vite 8 (Rolldown) for the extension build
 | Domain name display | **Approved (2026-12-11) and implemented:** punycode.js (`punycode`, MIT) decodes the `xn--` labels of the page's domain in the popup's card section, imported as `punycode/punycode.js` so that Node's deprecated core `punycode` module is never resolved in its place; `@types/punycode` types it ([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-popups-fill)) | Phase 1 card fill |
 | IndexedDB access | **Approved (2026-10-13) and implemented:** `idb` (Jake Archibald, ISC), a promise wrapper over the native API with the same transaction semantics, replacing the hand-written request and transaction wrappers in the vault, provider-session and diagnostics stores; a transaction still awaits only its own requests, because any other await lets it auto-commit; `idb` opens only the global `indexedDB`, so tests stub that global | Phase 1 |
 | DER signatures | **Approved (2026-10-13) and implemented:** `@noble/curves`, importing only the `DER` helper from `@noble/curves/abstract/der.js` (not `p256`), for the P1363/DER conversion of passkey assertion signatures; signing stays WebCrypto ([ADR 0007](adr/0007-existing-passkey-assertions.md)). Low value (about 50 lines removed): revert if bundle size matters | Phase 1 passkeys |
-| CBOR decoding | **Approved (2026-10-13) and implemented:** `cbor2` reads the version from a Bitwarden signed security state after the SDK has verified it; Pateat no longer pre-checks COSE structure and relies on Worker termination when the SDK's initialization cannot parse its input ([vault adapter](architecture.md#vault-adapter)); `@pateat/bitwarden` declares `"sideEffects": false`, so only the crypto Worker bundles it | M3 Bitwarden adapter |
+| CBOR decoding | **Approved (2026-10-13) and implemented:** `cbor2` reads the version from a Bitwarden signed security state after the SDK has verified it; Pateat no longer pre-checks COSE structure and relies on Worker termination when the SDK's initialization cannot parse its input ([vault adapter](architecture.md#vault-adapter)); `@risu729/recludat-provider` declares `"sideEffects": false`, so only the crypto Worker bundles it | M3 Bitwarden adapter |
 | Dates and times | **Approved (2026-10-13) and implemented:** the native `Temporal` in the extension (first shipped in Chrome 144; current minimum 145) for formatting, parsing and calendar arithmetic; the service too since 2026-11-06, through workerd's `temporal` compatibility flag; the owner pages and `packages/contracts` keep `Date` because they run in any browser; `temporal-polyfill-lite` was tried and dropped (bundle +18 kB gzip per context); stored times stay epoch milliseconds and the clock stays `Date.now()` ([times](architecture.md#times)) | Phase 1 |
 | Server configuration | Existing cf with cloudflare.config.ts and Vite | Retain verified build path |
 

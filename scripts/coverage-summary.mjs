@@ -23,7 +23,6 @@ for (const file of reports) map.merge(JSON.parse(readFileSync(file, "utf8")));
 
 const projects = [
   "apps/extension/src",
-  "packages/bitwarden/src",
   "packages/contracts/src",
   "packages/inference/src",
   "services/api/src",

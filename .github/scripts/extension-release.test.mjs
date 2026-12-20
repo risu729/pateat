@@ -44,12 +44,14 @@ test("release notes link the revision, run, tag source and SDK source and the di
     repository: "owner/repo",
     run: { id: "42", url: "https://github.com/owner/repo/actions/runs/42" },
     sdk: { package: "@bitwarden/sdk-internal", version: "0.2.0", revision: "b".repeat(40) },
+    providerVersion: "1.2.3",
     zip: { name: "pateat-0.1.0-chrome.zip", sha256: "c".repeat(64) },
   });
   assert(notes.includes(`https://github.com/owner/repo/commit/${revision}`));
   assert(notes.includes("(https://github.com/owner/repo/actions/runs/42)"));
   assert(notes.includes("repository at `v0.1.0`"));
   assert(notes.includes(`https://github.com/bitwarden/sdk-internal/tree/${"b".repeat(40)}`));
+  assert(notes.includes("https://github.com/risu729/recludat/archive/refs/tags/v1.2.3.tar.gz"));
   assert(
     notes.includes(`https://github.com/bitwarden/sdk-internal/archive/${"b".repeat(40)}.tar.gz`),
   );

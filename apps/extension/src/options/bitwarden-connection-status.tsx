@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import type { BitwardenProfile } from "@pateat/bitwarden";
+import type { BitwardenProfile } from "@risu729/recludat-provider";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n";
 import { localSyncTime } from "../time";

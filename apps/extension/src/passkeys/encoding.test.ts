@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fromBase64Url, toBase64Url } from "./encoding";
+import { fromBase64Url, toBase64Url } from "@risu729/recludat-provider/webauthn";
 
 describe("base64url", () => {
   it("round-trips bytes without padding", () => {

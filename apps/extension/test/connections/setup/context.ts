@@ -1,5 +1,5 @@
 import type { Mock } from "vitest";
-import type { BitwardenProfile, createBitwardenTransport } from "@pateat/bitwarden";
+import type { BitwardenProfile, createBitwardenTransport } from "@risu729/recludat-provider";
 import type { createConnectionSetupService } from "../../../src/connections/setup";
 import type {
   BitwardenConnectionConfiguration,
@@ -9,7 +9,7 @@ import type {
 } from "../../../src/connections/types";
 import type { VaultApplyHold, createVaultSyncRecords } from "../../../src/connections/auto-sync";
 import type { memorySessionStore } from "../../../src/connections/__fixtures__/sessions";
-import type { rawCustomAccount } from "../../../../../packages/bitwarden/src/__fixtures__/connection";
+import type { rawCustomAccount } from "../../bitwarden/connection";
 import type { VaultEntry } from "../../../src/vault/record";
 
 type SetupService = ReturnType<typeof createConnectionSetupService>;

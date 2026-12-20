@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
-import { accountProfile } from "../../packages/bitwarden/src/__fixtures__/account";
+import { accountProfile } from "../../apps/extension/test/bitwarden/account";
 import { sendToBackground } from "./background-message";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));

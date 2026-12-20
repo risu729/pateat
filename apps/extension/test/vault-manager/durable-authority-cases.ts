@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { createLocalVaultManager } from "../../src/vault/manager";
 import { vaultFailure } from "../../src/vault/record";
-import { accountProfile } from "../../../../packages/bitwarden/src/__fixtures__/account";
+import { accountProfile } from "../bitwarden/account";
 import { activeEntry } from "../../src/vault/__fixtures__/vault";
 import type { VaultManagerTestContext } from "./context";
 
