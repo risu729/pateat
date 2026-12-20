@@ -14,7 +14,7 @@ test-results/
 playwright-report/
 coverage/
 .vitest/
-work/
+/dist/
 *.tsbuildinfo
 **/.vitepress/cache/
 **/.vitepress/dist/

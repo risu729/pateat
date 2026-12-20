@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 
 const buildPath = "services/api/.cloudflare/output/v1";
 const migrationsPath = "services/api/migrations";
-const releasePath = "work/server-release";
+const releasePath = "dist/server-release";
 const databaseName = "pateat";
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 export const migrationNamePattern = /^\d{4}_[a-z0-9_]+\.sql$/u;
