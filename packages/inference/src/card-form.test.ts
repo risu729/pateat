@@ -263,6 +263,19 @@ describe("card judgement (ADR 0035 amendment of 2026-12-11)", () => {
       [{ candidate: "c1", field: "card-number", part: "1" }, whole[1], whole[2]],
       "parts",
     ],
+    [
+      "an expiry month named twice",
+      [
+        { candidate: "c9", field: "card-expiry", part: "month" },
+        { candidate: "c10", field: "card-expiry", part: "month" },
+      ],
+      "parts",
+    ],
+    [
+      "an expiry named whole and as its month",
+      [whole[1], { candidate: "c9", field: "card-expiry", part: "month" }],
+      "duplicate-field",
+    ],
   ])("refuses %s", async (_name, details, reason) => {
     expect(await judge(cardForm(details)).judge(top())).toMatchObject({
       status: "failed",
@@ -294,6 +307,36 @@ describe("card judgement (ADR 0035 amendment of 2026-12-11)", () => {
         frames: [{ frame: "frame:1", role: "payment-provider" }],
       },
     });
+  });
+
+  it("takes an expiry month or year alone, the rest being in another frame", async () => {
+    // A payment service may put the number, the expiry month and the expiry year each in
+    // a frame of its own, as Rakuten's card form does with its month and year selects.
+    const alone = [
+      [{ candidate: "c9", field: "card-expiry", part: "month" }],
+      [{ candidate: "c10", field: "card-expiry", part: "year" }],
+      // A lone select named as a whole expiry date with a part's format is that part.
+      [{ candidate: "c9", field: "card-expiry", format: "mm" }],
+      [{ candidate: "c10", field: "card-expiry", format: "yyyy" }],
+    ];
+    const judged = await Promise.all(
+      alone.map((details) =>
+        judge(cardForm(details)).judge({ document: "frame", observation: paymentPage }),
+      ),
+    );
+    expect(judged).toMatchObject([
+      { status: "ok", value: { details: [{ candidate: "c9", part: "month", format: "mm" }] } },
+      { status: "ok", value: { details: [{ candidate: "c10", part: "year", format: "yyyy" }] } },
+      { status: "ok", value: { details: [{ candidate: "c9", part: "month", format: "mm" }] } },
+      { status: "ok", value: { details: [{ candidate: "c10", part: "year", format: "yyyy" }] } },
+    ]);
+    for (const outcome of judged) {
+      if (outcome.status !== "ok") throw new Error(outcome.status);
+      expect(v.is(cardFormResultSchema, { version: 1, status: "judged", ...outcome.value })).toBe(
+        true,
+      );
+    }
+    expect(cardFormInstructions).toContain("only the expiry month or only the year");
   });
 
   it("judges a top page with frames and no inputs of its own", async () => {

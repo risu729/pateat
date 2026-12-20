@@ -7,6 +7,7 @@ import {
   detailFormatFits,
   detailPartFormatFits,
   detailPartsFit,
+  detailPartsWithin,
   type CardDetail,
   type CardFormDetail,
   type CardFrame,
@@ -109,7 +110,10 @@ export const cardFormInstructions = [
   "card number's boxes are part 1, 2 and so on in the order the digits go, with no",
   "format; an expiry date's month and year are part month and year, with format mm, or m",
   "when the page writes the month without a leading zero, and yy or yyyy for the year; a",
-  "select, whose options are not shown here, takes mm and yyyy. Name only the inputs of",
+  "select, whose options are not shown here, takes mm and yyyy. A document may hold only",
+  "some parts of a value when the rest is in another frame, as only the expiry month or",
+  "only the year: name each such input with its part, never as a whole expiry date. A card",
+  "number's boxes are always all named in one document. Name only the inputs of",
   "one payment form that asks for a card, all in one form of the document; never a",
   "sign-in, address, coupon, gift card, points, bank account or search input, nor one for",
   "another card than the one being paid with. A payment service may put the card's",
@@ -144,7 +148,8 @@ export type CardFormJudgement = { details: CardFormDetail[]; frames?: CardFrameJ
  * does not hold or named twice, an input the detail's fill rule does not admit (the codes
  * of `detailFieldRefusal`), an input whose `autocomplete` names another card detail or a
  * personal or sign-in one (`autocomplete`), a format or part the detail does not take, a
- * split value whose parts make no value, a detail named twice, inputs in more than one
+ * split value with a part twice or digit groups that make no number (`parts`), a detail
+ * named twice, inputs in more than one
  * form of the document (`several-forms`), or a frame of another site named `same-site`
  * (`frame-site`). Whether the inputs make a card, a number with an expiry date or security
  * code, is not judged here: a payment service may put each in its own frame, so the device
@@ -211,6 +216,14 @@ function autocompleteFits(
   );
 }
 
+/** The part a card expiry date's input named without one takes, by the format named. */
+const impliedParts: Readonly<Partial<Record<string, "month" | "year">>> = {
+  mm: "month",
+  m: "month",
+  yy: "year",
+  yyyy: "year",
+};
+
 /**
  * Checks one named input: a candidate of the document the detail's fill rule admits, whose
  * `autocomplete` names no other detail, with a format and part the detail takes. A card
@@ -225,12 +238,19 @@ function checkedDetail(
 ): { ok: true; detail: CardFormDetail; field: ObservedCandidate } | { ok: false; reason: string } {
   const field = page.candidates.find((candidate) => candidate.id === entry.candidate);
   if (!field) return { ok: false, reason: "unknown-candidate" };
+  // An expiry date named whole with a part's format, as a lone month select named `mm`,
+  // can only be that part.
+  const named =
+    entry.part ??
+    (entry.field === "card-expiry" && entry.format !== undefined
+      ? impliedParts[entry.format]
+      : undefined);
   const part =
-    entry.part === undefined
+    named === undefined
       ? undefined
-      : /^\d$/u.test(entry.part)
-        ? Number(entry.part)
-        : (entry.part as "month" | "year");
+      : /^\d$/u.test(named)
+        ? Number(named)
+        : (named as "month" | "year");
   if (
     part !== undefined &&
     !(typeof part === "number" ? entry.field === "card-number" : entry.field === "card-expiry")
@@ -272,7 +292,10 @@ function checkedDetail(
 
 /**
  * Checks a card judgement's answer against the request (ADR 0035 amendment of 2026-12-11):
- * each input once, each detail once (whole, or as one split value whose parts make one),
+ * each input once, each detail once (whole, or as one split value: a number's digit groups
+ * that make one, or some of an expiry date's month and year, each once, as a frame that
+ * holds only the month when the year is in another; the device judges whether the
+ * documents' parts make the date, `cardFormComplete`),
  * every input in one form of the document, and each frame one of the request's, once, and
  * `same-site` only when its origin, where the browser gave one, is the page's or of the
  * page's own registrable domain (`cardFrameRoleFits`). Any card detail may be named alone, as a frame
@@ -312,7 +335,13 @@ export function validateCardForm(
           ? left.part - right.part
           : 0,
       );
-      if (parts.length < 2 || !detailPartsFit(field, parts)) return refuse("parts");
+      // An expiry date's month or year may be named alone, the rest being in another
+      // frame; a number's digit groups, which the fill cuts by this document's inputs, not.
+      const fits =
+        typeof parts[0]!.part === "string"
+          ? detailPartsWithin(field, parts)
+          : parts.length >= 2 && detailPartsFit(field, parts);
+      if (!fits) return refuse("parts");
     }
   }
   if (new Set(fields.map((field) => field.group)).size > 1) return refuse("several-forms");

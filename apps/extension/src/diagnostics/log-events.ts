@@ -651,6 +651,8 @@ export const LOG_EVENTS = {
       trigger: "code",
       outcome: "code",
       reason: "code",
+      // For `invalid-output`: the check that refused the model's answer, as `parts`.
+      rejection: "code",
       source: "code",
       details: "count",
       frames: "count",

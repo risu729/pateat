@@ -64,6 +64,16 @@ describe("documentValues", () => {
     });
   });
 
+  it("fills a document that holds only the expiry month, or only the year", () => {
+    // Rakuten's shape: the month select and the year select each in a frame of its own.
+    expect(
+      documentValues([input("card-expiry", { part: "month", format: "mm" })], [-1], CARD),
+    ).toEqual([{ kind: "text", value: "04", part: "month" }]);
+    expect(
+      documentValues([input("card-expiry", { part: "year", format: "yyyy" })], [-1], CARD),
+    ).toEqual([{ kind: "text", value: "2031", part: "year", shortYear: true }]);
+  });
+
   it("leaves an input empty when the card lacks its value or the expiry has no format", () => {
     expect(
       documentValues(
@@ -87,6 +97,50 @@ describe("destinationAllowed", () => {
 });
 
 describe("the popup's card Fill", () => {
+  it("gives a month frame and a year frame each only its own part", async () => {
+    // Rakuten's shape: the number, the month select and the year select each in a frame of
+    // one payment origin, the holder name in the top page.
+    const base = state();
+    const frameDoc = (frameId: number, id: string, details: unknown[]) => ({
+      ...base.documents[1]!,
+      frameId,
+      documentId: `${id}-1`,
+      frame: `frame:${frameId - 2}`,
+      signature: id,
+      judgement: { outcome: "judged" as const, source: "call" as const, details },
+    });
+    const frame = (frameId: number, id: string) => ({
+      ...base.frames[0]!,
+      id: `frame:${frameId - 2}`,
+      frameId,
+      documentId: `${id}-1`,
+    });
+    const run = setup({
+      state: state({
+        documents: [
+          base.documents[0]!,
+          frameDoc(3, "number", [detail("number", "card-number")]),
+          frameDoc(4, "month", [detail("month", "card-expiry", { part: "month", format: "mm" })]),
+          frameDoc(5, "year", [detail("year", "card-expiry", { part: "year", format: "yyyy" })]),
+        ] as never,
+        frames: [frame(3, "number"), frame(4, "month"), frame(5, "year")],
+      }),
+    });
+    await expect(run.press()).resolves.toMatchObject({ ok: true });
+    expect(run.got.get("number-1")).toEqual({
+      ok: true,
+      values: [{ kind: "text", value: "4111111111111111" }],
+    });
+    expect(run.got.get("month-1")).toEqual({
+      ok: true,
+      values: [{ kind: "text", value: "04", part: "month" }],
+    });
+    expect(run.got.get("year-1")).toEqual({
+      ok: true,
+      values: [{ kind: "text", value: "2031", part: "year", shortYear: true }],
+    });
+  });
+
   it("gives each document only its own inputs' values, then records the card's use", async () => {
     const run = setup();
     await expect(run.press()).resolves.toEqual({
