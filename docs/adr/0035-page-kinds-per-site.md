@@ -1481,7 +1481,11 @@ top page, and a frame named `same-site` only when it is of the page's site
   refuse every such page. Likewise a document may name only some parts of a
   split expiry date, each once (`detailPartsWithin`), as a frame that holds only
   the month select while the year is in another; an expiry date named whole
-  with a part's format (`mm`, `m`, `yy` or `yyyy`) is taken as that part. A card
+  with a part's format (`mm`, `m`, `yy` or `yyyy`) is taken as that part. A
+  part whose document lacks the rest of the date must be in a control holding
+  only that part: a select, or an input of `maxlength` at most 2 for a month or
+  4 for a year, never one marked `cc-exp` (`parts`), so a month alone is never
+  typed into an `MM/YY` input. A card
   number's digit groups are all named in one document or not at all, since the
   fill cuts the number by the maxlengths of its own document's inputs. The
   instructions tell the model that a document may hold only some parts of a

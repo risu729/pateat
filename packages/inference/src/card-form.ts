@@ -290,6 +290,22 @@ function checkedDetail(
   };
 }
 
+/** The most characters an input holding only an expiry date's month or year takes. */
+const datePartLengths = { month: 2, year: 4 } as const;
+
+/**
+ * An expiry date's month or year named without the rest of the date in its document must
+ * be in a control that holds only that part: a select, or an input whose `maxlength` is no
+ * longer than the part and whose `autocomplete` is not the whole date's `cc-exp`. A lone
+ * part in an `MM/YY` input would type the month alone into the whole date's input.
+ */
+function loneDatePartFits(entry: CardFormDetail, field: ObservedCandidate): boolean {
+  if (field.autocomplete === "cc-exp") return false;
+  if (field.role === "select") return true;
+  const most = datePartLengths[entry.part as "month" | "year"];
+  return field.maxLength !== undefined && field.maxLength <= most;
+}
+
 /**
  * Checks a card judgement's answer against the request (ADR 0035 amendment of 2026-12-11):
  * each input once, each detail once (whole, or as one split value: a number's digit groups
@@ -339,7 +355,9 @@ export function validateCardForm(
       // frame; a number's digit groups, which the fill cuts by this document's inputs, not.
       const fits =
         typeof parts[0]!.part === "string"
-          ? detailPartsWithin(field, parts)
+          ? detailPartsWithin(field, parts) &&
+            (detailPartsFit(field, parts) ||
+              split.every((entry) => loneDatePartFits(entry, fields[details.indexOf(entry)]!)))
           : parts.length >= 2 && detailPartsFit(field, parts);
       if (!fits) return refuse("parts");
     }

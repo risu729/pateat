@@ -272,6 +272,16 @@ describe("card judgement (ADR 0035 amendment of 2026-12-11)", () => {
       "parts",
     ],
     [
+      "a lone expiry month in a whole date's input",
+      [{ candidate: "c5", field: "card-expiry", part: "month" }],
+      "parts",
+    ],
+    [
+      "a lone expiry year named by format in a whole date's input",
+      [{ candidate: "c5", field: "card-expiry", format: "yy" }],
+      "parts",
+    ],
+    [
       "an expiry named whole and as its month",
       [whole[1], { candidate: "c9", field: "card-expiry", part: "month" }],
       "duplicate-field",
