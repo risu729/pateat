@@ -319,7 +319,20 @@ export const commandSchema = v.variant("type", [
     version: v.literal(1),
     type: v.literal("login.extract"),
     token: id,
-    page: v.picklist(["login", "signed-in", "accounts", "entry", "passkey", "logout"]),
+    /**
+     * `passkey-heading` is a passkey page whose step button ("Continue") only a heading that
+     * names a passkey sign-in makes one, sent for a recipe's start-page repair (ADR 0049
+     * amendment of 2026-12-20).
+     */
+    page: v.picklist([
+      "login",
+      "signed-in",
+      "accounts",
+      "entry",
+      "passkey",
+      "passkey-heading",
+      "logout",
+    ]),
     /**
      * For a list of accounts (ADR 0028): the shown texts that equal a matching item's
      * username that is not an email, hidden from the observation as `[account]`.

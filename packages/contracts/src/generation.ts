@@ -181,7 +181,10 @@ export const generationOutputRejectionSchema = v.variant("check", [
  * first page, after the click on the list, or a later one. With `repair`, the page is a
  * page of that recipe revision whose elements no longer match it, sent to add a layout for
  * it (ADR 0041): its start page, a form or a list of accounts whatever the recipe's kind,
- * or with `layout` and `step` the page where that layout's step did not show.
+ * or with `layout` and `step` the page where that layout's step did not show. A start
+ * page's repair with `passkeyOnly` is a page whose heading names a passkey sign-in, whose
+ * button the answer adds to the recipe as a `passkey` handler (ADR 0049 amendment of
+ * 2026-12-20).
  */
 export const recipeGenerationRequestSchema = v.pipe(
   v.strictObject({
@@ -263,8 +266,9 @@ export const recipeGenerationRequestSchema = v.pipe(
       (request.slots.length === 0 &&
         !request.base &&
         !request.branch &&
+        request.repair?.layout === undefined &&
         isEntryObservation(request.observation)),
-    "A passkey-only request is a first page with no slots, fields or accounts",
+    "A passkey-only request is a start page with no slots, fields or accounts",
   ),
   v.check(
     (request) => (request.branch === undefined) === (request.base === undefined),
@@ -274,9 +278,8 @@ export const recipeGenerationRequestSchema = v.pipe(
     (request) =>
       !request.repair ||
       (request.base === undefined &&
-        !request.passkeyOnly &&
         (request.observation.accounts === undefined || request.repair.layout === undefined)),
-    "A repair is a form's page or a start page's list of accounts, without a base",
+    "A repair is a form's page, or a start page's list of accounts or passkey button, without a base",
   ),
 );
 /**

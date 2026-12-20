@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { namesPasskey, registersPasskey } from "./passkey-button";
+import {
+  headingNamesPasskey,
+  headingPasskeyButton,
+  namesPasskey,
+  registersPasskey,
+} from "./passkey-button";
 
 const labelled = (label: string, value = "login") => ({
   label,
@@ -138,5 +143,63 @@ describe("recovery links beside a passkey button (Logi ID, 2026-11-07, #1375)", 
     ["passkeyLogin", false],
   ] as const)("reads them in a locator: %s", (value, refused) => {
     expect(registersPasskey({ label: undefined, target: { by: "id", value } })).toBe(refused);
+  });
+});
+
+describe("a passkey named by the page's heading (ADR 0049 amendment of 2026-12-20)", () => {
+  const text = (value: string) => ({ label: value, target: { by: "text" as const, value } });
+
+  it.each([
+    ['Continue with "Passkey"'],
+    ["Verify with your security key"],
+    ["パスキーでログイン"],
+    ["FIDO Authenticator Verification"],
+  ])("names a passkey sign-in: %s", (heading) => {
+    expect(headingNamesPasskey(["Welcome", heading])).toBe(true);
+  });
+
+  it.each([
+    ["Sign in faster with a passkey"],
+    ["Use a passkey next time?"],
+    ["Go passwordless with a passkey"],
+    ["Create a passkey"],
+    ["Couldn't verify your passkey"],
+    ["次回からパスキーでログイン"],
+    ["パスキーの認証に失敗しました"],
+    ["パスキーを登録"],
+  ])("refuses an offer, a registration or a failure: %s", (heading) => {
+    expect(headingNamesPasskey([heading, 'Continue with "Passkey"'])).toBe(false);
+  });
+
+  it("needs a heading that names a passkey", () => {
+    expect(headingNamesPasskey(["Sign in"])).toBe(false);
+    expect(headingNamesPasskey(undefined)).toBe(false);
+  });
+
+  it.each(["Continue", "Next", "Verify", "Sign in", "続ける", "次へ", "ログイン"])(
+    "takes a step button: %s",
+    (label) => {
+      expect(headingPasskeyButton(text(label), ['Continue with "Passkey"'])).toBe(true);
+    },
+  );
+
+  it.each([
+    "Sign in with a different account",
+    "Language",
+    "Use password instead",
+    "Continue with Google",
+    "Cancel",
+    "Not now",
+  ])("refuses another button: %s", (label) => {
+    expect(headingPasskeyButton(text(label), ['Continue with "Passkey"'])).toBe(false);
+  });
+
+  it("refuses a step button without such a heading, or one located without a label", () => {
+    expect(headingPasskeyButton(text("Continue"), ["Sign in"])).toBe(false);
+    expect(
+      headingPasskeyButton({ label: undefined, target: { by: "id", value: "continue" } }, [
+        'Continue with "Passkey"',
+      ]),
+    ).toBe(false);
   });
 });

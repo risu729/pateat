@@ -44,7 +44,13 @@ import {
   type UnitSources,
   type UnsentRequest,
 } from "../backend";
-import { chooserRepairWrite, listPasskeyRoute, repairBase, repairWrite } from "../repair";
+import {
+  chooserRepairWrite,
+  listPasskeyRoute,
+  passkeyHandlerWrite,
+  repairBase,
+  repairWrite,
+} from "../repair";
 import {
   branchUnit,
   handlerUnit,
@@ -577,6 +583,20 @@ export async function generateRecipe(
       ? { version: 1, status: "recipe", change: current }
       : unavailable("recipe-conflict");
   };
+  // A start page's passkey repair adds its button to the recipe's layouts on the path as a
+  // `passkey` handler, which a login then starts at, never as a layout of its own (ADR 0049
+  // amendment of 2026-12-20).
+  if (repair && passkeyOnly && !("accountList" in value)) {
+    if (!repaired || !isLoginRecipeDocument(repaired) || !value.passkeyTarget) return unchanged();
+    const written = passkeyHandlerWrite(repaired, path, value.passkeyTarget);
+    if (written.kind === "same") return unchanged();
+    const recipe = document(written.recipe);
+    if (!recipe) return failed("recipe-invalid");
+    return save(
+      recipe,
+      written.units.map(({ layout, handler }) => ({ layout, unit: handlerUnit(handler) })),
+    );
+  }
   if ("accountList" in value) {
     // The passkey button beside the list is the layout's passkey route (ADR 0079): a
     // passkey-only recipe whose start page became the list keeps its layout for the same

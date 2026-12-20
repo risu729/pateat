@@ -10,7 +10,13 @@ import {
   type LoginEntryRecipe,
 } from "@pateat/contracts";
 import { browser } from "wxt/browser";
-import { entryCheckResultSchema, loginReadiness, observationSchema, type StartMiss } from "../wire";
+import {
+  entryCheckResultSchema,
+  extractResultSchema,
+  loginReadiness,
+  observationSchema,
+  type StartMiss,
+} from "../wire";
 import { classifyStartMiss } from "../repair";
 import { type LiveDocument, type Execution, type GenerationMiss } from "./types";
 import { frameKey, rawPath } from "./steps";
@@ -224,17 +230,48 @@ export async function repairStale(
     return;
   }
   if (rt.documents.get(key) !== live) return;
+  // A page that already shows one of the recipe's handlers on this path is the recipe's own
+  // later page, or a handler start that did not start (ADR 0049): nothing to learn there.
+  const ownHandler = await showsOwnHandler(rt, live, all);
+  if (rt.documents.get(key) !== live) return;
+  // A page with no input whose passkey button shows, by its own words or as the step button
+  // under a heading that names a passkey sign-in, as Rakuten's `Continue with "Passkey"`
+  // beside a remembered account in place of its password form, is sent for that button:
+  // the service adds it to the recipe as a `passkey` handler, at which the next visit starts
+  // a login (ADR 0049 amendment of 2026-12-20). Before the list it may also show, as the
+  // account it shows is the one the passkey signs in to. A passkey-only recipe's button is
+  // its route, so its page is not sent so.
+  if (!ownHandler && !recipe.passkeyOnly && (await showsPasskeyPage(rt, live))) {
+    if (rt.documents.get(key) === live) await sendRepair(rt, live, recipe, { kind: "passkey" });
+    return;
+  }
+  if (rt.documents.get(key) !== live) return;
   // A list that shows every element of one of the recipe's handlers on this path is a
   // later page of the recipe's own login, as a second-factor page that shows the account's
   // email above its "Verify" button on the sign-in form's own URL: it is never sent as a
   // list to store beside the recipe's form (#1248). A form beside such a button is still sent,
   // as a redesigned form that kept its "Use passkey" button: a form adds a layout.
-  if (accounts && (await showsOwnHandler(rt, live, all))) {
-    if (rt.documents.get(key) === live) log("skipped", "handler");
+  if (accounts && ownHandler) {
+    log("skipped", "handler");
     return;
   }
-  if (rt.documents.get(key) !== live) return;
   await sendRepair(rt, live, recipe, accounts ? { kind: "list" } : {});
+}
+
+/**
+ * Whether the page describes as a passkey page for a start page's repair, read once as it
+ * stands: no fillable field, and a button that names a passkey or a step button under a
+ * heading that names a passkey sign-in (`passkey-heading`, ADR 0049 amendment of
+ * 2026-12-20).
+ */
+async function showsPasskeyPage(rt: Runtime, live: LiveDocument): Promise<boolean> {
+  const extracted = v.safeParse(
+    extractResultSchema,
+    await send(rt, live, { type: "login.extract", page: "passkey-heading", shown: true }).catch(
+      () => undefined,
+    ),
+  );
+  return extracted.success && extracted.output.ok;
 }
 
 /** Whether the page shows every element of one handler of `layouts` on its own path. */
@@ -416,9 +453,11 @@ export async function sendRepair(
     later?: { layout: string; step: number };
     /**
      * What the page is now (ADR 0041 section 6): a form (the default), a list of accounts
-     * by email (ADR 0028) or a page with neither, sent as a sign-in entry (ADR 0031).
+     * by email (ADR 0028), a page with neither, sent as a sign-in entry (ADR 0031), or a
+     * passkey page whose button becomes a `passkey` handler (ADR 0049 amendment of
+     * 2026-12-20).
      */
-    kind?: "form" | "list" | "entry";
+    kind?: "form" | "list" | "entry" | "passkey";
     /** Sent from a login that keeps running, as on a chooser's list: its status stays. */
     during?: boolean;
     /**
@@ -514,7 +553,7 @@ export async function sendRepair(
       scope!,
       kind === "list" ? { names: hidden } : undefined,
       undefined,
-      false,
+      kind === "passkey" ? "heading" : false,
       repair,
     );
   return answer;

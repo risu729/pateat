@@ -29,6 +29,14 @@ Amended on 2026-11-08 by
 password form" below also means the page after a submitted `one-time-code` form
 or a passkey Pateat answered.
 
+Amended on 2026-12-20 by
+[ADR 0049](0049-start-at-a-later-step.md#amendment-2026-12-20-a-passkey-handler-learned-from-the-start-page)
+(owner, 20:27 UTC, 「D: パスキー分岐として覚える」): a stale start page that
+shows no fillable field and a passkey button (by its own words, or a step button
+under a heading that names a passkey sign-in) is sent before any list it shows,
+as a passkey-only request with `repair`; the answer adds the button as a
+`passkey` handler to the recipe's layouts on that path and adds no layout.
+
 Amended on 2026-11-07 by [ADR 0086](0086-logins-in-frames-like-top-pages.md)
 (owner, 13:06 UTC; delivery 3): a generated recipe's start page, chooser form,
 chooser list and later step are repaired in a frame of the tab's page too; an

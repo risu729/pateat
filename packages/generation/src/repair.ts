@@ -1,6 +1,8 @@
 import * as v from "valibot";
 import {
+  layoutRecipe,
   loginLayoutSchema,
+  recipeStartSteps,
   loginStepEffect,
   sentButtonLeadsOn,
   MAX_RECIPE_LAYOUTS,
@@ -324,4 +326,51 @@ export function repairBase(layout: LoginRecipe, step: number): LoginRecipe | und
     return undefined;
   const { completion: _completion, ...rest } = layout;
   return { ...rest, steps: layout.steps.slice(0, step) };
+}
+
+/** What a passkey handler repair writes (ADR 0049 amendment of 2026-12-20). */
+export type PasskeyHandlerWrite =
+  | { kind: "same" }
+  | { kind: "added"; recipe: LoginRecipeDocument; units: { layout: string; handler: number }[] };
+
+/**
+ * Writes the button a start page's passkey repair answered as a `passkey` handler on
+ * `path` into each sign-in layout of `recipe` that starts on that path (ADR 0049 amendment
+ * of 2026-12-20): a page whose heading names a passkey sign-in, shown on the recipe's start
+ * path in place of its form, as Rakuten's `Continue with "Passkey"` beside a remembered
+ * account. A layout's passkey handler on the path that presses another button is replaced,
+ * one that presses this one is kept; a passkey-only layout (ADR 0053) takes none, as its
+ * button is its route. Nothing else of the recipe changes, so a login starts at the handler
+ * as at any learned one. `same` when no layout gains or changes one.
+ */
+export function passkeyHandlerWrite(
+  recipe: LoginRecipeDocument,
+  path: string,
+  target: LoginTarget,
+): PasskeyHandlerWrite {
+  const units: { layout: string; handler: number }[] = [];
+  const layouts = recipe.layouts.map((layout) => {
+    if (layout.passkeyOnly) return layout;
+    const starts = recipeStartSteps(layoutRecipe(recipe, layout)).some(
+      (step) => step.path === path,
+    );
+    if (!starts) return layout;
+    const handlers = layout.handlers ?? [];
+    const at = handlers.findIndex((handler) => handler.kind === "passkey" && handler.path === path);
+    const found = handlers[at];
+    if (found?.kind === "passkey" && sameLoginTarget(found.target, target)) return layout;
+    const handler = { kind: "passkey" as const, path, target };
+    const index = at >= 0 ? at : handlers.length;
+    units.push({ layout: layout.key, handler: index });
+    return {
+      ...layout,
+      handlers: at >= 0 ? handlers.with(at, handler) : [...handlers, handler],
+    };
+  });
+  if (!units.length) return { kind: "same" };
+  return {
+    kind: "added",
+    recipe: { ...recipe, revision: recipe.revision + 1, layouts },
+    units,
+  };
 }
