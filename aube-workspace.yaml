@@ -7,7 +7,7 @@ packages:
   - packages/*
   - services/*
 # Write exact versions on `aube add`, for when aube writes the lockfile.
-savePrefix: ""
+savePrefix: ''
 # Dependency install scripts allowed to run; any other is skipped and fails the install.
 allowBuilds:
   esbuild: true
@@ -17,7 +17,7 @@ allowBuilds:
 # malicious-package check on new resolutions.
 paranoid: true
 # Also check plain lockfile installs against the OSV malicious-package list.
-advisoryBloomCheck: "on"
+advisoryBloomCheck: 'on'
 # aube turns on its per-user global virtual store outside CI only; keep the store in the
 # repository everywhere so local runs see the same node_modules layout as CI.
 enableGlobalVirtualStore: false

@@ -1,110 +1,119 @@
 # ADR 0092: Codes and sign-in links sent to the person, through fumi
 
-Status: accepted by the owner on 2026-12-11. The owner asked for email codes, SMS codes
-and sign-in links through fumi, the owner's mail and SMS archive
-([risu729/fumi](https://github.com/risu729/fumi)), at 02:23 UTC; said at 03:35 UTC that
-fumi extracts the codes, so the owner can also see them from a mail client; chose the
-held HTTP request over a WebSocket at 04:41 UTC after a comparison that included Durable
-Object billing; and answered the design's three questions at 04:51 to 04:54 UTC (both
-the second factor and the email-only sign-in, in that order; the SMS check below; only
-the site's domain reaches the service). The design was reviewed against the code by
-another AI before the owner's questions. Delivery 2 is implemented and tested with
-synthetic offers only: `CodeWaits` and its routes, under `/v1/code-waits` beside the
-other device routes rather than `/api/code-waits`
-([API](../../services/api/README.md#codes-and-links-sent-to-the-person)). Delivery 3 is
-implemented and tested with unit tests against a fake service only, not yet used by any
-login: registering, holding, acknowledging and removing a wait with its key
-([architecture](../architecture.md#minimal-service)). Delivery 4 is implemented and
-tested with synthetic offers and unit tests only: the synced owner list `codeSenders`
-(each entry with the instant it was learned, `learnedAt`, which decides the oldest), its
-merge between devices, and a wait's `senders`, which the matcher reads in place of the
-sender arguments `offer()` took before; `offer()` now takes only the source. Nothing
-learns a sender yet (delivery 6), and no login registers a wait. Delivery 5 is
-implemented and tested with synthetic fumi offers and faked models only: the `FumiOffer`
-entrypoint with fumi's `offer()`, `receipt()` and `manifest()`, and the model check
+Status: accepted by the owner on 2026-12-11. The owner asked for email codes,
+SMS codes and sign-in links through fumi, the owner's mail and SMS archive
+([risu729/fumi](https://github.com/risu729/fumi)), at 02:23 UTC; said at 03:35
+UTC that fumi extracts the codes, so the owner can also see them from a mail
+client; chose the held HTTP request over a WebSocket at 04:41 UTC after a
+comparison that included Durable Object billing; and answered the design's three
+questions at 04:51 to 04:54 UTC (both the second factor and the email-only
+sign-in, in that order; the SMS check below; only the site's domain reaches the
+service). The design was reviewed against the code by another AI before the
+owner's questions. Delivery 2 is implemented and tested with synthetic offers
+only: `CodeWaits` and its routes, under `/v1/code-waits` beside the other device
+routes rather than `/api/code-waits`
+([API](../../services/api/README.md#codes-and-links-sent-to-the-person)).
+Delivery 3 is implemented and tested with unit tests against a fake service
+only, not yet used by any login: registering, holding, acknowledging and
+removing a wait with its key
+([architecture](../architecture.md#minimal-service)). Delivery 4 is implemented
+and tested with synthetic offers and unit tests only: the synced owner list
+`codeSenders` (each entry with the instant it was learned, `learnedAt`, which
+decides the oldest), its merge between devices, and a wait's `senders`, which
+the matcher reads in place of the sender arguments `offer()` took before;
+`offer()` now takes only the source. Nothing learns a sender yet (delivery 6),
+and no login registers a wait. Delivery 5 is implemented and tested with
+synthetic fumi offers and faked models only: the `FumiOffer` entrypoint with
+fumi's `offer()`, `receipt()` and `manifest()`, and the model check
 ([API](../../services/api/README.md#fumioffer)), with the choices listed in
-[delivery 5](#delivery-5-fumioffer). It takes nothing until the owner sets the optional
-secret `FUMI_OWNER_ID` to their owner ID (releases do not need it) and fumi's owner
-deploys fumi's side of fumi's ADR 0014 and adopts Pateat's manifest; no real mail, SMS
-or model has reached it. Delivery 6 is implemented and tested with synthetic pages, unit
-tests and a fake service only: the judge's `sent-code` handler, the login that registers
-its wait, types the code and learns the sender of a code the model matched once the
-login completes straight from that code's submission, with the choices listed in
-[delivery 6](#delivery-6-the-sent-code-handler); no real site, mail, SMS or model has
-been used with it. Delivery 7 is implemented and tested with synthetic statuses, unit
-tests and a fake service only: the badge and popup of a wait, the popup's stop of it,
-and the notice of a code that came and was not typed, with the choices listed in
-[delivery 7](#delivery-7-the-badge-and-popup). Delivery 8 is implemented and tested with
-synthetic pages, unit tests and a fake service only: the `sent` route, generation of its
-first step, the judge's `link` and the opening of a sign-in link in the login's tab,
-with the choices listed in [delivery 8](#delivery-8-the-sent-route-and-the-link-page).
-Delivery 9 is implemented and tested with synthetic offers and pages, faked models, unit
-tests and a fake service only: codes with letters and learned keywords (owner, 10:50
+[delivery 5](#delivery-5-fumioffer). It takes nothing until the owner sets the
+optional secret `FUMI_OWNER_ID` to their owner ID (releases do not need it) and
+fumi's owner deploys fumi's side of fumi's ADR 0014 and adopts Pateat's
+manifest; no real mail, SMS or model has reached it. Delivery 6 is implemented
+and tested with synthetic pages, unit tests and a fake service only: the judge's
+`sent-code` handler, the login that registers its wait, types the code and
+learns the sender of a code the model matched once the login completes straight
+from that code's submission, with the choices listed in
+[delivery 6](#delivery-6-the-sent-code-handler); no real site, mail, SMS or
+model has been used with it. Delivery 7 is implemented and tested with synthetic
+statuses, unit tests and a fake service only: the badge and popup of a wait, the
+popup's stop of it, and the notice of a code that came and was not typed, with
+the choices listed in [delivery 7](#delivery-7-the-badge-and-popup). Delivery 8
+is implemented and tested with synthetic pages, unit tests and a fake service
+only: the `sent` route, generation of its first step, the judge's `link` and the
+opening of a sign-in link in the login's tab, with the choices listed in
+[delivery 8](#delivery-8-the-sent-route-and-the-link-page). Delivery 9 is
+implemented and tested with synthetic offers and pages, faked models, unit tests
+and a fake service only: codes with letters and learned keywords (owner, 10:50
 UTC, below), with the choices listed in
 [delivery 9](#delivery-9-codes-with-letters-and-learned-keywords). With it every
-delivery is implemented; none has been used with real mail, SMS, a real site or a real
-model, and none takes a real code or link until fumi's side is live and the owner sets
-`FUMI_OWNER_ID`. Both happened on 2026-12-11: fumi adopted Pateat's manifest in
-production at 15:21 UTC, and `FUMI_OWNER_ID` was set to the owner's ID at 15:34 UTC
-(owner, 15:33 UTC); the first real offers answered `not_applicable`, as no wait was
-live.
+delivery is implemented; none has been used with real mail, SMS, a real site or
+a real model, and none takes a real code or link until fumi's side is live and
+the owner sets `FUMI_OWNER_ID`. Both happened on 2026-12-11: fumi adopted
+Pateat's manifest in production at 15:21 UTC, and `FUMI_OWNER_ID` was set to the
+owner's ID at 15:34 UTC (owner, 15:33 UTC); the first real offers answered
+`not_applicable`, as no wait was live.
 
-At 05:42 UTC the owner chose how mail from a domain other than the site's is matched
-(such as `anthropic.com` mail for `claude.ai`): its codes go to the same model check
-as SMS, a sender that gave a working code is learned for the site, links come only from
-the site's own or a learned domain, and there is no settings screen for any of it. The
-owner asked at 05:43 UTC for no manual setting where a model can judge instead, because
-the settings pages have grown too many.
+At 05:42 UTC the owner chose how mail from a domain other than the site's is
+matched (such as `anthropic.com` mail for `claude.ai`): its codes go to the same
+model check as SMS, a sender that gave a working code is learned for the site,
+links come only from the site's own or a learned domain, and there is no
+settings screen for any of it. The owner asked at 05:43 UTC for no manual
+setting where a model can judge instead, because the settings pages have grown
+too many.
 
 At 10:50 UTC the owner decided:
 
 <!-- rumdl-disable-next-line MD013 -->
 > 英字混ざっててもやる。あと、ai判定毎回繰り返さなくていいようにメールに入ってるキーワードとかで紐づけ記録するようにして
 
-("Do it even when letters are mixed in. And so the AI check does not have to be repeated
-every time, record an association by keywords in the mail and the like"): a code with
-letters is typed too, replacing delivery 5's choice of digits only, and the model
-check's `yes` also names the words of the mail or SMS that name the site, which are
-learned for the site like its sender, so a later source that holds one matches without a
-model call
+("Do it even when letters are mixed in. And so the AI check does not have to be
+repeated every time, record an association by keywords in the mail and the
+like"): a code with letters is typed too, replacing delivery 5's choice of
+digits only, and the model check's `yes` also names the words of the mail or SMS
+that name the site, which are learned for the site like its sender, so a later
+source that holds one matches without a model call
 ([learned senders and keywords](#learned-senders-and-keywords)).
 
-Amends [ADR 0027](0027-per-account-login-routes.md) (a `sent-code` handler beside
-`totp`, and a `sent` route after `password`), its
+Amends [ADR 0027](0027-per-account-login-routes.md) (a `sent-code` handler
+beside `totp`, and a `sent` route after `password`), its
 [amendment of 2026-11-17](0027-per-account-login-routes.md#amendment-2026-11-17-where-a-code-comes-from)
 (a code page that says its code was sent is no longer only the person's), and
-[ADR 0018](0018-recipe-generation-route.md) (generation learns the email-only first
-step). Implements the [phase 4](../plan.md#phase-4-issues-and-work-as-needed) item on
-signing in with a code or link sent by email, extended to SMS.
+[ADR 0018](0018-recipe-generation-route.md) (generation learns the email-only
+first step). Implements the
+[phase 4](../plan.md#phase-4-issues-and-work-as-needed) item on signing in with
+a code or link sent by email, extended to SMS.
 
 Date: 2026-12-11
 
 ## Context
 
-- The judge answers a code page with `code: {field, submit, source}`, `source` one of
-  `authenticator-app`, `sms`, `email`, `other` and `unknown`
+- The judge answers a code page with `code: {field, submit, source}`, `source`
+  one of `authenticator-app`, `sms`, `email`, `other` and `unknown`
   (`packages/inference/src/completion.ts`). `sms` and `email` are dropped by
-  `totpCode()` as `source-sms` and `source-email`, and the login ends `challenge`.
-- The extension reads a code page's words: `codeFieldSource(field)` is `sent` when they
-  say the code was sent, and the `totp` handler is never entered there (`code-sent`,
-  [#1659](https://github.com/risu729/pateat/pull/1659)). A watched code page that names
-  no authenticator app is not judged (`code-unnamed`), so `sms` and `email` come only
-  from the first, unwatched judgement.
-- Sites where the person signs in with only a code or link sent by email (Claude,
-  Tailscale, Zenn, Vercel) see Pateat do nothing; an item with neither a password nor a
-  passkey ends `no-route`.
-- Since 2026-12-10, fumi keeps every mail the owner receives (Email Routing, and mail
-  delivered straight to Gmail through Gmail's forwarding) and every SMS the owner's
-  phone receives. Its owner offer protocol (`docs/plugins.md` there) offers a source to
-  a Worker over a Service Binding: `offer()` answers `handled` once it claims the
-  source, or `not_applicable`, and `receipt()` answers a repeated operation with its
-  earlier result. An offer is made once: a source declined is never offered again.
-  Kogane's OTP owner already uses it. On fumi main `5321ac5` an SMS is never offered to
-  an owner, only one RPC owner can be bound, owner rules see only `subject`, `from`,
-  `to` and `hasAttachments`, and an offer carries no extracted code or link.
-- The extension reaches the service only through `fetch` with `Authorization: Bearer`;
-  the service has no Durable Object. Chrome stops an extension service worker whose
-  `fetch()` response takes more than 30 seconds.
+  `totpCode()` as `source-sms` and `source-email`, and the login ends
+  `challenge`.
+- The extension reads a code page's words: `codeFieldSource(field)` is `sent`
+  when they say the code was sent, and the `totp` handler is never entered there
+  (`code-sent`, [#1659](https://github.com/risu729/pateat/pull/1659)). A watched
+  code page that names no authenticator app is not judged (`code-unnamed`), so
+  `sms` and `email` come only from the first, unwatched judgement.
+- Sites where the person signs in with only a code or link sent by email
+  (Claude, Tailscale, Zenn, Vercel) see Pateat do nothing; an item with neither
+  a password nor a passkey ends `no-route`.
+- Since 2026-12-10, fumi keeps every mail the owner receives (Email Routing, and
+  mail delivered straight to Gmail through Gmail's forwarding) and every SMS the
+  owner's phone receives. Its owner offer protocol (`docs/plugins.md` there)
+  offers a source to a Worker over a Service Binding: `offer()` answers
+  `handled` once it claims the source, or `not_applicable`, and `receipt()`
+  answers a repeated operation with its earlier result. An offer is made once: a
+  source declined is never offered again. Kogane's OTP owner already uses it. On
+  fumi main `5321ac5` an SMS is never offered to an owner, only one RPC owner
+  can be bound, owner rules see only `subject`, `from`, `to` and
+  `hasAttachments`, and an offer carries no extracted code or link.
+- The extension reaches the service only through `fetch` with
+  `Authorization: Bearer`; the service has no Durable Object. Chrome stops an
+  extension service worker whose `fetch()` response takes more than 30 seconds.
 - Vault values, usernames included, never reach the service
   ([architecture](../architecture.md)).
 
@@ -128,19 +137,19 @@ site ──mail/SMS──▶ fumi (archive, extraction)
 2. fumi receives a mail or SMS, extracts its codes and links, and offers it.
 3. `CodeWaits` claims it (`handled`) when exactly one wait matches
    ([matching](#matching)), and answers `not_applicable` otherwise.
-4. The extension holds `GET /v1/code-waits/<id>`. The object answers at once when it
-   holds the wait's code or link, else when one arrives, and after 25 seconds with
-   `{"status":"waiting"}`, upon which the extension asks again at once. The held request
-   is the signal; 25 seconds only keeps each request under Chrome's 30-second bound
-   ([ADR 0082](0082-waits-on-signals.md)).
-5. The extension types the code or opens the link, then sends `ack`, and the object
-   forgets the value.
+4. The extension holds `GET /v1/code-waits/<id>`. The object answers at once
+   when it holds the wait's code or link, else when one arrives, and after 25
+   seconds with `{"status":"waiting"}`, upon which the extension asks again at
+   once. The held request is the signal; 25 seconds only keeps each request
+   under Chrome's 30-second bound ([ADR 0082](0082-waits-on-signals.md)).
+5. The extension types the code or opens the link, then sends `ack`, and the
+   object forgets the value.
 
-The held request was chosen over a WebSocket (owner, 04:41 UTC): both cost almost
-nothing (a held request bills the object's 128 MB for the whole wait, 7.5 GB-s for 60
-seconds; ten such waits a day are 0.6% of the paid plan's monthly 400,000 GB-s), and the
-held request keeps the existing `Bearer` authentication, which a browser WebSocket
-cannot send as a header.
+The held request was chosen over a WebSocket (owner, 04:41 UTC): both cost
+almost nothing (a held request bills the object's 128 MB for the whole wait, 7.5
+GB-s for 60 seconds; ten such waits a day are 0.6% of the paid plan's monthly
+400,000 GB-s), and the held request keeps the existing `Bearer` authentication,
+which a browser WebSocket cannot send as a header.
 
 ### A wait
 
@@ -157,104 +166,114 @@ What the extension sends:
 }
 ```
 
-The object adds `id`, `since` (its own clock at registration) and `expires` (`since`
-plus ten minutes).
+The object adds `id`, `since` (its own clock at registration) and `expires`
+(`since` plus ten minutes).
 
-- `site` is the page's registrable domain, by the Public Suffix List with its private
-  section (`foo.vercel.app` is its own site). `title` is the page's title. Neither is a
-  vault value. The username, the account's address and the item's URIs are not sent
-  (owner, 04:53 UTC): the object returns the source's recipient with the value, and the
-  extension compares it with the item's username on the device; on a mismatch it types
-  nothing and the login ends `challenge`.
+- `site` is the page's registrable domain, by the Public Suffix List with its
+  private section (`foo.vercel.app` is its own site). `title` is the page's
+  title. Neither is a vault value. The username, the account's address and the
+  item's URIs are not sent (owner, 04:53 UTC): the object returns the source's
+  recipient with the value, and the extension compares it with the item's
+  username on the device; on a mismatch it types nothing and the login ends
+  `challenge`.
 - `channel` is `email` or `sms` from the judge's `source`, else `any`.
-- `kind` is `code` or `link`, or `any` for a `sent` login that does not yet know which
-  its next page asks for ([delivery 8](#delivery-8-the-sent-route-and-the-link-page)).
-  `codeLength` is the code input's `maxlength`, or the number of one-character inputs,
-  when the page gives one; it counts a code's letters and digits alike.
-- `publicKey` is a key the extension makes for this wait only. The object stores a code
-  or link only encrypted to it, because a SQLite-backed Durable Object can be restored
-  to a point up to 30 days back.
-- `expires` bounds the wait; on it the login ends `challenge` and the person goes on.
-  A wait is removed when its login ends, and in any case on expiry.
+- `kind` is `code` or `link`, or `any` for a `sent` login that does not yet know
+  which its next page asks for
+  ([delivery 8](#delivery-8-the-sent-route-and-the-link-page)). `codeLength` is
+  the code input's `maxlength`, or the number of one-character inputs, when the
+  page gives one; it counts a code's letters and digits alike.
+- `publicKey` is a key the extension makes for this wait only. The object stores
+  a code or link only encrypted to it, because a SQLite-backed Durable Object
+  can be restored to a point up to 30 days back.
+- `expires` bounds the wait; on it the login ends `challenge` and the person
+  goes on. A wait is removed when its login ends, and in any case on expiry.
 
-When it is registered: fumi offers a source once, so a code that arrives before its
-wait exists is lost to Pateat. On a path whose recipe holds a `sent-code` handler, the
-wait is registered just before the click that leads to it (such as the password's
-submit). On a login's first such page it is registered once the judge has named the
-code page; a code that arrived earlier is the person's that time.
+When it is registered: fumi offers a source once, so a code that arrives before
+its wait exists is lost to Pateat. On a path whose recipe holds a `sent-code`
+handler, the wait is registered just before the click that leads to it (such as
+the password's submit). On a login's first such page it is registered once the
+judge has named the code page; a code that arrived earlier is the person's that
+time.
 
 ### Matching
 
 `CodeWaits` claims a source only when exactly one wait matches all of:
 
-- fumi's receive time is at or after `since` and before `expires`; a source without one
-  matches nothing.
+- fumi's receive time is at or after `since` and before `expires`; a source
+  without one matches nothing.
 - **Mail**, by the authenticated domain fumi offers (the From domain Cloudflare
-  authenticated: DMARC passed, or the domain publishes no DMARC record and a DKIM
-  signature of it or a parent passed), in this order (owner, 05:42 UTC). Mail that
-  passed nothing matches nothing.
+  authenticated: DMARC passed, or the domain publishes no DMARC record and a
+  DKIM signature of it or a parent passed), in this order (owner, 05:42 UTC).
+  Mail that passed nothing matches nothing.
   1. The domain has the wait's `site` as its registrable domain.
   2. The domain is a learned sender of the wait (below).
-  3. For a `code` wait only, the sender or subject holds a learned keyword of the wait
-     (below; owner, 10:50 UTC). A mail's text is not read for one: any mail may quote a
-     name there, and a sender that gave a working code is learned anyway.
-  4. Otherwise, for a `code` wait only, the same model check as step 4 of SMS, with the
-     domain as the sender and the subject and text masked the same way.
-- **SMS**, whose sender is only what the phone reported, in this order (owner, 04:52
-  to 04:54 UTC: match mechanically where possible, else let an AI judge whether the
-  bank or service the text names is the site):
-  1. The text holds the site's registrable domain, as a WebOTP line `@luma.com #123456`
-     or a URL or domain in the text. When the text has a WebOTP line, only that line
-     counts: a WebOTP line for another host matches nothing.
+  3. For a `code` wait only, the sender or subject holds a learned keyword of
+     the wait (below; owner, 10:50 UTC). A mail's text is not read for one: any
+     mail may quote a name there, and a sender that gave a working code is
+     learned anyway.
+  4. Otherwise, for a `code` wait only, the same model check as step 4 of SMS,
+     with the domain as the sender and the subject and text masked the same way.
+- **SMS**, whose sender is only what the phone reported, in this order (owner,
+  04:52 to 04:54 UTC: match mechanically where possible, else let an AI judge
+  whether the bank or service the text names is the site):
+  1. The text holds the site's registrable domain, as a WebOTP line
+     `@luma.com #123456` or a URL or domain in the text. When the text has a
+     WebOTP line, only that line counts: a WebOTP line for another host matches
+     nothing.
   2. The sender is a learned sender of the wait (below).
-  3. The sender or text holds a learned keyword of the wait (below; owner, 10:50 UTC).
-  4. Otherwise the service asks a model whether the text's sender names the site: the
-     site, the title, the sender and the text with every code and link replaced by
-     `[code]` and `[link]`; the answer is `yes`, `no` or `unclear`, and only `yes`
-     matches. Clef answers first and Claude when Clef does not
-     ([ADR 0083](0083-clef-first-for-sign-in-forms.md)). With `yes` Claude also quotes
-     up to three words of what it read that name the site, which the extension learns as
-     keywords; Clef's yes-or-no answer names none. So while the wait's site has no
-     learned keyword on the source's channel, Claude is asked beside Clef, at the same
-     time and in the same budget: Clef's sure answer still decides, and its `yes` takes
-     Claude's keywords only when Claude also answered `yes` in time; when Clef abstains
-     or fails, that Claude call decides, with no second one. Once the site has a keyword
-     on the channel, Clef is asked alone first, as before. fumi waits at most 5,000 ms
-     for an offer, so the models get at most 3,500 ms; past that the source does not
-     match. The inference log keeps each call's answer and how many keywords came, never
-     the text or a keyword.
-- **Code**: exactly one code of `codeLength` characters when the wait has one; a code
-  is 4 to 10 letters and digits (owner, 10:50 UTC).
-- **Link**: a `link` wait, mail that passed step 1 or 2 of the mail check, and exactly
-  one https link whose host has the wait's `site` or a learned `email` sender as its
-  registrable domain. A link is never matched by a learned keyword or the model: opening
-  it signs in, a keyword is only a word any mail may hold, and the model sees only
-  masked text. An `any` wait takes the source's one code and its one link together, each
-  by its own rule, so a source that matched only through a keyword or the model gives it
-  the code alone.
+  3. The sender or text holds a learned keyword of the wait (below; owner, 10:50
+     UTC).
+  4. Otherwise the service asks a model whether the text's sender names the
+     site: the site, the title, the sender and the text with every code and link
+     replaced by `[code]` and `[link]`; the answer is `yes`, `no` or `unclear`,
+     and only `yes` matches. Clef answers first and Claude when Clef does not
+     ([ADR 0083](0083-clef-first-for-sign-in-forms.md)). With `yes` Claude also
+     quotes up to three words of what it read that name the site, which the
+     extension learns as keywords; Clef's yes-or-no answer names none. So while
+     the wait's site has no learned keyword on the source's channel, Claude is
+     asked beside Clef, at the same time and in the same budget: Clef's sure
+     answer still decides, and its `yes` takes Claude's keywords only when
+     Claude also answered `yes` in time; when Clef abstains or fails, that
+     Claude call decides, with no second one. Once the site has a keyword on the
+     channel, Clef is asked alone first, as before. fumi waits at most 5,000 ms
+     for an offer, so the models get at most 3,500 ms; past that the source does
+     not match. The inference log keeps each call's answer and how many keywords
+     came, never the text or a keyword.
+- **Code**: exactly one code of `codeLength` characters when the wait has one; a
+  code is 4 to 10 letters and digits (owner, 10:50 UTC).
+- **Link**: a `link` wait, mail that passed step 1 or 2 of the mail check, and
+  exactly one https link whose host has the wait's `site` or a learned `email`
+  sender as its registrable domain. A link is never matched by a learned keyword
+  or the model: opening it signs in, a keyword is only a word any mail may hold,
+  and the model sees only masked text. An `any` wait takes the source's one code
+  and its one link together, each by its own rule, so a source that matched only
+  through a keyword or the model gives it the code alone.
 
 Otherwise:
 
-- Two or more waits match: none is given the source (`not_applicable`), and each held
-  request answers `{"status":"ambiguous"}`, so both logins end `challenge` at once.
-- A source matches a wait that was already given one (a resend, or another link from
-  the same site): it is claimed, the wait is spoiled, and its login ends `challenge`.
-  A later source for a spoiled or ambiguous wait is not claimed, so fumi still
-  notifies the person of it. A value that cannot be encrypted spoils its wait and is
-  not claimed.
-- The same `operationId` and `requestSha256` again: the earlier result, not a new
-  match. Results (`handled` or `not_applicable` only) are kept for seven days.
-  `retryable_error` never means "later".
+- Two or more waits match: none is given the source (`not_applicable`), and each
+  held request answers `{"status":"ambiguous"}`, so both logins end `challenge`
+  at once.
+- A source matches a wait that was already given one (a resend, or another link
+  from the same site): it is claimed, the wait is spoiled, and its login ends
+  `challenge`. A later source for a spoiled or ambiguous wait is not claimed, so
+  fumi still notifies the person of it. A value that cannot be encrypted spoils
+  its wait and is not claimed.
+- The same `operationId` and `requestSha256` again: the earlier result, not a
+  new match. Results (`handled` or `not_applicable` only) are kept for seven
+  days. `retryable_error` never means "later".
 
-`FumiOffer` answers only while the optional private secret `FUMI_OWNER_ID` names the
-owner whose `CodeWaits` it uses. `CodeWaits` and `/v1/code-waits` do not depend on fumi.
+`FumiOffer` answers only while the optional private secret `FUMI_OWNER_ID` names
+the owner whose `CodeWaits` it uses. `CodeWaits` and `/v1/code-waits` do not
+depend on fumi.
 
 ### Learned senders and keywords
 
-When a login completes after Pateat typed a code that matched through the model check,
-the extension adds the source's channel and sender, and the keywords the model named the
-site by (owner, 10:50 UTC), to the owner's synced settings for that site, and later
-sources from that sender, or holding one of those keywords, match without a model call:
+When a login completes after Pateat typed a code that matched through the model
+check, the extension adds the source's channel and sender, and the keywords the
+model named the site by (owner, 10:50 UTC), to the owner's synced settings for
+that site, and later sources from that sender, or holding one of those keywords,
+match without a model call:
 
 ```json
 { "codeSenders": [
@@ -267,526 +286,566 @@ sources from that sender, or holding one of those keywords, match without a mode
 ] }
 ```
 
-- A wait sends its site's learned senders and keywords with it, at most 20 of each kind
-  and channel, the newest learned; they are settings the service already holds, not
-  vault values:
+- A wait sends its site's learned senders and keywords with it, at most 20 of
+  each kind and channel, the newest learned; they are settings the service
+  already holds, not vault values:
 
   ```json
   { "senders": { "email": ["anthropic.com"], "sms": [],
                  "keywords": { "email": [], "sms": ["三井住友銀行"] } } }
   ```
 
-- Only a code learns a sender or keyword, and only one that matched through the model; a
-  link never does.
-- A keyword is a word or name that Claude quoted with its `yes`, kept only when it is
-  found as a whole word in the masked sender or subject of a mail, or the masked sender
-  or first line of an SMS (where a bracketed header such as `【三井住友銀行】` stands);
-  has 3 to 40 characters (2 in Chinese, Japanese or Korean writing); holds a letter and
-  no `[code]` or `[link]`; is shaped like a name (an upper-case Latin letter, a digit, a
-  dot inside, or another writing than Latin, so never a word in lower-case Latin letters
-  alone); and is not a generic word of a stop list (`code`, `verification`, `password`,
-  `Your`, `Minutes`, `Do not share`, `Google Play`, `ログイン`, `認証`, `コード` and the
-  like). It matches a later source of the same channel whose masked sender or subject
-  (mail) or sender or text (SMS) holds it, after NFKC and ignoring letter case, as a
-  whole word: whitespace, punctuation (the dot of a domain included), brackets such as
-  `【】「」『』（）[]` and Hiragana end a word, while Han, Katakana, other letters and
-  digits carry it on, for a keyword of any writing. So `SMBC` is in `【SMBC】`,
-  `SMBCからのお知らせ` and `smbc.co.jp` but not in `【SMBC日興証券】`, and `楽天` is not
-  in `【楽天銀行】`.
+- Only a code learns a sender or keyword, and only one that matched through the
+  model; a link never does.
+- A keyword is a word or name that Claude quoted with its `yes`, kept only when
+  it is found as a whole word in the masked sender or subject of a mail, or the
+  masked sender or first line of an SMS (where a bracketed header such as
+  `【三井住友銀行】` stands); has 3 to 40 characters (2 in Chinese, Japanese or
+  Korean writing); holds a letter and no `[code]` or `[link]`; is shaped like a
+  name (an upper-case Latin letter, a digit, a dot inside, or another writing
+  than Latin, so never a word in lower-case Latin letters alone); and is not a
+  generic word of a stop list (`code`, `verification`, `password`, `Your`,
+  `Minutes`, `Do not share`, `Google Play`, `ログイン`, `認証`, `コード` and the
+  like). It matches a later source of the same channel whose masked sender or
+  subject (mail) or sender or text (SMS) holds it, after NFKC and ignoring
+  letter case, as a whole word: whitespace, punctuation (the dot of a domain
+  included), brackets such as `【】「」『』（）[]` and Hiragana end a word,
+  while Han, Katakana, other letters and digits carry it on, for a keyword of
+  any writing. So `SMBC` is in `【SMBC】`, `SMBCからのお知らせ` and `smbc.co.jp`
+  but not in `【SMBC日興証券】`, and `楽天` is not in `【楽天銀行】`.
 - They merge between devices entry by entry like the other synced lists
-  ([ADR 0076](0076-settings-profiles-delivered.md)). The list holds at most 300 entries
-  and 32 KiB of JSON; past that the oldest learned entry goes.
+  ([ADR 0076](0076-settings-profiles-delivered.md)). The list holds at most 300
+  entries and 32 KiB of JSON; past that the oldest learned entry goes.
 - No settings page shows or edits them (owner, 05:43 UTC). A wrong one lets that
-  sender's codes, or codes of mail and SMS holding that keyword, skip the model for that
-  site, and a wrong sender's mail's links match; the recipient
-  check on the device and the one-wait rule still hold.
+  sender's codes, or codes of mail and SMS holding that keyword, skip the model
+  for that site, and a wrong sender's mail's links match; the recipient check on
+  the device and the one-wait rule still hold.
 
 ### The `sent-code` handler
 
-A judged code page whose `source` is `sms` or `email` gives a `sent-code` handler
-(`field`, `submit`, `channel`) instead of a dropped `totp`, kept under the judgement's
-`sent` code source. It is entered on its path and field like `totp`, and only while
-`codeFieldSource(field)` is `sent`, so a site whose emailed-code page and authenticator
-page share a path and input (Luma) never enters the wrong one. Entered, it waits, types
-the code and presses `submit`. A wrong code that returns the page ends `challenge`, as
-with a TOTP. When the person types into the code input during the wait, the wait is
-removed and the input left to the person; its value is not read
+A judged code page whose `source` is `sms` or `email` gives a `sent-code`
+handler (`field`, `submit`, `channel`) instead of a dropped `totp`, kept under
+the judgement's `sent` code source. It is entered on its path and field like
+`totp`, and only while `codeFieldSource(field)` is `sent`, so a site whose
+emailed-code page and authenticator page share a path and input (Luma) never
+enters the wrong one. Entered, it waits, types the code and presses `submit`. A
+wrong code that returns the page ends `challenge`, as with a TOTP. When the
+person types into the code input during the wait, the wait is removed and the
+input left to the person; its value is not read
 ([#932](https://github.com/risu729/pateat/issues/932)).
 
 ### The `sent` route
 
-An item with a username and neither a password nor a passkey gets the route `sent`,
-tried last (passkey, SSO, password, `sent`). Generation learns the first step: the
-username and the button that sends the code or link ("Continue with email"). The wait
-is registered just before that press. Each press makes the site send a mail, so this
-route starts only in a new login, never in an automatic re-login
-([ADR 0062](0062-log-in-again-after-a-logout.md)); it runs in a background tab as in a
-shown one (amendment of 2026-12-18, owner). The next page is a `sent-code` page,
-or a page that only says a link was sent, which the judge answers with the new
-`link` (a challenge with no input). A link that arrives is opened in the login's tab
-(`chrome.tabs.update`); nothing is pressed on the page it opens, whose state is read as
-after any move ([ADR 0029](0029-local-sign-in-state.md)).
+An item with a username and neither a password nor a passkey gets the route
+`sent`, tried last (passkey, SSO, password, `sent`). Generation learns the first
+step: the username and the button that sends the code or link ("Continue with
+email"). The wait is registered just before that press. Each press makes the
+site send a mail, so this route starts only in a new login, never in an
+automatic re-login ([ADR 0062](0062-log-in-again-after-a-logout.md)); it runs in
+a background tab as in a shown one (amendment of 2026-12-18, owner). The next
+page is a `sent-code` page, or a page that only says a link was sent, which the
+judge answers with the new `link` (a challenge with no input). A link that
+arrives is opened in the login's tab (`chrome.tabs.update`); nothing is pressed
+on the page it opens, whose state is read as after any move
+([ADR 0029](0029-local-sign-in-state.md)).
 
 ### What the person sees
 
-During a wait the badge and the popup say what is awaited ("Waiting for the code sent
-by email, 9 minutes left") and the popup can stop it. A source that was claimed but not
-used (wrong shape, other recipient, tab closed, spoiled wait) makes the popup say that
-a code arrived and was not typed, because fumi does not notify a claimed source as it
-does others. Whether the popup shows the code itself is not decided.
+During a wait the badge and the popup say what is awaited ("Waiting for the code
+sent by email, 9 minutes left") and the popup can stop it. A source that was
+claimed but not used (wrong shape, other recipient, tab closed, spoiled wait)
+makes the popup say that a code arrived and was not typed, because fumi does not
+notify a claimed source as it does others. Whether the popup shows the code
+itself is not decided.
 
 ## Consequences
 
-- Codes and links pass through the service only as values encrypted to the extension's
-  wait key, and are never written to D1, the logs, a judgement or the inference log.
-  fumi itself keeps the mail and the SMS.
-- A login whose code arrives before its wait, the first time on a site, still needs the
-  person.
-- SMS that name the site only in words, and mail from another domain, cost one model
-  check each while a wait runs, until a working code teaches Pateat the sender or a
-  keyword that names the site. While the site has no learned keyword on the source's
-  channel, the check asks Claude beside Clef, so a source Clef is sure of costs one
-  Claude call more than Clef alone, until the site and channel have a keyword. Keywords
-  are learned from a code the check matched, Clef's sure `yes` included, when Claude
-  beside it also answered `yes` within the budget; so a `yes` Clef was sure of waits for
-  Claude's answer, at most to the budget's end.
-- Every offer to Pateat runs after Kogane's; fumi's backlog and Kogane's retries delay
-  it.
-- Without fumi's changes (SMS offered to owners, several RPC owners, a `channel` match
-  input, extracted codes and links, the authenticated domain, dispatch at SMS ingest,
-  purging extracted values from its offer records) `FumiOffer` cannot work; the rest can
-  be built and tested with synthetic offers.
+- Codes and links pass through the service only as values encrypted to the
+  extension's wait key, and are never written to D1, the logs, a judgement or
+  the inference log. fumi itself keeps the mail and the SMS.
+- A login whose code arrives before its wait, the first time on a site, still
+  needs the person.
+- SMS that name the site only in words, and mail from another domain, cost one
+  model check each while a wait runs, until a working code teaches Pateat the
+  sender or a keyword that names the site. While the site has no learned keyword
+  on the source's channel, the check asks Claude beside Clef, so a source Clef
+  is sure of costs one Claude call more than Clef alone, until the site and
+  channel have a keyword. Keywords are learned from a code the check matched,
+  Clef's sure `yes` included, when Claude beside it also answered `yes` within
+  the budget; so a `yes` Clef was sure of waits for Claude's answer, at most to
+  the budget's end.
+- Every offer to Pateat runs after Kogane's; fumi's backlog and Kogane's retries
+  delay it.
+- Without fumi's changes (SMS offered to owners, several RPC owners, a `channel`
+  match input, extracted codes and links, the authenticated domain, dispatch at
+  SMS ingest, purging extracted values from its offer records) `FumiOffer`
+  cannot work; the rest can be built and tested with synthetic offers.
 
 ## Alternatives
 
-- A WebSocket to the object with the Hibernation API: nearly no duration billed, but a
-  ticket mechanism for authentication, its own endpoint and pings. Rejected for now
-  (owner, 04:41 UTC); it wins only at a scale of tens of thousands of waits a month.
-- Polling at a set interval: a fixed wait ([ADR 0082](0082-waits-on-signals.md)).
-- Sending the account's address, or its hash, to the service to match recipients:
-  rejected (owner, 04:53 UTC) to keep vault values on the device.
-- Parsing codes in Pateat: rejected; fumi extracts them so the owner can read them in a
-  mail client too (owner, 03:35 UTC).
+- A WebSocket to the object with the Hibernation API: nearly no duration billed,
+  but a ticket mechanism for authentication, its own endpoint and pings.
+  Rejected for now (owner, 04:41 UTC); it wins only at a scale of tens of
+  thousands of waits a month.
+- Polling at a set interval: a fixed wait
+  ([ADR 0082](0082-waits-on-signals.md)).
+- Sending the account's address, or its hash, to the service to match
+  recipients: rejected (owner, 04:53 UTC) to keep vault values on the device.
+- Parsing codes in Pateat: rejected; fumi extracts them so the owner can read
+  them in a mail client too (owner, 03:35 UTC).
 - A settings list of sender domains the person types in, or links matched by the
-  model: rejected (owner, 05:42 to 05:43 UTC); the model judges codes and Pateat learns
-  from a working one, and a sign-in link is too strong to give on a model's word.
-- SMS with no check on what they name: any SMS with the right number of digits during a
-  wait would be typed, and fumi would not notify it.
+  model: rejected (owner, 05:42 to 05:43 UTC); the model judges codes and Pateat
+  learns from a working one, and a sign-in link is too strong to give on a
+  model's word.
+- SMS with no check on what they name: any SMS with the right number of digits
+  during a wait would be typed, and fumi would not notify it.
 
 ## Delivery 5: FumiOffer
 
 Chosen by an agent while building delivery 5 against fumi's protocol at
-[810c11a](https://github.com/risu729/fumi/commit/810c11a) where this ADR and fumi's docs
-are silent; not confirmed by the owner:
+[810c11a](https://github.com/risu729/fumi/commit/810c11a) where this ADR and
+fumi's docs are silent; not confirmed by the owner:
 
-- **Strict requests.** fumi sends an owner request with exactly the fields its protocol
-  lists, and an `input` with exactly the fields the adoption granted, a subset of the
-  manifest's. Every object is checked strictly, so a request missing one of the seven
-  requested fields (an adoption that granted fewer) or carrying another is `rejected`,
-  and fumi notifies it as an owner failure. Only where fumi's ADR 0014 does not say a
-  field is always sent is its absence taken: a missing or `null` `authenticatedDomain`
-  is `null`, and a missing `signIn.codes` or `signIn.links` is empty. A request whose
-  canonical JSON, as fumi sent it, does not hash to its `requestSha256`, which fumi's
-  receipt contract keys on, is `rejected` too.
-- **A changed body under a known operation is `rejected`**, not `not_applicable` as
-  delivery 2 answered: fumi's protocol says it must be rejected.
-- **An expired attempt answers `retryable_error`** with no effect and no result: fumi's
-  protocol asks a strict receiver to refuse an attempt whose `attempt.expiresAt` has
-  passed just before its claim. fumi has already stopped waiting then, finds no receipt
-  and may offer the same body again. This is the only `retryable_error`. An attempt
-  already expired when it arrives asks no model.
-- **Codes are 4 to 10 letters and digits** (owner, 2026-12-11 10:50 UTC, replacing this
-  delivery's choice of digits only). fumi's extractor gives digits (`482913`, `236213`
-  of `L-236213`), mixed letters and digits (`VXN4Y67L`) and letter groups (`ABC-D1E`);
-  the code typed is fumi's `value` without spaces and hyphens (`ABCD1E`), and a wait's
-  `codeLength` counts its characters
+- **Strict requests.** fumi sends an owner request with exactly the fields its
+  protocol lists, and an `input` with exactly the fields the adoption granted, a
+  subset of the manifest's. Every object is checked strictly, so a request
+  missing one of the seven requested fields (an adoption that granted fewer) or
+  carrying another is `rejected`, and fumi notifies it as an owner failure. Only
+  where fumi's ADR 0014 does not say a field is always sent is its absence
+  taken: a missing or `null` `authenticatedDomain` is `null`, and a missing
+  `signIn.codes` or `signIn.links` is empty. A request whose canonical JSON, as
+  fumi sent it, does not hash to its `requestSha256`, which fumi's receipt
+  contract keys on, is `rejected` too.
+- **A changed body under a known operation is `rejected`**, not `not_applicable`
+  as delivery 2 answered: fumi's protocol says it must be rejected.
+- **An expired attempt answers `retryable_error`** with no effect and no result:
+  fumi's protocol asks a strict receiver to refuse an attempt whose
+  `attempt.expiresAt` has passed just before its claim. fumi has already stopped
+  waiting then, finds no receipt and may offer the same body again. This is the
+  only `retryable_error`. An attempt already expired when it arrives asks no
+  model.
+- **Codes are 4 to 10 letters and digits** (owner, 2026-12-11 10:50 UTC,
+  replacing this delivery's choice of digits only). fumi's extractor gives
+  digits (`482913`, `236213` of `L-236213`), mixed letters and digits
+  (`VXN4Y67L`) and letter groups (`ABC-D1E`); the code typed is fumi's `value`
+  without spaces and hyphens (`ABCD1E`), and a wait's `codeLength` counts its
+  characters
   ([delivery 9](#delivery-9-codes-with-letters-and-learned-keywords)).
-- **A mail's sender is its authenticated domain** in the sealed value, as a learned
-  email sender is a domain; an SMS's is the phone's `from`. The recipient is the mail's
-  `To` header or the SMS's line, not the SMTP envelope, which for mail relayed by Gmail
-  is fumi's own address. Since fumi
+- **A mail's sender is its authenticated domain** in the sealed value, as a
+  learned email sender is a domain; an SMS's is the phone's `from`. The
+  recipient is the mail's `To` header or the SMS's line, not the SMTP envelope,
+  which for mail relayed by Gmail is fumi's own address. Since fumi
   [097c8b3](https://github.com/risu729/fumi/commit/097c8b3) (2026-12-12) takes
-  `authenticatedDomain` from Cloudflare's verdict instead of its own DKIM check, the
-  `To` header is known to be DKIM-signed only in mail that carries sign-in links (fumi
-  still offers links only from mail whose signature covers `To`). For codes the
-  recipient check sorts mail between the owner's accounts; it does not stop a sender of
-  the authenticated domain, or a relay that kept its DMARC pass, from naming another
-  recipient. The owner accepted this weaker check over a flag or a fumi change
-  (2026-12-12 09:53 UTC).
-- **The model check runs under the judge role**: the judge's model choices, Clef's
-  threshold of 0.7 for yes (0.3 or less is no, between asks Claude), and a log row with
-  role `judge` and an empty recipe, rather than a third role in the model configuration
-  and its settings page. The row keeps the site, the title and the channel besides the
-  answer; never the sender, subject or text.
+  `authenticatedDomain` from Cloudflare's verdict instead of its own DKIM check,
+  the `To` header is known to be DKIM-signed only in mail that carries sign-in
+  links (fumi still offers links only from mail whose signature covers `To`).
+  For codes the recipient check sorts mail between the owner's accounts; it does
+  not stop a sender of the authenticated domain, or a relay that kept its DMARC
+  pass, from naming another recipient. The owner accepted this weaker check over
+  a flag or a fumi change (2026-12-12 09:53 UTC).
+- **The model check runs under the judge role**: the judge's model choices,
+  Clef's threshold of 0.7 for yes (0.3 or less is no, between asks Claude), and
+  a log row with role `judge` and an empty recipe, rather than a third role in
+  the model configuration and its settings page. The row keeps the site, the
+  title and the channel besides the answer; never the sender, subject or text.
 - **Masking**: the sender, subject and text are NFKC-normalized first, as fumi's
-  extractor reads them, so a code in full-width digits is masked too. Every URL in the
-  text, not only fumi's links (also HTML-escaped or percent-coded otherwise), becomes
-  `[link]`: a scheme's, a `www.` host's, or a bare host followed by a path, port, query
-  or fragment, with parentheses allowed inside. Each code of fumi's `signIn` becomes
-  `[code]` as written and as typed, ignoring letter case, and with its letters and
-  digits split by any run of whitespace, hyphens or dashes, dots or middle dots. Other
-  digits and bare host names stay.
-- **Which waits are asked about**: every live code wait the source matches by every rule
-  but its sender, at once, within one budget, but only when some wait the source could
-  match can still take it. The budget is 3,500 ms, or what is left of fumi's attempt
-  (`attempt.expiresAt`, which an adoption's timeout may set as low as 1 ms) less 400 ms
-  for the claim when that is less; with no budget left no model is asked. An SMS with a
-  WebOTP line is never asked about. A wait whose check gave no answer does not match;
-  the others are matched as usual.
-- **The manifest** reads only `channel` and matches every mail and SMS, since fumi
-  offers Pateat only sources whose `signIn` holds a code or a link; it requests
-  `channel`, `signIn`, `authenticatedDomain`, `to`, `from`, `subject` and `text`, and no
-  `hasAttachments` or `envelope`.
+  extractor reads them, so a code in full-width digits is masked too. Every URL
+  in the text, not only fumi's links (also HTML-escaped or percent-coded
+  otherwise), becomes `[link]`: a scheme's, a `www.` host's, or a bare host
+  followed by a path, port, query or fragment, with parentheses allowed inside.
+  Each code of fumi's `signIn` becomes `[code]` as written and as typed,
+  ignoring letter case, and with its letters and digits split by any run of
+  whitespace, hyphens or dashes, dots or middle dots. Other digits and bare host
+  names stay.
+- **Which waits are asked about**: every live code wait the source matches by
+  every rule but its sender, at once, within one budget, but only when some wait
+  the source could match can still take it. The budget is 3,500 ms, or what is
+  left of fumi's attempt (`attempt.expiresAt`, which an adoption's timeout may
+  set as low as 1 ms) less 400 ms for the claim when that is less; with no
+  budget left no model is asked. An SMS with a WebOTP line is never asked about.
+  A wait whose check gave no answer does not match; the others are matched as
+  usual.
+- **The manifest** reads only `channel` and matches every mail and SMS, since
+  fumi offers Pateat only sources whose `signIn` holds a code or a link; it
+  requests `channel`, `signIn`, `authenticatedDomain`, `to`, `from`, `subject`
+  and `text`, and no `hasAttachments` or `envelope`.
 
 ## Delivery 6: the `sent-code` handler
 
-Chosen by an agent while building delivery 6 where this ADR is silent; not confirmed by
-the owner:
+Chosen by an agent while building delivery 6 where this ADR is silent; not
+confirmed by the owner:
 
-- **The handler's shape** is a `totp` handler's with `channel`: `{ kind: "sent-code",
-  path, field, target?, channel }`, where `target` is the judge's `submit` as for
-  `totp`, and a page without a button submits through the code's own input. Its fill
-  uses its own slot, `sent-code`, which no route step may fill and no binding names.
-- **The judge's side**: an answer whose code `source` is `email` or `sms` is checked as
-  a TOTP code is (field, button, length) and kept as a `sent-code` handler only when the
-  page's own words read `sent` (`codeFieldSource`); otherwise it is dropped and logged
-  (`words-unsent`), as are a stop's and a page beside the sign-in form. A `totp` and a
-  `sent-code` handler may share a path, input and button (Luma): which one is entered is
-  decided by the page's words when it shows. The judge's prompt is unchanged, so a code
-  page judged `challenge` before this delivery keeps that judgement until its recipe
+- **The handler's shape** is a `totp` handler's with `channel`:
+  `{ kind: "sent-code", path, field, target?, channel }`, where `target` is the
+  judge's `submit` as for `totp`, and a page without a button submits through
+  the code's own input. Its fill uses its own slot, `sent-code`, which no route
+  step may fill and no binding names.
+- **The judge's side**: an answer whose code `source` is `email` or `sms` is
+  checked as a TOTP code is (field, button, length) and kept as a `sent-code`
+  handler only when the page's own words read `sent` (`codeFieldSource`);
+  otherwise it is dropped and logged (`words-unsent`), as are a stop's and a
+  page beside the sign-in form. A `totp` and a `sent-code` handler may share a
+  path, input and button (Luma): which one is entered is decided by the page's
+  words when it shows. The judge's prompt is unchanged, so a code page judged
+  `challenge` before this delivery keeps that judgement until its recipe
   changes.
-- **When the wait is registered**: just before the route's last submitting step, in a
-  login whose recipe has a `sent-code` handler; never in a fill-only login, a sign-in
-  fill or an SSO hand-off. A login that reaches the handler without a wait (none could
-  be registered then) registers it when the handler is chosen. The wait's `channel` is
-  the handlers' one channel, else `any`; no `codeLength` is sent. Without a paired
-  service or a registrable site the handler is not entered (`no-code-wait`) and the page
-  is the person's.
-- **The wait is held inside the handler's fill**, after the login records its intent to
-  fill, so every way it ends without a code (expired, ambiguous, spoiled, lost, failed,
-  stopped, another recipient, the person typing, the input gone) ends the login
-  `challenge` with the page left as it is. The held request has no bound of its own
-  beyond the wait's expiry and a minute's clock slack.
+- **When the wait is registered**: just before the route's last submitting step,
+  in a login whose recipe has a `sent-code` handler; never in a fill-only login,
+  a sign-in fill or an SSO hand-off. A login that reaches the handler without a
+  wait (none could be registered then) registers it when the handler is chosen.
+  The wait's `channel` is the handlers' one channel, else `any`; no `codeLength`
+  is sent. Without a paired service or a registrable site the handler is not
+  entered (`no-code-wait`) and the page is the person's.
+- **The wait is held inside the handler's fill**, after the login records its
+  intent to fill, so every way it ends without a code (expired, ambiguous,
+  spoiled, lost, failed, stopped, another recipient, the person typing, the
+  input gone) ends the login `challenge` with the page left as it is. The held
+  request has no bound of its own beyond the wait's expiry and a minute's clock
+  slack.
 - **The person's typing** is told by the content script's trusted `beforeinput`,
-  `input` or `paste` that began on the code input (found again at each event, as a page
-  may render it anew), another text input of its form, or, outside any form, another
-  input of its split code, inside a shadow root too, sent once as
-  `login.document.code-typed` with no value; a checkbox or radio such as "Remember this
-  device" does not count, and the input's value is never read during the wait. Entry
-  still requires the input to be empty, as a watched TOTP's does. The watch runs until
-  the login ends or is watched, and the document keeps whether the person typed, so the
-  message cannot lose a race with the code: in the task that types it, the document
-  refuses the code, typing nothing, when no watch ran there (`code-unwatched`), the
-  person typed or the input holds a value (`code-typed`), or the page's words no longer
-  say a code was sent, as when the person switched the page in place to an
-  authenticator app's code while the mail was on its way (`code-not-sent`). The login
-  then ends `challenge`.
-- **The recipient check**: the username is read from the vault only after a code came;
-  an address that cannot be compared (`unknown`, such as an SMS's number or a username
-  that is no email address) types the code, leaving it to the one-wait rule.
-- **The source's step** comes back sealed with the value as `via` (`site`, `learned` or
-  `model`); an SMS with a WebOTP line counts as `site`, a learned keyword as `learned`.
-  Only `model` with a sender or keywords teaches them
-  ([delivery 9](#delivery-9-codes-with-letters-and-learned-keywords)), and only when the
-  login reaches `authenticated`, not left unconfirmed, straight from Pateat's submission
-  of the code it typed (its fill that submits, its button, or the page submitting the
-  code itself), passing only through `awaiting-result` and `reconciling`. A code the
-  document refused, a fill that failed, a code shown again, a CAPTCHA or other wait for
-  the person, the person typing into the code's inputs, or a login left watching, even
-  one the person then completes, teaches nothing: the person may have typed another
-  code, from another sender. The write is a choice-only settings change (`code-sender`),
+  `input` or `paste` that began on the code input (found again at each event, as
+  a page may render it anew), another text input of its form, or, outside any
+  form, another input of its split code, inside a shadow root too, sent once as
+  `login.document.code-typed` with no value; a checkbox or radio such as
+  "Remember this device" does not count, and the input's value is never read
+  during the wait. Entry still requires the input to be empty, as a watched
+  TOTP's does. The watch runs until the login ends or is watched, and the
+  document keeps whether the person typed, so the message cannot lose a race
+  with the code: in the task that types it, the document refuses the code,
+  typing nothing, when no watch ran there (`code-unwatched`), the person typed
+  or the input holds a value (`code-typed`), or the page's words no longer say a
+  code was sent, as when the person switched the page in place to an
+  authenticator app's code while the mail was on its way (`code-not-sent`). The
+  login then ends `challenge`.
+- **The recipient check**: the username is read from the vault only after a code
+  came; an address that cannot be compared (`unknown`, such as an SMS's number
+  or a username that is no email address) types the code, leaving it to the
+  one-wait rule.
+- **The source's step** comes back sealed with the value as `via` (`site`,
+  `learned` or `model`); an SMS with a WebOTP line counts as `site`, a learned
+  keyword as `learned`. Only `model` with a sender or keywords teaches them
+  ([delivery 9](#delivery-9-codes-with-letters-and-learned-keywords)), and only
+  when the login reaches `authenticated`, not left unconfirmed, straight from
+  Pateat's submission of the code it typed (its fill that submits, its button,
+  or the page submitting the code itself), passing only through
+  `awaiting-result` and `reconciling`. A code the document refused, a fill that
+  failed, a code shown again, a CAPTCHA or other wait for the person, the person
+  typing into the code's inputs, or a login left watching, even one the person
+  then completes, teaches nothing: the person may have typed another code, from
+  another sender. The write is a choice-only settings change (`code-sender`),
   refused, with a log line, past the settings document's cap.
-- **Ending the wait**: the wait's answer, with the code, its recipient and sender, is
-  dropped as soon as the fill reads it, and a retried fill types nothing more
-  (`delivered`). Once the login settles or is left watching, or leaves the worker's
-  running logins without ending (its watch abandoned, its paused site's stop, its record
-  released, a manual restart, an account switch, a closed tab), the wait is acknowledged
-  when a code of it was opened, else removed, and the login's entry goes with any sender
-  it would teach; waits of logins neither running nor kept unended are swept too, while
-  a replaced tab's login keeps its wait. A restarted worker holds no wait or key, so its
-  login ends `challenge` (`lost`).
+- **Ending the wait**: the wait's answer, with the code, its recipient and
+  sender, is dropped as soon as the fill reads it, and a retried fill types
+  nothing more (`delivered`). Once the login settles or is left watching, or
+  leaves the worker's running logins without ending (its watch abandoned, its
+  paused site's stop, its record released, a manual restart, an account switch,
+  a closed tab), the wait is acknowledged when a code of it was opened, else
+  removed, and the login's entry goes with any sender it would teach; waits of
+  logins neither running nor kept unended are swept too, while a replaced tab's
+  login keeps its wait. A restarted worker holds no wait or key, so its login
+  ends `challenge` (`lost`).
 - **The log** (`login.code-wait`) says what happened to the wait (`registered`,
-  `unavailable`, `failed`, `arrived`, `typed`, `recipient-differs`, `ended`, `learned`,
-  `not-learned`), the channel, the step that matched it, why and how long it waited;
-  never the code, the sender, the recipient or the page's title. The lines that left
-  the page to the person go to the service as problem lines
+  `unavailable`, `failed`, `arrived`, `typed`, `recipient-differs`, `ended`,
+  `learned`, `not-learned`), the channel, the step that matched it, why and how
+  long it waited; never the code, the sender, the recipient or the page's title.
+  The lines that left the page to the person go to the service as problem lines
   ([ADR 0066](0066-problem-lines-sent-to-the-service.md)).
 
 ## Delivery 7: the badge and popup
 
-Chosen by an agent while building delivery 7 where this ADR is silent; not confirmed by
-the owner. No setting and no page was added (owner, 2026-12-11).
+Chosen by an agent while building delivery 7 where this ADR is silent; not
+confirmed by the owner. No setting and no page was added (owner, 2026-12-11).
 
-- **When it shows**: from the wait's registration (just before the click that leads to
-  the code page) until the held request answers (a code came, or why none will), the
-  person types or stops it, or the wait ends. A code that came is no longer waited for,
-  so the badge and Stop go before the fill checks its recipient and types it.
-- **The badge**: `✉` in white on blue `#0369a1` for every channel, titled "Pateat:
-  waiting for the code sent by email, until 14:05. Click to stop waiting." (or "by SMS",
-  "by email or SMS"), with the service's `expires` as a local clock time, so the title
-  needs no redraw. Precedence, highest first: a waiting account choice, a model request
-  in flight, the code wait, a paused site's `II`, the last login's result, the site
-  count. A running wait is what the tab does now, so it stands over a pause and an older
-  result; a choice still needs the person, and a spin lasts seconds. The wait is kept in
-  the worker's memory only; the tab is listed with the spinning tabs in
-  `chrome.storage.session`, so a restarted worker, which holds no wait, draws the badge
-  again without it. It goes by itself at `expires`, a bound.
-- **The popup** says "Waiting for the code sent by email — 9 minutes left" ("by SMS",
-  "by email or SMS"; Japanese "メールで届くコードを待っています（残り 9 分）") in the
-  "This page" section, in place of "Logging in…". The worker sends the channel and
-  `expires` with the page status (`codeWait` of `login.status.get`), and stops sending
-  it a minute's clock slack after `expires`, when the held request ends anyway; the
-  popup rounds the minutes left up, never below one. The status reads every second only
-  give the wait and its expiry; one display timer redraws the minutes left, to the next
-  change of the count, and nothing waits on it. With the section hidden by the
-  `popupPageSection` setting the wait's line and Stop waiting still show, from the
-  `codeWait` of `login.pause.get` the popup reads then, as the wait is what the tab does
-  now and the badge's tooltip offers to stop it; the notice does not.
-- **Stop waiting** (`login.code-wait.stop`, answered only to the popup page) removes the
-  wait on the service at once and aborts the held request. The login's fill then reads
-  `stopped` and ends `challenge` with the page left as it is (`code-wait-stopped`), at
-  once while it holds the wait, else when it reaches the code page; it registers no
-  second wait. The log line is `login.code-wait` `ended` with the reason `stopped`. Once
-  a code came, Stop answers `no-wait` and the code is typed; the person typing while the
-  fill reads the item's username still leaves the page to them, typing nothing and
-  teaching no sender. `DELETE /v1/code-waits/:id` answers `{ given }`, whether the
-  service had given the wait a code, so a code that came while the person stopped the
-  wait or typed, whose answer the aborted request lost, or as its tab closed, is still
-  told.
-- **The notice** says "A code arrived by email but Pateat did not type it: <why>." with
-  one of: another address than the item's username, a value that could not be read as a
-  code of the wait, a second source (`spoiled`), a source two waits matched
-  (`ambiguous`, which the service did not claim, so fumi notifies it as well), the
-  person typing, the page no longer saying a code was sent, the page changing first, the
-  person's own stop after a code came, or a login that ended before reading an answer
-  that came, as when its tab closed. No notice comes when no code came (expired, gone,
-  stopped first, lost). It names neither the code, its sender nor its recipient, and the
-  code is never shown; whether to show it stays undecided. The notice is kept per
-  registrable site in `chrome.storage.session` (`pateat.code-notices.v1`: site, channel,
-  reason and time only, at most 32), given to one status read of a page of that site and
-  then dropped, or dropped after 10 minutes. The popup sends the origin of the page it
-  shows with `login.status.get` (`pageOrigin`), and the notice is given only when that
-  page is of the site of the tab's page then, so no read the popup drops takes it; the
-  popup keeps it on screen while it stays open on a page of that site. A login whose
-  fill reads an answer, then stops being the current run while it reads the username,
-  tells it as the login's end does (`ended`).
+- **When it shows**: from the wait's registration (just before the click that
+  leads to the code page) until the held request answers (a code came, or why
+  none will), the person types or stops it, or the wait ends. A code that came
+  is no longer waited for, so the badge and Stop go before the fill checks its
+  recipient and types it.
+- **The badge**: `✉` in white on blue `#0369a1` for every channel, titled
+  "Pateat: waiting for the code sent by email, until 14:05. Click to stop
+  waiting." (or "by SMS", "by email or SMS"), with the service's `expires` as a
+  local clock time, so the title needs no redraw. Precedence, highest first: a
+  waiting account choice, a model request in flight, the code wait, a paused
+  site's `II`, the last login's result, the site count. A running wait is what
+  the tab does now, so it stands over a pause and an older result; a choice
+  still needs the person, and a spin lasts seconds. The wait is kept in the
+  worker's memory only; the tab is listed with the spinning tabs in
+  `chrome.storage.session`, so a restarted worker, which holds no wait, draws
+  the badge again without it. It goes by itself at `expires`, a bound.
+- **The popup** says "Waiting for the code sent by email — 9 minutes left" ("by
+  SMS", "by email or SMS"; Japanese "メールで届くコードを待っています（残り 9
+  分）") in the "This page" section, in place of "Logging in…". The worker sends
+  the channel and `expires` with the page status (`codeWait` of
+  `login.status.get`), and stops sending it a minute's clock slack after
+  `expires`, when the held request ends anyway; the popup rounds the minutes
+  left up, never below one. The status reads every second only give the wait and
+  its expiry; one display timer redraws the minutes left, to the next change of
+  the count, and nothing waits on it. With the section hidden by the
+  `popupPageSection` setting the wait's line and Stop waiting still show, from
+  the `codeWait` of `login.pause.get` the popup reads then, as the wait is what
+  the tab does now and the badge's tooltip offers to stop it; the notice does
+  not.
+- **Stop waiting** (`login.code-wait.stop`, answered only to the popup page)
+  removes the wait on the service at once and aborts the held request. The
+  login's fill then reads `stopped` and ends `challenge` with the page left as
+  it is (`code-wait-stopped`), at once while it holds the wait, else when it
+  reaches the code page; it registers no second wait. The log line is
+  `login.code-wait` `ended` with the reason `stopped`. Once a code came, Stop
+  answers `no-wait` and the code is typed; the person typing while the fill
+  reads the item's username still leaves the page to them, typing nothing and
+  teaching no sender. `DELETE /v1/code-waits/:id` answers `{ given }`, whether
+  the service had given the wait a code, so a code that came while the person
+  stopped the wait or typed, whose answer the aborted request lost, or as its
+  tab closed, is still told.
+- **The notice** says "A code arrived by email but Pateat did not type it:
+  <why>." with one of: another address than the item's username, a value that
+  could not be read as a code of the wait, a second source (`spoiled`), a source
+  two waits matched (`ambiguous`, which the service did not claim, so fumi
+  notifies it as well), the person typing, the page no longer saying a code was
+  sent, the page changing first, the person's own stop after a code came, or a
+  login that ended before reading an answer that came, as when its tab closed.
+  No notice comes when no code came (expired, gone, stopped first, lost). It
+  names neither the code, its sender nor its recipient, and the code is never
+  shown; whether to show it stays undecided. The notice is kept per registrable
+  site in `chrome.storage.session` (`pateat.code-notices.v1`: site, channel,
+  reason and time only, at most 32), given to one status read of a page of that
+  site and then dropped, or dropped after 10 minutes. The popup sends the origin
+  of the page it shows with `login.status.get` (`pageOrigin`), and the notice is
+  given only when that page is of the site of the tab's page then, so no read
+  the popup drops takes it; the popup keeps it on screen while it stays open on
+  a page of that site. A login whose fill reads an answer, then stops being the
+  current run while it reads the username, tells it as the login's end does
+  (`ended`).
 
 ## Delivery 8: the `sent` route and the `link` page
 
-Chosen by an agent while building delivery 8 where this ADR is silent, and tightened
-after the delivery's independent review (2026-12-11: the item's excluded password and
-unreadable passkeys, an identifier-first Continue, the focused window, a recipe without
-the route, a link of the model check, token path segments and the notices' wording); not
-confirmed by the owner:
+Chosen by an agent while building delivery 8 where this ADR is silent, and
+tightened after the delivery's independent review (2026-12-11: the item's
+excluded password and unreadable passkeys, an identifier-first Continue, the
+focused window, a recipe without the route, a link of the model check, token
+path segments and the notices' wording); not confirmed by the owner:
 
-- **The route's first step** is a recipe member `sent: { path, target }`, the start
-  page's button that sends the code or link, from the generation plan's new optional
-  `sendButton`. The route's steps are one preparing fill of the `username` fields that
-  the `password` route's first variant types on that path before its first effect, never
-  through a software keyboard or as chosen characters, then a submitting click on the
-  button (`sentRouteSteps`); the binding covers the `username` slot alone. The button is
-  kept only when it is a button of the start page that is not overlaid, is located as a
-  click step may be, names no passkey and is none of the plan's fields, its account
-  switch or its passkey button; it may be the plan's own action only when that set types
-  the username alone, as on an email-only page, and otherwise is a second button beside
-  the password form ("Email me a sign-in link"). A button the recipe's rules refuse
-  (no `username` typed on its path, or an element the recipe already uses as a field,
-  handler, marker, rejection, passkey button or account switch) is dropped and the page
-  kept, as a passkey button is; a later page never adds one. Generation's instructions
-  name it, so the prompt version changed. The start page cannot tell an email-only
-  page's Continue from an identifier-first page's, so once a continuation follows the
-  click on the button (the click led to another page of the route, as a password page),
-  assembly drops the button and its `link` pages, and a recipe in which a variant clicks
-  the button with another step after it has no `sent` route (`sentButtonLeadsOn`); an
-  email-only recipe, whose Continue ends the route, keeps it.
-- **Which item takes it**: after the `passkey` and `password` routes refused, an item
-  whose binding's `username` field is allowed and, by the catalog's value-free `empty`
-  flag, holds a value, and that holds neither a password nor any passkey, discoverable
-  or not. Its built-in password field must hold no value whether or not the account may
-  fill it, so an item whose password the person excluded never sends a mail. Its
-  passkeys are searched in the vault for this decision even on a page whose passkey
-  requests Pateat does not answer, and the route is refused when the search fails, could
-  not finish (an RP ID's search, the item's RP IDs or a related origins list could not
-  be read) or cannot be made (fail closed); a site whose passkey requests go to the
-  browser ([ADR 0007](0007-existing-passkey-assertions.md)) never takes it, as the vault
+- **The route's first step** is a recipe member `sent: { path, target }`, the
+  start page's button that sends the code or link, from the generation plan's
+  new optional `sendButton`. The route's steps are one preparing fill of the
+  `username` fields that the `password` route's first variant types on that path
+  before its first effect, never through a software keyboard or as chosen
+  characters, then a submitting click on the button (`sentRouteSteps`); the
+  binding covers the `username` slot alone. The button is kept only when it is a
+  button of the start page that is not overlaid, is located as a click step may
+  be, names no passkey and is none of the plan's fields, its account switch or
+  its passkey button; it may be the plan's own action only when that set types
+  the username alone, as on an email-only page, and otherwise is a second button
+  beside the password form ("Email me a sign-in link"). A button the recipe's
+  rules refuse (no `username` typed on its path, or an element the recipe
+  already uses as a field, handler, marker, rejection, passkey button or account
+  switch) is dropped and the page kept, as a passkey button is; a later page
+  never adds one. Generation's instructions name it, so the prompt version
+  changed. The start page cannot tell an email-only page's Continue from an
+  identifier-first page's, so once a continuation follows the click on the
+  button (the click led to another page of the route, as a password page),
+  assembly drops the button and its `link` pages, and a recipe in which a
+  variant clicks the button with another step after it has no `sent` route
+  (`sentButtonLeadsOn`); an email-only recipe, whose Continue ends the route,
+  keeps it.
+- **Which item takes it**: after the `passkey` and `password` routes refused, an
+  item whose binding's `username` field is allowed and, by the catalog's
+  value-free `empty` flag, holds a value, and that holds neither a password nor
+  any passkey, discoverable or not. Its built-in password field must hold no
+  value whether or not the account may fill it, so an item whose password the
+  person excluded never sends a mail. Its passkeys are searched in the vault for
+  this decision even on a page whose passkey requests Pateat does not answer,
+  and the route is refused when the search fails, could not finish (an RP ID's
+  search, the item's RP IDs or a related origins list could not be read) or
+  cannot be made (fail closed); a site whose passkey requests go to the browser
+  ([ADR 0007](0007-existing-passkey-assertions.md)) never takes it, as the vault
   does not hold its passkeys. Never for an SSO hand-off, a sign-in fill
-  ([ADR 0035](0035-page-kinds-per-site.md)), a method the person chose on the page, or a
-  login that only fills.
+  ([ADR 0035](0035-page-kinds-per-site.md)), a method the person chose on the
+  page, or a login that only fills.
 - **A recipe without it**: for such an item on a page that may take the route, a
-  generated recipe that lacks it but whose start page types the username before its
-  first effect, and whose first effect is no `advance` with more steps after it (an
-  identifier-first Continue, which a repair would only name again), names `sent` as the
-  route it lacks
-  ([ADR 0058](0058-automatic-recipe-removal.md) A), so its start page is sent for repair
-  under the same guards as the other routes (a new top-document login at the first step,
-  a claim per recipe and route every 3 days on the device, logged as `recipe.unfit` with
-  `route` `sent`; a third missing route beside ADR 0058's `passkey` and `password`, so
-  at most three claims per recipe). A repair answer that differs from a layout only by
-  the button merges it into that layout when the layout can hold it, and writes nothing
-  when the layout already has a button or cannot hold the answer's, as an
-  identifier-first Continue.
-- **Where it starts**: a new login in the top document of any tab, shown in its window
-  or not, its window focused or not (amendment of 2026-12-18, owner, which replaced the
-  shown-tab and focused-window checks of this delivery and of the amendment of
-  2026-12-12). A login resumed on a later page keeps its route; an automatic re-login
-  after a logout ([ADR 0062](0062-log-in-again-after-a-logout.md) A, a finished record
+  generated recipe that lacks it but whose start page types the username before
+  its first effect, and whose first effect is no `advance` with more steps after
+  it (an identifier-first Continue, which a repair would only name again), names
+  `sent` as the route it lacks ([ADR 0058](0058-automatic-recipe-removal.md) A),
+  so its start page is sent for repair under the same guards as the other routes
+  (a new top-document login at the first step, a claim per recipe and route
+  every 3 days on the device, logged as `recipe.unfit` with `route` `sent`; a
+  third missing route beside ADR 0058's `passkey` and `password`, so at most
+  three claims per recipe). A repair answer that differs from a layout only by
+  the button merges it into that layout when the layout can hold it, and writes
+  nothing when the layout already has a button or cannot hold the answer's, as
+  an identifier-first Continue.
+- **Where it starts**: a new login in the top document of any tab, shown in its
+  window or not, its window focused or not (amendment of 2026-12-18, owner,
+  which replaced the shown-tab and focused-window checks of this delivery and of
+  the amendment of 2026-12-12). A login resumed on a later page keeps its route;
+  an automatic re-login after a logout
+  ([ADR 0062](0062-log-in-again-after-a-logout.md) A, a finished record
   released), a paused site, a start at a later step
   ([ADR 0049](0049-start-at-a-later-step.md)) and an account chooser's login
-  ([ADR 0028](0028-account-chooser-login-pages.md)) never take it. A pick in the popup
-  and **Log in now** ([ADR 0088](0088-popup-manual-login.md)) may. The login record
-  refuses a `sent` login with a variant, a stop, a later start, a fill-only or sign-in
-  fill mode, a hand-off, a chooser or a frame.
-- **The wait before the press**: a `sent` login registers its wait just before the
-  press, for a `link` by email when its recipe knows only a link page, for a `code` of
-  its `sent-code` handlers' channel when it knows only code pages, and otherwise, as on
-  the first run before the judge has named the next page, for `any`: on `email` when
-  every code page is by email, and otherwise on any channel, since a link comes only by
-  email and a link page beside an SMS code page must still get its link. The service
-  seals an `any` wait's value as `{ kind: "any", value, url }`, the source's one code
-  and one link, each `null` when it gives none; an SMS and mail that matched through the
-  model give the code alone, and only a code is ever asked of the model. The page the
-  login reaches takes the one it asks for: a `sent-code` page types the code, a link
+  ([ADR 0028](0028-account-chooser-login-pages.md)) never take it. A pick in the
+  popup and **Log in now** ([ADR 0088](0088-popup-manual-login.md)) may. The
+  login record refuses a `sent` login with a variant, a stop, a later start, a
+  fill-only or sign-in fill mode, a hand-off, a chooser or a frame.
+- **The wait before the press**: a `sent` login registers its wait just before
+  the press, for a `link` by email when its recipe knows only a link page, for a
+  `code` of its `sent-code` handlers' channel when it knows only code pages, and
+  otherwise, as on the first run before the judge has named the next page, for
+  `any`: on `email` when every code page is by email, and otherwise on any
+  channel, since a link comes only by email and a link page beside an SMS code
+  page must still get its link. The service seals an `any` wait's value as
+  `{ kind: "any", value, url }`, the source's one code and one link, each `null`
+  when it gives none; an SMS and mail that matched through the model give the
+  code alone, and only a code is ever asked of the model. The page the login
+  reaches takes the one it asks for: a `sent-code` page types the code, a link
   page opens the link.
-- **The judge's `link`**: a challenge answer `link: true`, kept only when it names no
-  code and the page shows no input other than a search box (else logged as
-  `linkDropped`: `code` or `input`). The service keeps it as a handler
-  `{ kind: "link", path }` with no element, only on a `sent` login's page, never a
-  stop's or one beside the sign-in form (logged `not-sent-route`, `stop`, `beside`), and
-  a recipe without the `sent` route never holds one. The judge's instructions name it,
-  so its prompt version changed.
-- **The link page**: a `link` handler shows when its path shows without the route's fill
-  fields, and only a `sent` login reads it. With a wait that can bring a link (`link` or
-  `any`), the login ends `challenge` there and is watched, and its wait stays while it
-  is watched (the handler's log outcome is `link-wait`); without one the page is the
-  person's (`no-code-wait`).
-- **Opening the link**, once the held request brings it, only when all hold: the same
-  login is still watched in the same top document of the same tab; the link is https,
-  without user info, and its registrable domain is the site's or a learned email
-  sender's, checked again on the device; the item's username, read only then and dropped
-  at once, is not another address than the recipient (an address that cannot be compared
-  opens it, as for a code); the service matched it by the site or a learned sender,
-  never the model check, which gives a code alone (one marked `model` is refused as
-  `unreadable`); and the tab still shows the link page's origin and path, the path read
-  as observed ([ADR 0039](0039-redacted-token-path-segments.md)) so a token segment as
-  in `/login/check-email/<uuid>` matches the handler's. Then
-  `chrome.tabs.update(tabId, { url })`, once per wait however often the page is entered,
-  with nothing pressed; the value is blanked, and the watched login reads the page it
-  opens as after any move ([ADR 0029](0029-local-sign-in-state.md)) and acknowledges the
-  wait when it ends. A link not opened is told in the popup as "A sign-in link arrived
-  by email but Pateat did not open it: <why>." (another address, not a link of the site,
-  the page changed, the login ended, a second source, two matching waits). A notice
-  words what arrived: an `any` wait's value with a link alone, or with both on the link
-  page, is told as a link, one with a code as a code, each by its own channel; a notice
-  without a value is worded by what the wait awaited.
-- **The log** (`login.code-wait`) adds `link` when the login waits on the link page and
-  `opened` with `via-<step>` (`site`, `learned`); a link not opened is `ended` with its
-  reason. The link is never logged; the attempt lines of the page it opens keep its path
-  with only the names of its query parameters, as every page's line does, so a token in
-  the path itself would still be kept there.
-- **The badge and popup**: "Pateat: waiting for the sign-in link sent by email, until
-  14:05. Click to stop waiting." and "Waiting for the sign-in link sent by email — 9
-  minutes left" (Japanese "メールで届くログイン用リンクを待っています（残り 9 分）"); an
-  `any` wait reads "the code or sign-in link sent to you". Stop works as for a code.
-- **Tests**: the probe build's `demo-sent-link` recipe and its probe-only `password:
-  "empty"` fact serve the browser test, whose fake service seals a link to the
-  fixture's own `.example.test` host; the probe lists that recipe's start only with that
-  fact, so every other probe keeps its starts within the wire's bound of 32. The probe
-  item's configured passkey stands in for the vault's passkey search, as for its other
-  facts.
+- **The judge's `link`**: a challenge answer `link: true`, kept only when it
+  names no code and the page shows no input other than a search box (else logged
+  as `linkDropped`: `code` or `input`). The service keeps it as a handler
+  `{ kind: "link", path }` with no element, only on a `sent` login's page, never
+  a stop's or one beside the sign-in form (logged `not-sent-route`, `stop`,
+  `beside`), and a recipe without the `sent` route never holds one. The judge's
+  instructions name it, so its prompt version changed.
+- **The link page**: a `link` handler shows when its path shows without the
+  route's fill fields, and only a `sent` login reads it. With a wait that can
+  bring a link (`link` or `any`), the login ends `challenge` there and is
+  watched, and its wait stays while it is watched (the handler's log outcome is
+  `link-wait`); without one the page is the person's (`no-code-wait`).
+- **Opening the link**, once the held request brings it, only when all hold: the
+  same login is still watched in the same top document of the same tab; the link
+  is https, without user info, and its registrable domain is the site's or a
+  learned email sender's, checked again on the device; the item's username, read
+  only then and dropped at once, is not another address than the recipient (an
+  address that cannot be compared opens it, as for a code); the service matched
+  it by the site or a learned sender, never the model check, which gives a code
+  alone (one marked `model` is refused as `unreadable`); and the tab still shows
+  the link page's origin and path, the path read as observed
+  ([ADR 0039](0039-redacted-token-path-segments.md)) so a token segment as in
+  `/login/check-email/<uuid>` matches the handler's. Then
+  `chrome.tabs.update(tabId, { url })`, once per wait however often the page is
+  entered, with nothing pressed; the value is blanked, and the watched login
+  reads the page it opens as after any move
+  ([ADR 0029](0029-local-sign-in-state.md)) and acknowledges the wait when it
+  ends. A link not opened is told in the popup as "A sign-in link arrived by
+  email but Pateat did not open it: <why>." (another address, not a link of the
+  site, the page changed, the login ended, a second source, two matching waits).
+  A notice words what arrived: an `any` wait's value with a link alone, or with
+  both on the link page, is told as a link, one with a code as a code, each by
+  its own channel; a notice without a value is worded by what the wait awaited.
+- **The log** (`login.code-wait`) adds `link` when the login waits on the link
+  page and `opened` with `via-<step>` (`site`, `learned`); a link not opened is
+  `ended` with its reason. The link is never logged; the attempt lines of the
+  page it opens keep its path with only the names of its query parameters, as
+  every page's line does, so a token in the path itself would still be kept
+  there.
+- **The badge and popup**: "Pateat: waiting for the sign-in link sent by email,
+  until 14:05. Click to stop waiting." and "Waiting for the sign-in link sent by
+  email — 9 minutes left" (Japanese
+  "メールで届くログイン用リンクを待っています（残り 9 分）"); an `any` wait
+  reads "the code or sign-in link sent to you". Stop works as for a code.
+- **Tests**: the probe build's `demo-sent-link` recipe and its probe-only
+  `password: "empty"` fact serve the browser test, whose fake service seals a
+  link to the fixture's own `.example.test` host; the probe lists that recipe's
+  start only with that fact, so every other probe keeps its starts within the
+  wire's bound of 32. The probe item's configured passkey stands in for the
+  vault's passkey search, as for its other facts.
 
 ## Delivery 9: codes with letters and learned keywords
 
-The owner's decision of 2026-12-11 10:50 UTC (above) asked for both; the choices below
-were made by an agent while building it where the owner's words leave room, and are not
-confirmed by the owner. An independent review the same day found that keywords were
-learned only when Clef was unsure, and that a keyword matched too broadly; Claude beside
-Clef, the word boundaries, the name shape and the split between what is learned and what
-is read come from it:
+The owner's decision of 2026-12-11 10:50 UTC (above) asked for both; the choices
+below were made by an agent while building it where the owner's words leave
+room, and are not confirmed by the owner. An independent review the same day
+found that keywords were learned only when Clef was unsure, and that a keyword
+matched too broadly; Claude beside Clef, the word boundaries, the name shape and
+the split between what is learned and what is read come from it:
 
 - **The shape of a code**: 4 to 10 ASCII letters and digits, the lengths fumi's
   extractor gives (`src/verification-code.ts` at
-  [810c11a](https://github.com/risu729/fumi/commit/810c11a)), typed as fumi's `value`
-  without the spaces and hyphens its letter groups keep (`ABC-D1E` types `ABCD1E`), in
-  the letter case the text wrote. A wait's `codeLength` and a split code count its
-  characters. Masking already covered letters, however split and in any case.
-- **Typing it**: a code with a letter goes only into inputs that take letters. A number
-  or tel input, `inputmode="numeric"`, `"decimal"` or `"tel"`, or a `pattern` that
-  refuses the code (or, for a split code, its character) but takes as many digits, takes
-  digits only: the document then types nothing (`code-letters`), the login ends
-  `challenge` with the page left to the person, the log says `ended` with `letters`, and
-  the popup's notice says the code has letters but the page's code field takes digits
-  only. A pattern that refuses digits of the code's length too refuses more than
-  letters, and the fill's own checks answer it as for any value a page's pattern refuses
-  (`fill-rejected`, `input-pattern-mismatch`). A split code gets one character per
-  input.
-- **The model's keywords**: Claude's answer gains `keywords`, at most three words copied
-  from the masked sender or subject of a mail, or the masked sender or first line of an
-  SMS; a keyword the rule above refuses is dropped, never the answer with it, so the
-  check's prompt version changed. The request log keeps how many keywords came, never
-  one. The service seals the keywords the rule of what is learned takes
-  (`codeKeywordAllowed`) with a value the model matched, as `keywords` beside
-  `via: "model"`.
-- **Claude beside Clef**: Clef's yes-or-no question gives no keywords, so first only a
-  code Claude matched, one Clef was unsure of, taught any; most codes Clef matches would
-  have taught none, and the check would have run again each time. So while the wait's
-  site has no learned keyword on the source's channel (`learnKeywords`, from
-  `modelQuestions`), the service asks Claude beside Clef: the extra call starts once
-  Clef's request holds one of the owner's call slots, so it never takes the last slot
-  from the call that decides, and it runs in the same 3,500 ms budget under the same
-  credential, slot and spend rules, logged as its own judge row with its answer and how
-  many keywords came. Clef's sure answer decides; its `yes` is sealed with Claude's
-  keywords only when Claude also answered `yes` before the budget ended, and with none
-  otherwise, so a code Clef matched then teaches its sender alone. When Clef abstains or
-  fails, the Claude call already running decides, and none is made after it. An owner
-  without a Claude credential gets neither call, as before; a service without the
-  Workers AI binding asks Claude alone, whose answer has its keywords anyway. The cost
-  is one Claude call per source the check asks about, until the site and channel have a
-  keyword; a `no` Clef was sure of does not wait for it, and its call still ends,
-  charged and logged.
-- **What is learned and what is read**: the stored list, a wait's keywords and a sealed
-  value check a keyword's shape only (`codeKeywordShaped`: NFKC, 2 to 40 characters, a
-  letter, no control character, no `[code]` or `[link]`). The rule of what is worth
-  learning (`codeKeywordAllowed`: its length by writing, its name shape and the stop
-  list) applies only where a keyword is learned: the model's answer
-  (`codeSourceKeywords`), the sealed value (`learnableKeywords`) and the extension's
-  settings change (`learnedEntries`). A stored keyword the rule no longer takes, as
-  after the stop list grows, still parses, and `learnedCodeWaitSenders` leaves it out of
-  the wait instead.
+  [810c11a](https://github.com/risu729/fumi/commit/810c11a)), typed as fumi's
+  `value` without the spaces and hyphens its letter groups keep (`ABC-D1E` types
+  `ABCD1E`), in the letter case the text wrote. A wait's `codeLength` and a
+  split code count its characters. Masking already covered letters, however
+  split and in any case.
+- **Typing it**: a code with a letter goes only into inputs that take letters. A
+  number or tel input, `inputmode="numeric"`, `"decimal"` or `"tel"`, or a
+  `pattern` that refuses the code (or, for a split code, its character) but
+  takes as many digits, takes digits only: the document then types nothing
+  (`code-letters`), the login ends `challenge` with the page left to the person,
+  the log says `ended` with `letters`, and the popup's notice says the code has
+  letters but the page's code field takes digits only. A pattern that refuses
+  digits of the code's length too refuses more than letters, and the fill's own
+  checks answer it as for any value a page's pattern refuses (`fill-rejected`,
+  `input-pattern-mismatch`). A split code gets one character per input.
+- **The model's keywords**: Claude's answer gains `keywords`, at most three
+  words copied from the masked sender or subject of a mail, or the masked sender
+  or first line of an SMS; a keyword the rule above refuses is dropped, never
+  the answer with it, so the check's prompt version changed. The request log
+  keeps how many keywords came, never one. The service seals the keywords the
+  rule of what is learned takes (`codeKeywordAllowed`) with a value the model
+  matched, as `keywords` beside `via: "model"`.
+- **Claude beside Clef**: Clef's yes-or-no question gives no keywords, so first
+  only a code Claude matched, one Clef was unsure of, taught any; most codes
+  Clef matches would have taught none, and the check would have run again each
+  time. So while the wait's site has no learned keyword on the source's channel
+  (`learnKeywords`, from `modelQuestions`), the service asks Claude beside Clef:
+  the extra call starts once Clef's request holds one of the owner's call slots,
+  so it never takes the last slot from the call that decides, and it runs in the
+  same 3,500 ms budget under the same credential, slot and spend rules, logged
+  as its own judge row with its answer and how many keywords came. Clef's sure
+  answer decides; its `yes` is sealed with Claude's keywords only when Claude
+  also answered `yes` before the budget ended, and with none otherwise, so a
+  code Clef matched then teaches its sender alone. When Clef abstains or fails,
+  the Claude call already running decides, and none is made after it. An owner
+  without a Claude credential gets neither call, as before; a service without
+  the Workers AI binding asks Claude alone, whose answer has its keywords
+  anyway. The cost is one Claude call per source the check asks about, until the
+  site and channel have a keyword; a `no` Clef was sure of does not wait for it,
+  and its call still ends, charged and logged.
+- **What is learned and what is read**: the stored list, a wait's keywords and a
+  sealed value check a keyword's shape only (`codeKeywordShaped`: NFKC, 2 to 40
+  characters, a letter, no control character, no `[code]` or `[link]`). The rule
+  of what is worth learning (`codeKeywordAllowed`: its length by writing, its
+  name shape and the stop list) applies only where a keyword is learned: the
+  model's answer (`codeSourceKeywords`), the sealed value (`learnableKeywords`)
+  and the extension's settings change (`learnedEntries`). A stored keyword the
+  rule no longer takes, as after the stop list grows, still parses, and
+  `learnedCodeWaitSenders` leaves it out of the wait instead.
 - **One list**: a keyword is an entry of the same synced `codeSenders` list,
   `{ site, channel, keyword, learnedAt }` beside a sender's
-  `{ site, channel, sender, learnedAt }`, so senders and keywords share its 300 entries
-  and 32 KiB, its merge between devices and its eviction of the oldest learned; one
-  entry per site, channel and keyword after NFKC and ignoring letter case. The list
-  keeps its name.
-- **A keyword is per channel**: one learned from an SMS matches SMS only, and one
-  learned from mail matches mail only, as a sender is.
-- **Where it is read**: in a mail's sender and subject, or an SMS's sender and text, as
-  masked for the model, so a keyword is never found inside a link or a code; an SMS with
-  a WebOTP line for another host is never matched by a keyword, as it is never asked
-  about. A mail's text is neither read for a keyword nor learned from: the authenticated
-  domain learned with the same code already matches that sender's mail, and any mail may
-  quote a name in its text. Chosen against learning from a mail's text too, as such a
-  keyword could only match a later subject.
-- **Word boundaries**: a keyword matches only with a boundary on both sides, for Latin
-  and Chinese, Japanese or Korean writing alike (above). Hiragana ends a word because
-  Japanese writes particles after a name (`SMBCからの`), unless the keyword's own end is
-  Hiragana (`ゆうちょ`), where the next Hiragana carries it on. The dot is punctuation,
-  so a learned `SMBC` is found in `smbc.co.jp`. Two characters stay enough for a keyword
-  of Chinese, Japanese or Korean writing (`楽天`): with a boundary needed on both sides,
-  `楽天` is never found inside `楽天銀行`, so a minimum of three would only refuse short
-  names.
-- **Learning**: the same gate as a sender's (delivery 6): a code Pateat typed that the
-  model matched, followed straight by `authenticated`. The sender and keywords are
-  written in one settings change; an entry the contract refuses, or a keyword the rule
-  of what is learned refuses, is left out, and the log line `learned` carries how many
-  keywords were learned, never a keyword.
+  `{ site, channel, sender, learnedAt }`, so senders and keywords share its 300
+  entries and 32 KiB, its merge between devices and its eviction of the oldest
+  learned; one entry per site, channel and keyword after NFKC and ignoring
+  letter case. The list keeps its name.
+- **A keyword is per channel**: one learned from an SMS matches SMS only, and
+  one learned from mail matches mail only, as a sender is.
+- **Where it is read**: in a mail's sender and subject, or an SMS's sender and
+  text, as masked for the model, so a keyword is never found inside a link or a
+  code; an SMS with a WebOTP line for another host is never matched by a
+  keyword, as it is never asked about. A mail's text is neither read for a
+  keyword nor learned from: the authenticated domain learned with the same code
+  already matches that sender's mail, and any mail may quote a name in its text.
+  Chosen against learning from a mail's text too, as such a keyword could only
+  match a later subject.
+- **Word boundaries**: a keyword matches only with a boundary on both sides, for
+  Latin and Chinese, Japanese or Korean writing alike (above). Hiragana ends a
+  word because Japanese writes particles after a name (`SMBCからの`), unless the
+  keyword's own end is Hiragana (`ゆうちょ`), where the next Hiragana carries it
+  on. The dot is punctuation, so a learned `SMBC` is found in `smbc.co.jp`. Two
+  characters stay enough for a keyword of Chinese, Japanese or Korean writing
+  (`楽天`): with a boundary needed on both sides, `楽天` is never found inside
+  `楽天銀行`, so a minimum of three would only refuse short names.
+- **Learning**: the same gate as a sender's (delivery 6): a code Pateat typed
+  that the model matched, followed straight by `authenticated`. The sender and
+  keywords are written in one settings change; an entry the contract refuses, or
+  a keyword the rule of what is learned refuses, is left out, and the log line
+  `learned` carries how many keywords were learned, never a keyword.
 
 ## Delivery
 
 1. This ADR and the plan.
 2. The service: `CodeWaits`, `/v1/code-waits`, and tests with synthetic offers.
-3. The extension: registering, holding, acknowledging and removing a wait, with the
-   wait key.
+3. The extension: registering, holding, acknowledging and removing a wait, with
+   the wait key.
 4. The learned senders: the synced list and the wait's `senders`.
 5. `FumiOffer`, after fumi's changes are deployed, with the model check.
 6. The `sent-code` handler and its judge side, which also learns senders.
@@ -796,84 +855,92 @@ is read come from it:
 
 ## Amendment 2026-12-11: the `sent` route on an item's first login, and its reason
 
-**Problem.** On 2026-12-11 at 15:56 UTC, in the owner's Chrome on build `eaee36bb`, the
-owner pressed **Log in now** on `https://zenn.dev/enter` and `https://sizu.me/enter`
-with items that hold the email as their username and neither a password nor a passkey.
-Each page got a generated recipe that types the email and presses its button
-(確認コードを送信, メールを送信) as an `advance`, without the `sent` route. The login
-was refused with `no-route` `password-empty:no-passkey`, and the popup said "the vault
-item has neither a password nor a passkey": no repair was asked to learn the `sent`
-button, so no mail was sent. The `sent` route's account was resolved with the slots of
-the route as the recipe holds it, none for a recipe without the route, so an item with
-no saved binding for the recipe, as on its first login there, found no binding
-(`binding-not-found`) and the route was dropped without a word.
+**Problem.** On 2026-12-11 at 15:56 UTC, in the owner's Chrome on build
+`eaee36bb`, the owner pressed **Log in now** on `https://zenn.dev/enter` and
+`https://sizu.me/enter` with items that hold the email as their username and
+neither a password nor a passkey. Each page got a generated recipe that types
+the email and presses its button (確認コードを送信, メールを送信) as an
+`advance`, without the `sent` route. The login was refused with `no-route`
+`password-empty:no-passkey`, and the popup said "the vault item has neither a
+password nor a passkey": no repair was asked to learn the `sent` button, so no
+mail was sent. The `sent` route's account was resolved with the slots of the
+route as the recipe holds it, none for a recipe without the route, so an item
+with no saved binding for the recipe, as on its first login there, found no
+binding (`binding-not-found`) and the route was dropped without a word.
 
-**Decision** (owner, 2026-12-11 15:57 UTC in the Real Chrome thread: the popup's reason
-should change, since such an item now has a way in):
+**Decision** (owner, 2026-12-11 15:57 UTC in the Real Chrome thread: the popup's
+reason should change, since such an item now has a way in):
 
-- The `sent` route is resolved with the `username` slot alone, also on a recipe that
-  lacks the route, so an item's first login on the site reaches the repair of ADR 0058 A
-  that learns the button.
-- Where an item holds a username the account may fill and no password, and the password
-  route's refusal is `password-empty:no-passkey`, the refusal's detail is instead
-  `sent-not-taken:<why>`, naming why the `sent` route was not taken: the login was no
-  new one in a top document (`frame`, `relogin`, `resumed`, `later-start`, `chooser`;
-  `tab-not-shown` until the amendment of 2026-12-18), another way was chosen
-  (`sso-handoff`, `sign-in-fill`, `method-picked`), the vault could not tell about
-  passkeys (`passkey-unknown`), the recipe's route does not fit (`route-unfit`), the
-  window was not focused (`window-unfocused`, until the amendment of 2026-12-18), the
-  recipe cannot learn the route (`not-learnable`), or its repair did not start
-  (`repair-<condition>`, as `repair-recipe-in-use`). The popup says "the vault item has
-  only a username, and Pateat did not have the site send a sign-in email" with that
-  reason. A login kept from the route before the item was read searches no passkey for
-  it. The detail stays `password-empty:no-passkey` on a paused site, whose pick answers
-  `paused-no-password` from it ([ADR 0062](0062-log-in-again-after-a-logout.md)), in a
-  plan on a later page or step, and for an item whose account the `sent` route cannot
-  resolve or that the site only fills.
+- The `sent` route is resolved with the `username` slot alone, also on a recipe
+  that lacks the route, so an item's first login on the site reaches the repair
+  of ADR 0058 A that learns the button.
+- Where an item holds a username the account may fill and no password, and the
+  password route's refusal is `password-empty:no-passkey`, the refusal's detail
+  is instead `sent-not-taken:<why>`, naming why the `sent` route was not taken:
+  the login was no new one in a top document (`frame`, `relogin`, `resumed`,
+  `later-start`, `chooser`; `tab-not-shown` until the amendment of 2026-12-18),
+  another way was chosen (`sso-handoff`, `sign-in-fill`, `method-picked`), the
+  vault could not tell about passkeys (`passkey-unknown`), the recipe's route
+  does not fit (`route-unfit`), the window was not focused (`window-unfocused`,
+  until the amendment of 2026-12-18), the recipe cannot learn the route
+  (`not-learnable`), or its repair did not start (`repair-<condition>`, as
+  `repair-recipe-in-use`). The popup says "the vault item has only a username,
+  and Pateat did not have the site send a sign-in email" with that reason. A
+  login kept from the route before the item was read searches no passkey for it.
+  The detail stays `password-empty:no-passkey` on a paused site, whose pick
+  answers `paused-no-password` from it
+  ([ADR 0062](0062-log-in-again-after-a-logout.md)), in a plan on a later page
+  or step, and for an item whose account the `sent` route cannot resolve or that
+  the site only fills.
 
-**Follow-up** (2026-12-11 17:28 UTC, `https://sizu.me/enter` on build `89ae74a6`, the
-owner pressing **Log in now**): the repair was sent, but Clef answered it, as it
-answered the page's first generation ([ADR 0083](0083-clef-first-for-sign-in-forms.md)),
-and Clef never names the button that sends a code or link, so the answer had no `sent`
-and nothing was learned; the next login found the repair not due for 3 days and said
-only "the vault item has neither a password nor a passkey". So:
+**Follow-up** (2026-12-11 17:28 UTC, `https://sizu.me/enter` on build
+`89ae74a6`, the owner pressing **Log in now**): the repair was sent, but Clef
+answered it, as it answered the page's first generation
+([ADR 0083](0083-clef-first-for-sign-in-forms.md)), and Clef never names the
+button that sends a code or link, so the answer had no `sent` and nothing was
+learned; the next login found the repair not due for 3 days and said only "the
+vault item has neither a password nor a passkey". So:
 
-- A start page asked for an item with a `username` slot and no `password` slot goes to
-  Claude without asking Clef, as a passkey-only page does: only Claude names the
-  `sent` route's button. This also covers the page's first generation, so such a
-  recipe has the route from the start. The service sees only the slots, so a start page
-  asked for an item with a passkey and no password, an SSO hand-off's username alone, or
-  an item whose password the account may not fill goes to Claude too, at Claude's cost;
-  and a page also matched by an item with a password still goes to Clef first.
+- A start page asked for an item with a `username` slot and no `password` slot
+  goes to Claude without asking Clef, as a passkey-only page does: only Claude
+  names the `sent` route's button. This also covers the page's first generation,
+  so such a recipe has the route from the start. The service sees only the
+  slots, so a start page asked for an item with a passkey and no password, an
+  SSO hand-off's username alone, or an item whose password the account may not
+  fill goes to Claude too, at Claude's cost; and a page also matched by an item
+  with a password still goes to Clef first.
 - When the `sent` route's repair is not sent, the refusal's detail is
-  `sent-not-taken:repair-<outcome>`: `repair-not-due` (popup: the recipe was sent to
-  learn the button less than 3 days ago), `repair-not-sent`, or the answer's outcome
-  when the repair got no recipe back (`repair-abstained` and `repair-failed`: the popup
-  says the AI was asked but named no button).
+  `sent-not-taken:repair-<outcome>`: `repair-not-due` (popup: the recipe was
+  sent to learn the button less than 3 days ago), `repair-not-sent`, or the
+  answer's outcome when the repair got no recipe back (`repair-abstained` and
+  `repair-failed`: the popup says the AI was asked but named no button).
 
 ## Amendment 2026-12-12: a press in the popup and the focused window
 
-Replaced by the amendment of 2026-12-18 "the `sent` route logs in in a background tab".
+Replaced by the amendment of 2026-12-18 "the `sent` route logs in in a
+background tab".
 
-**Problem.** On 2026-12-12 at 01:54 UTC, in the owner's Chrome on build `9399495`, the
-owner pressed **Log in now** on `https://zenn.dev/enter` with a username-only item. The
-repair learned the `sent` route, but the login was refused with `no-route`
-`sent-not-taken:window-unfocused`: while the toolbar popup is open, Chrome reads the
-page's window as not focused (`windows.get(tab.windowId).focused` is false), so a press
-in the popup could never take the route.
+**Problem.** On 2026-12-12 at 01:54 UTC, in the owner's Chrome on build
+`9399495`, the owner pressed **Log in now** on `https://zenn.dev/enter` with a
+username-only item. The repair learned the `sent` route, but the login was
+refused with `no-route` `sent-not-taken:window-unfocused`: while the toolbar
+popup is open, Chrome reads the page's window as not focused
+(`windows.get(tab.windowId).focused` is false), so a press in the popup could
+never take the route.
 
-**Decision** (by an agent, fixing a check that delivery 8 meant for windows nobody
-looks at): a login whose account was picked in the popup for that page (`source`
-`pick`, which **Log in now** also is, and not a pick carried on from an earlier login,
-as one past an account switch) skips the focused-window check; the tab was the one its
-window shows when the login was admitted (`tab-not-shown`). A login the page starts by
-itself is still checked.
+**Decision** (by an agent, fixing a check that delivery 8 meant for windows
+nobody looks at): a login whose account was picked in the popup for that page
+(`source` `pick`, which **Log in now** also is, and not a pick carried on from
+an earlier login, as one past an account switch) skips the focused-window check;
+the tab was the one its window shows when the login was admitted
+(`tab-not-shown`). A login the page starts by itself is still checked.
 
 ## Amendment 2026-12-18: a mailed code's tel input with no ID, name or label
 
-**Problem.** On 2026-12-18 at 17:08 UTC, in the owner's Chrome on build `7a18c62`, the
-`sent` route pressed **送信する** on `https://zenn.dev/enter` and Zenn mailed its code.
-The dialog then showed the code's input 0.9 s after the press:
+**Problem.** On 2026-12-18 at 17:08 UTC, in the owner's Chrome on build
+`7a18c62`, the `sent` route pressed **送信する** on `https://zenn.dev/enter` and
+Zenn mailed its code. The dialog then showed the code's input 0.9 s after the
+press:
 
 ```html
 <p><code>ADDRESS</code>に確認コードが送信されました。次のフィールドに入力してください。</p>
@@ -881,76 +948,83 @@ The dialog then showed the code's input 0.9 s after the press:
 <button disabled>送信する</button>
 ```
 
-The judge's description (inference log `01a28a20-0393-73c7-8966-7d94bdf25482`) held the
-page's buttons alone, with no input: a tel input with no `maxlength` was no sign-in
-field on a signed-in page (`mayBeSignIn`), so it needed a lasting attribute, and it has
-none; its only name, the placeholder, holds a run of digits, which a locator never
-carried. The judge had kept `unclear` for that description on 2026-12-12, answered
-`already-judged`, and the login ended `unknown-submit` with the mailed code untyped.
+The judge's description (inference log `01a28a20-0393-73c7-8966-7d94bdf25482`)
+held the page's buttons alone, with no input: a tel input with no `maxlength`
+was no sign-in field on a signed-in page (`mayBeSignIn`), so it needed a lasting
+attribute, and it has none; its only name, the placeholder, holds a run of
+digits, which a locator never carried. The judge had kept `unclear` for that
+description on 2026-12-12, answered `already-judged`, and the login ended
+`unknown-submit` with the mailed code untyped.
 
-**Decision** (by an agent, fixing the fault the owner reported on 2026-12-18 17:08 UTC,
-「ログイン完了判定がおかしい」):
+**Decision** (by an agent, fixing the fault the owner reported on 2026-12-18
+17:08 UTC, 「ログイン完了判定がおかしい」):
 
-- A tel input that declares no `maxlength` (or one past 1024) and whose `autocomplete`
-  names nothing the description shows but `off` may be a `totp` or `sent-code` handler's
-  code field when the judge names it (`judgedCodeInput` on the service, `judgedTelInput`
-  in the extension's fill rule for `otp`). This reverses the line of ADR 0027's
-  amendment of 2026-11-07 that kept such an input out as a phone number's: the same
-  holds for the numeric text input that amendment took, and there too the judge's
-  answer, on a page whose words say where the code comes from, is what names it a code.
-  `isCodeField` is unchanged, so it makes no page a code page anywhere else.
-- On a signed-in page's description, the page's only such tel input counts as a field
-  that may be a sign-in field: it is located by its visible name as a login page's field
-  is, and one nothing can locate leaves the page incomplete (`unlocated-field`). Two or
-  more, as a phone number's parts, do not count.
-- A field's visible name (ADR 0037) reads each run of four or more digits as `[number]`,
-  as the page's description writes it, on every side that compares it (the locator
-  index, the description and the executor), so Zenn's field is
-  `{ "by": "label", "value": "[number]-[number]" }` and no digit leaves the page. A
-  name that holds `@` or three masking characters keeps its digits, so an address such
-  as `taro1990@example.com` is still refused whole rather than sent as
-  `taro[number]@example.com`. No stored locator holds such a run, as one was never
-  sent, so none stops matching.
+- A tel input that declares no `maxlength` (or one past 1024) and whose
+  `autocomplete` names nothing the description shows but `off` may be a `totp`
+  or `sent-code` handler's code field when the judge names it (`judgedCodeInput`
+  on the service, `judgedTelInput` in the extension's fill rule for `otp`). This
+  reverses the line of ADR 0027's amendment of 2026-11-07 that kept such an
+  input out as a phone number's: the same holds for the numeric text input that
+  amendment took, and there too the judge's answer, on a page whose words say
+  where the code comes from, is what names it a code. `isCodeField` is
+  unchanged, so it makes no page a code page anywhere else.
+- On a signed-in page's description, the page's only such tel input counts as a
+  field that may be a sign-in field: it is located by its visible name as a
+  login page's field is, and one nothing can locate leaves the page incomplete
+  (`unlocated-field`). Two or more, as a phone number's parts, do not count.
+- A field's visible name (ADR 0037) reads each run of four or more digits as
+  `[number]`, as the page's description writes it, on every side that compares
+  it (the locator index, the description and the executor), so Zenn's field is
+  `{ "by": "label", "value": "[number]-[number]" }` and no digit leaves the
+  page. A name that holds `@` or three masking characters keeps its digits, so
+  an address such as `taro1990@example.com` is still refused whole rather than
+  sent as `taro[number]@example.com`. No stored locator holds such a run, as one
+  was never sent, so none stops matching.
 - The page's first code field (`firstCodeField`) is, after a code field and a
-  split code's first input, the page's only tel input that `judgedCodeInput` takes,
-  whatever text inputs it shows, so the texts near it are carried and its page's code
-  source is read from them. A plain text input's are not, as a page's only text input
-  is as often a search box. Since such a tel input may as well be a phone number's, its
-  page also carries the texts near its buttons, as a page without a code field does.
+  split code's first input, the page's only tel input that `judgedCodeInput`
+  takes, whatever text inputs it shows, so the texts near it are carried and its
+  page's code source is read from them. A plain text input's are not, as a
+  page's only text input is as often a search box. Since such a tel input may as
+  well be a phone number's, its page also carries the texts near its buttons, as
+  a page without a code field does.
 
-The kept `unclear` row does not answer the page again: its inputs' digest now holds the
-tel input, so the judge sees the page afresh.
+The kept `unclear` row does not answer the page again: its inputs' digest now
+holds the tel input, so the judge sees the page afresh.
 
 ## Amendment 2026-12-18: a page refused out of view starts once shown
 
-Replaced by the amendment of 2026-12-18 "the `sent` route logs in in a background tab".
+Replaced by the amendment of 2026-12-18 "the `sent` route logs in in a
+background tab".
 
-**Problem.** On 2026-12-18 from 16:38 to 17:06 UTC, in the owner's Chrome, Zenn's
-`/enter` was refused `no-route` `sent-not-taken:tab-not-shown` every one or two minutes,
-and `window-unfocused` once the popup opened: the page had announced while its tab was
-behind another, and nothing asked it again once the owner looked at it, so the login
-never started by itself (「そもそもログイン自動でするべき」).
+**Problem.** On 2026-12-18 from 16:38 to 17:06 UTC, in the owner's Chrome,
+Zenn's `/enter` was refused `no-route` `sent-not-taken:tab-not-shown` every one
+or two minutes, and `window-unfocused` once the popup opened: the page had
+announced while its tab was behind another, and nothing asked it again once the
+owner looked at it, so the login never started by itself
+(「そもそもログイン自動でするべき」).
 
-**Decision** (by an agent, fixing that fault): when a tab becomes the one its window
-shows (`tabs.onActivated`), or a window takes the focus (`windows.onFocusChanged`, for
-the tab it shows), a top document of that tab whose last login was refused `no-route`
-only as `sent-not-taken:tab-not-shown` or `sent-not-taken:window-unfocused` is asked to
-announce again (`login.reconnect`, `retryShownSent`). Its login then runs every check
-again, the shown tab and focused window included, as on a page opened in view. Nothing
-waits for a time; a page refused for any other reason is not asked. Any activation
-counts, however long after the refusal, as Chrome's own choice of the next tab when one
-closes does: the page is then the one its window shows, as a page opened in view is.
+**Decision** (by an agent, fixing that fault): when a tab becomes the one its
+window shows (`tabs.onActivated`), or a window takes the focus
+(`windows.onFocusChanged`, for the tab it shows), a top document of that tab
+whose last login was refused `no-route` only as `sent-not-taken:tab-not-shown`
+or `sent-not-taken:window-unfocused` is asked to announce again
+(`login.reconnect`, `retryShownSent`). Its login then runs every check again,
+the shown tab and focused window included, as on a page opened in view. Nothing
+waits for a time; a page refused for any other reason is not asked. Any
+activation counts, however long after the refusal, as Chrome's own choice of the
+next tab when one closes does: the page is then the one its window shows, as a
+page opened in view is.
 
 ## Amendment 2026-12-18: the popup says the tab closed only when it did
 
-**Problem.** On 2026-12-18 at 17:08 UTC Zenn's login ended `unknown-submit` with its tab
-still open on the code's page, and the popup said "A code arrived by email or SMS but
-Pateat did not type it: the login ended before Pateat could type it, as when its tab was
-closed", which the owner read as wrong.
+**Problem.** On 2026-12-18 at 17:08 UTC Zenn's login ended `unknown-submit` with
+its tab still open on the code's page, and the popup said "A code arrived by
+email or SMS but Pateat did not type it: the login ended before Pateat could
+type it, as when its tab was closed", which the owner read as wrong.
 
-**Decision** (by an agent): a code or link the login never read is told with the reason
-`closed` only when its wait ended because its tab was closed, and otherwise with
-`ended`; a link's notice says "open" in place of "type":
+**Decision** (by an agent): a code or link the login never read is told with the
+reason `closed` only when its wait ended because its tab was closed, and
+otherwise with `ended`; a link's notice says "open" in place of "type":
 
 - `closed`: "its tab was closed before Pateat could type it",
   「Pateat が入力する前にタブが閉じられました」.
@@ -959,50 +1033,56 @@ closed", which the owner read as wrong.
 
 ## Amendment 2026-12-18: the code input's own label says the code was sent
 
-**Problem.** On 2026-12-18 at 19:23 UTC, in the owner's Chrome on build `85f06c4`,
-Zenn's `/enter` started its login by itself and the judge named its code page `email`
-with the `sent-code` handler, but the handler was never entered (`login.handler`
-`not-shown`, `code-not-sent`): the extension read no word saying a code was sent. Zenn
-writes `<p><code>ADDRESS</code>に確認コードが送信されました。…</p>` before its input.
+**Problem.** On 2026-12-18 at 19:23 UTC, in the owner's Chrome on build
+`85f06c4`, Zenn's `/enter` started its login by itself and the judge named its
+code page `email` with the `sent-code` handler, but the handler was never
+entered (`login.handler` `not-shown`, `code-not-sent`): the extension read no
+word saying a code was sent. Zenn writes
+`<p><code>ADDRESS</code>に確認コードが送信されました。…</p>` before its input.
 The `code` element makes the paragraph no text near the field
-([ADR 0027](0027-per-account-login-routes.md)), and the paragraph is the input's label
-only, which the service reads (`judgedCodeSource`) and the extension did not
-(`codeFieldSource`).
+([ADR 0027](0027-per-account-login-routes.md)), and the paragraph is the input's
+label only, which the service reads (`judgedCodeSource`) and the extension did
+not (`codeFieldSource`).
 
-**Decision** (by an agent, fixing that fault): the extension reads a code field's own
-label (`fieldLabel`, with its addresses as `[email]`) and placeholder too, as the
-service reads a judged page's, so both read the same words.
+**Decision** (by an agent, fixing that fault): the extension reads a code
+field's own label (`fieldLabel`, with its addresses as `[email]`) and
+placeholder too, as the service reads a judged page's, so both read the same
+words.
 
 ## Amendment 2026-12-18: the `sent` route logs in in a background tab
 
-**Problem.** Delivery 8 let the `sent` route start only in the tab its window shows, in
-the focused window, so that a window restored at startup or left behind another would
-never send a mail; that was an agent's choice, never the owner's. On 2026-12-18 at
-19:15 UTC Zenn's `/enter`, opened in a background tab, was refused
-`sent-not-taken:tab-not-shown`, and started only once the owner switched to it.
+**Problem.** Delivery 8 let the `sent` route start only in the tab its window
+shows, in the focused window, so that a window restored at startup or left
+behind another would never send a mail; that was an agent's choice, never the
+owner's. On 2026-12-18 at 19:15 UTC Zenn's `/enter`, opened in a background tab,
+was refused `sent-not-taken:tab-not-shown`, and started only once the owner
+switched to it.
 
-**Decision** (owner, 19:23 UTC (04:23 JST, 12-19), in the owner's Chrome thread: "why do
-we need to open the tab. it should log in in the background"): the `sent` route starts
-in any tab, shown or not, in any window, focused or not, as the password and passkey
-routes already do. The `tab-not-shown` and `window-unfocused` refusals, the skip of the
-focus check for a popup pick (amendment of 2026-12-12) and the retry once shown
-(amendment "a page refused out of view starts once shown") go. Every other guard stays:
-only a new login in a top document, never an automatic re-login after a logout, a paused
-site, a resumed login, a later step's start or an account chooser's login, and the limit
-of [ADR 0062](0062-log-in-again-after-a-logout.md) C on repeated automatic logins. No
-new limit is added: a sign-in page Chrome restores at startup now sends its mail as any
-newly opened one does.
+**Decision** (owner, 19:23 UTC (04:23 JST, 12-19), in the owner's Chrome thread:
+"why do we need to open the tab. it should log in in the background"): the
+`sent` route starts in any tab, shown or not, in any window, focused or not, as
+the password and passkey routes already do. The `tab-not-shown` and
+`window-unfocused` refusals, the skip of the focus check for a popup pick
+(amendment of 2026-12-12) and the retry once shown (amendment "a page refused
+out of view starts once shown") go. Every other guard stays: only a new login in
+a top document, never an automatic re-login after a logout, a paused site, a
+resumed login, a later step's start or an account chooser's login, and the limit
+of [ADR 0062](0062-log-in-again-after-a-logout.md) C on repeated automatic
+logins. No new limit is added: a sign-in page Chrome restores at startup now
+sends its mail as any newly opened one does.
 
 ## Amendment 2026-12-18: the popup says the page was left to the person
 
-**Problem.** On 2026-12-18 at 19:23 UTC Zenn's login left the code's page to the owner
-and watched it, and the popup showed both "Waiting for you to finish the site's other
-step, such as a code" and "A code arrived by email or SMS but Pateat did not type it:
-the login had ended before Pateat could type it", which read as a contradiction.
+**Problem.** On 2026-12-18 at 19:23 UTC Zenn's login left the code's page to the
+owner and watched it, and the popup showed both "Waiting for you to finish the
+site's other step, such as a code" and "A code arrived by email or SMS but
+Pateat did not type it: the login had ended before Pateat could type it", which
+read as a contradiction.
 
-**Decision** (by an agent): a code or link the login never read because it had left the
-page to the person and watched it (the login settled or watching, not ended) is told
-with the new reason `left`, and `ended` stays for a login that ended:
+**Decision** (by an agent): a code or link the login never read because it had
+left the page to the person and watched it (the login settled or watching, not
+ended) is told with the new reason `left`, and `ended` stays for a login that
+ended:
 
 - code: "Pateat had already left the code's page to you",
   「Pateat はコードのページの入力をすでに手動に任せていました」.

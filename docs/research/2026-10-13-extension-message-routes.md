@@ -1,16 +1,18 @@
 # Extension message routes and @webext-core/messaging
 
 Researched: 2026-10-13, from the repository at
-[`281362e`](https://github.com/risu729/pateat/commit/281362e) (main) and the published
-`@webext-core/messaging` 4.0.0 package. The owner asked what sends messages where inside
-the extension before `@webext-core/messaging` (approved in
+[`281362e`](https://github.com/risu729/pateat/commit/281362e) (main) and the
+published `@webext-core/messaging` 4.0.0 package. The owner asked what sends
+messages where inside the extension before `@webext-core/messaging` (approved in
 [development.md](../development.md)) was adopted. Line numbers are at `281362e`.
-Routes that exist only in probe builds (`login.probe.*`, `crypto.probe`) are left out.
+Routes that exist only in probe builds (`login.probe.*`, `crypto.probe`) are
+left out.
 
 ## Routes
 
-Every route goes through the background service worker. Extension pages do not message
-each other, and tabs do not message each other; only the background sends into a tab.
+Every route goes through the background service worker. Extension pages do not
+message each other, and tabs do not message each other; only the background
+sends into a tab.
 
 | Route | From and to | Mechanism | Main types | Receiver's checks |
 | --- | --- | --- | --- | --- |
@@ -26,31 +28,33 @@ each other, and tabs do not message each other; only the background sends into a
 
 `src/login/runtime.ts:2470` sends with both `frameId` and `documentId`, as
 [architecture.md](../architecture.md) requires for tabs, frames and documents. A
-`documentId` changes on every navigation or reload, while `tabId` and `frameId` stay the
-same. If the page navigates just before `login.execute` is sent, a send by `frameId`
-alone is delivered to the new document. Its content script drops it because the token
-differs, but the password has already reached another site's renderer. With the
-`documentId`, Chrome refuses delivery because the old document is gone, and the
-background stops the login. The renderer exposure is inferred from Chrome's documented
-delivery rules; the code comments do not state it.
+`documentId` changes on every navigation or reload, while `tabId` and `frameId`
+stay the same. If the page navigates just before `login.execute` is sent, a send
+by `frameId` alone is delivered to the new document. Its content script drops it
+because the token differs, but the password has already reached another site's
+renderer. With the `documentId`, Chrome refuses delivery because the old
+document is gone, and the background stops the login. The renderer exposure is
+inferred from Chrome's documented delivery rules; the code comments do not state
+it.
 
 ## What @webext-core/messaging 4.0.0 covers
 
 Read from the package's type definitions and `dist/index.mjs`; nothing was run.
 
-- `defineExtensionMessaging` can carry routes A, D1 and E2: one typed `onMessage` per
-  type replaces the long `if` chain in the background's listener
-  (`entrypoints/background.ts:391`). Sender checks and Valibot validation stay in each
-  handler.
+- `defineExtensionMessaging` can carry routes A, D1 and E2: one typed
+  `onMessage` per type replaces the long `if` chain in the background's listener
+  (`entrypoints/background.ts:391`). Sender checks and Valibot validation stay
+  in each handler.
 - It cannot carry D2. Its tab target is `{ tabId, frameId? }`, and it calls
-  `chrome.tabs.sendMessage` with `{ frameId }` only, so there is no way to pass a
-  `documentId`.
+  `chrome.tabs.sendMessage` with `{ frameId }` only, so there is no way to pass
+  a `documentId`.
 - The same tab path does not read `chrome.runtime.lastError`. A failed delivery
-  resolves to nothing, and the messenger then throws a generic `No response` error
-  instead of Chrome's reason.
+  resolves to nothing, and the messenger then throws a generic `No response`
+  error instead of Chrome's reason.
 - It has no Port support, so routes B and C stay as they are.
-- `@webext-core/messaging/page` has `defineWindowMessaging` (over `window.postMessage`)
-  and `defineCustomEventMessaging`, which could carry E1's shape. E1 is a channel the
-  page can forge, so the isolated-world checks stay either way.
-- Every message is wrapped as `{ id, type, data, timestamp }`, so a sender and its
-  receiver change in the same pull request.
+- `@webext-core/messaging/page` has `defineWindowMessaging` (over
+  `window.postMessage`) and `defineCustomEventMessaging`, which could carry E1's
+  shape. E1 is a channel the page can forge, so the isolated-world checks stay
+  either way.
+- Every message is wrapped as `{ id, type, data, timestamp }`, so a sender and
+  its receiver change in the same pull request.

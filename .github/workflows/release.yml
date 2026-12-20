@@ -5,7 +5,7 @@ name: Extension release
 # GitHub Release; its source is the tag's own archive (docs/delivery.md#extension-releases).
 # Nothing here uploads to the Chrome Web Store or uses a signing key.
 
-"on":
+'on':
   push:
     branches:
       - main
@@ -25,7 +25,7 @@ defaults:
   run:
     shell: bash
 env:
-  CI: "true"
+  CI: 'true'
 jobs:
   release-please:
     name: Release PR
@@ -50,8 +50,8 @@ jobs:
         with:
           client-id: ${{ vars.BOT_APP_CLIENT_ID }}
           private-key: ${{ secrets.BOT_PRIVATE_KEY }}
-          permission-contents: write # for the release PR branch, the tag and the draft release
-          permission-pull-requests: write # for the release PR
+          permission-contents: write  # for the release PR branch, the tag and the draft release
+          permission-pull-requests: write  # for the release PR
       - name: Update the release PR, or tag and draft a merged one
         uses: googleapis/release-please-action@v5.0.4
         id: release
@@ -71,7 +71,7 @@ jobs:
       contents: read
     env:
       # The release build leaves debug logging off (ADR 0019).
-      PATEAT_RELEASE: "true"
+      PATEAT_RELEASE: 'true'
       PATEAT_REVISION: ${{ needs.release-please.outputs.sha || github.sha }}
     outputs:
       version: ${{ steps.pack.outputs.version }}
@@ -83,7 +83,7 @@ jobs:
       - uses: $/.github/actions/setup
         with:
           # Release tools come from the lockfile's downloads, not a cache another run wrote.
-          cache: "false"
+          cache: 'false'
       - name: Check the pinned SDK source metadata
         run: mise run check:sdk-source
       - name: Build and zip the release extension
@@ -132,7 +132,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
-      contents: write # Upload the files to the draft release and publish it.
+      contents: write  # Upload the files to the draft release and publish it.
     env:
       TAG: ${{ needs.release-please.outputs.tag }}
       REVISION: ${{ needs.release-please.outputs.sha }}

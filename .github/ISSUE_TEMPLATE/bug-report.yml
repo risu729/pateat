@@ -1,7 +1,7 @@
 name: Bug report
 description: Pateat did something wrong, or nothing where it should act.
 labels:
-  - "type: bug"
+  - 'type: bug'
 body:
   - type: markdown
     attributes:
@@ -24,7 +24,7 @@ body:
     attributes:
       label: Build
       description: Link to the commit the extension was built from.
-      placeholder: "[5467900](https://github.com/risu729/pateat/commit/5467900)"
+      placeholder: '[5467900](https://github.com/risu729/pateat/commit/5467900)'
     validations:
       required: true
   - type: dropdown

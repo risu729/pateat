@@ -1,50 +1,53 @@
 # ADR 0049: A login may start at a later step its page shows
 
-Status: accepted by the owner on 2026-10-18 at 01:40 UTC. On 2026-10-16 at 08:32 UTC the
-owner asked 「レシピは途中のページからも始められる方がいいと思うのですが、どう？
-再ログインで任意のページからログアウトしてサインインが必要になりますよね？」 (recipes
-should be able to start from a page in the middle too; after a logout, signing in again
-can start from any page). Shown plan A below with its press rule as a choice, the owner
-answered 「1 ステップ目と同じ」 (the same as a first step). Implemented (local tests and
-a synthetic end-to-end test; not yet checked on a real site). Amends
-[ADR 0013](0013-service-held-recipes-and-settings.md#recipe-lookup) (an attempt starts
-only at a recipe's first step),
-[ADR 0016](0016-recipe-generation-trigger.md#pages-where-no-recipe-starts) (a page where
-a later step shows is not sent),
+Status: accepted by the owner on 2026-10-18 at 01:40 UTC. On 2026-10-16 at 08:32
+UTC the owner asked
+「レシピは途中のページからも始められる方がいいと思うのですが、どう？
+再ログインで任意のページからログアウトしてサインインが必要になりますよね？」
+(recipes should be able to start from a page in the middle too; after a logout,
+signing in again can start from any page). Shown plan A below with its press
+rule as a choice, the owner answered 「1 ステップ目と同じ」 (the same as a first
+step). Implemented (local tests and a synthetic end-to-end test; not yet checked
+on a real site). Amends
+[ADR 0013](0013-service-held-recipes-and-settings.md#recipe-lookup) (an attempt
+starts only at a recipe's first step),
+[ADR 0016](0016-recipe-generation-trigger.md#pages-where-no-recipe-starts) (a
+page where a later step shows is not sent),
 [ADR 0021](0021-account-choice-outside-settings.md#d-after-a-logout-choose-again-detection-l1)
-D (a later step counts as the first step does, and its known gap for sites that show
-only a password step after a logout),
-[ADR 0027](0027-per-account-login-routes.md#watching-after-a-challenge) (a later step
-releases a watched login) and [ADR 0028](0028-account-chooser-login-pages.md) (its
-branches never start mid-way).
+D (a later step counts as the first step does, and its known gap for sites that
+show only a password step after a logout),
+[ADR 0027](0027-per-account-login-routes.md#watching-after-a-challenge) (a later
+step releases a watched login) and
+[ADR 0028](0028-account-chooser-login-pages.md) (its branches never start
+mid-way).
 
-Amended on 2026-10-23 by [ADR 0062](0062-log-in-again-after-a-logout.md) (accepted and
-implemented): a later step shown after a login in the tab starts an ordinary login, as
-the first step does, instead of asking.
-Amended on 2026-10-23 by [ADR 0060](0060-recipe-layouts.md) (accepted by the owner on
-2026-10-23 at 11:41 UTC; implemented on a branch, local tests only): a later step is
-looked for in every layout of the origin's recipes, and among the layouts of the recipe
-that owns it the login takes the one whose later step shows most, whose plan passes for
-the account, of the page's language, then the newest. Any layout's signed-in marker
-keeps a later step from starting.
+Amended on 2026-10-23 by [ADR 0062](0062-log-in-again-after-a-logout.md)
+(accepted and implemented): a later step shown after a login in the tab starts
+an ordinary login, as the first step does, instead of asking. Amended on
+2026-10-23 by [ADR 0060](0060-recipe-layouts.md) (accepted by the owner on
+2026-10-23 at 11:41 UTC; implemented on a branch, local tests only): a later
+step is looked for in every layout of the origin's recipes, and among the
+layouts of the recipe that owns it the login takes the one whose later step
+shows most, whose plan passes for the account, of the page's language, then the
+newest. Any layout's signed-in marker keeps a later step from starting.
 
-Amended on 2026-10-24 (owner, 10:48 UTC, decision card "A: パスワード欄だけで始める",
-implemented):
+Amended on 2026-10-24 (owner, 10:48 UTC, decision card "A:
+パスワード欄だけで始める", implemented):
 [a fill step that fills the password with an account identifier may start with its password alone](#amendment-2026-10-24-a-one-page-form-with-its-password-alone),
-which the Consequences listed as not fixed. Amended on 2026-11-03 (owner, 11:14 UTC,
-decision card "送信クリックの直前に確認"):
+which the Consequences listed as not fixed. Amended on 2026-11-03 (owner, 11:14
+UTC, decision card "送信クリックの直前に確認"):
 [a password-only fill no longer waits for the page to settle; the shown account is compared just before the next click](#amendment-2026-11-03-the-shown-account-checked-at-the-click).
 Amended on 2026-11-17 by
 [ADR 0067](0067-software-keyboard-entry.md#amendment-2026-11-17-a-read-only-field-that-shows-a-value)
-(an agent's choice after [#1676](https://github.com/risu729/pateat/issues/1676), not
-confirmed by the owner): on a step that fills a masked secret (a password, Hidden
-field, PIN, card number or card code), a digits-only username is also compared with the
-number in a shown read-only input marked `autocomplete="username"` of the form (of the
-document, for a fill outside any form), as a member number shown again above the
-password, without spaces, hyphens or leading zeros on either side, so a form for
-another member ends `wrong-account`.
-Amended on 2026-12-19 (owner, 16:00 UTC, decision card 「A: パスキー分岐から始める」,
-implemented; local tests only):
+(an agent's choice after [#1676](https://github.com/risu729/pateat/issues/1676),
+not confirmed by the owner): on a step that fills a masked secret (a password,
+Hidden field, PIN, card number or card code), a digits-only username is also
+compared with the number in a shown read-only input marked
+`autocomplete="username"` of the form (of the document, for a fill outside any
+form), as a member number shown again above the password, without spaces,
+hyphens or leading zeros on either side, so a form for another member ends
+`wrong-account`. Amended on 2026-12-19 (owner, 16:00 UTC, decision card 「A:
+パスキー分岐から始める」, implemented; local tests only):
 [a page that shows only a recipe's `passkey` handler starts a login there](#amendment-2026-12-19-a-start-at-a-passkey-handler),
 which rule 1 below did not allow, since a handler's press is a `click`.
 
@@ -52,9 +55,10 @@ Date: 2026-10-18
 
 ## Context
 
-Until this ADR an attempt started only when a recipe's first step was ready on the page
-(ADR 0013). A site that remembers the account, or one whose session expired, often
-shows its password page alone, for example the third step of this recipe:
+Until this ADR an attempt started only when a recipe's first step was ready on
+the page (ADR 0013). A site that remembers the account, or one whose session
+expired, often shows its password page alone, for example the third step of this
+recipe:
 
 ```json
 [
@@ -65,306 +69,334 @@ shows its password page alone, for example the third step of this recipe:
 ]
 ```
 
-On main [`5c57d42`](https://github.com/risu729/pateat/commit/5c57d42) such a page did
-one of these:
+On main [`5c57d42`](https://github.com/risu729/pateat/commit/5c57d42) such a
+page did one of these:
 
-- on another path in a tab where Pateat had not logged in, it was sent for generation,
-  which made a second recipe starting at `/signin/pwd` (one generation's cost);
-- on another path after this tab's login, or on the recipe's own start path, nothing
-  ran, logged as `login.refused` `not-started` with `logged-in` or `first-step-missing`.
+- on another path in a tab where Pateat had not logged in, it was sent for
+  generation, which made a second recipe starting at `/signin/pwd` (one
+  generation's cost);
+- on another path after this tab's login, or on the recipe's own start path,
+  nothing ran, logged as `login.refused` `not-started` with `logged-in` or
+  `first-step-missing`.
 
-So signing in again after a logout did nothing, as ADR 0021 D listed among its known
-gaps. Cloudflare's "Sign in with another profile" form on the list's path was one case;
-[#625](https://github.com/risu729/pateat/pull/625) fixed it only for a list of accounts
-(ADR 0028).
+So signing in again after a logout did nothing, as ADR 0021 D listed among its
+known gaps. Cloudflare's "Sign in with another profile" form on the list's path
+was one case; [#625](https://github.com/risu729/pateat/pull/625) fixed it only
+for a list of accounts (ADR 0028).
 
 ## Decision
 
-A new login may start at a later `fill` step of a recipe's `password` variant when the
-page shows that step and none of the origin's recipes' first steps. The stored recipe,
-the service and the AI prompts are unchanged.
+A new login may start at a later `fill` step of a recipe's `password` variant
+when the page shows that step and none of the origin's recipes' first steps. The
+stored recipe, the service and the AI prompts are unchanged.
 
-1. **Steps a login may start at.** A `fill` step after the first, of any `password`
-   variant (ADR 0027), on the page's path, that fills a field other than a one-time
-   code, and is ready as a first step is: each target is one writable input. A `click`,
-   `wait` or `assert` step never starts a login, except the press of a `passkey` handler
-   under the
-   [amendment of 2026-12-19](#amendment-2026-12-19-a-start-at-a-passkey-handler). The
-   step is not ready while the page also shows a visible, writable username or email
-   input it does not fill (a `type="email"` input, or one whose `autocomplete` names a
-   username or an email), since such a page asks for an account too, as Cloudflare's
-   other-profile form with its email and password inputs. The branches of a chooser
-   recipe (ADR 0028) never start mid-way: which branch runs depends on what was pressed
-   on the list; the `other-shown` start of
-   [#625](https://github.com/risu729/pateat/pull/625) stays as it was.
-2. **Order.** A recipe's first step ready on the page wins, also over another recipe's
-   later step, so a recipe generated for `/signin/pwd` before this ADR still starts
-   there. Otherwise the recipe whose later step shows starts at the earliest such step
-   of the variant chosen for the account. When later steps of two recipes show, nothing
-   starts, as for two first steps.
-3. **Route.** The route and variant are chosen from the item as for a first step, among
-   that variant's steps. The start page's passkey button (ADR 0027), which is on the
-   first page, is not offered when it does not show: an item with a passkey and a
-   password starts at the later step with its password. On a recipe without a passkey
-   button, a passkey request the page itself makes (ADR 0034) is still answered for an
-   item that also holds a password: the answer waits on the later step's page, and a
-   fallback to the `password` route returns to that step. An item with a passkey and no
-   password (unless the button shows, below), an item whose variant has no showing later
-   step, or one that would stop before it (ADR 0036), does not start.
-4. **Pressing.** The same as a login that starts at its first step: if another account
-   shows on the page, the login ends `wrong-account` (and presses the recipe's
-   `accountSwitch` if it has one); otherwise it fills to the end and presses. This keeps
-   the 2026-10-12 07:41 UTC constraint of ADR 0021 D, that the person is not left to
-   press the site's button unless Pateat knows of a login in this tab.
-5. **Logout and watch (ADR 0021 D, ADR 0027).** A later step that may start a login
-   counts as the first step does after a login in the tab: it is a logout and the tab
-   fills without pressing and asks (the fill-only login starts at that later step),
-   ends a watched login as its first step does (ADR 0027), and asks again after a login
-   stopped after its submission (`stopped-login`).
-6. **Generation (ADR 0016).** A page that shows a later step that may start a login is
-   not sent for generation; the existing recipe logs in. A page that matches no step is
-   handled as before, and recipes already generated for such pages stay.
-7. **Frames and log.** Frames follow ADR 0017 as for a first step. `login.start` logs
-   `startStep`, the index of the step the login started at, for a later start.
+1. **Steps a login may start at.** A `fill` step after the first, of any
+   `password` variant (ADR 0027), on the page's path, that fills a field other
+   than a one-time code, and is ready as a first step is: each target is one
+   writable input. A `click`, `wait` or `assert` step never starts a login,
+   except the press of a `passkey` handler under the
+   [amendment of 2026-12-19](#amendment-2026-12-19-a-start-at-a-passkey-handler).
+   The step is not ready while the page also shows a visible, writable username
+   or email input it does not fill (a `type="email"` input, or one whose
+   `autocomplete` names a username or an email), since such a page asks for an
+   account too, as Cloudflare's other-profile form with its email and password
+   inputs. The branches of a chooser recipe (ADR 0028) never start mid-way:
+   which branch runs depends on what was pressed on the list; the `other-shown`
+   start of [#625](https://github.com/risu729/pateat/pull/625) stays as it was.
+2. **Order.** A recipe's first step ready on the page wins, also over another
+   recipe's later step, so a recipe generated for `/signin/pwd` before this ADR
+   still starts there. Otherwise the recipe whose later step shows starts at the
+   earliest such step of the variant chosen for the account. When later steps of
+   two recipes show, nothing starts, as for two first steps.
+3. **Route.** The route and variant are chosen from the item as for a first
+   step, among that variant's steps. The start page's passkey button (ADR 0027),
+   which is on the first page, is not offered when it does not show: an item
+   with a passkey and a password starts at the later step with its password. On
+   a recipe without a passkey button, a passkey request the page itself makes
+   (ADR 0034) is still answered for an item that also holds a password: the
+   answer waits on the later step's page, and a fallback to the `password` route
+   returns to that step. An item with a passkey and no password (unless the
+   button shows, below), an item whose variant has no showing later step, or one
+   that would stop before it (ADR 0036), does not start.
+4. **Pressing.** The same as a login that starts at its first step: if another
+   account shows on the page, the login ends `wrong-account` (and presses the
+   recipe's `accountSwitch` if it has one); otherwise it fills to the end and
+   presses. This keeps the 2026-10-12 07:41 UTC constraint of ADR 0021 D, that
+   the person is not left to press the site's button unless Pateat knows of a
+   login in this tab.
+5. **Logout and watch (ADR 0021 D, ADR 0027).** A later step that may start a
+   login counts as the first step does after a login in the tab: it is a logout
+   and the tab fills without pressing and asks (the fill-only login starts at
+   that later step), ends a watched login as its first step does (ADR 0027), and
+   asks again after a login stopped after its submission (`stopped-login`).
+6. **Generation (ADR 0016).** A page that shows a later step that may start a
+   login is not sent for generation; the existing recipe logs in. A page that
+   matches no step is handled as before, and recipes already generated for such
+   pages stay.
+7. **Frames and log.** Frames follow ADR 0017 as for a first step. `login.start`
+   logs `startStep`, the index of the step the login started at, for a later
+   start.
 
 Details added in implementation, not confirmed by the owner:
 
-- On a page that shows the start page's passkey button beside a later step, as a page
-  that shows the button at each stage, the button does not count as a first step that
-  holds the later start back. The account is planned with the button as on the first
-  page: one whose route is the button (ADR 0027) presses it, and any other starts at the
-  later step. The button alone still starts the `passkey` route.
-- A visible writable username or email input blocks a later start even when it already
-  holds a value (the proposal said an empty one), since its value may name another
-  account.
-- No later start happens while one of the recipe's signed-in markers proves a sign-in on
-  the page as ADR 0029 reads it (visible once, with its `absent` elements missing), as a
-  single-page app does when it asks for the password again before a sensitive action;
-  the page announces again up to its limit and is logged as `login.refused`
-  `stale-document` (`gave-up` once it stops).
+- On a page that shows the start page's passkey button beside a later step, as a
+  page that shows the button at each stage, the button does not count as a first
+  step that holds the later start back. The account is planned with the button
+  as on the first page: one whose route is the button (ADR 0027) presses it, and
+  any other starts at the later step. The button alone still starts the
+  `passkey` route.
+- A visible writable username or email input blocks a later start even when it
+  already holds a value (the proposal said an empty one), since its value may
+  name another account.
+- No later start happens while one of the recipe's signed-in markers proves a
+  sign-in on the page as ADR 0029 reads it (visible once, with its `absent`
+  elements missing), as a single-page app does when it asks for the password
+  again before a sensitive action; the page announces again up to its limit and
+  is logged as `login.refused` `stale-document` (`gave-up` once it stops).
 - The content script watches at most 32 steps, first steps before later ones.
-- A single-page app may show the later step in place, in the document of the first step
-  (2026-10-21, [#831](https://github.com/risu729/pateat/issues/831): Cursor's sign-in
-  page moves from its email step to `/password` without loading a new document). The
-  page announces a step that becomes ready on another path of the document as a new
-  appearance, and after a logout the first step's fill-only login no longer keeps that
-  document from being filled: a document is filled once on each path (ADR 0021 D), so
-  the fill-only login starts at the later step there, as it would in a new document. The
-  popup's "This page" section counts the path of a later step as a recipe on the page.
-  As in a new document, a value the person types into the later step before the fill
-  arrives may be replaced; the guard of
-  [ADR 0035](0035-page-kinds-per-site.md)'s fill-only pages is not implemented.
-- A refused later start is logged as `login.refused` `no-route` with `later-variant`
-  (the chosen variant shows no later step) or `password-empty:later-start` (the login
-  would stop before it). Such a refusal can come after the popup offered the account,
-  since the variant is known only once the account is.
+- A single-page app may show the later step in place, in the document of the
+  first step (2026-10-21, [#831](https://github.com/risu729/pateat/issues/831):
+  Cursor's sign-in page moves from its email step to `/password` without loading
+  a new document). The page announces a step that becomes ready on another path
+  of the document as a new appearance, and after a logout the first step's
+  fill-only login no longer keeps that document from being filled: a document is
+  filled once on each path (ADR 0021 D), so the fill-only login starts at the
+  later step there, as it would in a new document. The popup's "This page"
+  section counts the path of a later step as a recipe on the page. As in a new
+  document, a value the person types into the later step before the fill arrives
+  may be replaced; the guard of [ADR 0035](0035-page-kinds-per-site.md)'s
+  fill-only pages is not implemented.
+- A refused later start is logged as `login.refused` `no-route` with
+  `later-variant` (the chosen variant shows no later step) or
+  `password-empty:later-start` (the login would stop before it). Such a refusal
+  can come after the popup offered the account, since the variant is known only
+  once the account is.
 
 ## Consequences
 
-- Signing in again after a logout or an expired session works on a site whose next
-  sign-in shows only the password page, with the recipe it already has and no
-  generation cost.
-- A site that shows a username the person cannot compare (such as `taro99`, not an
-  email or a numeric ID) and remembered another account receives the default account's
-  password once; the failed login then makes the tab ask, as ADR 0021 D describes.
-- A re-authentication form ("enter your password to continue") on the same path as the
-  recipe's password step starts a login in a tab without one and counts as a logout in a
-  tab with one. ADR 0021 D already listed this for forms shaped like a first step; a
-  password-only step makes it likelier, above all in a single-page app whose whole app
-  lives on one path. [ADR 0035](0035-page-kinds-per-site.md) does not prevent it, since
-  such a page uses the existing `sign-in` recipe and is never sent to be judged
-  `confirm`. Accepted with the recommendation. The signed-in marker check above stops a
-  new login on such a page once the recipe has a marker that proves a sign-in there; a
-  recipe without one, a marker learned with the password input among its `absent`
-  elements (as on a site that signs in on its own path, the single-path app above), a
-  prompt that hides the marker, and the logout in a tab with a login (which fills
-  without pressing) are not covered.
-- Not fixed: a recipe whose one `fill` step fills both the username and the password, on
-  a page that later shows only the password input (the step is only partly ready), and a
-  page no step of any recipe matches. The first is fixed by the
+- Signing in again after a logout or an expired session works on a site whose
+  next sign-in shows only the password page, with the recipe it already has and
+  no generation cost.
+- A site that shows a username the person cannot compare (such as `taro99`, not
+  an email or a numeric ID) and remembered another account receives the default
+  account's password once; the failed login then makes the tab ask, as ADR 0021
+  D describes.
+- A re-authentication form ("enter your password to continue") on the same path
+  as the recipe's password step starts a login in a tab without one and counts
+  as a logout in a tab with one. ADR 0021 D already listed this for forms shaped
+  like a first step; a password-only step makes it likelier, above all in a
+  single-page app whose whole app lives on one path.
+  [ADR 0035](0035-page-kinds-per-site.md) does not prevent it, since such a page
+  uses the existing `sign-in` recipe and is never sent to be judged `confirm`.
+  Accepted with the recommendation. The signed-in marker check above stops a new
+  login on such a page once the recipe has a marker that proves a sign-in there;
+  a recipe without one, a marker learned with the password input among its
+  `absent` elements (as on a site that signs in on its own path, the single-path
+  app above), a prompt that hides the marker, and the logout in a tab with a
+  login (which fills without pressing) are not covered.
+- Not fixed: a recipe whose one `fill` step fills both the username and the
+  password, on a page that later shows only the password input (the step is only
+  partly ready), and a page no step of any recipe matches. The first is fixed by
+  the
   [amendment of 2026-10-24](#amendment-2026-10-24-a-one-page-form-with-its-password-alone).
 
 ## Alternatives
 
 - **B. Generate a separate recipe for each mid-flow page.** Send such pages for
-  generation even when a recipe starts on the path. Two recipes would start on one path,
-  changing ADR 0016's one recipe per start path and the `recipe-ambiguous` rule, every
-  page state would cost a generation, and recipes of one site could drift apart. The
-  press and re-authentication questions stay the same.
+  generation even when a recipe starts on the path. Two recipes would start on
+  one path, changing ADR 0016's one recipe per start path and the
+  `recipe-ambiguous` rule, every page state would cost a generation, and recipes
+  of one site could drift apart. The press and re-authentication questions stay
+  the same.
 - **C. Fix each site as it shows up**, as
-  [#625](https://github.com/risu729/pateat/pull/625) did for a list. That leans towards
-  site-specific work, which [ADR 0033](0033-no-site-specific-features.md) rules out.
-- **Press only when the page's account matches.** The other choice on the owner's card.
-  On sites that show no comparable account it fills without pressing in a tab without a
-  login, against the 07:41 UTC constraint.
+  [#625](https://github.com/risu729/pateat/pull/625) did for a list. That leans
+  towards site-specific work, which
+  [ADR 0033](0033-no-site-specific-features.md) rules out.
+- **Press only when the page's account matches.** The other choice on the
+  owner's card. On sites that show no comparable account it fills without
+  pressing in a tab without a login, against the 07:41 UTC constraint.
 
 ## Amendment 2026-10-24: a one-page form with its password alone
 
 Status: accepted by the owner on 2026-10-24 (10:48 UTC, decision card "A:
-パスワード欄だけで始める"), over generating a layout for that page (B) or no change (C).
+パスワード欄だけで始める"), over generating a layout for that page (B) or no
+change (C).
 
-Real Chrome on 2026-10-24 (10:32 UTC): Duolingo's recipe `gen-d0ad348b…`, generated for
-its sign-in form on `/`, fills the email and the password in one `fill` step. After a
-logout the same path shows "Welcome Back!" with the remembered address and the password
-input alone. Nothing started (`login.refused` `not-started` `first-step-missing`), and
-the repair of ADR 0041 abstained (`insufficient-evidence`).
+Real Chrome on 2026-10-24 (10:32 UTC): Duolingo's recipe `gen-d0ad348b…`,
+generated for its sign-in form on `/`, fills the email and the password in one
+`fill` step. After a logout the same path shows "Welcome Back!" with the
+remembered address and the password input alone. Nothing started
+(`login.refused` `not-started` `first-step-missing`), and the repair of ADR 0041
+abstained (`insufficient-evidence`).
 
-Decision: a `password` variant's `fill` step that fills a password together with an
-account identifier (the username, or another slot such as a branch and account number),
-whether it is the variant's first step or a later one, may also start a login with its
-password fields alone (`laterStartSteps`'s `partial`). It starts under the rules above:
-only when none of the origin's recipes' first steps is ready, while the page shows no
-other visible writable username or email input and no signed-in marker, and the same
-step shown whole goes first. Since the step's identifier input is not there to show the
-form is a sign-in for one account, three more checks keep it from starting on another
-form: none of the targets it drops (`absent` in its readiness, TOTP ones included) shows
-writable, no other visible writable text input shares the password input's form, and
-neither the password input nor another input of its form (of the page outside forms,
-for a password input without one) is marked `new-password`, as on a sign-up or password
-change form. The login fills only the password on that step
-(`startPartial` on the attempt, `startStep` 0 for a first step), and as a fill that
-writes a secret but not the username, it is checked against the account the page shows
-first, so a page showing another account ends `wrong-account` as before. That check
-also reads an unmasked address the form keeps in a hidden or read-only identifier input,
-as the form would submit it with the password; an input the person can type into is
-never read. `login.start` logs `startPartial`.
+Decision: a `password` variant's `fill` step that fills a password together with
+an account identifier (the username, or another slot such as a branch and
+account number), whether it is the variant's first step or a later one, may also
+start a login with its password fields alone (`laterStartSteps`'s `partial`). It
+starts under the rules above: only when none of the origin's recipes' first
+steps is ready, while the page shows no other visible writable username or email
+input and no signed-in marker, and the same step shown whole goes first. Since
+the step's identifier input is not there to show the form is a sign-in for one
+account, three more checks keep it from starting on another form: none of the
+targets it drops (`absent` in its readiness, TOTP ones included) shows writable,
+no other visible writable text input shares the password input's form, and
+neither the password input nor another input of its form (of the page outside
+forms, for a password input without one) is marked `new-password`, as on a
+sign-up or password change form. The login fills only the password on that step
+(`startPartial` on the attempt, `startStep` 0 for a first step), and as a fill
+that writes a secret but not the username, it is checked against the account the
+page shows first, so a page showing another account ends `wrong-account` as
+before. That check also reads an unmasked address the form keeps in a hidden or
+read-only identifier input, as the form would submit it with the password; an
+input the person can type into is never read. `login.start` logs `startPartial`.
 
 ## Amendment 2026-11-03: the shown account checked at the click
 
 Status: accepted by the owner on 2026-11-03 (11:14 UTC, decision card
 "パスワードだけの画面:
 表示中アカウントの確認を、ページが落ち着く前から送信クリック時に移してよいですか",
-option "送信クリックの直前に確認"), over checking once the account shows (B) or keeping
-the wait (C). Implemented; local tests only.
+option "送信クリックの直前に確認"), over checking once the account shows (B) or
+keeping the wait (C). Implemented; local tests only.
 
-Context: before a fill that writes a secret but not the username, while the page showed
-no identifier to compare with, the content script waited for the document's `load` and
-1 second without a DOM change, at most 5 seconds (`accountQuietMs`, `accountWaitMs`),
-because Duolingo shows its remembered account after its password field (2026-10-23). A
-page with ads or animations never goes quiet, so it paid the whole 5 seconds. The owner
-forbade fixed waits on 2026-11-03 ([ADR 0082](0082-waits-on-signals.md)), after the
-production logins without a model took 11.3 seconds at the median.
+Context: before a fill that writes a secret but not the username, while the page
+showed no identifier to compare with, the content script waited for the
+document's `load` and 1 second without a DOM change, at most 5 seconds
+(`accountQuietMs`, `accountWaitMs`), because Duolingo shows its remembered
+account after its password field (2026-10-23). A page with ads or animations
+never goes quiet, so it paid the whole 5 seconds. The owner forbade fixed waits
+on 2026-11-03 ([ADR 0082](0082-waits-on-signals.md)), after the production
+logins without a model took 11.3 seconds at the median.
 
-Decision: such a fill whose effect is `prepare`, followed on its path by a click, fills
-at once and leaves the comparison to that click or Enter (`accountAtPress`, sent by the
-background). The press first waits, while the page still shows no comparable identifier
-and has not loaded, for `load`, at most 5 seconds and until 2 seconds before the
-operation expires, and then runs its own checks (the form's destination, the form still
-holding its values); the comparison runs last, with no wait before the press. On another
-account the content script clears the inputs the fill typed into, presses nothing, and
-the attempt ends `wrong-account`, or clicks the recipe's switch or the page's own
-control as before ([ADR 0078](0078-the-pages-own-account-switch.md)); the attempt's
-state machine now takes a wrong account from that click as from a fill. An advance on a
-page that still shows no identifier leaves the comparison to the next press; a submit
-uses it up. A page that shows an identifier when the fill starts is compared then, as
-before. A fill-only login (ADR 0021 D), a fill on a software keyboard (ADR 0067), a code
-fill (ADR 0027) and a fill that may submit by itself, whose page may submit without the
-click, still wait for the page to settle before they fill. The username stays in the
-content script and is cleared after the comparison or when the document is cancelled.
+Decision: such a fill whose effect is `prepare`, followed on its path by a
+click, fills at once and leaves the comparison to that click or Enter
+(`accountAtPress`, sent by the background). The press first waits, while the
+page still shows no comparable identifier and has not loaded, for `load`, at
+most 5 seconds and until 2 seconds before the operation expires, and then runs
+its own checks (the form's destination, the form still holding its values); the
+comparison runs last, with no wait before the press. On another account the
+content script clears the inputs the fill typed into, presses nothing, and the
+attempt ends `wrong-account`, or clicks the recipe's switch or the page's own
+control as before ([ADR 0078](0078-the-pages-own-account-switch.md)); the
+attempt's state machine now takes a wrong account from that click as from a
+fill. An advance on a page that still shows no identifier leaves the comparison
+to the next press; a submit uses it up. A page that shows an identifier when the
+fill starts is compared then, as before. A fill-only login (ADR 0021 D), a fill
+on a software keyboard (ADR 0067), a code fill (ADR 0027) and a fill that may
+submit by itself, whose page may submit without the click, still wait for the
+page to settle before they fill. The username stays in the content script and is
+cleared after the comparison or when the document is cancelled.
 
-Consequences: a password-only page fills without the 1 to 5 second wait. A page that
-shows its account only after the press is no longer caught: the password was typed into
-the form, but nothing is pressed only when the account shows by the press. The
-password is also sent unchecked when something other than Pateat's press submits it
-before that press: the person pressing Sign in while the press waits, or a page that
-submits or replaces its form by itself after the fill, where the login observes
-instead of clicking. An attempt that ends before its press leaves the typed password in
-the form.
+Consequences: a password-only page fills without the 1 to 5 second wait. A page
+that shows its account only after the press is no longer caught: the password
+was typed into the form, but nothing is pressed only when the account shows by
+the press. The password is also sent unchecked when something other than
+Pateat's press submits it before that press: the person pressing Sign in while
+the press waits, or a page that submits or replaces its form by itself after the
+fill, where the login observes instead of clicking. An attempt that ends before
+its press leaves the typed password in the form.
 
 ## Amendment 2026-12-19: a start at a passkey handler
 
 Status: accepted by the owner on 2026-12-19 (16:00 UTC, decision card
-「パスキー確認画面だけが出たとき、自動で Verify を押してログインしますか?」, option
-「A: パスキー分岐から始める」). Implemented; local tests only, not checked on the real
-site.
+「パスキー確認画面だけが出たとき、自動で Verify を押してログインしますか?」,
+option 「A: パスキー分岐から始める」). Implemented; local tests only, not
+checked on the real site.
 
 Context: Oracle Cloud's sign-in page (2026-12-19) showed a remembered account's
-"FIDO Authenticator Verification" on the recipe's start path: the account's name and
-address, a Verify button and a link to other methods, and no input. The recipe's first
-step fills the username and password there, and its `passkey` handler (ADR 0027)
-presses Verify on the same path. No step of the recipe showed, so the page logged
-`login.refused` `not-started` `first-step-missing` and the person had to press Verify.
+"FIDO Authenticator Verification" on the recipe's start path: the account's name
+and address, a Verify button and a link to other methods, and no input. The
+recipe's first step fills the username and password there, and its `passkey`
+handler (ADR 0027) presses Verify on the same path. No step of the recipe
+showed, so the page logged `login.refused` `not-started` `first-step-missing`
+and the person had to press Verify.
 [ADR 0026](0026-sign-in-through-identity-providers.md) had proposed a start at a
 handler and left it to the owner.
 
-Decision: a page that shows a recipe's `passkey` handler's element, and none of the
-origin's recipes' first or later steps, starts a new login at that handler. It presses
-the handler's button and answers the page's passkey request with the login's item's own
-passkey, as a handler entered after an effect step does
-([ADR 0029 amendment of 2026-10-24](0029-local-sign-in-state.md)). It starts only
-when all of these hold:
+Decision: a page that shows a recipe's `passkey` handler's element, and none of
+the origin's recipes' first or later steps, starts a new login at that handler.
+It presses the handler's button and answers the page's passkey request with the
+login's item's own passkey, as a handler entered after an effect step does
+([ADR 0029 amendment of 2026-10-24](0029-local-sign-in-state.md)). It starts
+only when all of these hold:
 
-1. The page is on the handler's path, in the tab's top document on the recipe's origin
-   (never a frame).
-2. The tab holds no login record of the origin: a watched or stopped login is never
-   ended or released by such a page. After a finished login the page counts as the first
-   step showing again, as a logout ([ADR 0062](0062-log-in-again-after-a-logout.md) A),
-   so the relogin guard (two logins in ten minutes, ADR 0062 C) applies as to any login.
-3. The page shows no visible writable input to type in (any input but a checkbox,
-   radio, range, color, file, button or hidden one, password and code inputs included,
-   or a text area), so a form that asks for an account or a code never starts this way,
-   and no signed-in marker of the origin's recipes.
-4. The handlers of one recipe alone show; among its layouts whose handler shows, the
-   first whose plan passes for the account is taken, as among a later step's layouts
-   ([ADR 0060](0060-recipe-layouts.md)).
-5. The account is planned as for any new login, on the `password` route, without the
-   first page's passkey button, which is not there (as for a later start): the login's
-   item must hold a passkey for the page (`passkey` among its facts). The variant's
-   steps never run, so the item needs none of their values: an item with a passkey and
-   no password ([ADR 0036](0036-passkey-after-the-identifier.md)) starts too, and so
-   does one with a discoverable passkey on a recipe that also has a first-page passkey
-   button. A fill-only login and another route do not start.
-6. Only `passkey` handlers start a login: never `totp`, `sent-code`, `authenticator` or
-   any other kind, whose codes or approvals need a step before them.
+1. The page is on the handler's path, in the tab's top document on the recipe's
+   origin (never a frame).
+2. The tab holds no login record of the origin: a watched or stopped login is
+   never ended or released by such a page. After a finished login the page
+   counts as the first step showing again, as a logout
+   ([ADR 0062](0062-log-in-again-after-a-logout.md) A), so the relogin guard
+   (two logins in ten minutes, ADR 0062 C) applies as to any login.
+3. The page shows no visible writable input to type in (any input but a
+   checkbox, radio, range, color, file, button or hidden one, password and code
+   inputs included, or a text area), so a form that asks for an account or a
+   code never starts this way, and no signed-in marker of the origin's recipes.
+4. The handlers of one recipe alone show; among its layouts whose handler shows,
+   the first whose plan passes for the account is taken, as among a later step's
+   layouts ([ADR 0060](0060-recipe-layouts.md)).
+5. The account is planned as for any new login, on the `password` route, without
+   the first page's passkey button, which is not there (as for a later start):
+   the login's item must hold a passkey for the page (`passkey` among its
+   facts). The variant's steps never run, so the item needs none of their
+   values: an item with a passkey and no password
+   ([ADR 0036](0036-passkey-after-the-identifier.md)) starts too, and so does
+   one with a discoverable passkey on a recipe that also has a first-page
+   passkey button. A fill-only login and another route do not start.
+6. Only `passkey` handlers start a login: never `totp`, `sent-code`,
+   `authenticator` or any other kind, whose codes or approvals need a step
+   before them.
 
-Pressing is the same as a first step's (rule 4 above, the owner's 「1 ステップ目と同じ」
-of 2026-10-18): just before the press the content script compares the item's username
-with the account the page shows, ignoring case (`pressShowsOther`). It reads the account
-beside the button: the rendered text of the button's nearest ancestor that shows an
-email address or masked ID, read up to the nearest form, fieldset, section, article,
-dialog, group or region and never as far as the page's `main` or body, without the
-page's header, navigation, contacts (`mailto:` links, `<address>`), footer, outputs,
-editable text or live regions and never an input's value; and the page's header,
-navigation and first eight headings, as the shown-account check of every fill does. A
-support address elsewhere on the page ("Write to <help@example.com>") is not read. As
-the owner was told on the card (「別アカウントが出ていれば押さずに wrong-account
-で止めます」), another account shown ends the login `wrong-account` with nothing
-pressed: no switch is sent with this press, neither the recipe's nor the page's own
-([ADR 0078](0078-the-pages-own-account-switch.md)). No account shown, or the item's own,
-presses. The passkey answer is limited to the login's item as for any handler (ADR
-0034's `allowCredentials` filter). No model is called. The login completes, fails and is
-logged as any login.
+Pressing is the same as a first step's (rule 4 above, the owner's 「1
+ステップ目と同じ」 of 2026-10-18): just before the press the content script
+compares the item's username with the account the page shows, ignoring case
+(`pressShowsOther`). It reads the account beside the button: the rendered text
+of the button's nearest ancestor that shows an email address or masked ID, read
+up to the nearest form, fieldset, section, article, dialog, group or region and
+never as far as the page's `main` or body, without the page's header,
+navigation, contacts (`mailto:` links, `<address>`), footer, outputs, editable
+text or live regions and never an input's value; and the page's header,
+navigation and first eight headings, as the shown-account check of every fill
+does. A support address elsewhere on the page ("Write to <help@example.com>") is
+not read. As the owner was told on the card (「別アカウントが出ていれば押さずに
+wrong-account で止めます」), another account shown ends the login
+`wrong-account` with nothing pressed: no switch is sent with this press, neither
+the recipe's nor the page's own
+([ADR 0078](0078-the-pages-own-account-switch.md)). No account shown, or the
+item's own, presses. The passkey answer is limited to the login's item as for
+any handler (ADR 0034's `allowCredentials` filter). No model is called. The
+login completes, fails and is logged as any login.
 
-The attempt's plan is the variant's steps, never run, followed by the handler's press:
-the login's `startStep` is the handler's first step, its `handlers` holds that handler
-from that step, and its `startHandler` names the handler's index in the recipe.
-`login.start` logs `startHandler` with that `startStep`. A page that shows the handler
-but does not start logs `login.refused` `not-started` with `handler-recorded`,
-`handler-frame`, `handler-chooser`, `handler-missing`, `handler-ambiguous`,
-`handler-unread` (the origin's recipes could not be read) or `handler-signed-in`; one
-whose plan does not fit logs `no-route` with `handler-start:no-passkey` (the item holds
-no passkey for the page), `handler-start:fill-only` (the login would only fill) or
-`handler-start:route` (the plan took another route, or would stop). The content script
-announces such a page as `start` with `handler: true` only while no first or later step
-of the origin is ready, and a handler's readiness misses with `text-input` while a
-writable text input shows. A ready handler does not hold back the offers of a page
-without inputs (ADR 0028, ADR 0031, ADR 0053), so a page whose start is refused is
-offered as before.
+The attempt's plan is the variant's steps, never run, followed by the handler's
+press: the login's `startStep` is the handler's first step, its `handlers` holds
+that handler from that step, and its `startHandler` names the handler's index in
+the recipe. `login.start` logs `startHandler` with that `startStep`. A page that
+shows the handler but does not start logs `login.refused` `not-started` with
+`handler-recorded`, `handler-frame`, `handler-chooser`, `handler-missing`,
+`handler-ambiguous`, `handler-unread` (the origin's recipes could not be read)
+or `handler-signed-in`; one whose plan does not fit logs `no-route` with
+`handler-start:no-passkey` (the item holds no passkey for the page),
+`handler-start:fill-only` (the login would only fill) or `handler-start:route`
+(the plan took another route, or would stop). The content script announces such
+a page as `start` with `handler: true` only while no first or later step of the
+origin is ready, and a handler's readiness misses with `text-input` while a
+writable text input shows. A ready handler does not hold back the offers of a
+page without inputs (ADR 0028, ADR 0031, ADR 0053), so a page whose start is
+refused is offered as before.
 
 Consequences:
 
-- A remembered account's passkey page signs in without the person's press, with the
-  recipe the site already has and no generation cost.
-- An account shown only by its name beside the button, with an address elsewhere in the
-  same block (up to the nearest form, section or dialog, or the page's `main`), is taken
-  for that address: the login ends `wrong-account` without pressing, the safe side.
-  A page that keeps its button directly in `main` or the body is compared on its header,
-  navigation and headings only.
-- Known limit: when the item's username is an email address and the page shows another
-  address of the same account, the start ends `wrong-account` with nothing pressed. It
-  fails safe and repeats at most once per page load, never in a loop, and the person can
-  press the button themselves.
-- A page that shows its account only as a picture or not at all is pressed for the
-  default account, as a first step's page is.
-- A recipe without a `passkey` handler for the page's button still does not start; a
-  handler is learned only from a judged result page, which is a paid call.
+- A remembered account's passkey page signs in without the person's press, with
+  the recipe the site already has and no generation cost.
+- An account shown only by its name beside the button, with an address elsewhere
+  in the same block (up to the nearest form, section or dialog, or the page's
+  `main`), is taken for that address: the login ends `wrong-account` without
+  pressing, the safe side. A page that keeps its button directly in `main` or
+  the body is compared on its header, navigation and headings only.
+- Known limit: when the item's username is an email address and the page shows
+  another address of the same account, the start ends `wrong-account` with
+  nothing pressed. It fails safe and repeats at most once per page load, never
+  in a loop, and the person can press the button themselves.
+- A page that shows its account only as a picture or not at all is pressed for
+  the default account, as a first step's page is.
+- A recipe without a `passkey` handler for the page's button still does not
+  start; a handler is learned only from a judged result page, which is a paid
+  call.
