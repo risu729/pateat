@@ -7,7 +7,7 @@ import { readBitwardenSdkSource } from "../../apps/extension/sdk-source.ts";
 
 const extensionPath = "apps/extension";
 const outputPath = `${extensionPath}/.output`;
-const releasePath = "work/extension-release";
+const releasePath = "dist/extension-release";
 const sdkRepository = "https://github.com/bitwarden/sdk-internal";
 const defaultRepository = "risu729/pateat";
 
@@ -88,7 +88,7 @@ export async function pack({ env = process.env } = {}) {
   const sdk = { package: "@bitwarden/sdk-internal", version: sdkVersion, revision: sdkRevision };
 
   // Never merge an earlier release into this one.
-  await mkdir("work", { recursive: true });
+  await mkdir("dist", { recursive: true });
   await mkdir(releasePath, { recursive: false }).catch((error) => {
     throw new Error(`Remove ${releasePath} from an earlier pack first`, { cause: error });
   });

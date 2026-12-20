@@ -54,7 +54,7 @@ jobs:
         uses: actions/upload-artifact@v7.0.2
         with:
           name: docs-${{ github.sha }}
-          path: work/docs-release/
+          path: dist/docs-release/
           include-hidden-files: true
           if-no-files-found: error
           overwrite: true
@@ -73,7 +73,7 @@ jobs:
         uses: actions/upload-artifact@v7.0.2
         with:
           name: server-${{ github.sha }}
-          path: work/server-release/
+          path: dist/server-release/
           include-hidden-files: true
           if-no-files-found: error
           # "Re-run all jobs" packs the revision again under the same name.
@@ -242,7 +242,7 @@ jobs:
         if: ${{ steps.source.outputs.release == 'true' }}
         with:
           name: server-${{ github.sha }}
-          path: work/server-release/
+          path: dist/server-release/
       - name: Verify the artifact digests and deployment configuration
         if: ${{ steps.source.outputs.release == 'true' }}
         id: restore
@@ -263,7 +263,7 @@ jobs:
           CF_QUIET: "1"
         run: |-
           cf=(mise exec -- node node_modules/cf/bin/cf)
-          migrations="${GITHUB_WORKSPACE}/work/server-release/migrations"
+          migrations="${GITHUB_WORKSPACE}/dist/server-release/migrations"
           # Verify the target before changing it: the exact ID and its expected name.
           "${cf[@]}" d1 get "${DATABASE}" |
             jq -e --arg id "${DATABASE}" '(.result // .) | .uuid == $id and .name == "pateat"' \
@@ -381,7 +381,7 @@ jobs:
         if: ${{ steps.source.outputs.release == 'true' }}
         with:
           name: docs-${{ github.sha }}
-          path: work/docs-release/
+          path: dist/docs-release/
       - name: Verify the tested docs output and source provenance
         if: ${{ steps.source.outputs.release == 'true' }}
         run: mise exec -- node .github/scripts/docs-artifact.mjs restore

@@ -9,7 +9,7 @@ import { inventory } from "./server-artifact.mjs";
 
 const root = resolve(import.meta.dirname, "../..");
 const build = resolve(root, "apps/docs/.cloudflare/output/v1");
-const release = resolve(root, "work/docs-release");
+const release = resolve(root, "dist/docs-release");
 const workerName = "pateat-docs";
 
 export async function verifyDocsBuild(directory) {
