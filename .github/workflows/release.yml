@@ -1,9 +1,10 @@
 name: Extension release
-# Like biwa's release-plz: every push to main updates one release PR (the version in
-# apps/extension/package.json and CHANGELOG.md, from Conventional Commits). Merging that PR
-# tags v<version>, builds the release extension (PATEAT_RELEASE=true) and publishes the
-# GitHub Release; its source is the tag's own archive (docs/delivery.md#extension-releases).
-# Nothing here uploads to the Chrome Web Store or uses a signing key.
+# Like biwa's release-plz: every push to main updates one release PR (the
+# version in apps/extension/package.json and CHANGELOG.md, from Conventional
+# Commits). Merging that PR tags v<version>, builds the release extension
+# (PATEAT_RELEASE=true) and publishes the GitHub Release; its source is the
+# tag's own archive (docs/delivery.md#extension-releases). Nothing here uploads
+# to the Chrome Web Store or uses a signing key.
 
 'on':
   push:
@@ -12,11 +13,13 @@ name: Extension release
   workflow_dispatch:
     inputs:
       dry-run:
-        description: Build and pack only, without a release PR or a release (any branch).
+        description: >-
+          Build and pack only, without a release PR or a release (any branch).
         type: boolean
         default: false
-# Runs on main never overlap. GitHub keeps one pending run per group, so a merge's run can be
-# cancelled by a later push; that later run still finds the merged release PR and releases it.
+# Runs on main never overlap. GitHub keeps one pending run per group, so a
+# merge's run can be cancelled by a later push; that later run still finds the
+# merged release PR and releases it.
 concurrency:
   group: extension-release-${{ github.ref }}-${{ inputs.dry-run || false }}
   cancel-in-progress: false
@@ -29,9 +32,11 @@ env:
 jobs:
   release-please:
     name: Release PR
-    # Skipped until the release environment's bot App is set up (docs/delivery.md).
+    # Skipped until the release environment's bot App is set up
+    # (docs/delivery.md).
     if: >-
-      ${{ github.repository_owner == 'risu729' && github.ref == 'refs/heads/main' && !inputs.dry-run
+      ${{ github.repository_owner == 'risu729' && github.ref ==
+      'refs/heads/main' && !inputs.dry-run
       && vars.BOT_APP_CLIENT_ID != '' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10
@@ -42,15 +47,16 @@ jobs:
       tag: ${{ steps.release.outputs.tag_name }}
       sha: ${{ steps.release.outputs.sha }}
     steps:
-      # A PR or tag made with GITHUB_TOKEN starts no workflow, so the release PR would get no
-      # required checks; the bot App's token does.
+      # A PR or tag made with GITHUB_TOKEN starts no workflow, so the release PR
+      # would get no required checks; the bot App's token does.
       - name: Create the bot GitHub App token
         uses: actions/create-github-app-token@v3.5.0
         id: github-app
         with:
           client-id: ${{ vars.BOT_APP_CLIENT_ID }}
           private-key: ${{ secrets.BOT_PRIVATE_KEY }}
-          permission-contents: write  # for the release PR branch, the tag and the draft release
+          # for the release PR branch, the tag and the draft release
+          permission-contents: write
           permission-pull-requests: write  # for the release PR
       - name: Update the release PR, or tag and draft a merged one
         uses: googleapis/release-please-action@v5.0.4
@@ -63,8 +69,11 @@ jobs:
     name: Pack
     needs:
       - release-please
-    # A dry run packs whatever branch it was started on; otherwise only a merged release PR.
-    if: ${{ !cancelled() && (inputs.dry-run || needs.release-please.outputs.created == 'true') }}
+    # A dry run packs whatever branch it was started on; otherwise only a merged
+    # release PR.
+    if: >-
+      ${{ !cancelled() && (inputs.dry-run ||
+      needs.release-please.outputs.created == 'true') }}
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     permissions:
@@ -82,7 +91,8 @@ jobs:
           persist-credentials: false
       - uses: $/.github/actions/setup
         with:
-          # Release tools come from the lockfile's downloads, not a cache another run wrote.
+          # Release tools come from the lockfile's downloads, not a cache
+          # another run wrote.
           cache: 'false'
       - name: Check the pinned SDK source metadata
         run: mise run check:sdk-source
@@ -98,7 +108,8 @@ jobs:
           PACKED: ${{ steps.pack.outputs.tag }}
         run: |-
           if [[ "${PACKED}" != "${EXPECTED}" ]]; then
-            echo "::error::Packed ${PACKED}, but release-please tagged ${EXPECTED}."
+            echo "::error::Packed ${PACKED}, but" \
+              "release-please tagged ${EXPECTED}."
             exit 1
           fi
       - name: Summarize the packed release
@@ -127,7 +138,8 @@ jobs:
       - release-please
       - pack
     if: >-
-      ${{ !cancelled() && needs.pack.result == 'success' && needs.release-please.outputs.created ==
+      ${{ !cancelled() && needs.pack.result == 'success' &&
+      needs.release-please.outputs.created ==
       'true' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10
@@ -138,7 +150,8 @@ jobs:
       REVISION: ${{ needs.release-please.outputs.sha }}
       VERSION: ${{ needs.pack.outputs.version }}
     steps:
-      # No checkout: this job runs no repository code while it holds a write token.
+      # No checkout: this job runs no repository code while it holds a write
+      # token.
       - uses: actions/download-artifact@v8.0.2
         with:
           name: extension-release-${{ needs.release-please.outputs.sha }}
@@ -155,13 +168,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |-
-          # release-please wrote the changelog as the draft's text; the file list follows it.
-          gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json body --jq .body > body.md
+          # release-please wrote the changelog as the draft's text; the file
+          # list follows it.
+          gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json body \
+            --jq .body > body.md
           { cat body.md; echo; echo '---'; echo; cat notes.md; } > release.md
           gh release upload "${TAG}" --repo "${GITHUB_REPOSITORY}" --clobber \
             "pateat-${VERSION}-chrome.zip" SHA256SUMS
-          gh release edit "${TAG}" --repo "${GITHUB_REPOSITORY}" --notes-file release.md \
+          gh release edit "${TAG}" --repo "${GITHUB_REPOSITORY}" --notes-file \
+            release.md \
             --title "Pateat ${VERSION}" --draft=false --latest
-          echo "Released: $(gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json url \
+          echo "Released: $(gh release view "${TAG}" \
+            --repo "${GITHUB_REPOSITORY}" --json url \
             --jq .url)" \
             >> "${GITHUB_STEP_SUMMARY}"

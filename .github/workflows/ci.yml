@@ -7,8 +7,9 @@ name: CI
     branches:
       - main
   workflow_dispatch: {}
-# A newer PR push cancels the older run. Every main push finishes its own run, because a
-# cancelled main run produces no release artifact and never deploys the server.
+# A newer PR push cancels the older run. Every main push finishes its own run,
+# because a cancelled main run produces no release artifact and never deploys
+# the server.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -35,22 +36,25 @@ jobs:
       - uses: $/.github/actions/setup
       - name: Run the complete local verification graph
         env:
-          # Use the read-only job token for arbitre's online lookups of upstream actions.
+          # Use the read-only job token for arbitre's online lookups of upstream
+          # actions.
           GITHUB_TOKEN: ${{ github.token }}
           # The browser shards below run the packaged-extension browser tests.
           PATEAT_SKIP_E2E: '1'
-          # The `Orders and components` job below walks every order of events of a small
-          # login and runs the Chromium component suites.
+          # The `Orders and components` job below walks every order of events of
+          # a small login and runs the Chromium component suites.
           PATEAT_SKIP_ORDERS: '1'
           PATEAT_SKIP_COMPONENTS: '1'
           # Each Vitest run writes coverage/<run>/coverage-final.json.
           PATEAT_COVERAGE: '1'
         run: mise run check
       - name: Prepare tested docs artifact
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        if: >-
+          ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         run: mise exec -- node .github/scripts/docs-artifact.mjs pack
       - name: Archive tested docs artifact
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        if: >-
+          ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         uses: actions/upload-artifact@v7.0.2
         with:
           name: docs-${{ github.sha }}
@@ -60,16 +64,18 @@ jobs:
           overwrite: true
           retention-days: 14
       - name: Summarize test coverage
-        # Report only: a failed test run still gets the table of what it measured, and the
-        # summary never fails the job.
+        # Report only: a failed test run still gets the table of what it
+        # measured, and the summary never fails the job.
         if: ${{ !cancelled() }}
         continue-on-error: true
         run: mise run coverage:summary
       - name: Prepare tested server artifact
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        if: >-
+          ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         run: mise exec -- node .github/scripts/server-artifact.mjs pack
       - name: Archive tested server artifact
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        if: >-
+          ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         uses: actions/upload-artifact@v7.0.2
         with:
           name: server-${{ github.sha }}
@@ -92,9 +98,10 @@ jobs:
       - uses: $/.github/actions/setup
         with:
           browser: 'true'
-      # Both take minutes of CPU that Verify's unit tests compete for: beside them each walk
-      # took about 50 s (run 40034957203), and the three Chromium suites, which run one at a
-      # time after both builds, added about 2 minutes to Verify (run 42211009805).
+      # Both take minutes of CPU that Verify's unit tests compete for: beside
+      # them each walk took about 50 s (run 40034957203), and the three Chromium
+      # suites, which run one at a time after both builds, added about 2 minutes
+      # to Verify (run 42211009805).
       - name: Walk every order of events and run the Chromium component suites
         env:
           PATEAT_COVERAGE: '1'
@@ -140,7 +147,9 @@ jobs:
         if: ${{ failure() }}
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: browser-results-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
+          name: >-
+            browser-results-${{ github.run_id }}-${{ github.run_attempt }}-${{
+            matrix.shard }}
           path: test-results/extension/
           if-no-files-found: ignore
           retention-days: 7
@@ -158,8 +167,9 @@ jobs:
       - run: exit 1
   deploy:
     name: Deploy tested server
-    # Every main push whose CI passed releases; there is no enable switch. Until the owner
-    # has set the production credentials, the first step fails before any change.
+    # Every main push whose CI passed releases; there is no enable switch. Until
+    # the owner has set the production credentials, the first step fails before
+    # any change.
     needs:
       - verify
       - orders
@@ -171,9 +181,9 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     environment: production
-    # Keep this lock through migration, activation and smoke. Only one release waits for it:
-    # a later arrival cancels the waiting one, so the server can lag until the next release;
-    # the check below keeps it from moving back.
+    # Keep this lock through migration, activation and smoke. Only one release
+    # waits for it: a later arrival cancels the waiting one, so the server can
+    # lag until the next release; the check below keeps it from moving back.
     concurrency:
       group: server-production
       cancel-in-progress: false
@@ -188,8 +198,10 @@ jobs:
         env:
           API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |-
-          if [[ -z "${API_TOKEN}" || ! "${CLOUDFLARE_ACCOUNT_ID}" =~ ^[0-9a-f]{32}$ ]]; then
-            echo "::error::Set the production environment secret CLOUDFLARE_API_TOKEN and" \
+          if [[ -z "${API_TOKEN}" || ! "${CLOUDFLARE_ACCOUNT_ID}" =~ \
+            ^[0-9a-f]{32}$ ]]; then
+            echo "::error::Set the production environment" \
+              "secret CLOUDFLARE_API_TOKEN and" \
               "variable CLOUDFLARE_ACCOUNT_ID."
             exit 1
           fi
@@ -202,38 +214,49 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |-
-          # Main often gains merges faster than CI finishes, so runs can reach this step out
-          # of order; the server never moves back, but a cancelled waiting run can leave it
-          # behind until the next release.
-          live="$(curl -fsS --max-time 10 -H 'Cache-Control: no-cache' "${SERVER_HEALTH_URL}" \
+          # Main often gains merges faster than CI finishes, so runs can reach
+          # this step out of order; the server never moves back, but a cancelled
+          # waiting run can leave it behind until the next release.
+          live="$(curl -fsS --max-time 10 \
+            -H 'Cache-Control: no-cache' "${SERVER_HEALTH_URL}" \
             | jq -r '.revision // empty' || true)"
           if [[ "${live}" =~ ^[0-9a-f]{40}$ ]]; then
-            order="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${live}...${GITHUB_SHA}" \
+            order="$(gh api \
+              "repos/${GITHUB_REPOSITORY}/compare/${live}...${GITHUB_SHA}" \
               --jq .status)"
           else
-            # Without a readable live revision, only the main head may be released.
-            head="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq .object.sha)"
-            if [[ "${head}" == "${GITHUB_SHA}" ]]; then order=ahead; else order=behind; fi
-            echo "The live revision is unreadable; releasing only the main head ${head}." \
+            # Without a readable live revision, only the main head may be
+            # released.
+            head="$(gh api \
+              "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq .object.sha)"
+            if [[ "${head}" == "${GITHUB_SHA}" ]]; then order=ahead; else \
+              order=behind; fi
+            echo "The live revision is unreadable;" \
+              "releasing only the main head ${head}." \
               >> "${GITHUB_STEP_SUMMARY}"
           fi
           case "${order}" in
             ahead) echo "release=true" >> "${GITHUB_OUTPUT}" ;;
             identical | behind)
-              if [[ "${order}" == identical && "${GITHUB_RUN_ATTEMPT}" -gt 1 ]]; then
-                # A retry after the activation: repeat the release so that the readback and
-                # the smoke checks run again (migrations and the version are idempotent).
+              if [[ "${order}" == identical && "${GITHUB_RUN_ATTEMPT}" -gt 1 \
+                ]]; then
+                # A retry after the activation: repeat the release so that the
+                # readback and the smoke checks run again (migrations and the
+                # version are idempotent).
                 echo "release=true" >> "${GITHUB_OUTPUT}"
-                echo "Revision ${GITHUB_SHA} is live and this is attempt ${GITHUB_RUN_ATTEMPT};" \
+                echo "Revision ${GITHUB_SHA} is live and" \
+                  "this is attempt ${GITHUB_RUN_ATTEMPT};" \
                   "repeating the release." >> "${GITHUB_STEP_SUMMARY}"
               else
                 echo "release=false" >> "${GITHUB_OUTPUT}"
-                echo "Revision ${GITHUB_SHA} is not ahead of the live server (${order}); nothing" \
+                echo "Revision ${GITHUB_SHA} is not ahead" \
+                  "of the live server (${order}); nothing" \
                   "to release." >> "${GITHUB_STEP_SUMMARY}"
               fi
               ;;
             *)
-              echo "::error::Live revision ${live} is not on main (${order}); check the server" \
+              echo "::error::Live revision ${live} is" \
+                "not on main (${order}); check the server" \
                 "before releasing."
               exit 1
               ;;
@@ -252,7 +275,9 @@ jobs:
         timeout-minutes: 1
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: mise exec --no-deps -- node .github/scripts/verify-production-token.mjs
+        run: >-
+          mise exec --no-deps --
+          node .github/scripts/verify-production-token.mjs
       # A failed migration stops the release before activation.
       - name: Apply the released migrations to the recorded database
         if: ${{ steps.source.outputs.release == 'true' }}
@@ -264,9 +289,11 @@ jobs:
         run: |-
           cf=(mise exec -- node node_modules/cf/bin/cf)
           migrations="${GITHUB_WORKSPACE}/dist/server-release/migrations"
-          # Verify the target before changing it: the exact ID and its expected name.
+          # Verify the target before changing it: the exact ID and its expected
+          # name.
           "${cf[@]}" d1 get "${DATABASE}" |
-            jq -e --arg id "${DATABASE}" '(.result // .) | .uuid == $id and .name == "pateat"' \
+            jq -e --arg id "${DATABASE}" \
+              '(.result // .) | .uuid == $id and .name == "pateat"' \
               > /dev/null
           {
             echo '```json'
@@ -276,12 +303,14 @@ jobs:
           "${cf[@]}" d1 migrations apply "${DATABASE}" --dir "${migrations}"
           "${cf[@]}" d1 migrations list "${DATABASE}" --dir "${migrations}" |
             jq -e 'length == 0' > /dev/null
-      # The action uploads the version, creates the 100% deployment and then reads that
-      # deployment back within 30 seconds, and it never repeats an activation by itself.
-      # On 2026-10-12 it failed without confirming a deployment (an upload answered 504,
-      # or the readback got no timely answer for the whole budget). One more activation of
-      # the same build, right away, must pass the same strict readback; there is no fixed
-      # wait before it. If that fails too, the next main push or "Re-run failed jobs" releases.
+      # The action uploads the version, creates the 100% deployment and then
+      # reads that deployment back within 30 seconds, and it never repeats an
+      # activation by itself. On 2026-10-12 it failed without confirming a
+      # deployment (an upload answered 504, or the readback got no timely answer
+      # for the whole budget). One more activation of the same build, right
+      # away, must pass the same strict readback; there is no fixed wait before
+      # it. If that fails too, the next main push or "Re-run failed jobs"
+      # releases.
       - name: Activate the exact prebuilt server
         if: ${{ steps.source.outputs.release == 'true' }}
         id: deploy
@@ -297,7 +326,9 @@ jobs:
           production-strategy: versions
           deploy-triggers: 'true'
       - name: Activate the exact prebuilt server again after a failed activation
-        if: ${{ steps.source.outputs.release == 'true' && steps.deploy.outcome == 'failure' }}
+        if: >-
+          ${{ steps.source.outputs.release == 'true' && steps.deploy.outcome ==
+          'failure' }}
         id: deploy-retry
         uses: risu729/wrangler-deploy-action@v4.2.0
         # The same inputs as the first activation.
@@ -315,12 +346,14 @@ jobs:
         env:
           RELEASE_REVISION: ${{ github.sha }}
           DEPLOYMENT_ID: >-
-            ${{ steps.deploy-retry.outputs.deployment-id || steps.deploy.outputs.deployment-id }}
+            ${{ steps.deploy-retry.outputs.deployment-id ||
+            steps.deploy.outputs.deployment-id }}
           VERSION_ID: >-
-            ${{ steps.deploy-retry.outputs.version-id || steps.deploy.outputs.version-id }}
+            ${{ steps.deploy-retry.outputs.version-id ||
+            steps.deploy.outputs.version-id }}
         run: mise exec -- node .github/scripts/server-health.mjs
-      # Synthetic owners are seeded in D1 and every row they own is removed again;
-      # see services/api/README.md. A failure leaves the release failed.
+      # Synthetic owners are seeded in D1 and every row they own is removed
+      # again; see services/api/README.md. A failure leaves the release failed.
       - name: Run hosted smoke checks
         if: ${{ steps.source.outputs.release == 'true' }}
         timeout-minutes: 5
@@ -354,8 +387,10 @@ jobs:
         env:
           API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |-
-          if [[ -z "${API_TOKEN}" || ! "${CLOUDFLARE_ACCOUNT_ID}" =~ ^[0-9a-f]{32}$ ]]; then
-            echo "::error::Set the docs environment secret CLOUDFLARE_API_TOKEN and variable" \
+          if [[ -z "${API_TOKEN}" || ! "${CLOUDFLARE_ACCOUNT_ID}" =~ \
+            ^[0-9a-f]{32}$ ]]; then
+            echo "::error::Set the docs environment" \
+              "secret CLOUDFLARE_API_TOKEN and variable" \
               "CLOUDFLARE_ACCOUNT_ID."
             exit 1
           fi
@@ -367,7 +402,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |-
-          head="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq .object.sha)"
+          head="$(gh api \
+            "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq .object.sha)"
           if [[ "${head}" == "${GITHUB_SHA}" ]]; then
             echo "release=true" >> "${GITHUB_OUTPUT}"
           else
@@ -385,7 +421,8 @@ jobs:
       - name: Verify the tested docs output and source provenance
         if: ${{ steps.source.outputs.release == 'true' }}
         run: mise exec -- node .github/scripts/docs-artifact.mjs restore
-      # One more activation right away after a failed one, as for the server above.
+      # One more activation right away after a failed one, as for the server
+      # above.
       - name: Activate the exact prebuilt docs
         if: ${{ steps.source.outputs.release == 'true' }}
         id: deploy
@@ -401,7 +438,9 @@ jobs:
           production-strategy: versions
           deploy-triggers: 'true'
       - name: Activate the exact prebuilt docs again after a failed activation
-        if: ${{ steps.source.outputs.release == 'true' && steps.deploy.outcome == 'failure' }}
+        if: >-
+          ${{ steps.source.outputs.release == 'true' && steps.deploy.outcome ==
+          'failure' }}
         id: deploy-retry
         uses: risu729/wrangler-deploy-action@v4.2.0
         # The same inputs as the first activation.
@@ -418,7 +457,9 @@ jobs:
         if: ${{ steps.source.outputs.release == 'true' }}
         env:
           DEPLOYMENT_ID: >-
-            ${{ steps.deploy-retry.outputs.deployment-id || steps.deploy.outputs.deployment-id }}
+            ${{ steps.deploy-retry.outputs.deployment-id ||
+            steps.deploy.outputs.deployment-id }}
           VERSION_ID: >-
-            ${{ steps.deploy-retry.outputs.version-id || steps.deploy.outputs.version-id }}
+            ${{ steps.deploy-retry.outputs.version-id ||
+            steps.deploy.outputs.version-id }}
         run: mise exec -- node .github/scripts/docs-artifact.mjs smoke

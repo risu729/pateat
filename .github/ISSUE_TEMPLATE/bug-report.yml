@@ -8,14 +8,18 @@ body:
       value: >-
         Read [Before reporting a
         bug](https://github.com/risu729/pateat/blob/main/CONTRIBUTING.md#before-reporting-a-bug)
-        first: much of what looks like a bug is recorded as intended. Issues are public; never
-        include passwords, one-time codes, TOTP secrets, tokens or vault records. Write in English.
+        first: much of what looks like a bug is recorded as intended. Issues are
+        public; never
+        include passwords, one-time codes, TOTP secrets, tokens or vault
+        records. Write in English.
   - type: checkboxes
     id: checked
     attributes:
       label: Checks
       options:
-        - label: I searched the docs and ADRs, and no document says this behaviour is intended.
+        - label: >-
+            I searched the docs and ADRs, and no document says this behaviour is
+            intended.
           required: true
         - label: I searched the existing issues, open and closed.
           required: true
@@ -41,7 +45,8 @@ body:
     id: page
     attributes:
       label: Page
-      description: The page's URL, with tokens and personal values in the query removed.
+      description: >-
+        The page's URL, with tokens and personal values in the query removed.
       placeholder: https://accounts.example.com/signin/password
     validations:
       required: true
@@ -49,7 +54,8 @@ body:
     id: when
     attributes:
       label: When
-      description: When it happened, in UTC, so the log lines of the attempt can be found.
+      description: >-
+        When it happened, in UTC, so the log lines of the attempt can be found.
       placeholder: 2026-12-01 04:25 UTC
     validations:
       required: true
@@ -58,11 +64,15 @@ body:
     attributes:
       label: Matching vault items
       description: >-
-        How many vault items match the page's URL (the accounts the popup lists for the site), and
-        for each its URI, its URI match detection and whether it holds a password, a passkey or
-        TOTP. No usernames or item names. Write `None` when no item matches, or `Not checked`.
-      placeholder: |-
-        1 item: https://accounts.example.com, default match detection, password and TOTP
+        How many vault items match the page's URL (the accounts the popup lists
+        for the site), and
+        for each its URI, its URI match detection and whether it holds a
+        password, a passkey or
+        TOTP. No usernames or item names. Write `None` when no item matches, or
+        `Not checked`.
+      placeholder: >-
+        1 item: https://accounts.example.com, default match detection,
+        password and TOTP
     validations:
       required: true
   - type: textarea
@@ -70,8 +80,10 @@ body:
     attributes:
       label: Pateat on the site
       description: >-
-        The popup's words for the site (on, paused, outside the allowed sites), and the site's
-        recipes on `/manage/sites/<scheme>/<host>`: each recipe's ID and revision, or `None`. Write
+        The popup's words for the site (on, paused, outside the allowed sites),
+        and the site's
+        recipes on `/manage/sites/<scheme>/<host>`: each recipe's ID and
+        revision, or `None`. Write
         `Not checked` for a part you did not check.
       placeholder: |-
         Popup: on. Recipes: gen-0123abcd revision 2.
@@ -91,14 +103,16 @@ body:
     attributes:
       label: What happened
       description: >-
-        Quote the popup's and the toolbar badge's words exactly, and say what was filled or pressed.
+        Quote the popup's and the toolbar badge's words exactly, and say what
+        was filled or pressed.
     validations:
       required: true
   - type: textarea
     id: expected
     attributes:
       label: Expected
-      description: What should happen, and the document that says so, or "not documented".
+      description: >-
+        What should happen, and the document that says so, or "not documented".
     validations:
       required: true
   - type: textarea
@@ -106,7 +120,10 @@ body:
     attributes:
       label: Log
       description: >-
-        The text from settings, Diagnostics, **Copy for bug report**, then the log lines of the
-        attempt from **Download logs** with a **Time range** around it, such as `login.refused` with
-        its reason and `recipe.generate` with why it was skipped. Check it before posting.
+        The text from settings, Diagnostics, **Copy for bug report**, then the
+        log lines of the
+        attempt from **Download logs** with a **Time range** around it, such as
+        `login.refused` with
+        its reason and `recipe.generate` with why it was skipped. Check it
+        before posting.
       render: text
