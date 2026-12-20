@@ -25,7 +25,6 @@ local picked =
   )
 
 steps = (picked) {
-  ["oxfmt"] { exclude = picked["oxfmt"].exclude + List("bun.lock", "**/worker-configuration.d.ts") }
   // Avoid inserting spaces into Japanese paragraphs. Respect page and PR template headings.
   ["rumdl"] =
     helpers.markdown(
@@ -33,15 +32,7 @@ steps = (picked) {
         + List(
           "per-file-ignores = {\"apps/docs/src/index.md\" = [\"MD041\"], \"apps/docs/src/ja/index.md\" = [\"MD013\", \"MD041\"], \"README.ja.md\" = [\"MD013\"], \"apps/docs/src/ja/*.md\" = [\"MD013\"]}",
         ),
-      List(
-        "node_modules/**",
-        "CHANGELOG.md",
-        "**/.wxt/**",
-        "**/.output/**",
-        "**/.cloudflare/**",
-        "**/.vitepress/cache/**",
-        "**/.vitepress/dist/**",
-      ),
+      List("CHANGELOG.md"),
     )
   ["betterleaks"] {
     // Fixtures, tests and the synthetic corpus hold low-confidence generic matches

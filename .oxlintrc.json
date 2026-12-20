@@ -6,14 +6,6 @@
     "react/react-in-jsx-scope": "off",
     "max-lines": ["error", { "max": 1000 }]
   },
-  "ignorePatterns": [
-    "**/.wxt/**",
-    "**/.output/**",
-    "**/.cloudflare/**",
-    "**/.vitepress/cache/**",
-    "**/.vitepress/dist/**",
-    "**/worker-configuration.d.ts"
-  ],
   "overrides": [
     {
       // The owner pages and the contracts they import run in whichever browser opens them.
