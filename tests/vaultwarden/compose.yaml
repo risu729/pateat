@@ -1,6 +1,7 @@
-# Synthetic Vaultwarden test server (ADR 0059): only the latest release is supported, and
-# Renovate's docker-compose manager keeps both digest-pinned images current.
-# server.ts starts it under a unique project name; nothing in it is persistent.
+# Synthetic Vaultwarden test server (ADR 0059): only the latest release is
+# supported, and Renovate's docker-compose manager keeps both digest-pinned
+# images current. server.ts starts it under a unique project name; nothing in it
+# is persistent.
 services:
   vaultwarden:
     image: >-
@@ -19,7 +20,8 @@ services:
       SMTP_SECURITY: 'off'
       SMTP_FROM: vaultwarden@example.test
     ports:
-      # Plain HTTP on a random loopback port, which `docker compose port` reports.
+      # Plain HTTP on a random loopback port, which `docker compose port`
+      # reports.
       - 127.0.0.1::80
     depends_on:
       - mailpit
@@ -27,5 +29,6 @@ services:
     image: >-
       ghcr.io/axllent/mailpit:v1.34.1@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
     ports:
-      # Only the HTTP API is published; Vaultwarden reaches SMTP on the compose network.
+      # Only the HTTP API is published; Vaultwarden reaches SMTP on the compose
+      # network.
       - 127.0.0.1::8025
