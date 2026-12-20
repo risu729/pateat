@@ -272,6 +272,12 @@ the card guess never reads such a card
 ([ADR 0061](adr/0061-personal-details-during-a-login.md#items-with-bitwardens-re-prompt);
 owner, 2026-10-23 21:50 UTC).
 
+The separate [managed browser backend](architecture.md#managed-browser-backend)
+omits re-prompt on every site, including sites on that list. It has no master
+password input ([ADR 0093](adr/0093-recludat-managed-vault.md)). It is
+available only to an injected host. The installed extension keeps the local
+rules.
+
 A card item with re-prompt is the exception: the popup's card **Fill** asks for
 the master password at every fill, on any site, before the card is read
 ([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-popups-fill)),

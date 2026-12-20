@@ -116,6 +116,8 @@ Amended on 2026-11-24 by the owner's choice at 01:32 UTC, after
 registration, Chrome's automatic passkey upgrade, can be refused after a
 sign-in; a modal one goes to the browser (see the dated amendment below;
 implemented, unit tests only).
+Amended for the managed backend on 2026-12-20 by
+[ADR 0093](0093-recludat-managed-vault.md).
 
 Date: 2026-10-10
 
@@ -563,3 +565,10 @@ Wise's calls of 2026-10-12 may have been (their mediation was not recorded),
 again reaches the browser and other providers, as it would with Pateat disabled;
 the official Bitwarden extension may then show "A passkey already exists for
 this application.". The earlier accepted text above remains as history.
+
+## Amendment: Recludat in a managed browser (2026-12-20)
+
+A managed extension requests a complete assertion from Recludat. The Vault signs
+with the stored key. The same RP, credential and presence policy applies. The
+managed path never opens the master password chooser. See
+[ADR 0093](0093-recludat-managed-vault.md).

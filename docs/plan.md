@@ -1488,6 +1488,16 @@ request from the issue alone; the owner had this plan's docs brought up to date
 before they were filed. The list below names items the owner mentioned and gates
 still open on 2026-10-11.
 
+- [Managed browser vault access](https://github.com/risu729/pateat/issues/2142).
+  [ADR 0093](adr/0093-recludat-managed-vault.md) defines the current trust
+  boundary. The [adapter](architecture.md#managed-browser-backend) has
+  [synthetic tests](../apps/extension/src/vault/recludat.test.ts). Before
+  enabling it, connect a separately packaged managed extension to an
+  authenticated host, inspect its dependency graph, permissions and logs,
+  and verify the full login and passkey bridges in a browser with the same
+  synthetic vault as the local extension. Include cancellation, page
+  replacement, restart, interrupted sync, key rotation and revocation. No
+  installed-browser or real-account result is claimed.
 - From the [external review](research/2026-10-13-external-review.md): a
   scheduled purge of the inference log, which since 2026-10-18 keeps every row
   one year (a trigger is a deployment change the owner approves); and syncing
