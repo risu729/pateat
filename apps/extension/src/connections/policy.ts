@@ -1,13 +1,11 @@
 import type { BitwardenProfile } from "@pateat/bitwarden";
 import {
-  canonicalJson,
   customFieldReviewFor,
   customFieldReviewState,
   excludedFieldReference,
   instantBefore,
   isCustomFieldId,
   itemPolicyFor,
-  parseInstant,
   type createSettingsStore,
   type LocalSettings,
   type SettingsSnapshot,
@@ -17,6 +15,8 @@ import {
 } from "@pateat/contracts";
 import type { VaultEntry } from "../vault/record";
 import type { ConnectionPolicy } from "./types";
+import { cipherFieldEvidence, type ItemEvidence } from "./field-evidence";
+export type { ItemEvidence } from "./field-evidence";
 
 type CatalogConnection = VaultCatalog["connections"][number];
 
@@ -25,32 +25,6 @@ export function profileServer(profile: BitwardenProfile): VaultServer {
   return profile.environment.kind === "cloud"
     ? `cloud-${profile.environment.region}`
     : profile.environment.baseUrl;
-}
-
-/** Prefixes evidence with the provider and its serialization, so a later format differs. */
-const EVIDENCE_PREFIX = "bitwarden-v1:sha256:";
-
-/**
- * The encrypted representation of one item's custom fields: the sealed `data` when the
- * cipher has one (it contains the custom fields), else its encrypted `fields`, with the key
- * and organization that decide how they decrypt.
- */
-function cipherEvidence(
-  cipher: NonNullable<VaultEntry["accepted"]>["prepared"]["ciphers"][number],
-): unknown {
-  let sealed = false;
-  if (cipher.data) {
-    try {
-      sealed = Object.hasOwn(JSON.parse(cipher.data), "format_version");
-    } catch {
-      return undefined;
-    }
-  }
-  return {
-    ...(sealed ? { data: cipher.data } : { fields: cipher.fields ?? [] }),
-    key: cipher.key ?? null,
-    organizationId: cipher.organizationId ?? null,
-  };
 }
 
 /**
@@ -71,7 +45,6 @@ function deletedItems(previous: VaultEntry, next: VaultEntry): Set<string> {
   return new Set([...ids(previous)].filter((id) => !kept.has(id)));
 }
 
-export type ItemEvidence = { evidence: string; revisionDate?: string };
 const evidenceCache = new Map<string, Promise<Map<string, ItemEvidence>>>();
 
 /**
@@ -87,24 +60,9 @@ export function itemEvidence(entry: VaultEntry | null): Promise<Map<string, Item
   const computed = (async () => {
     const result = new Map<string, ItemEvidence>();
     for (const cipher of accepted.prepared.ciphers) {
-      const material = cipherEvidence(cipher);
-      if (material === undefined) continue;
       // eslint-disable-next-line no-await-in-loop -- small inputs, one snapshot at a time
-      const digest = await crypto.subtle.digest(
-        "SHA-256",
-        new TextEncoder().encode(canonicalJson(material)),
-      );
-      const hex = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0"));
-      const revisionDate =
-        typeof cipher.revisionDate === "string" &&
-        cipher.revisionDate.length <= 64 &&
-        parseInstant(cipher.revisionDate) !== undefined
-          ? cipher.revisionDate
-          : undefined;
-      result.set(String(cipher.id), {
-        evidence: `${EVIDENCE_PREFIX}${hex.join("")}`,
-        ...(revisionDate === undefined ? {} : { revisionDate }),
-      });
+      const evidence = await cipherFieldEvidence(cipher);
+      if (evidence) result.set(String(cipher.id), evidence);
     }
     return result;
   })();

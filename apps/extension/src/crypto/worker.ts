@@ -1,7 +1,6 @@
 import * as v from "valibot";
 import {
   admitBitwardenUriMatchContext,
-  createBitwardenUriMatcher,
   type BitwardenUriMatchContext,
   createLocalCryptoSession,
   createLocalFieldSnapshot,
@@ -15,7 +14,7 @@ import {
 } from "@pateat/bitwarden";
 import { loadBrowserCryptoSdk } from "@pateat/bitwarden/browser-sdk";
 import { customFieldsDigest, importDigestKey } from "./custom-digest";
-import { countsOnHttpPage, pageMatches } from "./http-page";
+import { matchLoginUris } from "./uri-candidates";
 import { createRegexRunner } from "./regex";
 import {
   findStoredPasskeys,
@@ -31,7 +30,6 @@ import {
   type LoginUsernames,
   type PartialItem,
   type UnusableItem,
-  type UriCandidates,
 } from "./wire";
 import { describeSsoMethods, findSsoCandidates } from "./sso";
 import { newId } from "@pateat/contracts/ids";
@@ -412,61 +410,17 @@ async function execute(command: HostCommand) {
   if (op.kind === "match-uris") {
     if (!owned.verified) return fail("invalid-request");
     if (!owned.uriContext) return fail("uri-context-unavailable");
-    // Admit the context and target once; each item then costs only its own URI rules.
-    // Regex URIs are answered from `regexResults`. A first pass collects the patterns not
-    // answered yet, they run together in the Regex Worker, and only the items that had
-    // one are evaluated again with the results.
-    const regexResults = new Map<string, boolean>();
-    const regexPending = new Set<string>();
-    let httpPage = false;
-    let waiting = false;
-    const matcher = createBitwardenUriMatcher(op.targetUrl, owned.uriContext, (pattern) => {
-      const answer = regexResults.get(pattern);
-      // On an `http:` page a pattern not saved with `http://` would not count (ADR 0050).
-      if (answer === undefined && (!httpPage || countsOnHttpPage(pattern))) {
-        regexPending.add(pattern);
-        waiting = true;
-      }
-      return answer;
-    });
-    if (!matcher.ok || matcher.data.targetOrigin.length > 8192) return fail("invalid-uri-input");
-    httpPage = matcher.data.targetOrigin.startsWith("http://");
-    const evaluations = new Map<string, ReturnType<typeof matcher.data.evaluate>>();
-    const waitingItems = new Set<string>();
-    for (const [itemId, uris] of owned.loginUris) {
-      waiting = false;
-      evaluations.set(itemId, matcher.data.evaluate(uris));
-      if (waiting) waitingItems.add(itemId);
-    }
-    if (regexPending.size > 0) {
-      for (const [pattern, matched] of await regexRunner.run([...regexPending], op.targetUrl))
-        regexResults.set(pattern, matched);
-      for (const itemId of waitingItems)
-        evaluations.set(itemId, matcher.data.evaluate(owned.loginUris.get(itemId)));
-    }
-    const result: UriCandidates = {
-      connectionId: command.connectionId,
-      userId: owned.ref.userId,
-      snapshotId: owned.ref.snapshotId,
-      targetOrigin: matcher.data.targetOrigin,
-      candidates: [],
-      unavailableUris: [],
-      unavailableItemIds: [],
-    };
-    for (const [itemId, uris] of owned.loginUris) {
-      const evaluated = evaluations.get(itemId)!;
-      // A single oversized item is reported without hiding unrelated candidates.
-      if (!evaluated.ok) {
-        result.unavailableItemIds.push(itemId);
-        continue;
-      }
-      const matches = pageMatches(result.targetOrigin, evaluated.data.matches, uris);
-      if (matches.length) result.candidates.push({ itemId, matches });
-      for (const entry of pageMatches(result.targetOrigin, evaluated.data.unavailableUris, uris))
-        result.unavailableUris.push({ itemId, ...entry });
-      if (result.unavailableUris.length > 100_000) return fail("resource-limit");
-    }
-    return { ok: true as const, data: result };
+    return matchLoginUris(
+      {
+        connectionId: command.connectionId,
+        userId: owned.ref.userId,
+        snapshotId: owned.ref.snapshotId,
+      },
+      op.targetUrl,
+      owned.uriContext,
+      owned.loginUris,
+      regexRunner,
+    );
   }
   if (op.kind === "sso-methods" || op.kind === "sso-candidates") {
     if (!owned.verified) return fail("invalid-request");

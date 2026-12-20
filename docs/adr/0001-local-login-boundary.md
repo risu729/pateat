@@ -2,8 +2,11 @@
 
 Status: accepted in PR #1; implementation follows the milestone plan. Amended by
 [ADR 0013](0013-service-held-recipes-and-settings.md): the service is the source
-of truth for settings and recipes, and settings are edited on its web UI. Date:
-2026-10-10
+of truth for settings and recipes, and settings are edited on its web UI.
+Amended for the managed backend on 2026-12-20 by
+[ADR 0093](0093-recludat-managed-vault.md).
+
+Date: 2026-10-10
 
 ## Context
 
@@ -65,3 +68,9 @@ completion and authorized post-login effects. Adapter boundaries permit future
 capabilities without speculative implementations. MV3 recovery, origin binding,
 Chrome use coexistence and correct secret handling require the acceptance matrix
 in [the plan](../plan.md). No runtime is implemented by accepting this ADR.
+
+## Amendment: Recludat in a managed browser (2026-12-20)
+
+A managed browser may use Recludat for vault access and signing. Login execution
+and account selection stay in Pateat. The installed local backend is unchanged.
+See [ADR 0093](0093-recludat-managed-vault.md).

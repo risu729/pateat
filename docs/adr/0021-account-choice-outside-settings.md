@@ -123,6 +123,8 @@ known gap for sites that show only a password step after a logout.
 Amended on 2026-10-19 by [ADR 0052](0052-immediate-ui-stored-passkeys.md)
 (owner, 20:48 UTC, implemented): C and D apply to Chrome Immediate UI requests
 (`uiMode: "immediate"`) as to other passkey get requests.
+Amended for the managed backend on 2026-12-20 by
+[ADR 0093](0093-recludat-managed-vault.md).
 
 Date: 2026-10-11
 
@@ -829,3 +831,9 @@ Alternatives: keep the next-load rule, which leaves an open sign-in form
 unfilled after the person chose its account; or announce every tab of the site
 on any default change, which would also start logins in background tabs from a
 sync.
+
+## Amendment: Recludat in a managed browser (2026-12-20)
+
+Account choice still applies to managed logins. The managed backend omits the
+master password question because the extension never handles the vault master
+password. See [ADR 0093](0093-recludat-managed-vault.md).

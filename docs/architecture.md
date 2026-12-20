@@ -119,6 +119,10 @@ vault connections from the start. Scope item and field IDs by connection.
 Adapters are developer-written and bundled with extension releases; no remotely
 loaded executable plugins or speculative second provider implementation.
 
+The [managed browser backend](#managed-browser-backend) uses a separate
+Recludat connection. The following descriptions of the local vault, unlock
+key, sync and re-prompt apply to the installed extension.
+
 Bitwarden's master password re-prompt is honoured per site. The adapter carries
 a cipher's `reprompt: 1` into the vault catalog as the item's `reprompt`. By
 default such an item is used like any other: it is filled and its passkeys sign
@@ -528,6 +532,56 @@ same stored key (owner, 2026-10-23), including keys it reads loosely; see
 `otpauth://` URIs and Bitwarden's Steam variant against the published SDK.
 Bitwarden setup's manually entered verification codes are distinct from future
 automatic email/SMS challenge retrieval.
+
+### Managed browser backend
+
+The [managed adapter](../apps/extension/src/vault/recludat.ts) implements
+[ADR 0093](adr/0093-recludat-managed-vault.md) behind explicit dependency
+injection. The shipping extension has no switch, URL, manifest permission or
+message handler for it.
+
+The trusted extension host constructs one backend for an attempt and a
+specific provider server, connection and user. Its `current` callback
+checks the browser sender, effective origin, tab, frame, documents, live
+attempt and policy before reporting ready. It must invalidate the attempt on
+navigation, cancellation, lock, profile change or logout. It supplies the
+incognito flag and either the running attempt's ID, connection, item and
+snapshot or an explicit `null` when there is no current login. An unavailable
+lookup stops the operation. During a login only the selected item may answer,
+even when another item is the site default. Immediate UI is refused in
+incognito.
+
+A backend covers one connection. The host must combine results from every
+enabled connection and apply the session's chooser policy, including "Ask
+every time", before acting on a preferred choice. The authenticated client
+collects every page of one snapshot and verifies revocation and both
+the key and data generations before releasing any result. A key change
+requires a fresh snapshot ID because the login executor binds its choice to
+that ID. Pateat checks account IDs and refuses a changed catalog or document.
+The full catalog stays in the privileged client and adapter. No catalog
+crosses the page bridge.
+
+- `candidates` runs the current URI and passkey selection rules. The
+  [shared URI matcher](../apps/extension/src/crypto/uri-candidates.ts) uses
+  the same equivalent domains, HTTP guard and isolated regex evaluation as
+  the local connection. Both frame and top page must match the item. A
+  partial search cannot establish a sole match. Passkey selection considers
+  all matching credentials before the chooser removes those with nonzero
+  counters. A valid default can still sign. An unsupported default or a
+  single usable alternative in an ambiguous set stops the operation.
+- `use` accepts an in-memory choice from that search exactly once. New searches
+  retire earlier choices. It checks the context before and after the request. A
+  restarted backend rejects the old choice. The login executor's `loginField`
+  callback repeats selection for the specific account and snapshot it
+  authorized. Linked fields require access to the source too. Notes count toward
+  item eligibility but cannot be read. TOTP slots yield a current code. A
+  credential request names an admitted WebAuthn challenge, origin and selected
+  credential. The adapter checks the returned client and authenticator data
+  against the local assertion builder.
+- The adapter covers automatic reads of login fields and top-level passkey
+  requests. Paused sites, cross-origin form destinations, related-origin
+  passkeys and conditional UI still need dedicated integration. The adapter
+  has no registration, vault editing or personal-detail operations.
 
 ### Unsupported Bitwarden sign-in cases
 
