@@ -6,11 +6,8 @@ node_modules/
 .output/
 .cloudflare/
 .wrangler/
-worker-configuration.d.ts
 test-results/
-playwright-report/
 coverage/
-.vitest/
 /dist/
 *.tsbuildinfo
 /apps/docs/.vitepress/cache/
