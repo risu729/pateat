@@ -442,24 +442,29 @@ including a parked one, still holds needed contents and stays.
 
 ### Issue labels
 
-Every issue gets one `type:` label and, where it applies, one `area:` label.
-Use `topic: security` alongside the affected area for credential or vault
-protection. Describe accessibility barriers in the issue itself. Keep issue
-categories off pull requests. Release Please manages its own release state
-through labels such as `autorelease: pending`.
+Label each issue when opening it. When you encounter an issue missing a
+type or applicable area, infer it from the report and affected code and
+add it without asking. Use existing labels and preserve other assignments.
+Choose one primary type and the most specific applicable area. Add
+`type: security` alongside a more specific type when both apply.
+Describe accessibility barriers in the issue itself. Keep issue categories
+off pull requests. Release Please manages its own release state through
+labels such as `autorelease: pending`.
 
 | Label | Use |
 | --- | --- |
+| `type: security` | Security risks, fixes and hardening |
 | `type: bug` | Pateat does something wrong, or nothing where it should act |
 | `type: feature` | New behaviour or a change to how Pateat works |
 | `type: refactor` | Code change with no change in behaviour |
 | `type: docs` | Documentation only |
 | `type: task` | Maintenance or tracking work that is none of the above |
-| `area: extension` | `apps/extension` and `packages/bitwarden`: content scripts, worker, popup, options |
-| `area: service` | `services/api` and `packages/inference`: API, `/manage`, recipe generation |
+| `area: extension` | `apps/extension`: content scripts, worker, popup, options |
+| `area: service` | `services/api`: API, `/manage` and server-side inference |
 | `area: ci` | GitHub Actions, build and release |
 | `area: dependencies` | Dependency management and updates |
-| `topic: security` | Affects how credentials or vault data are protected |
+| `area: vault` | Vault access, credential storage and synchronization |
+| `area: inference` | Model providers, recipe generation and page judgments |
 | `status: needs real chrome` | Waiting for a check in the owner's real Chrome |
 | `status: needs log` | Waiting for the diagnostics log of the failed attempt |
 | `status: needs decision` | Waiting for the owner's decision |
