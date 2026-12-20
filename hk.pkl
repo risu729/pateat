@@ -1,28 +1,48 @@
-amends "https://raw.githubusercontent.com/risu729/hk-config/v9.1.0/presets.pkl"
+amends "https://raw.githubusercontent.com/risu729/hk-config/v9.3.0/presets.pkl"
 
-import "https://raw.githubusercontent.com/risu729/hk-config/v9.1.0/helpers.pkl"
-import "https://raw.githubusercontent.com/risu729/hk-config/v9.1.0/oxfmt.pkl"
+import "https://raw.githubusercontent.com/risu729/hk-config/v9.3.0/helpers.pkl"
 
-steps = (
-  oxfmt.withNativeOxfmt(
-    helpers.pick(new Listing {
-      "oxlint"
-      "oxfmt"
-      "github-actions"
-      "shell"
-      "tombi"
-      "rumdl"
-      "ryl"
-      "repository"
-      "renovate-policy"
-      "hygiene"
-      "mise"
-      "hk-validate"
-      "pkl"
-      "betterleaks"
-    }),
+local picked =
+  (
+    helpers.withNativeOxfmt(
+      helpers.pick(new Listing {
+        "oxlint"
+        "oxfmt"
+        "github-actions"
+        "shell"
+        "tombi"
+        "rumdl"
+        "ryl"
+        "repository"
+        "renovate-policy"
+        "hygiene"
+        "mise"
+        "hk-validate"
+        "pkl"
+        "betterleaks"
+      }),
+    )
   )
-) {
+
+steps = (picked) {
+  ["oxfmt"] { exclude = picked["oxfmt"].exclude + List("bun.lock", "**/worker-configuration.d.ts") }
+  // Avoid inserting spaces into Japanese paragraphs. Respect page and PR template headings.
+  ["rumdl"] =
+    helpers.markdown(
+      helpers.prose
+        + List(
+          "per-file-ignores = {\"apps/docs/src/index.md\" = [\"MD041\"], \"apps/docs/src/ja/index.md\" = [\"MD013\", \"MD041\"], \"README.ja.md\" = [\"MD013\"], \"apps/docs/src/ja/*.md\" = [\"MD013\"]}",
+        ),
+      List(
+        "node_modules/**",
+        "CHANGELOG.md",
+        "**/.wxt/**",
+        "**/.output/**",
+        "**/.cloudflare/**",
+        "**/.vitepress/cache/**",
+        "**/.vitepress/dist/**",
+      ),
+    )
   ["betterleaks"] {
     // Fixtures, tests and the synthetic corpus hold low-confidence generic matches
     // (password: "password"); report only medium- and high-confidence secret formats.
