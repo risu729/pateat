@@ -110,7 +110,7 @@ describe("a passkey-only generation request (ADR 0053)", () => {
   });
 
   it("refuses a passkey-only request for a later page or a page with fields", () => {
-    const shape = "A passkey-only request is a first page with no slots, fields or accounts";
+    const shape = "A passkey-only request is a start page with no slots, fields or accounts";
     expect(
       requestIssues({
         version: 1,
@@ -134,5 +134,28 @@ describe("a passkey-only generation request (ADR 0053)", () => {
         passkeyOnly: true,
       }),
     ).toContain(shape);
+  });
+
+  it("takes a start page's repair as a passkey button, never a later step's (ADR 0049 amendment of 2026-12-20)", () => {
+    const recipeId = "gen-0123456789abcdef0123456789abcdef";
+    expect(
+      requestIssues({
+        version: 1,
+        observation,
+        slots: [],
+        passkeyOnly: true,
+        signedIn: false,
+        repair: { recipeId, revision: 1 },
+      }),
+    ).toEqual([]);
+    expect(
+      requestIssues({
+        version: 1,
+        observation,
+        slots: [],
+        passkeyOnly: true,
+        repair: { recipeId, revision: 1, layout: "1", step: 1 },
+      }),
+    ).toContain("A passkey-only request is a start page with no slots, fields or accounts");
   });
 });

@@ -24,6 +24,15 @@ Amended on 2026-11-08 by
 password form" below also means the page after a submitted `one-time-code` form
 or a passkey Pateat answered.
 
+Amended on 2026-12-20 by
+[ADR 0049](0049-start-at-a-later-step.md#amendment-2026-12-20-a-passkey-handler-learned-from-the-start-page)
+(owner, 20:27 UTC, 「D: パスキー分岐として覚える」): a recipe's stale start page
+that shows only a passkey button is sent as a passkey-only request with
+`repair`, and its button becomes a `passkey` handler of the recipe rather than a
+layout; there a step button such as "Continue" counts as the passkey button when
+a heading of the page names a passkey sign-in (`headingPasskeyButton`), and the
+passkey-only instructions say so.
+
 Date: 2026-10-17 (proposed); accepted 2026-10-19
 
 ## Context

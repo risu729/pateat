@@ -2,6 +2,7 @@ import {
   actionRoles,
   customSlotIdSchema,
   fillRoles,
+  headingPasskeyButton,
   namesPasskey,
   registersPasskey,
   isCodeField,
@@ -810,7 +811,7 @@ export function validateGeneratedPage(
       button.role !== "button" ||
       button.overlaid ||
       !isStepTarget(button.target) ||
-      !namesPasskey(button) ||
+      !(namesPasskey(button) || headingPasskeyButton(button, observation.headings)) ||
       registersPasskey(button)
     )
       return { ok: false, reason: "empty-plan" };

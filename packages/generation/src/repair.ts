@@ -1,6 +1,8 @@
 import * as v from "valibot";
 import {
+  layoutRecipe,
   loginLayoutSchema,
+  recipeStartSteps,
   loginStepEffect,
   sentButtonLeadsOn,
   MAX_RECIPE_LAYOUTS,
@@ -324,4 +326,64 @@ export function repairBase(layout: LoginRecipe, step: number): LoginRecipe | und
     return undefined;
   const { completion: _completion, ...rest } = layout;
   return { ...rest, steps: layout.steps.slice(0, step) };
+}
+
+/** What a passkey handler repair writes (ADR 0049 amendment of 2026-12-20). */
+export type PasskeyHandlerWrite =
+  | { kind: "same" }
+  | { kind: "added"; recipe: LoginRecipeDocument; units: { layout: string; handler: number }[] };
+
+/** The most handlers a route holds (`loginRouteBodySchema`). */
+const MAX_HANDLERS = 16;
+
+/** Every element target a layout names anywhere: steps, buttons, handlers and markers. */
+function layoutTargets(value: unknown, found: LoginTarget[] = []): LoginTarget[] {
+  if (Array.isArray(value)) for (const entry of value) layoutTargets(entry, found);
+  else if (typeof value === "object" && value !== null) {
+    if ("by" in value && "value" in value) found.push(value as LoginTarget);
+    else for (const entry of Object.values(value)) layoutTargets(entry, found);
+  }
+  return found;
+}
+
+/**
+ * Writes the button a start page's passkey repair answered as a `passkey` handler on
+ * `path` into each sign-in layout of `recipe` that starts on that path (ADR 0049 amendment
+ * of 2026-12-20): a page whose heading names a passkey sign-in, shown on the recipe's start
+ * path in place of its form, as Rakuten's `Continue with "Passkey"` beside a remembered
+ * account. A layout that already has a `passkey` handler on the path keeps it, so what a
+ * judgement learned there stays; one whose steps, buttons, handlers or markers already
+ * name the button, as an identifier-first Continue, or that holds the most handlers, takes
+ * none, as the judge adds none there; and a passkey-only layout (ADR 0053) takes none, as
+ * its button is its route. Nothing else of the recipe changes, so a login starts at the
+ * handler as at any learned one. `same` when no layout gains one.
+ */
+export function passkeyHandlerWrite(
+  recipe: LoginRecipeDocument,
+  path: string,
+  target: LoginTarget,
+): PasskeyHandlerWrite {
+  const units: { layout: string; handler: number }[] = [];
+  const layouts = recipe.layouts.map((layout) => {
+    if (layout.passkeyOnly) return layout;
+    const starts = recipeStartSteps(layoutRecipe(recipe, layout)).some(
+      (step) => step.path === path,
+    );
+    const handlers = layout.handlers ?? [];
+    if (
+      !starts ||
+      handlers.length >= MAX_HANDLERS ||
+      handlers.some((handler) => handler.kind === "passkey" && handler.path === path) ||
+      layoutTargets(layout).some((named) => sameLoginTarget(named, target))
+    )
+      return layout;
+    units.push({ layout: layout.key, handler: handlers.length });
+    return { ...layout, handlers: [...handlers, { kind: "passkey" as const, path, target }] };
+  });
+  if (!units.length) return { kind: "same" };
+  return {
+    kind: "added",
+    recipe: { ...recipe, revision: recipe.revision + 1, layouts },
+    units,
+  };
 }

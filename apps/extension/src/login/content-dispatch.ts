@@ -604,8 +604,8 @@ export function createContentListener(context: ContentSession) {
       try {
         const onSite = new Set(command.onSite ?? []);
         result =
-          command.page === "passkey"
-            ? extractPasskeyObservation(document)
+          command.page === "passkey" || command.page === "passkey-heading"
+            ? extractPasskeyObservation(document, { heading: command.page === "passkey-heading" })
             : command.page === "login"
               ? extractLoginObservation(document, command.known)
               : command.page === "accounts"

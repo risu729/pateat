@@ -667,6 +667,31 @@ describe("passkey-only start observation", () => {
     expect(findTargets(document, target)).toEqual([document.querySelector(".button")]);
   });
 
+  it("reads a step button under a heading that names a passkey only when asked (ADR 0049 amendment of 2026-12-20)", () => {
+    // Rakuten's /session/upgrade, 2026-12-20, shortened: a remembered account's page.
+    page(`<header><h2>Rakuten</h2><button>Language</button></header>
+      <h1>Continue with "Passkey"</h1>
+      <p>synthetic.user@example.com</p>
+      <button>Continue</button>
+      <button>Sign in with a different account</button>`);
+    expect(extractPasskeyObservation(document)).toMatchObject({ ok: false });
+    const result = extractPasskeyObservation(document, { heading: true });
+    if (!result.ok) throw new Error(result.reason);
+    expect(result.observation.candidates).toEqual([
+      { id: "c1", role: "button", label: "Continue", target: { by: "text", value: "Continue" } },
+    ]);
+    expect(result.observation.headings).toContain('Continue with "Passkey"');
+    expect(JSON.stringify(result.observation)).not.toContain("synthetic.user");
+    // An offer to create one, or a heading only in the header, takes no button.
+    page(`<h1>Sign in faster with a passkey</h1><button>Continue</button><button>Not now</button>`);
+    expect(extractPasskeyObservation(document, { heading: true })).toMatchObject({ ok: false });
+    page(`<header><h2>Passkey sign-in</h2></header><h1>Welcome</h1><button>Continue</button>`);
+    expect(extractPasskeyObservation(document, { heading: true })).toMatchObject({ ok: false });
+    // A field to type in still refuses the page.
+    page(`<h1>Continue with a passkey</h1><input type="email"><button>Continue</button>`);
+    expect(extractPasskeyObservation(document, { heading: true })).toMatchObject({ ok: false });
+  });
+
   it("locates a role button that names a passkey by its text, only when no other has it", () => {
     page(`<div role="button">Sign in with a passkey</div>`);
     const result = extractPasskeyObservation(document);

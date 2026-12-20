@@ -116,6 +116,43 @@ describe("passkey-only generation boundaries", () => {
     ).toBe(false);
   });
 
+  it("accepts a step button under a heading that names a passkey (ADR 0049 amendment of 2026-12-20)", () => {
+    // Rakuten's /session/upgrade, 2026-12-20: the heading names the passkey, its button not.
+    const rakuten: LoginObservation = {
+      ...observation,
+      path: "/session/upgrade",
+      headings: ['Continue with "Passkey"'],
+      candidates: [
+        { id: "c1", role: "button", label: "Continue", target: { by: "text", value: "Continue" } },
+        {
+          id: "c2",
+          role: "button",
+          label: "Sign in with a different account",
+          target: { by: "text", value: "Sign in with a different account" },
+        },
+        { id: "c3", role: "button", label: "Language", target: { by: "text", value: "Language" } },
+      ],
+    };
+    const answer = (id: string) => ({
+      fields: [],
+      action: { candidate: id, purpose: "submit" as const },
+      passkeyButton: id,
+    });
+    expect(validateGeneratedPage(rakuten, [], answer("c1"))).toMatchObject({
+      ok: true,
+      plan: {
+        passkeyOnly: true,
+        passkeyTarget: { by: "text", value: "Continue" },
+        steps: [{ kind: "click", path: "/session/upgrade", purpose: "submit" }],
+      },
+    });
+    expect(validateGeneratedPage(rakuten, [], answer("c2")).ok).toBe(false);
+    expect(validateGeneratedPage(rakuten, [], answer("c3")).ok).toBe(false);
+    // Without the heading, or under one that offers a passkey, Continue is no passkey button.
+    for (const headings of [undefined, ["Sign in faster with a passkey"]])
+      expect(validateGeneratedPage({ ...rakuten, headings }, [], answer("c1")).ok).toBe(false);
+  });
+
   it("accepts a synthetic model plan only in the explicit passkey-only generation path", async () => {
     const model = textModel(async () =>
       textResult(
