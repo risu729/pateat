@@ -40,11 +40,12 @@ export type AdmitContext = {
   notStarted: (detail: string, visit?: ConfirmVisit) => void;
   recorded: LoginAttemptMetadata | undefined;
   /**
-   * This admission released a finished login of the tab, as after a logout (ADR 0062 A):
-   * the login it starts is an automatic re-login, which never takes the `sent` route (ADR
-   * 0092, delivery 8).
+   * This admission released a finished login of the tab that never proved it signed in,
+   * as one that left the origin (ADR 0062 A): the login it starts never takes the `sent`
+   * route, since ADR 0062's limit does not count such a login (ADR 0092 amendment of
+   * 2026-12-20).
    */
-  relogin?: true;
+  unconfirmed?: true;
   askKey: string;
   ask: AskReason | undefined;
   switched: boolean;
