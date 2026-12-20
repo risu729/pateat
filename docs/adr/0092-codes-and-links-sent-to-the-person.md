@@ -1113,3 +1113,20 @@ stays: only a new login in a top document, never a paused site, a resumed login,
 a later step's start or an account chooser's login. The amendment "the `sent`
 route logs in in a background tab" listed the re-login among the guards; this
 amendment takes it out.
+
+## Amendment 2026-12-20: a page left before the code came submitted no code
+
+**Problem.** On 2026-12-20 at 17:33:56 UTC in the owner's Chrome, the tab went
+back to Zenn's `/enter` 0.4 s after the `sent-code` handler started its fill,
+before the code came (Fumi received the mail at 17:33:58 UTC).
+The fill counted as one the page may submit by itself at its last digit (ADR
+0027), so the new page was read as the page having submitted the code: the
+login took the confirm click as done, judged `/enter` `unclear`, and ended
+`authenticated`, unconfirmed, on a signed-out page.
+
+**Decision** (by an agent): when a new document of the tab replaces the page
+while a `sent-code` fill still waits for its code, nothing went to the page. The
+fill is recorded as failed with nothing sent (as an operation that never reached
+the page is) and tried again, and the new page is read as for any step that
+submitted nothing more. A worker that restarted holds no wait, and a code the
+person typed may have gone in: both keep the earlier reading.

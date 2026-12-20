@@ -189,6 +189,32 @@ describe("keywords and codes with letters (ADR 0092)", () => {
     expect(codeFills()).toEqual([{ slot: "sent-code", value: "VXN4Y67L", secret: "otp" }]);
   }, 10_000);
 
+  it("reads a page left before the code came as no code submitted (ADR 0092)", async () => {
+    onClick({ login: toCode, confirm: toHome });
+    // The code never comes while the code page shows.
+    const { waits } = codeWaits(() => new Promise(() => undefined));
+    const h = harness({}, { passkeys: noPasskey, codeWaits: waits });
+    h.recipes.recipe.mockResolvedValue(sent);
+    expect(await h.hello()).toEqual({ ok: true });
+    await vi.waitFor(() => expect(waits.awaitCodeWait).toHaveBeenCalled(), { timeout: 6_000 });
+    expect(status()).toMatchObject([{ state: "executing", stepIndex: 2, operationKind: "fill" }]);
+    // The person goes back to the sign-in page, as on zenn.dev on 2026-12-20 at 17:33:56
+    // UTC: the code's fill sent nothing, so the page submitted no code by itself.
+    fake.state.observedPath = "/signin";
+    fake.state.present = new Set(["password", "login"]);
+    fake.state.extracted = {};
+    expect(await h.hello({ documentId: "went-back" }, false)).toMatchObject({ ok: true });
+    expect(status()).toMatchObject([
+      { stepIndex: 2, submissions: 1, retryRequired: true, document: { documentId: "went-back" } },
+    ]);
+    await vi.waitFor(() => expect(status()).toMatchObject([{ settled: true }]), {
+      timeout: 15_000,
+    });
+    expect(status()![0]!["state"]).not.toBe("authenticated");
+    expect(clicks("confirm")).toBe(0);
+    expect(codeFills()).toEqual([]);
+  }, 20_000);
+
   it("learns the sender and the keywords of a code the model matched once the login completes", async () => {
     onClick({ login: toCode, confirm: toHome });
     const { waits } = codeWaits(async () =>
