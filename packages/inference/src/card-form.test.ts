@@ -385,6 +385,42 @@ describe("card judgement (ADR 0035 amendment of 2026-12-11)", () => {
       { status: "ok", value: { details: [{ candidate: "c1", part: "month", format: "mm" }] } },
       { status: "ok", value: { details: [{ candidate: "c1", part: "year", format: "yy" }] } },
     ]);
+    // A whole date's input, by its maxlength or placeholder, never takes a lone part,
+    // and a format named against the part's placeholder is refused.
+    const refused = [
+      [{ ...month, placeholder: "MM/YY", maxLength: 5 }, { part: "month" }, "parts"],
+      [{ ...month, maxLength: 7 }, { part: "month" }, "parts"],
+      [{ ...year, placeholder: "MM / YY" }, { part: "year", format: "yy" }, "parts"],
+      [{ ...month, placeholder: "YY" }, { part: "month" }, "parts"],
+      [year, { part: "year", format: "yyyy" }, "format"],
+      [{ ...year, placeholder: "YYYY" }, { part: "year", format: "yy" }, "format"],
+    ] as const;
+    for (const [candidate, answer, reason] of refused)
+      expect(
+        await judge(cardForm([{ candidate: "c1", field: "card-expiry", ...answer }])).judge({
+          document: "frame",
+          observation: frameOf(candidate),
+        }),
+      ).toMatchObject({ status: "failed", error: "invalid-output", detail: reason });
+    // A placeholder's format wins over a long maxlength, and `M` names a month without a
+    // leading zero.
+    const formats = await Promise.all(
+      (
+        [
+          [{ ...year, maxLength: 4 }, "year"],
+          [{ ...month, placeholder: "M" }, "month"],
+        ] as const
+      ).map(([candidate, part]) =>
+        judge(cardForm([{ candidate: "c1", field: "card-expiry", part }])).judge({
+          document: "frame",
+          observation: frameOf(candidate),
+        }),
+      ),
+    );
+    expect(formats).toMatchObject([
+      { status: "ok", value: { details: [{ format: "yy" }] } },
+      { status: "ok", value: { details: [{ format: "m" }] } },
+    ]);
     // Neither the token nor the placeholder: a lone part needs a control holding only it.
     const bare = input("c1", "text", { label: "Expiry" });
     expect(

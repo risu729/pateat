@@ -257,16 +257,23 @@ function checkedDetail(
     !(typeof part === "number" ? entry.field === "card-number" : entry.field === "card-expiry")
   )
     return { ok: false, reason: "part" };
+  // A placeholder of the part's pattern alone (`YY`) says its format: a format named
+  // otherwise would type another length than the page asks for.
+  const shown =
+    typeof part === "string" && placeholderPart(field.placeholder)?.part === part
+      ? placeholderPart(field.placeholder)!.format
+      : undefined;
+  if (entry.format !== undefined && shown !== undefined && entry.format !== shown)
+    return { ok: false, reason: "format" };
   const format =
     entry.format ??
+    shown ??
     (part === "year"
       ? field.role === "select" || (field.maxLength !== undefined && field.maxLength >= 4)
         ? "yyyy"
         : field.maxLength === 2
           ? "yy"
-          : placeholderPart(field.placeholder)?.part === "year"
-            ? placeholderPart(field.placeholder)!.format
-            : undefined
+          : undefined
       : part === "month"
         ? "mm"
         : undefined);
@@ -313,19 +320,24 @@ function placeholderPart(
 
 /**
  * An expiry date's month or year named without the rest of the date in its document must
- * be in a control that holds only that part: a select, or an input whose `autocomplete` is
- * the part's own token (`cc-exp-month`, `cc-exp-year`), whose placeholder is the part's
- * pattern alone (`MM`, `YY`), or whose `maxlength` is no longer than the part; never one
- * marked with the whole date's `cc-exp`. A lone part in an `MM/YY` input would type the
+ * be in a control that holds only that part, never one marked with the whole date's
+ * `cc-exp`: a select; an input whose `maxlength` is no longer than the part; else, with
+ * no `maxlength`, one whose placeholder is the part's pattern alone (`MM`, `YY`), or
+ * whose placeholder shows no date pattern and whose `autocomplete` is the part's own
+ * token (`cc-exp-month`, `cc-exp-year`). A lone part in an `MM/YY` input would type the
  * month alone into the whole date's input.
  */
 function loneDatePartFits(entry: CardFormDetail, field: ObservedCandidate): boolean {
   if (field.autocomplete === "cc-exp") return false;
   if (field.role === "select") return true;
   const part = entry.part as "month" | "year";
-  if (field.autocomplete === (part === "month" ? "cc-exp-month" : "cc-exp-year")) return true;
-  if (placeholderPart(field.placeholder)?.part === part) return true;
-  return field.maxLength !== undefined && field.maxLength <= datePartLengths[part];
+  // An input longer than the part, or whose placeholder shows another part or both
+  // (`YY` for a month, `MM/YY`, `MM / YY`), takes more than the part.
+  if (field.maxLength !== undefined) return field.maxLength <= datePartLengths[part];
+  const shown = placeholderPart(field.placeholder);
+  if (shown) return shown.part === part;
+  if (/m.*y|y.*m/iu.test(field.placeholder ?? "")) return false;
+  return field.autocomplete === (part === "month" ? "cc-exp-month" : "cc-exp-year");
 }
 
 /**
