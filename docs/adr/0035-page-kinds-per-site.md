@@ -1500,10 +1500,10 @@ top page, and a frame named `same-site` only when it is of the page's site
   `payment-provider`, `cardFrameFillable`) together name a card number with an
   expiry date or code, and no detail in two of them, which would be two forms,
   except an expiry date whose parts they share out: every document names it as
-  parts only, no part twice, and it counts once the parts together make the
-  date (`detailPartsFit`), so a month alone names no expiry date. A card
-  number's digit groups in two documents are two forms. A frame that is not
-  filled counts for nothing. The tab's card state reads it
+  parts only, no part twice, and it counts once the parts together make the date
+  (`detailPartsFit`), so a month alone names no expiry date. A card number's
+  digit groups in two documents are two forms. A frame that is not filled counts
+  for nothing. The tab's card state reads it
   ([third part](#implementation-of-the-triggers-and-the-kept-judgements)).
 - Every call goes to Claude, never Clef
   ([ADR 0083](0083-clef-first-for-sign-in-forms.md) answers sign-in forms only).
@@ -1541,14 +1541,14 @@ The agent's choices, not confirmed by the owner:
   document, and a detail named in two filled documents makes the page incomplete
   rather than picking one.
 - A split expiry date's month and year may be in different documents (seen on
-  2026-12-20 on Rakuten's card form, which puts the number, the month select
-  and the year select each in a frame of `static-content.payment.global.rakuten.com`
+  2026-12-20 on Rakuten's card form, which puts the number, the month select and
+  the year select each in a frame of `static-content.payment.global.rakuten.com`
   and the holder name in the top page; both expiry frames were refused as
-  `invalid-output` before): each document's own fill gives it only its part.
-  The page is complete only when every document names the date as parts, no
-  part twice, and the parts together make it; a card number's digit groups are
-  never shared out over documents, as the fill cuts the number by the inputs of
-  one document.
+  `invalid-output` before): each document's own fill gives it only its part. The
+  page is complete only when every document names the date as parts, no part
+  twice, and the parts together make it; a card number's digit groups are never
+  shared out over documents, as the fill cuts the number by the inputs of one
+  document.
 
 ### Implementation of the page descriptions
 
