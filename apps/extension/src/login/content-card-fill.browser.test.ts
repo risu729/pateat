@@ -62,7 +62,10 @@ describe("the popup's card Fill in a document", () => {
     expect(value(view, "cvn")).toBe("123");
     // The values went only into this document's own answer, never another message.
     expect(sent.map((message) => message["type"])).toEqual(["card.fill.authorize"]);
-    expect(JSON.stringify(sent)).not.toMatch(/4111|2031|123/u);
+    // The fill's random ID may hold such digits by chance; it holds no card value.
+    expect(JSON.stringify(sent.map(({ fillId: _id, ...rest }) => rest))).not.toMatch(
+      /4111|2031|123/u,
+    );
   });
 
   it("fills a card split across a provider's frames, each with its own values", async () => {
