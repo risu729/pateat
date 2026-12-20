@@ -178,7 +178,6 @@ jobs:
           gh release edit "${TAG}" --repo "${GITHUB_REPOSITORY}" --notes-file \
             release.md \
             --title "Pateat ${VERSION}" --draft=false --latest
-          echo "Released: $(gh release view "${TAG}" \
-            --repo "${GITHUB_REPOSITORY}" --json url \
-            --jq .url)" \
-            >> "${GITHUB_STEP_SUMMARY}"
+          url=$(gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" \
+            --json url --jq .url)
+          echo "Released: ${url}" >> "${GITHUB_STEP_SUMMARY}"
