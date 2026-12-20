@@ -712,7 +712,7 @@ async function learnSender(rt: Runtime, run: Execution, learn: SentCodeLearn): P
  * submitted no code by itself, as one the person left for another does. Its fill failed
  * with nothing sent and is tried again, rather than read as a code the page submitted
  * (ADR 0027) or one that may have been. A worker that restarted holds no wait and cannot
- * tell: the login stands as it was.
+ * tell, nor can a fill whose code the person typed: the login stands as it was.
  */
 export function unsentCode(
   rt: Runtime,
@@ -725,7 +725,8 @@ export function unsentCode(
   const handler = attemptPlan(recipe, previous)?.[previous.stepIndex]?.handler;
   if (handler === undefined || recipe.handlers?.[handler]?.kind !== "sent-code") return previous;
   const wait = rt.sentCodes.get(previous.id);
-  if (!wait || wait.delivered) return previous;
+  // A code the person typed may have gone in and been submitted by the page itself.
+  if (!wait || wait.delivered || wait.typed) return previous;
   return transitionLoginAttempt(previous, {
     type: "FAILED",
     reason: "timeout",

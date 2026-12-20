@@ -1128,5 +1128,5 @@ login took the confirm click as done, judged `/enter` `unclear`, and ended
 while a `sent-code` fill still waits for its code, nothing went to the page. The
 fill is recorded as failed with nothing sent (as an operation that never reached
 the page is) and tried again, and the new page is read as for any step that
-submitted nothing more. A worker that restarted holds no wait and keeps the
-earlier reading.
+submitted nothing more. A worker that restarted holds no wait, and a code the
+person typed may have gone in: both keep the earlier reading.
