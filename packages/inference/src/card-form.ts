@@ -109,7 +109,8 @@ export const cardFormInstructions = [
   "over several inputs or selects lists each of them with the same field and its part: a",
   "card number's boxes are part 1, 2 and so on in the order the digits go, with no",
   "format; an expiry date's month and year are part month and year, with format mm, or m",
-  "when the page writes the month without a leading zero, and yy or yyyy for the year; a",
+  "when the page writes the month without a leading zero, and yy or yyyy for the year,",
+  "always named, as the page says or shows (a YY placeholder is yy); a",
   "select, whose options are not shown here, takes mm and yyyy. A document may hold only",
   "some parts of a value when the rest is in another frame, as only the expiry month or",
   "only the year: name each such input with its part, never as a whole expiry date. A card",
@@ -256,8 +257,17 @@ function checkedDetail(
     !(typeof part === "number" ? entry.field === "card-number" : entry.field === "card-expiry")
   )
     return { ok: false, reason: "part" };
+  // A placeholder of the part's pattern alone (`YY`) says its format: a format named
+  // otherwise would type another length than the page asks for.
+  const shown =
+    typeof part === "string" && placeholderPart(field.placeholder)?.part === part
+      ? placeholderPart(field.placeholder)!.format
+      : undefined;
+  if (entry.format !== undefined && shown !== undefined && entry.format !== shown)
+    return { ok: false, reason: "format" };
   const format =
     entry.format ??
+    shown ??
     (part === "year"
       ? field.role === "select" || (field.maxLength !== undefined && field.maxLength >= 4)
         ? "yyyy"
@@ -294,16 +304,40 @@ function checkedDetail(
 const datePartLengths = { month: 2, year: 4 } as const;
 
 /**
+ * The expiry date part and format an input's placeholder shows when it is that part's
+ * pattern alone: `MM` or `M` a month, `YY` or `YYYY` a year, in either case. Rakuten's
+ * card form shows `MM` and `YY` in the month and year inputs of its frames, with no
+ * `maxlength`.
+ */
+function placeholderPart(
+  placeholder: string | undefined,
+): { part: "month" | "year"; format: "mm" | "m" | "yy" | "yyyy" } | undefined {
+  const shown = placeholder?.trim().toLowerCase();
+  if (shown === "mm" || shown === "m") return { part: "month", format: shown };
+  if (shown === "yy" || shown === "yyyy") return { part: "year", format: shown };
+  return undefined;
+}
+
+/**
  * An expiry date's month or year named without the rest of the date in its document must
- * be in a control that holds only that part: a select, or an input whose `maxlength` is no
- * longer than the part and whose `autocomplete` is not the whole date's `cc-exp`. A lone
- * part in an `MM/YY` input would type the month alone into the whole date's input.
+ * be in a control that holds only that part, never one marked with the whole date's
+ * `cc-exp`: a select; an input whose `maxlength` is no longer than the part; else, with
+ * no `maxlength`, one whose placeholder is the part's pattern alone (`MM`, `YY`), or
+ * whose placeholder shows no date pattern and whose `autocomplete` is the part's own
+ * token (`cc-exp-month`, `cc-exp-year`). A lone part in an `MM/YY` input would type the
+ * month alone into the whole date's input.
  */
 function loneDatePartFits(entry: CardFormDetail, field: ObservedCandidate): boolean {
   if (field.autocomplete === "cc-exp") return false;
   if (field.role === "select") return true;
-  const most = datePartLengths[entry.part as "month" | "year"];
-  return field.maxLength !== undefined && field.maxLength <= most;
+  const part = entry.part as "month" | "year";
+  // An input longer than the part, or whose placeholder shows another part or both
+  // (`YY` for a month, `MM/YY`, `MM / YY`), takes more than the part.
+  if (field.maxLength !== undefined) return field.maxLength <= datePartLengths[part];
+  const shown = placeholderPart(field.placeholder);
+  if (shown) return shown.part === part;
+  if (/m.*y|y.*m/iu.test(field.placeholder ?? "")) return false;
+  return field.autocomplete === (part === "month" ? "cc-exp-month" : "cc-exp-year");
 }
 
 /**
