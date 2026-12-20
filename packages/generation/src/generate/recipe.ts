@@ -1,5 +1,6 @@
 import {
   isGeneratedRecipeId,
+  namesPasskey,
   loginStepEffect,
   parseRecipeBranch,
   runsLogin,
@@ -586,8 +587,23 @@ export async function generateRecipe(
   // A start page's passkey repair adds its button to the recipe's layouts on the path as a
   // `passkey` handler, which a login then starts at, never as a layout of its own (ADR 0049
   // amendment of 2026-12-20).
+  // Only a start page's repair takes a button its page's heading names; a page with no
+  // recipe still needs a button whose own words name a passkey (ADR 0053).
+  if (passkeyOnly && !repair && !("accountList" in value)) {
+    const button = observation.candidates.find((candidate) => candidate.id === value.passkeyButton);
+    if (!button || !namesPasskey(button)) return failed("invalid-output");
+  }
   if (repair && passkeyOnly && !("accountList" in value)) {
-    if (!repaired || !isLoginRecipeDocument(repaired) || !value.passkeyTarget) return unchanged();
+    // A page answered as no sign-in, as a confirmation before an action, never starts a
+    // login, so its button is no handler of one (ADR 0035).
+    if (
+      !repaired ||
+      !isLoginRecipeDocument(repaired) ||
+      !value.passkeyTarget ||
+      value.pageKind !== "sign-in" ||
+      value.irreversible === "yes"
+    )
+      return unchanged();
     const written = passkeyHandlerWrite(repaired, path, value.passkeyTarget);
     if (written.kind === "same") return unchanged();
     const recipe = document(written.recipe);

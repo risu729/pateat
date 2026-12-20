@@ -167,6 +167,9 @@ describe("a passkey named by the page's heading (ADR 0049 amendment of 2026-12-2
     ["次回からパスキーでログイン"],
     ["パスキーの認証に失敗しました"],
     ["パスキーを登録"],
+    ["Passkey created"],
+    ["Passkey not supported on this device"],
+    ["Introducing passkeys"],
   ])("refuses an offer, a registration or a failure: %s", (heading) => {
     expect(headingNamesPasskey([heading, 'Continue with "Passkey"'])).toBe(false);
   });

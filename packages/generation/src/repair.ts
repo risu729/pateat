@@ -333,15 +333,30 @@ export type PasskeyHandlerWrite =
   | { kind: "same" }
   | { kind: "added"; recipe: LoginRecipeDocument; units: { layout: string; handler: number }[] };
 
+/** The most handlers a route holds (`loginRouteBodySchema`). */
+const MAX_HANDLERS = 16;
+
+/** Every element target a layout names anywhere: steps, buttons, handlers and markers. */
+function layoutTargets(value: unknown, found: LoginTarget[] = []): LoginTarget[] {
+  if (Array.isArray(value)) for (const entry of value) layoutTargets(entry, found);
+  else if (typeof value === "object" && value !== null) {
+    if ("by" in value && "value" in value) found.push(value as LoginTarget);
+    else for (const entry of Object.values(value)) layoutTargets(entry, found);
+  }
+  return found;
+}
+
 /**
  * Writes the button a start page's passkey repair answered as a `passkey` handler on
  * `path` into each sign-in layout of `recipe` that starts on that path (ADR 0049 amendment
  * of 2026-12-20): a page whose heading names a passkey sign-in, shown on the recipe's start
  * path in place of its form, as Rakuten's `Continue with "Passkey"` beside a remembered
- * account. A layout's passkey handler on the path that presses another button is replaced,
- * one that presses this one is kept; a passkey-only layout (ADR 0053) takes none, as its
- * button is its route. Nothing else of the recipe changes, so a login starts at the handler
- * as at any learned one. `same` when no layout gains or changes one.
+ * account. A layout that already has a `passkey` handler on the path keeps it, so what a
+ * judgement learned there stays; one whose steps, buttons, handlers or markers already
+ * name the button, as an identifier-first Continue, or that holds the most handlers, takes
+ * none, as the judge adds none there; and a passkey-only layout (ADR 0053) takes none, as
+ * its button is its route. Nothing else of the recipe changes, so a login starts at the
+ * handler as at any learned one. `same` when no layout gains one.
  */
 export function passkeyHandlerWrite(
   recipe: LoginRecipeDocument,
@@ -354,18 +369,16 @@ export function passkeyHandlerWrite(
     const starts = recipeStartSteps(layoutRecipe(recipe, layout)).some(
       (step) => step.path === path,
     );
-    if (!starts) return layout;
     const handlers = layout.handlers ?? [];
-    const at = handlers.findIndex((handler) => handler.kind === "passkey" && handler.path === path);
-    const found = handlers[at];
-    if (found?.kind === "passkey" && sameLoginTarget(found.target, target)) return layout;
-    const handler = { kind: "passkey" as const, path, target };
-    const index = at >= 0 ? at : handlers.length;
-    units.push({ layout: layout.key, handler: index });
-    return {
-      ...layout,
-      handlers: at >= 0 ? handlers.with(at, handler) : [...handlers, handler],
-    };
+    if (
+      !starts ||
+      handlers.length >= MAX_HANDLERS ||
+      handlers.some((handler) => handler.kind === "passkey" && handler.path === path) ||
+      layoutTargets(layout).some((named) => sameLoginTarget(named, target))
+    )
+      return layout;
+    units.push({ layout: layout.key, handler: handlers.length });
+    return { ...layout, handlers: [...handlers, { kind: "passkey" as const, path, target }] };
   });
   if (!units.length) return { kind: "same" };
   return {

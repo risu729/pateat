@@ -351,52 +351,6 @@ describe("production login document admission", () => {
         );
         expect(service.generate.mock.calls[0]![0]).not.toHaveProperty("signedIn");
       });
-      it("sends a page whose heading names a passkey for its step button, before its list (ADR 0049 amendment of 2026-12-20)", async () => {
-        // Rakuten's /session/upgrade, 2026-12-20: the remembered account's address, a
-        // heading that names the passkey and a button that reads only "Continue".
-        const { service, h, repairLog } = setup();
-        const shown = page("/signin", [
-          {
-            id: "c1",
-            role: "button",
-            target: { by: "text", value: "Continue" },
-            label: "Continue",
-          },
-        ]);
-        const passkeyPage = {
-          ...shown,
-          observation: { ...shown.observation, headings: ['Continue with "Passkey"'] },
-        };
-        fake.state.extracted = {
-          "passkey-heading": passkeyPage,
-          accounts: { ...shown, observation: { ...shown.observation, accounts: ["[email]"] } },
-        };
-        await h.login.handle(
-          {
-            version: 1,
-            type: "login.document.ready",
-            token: "synthetic-token",
-            shown: { path: "/signin", miss: { missing, status: 200 }, accounts: true },
-          },
-          sender({ documentId: "passkey" }),
-        );
-        await vi.waitFor(() => expect(service.generate).toHaveBeenCalledTimes(1));
-        expect(service.generate).toHaveBeenCalledWith(
-          expect.objectContaining({
-            observation: passkeyPage.observation,
-            slots: [],
-            passkeyOnly: true,
-            repair: { recipeId: generated.id, revision: 1 },
-          }),
-          expect.any(Function),
-        );
-        expect(repairLog()[0]).toMatchObject({ type: "repair", outcome: "due" });
-        expect(
-          fake.state.messages
-            .filter((entry) => entry.type === "login.extract")
-            .map((entry) => (entry as { page?: string }).page),
-        ).not.toContain("accounts");
-      });
       it("sends no page that shows one of the recipe's handlers on its path (#1248)", async () => {
         // A second-factor page on the sign-in form's own URL: the account's email above
         // the "Verify" button the recipe learned as a handler, and no field.

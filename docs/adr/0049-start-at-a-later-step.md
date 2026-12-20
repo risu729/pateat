@@ -439,13 +439,16 @@ nothing for another account.
 1. **Which page.** The start path of a generated recipe that is not
    passkey-only, whose start page misses its first steps as a stale page (ADR
    0041), shows no fillable field, and shows either a button whose own words
-   name a passkey (ADR
-   0053) or, when none does, a step button under a heading that names a passkey
-   sign-in. It is sent before the list of accounts it may also show, as the
-   account shown is the one the passkey signs in to. A page that already shows
-   all of one of the recipe's handlers on its path is not sent, and neither are
-   the pages ADR 0041 already skips (a signed-in marker, the page after a
-   sign-in, an error status).
+   name a passkey (ADR 0053) or, when none does, a step button under a heading
+   that names a passkey sign-in, while a matching item holds a discoverable
+   passkey for the page (as only such an item starts at the handler). Beside a
+   list of accounts only the heading's step button counts, as the one account
+   shown there is the one the passkey signs in to; a button whose own words name
+   a passkey beside a list stays the list's passkey route
+   ([ADR 0079](0079-passkey-button-beside-an-account-list.md)). Such a page is
+   sent before its list. A page that already shows all of one of the recipe's
+   handlers on its path is not sent, and neither are the pages ADR 0041 already
+   skips (a signed-in marker, the page after a sign-in, an error status).
 2. **A heading that names a passkey.** One of the page's first eight `h1` to
    `h3` headings outside its header, navigation and footer names a passkey or
    security key by ADR 0053's words, and none that does reads as a registration
@@ -465,15 +468,24 @@ nothing for another account.
    goes on, such as Continue or Verify, is that button when a heading says the
    page goes on with a passkey or security key. The service checks the answered
    button by rule 2 again against the headings sent, beside ADR 0053's checks.
-4. **What is written.** The button becomes a `passkey` handler on the page's
-   path in every layout of the recipe that starts on that path and is not
-   passkey-only: added, or put in place of that layout's `passkey` handler on
-   the path that presses another button; a layout whose handler presses it
-   already is kept. Nothing else changes, no layout is added, and the revision
-   goes up by one. Provenance is the call's, as `handler:<index>` of each layout
-   ([ADR 0060](0060-recipe-layouts.md#generation-provenance)). An answer that
-   adds nothing writes nothing and still spends the day's repair, as any repair
-   that reached the model.
+4. **What is written.** Only an answer of a `sign-in` page whose submission
+   is not irreversible writes: a confirmation before an action never starts a
+   login ([ADR 0035](0035-page-kinds-per-site.md)). The button becomes a
+   `passkey` handler on the page's path in every layout of the recipe that
+   starts on that path and is not passkey-only, unless the layout already has a
+   `passkey` handler on the path (kept, with what a judgement learned there),
+   already names the button anywhere (a step, a button, a handler or a marker,
+   as an identifier-first Continue) or holds the most handlers (16), as the
+   judge adds none there. Nothing else changes, no layout is added, and the
+   revision goes up by one. Provenance is the call's, as `handler:<index>` of
+   each layout ([ADR 0060](0060-recipe-layouts.md#generation-provenance)). An
+   answer that adds nothing writes nothing and still spends the day's repair, as
+   any repair that reached the model. A passkey-only request without `repair`
+   still needs a button whose own words name a passkey.
+5. **Checked on the device too.** Before sending, the extension checks the
+   chosen buttons by rule 2 against the headings it will send (which, unlike its
+   own read, include the header's and navigation's), so a page the service would
+   refuse is not sent.
 
 Agent's choices, not confirmed by the owner separately:
 

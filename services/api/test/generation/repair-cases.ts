@@ -326,6 +326,64 @@ export function registerRepairCases({
     ).toEqual([{ revision: 3 }]);
   });
 
+  it("adds no passkey handler for a page answered as no sign-in, nor beside one the layout has", async () => {
+    const device = await owner();
+    const { change } = await storedRecipe(device);
+    const passkeyPage = {
+      ...observation("/login", [element("continue", "button", "Continue")]),
+      headings: ['Continue with "Passkey"'],
+    };
+    // A step-up before an action, answered as a confirmation: nothing is written.
+    state.replies.push({
+      text: JSON.stringify({
+        result: {
+          decision: "plan",
+          pageKind: "confirm",
+          irreversible: "no",
+          fields: [],
+          action: { candidate: "continue", purpose: "submit" },
+          passkeyButton: "continue",
+        },
+      }),
+    });
+    const response = await post(device, "/v1/recipes/generate", {
+      version: 1,
+      observation: passkeyPage,
+      slots: [],
+      passkeyOnly: true,
+      signedIn: false,
+      repair: { recipeId: change.recipeId, revision: 2 },
+    });
+    expect(await response.json()).toEqual({ version: 1, status: "recipe", change });
+  });
+
+  it("refuses a heading's step button on a page without a recipe (ADR 0053)", async () => {
+    const device = await owner();
+    state.replies.push({
+      text: JSON.stringify({
+        result: {
+          decision: "plan",
+          pageKind: "sign-in",
+          irreversible: "no",
+          fields: [],
+          action: { candidate: "continue", purpose: "submit" },
+          passkeyButton: "continue",
+        },
+      }),
+    });
+    const response = await post(device, "/v1/recipes/generate", {
+      version: 1,
+      observation: {
+        ...observation("/passkey-start", [element("continue", "button", "Continue")]),
+        headings: ['Continue with "Passkey"'],
+      },
+      slots: [],
+      passkeyOnly: true,
+      signedIn: false,
+    });
+    expect(await response.json()).toMatchObject({ status: "failed", error: "invalid-output" });
+  });
+
   it("adds a layout that continues a later step's page from the step before it", async () => {
     const device = await owner();
     const { change, layout } = await storedRecipe(device);

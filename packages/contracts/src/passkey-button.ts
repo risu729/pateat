@@ -66,12 +66,13 @@ export const namesPasskey = (button: Pick<ObservedCandidate, "label" | "target">
 /**
  * Words of a heading that names a passkey but asks for no sign-in with one now: an offer
  * to create one or switch to one ("Sign in faster with a passkey", "Use a passkey next
- * time?", "Go passwordless", "次回からパスキーでログイン"), or a sign-in with one that
- * failed ("Couldn't verify your passkey", "パスキーの認証に失敗しました"). Latin words
- * match whole words, Japanese ones anywhere.
+ * time?", "Go passwordless", "Introducing passkeys", "次回からパスキーでログイン"), one
+ * just made ("Passkey created", "Passkey saved"), or a sign-in with one that failed or
+ * cannot run ("Couldn't verify your passkey", "Passkey not supported on this device",
+ * "パスキーの認証に失敗しました"). Latin words match whole words, Japanese ones anywhere.
  */
 const headingRefusal =
-  /\b(?:faster|quicker|easier|next\s+time|from\s+now\s+on|save|try|switch|upgrade|passwordless|couldn\s?t|could\s+not|didn\s?t|did\s+not|failed|error|not\s+recogni[sz]ed)\b|次回|次から|今後|簡単|すばやく|素早く|切り替え|失敗|エラー/iu;
+  /\b(?:faster|quicker|easier|simpler|next\s+time|from\s+now\s+on|save[ds]?|created|introducing|try|switch|upgrade|passwordless|couldn\s?t|could\s+not|didn\s?t|did\s+not|failed|error|not\s+recogni[sz]ed|unavailable|not\s+available|unsupported|not\s+supported)\b|次回|次から|今後|簡単|すばやく|素早く|切り替え|失敗|エラー|利用できません|対応していません|作成しました/iu;
 /**
  * The whole text of a button that only takes the sign-in a step on, naming no method,
  * account or other place: "Continue", "Next", "Verify", "Sign in", "続ける", "次へ",

@@ -46,7 +46,18 @@ function readPasskey(document: Document, heading: boolean): ObservationResult {
   const buttons = named.length || !heading ? named : headingPasskeyButtons(document, found);
   if (!buttons.length || buttons.length > maxCandidates)
     return { ok: false, reason: "no-candidates" };
-  return observe(document, buttons, true);
+  const result = observe(document, buttons, true);
+  // The service checks a heading's button against the headings sent, which count the
+  // header's and navigation's too, hidden as sent: a page they would refuse is not sent.
+  if (
+    result.ok &&
+    !named.length &&
+    !result.observation.candidates.every((button) =>
+      headingPasskeyButton(button, result.observation.headings),
+    )
+  )
+    return { ok: false, reason: "no-candidates" };
+  return result;
 }
 
 /**

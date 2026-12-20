@@ -8,6 +8,8 @@ import {
   type LoginRecipe,
   type LoginRoute,
   type LoginEntryRecipe,
+  loginObservationSchema,
+  namesPasskey,
 } from "@pateat/contracts";
 import { browser } from "wxt/browser";
 import {
@@ -29,7 +31,7 @@ import {
 import { note, generateFor } from "./generation";
 import { restartForRequest } from "./passkey";
 import { listReadiness, listedNames, showsAnyMarker, shownTargets, showsNow } from "./markers";
-import { pageGenerationScope } from "./generation-scope";
+import { generationSlotsFor, pageGenerationScope } from "./generation-scope";
 import { vaultMatches, generateEntryFor } from "./entry-press";
 import { tabAttempt } from "./hold";
 import { terminal } from "./attempt-state";
@@ -238,10 +240,19 @@ export async function repairStale(
   // under a heading that names a passkey sign-in, as Rakuten's `Continue with "Passkey"`
   // beside a remembered account in place of its password form, is sent for that button:
   // the service adds it to the recipe as a `passkey` handler, at which the next visit starts
-  // a login (ADR 0049 amendment of 2026-12-20). Before the list it may also show, as the
-  // account it shows is the one the passkey signs in to. A passkey-only recipe's button is
-  // its route, so its page is not sent so.
-  if (!ownHandler && !recipe.passkeyOnly && (await showsPasskeyPage(rt, live))) {
+  // a login (ADR 0049 amendment of 2026-12-20). Beside a list it may also show, only by its
+  // heading, as the one account shown there is the one the passkey signs in to: a button
+  // that names a passkey beside a list is the list's own passkey route (ADR 0079). Only
+  // while a matching item holds a discoverable passkey for the page, as only such an item
+  // starts at the handler; otherwise the page goes as before. A passkey-only recipe's
+  // button is its route, so its page is not sent so.
+  if (
+    !ownHandler &&
+    !recipe.passkeyOnly &&
+    (await showsPasskeyPage(rt, live, accounts === true)) &&
+    rt.documents.get(key) === live &&
+    (await generationSlotsFor(rt, live, undefined, "some").catch(() => undefined))
+  ) {
     if (rt.documents.get(key) === live) await sendRepair(rt, live, recipe, { kind: "passkey" });
     return;
   }
@@ -262,16 +273,21 @@ export async function repairStale(
  * Whether the page describes as a passkey page for a start page's repair, read once as it
  * stands: no fillable field, and a button that names a passkey or a step button under a
  * heading that names a passkey sign-in (`passkey-heading`, ADR 0049 amendment of
- * 2026-12-20).
+ * 2026-12-20); with `list`, only the latter.
  */
-async function showsPasskeyPage(rt: Runtime, live: LiveDocument): Promise<boolean> {
+async function showsPasskeyPage(rt: Runtime, live: LiveDocument, list: boolean): Promise<boolean> {
   const extracted = v.safeParse(
     extractResultSchema,
     await send(rt, live, { type: "login.extract", page: "passkey-heading", shown: true }).catch(
       () => undefined,
     ),
   );
-  return extracted.success && extracted.output.ok;
+  if (!extracted.success || !extracted.output.ok) return false;
+  const observation = v.safeParse(loginObservationSchema, extracted.output.observation);
+  return (
+    observation.success &&
+    !(list && observation.output.candidates.some((button) => namesPasskey(button)))
+  );
 }
 
 /** Whether the page shows every element of one handler of `layouts` on its own path. */
