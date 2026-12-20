@@ -175,7 +175,7 @@ describe("signing in with a link sent by email (ADR 0092, delivery 8)", () => {
       expect(logged).not.toContain(secret);
   }, 10_000);
 
-  it("never takes it again in an automatic login after a logout (ADR 0062)", async () => {
+  it("takes it again in the automatic login after a logout (ADR 0062; owner, 2026-12-20)", async () => {
     pressSends();
     const waits = codeWaits();
     const { h } = signIn(waits);
@@ -191,17 +191,20 @@ describe("signing in with a link sent by email (ADR 0092, delivery 8)", () => {
       timeout: 6_000,
     });
     await vi.waitFor(async () => expect(await h.login.active()).toBe(false));
-    // After a logout the email-only page shows again: the login is not started again.
+    // After a logout the email-only page shows again in that tab: it logs in again, as a
+    // password site does, and the site sends a new link.
     fake.state.observedPath = "/signin";
     fake.state.pageUrl = `${origin}/signin`;
     fake.state.present = new Set(["email", "continue"]);
     const pressed = presses();
-    expect(await h.hello({ documentId: "logged-out-document" })).toMatchObject({
-      ok: false,
-      reason: "no-route",
-    });
-    expect(presses()).toBe(pressed);
-    expect(waits.registerCodeWait).toHaveBeenCalledTimes(1);
+    expect(await h.hello({ documentId: "logged-out-document" })).toEqual({ ok: true });
+    await vi.waitFor(() => expect(fake.state.tabUpdates).toHaveLength(2), { timeout: 6_000 });
+    expect(presses()).toBe(pressed + 1);
+    expect(waits.registerCodeWait).toHaveBeenCalledTimes(2);
+    expect(waits.pressedAtRegister).toEqual([0, 1]);
+    expect(status()).toMatchObject([
+      { route: "sent", document: { documentId: "logged-out-document" } },
+    ]);
   }, 10_000);
 
   it.each<[string, () => void, Partial<Extract<CodeWaitResult, { kind: "link" }>>, string]>([
