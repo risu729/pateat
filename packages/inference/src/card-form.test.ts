@@ -349,6 +349,52 @@ describe("card judgement (ADR 0035 amendment of 2026-12-11)", () => {
     expect(cardFormInstructions).toContain("only the expiry month or only the year");
   });
 
+  it("takes Rakuten's month and year inputs, each alone in a frame", async () => {
+    // Seen on 2026-12-20: static-content.payment.global.rakuten.com puts the month and
+    // the year each in a frame's text input with no maxlength, marked by its own
+    // autocomplete token and an `MM` or `YY` placeholder; the model named no format.
+    const frameOf = (candidate: ObservedCandidate): LoginObservation => ({
+      ...paymentPage,
+      origin: "https://static-content.payment.global.rakuten.com",
+      candidates: [candidate],
+    });
+    const month = input("c1", "text", {
+      placeholder: "MM",
+      autocomplete: "cc-exp-month",
+      inputMode: "numeric",
+    });
+    const year = input("c1", "text", {
+      placeholder: "YY",
+      autocomplete: "cc-exp-year",
+      inputMode: "numeric",
+    });
+    const judged = await Promise.all(
+      (
+        [
+          [month, "month"],
+          [year, "year"],
+        ] as const
+      ).map(([candidate, part]) =>
+        judge(cardForm([{ candidate: "c1", field: "card-expiry", part }])).judge({
+          document: "frame",
+          observation: frameOf(candidate),
+        }),
+      ),
+    );
+    expect(judged).toMatchObject([
+      { status: "ok", value: { details: [{ candidate: "c1", part: "month", format: "mm" }] } },
+      { status: "ok", value: { details: [{ candidate: "c1", part: "year", format: "yy" }] } },
+    ]);
+    // Neither the token nor the placeholder: a lone part needs a control holding only it.
+    const bare = input("c1", "text", { label: "Expiry" });
+    expect(
+      await judge(cardForm([{ candidate: "c1", field: "card-expiry", part: "month" }])).judge({
+        document: "frame",
+        observation: frameOf(bare),
+      }),
+    ).toMatchObject({ status: "failed", error: "invalid-output", detail: "parts" });
+  });
+
   it("judges a top page with frames and no inputs of its own", async () => {
     const bare = { ...paymentPage, candidates: [] };
     const { model, judge: run } = judge(

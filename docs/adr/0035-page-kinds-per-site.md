@@ -1483,9 +1483,16 @@ top page, and a frame named `same-site` only when it is of the page's site
   the month select while the year is in another; an expiry date named whole
   with a part's format (`mm`, `m`, `yy` or `yyyy`) is taken as that part. A
   part whose document lacks the rest of the date must be in a control holding
-  only that part: a select, or an input of `maxlength` at most 2 for a month or
-  4 for a year, never one marked `cc-exp` (`parts`), so a month alone is never
-  typed into an `MM/YY` input. A card
+  only that part: a select, or an input whose `autocomplete` is the part's own
+  (`cc-exp-month`, `cc-exp-year`), whose placeholder is the part's pattern alone
+  (`MM`, `M`, `YY` or `YYYY`), or whose `maxlength` is at most 2 for a month or
+  4 for a year; never one marked `cc-exp` (`parts`), so a month alone is never
+  typed into an `MM/YY` input. A year named without a format takes it from a
+  select (`yyyy`), the input's `maxlength` (4 `yyyy`, 2 `yy`) or a `YY` or
+  `YYYY` placeholder, else the answer is refused (`format`); the instructions
+  ask the model to always name it. Rakuten's frames (2026-12-20) hold text
+  inputs with no `maxlength`, `cc-exp-month` and `MM`, `cc-exp-year` and `YY`.
+  A card
   number's digit groups are all named in one document or not at all, since the
   fill cuts the number by the maxlengths of its own document's inputs. The
   instructions tell the model that a document may hold only some parts of a
