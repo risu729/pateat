@@ -395,13 +395,21 @@ describe("card judgement (ADR 0035 amendment of 2026-12-11)", () => {
       [year, { part: "year", format: "yyyy" }, "format"],
       [{ ...year, placeholder: "YYYY" }, { part: "year", format: "yy" }, "format"],
     ] as const;
-    for (const [candidate, answer, reason] of refused)
-      expect(
-        await judge(cardForm([{ candidate: "c1", field: "card-expiry", ...answer }])).judge({
+    const refusals = await Promise.all(
+      refused.map(([candidate, named]) =>
+        judge(cardForm([{ candidate: "c1", field: "card-expiry", ...named }])).judge({
           document: "frame",
           observation: frameOf(candidate),
         }),
-      ).toMatchObject({ status: "failed", error: "invalid-output", detail: reason });
+      ),
+    );
+    expect(refusals).toMatchObject(
+      refused.map(([, , reason]) => ({
+        status: "failed",
+        error: "invalid-output",
+        detail: reason,
+      })),
+    );
     // A placeholder's format wins over a long maxlength, and `M` names a month without a
     // leading zero.
     const formats = await Promise.all(
