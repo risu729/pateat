@@ -1,4 +1,5 @@
 import { expect, it, vi, type Mock } from "vitest";
+import type { BitwardenTransportOptions } from "@pateat/bitwarden";
 import type { CryptoHost } from "../../../src/crypto/host";
 import type { VaultEntry } from "../../../src/vault/record";
 import { activeEntry, lockedEntry } from "../../../src/vault/__fixtures__/vault";
@@ -24,6 +25,7 @@ export function registerPendingRequestCases<
   timeout: () => Timeout;
   runtimeWith: (options: {
     vaultTimeout: Timeout;
+    transportOptions?: BitwardenTransportOptions;
     retention?: () => Promise<"durable" | "session">;
   }) => { host: Host; runtime: ReturnType<typeof createConnectionRuntime> };
   port: () => { request: (message: Record<string, unknown>) => Promise<unknown> };
@@ -110,7 +112,12 @@ export function registerPendingRequestCases<
           started = resolve;
         }),
     );
-    const { runtime } = runtimeWith({ vaultTimeout });
+    // Fail prelogin locally after the hold. A failed sign-in leaves the previous
+    // vault open for the timeout's next retry, regardless of network access.
+    const fetch = vi.fn(async () => {
+      throw new Error("Synthetic offline provider");
+    });
+    const { runtime } = runtimeWith({ vaultTimeout, transportOptions: { fetch } });
     const page = port();
     runtime.attach(page as never);
     const signingIn = page.request({
@@ -121,7 +128,8 @@ export function registerPendingRequestCases<
     expect(await runtime.timeOut("lock", undefined, {})).toEqual({ closed: 0, failed: [id] });
     expect(stored.entry).toEqual(activeEntry());
     started();
-    await signingIn;
+    expect(await signingIn).toEqual({ ok: false, error: { code: "network" } });
+    expect(fetch).toHaveBeenCalledOnce();
     await vi.waitFor(async () =>
       expect(await runtime.timeOut("lock", undefined, {})).toEqual({ closed: 1, failed: [] }),
     );

@@ -9,11 +9,13 @@ import {
   type Fetch,
   type Query,
 } from "../smoke/hosted.ts";
+import { installAccessKeys, ORIGIN } from "./access-helpers";
 
 // The release runs these checks against the hosted server; here they run against the
 // local Worker and D1 so a contract or schema change cannot break them unnoticed.
 
-const ORIGIN = "https://pateat.invalid";
+installAccessKeys();
+
 const worker: Fetch = (url, init) => exports.default.fetch(url, init);
 // Like the D1 REST API, bind every parameter as text.
 const query: Query = async (sql, params = []) =>
@@ -167,7 +169,10 @@ describe("Access gate check", () => {
   });
 
   it("refuses the Worker's own refusal of a forged token", async () => {
-    await expect(checkAccessGate(ORIGIN, worker)).rejects.toThrow("/manage");
+    // Require the Worker's 403. An unavailable signing-key service would return 503.
+    await expect(checkAccessGate(ORIGIN, worker)).rejects.toThrow(
+      "/manage was not stopped by Access (403)",
+    );
   });
 
   it("refuses an answer from the Worker or another site", async () => {
