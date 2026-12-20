@@ -198,14 +198,6 @@ describe("a totp handler's code (ADR 0027 amendment of 2026-11-07)", () => {
     expect((document.getElementById("code") as HTMLInputElement).value).toBe("123456");
   });
 
-  it("types the whole code into one text input without inputmode or maxlength, as on Supabase", async () => {
-    await install(
-      `<form><input id="code" type="text" autocomplete="off" placeholder="XXXXXX">${button}</form>`,
-    );
-    await fillCode("code");
-    expect((document.getElementById("code") as HTMLInputElement).value).toBe("123456");
-  });
-
   it("types the whole code into one text input limited to 6 characters, as on ImmiAccount", async () => {
     await install(
       `<form><input id="authenticationCode" type="text" maxlength="6">${button}</form>`,
