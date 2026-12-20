@@ -97,6 +97,11 @@ export type CardFormLine = {
    */
   outcome: string;
   reason?: string | undefined;
+  /**
+   * For a call `failed` with `invalid-output`: which check refused the model's answer, as
+   * `parts` or `format` (`CardFormRejection`), `json`, or `schema:` and the issue.
+   */
+  rejection?: string | undefined;
   /** Whether the judgement came from a call or from the device's cache. */
   source?: "call" | "cache";
   /** How many card inputs it named, and how many frames the top page's judgement named. */
@@ -472,7 +477,15 @@ export function createCardForms(options: {
       limitedUntil = Math.max(limitedUntil, nextUtcDay(now()));
     if (outcome.outcome === "unavailable" && outcome.reason === "monthly-limit")
       limitedUntil = Math.max(limitedUntil, nextUtcMonth(now()));
-    line({ outcome: outcome.outcome, reason: outcome.reason, source: "call", ms });
+    line({
+      outcome: outcome.outcome,
+      reason: outcome.reason,
+      ...(outcome.outcome === "failed" && outcome.rejection
+        ? { rejection: outcome.rejection }
+        : {}),
+      source: "call",
+      ms,
+    });
     return { entry: entry({ outcome: outcome.outcome, reason: outcome.reason }, made), frames: [] };
   }
 

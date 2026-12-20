@@ -12,6 +12,7 @@ import {
   detailFieldInputs,
   detailLength,
   detailPartsFit,
+  detailPartsWithin,
   manualDetails,
   type DetailField,
 } from "../../src/login/details";
@@ -851,6 +852,27 @@ export function registerDetailHandler({
               { part: 2, length: 2 },
             ]),
           ).toBe(false);
+      });
+
+      it("takes some of a split date's parts, each once, but never a number's groups", () => {
+        expect(detailPartsWithin("card-expiry", [{ part: "month", format: "mm" }])).toBe(true);
+        expect(detailPartsWithin("card-expiry", [{ part: "year", format: "yy" }])).toBe(true);
+        expect(
+          detailPartsWithin("card-expiry", [
+            { part: "month", format: "m" },
+            { part: "year", format: "yyyy" },
+          ]),
+        ).toBe(true);
+        expect(
+          detailPartsWithin("card-expiry", [
+            { part: "month", format: "mm" },
+            { part: "month", format: "mm" },
+          ]),
+        ).toBe(false);
+        expect(detailPartsWithin("card-expiry", [{ part: "day", format: "dd" }])).toBe(false);
+        expect(detailPartsWithin("card-expiry", [{ part: "month", format: "yyyy" }])).toBe(false);
+        expect(detailPartsWithin("card-expiry", [])).toBe(false);
+        expect(detailPartsWithin("card-number", [{ part: 1, length: 4 }])).toBe(false);
       });
     });
   });

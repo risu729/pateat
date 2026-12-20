@@ -146,6 +146,30 @@ describe("the card judgement service (ADR 0035 amendment of 2026-12-11)", () => 
         kind: "result",
         result: {
           version: 1,
+          status: "failed",
+          error: "invalid-output",
+          rejection: { check: "plan", reason: "parts" },
+        },
+      },
+      { outcome: "failed", reason: "invalid-output", rejection: "parts" },
+    ],
+    [
+      {
+        kind: "result",
+        result: {
+          version: 1,
+          status: "failed",
+          error: "invalid-output",
+          rejection: { check: "schema", issue: "max-length", path: "result.details" },
+        },
+      },
+      { outcome: "failed", reason: "invalid-output", rejection: "schema:max-length" },
+    ],
+    [
+      {
+        kind: "result",
+        result: {
+          version: 1,
           status: "model-call",
           call: { index: 0, headers: {}, body: "{}" },
         },

@@ -101,6 +101,41 @@ describe("the popup's card Fill in a document", () => {
     expect(value(code.contentWindow!, "cvc")).toBe("123");
   });
 
+  it("fills an expiry month select and year select each in a frame of its own", async () => {
+    // Rakuten's shape: the number, the month and the year each in a frame of one payment
+    // origin, the holder name in the top page.
+    document.body.innerHTML = `<form><label>Name on card <input id="holder" type="text"></label></form>`;
+    const shape = "width: 300px; height: 40px";
+    const number = await frame(document, blob(`<input id="number" type="tel">`), shape);
+    const month = await frame(
+      document,
+      blob(`<select id="month" aria-label="Month"><option value="">--</option>${MONTHS}</select>`),
+      shape,
+    );
+    const year = await frame(
+      document,
+      blob(`<select id="year" aria-label="Year"><option value="">--</option>${YEARS}</select>`),
+      shape,
+    );
+    const provider = "https://static-content.pay.example";
+    const results = await Promise.all([
+      install(window, TOP).fill([{ field: "card-name", target: byId("holder") }]),
+      install(number.contentWindow!, provider).fill([
+        { field: "card-number", target: byId("number") },
+      ]),
+      install(month.contentWindow!, provider).fill([
+        { field: "card-expiry", part: "month", format: "mm", target: byId("month") },
+      ]),
+      install(year.contentWindow!, provider).fill([
+        { field: "card-expiry", part: "year", format: "yyyy", target: byId("year") },
+      ]),
+    ]);
+    expect(results.map(({ result }) => result)).toEqual(Array(4).fill({ ok: true }));
+    expect(value(number.contentWindow!, "number")).toBe("4111111111111111");
+    expect(value(month.contentWindow!, "month")).toBe("04");
+    expect(value(year.contentWindow!, "year")).toBe("2031");
+  });
+
   it("leaves an advertisement's frame beside the form alone", async () => {
     document.body.innerHTML = `<form><input id="number" type="tel" autocomplete="cc-number">
       <input id="cvc" type="text" maxlength="3"></form>`;

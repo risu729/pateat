@@ -293,6 +293,72 @@ describe("sending a payment page for the card judgement (ADR 0035 amendment of 2
     expect(test.judge).toHaveBeenCalledTimes(2);
   });
 
+  it("logs which check refused the model's answer", async () => {
+    const test = setup({
+      judge: () => ({ outcome: "failed", reason: "invalid-output", rejection: "parts" }),
+    });
+    await test.hint();
+    expect(test.lines).toContainEqual(
+      expect.objectContaining({
+        outcome: "failed",
+        reason: "invalid-output",
+        rejection: "parts",
+        document: "top",
+      }),
+    );
+    expect((await test.state())?.documents[0]?.judgement).toEqual({
+      outcome: "failed",
+      reason: "invalid-output",
+    });
+  });
+
+  it("joins an expiry date's month and year judged in frames of their own", async () => {
+    // Rakuten's shape: the number, the month select and the year select each in a frame
+    // of one payment origin, the holder name in the top page.
+    const frames = (months: number) => [
+      { frameId: 3, documentId: "number-1", origin: PAY, name: "number", inputs: ["cardnumber"] },
+      ...Array.from({ length: months }, (_, at) => ({
+        frameId: 4 + at,
+        documentId: `month-${at + 1}`,
+        origin: PAY,
+        name: "month",
+        inputs: ["month"],
+      })),
+      { frameId: 9, documentId: "year-1", origin: PAY, name: "year", inputs: ["year"] },
+    ];
+    const judge = (request: { document: string; observation?: LoginObservation }) => {
+      if (request.document === "top")
+        return judgedTop({
+          number: "payment-provider",
+          month: "payment-provider",
+          year: "payment-provider",
+        })(request);
+      const [candidate] = request.observation!.candidates;
+      const value = candidate!.target.value;
+      return value === "cardnumber"
+        ? judgedFrame(request as never)
+        : ({
+            outcome: "judged",
+            details: [
+              value === "month"
+                ? { candidate: candidate!.id, field: "card-expiry", part: "month", format: "mm" }
+                : { candidate: candidate!.id, field: "card-expiry", part: "year", format: "yyyy" },
+            ],
+          } as CardFormOutcome);
+    };
+    const test = setup({ judge });
+    test.page(page({ frames: frames(1) }));
+    await test.hint();
+    expect(test.judge).toHaveBeenCalledTimes(4);
+    expect(await test.state()).toMatchObject({ complete: true });
+    // The month judged in two frames would be two forms.
+    const twice = setup({ judge });
+    twice.page(page({ frames: frames(2) }));
+    await twice.hint();
+    expect(twice.judge).toHaveBeenCalledTimes(5);
+    expect(await twice.state()).toMatchObject({ complete: false });
+  });
+
   it("keeps a failed call's outcome and calls across a locked vault, also in a new worker", async () => {
     let locked = false;
     const store = { value: undefined as unknown };
