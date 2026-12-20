@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { BitwardenTransportOptions } from "@pateat/bitwarden";
 import type { CryptoHost } from "../crypto/host";
 import type { HostSessionRef } from "../crypto/wire";
 import type { VaultEntry } from "../vault/record";
@@ -219,6 +220,7 @@ describe("vault timeout and lock (ADR 0075)", () => {
   function runtimeWith(
     options: {
       vaultTimeout?: ReturnType<typeof timeout>;
+      transportOptions?: BitwardenTransportOptions;
       onVaultStateMayChange?: () => void;
       retention?: () => Promise<"durable" | "session">;
       registry?: never;
