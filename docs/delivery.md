@@ -87,6 +87,12 @@ The other workflows:
   analysis, so every main commit keeps its own result. It needs no Actions
   cache: dependency caching is off by default in advanced setup and its TRAP
   cache is disabled, so the workflow sets `cache-mode: none`.
+- [`mise-audit.yml`](../.github/workflows/mise-audit.yml) checks tool versions
+  across the monorepo on PRs that change `mise*.toml`, `mise.lock` or the audit
+  workflow. It also runs on every main push, daily and on manual dispatch.
+  The optional `Audit mise tools` job warns on findings and uploads SARIF to
+  code scanning. Agents adding or updating tools should review those alerts.
+  An incomplete audit fails the job without replacing the previous report.
 - `pricing.yml` refreshes the committed Claude rates daily (ADR 0014). The
   `Refresh Claude rates` job, with a read-only token, runs the pricing task and
   hands a changed file to the `Propose the change` job. `Propose the change`
