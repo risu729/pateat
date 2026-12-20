@@ -39,46 +39,50 @@ features:
 ---
 
 ::: warning Not released yet
-Pateat is in development. There is no release to download yet, and some parts have only
-been tested with one Bitwarden Cloud account. The
-[implementation plan](https://github.com/risu729/pateat/blob/main/docs/plan.md) lists
-what has been verified.
+Pateat is in development. There is no release to download yet, and some parts
+have only been tested with one Bitwarden Cloud account. The
+[implementation plan](https://github.com/risu729/pateat/blob/main/docs/plan.md)
+lists what has been verified.
 :::
 
 ## What Pateat does
 
-Pateat is a Chrome extension that completes the login forms of the sites you choose,
-using the accounts in your own [Bitwarden](https://bitwarden.com/) vault. It supports
-only Bitwarden for the time being.
+Pateat is a Chrome extension that completes the login forms of the sites you
+choose, using the accounts in your own [Bitwarden](https://bitwarden.com/)
+vault. It supports only Bitwarden for the time being.
 
-- On a login page that matches an item in your vault, Pateat follows the site's recipe:
-  it fills the username, password and other fields, enters a one-time code and presses
-  the buttons, page after page. On a plain HTTP page, only an item saved with an
-  `http://` address is used ([permissions](./permissions.md#plain-http-pages)).
-- When a site asks for a passkey, Pateat can answer with a passkey stored in your vault.
-- When a site has no recipe yet, Pateat sends a sanitized description of the page, never
-  your vault values, to your Pateat service, and a recipe is written with Claude, using
-  the service's Claude credentials or an Anthropic API key saved on your device. With a
-  key and no service paired, the extension writes the recipe itself and keeps it on the
-  device.
+- On a login page that matches an item in your vault, Pateat follows the site's
+  recipe: it fills the username, password and other fields, enters a one-time
+  code and presses the buttons, page after page. On a plain HTTP page, only an
+  item saved with an `http://` address is used
+  ([permissions](./permissions.md#plain-http-pages)).
+- When a site asks for a passkey, Pateat can answer with a passkey stored in
+  your vault.
+- When a site has no recipe yet, Pateat sends a sanitized description of the
+  page, never your vault values, to your Pateat service, and a recipe is written
+  with Claude, using the service's Claude credentials or an Anthropic API key
+  saved on your device. With a key and no service paired, the extension writes
+  the recipe itself and keeps it on the device.
 
-Settings and recipes live on a Pateat service that you pair the extension with. The
-extension keeps a copy, so logins keep working while the service is offline.
+Settings and recipes live on a Pateat service that you pair the extension with.
+The extension keeps a copy, so logins keep working while the service is offline.
 
 ## Protections Pateat does not fully honour yet
 
-- **Passkey user presence and verification.** When Pateat answers a site's passkey
-  request, it sets the user presence (UP) and user verification (UV) flags, although it
-  performs no presence test or verification of its own. Unlocking the vault on this
-  device and the account you chose for the site are the only authorization
+- **Passkey user presence and verification.** When Pateat answers a site's
+  passkey request, it sets the user presence (UP) and user verification (UV)
+  flags, although it performs no presence test or verification of its own.
+  Unlocking the vault on this device and the account you chose for the site are
+  the only authorization
   ([ADR 0007](https://github.com/risu729/pateat/blob/main/docs/adr/0007-existing-passkey-assertions.md#presence-and-verification)).
-  This is the default. The settings page's **Passkeys** section can turn either flag off
-  for all your devices; requests that need it then go to the browser or another
-  extension, so Pateat cannot sign in with a passkey by itself there.
-- **Bitwarden's master password re-prompt** is honoured only on the sites you list
-  ([setup](./setup.md#sites-that-ask-for-the-master-password)), and only for login items
-  and their passkeys. Elsewhere, and for personal details from linked card or identity
-  items, Pateat uses items marked with re-prompt without asking for the master password.
+  This is the default. The settings page's **Passkeys** section can turn either
+  flag off for all your devices; requests that need it then go to the browser or
+  another extension, so Pateat cannot sign in with a passkey by itself there.
+- **Bitwarden's master password re-prompt** is honoured only on the sites you
+  list ([setup](./setup.md#sites-that-ask-for-the-master-password)), and only
+  for login items and their passkeys. Elsewhere, and for personal details from
+  linked card or identity items, Pateat uses items marked with re-prompt without
+  asking for the master password.
 
 ## Next steps
 

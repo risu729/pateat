@@ -1,11 +1,12 @@
 # Documentation
 
 The repository contains the extension (Bitwarden connection, local settings, the
-login executor, recipe generation requests and passkey signing), the settings and
-recipe service with its owner web UI and Claude recipe generation, shared contracts and
-libraries, and CI/delivery. The service is deployed at `pateat.takuk.me`. The
-[plan](plan.md) records what has been verified, including real-account and real-site
-results, and the open gates. The initial design was adopted in
+login executor, recipe generation requests and passkey signing), the settings
+and recipe service with its owner web UI and Claude recipe generation, shared
+contracts and libraries, and CI/delivery. The service is deployed at
+`pateat.takuk.me`. The [plan](plan.md) records what has been verified, including
+real-account and real-site results, and the open gates. The initial design was
+adopted in
 [PR #1](https://github.com/risu729/pateat/pull/1).
 
 The architecture describes the agreed product boundaries; the plan separates
@@ -37,12 +38,12 @@ parallel status catalogue, or permanent document for each small implementation
 PR. Verification belongs in the PR; retain a dated report only when it supports
 a lasting compatibility or operational claim.
 
-Implementation PRs update the relevant reference and mark the corresponding
-plan gate complete only with linked evidence. Distinguish local tests, installed
+Implementation PRs update the relevant reference and mark the corresponding plan
+gate complete only with linked evidence. Distinguish local tests, installed
 Chrome coexistence, deployed service behavior, and real-account compatibility.
 Use synthetic examples; never commit credentials, real account identifiers,
-private page captures, or raw model requests. Reviewed observations derived from real
-pages, with synthetic slot hints, may be committed as evaluation data
+private page captures, or raw model requests. Reviewed observations derived from
+real pages, with synthetic slot hints, may be committed as evaluation data
 ([ADR 0012](adr/0012-inference-request-log.md)).
 
 The [operations and recovery runbook](operations.md) covers current diagnostics,
@@ -50,16 +51,17 @@ release retry, reviewed reverts and the unverified database-restore boundary.
 
 ## Decision records
 
-A new ADR starts with `Status:` and `Date:` lines. `Status:` says who accepted it, the
-date and UTC time, the owner's words quoted, whether it is implemented and which ADRs
-it amends or replaces. The body has Context, Decision, Consequences and Alternatives
-sections. Mark anything an agent added beyond the owner's answer as not confirmed by
-the owner. After acceptance, change an ADR only through a dated amendment section,
-keep the accepted text, and note the amendment in its `Status:`; an ADR that amends
-another also updates the other's `Status:`. Number a new ADR after the highest one
-(0011 stays unused) and add it to the list below in the same PR. An accepted ADR can be
-wrong even where it quotes the owner; fix it through an amendment as above, and give the
-owner the reason when the amendment changes a recorded owner instruction.
+A new ADR starts with `Status:` and `Date:` lines. `Status:` says who accepted
+it, the date and UTC time, the owner's words quoted, whether it is implemented
+and which ADRs it amends or replaces. The body has Context, Decision,
+Consequences and Alternatives sections. Mark anything an agent added beyond the
+owner's answer as not confirmed by the owner. After acceptance, change an ADR
+only through a dated amendment section, keep the accepted text, and note the
+amendment in its `Status:`; an ADR that amends another also updates the other's
+`Status:`. Number a new ADR after the highest one (0011 stays unused) and add it
+to the list below in the same PR. An accepted ADR can be wrong even where it
+quotes the owner; fix it through an amendment as above, and give the owner the
+reason when the amendment changes a recorded owner instruction.
 
 - [0001: Local login execution and vault adapters](adr/0001-local-login-boundary.md)
 - [0002: Maintained tools and independent feature implementation](adr/0002-toolchain.md)

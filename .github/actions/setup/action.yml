@@ -5,10 +5,10 @@ description: >-
 inputs:
   cache:
     description: Restore and save mise's tool cache. Release builds pass "false".
-    default: "true"
+    default: 'true'
   browser:
     description: Also install Playwright's Chromium for the browser tests.
-    default: "false"
+    default: 'false'
 runs:
   using: composite
   steps:

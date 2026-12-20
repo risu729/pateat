@@ -1,6 +1,6 @@
-amends "https://raw.githubusercontent.com/risu729/hk-config/v9.3.0/presets.pkl"
+amends "https://raw.githubusercontent.com/risu729/hk-config/v10.0.0/presets.pkl"
 
-import "https://raw.githubusercontent.com/risu729/hk-config/v9.3.0/helpers.pkl"
+import "https://raw.githubusercontent.com/risu729/hk-config/v10.0.0/helpers.pkl"
 
 local picked =
   (
@@ -30,6 +30,10 @@ steps = (picked) {
     helpers.markdown(
       helpers.prose
         + List(
+          // Keep existing heading anchors and avoid splitting inline code.
+          "MD013.headings = false",
+          "MD013.code-spans = false",
+          "MD013.reflow-break-code-spans = false",
           "per-file-ignores = {\"apps/docs/src/index.md\" = [\"MD041\"], \"apps/docs/src/ja/index.md\" = [\"MD013\", \"MD041\"], \"README.ja.md\" = [\"MD013\"], \"apps/docs/src/ja/*.md\" = [\"MD013\"]}",
         ),
       List("CHANGELOG.md"),

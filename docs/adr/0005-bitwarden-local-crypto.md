@@ -15,9 +15,10 @@ grant vault-write capabilities or authorize real-account operations.
 
 Pin the published OSS package associated with the inspected official browser
 release. The initial baseline is `0.2.0-main.1034`, with upstream source commit
-`7de8f13a14b56068167160f88d55231f916cf16a`; [Corresponding Source](../sdk-source.md)
-records the current pin. Upstream labels this package internal and unsupported;
-Pateat owns compatibility testing and updates.
+`7de8f13a14b56068167160f88d55231f916cf16a`;
+[Corresponding Source](../sdk-source.md) records the current pin. Upstream
+labels this package internal and unsupported; Pateat owns compatibility testing
+and updates.
 
 Pateat continues to own provider HTTP, connection identity, input admission,
 permissions, cache reconciliation and secret release. Expose only the local
@@ -68,11 +69,12 @@ requires a separate one-iteration PBKDF2 step. The high-level SDK login helper
 also performs HTTP and therefore crosses this decision's local-only boundary.
 
 Use the SDK for the primary KDF, then the existing browser-native WebCrypto
-PBKDF2-SHA256 operation for that single protocol step. This adds no cryptographic
-primitive implementation, dependency or Rust binding. Match the pinned protocol
-using independent upstream PBKDF2/Argon2id known answers, and keep authentication
-KDF/salt separate from vault-unlock data. The resulting hash is an authentication
-credential and remains within the trusted local authentication path.
+PBKDF2-SHA256 operation for that single protocol step. This adds no
+cryptographic primitive implementation, dependency or Rust binding. Match the
+pinned protocol using independent upstream PBKDF2/Argon2id known answers, and
+keep authentication KDF/salt separate from vault-unlock data. The resulting hash
+is an authentication credential and remains within the trusted local
+authentication path.
 
 ## Background cryptographic host
 
@@ -83,47 +85,51 @@ Worker. The Worker constructor is not exposed to service workers, so the MV3
 background cannot construct that host directly. This uses existing browser
 facilities and does not add a framework or native helper.
 
-The offscreen document initiates a private runtime Port. Only the background registers
-the reserved channel listener and it validates the browser-reported sender against the
-actual offscreen document context. Use a fresh URL query per host and require exactly
-one live context at that URL. Chrome's non-tab Port sender can omit its document ID;
-bind to the opaque ID from `runtime.getContexts` and require equality if the sender also
-supplies an ID. Browser-supplied extension identity and URL, rejection of
-tab/frame/native senders, and the live context remain required; the query alone is not
-authority. Enumerate all offscreen contexts when replacing an older host, including
-those with its previous query. The
+The offscreen document initiates a private runtime Port. Only the background
+registers the reserved channel listener and it validates the browser-reported
+sender against the actual offscreen document context. Use a fresh URL query per
+host and require exactly one live context at that URL. Chrome's non-tab Port
+sender can omit its document ID; bind to the opaque ID from
+`runtime.getContexts` and require equality if the sender also supplies an ID.
+Browser-supplied extension identity and URL, rejection of tab/frame/native
+senders, and the live context remain required; the query alone is not authority.
+Enumerate all offscreen contexts when replacing an older host, including those
+with its previous query. The
 [2026-10-10 diagnostic run](https://github.com/risu729/pateat/actions/runs/38040268757)
-observed the omitted sender ID and the live context's opaque ID; it diagnosed a failed
-bootstrap and is not host acceptance evidence. Do not broadcast secret requests through
-runtime messages. Expose fixed cryptographic operations, never generic SDK dispatch. A
-new background incarnation replaces any previous offscreen host; disconnect,
-cancellation and deadlines fence results and terminate affected Workers. Reconnection
-must not replay secret operations.
+observed the omitted sender ID and the live context's opaque ID; it diagnosed a
+failed bootstrap and is not host acceptance evidence. Do not broadcast secret
+requests through runtime messages. Expose fixed cryptographic operations, never
+generic SDK dispatch. A new background incarnation replaces any previous
+offscreen host; disconnect, cancellation and deadlines fence results and
+terminate affected Workers. Reconnection must not replay secret operations.
 
 This host supplies the runtime for the separate
 [persistent cache and key-retention layer](0006-atomic-local-vault-cache.md).
-Fresh operation grants after restoration remain an integration gate. The browser tests
-must verify actual sender identity and restart behavior before the host is accepted.
+Fresh operation grants after restoration remain an integration gate. The browser
+tests must verify actual sender identity and restart behavior before the host is
+accepted.
 
 ## Amendment: URI checksums as the official clients (2026-11-11)
 
-Strict decryption used to refuse a whole item for its URI checksums in two ways the
-official clients do not:
+Strict decryption used to refuse a whole item for its URI checksums in two ways
+the official clients do not:
 
-- When the SDK left out a URI whose checksum is missing or does not match (it does so
-  for an item with its own key, or on an account whose security state is version 2 or
-  later), Pateat refused the item because its URI count changed (`uri-dropped`).
-- For a legacy item without its own key on a version 1 account, which the SDK does not
-  check, Pateat refused a URI whose checksum did not match (`uri-checksum`) or that had
-  a checksum without a URI (`uri-checksum-without-uri`).
+- When the SDK left out a URI whose checksum is missing or does not match (it
+  does so for an item with its own key, or on an account whose security state is
+  version 2 or later), Pateat refused the item because its URI count changed
+  (`uri-dropped`).
+- For a legacy item without its own key on a version 1 account, which the SDK
+  does not check, Pateat refused a URI whose checksum did not match
+  (`uri-checksum`) or that had a checksum without a URI
+  (`uri-checksum-without-uri`).
 
-One such item stopped a vault's sync for two days. The owner decided on 2026-11-11 to
-use such items as the official clients do: the item is used without the URIs the SDK
-left out, and a legacy item's URIs are used without checking their checksums. The
-checksum guards against a server that moves another field's ciphertext of the same key
-into a URI; that protection now rests, as in the official clients, on item keys and
-security state version 2, which Bitwarden is migrating accounts to. The three checks
-are removed.
+One such item stopped a vault's sync for two days. The owner decided on
+2026-11-11 to use such items as the official clients do: the item is used
+without the URIs the SDK left out, and a legacy item's URIs are used without
+checking their checksums. The checksum guards against a server that moves
+another field's ciphertext of the same key into a URI; that protection now
+rests, as in the official clients, on item keys and security state version 2,
+which Bitwarden is migrating accounts to. The three checks are removed.
 
 ## Sources
 
@@ -143,4 +149,5 @@ are removed.
   and
   [`is_checksum_valid`](https://github.com/bitwarden/sdk-internal/blob/839c6ca06110a7c1fde14fda086dcac096a8d675/crates/bitwarden-vault/src/cipher/login.rs#L58-L73).
 
-Implementation status and the full acceptance scope remain in [the plan](../plan.md).
+Implementation status and the full acceptance scope remain in
+[the plan](../plan.md).

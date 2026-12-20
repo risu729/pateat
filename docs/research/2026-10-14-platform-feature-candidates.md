@@ -1,24 +1,25 @@
 # Modern platform feature candidates of 2026-10-13
 
 Researched: 2026-10-13, from the repository at
-[`92b18a3`](https://github.com/risu729/pateat/commit/92b18a3) (main), with the cited
-lines rechecked at [`5cbbcbd`](https://github.com/risu729/pateat/commit/5cbbcbd) when
-the issues were written. On 2026-10-13 at 21:36 UTC the owner pasted an external list of
-newer JavaScript, DOM, CSS, React, TanStack, Base UI, Hono, Cloudflare, Playwright and
-Chrome extension features that Pateat might use, written against main `4961de6`. The
-owner first set the rules for choosing them, recorded in
-[Platform features](../development.md#platform-features). Subagents then checked each
-candidate against the code and its upstream status (TC39 finished proposals, MDN
-browser-compat-data, Chrome's documentation and the installed library versions). Nobody
-built the code or ran tests for this note: every verdict comes from reading the code and
-the sources.
+[`92b18a3`](https://github.com/risu729/pateat/commit/92b18a3) (main), with the
+cited lines rechecked at
+[`5cbbcbd`](https://github.com/risu729/pateat/commit/5cbbcbd) when the issues
+were written. On 2026-10-13 at 21:36 UTC the owner pasted an external list of
+newer JavaScript, DOM, CSS, React, TanStack, Base UI, Hono, Cloudflare,
+Playwright and Chrome extension features that Pateat might use, written against
+main `4961de6`. The owner first set the rules for choosing them, recorded in
+[Platform features](../development.md#platform-features). Subagents then checked
+each candidate against the code and its upstream status (TC39 finished
+proposals, MDN browser-compat-data, Chrome's documentation and the installed
+library versions). Nobody built the code or ran tests for this note: every
+verdict comes from reading the code and the sources.
 
-The owner adopted six items on 2026-10-13 at 22:26 UTC, added Iterator Helpers and
-`Intl.DurationFormat`, and asked for a closer comparison of eight more. On 2026-10-14
-at 08:40 UTC the owner accepted the recommendations of that comparison, including the
-visible UI change of a modal delete confirmation, and asked for each adopted item to
-become a GitHub issue that can be started from the issue alone. None of them is
-implemented yet.
+The owner adopted six items on 2026-10-13 at 22:26 UTC, added Iterator Helpers
+and `Intl.DurationFormat`, and asked for a closer comparison of eight more. On
+2026-10-14 at 08:40 UTC the owner accepted the recommendations of that
+comparison, including the visible UI change of a modal delete confirmation, and
+asked for each adopted item to become a GitHub issue that can be started from
+the issue alone. None of them is implemented yet.
 
 ## Adopted
 
@@ -35,15 +36,16 @@ implemented yet.
 | `Promise.try` | TC39 Stage 4 (ES2025), Chrome 128 | Four `Promise.resolve().then(() => fn())` wrappers; `quietly` in the login runtime only after an audit | [#562](https://github.com/risu729/pateat/issues/562) |
 | Base UI `AlertDialog` | `@base-ui/react` 1.9.0, no `unstable_` marker | The Bitwarden connection delete confirmation, from an inline swap to a modal | [#563](https://github.com/risu729/pateat/issues/563) |
 
-`Promise.try` was first marked "skip" because it changes when the callback runs. The
-closer comparison found that the earlier start cannot be observed at the four sites,
-because their callees read everything first or begin with an `await`; only `quietly`
-takes a snapshot whose timing could matter.
+`Promise.try` was first marked "skip" because it changes when the callback runs.
+The closer comparison found that the earlier start cannot be observed at the
+four sites, because their callees read everything first or begin with an
+`await`; only `quietly` takes a snapshot whose timing could matter.
 
 The AlertDialog applies only to the connection delete confirmation for now. The
-`/manage` recipe revoke and the diagnostics "Clear logs" confirmation stay inline; the
-revoke would keep most of its focus handling, and "Clear logs" has none to remove.
-Whether they follow is left to the owner after the first dialog lands.
+`/manage` recipe revoke and the diagnostics "Clear logs" confirmation stay
+inline; the revoke would keep most of its focus handling, and "Clear logs" has
+none to remove. Whether they follow is left to the owner after the first dialog
+lands.
 
 ## Not adopted
 
@@ -72,6 +74,7 @@ Whether they follow is left to the owner after the first dialog lands.
 
 Under [Platform features](../development.md#platform-features) the extension and
 `/manage` use no experimental feature: CSS `if()` and `@function` and
-`interpolate-size` (Chrome only), WebMCP (origin trial) and the Prompt API (Chrome
-only). The Prompt API is instead part of phase 3's comparison of Clef and Jev for the
+`interpolate-size` (Chrome only), WebMCP (origin trial) and the Prompt API
+(Chrome only). The Prompt API is instead part of phase 3's comparison of Clef
+and Jev for the
 [finite-choice role](../plan.md#phase-3-public-release).

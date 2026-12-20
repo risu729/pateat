@@ -1,7 +1,7 @@
 name: CI
 # No workflow-level path filters: every PR must receive every required check.
 
-"on":
+'on':
   pull_request: {}
   push:
     branches:
@@ -17,8 +17,8 @@ defaults:
   run:
     shell: bash
 env:
-  CI: "true"
-  WRANGLER_SEND_METRICS: "false"
+  CI: 'true'
+  WRANGLER_SEND_METRICS: 'false'
   PATEAT_REVISION: ${{ github.sha }}
 jobs:
   verify:
@@ -38,13 +38,13 @@ jobs:
           # Use the read-only job token for arbitre's online lookups of upstream actions.
           GITHUB_TOKEN: ${{ github.token }}
           # The browser shards below run the packaged-extension browser tests.
-          PATEAT_SKIP_E2E: "1"
+          PATEAT_SKIP_E2E: '1'
           # The `Orders and components` job below walks every order of events of a small
           # login and runs the Chromium component suites.
-          PATEAT_SKIP_ORDERS: "1"
-          PATEAT_SKIP_COMPONENTS: "1"
+          PATEAT_SKIP_ORDERS: '1'
+          PATEAT_SKIP_COMPONENTS: '1'
           # Each Vitest run writes coverage/<run>/coverage-final.json.
-          PATEAT_COVERAGE: "1"
+          PATEAT_COVERAGE: '1'
         run: mise run check
       - name: Prepare tested docs artifact
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
@@ -91,13 +91,13 @@ jobs:
           persist-credentials: false
       - uses: $/.github/actions/setup
         with:
-          browser: "true"
+          browser: 'true'
       # Both take minutes of CPU that Verify's unit tests compete for: beside them each walk
       # took about 50 s (run 40034957203), and the three Chromium suites, which run one at a
       # time after both builds, added about 2 minutes to Verify (run 42211009805).
       - name: Walk every order of events and run the Chromium component suites
         env:
-          PATEAT_COVERAGE: "1"
+          PATEAT_COVERAGE: '1'
         run: |-
           mise run //packages/contracts:test:orders ::: //tests/options:test \
             ::: //apps/extension:test:dom ::: //tests/manage:test
@@ -131,7 +131,7 @@ jobs:
           persist-credentials: false
       - uses: $/.github/actions/setup
         with:
-          browser: "true"
+          browser: 'true'
       - name: Run the packaged-extension browser tests
         env:
           PATEAT_E2E_SHARD: ${{ matrix.shard }}/${{ matrix.total }}
@@ -178,7 +178,7 @@ jobs:
       group: server-production
       cancel-in-progress: false
     permissions:
-      contents: read # Check out the revision and compare it with the live one.
+      contents: read  # Check out the revision and compare it with the live one.
     env:
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
       SERVER_WORKER: ${{ vars.SERVER_WORKER }}
@@ -260,7 +260,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           DATABASE: ${{ steps.restore.outputs.database }}
-          CF_QUIET: "1"
+          CF_QUIET: '1'
         run: |-
           cf=(mise exec -- node node_modules/cf/bin/cf)
           migrations="${GITHUB_WORKSPACE}/dist/server-release/migrations"
@@ -295,7 +295,7 @@ jobs:
           cloudflare-account-id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           production-strategy: versions
-          deploy-triggers: "true"
+          deploy-triggers: 'true'
       - name: Activate the exact prebuilt server again after a failed activation
         if: ${{ steps.source.outputs.release == 'true' && steps.deploy.outcome == 'failure' }}
         id: deploy-retry
@@ -309,7 +309,7 @@ jobs:
           cloudflare-account-id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           production-strategy: versions
-          deploy-triggers: "true"
+          deploy-triggers: 'true'
       - name: Verify deployment readback and hosted revision
         if: ${{ steps.source.outputs.release == 'true' }}
         env:
@@ -399,7 +399,7 @@ jobs:
           cloudflare-account-id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           production-strategy: versions
-          deploy-triggers: "true"
+          deploy-triggers: 'true'
       - name: Activate the exact prebuilt docs again after a failed activation
         if: ${{ steps.source.outputs.release == 'true' && steps.deploy.outcome == 'failure' }}
         id: deploy-retry
@@ -413,7 +413,7 @@ jobs:
           cloudflare-account-id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           production-strategy: versions
-          deploy-triggers: "true"
+          deploy-triggers: 'true'
       - name: Verify deployment readback and public English and Japanese pages
         if: ${{ steps.source.outputs.release == 'true' }}
         env:

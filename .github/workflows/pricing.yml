@@ -1,9 +1,9 @@
 name: Pricing
 # Reads Claude's public pricing page daily into the committed rates (ADR 0014) and
 # proposes any change as a pull request, merged like any other once CI passes.
-"on":
+'on':
   schedule:
-    - cron: "41 2 * * *"
+    - cron: '41 2 * * *'
   workflow_dispatch: {}
 concurrency:
   group: pricing
@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      pull-requests: read # Find an open proposal.
+      pull-requests: read  # Find an open proposal.
     outputs:
       changed: ${{ steps.diff.outputs.changed }}
       open-pr: ${{ steps.diff.outputs.open-pr }}
@@ -82,8 +82,8 @@ jobs:
         with:
           client-id: ${{ vars.BOT_APP_CLIENT_ID }}
           private-key: ${{ secrets.BOT_PRIVATE_KEY }}
-          permission-contents: write # for the pricing branch and its commit
-          permission-pull-requests: write # to open or close the pull request
+          permission-contents: write  # for the pricing branch and its commit
+          permission-pull-requests: write  # to open or close the pull request
       # No checkout: this job runs no repository code while it holds the App's token.
       - if: ${{ needs.refresh.outputs.changed == 'true' }}
         uses: actions/download-artifact@v8.0.2

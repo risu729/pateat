@@ -1,8 +1,8 @@
 # ADR 0004: Compose maintained libraries around explicit domain boundaries
 
 Status: application and verification libraries approved; Bitwarden crypto choice
-subsequently resolved by [ADR 0005](0005-bitwarden-local-crypto.md). Implementation
-follows the milestone plan.
+subsequently resolved by [ADR 0005](0005-bitwarden-local-crypto.md).
+Implementation follows the milestone plan.
 
 Date: 2026-10-10
 
@@ -20,34 +20,35 @@ concrete needs for established infrastructure.
 
 The owner rejected minimizing dependencies merely because development is early.
 This approved composition supersedes [ADR 0002](0002-toolchain.md)'s original
-preference for native infrastructure and deferring libraries until more complexity
-appears. Its independent domain behavior and shared tool workflow remain applicable.
-Evaluate candidates by maintainability and the complexity they handle. The
-recommendations and integration conditions in [development](../development.md)
-distinguish approved choices from pending candidates. Research or a request to
-update the plan is not approval to adopt a candidate. Implementation PRs may
-introduce only approved choices; approval of one does not approve the remainder.
+preference for native infrastructure and deferring libraries until more
+complexity appears. Its independent domain behavior and shared tool workflow
+remain applicable. Evaluate candidates by maintainability and the complexity
+they handle. The recommendations and integration conditions in
+[development](../development.md) distinguish approved choices from pending
+candidates. Research or a request to update the plan is not approval to adopt a
+candidate. Implementation PRs may introduce only approved choices; approval of
+one does not approve the remainder.
 
-The owner approved React, Tailwind + Base UI + selected shadcn/ui components, TanStack
-Form + Valibot, TanStack Query, XState, `@webext-core/messaging`, WXT storage,
-Hono, Drizzle and AI SDK with Valibot on 2026-10-10. The owner delegated OTP/PSL
-selection by maintenance and freshness; choose OTPAuth and tldts on that basis. Keep
-React in human-operated extension pages and preserve the settings operation contracts
-and draft/conflict behavior. On 2026-10-11 the owner extended the same UI choices to the
-service's owner web UI
+The owner approved React, Tailwind + Base UI + selected shadcn/ui components,
+TanStack Form + Valibot, TanStack Query, XState, `@webext-core/messaging`, WXT
+storage, Hono, Drizzle and AI SDK with Valibot on 2026-10-10. The owner
+delegated OTP/PSL selection by maintenance and freshness; choose OTPAuth and
+tldts on that basis. Keep React in human-operated extension pages and preserve
+the settings operation contracts and draft/conflict behavior. On 2026-10-11 the
+owner extended the same UI choices to the service's owner web UI
 ([architecture](../architecture.md#owner-web-ui)).
 
 The owner selected XState after comparing it with a custom TypeScript state
 machine. Login policy, interruption recovery and duplicate-submit prevention
-remain application responsibilities. WXT storage and Hono/Drizzle were separately
-approved; their convenience APIs do not replace trusted-context restrictions,
-revision checks or owner authorization.
+remain application responsibilities. WXT storage and Hono/Drizzle were
+separately approved; their convenience APIs do not replace trusted-context
+restrictions, revision checks or owner authorization.
 
-Keep Valibot application contracts and the existing Vitest/Playwright test layers.
-The owner approved Vitest Browser Mode with `vitest-browser-react`,
-`@axe-core/playwright`, Knip and fast-check after comparing property-based alternatives.
-Native APIs remain appropriate primitives;
-they are not a reason to recreate useful higher-level infrastructure.
+Keep Valibot application contracts and the existing Vitest/Playwright test
+layers. The owner approved Vitest Browser Mode with `vitest-browser-react`,
+`@axe-core/playwright`, Knip and fast-check after comparing property-based
+alternatives. Native APIs remain appropriate primitives; they are not a reason
+to recreate useful higher-level infrastructure.
 
 ### Delegated OTP and public-suffix selection
 
@@ -67,28 +68,30 @@ work. Neither date alone establishes quality. Choose OTPAuth for the required
 browser TOTP/URI interface with current dependency maintenance; do not claim
 otplib is abandoned or less secure. Choose tldts for its continuing published
 updates and explicit suffix policy. These are library-selection findings, not
-Bitwarden/Steam/MV3 compatibility proof or a security audit. Preserve those tests.
+Bitwarden/Steam/MV3 compatibility proof or a security audit. Preserve those
+tests.
 
-Independent feature implementation means owning permission policy, vault protocol
-compatibility, login semantics, recovery and output validation. It does not mean
-writing a state-machine engine, form framework, SQL builder or crypto primitive.
-Choose additional crypto/encoding dependencies after identifying protocol gaps.
-Libraries must not broaden permissions, expose secrets or automatically replay
-side effects after retries or restoration.
+Independent feature implementation means owning permission policy, vault
+protocol compatibility, login semantics, recovery and output validation. It does
+not mean writing a state-machine engine, form framework, SQL builder or crypto
+primitive. Choose additional crypto/encoding dependencies after identifying
+protocol gaps. Libraries must not broaden permissions, expose secrets or
+automatically replay side effects after retries or restoration.
 
-The approved AI SDK handles compatible generation transport and structured output.
-Specialized finite-choice APIs keep direct adapters if SDK abstractions lose their
-semantics. Provider evaluation stays in [ADR 0003](0003-service-and-ai.md) and a
-separate PR. No agent loop, automatic fallback or additional hosted infrastructure is
-implied.
+The approved AI SDK handles compatible generation transport and structured
+output. Specialized finite-choice APIs keep direct adapters if SDK abstractions
+lose their semantics. Provider evaluation stays in
+[ADR 0003](0003-service-and-ai.md) and a separate PR. No agent loop, automatic
+fallback or additional hosted infrastructure is implied.
 
 ### Property-based selection and alternatives
 
 Reviewed official documentation, repositories and npm metadata on 2026-10-10.
-The owner selected fast-check for this Vitest/Valibot codebase after this comparison.
-Its typed generators, shrinking, model commands and controlled async scheduling fit
-policy invariants, attempt transitions and stale-event ordering. The scheduler
-controls instrumented test operations; it does not simulate the browser lifecycle.
+The owner selected fast-check for this Vitest/Valibot codebase after this
+comparison. Its typed generators, shrinking, model commands and controlled async
+scheduling fit policy invariants, attempt transitions and stale-event ordering.
+The scheduler controls instrumented test operations; it does not simulate the
+browser lifecycle.
 
 | Candidate | Dated evidence and fit |
 | --- | --- |
@@ -97,31 +100,33 @@ controls instrumented test operations; it does not simulate the browser lifecycl
 | JSVerify / testcheck-js | npm latest releases are 0.8.4 (2018-10-31 UTC) and 1.0.0-rc.2 (2017-04-26 UTC). Repositories are unarchived but neither offers a maintenance advantage for a new integration |
 | Jazzer.js | Core 4.0.0 published 2026-04-15 UTC; repository active in September. Coverage-guided Node.js fuzzing is a possible complement for parser/protocol input exploration, requiring its own harness and runtime validation |
 
-Newness alone does not establish superiority. Effect Arbitrary deserves evaluation
-if Effect becomes an independently justified dependency; this comparison does not
-approve adding Effect or replacing Valibot. Only fast-check is approved for a future
-property-testing integration. Selection is separate from installation and compatibility
-verification; implementation evidence belongs in the owning milestone.
-This decision records no project-specific benchmark of these candidates.
+Newness alone does not establish superiority. Effect Arbitrary deserves
+evaluation if Effect becomes an independently justified dependency; this
+comparison does not approve adding Effect or replacing Valibot. Only fast-check
+is approved for a future property-testing integration. Selection is separate
+from installation and compatibility verification; implementation evidence
+belongs in the owning milestone. This decision records no project-specific
+benchmark of these candidates.
 
 ## Alternatives and consequences
 
 Continuing native-only form/async/lifecycle code avoids migration but leaves us
-maintaining known infrastructure. React Hook Form is a credible Valibot-compatible
-alternative; TanStack Form offers native Standard Schema support and typed composition.
-The owner chose TanStack Form. Base UI plus selected shadcn/ui source
-fits Tailwind and accessible settings controls, but copied components require our own
-maintenance. Redux/Zustand or another overlapping form/query layer is not needed without
-a distinct state ownership problem.
+maintaining known infrastructure. React Hook Form is a credible
+Valibot-compatible alternative; TanStack Form offers native Standard Schema
+support and typed composition. The owner chose TanStack Form. Base UI plus
+selected shadcn/ui source fits Tailwind and accessible settings controls, but
+copied components require our own maintenance. Redux/Zustand or another
+overlapping form/query layer is not needed without a distinct state ownership
+problem.
 
 Adoption adds dependency upgrades and bundle costs. Review maintenance, licenses
-and runtime compatibility, pin the tested combination and let Renovate propose updates.
-Beta/RC versions are eligible, not mandatory. Library popularity or successful
-compilation does not establish security or extension compatibility. Existing revision,
-trusted-storage and draft-retention behavior must survive migration. Recovery tests must
-demonstrate that restored attempts observe before resubmitting. This documentation
-records approved composition; manifests, lockfiles and milestone evidence describe
-the implemented integrations.
+and runtime compatibility, pin the tested combination and let Renovate propose
+updates. Beta/RC versions are eligible, not mandatory. Library popularity or
+successful compilation does not establish security or extension compatibility.
+Existing revision, trusted-storage and draft-retention behavior must survive
+migration. Recovery tests must demonstrate that restored attempts observe before
+resubmitting. This documentation records approved composition; manifests,
+lockfiles and milestone evidence describe the implemented integrations.
 
 ## Primary sources reviewed
 
@@ -134,8 +139,9 @@ the implemented integrations.
 - [TanStack Form validation](https://tanstack.com/form/latest/docs/framework/react/guides/validation),
   [React Hook Form resolvers](https://github.com/react-hook-form/resolvers) and
   [TanStack Query defaults](https://tanstack.com/query/latest/docs/framework/react/guides/important-defaults).
-- [XState persistence](https://stately.ai/docs/persistence): restored invocations
-  restart; state-machine persistence is not an exactly-once execution guarantee.
+- [XState persistence](https://stately.ai/docs/persistence): restored
+  invocations restart; state-machine persistence is not an exactly-once
+  execution guarantee.
 - [tldts](https://github.com/remusao/tldts),
   [OTPAuth](https://github.com/hectorm/otpauth),
   [scure-base](https://github.com/paulmillr/scure-base),
