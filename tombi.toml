@@ -1,0 +1,8 @@
+#:schema tombi://www.schemastore.org/tombi.json
+
+extends = ["https://raw.githubusercontent.com/risu729/hk-config/v9.3.0/tombi.toml"]
+
+# Workspace mise files also pass through mise fmt, which uses spaces.
+[[overrides]]
+files.include = ["**/mise.toml"]
+format.rules.indent-style = "space"
