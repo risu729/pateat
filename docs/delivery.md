@@ -443,8 +443,10 @@ including a parked one, still holds needed contents and stays.
 ### Issue labels
 
 Every issue gets one `type:` label and, where it applies, one `area:` label.
-Labels were set up on the owner's request (2026-10-23 21:34 UTC), replacing
-GitHub's defaults.
+Use `topic: security` alongside the affected area for credential or vault
+protection. Describe accessibility barriers in the issue itself. Keep issue
+categories off pull requests. Release Please manages its own release state
+through labels such as `autorelease: pending`.
 
 | Label | Use |
 | --- | --- |
@@ -456,8 +458,8 @@ GitHub's defaults.
 | `area: extension` | `apps/extension` and `packages/bitwarden`: content scripts, worker, popup, options |
 | `area: service` | `services/api` and `packages/inference`: API, `/manage`, recipe generation |
 | `area: ci` | GitHub Actions, build and release |
-| `security` | Affects how credentials or vault data are protected |
-| `accessibility` | Barrier affecting people with disabilities |
+| `area: dependencies` | Dependency management and updates |
+| `topic: security` | Affects how credentials or vault data are protected |
 | `status: needs real chrome` | Waiting for a check in the owner's real Chrome |
 | `status: needs log` | Waiting for the diagnostics log of the failed attempt |
 | `status: needs decision` | Waiting for the owner's decision |
@@ -472,8 +474,7 @@ only after a recorded check failed to show the problem: add
 `resolution: not reproducible`, close it as "not planned", and comment with the
 build (commit link), where it was checked (real Chrome or cloud Chromium) and
 what was seen. An issue that only waits for a log keeps `status: needs log` and
-stays open. `dependencies` and the package-manager labels (`bun`, `mise`,
-`github-actions`, ...) are added by Renovate.
+stays open.
 
 ## Complete-service CI requirements
 
