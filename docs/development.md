@@ -1710,6 +1710,21 @@ removal APIs.
 
 ## Dependency policy
 
+Who acts on a dependency update follows the shared
+[ownership rule](https://github.com/risu729/handbook/blob/main/agents/repository-ownership.md#who-acts-on-a-change)
+(owner, 2026-12-20): decide by what the changed dependency does in this repository,
+not by its name, where it is pinned or how many repositories use it. An update whose
+purpose is the development workflow shared across the owner's repositories, and the
+rollout of shared configuration such as the `risu729/renovate-config` preset, belongs
+to the shared-tooling maintainer (Repos). Everything that affects how pateat's code
+runs, how its dependencies resolve, or what it builds or ships belongs to pateat's
+maintainer, including runtimes such as Node.js and Bun and the rules in
+`.github/renovate.json`. That maintainer finds the cause of a failing update, opens a
+fix PR and merges eligible PRs under the [merge rules](delivery.md#merging). Never push
+to a Renovate branch; ask Renovate to rebase from the PR body. Required checks,
+owner-only approvals, Renovate automerge and release PRs, which only the owner merges,
+stay as they are.
+
 Renovate inherits the pinned `risu729/renovate-config` preset, matching the other owner
 repositories. Its GitHub App covers this repository and reads the configuration from
 `.github/renovate.json` on the default branch. Cloudflare build and test dependencies
