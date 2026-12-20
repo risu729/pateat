@@ -205,6 +205,26 @@ describe("signing in with a link sent by email (ADR 0092, delivery 8)", () => {
     expect(status()).toMatchObject([
       { route: "sent", document: { documentId: "logged-out-document" } },
     ]);
+    // It signs in again and the site logs out at once: ADR 0062's limit of two counted
+    // logins in 10 minutes makes the tab ask, and no third mail is sent.
+    fake.state.tabUrls = {};
+    fake.state.observedPath = "/home";
+    fake.state.pageUrl = `${origin}/home`;
+    fake.state.present = new Set(["logout"]);
+    await h.hello({ documentId: "signed-in-again", url: `${origin}/home` }, false);
+    await vi.waitFor(() => expect(status()).toMatchObject([{ state: "authenticated" }]), {
+      timeout: 6_000,
+    });
+    await vi.waitFor(async () => expect(await h.login.active()).toBe(false));
+    fake.state.observedPath = "/signin";
+    fake.state.pageUrl = `${origin}/signin`;
+    fake.state.present = new Set(["email", "continue"]);
+    expect(await h.hello({ documentId: "logged-out-again" })).toMatchObject({
+      ok: false,
+      reason: "relogin-limit",
+    });
+    expect(presses()).toBe(pressed + 1);
+    expect(waits.registerCodeWait).toHaveBeenCalledTimes(2);
   }, 10_000);
 
   it.each<[string, () => void, Partial<Extract<CodeWaitResult, { kind: "link" }>>, string]>([

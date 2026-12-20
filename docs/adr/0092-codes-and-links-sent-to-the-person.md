@@ -1104,7 +1104,12 @@ mailed-code site logs in again by itself after a logout, as a password site
 does. The `sent` route starts in an automatic re-login, and the site sends a new
 mail. The limit of [ADR 0062](0062-log-in-again-after-a-logout.md) C on repeated
 automatic logins still applies, so a site that logs out again at once asks after
-its second login. Every other guard stays: only a new login in a top document,
-never a paused site, a resumed login, a later step's start or an account
-chooser's login. The amendment "the `sent` route logs in in a background tab"
-listed the re-login among the guards; this amendment takes it out.
+its second login. That limit counts only logins that signed in, so the `sent`
+route starts again only after a released login that ended `authenticated`; after
+one that left the origin or was interrupted without proving it signed in, it
+does not (`sent-not-taken:relogin-unconfirmed`, by an agent), or a site that
+sends the tab back to its form could mail again and again. Every other guard
+stays: only a new login in a top document, never a paused site, a resumed login,
+a later step's start or an account chooser's login. The amendment "the `sent`
+route logs in in a background tab" listed the re-login among the guards; this
+amendment takes it out.

@@ -147,6 +147,7 @@ describe("sentRouteAllowed", () => {
   it("allows a new login in a tab's top page only, shown or not", () => {
     expect(sentRouteAllowed(ctx())).toBe(true);
     for (const overrides of [
+      { unconfirmed: true },
       { paused: true },
       { previous: { id: "earlier" } },
       { later: { variants: new Map() } },

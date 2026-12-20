@@ -39,6 +39,13 @@ export type AdmitContext = {
   ) => Promise<Readiness>;
   notStarted: (detail: string, visit?: ConfirmVisit) => void;
   recorded: LoginAttemptMetadata | undefined;
+  /**
+   * This admission released a finished login of the tab that never proved it signed in,
+   * as one that left the origin (ADR 0062 A): the login it starts never takes the `sent`
+   * route, since ADR 0062's limit does not count such a login (ADR 0092 amendment of
+   * 2026-12-20).
+   */
+  unconfirmed?: true;
   askKey: string;
   ask: AskReason | undefined;
   switched: boolean;

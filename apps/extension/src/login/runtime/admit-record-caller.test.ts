@@ -260,6 +260,20 @@ describe("record admission after an awaited confirmation", () => {
   });
 });
 
+describe("a released login that never proved it signed in (ADR 0092, 2026-12-20)", () => {
+  it.each([
+    ["authenticated", record(), false],
+    ["left-origin", record({ state: "blocked", outcome: "left-origin" }), true],
+    ["interrupted", record({ state: "blocked", outcome: "interrupted" }), true],
+  ] as const)("marks a re-login after %s", async (_, entry, unconfirmed) => {
+    const h = harness(entry);
+    h.ctx.start = { path: "/signin" };
+    expect(await h.run()).toEqual({ ok: true });
+    expect(calls.forget).toHaveBeenCalledOnce();
+    expect((h.ctx as { unconfirmed?: true }).unconfirmed === true).toBe(unconfirmed);
+  });
+});
+
 describe("stale-document guards around skipped reads", () => {
   it.each(["top-url", "rejected-here", "submitted-top-url"] as const)(
     "still checks the document after skipped confirmation: %s",
