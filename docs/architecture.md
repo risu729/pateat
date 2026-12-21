@@ -568,10 +568,11 @@ lookup stops the operation. During a login only the selected item may answer,
 even when another item is the site default. Immediate UI is refused in
 incognito.
 
-A backend covers one connection. The host must combine results from every
-enabled connection and apply the session's chooser policy, including "Ask
-every time", before acting on a preferred choice. The client
-collects every page of one snapshot. The authenticated host and vault
+A single backend covers one connection. For automatic selection the host
+supplies every registered connection to the
+[connection set](#managed-catalog-sessions) and reports the session's
+"Ask every time" setting. Each client collects every page of one
+snapshot. The authenticated host and vault
 verify revocation and both the key and data generations before releasing
 any result. A key change
 requires a fresh snapshot ID because the login executor binds its choice to
@@ -624,10 +625,35 @@ context checks and single-use choices.
   attempt must acquire all pages again. Preserve a newer confirmation
   already accepted before the older failure arrived.
 - The host must close the session on logout, lock, revocation, profile
-  change or shutdown. Start cold on restore. Before choosing or releasing
-  a result, reconcile all enabled connections and refuse incomplete or
-  changed sets. This cross-connection step and the authenticated transport
-  are pending. Neither MCP can supply these callbacks.
+  change or shutdown. Start cold on restore. The authenticated transport
+  is pending. Neither MCP can supply these callbacks.
+
+The [connection set](../apps/extension/src/vault/recludat-connections.ts)
+opens one session per registered connection in a launch. Recludat currently
+registers just one connection with the fixed ID `primary`. Only synthetic
+hosts exercise multiple independent IDs. Preserve the registered ID on
+every scan and exchange. Never relabel a connection to create another one.
+
+The host's `current` callback reports the full roster with each account's
+server, user ID, connection ID, key generation and quarantined item IDs. These
+identities must match the injected sessions. A changed roster or enrollment
+requires a new set. The synced account policy determines which catalogs to read.
+An ambiguous account or a failed read stops the search.
+
+The adapter collects every enabled catalog before applying the existing
+URI or passkey matcher. It checks the whole set again before returning
+choices, even an empty list, and before and after requesting the selected
+field or assertion. A changed or revoked catalog invalidates the choice
+even when a different connection supplied the item. A changed document,
+attempt, policy or quarantine also requires a fresh search. Discard a late
+result, including a code that expired during the final checks.
+
+A running login stays on its own connection, item and snapshot. Otherwise
+use the saved site default if it identifies an eligible match, or the
+sole match when there is no default. Keep connection IDs with item IDs
+throughout selection. An unresolved default, multiple matches without a
+default or "Ask every time" leaves no automatic choice. Only the preferred
+choice from that search can request a result.
 
 ### Unsupported Bitwarden sign-in cases
 

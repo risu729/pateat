@@ -1,6 +1,7 @@
 import * as v from "valibot";
 import {
   createRecludatBackend,
+  type RecludatAttemptOptions,
   type RecludatCatalog,
   type RecludatClient,
   type RecludatSnapshot,
@@ -24,18 +25,28 @@ const scanSchema = v.variant("kind", [
 ]);
 
 type Selection = Pick<RecludatClient, "field" | "assertion">;
-type Host = RecludatAccount & {
+export type RecludatHost = RecludatAccount & {
   keyGeneration: string;
   /** The authenticated host finishes every page before returning a scan result. */
   scan(previous: RecludatRevision | null, signal?: AbortSignal): Promise<unknown>;
   /** A fresh exchange bound to this revision, with a final revocation check. */
   selection(revision: RecludatRevision): Selection;
 };
-type Attempt = Omit<Parameters<typeof createRecludatBackend>[0], keyof RecludatAccount | "client">;
 
 /** One trusted extension launch and one authenticated connection. Each attempt
  * has its own document checks and choices. Only the complete metadata is shared. */
-export function createRecludatSession({ scan, selection, keyGeneration, ...binding }: Host) {
+export function createRecludatSession(host: RecludatHost) {
+  const { account, client, close } = openRecludatSession(host);
+  return {
+    backend(options: RecludatAttemptOptions) {
+      return createRecludatBackend({ ...options, ...account, client });
+    },
+    close,
+  };
+}
+
+/** Internal to the managed adapters. Only the host can supply a registered reader. */
+export function openRecludatSession({ scan, selection, keyGeneration, ...binding }: RecludatHost) {
   const account = v.parse(accountSchema, binding);
   v.parse(generation, keyGeneration);
   const lifetime = new AbortController();
@@ -133,7 +144,7 @@ export function createRecludatSession({ scan, selection, keyGeneration, ...bindi
     throw new Error("unavailable");
   }
 
-  const client: RecludatClient = {
+  const client = {
     catalog: refresh,
     catalogSignal(raw) {
       if (!held || held.catalog !== raw) throw new Error("unavailable");
@@ -149,11 +160,11 @@ export function createRecludatSession({ scan, selection, keyGeneration, ...bindi
         selected.assertion({ ...snapshot }, id, structuredClone(input), signal),
       );
     },
-  };
+  } satisfies RecludatClient;
   return {
-    backend(options: Attempt) {
-      return createRecludatBackend({ ...options, ...account, client });
-    },
+    account,
+    keyGeneration,
+    client,
     close() {
       lifetime.abort();
       discard();

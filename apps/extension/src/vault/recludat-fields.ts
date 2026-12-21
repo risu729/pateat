@@ -8,7 +8,7 @@ import type { LocalFieldValue } from "@risu729/recludat-provider";
 import { matchLoginUris } from "../crypto/uri-candidates";
 import type { RegexRunner } from "../crypto/regex";
 import { findLiveSiteCandidates } from "./site-candidates";
-import type { AdmittedCatalog, RecludatContext } from "./recludat-catalog";
+import type { AdmittedCatalogs, RecludatContext } from "./recludat-catalog";
 
 export type FieldIntent = { kind: "field"; slot: string; code: boolean };
 type FieldGrant = { kind: "field"; slot: string; expected: LocalFieldValue["kind"] };
@@ -36,54 +36,56 @@ function fieldGrant(
 }
 
 export async function fieldChoices(
-  { snapshot, logins, uriContext, catalog }: AdmittedCatalog,
+  { byId, catalog }: AdmittedCatalogs,
   ctx: RecludatContext,
   intent: FieldIntent,
   regex: RegexRunner,
 ) {
-  const { connectionId, snapshotId } = snapshot;
   const { settings } = ctx;
-  const uris = new Map(logins.map((item) => [item.id, item.uris]));
   async function candidates(url: string) {
     const found = await findLiveSiteCandidates({
       settings,
       catalog,
       url,
-      match: () => matchLoginUris(snapshot, url, uriContext, uris, regex),
+      match: (id) => {
+        const { snapshot, uriContext, logins } = byId.get(id)!;
+        const uris = new Map(logins.map((item) => [item.id, item.uris]));
+        return matchLoginUris(snapshot, url, uriContext, uris, regex);
+      },
     });
     if (!found.ok || found.unavailableConnections.length || found.incompleteItems.length)
       throw new Error("unavailable");
     return found.candidates;
   }
   const page = await candidates(ctx.url);
-  const top =
-    ctx.frameId === 0
-      ? undefined
-      : new Set((await candidates(ctx.topUrl)).map((entry) => entry.itemId));
+  const key = ({ connectionId, itemId }: { connectionId: string; itemId: string }) =>
+    JSON.stringify([connectionId, itemId]);
+  const top = ctx.frameId === 0 ? undefined : new Set((await candidates(ctx.topUrl)).map(key));
   const entries = page
     .filter(
-      ({ itemId }) => (!ctx.attempt || itemId === ctx.attempt.itemId) && (!top || top.has(itemId)),
+      (entry) => (!ctx.attempt || key(entry) === key(ctx.attempt)) && (!top || top.has(key(entry))),
     )
-    .map(({ itemId }) => {
+    .map(({ connectionId, itemId, snapshotId }) => {
       const grant = getItemEligibility(settings, catalog, connectionId, itemId);
       if (!grant.eligible) throw new Error("unavailable");
       // Keep the account visible when just this field is missing or excluded.
       // Dropping it could make the wrong account appear to be the only match.
       return {
+        connectionId,
         id: itemId,
         label: grant.item.label,
         grant: fieldGrant(grant.item, grant.fieldIds, intent, snapshotId),
       };
     });
-  if (ctx.attempt) return { entries, preferred: ctx.attempt.itemId };
+  if (ctx.attempt) return { entries, preferred: entries[0] };
   const saved = settings.siteDefaults.find((entry) => entry.origin === ctx.destination);
-  const preferred = saved
-    ? siteDefaultConnection(saved, catalog).ok
-      ? saved.itemId
-      : undefined
-    : entries.length === 1
-      ? entries[0]?.id
-      : undefined;
+  if (!saved) return { entries, preferred: entries.length === 1 ? entries[0] : undefined };
+  const resolved = siteDefaultConnection(saved, catalog);
+  const preferred = resolved.ok
+    ? entries.find(
+        (entry) => entry.connectionId === resolved.connectionId && entry.id === saved.itemId,
+      )
+    : undefined;
   return { entries, preferred };
 }
 
