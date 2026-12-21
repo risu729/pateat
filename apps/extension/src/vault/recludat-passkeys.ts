@@ -18,7 +18,7 @@ import { isPasskeyBrowserSite } from "@pateat/contracts";
 import { selectPasskey } from "../passkeys/select";
 import { derToP1363 } from "../passkeys/signature";
 import { findVaultPasskeys, type VaultPasskeyCandidate } from "../passkeys/vault";
-import type { RecludatContext, AdmittedCatalog } from "./recludat-catalog";
+import type { RecludatContext, AdmittedCatalogs } from "./recludat-catalog";
 
 export type AssertionIntent = {
   kind: "assertion";
@@ -40,11 +40,10 @@ type AssertionGrant = {
 };
 
 export async function assertionChoices(
-  { logins, snapshot, catalog }: AdmittedCatalog,
+  { byId, catalog }: AdmittedCatalogs,
   ctx: RecludatContext,
   intent: AssertionIntent,
 ) {
-  const { connectionId, userId, snapshotId } = snapshot;
   const { destination: origin, settings } = ctx;
   if (ctx.frameId !== 0 || isPasskeyBrowserSite(settings, origin)) throw new Error("unavailable");
   const { request, userActivation } = intent;
@@ -59,9 +58,13 @@ export async function assertionChoices(
     rpId,
     // An existing login must either use its chosen item or stop. In particular
     // the origin's default cannot supply another account's credential.
-    ...(ctx.attempt ? { only: { connectionId, itemId: ctx.attempt.itemId } } : {}),
+    ...(ctx.attempt ? { only: ctx.attempt } : {}),
     saved: { version: 1, ok: true, snapshot: { version: 1, revision: 0, settings }, catalog },
-    find: () => {
+    find: (connectionId) => {
+      const {
+        logins,
+        snapshot: { userId, snapshotId },
+      } = byId.get(connectionId)!;
       const candidates: LocalPasskeyCredential[] = [];
       const unavailableItemIds: string[] = [];
       for (const item of logins) {
@@ -102,9 +105,17 @@ export async function assertionChoices(
       credential,
       admitted: admission.request,
     };
-    return { id: credential.itemId, label: credential.display?.item ?? credential.itemId, grant };
+    return {
+      connectionId: credential.connectionId,
+      id: credential.itemId,
+      label: credential.display?.item ?? credential.itemId,
+      grant,
+    };
   });
-  const preferred = selected.kind === "credential" ? selected.credential.itemId : undefined;
+  const preferred =
+    selected.kind === "credential"
+      ? entries.find((entry) => entry.grant.credential === selected.credential)
+      : undefined;
   return { entries, preferred };
 }
 

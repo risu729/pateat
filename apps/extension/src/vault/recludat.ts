@@ -1,6 +1,6 @@
 import { equalBytes, sha256, type PasskeyAssertion } from "@risu729/recludat-provider/webauthn";
 import * as v from "valibot";
-import { canonicalJson } from "@pateat/contracts";
+import { canonicalJson, siteDefaultConnection } from "@pateat/contracts";
 import type { LocalFieldValue } from "@risu729/recludat-provider";
 import { createRegexRunner, type RegexRunner } from "../crypto/regex";
 import type { LoginFieldSource } from "../login/vault";
@@ -8,6 +8,7 @@ import {
   accountSchema,
   admitCatalog,
   admitContext,
+  combineCatalogs,
   type AdmittedCatalog,
   type RecludatAccount,
   type RecludatContext,
@@ -52,16 +53,16 @@ export interface RecludatClient {
 
 export type RecludatChoice = Readonly<{ id: string; label: string }>;
 const unavailable = Object.freeze({ kind: "unavailable" as const });
-type Choices =
-  | { kind: "ready"; choices: RecludatChoice[]; preferred?: RecludatChoice }
+type Choices<Choice extends RecludatChoice> =
+  | { kind: "ready"; choices: Choice[]; preferred?: Choice }
   | typeof unavailable;
 type Value = LocalFieldValue | (PasskeyAssertion & { kind: "assertion" }) | typeof unavailable;
-type Options = RecludatAccount & {
-  client: RecludatClient;
-  current: () => Promise<RecludatContext>;
+export type RecludatAttemptOptions<Context = RecludatContext> = {
+  current: () => Promise<Context>;
   nowMs?: () => number;
   regex?: RegexRunner;
 };
+type Options = RecludatAccount & RecludatAttemptOptions & { client: RecludatClient };
 type Intent = FieldIntent | AssertionIntent;
 type Listing = Awaited<ReturnType<typeof fieldChoices | typeof assertionChoices>>;
 type Grant = Listing["entries"][number]["grant"];
@@ -95,18 +96,67 @@ export function createRecludatBackend({
   connectionId,
   userId,
   server,
-  nowMs = Date.now,
-  regex = createRegexRunner(),
+  ...options
 }: Options) {
   const account = { connectionId, userId, server };
+  return createRecludatAttempt({
+    ...options,
+    mode: "single",
+    current: async () => admitContext(await current()),
+    connection: (id) => (id === connectionId ? { account, client } : undefined),
+    choice: ({ id, label }) => Object.freeze({ id, label }),
+    async scan(ctx, signal) {
+      const binding = v.parse(accountSchema, account);
+      const raw = await client.catalog(signal);
+      const cancellation = combine(signal, client.catalogSignal?.(raw));
+      cancellation?.throwIfAborted();
+      const source = admitCatalog(raw, binding, ctx);
+      const digest = await catalogDigest(source);
+      return {
+        sources: [source],
+        signal: cancellation,
+        async confirm(cancel) {
+          const live = admitCatalog(await client.catalog(cancel), binding, ctx);
+          if (!equalBytes(await catalogDigest(live), digest)) throw new Error("unavailable");
+        },
+      };
+    },
+  });
+}
+
+type Scan = {
+  sources: readonly AdmittedCatalog[];
+  signal: AbortSignal | undefined;
+  confirm(signal?: AbortSignal): Promise<void>;
+};
+
+/** Both managed adapters use the same document checks, policy, one-use
+ * choices and exchange. Only a connection set can decide automatically. */
+export function createRecludatAttempt<
+  Context extends RecludatContext & { askEveryTime?: boolean },
+  Choice extends RecludatChoice,
+>({
+  current,
+  connection: lookup,
+  scan,
+  choice: present,
+  mode,
+  nowMs = Date.now,
+  regex = createRegexRunner(),
+}: RecludatAttemptOptions<Context> & {
+  mode: "single" | "set";
+  connection(id: string): { account: RecludatAccount; client: RecludatClient } | undefined;
+  scan(ctx: Context, signal?: AbortSignal): Promise<Scan>;
+  choice(entry: RecludatChoice & { connectionId: string }): Choice;
+}) {
   let generation = 0;
   const choices = new WeakMap<
-    RecludatChoice,
+    Choice,
     {
       generation: number;
       context: string;
       origin: string;
-      digest: Uint8Array;
+      confirm: Scan["confirm"];
       snapshot: RecludatSnapshot;
       grant: Grant;
       signal: AbortSignal | undefined;
@@ -126,70 +176,97 @@ export function createRecludatBackend({
     },
   };
   async function recheck(context: string) {
-    const ctx = admitContext(await current());
+    const ctx = await current();
     if (canonicalJson(ctx) !== context) throw new Error("unavailable");
-    return ctx;
   }
   // A queued cancellation or new search can run after recheck resolves. Test
   // both conditions in the continuation that actually sends or publishes.
   function active(version: number, signal?: AbortSignal) {
     return generation === version && !signal?.aborted;
   }
+  async function check(
+    context: string,
+    version: number,
+    signal: AbortSignal | undefined,
+    confirm?: Scan["confirm"],
+  ) {
+    if (!active(version, signal)) throw new Error("unavailable");
+    if (confirm) {
+      await recheck(context);
+      if (!active(version, signal)) throw new Error("unavailable");
+      await confirm(signal);
+      if (!active(version, signal)) throw new Error("unavailable");
+    }
+    await recheck(context);
+  }
   const backend = {
-    async candidates(input: Intent, signal?: AbortSignal): Promise<Choices> {
+    async candidates(input: Intent, signal?: AbortSignal): Promise<Choices<Choice>> {
       const version = ++generation;
       try {
         signal?.throwIfAborted();
         const intent = admitIntent(input);
-        const binding = v.parse(accountSchema, account);
-        const ctx = admitContext(await current());
+        const ctx = await current();
         const context = canonicalJson(ctx);
         if (!context || !active(version, signal)) return unavailable;
-        const raw = await client.catalog(signal);
-        const cancellation = combine(signal, client.catalogSignal?.(raw));
+        const { sources, signal: cancellation, confirm } = await scan(ctx, signal);
         if (!active(version, cancellation)) return unavailable;
-        const source = admitCatalog(raw, binding, ctx);
+        const source = combineCatalogs(sources);
         const result =
           intent.kind === "field"
             ? await fieldChoices(source, ctx, intent, runner)
             : await assertionChoices(source, ctx, intent);
-        const digest = await catalogDigest(source);
-        await recheck(context);
+        await check(context, version, cancellation, mode === "set" ? confirm : undefined);
         if (!active(version, cancellation)) return unavailable;
-        const list = result.entries.map(({ id, label, grant }) => {
-          const choice = Object.freeze({ id, label });
+        let selected = result.preferred;
+        if (mode === "set" && !ctx.attempt) {
+          // The ordinary passkey selector can return a sole alternative.
+          // A managed launch must not replace a missing saved account.
+          const saved = ctx.settings.siteDefaults.find((entry) => entry.origin === ctx.destination);
+          const mapped = saved && siteDefaultConnection(saved, source.catalog);
+          if (
+            ctx.askEveryTime ||
+            (saved &&
+              (!mapped?.ok ||
+                !selected ||
+                mapped.connectionId !== selected.connectionId ||
+                saved.itemId !== selected.id))
+          )
+            selected = undefined;
+        }
+        let preferred: Choice | undefined;
+        const list = result.entries.map((entry) => {
+          const { connectionId, grant } = entry;
+          const choice = present(entry);
+          if (entry === selected) preferred = choice;
+          else if (mode === "set") return choice;
           choices.set(choice, {
             generation: version,
             context,
             origin: ctx.destination,
-            digest,
-            snapshot: source.snapshot,
+            confirm,
+            snapshot: source.byId.get(connectionId)!.snapshot,
             grant,
             signal: cancellation,
           });
           return choice;
         });
-        const preferred = list.find((entry) => entry.id === result.preferred);
         return { kind: "ready", choices: list, ...(preferred ? { preferred } : {}) };
       } catch {
         return unavailable;
       }
     },
-    async use(choice: RecludatChoice, signal?: AbortSignal): Promise<Value> {
+    async use(choice: Choice, signal?: AbortSignal): Promise<Value> {
       const held = choices.get(choice);
       if (!held || held.generation !== generation) return unavailable;
       const version = ++generation;
-      const { grant, snapshot, context } = held;
+      const { grant, snapshot, context, confirm } = held;
       if (!grant) return unavailable;
       try {
         const cancellation = combine(held.signal, signal);
         cancellation?.throwIfAborted();
-        const ctx = await recheck(context);
+        await check(context, version, cancellation, confirm);
         if (!active(version, cancellation)) return unavailable;
-        const live = admitCatalog(await client.catalog(cancellation), account, ctx);
-        if (!equalBytes(await catalogDigest(live), held.digest)) return unavailable;
-        await recheck(context);
-        if (!active(version, cancellation)) return unavailable;
+        const { client } = lookup(snapshot.connectionId)!;
         if (grant.kind === "field") {
           const raw = await client.field(
             snapshot,
@@ -198,13 +275,13 @@ export function createRecludatBackend({
             grant.expected === "otp",
             cancellation,
           );
-          await recheck(context);
+          await check(context, version, cancellation, mode === "set" ? confirm : undefined);
           const result = admitField(raw, grant, nowMs());
           return active(version, cancellation) ? result : unavailable;
         }
         const raw = await client.assertion(snapshot, choice.id, grant.input, cancellation);
         const result = await admitAssertion(raw, grant);
-        await recheck(context);
+        await check(context, version, cancellation, mode === "set" ? confirm : undefined);
         return active(version, cancellation) ? result : unavailable;
       } catch {
         // Errors from a host or a response parser can contain arbitrary input.
@@ -212,18 +289,18 @@ export function createRecludatBackend({
       }
     },
   };
-  // The existing login executor already chose an account and authorized a field.
-  // Re-check that particular account against the live document, even when the site
-  // default or a different single match would otherwise win.
+  // Re-check the executor's exact account and snapshot against the live document.
+  // In a set, only the resolved choice holds a grant for the login executor.
   const loginField: LoginFieldSource = async ({ account: selected, connection, fieldId, code }) => {
-    const { itemId, origin } = selected;
+    const { itemId, origin, connectionId } = selected;
+    const binding = lookup(connectionId);
     const { snapshotId } = connection;
     if (
-      selected.connectionId !== connectionId ||
+      !binding ||
       connection.id !== connectionId ||
       connection.provider !== "bitwarden" ||
-      connection.server !== server ||
-      connection.userId !== userId ||
+      connection.server !== binding.account.server ||
+      connection.userId !== binding.account.userId ||
       !snapshotId ||
       (connection.state !== "ready" && connection.state !== "review-required") ||
       connection.quarantinedItemIds?.includes(itemId)
@@ -235,7 +312,9 @@ export function createRecludatBackend({
       code: code === true || fieldId === "login.totp-code",
     });
     if (result.kind !== "ready") return undefined;
-    const choice = result.choices.find((entry) => entry.id === itemId);
+    const choice = result.choices.find(
+      (entry) => entry.id === itemId && choices.get(entry)?.snapshot.connectionId === connectionId,
+    );
     const held = choice && choices.get(choice);
     if (
       !choice ||

@@ -30,6 +30,7 @@ export const accountSchema = v.strictObject({
   userId: uuid,
 });
 export type RecludatAccount = v.InferOutput<typeof accountSchema>;
+export const quarantinedItemIdsSchema = v.pipe(v.array(uuid), v.maxLength(10_000));
 
 /** From the managed extension host. It checks the browser's sender and effective origin,
  * policy sync, attempt, lock state and current page before reporting ready. */
@@ -54,7 +55,7 @@ const contextSchema = v.strictObject({
   topUrl: v.pipe(v.string(), v.maxLength(maxTargetUrlLength)),
   destination: v.pipe(v.string(), v.maxLength(8192)),
   settings: localSettingsSchema,
-  quarantinedItemIds: v.pipe(v.array(uuid), v.maxLength(10_000)),
+  quarantinedItemIds: quarantinedItemIdsSchema,
 });
 export type RecludatContext = v.InferOutput<typeof contextSchema>;
 
@@ -221,3 +222,15 @@ export function admitCatalog(raw: unknown, account: RecludatAccount, ctx: Reclud
   return { logins, uriContext, snapshot, catalog };
 }
 export type AdmittedCatalog = ReturnType<typeof admitCatalog>;
+
+/** Resolve account policies and defaults against the entire set, even when
+ * different connections contain the same item ID. */
+export function combineCatalogs(sources: readonly AdmittedCatalog[]) {
+  const catalog: VaultCatalog = {
+    connections: sources.flatMap((entry) => entry.catalog.connections),
+  };
+  const byId = new Map(sources.map((entry) => [entry.snapshot.connectionId, entry]));
+  if (byId.size !== sources.length) throw new Error("unavailable");
+  return { catalog, byId };
+}
+export type AdmittedCatalogs = ReturnType<typeof combineCatalogs>;

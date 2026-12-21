@@ -1506,9 +1506,15 @@ still open on 2026-10-11.
   synthetic vault as the local extension. Include cancellation, page
   replacement, restart, interrupted sync, key rotation and revocation.
   [Session tests](../apps/extension/src/vault/recludat-session.test.ts)
-  cover catalog reuse on one injected connection. Checking all enabled
-  connections before selection and release remains open. No installed-browser
-  or real-account result is claimed.
+  cover catalog reuse on one injected connection. The
+  [connection set](architecture.md#managed-catalog-sessions) and its
+  [synthetic tests](../apps/extension/src/vault/recludat-connections.test.ts)
+  cover all enabled connections before selection and release. For the first
+  managed version the owner chose the ordinary selection rules and saved
+  site defaults on 2026-12-21. Stop when they cannot identify one account.
+  [Issue 2190](https://github.com/risu729/pateat/issues/2190) tracks possible
+  future delegation of that choice. No installed-browser or real-account
+  result is claimed.
 - From the [external review](research/2026-10-13-external-review.md): a
   scheduled purge of the inference log, which since 2026-10-18 keeps every row
   one year (a trigger is a deployment change the owner approves); and syncing
