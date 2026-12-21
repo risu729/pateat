@@ -703,9 +703,11 @@ that contains `POST /pair`, check the deployed path once from installed Chrome:
    service worker of the synthetic probe build
    (`apps/extension/.output/chrome-mv3-probe/`), whose path-derived ID is not in
    the list either; running it from the production build would create a device.
+
 2. With an SDK-containing production build that meets
    [Corresponding Source](sdk-source.md), pair from the settings page while
    signed in to Access; the device appears on `/manage` with its label.
+
 3. Sign out at `https://pateat.takuk.me/cdn-cgi/access/logout` and pair again:
    one sign-in tab opens on `/pair/signed-in`, and pairing completes after
    coming back or after **Try again**. Then confirm that the first sync

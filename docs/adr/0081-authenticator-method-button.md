@@ -65,6 +65,7 @@ above follow from the code.
    `passkeyButton`), sets up, adds or changes an authenticator, tries another
    way or cancels, and never a link, radio button or option of a list. The
    judge's prompt version changes, so each recipe's pages are judged once more.
+
 2. **The handler.** It is stored as:
 
    ```json
@@ -78,6 +79,7 @@ above follow from the code.
    Its one step is a click with purpose `advance`, so it is one effect step and
    the page after it is judged under the revision that added it, which may add a
    `totp` handler on the same path. It needs the item's `totp` fact.
+
 3. **The word list.** `namesAuthenticatorChoice` in `packages/contracts` (shared
    by the service and the extension) holds English `authentication app`,
    `auth app` and `TOTP` as whole words, `authenticator` only with `app` or
@@ -99,6 +101,7 @@ above follow from the code.
    Wording such as "Google Authenticator or another TOTP app" is refused by
    "another", which keeps "Try another way" out. No word names a site
    ([ADR 0033](0033-no-site-specific-features.md)).
+
 4. **Checked on the service.** `addHandler` keeps the button only when it is a
    button of the judged page whose label and text locator, whichever it has and
    at least one, pass the word list, it is no route step's element on that path
@@ -107,6 +110,7 @@ above follow from the code.
    (`not-authenticator`, `step-target`, `duplicate`, `not-on-page` otherwise).
    It is never learned from a stop's page or beside the sign-in form. It is
    never named by its accessible name.
+
 5. **Entering.** A login enters it after an effect step like any handler, only
    after its first factor in this login: on any route, its password filled or
    Pateat's answer to its step's passkey request gone back (amended 2026-11-08,
@@ -123,6 +127,7 @@ above follow from the code.
    `passkey` and `totp` handler and before a `detail` one, so a code field
    already shown is filled and a passkey button beside it is preferred. Pressed
    at most once per login: a choice page shown again ends the login `challenge`.
+
 6. **After the press.** Its click is held like any handler's; the code page that
    replaces the choice is judged as after any effect step, learns a `totp`
    handler for the split or single code input, and the same login types the

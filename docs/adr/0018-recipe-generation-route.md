@@ -283,6 +283,7 @@ on 2026-10-12 without a new owner decision:
   own rule applies (ADR 0029). A recipe with a completion has already reached a
   signed-in page; its later pages are judged as before
   ([ADR 0027](0027-per-account-login-routes.md)).
+
 - **Which page.** The page qualifies once it has finished loading
   (`document.readyState` is `complete`) and has shown, on one path for a second
   within the advance's 10-second wait, a sign-in input for a built-in slot the
@@ -327,6 +328,7 @@ on 2026-10-12 without a new owner decision:
   is judged as before. The email input and the `email` token widen ADR 0016's
   third input condition for this page only, since email-first sign-in pages
   often mark their field only as an email address.
+
 - **One request per step.** The page is described by `extractLoginObservation`
   and sent only when the description is complete, on the login's origin and on
   the path that qualified, and shows an input of the kind the page qualified
@@ -362,9 +364,11 @@ on 2026-10-12 without a new owner decision:
   so the judge could not learn anything from it. The log says why such a page
   was not sent (`recipe.generate` `skipped`, once per document) and that the
   judge was skipped (`recipe.judge` `not-sent`, `continuation`).
+
 - **Recipes-only refresh.** A returned revision is pulled with recipes only, as
   after a judgement, so a settings change from the service does not stop the
   login that asked for it.
+
 - **Taking over.** "Use: immediately" applies to a continuation too, as the
   owner decided at 04:11 UTC on 2026-10-12
   ([ADR 0027](0027-per-account-login-routes.md), First login after an advance):
@@ -384,6 +388,7 @@ on 2026-10-12 without a new owner decision:
   ([ADR 0027](0027-per-account-login-routes.md#amendment-2026-10-19-saved-bindings-that-lack-a-slot)).
   A revision that is not taken over stays cached for the next visit, and this
   login settles `unknown`.
+
 - **New documents and restarts.** A form that posts back during the request
   makes a new document; the login there keeps the revision it ran and takes the
   continuation over once it reaches the recipe cache, or once the answer the
@@ -393,6 +398,7 @@ on 2026-10-12 without a new owner decision:
   document send it. A login resumed after a worker restart does not send the
   page again and settles `unknown` on it unless the cache already holds the
   continuation.
+
 - **Limitations.** A page that shows the password and a one-time-code input in
   separate forms may put `totp` into the recipe's steps rather than a handler;
   in one form it is not continued. A continuation on another origin is not

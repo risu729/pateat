@@ -82,6 +82,7 @@ and SSO methods.
   the IdP account's username, Password is empty, and one Text or Hidden field
   `SSO` holds the IdP's origin, such as `SSO` = `https://accounts.google.com`,
   read as in ADR 0026.
+
 - **The bracket form, for an account with its own password and SSO, or with
   several IdPs.** The item keeps its own Username, Password, TOTP, passkeys,
   URIs and other data, and gets one Text or Hidden field per SSO method:
@@ -99,8 +100,10 @@ and SSO methods.
   - One method takes one field; further methods are `SSO 3` and so on, never
     another item for the same account. The value is parsed locally by fixed
     syntax, never by a model, and never rewritten.
+
 - One item never mixes the URL form with the bracket form, and a mixed item's
   IdP username is never taken from its own Username.
+
 - Proposed in #1380 and accepted with it: the unsuffixed `SSO` is the automatic
   method; `SSO 2` and later are explicit alternatives, not a list to retry;
   neither the fields' order in the item nor the buttons' order on the page

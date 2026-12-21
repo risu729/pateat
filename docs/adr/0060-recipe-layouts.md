@@ -570,6 +570,7 @@ still a new recipe" above records that.
   start path alone, as every document stored before this amendment does (agent's
   choice). Paths in `starts` have no aging of their own: they live, are used and
   go with the recipe (ADR 0058, agent's choice).
+
 - A first page on a path where no recipe of its own starts (no active head under
   the ID of that origin and path) is compared with the origin's active recipes
   before any model call. A revoked recipe's tombstone on the path counts as none
@@ -616,11 +617,14 @@ still a new recipe" above records that.
   check and the write are not one transaction, so a path added to a recipe's
   `starts` in between still gets a recipe of its own, and then starts neither on
   a device (ADR 0013) until one of them is revoked.
+
 - A repair that rebuilds a recipe's document, a form beside its list or in its
   place, or a list beside its form or in its place, keeps its `starts`.
+
 - A first page of any kind (a form, a list of accounts or a passkey-only page)
   on a path already in one recipe's `starts` answers with that recipe, so no
   second recipe ever starts there.
+
 - The service reads a page on one of a recipe's other start paths as a page of
   its start path wherever it compares a page with the recipe (agent's choice): a
   continuation, a repair (which then names the recipe that starts there), a
@@ -629,6 +633,7 @@ still a new recipe" above records that.
   marker learned there is kept on the start path, and the retry window, the
   repair limit and the kept judgements of such a page are those of the start
   path. Steps after the start page keep their own paths.
+
 - The extension treats each path in `starts` as a start path wherever a start
   page step's path is compared with the page's: the recipe's starts, execution,
   the judge's sign-in paths, continuation, repair, the chooser, the SSO entries
@@ -662,6 +667,7 @@ still a new recipe" above records that.
   - A later page of such a login on the recipe's own start path itself would be
     read on `start` too; a site that shows the form on one path and leads to the
     other is not supported.
+
 - The page's description is the only input; no site name is read
   ([ADR 0033](0033-no-site-specific-features.md)).
 
