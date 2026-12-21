@@ -105,7 +105,17 @@ export function registerSitePolicy({
     await userEvent.keyboard("{Enter}");
     await expect.element(control("site-origin")).toHaveAttribute("aria-invalid", "true");
     await expect.element(control("site-origin")).toHaveFocus();
+    // Pause on the invalid origin long enough to retire the previous account search.
+    await vi.advanceTimersByTimeAsync(SITE_ACCOUNTS_DELAY_MS);
     await control("site-origin").fill("https://bank.example");
+    await vi.advanceTimersByTimeAsync(SITE_ACCOUNTS_DELAY_MS);
+    await expect
+      .element(control("default-account-note"))
+      .toMatchTextContent("3 items match this origin.");
+    await expect
+      .element(control("default-account"))
+      .toHaveValue(JSON.stringify(["demo-personal", "primary"]));
+    await expect.element(control("site-origin")).toHaveFocus();
     await userEvent.keyboard("{Enter}");
     await expect.element(control("site-list")).toMatchTextContent("https://bank.example");
     // The default names the account, and is shown through this device's connection.
