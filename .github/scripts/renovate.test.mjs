@@ -3,16 +3,19 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 const config = JSON.parse(await readFile(".github/renovate.json", "utf8"));
-const manifest = JSON.parse(await readFile("package.json", "utf8"));
+const manifests = {
+  "package.json": JSON.parse(await readFile("package.json", "utf8")),
+  "services/api/package.json": JSON.parse(await readFile("services/api/package.json", "utf8")),
+};
 const plugin = "@cloudflare/vite-plugin";
 const rules = config.packageRules.filter((rule) => rule.matchPackageNames?.includes(plugin));
 
-test("Vite plugin release candidates use ordered candidates without the hash rollback workaround", () => {
+test("the Vite plugin takes stable releases only, without a series filter or workaround", () => {
   assert.equal(rules.length, 1);
   const [rule] = rules;
-  assert.equal(rule.ignoreUnstable, false);
-  assert.equal(rule.respectLatest, false);
-  assert.equal(rule.allowedVersions, "/^2\\.0\\.0-rc\\.[0-9]+$/");
+  assert.equal(rule.ignoreUnstable, true);
+  assert.equal(rule.respectLatest, undefined);
+  assert.equal(rule.allowedVersions, undefined);
   assert.equal(rule.followTag, undefined);
   assert.equal(rule.rollbackPrs, undefined);
   assert.equal(rule.matchUpdateTypes, undefined);
@@ -22,27 +25,8 @@ test("Vite plugin release candidates use ordered candidates without the hash rol
   assert.equal(rule.internalChecksFilter, undefined);
 });
 
-test("the Vite plugin series accepts numeric release candidates and the committed pin only", () => {
-  const pattern = new RegExp(rules[0].allowedVersions.slice(1, -1));
-  for (const version of [
-    "2.0.0-rc.0",
-    "2.0.0-rc.9",
-    "2.0.0-rc.10",
-    "2.0.0-rc.100",
-    manifest.devDependencies[plugin],
-  ])
-    assert.equal(pattern.test(version), true, version);
-  for (const version of [
-    "2.0.0-beta.sha-ffffffff",
-    "2.0.0-beta.v.17",
-    "2.0.0-rc.10-extra",
-    "2.0.0-rc.10.1",
-    "2.0.0-rc.x",
-    "2.0.0",
-    "2.1.0-rc.1",
-    "3.0.0-rc.1",
-    "12.0.0-rc.1",
-    "2x0x0-rc.1",
-  ])
-    assert.equal(pattern.test(version), false, version);
+test("both manifests pin the same stable Vite plugin release", () => {
+  const pins = Object.values(manifests).map((manifest) => manifest.devDependencies[plugin]);
+  assert.match(pins[0], /^\d+\.\d+\.\d+$/u);
+  assert.deepEqual(new Set(pins).size, 1, pins.join(", "));
 });
