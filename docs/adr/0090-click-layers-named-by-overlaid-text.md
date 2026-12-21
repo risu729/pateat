@@ -63,6 +63,7 @@ shift them.
    looks at (`[role], [tabindex]`). A negative `tabindex` together with the
    pointer is a stronger signal than the pointer alone (agent's choice, from the
    design review).
+
 2. **Its text.** A click layer is named by the text of its nearest ancestor, at
    most three levels up, that renders text. That ancestor is neither the body
    nor the root, and it must meet these conditions:
@@ -72,6 +73,7 @@ shift them.
    - Its text, redacted and collapsed as a label is, is 1 to 120 characters.
 
    That text is the layer's overlaid text (`overlaidLabel`).
+
 3. **Description.** A login page describes click layers only when both hold:
    - It has fields outside every form.
    - No button candidate sits in the area around those fields
@@ -87,6 +89,7 @@ shift them.
    page is read, is not described. A layer whose label shows the account's
    username is left out rather than hidden as `[account]`, since its label is
    compared as shown when it is pressed (agent's choice).
+
 4. **Plan and recipe.** Only a plan's action may be a click layer. Its click
    step records the label as `shows`:
 
@@ -103,6 +106,7 @@ shift them.
    SSO entry or a handler's button is left out or refused, and the SSO click and
    a start alias never take one: a start alias reuses a recipe only when the
    page's layer shows the step's `shows` (agent's choice, from the code review).
+
 5. **Click-time check (owner, 00:54 UTC).** Readiness counts a click layer as
    clickable. The executor clicks one only when the step has `shows` and the
    element's overlaid text equals it at that moment. A step without `shows`

@@ -297,6 +297,7 @@ match without a model call:
 
 - Only a code learns a sender or keyword, and only one that matched through the
   model; a link never does.
+
 - A keyword is a word or name that Claude quoted with its `yes`, kept only when
   it is found as a whole word in the masked sender or subject of a mail, or the
   masked sender or first line of an SMS (where a bracketed header such as
@@ -313,9 +314,11 @@ match without a model call:
   while Han, Katakana, other letters and digits carry it on, for a keyword of
   any writing. So `SMBC` is in `【SMBC】`, `SMBCからのお知らせ` and `smbc.co.jp`
   but not in `【SMBC日興証券】`, and `楽天` is not in `【楽天銀行】`.
+
 - They merge between devices entry by entry like the other synced lists
   ([ADR 0076](0076-settings-profiles-delivered.md)). The list holds at most 300
   entries and 32 KiB of JSON; past that the oldest learned entry goes.
+
 - No settings page shows or edits them (owner, 05:43 UTC). A wrong one lets that
   sender's codes, or codes of mail and SMS holding that keyword, skip the model
   for that site, and a wrong sender's mail's links match; the recipient check on

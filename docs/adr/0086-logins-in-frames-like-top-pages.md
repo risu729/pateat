@@ -71,12 +71,14 @@ these hold; otherwise nothing changes for that frame:
   rejecting. The first new document of the same frame after a password
   submission is read as `reshown`, as the first new top document is for a
   top-level login.
+
 - A `password` login in a frame whose result stops at `challenge` or settles as
   unknown is watched (ADR 0027) for the same 10 minutes, and so is one whose
   wait for the site runs out (ADR 0022, amended 2026-11-03): it holds its origin
   against other tabs for the watch, as a top-level login does. Showing the
   route's first step again in a new document of the same frame abandons the
   watch, as in the tab's page.
+
 - When the page around the frame is replaced, by a new top document or by a URL
   change of the same document whose frame no longer shows a document, the page
   there is read for the login's result, as a top-level login's page of another
@@ -107,6 +109,7 @@ these hold; otherwise nothing changes for that frame:
   before (ADR 0017), and a watched one ends where it stopped. Each miss is
   logged as `login.move`, with `no-vault-match` for a page the item does not
   match.
+
 - After the sign-in form showed again with nothing else in a frame, the tab asks
   for an account again (ADR 0021 D) in that frame, whose document is asked to
   announce again, as the tab's page is for a top-level login. Until delivery 2

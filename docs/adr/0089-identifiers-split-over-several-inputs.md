@@ -61,6 +61,7 @@ judge naming each part (ADR 0061).
    split code inputs of ADR 0027: an input of one character is never a part, and
    the split code's detection and its checks do not read this rule, as the owner
    asked.
+
 2. **The trigger.** For ADR 0016's page that asks for an identifier alone, a
    group counts as one input, its first. When it is the page's only text-like
    input, no part carries an autofill field name, it is in no sign-up form and
@@ -74,6 +75,7 @@ judge naming each part (ADR 0061).
    keeps a group out. Agent's choice: a checkbox or radio button beside the
    group, such as ゆうちょ's 「お客さま番号を保存する」, does not stop that
    reading, as another field does.
+
 3. **The description.** A login page's description keeps one candidate per input
    and marks each part of a group that names an identifier by the trigger's
    words of 2 (agent's choice, so a phone number, postal code or date in boxes
@@ -89,6 +91,7 @@ judge naming each part (ADR 0061).
    is never a code input (`isCodeField`), whatever its type or `inputmode`, so a
    group of `tel` boxes left empty after its first does not make the click a
    submission, and Enter may be pressed in its last part.
+
 4. **The plan.** The answer's shape is unchanged: the identifier slot maps to
    the group's first part. Generation's instructions say: "Elements with split
    are the parts of one identifier typed in turn into consecutive inputs without
@@ -99,6 +102,7 @@ judge naming each part (ADR 0061).
    than the first, and any slot but an identifier in a group
    (`incompatible-role`, agent's choice for the second). The device's value
    check (`checkPlanValues`) compares the value with the parts together.
+
 5. **The recipe.** The fill field keeps `target`, the first part, and gains
    `split`: each part's `maxlength`, from the description, never from the model:
 
@@ -111,6 +115,7 @@ judge naming each part (ADR 0061).
    fill has one. Everything that reads `field.target`, as readiness, the start
    check and repair ([ADR 0041](0041-repair-stale-recipes.md)), reads the first
    part.
+
 6. **The value.** After the vault read, on the device only, the value is taken
    in NFKC with every space and every hyphen or dash taken out (ASCII,
    full-width once in NFKC, and U+2010 to U+2015 and U+2212, agent's choice for
@@ -120,6 +125,7 @@ judge naming each part (ADR 0061).
    `challenge` with the cause `identifier-unfit` before the page gets the step,
    as a `detail` value that fits none of its inputs does. The value is never
    logged or sent.
+
 7. **The fill.** The content script finds the other parts from the first by the
    rule of 1, and fills nothing unless it finds as many parts as `split` names,
    each with the `maxlength` `split` gives (`structural-mismatch`,
@@ -144,6 +150,7 @@ judge naming each part (ADR 0061).
    confirmation fill that cannot go on does, with no cause of its own. The
    account check that a fill leaves to the next press clears every part on
    another account ([ADR 0049](0049-start-at-a-later-step.md)).
+
 8. **Enter.** A form without a button to press is submitted by Enter in the
    group's last part (ADR 0064): the plan's last field may be the group's first
    part, or the model may name its last part as the action; the click step names
