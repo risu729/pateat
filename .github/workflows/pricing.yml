@@ -147,10 +147,10 @@ jobs:
           blob=$(gh api "repos/${REPO}/contents/${FILE}?ref=${BRANCH}" --jq \
             .sha)
           message="chore(inference): refresh Claude rates from the pricing page"
+          content=$(base64 -w0 "${LOCAL}")
           gh api -X PUT "repos/${REPO}/contents/${FILE}" \
-            -f message="${message}" \
-            -f content="$(base64 -w0 "${LOCAL}")" -f sha="${blob}" -f \
-              branch="${BRANCH}" >/dev/null
+            -f message="${message}" -f content="${content}" \
+            -f sha="${blob}" -f branch="${BRANCH}" >/dev/null
           if [[ -z "${open_pr}" ]]; then
             gh pr create -R "${REPO}" --head "${BRANCH}" --base main \
               --title "${message}" \

@@ -26,6 +26,12 @@ assert.match(config.env.DB.id ?? "", /^[0-9a-f-]{36}$/u, "Record the bootstrappe
 assert.equal(typeof config.manifest?.mainModule, "string");
 assert.equal(Object.keys(config.manifest.modules).length, 0, "Review new non-JavaScript modules");
 const bundleDirectory = join(workerDirectory, "bundle");
+// cf deploy uploads only the manifest's modules: another emitted script would be missing.
+assert.deepEqual(
+  (await readdir(bundleDirectory, { recursive: true })).filter((name) => /\.[cm]?js$/u.test(name)),
+  [config.manifest.mainModule],
+  "The Worker must build into its entry module alone",
+);
 const scriptPath = resolve(bundleDirectory, config.manifest.mainModule);
 const scriptRelativePath = relative(bundleDirectory, scriptPath);
 assert.ok(
