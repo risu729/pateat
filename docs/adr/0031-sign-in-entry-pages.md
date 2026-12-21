@@ -153,6 +153,7 @@ that is the `accounts.pixiv.net/login` recipe described above.
   `{"origin":"https://www.pixiv.net","entry":{"path":"/en/","target":{"by":"text","value":"Login"}}}`.
   ADR 0028's `chooser` needs the same kind of recipe, one whose start has no
   fill step.
+
 - **When the page is sent.** A top-level HTTPS page (or HTTP page, whose item
   must be saved with an `http://` URI;
   [ADR 0050](0050-http-pages-for-http-items.md)) of a site that is not excluded,
@@ -164,10 +165,12 @@ that is the `accounts.pixiv.net/login` recipe described above.
   is counted when nothing else is offered
   ([ADR 0035](0035-page-kinds-per-site.md#implementation-of-delivery-1),
   2026-11-07, [#1376](https://github.com/risu729/pateat/issues/1376)).
+
 - **What the AI sees and answers.** The visible, enabled buttons and links that
   carry text, outside forms with fields. Links to another site are dropped on
   the device, so off-site social sign-ins never reach the model. It names one of
   them as `entry`, or abstains.
+
 - **Prompt line**, one sentence, by meaning only:
 
   > If the page has no sign-in fields, name in `entry` the one control that
@@ -184,6 +187,7 @@ that is the `accounts.pixiv.net/login` recipe described above.
   domain) and names no URL of another site in its query. The tab holds no Pateat
   record for the site, and nothing holds the site in any tab. At most one press
   per tab per 10 minutes.
+
 - **Checks after the press.** Within 10 seconds the next page must be on the
   same site, show a sign-in input and show no sign-up form (a visible
   `new-password` field beside a confirmation field, or two password fields in

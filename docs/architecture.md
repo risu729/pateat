@@ -5877,6 +5877,7 @@ vault catalog
   each provider account with its server, whether it is used, its selection, its
   item entries and how many items have reviewed custom fields. They are edited
   on the extension's settings page.
+
 - Data. The app calls a JSON API under `/manage/api/*`. It does not call `/v1`,
   whose routes accept only device credentials. The API shares the owner-scoped
   read and write code of `/v1/settings` and `/v1/recipes/:recipeId`. Settings
@@ -5895,6 +5896,7 @@ vault catalog
   whole by `PUT /manage/api/claude` without a revision, since only the owner
   edits them and devices never do; an identity with no paired device has none
   either.
+
 - Display names. Site defaults and bindings keep display-only names beside their
   IDs, so the page can name them: `itemName`, the item's label (optional on a
   site default), and an optional `accountName`, the label the owner gave the
@@ -5909,6 +5911,7 @@ vault catalog
   generation on the service have no account name until a device syncs. The page
   shows the item ID or `<provider> account <userId>` where a name is missing.
   Login usernames are never stored there.
+
 - Authentication. The host-wide Access application also covers the app's assets
   and `/manage/api/*`. The Worker verifies the Access token on each API request
   as it does for the current pages, finds the owner by issuer and subject

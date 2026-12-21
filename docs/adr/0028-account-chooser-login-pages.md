@@ -802,17 +802,20 @@ first compares the address the top page shows:
    regions or editable text, and never an input's value (#932). The page shows
    an account only when that text holds exactly one email address, unmasked; a
    masked one, or two different ones, show none.
+
 2. **One address a document.** The document's requests are read until one finds
    such an address. That first address is kept and goes with that request and
    with each later such request of the document, which never read the page
    again, so a page cannot try one address after another. Nothing shown yet
    means the rules as before.
+
 3. **Compared in the extension.** The background compares the address, ignoring
    case, with the login username of each matching passkey's item (read from the
    crypto Worker as ADR 0080 reads it, only where the settings let the item's
    username be filled) and with the user name stored with the passkey. The
    address and usernames are never stored, logged or sent; `passkey.request`
    logs only `pageAccount` `other`.
+
 4. **What happens.** When the address fits a matching item that is not the site
    default, and no passkey of the default fits it, the request opens the chooser
    window instead of signing: the fitting passkeys first, then the default,
@@ -820,6 +823,7 @@ first compares the address the top page shows:
    the window cannot open (a private window, a background tab, too little of the
    request's time left), the request is handed on as `page-account`, never
    signed with the default.
+
 5. **Precedence.** In this order:
    1. A login of the page's origin running in the tab answers with its item,
       whatever the page shows (ADR 0027).

@@ -98,6 +98,7 @@ feature. The form is common at UK banks, so it is a general page rule
    are never code inputs (`codeInput`, `shownCodeInputs`, `splitCodeInputs`,
    `splitCodeOf`, `isCodeField`), so a group of `tel` inputs is not taken as a
    code.
+
 2. **The description.** A login page's description keeps one candidate per
    control and marks each member `characters: { group, member, of }`. Agent's
    choice: groups are numbered `k1`, `k2`… in page order, since `c1` is taken by
@@ -129,6 +130,7 @@ feature. The form is common at UK banks, so it is a general page rule
    field of `maxLength` 1, or a `select`, located by an attribute. Every group
    must list its members 1 to `of` once each, in order, in one form, and all
    inputs or all selects.
+
 3. **The plan.** A plan maps a `password` (`secret`) or Hidden slot to a group's
    first member only, and any other mapping into a group is refused
    (`incompatible-role`). Generation's instructions say: "Elements with
@@ -142,6 +144,7 @@ feature. The form is common at UK banks, so it is a general page rule
    (`checkPlanValues`) accepts a value with more characters than the group has
    (`too-short` otherwise, `missing-value` when empty). A sign-in form's lone
    `new-password` check and the password-change form ignore members.
+
 4. **The recipe.** The fill field keeps `target`, the first member, and gains
    `characters`, how many members there are (2 to 4). Positions are never in the
    recipe:
@@ -153,6 +156,7 @@ feature. The form is common at UK banks, so it is a general page rule
    `target` is `id`, `name`, `test-id` or `data-test`, never a text locator,
    which would read the changing position. A field with `characters` never has a
    `keypad` or `split`, and only a preparing fill has one.
+
 5. **The fill.** For each such field:
    1. The worker keeps the value in memory for this operation only and sends the
       page an empty value in its place, so the whole secret never reaches the
@@ -211,6 +215,7 @@ feature. The form is common at UK banks, so it is a general page rule
    a position, a length or a character, only the fixed codes above. A rejected
    password is not retried, as in any login, so wrong characters are not sent
    over and over to a bank that locks accounts.
+
 6. **No bound kept across pages (the owner's condition).** The bounds are judged
    only from the current page's controls and the current value. Nothing about
    which positions a page asked is stored, logged or compared across pages or
@@ -220,6 +225,7 @@ feature. The form is common at UK banks, so it is a general page rule
    retry (5.6), so a retry does not give it more. That page is the site the
    secret belongs to (its origin matches the item's URI), which today receives
    the whole password in an ordinary field, so the risk does not grow.
+
 7. **Fills that only fill.** Agent's choice: a fill-only login, a sign-in fill
    and a confirmation fill ([ADR 0035](0035-page-kinds-per-site.md)) and the
    popup's **Fill** ([ADR 0088](0088-popup-manual-login.md)) never fill chosen
@@ -229,6 +235,7 @@ feature. The form is common at UK banks, so it is a general page rule
    chosen characters fields
    ([ADR 0060 amendment of 2026-11-18](0060-recipe-layouts.md#amendment-2026-11-18-the-same-form-on-another-path-starts-the-recipe-there)):
    those fields are never compared.
+
 8. **Fill restrictions (amends ADR 0013).** A chosen characters field takes a
    password or Hidden value only. The value's characters go into the group's
    members, which are `password` or `tel` inputs of `maxlength` 1 or selects. So

@@ -203,6 +203,7 @@ subagent, then answered 04:51 and 04:54 UTC):
   (anything unproven ends `challenge`) and frames
   ([ADR 0017](0017-login-forms-in-frames.md)) keep their behaviour. The new
   check replaces the step that sends an unexplained page to the judge.
+
 - **Signs that authentication goes on**, read from the top document, in any
   language:
   - S1: one of the recipe's sign-in fields is visible. Only an input of a kind
@@ -241,6 +242,7 @@ subagent, then answered 04:51 and 04:54 UTC):
     as the person's. A chooser's click on its list is not held.
   - S5: the page requested a passkey after the submission, outside conditional
     mediation, in the top frame.
+
 - **Signs of a failure**, only while S1 holds and the document is the one that
   was submitted: F1, a sign-in field gained `aria-invalid="true"`; F2, an
   element with `role="alert"` or `aria-live` shows new text. Text is compared
@@ -266,6 +268,7 @@ subagent, then answered 04:51 and 04:54 UTC):
     in the submitted document, so the login settled unknown and was watched for
     10 minutes instead of ending `credential-rejected` (no resubmission, no
     watch, other tabs held for 5 minutes).
+
 - **Evidence of a sign-in**, any one of:
   - E1: a learned signed-in marker is visible on any path. `completion` becomes
     a list of up to four markers without a path; the judge's markers are added
@@ -287,6 +290,7 @@ subagent, then answered 04:51 and 04:54 UTC):
     the submission is that URL. Values that are `/`, a sign-in path or the page
     the login started from do not count. The query is kept in the attempt on the
     device only.
+
 - **Outcome**, once the document has finished loading and a short re-check shows
   the same state (so a "redirecting" page or a late second-factor page is not
   settled):
@@ -305,10 +309,12 @@ subagent, then answered 04:51 and 04:54 UTC):
   (owner, 2026-10-12). The owner allowed this while Pateat is for their own use
   (04:51 UTC); what is sent is decided again before the public release (phase
   3).
+
 - **Failure markers are not stored yet.** The judge returns no element for
   `rejected`, and error text is not among the observed candidates, so learning
   one needs other changes. If sites that fail silently back to their top page
   show up in the warn logs, this is proposed again.
+
 - **Delivery 1 logs only.** The extension computes the result and logs it next
   to what happens today (the judge's verdict when it is asked), and nothing
   changes in behaviour. The owner reviews the logs from the daily-site passes,

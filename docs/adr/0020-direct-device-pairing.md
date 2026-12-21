@@ -64,9 +64,11 @@ extension can access (`host_permissions: ["https://*/*"]`,
 
    A sign-in tab opens only when the user is not signed in. The `/v1` sync
    routes stay device-credential only and send no cookies.
+
 2. **Only Pateat's extension ID can pair.** The manifest pins the ID with a
    `key` (a public key), so unpacked builds get a stable ID. The service accepts
    only configured extension IDs.
+
 3. **The requirement is the browser's login session, not Access.** Access is how
    the login session works today. Access may be removed later, for example for a
    public release. A service-owned login would then replace it, which is the
@@ -229,15 +231,19 @@ the typed-code flow is removed, not kept beside the new one. That covers
      device list.
 
   Before the first release this needs no migration.
+
 - **Pairing takes one click** when signed in, and one sign-in tab otherwise. The
   service loses its only anonymous write route, the route's Access bypass and
   its per-address rate limit.
+
 - **The device belongs to whoever is signed in.** With several users on one
   Access application, the device pairs to whichever identity the browser's
   session holds. No page shows that identity before the device is created.
+
 - **Self-hosted builds** must list their own extension ID. A service that does
   not list the installed build answers `extension_not_allowed`, and the settings
   page says so.
+
 - **Cookie settings are part of the evidence.** Pairing depends on Chrome
   sending the service's session cookie on extension requests. The Access
   application's cookie settings at the time of the probe (SameSite, binding

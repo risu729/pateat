@@ -95,6 +95,7 @@ The owner chose, on 2026-10-11:
   nor saved by such a login, so direct logins to the IdP keep their own default.
   Several site accounts are several site items, chosen as today
   ([ADR 0021](0021-account-choice-outside-settings.md)).
+
 - **Field rules.** Exactly one `SSO` field; its value is read as a URL and
   reduced to its origin; an unreadable value or a duplicate field stops. The
   value is never filled into a page or sent to the service or a model. An
@@ -102,9 +103,11 @@ The owner chose, on 2026-10-11:
   the IdP's pages and never used by a password recipe or by recipe generation,
   even when it has a password. (Amended on 2026-11-07: an item with a password
   keeps its password login.)
+
 - **Any IdP the item names** (ADR 0033 amendment). Pateat keeps no list of IdP
   origins; the IdP's origin is the item's `SSO` value. Before the amendment, the
   first IdPs were Google and Microsoft, with their origins fixed in Pateat.
+
 - **On the site.** The site's recipe lists its SSO buttons or links per IdP.
   Pateat presses one only when the chosen item has `SSO` for that IdP, exactly
   one element matches, on the same path, within 10 seconds, and it navigates the
@@ -113,6 +116,7 @@ The owner chose, on 2026-10-11:
   site's or the IdP's. Entries that open a new window are never pressed. SSO
   that first asks for a work email or company domain on the site is out of
   scope.
+
 - **On the IdP.** After the press, Pateat remembers the tab, the site and IdP
   origins and the username while the tab's top-level page stays on the IdP's
   origin. There it handles the IdP's pages as any site's, through the recipe
@@ -130,10 +134,12 @@ The owner chose, on 2026-10-11:
     login of a site's own account presses a stay-signed-in question after its
     credential under the same local reading
     ([ADR 0065 amendment](0065-optional-pages-after-a-sign-in.md#amendment-2026-11-22-a-native-login-presses-yes-on-a-stay-signed-in-question)).
+
 - **Everything else stops**: any permission page, including one forced by
   `prompt=consent`; Apple's "Share My Email / Hide My Email"; account creation
   pages on either side; chains where the IdP itself signs in through another
   IdP.
+
 - **Success** is the site's own login check after the return.
 
 ## Alternatives

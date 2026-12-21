@@ -14,6 +14,7 @@ below does not.
    **Copy for bug report** previews the value-free report. Review a log export
    before sharing it: including sites also includes paths. Do not include
    passwords, tokens, vault records or raw model input.
+
 2. Read the service's public health response and the relevant CI run. These
    commands neither deploy nor call a model:
 
@@ -30,6 +31,7 @@ below does not.
    200 health response proves that revision is serving; it does not prove
    Access, pairing, D1, smoke checks or model credentials work. Do not paste an
    unreviewed full job log into a public issue.
+
 3. Identify the failing boundary: local vault, browser permission, service
    device, Access, recipe, model/budget or release. Avoid resetting a healthy
    local cache to repair an unrelated service error.
@@ -116,6 +118,7 @@ would create a second, empty owner. To move the owner to a new email:
 1. Add the new email to the Owner policy's Include, sign in with it and read
    `user_uuid` from `https://pateat.takuk.me/cdn-cgi/access/get-identity`; it is
    the token's `sub`. Do not pair with the new email before step 2.
+
 2. In D1, add the new identity to the existing owner, then delete the old
    identity's row:
 
@@ -128,6 +131,7 @@ would create a second, empty owner. To move the owner to a new email:
 
    The owner ID and every row that references it (devices, profiles, recipes,
    settings) stay as they are, and paired devices keep working.
+
 3. Remove the old email from the Owner policy and, in Zero Trust **Users**,
    remove the old user.
 
