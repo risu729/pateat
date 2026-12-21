@@ -10,13 +10,9 @@ import { memorySessionKeyStore, type SessionKeyStore } from "../../src/vault/ses
 import type { DurableVaultStore } from "../../src/vault/storage";
 import type { HostSessionRef } from "../../src/crypto/wire";
 import type { OpenedHostSession } from "../../src/crypto/host";
-import { accountProfile } from "../../../../packages/bitwarden/src/__fixtures__/account";
-import {
-  legacyItemKey,
-  v1Password,
-  V2_DECRYPTED_USER_KEY,
-} from "../../../../packages/bitwarden/src/__fixtures__/crypto";
-import { preparedVault } from "../../../../packages/bitwarden/src/__fixtures__/unlock";
+import { accountProfile } from "../bitwarden/account";
+import { legacyItemKey, v1Password, V2_DECRYPTED_USER_KEY } from "../bitwarden/crypto";
+import { preparedVault } from "../bitwarden/unlock";
 
 /** The synthetic vault manager harness shared by the manager test files. */
 export const managers: LocalVaultManager[] = [];

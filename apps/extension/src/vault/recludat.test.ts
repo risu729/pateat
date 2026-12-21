@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { itemAsksForMasterPassword } from "@pateat/contracts";
 import type { LoginFieldRequest, LoginFieldSource } from "../login/vault";
-import { INITIAL_PASSKEY_POLICY } from "../passkeys/policy";
+import { INITIAL_PASSKEY_POLICY } from "@risu729/recludat-provider/webauthn";
 import {
   connectionId,
   userId,

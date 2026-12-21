@@ -4,7 +4,7 @@ import {
   bitwardenEmail,
   normalizeBitwardenProfile,
   type BitwardenProfile,
-} from "@pateat/bitwarden";
+} from "@risu729/recludat-provider";
 import { useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
 import * as v from "valibot";
 import type { SetupBegin, SetupReply } from "../connections/types";

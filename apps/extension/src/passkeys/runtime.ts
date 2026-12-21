@@ -1,10 +1,14 @@
+import {
+  INITIAL_PASSKEY_POLICY,
+  type PasskeyPolicy,
+  admitGetRequest,
+  describeInvalidRequest,
+  resolveRpId,
+} from "@risu729/recludat-provider/webauthn";
 import { CHOICE_ONLY_CAUSES, type SettingsChangeCause } from "@pateat/contracts";
 import * as v from "valibot";
 
-import { INITIAL_PASSKEY_POLICY, type PasskeyPolicy } from "./policy";
-import { admitGetRequest, describeInvalidRequest } from "./request";
 import { needsRelatedOrigins } from "./related-origins";
-import { resolveRpId } from "./rp-id";
 import { type PasskeyCandidate } from "./select";
 import { RUNTIME_TIMEOUT_MS, runtimeMessageSchema, type RuntimeResult } from "./wire";
 

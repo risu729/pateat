@@ -1,6 +1,6 @@
 import { deleteDB } from "idb";
 import { afterEach, describe, expect, it } from "vitest";
-import { accountProfile } from "../../../../packages/bitwarden/src/__fixtures__/account";
+import { accountProfile } from "../../test/bitwarden/account";
 import { activeEntry, disabledEntry } from "./__fixtures__/vault";
 import { createVaultDatabase, RECORDS_STORE, runVaultTransaction } from "./database";
 import { vaultFailure } from "./record";

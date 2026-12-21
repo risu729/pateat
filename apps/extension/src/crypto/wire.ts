@@ -6,7 +6,7 @@ import {
   type BitwardenResult,
   type LocalFieldReference,
   type PreparedBitwardenAccount,
-} from "@pateat/bitwarden";
+} from "@risu729/recludat-provider";
 
 import {
   ssoSourceInputSchema,

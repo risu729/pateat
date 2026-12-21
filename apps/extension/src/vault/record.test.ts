@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accountProfile } from "../../../../packages/bitwarden/src/__fixtures__/account";
+import { accountProfile } from "../../test/bitwarden/account";
 import { activeEntry, disabledEntry, lockedEntry } from "./__fixtures__/vault";
 import {
   admitVaultEntry,

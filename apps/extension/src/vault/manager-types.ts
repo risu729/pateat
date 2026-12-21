@@ -1,4 +1,4 @@
-import type { BitwardenProfile } from "@pateat/bitwarden";
+import type { BitwardenProfile } from "@risu729/recludat-provider";
 import type { DurableVaultStore } from "./storage";
 import type { SessionKeyStore } from "./session-key";
 import type { VaultCryptoHost } from "./crypto-host";

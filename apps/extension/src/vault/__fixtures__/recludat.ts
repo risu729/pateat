@@ -1,6 +1,5 @@
 import { createDefaultSettings } from "@pateat/contracts";
-import { createPasskeyAssertion } from "../../passkeys/assertion";
-import { toBase64Url } from "../../passkeys/encoding";
+import { createPasskeyAssertion, toBase64Url } from "@risu729/recludat-provider/webauthn";
 import { signAssertion } from "../../passkeys/signature";
 import type { RecludatContext, RecludatItem } from "../recludat";
 import { setAccountPolicy } from "./policy";

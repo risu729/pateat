@@ -6,6 +6,10 @@ export default defineConfig({
   plugins: [cloudflare(), tailwindcss()],
   oxc: { jsx: { runtime: "automatic" } },
   environments: {
+    // The Worker build. Its Build Output manifest lists no JavaScript module besides the
+    // entry, and cf deploy uploads only listed modules, so a dynamic import (@vercel/oidc
+    // in @ai-sdk/gateway 4.0.176, from ai 7.1.15) must stay inside the one entry module.
+    ssr: { build: { rolldownOptions: { output: { codeSplitting: false } } } },
     // The owner web UI (manage/index.html) becomes the Worker's static assets, all
     // under /manage, with the notices of the dependencies it bundles.
     client: {

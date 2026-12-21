@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { LocalFieldSnapshot } from "@pateat/bitwarden";
-import { rfcTotpSecrets } from "../../../../packages/bitwarden/src/__fixtures__/totp";
+import type { LocalFieldSnapshot } from "@risu729/recludat-provider";
+import { rfcTotpSecrets } from "../../test/bitwarden/totp";
 import type { HostCommand, HostSessionRef } from "./wire";
 
 type CapturedSnapshot = LocalFieldSnapshot & { dispose: ReturnType<typeof vi.fn> };
@@ -23,8 +23,8 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("./regex", () => ({ createRegexRunner: () => ({ run: mocks.regexRun }) }));
 
-vi.mock("@pateat/bitwarden", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@pateat/bitwarden")>();
+vi.mock("@risu729/recludat-provider", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@risu729/recludat-provider")>();
   return {
     ...actual,
     createLocalCryptoSession: vi.fn(async () => ({
@@ -49,7 +49,7 @@ vi.mock("@pateat/bitwarden", async (importOriginal) => {
     },
   };
 });
-vi.mock("@pateat/bitwarden/browser-sdk", () => ({
+vi.mock("@risu729/recludat-provider/browser-sdk", () => ({
   loadBrowserCryptoSdk: async () => ({ init_sdk: vi.fn(), LogLevel: { Error: 1 } }),
 }));
 

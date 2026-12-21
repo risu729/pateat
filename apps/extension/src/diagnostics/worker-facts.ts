@@ -1,4 +1,4 @@
-import { BITWARDEN_READ_PROTOCOL } from "@pateat/bitwarden";
+import { BITWARDEN_READ_PROTOCOL } from "@risu729/recludat-provider";
 import { browser } from "wxt/browser";
 import type { DiagnosticsDependencies } from "./status";
 

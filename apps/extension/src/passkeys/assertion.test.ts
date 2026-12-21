@@ -1,11 +1,15 @@
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
-import { createPasskeyAssertion } from "./assertion";
-import { buildAssertionAuthenticatorData } from "./authenticator-data";
-import { serializeGetClientData } from "./client-data";
-import { fromBase64Url, sha256, toBase64Url } from "./encoding";
-import { INITIAL_PASSKEY_POLICY } from "./policy";
-import { admitGetRequest } from "./request";
+import {
+  createPasskeyAssertion,
+  buildAssertionAuthenticatorData,
+  serializeGetClientData,
+  INITIAL_PASSKEY_POLICY,
+  admitGetRequest,
+  fromBase64Url,
+  sha256,
+  toBase64Url,
+} from "@risu729/recludat-provider/webauthn";
 import { derToP1363, importAssertionKey, p1363ToDer, signAssertion } from "./signature";
 import { assertionSchema } from "./wire";
 import { es256Vector as vector, hex, toHex } from "./__fixtures__/webauthn";

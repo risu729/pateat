@@ -31,10 +31,12 @@ aube manager, to keep a lockfile Renovate can update, preferring
   `aube install --frozen-lockfile`, and with `CI=true` (CI and the deployment)
   it runs `aube ci`, a clean frozen install. `mise run install` forces that
   rule.
+
 - **mise installs its `npm:` tools with aube.** `[settings.npm] package_manager`
   is gone from `mise.toml`, so mise picks aube, and `mise lock` writes an aube
   lockfile per tool under `.mise/locks/` (oxlint, TypeScript, oxfmt), referenced
   from `mise.lock`.
+
 - **The lockfile stays `bun.lock`, and Bun writes it** (the owner's choice at
   13:04 UTC, over `pnpm-lock.yaml` and `aube-lock.yaml`, after the bugs below).
   aube installs from it, and Renovate's Bun manager keeps updating it. Add,
@@ -56,6 +58,7 @@ aube manager, to keep a lockfile Renovate can update, preferring
   `aube-lock.yaml` waits for Renovate's aube manager
   ([renovatebot/renovate#44428](https://github.com/renovatebot/renovate/pull/44428),
   open on 2026-10-12).
+
 - **aube settings live in `aube-workspace.yaml`.** Once that file exists aube
   reads the workspace packages from it, so it repeats the `workspaces` globs of
   `package.json`, which Bun and Renovate read; a frozen install fails when the
@@ -73,6 +76,7 @@ aube manager, to keep a lockfile Renovate can update, preferring
     runs the same `node_modules` layout as CI.
   - `savePrefix: ""`: `aube add` writes exact versions, as `bunfig.toml`'s
     `exact = true` does for `bun add`, for when aube writes the lockfile.
+
 - **`@vitest/ui` 5.0.3 is a root devDependency.** Without it aube links the root
   `vitest` without that optional peer while `@vitest/browser`'s `vitest` has it,
   and TypeScript 7 then loads two copies of the Vitest types, so

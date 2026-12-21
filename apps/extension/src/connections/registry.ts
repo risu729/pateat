@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import { bitwardenEmail, normalizeBitwardenProfile } from "@pateat/bitwarden";
+import { bitwardenEmail, normalizeBitwardenProfile } from "@risu729/recludat-provider";
 import { trustedRecord } from "../storage";
 import type { BitwardenConnectionConfiguration, ConnectionRegistry } from "./types";
 

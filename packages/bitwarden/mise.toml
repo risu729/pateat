@@ -1,7 +1,0 @@
-#:schema https://mise.jdx.dev/schema/mise.json
-
-[tasks.typecheck]
-run = "tsc"
-
-[tasks.test]
-run = "node ../../node_modules/vitest/vitest.mjs run"

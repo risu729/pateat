@@ -4,7 +4,7 @@ import type {
   BitwardenResult,
   BitwardenTransport,
   LocalVaultMetadata,
-} from "@pateat/bitwarden";
+} from "@risu729/recludat-provider";
 import type { CryptoHost } from "../crypto/host";
 import type { VaultFailureDetail } from "../vault/record";
 import type { LocalVaultManager } from "../vault/manager";

@@ -2,7 +2,7 @@ import {
   bitwardenEndpoints,
   normalizeBitwardenProfile,
   type BitwardenProfile,
-} from "@pateat/bitwarden";
+} from "@risu729/recludat-provider";
 
 /** Preview is pure; only the options button calls permissions.request inside its user gesture. */
 export function providerPermissionOrigins(environment: BitwardenProfile["environment"]) {

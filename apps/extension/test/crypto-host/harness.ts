@@ -1,14 +1,9 @@
 import { expect, vi } from "vitest";
-import { createBitwardenAccountMapper } from "@pateat/bitwarden";
+import { createBitwardenAccountMapper } from "@risu729/recludat-provider";
 import { createCryptoHost, type CryptoHost, type CryptoHostPort } from "../../src/crypto/host";
 import { CRYPTO_PORT, type HostCommand, type HostSessionRef } from "../../src/crypto/wire";
-import {
-  accountNow,
-  accountProfile,
-  accountUserId,
-  rawV1Account,
-} from "../../../../packages/bitwarden/src/__fixtures__/account";
-import { v1Email, v1Password } from "../../../../packages/bitwarden/src/__fixtures__/crypto";
+import { accountNow, accountProfile, accountUserId, rawV1Account } from "../bitwarden/account";
+import { v1Email, v1Password } from "../bitwarden/crypto";
 
 /** The synthetic crypto host harness shared by the host test files. */
 export const extensionId = "synthetic-extension";

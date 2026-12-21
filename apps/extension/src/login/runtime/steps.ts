@@ -33,7 +33,7 @@ import {
   type VaultConnectionMetadata,
   type VaultItemMetadata,
 } from "@pateat/contracts";
-import { domainKey } from "@pateat/bitwarden";
+import { domainKey } from "@risu729/recludat-provider";
 import { loginReadiness, type InPlaceNext } from "../wire";
 import { type LiveSiteCandidate } from "../../vault/site-candidates";
 import { type AskReason } from "../choice-wire";

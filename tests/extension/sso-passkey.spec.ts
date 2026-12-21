@@ -1,6 +1,6 @@
 import { createHash, createPrivateKey, createPublicKey, verify } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import { fidoPrivateKey } from "../../packages/bitwarden/src/__fixtures__/crypto";
+import { fidoPrivateKey } from "../../apps/extension/test/bitwarden/crypto";
 import {
   chooseExample,
   configureSso,

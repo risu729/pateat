@@ -1,11 +1,16 @@
 import {
+  equalBytes,
+  fromBase64Url,
+  sha256,
+  toBase64Url,
+} from "@risu729/recludat-provider/webauthn";
+import {
   decodeLocalPasskeyPrivateKey,
   mapLocalPasskeyCredentials,
   type BitwardenResult,
   type LocalCryptoSession,
   type LocalPasskeyCredential,
-} from "@pateat/bitwarden";
-import { equalBytes, fromBase64Url, sha256, toBase64Url } from "../passkeys/encoding";
+} from "@risu729/recludat-provider";
 import { importAssertionKey, signAssertion } from "../passkeys/signature";
 
 /** Snapshot binding the Worker attaches to every passkey result. */

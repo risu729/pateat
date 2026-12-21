@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { INITIAL_PASSKEY_POLICY, readPasskeyPolicy } from "./policy";
+import { INITIAL_PASSKEY_POLICY } from "@risu729/recludat-provider/webauthn";
+import { readPasskeyPolicy } from "./policy";
 
 describe("passkey policy setting (ADR 0007)", () => {
   it("claims presence and verification by default, as before the setting existed", async () => {

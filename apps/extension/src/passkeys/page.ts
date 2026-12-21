@@ -1,5 +1,10 @@
+import {
+  fromBase64Url,
+  toBase64Url,
+  type BridgedGetRequest,
+  type PasskeyAssertion,
+} from "@risu729/recludat-provider/webauthn";
 import * as v from "valibot";
-import { fromBase64Url, toBase64Url } from "./encoding";
 import {
   PAGE_CHANNEL,
   PAGE_CREATE_MAX_WAIT_MS,
@@ -10,8 +15,6 @@ import {
   type PageResult,
 } from "./wire";
 import type { BridgedCreateRequest } from "./create";
-import type { BridgedGetRequest } from "./request";
-import type { PasskeyAssertion } from "./assertion";
 import { newId } from "@pateat/contracts/ids";
 import { redactPath } from "../observation/token-segment";
 

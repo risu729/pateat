@@ -8,7 +8,7 @@ import {
 } from "./sso";
 import { customFieldsDigest, importDigestKey, withDigestKey } from "./custom-digest";
 import type { SsoMethod } from "./sso-wire";
-import { toBase64Url } from "../passkeys/encoding";
+import { toBase64Url } from "@risu729/recludat-provider/webauthn";
 
 const itemId = "a0000000-0000-4000-8000-000000000001";
 const otherId = "a0000000-0000-4000-8000-000000000002";

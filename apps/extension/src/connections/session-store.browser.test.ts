@@ -1,10 +1,7 @@
 import { deleteDB } from "idb";
 import { afterEach, describe, expect, it } from "vitest";
-import {
-  accountProfile,
-  accountUserId,
-} from "../../../../packages/bitwarden/src/__fixtures__/account";
-import { v1Email } from "../../../../packages/bitwarden/src/__fixtures__/crypto";
+import { accountProfile, accountUserId } from "../../test/bitwarden/account";
+import { v1Email } from "../../test/bitwarden/crypto";
 import {
   createVaultDatabase,
   PROVIDER_SESSIONS_STORE,

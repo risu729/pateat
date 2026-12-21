@@ -6,18 +6,13 @@ import {
   type VaultAccount,
   type VaultCatalog,
 } from "@pateat/contracts";
-import { createBitwardenAccountMapper } from "@pateat/bitwarden";
-import { parsePasswordTokenOutcome } from "../../../../packages/bitwarden/src/auth-models";
 import {
-  rawCustomAccount,
-  type CustomAccountVariant,
-} from "../../../../packages/bitwarden/src/__fixtures__/connection";
-import {
-  accountNow,
-  accountProfile,
-  accountUserId,
-} from "../../../../packages/bitwarden/src/__fixtures__/account";
-import { v1Email } from "../../../../packages/bitwarden/src/__fixtures__/crypto";
+  createBitwardenAccountMapper,
+  parsePasswordTokenOutcome,
+} from "@risu729/recludat-provider";
+import { rawCustomAccount, type CustomAccountVariant } from "../../test/bitwarden/connection";
+import { accountNow, accountProfile, accountUserId } from "../../test/bitwarden/account";
+import { v1Email } from "../../test/bitwarden/crypto";
 import { activeEntry } from "../vault/__fixtures__/vault";
 import { createConnectionPolicy, itemEvidence, reviewBlockedItems, withEvidence } from "./policy";
 

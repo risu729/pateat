@@ -1,13 +1,7 @@
 import type { VaultEntry } from "../record";
-import {
-  preparedVault,
-  type VaultFixtureKind,
-} from "../../../../../packages/bitwarden/src/__fixtures__/unlock";
-import { accountProfile } from "../../../../../packages/bitwarden/src/__fixtures__/account";
-import {
-  legacyItemKey,
-  V2_DECRYPTED_USER_KEY,
-} from "../../../../../packages/bitwarden/src/__fixtures__/crypto";
+import { preparedVault, type VaultFixtureKind } from "../../../test/bitwarden/unlock";
+import { accountProfile } from "../../../test/bitwarden/account";
+import { legacyItemKey, V2_DECRYPTED_USER_KEY } from "../../../test/bitwarden/crypto";
 
 export const snapshotId = "20000000-0000-4000-8000-000000000001";
 export const recordId = "30000000-0000-4000-8000-000000000001";

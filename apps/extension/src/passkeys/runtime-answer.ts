@@ -1,10 +1,13 @@
-import { createPasskeyAssertion } from "./assertion";
+import {
+  createPasskeyAssertion,
+  matchingPasskeys,
+  type AdmittedGetRequest,
+} from "@risu729/recludat-provider/webauthn";
 
 import { shownAccountFirst } from "./page-account";
-import { matchingPasskeys, selectPasskey, type PasskeyCandidate } from "./select";
+import { selectPasskey, type PasskeyCandidate } from "./select";
 import { CHOOSER_MIN_REMAINING_MS, RUNTIME_TIMEOUT_MS, type RuntimeResult } from "./wire";
 
-import type { AdmittedGetRequest } from "./request";
 import {
   abortable,
   chooserWaitMs,

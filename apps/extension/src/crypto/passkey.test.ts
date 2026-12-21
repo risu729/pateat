@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createLocalCryptoSession, type LocalCryptoSession } from "@pateat/bitwarden";
+import { createLocalCryptoSession, type LocalCryptoSession } from "@risu729/recludat-provider";
 import {
   listStoredPasskeys,
   findStoredPasskeys,
@@ -17,9 +17,14 @@ import {
   v1Password,
   v1PrivateKey,
   v1WrappedUserKey,
-} from "../../../../packages/bitwarden/src/__fixtures__/crypto";
-import { nodeSdk } from "../../../../packages/bitwarden/src/__fixtures__/node-sdk";
-import { concatBytes, fromBase64Url, sha256, toBase64Url } from "../passkeys/encoding";
+} from "../../test/bitwarden/crypto";
+import { nodeSdk } from "../../test/bitwarden/node-sdk";
+import {
+  concatBytes,
+  fromBase64Url,
+  sha256,
+  toBase64Url,
+} from "@risu729/recludat-provider/webauthn";
 import { derToP1363 } from "../passkeys/signature";
 
 const binding = {

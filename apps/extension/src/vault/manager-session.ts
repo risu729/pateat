@@ -1,4 +1,7 @@
-import { normalizeBitwardenProfile, type PreparedBitwardenAccount } from "@pateat/bitwarden";
+import {
+  normalizeBitwardenProfile,
+  type PreparedBitwardenAccount,
+} from "@risu729/recludat-provider";
 import type { OpenedHostSession } from "../crypto/host";
 import type { HostUnlock } from "../crypto/wire";
 import { vaultFailure, type VaultEntry, type VaultResult } from "./record";

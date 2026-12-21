@@ -1,5 +1,5 @@
 import { expect, it, type Mock, vi } from "vitest";
-import { INITIAL_PASSKEY_POLICY, type PasskeyPolicy } from "../../src/passkeys/policy";
+import { INITIAL_PASSKEY_POLICY, type PasskeyPolicy } from "@risu729/recludat-provider/webauthn";
 import {
   createPasskeyRuntime,
   type PasskeyChoice,

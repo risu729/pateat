@@ -43,7 +43,7 @@ mise run //apps/extension:build
 
 ## ソースコードとライセンス {#source-code-and-license}
 
-Pateat 拡張機能は、GNU General Public License バージョン 3 のみ（GPL-3.0-only）のフリーソフトウェアです。公式の Bitwarden SDK を、その GPLv3 の選択肢で含んでいます。リリースには[対応するソースコード](https://github.com/risu729/pateat/blob/main/docs/sdk-source.md)（英語）が付きます。リリースしたコミットの Pateat のソースと、ビルドに使った Bitwarden SDK のソースそのものです。[ライセンスについて](https://github.com/risu729/pateat/blob/main/LICENSING.md)（英語）も参照してください。
+Pateat 拡張機能は、GNU General Public License バージョン 3 のみ（GPL-3.0-only）のフリーソフトウェアです。Recludat のプロバイダーを端末上で実行し、公式の Bitwarden SDK を GPLv3 で利用しています。各リリースには[対応するソースコード](https://github.com/risu729/pateat/blob/main/docs/sdk-source.md)（英語）へのリンクがあります。リリースしたコミットの Pateat と、ビルドに使ったバージョンの Recludat プロバイダーおよび Bitwarden SDK のソースを確認できます。[ライセンスについて](https://github.com/risu729/pateat/blob/main/LICENSING.md)（英語）も参照してください。
 
 ## Chrome ウェブストア {#chrome-web-store}
 

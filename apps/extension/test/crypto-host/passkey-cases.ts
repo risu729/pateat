@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { accountUserId } from "../../../../packages/bitwarden/src/__fixtures__/account";
+import { accountUserId } from "../bitwarden/account";
 import type { CryptoHostTestContext } from "./context";
 
 export function registerPasskeyCases({

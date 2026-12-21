@@ -10,7 +10,8 @@ Add a new difference here in the PR that introduces it.
 
 ## URI matching
 
-Pateat's side is `createEvaluator` in `packages/bitwarden/src/uri.ts`
+Pateat's side is `createEvaluator` in
+[`uri.ts`](https://github.com/risu729/recludat/blob/main/packages/provider/src/uri.ts)
 ([Architecture](architecture.md)). Official code is pinned at
 [`8246ae9`](https://github.com/bitwarden/clients/tree/8246ae9c9a484a0a69f8b27203034555fb872523).
 
@@ -364,7 +365,8 @@ owner's decisions of 2026-12-11).
   ([default-environment.service.ts](https://github.com/bitwarden/clients/blob/86f41566aebe5a024796df8abfb3d4d89ec509c1/libs/common/src/platform/services/default-environment.service.ts#L340-L351)).
   Pateat takes `http://` only for exactly `localhost` and `127.0.0.1`, with an
   optional port and no path; every other root must be `https://`
-  (`normalizeBitwardenProfile` in `packages/bitwarden/src/environment.ts`,
+  (`normalizeBitwardenProfile` in
+  [`environment.ts`](https://github.com/risu729/recludat/blob/main/packages/provider/src/environment.ts),
   [ADR 0059](adr/0059-latest-vaultwarden-server.md), owner's choice 2026-10-19
   at 22:14 UTC). Over plain HTTP to another host the master-password hash and
   the tokens would cross the network unencrypted; loopback traffic stays on the
@@ -486,8 +488,9 @@ Decided by the owner on 2026-11-22 and 2026-12-10
 
 ## TOTP keys in custom fields
 
-Pateat's side is `isTotpSeed` in `packages/bitwarden/src/totp.ts` and
-`totpFieldReference` in `packages/contracts/src/recipes.ts`
+Pateat's side is `isTotpSeed` in
+[`totp.ts`](https://github.com/risu729/recludat/blob/main/packages/provider/src/totp.ts)
+and `totpFieldReference` in `packages/contracts/src/recipes.ts`
 ([ADR 0027](adr/0027-per-account-login-routes.md#amendment-2026-10-23-a-totp-code-from-a-custom-field),
 owner 2026-10-23). Official code is pinned at
 [`8246ae9`](https://github.com/bitwarden/clients/tree/8246ae9c9a484a0a69f8b27203034555fb872523).

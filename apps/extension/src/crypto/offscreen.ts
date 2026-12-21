@@ -1,6 +1,6 @@
+import { toBase64Url } from "@risu729/recludat-provider/webauthn";
 import * as v from "valibot";
 import { browser } from "wxt/browser";
-import { toBase64Url } from "../passkeys/encoding";
 import { withDigestKey } from "./custom-digest";
 import {
   ARGON2ID_JOB_BUDGET_MS,

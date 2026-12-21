@@ -2,8 +2,8 @@
 
 Copyright (c) 2026 Pateat contributors.
 
-Pateat's extension in `apps/extension`, its linked code in `packages/contracts`
-and `packages/bitwarden`, and Pateat-authored build, test and installation
+Pateat's extension in `apps/extension`, its linked code in `packages/contracts`,
+and Pateat-authored build, test and installation
 material needed for that extension are licensed under the GNU General Public
 License version 3 only (`GPL-3.0-only`). The combined extension is conveyed
 under that license. See [the full license](LICENSE-GPL-3.0.txt).
@@ -13,7 +13,8 @@ warranties of merchantability or fitness for a particular purpose. You may
 modify and redistribute it under GPLv3's terms.
 
 Third-party works retain their own copyright and license notices. In particular,
-the official OSS Bitwarden SDK is used under its GPLv3 option, and the selected
+the Recludat provider is used under GPL-3.0-only, the official OSS Bitwarden SDK
+is used under its GPLv3 option, and the selected
 shadcn/ui component retains its MIT notice. See the extension's
 [third-party notices](apps/extension/public/THIRD-PARTY-NOTICES.md).
 

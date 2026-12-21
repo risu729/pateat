@@ -20,11 +20,13 @@ and `setup-reply.ts` owns the settings reply sanitization boundary. The public
 service API and existing test files stay unchanged; cancellation, publication
 and retirement retain their ordering.
 
-`packages/bitwarden/src/local-crypto-admission.ts` owns structural context
-schemas, encrypted DTO admission and ciphertext framing checks.
-`local-crypto.ts` keeps native SDK initialization, session operations and
-cleanup, and re-exports the original admission API. Structural acceptance still
-grants no cryptographic trust.
+The local provider and managed client are exact npm dependencies from
+[Recludat](https://github.com/risu729/recludat)
+([ADR 0094](adr/0094-recludat-packages.md)). Renovate groups the two packages.
+Use the provider's public entry points. The local crypto Worker imports
+`/browser-sdk`. The managed adapter uses `/metadata` and `/webauthn` plus a
+separate client package. `/field-evidence` computes review evidence, which
+Pateat caches locally.
 
 The extension's `service/generation-storage.ts` owns local generation record
 schemas, retention rules and serialized mutations for attempts, slot maps,
@@ -32,18 +34,12 @@ samples and repairs. `generation.ts` coordinates requests and outcomes and
 re-exports the public storage contracts and constants. Queue ownership and
 mutation order are preserved.
 
-The passkey runtime keeps request admission, cancellation and conditional-login
-waiting in `passkeys/runtime.ts`. `runtime-answer.ts` owns passkey selection,
-chooser interaction, current-settings revalidation and signing.
-`runtime-shared.ts` owns their contracts and existing utilities. The caller
-retains the mutable deadline and report cause, updated through synchronous
-callbacks at the original points.
-
-The Bitwarden provider's `account.ts` keeps cached-context readmission and the
-public exports. `account-map.ts` owns live response correlation;
-`account-response.ts` owns pure provider DTO normalization and consistency
-decisions; `account-types.ts` holds their shared contracts. Existing account
-tests retain their files and assertions.
+The passkey runtime calls the shared request admission helper and owns
+cancellation and conditional-login waiting in `passkeys/runtime.ts`.
+`runtime-answer.ts` owns passkey selection, chooser interaction,
+current-settings revalidation and signing. `runtime-shared.ts` owns their
+contracts and existing utilities. The caller retains the mutable deadline and
+report cause, updated through synchronous callbacks at the original points.
 
 Continuation page admission and generation submission live in
 `login/runtime/continuation-question.ts`; `continuation.ts` retains
@@ -124,7 +120,6 @@ apps/extension/       WXT entrypoints and extension shell
 apps/docs/            VitePress docs website with the user-facing pages
 services/api/         Cloudflare Worker sync API and D1 schema
 packages/contracts/  Shared Valibot schemas and inferred types
-packages/bitwarden/  Provider-specific endpoint and transport boundary
 packages/inference/  Offline AI role adapters, evaluation corpora and harness
 tests/extension/      Isolated synthetic browser fixtures and tests
 tests/options/        React component tests in isolated Chromium
@@ -292,8 +287,9 @@ are not checked here yet
 as aube: with `minimumReleaseAge = "1d"`, `bun add`, `bun update` and Renovate's
 lock updates resolve only versions published at least a day ago, transitive ones
 included, while versions `bun.lock` already pins install as locked. It exempts
-`@risu729/tsconfigs`, which the shared Renovate preset updates right after a
-release.
+`@risu729/tsconfigs`, `@risu729/recludat-provider` and
+`@risu729/recludat-client`, which the shared Renovate preset updates
+right after a release.
 
 `paranoid: true` runs the `esbuild` and `workerd` install scripts in aube's
 build jail, which on Linux needs Landlock and seccomp in the kernel. Where
@@ -454,8 +450,6 @@ Focused tasks are available for diagnosis:
 | `mise run probe:passkeys` | Serve the synthetic passkey relying party on loopback port 3848 |
 | `mise run //apps/extension:typecheck` | Check extension source after WXT preparation |
 | `mise run //packages/contracts:test` | Test shared schemas, eligibility and revisioned settings storage |
-| `mise run //packages/bitwarden:test` | Test provider endpoints and bounded transport with synthetic responses |
-| `mise run //packages/bitwarden:typecheck` | Check provider source and test types |
 | `mise run //apps/extension:test:login` | Test login executor sources with synthetic vault results |
 | `mise run //apps/extension:test:service` | Test sync service pairing and transport with synthetic responses |
 | `mise run //packages/inference:test` | Score AI role adapters on the synthetic corpus with fake providers and check the real-page corpus |
@@ -479,7 +473,7 @@ Focused tasks are available for diagnosis:
 | `mise run browser:install` | Install the pinned isolated Chromium browser |
 | `mise run //tests/extension:test` | Exercise the extension against synthetic local pages |
 | `mise run //tests/options:test` | Exercise settings components with a synthetic client in Chromium |
-| `mise run //tests/vaultwarden:test` | Seed a synthetic Vaultwarden server in Docker and read it back with the Bitwarden package ([Vaultwarden test server](#vaultwarden-test-server)) |
+| `mise run //tests/vaultwarden:test` | Seed a synthetic Vaultwarden server in Docker and read it back with the Recludat provider ([Vaultwarden test server](#vaultwarden-test-server)) |
 | `mise run //apps/extension:test:dom` | Extract observations, resolve element locators, collect diagnostics and run the vault, provider-session and diagnostics stores on native IndexedDB in Chromium |
 | `mise run //tests/options:typecheck` | Check component-test and browser-provider types |
 | `mise run check:docs` | Check local documentation links |
@@ -703,9 +697,11 @@ that contains `POST /pair`, check the deployed path once from installed Chrome:
    service worker of the synthetic probe build
    (`apps/extension/.output/chrome-mv3-probe/`), whose path-derived ID is not in
    the list either; running it from the production build would create a device.
+
 2. With an SDK-containing production build that meets
    [Corresponding Source](sdk-source.md), pair from the settings page while
    signed in to Access; the device appears on `/manage` with its label.
+
 3. Sign out at `https://pateat.takuk.me/cdn-cgi/access/logout` and pair again:
    one sign-in tab opens on `/pair/signed-in`, and pairing completes after
    coming back or after **Try again**. Then confirm that the first sync
@@ -1041,21 +1037,20 @@ so they stay outside the production coverage root. Each file follows the
 1,000-line limit. When changing the layout, compare the expanded test names and
 counts and run the local Worker tests.
 
-### Local crypto test organization
+### Provider integration tests
 
-`packages/bitwarden/src/local-crypto.test.ts` is the discovered entry for the
-local crypto suite. It owns the synthetic account and SDK helpers, the shared
-`sessions` array, the root `afterEach` that disposes sessions and restores
-mocks, and the account initialization, cipher isolation and item repair describe
-scopes. Plain modules in `packages/bitwarden/test/local-crypto/` export
-synchronous registration functions for those three groups, which the entry calls
-inside the matching scope with the same helper, session and constant references;
-importing a module registers no cases. The modules import `vitest`, the SDK, the
-production exports and the fixture values they use directly. The entry exports
-its `LocalCryptoTestFixtures` type, and `context.ts` builds the module contexts
-from it with `import type`, so the modules create no runtime import cycle. The
-modules sit outside `src/`, so they stay outside the production coverage root
-and are not discovered as test files. Each file follows the 1,000-line limit.
+The
+[Recludat provider](https://github.com/risu729/recludat/tree/main/packages/provider)
+owns the provider unit tests, including account mapping, crypto admission and
+URI matching. Pateat tests its extension against the packaged exports. Synthetic
+account and SDK fixtures in `apps/extension/test/bitwarden/` support these tests
+and the probe build. The Node fixture resolves the SDK through the installed
+provider. The root provider dependency supports `tests/vaultwarden/`.
+Together with the vault tests, the [source checks](sdk-source.md) verify the
+installed dependency graph without contacting real accounts.
+`mise run check:sdk-source` also bundles the managed client entry in memory. It
+requires the packaged client, rejects SDK modules and restricts provider code to
+the reviewed metadata and WebAuthn modules.
 
 ### Crypto host and vault manager test organization
 
@@ -1092,43 +1087,6 @@ cleanup list; importing a module registers no cases. Each directory's
 `context.ts` holds the shared types, derived from the harness where it can be,
 and each registrar takes the references it uses as a `Pick<>` of them. Each file
 follows the 1,000-line limit.
-
-### Bitwarden account test organization
-
-`packages/bitwarden/src/account.test.ts` is the discovered entry for the main
-account mapping cases; `connection-fixtures.test.ts` and `local-unlock.test.ts`
-also exercise the account mapper. It owns the shared mapper, transport and
-local-crypto session helpers, the session cleanup hook, all five describe scopes
-and the native local-crypto cases. Plain modules in
-`packages/bitwarden/test/account/` export synchronous registration functions for
-the provider binding admission, strict modern metadata, received-envelope item
-mapping and same-account URI context groups, which the entry calls inside those
-scopes with the same helper references; importing a module registers no cases.
-The same-account URI module defines its local constants and helpers inside its
-registration function. The modules import `vitest`, the production exports and
-the fixtures they use directly. The entry exports its `AccountTestFixtures` and
-`AccountTestRaw` types, and `context.ts` builds the module contexts from them
-with `import type`. The modules sit outside `src/`, so they stay outside the
-coverage root and are not discovered as test files. Each file follows the
-1,000-line limit.
-
-### Bitwarden URI test organization
-
-`packages/bitwarden/src/uri.test.ts` is the discovered entry for the URI
-matcher's unit cases; the account and crypto Worker suites cover matching
-through their own entries. It owns the seven describe scopes and the shared
-`target`, `saved`, `emptyResult` and `userDomains` helpers. Plain modules in
-`packages/bitwarden/test/uri/` export synchronous registration functions for
-ordinary semantics, equivalent domains, retained context, strict admission,
-caller-answered Regex URIs, the destination grant and the authenticated SDK
-case. The entry calls each inside its describe scope with the helpers that scope
-uses; importing a module registers no cases. Each registrar holds its scope's
-local constants and helpers with its cases. The modules import `vitest`, the
-production exports and the `__fixtures__` values they use directly. The entry
-exports its `UriTestFixtures` type, and `context.ts` builds the module contexts
-from it with `import type`. The modules sit outside `src/`, so they stay outside
-the coverage root and are not discovered as test files. Each file follows the
-1,000-line limit.
 
 ### Recipe contract test organization
 
@@ -1828,7 +1786,8 @@ features Pateat uses:
   features actively, without a proposal per feature.
 - Approved before these rules and kept: the AI SDK's `experimental_decide` with
   `ai` pinned exactly ([integration conditions][integration]) and the
-  `@cloudflare/vite-plugin` beta described below.
+  `@cloudflare/vite-plugin` prereleases described below, used until the move
+  to its stable releases.
 
 [integration]: #integration-conditions-pending-candidates-remain-conditional
 
@@ -1855,8 +1814,8 @@ runtimes such as Node.js and Bun and the rules in `.github/renovate.json`. That
 maintainer finds the cause of a failing update, opens a fix PR and merges
 eligible PRs under the [merge rules](delivery.md#merging). Never push to a
 Renovate branch; ask Renovate to rebase from the PR body. Required checks,
-owner-only approvals, Renovate automerge and release PRs, which only the owner
-merges, stay as they are.
+owner-only approvals and Renovate automerge stay as they are. Follow the
+[extension release procedure](delivery.md#extension-releases) for release PRs.
 
 Renovate inherits the pinned `risu729/renovate-config` preset, matching the
 other owner repositories. Its GitHub App covers this repository and reads the
@@ -1866,21 +1825,18 @@ build and test dependencies are grouped and allow prereleases. For
 release age and select the numerically ordered `2.0.0-beta.v.N` series rather
 than follow the `beta` dist-tag. On 2026-11-18 the series moved to the
 numerically ordered `2.0.0-rc.N` release candidates, because cf 1.0.0-rc.0 and
-later refuse to build with an older plugin. The dedicated rule sets
-`ignoreUnstable: false`, `respectLatest: false` and
-`allowedVersions: /^2\.0\.0-rc\.[0-9]+$/`. This lets the shared preset's
-release-age filter select the highest eligible mature release candidate even
-when a newer one is too young. It needs neither the old commit-hash rollback
-workaround nor its rollback title override.
-
-The pattern deliberately excludes betas, hash builds, stable releases and other
-version series. Renovate will not report a transition to any of those through
-this rule. When reviewing Cloudflare dependency updates, compare the upstream
-[npm versions and dist-tags](https://www.npmjs.com/package/@cloudflare/vite-plugin?activeTab=versions)
-with the allowed series. If it changes, review compatibility and update this
-rule and the pin together; do not remove the release age to get an update. The
-local rule tests check the series boundary and require the committed pin to
-match it; they are not an upstream-release monitor.
+later refuse to build with an older plugin. On 2026-12-21 the plugin had shipped
+stable releases (2.0.0 on 2026-12-08, 2.2.0 on 2026-12-17) and cf 1.2.0 refused
+to build with `2.0.0-rc.10`, requiring `^2.0.0`
+([#1950](https://github.com/risu729/pateat/pull/1950)). The pin
+moved to the stable 2.2.0 with cf 1.2.0, and the dedicated rule now sets
+`ignoreUnstable: true`, so the plugin takes stable releases only while the rest
+of the group still allows prereleases; the release age stays with the shared
+preset; a new major arrives as its own Renovate PR for review. The local rule
+tests check the rule and that both committed pins are the same stable release;
+they are not an upstream-release monitor. If cf ever requires a plugin
+prerelease again, review compatibility and update this rule and the pins
+together; do not remove the release age to get an update.
 
 TypeScript, its shared preset and type packages are grouped so peer requirements
 can be reviewed together. `ai` and the `@ai-sdk/*` packages are grouped into one
@@ -1998,7 +1954,7 @@ remain in use. WXT drives Vite 8 (Rolldown) for the extension build
 | Domain name display | **Approved (2026-12-11) and implemented:** punycode.js (`punycode`, MIT) decodes the `xn--` labels of the page's domain in the popup's card section, imported as `punycode/punycode.js` so that Node's deprecated core `punycode` module is never resolved in its place; `@types/punycode` types it ([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-popups-fill)) | Phase 1 card fill |
 | IndexedDB access | **Approved (2026-10-13) and implemented:** `idb` (Jake Archibald, ISC), a promise wrapper over the native API with the same transaction semantics, replacing the hand-written request and transaction wrappers in the vault, provider-session and diagnostics stores; a transaction still awaits only its own requests, because any other await lets it auto-commit; `idb` opens only the global `indexedDB`, so tests stub that global | Phase 1 |
 | DER signatures | **Approved (2026-10-13) and implemented:** `@noble/curves`, importing only the `DER` helper from `@noble/curves/abstract/der.js` (not `p256`), for the P1363/DER conversion of passkey assertion signatures; signing stays WebCrypto ([ADR 0007](adr/0007-existing-passkey-assertions.md)). Low value (about 50 lines removed): revert if bundle size matters | Phase 1 passkeys |
-| CBOR decoding | **Approved (2026-10-13) and implemented:** `cbor2` reads the version from a Bitwarden signed security state after the SDK has verified it; Pateat no longer pre-checks COSE structure and relies on Worker termination when the SDK's initialization cannot parse its input ([vault adapter](architecture.md#vault-adapter)); `@pateat/bitwarden` declares `"sideEffects": false`, so only the crypto Worker bundles it | M3 Bitwarden adapter |
+| CBOR decoding | **Approved (2026-10-13) and implemented:** `cbor2` reads the version from a Bitwarden signed security state after the SDK has verified it; Pateat no longer pre-checks COSE structure and relies on Worker termination when the SDK's initialization cannot parse its input ([vault adapter](architecture.md#vault-adapter)); `@risu729/recludat-provider` declares `"sideEffects": false`, so only the crypto Worker bundles it | M3 Bitwarden adapter |
 | Dates and times | **Approved (2026-10-13) and implemented:** the native `Temporal` in the extension (first shipped in Chrome 144; current minimum 145) for formatting, parsing and calendar arithmetic; the service too since 2026-11-06, through workerd's `temporal` compatibility flag; the owner pages and `packages/contracts` keep `Date` because they run in any browser; `temporal-polyfill-lite` was tried and dropped (bundle +18 kB gzip per context); stored times stay epoch milliseconds and the clock stays `Date.now()` ([times](architecture.md#times)) | Phase 1 |
 | Server configuration | Existing cf with cloudflare.config.ts and Vite | Retain verified build path |
 

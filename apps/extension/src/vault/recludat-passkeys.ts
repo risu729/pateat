@@ -1,15 +1,21 @@
-import * as v from "valibot";
-import { mapLocalPasskeyCredentials, type LocalPasskeyCredential } from "@pateat/bitwarden";
-import { isPasskeyBrowserSite } from "@pateat/contracts";
-import { createPasskeyAssertion, type PasskeyAssertion } from "../passkeys/assertion";
-import { fromBase64Url } from "../passkeys/encoding";
-import { INITIAL_PASSKEY_POLICY, type PasskeyPolicy } from "../passkeys/policy";
 import {
+  createPasskeyAssertion,
+  type PasskeyAssertion,
+  fromBase64Url,
+  INITIAL_PASSKEY_POLICY,
+  type PasskeyPolicy,
   admitGetRequest,
   type AdmittedGetRequest,
   type BridgedGetRequest,
-} from "../passkeys/request";
-import { matchingPasskeys, selectPasskey } from "../passkeys/select";
+  matchingPasskeys,
+} from "@risu729/recludat-provider/webauthn";
+import * as v from "valibot";
+import {
+  mapLocalPasskeyCredentials,
+  type LocalPasskeyCredential,
+} from "@risu729/recludat-provider/metadata";
+import { isPasskeyBrowserSite } from "@pateat/contracts";
+import { selectPasskey } from "../passkeys/select";
 import { derToP1363 } from "../passkeys/signature";
 import { findVaultPasskeys, type VaultPasskeyCandidate } from "../passkeys/vault";
 import type { RecludatContext, AdmittedCatalog } from "./recludat-catalog";

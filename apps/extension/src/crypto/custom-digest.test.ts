@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { toBase64Url } from "../passkeys/encoding";
+import { toBase64Url } from "@risu729/recludat-provider/webauthn";
 import { customFieldsDigest, importDigestKey, withDigestKey } from "./custom-digest";
 
 const keyOf = async (fill: number) =>
