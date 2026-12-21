@@ -1,7 +1,9 @@
 # ADR 0093: Use Recludat in a managed browser
 
 Status: accepted by the owner on 2026-12-20 at 11:35 UTC
-(「pateatに実装もしていいですよ」). The extension adapter is implemented for
+(「pateatに実装もしていいですよ」). The
+[managed release amendment](#amendment-managed-releases-2026-12-20)
+adds a packaging tool. The extension adapter is implemented for
 synthetic use with an injected client. The installed extension still uses its
 local vault. This amends [ADR 0001](0001-local-login-boundary.md),
 [ADR 0007](0007-existing-passkey-assertions.md) and
@@ -49,6 +51,34 @@ An agent chose the
 [adapter interface](../architecture.md#managed-browser-backend) and its initial
 restrictions. The owner has not separately confirmed those details. This
 decision authorizes neither live account access nor writes.
+
+### Amendment: Managed releases (2026-12-20)
+
+The owner approved the first release condition at 19:10 UTC
+(「他は推奨案でいい。0.1.0のリリースタイミングもそれで」) and the managed
+packaging approach at 19:35 UTC
+(「それでいいよ。ビルド関連はこれで全部決まった？」). Publish the ordinary ZIP
+with its fixed extension ID and a separate managed CRX from the same commit and
+version on one immutable release. Wait for both builds and their acceptance
+checks before releasing `v0.1.0`.
+
+Chrome on Linux can install a signed CRX without a store listing. Use a
+fresh key for each managed release and discard it after packing. Reuse those
+exact bytes on every start. The ID can change on each release, so the managed
+build must obtain its settings from the service and its launch authorization
+from the host on each browser start, including after restore. Keep the
+ordinary build's device pairing and extension storage separate.
+
+The signing key establishes the CRX's identity for Chrome. Anyone can create
+another key. [Lustret](https://github.com/risu729/lustret) must independently
+check the release source, tag, revision, pinned digest, signature, extension
+ID, version and permissions. Verify a fresh install and an upgrade on a
+restored profile, including that an old ID cannot obtain a launch grant.
+
+The [packaging tool](../delivery.md#managed-extension-packaging) is
+implemented separately from the release workflow. The file names and
+manifest checks are an agent's implementation choices. Signing a test
+extension does not authorize a managed host or a grant change.
 
 ## Consequences
 

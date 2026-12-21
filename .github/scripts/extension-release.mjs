@@ -18,13 +18,15 @@ export function releaseTag(version) {
 }
 
 /**
- * Only the production build is released: it has the fixed key and the HTTP(S) host access of
- * ADR 0050, not the probe build's local fixture host.
+ * The ordinary ZIP requires the fixed key and HTTP(S) host access from ADR 0050.
+ * Keep the managed build's access to the native host out of this release path.
  */
 export function verifyManifest(manifest, version) {
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.version, version, "The built manifest has another version");
   assert.equal(typeof manifest.key, "string", "Release only the production build");
+  for (const grants of [manifest.permissions, manifest.optional_permissions])
+    assert(!grants?.includes("nativeMessaging"), "Only the managed build may use native messaging");
   assert.deepEqual(
     manifest.host_permissions,
     ["https://*/*", "http://*/*"],
@@ -69,13 +71,18 @@ function git(args) {
   return execFileSync("git", args, { encoding: "utf8" }).trim();
 }
 
-/** Pack the built extension ZIP, its digest and the release text. */
-export async function pack({ env = process.env } = {}) {
+/** Both extension artifacts must use one clean checkout and one release version. */
+export async function releaseInputs(env) {
   const revision = git(["rev-parse", "HEAD"]);
   if (env.PATEAT_REVISION) assert.equal(env.PATEAT_REVISION, revision, "Build another revision");
   assert.equal(git(["status", "--porcelain"]), "", "The checkout must be clean");
   const { version } = JSON.parse(await readFile(`${extensionPath}/package.json`, "utf8"));
-  const tag = releaseTag(version);
+  return { revision, version, tag: releaseTag(version) };
+}
+
+/** Pack the built extension ZIP, its digest and the release text. */
+export async function pack({ env = process.env } = {}) {
+  const { revision, version, tag } = await releaseInputs(env);
   const manifestPath = `${outputPath}/chrome-mv3/manifest.json`;
   verifyManifest(JSON.parse(await readFile(manifestPath, "utf8")), version);
   const zipName = `pateat-${version}-chrome.zip`;

@@ -1858,8 +1858,8 @@ runtimes such as Node.js and Bun and the rules in `.github/renovate.json`. That
 maintainer finds the cause of a failing update, opens a fix PR and merges
 eligible PRs under the [merge rules](delivery.md#merging). Never push to a
 Renovate branch; ask Renovate to rebase from the PR body. Required checks,
-owner-only approvals, Renovate automerge and release PRs, which only the owner
-merges, stay as they are.
+owner-only approvals and Renovate automerge stay as they are. Follow the
+[extension release procedure](delivery.md#extension-releases) for release PRs.
 
 Renovate inherits the pinned `risu729/renovate-config` preset, matching the
 other owner repositories. Its GitHub App covers this repository and reads the
