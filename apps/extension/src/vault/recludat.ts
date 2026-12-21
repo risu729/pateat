@@ -33,6 +33,8 @@ export type {
  * at every use, and rejects on failure. No caller-supplied URL or bearer. */
 export interface RecludatClient {
   catalog(signal?: AbortSignal): Promise<unknown>;
+  /** A session can retire this exact catalog while matching or releasing a value. */
+  catalogSignal?(catalog: unknown): AbortSignal;
   field(
     snapshot: RecludatSnapshot,
     id: string,
@@ -63,6 +65,10 @@ type Options = RecludatAccount & {
 type Intent = FieldIntent | AssertionIntent;
 type Listing = Awaited<ReturnType<typeof fieldChoices | typeof assertionChoices>>;
 type Grant = Listing["entries"][number]["grant"];
+
+function combine(first?: AbortSignal, second?: AbortSignal) {
+  return first && second ? AbortSignal.any([first, second]) : (first ?? second);
+}
 
 function admitIntent(input: Intent): Intent {
   const intent = structuredClone(input);
@@ -119,11 +125,15 @@ export function createRecludatBackend({
       return result;
     },
   };
-  async function recheck(context: string, version: number, signal?: AbortSignal) {
+  async function recheck(context: string) {
     const ctx = admitContext(await current());
-    if (generation !== version || signal?.aborted || canonicalJson(ctx) !== context)
-      throw new Error("unavailable");
+    if (canonicalJson(ctx) !== context) throw new Error("unavailable");
     return ctx;
+  }
+  // A queued cancellation or new search can run after recheck resolves. Test
+  // both conditions in the continuation that actually sends or publishes.
+  function active(version: number, signal?: AbortSignal) {
+    return generation === version && !signal?.aborted;
   }
   const backend = {
     async candidates(input: Intent, signal?: AbortSignal): Promise<Choices> {
@@ -134,14 +144,18 @@ export function createRecludatBackend({
         const binding = v.parse(accountSchema, account);
         const ctx = admitContext(await current());
         const context = canonicalJson(ctx);
-        if (!context || signal?.aborted || generation !== version) return unavailable;
-        const source = admitCatalog(await client.catalog(signal), binding, ctx);
+        if (!context || !active(version, signal)) return unavailable;
+        const raw = await client.catalog(signal);
+        const cancellation = combine(signal, client.catalogSignal?.(raw));
+        if (!active(version, cancellation)) return unavailable;
+        const source = admitCatalog(raw, binding, ctx);
         const result =
           intent.kind === "field"
             ? await fieldChoices(source, ctx, intent, runner)
             : await assertionChoices(source, ctx, intent);
         const digest = await catalogDigest(source);
-        await recheck(context, version, signal);
+        await recheck(context);
+        if (!active(version, cancellation)) return unavailable;
         const list = result.entries.map(({ id, label, grant }) => {
           const choice = Object.freeze({ id, label });
           choices.set(choice, {
@@ -151,7 +165,7 @@ export function createRecludatBackend({
             digest,
             snapshot: source.snapshot,
             grant,
-            signal,
+            signal: cancellation,
           });
           return choice;
         });
@@ -168,13 +182,14 @@ export function createRecludatBackend({
       const { grant, snapshot, context } = held;
       if (!grant) return unavailable;
       try {
-        const cancellation =
-          held.signal && signal ? AbortSignal.any([held.signal, signal]) : (held.signal ?? signal);
+        const cancellation = combine(held.signal, signal);
         cancellation?.throwIfAborted();
-        const ctx = await recheck(context, version, cancellation);
+        const ctx = await recheck(context);
+        if (!active(version, cancellation)) return unavailable;
         const live = admitCatalog(await client.catalog(cancellation), account, ctx);
         if (!equalBytes(await catalogDigest(live), held.digest)) return unavailable;
-        await recheck(context, version, cancellation);
+        await recheck(context);
+        if (!active(version, cancellation)) return unavailable;
         if (grant.kind === "field") {
           const raw = await client.field(
             snapshot,
@@ -183,13 +198,14 @@ export function createRecludatBackend({
             grant.expected === "otp",
             cancellation,
           );
-          await recheck(context, version, cancellation);
-          return admitField(raw, grant, nowMs());
+          await recheck(context);
+          const result = admitField(raw, grant, nowMs());
+          return active(version, cancellation) ? result : unavailable;
         }
         const raw = await client.assertion(snapshot, choice.id, grant.input, cancellation);
         const result = await admitAssertion(raw, grant);
-        await recheck(context, version, cancellation);
-        return result;
+        await recheck(context);
+        return active(version, cancellation) ? result : unavailable;
       } catch {
         // Errors from a host or a response parser can contain arbitrary input.
         return unavailable;
@@ -230,7 +246,10 @@ export function createRecludatBackend({
       held.grant.expected === "boolean"
     )
       return undefined;
-    const value = await backend.use(choice);
+    const pending = backend.use(choice);
+    const version = generation;
+    const value = await pending;
+    if (!active(version, held.signal)) return undefined;
     return value.kind === "text" || value.kind === "otp" ? value.value : undefined;
   };
   return { ...backend, loginField };

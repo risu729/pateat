@@ -601,6 +601,34 @@ crosses the page bridge.
   passkeys and conditional UI still need dedicated integration. The adapter
   has no registration, vault editing or personal-detail operations.
 
+#### Managed catalog sessions
+
+The [session adapter](../apps/extension/src/vault/recludat-session.ts) wraps an
+authenticated host's
+[private registered reads](https://github.com/risu729/recludat/blob/d3ca3963af9872d282586293b1eea27c510d73b5/workers/vault/managed.mjs)
+for one server, user, connection and enrollment. It shares metadata across
+attempts in extension memory. Each attempt still gets its own backend, live
+context checks and single-use choices.
+
+- `scan` returns the result of `scanManaged` after the client accepts every
+  page. An exact `unchanged` reply can reuse a complete catalog. The
+  enrollment, snapshot and content fingerprint must all match. New metadata
+  retires outstanding choices and late results. An older scan cannot
+  replace a newer result.
+- `selection` binds a fresh client's field or assertion exchange to
+  `exchangeManaged` and the exact revision. Recheck the provider and both
+  stores there before returning the result. Neither a revision nor a
+  browser choice authorizes the caller.
+- A failed scan or exchange may mean revocation, even if the caller also
+  cancelled. Discard the catalog and invalidate pending checks. The next
+  attempt must acquire all pages again. Preserve a newer confirmation
+  already accepted before the older failure arrived.
+- The host must close the session on logout, lock, revocation, profile
+  change or shutdown. Start cold on restore. Before choosing or releasing
+  a result, reconcile all enabled connections and refuse incomplete or
+  changed sets. This cross-connection step and the authenticated transport
+  are pending. Neither MCP can supply these callbacks.
+
 ### Unsupported Bitwarden sign-in cases
 
 The settings page's Bitwarden setup does not support these cases, checked

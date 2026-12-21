@@ -101,12 +101,15 @@ const itemSchema = v.strictObject({
   totp: v.boolean(),
   fields: v.pipe(
     v.array(
-      v.strictObject({
-        name: v.nullable(text),
-        type: v.picklist([0, 1, 2, 3]),
-        linkedId: v.nullable(index),
-        code: v.boolean(),
-      }),
+      v.pipe(
+        v.strictObject({
+          name: v.nullable(text),
+          type: v.picklist([0, 1, 2, 3]),
+          linkedId: v.nullable(index),
+          code: v.boolean(),
+        }),
+        v.check(({ code, type }) => !code || type === 0 || type === 1),
+      ),
     ),
     v.maxLength(1000),
   ),
@@ -122,7 +125,7 @@ const itemSchema = v.strictObject({
   credentials: v.pipe(v.array(credentialSchema), v.maxLength(1000)),
 });
 export type RecludatItem = v.InferOutput<typeof itemSchema>;
-const catalogSchema = v.strictObject({
+export const catalogSchema = v.strictObject({
   connectionId: identifier,
   userId: uuid,
   snapshotId: uuid,
@@ -158,7 +161,6 @@ function loginFields(item: RecludatItem, snapshotId: string): Field[] {
   ];
   for (const [ordinal, field] of item.fields.entries()) {
     const kind = (["text", "hidden", "boolean", "linked"] as const)[field.type];
-    if (field.code && kind !== "text" && kind !== "hidden") throw new Error("unavailable");
     const linked =
       field.linkedId === 100
         ? "login.username"
