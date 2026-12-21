@@ -6343,6 +6343,18 @@ back to the password. See the
 [implementation boundary](adr/0026-sign-in-through-identity-providers.md#implementation-2026-11-12-scoped-coordinator)
 for supported effects and current verification limits.
 
+If the same IdP page announces again while a check is pending, the newer
+announcement repeats the scope checks. When tab, frame, origin, document,
+token, URL and incognito state all match, the obsolete check returns
+`stale-document` without cancelling the flow or updating the page. Closing a
+master password prompt still ends the flow, as does a failed press.
+
+Before a finite step on the native child's document, the flow withdraws that
+child from the attempt map immediately. Overlapping announcements wait for the
+same `login.native.cancel` acknowledgement and record write. A missing or
+negative acknowledgement ends the flow before any step can be prepared. Only
+the current announcement may proceed to the normal press checks.
+
 An IdP page that is neither the IdP's sign-in form nor a finite step
 (`login.sso.idp` reads `unknown`), as a risk check or a method chooser after the
 IdP's own submit, is admitted with the IdP child's record while that child runs,

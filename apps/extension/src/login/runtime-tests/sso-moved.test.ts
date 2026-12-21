@@ -266,7 +266,7 @@ afterEach(() => {
   for (const rt of cleanup.splice(0)) cancelSso(rt, 7, "synthetic-test-finished");
 });
 
-async function activeIdp() {
+async function activeIdp(cancel = async () => ({ ok: true })) {
   const h = await harness("auto");
   expect(await offerSso(h.rt, h.ctx)).toEqual({ ok: false, reason: "sso-in-progress" });
   const work = h.rt.sso.flows.get(7)!;
@@ -352,7 +352,7 @@ async function activeIdp() {
     if (message["type"] === "login.native.cancel") {
       expect(message["attemptId"]).toBe(metadata.id);
       expect(await allowed(h.rt, run)).toBeUndefined();
-      return { ok: true };
+      return cancel();
     }
     if (message["type"] === "login.sso.prepare")
       return { ok: true, url: sender.url, destinations: [], handle: "same-idp-continue" };
@@ -415,6 +415,85 @@ describe("the existing moved-message dispatcher for an active SSO IdP document",
       delivery.mock.calls.filter(([, message]) => message["type"] === "login.sso.prepare"),
     ).toHaveLength(1);
   });
+  it.each([true, false])(
+    "keeps the newer admission when an older check of the same pressed IdP page finishes late (current scope valid: %s)",
+    async (valid) => {
+      const h = await activeIdp();
+      await h.signal();
+      await h.work.moved;
+      expect(h.work.operation?.stage).toBe("spent");
+      // Continue is still visible. Both announcements have the same tab, URL,
+      // document and token, but only the later one owns the current admission.
+      const entered = Promise.withResolvers<void>();
+      const resume = Promise.withResolvers<void>();
+      const fence = vi.spyOn(h.rt.recipes, "ssoFence").mockImplementationOnce(async () => {
+        entered.resolve();
+        await resume.promise;
+        return () => true;
+      });
+      if (!valid) fence.mockImplementationOnce(async () => () => false);
+      const announce = () => h.signal({}, h.live.token, "login.document.ready");
+      const first = announce();
+      await entered.promise;
+      const second = await announce();
+      resume.resolve();
+      const stale = await first;
+      expect(second).toEqual({
+        ok: false,
+        reason: valid ? "sso-in-progress" : "sso-scope-changed",
+      });
+      expect(stale).toEqual({ ok: false, reason: "stale-document" });
+      expect(h.work.endReason).toBe(valid ? undefined : "sso-scope-changed");
+      expect(h.work.ended).toBe(!valid);
+      expect(h.rt.sso.flows.get(7)).toBe(valid ? h.work : undefined);
+      const messages = delivery.mock.calls.map(([, message]) => message["type"]);
+      expect(messages.filter((type) => type === "login.sso.prepare")).toHaveLength(1);
+      expect(messages.filter((type) => type === "login.sso.commit")).toHaveLength(1);
+      expect(messages.filter((type) => type === "login.cancel")).toHaveLength(valid ? 0 : 1);
+    },
+  );
+  it.each([false, true])(
+    "requires native cancellation before a competing ready announcement presses Continue (acknowledged: %s)",
+    async (acknowledged) => {
+      const entered = Promise.withResolvers<void>();
+      const resume = Promise.withResolvers<{ ok: boolean }>();
+      const h = await activeIdp(() => {
+        entered.resolve();
+        return resume.promise;
+      });
+      await h.signal();
+      await entered.promise;
+      expect(h.rt.attempts.has(7)).toBe(false);
+      const effects = () =>
+        delivery.mock.calls
+          .map(([, message]) => message["type"])
+          .filter((type) => type === "login.sso.prepare" || type === "login.sso.commit");
+      const moved = h.work.moved;
+      const child = await import("../runtime/sso/child");
+      const pause = child.pauseNativeChild;
+      const joined = Promise.withResolvers<void>();
+      const spy = vi.spyOn(child, "pauseNativeChild").mockImplementationOnce((...args) => {
+        const waiting = pause(...args);
+        joined.resolve();
+        return waiting;
+      });
+      const next = h.signal({}, h.live.token, "login.document.ready");
+      await joined.promise;
+      spy.mockRestore();
+      // Let any continuation that did not wait for the acknowledgement run.
+      await new Promise((resolve) => setImmediate(resolve));
+      const before = effects();
+      resume.resolve({ ok: acknowledged });
+      await Promise.all([moved, next]);
+      expect(before).toEqual([]);
+      expect(effects()).toEqual(acknowledged ? ["login.sso.prepare", "login.sso.commit"] : []);
+      expect(h.work.ended).toBe(!acknowledged);
+      if (!acknowledged) expect(h.work.endReason).toBe("sso-native-detach-failed");
+      expect(
+        delivery.mock.calls.filter(([, message]) => message["type"] === "login.native.cancel"),
+      ).toHaveLength(1);
+    },
+  );
   it.each([
     "token",
     "document",

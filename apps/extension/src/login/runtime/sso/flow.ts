@@ -426,22 +426,37 @@ export async function ssoAdmit(rt: Runtime, ctx: AdmitContext): Promise<Readines
     cancelSso(rt, ctx.document.tabId, "sso-forbidden-origin");
     return interruptedAdmit(rt, ctx);
   }
+  // Two announcements of the same IdP page have different live objects. Only the
+  // newer one may report its checks. Even refusing through ctx would update the page.
+  const stale = { ok: false as const, reason: "stale-document" };
+  const idp = ctx.document.origin === work.selected.origin;
+  const superseded = () => {
+    if (rt.sso.flows.get(ctx.document.tabId) !== work) return true;
+    const latest = rt.documents.get(ctx.key);
+    return (
+      idp &&
+      latest !== undefined &&
+      latest !== ctx.live &&
+      sameLoginDocument(latest.document, ctx.document) &&
+      latest.token === ctx.live.token &&
+      latest.url === ctx.live.url &&
+      latest.incognito === ctx.live.incognito
+    );
+  };
   // An IdP document the tab has left, as one asked to announce again (`leftDocument`) that
   // answers after the flow pressed its finite step, or the tab leaves while it is checked,
   // ends nothing and is not read: the tab's next document is (ADR 0026, amendment of
   // 2026-11-20).
   // One still the tab's document, whose URL its own routing replaced, is asked once to
   // announce again.
-  const leftIdp = async () => {
-    if (ctx.document.origin !== work.selected.origin) return false;
-    const url = await tabUrl(ctx.document.tabId);
-    return url !== undefined && url !== ctx.live.url;
-  };
+  const leftIdp = (url: string | undefined) => idp && url !== undefined && url !== ctx.live.url;
   const left = () => {
     reconnectLeft(rt, work, ctx.live);
     return ctx.refuse("sso-in-progress", "idp:left");
   };
-  if (await leftIdp()) return left();
+  const moved = idp && leftIdp(await tabUrl(ctx.document.tabId));
+  if (superseded()) return stale;
+  if (moved) return left();
   const prior = work.live;
   /**
    * Ends the flow for `reason`, unless the tab left this IdP page while it was read, as a
@@ -452,10 +467,11 @@ export async function ssoAdmit(rt: Runtime, ctx: AdmitContext): Promise<Readines
    */
   const stop = async (reason: string, cancel = reason) => {
     const id = ctx.document.documentId;
-    if (
+    const departed =
       !work.leftWhileRead?.has(id) &&
-      (rt.documents.get(ctx.key) !== ctx.live || (await leftIdp()))
-    ) {
+      (rt.documents.get(ctx.key) !== ctx.live || leftIdp(await tabUrl(ctx.document.tabId)));
+    if (superseded()) return stale;
+    if (departed) {
       (work.leftWhileRead ??= new Set()).add(id);
       if (work.live === ctx.live) work.live = prior;
       return left();
@@ -464,14 +480,18 @@ export async function ssoAdmit(rt: Runtime, ctx: AdmitContext): Promise<Readines
     return ctx.refuse(reason);
   };
   work.live = ctx.live;
-  if (!(await ssoScope(rt, work))) {
-    if (await leftIdp()) {
+  const scope = await ssoScope(rt, work, ctx.live);
+  if (superseded()) return stale;
+  if (!scope) {
+    const url = await tabUrl(ctx.document.tabId);
+    if (superseded()) return stale;
+    if (leftIdp(url)) {
       if (work.live === ctx.live) work.live = prior;
       return left();
     }
     // An RP page after the IdP whose URL changed in place since it announced is asked to
     // announce again, as it now shows (ADR 0026, amendment of 2026-11-20).
-    if (ssoReturnMoved(rt, ctx.document.tabId, await tabUrl(ctx.document.tabId)))
+    if (ssoReturnMoved(rt, ctx.document.tabId, url))
       return ctx.refuse("sso-in-progress", "rp-return:moved");
     cancelSso(rt, ctx.document.tabId, "sso-scope-changed");
     return ctx.refuse("sso-scope-changed");
@@ -559,21 +579,25 @@ export async function ssoAdmit(rt: Runtime, ctx: AdmitContext): Promise<Readines
   const child = rt.attempts.get(ctx.document.tabId);
   // A person who closed the master password's window ends the flow, wherever the tab went.
   const reprompt = await ssoReprompt(rt, work, ctx.live, true);
+  if (rt.sso.flows.get(ctx.document.tabId) !== work) return stale;
   if (reprompt === "interrupted") return stop("sso-reprompt-required");
   if (reprompt !== "verified") {
     cancelSso(rt, ctx.document.tabId, "sso-reprompt-required");
     return ctx.refuse("sso-reprompt-required");
   }
+  if (superseded()) return stale;
   let value = await username(rt, work, ctx.live, true);
+  if (superseded()) return stale;
   if (!value) return stop("sso-username-unavailable");
   const parsed = v.safeParse(
     ssoIdpResultSchema,
     await send(rt, ctx.live, { type: "login.sso.idp", username: value }).catch(() => undefined),
   );
-  if (!parsed.success || !(await ssoScope(rt, work))) {
+  if (!parsed.success || !(await ssoScope(rt, work, ctx.live))) {
     value = undefined;
     return stop("sso-idp-unreadable", "sso-cancelled");
   }
+  if (superseded()) return stale;
   // The IdP's own login runs in the tab: it has not ended signed in or stopped, and it is
   // watched only for its result (ADR 0027).
   const childRuns =
@@ -599,11 +623,17 @@ export async function ssoAdmit(rt: Runtime, ctx: AdmitContext): Promise<Readines
       value = undefined;
       return ctx.refuse("sso-in-progress", "idp:pressed");
     }
-    if (!(await pauseNativeChild(rt, work))) {
+    const pausing = pauseNativeChild(rt, work);
+    const paused = await pausing;
+    // Keep a failed acknowledgement visible until this continuation can end the flow.
+    if (work.pausingChild === pausing) delete work.pausingChild;
+    if (rt.sso.flows.get(ctx.document.tabId) !== work) return stale;
+    if (!paused) {
       value = undefined;
       cancelSso(rt, ctx.document.tabId, "sso-native-detach-failed");
       return ctx.refuse("sso-native-detach-failed");
     }
+    if (superseded()) return stale;
     const pressed = await ssoPress(
       rt,
       work,
@@ -613,6 +643,7 @@ export async function ssoAdmit(rt: Runtime, ctx: AdmitContext): Promise<Readines
       { username: value, kind: parsed.output.kind },
     );
     value = undefined;
+    if (rt.sso.flows.get(ctx.document.tabId) !== work) return stale;
     if (!pressed) cancelSso(rt, ctx.document.tabId, "sso-idp-stopped");
     return { ok: false as const, reason: "sso-in-progress" };
   }

@@ -61,6 +61,8 @@ export type SsoWork = {
   choice?: UnsavedChoice;
   childId?: string;
   childRecord?: LoginAttemptMetadata;
+  /** Finite IdP steps share the pending withdrawal of this flow's native child. */
+  pausingChild?: Promise<boolean>;
   moved?: Promise<void>;
   movedAgain?: boolean;
   refresh?: LiveDocument;
