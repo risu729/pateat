@@ -10,10 +10,12 @@ import type { Runtime } from "../state";
  * step, or on the RP return, where its end waits for the flow's (ADR 0026, amendments of
  * 2026-11-18 and 2026-11-20).
  */
-export async function pauseNativeChild(rt: Runtime, work: SsoWork): Promise<boolean> {
+export function pauseNativeChild(rt: Runtime, work: SsoWork): Promise<boolean> {
+  // The child leaves the attempt map before the page confirms it stopped.
+  if (work.pausingChild) return work.pausingChild;
   const child = rt.attempts.get(work.rpLive.document.tabId);
   if (!child || child.metadata.id !== work.childId || !ssoChild(rt.sso, child.metadata))
-    return true;
+    return Promise.resolve(true);
   // Withdraw background authority synchronously, before any storage or content await.
   rt.attempts.delete(work.rpLive.document.tabId);
   work.childRecord =
@@ -32,21 +34,24 @@ export async function pauseNativeChild(rt: Runtime, work: SsoWork): Promise<bool
   const sameDocument =
     sameLoginDocument(child.live.document, work.live.document) &&
     child.live.token === work.live.token;
-  const cancelled = await send(
+  const cancellation = send(
     rt,
     child.live,
     sameDocument
       ? { type: "login.native.cancel", attemptId: child.metadata.id }
       : { type: "login.cancel" },
   ).catch(() => undefined);
-  await keep(rt, work.childRecord);
-  return (
-    !sameDocument ||
-    (cancelled !== null &&
-      typeof cancelled === "object" &&
-      "ok" in cancelled &&
-      cancelled.ok === true)
+  // Queue the detached record now, before a late reply could overwrite a later login.
+  work.pausingChild = Promise.all([cancellation, keep(rt, work.childRecord)]).then(
+    ([cancelled]) =>
+      !sameDocument ||
+      (cancelled !== null &&
+        typeof cancelled === "object" &&
+        "ok" in cancelled &&
+        cancelled.ok === true),
+    () => false,
   );
+  return work.pausingChild;
 }
 /**
  * On the RP return, withdraws the IdP child's execution authority at once; its record ends
