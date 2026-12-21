@@ -2050,18 +2050,17 @@ so Pateat fills the code the person sees in Bitwarden (owner, 2026-10-23: full
 parity). The whole key is lower-cased first. In an `otpauth://` URI the host is
 ignored, so `otpauth://hotp/…` is read as TOTP; the last of repeated parameters
 wins; unknown parameters (`image`, `counter`, `encoder`, …) are ignored; an
-unknown `algorithm` falls back to SHA1; `digits` is clamped to 0–10 (10 digits
-use the SDK's wrapped `u32` modulus); `period` is at least 1; a `digits` or
-`period` that is not a `u32` takes the default. `steam://` gives a
-five-character Steam code. Any character outside the Base32 alphabet, `=`
-included, is skipped, and the bits after the last whole byte are dropped, so a
-short secret gives an empty key, which still yields a code. Only an empty key,
-an `otpauth://` URI that does not parse or has no `secret`, and a key over 8,192
-characters (a memory bound) give `invalid-totp`. OTP seeds are not field values
-or inference inputs: a Text or Hidden custom field shaped like a key
-(`isTotpSeed`, a stricter test than the generator's) is flagged in the catalog,
-gives only codes for the `totp` slot and is never offered to generation or
-filled as text
+unknown `algorithm` falls back to SHA1; `digits` is clamped to 0–10; `period` is
+at least 1; a `digits` or `period` that is not a `u32` takes the default.
+`steam://` gives a five-character Steam code. Any character outside the Base32
+alphabet, `=` included, is skipped, and the bits after the last whole byte are
+dropped, so a short secret gives an empty key, which still yields a code. Only
+an empty key, an `otpauth://` URI that does not parse or has no `secret`, and a
+key over 8,192 characters (a memory bound) give `invalid-totp`. OTP seeds are
+not field values or inference inputs: a Text or Hidden custom field shaped like
+a key (`isTotpSeed`, a stricter test than the generator's) is flagged in the
+catalog, gives only codes for the `totp` slot and is never offered to generation
+or filled as text
 ([ADR 0027 amendment](adr/0027-per-account-login-routes.md#amendment-2026-10-23-a-totp-code-from-a-custom-field),
 owner 2026-10-23). Independent RFC 6238 and pinned upstream answers, clock
 boundaries and the packaged MV3 probe are the verification gates for this slice.
