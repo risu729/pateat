@@ -1828,7 +1828,8 @@ features Pateat uses:
   features actively, without a proposal per feature.
 - Approved before these rules and kept: the AI SDK's `experimental_decide` with
   `ai` pinned exactly ([integration conditions][integration]) and the
-  `@cloudflare/vite-plugin` beta described below.
+  `@cloudflare/vite-plugin` prereleases described below, used until the move
+  to its stable releases.
 
 [integration]: #integration-conditions-pending-candidates-remain-conditional
 
@@ -1866,21 +1867,18 @@ build and test dependencies are grouped and allow prereleases. For
 release age and select the numerically ordered `2.0.0-beta.v.N` series rather
 than follow the `beta` dist-tag. On 2026-11-18 the series moved to the
 numerically ordered `2.0.0-rc.N` release candidates, because cf 1.0.0-rc.0 and
-later refuse to build with an older plugin. The dedicated rule sets
-`ignoreUnstable: false`, `respectLatest: false` and
-`allowedVersions: /^2\.0\.0-rc\.[0-9]+$/`. This lets the shared preset's
-release-age filter select the highest eligible mature release candidate even
-when a newer one is too young. It needs neither the old commit-hash rollback
-workaround nor its rollback title override.
-
-The pattern deliberately excludes betas, hash builds, stable releases and other
-version series. Renovate will not report a transition to any of those through
-this rule. When reviewing Cloudflare dependency updates, compare the upstream
-[npm versions and dist-tags](https://www.npmjs.com/package/@cloudflare/vite-plugin?activeTab=versions)
-with the allowed series. If it changes, review compatibility and update this
-rule and the pin together; do not remove the release age to get an update. The
-local rule tests check the series boundary and require the committed pin to
-match it; they are not an upstream-release monitor.
+later refuse to build with an older plugin. On 2026-12-21 the plugin had shipped
+stable releases (2.0.0 on 2026-12-08, 2.2.0 on 2026-12-17) and cf 1.2.0 refused
+to build with `2.0.0-rc.10`, requiring `^2.0.0`
+([#1950](https://github.com/risu729/pateat/pull/1950)). The pin
+moved to the stable 2.2.0 with cf 1.2.0, and the dedicated rule now sets
+`ignoreUnstable: true`, so the plugin takes stable releases only while the rest
+of the group still allows prereleases; the release age stays with the shared
+preset; a new major arrives as its own Renovate PR for review. The local rule
+tests check the rule and that both committed pins are the same stable release;
+they are not an upstream-release monitor. If cf ever requires a plugin
+prerelease again, review compatibility and update this rule and the pins
+together; do not remove the release age to get an update.
 
 TypeScript, its shared preset and type packages are grouped so peer requirements
 can be reviewed together. `ai` and the `@ai-sdk/*` packages are grouped into one
