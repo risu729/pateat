@@ -24,6 +24,18 @@ test("only the production manifest of the packaged version is released", () => {
     host_permissions: ["https://*/*", "http://*/*"],
   };
   verifyManifest(manifest, "0.1.0");
+  verifyManifest({ ...manifest, permissions: ["storage", "offscreen", "alarms", "idle"] }, "0.1.0");
+  const managed = {
+    ...manifest,
+    name: "Pateat",
+    permissions: ["storage", "offscreen", "alarms", "idle", "nativeMessaging"],
+  };
+  // A key alone cannot turn the managed build into an ordinary release.
+  assert.throws(() => verifyManifest(managed, "0.1.0"));
+  assert.throws(() => verifyManifest({ ...manifest, permissions: ["nativeMessaging"] }, "0.1.0"));
+  assert.throws(() =>
+    verifyManifest({ ...manifest, optional_permissions: ["nativeMessaging"] }, "0.1.0"),
+  );
   assert.throws(() => verifyManifest(manifest, "0.2.0"), /another version/u);
   // The probe build has no fixed key and reaches the local fixture server.
   assert.throws(() => verifyManifest({ ...manifest, key: undefined }, "0.1.0"));

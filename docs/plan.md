@@ -1374,14 +1374,19 @@ Once the fixes have settled:
   ([extension releases](delivery.md#extension-releases); owner, 2026-11-03 03:19
   UTC). The bot App `risu729-pateat-bot` (named `pateat-release-bot` until
   2026-12-18) is set up (2026-11-03). The source is the tag's own archive plus
-  the SDK's upstream link ([release source](sdk-source.md#release-source)).
-  Open: loading the first release's ZIP in the owner's Chrome. The owner has a
-  Chrome Web Store developer account and will also publish there if the store's
-  policies allow it (2026-10-11). The owner accepted on 2026-10-11 (18:36 UTC)
-  that a store item gets a store-assigned extension ID, so devices pair again,
-  and that the store requires a privacy policy and a Limited Use statement;
-  drafts of both are on the docs website's privacy page
-  (`apps/docs/src/privacy.md`), not reviewed by the owner yet. Risk: the
+  the SDK's upstream link ([release source](sdk-source.md#release-source)). Hold
+  `v0.1.0` until the ordinary ZIP and the
+  [managed CRX](delivery.md#managed-extension-packaging) are built and verified
+  together. The managed packer accepts a synthetic extension. Connecting the
+  managed host, checking both builds and attaching both to one release with
+  their checksums remain open. The first release's ZIP still needs testing in
+  the owner's Chrome. The owner has a Chrome Web Store developer account and
+  will also publish there if the store's policies allow it (2026-10-11). The
+  owner accepted on 2026-10-11 (18:36 UTC) that a store item gets a
+  store-assigned extension ID, so devices pair again, and that the store
+  requires a privacy policy and a Limited Use statement; drafts of both are on
+  the docs website's privacy page (`apps/docs/src/privacy.md`), not reviewed by
+  the owner yet. Risk: the
   [MV3 code rules](https://developer.chrome.com/docs/webstore/program-policies/mv3-requirements)
   forbid "building an interpreter to run complex commands fetched from a remote
   source, even if those commands are fetched as data". A reviewer may count

@@ -1,12 +1,13 @@
 # CI and server delivery
 
 Status: CI and guarded server delivery after main CI are implemented, and the
-service has been released automatically to `pateat.takuk.me` since 2026-10-11. A
-manual workflow packs an extension release as a draft GitHub Release
-([extension releases](#extension-releases)); no extension release has been
-drafted or published yet. Automatic extension releases, Chrome Web Store
-publishing if its policies allow, and a mode without the service are planned for
-[phase 3](plan.md#phase-3-public-release).
+service has been released automatically to `pateat.takuk.me` since 2026-10-11.
+Main pushes update the [extension release PR](#extension-releases). Merging
+that PR triggers tagging, packing and publication. A manual dry run only
+packs the artifacts. Hold the first release until the
+[managed extension](#managed-extension-packaging) is ready. Chrome Web Store
+publishing if its policies allow and a mode without the service are planned
+for [phase 3](plan.md#phase-3-public-release).
 
 ## Current foundation workflows
 
@@ -313,9 +314,11 @@ with release-plz (owner, 2026-11-03 03:19 UTC:
    starts. `bun.lock` keeps the old workspace version, which installs accept.
 2. Merging the release PR is the release. On that push the same job tags
    `v<version>` at the merge commit and creates a draft GitHub Release with the
-   changelog section. Only the owner merges a release PR, or an agent on the
-   owner's word; the rule that an agent merges its own green PRs does not cover
-   it.
+   changelog section. The owner authorized an agent to merge the release PR
+   (「release-please PRはエージェントがマージでいいと思う」). Review it under
+   the [merge rules](#merging) and check both builds before merging. Hold
+   the first release until the [managed extension](#managed-extension-packaging)
+   is ready.
 3. The `Pack` job (read-only token) checks out that commit, installs the locked
    tools and dependencies, runs `mise run check:sdk-source` and
    `mise run //apps/extension:zip` with `PATEAT_RELEASE=true`, the release build
@@ -361,7 +364,8 @@ check a release's files before merging its release PR.
 
 The pack script refuses a dirty checkout, another revision than
 `PATEAT_REVISION`, and a manifest that is not the production build of that
-version (fixed `key`, HTTP(S) host access). It writes to
+version (fixed `key`, HTTP(S) host access, no required or optional
+`nativeMessaging`). It writes to
 `dist/extension-release/`:
 
 - `pateat-<version>-chrome.zip`: the built extension.
@@ -376,6 +380,53 @@ packages, and the SDK's upstream archive (owner, 2026-11-03 12:45 UTC:
 「一般より手厚くするの不要なため、できるだけ配布物が小さくなるようにして」;
 [release source](sdk-source.md#release-source)). Releases are never deleted
 (owner, 2026-11-03 12:34 UTC, "ずっと残す").
+
+### Managed extension packaging
+
+The
+[managed release decision](adr/0093-recludat-managed-vault.md#amendment-managed-releases-2026-12-20)
+requires the regular ZIP and a separate CRX on the same release. The workflow
+above still publishes only the ZIP with its checksums. The managed host and
+build are pending. The [packer](../.github/scripts/managed-release.mjs) can
+already exercise Chrome on a synthetic managed build.
+
+In a clean, disposable Linux checkout, put that build in
+`apps/extension/.output/managed-chrome-mv3/`. Use an isolated temporary
+filesystem for Chrome and pass the absolute path to a trusted Chrome binary.
+
+```sh
+mise exec -- node .github/scripts/managed-release.mjs pack /opt/google/chrome/chrome
+```
+
+The CLI uses the same checkout and version checks as the ZIP packer. It
+requires the managed MV3 manifest, including `nativeMessaging`, with no
+fixed key or update URL. It rejects links and PEM files, stages a private
+copy, and asks Chrome to pack it with a fresh key. It removes the temporary
+copy, key and profile before writing `pateat-<version>-managed.crx` and
+`SHA256SUMS` to a new `dist/managed-release/` directory. It reports the
+revision, file name, extension ID and digest. Never upload the staging area.
+
+In three isolated Linux runs on 2026-12-20, Chrome Stable 159.0.8154.112
+installed a synthetic MV3 extension packaged this way. The installed ID
+matched the packer's prediction each time and differed between runs.
+These runs exercised no real account or managed login.
+
+Some Chrome helpers outlived the packer and recreated an empty profile
+directory after cleanup. Capturing the helper output streams privately
+lets the pack step wait for them to close before removing the work area.
+On 2026-12-21, three more isolated packs with the same Chrome version
+left no profile or key and passed independent CRX signature and ID checks.
+The workflow must still use a disposable filesystem.
+
+A clean checkout cannot establish the source of ignored `.output` files.
+For the first release, start with empty outputs and build and pack both
+variants from the same revision in one read-only job. Inspect the managed
+bundle and complete the
+[managed browser checks](plan.md#phase-4-issues-and-work-as-needed). Include
+both files in one checksum list and cover both with the
+[release source](sdk-source.md#release-source). Publish only after checking
+all three assets on the draft. The local CLI checks the packer's output
+format. The consumer still needs to verify provenance and signatures.
 
 ## Repository configuration
 
