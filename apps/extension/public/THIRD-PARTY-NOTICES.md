@@ -146,9 +146,9 @@ THE SOFTWARE.
 
 ## tldts and tldts-core
 
-URI matching uses tldts 7.6.9 and tldts-core 7.6.9.
+URI matching uses tldts 7.6.10 and tldts-core 7.6.10.
 Both packages use the following MIT license.
-[Pinned source](https://github.com/remusao/tldts/tree/v7.6.9).
+[Pinned source](https://github.com/remusao/tldts/tree/v7.6.10).
 
 Copyright (c) 2017 Thomas Parisot, 2018 Rémi Berson
 
@@ -223,8 +223,8 @@ SOFTWARE.
 
 ## Lucide icons
 
-Extension pages use icons from lucide-react 1.55.0.
-[Pinned source](https://github.com/lucide-icons/lucide/tree/1.55.0).
+Extension pages use icons from lucide-react 1.94.0.
+[Pinned source](https://github.com/lucide-icons/lucide/tree/1.94.0).
 
 ISC License
 
@@ -362,9 +362,9 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ## @webext-core/messaging and zero-serialize-error
 
-Messages to the background use @webext-core/messaging 4.0.0 and its dependency
+Messages to the background use @webext-core/messaging 4.0.2 and its dependency
 @aklinker1/zero-serialize-error 1.0.2.
-[Pinned source](https://github.com/aklinker1/webext-core/tree/messaging-v4.0.0)
+[Pinned source](https://github.com/aklinker1/webext-core/tree/messaging-v4.0.2)
 and
 [pinned source](https://github.com/aklinker1/zero-serialize-error/tree/v1.0.2).
 Both packages use the following MIT license.
