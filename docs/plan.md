@@ -1496,8 +1496,11 @@ still open on 2026-10-11.
   authenticated host, inspect its dependency graph, permissions and logs,
   and verify the full login and passkey bridges in a browser with the same
   synthetic vault as the local extension. Include cancellation, page
-  replacement, restart, interrupted sync, key rotation and revocation. No
-  installed-browser or real-account result is claimed.
+  replacement, restart, interrupted sync, key rotation and revocation.
+  [Session tests](../apps/extension/src/vault/recludat-session.test.ts)
+  cover catalog reuse on one injected connection. Checking all enabled
+  connections before selection and release remains open. No installed-browser
+  or real-account result is claimed.
 - From the [external review](research/2026-10-13-external-review.md): a
   scheduled purge of the inference log, which since 2026-10-18 keeps every row
   one year (a trigger is a deployment change the owner approves); and syncing

@@ -3,7 +3,8 @@
 Status: accepted by the owner on 2026-12-20 at 11:35 UTC
 (「pateatに実装もしていいですよ」). The extension adapter is implemented for
 synthetic use with an injected client. The installed extension still uses its
-local vault. This amends [ADR 0001](0001-local-login-boundary.md),
+local vault. The [catalog amendment](#amendment-catalog-reuse-2026-12-20)
+adds session-only reuse. This amends [ADR 0001](0001-local-login-boundary.md),
 [ADR 0007](0007-existing-passkey-assertions.md) and
 [ADR 0021](0021-account-choice-outside-settings.md) for the managed backend
 only.
@@ -63,6 +64,22 @@ revocation checks and a review of the packaged extension before enabling a
 managed browser. Service failure stops remote use. Never fall back to a local
 connection or another account to complete an operation. See the
 [remaining acceptance checks](../plan.md#phase-4-issues-and-work-as-needed).
+
+### Amendment: Catalog reuse (2026-12-20)
+
+The owner approved reuse at 20:02 UTC (「そうね、それがよさそう。」).
+Keep a complete, verified metadata catalog in trusted extension memory per
+connection and launch. Recheck freshness and revocation on every choice,
+including a default, a sole candidate or no match. Fetch all pages on first
+use and after a change. Preserve Pateat's existing URL matching and selection
+rules. A server-side site search could omit alternatives or credentials
+without saved URIs.
+
+The [session adapter](../architecture.md#managed-catalog-sessions) implements
+this for an injected connection. It never caches released values or signatures.
+Reusing one catalog saves page transfers while keeping a complete list in
+memory until invalidation or shutdown. The authenticated host and checks
+across all enabled connections remain prerequisites for activation.
 
 ## Alternatives
 
