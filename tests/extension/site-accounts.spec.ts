@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import type { CustomAccountVariant } from "../../packages/bitwarden/src/__fixtures__/connection";
+import type { CustomAccountVariant } from "../../apps/extension/test/bitwarden/connection";
 import {
   beginInput,
   settingsRequest,

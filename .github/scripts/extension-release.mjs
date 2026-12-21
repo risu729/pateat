@@ -39,11 +39,20 @@ export function sha256(contents) {
 }
 
 /**
- * The release text after release-please's changelog. The source is the tag's own GitHub
- * archive ("Source code" on the release page) and the SDK's upstream archive at the
- * commit the bundled package names (docs/sdk-source.md#release-source).
+ * The release text after release-please's changelog. Link the matching provider
+ * release and SDK source commit alongside the tag's own GitHub archive
+ * ("Source code" on the release page, docs/sdk-source.md#release-source).
  */
-export function releaseNotes({ version, revision, tag, repository, run, sdk, zip }) {
+export function releaseNotes({
+  version,
+  revision,
+  tag,
+  repository,
+  run,
+  sdk,
+  providerVersion,
+  zip,
+}) {
   const repo = `https://github.com/${repository}`;
   return `Pateat ${version} for Chrome, built from [\`${revision.slice(0, 12)}\`](${repo}/commit/${revision}) by [workflow run ${run.id}](${run.url}).
 
@@ -51,6 +60,8 @@ export function releaseNotes({ version, revision, tag, repository, run, sdk, zip
   \`chrome://extensions\` in developer mode.
 - Source: "Source code" below is the repository at \`${tag}\`, with its lockfiles and
   [build instructions](${repo}/blob/${revision}/docs/sdk-source.md#build-and-installation).
+  The [Recludat provider source for v${providerVersion}](https://github.com/risu729/recludat/archive/refs/tags/v${providerVersion}.tar.gz)
+  includes the shared WebAuthn and provider implementation.
   The bundled \`${sdk.package}@${sdk.version}\` is built from
   [bitwarden/sdk-internal at \`${sdk.revision.slice(0, 12)}\`](${sdkRepository}/tree/${sdk.revision})
   ([archive](${sdkRepository}/archive/${sdk.revision}.tar.gz)); the other packages are
@@ -91,7 +102,7 @@ export async function pack({ env = process.env } = {}) {
     (await stat(zipPath)).mtimeMs >= (await stat(manifestPath)).mtimeMs,
     `${zipPath} is older than the build; run mise run //apps/extension:zip`,
   );
-  const { version: sdkVersion, revision: sdkRevision } = readBitwardenSdkSource();
+  const { version: sdkVersion, revision: sdkRevision, providerVersion } = readBitwardenSdkSource();
   const sdk = { package: "@bitwarden/sdk-internal", version: sdkVersion, revision: sdkRevision };
 
   // Never merge an earlier release into this one.
@@ -112,7 +123,7 @@ export async function pack({ env = process.env } = {}) {
   await writeFile(`${releasePath}/SHA256SUMS`, `${zip.sha256}  ${zip.name}\n`);
   await writeFile(
     `${releasePath}/notes.md`,
-    releaseNotes({ version, revision, tag, repository, run, sdk, zip }),
+    releaseNotes({ version, revision, tag, repository, run, sdk, providerVersion, zip }),
   );
   if (env.GITHUB_OUTPUT)
     await appendFile(env.GITHUB_OUTPUT, `version=${version}\ntag=${tag}\n`, "utf8");

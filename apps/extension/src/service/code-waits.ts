@@ -1,3 +1,4 @@
+import { fromBase64Url } from "@risu729/recludat-provider/webauthn";
 import {
   MAX_CODE_WAIT_SENDERS,
   MAX_CODE_WAIT_TITLE,
@@ -19,7 +20,6 @@ import {
 } from "@pateat/contracts";
 import { registrableSite } from "@pateat/contracts/site";
 import * as v from "valibot";
-import { fromBase64Url } from "../passkeys/encoding";
 import type { SessionItem } from "../passkeys/sign-ins";
 import type { ServiceConnection } from "./runtime";
 import { createServiceCall } from "./service-call";

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { maxTargetUrlLength } from "@pateat/bitwarden";
+import { maxTargetUrlLength } from "@risu729/recludat-provider";
 import { parseLoginRecipe, type LoginStep } from "@pateat/contracts";
 import { vaultFailure } from "../../vault/record";
 import type { LiveUriMatcher } from "../../vault/site-candidates";

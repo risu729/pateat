@@ -1,5 +1,5 @@
 import { expect, it, vi, type Mock } from "vitest";
-import type { BitwardenTransportOptions } from "@pateat/bitwarden";
+import type { BitwardenTransportOptions } from "@risu729/recludat-provider";
 import type { CryptoHost } from "../../../src/crypto/host";
 import type { VaultEntry } from "../../../src/vault/record";
 import { activeEntry, lockedEntry } from "../../../src/vault/__fixtures__/vault";

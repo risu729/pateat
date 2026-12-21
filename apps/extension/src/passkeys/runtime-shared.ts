@@ -1,6 +1,5 @@
+import { type PasskeyPolicy } from "@risu729/recludat-provider/webauthn";
 import { senderDocumentOrigin } from "../messaging/sender";
-
-import { type PasskeyPolicy } from "./policy";
 
 import { type RelatedOrigins } from "./related-origins";
 import { type PasskeyCandidate, type PasskeyCandidates, type PasskeyDisplay } from "./select";

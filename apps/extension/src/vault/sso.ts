@@ -1,4 +1,4 @@
-import type { BitwardenResult } from "@pateat/bitwarden";
+import type { BitwardenResult } from "@risu729/recludat-provider";
 import type { CryptoHost } from "../crypto/host";
 import type { HostSessionRef } from "../crypto/wire";
 import type {

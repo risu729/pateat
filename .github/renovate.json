@@ -27,6 +27,11 @@
       "description": "Review compiler upgrades alongside the shared preset's peer requirements.",
       "matchPackageNames": ["typescript", "npm:typescript", "@risu729/tsconfigs", "@types/**"],
       "groupName": "typescript"
+    },
+    {
+      "description": "Recludat releases the shared provider and managed client together. Source checks require matching versions.",
+      "matchPackageNames": ["@risu729/recludat-client", "@risu729/recludat-provider"],
+      "groupName": "recludat"
     }
   ]
 }

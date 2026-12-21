@@ -1,7 +1,7 @@
 # ADR 0005: Use the official OSS SDK for local Bitwarden cryptography
 
 Status: approved by the owner; implementation and compatibility verification in
-progress.
+progress. Amended by [ADR 0094](0094-recludat-packages.md) on 2026-12-20.
 
 Date: 2026-10-10
 
@@ -130,6 +130,13 @@ checking their checksums. The checksum guards against a server that moves
 another field's ciphertext of the same key into a URI; that protection now
 rests, as in the official clients, on item keys and security state version 2,
 which Bitwarden is migrating accounts to. The three checks are removed.
+
+## Amendment: Provider implementation ownership (2026-12-20)
+
+[ADR 0094](0094-recludat-packages.md) transfers provider HTTP, account
+admission, SDK integration and their unit tests to the Recludat provider
+package. The local cryptographic boundary, SDK selection and Pateat's
+responsibility for checking the packaged extension still apply.
 
 ## Sources
 

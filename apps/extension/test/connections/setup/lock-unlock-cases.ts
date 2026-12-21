@@ -2,14 +2,8 @@ import { expect, it, vi } from "vitest";
 import type { VaultApplyHold } from "../../../src/connections/auto-sync";
 import { parseSetupReply } from "../../../src/connections/wire";
 import type { ConnectionSetupDependencies } from "../../../src/connections/types";
-import {
-  accountNow,
-  accountProfile,
-} from "../../../../../packages/bitwarden/src/__fixtures__/account";
-import {
-  legacyItemKey,
-  v1Password,
-} from "../../../../../packages/bitwarden/src/__fixtures__/crypto";
+import { accountNow, accountProfile } from "../../bitwarden/account";
+import { legacyItemKey, v1Password } from "../../bitwarden/crypto";
 import { activeEntry, lockedEntry } from "../../../src/vault/__fixtures__/vault";
 import type { VaultEntry } from "../../../src/vault/record";
 import { createLocalVaultManager, type VaultCryptoHost } from "../../../src/vault/manager";

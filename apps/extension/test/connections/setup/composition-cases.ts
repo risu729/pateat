@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
 import type { SetupBegin } from "../../../src/connections/types";
-import { accountProfile } from "../../../../../packages/bitwarden/src/__fixtures__/account";
-import { rawCustomAccount } from "../../../../../packages/bitwarden/src/__fixtures__/connection";
-import { v1Email, v1Password } from "../../../../../packages/bitwarden/src/__fixtures__/crypto";
+import { accountProfile } from "../../bitwarden/account";
+import { rawCustomAccount } from "../../bitwarden/connection";
+import { v1Email, v1Password } from "../../bitwarden/crypto";
 import type { SetupTestContext } from "./context";
 
 export function registerCompositionCases({
@@ -104,7 +104,7 @@ export function registerCompositionCases({
     expect(h.host.deriveAuthentication).not.toHaveBeenCalled();
     expect(h.manager.accept).not.toHaveBeenCalled();
   });
-  // packages/bitwarden's transport tests prove which roots are inadmissible.
+  // The provider's transport tests prove which roots are inadmissible.
   it("rejects an invalid configured root before permission or HTTP", async () => {
     const h = harness();
     const environment = { kind: "self-hosted", baseUrl: "http://vault.example" } as const;

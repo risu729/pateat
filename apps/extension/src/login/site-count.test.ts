@@ -1,4 +1,4 @@
-import type { LocalVaultMetadata } from "@pateat/bitwarden";
+import type { LocalVaultMetadata } from "@risu729/recludat-provider";
 import type { SettingsChangeCause, SettingsSnapshot, VaultCatalog } from "@pateat/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UriCandidates } from "../crypto/wire";

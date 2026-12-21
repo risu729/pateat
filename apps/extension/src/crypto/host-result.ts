@@ -1,5 +1,6 @@
+import { fromBase64Url } from "@risu729/recludat-provider/webauthn";
 import * as v from "valibot";
-import { localVaultMetadataSchema, type LocalCryptoSession } from "@pateat/bitwarden";
+import { localVaultMetadataSchema, type LocalCryptoSession } from "@risu729/recludat-provider";
 import {
   customDigestsSchema,
   loginUsernamesSchema,
@@ -16,7 +17,6 @@ import {
   type UnusableItem,
 } from "./wire";
 import { validSsoResult } from "./sso-result";
-import { fromBase64Url } from "../passkeys/encoding";
 
 export type OpenedHostSession = {
   session: HostSessionRef;

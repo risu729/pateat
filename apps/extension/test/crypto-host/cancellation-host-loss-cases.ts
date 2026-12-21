@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import type { HostUnlock } from "../../src/crypto/wire";
-import { accountUserId } from "../../../../packages/bitwarden/src/__fixtures__/account";
-import { v1Password } from "../../../../packages/bitwarden/src/__fixtures__/crypto";
+import { accountUserId } from "../bitwarden/account";
+import { v1Password } from "../bitwarden/crypto";
 import type { CryptoHostTestContext } from "./context";
 
 export function registerCancellationHostLossCases({

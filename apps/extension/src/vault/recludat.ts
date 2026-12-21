@@ -1,10 +1,9 @@
+import { equalBytes, sha256, type PasskeyAssertion } from "@risu729/recludat-provider/webauthn";
 import * as v from "valibot";
 import { canonicalJson } from "@pateat/contracts";
-import type { LocalFieldValue } from "@pateat/bitwarden";
+import type { LocalFieldValue } from "@risu729/recludat-provider";
 import { createRegexRunner, type RegexRunner } from "../crypto/regex";
-import { equalBytes, sha256 } from "../passkeys/encoding";
 import type { LoginFieldSource } from "../login/vault";
-import type { PasskeyAssertion } from "../passkeys/assertion";
 import {
   accountSchema,
   admitCatalog,

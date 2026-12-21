@@ -1,4 +1,4 @@
-import { loadBrowserCryptoSdk } from "../../../../packages/bitwarden/src/browser-sdk";
+import { loadBrowserCryptoSdk } from "@risu729/recludat-provider/browser-sdk";
 
 export async function initializeSyntheticCryptoHost() {
   // SDK error logging can include panic details. Only fixed evidence messages leave

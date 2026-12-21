@@ -2,7 +2,7 @@
 // by itself on a registrable site, in all of its tabs. Normal and incognito windows share
 // `storage.session` in spanning mode but not cookies, so each keeps its own pause.
 import * as v from "valibot";
-import { domainKey } from "@pateat/bitwarden";
+import { domainKey } from "@risu729/recludat-provider";
 import {
   isSiteAllowed,
   isSiteExcluded,

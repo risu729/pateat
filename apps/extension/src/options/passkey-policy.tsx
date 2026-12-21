@@ -1,8 +1,8 @@
+import { INITIAL_PASSKEY_POLICY, type PasskeyPolicy } from "@risu729/recludat-provider/webauthn";
 import type { LocalSettings } from "@pateat/contracts";
 import { Info } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n";
-import { INITIAL_PASSKEY_POLICY, type PasskeyPolicy } from "../passkeys/policy";
 import { checkClass, Panel, StatusLines } from "./ui";
 
 export const PASSKEYS_SECTION = "passkeys";

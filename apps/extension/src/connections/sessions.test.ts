@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
-import type { BitwardenTransport, PasswordTokenOutcome } from "@pateat/bitwarden";
+import type { BitwardenTransport, PasswordTokenOutcome } from "@risu729/recludat-provider";
 import {
   accountNow,
   accountProfile,
   accountUserId,
   syntheticJwt,
-} from "../../../../packages/bitwarden/src/__fixtures__/account";
-import { rawV1Account } from "../../../../packages/bitwarden/src/__fixtures__/account";
-import { v1Email } from "../../../../packages/bitwarden/src/__fixtures__/crypto";
+} from "../../test/bitwarden/account";
+import { rawV1Account } from "../../test/bitwarden/account";
+import { v1Email } from "../../test/bitwarden/crypto";
 import { memorySessionStore } from "./__fixtures__/sessions";
 import { admitProviderSession } from "./session-record";
 import { createProviderSessions, type RefreshReport } from "./sessions";

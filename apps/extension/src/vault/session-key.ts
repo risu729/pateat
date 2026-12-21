@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import { decodeBase64 } from "@pateat/bitwarden";
+import { decodeBase64 } from "@risu729/recludat-provider";
 import { storage } from "wxt/utils/storage";
 
 /**

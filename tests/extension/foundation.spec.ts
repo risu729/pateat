@@ -247,14 +247,24 @@ test("production package permits local storage, the crypto host and the HTTPS lo
 
 test("production and probe notices identify the bundled SDK's exact corresponding source", async () => {
   const lock = await readFile(resolve(repository, "bun.lock"), "utf8");
-  const version = /"@bitwarden\/sdk-internal": \["@bitwarden\/sdk-internal@([^"]+)"/u.exec(
+  const version =
+    /"@risu729\/recludat-provider\/@bitwarden\/sdk-internal": \["@bitwarden\/sdk-internal@([^"]+)"/u.exec(
+      lock,
+    )?.[1] ?? /"@bitwarden\/sdk-internal": \["@bitwarden\/sdk-internal@([^"]+)"/u.exec(lock)?.[1];
+  expect(version).toBeTruthy();
+  const providerVersion =
+    /"@risu729\/recludat-provider": \["@risu729\/recludat-provider@([^"]+)"/u.exec(lock)?.[1];
+  expect(providerVersion).toMatch(/^\d+\.\d+\.\d+$/u);
+  const clientVersion = /"@risu729\/recludat-client": \["@risu729\/recludat-client@([^"]+)"/u.exec(
     lock,
   )?.[1];
-  expect(version).toBeTruthy();
+  expect(clientVersion).toBe(providerVersion);
+  const providerPath = createRequire(resolve(repository, "apps/extension/package.json")).resolve(
+    "@risu729/recludat-provider/package.json",
+  );
+  expect(JSON.parse(await readFile(providerPath, "utf8")).version).toBe(providerVersion);
   const installed = dirname(
-    createRequire(resolve(repository, "packages/bitwarden/package.json")).resolve(
-      "@bitwarden/sdk-internal/package.json",
-    ),
+    createRequire(providerPath).resolve("@bitwarden/sdk-internal/package.json"),
   );
   const installedPackage = JSON.parse(await readFile(resolve(installed, "package.json"), "utf8"));
   expect(installedPackage.version).toBe(version);
@@ -273,6 +283,10 @@ test("production and probe notices identify the bundled SDK's exact correspondin
       for (const record of [legal, notices]) {
         expect(record).toContain(revision);
         expect(record).not.toContain("__PATEAT_BITWARDEN_SDK_");
+        expect(record).not.toContain("__PATEAT_RECLUDAT_PROVIDER_VERSION__");
+        expect(record).toContain(
+          `https://github.com/risu729/recludat/archive/refs/tags/v${providerVersion}.tar.gz`,
+        );
         expect(record).toContain(
           `https://github.com/bitwarden/sdk-internal/archive/${revision}.tar.gz`,
         );

@@ -1,12 +1,9 @@
 import { deleteDB } from "idb";
 import * as v from "valibot";
-import type { BitwardenTransportOptions } from "@pateat/bitwarden";
-import {
-  accountProfile,
-  accountUserId,
-} from "../../../../packages/bitwarden/src/__fixtures__/account";
-import { rawCustomAccount } from "../../../../packages/bitwarden/src/__fixtures__/connection";
-import { v1Email } from "../../../../packages/bitwarden/src/__fixtures__/crypto";
+import type { BitwardenTransportOptions } from "@risu729/recludat-provider";
+import { accountProfile, accountUserId } from "../../test/bitwarden/account";
+import { rawCustomAccount } from "../../test/bitwarden/connection";
+import { v1Email } from "../../test/bitwarden/crypto";
 import {
   createVaultDatabase,
   PROVIDER_SESSIONS_STORE,

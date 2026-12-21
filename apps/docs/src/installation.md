@@ -90,11 +90,11 @@ covers the rest of the toolchain.
 ## Source code and license
 
 The Pateat extension is free software under the GNU General Public License
-version 3 only. It includes the official Bitwarden SDK, used under its GPLv3
-option. A release comes with its
-[Corresponding Source](https://github.com/risu729/pateat/blob/main/docs/sdk-source.md):
-the Pateat source at the released commit and the exact Bitwarden SDK source it
-was built from. See
+version 3 only. It runs the Recludat provider locally and uses the official
+Bitwarden SDK under its GPLv3 option. Each release links its
+[Corresponding Source](https://github.com/risu729/pateat/blob/main/docs/sdk-source.md),
+including the released Pateat commit and the exact Recludat provider and
+Bitwarden SDK sources used in that build. See
 [licensing](https://github.com/risu729/pateat/blob/main/LICENSING.md).
 
 ## Chrome Web Store

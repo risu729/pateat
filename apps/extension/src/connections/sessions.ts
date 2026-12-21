@@ -1,4 +1,8 @@
-import type { BitwardenProfile, BitwardenTransport, PasswordTokenOutcome } from "@pateat/bitwarden";
+import type {
+  BitwardenProfile,
+  BitwardenTransport,
+  PasswordTokenOutcome,
+} from "@risu729/recludat-provider";
 import { vaultFailure, type VaultErrorCode, type VaultResult } from "../vault/record";
 import {
   authenticatedFrom,

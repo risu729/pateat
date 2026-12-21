@@ -9,7 +9,7 @@ import {
   inspectSetupPersistence,
 } from "./connection-fixture";
 import { excludedFieldReference } from "../../packages/contracts/src/index";
-import { v1Password } from "../../packages/bitwarden/src/__fixtures__/crypto";
+import { v1Password } from "../../apps/extension/test/bitwarden/crypto";
 
 test("manual options setup accepts real SDK data and restores value-free catalog offline after full profile closure", async () => {
   await withVaultProfile(async (open, requests) => {

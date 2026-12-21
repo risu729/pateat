@@ -4,7 +4,7 @@ import {
   siteDefaultConnection,
   type VaultItemMetadata,
 } from "@pateat/contracts";
-import type { LocalFieldValue } from "@pateat/bitwarden";
+import type { LocalFieldValue } from "@risu729/recludat-provider";
 import { matchLoginUris } from "../crypto/uri-candidates";
 import type { RegexRunner } from "../crypto/regex";
 import { findLiveSiteCandidates } from "./site-candidates";

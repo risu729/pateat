@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { maxTargetUrlLength } from "@pateat/bitwarden";
+import { matchBitwardenLoginUris, maxTargetUrlLength } from "@risu729/recludat-provider";
 import {
   createDefaultSettings,
+  DUMMY_VAULT_CATALOG,
   resolveSiteAccount,
   type LocalSettings,
   type VaultCatalog,
@@ -347,4 +348,33 @@ describe("live provider URI candidates", () => {
       true,
     );
   });
+});
+
+describe("URI candidate matching is separate from the existing destination grant", () => {
+  it.each([
+    { uri: "https://bank.example", match: 2, target: "https://bank.example.evil.test/login" },
+    { uri: "https://bank.example", match: 0, target: "http://bank.example/login" },
+    { uri: "https://bank.example", match: 0, target: "https://bank.example:8443/login" },
+  ])(
+    "a permissive provider match cannot change the allowed origin case %#",
+    ({ uri, match, target: targetUrl }) => {
+      expect(matchBitwardenLoginUris([{ uri, match }], targetUrl)).toMatchObject({
+        ok: true,
+        data: { matched: true },
+      });
+      const policy = createDefaultSettings();
+      // Even an explicit site selection cannot expand this item's allowed origin.
+      policy.siteDefaults.push({
+        origin: new URL(targetUrl).origin,
+        provider: "dummy",
+        server: "cloud-us",
+        userId: "demo-personal-account",
+        itemId: "primary",
+      });
+      expect(resolveSiteAccount(policy, DUMMY_VAULT_CATALOG, targetUrl)).toEqual({
+        ok: false,
+        reason: "item-origin-mismatch",
+      });
+    },
+  );
 });

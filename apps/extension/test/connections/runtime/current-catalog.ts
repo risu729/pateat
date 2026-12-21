@@ -3,7 +3,7 @@ import type { CryptoHost } from "../../../src/crypto/host";
 import type { HostSessionRef } from "../../../src/crypto/wire";
 import type { VaultEntry } from "../../../src/vault/record";
 import { activeEntry } from "../../../src/vault/__fixtures__/vault";
-import { accountProfile } from "../../../../../packages/bitwarden/src/__fixtures__/account";
+import { accountProfile } from "../../bitwarden/account";
 import { createConnectionRuntime } from "../../../src/connections/runtime";
 
 export function registerCurrentCatalogCases({ stored }: { stored: { entry: VaultEntry | null } }) {

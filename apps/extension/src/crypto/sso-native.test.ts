@@ -1,24 +1,12 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { createCipheriv, createHmac } from "node:crypto";
-import { createRequire } from "node:module";
-import {
-  createLocalCryptoSession,
-  type LocalCryptoSession,
-  type LocalCryptoSdk,
-} from "@pateat/bitwarden";
-import {
-  legacyCipher,
-  legacyItemKey,
-} from "../../../../packages/bitwarden/src/__fixtures__/crypto";
-import { preparedVault } from "../../../../packages/bitwarden/src/__fixtures__/unlock";
+import { createLocalCryptoSession, type LocalCryptoSession } from "@risu729/recludat-provider";
+import { legacyCipher, legacyItemKey } from "../../test/bitwarden/crypto";
+import { nodeSdk as sdk } from "../../test/bitwarden/node-sdk";
+import { preparedVault } from "../../test/bitwarden/unlock";
 import { describeSsoMethods, findSsoCandidates, type SsoWorkerState } from "./sso";
 import { importDigestKey } from "./custom-digest";
-import { toBase64Url } from "../passkeys/encoding";
-
-const requireSdk = createRequire(
-  new URL("../../../../packages/bitwarden/package.json", import.meta.url),
-);
-const sdk = requireSdk("@bitwarden/sdk-internal/node/bitwarden_wasm_internal.js") as LocalCryptoSdk;
+import { toBase64Url } from "@risu729/recludat-provider/webauthn";
 
 const sourceId = "a0000000-0000-4000-8000-000000000001";
 const targetId = "a0000000-0000-4000-8000-000000000002";

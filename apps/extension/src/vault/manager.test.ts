@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi, type Mock } from "vitest";
-import { v1Password } from "../../../../packages/bitwarden/src/__fixtures__/crypto";
+import { v1Password } from "../../test/bitwarden/crypto";
 import {
   accepted,
   candidate,

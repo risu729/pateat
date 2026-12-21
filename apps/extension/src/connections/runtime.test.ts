@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { BitwardenTransportOptions } from "@pateat/bitwarden";
+import type { BitwardenTransportOptions } from "@risu729/recludat-provider";
 import type { CryptoHost } from "../crypto/host";
 import type { HostSessionRef } from "../crypto/wire";
 import type { VaultEntry } from "../vault/record";
@@ -11,8 +11,8 @@ import {
 } from "@pateat/contracts";
 import { excludeItem, setAccountPolicy } from "../vault/__fixtures__/policy";
 import { activeEntry, disabledEntry, lockedEntry } from "../vault/__fixtures__/vault";
-import { accountProfile } from "../../../../packages/bitwarden/src/__fixtures__/account";
-import { legacyItemKey } from "../../../../packages/bitwarden/src/__fixtures__/crypto";
+import { accountProfile } from "../../test/bitwarden/account";
+import { legacyItemKey } from "../../test/bitwarden/crypto";
 import { createConnectionRuntime } from "./runtime";
 import type { SetupReply } from "./types";
 import { SETUP_PORT } from "./wire";

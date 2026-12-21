@@ -1,3 +1,4 @@
+import { fromBase64Url, toBase64Url } from "@risu729/recludat-provider/webauthn";
 import {
   connectionUse,
   getItemEligibility,
@@ -16,7 +17,6 @@ import type { ConnectionRuntime } from "../connections/runtime";
 import type { LoginUsernameSource } from "../login/vault";
 import type { PasskeyMatches } from "../crypto/passkey";
 import type { VaultResult } from "../vault/record";
-import { fromBase64Url, toBase64Url } from "./encoding";
 import { needsRelatedOrigins, type RelatedOrigins } from "./related-origins";
 import { rpIdsFor } from "./rp-id";
 import type { PasskeyItem, PasskeySource } from "./runtime";

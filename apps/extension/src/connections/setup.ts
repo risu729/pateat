@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import { normalizeBitwardenProfile } from "@pateat/bitwarden";
+import { normalizeBitwardenProfile } from "@risu729/recludat-provider";
 import type { LocalVaultHandle } from "../vault/manager-types";
 import type { VaultApplyHold, VaultSkipReason, VaultSyncResult } from "./auto-sync";
 import { setupBeginSchema, setupContinuationSchema } from "./wire";

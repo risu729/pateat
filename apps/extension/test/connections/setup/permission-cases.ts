@@ -1,11 +1,8 @@
 import { expect, it, vi } from "vitest";
-import type { BitwardenProfile } from "@pateat/bitwarden";
+import type { BitwardenProfile } from "@risu729/recludat-provider";
 import { createConnectionSetupService } from "../../../src/connections/setup";
-import {
-  accountProfile,
-  accountUserId,
-} from "../../../../../packages/bitwarden/src/__fixtures__/account";
-import { v1Email } from "../../../../../packages/bitwarden/src/__fixtures__/crypto";
+import { accountProfile, accountUserId } from "../../bitwarden/account";
+import { v1Email } from "../../bitwarden/crypto";
 import { createProviderSessions } from "../../../src/connections/sessions";
 import { memorySessionStore } from "../../../src/connections/__fixtures__/sessions";
 export function registerPermissionCases() {

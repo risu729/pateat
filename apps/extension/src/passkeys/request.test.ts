@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { INITIAL_PASSKEY_POLICY, type PasskeyPolicy } from "./policy";
-import { MAX_ALLOW_CREDENTIALS, admitGetRequest, describeInvalidRequest } from "./request";
-import { resolveRpId } from "./rp-id";
+import {
+  INITIAL_PASSKEY_POLICY,
+  type PasskeyPolicy,
+  MAX_ALLOW_CREDENTIALS,
+  admitGetRequest,
+  describeInvalidRequest,
+  resolveRpId,
+} from "@risu729/recludat-provider/webauthn";
 import { selectPasskey } from "./select";
 import { MAX_REQUEST_CHARACTERS } from "./wire";
 

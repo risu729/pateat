@@ -1,6 +1,6 @@
 import { afterEach, describe, vi } from "vitest";
-import { accountUserId } from "../../../../packages/bitwarden/src/__fixtures__/account";
-import { v1Email, v1Password } from "../../../../packages/bitwarden/src/__fixtures__/crypto";
+import { accountUserId } from "../../test/bitwarden/account";
+import { v1Email, v1Password } from "../../test/bitwarden/crypto";
 import {
   connectionId,
   disposeHosts,

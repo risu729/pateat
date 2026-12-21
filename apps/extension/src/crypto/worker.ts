@@ -11,8 +11,8 @@ import {
   vaultDisplayLabel,
   vaultFieldName,
   localVaultMetadataSchema,
-} from "@pateat/bitwarden";
-import { loadBrowserCryptoSdk } from "@pateat/bitwarden/browser-sdk";
+} from "@risu729/recludat-provider";
+import { loadBrowserCryptoSdk } from "@risu729/recludat-provider/browser-sdk";
 import { customFieldsDigest, importDigestKey } from "./custom-digest";
 import { matchLoginUris } from "./uri-candidates";
 import { createRegexRunner } from "./regex";

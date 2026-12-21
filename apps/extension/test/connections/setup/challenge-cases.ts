@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import { accountNow } from "../../../../../packages/bitwarden/src/__fixtures__/account";
-import { v1Password } from "../../../../../packages/bitwarden/src/__fixtures__/crypto";
+import { accountNow } from "../../bitwarden/account";
+import { v1Password } from "../../bitwarden/crypto";
 import type { SetupTestContext } from "./context";
 
 export function registerChallengeCases({

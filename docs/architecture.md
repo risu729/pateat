@@ -119,6 +119,13 @@ vault connections from the start. Scope item and field IDs by connection.
 Adapters are developer-written and bundled with extension releases; no remotely
 loaded executable plugins or speculative second provider implementation.
 
+The installed extension uses the local `@risu729/recludat-provider`
+implementation ([ADR 0094](adr/0094-recludat-packages.md)). Provider source
+paths below refer to the
+[Recludat provider package](https://github.com/risu729/recludat/tree/main/packages/provider)
+at the version in `bun.lock`. The crypto Worker loads the browser SDK locally.
+Pateat retains its own account cache, site policy and disclosure checks.
+
 The [managed browser backend](#managed-browser-backend) uses a separate
 Recludat connection. The following descriptions of the local vault, unlock
 key, sync and re-prompt apply to the installed extension.
@@ -264,27 +271,28 @@ both the signed public key and the signed security state; the SDK verifies both
 signatures during initialization before a security-version floor is checked. The
 SDK exports no accessor for that version, so the library decodes the security
 state's COSE_Sign1 payload the SDK has just verified with `cbor2`
-(`packages/bitwarden/src/security-state.ts`). The pinned SDK's asynchronous
-`initialize_user_crypto` never settles its Promise when an argument fails
-conversion (malformed COSE, invalid base64, a user ID that is not a UUID): the
-error is thrown from a microtask as an uncaught exception. The library rejects
-invalid base64 and the shapes its input schema checks, but no longer checks COSE
-structure itself, so the library alone does not guarantee that initialization
-settles. In the extension, the uncaught exception reaches the owning Worker's
-`error` event and the offscreen host terminates that Worker and answers
-`crypto-failed`; a call that neither settles nor errors ends at the host's
-30-second `timeout`. The bug is in the SDK, outside Pateat. Cipher views
-withhold the decrypted cipher, attachment and passkey private keys; only the
-Worker's passkey signing step reads a private key. Ordinary cipher decryption
-leaves separately encrypted passkeys out, so an unreadable passkey makes only
-passkey use of that item unavailable. Disposal withholds stale results; native
-cleanup waits for in-flight operations, while Worker termination is the hard
-cancellation boundary. Local password-authorization hashing uses the SDK's
-primary KDF followed by native WebCrypto's protocol-specific single-iteration
-PBKDF2. Preserve the password exactly and normalize the authentication salt
-according to the pinned SDK, independently of vault-unlock parameters. Provider
-settings, cache reconciliation and persistent unlock still need their own
-integration and acceptance tests.
+([`security-state.ts`](https://github.com/risu729/recludat/blob/main/packages/provider/src/security-state.ts)).
+The pinned SDK's asynchronous `initialize_user_crypto` never settles its Promise
+when an argument fails conversion (malformed COSE, invalid base64, a user ID
+that is not a UUID): the error is thrown from a microtask as an uncaught
+exception. The library rejects invalid base64 and the shapes its input schema
+checks, but no longer checks COSE structure itself, so the library alone does
+not guarantee that initialization settles. In the extension, the uncaught
+exception reaches the owning Worker's `error` event and the offscreen host
+terminates that Worker and answers `crypto-failed`; a call that neither settles
+nor errors ends at the host's 30-second `timeout`. The bug is in the SDK,
+outside Pateat. Cipher views withhold the decrypted cipher, attachment and
+passkey private keys; only the Worker's passkey signing step reads a private
+key. Ordinary cipher decryption leaves separately encrypted passkeys out, so an
+unreadable passkey makes only passkey use of that item unavailable. Disposal
+withholds stale results; native cleanup waits for in-flight operations, while
+Worker termination is the hard cancellation boundary. Local
+password-authorization hashing uses the SDK's primary KDF followed by native
+WebCrypto's protocol-specific single-iteration PBKDF2. Preserve the password
+exactly and normalize the authentication salt according to the pinned SDK,
+independently of vault-unlock parameters. Provider settings, cache
+reconciliation and persistent unlock still need their own integration and
+acceptance tests.
 
 The background broker in `apps/extension/src/crypto/host.ts` checks successful
 replies through `host-result.ts`, whose pure admission rules bind each result to
@@ -540,6 +548,15 @@ The [managed adapter](../apps/extension/src/vault/recludat.ts) implements
 injection. The shipping extension has no switch, URL, manifest permission or
 message handler for it.
 
+The [managed client factory](../apps/extension/src/vault/recludat-client.ts)
+initializes `@risu729/recludat-client` from a WebAssembly module compiled by
+the trusted host from the package's `/wasm` asset. It binds the client's
+`exchange` callback to the host's private authenticated transport. This host
+must enforce the connection and revocation on every request, including the
+separate assertion input. The client validates each reply and assembles
+pages. Only the provider's `/metadata` and `/webauthn` entry points run in
+this adapter.
+
 The trusted extension host constructs one backend for an attempt and a
 specific provider server, connection and user. Its `current` callback
 checks the browser sender, effective origin, tab, frame, documents, live
@@ -553,9 +570,10 @@ incognito.
 
 A backend covers one connection. The host must combine results from every
 enabled connection and apply the session's chooser policy, including "Ask
-every time", before acting on a preferred choice. The authenticated client
-collects every page of one snapshot and verifies revocation and both
-the key and data generations before releasing any result. A key change
+every time", before acting on a preferred choice. The client
+collects every page of one snapshot. The authenticated host and vault
+verify revocation and both the key and data generations before releasing
+any result. A key change
 requires a fresh snapshot ID because the login executor binds its choice to
 that ID. Pateat checks account IDs and refuses a changed catalog or document.
 The full catalog stays in the privileged client and adapter. No catalog
@@ -592,20 +610,23 @@ refusal rather than a guess:
 - A self-hosted server under a path (`https://example.com/bitwarden`) or with
   separate identity and API addresses: the address must be an HTTPS origin, or
   an HTTP origin on exactly `localhost` or `127.0.0.1`
-  (`normalizeBitwardenProfile` in `packages/bitwarden/src/environment.ts`).
+  (`normalizeBitwardenProfile` in
+  [`environment.ts`](https://github.com/risu729/recludat/blob/main/packages/provider/src/environment.ts)).
   Plain HTTP on any other host, `[::1]` included, is refused. The page trims a
   typed address's ends before checking it and asking for site access.
 - Accounts that cannot sign in and unlock with a master password. A sign-in
   refused because an organization requires SSO ends `interaction-required` with
-  reason `sso` (`packages/bitwarden/src/auth-models.ts`), or
-  `unsupported-challenge` when the answer names no organization; the page shows
-  "Setup is incomplete: Bitwarden asks for a step Pateat does not support
+  reason `sso`
+  ([`auth-models.ts`](https://github.com/risu729/recludat/blob/main/packages/provider/src/auth-models.ts)),
+  or `unsupported-challenge` when the answer names no organization; the page
+  shows "Setup is incomplete: Bitwarden asks for a step Pateat does not support
   (sso)." Key Connector, a forced password reset or a sync without
   master-password unlock data ends with `unsupported-unlock`
-  (`packages/bitwarden/src/account.ts`), shown as "The connection could not do
-  this (unsupported-unlock). Refresh, then try again." Trusted-device encryption
-  has no path of its own. Passkey and login-with-device sign-in are not offered:
-  setup sends only the password grant.
+  ([`account.ts`](https://github.com/risu729/recludat/blob/main/packages/provider/src/account.ts)),
+  shown as "The connection could not do this (unsupported-unlock). Refresh, then
+  try again." Trusted-device encryption has no path of its own. Passkey and
+  login-with-device sign-in are not offered: setup sends only the password
+  grant.
 - Two-step methods other than an authenticator app (provider 0) and email
   (provider 1), such as Duo, YubiKey OTP, FIDO2/WebAuthn or a recovery code.
   Choosing email sends one code, and "Resend code" sends another (ADR 0059). The
@@ -618,15 +639,16 @@ refusal rather than a guess:
   but `123 456` as typed, which the server refuses.
 - Email addresses that the official Bitwarden login page refuses. The settings
   page and the worker use that page's rule (Angular's `Validators.email`), as
-  `bitwardenEmail` in `packages/bitwarden/src/email.ts`: only ASCII, no leading,
-  trailing or repeated `.` before the `@`, at most 64 characters before the `@`
-  and 254 in all, and a domain of letters, digits and `-` labels of at most 63
-  characters, with no IP literal. So `o'brien@example.com`,
-  `tom&jerry@example.com` and `name@example.x` work, while `名前@example.com`
-  does not. Both pages' email fields send a non-ASCII domain in its punycode
-  form (`user@例え.jp` becomes `user@xn--r8jz45g.jp`), so an account the
-  Bitwarden server registered with the non-ASCII domain itself is not matched,
-  as on the official login page.
+  `bitwardenEmail` in
+  [`email.ts`](https://github.com/risu729/recludat/blob/main/packages/provider/src/email.ts):
+  only ASCII, no leading, trailing or repeated `.` before the `@`, at most 64
+  characters before the `@` and 254 in all, and a domain of letters, digits and
+  `-` labels of at most 63 characters, with no IP literal. So
+  `o'brien@example.com`, `tom&jerry@example.com` and `name@example.x` work,
+  while `名前@example.com` does not. Both pages' email fields send a non-ASCII
+  domain in its punycode form (`user@例え.jp` becomes `user@xn--r8jz45g.jp`), so
+  an account the Bitwarden server registered with the non-ASCII domain itself is
+  not matched, as on the official login page.
 - A sign-in or sync that takes longer than 120 seconds: the settings page's
   request times out and closes its connection to the worker, which cancels the
   work. A verification challenge expires 5 minutes after the sign-in started, as
@@ -3233,7 +3255,7 @@ the result as before; changing the provisional log level does not change it (ADR
 | `runtime.started` | debug | build revision |
 | `runtime.updated` | info | previous and new build revision, version |
 | `vault.state` | warn for `unavailable`, `review-required` or `reauthentication-required`, even at a worker's first sight; else debug at the first sight, then info | connection pseudonym, state, previous state, sync sign-in, `synced` when a new snapshot was accepted |
-| `vault.sync` | info for a result, including `unchanged` since the person pressed Sync, and for `cancelled`, else warn | connection pseudonym, the settings-page Sync's result kind or error code, and the account mismatch check when there is one; on `crypto-failed`, the `check` that failed (the strict decryption checks `BITWARDEN_DECRYPT_CHECKS` in `packages/bitwarden/src/errors.ts`, `session-open` among them, `worker-exception` for a crypto Worker command that threw, `apps/extension/src/crypto/wire.ts`, and `cipher-count` when the Worker verified another number of items than were received), the refused item's pseudonym (`item`) and its server revision date (`revised`, local only), so the owner can find the item in Bitwarden. A `crypto-failed` without a check comes from the crypto host itself: a Worker that crashed or could not start a job, a refused open, a closed port or a malformed reply |
+| `vault.sync` | info for a result, including `unchanged` since the person pressed Sync, and for `cancelled`, else warn | connection pseudonym, the settings-page Sync's result kind or error code, and the account mismatch check when there is one; on `crypto-failed`, the `check` that failed (the strict decryption checks `BITWARDEN_DECRYPT_CHECKS` in [`errors.ts`](https://github.com/risu729/recludat/blob/main/packages/provider/src/errors.ts), `session-open` among them, `worker-exception` for a crypto Worker command that threw, `apps/extension/src/crypto/wire.ts`, and `cipher-count` when the Worker verified another number of items than were received), the refused item's pseudonym (`item`) and its server revision date (`revised`, local only), so the owner can find the item in Bitwarden. A `crypto-failed` without a check comes from the crypto host itself: a Worker that crashed or could not start a job, a refused open, a closed port or a malformed reply |
 | `vault.sign-in` | info, except warn for an error other than `cancelled` and `setup-expired` and for an email code that was not sent | the settings-page sign-in step (`begin` for the password, `continue` for the code, `send-email-code`, or `keep-alive` only when the heartbeat found the sign-in gone) and its result kind, `code-refused` when the server refused the code and the sign-in still waits, email send result or error code. The account mismatch check, and on `crypto-failed` the same `check`, `item` and `revised` as `vault.sync`. No connection: a new connection's challenge shows before its ID is listed |
 | `vault.check` | debug for `unchanged` and the same outcome as the connection's last stored check other than `synced`, a `failed` one only with the same `cause`, `status`, `check` and `item`, also after the worker restarted (such as a sign-in that still needs the password, where no request is sent); `deferred` is info when it is changed (the first deferral of its run, or its `blockedBy` or `overLimit` differs from the connection's last reported deferral, or this worker reported none), else debug; `skipped` is info when it is `pending` and changed (its `reason` differs from the last pending skip's), else debug; both memories outlive alternating deferrals and skips and are forgotten when the run ends ([#1819](https://github.com/risu729/pateat/issues/1819)); otherwise info for `synced`, else warn | connection pseudonym and the automatic check's outcome (ADR 0025): `unchanged`, `synced`, `deferred`, `rate-limited`, `failed`, `reauthentication-required`, `account-deleted` or `skipped`; every `failed` check includes a `cause` code (`exception` for a thrown error), and `status` for an HTTP error; a `crypto-failed` one also the `check`, `item` and `revised` that `vault.sync` records. A `deferred` check includes `blockedBy` (`replacing`, `pages` or `login`: what refused the replacement hold), `deferredMs` (how long the run of deferrals has lasted, 0 for its first) and `overLimit` (whether the hold found the run past the two-minute limit when it refused, after which a login no longer holds it, and `pages` means a page announcement, passkey request or site count still held the vault five seconds after new ones were kept out, or within a minute after such a wait for any connection, ADR 0025 amendment of 2026-12-11); a `pages` deferral also includes `holders` (how many held the vault) and `heldMs` (how long the earliest of them had held it); a `skipped` one includes a `reason` code (`busy`, `no-configuration`, `no-vault`, `locked`, `session-none`, `session-unavailable`, `changed`, `not-permitted`, `refresh-claimed`, `stale`, `cancelled`, `timeout-unclosed` or `timeout-check-failed`) and `pending` when a run of deferrals was recorded, so a found change still waits. Only the brief skips `busy`, `changed`, `refresh-claimed`, `stale` and `cancelled` keep that run and its two-minute limit; every other skip and every other outcome ends it (ADR 0025 amendment of 2026-11-27). These fields stay on the device. A failure with a new cause, status, check or refused item warns again, so an outage of a self-hosted server sends one warning, not one per check; the schedule stores the last failure's cause, status, check and item ID only for this comparison and never reads them |
 | `vault.refresh` | debug for `refreshed`, info for `not-sent`, else warn | connection pseudonym; `not-sent` when no usable session was refreshed and no refresh was sent, with why: `no-session`, `no-refresh-token`, `claimed` (another refresh in this worker holds it), `provider-permission-required`, `cancelled` or the store's error code; `refreshed`, `restored` (the session was put back after a network failure, timeout, 429 or 5xx), `rejected`, `account-mismatch` or `failed` (a non-retryable error drops the claim's refresh token so the sync sign-in needs the password; a store error leaves the claim to resume; a conflict means forget or a password sign-in replaced it); the transport or store error code and HTTP status when there is one |
@@ -5927,7 +5949,7 @@ Chrome 145 for `Map.prototype.getOrInsertComputed`): `isoTime`, `isoMinute`,
 [`apps/extension/src/time.ts`](../apps/extension/src/time.ts) write and read the
 ISO 8601 times of the diagnostics report and log export and the stored
 entry-page presses and blocks; the local times on the settings and diagnostics
-pages, the ages and day counts shown and the Bitwarden package's checks of
+pages, the ages and day counts shown and the Recludat provider's checks of
 server dates use Temporal too. The `Date` header of the service's health
 response is an HTTP date, which Temporal does not read, so `Date.parse` reads
 it. The Worker turns on workerd's `temporal` compatibility flag

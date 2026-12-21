@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { type VaultEntry, vaultFailure } from "../../src/vault/record";
-import { preparedVault } from "../../../../packages/bitwarden/src/__fixtures__/unlock";
+import { preparedVault } from "../bitwarden/unlock";
 import { activeEntry } from "../../src/vault/__fixtures__/vault";
 import type { VaultManagerTestContext } from "./context";
 
