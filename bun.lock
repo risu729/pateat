@@ -107,7 +107,7 @@
       "name": "@pateat/api",
       "dependencies": {
         "@base-ui/react": "1.10.0",
-        "@hono/standard-validator": "0.4.2",
+        "@hono/standard-validator": "0.4.3",
         "@pateat/contracts": "workspace:*",
         "@pateat/generation": "workspace:*",
         "@pateat/inference": "workspace:*",
@@ -275,7 +275,7 @@
 
     "@floating-ui/utils": ["@floating-ui/utils@0.2.13", "", {}, "sha512-5dSoJ3TQsGLtUbvINWs/cpQv8VIzMF7s3axJYsYdhE7D8CFVwT60c3RTEuXZVCmwlIp36dqaeBQ5mvy4c0A2jg=="],
 
-    "@hono/standard-validator": ["@hono/standard-validator@0.4.2", "", { "peerDependencies": { "@standard-schema/spec": "^1.0.0", "hono": ">=4.11.2" } }, "sha512-DRYrtOk+IJTvToEplMA0CE0kJ3LiRBuF1sOdlVqObn9HBTQvkWNExnnJf67n8h6o4NDnbGG32oyMOEThbc4uSw=="],
+    "@hono/standard-validator": ["@hono/standard-validator@0.4.3", "", { "peerDependencies": { "@standard-schema/spec": "^1.0.0", "hono": ">=4.11.2" } }, "sha512-JwGs2ScQ8sVurnvbw++wFdcH9uC/+P+cAeCf4UpBzov8eOUSi+HIFROT/drOfKm2q1y3mxpB0oLEwi7mTL5h+Q=="],
 
     "@iconify-json/simple-icons": ["@iconify-json/simple-icons@1.2.107", "", { "dependencies": { "@iconify/types": "*" } }, "sha512-rSewGYyWwItIp+wn9sUC6V4ILwwkOxYaVVrw3Tn/oL3R1OuQUEvgyY7Tu9B9sJCBwq2b2yogbyJ7xaxa7EFXFA=="],
 
