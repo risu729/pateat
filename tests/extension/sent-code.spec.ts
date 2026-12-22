@@ -1,4 +1,4 @@
-import { expect, test, type BrowserContext, type Page, type Worker } from "@playwright/test";
+import { expect, test, type Page, type Worker } from "@playwright/test";
 import type { SettingsResponse } from "../../packages/contracts/src/index";
 import { sendToBackground as send } from "./background-message";
 import { logs, withLoginExtension } from "./login-fixture";
@@ -32,8 +32,15 @@ const pages: Record<string, string> = {
   "/authenticated": page('<h2 id="authenticated">Authenticated synthetic account</h2>'),
 };
 
-async function serveSite(context: BrowserContext) {
-  await context.route(`${site}/**`, async (route) => {
+/**
+ * Serves the site in `tab` alone. A route on the whole context turns on interception for
+ * every request of the extension service worker, even those it does not match, and those
+ * then go through Chrome's HTTP cache despite their `cache: "no-store"`. Since Chrome 161
+ * an aborted service worker `fetch` keeps running, so the wait's held `GET`, stopped in the
+ * popup, would hold back the wait's `DELETE` to the same URL.
+ */
+async function serveSite(tab: Page) {
+  await tab.route(`${site}/**`, async (route) => {
     const body = pages[new URL(route.request().url()).pathname];
     await route.fulfill(
       body
@@ -218,7 +225,6 @@ test("types the code a fake paired service brings on a page that says it was ema
   try {
     await withLoginExtension(
       async (context, worker, id) => {
-        await serveSite(context);
         const options = await context.newPage();
         await options.goto(`chrome-extension://${id}/options.html`);
         await expect(options.locator("#settings-status")).toContainText("Saved settings loaded");
@@ -227,6 +233,7 @@ test("types the code a fake paired service brings on a page that says it was ema
         const status = async () =>
           JSON.stringify(await send(options, { version: 1, type: "login.probe.status" }));
         const tab = await context.newPage();
+        await serveSite(tab);
         await tab.goto(`${site}/sent-code`);
         await expect(tab.locator("#authenticated")).toBeVisible({ timeout: 15_000 });
         await expect.poll(status).toContain('"authenticated"');
@@ -300,13 +307,13 @@ test("shows the wait in the badge and popup while the service holds it, and the 
   try {
     await withLoginExtension(
       async (context, worker, id) => {
-        await serveSite(context);
         const options = await context.newPage();
         await options.goto(`chrome-extension://${id}/options.html`);
         await expect(options.locator("#settings-status")).toContainText("Saved settings loaded");
         await pair(options, worker, service);
         await configure(options);
         const tab = await context.newPage();
+        await serveSite(tab);
         await tab.goto(`${site}/sent-code`);
         await expect(tab).toHaveURL(`${site}/sent-code-page`, { timeout: 15_000 });
         // The login holds the wait's request, which the fake service never answers.
