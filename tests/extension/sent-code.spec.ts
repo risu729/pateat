@@ -33,10 +33,11 @@ const pages: Record<string, string> = {
 };
 
 /**
- * Serves the site in `tab` alone. A route on the whole context also intercepts the
- * extension service worker's requests, which then go through Chrome's HTTP cache. Since
- * Chrome 161 an aborted service worker `fetch` keeps running, so the wait's held `GET`,
- * stopped in the popup, would hold back the wait's `DELETE` to the same URL.
+ * Serves the site in `tab` alone. A route on the whole context turns on interception for
+ * every request of the extension service worker, even those it does not match, and those
+ * then go through Chrome's HTTP cache despite their `cache: "no-store"`. Since Chrome 161
+ * an aborted service worker `fetch` keeps running, so the wait's held `GET`, stopped in the
+ * popup, would hold back the wait's `DELETE` to the same URL.
  */
 async function serveSite(tab: Page) {
   await tab.route(`${site}/**`, async (route) => {
