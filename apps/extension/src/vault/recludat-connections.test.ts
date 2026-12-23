@@ -111,6 +111,10 @@ async function choose(backend: Backend, intent: Parameters<Backend["candidates"]
   return result.preferred;
 }
 
+function registration({ connectionId: id, server, userId, keyGeneration: key }: Registration) {
+  return { connectionId: id, server, userId, keyGeneration: key };
+}
+
 function fill(): LoginFieldRequest {
   return {
     account: { origin, connectionId, itemId },
@@ -125,6 +129,55 @@ function fill(): LoginFieldRequest {
     fieldId: password.slot,
   };
 }
+
+describe("one connection's metadata", () => {
+  it("answers callers that overlap, one scan at a time", async () => {
+    const h = fixture();
+    let running = 0;
+    const scan = h.left.scan.getMockImplementation()!;
+    h.left.scan.mockImplementation(async (...args) => {
+      running += 1;
+      expect(running).toBe(1);
+      await Promise.resolve();
+      running -= 1;
+      return scan(...args);
+    });
+    const read = () => h.owner.metadata(h.context.connections.map(registration), connectionId);
+    const answers = await Promise.all([read(), read(), read()]);
+    expect(answers.map(({ snapshot }) => snapshot.snapshotId)).toEqual(
+      answers.map(() => snapshotId),
+    );
+    expect(h.left.scan).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not overtake a running scan when a waiting one is cancelled", async () => {
+    vi.useFakeTimers();
+    try {
+      const h = fixture();
+      const scan = h.left.scan.getMockImplementation()!;
+      const slow = Promise.withResolvers<void>();
+      h.left.scan.mockImplementationOnce(async (...args) => {
+        await slow.promise;
+        return scan(...args);
+      });
+      const roster = h.context.connections.map(registration);
+      const running = h.owner.metadata(roster, connectionId);
+      const limit = new AbortController();
+      const waiting = h.owner.metadata(roster, connectionId, limit.signal);
+      const cancelled = expect(waiting).rejects.toThrow("aborted");
+      limit.abort();
+      const last = h.owner.metadata(roster, connectionId);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(h.left.scan).toHaveBeenCalledTimes(1);
+      slow.resolve();
+      await cancelled;
+      expect((await running).snapshot.snapshotId).toBe(snapshotId);
+      expect((await last).snapshot.snapshotId).toBe(snapshotId);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
 
 describe("managed account choice across connections", () => {
   it("keeps both matches without a default and cannot use either directly or through a fill", async () => {

@@ -182,7 +182,11 @@ function loginFields(item: RecludatItem, snapshotId: string): Field[] {
 
 /** No inference of a connection from an email, site or response. The injected client
  * is bound to the configured server by the trusted host before being supplied here. */
-export function admitCatalog(raw: unknown, account: RecludatAccount, ctx: RecludatContext) {
+export function admitCatalog(
+  raw: unknown,
+  account: RecludatAccount,
+  ctx: Pick<RecludatContext, "attempt" | "quarantinedItemIds">,
+) {
   const { items, uriContext, ...snapshot } = v.parse(catalogSchema, raw);
   if (
     snapshot.connectionId !== account.connectionId ||

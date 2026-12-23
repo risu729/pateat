@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseLoginRecipe } from "@pateat/contracts";
 import type { CodeWaitHandle, CodeWaitResult, CodeWaits } from "../../service/code-waits";
 import type { LoginReport } from "../runtime/report";
+import { RemoteReadError } from "../vault";
 import { createLoginBadge, memoryBadgeStorage, setActionBadge } from "../badge";
 const fake = await vi.hoisted(async () => (await import("./browser-fake")).createBrowserFake());
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
@@ -252,6 +253,39 @@ describe("the badge and popup of a code wait (ADR 0092)", () => {
     expect(waits.awaitCodeWait).not.toHaveBeenCalled();
     expect(codeFills()).toEqual([]);
     expect(waits.registerCodeWait).toHaveBeenCalledOnce();
+  });
+
+  it("types the code when the local vault cannot read the username to compare", async () => {
+    onClick({ login: toCode, confirm: toHome });
+    const { waits } = codeWaits();
+    const h = harness({}, { passkeys: noPasskey, codeWaits: waits, username: true });
+    h.fields.mockImplementation(async ({ fieldId }) => {
+      if (fieldId === "login.username") throw new Error("synthetic local failure");
+      return "synthetic-secret";
+    });
+    h.recipes.recipe.mockResolvedValue(sent);
+    expect(await h.hello()).toEqual({ ok: true });
+    await until(() => codeFills().length > 0);
+    expect(codeFills()).toHaveLength(1);
+  });
+
+  it("types no code while a remote vault does not give the username to compare", async () => {
+    onClick({ login: toCode, confirm: toHome });
+    const { waits } = codeWaits(async () => code({ recipient: "other@example.com" }));
+    const h = harness({}, { passkeys: noPasskey, codeWaits: waits, username: true });
+    h.fields.mockImplementation(async ({ fieldId }) => {
+      if (fieldId === "login.username" && vi.mocked(waits.awaitCodeWait).mock.calls.length > 0)
+        throw new RemoteReadError(false);
+      return fieldId === "login.username" ? "other@example.com" : "synthetic-secret";
+    });
+    h.recipes.recipe.mockResolvedValue(sent);
+    expect(await h.hello()).toEqual({ ok: true });
+    await until(settled("watching", "challenge"));
+    expect(codeFills()).toEqual([]);
+    expect((await pageStatus(h)).codeNotice).toEqual({
+      channel: "email",
+      reason: "recipient-unread",
+    });
   });
 
   it("tells the popup once, without the code, of a code sent to another address", async () => {

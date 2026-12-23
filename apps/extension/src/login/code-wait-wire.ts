@@ -32,7 +32,8 @@ export type CodeWaitShown = v.InferOutput<typeof codeWaitShownSchema>;
 
 /**
  * Why a code the service gave a login's wait was not typed: it went to another address
- * than the item's username (`recipient-differs`), it could not be opened or was no code of
+ * than the item's username (`recipient-differs`), a remote vault did not give that username
+ * to compare (`recipient-unread`), it could not be opened or was no code of
  * the wait's channel (`unreadable`), a second source came for the wait (`spoiled`) or a source
  * matched two waits (`ambiguous`), the person typed into the code's inputs (`typed`), the
  * page no longer said a code was sent (`not-sent`) or changed before the code could be
@@ -46,6 +47,7 @@ export type CodeWaitShown = v.InferOutput<typeof codeWaitShownSchema>;
  */
 export const CODE_NOTICE_REASONS = [
   "recipient-differs",
+  "recipient-unread",
   "unreadable",
   "spoiled",
   "ambiguous",

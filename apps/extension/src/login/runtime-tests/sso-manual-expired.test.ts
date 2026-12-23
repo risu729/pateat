@@ -205,6 +205,7 @@ describe("Log in now after the page's SSO method offer expired (#1687)", () => {
     );
     expect(s.h.fields).toHaveBeenCalledWith(
       expect.objectContaining({ account: expect.objectContaining({ connectionId, itemId }) }),
+      expect.anything(),
     );
   });
 
