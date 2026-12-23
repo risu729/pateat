@@ -34,35 +34,54 @@ export type RecludatSetContext = Omit<RecludatContext, "quarantinedItemIds"> &
 
 type Client = ReturnType<typeof openRecludatSession>["client"];
 
-/** How long a cancelled scan keeps its turn, for the host to report the cancellation. */
-export const CANCELLED_TURN_MS = 1_000;
+/** How long a cancelled read holds the next scan, for the host to report the cancellation. */
+export const CANCELLED_READ_MS = 1_000;
+
+/** Settles with `read`, or a moment after its caller cancels it if the host never answers. */
+function released(read: Promise<unknown>, signal: AbortSignal | undefined): Promise<void> {
+  const over = Promise.withResolvers<void>();
+  let grace: ReturnType<typeof setTimeout> | undefined;
+  const stop = () => {
+    grace = setTimeout(over.resolve, CANCELLED_READ_MS);
+  };
+  const settle = () => {
+    signal?.removeEventListener("abort", stop);
+    clearTimeout(grace);
+    over.resolve();
+  };
+  if (signal?.aborted) stop();
+  else signal?.addEventListener("abort", stop, { once: true });
+  read.then(settle, settle);
+  return over.promise;
+}
 
 /** A session keeps only its newest scan, so two overlapping ones would refuse the older
- * caller. Scan in turn instead. The failure of a cancelled scan would also retire the next
- * one, so that waits for it, though not for a host that never answers. */
+ * caller. Scan in turn instead. The failure of a cancelled read would also retire the scan
+ * after it, so that one waits for the failure, though not for a host that never answers. */
 function inTurn(client: Client): Client {
   let last: Promise<unknown> = Promise.resolve();
+  function exchange<T>(read: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+    const over = released(read, signal);
+    signal?.addEventListener(
+      "abort",
+      () => {
+        last = Promise.all([last, over]);
+      },
+      { once: true },
+    );
+    return read;
+  }
   return {
     ...client,
     catalog(signal) {
       const before = last;
       const turn = before.then(() => client.catalog(signal));
-      const over = Promise.withResolvers<void>();
-      let grace: ReturnType<typeof setTimeout> | undefined;
-      const stop = () => {
-        grace = setTimeout(over.resolve, CANCELLED_TURN_MS);
-      };
-      if (signal?.aborted) stop();
-      signal?.addEventListener("abort", stop, { once: true });
-      const settled = turn
-        .catch(() => undefined)
-        .finally(() => {
-          signal?.removeEventListener("abort", stop);
-          clearTimeout(grace);
-        });
-      last = before.then(() => Promise.race([settled, over.promise]));
+      const over = released(turn, signal);
+      last = before.then(() => over);
       return turn;
     },
+    field: (...args) => exchange(client.field(...args), args[4]),
+    assertion: (...args) => exchange(client.assertion(...args), args[3]),
   };
 }
 

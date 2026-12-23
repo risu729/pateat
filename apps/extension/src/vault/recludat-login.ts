@@ -1,5 +1,6 @@
 import {
   accountPolicy,
+  getItemEligibility,
   LOGIN_OPERATION_MS,
   type LocalSettings,
   type SettingsSnapshot,
@@ -154,6 +155,16 @@ export function createRecludatLogin({
     const { account, connection } = request;
     const { snapshotId } = connection;
     if (!scope || !snapshotId) throw new RemoteReadError(false);
+    // An item without this value, or whose settings exclude it, has none to give. That is
+    // an answer, as with the local vault, and not a read that failed.
+    const own = { connections: [connection] };
+    const { connectionId, itemId } = account;
+    const use = getItemEligibility(await settings(), own, connectionId, itemId);
+    if (!use.eligible) throw new RemoteReadError(false);
+    const field = use.item.fields.find(({ id }) => id === request.fieldId);
+    const target = use.item.fields.find(({ id }) => id === field?.linkedFieldId) ?? field;
+    if (!field || !target || target.empty) return undefined;
+    if (![field, target].every(({ id }) => use.fieldIds.includes(id))) return undefined;
     const backend = set.backend({
       regex: runner,
       ...(nowMs ? { nowMs } : {}),

@@ -603,7 +603,8 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       } catch (error) {
         if (!(error instanceof RemoteReadError)) throw error;
         if (!current(rt, run)) return;
-        if (error.expired) await expire(rt, run, operation);
+        // Only a fill can be recorded as one that changed nothing. No other step was sent.
+        if (error.expired && operation.step.kind === "fill") await expire(rt, run, operation);
         else await change(rt, run, { type: "POLICY_CHANGED" }, { cause: "field-unavailable" });
         return;
       }

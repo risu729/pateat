@@ -273,26 +273,36 @@ describe("signing in with a link sent by email (ADR 0092, delivery 8)", () => {
     10_000,
   );
 
-  it("never opens it when a remote vault does not give the username to compare", async () => {
-    pressSends();
-    const arrived = Promise.withResolvers<void>();
-    const waits = codeWaits(async () => {
-      await arrived.promise;
-      return linked({ recipient: "someone@example.com" });
-    });
-    const { h, report } = signIn(waits);
-    expect(await h.hello()).toEqual({ ok: true });
-    await vi.waitFor(() => expect(status()).toMatchObject([{ state: "watching" }]), {
-      timeout: 6_000,
-    });
-    h.fields.mockRejectedValue(new RemoteReadError(true));
-    arrived.resolve();
-    await vi.waitFor(
-      () => expect(waitReports(report).at(-1)).toEqual(["ended", "recipient-unread"]),
-      { timeout: 6_000 },
-    );
-    expect(fake.state.tabUpdates).toEqual([]);
-  }, 10_000);
+  it.each([
+    ["never opens it when a remote vault does not give", new RemoteReadError(true), 0],
+    ["still opens it when the local vault cannot read", new Error("synthetic failure"), 1],
+  ])(
+    "%s the username to compare",
+    async (_name, failure, opened) => {
+      pressSends();
+      const arrived = Promise.withResolvers<void>();
+      const waits = codeWaits(async () => {
+        await arrived.promise;
+        return linked({ recipient: "someone@example.com" });
+      });
+      const { h, report } = signIn(waits);
+      expect(await h.hello()).toEqual({ ok: true });
+      await vi.waitFor(() => expect(status()).toMatchObject([{ state: "watching" }]), {
+        timeout: 6_000,
+      });
+      h.fields.mockRejectedValue(failure);
+      arrived.resolve();
+      await vi.waitFor(
+        () =>
+          expect(waitReports(report).at(-1)).toEqual(
+            opened ? ["opened", "via-site"] : ["ended", "recipient-unread"],
+          ),
+        { timeout: 6_000 },
+      );
+      expect(fake.state.tabUpdates).toHaveLength(opened);
+    },
+    10_000,
+  );
 
   it("takes the password route instead for an item with a password", async () => {
     const waits = codeWaits();

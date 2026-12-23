@@ -668,29 +668,30 @@ set to the ordinary login runtime. It supplies what the local vault does:
   time".
 - `fields` reads one value for a step of a running login. The runtime passes
   the login's page with the request, and the source checks it again before and
-  after the exchange. Other requests get no value yet: a fill of personal
-  details or a card, the popup's **Fill**, a click on the site's own account
-  list and a page description that hides usernames.
+  after the exchange. Requests from anywhere else get no value yet. Examples are
+  a fill of personal details or a card, the popup's **Fill**, sign-in through an
+  identity provider and a page description that hides usernames.
 
 A managed read of a value or a catalog is cancelled after 15 seconds, the
 validity of a login's operation (`LOGIN_OPERATION_MS`). A late answer is
 dropped. Closing the tab does not cancel it earlier. Scans of one connection
-run in turn. A cancelled scan holds the next one for at most one more second, so
-that its failure does not discard the newer result. A caller that finds a
+run in turn. A cancelled read holds the next scan for at most one more second,
+so that its failure does not discard the newer result. A caller that finds a
 catalog read running waits for that one and for its own.
 
 A managed read that gives no value fails instead of returning nothing
-(`RemoteReadError`). Nothing was typed, so an expired one lets the step be
-tried again. The login also needs the username to compare it with the account
-that the page shows and with the recipient of a sent code or link. Without it,
-the login does not type the password or the code, or open the link. The local
-vault keeps its behavior: its host has its own time limit, and a username that
-cannot be read is not compared.
+(`RemoteReadError`). Nothing was typed, so an expired one lets a fill be tried
+again. Any other step ends the login. An item without that value, or whose
+settings exclude it, still answers with nothing. The login also needs the
+username to compare it with the account that the page shows and with the
+recipient of a sent code or link. Without it, the login does not type the
+password or the code, or open the link. The local vault keeps its behavior: its
+host has its own time limit, and a username that cannot be read is not compared.
 
 [Tests](../apps/extension/src/login/runtime-tests/managed-vault.test.ts) run
 the real login runtime against synthetic hosts with two accounts. No extension
-creates this source. How the managed extension authenticates to its hosts is
-not decided.
+creates this source yet. The managed extension will request the Worker itself,
+without Native Messaging (owner decision, 2026-12-23).
 
 ### Unsupported Bitwarden sign-in cases
 

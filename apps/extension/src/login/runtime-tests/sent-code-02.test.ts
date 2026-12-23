@@ -255,6 +255,20 @@ describe("the badge and popup of a code wait (ADR 0092)", () => {
     expect(waits.registerCodeWait).toHaveBeenCalledOnce();
   });
 
+  it("types the code when the local vault cannot read the username to compare", async () => {
+    onClick({ login: toCode, confirm: toHome });
+    const { waits } = codeWaits();
+    const h = harness({}, { passkeys: noPasskey, codeWaits: waits, username: true });
+    h.fields.mockImplementation(async ({ fieldId }) => {
+      if (fieldId === "login.username") throw new Error("synthetic local failure");
+      return "synthetic-secret";
+    });
+    h.recipes.recipe.mockResolvedValue(sent);
+    expect(await h.hello()).toEqual({ ok: true });
+    await until(() => codeFills().length > 0);
+    expect(codeFills()).toHaveLength(1);
+  });
+
   it("types no code while a remote vault does not give the username to compare", async () => {
     onClick({ login: toCode, confirm: toHome });
     const { waits } = codeWaits(async () => code({ recipient: "other@example.com" }));

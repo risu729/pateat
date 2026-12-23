@@ -18,6 +18,7 @@ const {
   savedBinding,
   liveAccountPolicy,
   liveDefault,
+  liveItemPolicy,
 } = createRuntimeTestHarness(fake);
 const attempts = "pateat.login-attempts.v5";
 const keyGeneration = "33333333-3333-4333-8333-333333333333";
@@ -117,6 +118,10 @@ function fixture(
   return { ...h, managed, mine, theirs, launch, report };
 }
 
+const wait = (ms: number) =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
 const recorded = () => (fake.state.storage[attempts] ?? []) as Record<string, unknown>[];
 const typed = () =>
   fake.state.messages
@@ -248,6 +253,45 @@ describe("a login with managed connections", () => {
     }
   });
 
+  it.each([
+    ["has no username", {}, loginItem({ username: false })],
+    [
+      "excludes its username",
+      { itemPolicies: [liveItemPolicy(itemId, { excludedFields: ["login.username"] })] },
+      loginItem(),
+    ],
+  ])("still types the password of an item that %s", async (_name, settings, item) => {
+    const h = fixture(settings, [[item], []]);
+    await h.hello();
+    await vi.waitFor(() => expect(recorded()).toMatchObject([{ state: "authenticated" }]));
+    expect(typed()).toEqual([password]);
+    expect(h.mine.field.mock.calls.map(([, , slot]) => slot)).not.toContain("login.username");
+  });
+
+  it("signs in on the retry though the host reports the cancelled read late", async () => {
+    const h = fixture();
+    const scan = h.mine.scan.getMockImplementation()!;
+    h.mine.field.mockImplementationOnce(
+      (_snapshot, _id, _slot, _code, signal) =>
+        new Promise((_resolve, reject) => {
+          signal?.addEventListener("abort", () => {
+            h.mine.scan.mockImplementation(async (...args) => {
+              await wait(200);
+              return scan(...args);
+            });
+            // While the first scan of the retry would run.
+            setTimeout(() => reject(new Error("synthetic cancellation")), 150);
+          });
+        }),
+    );
+    await h.hello();
+    await vi.waitFor(
+      () => expect(recorded()).toMatchObject([{ state: "authenticated", retries: 1 }]),
+      { timeout: 60_000 },
+    );
+    expect(typed()).toEqual([password]);
+  });
+
   // The page may show another account, so the password must wait for the username.
   it.each([
     ["expires", { state: "authenticated", retries: 1 }, 1],
@@ -288,9 +332,7 @@ describe("a login with the local vault", () => {
   it("still waits longer than 15 seconds for a value", async () => {
     const h = harness();
     h.fields.mockImplementationOnce(async () => {
-      await new Promise((resolve) => {
-        setTimeout(resolve, 16_000);
-      });
+      await wait(16_000);
       return password;
     });
     await h.hello();
@@ -299,6 +341,18 @@ describe("a login with the local vault", () => {
     });
     expect(typed()).toEqual([password]);
     expect(h.fields).toHaveBeenCalledTimes(1);
+  });
+
+  it("still types the password when the username cannot be read", async () => {
+    const h = harness({}, { username: true });
+    h.fields.mockImplementation(async ({ fieldId }) => {
+      if (fieldId === "login.username") throw new Error("synthetic local failure");
+      return password;
+    });
+    await h.hello();
+    await vi.waitFor(() => expect(recorded()).toMatchObject([{ state: "authenticated" }]));
+    expect(typed()).toEqual([password]);
+    expect(h.fields.mock.calls.map(([{ fieldId }]) => fieldId)).toContain("login.username");
   });
 });
 
@@ -346,6 +400,7 @@ describe("the managed catalog for the settings", () => {
     ["reports its cancellation late", 500],
   ])("closes a connection that %s for 15 seconds, then recovers", async (_name, delay) => {
     const h = fixture();
+    const scan = h.theirs.scan.getMockImplementation()!;
     h.theirs.scan.mockImplementationOnce(
       (_previous, signal) =>
         new Promise((_resolve, reject) => {
@@ -355,6 +410,11 @@ describe("the managed catalog for the settings", () => {
             );
         }),
     );
+    // The next scan must not start before that report, or it would be discarded.
+    h.theirs.scan.mockImplementation(async (...args) => {
+      await wait(700);
+      return scan(...args);
+    });
     const states = async () =>
       (await h.managed.metadata.catalog(h.settings)).connections.map(({ state }) => state);
     expect(await states()).toEqual(["ready", "unavailable"]);
