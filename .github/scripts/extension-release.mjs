@@ -19,7 +19,7 @@ export function releaseTag(version) {
 
 /**
  * The ordinary ZIP requires the fixed key and HTTP(S) host access from ADR 0050.
- * Keep the managed build's access to the native host out of this release path.
+ * No build may request native messaging (ADR 0093).
  */
 export function verifyManifest(manifest, version) {
   assert.equal(manifest.manifest_version, 3);

@@ -6,7 +6,9 @@ Status: accepted by the owner on 2026-12-20 at 11:35 UTC
 adds a packaging tool. The extension adapter is implemented for
 synthetic use with an injected client. The installed extension still uses its
 local vault. The [catalog amendment](#amendment-catalog-reuse-2026-12-20)
-adds session-only reuse. This amends [ADR 0001](0001-local-login-boundary.md),
+adds session-only reuse. The
+[launch amendment](#amendment-launch-authorization-without-native-messaging-2026-12-23)
+removes Native Messaging. This amends [ADR 0001](0001-local-login-boundary.md),
 [ADR 0007](0007-existing-passkey-assertions.md) and
 [ADR 0021](0021-account-choice-outside-settings.md) for the managed backend
 only. Amended by [ADR 0094](0094-recludat-packages.md) on 2026-12-20.
