@@ -637,13 +637,17 @@ host's extension side. It sends each step as one JSON `POST` to
 | `{"op":"session"}` | `connectionId`, `userId`, `keyGeneration` and `region` of the launch |
 | `{"op":"scan","previous":null}` | `{"kind":"scan","scan":"<id>"}`, or `unchanged` with the revision |
 | `{"op":"page","scan":"<id>","raw":"…"}` | `{"reply":"…"}` |
-| `{"op":"finish","scan":"<id>"}` | the revision of the complete scan |
+| `{"op":"finish","scan":"<id>"}` | `{"revision":{…}}` of the complete scan |
 | `{"op":"exchange","previous":{…},"raw":"…","assertion":null}` | `{"reply":"…"}` |
 | `{"op":"usernames","previous":{…},"raws":["…"]}` | `{"replies":["…"]}` |
 
-The host answers `session` from its launch record and passes the others to
-[Recludat](https://github.com/risu729/recludat/blob/main/docs/design.md). A
-request carries no credential and does not name its launch, as
+The host answers `session` from its launch record. The connection's fixed ID is
+not part of what Recludat gives it at launch, so the host adds it. It passes the
+other bodies to
+[Recludat](https://github.com/risu729/recludat/blob/main/docs/design.md). The
+extension waits for each answer before it sends the next request, because
+Recludat refuses a fifth unanswered one. A request carries no credential and
+does not name its launch, as
 [ADR 0093](adr/0093-recludat-managed-vault.md#amendment-launch-authorization-without-native-messaging-2026-12-23)
 explains. A status other than 2xx refuses it without a reason. No build uses the
 transport yet, and the host's side is pending.

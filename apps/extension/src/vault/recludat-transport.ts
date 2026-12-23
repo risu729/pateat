@@ -5,8 +5,6 @@ import type { RecludatHost } from "./recludat-session";
 
 // A name that no DNS server answers. The browser's host intercepts it.
 const ENDPOINT = "https://pateat.invalid/vault";
-/** Recludat's limit for one page, and room for JSON to escape that page's own JSON. */
-const MAX_REPLY_CHARACTERS = 5 * 1024 * 1024;
 
 const servers = { us: "cloud-us", eu: "cloud-eu" } as const;
 const sessionSchema = v.strictObject({
@@ -30,17 +28,17 @@ const finishedSchema = v.strictObject({ revision: v.unknown() });
  */
 export async function connectRecludat({
   module,
-  fetch: send = (input, init) => fetch(input, init),
+  signal: start,
+  fetch: send = fetch,
 }: {
   /** Compiled from the managed build's pinned @risu729/recludat-client/wasm asset. */
   module: WebAssembly.Module;
+  /** Ends the first request, which nothing else limits. */
+  signal: AbortSignal;
   fetch?: typeof fetch;
 }): Promise<RecludatHost> {
-  async function ask<const Schema extends v.GenericSchema>(
-    schema: Schema,
-    body: object,
-    signal?: AbortSignal,
-  ): Promise<v.InferOutput<Schema>> {
+  async function request(body: object, signal?: AbortSignal): Promise<unknown> {
+    signal?.throwIfAborted();
     const response = await send(ENDPOINT, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -51,13 +49,28 @@ export async function connectRecludat({
       referrerPolicy: "no-referrer",
       ...(signal ? { signal } : {}),
     });
-    const text = response.ok ? await response.text() : "";
-    // Why the host refused is not the extension's to know.
-    if (!text || text.length > MAX_REPLY_CHARACTERS) throw new Error("unavailable");
-    return v.parse(schema, JSON.parse(text));
+    if (!response.ok) throw new Error("unavailable");
+    return await response.json();
+  }
+  // One at a time. Recludat answers them in turn anyway, and refuses a fifth that waits,
+  // also when the browser has given up on the others. A refusal costs every other read.
+  let last: Promise<unknown> = Promise.resolve();
+  async function ask<const Schema extends v.GenericSchema>(
+    schema: Schema,
+    body: object,
+    signal?: AbortSignal,
+  ): Promise<v.InferOutput<Schema>> {
+    const answer = last.then(() => request(body, signal));
+    last = answer.catch(() => undefined);
+    try {
+      return v.parse(schema, await answer);
+    } catch {
+      // The original error could quote the answer.
+      throw new Error("unavailable");
+    }
   }
 
-  const { region, ...account } = await ask(sessionSchema, { op: "session" });
+  const { region, ...account } = await ask(sessionSchema, { op: "session" }, start);
   initSync({ module });
 
   return {
