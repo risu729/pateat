@@ -1839,10 +1839,12 @@ the page is. The popup's section and its **Fill** read that state
   apart, as the three `static-content.payment.global.rakuten.com` frames of
   Rakuten's card form, 2026-12-23) cover and keep a role only when the
   judgement named every one of them with the same role and the description
-  shows as many of them; then each takes that role. Frames judged unlike, or one
-  left unnamed, keep none, as nothing tells which is which. Before, a later look
-  at such a page (the popup's, or a frame's report) kept the top page's
-  judgement but no frame role, so the page read as incomplete.
+  shows as many of them (the tab's state keeps the `count`); then each takes
+  that role. Frames judged unlike, one left unnamed, or a key one of whose
+  frames is `unclear` keep none, and one more or fewer frame of the key takes
+  none, as nothing tells which is which. Before, a later look at such a page
+  (the popup's, or a frame's report) kept the top page's judgement but no frame
+  role, so the page read as incomplete.
   A frame or input it did not describe makes the page not judged, and it is sent
   again; a frame added later never takes a judged frame's role. A frame judged
   `unclear` is not kept, so a page loaded again that shows it is judged again.

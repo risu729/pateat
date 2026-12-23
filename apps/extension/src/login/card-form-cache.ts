@@ -128,7 +128,12 @@ export function descriptionSignature(request: Pick<CardFormRequest, "observation
 }
 
 /** One frame's role by its key ({@link frameKeys}), as the tab's state keeps a judgement's. */
-export type CardFrameRoleByKey = { key: string; role: CardFrameRole };
+export type CardFrameRoleByKey = {
+  key: string;
+  role: CardFrameRole;
+  /** How many frames of the description share the key, when more than one. */
+  count?: number;
+};
 
 /** `request`'s frames, each with its key ({@link frameKeys}). */
 function keyedFrames(request: Pick<CardFormRequest, "frames">) {
@@ -172,23 +177,30 @@ export function frameRolesByKey(
   const groups = rolesByKey(
     keyedFrames(request).map(({ frame, key }) => ({ key, role: byId.get(frame.id) })),
   );
-  return [...groups].flatMap(([key, { role }]) => (role ? [{ key, role }] : []));
+  return [...groups].flatMap(([key, { count, role }]) =>
+    role ? [{ key, role, ...(count > 1 ? { count } : {}) }] : [],
+  );
 }
 
 /**
  * The roles `kept` holds by key ({@link frameRolesByKey}), in `request`'s frame IDs: each
- * frame of a kept key has its role, every one of several that share it too; a frame whose
- * key is not kept has none. Read only for the description the roles were kept from, or
- * one of the same signature ({@link descriptionSignature}), so as many frames share a key.
+ * frame of a kept key has its role, every one of several that share it too, only while
+ * `request` shows as many frames of that key as were judged; a frame whose key is not
+ * kept, or one more or fewer of a shared key, has none, so a frame added later never takes
+ * a role (a look that may make no call keeps the roles of a changed page).
  */
 export function frameRolesIn(
   request: Pick<CardFormRequest, "frames">,
   kept: readonly CardFrameRoleByKey[] | undefined,
 ): { frame: string; role: CardFrameRole }[] {
-  const roles = new Map((kept ?? []).map((entry) => [entry.key, entry.role]));
-  return keyedFrames(request).flatMap(({ frame, key }) => {
-    const role = roles.get(key);
-    return role ? [{ frame: frame.id, role }] : [];
+  const roles = new Map((kept ?? []).map((entry) => [entry.key, entry]));
+  const frames = keyedFrames(request);
+  const counts = rolesByKey(frames);
+  return frames.flatMap(({ frame, key }) => {
+    const entry = roles.get(key);
+    return entry && (entry.count ?? 1) === counts.get(key)?.count
+      ? [{ frame: frame.id, role: entry.role }]
+      : [];
   });
 }
 
@@ -284,9 +296,16 @@ export function cacheEntry(
       : [],
   );
   const keys = frameKeys(request.frames);
+  // A key one of whose frames is `unclear` is left out whole, so no other frame of it
+  // later stands in for the unclear one.
+  const unclear = new Set(
+    (request.frames ?? []).flatMap((frame, at) =>
+      roles.get(frame.id) === "unclear" ? [keys[at]!] : [],
+    ),
+  );
   const frames = (request.frames ?? []).flatMap((frame, at) => {
     const role = roles.get(frame.id);
-    if (role === "unclear") return [];
+    if (unclear.has(keys[at]!)) return [];
     return [{ key: keys[at]!, ...(role ? { role } : {}) }];
   });
   return {
