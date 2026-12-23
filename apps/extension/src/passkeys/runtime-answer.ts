@@ -18,6 +18,7 @@ import {
   type ReportDetail,
   type After,
   type PasskeyItem,
+  type PasskeyPageRequest,
   type PasskeyStopCause,
 } from "./runtime-shared";
 
@@ -49,8 +50,19 @@ export function createPasskeyAnswer<TCandidate extends PasskeyCandidate>({
   options: PasskeyRuntimeOptions<TCandidate>;
   request: AdmittedGetRequest;
   origin: string;
-  context: { documentId: string; tabId: number; incognito: boolean; active: boolean };
-  message: { userActivation: boolean; focused: boolean; account?: string | undefined };
+  context: {
+    documentId: string;
+    tabId: number;
+    incognito: boolean;
+    active: boolean;
+    url: string;
+  };
+  message: {
+    request: unknown;
+    userActivation: boolean;
+    focused: boolean;
+    account?: string | undefined;
+  };
   operation: Operation;
   detail: ReportDetail;
   after: After<TCandidate>;
@@ -128,7 +140,18 @@ export function createPasskeyAnswer<TCandidate extends PasskeyCandidate>({
       request.allowCredentialIds.length === 0
         ? message.account
         : undefined;
-    const usernames = source.loginUsernames?.bind(source);
+    const page: PasskeyPageRequest = {
+      document: { tabId: context.tabId, documentId: context.documentId, origin },
+      url: context.url,
+      incognito: context.incognito,
+      request: message.request,
+      rpId: request.rpId,
+      userActivation: message.userActivation,
+      login,
+    };
+    const usernames =
+      source.loginUsernames &&
+      ((entries: readonly TCandidate[]) => source.loginUsernames!(entries, signal, page));
     const usable = (entries: readonly TCandidate[]) =>
       entries.filter((entry) => entry.counter === 0);
     const ownIds = new Set(accepted.map((entry) => entry.credentialId));
@@ -136,6 +159,19 @@ export function createPasskeyAnswer<TCandidate extends PasskeyCandidate>({
       (account !== undefined || movedAsks) && login && moved
         ? await abortable(source.candidates(origin, request.rpId, signal), signal)
         : undefined;
+    // A search that misses even the login's own passkey failed or is of other settings, so
+    // it cannot tell which account the page shows.
+    if (
+      (account !== undefined || movedAsks) &&
+      login &&
+      moved &&
+      ownIds.size > 0 &&
+      !everyMatch?.candidates.some((entry) => ownIds.has(entry.credentialId))
+    )
+      return {
+        kind: "delegate",
+        reason: everyMatch?.complete === false ? "vault-incomplete" : "settings-changed",
+      };
     const shownFirst =
       account === undefined || unset
         ? []
@@ -184,7 +220,7 @@ export function createPasskeyAnswer<TCandidate extends PasskeyCandidate>({
       setStep("signing");
       return abortable(
         createPasskeyAssertion(request, candidate, (data, hash) =>
-          source.sign(candidate, data, hash, signal),
+          source.sign(candidate, data, hash, signal, page),
         ),
         signal,
       );

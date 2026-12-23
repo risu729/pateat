@@ -1377,16 +1377,16 @@ Once the fixes have settled:
   the SDK's upstream link ([release source](sdk-source.md#release-source)). Hold
   `v0.1.0` until the ordinary ZIP and the
   [managed CRX](delivery.md#managed-extension-packaging) are built and verified
-  together. The [managed build](architecture.md#the-managed-build) fills a
-  synthetic page. Its passkeys, checking both builds and attaching both to one
-  release with their checksums remain open. The first release's ZIP still needs
-  testing in the owner's Chrome. The owner has a Chrome Web Store developer
-  account and will also publish there if the store's policies allow it
-  (2026-10-11). The owner accepted on 2026-10-11 (18:36 UTC) that a store item
-  gets a store-assigned extension ID, so devices pair again, and that the store
-  requires a privacy policy and a Limited Use statement; drafts of both are on
-  the docs website's privacy page (`apps/docs/src/privacy.md`), not reviewed by
-  the owner yet. Risk: the
+  together. The [managed build](architecture.md#the-managed-build) signs in on
+  synthetic pages with a password or a passkey. Checking both builds and
+  attaching both to one release with their checksums remain open. The first
+  release's ZIP still needs testing in the owner's Chrome. The owner has a
+  Chrome Web Store developer account and will also publish there if the store's
+  policies allow it (2026-10-11). The owner accepted on 2026-10-11 (18:36 UTC)
+  that a store item gets a store-assigned extension ID, so devices pair again,
+  and that the store requires a privacy policy and a Limited Use statement;
+  drafts of both are on the docs website's privacy page
+  (`apps/docs/src/privacy.md`), not reviewed by the owner yet. Risk: the
   [MV3 code rules](https://developer.chrome.com/docs/webstore/program-policies/mv3-requirements)
   forbid "building an interpreter to run complex commands fetched from a remote
   source, even if those commands are fetched as data". A reviewer may count

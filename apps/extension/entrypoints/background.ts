@@ -18,7 +18,7 @@ import {
 } from "../src/login/vault";
 import { createBrowserCryptoHost } from "../src/crypto/browser";
 import { createCryptoProbe, createCryptoProbeControls } from "../src/crypto/probe";
-import { createManagedVault } from "../src/vault/managed";
+import { createManagedVault, MANAGED_PASSKEY_MS } from "../src/vault/managed";
 import { createVaultProbe } from "../src/vault/probe";
 import { createSiteAccountsHandler } from "../src/vault/site-accounts";
 import { actionIconState, createActionIcon } from "../src/connections/action-icon";
@@ -55,6 +55,7 @@ import {
   SITE_COUNT_KEY,
 } from "../src/login/site-count";
 import {
+  createPasskeySource,
   createVaultPasskeyFinder,
   createVaultPasskeySource,
   itemPasskeyFacts,
@@ -254,7 +255,7 @@ export default defineBackground(() => {
   void followLanguagePreference();
   // The popup, logins and the site count match a vault the same way, never opening it.
   const vaultUris = managed?.vault.uris ?? createVaultUriMatcher(connections);
-  const vaultPasskeyFinder = createVaultPasskeyFinder(connections);
+  const vaultPasskeyFinder = managed?.vault.passkeys.find ?? createVaultPasskeyFinder(connections);
   // ADR 0021: how many vault items match each tab's HTTP(S) site, under the states above.
   // A count reads only vaults already open, through the login runtime's vault path.
   const siteCounter = createSiteCounter({
@@ -495,15 +496,21 @@ export default defineBackground(() => {
     ...(catalog ? { dummy: dummyFieldSource } : {}),
   });
   // ADR 0028 amendment of 2026-11-17: a page's shown address is compared with usernames.
-  const vaultPasskeys = createVaultPasskeySource(
-    connections,
-    createVaultUsernameSource({
-      ...connections,
-      settingsSyncPending: () => service.settingsSyncPending(),
-    }),
-  );
-  // ADR 0084: RP lists of related origins, shared by logins and passkey requests.
-  const relatedOrigins = createRelatedOrigins();
+  const vaultPasskeys = managed
+    ? createPasskeySource(settings, managed.vault.passkeys)
+    : createVaultPasskeySource(
+        connections,
+        createVaultUsernameSource({
+          ...connections,
+          settingsSyncPending: () => service.settingsSyncPending(),
+        }),
+      );
+  // ADR 0084: RP lists of related origins, shared by logins and passkey requests. Recludat
+  // cannot sign for one, so in a managed browser an item with only such a passkey counts as
+  // not searched: neither a passkey step nor a code sent instead of one is started.
+  const relatedOrigins = managed
+    ? { allows: () => Promise.reject(new Error("unavailable")) }
+    : createRelatedOrigins();
   // Automatic vault sync (ADR 0025): a revision check on page events and every five
   // minutes; the full sync and its replacement wait for logins and passkey requests.
   const vaultSync = createVaultAutoSync({
@@ -760,7 +767,8 @@ export default defineBackground(() => {
   const passkeyOptions = {
     extensionId: browser.runtime.id,
     pagePermission: login.passkeyPagePermission,
-    chooser: passkeyChooser,
+    // A managed browser has no person at that window: a request that needs it is handed on.
+    ...(managed ? {} : { chooser: passkeyChooser }),
     // ADR 0007: "Always for this site" hands the hostname's requests to the browser.
     browserSite: passkeyBrowserSite,
     addBrowserSite,
@@ -777,8 +785,9 @@ export default defineBackground(() => {
     // ADR 0063: a site that asks every time opens the chooser with no default; so does a
     // paused site's own request, and one the relogin guard holds (ADR 0062).
     defaultUnset: passkeyDefaultUnset,
-    // ADR 0034: the page's own conditional request waits for the login of its page.
-    conditional: login.conditionalRequest,
+    // ADR 0034: the page's own conditional request waits for the login of its page. Recludat
+    // does not sign for one.
+    ...(managed ? {} : { conditional: login.conditionalRequest }),
     // The open vault is not replaced while a passkey request is looked up or signed.
     hold: () => vaultSync.enter(false),
   };
@@ -793,7 +802,13 @@ export default defineBackground(() => {
         ...passkeyOptions,
         relatedOrigins,
         // ADR 0007: presence and verification as the profile's setting says, read per request.
-        policy: () => readPasskeyPolicy(async () => (await settings.read()).settings),
+        policy: async () => {
+          // As for logins. The request is not admitted yet, so its time starts afterwards and
+          // the first settings do not cancel it, though the page still can.
+          if (managed) await firstSync();
+          return readPasskeyPolicy(async () => (await settings.read()).settings);
+        },
+        ...(managed ? { timeoutMs: () => MANAGED_PASSKEY_MS } : {}),
         // Only the local log keeps it; the page never learns why.
         report: diagnosticsLog.passkey,
         remember: rememberPasskey,

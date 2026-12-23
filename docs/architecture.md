@@ -678,7 +678,8 @@ A running login stays on its own connection, item and snapshot. Otherwise
 use the saved site default if it identifies an eligible match, or the
 sole match when there is no default. Keep connection IDs with item IDs
 throughout selection. An unresolved default, multiple matches without a
-default or "Ask every time" leaves no automatic choice. Only the preferred
+default or "Ask every time" leaves no automatic choice. A passkey request that
+names its credentials is not held to the saved default. Only the preferred
 choice from that search can request a result.
 
 The [login source](../apps/extension/src/vault/recludat-login.ts) connects a
@@ -751,6 +752,14 @@ these parts:
   sync, also with settings kept in a saved profile. A page waits for that sync,
   at most until its requests time out, and the next page tries a failed one
   again. Once a sync finds the device revoked, no vault item is used either.
+- Passkeys. The ordinary passkey runtime chooses among the managed vault's
+  passkeys and hands Recludat the page's own request to check and sign. There is
+  no chooser window, so several matches without a saved default, a default
+  without a passkey, or a page that shows another account than the default, sign
+  nothing. A page that names its credentials gets the one it names. A username
+  that cannot be read, or a changed setting, also signs nothing. One that the
+  settings exclude is not compared, as in the ordinary extension. The request
+  waits for the first settings sync before its 30 seconds start.
 - Regex URIs. A service worker cannot start the Worker that runs them, so one
   [offscreen document](../apps/extension/src/crypto/regex-offscreen.ts) does.
 
@@ -759,14 +768,16 @@ cryptography host, and no fixed extension ID. Its Content Security Policy allows
 `http://pateat.invalid` instead of a vault on the same machine.
 
 A [browser test](../tests/extension/managed.spec.ts) loads the build in Chromium
-at a synthetic login page. The page is filled from a synthetic vault and the
-built API Worker. These cases are not done yet:
+at synthetic pages. One is filled, and one signs in with a passkey, from a
+synthetic vault and the built API Worker. These cases are not done yet:
 
-- Passkey requests go to the browser, which has no passkey. The adapter supports
-  them, but nothing connects it to the passkey runtime.
-- A recipe that signs in with only a code or link sent to the person needs to
-  know that the item has no passkey. That is unknown here, so it does not start.
-  A code asked for after a password works.
+- Recludat signs neither a `conditional` request, as of a passkey autofill, nor
+  one for another site's RP ID
+  ([ADR 0084](adr/0084-passkeys-of-related-origins.md)). Both go to the browser,
+  which has no passkey. An item with a passkey of any other site's RP ID counts
+  as not searched, so its login takes no
+  [code or link sent to the person](adr/0084-passkeys-of-related-origins.md)
+  instead of a passkey.
 - The vault timeout setting has no effect. The browser's host ends the launch.
 - A login with an identity provider, a card fill and a fill of personal details
   get no value from the managed vault.

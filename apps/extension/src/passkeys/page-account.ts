@@ -1,3 +1,4 @@
+import { RemoteReadError } from "../login/remote-read";
 import type { PasskeyCandidate } from "./select";
 
 /** A name as the page's address is compared with it: format characters removed, NFKC, case. */
@@ -25,8 +26,12 @@ export async function shownAccountFirst<TCandidate extends PasskeyCandidate>(
 ): Promise<TCandidate[]> {
   const key = accountKey(account);
   if (!/^[^@\s]+@[^@\s]+$/u.test(key) || offered.length === 0) return [];
-  // A username that cannot be read compares nothing.
-  const names = usernames ? await usernames(offered).catch(() => undefined) : undefined;
+  // A username a local vault cannot give compares nothing. A remote vault that gave none
+  // leaves open which account the page shows, so nothing signs.
+  const names = await usernames?.(offered).catch((error: unknown) => {
+    if (error instanceof RemoteReadError) throw error;
+    return undefined;
+  });
   const fits = offered.filter((entry, index) =>
     [entry.display?.userName, names?.[index]].some(
       (name) => name !== undefined && accountKey(name) === key,

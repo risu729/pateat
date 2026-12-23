@@ -19,6 +19,22 @@ export type Sender = {
 /** One vault item, by its local connection. */
 export type PasskeyItem = { readonly connectionId: string; readonly itemId: string };
 
+/**
+ * The page request a source answers. The managed vault sends the request on, so Recludat
+ * checks it again itself (ADR 0093); the local vault needs none of this.
+ */
+export type PasskeyPageRequest = {
+  readonly document: { tabId: number; documentId: string; origin: string };
+  readonly url: string;
+  readonly incognito: boolean;
+  readonly request: unknown;
+  /** The RP ID the request was admitted for. */
+  readonly rpId: string;
+  readonly userActivation: boolean;
+  /** The item of the login the answer belongs to, if one runs. */
+  readonly login?: PasskeyItem | undefined;
+};
+
 /** Account-bound credential source. It owns site policy and keeps private keys out of this layer. */
 export interface PasskeySource<TCandidate extends PasskeyCandidate = PasskeyCandidate> {
   /**
@@ -41,13 +57,18 @@ export interface PasskeySource<TCandidate extends PasskeyCandidate = PasskeyCand
     authenticatorData: Uint8Array<ArrayBuffer>,
     clientDataHash: Uint8Array<ArrayBuffer>,
     signal: AbortSignal,
+    page: PasskeyPageRequest,
   ): Promise<Uint8Array>;
   /**
    * The login username of each candidate's item, by position, where the settings let it be
    * read as a fill would (ADR 0080); `undefined` for one that cannot be. Compared with the
    * address a page shows, only inside the extension (ADR 0028 amendment of 2026-11-17).
    */
-  loginUsernames?(candidates: readonly TCandidate[]): Promise<readonly (string | undefined)[]>;
+  loginUsernames?(
+    candidates: readonly TCandidate[],
+    signal: AbortSignal,
+    page: PasskeyPageRequest,
+  ): Promise<readonly (string | undefined)[]>;
   /**
    * Whether a master password is right for the candidate's account, before a `reprompt`
    * candidate signs; throws when the vault cannot tell. Without it such a candidate never signs.

@@ -18,7 +18,8 @@ import { isPasskeyBrowserSite } from "@pateat/contracts";
 import { selectPasskey } from "../passkeys/select";
 import { derToP1363 } from "../passkeys/signature";
 import { findVaultPasskeys, type VaultPasskeyCandidate } from "../passkeys/vault";
-import type { RecludatContext, AdmittedCatalogs } from "./recludat-catalog";
+import type { PasskeyMatches } from "../crypto/passkey";
+import type { AdmittedCatalog, AdmittedCatalogs, RecludatContext } from "./recludat-catalog";
 
 export type AssertionIntent = {
   kind: "assertion";
@@ -38,6 +39,34 @@ type AssertionGrant = {
   admitted: AdmittedGetRequest;
   credential: VaultPasskeyCandidate;
 };
+
+/** The stored passkeys of one connection for an RP ID, as the local vault finds them. */
+export function passkeyMatches({ logins, snapshot }: AdmittedCatalog, rpId: string) {
+  const { connectionId, userId, snapshotId } = snapshot;
+  const candidates: LocalPasskeyCredential[] = [];
+  const unavailableItemIds: string[] = [];
+  for (const item of logins) {
+    if (!item.credentials.some((credential) => credential.rpId === rpId)) continue;
+    const mapped = mapLocalPasskeyCredentials({
+      connectionId,
+      userId,
+      snapshotId,
+      itemId: item.id,
+      credentials: item.credentials,
+    });
+    if (mapped.ok) candidates.push(...mapped.data);
+    else unavailableItemIds.push(item.id);
+  }
+  const data: PasskeyMatches = {
+    connectionId,
+    userId,
+    snapshotId,
+    rpId,
+    candidates,
+    unavailableItemIds,
+  };
+  return { ok: true as const, data };
+}
 
 export async function assertionChoices(
   { byId, catalog }: AdmittedCatalogs,
@@ -60,30 +89,7 @@ export async function assertionChoices(
     // the origin's default cannot supply another account's credential.
     ...(ctx.attempt ? { only: ctx.attempt } : {}),
     saved: { version: 1, ok: true, snapshot: { version: 1, revision: 0, settings }, catalog },
-    find: (connectionId) => {
-      const {
-        logins,
-        snapshot: { userId, snapshotId },
-      } = byId.get(connectionId)!;
-      const candidates: LocalPasskeyCredential[] = [];
-      const unavailableItemIds: string[] = [];
-      for (const item of logins) {
-        if (!item.credentials.some((credential) => credential.rpId === rpId)) continue;
-        const mapped = mapLocalPasskeyCredentials({
-          connectionId,
-          userId,
-          snapshotId,
-          itemId: item.id,
-          credentials: item.credentials,
-        });
-        if (mapped.ok) candidates.push(...mapped.data);
-        else unavailableItemIds.push(item.id);
-      }
-      return Promise.resolve({
-        ok: true as const,
-        data: { connectionId, userId, snapshotId, rpId, candidates, unavailableItemIds },
-      });
-    },
+    find: async (connectionId) => passkeyMatches(byId.get(connectionId)!, rpId),
   });
   if (!found?.complete) throw new Error("unavailable");
   // Select before filtering, as the local runtime does. An unsupported alternative

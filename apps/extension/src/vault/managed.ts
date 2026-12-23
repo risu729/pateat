@@ -2,11 +2,15 @@ import { LOGIN_OPERATION_MS, type LocalSettings } from "@pateat/contracts";
 import { createOffscreenRegexRunner } from "../crypto/regex-offscreen";
 import type { RegexRunner } from "../crypto/regex";
 import { RemoteReadError, type LoginFieldSource, type PageUsernameSource } from "../login/vault";
+import type { PasskeyVault } from "../passkeys/vault";
 import type { MetadataProvider } from "../settings";
 import { createRecludatLogin } from "./recludat-login";
 import type { RecludatHost } from "./recludat-session";
 import { connectRecludat } from "./recludat-transport";
 import type { LiveUriMatcher } from "./site-candidates";
+
+/** Budget of a passkey request. Each check asks the browser's host, about ten times in all. */
+export const MANAGED_PASSKEY_MS = 30_000;
 
 async function connectToHost(): Promise<RecludatHost> {
   const signal = AbortSignal.timeout(LOGIN_OPERATION_MS);
@@ -73,11 +77,19 @@ export function createManagedVault({
     );
   const fields: LoginFieldSource = async (...args) => (await remote()).fields(...args);
   const usernames: PageUsernameSource = async (...args) => (await remote()).usernames(...args);
+  const passkeys: PasskeyVault = {
+    remote: true,
+    find: (...args) => open().then((login) => login.passkeys.find(...args)),
+    rpIds: (...args) => open().then((login) => login.passkeys.rpIds(...args)),
+    usernames: async (...args) => (await remote()).passkeys.usernames(...args),
+    sign: async (...args) => (await remote()).passkeys.sign(...args),
+  };
   return {
     catalog,
     uris,
     fields,
     usernames,
+    passkeys,
     /** Whether `snapshotId` is still what the last read of the vault returned. */
     snapshotCurrent: (connectionId: string, snapshotId: string) =>
       live?.snapshotCurrent(connectionId, snapshotId) ?? false,

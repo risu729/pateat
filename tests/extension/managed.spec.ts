@@ -1,4 +1,5 @@
 import { chromium, expect, test, type BrowserContext } from "@playwright/test";
+import { createHash, generateKeyPairSync, sign, verify } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -61,6 +62,40 @@ const recipe: LoginRecipeDocument = {
 };
 const account = { provider: "bitwarden", server: "cloud-us", userId };
 
+const base64Url = (value: string | Buffer) => Buffer.from(value).toString("base64url");
+const passkey = generateKeyPairSync("ec", { namedCurve: "P-256" });
+const credential = "12345678-1234-4234-8234-123456789abc";
+const credentialId = base64Url(Buffer.from(credential.replaceAll("-", ""), "hex"));
+const userHandle = base64Url("synthetic-user");
+const signedOver = (authenticatorData: Buffer, clientData: string | Buffer) =>
+  Buffer.concat([authenticatorData, createHash("sha256").update(clientData).digest()]);
+
+/** Recludat builds the signed data itself, from the request of the page. */
+function assertion(raw: string) {
+  const { origin, request } = JSON.parse(raw);
+  const clientData = JSON.stringify({
+    type: "webauthn.get",
+    challenge: request.challenge,
+    origin,
+    crossOrigin: false,
+  });
+  // User present and verified, and a passkey that is backed up; the counter is zero.
+  const authenticatorData = Buffer.concat([
+    createHash("sha256").update(request.rpId).digest(),
+    Buffer.from([0x1d, 0, 0, 0, 0]),
+  ]);
+  return {
+    kind: "assertion",
+    credentialId,
+    clientDataJSON: base64Url(clientData),
+    authenticatorData: base64Url(authenticatorData),
+    signature: base64Url(
+      sign("sha256", signedOver(authenticatorData, clientData), passkey.privateKey),
+    ),
+    userHandle,
+  };
+}
+
 /** What Recludat answers after the browser's host has checked the launch. */
 function vault(body: Record<string, any>): unknown {
   const revision = { snapshotId, keyGeneration, content: "a".repeat(64) };
@@ -80,7 +115,19 @@ function vault(body: Record<string, any>): unknown {
       // Chromium evaluates it in the offscreen document's Worker.
       uris: [{ uri: "^https://synthetic\\.example\\.test/", match: 4 }],
       fields: [],
-      credentials: [],
+      credentials: [
+        {
+          credentialId: credential,
+          keyType: "public-key",
+          keyAlgorithm: "ECDSA",
+          keyCurve: "P-256",
+          rpId: new URL(site).hostname,
+          userHandle,
+          userName: "synthetic user",
+          counter: "0",
+          discoverable: "true",
+        },
+      ],
     };
     const result =
       action.op === "catalog"
@@ -91,7 +138,9 @@ function vault(body: Record<string, any>): unknown {
             items: [item],
             uriContext: { defaultMatch: 0, equivalentDomains: [] },
           }
-        : { kind: "text", value: secret[action.slot] };
+        : action.op === "assertion"
+          ? assertion(body["assertion"])
+          : { kind: "text", value: secret[action.slot] };
     const stamp = { snapshotId, keyGeneration };
     return JSON.stringify({ v, id, connectionId: "primary", userId, stamp, result });
   };
@@ -115,7 +164,7 @@ type Seen = { path: string; origin: string | undefined; authorization: string | 
 /** Stands for Lustret: it passes the extension's requests to the vault and the service. */
 async function startHost(service: SyncService) {
   const seen: Seen[] = [];
-  const state = { down: false };
+  const state: { down: boolean; settings?: Promise<void> } = { down: false };
   async function respond(request: IncomingMessage, response: ServerResponse) {
     const { headers, method, url = "" } = request;
     let body = "";
@@ -134,6 +183,7 @@ async function startHost(service: SyncService) {
       response.writeHead(503).end();
       return;
     }
+    if (url === "/v1/settings") await state.settings;
     const answer = await service.request(url, {
       method: String(headers["pateat-method"]),
       ...(body ? { body: JSON.parse(body) } : {}),
@@ -166,6 +216,24 @@ async function serveSite(context: BrowserContext) {
       submitted.push(request.postData() ?? "");
       return page.fulfill(html('<p id="authenticated">Signed in</p>'));
     }
+    if (new URL(request.url()).pathname === "/passkey")
+      return page.fulfill(
+        html(`<button id="passkey">Sign in with a passkey</button><output id="answer"></output>
+          <script>
+            document.querySelector("#passkey").onclick = async () => {
+              const publicKey = {
+                challenge: new Uint8Array(32).fill(7),
+                rpId: location.hostname,
+                userVerification: "required",
+              };
+              const answer = await navigator.credentials.get({ publicKey }).then(
+                (found) => JSON.stringify(found.toJSON()),
+                (error) => error.name,
+              );
+              document.querySelector("#answer").textContent = answer;
+            };
+          </script>`),
+      );
     return page.fulfill(
       html(`<form method="post" action="/home">
         <input id="account" name="account" autocomplete="username">
@@ -250,6 +318,20 @@ test("the managed build logs in with the browser host's vault and service", asyn
     await expect
       .poll(() => host.seen.map(({ path }) => path))
       .toContain(`/v1/recipes/${recipe.id}/logins`);
+
+    // Recludat's passkey answers the page's own request.
+    await page.goto(`${site}/passkey`);
+    await page.locator("#passkey").click();
+    await expect(page.locator("#answer")).toContainText(credentialId);
+    const { response } = JSON.parse((await page.locator("#answer").textContent()) ?? "");
+    const bytes = (name: string) => Buffer.from(response[name], "base64url");
+    expect(JSON.parse(bytes("clientDataJSON").toString())).toMatchObject({
+      challenge: base64Url(Buffer.alloc(32, 7)),
+      origin: site,
+    });
+    expect(response.userHandle).toBe(userHandle);
+    const data = signedOver(bytes("authenticatorData"), bytes("clientDataJSON"));
+    expect(verify("sha256", data, passkey.publicKey, bytes("signature"))).toBe(true);
     await context.close();
 
     // The saved profile still has the settings and the recipe. A new browser start uses no
@@ -277,6 +359,21 @@ test("the managed build logs in with the browser host's vault and service", asyn
       await expect(later.locator("#authenticated")).toBeVisible({ timeout: 2_000 });
     }).toPass({ timeout: 20_000 });
     expect(again).toHaveLength(1);
+    await context.close();
+
+    // A passkey request waits for the first settings and is then answered.
+    const settings = Promise.withResolvers<void>();
+    host.state.settings = settings.promise;
+    host.seen.length = 0;
+    context = await launch(profile, host.port);
+    await serveSite(context);
+    const waiting = await context.newPage();
+    await waiting.goto(`${site}/passkey`);
+    await waiting.locator("#passkey").click();
+    await expect.poll(() => host.seen.map(({ path }) => path)).toContain("/v1/settings");
+    await expect(waiting.locator("#answer")).toHaveText("");
+    settings.resolve();
+    await expect(waiting.locator("#answer")).toContainText(credentialId);
   } finally {
     await context?.close();
     await host.close();

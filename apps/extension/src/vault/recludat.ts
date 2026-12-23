@@ -14,7 +14,7 @@ import {
   type RecludatContext,
   type RecludatSnapshot,
 } from "./recludat-catalog";
-import { admitField, fieldChoices, type FieldIntent } from "./recludat-fields";
+import { admitField, fieldChoices, passkeyUsernames, type FieldIntent } from "./recludat-fields";
 import {
   admitAssertion,
   assertionChoices,
@@ -231,6 +231,9 @@ export function createRecludatAttempt<
         await check(context, version, cancellation, mode === "set" ? confirm : undefined);
         if (!active(version, cancellation)) return unavailable;
         let selected = result.preferred;
+        // A page that names its credentials names the account, whatever the saved one is.
+        const named =
+          intent.kind === "assertion" && (intent.request.allowCredentials?.length ?? 0) > 0;
         if (mode === "set" && !ctx.attempt) {
           // The ordinary passkey selector can return a sole alternative.
           // A managed launch must not replace a missing saved account.
@@ -239,6 +242,7 @@ export function createRecludatAttempt<
           if (
             ctx.askEveryTime ||
             (saved &&
+              !named &&
               (!mapped?.ok ||
                 !selected ||
                 mapped.connectionId !== selected.connectionId ||
@@ -314,11 +318,13 @@ export function createRecludatAttempt<
       !connection.quarantinedItemIds?.includes(itemId)
     );
   }
-  /** The usernames of accounts that match the page, before any of them signs in. One
-   * without a username the settings allow stays `undefined`; any other failure ends all. */
+  /** The usernames of accounts that match the page, by a saved URI or, with `rpId`, by a
+   * passkey, before any of them signs in. One without a username the settings allow stays
+   * `undefined`; any other failure ends all. */
   async function pageUsernames(
     reads: readonly PageUsernameRead[],
     signal?: AbortSignal,
+    rpId?: string,
   ): Promise<(string | undefined)[]> {
     const version = ++generation;
     signal?.throwIfAborted();
@@ -330,7 +336,10 @@ export function createRecludatAttempt<
     const { sources, signal: cancellation, confirm } = await scan(ctx, signal);
     if (!active(version, cancellation)) throw new Error("unavailable");
     const source = combineCatalogs(sources);
-    const { entries } = await fieldChoices(source, ctx, usernameIntent, runner);
+    const { entries } =
+      rpId === undefined
+        ? await fieldChoices(source, ctx, usernameIntent, runner)
+        : passkeyUsernames(source, ctx, rpId);
     await check(context, version, cancellation);
     if (!active(version, cancellation)) throw new Error("unavailable");
     const values = new Map<string, Map<string, string>>();
@@ -345,6 +354,11 @@ export function createRecludatAttempt<
           )
             throw new Error("unavailable");
           const ids = new Set(wanted.map(({ itemId }) => itemId));
+          // The caller already found a passkey in each, so one missing here has changed.
+          const listed = new Set(
+            entries.flatMap((entry) => (entry.connectionId === connectionId ? [entry.id] : [])),
+          );
+          if (rpId !== undefined && !ids.isSubsetOf(listed)) throw new Error("unavailable");
           const asked = entries.flatMap(({ connectionId: from, id, grant }) =>
             from === connectionId && ids.has(id) && grant?.kind === "field" ? [{ id, grant }] : [],
           );
