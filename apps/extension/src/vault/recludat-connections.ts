@@ -62,13 +62,11 @@ function inTurn(client: Client): Client {
   let last: Promise<unknown> = Promise.resolve();
   function exchange<T>(read: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
     const over = released(read, signal);
-    signal?.addEventListener(
-      "abort",
-      () => {
-        last = Promise.all([last, over]);
-      },
-      { once: true },
-    );
+    const wait = () => {
+      last = Promise.all([last, over]);
+    };
+    signal?.addEventListener("abort", wait, { once: true });
+    void over.then(() => signal?.removeEventListener("abort", wait));
     return read;
   }
   return {

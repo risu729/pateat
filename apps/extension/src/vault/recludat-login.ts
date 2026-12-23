@@ -9,7 +9,12 @@ import {
 import { reviewBlockedItems } from "../connections/policy";
 import { createRegexRunner, type RegexRunner } from "../crypto/regex";
 import { matchLoginUris } from "../crypto/uri-candidates";
-import { RemoteReadError, type LoginFieldSource } from "../login/vault";
+import {
+  RemoteReadError,
+  type LoginFieldRequest,
+  type LoginFieldScope,
+  type LoginFieldSource,
+} from "../login/vault";
 import type { MetadataProvider } from "../settings";
 import { serialRegexRunner } from "./recludat";
 import type { AdmittedCatalog } from "./recludat-catalog";
@@ -151,16 +156,20 @@ export function createRecludatLogin({
   };
 
   // A read outside a running login's step has no live page to check, so it gets nothing.
-  const fields: LoginFieldSource = async (request, scope) => {
+  async function readField(
+    request: LoginFieldRequest,
+    scope: LoginFieldScope | undefined,
+    signal: AbortSignal,
+  ): Promise<string | undefined> {
     const { account, connection } = request;
     const { snapshotId } = connection;
-    if (!scope || !snapshotId) throw new RemoteReadError(false);
+    if (!scope || !snapshotId) throw new Error("unavailable");
     // An item without this value, or whose settings exclude it, has none to give. That is
     // an answer, as with the local vault, and not a read that failed.
     const own = { connections: [connection] };
     const { connectionId, itemId } = account;
     const use = getItemEligibility(await settings(), own, connectionId, itemId);
-    if (!use.eligible) throw new RemoteReadError(false);
+    if (!use.eligible) throw new Error("unavailable");
     const field = use.item.fields.find(({ id }) => id === request.fieldId);
     const target = use.item.fields.find(({ id }) => id === field?.linkedFieldId) ?? field;
     if (!field || !target || target.empty) return undefined;
@@ -202,9 +211,19 @@ export function createRecludatLogin({
         };
       },
     });
-    const value = await limited((signal) => backend.loginField(request, { ...scope, signal }));
-    if (value === undefined) throw new RemoteReadError(false);
+    const value = await backend.loginField(request, { ...scope, signal });
+    if (value === undefined) throw new Error("unavailable");
     return value;
+  }
+
+  // Every failure is a `RemoteReadError`, also one of the settings. The runtime takes any
+  // other error for the local vault's and goes on without comparing the username.
+  const fields: LoginFieldSource = async (request, scope) => {
+    try {
+      return await limited((signal) => readField(request, scope, signal));
+    } catch (error) {
+      throw error instanceof RemoteReadError ? error : new RemoteReadError(false);
+    }
   };
 
   return {

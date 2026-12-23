@@ -102,10 +102,11 @@ function fixture(
     },
     { report, uris: (...args) => managed.uris(...args) },
   );
+  const settings = vi.fn(async () => structuredClone(h.settings.settings));
   const managed = createRecludatLogin({
     hosts: [mine.host, theirs.host],
     launch: async () => structuredClone(launch),
-    settings: async () => structuredClone(h.settings.settings),
+    settings,
     regex: { run: async () => new Map() },
   });
   h.store.handle.mockImplementation(async (): Promise<SettingsResponse> => ({
@@ -115,7 +116,7 @@ function fixture(
     catalog: await managed.metadata.catalog(structuredClone(h.settings)),
   }));
   h.fields.mockImplementation(managed.fields);
-  return { ...h, managed, mine, theirs, launch, report };
+  return { ...h, managed, mine, theirs, launch, report, readSettings: settings };
 }
 
 const wait = (ms: number) =>
@@ -311,6 +312,31 @@ describe("a login with managed connections", () => {
     await vi.waitFor(() => expect(recorded()).toMatchObject([ended]), { timeout: 60_000 });
     expect(refused).toBe(1);
     expect(typed()).toEqual(Array.from({ length: fills }, () => password));
+  });
+
+  it.each([
+    ["fail", async () => Promise.reject(new Error("synthetic storage failure")), "policy-changed"],
+    ["never answer", () => new Promise<never>(() => {}), undefined],
+  ])("types nothing uncompared when the settings %s", async (_how, broken, outcome) => {
+    const h = fixture();
+    let started = false;
+    h.fields.mockImplementation(async (request, scope) => {
+      if (request.fieldId === "login.username" && !started) {
+        started = true;
+        h.readSettings.mockImplementationOnce(broken);
+      }
+      return h.managed.fields(request, scope);
+    });
+    await h.hello();
+    await vi.waitFor(
+      () =>
+        expect(recorded()).toMatchObject([
+          outcome ? { outcome } : { state: "authenticated", retries: 1 },
+        ]),
+      { timeout: 60_000 },
+    );
+    expect(started).toBe(true);
+    expect(typed()).toEqual(outcome ? [] : [password]);
   });
 
   it("answers no read outside a running login", async () => {
