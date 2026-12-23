@@ -13,12 +13,15 @@ import {
 } from "./recludat-catalog";
 import { openRecludatSession, type RecludatHost } from "./recludat-session";
 
+const registrationSchema = v.strictObject({ ...accountSchema.entries, keyGeneration: v.string() });
+/** One registered connection of the launch, as the host reports it now. */
+export type RecludatRegistration = v.InferOutput<typeof registrationSchema>;
+
 const roster = v.strictObject({
   askEveryTime: v.boolean(),
   connections: v.array(
     v.strictObject({
-      ...accountSchema.entries,
-      keyGeneration: v.string(),
+      ...registrationSchema.entries,
       quarantinedItemIds: quarantinedItemIdsSchema,
     }),
   ),
@@ -29,13 +32,38 @@ const roster = v.strictObject({
 export type RecludatSetContext = Omit<RecludatContext, "quarantinedItemIds"> &
   v.InferOutput<typeof roster>;
 
+type Client = ReturnType<typeof openRecludatSession>["client"];
+
+/** A session keeps only its newest scan, so two overlapping ones would refuse the older
+ * caller. Scan in turn instead. A cancelled scan gives up its turn even if the host does not
+ * answer. */
+function inTurn(client: Client): Client {
+  let last: Promise<unknown> = Promise.resolve();
+  return {
+    ...client,
+    catalog(signal) {
+      const before = last;
+      const turn = before.then(() => client.catalog(signal));
+      const over = Promise.withResolvers<void>();
+      const stop = () => over.resolve();
+      if (signal?.aborted) stop();
+      signal?.addEventListener("abort", stop, { once: true });
+      const settled = turn
+        .then(stop, stop)
+        .finally(() => signal?.removeEventListener("abort", stop));
+      last = before.then(() => Promise.race([settled, over.promise]));
+      return turn;
+    },
+  };
+}
+
 /** One trusted launch. A new roster or enrollment needs a fresh set. Hosts
  * own authentication and revocation, as for a single registered session. */
 export function createRecludatConnectionSet(hosts: readonly RecludatHost[]) {
   const sessions = new Map(
     hosts.map((host) => {
       const session = openRecludatSession(host);
-      return [session.account.connectionId, session];
+      return [session.account.connectionId, { ...session, client: inTurn(session.client) }];
     }),
   );
   if (sessions.size !== hosts.length) throw new Error("Duplicate managed connection");
@@ -47,7 +75,7 @@ export function createRecludatConnectionSet(hosts: readonly RecludatHost[]) {
     for (const session of sessions.values()) session.close();
   }
 
-  function sameRegistrations(entries: RecludatSetContext["connections"]) {
+  function sameRegistrations(entries: readonly RecludatRegistration[]) {
     if (!Array.isArray(entries) || entries.length !== sessions.size) return false;
     const seen = new Set<string>();
     for (const entry of entries) {
@@ -65,7 +93,29 @@ export function createRecludatConnectionSet(hosts: readonly RecludatHost[]) {
     return true;
   }
 
+  // Once any caller observes a different roster, restoring it cannot revive
+  // old choices.
+  function checkRoster(entries: readonly RecludatRegistration[]) {
+    lifetime.signal.throwIfAborted();
+    if (sameRegistrations(entries)) return;
+    close();
+    throw new Error("unavailable");
+  }
+
   return {
+    /** One connection's fresh metadata, for settings and the choice of an account. It
+     * grants nothing: a value still needs a backend with a live document. */
+    async metadata(
+      registered: readonly RecludatRegistration[],
+      connectionId: string,
+      signal?: AbortSignal,
+    ) {
+      checkRoster(registered);
+      const session = sessions.get(connectionId);
+      if (!session) throw new Error("unavailable");
+      const raw = await session.client.catalog(signal);
+      return admitCatalog(raw, session.account, { attempt: null, quarantinedItemIds: [] });
+    },
     backend({ current, ...options }: RecludatAttemptOptions<RecludatSetContext>) {
       return createRecludatAttempt({
         ...options,
@@ -76,12 +126,8 @@ export function createRecludatConnectionSet(hosts: readonly RecludatHost[]) {
           lifetime.signal.throwIfAborted();
           const fresh = await current();
           lifetime.signal.throwIfAborted();
-          // Check enrollment before the document or policy. Once any attempt
-          // observes a different roster, restoring it cannot revive old choices.
-          if (!sameRegistrations(fresh?.connections)) {
-            close();
-            throw new Error("unavailable");
-          }
+          // Check enrollment before the document or policy.
+          checkRoster(fresh?.connections);
           const { connections, askEveryTime, ...context } = fresh;
           if ("quarantinedItemIds" in context) throw new Error("unavailable");
           const ctx = admitContext({ ...context, quarantinedItemIds: [] });

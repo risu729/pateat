@@ -18,6 +18,7 @@ import {
   splitIdentifier,
   type DatePart,
   validateLoginOperation,
+  type LoginOperation,
 } from "@pateat/contracts";
 import {
   executionResultSchema,
@@ -28,6 +29,7 @@ import {
   characterSecret,
 } from "../wire";
 import { timed, withholdSpans } from "./spans";
+import { READ_EXPIRED, readField } from "./field-read";
 import { methodUsed } from "./methods";
 import { loginSecretKind } from "../vault";
 import { shownAccountUsername } from "./shown-account";
@@ -136,6 +138,32 @@ export async function drive(rt: Runtime, run: Execution): Promise<void> {
     // 2026-11-17).
     else if (current(rt, run)) void watchCode(rt, run).catch(() => undefined);
   }
+}
+
+/**
+ * Ends an operation whose time passed before anything went to the page. A fill is recorded
+ * as one that changed nothing, so it may be tried again.
+ */
+async function expire(rt: Runtime, run: Execution, operation: LoginOperation): Promise<void> {
+  await change(
+    rt,
+    run,
+    {
+      type: "FAILED",
+      reason: "timeout",
+      ...(operation.step.kind === "fill" &&
+      run.metadata.operationId === operation.operationId &&
+      run.metadata.mutationIntent === true
+        ? {
+            mutation: "none" as const,
+            operationId: operation.operationId,
+            document: operation.document,
+          }
+        : {}),
+    },
+    undefined,
+    "operation-invalid",
+  );
 }
 
 /** Runs the attempt's steps until it leaves `ready`; `drive` owns errors and retries. */
@@ -400,25 +428,7 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
     ) {
       // Nothing went to the page, so a fill is tried again, as one the page refused before
       // any input is, rather than observed as one that may have submitted.
-      await change(
-        rt,
-        run,
-        {
-          type: "FAILED",
-          reason: "timeout",
-          ...(operation.step.kind === "fill" &&
-          run.metadata.operationId === operation.operationId &&
-          run.metadata.mutationIntent === true
-            ? {
-                mutation: "none" as const,
-                operationId: operation.operationId,
-                document: operation.document,
-              }
-            : {}),
-        },
-        undefined,
-        "operation-invalid",
-      );
+      await expire(rt, run, operation);
       return;
     }
     const values: {
@@ -520,10 +530,10 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
           // Vault reads are serial so a denial stops before any later field is released.
           // The `totp` slot always fills a code made from its field, never the raw value.
           const code = field.slot === TOTP_HANDLER_SLOT;
-          let value: string | undefined;
+          let value: Awaited<ReturnType<typeof readField>>;
           try {
             value = await timed(rt, run, "vaultMs", () =>
-              rt.fields({
+              readField(rt, run, {
                 account: run.metadata.account,
                 connection: authorized.connection,
                 fieldId: reference.fieldId,
@@ -535,6 +545,11 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
             value = undefined;
           }
           if (!current(rt, run)) return;
+          // Nothing went to the page, so the fill is tried again as an expired one is.
+          if (value === READ_EXPIRED) {
+            await expire(rt, run, operation);
+            return;
+          }
           // Locked, resynchronized or newly denied vault access withdraws this grant.
           if (value === undefined) {
             await change(rt, run, { type: "POLICY_CHANGED" }, { cause: "field-unavailable" });

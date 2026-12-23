@@ -1,0 +1,302 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { LocalSettings, SettingsResponse } from "@pateat/contracts";
+import { login as managedItem } from "../../vault/__fixtures__/recludat";
+import type { RecludatCatalog, RecludatClient, RecludatItem } from "../../vault/recludat";
+import type { RecludatHost } from "../../vault/recludat-session";
+import type { LoginReport } from "../runtime/report";
+const fake = await vi.hoisted(async () => (await import("./browser-fake")).createBrowserFake());
+vi.mock("wxt/browser", () => ({ browser: fake.browser }));
+const { createRecludatLogin } = await import("../../vault/recludat-login");
+const { createRuntimeTestHarness } = await import("./harness");
+
+const {
+  harness,
+  origin,
+  connectionId,
+  itemId,
+  userId,
+  savedBinding,
+  liveAccountPolicy,
+  liveDefault,
+} = createRuntimeTestHarness(fake);
+const attempts = "pateat.login-attempts.v5";
+const keyGeneration = "33333333-3333-4333-8333-333333333333";
+const other = { connectionId: "other-connection", userId: "70000000-0000-4000-8000-000000000003" };
+const generation = (index: number) => `22222222-2222-4222-8222-${String(index).padStart(12, "0")}`;
+const loginItem = (changes: Partial<RecludatItem> = {}) =>
+  managedItem({
+    id: itemId,
+    uris: [{ uri: `${origin}/`, match: null }],
+    fields: [],
+    credentials: [],
+    ...changes,
+  });
+
+/** One synthetic registered connection. `change` gives it a new data generation. */
+function registered(account: { connectionId: string; userId: string }, first: RecludatItem[]) {
+  let items = first;
+  let index = 1;
+  const revision = () => ({
+    keyGeneration,
+    snapshotId: generation(index),
+    content: String(index).repeat(64),
+  });
+  const scan = vi.fn<RecludatHost["scan"]>(async (previous) =>
+    previous?.snapshotId === generation(index)
+      ? { kind: "unchanged", revision: revision() }
+      : {
+          kind: "catalog",
+          revision: revision(),
+          catalog: {
+            ...account,
+            keyGeneration,
+            snapshotId: generation(index),
+            items: structuredClone(items),
+            uriContext: { defaultMatch: 0, equivalentDomains: [] },
+          } satisfies RecludatCatalog,
+        },
+  );
+  const field = vi.fn<RecludatClient["field"]>(async (_snapshot, _id, slot) => ({
+    kind: "text",
+    value: `synthetic ${account.connectionId} ${slot}`,
+  }));
+  const host: RecludatHost = {
+    ...account,
+    server: "cloud-us",
+    keyGeneration,
+    scan,
+    selection: () => ({ field, assertion: async () => undefined }),
+  };
+  return {
+    host,
+    scan,
+    field,
+    change(changed: RecludatItem[]) {
+      items = changed;
+      index += 1;
+    },
+  };
+}
+
+function fixture(
+  overrides: Partial<LocalSettings> = {},
+  [left, right]: [RecludatItem[], RecludatItem[]] = [[loginItem()], [loginItem()]],
+) {
+  const mine = registered({ connectionId, userId }, left);
+  const theirs = registered(other, right);
+  const launch = {
+    ready: true,
+    connections: [mine, theirs].map(({ host }) => ({
+      connectionId: host.connectionId,
+      server: host.server,
+      userId: host.userId,
+      keyGeneration,
+    })),
+  };
+  const report = vi.fn<(report: LoginReport) => void>();
+  const h = harness(
+    {
+      accountPolicies: [liveAccountPolicy(), liveAccountPolicy({ userId: other.userId })],
+      ...overrides,
+    },
+    { report, uris: (...args) => managed.uris(...args) },
+  );
+  const managed = createRecludatLogin({
+    hosts: [mine.host, theirs.host],
+    launch: async () => structuredClone(launch),
+    settings: async () => structuredClone(h.settings.settings),
+    regex: { run: async () => new Map() },
+  });
+  h.store.handle.mockImplementation(async (): Promise<SettingsResponse> => ({
+    version: 1,
+    ok: true,
+    snapshot: structuredClone(h.settings),
+    catalog: await managed.metadata.catalog(structuredClone(h.settings)),
+  }));
+  h.fields.mockImplementation(managed.fields);
+  return { ...h, managed, mine, theirs, launch, report };
+}
+
+const recorded = () => (fake.state.storage[attempts] ?? []) as Record<string, unknown>[];
+const typed = () =>
+  fake.state.messages
+    .filter((message) => message.type === "login.execute")
+    .flatMap((message) => message.values?.map((entry) => entry.value) ?? []);
+const password = `synthetic ${connectionId} login.password`;
+
+function reset() {
+  fake.state.storage = {};
+  fake.state.session = {};
+  fake.state.messages = [];
+}
+/** Closes the test's tab, so nothing left waiting answers a later test. */
+function closeTab() {
+  for (const listener of fake.state.removed.splice(0)) listener(1);
+}
+
+describe("a login with managed connections", () => {
+  beforeEach(reset);
+  afterEach(closeTab);
+
+  it("fills from the saved account, though the other one has the same item", async () => {
+    const h = fixture();
+    expect(await h.hello()).toEqual({ ok: true });
+    await vi.waitFor(() => expect(recorded()).toMatchObject([{ state: "authenticated" }]));
+    expect(recorded()).toMatchObject([{ account: { connectionId, itemId } }]);
+    expect(typed()).toEqual([password]);
+    expect(h.theirs.field).not.toHaveBeenCalled();
+    expect(JSON.stringify([fake.state.storage, fake.state.session])).not.toContain(password);
+  });
+
+  it("follows a saved default on the other connection", async () => {
+    const h = fixture({
+      siteDefaults: [liveDefault({ userId: other.userId })],
+      bindings: [{ ...savedBinding, userId: other.userId }],
+    });
+    await h.hello();
+    await vi.waitFor(() => expect(recorded()).toMatchObject([{ state: "authenticated" }]));
+    expect(typed()).toEqual([password.replace(connectionId, other.connectionId)]);
+    expect(h.mine.field).not.toHaveBeenCalled();
+  });
+
+  it("starts no login when two accounts match and none is the default", async () => {
+    const h = fixture({ siteDefaults: [] });
+    await h.hello();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(recorded()).toEqual([]);
+    expect(h.mine.field).not.toHaveBeenCalled();
+    expect(h.theirs.field).not.toHaveBeenCalled();
+  });
+
+  it("uses a sole match only while every other connection can be read", async () => {
+    const h = fixture({ siteDefaults: [] }, [[loginItem()], []]);
+    h.theirs.scan.mockRejectedValue(new Error("synthetic outage"));
+    await h.hello();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(recorded()).toEqual([]);
+    expect(h.mine.field).not.toHaveBeenCalled();
+
+    const well = fixture({ siteDefaults: [] }, [[loginItem()], []]);
+    await well.hello();
+    await vi.waitFor(() => expect(recorded()).toMatchObject([{ state: "authenticated" }]));
+    expect(typed()).toEqual([password]);
+  });
+
+  it("drops a value when the connection not in use changes during its read", async () => {
+    const h = fixture();
+    h.mine.field.mockImplementationOnce(async () => {
+      h.theirs.change([]);
+      return { kind: "text", value: password };
+    });
+    await h.hello();
+    await vi.waitFor(() => expect(recorded()).toMatchObject([{ outcome: "policy-changed" }]));
+    expect(h.mine.field).toHaveBeenCalledTimes(1);
+    expect(typed()).toEqual([]);
+  });
+
+  it("ends a read after 15 seconds and never types its late value", async () => {
+    const h = fixture();
+    const late = Promise.withResolvers<unknown>();
+    const signals: (AbortSignal | undefined)[] = [];
+    h.mine.field.mockImplementationOnce(async (_snapshot, _id, _slot, _code, signal) => {
+      signals.push(signal);
+      return late.promise;
+    });
+    // The first read answers only while the next one runs.
+    h.mine.field.mockImplementationOnce(async () => {
+      late.resolve({ kind: "text", value: "synthetic late value" });
+      await late.promise;
+      return { kind: "text", value: password };
+    });
+    const started = Date.now();
+    await h.hello();
+    await vi.waitFor(
+      () =>
+        expect(h.report).toHaveBeenCalledWith(
+          expect.objectContaining({
+            state: "retryable",
+            outcome: "timeout",
+            cause: "operation-invalid",
+          }),
+        ),
+      { timeout: 60_000 },
+    );
+    expect(Date.now() - started).toBeGreaterThanOrEqual(15_000);
+    expect(signals[0]?.aborted).toBe(true);
+    await vi.waitFor(() =>
+      expect(recorded()).toMatchObject([{ state: "authenticated", retries: 1 }]),
+    );
+    expect(typed()).toEqual([password]);
+  });
+
+  it("gives no value once the page or the launch is gone", async () => {
+    for (const end of ["page", "launch"] as const) {
+      reset();
+      const h = fixture();
+      h.mine.field.mockImplementationOnce(async () => {
+        if (end === "launch") h.launch.ready = false;
+        else closeTab();
+        return { kind: "text", value: password };
+      });
+      // eslint-disable-next-line no-await-in-loop
+      await h.hello();
+      // eslint-disable-next-line no-await-in-loop
+      await vi.waitFor(() => expect(h.mine.field).toHaveBeenCalledTimes(1));
+      // eslint-disable-next-line no-await-in-loop
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(typed()).toEqual([]);
+    }
+  });
+
+  it("answers no read outside a running login", async () => {
+    const h = fixture();
+    const { connections } = await h.managed.metadata.catalog(h.settings);
+    const connection = connections[0]!;
+    const request = { account: { origin, connectionId, itemId }, connection };
+    expect(await h.managed.fields({ ...request, fieldId: "login.password" })).toBeUndefined();
+    expect(h.mine.field).not.toHaveBeenCalled();
+  });
+});
+
+describe("the managed catalog for the settings", () => {
+  it("reads only accounts turned on and keeps the others named", async () => {
+    const h = fixture({ accountPolicies: [liveAccountPolicy()] });
+    const { connections } = await h.managed.metadata.catalog(h.settings);
+    expect(connections).toMatchObject([
+      { id: connectionId, state: "ready", userId, items: [{ id: itemId }] },
+      { id: other.connectionId, state: "unavailable", lockedUserId: other.userId, items: [] },
+    ]);
+    expect(h.theirs.scan).not.toHaveBeenCalled();
+  });
+
+  it("shares a read among waiting callers without refusing the one that runs", async () => {
+    const h = fixture();
+    const first = h.managed.metadata.catalog(h.settings);
+    await vi.waitFor(() => expect(h.mine.scan).toHaveBeenCalledTimes(1));
+    const rest = [1, 2, 3].map(() => h.managed.metadata.catalog(h.settings));
+    for (const { connections } of await Promise.all([first, ...rest]))
+      expect(connections.map(({ state }) => state)).toEqual(["ready", "ready"]);
+    expect(h.mine.scan).toHaveBeenCalledTimes(2);
+  });
+
+  it("reports a connection that does not answer within 15 seconds, then recovers", async () => {
+    const h = fixture();
+    h.theirs.scan.mockImplementationOnce(() => new Promise(() => {}));
+    const states = async () =>
+      (await h.managed.metadata.catalog(h.settings)).connections.map(({ state }) => state);
+    expect(await states()).toEqual(["ready", "unavailable"]);
+    expect(await h.managed.uris(other.connectionId, `${origin}/signin`)).toBeUndefined();
+    expect(await states()).toEqual(["ready", "ready"]);
+  });
+
+  it("stays closed once the launch reports another enrollment", async () => {
+    const h = fixture();
+    const [registration] = h.launch.connections;
+    h.launch.connections[0] = { ...registration!, keyGeneration: generation(9) };
+    const states = async () =>
+      (await h.managed.metadata.catalog(h.settings)).connections.map(({ state }) => state);
+    expect(await states()).toEqual(["unavailable", "unavailable"]);
+    h.launch.connections[0] = registration!;
+    expect(await states()).toEqual(["unavailable", "unavailable"]);
+  });
+});

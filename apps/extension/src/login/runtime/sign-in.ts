@@ -38,6 +38,7 @@ import { allowed } from "./plan-2";
 import { learn } from "./judge";
 import { watchedCode } from "./watched-code";
 import { sentCodeLeft } from "./sent-code";
+import { READ_EXPIRED, readField } from "./field-read";
 import type { Runtime } from "./state";
 
 /**
@@ -297,16 +298,20 @@ export async function readSignInState(
       ({ username } = kept);
     else {
       try {
-        username = await rt.fields({
+        const read = await readField(rt, run, {
           account: metadata.account,
           connection: authorized.connection,
           fieldId: usernameField,
         });
-        runUsernames.set(run, {
-          itemId: metadata.account.itemId,
-          fieldId: usernameField,
-          username,
-        });
+        // A read that expired is not an answer, so the next round reads again.
+        if (read !== READ_EXPIRED) {
+          username = read;
+          runUsernames.set(run, {
+            itemId: metadata.account.itemId,
+            fieldId: usernameField,
+            username,
+          });
+        }
       } catch {
         username = undefined;
       }

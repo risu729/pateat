@@ -1,4 +1,4 @@
-import type { LoginAccount, VaultConnectionMetadata } from "@pateat/contracts";
+import type { LoginAccount, LoginDocument, VaultConnectionMetadata } from "@pateat/contracts";
 import type { ConnectionRuntime } from "../connections/runtime";
 import type { LiveUriMatcher } from "../vault/site-candidates";
 import { vaultFailure } from "../vault/record";
@@ -17,8 +17,34 @@ export type LoginFieldRequest = {
    */
   code?: true;
 };
-/** Resolve one bound field for an immediate fill. Values are never cached or persisted. */
-export type LoginFieldSource = (request: LoginFieldRequest) => Promise<string | undefined>;
+/** The page of a running login, as the worker knows it at the moment it is asked. */
+export type LoginFieldPage = {
+  attemptId: string;
+  document: LoginDocument;
+  topDocumentId: string;
+  url: string;
+  topUrl: string;
+  incognito: boolean;
+};
+/**
+ * What a running login lets a remote source check around one read. The local source needs
+ * none of it: it must not be cancelled per page, as that would lock the vault.
+ */
+export type LoginFieldScope = {
+  /** Aborts once the login no longer waits for the value. */
+  signal: AbortSignal;
+  /** `undefined` once the login or its page is gone, which ends the read. */
+  page(): LoginFieldPage | undefined;
+};
+/**
+ * Resolve one bound field for an immediate fill. Values are never cached or persisted. Only
+ * a running login's own steps pass a `scope`; a source that needs one answers nothing
+ * without it.
+ */
+export type LoginFieldSource = (
+  request: LoginFieldRequest,
+  scope?: LoginFieldScope,
+) => Promise<string | undefined>;
 
 /**
  * Live connections resolve through the connection runtime, which rechecks the saved
@@ -177,10 +203,10 @@ export const dummyFieldSource: LoginFieldSource = async ({ connection, fieldId, 
 export function combineFieldSources(
   sources: Partial<Record<string, LoginFieldSource>>,
 ): LoginFieldSource {
-  return async (request) => {
+  return async (request, scope) => {
     const source = Object.hasOwn(sources, request.connection.provider)
       ? sources[request.connection.provider]
       : undefined;
-    return source ? source(request) : undefined;
+    return source ? source(request, scope) : undefined;
   };
 }

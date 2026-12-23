@@ -655,6 +655,32 @@ throughout selection. An unresolved default, multiple matches without a
 default or "Ask every time" leaves no automatic choice. Only the preferred
 choice from that search can request a result.
 
+The [login source](../apps/extension/src/vault/recludat-login.ts) connects a
+set to the ordinary login runtime. It supplies what the local vault does:
+
+- `metadata.catalog` lists every registered connection for the settings
+  store. A connection that fails or takes over 15 seconds stays in the list as
+  `unavailable`, so the runtime does not take another account's item for the
+  only match. A connection that the settings turn off is not read. Callers
+  waiting for a read share the next one.
+- `uris` matches the items of that same snapshot against the page. The
+  runtime then applies its usual rules, saved site defaults and "Ask every
+  time".
+- `fields` reads one value for a step of a running login. The runtime passes
+  the login's page with the request, and the source checks it again before and
+  after the exchange. A request without a running login, such as a popup
+  **Fill** or a page description that hides usernames, gets no value yet.
+
+With either vault, a login's step waits 15 seconds for one value, the
+validity of an operation (`LOGIN_OPERATION_MS`). A late answer is dropped.
+Nothing was typed, so the step may be tried again. The managed read is also
+cancelled. The local one is not, because that would lock the vault.
+
+[Tests](../apps/extension/src/login/runtime-tests/managed-vault.test.ts) run
+the real login runtime against synthetic hosts with two accounts. No extension
+creates this source. How the managed extension authenticates to its hosts is
+not decided.
+
 ### Unsupported Bitwarden sign-in cases
 
 The settings page's Bitwarden setup does not support these cases, checked

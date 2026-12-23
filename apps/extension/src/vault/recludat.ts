@@ -130,6 +130,21 @@ type Scan = {
   confirm(signal?: AbortSignal): Promise<void>;
 };
 
+/** The nested worker accepts one regex batch at a time. */
+export function serialRegexRunner(regex: RegexRunner): RegexRunner {
+  let idle = Promise.resolve();
+  return {
+    run(patterns, url) {
+      const result = idle.then(() => regex.run(patterns, url));
+      idle = result.then(
+        () => undefined,
+        () => undefined,
+      );
+      return result;
+    },
+  };
+}
+
 /** Both managed adapters use the same document checks, policy, one-use
  * choices and exchange. Only a connection set can decide automatically. */
 export function createRecludatAttempt<
@@ -162,19 +177,8 @@ export function createRecludatAttempt<
       signal: AbortSignal | undefined;
     }
   >();
-  // Overlapping searches can cancel one another, but the nested worker accepts
-  // one regex batch at a time.
-  let idle = Promise.resolve();
-  const runner: RegexRunner = {
-    run(patterns, url) {
-      const result = idle.then(() => regex.run(patterns, url));
-      idle = result.then(
-        () => undefined,
-        () => undefined,
-      );
-      return result;
-    },
-  };
+  // Overlapping searches can cancel one another.
+  const runner = serialRegexRunner(regex);
   async function recheck(context: string) {
     const ctx = await current();
     if (canonicalJson(ctx) !== context) throw new Error("unavailable");
@@ -291,7 +295,10 @@ export function createRecludatAttempt<
   };
   // Re-check the executor's exact account and snapshot against the live document.
   // In a set, only the resolved choice holds a grant for the login executor.
-  const loginField: LoginFieldSource = async ({ account: selected, connection, fieldId, code }) => {
+  const loginField: LoginFieldSource = async (
+    { account: selected, connection, fieldId, code },
+    scope,
+  ) => {
     const { itemId, origin, connectionId } = selected;
     const binding = lookup(connectionId);
     const { snapshotId } = connection;
@@ -306,11 +313,14 @@ export function createRecludatAttempt<
       connection.quarantinedItemIds?.includes(itemId)
     )
       return undefined;
-    const result = await backend.candidates({
-      kind: "field",
-      slot: fieldId,
-      code: code === true || fieldId === "login.totp-code",
-    });
+    const result = await backend.candidates(
+      {
+        kind: "field",
+        slot: fieldId,
+        code: code === true || fieldId === "login.totp-code",
+      },
+      scope?.signal,
+    );
     if (result.kind !== "ready") return undefined;
     const choice = result.choices.find(
       (entry) => entry.id === itemId && choices.get(entry)?.snapshot.connectionId === connectionId,
@@ -325,10 +335,10 @@ export function createRecludatAttempt<
       held.grant.expected === "boolean"
     )
       return undefined;
-    const pending = backend.use(choice);
+    const pending = backend.use(choice, scope?.signal);
     const version = generation;
     const value = await pending;
-    if (!active(version, held.signal)) return undefined;
+    if (!active(version, held.signal) || scope?.signal.aborted) return undefined;
     return value.kind === "text" || value.kind === "otp" ? value.value : undefined;
   };
   return { ...backend, loginField };

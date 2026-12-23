@@ -1,5 +1,6 @@
 import type { LoginOperation } from "@pateat/contracts";
 import { loginFillsUsername, loginUsernameFieldId } from "../vault";
+import { READ_EXPIRED, readField } from "./field-read";
 import { timed } from "./spans";
 import type { Authorized, Execution } from "./types";
 import type { Runtime } from "./state";
@@ -37,9 +38,10 @@ export async function shownAccountUsername(
   const fieldId = compared ? loginUsernameFieldId(connection, itemId) : undefined;
   if (!fieldId) return undefined;
   try {
-    return await timed(rt, run, "vaultMs", () =>
-      rt.fields({ account: run.metadata.account, connection, fieldId }),
+    const username = await timed(rt, run, "vaultMs", () =>
+      readField(rt, run, { account: run.metadata.account, connection, fieldId }),
     );
+    return username === READ_EXPIRED ? undefined : username;
   } catch {
     return undefined;
   }

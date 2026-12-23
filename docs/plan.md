@@ -1509,7 +1509,11 @@ still open on 2026-10-11.
   cover catalog reuse on one injected connection. The
   [connection set](architecture.md#managed-catalog-sessions) and its
   [synthetic tests](../apps/extension/src/vault/recludat-connections.test.ts)
-  cover all enabled connections before selection and release. For the first
+  cover all enabled connections before selection and release. The
+  [login source](../apps/extension/src/vault/recludat-login.ts) runs the
+  ordinary login runtime on them with
+  [synthetic hosts](../apps/extension/src/login/runtime-tests/managed-vault.test.ts).
+  For the first
   managed version the owner chose the ordinary selection rules and saved
   site defaults on 2026-12-21. Stop when they cannot identify one account.
   [Issue 2190](https://github.com/risu729/pateat/issues/2190) tracks possible
