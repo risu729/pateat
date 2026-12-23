@@ -1,9 +1,9 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
-import { derivedId } from "@pateat/contracts/ids";
 import { eq, sql } from "drizzle-orm";
 import { drizzle, type DrizzleD1Database } from "drizzle-orm/d1";
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
+import { HTTPException } from "hono/http-exception";
 import { deviceApi } from "../app";
 import { createDeviceToken, hashDeviceToken, renewDevice, type ApiEnv } from "../auth";
 import { devices, owners, profiles } from "../db/schema";
@@ -11,6 +11,7 @@ import { handlerRoute, unhandledError } from "../error-log";
 import { API_HEADERS, apiError } from "../http";
 import { limitBy } from "../limits";
 import { ensureProfile } from "../profile-store";
+import { managedDeviceId } from "./device-id";
 
 /** What Lustret's Service Binding sets. It comes from its deployment, never from a request. */
 const CONSUMER = "lustret-runtime";
@@ -25,9 +26,6 @@ function lustretOwnerSecret(env: Env): string | undefined {
   const value: unknown = Reflect.get(env, "LUSTRET_OWNER_ID");
   return typeof value === "string" && value !== "" ? value : undefined;
 }
-
-/** The one device row that every managed browser of the owner uses. */
-export const managedDeviceId = (ownerId: string) => derivedId(`lustret:${ownerId}`);
 
 const managedDevice = (db: DrizzleD1Database, ownerId: string) =>
   db
@@ -98,6 +96,8 @@ const managedApi = new Hono<ApiEnv>()
   .route("/", deviceApi(requireManagedDevice, limitManaged))
   .notFound((c) => apiError(c, 404, { error: "not_found" }))
   .onError((error, c) => {
+    if (error instanceof HTTPException && error.status === 400)
+      return apiError(c, 400, { error: "bad_request" });
     console.error(unhandledError(error), { method: c.req.method, route: handlerRoute(c) });
     return apiError(c, 500, { error: "internal_error" });
   });

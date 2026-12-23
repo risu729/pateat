@@ -1,14 +1,21 @@
 import { deviceIdSchema, syncSettingsStateSchema } from "@pateat/contracts";
+import { createExecutionContext } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import * as v from "valibot";
 import { afterEach, describe, expect, it } from "vitest";
-import { managedDeviceId } from "../src/lustret/entrypoint";
+import { app } from "../src/app";
+import { managedDeviceId } from "../src/lustret/device-id";
+import { managedRequest } from "../src/lustret/entrypoint";
+import { installAccessKeys, ISSUER, ORIGIN, owner, request } from "./access-helpers";
+import { withLimiter } from "./limiter";
 import { api, DAY_MS, enrollOwner, put, settings, type Device } from "./sync/harness";
 
 // Requests of Pateat in Lustret's managed browsers (ADR 0093), with synthetic owners only.
 
 const bindings = env as unknown as Record<string, unknown>;
 const PROPS = { consumer: "lustret-runtime", scope: "device-v1" };
+
+installAccessKeys();
 
 afterEach(() => {
   delete bindings["LUSTRET_OWNER_ID"];
@@ -126,6 +133,69 @@ describe("ManagedBrowser", () => {
     expect(await response.json()).toEqual({ error: "device_revoked" });
     expect((await managed("/v1/settings")).status).toBe(401);
     expect(await rows(device.ownerId)).toHaveLength(1);
+  });
+
+  it("is listed as a device without expiry and revoked on the management page", async () => {
+    const device = await lustretOwner();
+    expect((await managed("/v1/settings")).status).toBe(200);
+    const { subject, token } = await owner();
+    await env.DB.prepare(
+      "INSERT INTO owner_identities (issuer, subject, owner_id, created_at) VALUES (?, ?, ?, ?)",
+    )
+      .bind(ISSUER, subject, device.ownerId, Date.now())
+      .run();
+    const id = managedDeviceId(device.ownerId);
+    const list = await request("/manage/api/devices", { access: token });
+    expect(await list.json()).toMatchObject({
+      devices: expect.arrayContaining([
+        expect.objectContaining({ id, expires: false }),
+        expect.objectContaining({ id: device.deviceId, expires: true }),
+      ]),
+    });
+
+    const revoked = await request(`/manage/api/devices/${id}/revoke`, {
+      method: "POST",
+      access: token,
+      headers: { Origin: ORIGIN },
+    });
+    expect(revoked.status).toBe(204);
+    expect((await managed("/v1/settings")).status).toBe(401);
+    expect((await api(device, "/v1/settings")).status).toBe(200);
+  });
+
+  it("counts its requests apart from the owner's paired devices", async () => {
+    const device = await lustretOwner();
+    const limited = withLimiter("OWNER_LIMITER", 1);
+    const send = async () =>
+      (
+        await managedRequest(
+          PROPS,
+          new Request("http://pateat.invalid/v1/settings"),
+          limited,
+          createExecutionContext(),
+        )
+      ).status;
+    const paired = async () =>
+      (
+        await app.request(
+          `${ORIGIN}/v1/settings`,
+          { headers: { Authorization: `Bearer ${device.token}` } },
+          limited,
+        )
+      ).status;
+    expect([await send(), await send()]).toEqual([200, 429]);
+    expect([await paired(), await paired()]).toEqual([200, 429]);
+  });
+
+  it("answers 400 to malformed JSON", async () => {
+    await lustretOwner();
+    const response = await managed("/v1/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: "{",
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "bad_request" });
   });
 
   it("does not let one browser revoke the device of all", async () => {

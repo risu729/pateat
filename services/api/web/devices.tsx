@@ -69,7 +69,8 @@ export function DevicesPage({ client }: { client: ManageClient }) {
             const label = device.label || "Unnamed device";
             const paired = formatTime(device.createdAt);
             // As of loading the list; the service refuses an expired device.
-            const expired = devices.dataUpdatedAt - device.lastUsedAt > DEVICE_IDLE_LIMIT_MS;
+            const expired =
+              device.expires && devices.dataUpdatedAt - device.lastUsedAt > DEVICE_IDLE_LIMIT_MS;
             const revoked =
               device.revokedAt === null ? "" : `, revoked ${formatTime(device.revokedAt)}`;
             return (

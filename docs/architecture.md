@@ -5524,7 +5524,8 @@ for their own use; an agent chose the other amounts. Revisit them before the
 service is offered to other people.
 
 - Requests. The `OWNER_LIMITER` rate-limit binding allows 120 requests a minute
-  per owner on `/v1`, counting all of the owner's devices together, and 120 a
+  per owner on `/v1`, counting all of the owner's paired devices together,
+  another 120 for the owner's managed browsers in Lustret (ADR 0093), and 120 a
   minute per verified Access identity on `/manage/api`. The check runs right
   after authentication and before any body is read; a refused request gets 429
   `rate_limited` with `Retry-After: 60`. The hosted limiter is approximate and

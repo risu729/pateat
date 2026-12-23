@@ -36,6 +36,8 @@ export const manageDeviceSchema = v.strictObject({
   createdAt: timestamp,
   /** Recorded at most once a day, so it can lag the real last use by a day. */
   lastUsedAt: timestamp,
+  /** Whether it stops working unused for `DEVICE_IDLE_LIMIT_MS`; Lustret's has no credential. */
+  expires: v.boolean(),
   revokedAt: v.nullable(timestamp),
 });
 /** Newest first. */
