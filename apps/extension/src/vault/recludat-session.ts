@@ -24,7 +24,7 @@ const scanSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("catalog"), revision: revisionSchema, catalog: catalogSchema }),
 ]);
 
-type Selection = Pick<RecludatClient, "field" | "assertion">;
+type Selection = Pick<RecludatClient, "field" | "usernames" | "assertion">;
 export type RecludatHost = RecludatAccount & {
   keyGeneration: string;
   /** The authenticated host finishes every page before returning a scan result. */
@@ -153,6 +153,11 @@ export function openRecludatSession({ scan, selection, keyGeneration, ...binding
     field(snapshot, id, slot, code, signal) {
       return read(snapshot, signal, (selected) =>
         selected.field({ ...snapshot }, id, slot, code, signal),
+      );
+    },
+    usernames(snapshot, ids, signal) {
+      return read(snapshot, signal, (selected) =>
+        selected.usernames({ ...snapshot }, [...ids], signal),
       );
     },
     assertion(snapshot, id, input, signal) {

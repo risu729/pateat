@@ -55,6 +55,19 @@ export type LoginFieldSource = (
   scope?: LoginFieldScope,
 ) => Promise<string | undefined>;
 
+/** One account whose login username is compared with what a page shows. */
+export type PageUsernameRead = { connection: VaultConnectionMetadata; itemId: string };
+/**
+ * The login usernames of several accounts that match one page, read together, in the order
+ * asked; `undefined` for one without a username that Pateat may use. A remote source answers
+ * all of them from one check of every connection, or none. No login has to run, but the
+ * page must stay the same until the answer.
+ */
+export type PageUsernameSource = (
+  reads: readonly PageUsernameRead[],
+  scope: { page(): Omit<LoginFieldPage, "attemptId"> | undefined },
+) => Promise<(string | undefined)[]>;
+
 /**
  * Live connections resolve through the connection runtime, which rechecks the saved
  * snapshot, eligibility, quarantine and field exclusions. Only text-like values fill inputs,

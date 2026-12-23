@@ -620,7 +620,9 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
           await change(rt, run, { type: "POLICY_CHANGED" }, { cause: "field-unavailable" });
           return;
         }
-        const usernames = await listUsernames(rt, snapshot, run.live, run.metadata.account);
+        const usernames = await listUsernames(rt, snapshot, run.live, run.metadata.account, () =>
+          current(rt, run),
+        );
         if (!current(rt, run)) return;
         if (!usernames) {
           await change(rt, run, { type: "POLICY_CHANGED" }, { cause: "field-unavailable" });

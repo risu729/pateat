@@ -28,7 +28,7 @@ import {
 } from "../wire";
 import { emailUsername, namesUsername } from "../../page/account-list";
 import { pathShowsUsername, withoutUsernames } from "../../observation/usernames";
-import { loginUsernameFieldId } from "../vault";
+import { loginUsernameFieldId, type PageUsernameRead } from "../vault";
 import {
   type GenerationScope,
   type LiveDocument,
@@ -39,6 +39,7 @@ import { usernameReads, routesOf, generationSlotsFor } from "./generation-scope"
 import { siteCandidates } from "./choice-save";
 import { markerProof, frameKey, rawPath, siteOf } from "./steps";
 import { send, report } from "./attempt";
+import { pageUsernames } from "./field-read";
 import { MAX_HINT_USERNAMES, SITE_MOVE_READINGS, SIGN_IN_RECHECK_MS } from "./constants";
 import type { Runtime } from "./state";
 
@@ -85,38 +86,45 @@ export async function listedNames(
 
 /**
  * What a chooser login compares on its list (ADR 0028): the account's username and, for
- * an email username, the other matching items' usernames, one at a time through the
- * vault and never kept. The others are complete only when every matching item was read:
- * an item that cannot be read, or whose username the user excluded, or more than 32
- * items, leave them incomplete, and then no masked address fits. `undefined` when the
- * account's username cannot be read.
+ * an email username, the other matching items' usernames, read for this
+ * (`pageUsernames`) and never kept. The others are complete only when every matching item
+ * was read: an item that cannot be read, or whose username the user excluded, or more than
+ * 32 items, leave them incomplete, and then no masked address fits. `undefined` when the
+ * account's username cannot be read, a remote vault failed or the caller no longer waits
+ * (`wanted`).
  */
 export async function listUsernames(
   rt: Runtime,
   snapshot: Extract<SettingsResponse, { ok: true }>,
   live: LiveDocument,
   chosen: { connectionId: string; itemId: string },
+  wanted?: () => boolean,
 ): Promise<{ username: string; others: string[]; othersComplete: boolean } | undefined> {
+  // A vault that is not local fails as a whole, and then nothing is compared.
+  return namedUsernames(rt, snapshot, live, chosen, wanted).catch(() => undefined);
+}
+
+async function namedUsernames(
+  rt: Runtime,
+  snapshot: Extract<SettingsResponse, { ok: true }>,
+  live: LiveDocument,
+  chosen: { connectionId: string; itemId: string },
+  wanted?: () => boolean,
+): ReturnType<typeof listUsernames> {
   const settingsValue = snapshot.snapshot.settings;
-  /** The item's username; `""` for an item without one, `undefined` when unknown. */
-  const read = async (connectionId: string, itemId: string, excluded: boolean) => {
+  /** The read of the item's username; `""` for an item without one, `undefined` when unknown. */
+  const readOf = (connectionId: string, itemId: string, excluded: boolean) => {
     const connection = snapshot.catalog.connections.find((entry) => entry.id === connectionId);
     if (!connection) return undefined;
     const fieldId = loginUsernameFieldId(connection, itemId);
     if (!fieldId) return "";
     if (excluded && isFieldExcluded(settingsValue, snapshot.catalog, connectionId, itemId, fieldId))
       return undefined;
-    try {
-      return await rt.fields({
-        account: { origin: live.document.origin, connectionId, itemId },
-        connection,
-        fieldId,
-      });
-    } catch {
-      return undefined;
-    }
+    return { connection, itemId };
   };
-  const username = await read(chosen.connectionId, chosen.itemId, false);
+  const own = readOf(chosen.connectionId, chosen.itemId, false);
+  if (!own) return undefined;
+  const [username] = await Array.fromAsync(pageUsernames(rt, live, [own], wanted));
   if (!username) return undefined;
   const others: string[] = [];
   // Only an email username is compared with the others' (ADR 0028).
@@ -129,10 +137,17 @@ export async function listUsernames(
       candidate.connectionId !== chosen.connectionId || candidate.itemId !== chosen.itemId,
   );
   let othersComplete = candidates !== undefined && candidates.length <= 32;
+  const reads: PageUsernameRead[] = [];
   for (const candidate of candidates?.slice(0, 32) ?? []) {
-    // Serial reads through the shared vault host, as for a fill.
-    // eslint-disable-next-line no-await-in-loop
-    const value = await read(candidate.connectionId, candidate.itemId, true);
+    const read = readOf(candidate.connectionId, candidate.itemId, true);
+    if (read === undefined) othersComplete = false;
+    else if (read) reads.push(read);
+  }
+  // Read together, the login's own username comes again: its connection may have changed.
+  const again = rt.usernames && reads.length > 0;
+  const values = pageUsernames(rt, live, again ? [own, ...reads] : reads, wanted);
+  if (again && (await values.next()).value !== username) return undefined;
+  for await (const value of values) {
     if (value === undefined) othersComplete = false;
     else if (value) others.push(value);
   }

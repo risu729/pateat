@@ -11,14 +11,20 @@ import { createRegexRunner, type RegexRunner } from "../crypto/regex";
 import { matchLoginUris } from "../crypto/uri-candidates";
 import {
   RemoteReadError,
+  type LoginFieldPage,
   type LoginFieldRequest,
   type LoginFieldScope,
   type LoginFieldSource,
+  type PageUsernameSource,
 } from "../login/vault";
 import type { MetadataProvider } from "../settings";
 import { serialRegexRunner } from "./recludat";
 import type { AdmittedCatalog } from "./recludat-catalog";
-import { createRecludatConnectionSet, type RecludatRegistration } from "./recludat-connections";
+import {
+  createRecludatConnectionSet,
+  type RecludatRegistration,
+  type RecludatSetContext,
+} from "./recludat-connections";
 import type { RecludatHost } from "./recludat-session";
 import type { LiveUriMatcher } from "./site-candidates";
 
@@ -65,7 +71,8 @@ function shareNext<T>(read: () => Promise<T>) {
 
 /**
  * What the ordinary login runtime needs from the managed vault: the settings store's
- * `catalog`, the page matcher `uris` and the value source `fields`. The runtime then
+ * `catalog`, the page matcher `uris`, the value source `fields` and `usernames` for the
+ * accounts compared with a page. The runtime then
  * chooses the account by the same rules and saved site defaults as with a local vault,
  * and stops when they do not name one. Every registered connection takes part, so one
  * that cannot be read stops the choice instead of leaving a false sole match.
@@ -155,6 +162,46 @@ export function createRecludatLogin({
     return matchLoginUris(snapshot, targetUrl, uriContext, rules, runner);
   };
 
+  /** Checks every read against the live launch, settings and page. */
+  function pageBackend<Page extends Omit<LoginFieldPage, "attemptId">>(
+    scope: { page(): Page | undefined },
+    read: readonly CatalogConnection[],
+    attemptOf: (page: Page) => RecludatSetContext["attempt"],
+  ) {
+    const quarantined = new Map(
+      read.map(({ id, quarantinedItemIds = [] }) => [id, quarantinedItemIds]),
+    );
+    return set.backend({
+      regex: runner,
+      ...(nowMs ? { nowMs } : {}),
+      async current() {
+        const [{ ready, connections }, live] = await Promise.all([launch(), settings()]);
+        // Read the page last, so nothing awaited can outdate it.
+        const page = scope.page();
+        if (!page) throw new Error("unavailable");
+        return {
+          ready,
+          incognito: page.incognito,
+          attempt: attemptOf(page),
+          tabId: page.document.tabId,
+          frameId: page.document.frameId,
+          documentId: page.document.documentId,
+          topDocumentId: page.topDocumentId,
+          url: page.url,
+          topUrl: page.topUrl,
+          destination: page.document.origin,
+          settings: live,
+          // A login has its account already, and a comparison of usernames chooses none here.
+          askEveryTime: false,
+          connections: connections.map((registered) => ({
+            ...registered,
+            quarantinedItemIds: [...(quarantined.get(registered.connectionId) ?? [])],
+          })),
+        };
+      },
+    });
+  }
+
   // A read outside a running login's step has no live page to check, so it gets nothing.
   async function readField(
     request: LoginFieldRequest,
@@ -174,43 +221,12 @@ export function createRecludatLogin({
     const target = use.item.fields.find(({ id }) => id === field?.linkedFieldId) ?? field;
     if (!field || !target || target.empty) return undefined;
     if (![field, target].every(({ id }) => use.fieldIds.includes(id))) return undefined;
-    const backend = set.backend({
-      regex: runner,
-      ...(nowMs ? { nowMs } : {}),
-      async current() {
-        const [{ ready, connections }, live] = await Promise.all([launch(), settings()]);
-        // Read the page last, so nothing awaited can outdate it.
-        const page = scope.page();
-        if (!page) throw new Error("unavailable");
-        return {
-          ready,
-          incognito: page.incognito,
-          attempt: {
-            id: page.attemptId,
-            connectionId: account.connectionId,
-            itemId: account.itemId,
-            snapshotId,
-          },
-          tabId: page.document.tabId,
-          frameId: page.document.frameId,
-          documentId: page.document.documentId,
-          topDocumentId: page.topDocumentId,
-          url: page.url,
-          topUrl: page.topUrl,
-          destination: page.document.origin,
-          settings: live,
-          // The login has its account already, whether or not its site asks each time.
-          askEveryTime: false,
-          connections: connections.map((registered) => ({
-            ...registered,
-            quarantinedItemIds:
-              registered.connectionId === connection.id
-                ? [...(connection.quarantinedItemIds ?? [])]
-                : [],
-          })),
-        };
-      },
-    });
+    const backend = pageBackend(scope, [connection], (page) => ({
+      id: page.attemptId,
+      connectionId,
+      itemId,
+      snapshotId,
+    }));
     const value = await backend.loginField(request, { ...scope, signal });
     if (value === undefined) throw new Error("unavailable");
     return value;
@@ -218,18 +234,26 @@ export function createRecludatLogin({
 
   // Every failure is a `RemoteReadError`, also one of the settings. The runtime takes any
   // other error for the local vault's and goes on without comparing the username.
-  const fields: LoginFieldSource = async (request, scope) => {
+  async function remote<T>(read: (signal: AbortSignal) => Promise<T>): Promise<T> {
     try {
-      return await limited((signal) => readField(request, scope, signal));
+      return await limited(read);
     } catch (error) {
       throw error instanceof RemoteReadError ? error : new RemoteReadError(false);
     }
-  };
+  }
+  const fields: LoginFieldSource = (request, scope) =>
+    remote((signal) => readField(request, scope, signal));
+  const usernames: PageUsernameSource = (accounts, scope) =>
+    remote((signal) => {
+      const read = accounts.map(({ connection }) => connection);
+      return pageBackend(scope, read, () => null).pageUsernames(accounts, signal);
+    });
 
   return {
     metadata: { catalog } satisfies MetadataProvider,
     uris,
     fields,
+    usernames,
     close() {
       held.clear();
       set.close();

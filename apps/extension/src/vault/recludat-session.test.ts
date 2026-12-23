@@ -53,7 +53,8 @@ function fixture(items = [login()], id = connectionId) {
   }
   const field = vi.fn<RecludatClient["field"]>(async () => structuredClone(value));
   const sign = vi.fn<RecludatClient["assertion"]>(async () => signed());
-  const selection = vi.fn((_revision: RecludatRevision) => ({ field, assertion: sign }));
+  const usernames = vi.fn<RecludatClient["usernames"]>(async () => []);
+  const selection = vi.fn((_revision: RecludatRevision) => ({ field, usernames, assertion: sign }));
   const start = () =>
     createRecludatSession({ connectionId: id, userId, server, keyGeneration, scan, selection });
   const session = start();
@@ -69,6 +70,7 @@ function fixture(items = [login()], id = connectionId) {
     transfer,
     change,
     field,
+    usernames,
     sign,
     selection,
   };
@@ -566,7 +568,7 @@ describe("concurrent checks of the same managed revision", () => {
       const choice = await choose(backend, kind === "field" ? password : assertion);
       h.selection.mockImplementationOnce(() => {
         h.session.close();
-        return { field: h.field, assertion: h.sign };
+        return { field: h.field, usernames: h.usernames, assertion: h.sign };
       });
       expect(await backend.use(choice)).toEqual(blocked);
       expect(h.field).not.toHaveBeenCalled();

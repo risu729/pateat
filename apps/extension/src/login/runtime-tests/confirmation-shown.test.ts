@@ -4,6 +4,7 @@
 // item that asks for the master password, and nothing is pressed.
 import { describe, expect, it, vi } from "vitest";
 import { SIGN_IN_RECHECK_MS } from "../runtime/constants";
+import { RemoteReadError, type PageUsernameSource } from "../vault";
 const fake = await vi.hoisted(async () => (await import("./browser-fake")).createBrowserFake());
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
 /** Whether the verification's account lookup (`shownConfirmAccount`) is running. */
@@ -143,6 +144,41 @@ describe("a verification page that shows one matching account's username", () =>
     await settled(h);
     expect(confirmations()).toHaveLength(1);
     expect(reports).not.toContainEqual(expect.objectContaining({ detail: "confirm-unsupported" }));
+  });
+
+  it("reads the usernames together from a vault that is not local", async () => {
+    const usernames = vi.fn<PageUsernameSource>(async (reads) =>
+      reads.map(({ itemId: id }) => (id === otherItemId ? "other-user" : "first-user")),
+    );
+    const { h } = page({ first: "x", other: "x", shown: "other-user" }, { usernames });
+    await announceShown(h);
+    await vi.waitFor(() => expect(confirmations()).toHaveLength(1));
+    await settled(h);
+    expect(passwordReads(h)).toEqual([otherItemId]);
+    expect(usernames).toHaveBeenCalledTimes(1);
+    expect(usernames.mock.calls[0]![0].map(({ itemId: id }) => id)).toEqual([itemId, otherItemId]);
+  });
+
+  it.each<[string, PageUsernameSource]>([
+    [
+      "one of the usernames read together is missing",
+      async (reads) =>
+        reads.map(({ itemId: id }) => (id === otherItemId ? "other-user" : undefined)),
+    ],
+    [
+      "that read fails",
+      async () => {
+        throw new RemoteReadError(false);
+      },
+    ],
+  ])("fills nothing when %s", async (_name, answer) => {
+    const usernames = vi.fn(answer);
+    const { h } = page({ first: "x", other: "x", shown: "other-user" }, { usernames });
+    await announceShown(h);
+    await vi.waitFor(() => expect(usernames).toHaveBeenCalled());
+    await settled(h);
+    expect(confirmations()).toEqual([]);
+    expect(passwordReads(h)).toEqual([]);
   });
 
   it("still fills when the page reports its step shown while the vault is read", async () => {

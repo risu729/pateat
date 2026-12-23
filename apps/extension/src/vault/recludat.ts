@@ -3,7 +3,7 @@ import * as v from "valibot";
 import { canonicalJson, siteDefaultConnection } from "@pateat/contracts";
 import type { LocalFieldValue } from "@risu729/recludat-provider";
 import { createRegexRunner, type RegexRunner } from "../crypto/regex";
-import type { LoginFieldRequest, LoginFieldScope } from "../login/vault";
+import type { LoginFieldRequest, LoginFieldScope, PageUsernameRead } from "../login/vault";
 import {
   accountSchema,
   admitCatalog,
@@ -43,6 +43,12 @@ export interface RecludatClient {
     code: boolean,
     signal?: AbortSignal,
   ): Promise<unknown>;
+  /** The login usernames of 1 to 32 distinct items, in order, all from one check or none. */
+  usernames(
+    snapshot: RecludatSnapshot,
+    ids: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<unknown>;
   assertion(
     snapshot: RecludatSnapshot,
     id: string,
@@ -64,6 +70,9 @@ export type RecludatAttemptOptions<Context = RecludatContext> = {
 };
 type Options = RecludatAccount & RecludatAttemptOptions & { client: RecludatClient };
 type Intent = FieldIntent | AssertionIntent;
+const usernameIntent: FieldIntent = { kind: "field", slot: "login.username", code: false };
+/** How many usernames one exchange answers. */
+const USERNAMES_PER_EXCHANGE = 32;
 type Listing = Awaited<ReturnType<typeof fieldChoices | typeof assertionChoices>>;
 type Grant = Listing["entries"][number]["grant"];
 
@@ -293,6 +302,81 @@ export function createRecludatAttempt<
       }
     },
   };
+  /** The connection entry of a request still names this registered account and a usable item. */
+  function registered(connection: LoginFieldRequest["connection"], itemId: string) {
+    const account = lookup(connection.id)?.account;
+    return (
+      account !== undefined &&
+      connection.provider === "bitwarden" &&
+      connection.server === account.server &&
+      connection.userId === account.userId &&
+      (connection.state === "ready" || connection.state === "review-required") &&
+      !connection.quarantinedItemIds?.includes(itemId)
+    );
+  }
+  /** The usernames of accounts that match the page, before any of them signs in. One
+   * without a username the settings allow stays `undefined`; any other failure ends all. */
+  async function pageUsernames(
+    reads: readonly PageUsernameRead[],
+    signal?: AbortSignal,
+  ): Promise<(string | undefined)[]> {
+    const version = ++generation;
+    signal?.throwIfAborted();
+    if (!reads.every(({ connection, itemId }) => registered(connection, itemId)))
+      throw new Error("unavailable");
+    const ctx = await current();
+    const context = canonicalJson(ctx);
+    if (!context || ctx.attempt || !active(version, signal)) throw new Error("unavailable");
+    const { sources, signal: cancellation, confirm } = await scan(ctx, signal);
+    if (!active(version, cancellation)) throw new Error("unavailable");
+    const source = combineCatalogs(sources);
+    const { entries } = await fieldChoices(source, ctx, usernameIntent, runner);
+    await check(context, version, cancellation);
+    if (!active(version, cancellation)) throw new Error("unavailable");
+    const values = new Map<string, Map<string, string>>();
+    await Promise.all(
+      Map.groupBy(reads, ({ connection }) => connection.id)
+        .entries()
+        .map(async ([connectionId, wanted]) => {
+          const snapshot = source.byId.get(connectionId)?.snapshot;
+          if (
+            !snapshot ||
+            wanted.some((read) => read.connection.snapshotId !== snapshot.snapshotId)
+          )
+            throw new Error("unavailable");
+          const ids = new Set(wanted.map(({ itemId }) => itemId));
+          const asked = entries.flatMap(({ connectionId: from, id, grant }) =>
+            from === connectionId && ids.has(id) && grant?.kind === "field" ? [{ id, grant }] : [],
+          );
+          const found = new Map<string, string>();
+          values.set(connectionId, found);
+          for (let start = 0; start < asked.length; start += USERNAMES_PER_EXCHANGE) {
+            const group = asked.slice(start, start + USERNAMES_PER_EXCHANGE);
+            // eslint-disable-next-line no-await-in-loop -- one exchange at a time per connection
+            const raw = await lookup(connectionId)!.client.usernames(
+              snapshot,
+              group.map(({ id }) => id),
+              cancellation,
+            );
+            if (
+              !Array.isArray(raw) ||
+              raw.length !== group.length ||
+              !active(version, cancellation)
+            )
+              throw new Error("unavailable");
+            for (const [index, { id, grant }] of group.entries()) {
+              const value = admitField(raw[index], grant, nowMs());
+              if (value.kind !== "text") throw new Error("unavailable");
+              found.set(id, value.value);
+            }
+          }
+        }),
+    );
+    // A change to any connection, also one that was not asked, withholds every username.
+    await check(context, version, cancellation, confirm);
+    if (!active(version, cancellation)) throw new Error("unavailable");
+    return reads.map(({ connection, itemId }) => values.get(connection.id)?.get(itemId));
+  }
   // Re-check the executor's exact account and snapshot against the live document.
   // In a set, only the resolved choice holds a grant for the login executor.
   const loginField = async (
@@ -300,18 +384,8 @@ export function createRecludatAttempt<
     scope?: Partial<LoginFieldScope> & { signal?: AbortSignal },
   ): Promise<string | undefined> => {
     const { itemId, origin, connectionId } = selected;
-    const binding = lookup(connectionId);
     const { snapshotId } = connection;
-    if (
-      !binding ||
-      connection.id !== connectionId ||
-      connection.provider !== "bitwarden" ||
-      connection.server !== binding.account.server ||
-      connection.userId !== binding.account.userId ||
-      !snapshotId ||
-      (connection.state !== "ready" && connection.state !== "review-required") ||
-      connection.quarantinedItemIds?.includes(itemId)
-    )
+    if (connection.id !== connectionId || !snapshotId || !registered(connection, itemId))
       return undefined;
     const result = await backend.candidates(
       {
@@ -341,5 +415,5 @@ export function createRecludatAttempt<
     if (!active(version, held.signal) || scope?.signal?.aborted) return undefined;
     return value.kind === "text" || value.kind === "otp" ? value.value : undefined;
   };
-  return { ...backend, loginField };
+  return { ...backend, loginField, pageUsernames };
 }

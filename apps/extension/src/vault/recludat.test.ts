@@ -53,6 +53,9 @@ function fixture(items: RecludatItem[] = [login()]) {
   const client = {
     catalog: vi.fn<RecludatClient["catalog"]>(async () => structuredClone(catalog)),
     field: vi.fn<RecludatClient["field"]>(async () => structuredClone(text)),
+    usernames: vi.fn<RecludatClient["usernames"]>(async () => {
+      throw new Error("Unexpected usernames");
+    }),
     assertion: vi.fn<RecludatClient["assertion"]>(async () => {
       throw new Error("Unexpected assertion");
     }),
