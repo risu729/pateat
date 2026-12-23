@@ -678,7 +678,8 @@ A running login stays on its own connection, item and snapshot. Otherwise
 use the saved site default if it identifies an eligible match, or the
 sole match when there is no default. Keep connection IDs with item IDs
 throughout selection. An unresolved default, multiple matches without a
-default or "Ask every time" leaves no automatic choice. Only the preferred
+default or "Ask every time" leaves no automatic choice. A passkey request that
+names its credentials is not held to the saved default. Only the preferred
 choice from that search can request a result.
 
 The [login source](../apps/extension/src/vault/recludat-login.ts) connects a
@@ -756,7 +757,8 @@ these parts:
   no chooser window, so several matches without a saved default, a default
   without a passkey, or a page that shows another account than the default, sign
   nothing. A page that names its credentials gets the one it names. A username
-  that cannot be read, or a changed setting, also signs nothing. The request
+  that cannot be read, or a changed setting, also signs nothing. One that the
+  settings exclude is not compared, as in the ordinary extension. The request
   waits for the first settings sync before its 30 seconds start.
 - Regex URIs. A service worker cannot start the Worker that runs them, so one
   [offscreen document](../apps/extension/src/crypto/regex-offscreen.ts) does.

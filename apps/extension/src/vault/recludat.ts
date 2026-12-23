@@ -234,7 +234,7 @@ export function createRecludatAttempt<
         // A page that names its credentials names the account, whatever the saved one is.
         const named =
           intent.kind === "assertion" && (intent.request.allowCredentials?.length ?? 0) > 0;
-        if (mode === "set" && !ctx.attempt && !named) {
+        if (mode === "set" && !ctx.attempt) {
           // The ordinary passkey selector can return a sole alternative.
           // A managed launch must not replace a missing saved account.
           const saved = ctx.settings.siteDefaults.find((entry) => entry.origin === ctx.destination);
@@ -242,6 +242,7 @@ export function createRecludatAttempt<
           if (
             ctx.askEveryTime ||
             (saved &&
+              !named &&
               (!mapped?.ok ||
                 !selected ||
                 mapped.connectionId !== selected.connectionId ||

@@ -42,13 +42,16 @@ function fixture(items: RecludatItem[] = [login()]) {
   const usernames = vi.fn<RecludatClient["usernames"]>(async (_snapshot, ids) =>
     ids.map((id) => ({ kind: "text", value: `${id.slice(0, 4)}@example.test` })),
   );
+  /** Whether each next read of the vault fails. */
+  const failures: boolean[] = [];
   const host: RecludatHost = {
     connectionId,
     server,
     userId,
     keyGeneration,
-    scan: async (previous) =>
-      previous
+    scan: async (previous) => {
+      if (failures.shift()) throw new Error("synthetic");
+      return previous
         ? { kind: "unchanged", revision }
         : {
             kind: "catalog",
@@ -61,7 +64,8 @@ function fixture(items: RecludatItem[] = [login()]) {
               items,
               uriContext: { defaultMatch: 0, equivalentDomains: [] },
             },
-          },
+          };
+    },
     selection: () => ({ field: async () => undefined, usernames, assertion }),
   };
   const { settings } = managedContext();
@@ -87,10 +91,16 @@ function fixture(items: RecludatItem[] = [login()]) {
     },
     vault.passkeys,
   );
-  const state: { login?: PasskeyItem; account?: string; verification?: "never" } = {};
+  const state: {
+    login?: PasskeyItem;
+    moved?: PasskeyItem & { origin: string; sameSite: boolean };
+    account?: string;
+    verification?: "never";
+  } = {};
   const runtime = createPasskeyRuntime(source, {
     extensionId: "extension",
     loginAccount: async () => state.login,
+    movedLogin: () => state.moved,
     // As in the managed build, which cannot sign for a related origin.
     relatedOrigins: { allows: () => Promise.reject(new Error("unavailable")) },
     policy: () => ({ presence: "activation", verification: state.verification ?? "always" }),
@@ -132,7 +142,7 @@ function fixture(items: RecludatItem[] = [login()]) {
     const bytes = new Uint8Array(new ArrayBuffer(37));
     return source.sign(candidate, bytes, new Uint8Array(new ArrayBuffer(32)), signal, page);
   };
-  return { assertion, usernames, settings, launch, state, source, get, save, signWith };
+  return { assertion, usernames, failures, settings, launch, state, source, get, save, signWith };
 }
 const unsigned = { kind: "delegate", reason: "assertion-failed" };
 
@@ -192,12 +202,16 @@ describe("passkeys of the managed vault", () => {
   });
 
   it("gives no usernames once the settings or a candidate changed", async () => {
-    const h = fixture([login(), second]);
+    const plainId = "66666666-6666-4666-8666-666666666666";
+    const h = fixture([login(), second, login({ id: plainId, credentials: [] })]);
     const { signal } = new AbortController();
     const { candidates } = (await h.source.candidates(origin, rpId, signal))!;
     const page = { ...pageRequest, document: { ...pageRequest.document, origin }, url };
     const names = () => h.source.loginUsernames!(candidates, signal, page);
     await expect(names()).resolves.toHaveLength(2);
+    // An item that has lost its passkey since is no longer compared.
+    const lost = candidates.map((entry) => ({ ...entry, itemId: plainId }));
+    await expect(h.source.loginUsernames!(lost, signal, page)).rejects.toThrow(RemoteReadError);
     excludeItem(h.settings, connection, secondId);
     await expect(names()).rejects.toThrow(RemoteReadError);
     h.settings.itemPolicies = [];
@@ -212,6 +226,35 @@ describe("passkeys of the managed vault", () => {
     h.save(itemId);
     h.state.login = { connectionId, itemId: secondId };
     expect(await h.get()).toMatchObject({ kind: "delegate" });
+    expect(h.assertion).not.toHaveBeenCalled();
+  });
+
+  it("does not sign with the default for a login that moved from another site", async () => {
+    const h = fixture([login(), second]);
+    h.save(itemId);
+    h.state.moved = {
+      connectionId,
+      itemId: secondId,
+      origin: "https://other.test",
+      sameSite: false,
+    };
+    // Whether that site may use the RP ID cannot be told here.
+    expect(await h.get()).toEqual(unsigned);
+    // Nor, when the vault cannot be read, whether the login's item has such a passkey.
+    h.failures.push(true);
+    expect(await h.get()).toEqual(unsigned);
+    expect(h.failures).toEqual([]);
+    expect(h.assertion).not.toHaveBeenCalled();
+  });
+
+  it("holds a moved login to the page's account even if a later read fails", async () => {
+    const h = fixture([login(), second]);
+    h.state.moved = { connectionId, itemId, origin: "https://example.test", sameSite: true };
+    h.state.account = `${secondId.slice(0, 4)}@example.test`;
+    expect(await h.get()).toEqual({ kind: "delegate", reason: "page-account" });
+    h.failures.push(false, true);
+    expect(await h.get()).toEqual({ kind: "delegate", reason: "vault-incomplete" });
+    expect(h.failures).toEqual([]);
     expect(h.assertion).not.toHaveBeenCalled();
   });
 

@@ -159,6 +159,19 @@ export function createPasskeyAnswer<TCandidate extends PasskeyCandidate>({
       (account !== undefined || movedAsks) && login && moved
         ? await abortable(source.candidates(origin, request.rpId, signal), signal)
         : undefined;
+    // A search that misses even the login's own passkey failed or is of other settings, so
+    // it cannot tell which account the page shows.
+    if (
+      (account !== undefined || movedAsks) &&
+      login &&
+      moved &&
+      ownIds.size > 0 &&
+      !everyMatch?.candidates.some((entry) => ownIds.has(entry.credentialId))
+    )
+      return {
+        kind: "delegate",
+        reason: everyMatch?.complete === false ? "vault-incomplete" : "settings-changed",
+      };
     const shownFirst =
       account === undefined || unset
         ? []

@@ -453,8 +453,11 @@ export function createPasskeyRuntime<TCandidate extends PasskeyCandidate>(
       const { rpId } = admission.request;
       if (!moved.sameSite && !resolveRpId(moved.origin, rpId).ok) {
         const held = await abortable(source.candidates(origin, rpId, signal, item), signal);
+        const holds = held?.candidates.some((candidate) => candidate.rpId === rpId) === true;
+        // Unknown is not "none": the site default must not answer for this login.
+        if (!holds && !held?.complete) throw new Error("passkey-unavailable");
         if (
-          !held?.candidates.some((candidate) => candidate.rpId === rpId) ||
+          !holds ||
           !options.relatedOrigins ||
           !(await abortable(options.relatedOrigins.allows(moved.origin, rpId), signal))
         )
