@@ -81,7 +81,9 @@ Contracts live in `packages/contracts/src/sync.ts`, `pairing.ts`, `manage.ts`,
 | `PUT /manage/api/claude` | Replace the owner's four WIF identifiers |
 | `POST /manage/api/claude/test` | Exchange one assertion and return only the outcome, never the token |
 
-`/v1` routes require `Authorization: Bearer pateat_device_…`. The Worker stores
+On the public host `/v1` routes require `Authorization: Bearer
+pateat_device_…`; Lustret's binding uses [ManagedBrowser](#managedbrowser)
+instead. The Worker stores
 only the SHA-256 digest of each 256-bit device credential and derives the owner
 from it; paths and bodies never name an owner. Unknown credentials return 401
 `unauthorized`, revoked ones 401 `device_revoked` and ones unused for 90 days
@@ -233,8 +235,9 @@ document.
 [Per-owner limits](../../docs/architecture.md#service-limits) live in
 `src/limits.ts` and the shared recipe byte constants in `@pateat/contracts`. The
 `OWNER_LIMITER` binding allows 120 requests a minute per owner on `/v1` and per
-Access identity on `/manage/api`, checked before any body is read; over it, 429
-`rate_limited` with `Retry-After: 60`. An owner holds at most 1,000 active
+Access identity on `/manage/api`, with managed browsers counted apart. It is
+checked before any body is read; over it, 429 `rate_limited` with
+`Retry-After: 60`. An owner holds at most 1,000 active
 recipes: a write that would add one more answers 409 `recipe_limit`. Active head
 documents also share a 1.5 MiB UTF-8 byte cap, checked in the claim statement
 itself on creation, republishing or a growing update. Equal and shrinking
@@ -1151,6 +1154,37 @@ path and recipe, and as its request only the instructions and
 kept, with how many keywords came, never the sender, subject, text, a keyword or
 a code. Two waits the model answers `yes` for are both made ambiguous, and so
 are a wait matched by step 1 or 2 and another the model answers `yes` for.
+
+### ManagedBrowser
+
+`ManagedBrowser` (`src/lustret/entrypoint.ts`) serves the `/v1` routes to Pateat
+in [Lustret](https://github.com/risu729/lustret)'s managed browsers
+([ADR 0093](../../docs/adr/0093-recludat-managed-vault.md#amendment-settings-recipes-and-codes-in-a-managed-browser-2026-12-23)).
+Only a Service Binding of the same account reaches it, and its props must be
+`{ consumer: "lustret-runtime", scope: "device-v1" }`. It reads no
+`Authorization` header.
+
+- `LUSTRET_OWNER_ID` names the owner. It is an optional secret that
+  `cloudflare.config.ts` does not declare, like `FUMI_OWNER_ID`. While it is
+  unset or names no row of `owners`, every device route answers 503
+  `internal_error` and nothing is stored.
+- The first request creates one device labelled `Lustret` in the owner's first
+  profile. Its ID is derived from the owner's, so simultaneous requests create
+  one row. Nobody holds its token. The 90-day idle limit does not apply, because
+  there is no credential to expire.
+- Once the owner revokes the device, every device route answers 401
+  `device_revoked`. To allow managed browsers again, clear the row's
+  `revoked_at` in D1. Its profile may have been deleted meanwhile, so set
+  `profile_id` to one of the owner's profiles whose `deleted_at` is null in the
+  same statement.
+- `DELETE /v1/device` answers 404. The other routes behave as for a paired
+  device.
+- `OWNER_LIMITER` counts these requests under a key of their own.
+- Limits per device hold for all managed browsers together. A recipe that one of
+  them repaired is not repaired again by another on the same UTC day.
+- The browsers share the device's last settings `writeId`. A browser that got no
+  answer to its write can miss that the write was stored when another one wrote
+  after it. It then sends its change again, against the current revision.
 
 ## Model calls a device makes with its own key
 

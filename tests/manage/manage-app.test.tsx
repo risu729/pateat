@@ -36,6 +36,7 @@ function devices(revokedAt: number | null = null): ManageDevices {
         label: "Work laptop",
         createdAt: PAIRED,
         lastUsedAt: LAPTOP_USED,
+        expires: true,
         revokedAt: null,
       },
       {
@@ -44,6 +45,7 @@ function devices(revokedAt: number | null = null): ManageDevices {
         label: "",
         createdAt: PAIRED,
         lastUsedAt: PHONE_USED,
+        expires: true,
         revokedAt,
       },
     ],
@@ -249,6 +251,20 @@ test("shows a device unused past the idle limit as expired, not revocable", asyn
   await expect
     .element(page.getByRole("button", { name: /^Revoke Work laptop, paired / }))
     .toBeEnabled();
+});
+
+test("keeps an unused device that never expires revocable", async () => {
+  const listed = devices();
+  Object.assign(listed.devices[1]!, {
+    label: "Lustret",
+    lastUsedAt: Date.now() - DEVICE_IDLE_LIMIT_MS - DAY_MS,
+    expires: false,
+  });
+  await mount(mockClient(listed));
+  await expect
+    .element(page.getByRole("button", { name: /^Revoke Lustret, paired / }))
+    .toBeEnabled();
+  await expect.element(page.getByText("Expired", { exact: true })).not.toBeInTheDocument();
 });
 
 test("says when no device is paired", async () => {

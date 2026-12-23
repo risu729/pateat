@@ -1,5 +1,5 @@
 import { devicePairRequestSchema } from "@pateat/contracts";
-import { Hono, type Context } from "hono";
+import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { timing } from "hono/timing";
@@ -34,6 +34,54 @@ const MAX_PAIR_BYTES = 4 * 1024;
 
 function methodNotAllowed(allow: string) {
   return (c: Context) => apiError(c, 405, { error: "method_not_allowed" }, { Allow: allow });
+}
+
+/**
+ * The routes of a device's own requests, behind whatever says which device calls:
+ * `requireDevice` on the public host, and Lustret's entrypoint for its managed browsers.
+ */
+export function deviceApi(
+  authenticate: MiddlewareHandler<ApiEnv>,
+  limit: MiddlewareHandler<ApiEnv>,
+) {
+  return (
+    new Hono<ApiEnv>()
+      // Authenticate and count the request against its owner before reading bodies;
+      // unauthenticated requests are never parsed. Timing starts first, so `Server-Timing`'s
+      // `total` and the request log's times cover these too; no Timing-Allow-Origin is sent.
+      .use(
+        "/v1/*",
+        timing(),
+        traceRequest,
+        authenticate,
+        limit,
+        bodyLimit({
+          maxSize: MAX_BODY_BYTES,
+          onError: (c) => apiError(c, 413, { error: "payload_too_large" }),
+        }),
+      )
+      .route("/v1/device", deviceRoutes)
+      .all("/v1/device", methodNotAllowed("GET, DELETE"))
+      .all("/v1/device/problems", methodNotAllowed("POST"))
+      .route("/v1/code-waits", codeWaitRoutes)
+      .all("/v1/code-waits", methodNotAllowed("POST"))
+      .all("/v1/code-waits/:id", methodNotAllowed("GET, DELETE"))
+      .all("/v1/code-waits/:id/ack", methodNotAllowed("POST"))
+      .route("/v1/card-forms", cardFormRoutes)
+      .all("/v1/card-forms", methodNotAllowed("POST"))
+      .route("/v1/settings", settingsRoutes)
+      .all("/v1/settings", methodNotAllowed("GET, PUT"))
+      .route("/v1/recipes", recipeRoutes)
+      .all("/v1/recipes", methodNotAllowed("GET"))
+      .all("/v1/recipes/generate", methodNotAllowed("POST"))
+      .all("/v1/recipes/logout", methodNotAllowed("POST"))
+      .all("/v1/recipes/:recipeId", methodNotAllowed("PUT"))
+      .all("/v1/recipes/:recipeId/completion", methodNotAllowed("POST"))
+      .all("/v1/recipes/:recipeId/outcome", methodNotAllowed("POST"))
+      .all("/v1/recipes/:recipeId/logins", methodNotAllowed("POST"))
+      .all("/v1/recipes/:recipeId/use", methodNotAllowed("POST"))
+      .all("/v1/recipes/:recipeId/page-sample", methodNotAllowed("POST"))
+  );
 }
 
 /** No CORS headers: cross-origin access is not authentication and is not offered. */
@@ -150,41 +198,7 @@ export const app = new Hono<ApiEnv>()
     message(c, 200, "Signed in", "Close this tab and go back to Pateat's settings page."),
   )
   .all("/pair/signed-in", methodNotAllowed("GET"))
-  // Authenticate and count the request against its owner before reading bodies;
-  // unauthenticated requests are never parsed. Timing starts first, so `Server-Timing`'s
-  // `total` and the request log's times cover these too; no Timing-Allow-Origin is sent.
-  .use(
-    "/v1/*",
-    timing(),
-    traceRequest,
-    requireDevice,
-    limitOwner,
-    bodyLimit({
-      maxSize: MAX_BODY_BYTES,
-      onError: (c) => apiError(c, 413, { error: "payload_too_large" }),
-    }),
-  )
-  .route("/v1/device", deviceRoutes)
-  .all("/v1/device", methodNotAllowed("GET, DELETE"))
-  .all("/v1/device/problems", methodNotAllowed("POST"))
-  .route("/v1/code-waits", codeWaitRoutes)
-  .all("/v1/code-waits", methodNotAllowed("POST"))
-  .all("/v1/code-waits/:id", methodNotAllowed("GET, DELETE"))
-  .all("/v1/code-waits/:id/ack", methodNotAllowed("POST"))
-  .route("/v1/card-forms", cardFormRoutes)
-  .all("/v1/card-forms", methodNotAllowed("POST"))
-  .route("/v1/settings", settingsRoutes)
-  .all("/v1/settings", methodNotAllowed("GET, PUT"))
-  .route("/v1/recipes", recipeRoutes)
-  .all("/v1/recipes", methodNotAllowed("GET"))
-  .all("/v1/recipes/generate", methodNotAllowed("POST"))
-  .all("/v1/recipes/logout", methodNotAllowed("POST"))
-  .all("/v1/recipes/:recipeId", methodNotAllowed("PUT"))
-  .all("/v1/recipes/:recipeId/completion", methodNotAllowed("POST"))
-  .all("/v1/recipes/:recipeId/outcome", methodNotAllowed("POST"))
-  .all("/v1/recipes/:recipeId/logins", methodNotAllowed("POST"))
-  .all("/v1/recipes/:recipeId/use", methodNotAllowed("POST"))
-  .all("/v1/recipes/:recipeId/page-sample", methodNotAllowed("POST"))
+  .route("/", deviceApi(requireDevice, limitOwner))
   .notFound((c) => apiError(c, 404, { error: "not_found" }))
   .onError((error, c) => {
     const ownerPage =

@@ -5339,7 +5339,10 @@ through the Worker's `FumiOffer` entrypoint over a Service Binding: the owner
 gets them, and a mail of another domain or an SMS that names the site only in
 words is matched by a model check (Clef first, then Claude) that sees the site,
 the title, the sender and the text with every code and link masked, within at
-most 3,500 ms of fumi's 5,000 ([API](../services/api/README.md#fumioffer)). Use
+most 3,500 ms of fumi's 5,000 ([API](../services/api/README.md#fumioffer)).
+Lustret forwards the device requests of Pateat in its managed browsers to the
+`ManagedBrowser` entrypoint the same way
+([API](../services/api/README.md#managedbrowser)). Use
 bound SQL parameters through the approved Drizzle integration, with Hono for API
 routing and middleware. Owner scope, conditional revision writes and D1 batch
 behavior remain explicit application responsibilities. The current Worker
@@ -5521,7 +5524,8 @@ for their own use; an agent chose the other amounts. Revisit them before the
 service is offered to other people.
 
 - Requests. The `OWNER_LIMITER` rate-limit binding allows 120 requests a minute
-  per owner on `/v1`, counting all of the owner's devices together, and 120 a
+  per owner on `/v1`, counting all of the owner's paired devices together,
+  another 120 for the owner's managed browsers in Lustret (ADR 0093), and 120 a
   minute per verified Access identity on `/manage/api`. The check runs right
   after authentication and before any body is read; a refused request gets 429
   `rate_limited` with `Retry-After: 60`. The hosted limiter is approximate and

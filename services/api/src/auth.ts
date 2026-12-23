@@ -1,6 +1,6 @@
 import { DEVICE_IDLE_LIMIT_MS } from "@pateat/contracts";
 import { and, eq, lte } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/d1";
+import { drizzle, type DrizzleD1Database } from "drizzle-orm/d1";
 import { createMiddleware } from "hono/factory";
 import type { RequestTrace } from "./claude/calls";
 import { devices } from "./db/schema";
@@ -36,6 +36,23 @@ const challenge = { "WWW-Authenticate": 'Bearer realm="pateat"' };
 /** Renewing a device's last use at most this often keeps D1 writes low. */
 const LAST_USED_GRANULARITY_MS = 24 * 60 * 60 * 1000;
 
+/** Records a device's use, at most once per `LAST_USED_GRANULARITY_MS`. */
+export async function renewDevice(
+  db: DrizzleD1Database,
+  device: { id: string; lastUsedAt: number },
+  now: number,
+) {
+  if (now - device.lastUsedAt <= LAST_USED_GRANULARITY_MS) return;
+  // Conditional, so concurrent requests write at most once and never move it back. A
+  // failed write does not fail the request; a later request renews the device.
+  const stale = now - LAST_USED_GRANULARITY_MS;
+  await db
+    .update(devices)
+    .set({ lastUsedAt: now })
+    .where(and(eq(devices.id, device.id), lte(devices.lastUsedAt, stale)))
+    .catch(() => undefined);
+}
+
 /**
  * Resolves the device credential to its owner. Every later query must use this
  * scope; request bodies and paths never select an owner or device. A device unused
@@ -63,16 +80,7 @@ export const requireDevice = createMiddleware<ApiEnv>(async (c, next) => {
   const now = Date.now();
   if (now - device.lastUsedAt > DEVICE_IDLE_LIMIT_MS)
     return apiError(c, 401, { error: "device_expired" }, challenge);
-  if (now - device.lastUsedAt > LAST_USED_GRANULARITY_MS) {
-    // Conditional, so concurrent requests write at most once and never move it back. A
-    // failed write does not fail the request; a later request renews the device.
-    const stale = now - LAST_USED_GRANULARITY_MS;
-    await db
-      .update(devices)
-      .set({ lastUsedAt: now })
-      .where(and(eq(devices.id, device.id), lte(devices.lastUsedAt, stale)))
-      .catch(() => undefined);
-  }
+  await renewDevice(db, device, now);
   c.set("scope", { ownerId: device.ownerId, deviceId: device.id, profileId: device.profileId });
   return next();
 });
