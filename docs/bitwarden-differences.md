@@ -275,9 +275,9 @@ owner, 2026-10-23 21:50 UTC).
 
 The separate [managed browser backend](architecture.md#managed-browser-backend)
 omits re-prompt on every site, including sites on that list. It has no master
-password input ([ADR 0093](adr/0093-recludat-managed-vault.md)). It is
-available only to an injected host. The installed extension keeps the local
-rules.
+password input ([ADR 0093](adr/0093-recludat-managed-vault.md)). Only
+the [managed build](architecture.md#the-managed-build) uses it. The installed
+extension keeps the local rules.
 
 A card item with re-prompt is the exception: the popup's card **Fill** asks for
 the master password at every fill, on any site, before the card is read

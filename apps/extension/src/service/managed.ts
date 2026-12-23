@@ -49,8 +49,9 @@ export function createManagedFetch(
         ...(type === null ? {} : { "Content-Type": type }),
       },
     });
-    // The caller compares the answer's address with the one it asked. An empty answer, as of a
-    // 204, takes no body here, though Chrome gives it one.
-    return new Response(response.status === 204 ? null : response.body, response);
+    // The caller compares the answer's address with the one it asked. A status without a body
+    // takes none here, though Chrome gives it an empty one.
+    const empty = [204, 205, 304].includes(response.status);
+    return new Response(empty ? null : response.body, response);
   };
 }

@@ -17,8 +17,8 @@ async function connectToHost(): Promise<RecludatHost> {
 
 /**
  * The vault of a managed browser (ADR 0093), in place of the local connections. The browser's
- * host knows one account per launch. It is asked for on the first use, and again after a
- * failure, so a login that finds no account ends like one without a vault.
+ * host fixes one account for the whole launch. It is asked for on the first use, and again
+ * while it gives none, so a login that finds no account ends like one without a vault.
  */
 export function createManagedVault({
   ready,

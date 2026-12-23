@@ -153,7 +153,8 @@ export default defineBackground(() => {
       ? {
           fetch: createManagedFetch(),
           vault: createManagedVault({
-            ready: async () => !(await service.settingsSyncPending()),
+            ready: async () =>
+              !(await service.settingsSyncPending()) && !(await service.connection())?.rejected,
             settings: async () => (await settings.read()).settings,
           }),
         }
@@ -460,14 +461,13 @@ export default defineBackground(() => {
     synced: () => recipeSync.entryBlocks(),
   });
   // Workers stop when idle, so the persisted schedule, not each start, paces syncs. A managed
-  // browser may start from an older saved profile, so its first page waits for a sync, though
-  // not for a service that does not answer.
-  const syncFirst = async () => {
-    if (await service.settingsSyncPending()) await recipeSync.sync();
-    else recipeSync.refreshIfStale();
+  // browser may start from an older saved profile, so its pages wait for a first sync, and
+  // each page tries again after a failed one.
+  const firstSync = async () => {
+    if (await service.settingsSyncPending()) await recipeSync.syncFirst().catch(() => undefined);
   };
-  const firstSync = managed ? syncFirst().catch(() => undefined) : undefined;
-  if (!managed) recipeSync.refreshIfStale();
+  if (managed) void firstSync();
+  recipeSync.refreshIfStale();
   // A saved account choice or passkey default is uploaded at once instead of waiting for
   // the next sync, and the site count badge recounts for it.
   const loginSettings: typeof settings = recountingSettings(settings, () => {
@@ -956,7 +956,7 @@ export default defineBackground(() => {
         login
           .handle(request, sender)
           .catch(() => ({ ok: false, reason: "runtime-unavailable" }) as const);
-      return firstSync ? firstSync.then(answer) : answer();
+      return managed ? firstSync().then(answer) : answer();
     },
     card: (request, sender) => cardForms.handle(request, sender),
     passkeyCreate: (request, sender) =>

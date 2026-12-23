@@ -737,7 +737,8 @@ scripts and login runtime.
 these parts:
 
 - The vault. The [managed vault](../apps/extension/src/vault/managed.ts) asks
-  the browser's host for its account on the first use and again after a failure.
+  the browser's host for its account on the first use and again while it gets
+  none. The host fixes the account for the whole launch.
   Local connections are never read. Without an account from the host no item
   matches, so a login ends as without a vault.
 - The service. The device is
@@ -747,8 +748,9 @@ these parts:
   `GET`. The request carries no credential. The host passes it to
   [`ManagedBrowser`](../services/api/README.md#managedbrowser).
 - Settings. Each browser start uses no vault item before a complete settings
-  sync, also with settings kept in a saved profile. The first page waits for
-  that sync to end, at most until its requests time out.
+  sync, also with settings kept in a saved profile. A page waits for that sync,
+  at most until its requests time out, and the next page tries a failed one
+  again. Once a sync finds the device revoked, no vault item is used either.
 - Regex URIs. A service worker cannot start the Worker that runs them, so one
   [offscreen document](../apps/extension/src/crypto/regex-offscreen.ts) does.
 
@@ -762,6 +764,10 @@ built API Worker. These cases are not done yet:
 
 - Passkey requests go to the browser, which has no passkey. The adapter supports
   them, but nothing connects it to the passkey runtime.
+- A recipe that signs in with only a code or link sent to the person needs to
+  know that the item has no passkey. That is unknown here, so it does not start.
+  A code asked for after a password works.
+- The vault timeout setting has no effect. The browser's host ends the launch.
 - A login with an identity provider, a card fill and a fill of personal details
   get no value from the managed vault.
 - No test runs the build in Lustret's container.

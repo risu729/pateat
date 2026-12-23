@@ -115,6 +115,7 @@ type Seen = { path: string; origin: string | undefined; authorization: string | 
 /** Stands for Lustret: it passes the extension's requests to the vault and the service. */
 async function startHost(service: SyncService) {
   const seen: Seen[] = [];
+  const state = { down: false };
   async function respond(request: IncomingMessage, response: ServerResponse) {
     const { headers, method, url = "" } = request;
     let body = "";
@@ -127,6 +128,10 @@ async function startHost(service: SyncService) {
     response.setHeader("Content-Type", "application/json");
     if (url === "/vault") {
       response.end(JSON.stringify(vault(JSON.parse(body))));
+      return;
+    }
+    if (state.down) {
+      response.writeHead(503).end();
       return;
     }
     const answer = await service.request(url, {
@@ -143,6 +148,7 @@ async function startHost(service: SyncService) {
   });
   return {
     seen,
+    state,
     port: (server.address() as AddressInfo).port,
     close: () => server[Symbol.asyncDispose](),
   };
@@ -170,6 +176,17 @@ async function serveSite(context: BrowserContext) {
   });
   return submitted;
 }
+
+const launch = (profile: string, port: number) =>
+  chromium.launchPersistentContext(profile, {
+    channel: "chromium",
+    headless: true,
+    args: [
+      `--disable-extensions-except=${directory}`,
+      `--load-extension=${directory}`,
+      `--host-resolver-rules=MAP pateat.invalid:80 127.0.0.1:${port}`,
+    ],
+  });
 
 test("the managed build logs in with the browser host's vault and service", async () => {
   const service = await startSyncService();
@@ -215,15 +232,7 @@ test("the managed build logs in with the browser host's vault and service", asyn
     });
     expect(stored.status).toBe(200);
 
-    context = await chromium.launchPersistentContext(profile, {
-      channel: "chromium",
-      headless: true,
-      args: [
-        `--disable-extensions-except=${directory}`,
-        `--load-extension=${directory}`,
-        `--host-resolver-rules=MAP pateat.invalid:80 127.0.0.1:${host.port}`,
-      ],
-    });
+    context = await launch(profile, host.port);
     const submitted = await serveSite(context);
     // At once, so the page waits for the first settings and recipes.
     const page = await context.newPage();
@@ -241,6 +250,33 @@ test("the managed build logs in with the browser host's vault and service", asyn
     await expect
       .poll(() => host.seen.map(({ path }) => path))
       .toContain(`/v1/recipes/${recipe.id}/logins`);
+    await context.close();
+
+    // The saved profile still has the settings and the recipe. A new browser start uses no
+    // vault item with them before the service has answered.
+    host.state.down = true;
+    host.seen.length = 0;
+    context = await launch(profile, host.port);
+    const again = await serveSite(context);
+    const later = await context.newPage();
+    const asked = () => host.seen.filter(({ path }) => path.startsWith("/v1/recipes?")).length;
+    await later.goto(`${site}/login`);
+    await expect.poll(asked).toBeGreaterThan(0);
+    // A second page tries again, so the first one has been answered.
+    const before = asked();
+    await later.reload();
+    await expect.poll(asked).toBeGreaterThan(before);
+    await expect(later.locator("#account")).toHaveValue("");
+    expect(again).toEqual([]);
+
+    // Once the service is back, so is the login, without the five minutes of the ordinary
+    // schedule. Chrome itself holds an extension's requests back for a moment after errors.
+    host.state.down = false;
+    await expect(async () => {
+      await later.goto(`${site}/login`);
+      await expect(later.locator("#authenticated")).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
+    expect(again).toHaveLength(1);
   } finally {
     await context?.close();
     await host.close();
@@ -258,4 +294,11 @@ test("the managed build holds no page, key or local vault of the ordinary one", 
     "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; connect-src 'self' https: http://pateat.invalid",
   );
   await expect(readFile(join(directory, "crypto-offscreen.html"))).rejects.toThrow(/ENOENT/u);
+});
+
+test("the ordinary build cannot reach the managed browser's host", async () => {
+  const ordinary = join(directory, "../chrome-mv3");
+  expect(await readFile(join(ordinary, "manifest.json"), "utf8")).not.toContain("pateat.invalid");
+  expect(await readFile(join(ordinary, "background.js"), "utf8")).not.toContain("pateat.invalid");
+  await expect(readFile(join(ordinary, "regex-offscreen.html"))).rejects.toThrow(/ENOENT/u);
 });
