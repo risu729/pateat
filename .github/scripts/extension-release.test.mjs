@@ -25,13 +25,12 @@ test("only the production manifest of the packaged version is released", () => {
   };
   verifyManifest(manifest, "0.1.0");
   verifyManifest({ ...manifest, permissions: ["storage", "offscreen", "alarms", "idle"] }, "0.1.0");
-  const managed = {
+  // No build may use native messaging, also next to the reviewed permissions.
+  const messaging = {
     ...manifest,
-    name: "Pateat",
     permissions: ["storage", "offscreen", "alarms", "idle", "nativeMessaging"],
   };
-  // A key alone cannot turn the managed build into an ordinary release.
-  assert.throws(() => verifyManifest(managed, "0.1.0"));
+  assert.throws(() => verifyManifest(messaging, "0.1.0"), /native messaging/u);
   assert.throws(() => verifyManifest({ ...manifest, permissions: ["nativeMessaging"] }, "0.1.0"));
   assert.throws(() =>
     verifyManifest({ ...manifest, optional_permissions: ["nativeMessaging"] }, "0.1.0"),
