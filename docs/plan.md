@@ -1378,8 +1378,8 @@ Once the fixes have settled:
   `v0.1.0` until the ordinary ZIP and the
   [managed CRX](delivery.md#managed-extension-packaging) are built and verified
   together. The [managed build](architecture.md#the-managed-build) signs in on
-  synthetic pages with a password or a passkey. Checking both builds and
-  attaching both to one release with their checksums remain open. The first
+  synthetic pages with a password or a passkey. The release workflow attaches
+  both with their checksums. Checking both files of a dry run is open. The first
   release's ZIP still needs testing in the owner's Chrome. The owner has a
   Chrome Web Store developer account and will also publish there if the store's
   policies allow it (2026-10-11). The owner accepted on 2026-10-11 (18:36 UTC)

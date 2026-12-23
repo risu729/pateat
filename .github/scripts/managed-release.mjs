@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createPublicKey } from "node:crypto";
-import { cp, lstat, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { appendFile, cp, lstat, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
-import { releaseInputs, releaseTag, sha256 } from "./extension-release.mjs";
+import { releaseInputs, releasePath, releaseTag, sha256 } from "./extension-release.mjs";
 
 /** Reject the ordinary and probe builds. Check the requested APIs and site access. */
 export function verifyManagedManifest(manifest, version) {
@@ -98,26 +98,37 @@ async function sign({ source, version, chrome, runChrome }) {
   }
 }
 
-/** Produce separate managed assets, without touching the ordinary extension release. */
-export async function packManaged({
-  source,
-  destination,
-  version,
-  chrome,
-  runChrome = execFileSync,
-}) {
-  await mkdir(destination);
-  try {
-    const { id, crx } = await sign({ source, version, chrome, runChrome });
-    const name = `pateat-${version}-managed.crx`;
-    const digest = sha256(crx);
-    await writeFile(join(destination, name), crx);
-    await writeFile(join(destination, "SHA256SUMS"), `${digest}  ${name}\n`);
-    return { name, id, sha256: digest };
-  } catch (error) {
-    await rm(destination, { recursive: true, force: true });
-    throw error;
-  }
+/** The part of the release text for the managed file. */
+function managedNotes({ name, id, sha256: digest }) {
+  return `
+### Managed browser
+
+\`${name}\` is the build for the browsers of
+[Lustret](https://github.com/risu729/lustret). It works in no other browser. Its signing key
+was made for this file and discarded. Its extension ID is \`${id}\`. The Recludat source above
+also covers its \`@risu729/recludat-client\`.
+
+| File | SHA-256 |
+| ---- | ------- |
+| \`${name}\` | \`${digest}\` |
+`;
+}
+
+/**
+ * Sign the managed build and add it to the release that `extension-release.mjs pack` just
+ * wrote: the file, its line in the one checksum list, and its part of the release text.
+ */
+export async function packManaged({ source, release, version, chrome, runChrome = execFileSync }) {
+  // The ordinary release of this version, and no managed file yet.
+  const list = join(release, "SHA256SUMS");
+  const ordinary = new RegExp(`^[0-9a-f]{64}  pateat-${RegExp.escape(version)}-chrome\\.zip\\n$`);
+  assert.match(await readFile(list, "utf8"), ordinary, "Pack the ordinary release first");
+  const { id, crx } = await sign({ source, version, chrome, runChrome });
+  const packed = { name: `pateat-${version}-managed.crx`, id, sha256: sha256(crx) };
+  await writeFile(join(release, packed.name), crx, { flag: "wx" });
+  await appendFile(list, `${packed.sha256}  ${packed.name}\n`);
+  await appendFile(join(release, "notes.md"), managedNotes(packed));
+  return packed;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
@@ -127,10 +138,9 @@ if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
     "Expected pack /path/to/chrome",
   );
   const { version, revision } = await releaseInputs(process.env);
-  await mkdir("dist", { recursive: true });
   const artifact = await packManaged({
     source: "apps/extension/.output/chrome-mv3-managed",
-    destination: "dist/managed-release",
+    release: releasePath,
     version,
     chrome,
   });

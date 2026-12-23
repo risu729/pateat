@@ -82,9 +82,10 @@ check the release source, tag, revision, pinned digest, signature, extension
 ID, version and permissions. Verify a fresh install and an upgrade on a
 restored profile, including that an old ID gets no answer.
 
-The [packaging tool](../delivery.md#managed-extension-packaging) is
-implemented separately from the release workflow. The file names and
-manifest checks are an agent's implementation choices. Signing a test
+The release workflow runs the
+[packaging tool](../delivery.md#managed-extension-packaging) and attaches the
+CRX to the same release as the ZIP. The file names and manifest checks are an
+agent's implementation choices. Signing a test
 extension does not authorize a managed host or a grant change.
 
 ### Amendment: Launch authorization without Native Messaging (2026-12-23)

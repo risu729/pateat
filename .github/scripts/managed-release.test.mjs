@@ -9,6 +9,7 @@ import { verifyManifest } from "./extension-release.mjs";
 import { packManaged, verifyManagedManifest } from "./managed-release.mjs";
 
 const version = "0.1.0";
+const ordinary = `${"c".repeat(64)}  pateat-${version}-chrome.zip\n`;
 const manifest = {
   manifest_version: 3,
   name: "Pateat",
@@ -56,7 +57,17 @@ async function fixture(t) {
   await mkdir(join(source, "scripts"), { recursive: true });
   await writeFile(join(source, "manifest.json"), JSON.stringify(manifest));
   await writeFile(join(source, "scripts", "background.js"), "void 0;");
-  return { source, destination: join(directory, "release"), version, chrome: "test-chrome" };
+  const release = join(directory, "release");
+  await mkdir(release);
+  await writeFile(join(release, "SHA256SUMS"), ordinary);
+  await writeFile(join(release, "notes.md"), "Ordinary.\n");
+  return { source, release, version, chrome: "test-chrome" };
+}
+/** The release is still what the ordinary packer wrote. */
+async function untouched({ release }) {
+  assert.deepEqual((await readdir(release)).sort(), ["SHA256SUMS", "notes.md"]);
+  assert.equal(await readFile(join(release, "SHA256SUMS"), "utf8"), ordinary);
+  assert.equal(await readFile(join(release, "notes.md"), "utf8"), "Ordinary.\n");
 }
 
 // Verify CI has no browser. Stand in for Chrome's two output files, with only
@@ -68,7 +79,7 @@ function flag(args, name) {
   return args.find((arg) => arg.startsWith(prefix)).slice(prefix.length);
 }
 
-test("request a fresh key and publish only the CRX and its checksum", async (t) => {
+test("request a fresh key and add only the CRX, its checksum and its notes", async (t) => {
   const options = await fixture(t);
   let staging;
   let id;
@@ -107,13 +118,30 @@ test("request a fresh key and publish only the CRX and its checksum", async (t) 
   const name = "pateat-0.1.0-managed.crx";
   const sha256 = createHash("sha256").update(crx).digest("hex");
   assert.deepEqual(packed, { name, id, sha256 });
-  const { destination } = options;
-  assert.deepEqual((await readdir(destination)).sort(), ["SHA256SUMS", name]);
-  assert.deepEqual(await readFile(join(destination, name)), crx);
-  assert.equal(await readFile(join(destination, "SHA256SUMS"), "utf8"), `${sha256}  ${name}\n`);
-  // Never reuse a previous output, even for another build of the same version.
+  const { release } = options;
+  const read = (file) => readFile(join(release, file), "utf8");
+  assert.deepEqual((await readdir(release)).sort(), ["SHA256SUMS", "notes.md", name]);
+  assert.deepEqual(await readFile(join(release, name)), crx);
+  assert.equal(await read("SHA256SUMS"), `${ordinary}${sha256}  ${name}\n`);
+  const notes = await read("notes.md");
+  assert(notes.startsWith("Ordinary.\n\n### Managed browser\n"));
+  assert(notes.includes(`| \`${name}\` | \`${sha256}\` |`) && notes.includes(`\`${id}\``));
+  // Never sign a release twice: another key would give the file another ID.
+  await assert.rejects(packManaged({ ...options, runChrome }), /ordinary release first/u);
+  assert.equal(await read("notes.md"), notes);
+  // Nor replace the file of a pack that was interrupted before it was listed.
+  await writeFile(join(release, "SHA256SUMS"), ordinary);
   await assert.rejects(packManaged({ ...options, runChrome }), { code: "EEXIST" });
-  assert.deepEqual(await readFile(join(destination, name)), crx);
+  assert.equal(await read("SHA256SUMS"), ordinary);
+});
+
+test("a release of another version is not extended", async (t) => {
+  const options = await fixture(t);
+  const runChrome = () => assert.fail("Chrome started");
+  await writeFile(join(options.release, "SHA256SUMS"), ordinary.replace(version, "0.2.0"));
+  await assert.rejects(packManaged({ ...options, runChrome }), /ordinary release first/u);
+  await rm(join(options.release, "SHA256SUMS"));
+  await assert.rejects(packManaged({ ...options, runChrome }), { code: "ENOENT" });
 });
 
 test("failed signing and malformed output leave no key, profile or release", async (t) => {
@@ -136,7 +164,7 @@ test("failed signing and malformed output leave no key, profile or release", asy
         return true;
       });
       assert(staging && !existsSync(staging));
-      assert(!existsSync(options.destination));
+      await untouched(options);
     }),
   );
 });
@@ -160,5 +188,5 @@ test("reject an ordinary build, key files and directory links before signing", a
   await symlink(join(source, "scripts"), join(source, "alias"), "junction");
   await reject();
   assert(!called);
-  assert(!existsSync(options.destination));
+  await untouched(options);
 });
