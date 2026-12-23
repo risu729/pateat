@@ -359,6 +359,46 @@ describe("sending a payment page for the card judgement (ADR 0035 amendment of 2
     expect(await twice.state()).toMatchObject({ complete: false });
   });
 
+  it("keeps the roles of frames that share a key on a later look, when all were judged alike", async () => {
+    // Rakuten's card form (2026-12-23): its three frames of one payment origin carry no
+    // id, name or title that tells them apart; a later look kept the top page's judgement
+    // but no frame role, so the page read as incomplete.
+    const frames = ["cardnumber", "month", "year"].map((input, at) => ({
+      frameId: 3 + at,
+      documentId: `${input}-1`,
+      origin: PAY,
+      name: "pv",
+      inputs: [input],
+    }));
+    const judge = (request: { document: string; observation?: LoginObservation }) => {
+      if (request.document === "top") return judgedTop({ pv: "payment-provider" })(request);
+      const [candidate] = request.observation!.candidates;
+      const value = candidate!.target.value;
+      return value === "cardnumber"
+        ? judgedFrame(request as never)
+        : ({
+            outcome: "judged",
+            details: [
+              value === "month"
+                ? { candidate: candidate!.id, field: "card-expiry", part: "month", format: "mm" }
+                : { candidate: candidate!.id, field: "card-expiry", part: "year", format: "yy" },
+            ],
+          } as CardFormOutcome);
+    };
+    const test = setup({ judge });
+    test.page(page({ frames }));
+    await test.hint();
+    expect(test.judge).toHaveBeenCalledTimes(4);
+    expect(await test.state()).toMatchObject({ complete: true });
+    // The look the popup or a page's report starts keeps every judgement, frames' roles
+    // included, without a call.
+    await test.hint();
+    expect(test.judge).toHaveBeenCalledTimes(4);
+    const state = await test.state();
+    expect(state).toMatchObject({ complete: true });
+    expect(state?.frames?.filter((frame: { fillable: boolean }) => frame.fillable)).toHaveLength(3);
+  });
+
   it("keeps a failed call's outcome and calls across a locked vault, also in a new worker", async () => {
     let locked = false;
     const store = { value: undefined as unknown };

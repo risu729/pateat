@@ -130,13 +130,64 @@ describe("the device's card judgements (ADR 0035 amendment of 2026-12-11)", () =
     expect(coveredJudgement(entry, elsewhere)).toBeUndefined();
   });
 
-  it("covers nothing when two frames or inputs share a key", () => {
-    const twin = [
-      frame("frame:1", "https://js.pay.example"),
-      frame("frame:2", "https://js.pay.example"),
-    ];
-    const entry = cacheEntry(top(undefined, twin), { ...judged, frames: [] }, 1);
-    expect(coveredJudgement(entry, top(undefined, twin))).toBeUndefined();
+  it("covers frames that share a key only when all were judged alike, and as many", () => {
+    // Rakuten's card form (2026-12-23): three frames of one origin with no id, name or
+    // title, all judged payment-provider.
+    const pay = "https://static-content.payment.global.rakuten.com";
+    const three = [frame("frame:1", pay), frame("frame:2", pay), frame("frame:3", pay)];
+    const alike = cacheEntry(
+      top(undefined, three),
+      {
+        ...judged,
+        frames: three.map((entry) => ({ frame: entry.id, role: "payment-provider" as const })),
+      },
+      1,
+    );
+    expect(coveredJudgement(alike, top(undefined, three))).toMatchObject({
+      frames: three.map((entry) => ({ frame: entry.id, role: "payment-provider" })),
+    });
+    // One more or one fewer such frame than described is not covered.
+    expect(coveredJudgement(alike, top(undefined, three.slice(0, 2)))).toBeUndefined();
+    expect(
+      coveredJudgement(alike, top(undefined, [...three, frame("frame:4", pay)])),
+    ).toBeUndefined();
+    // Judged unlike, or one left unnamed, they name no role and cover nothing.
+    const unlike = cacheEntry(
+      top(undefined, three),
+      {
+        ...judged,
+        frames: [
+          { frame: "frame:1", role: "payment-provider" },
+          { frame: "frame:2", role: "unrelated" },
+          { frame: "frame:3", role: "payment-provider" },
+        ],
+      },
+      1,
+    );
+    expect(coveredJudgement(unlike, top(undefined, three))).toBeUndefined();
+    const unnamed = cacheEntry(
+      top(undefined, three),
+      { ...judged, frames: [{ frame: "frame:1", role: "payment-provider" }] },
+      1,
+    );
+    expect(coveredJudgement(unnamed, top(undefined, three))).toBeUndefined();
+    // A key one of whose frames was unclear is not kept, so the others never stand in.
+    const withUnclear = cacheEntry(
+      top(undefined, three),
+      {
+        ...judged,
+        frames: [
+          { frame: "frame:1", role: "payment-provider" },
+          { frame: "frame:2", role: "payment-provider" },
+          { frame: "frame:3", role: "unclear" },
+        ],
+      },
+      1,
+    );
+    expect(coveredJudgement(withUnclear, top(undefined, three.slice(1)))).toBeUndefined();
+  });
+
+  it("covers nothing when two inputs share a key", () => {
     expect(
       coveredJudgement(cacheEntry(top(), judged, 1), top(["number", "number"])),
     ).toBeUndefined();
@@ -265,7 +316,8 @@ describe("the device's card judgements (ADR 0035 amendment of 2026-12-11)", () =
       { frame: "frame:1", role: "unclear" },
       { frame: "frame:2", role: "payment-provider" },
     ]);
-    // A frame another frame's key shares names none; a new frame has none.
+    // Frames that share a key keep a role only when all were named with it; a new frame
+    // has none.
     const twin = [
       frame("frame:1", "https://js.pay.example"),
       frame("frame:2", "https://js.pay.example"),
@@ -273,7 +325,30 @@ describe("the device's card judgements (ADR 0035 amendment of 2026-12-11)", () =
     expect(
       frameRolesByKey(top(undefined, twin), [{ frame: "frame:1", role: "same-site" }]),
     ).toEqual([]);
-    expect(frameRolesIn(top(undefined, twin), roles)).toEqual([]);
+    expect(
+      frameRolesByKey(top(undefined, twin), [
+        { frame: "frame:1", role: "payment-provider" },
+        { frame: "frame:2", role: "unrelated" },
+      ]),
+    ).toEqual([]);
+    const alike = frameRolesByKey(top(undefined, twin), [
+      { frame: "frame:1", role: "payment-provider" },
+      { frame: "frame:2", role: "payment-provider" },
+    ]);
+    expect(alike).toEqual([{ key: expect.any(String), role: "payment-provider", count: 2 }]);
+    expect(frameRolesIn(top(undefined, twin), alike)).toEqual([
+      { frame: "frame:1", role: "payment-provider" },
+      { frame: "frame:2", role: "payment-provider" },
+    ]);
+    // A frame of the key added later, or one gone, takes no role: nothing says which.
+    expect(
+      frameRolesIn(top(undefined, [...twin, frame("frame:3", "https://js.pay.example")]), alike),
+    ).toEqual([]);
+    expect(frameRolesIn(top(undefined, twin.slice(0, 1)), alike)).toEqual([]);
+    const one = frameRolesByKey(top(undefined, twin.slice(0, 1)), [
+      { frame: "frame:1", role: "payment-provider" },
+    ]);
+    expect(frameRolesIn(top(undefined, twin), one)).toEqual([]);
     expect(frameRolesIn(top(undefined, [frame("frame:1", "https://new.example")]), roles)).toEqual(
       [],
     );
