@@ -132,7 +132,7 @@ export type CardFrameRoleByKey = {
   key: string;
   role: CardFrameRole;
   /** How many frames of the description share the key, when more than one. */
-  count?: number;
+  count?: number | undefined;
 };
 
 /** `request`'s frames, each with its key ({@link frameKeys}). */
@@ -305,7 +305,7 @@ export function cacheEntry(
   );
   const frames = (request.frames ?? []).flatMap((frame, at) => {
     const role = roles.get(frame.id);
-    if (unclear.has(keys[at]!)) return [];
+    if (role === "unclear" || unclear.has(keys[at]!)) return [];
     return [{ key: keys[at]!, ...(role ? { role } : {}) }];
   });
   return {
