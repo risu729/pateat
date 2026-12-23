@@ -145,6 +145,7 @@ export function createPasskeyAnswer<TCandidate extends PasskeyCandidate>({
       url: context.url,
       incognito: context.incognito,
       request: message.request,
+      rpId: request.rpId,
       userActivation: message.userActivation,
       login,
     };

@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import type { SettingsResponse, SettingsSnapshot } from "@pateat/contracts";
+import { RemoteReadError } from "../login/remote-read";
+import { pageRequest } from "../passkeys/__fixtures__/page";
 import { createPasskeyRuntime, type PasskeyItem } from "../passkeys/runtime";
 import { createPasskeySource } from "../passkeys/vault";
-import { excludeItem } from "./__fixtures__/policy";
+import { excludeField, excludeItem } from "./__fixtures__/policy";
 import {
   account,
   connection,
@@ -15,6 +17,7 @@ import {
   origin,
   passkey,
   request,
+  rpId,
   secondId,
   server,
   signed,
@@ -84,10 +87,13 @@ function fixture(items: RecludatItem[] = [login()]) {
     },
     vault.passkeys,
   );
-  const state: { login?: PasskeyItem; account?: string } = {};
+  const state: { login?: PasskeyItem; account?: string; verification?: "never" } = {};
   const runtime = createPasskeyRuntime(source, {
     extensionId: "extension",
     loginAccount: async () => state.login,
+    // As in the managed build, which cannot sign for a related origin.
+    relatedOrigins: { allows: () => Promise.reject(new Error("unavailable")) },
+    policy: () => ({ presence: "activation", verification: state.verification ?? "always" }),
   });
   const get = (changed: object = {}) =>
     runtime.handle(
@@ -113,7 +119,20 @@ function fixture(items: RecludatItem[] = [login()]) {
   const save = (id: string) => {
     settings.siteDefaults = [{ origin, ...account, itemId: id }];
   };
-  return { assertion, usernames, settings, launch, state, source, get, save };
+  /** Signs with one candidate, whatever the runtime would choose. */
+  const signWith = async (id: string, signal = new AbortController().signal) => {
+    const found = await source.candidates(origin, rpId, signal);
+    const candidate = found!.candidates.find((entry) => entry.itemId === id)!;
+    const page = {
+      ...pageRequest,
+      document: { tabId: 7, documentId: "document-a", origin },
+      url,
+      request,
+    };
+    const bytes = new Uint8Array(new ArrayBuffer(37));
+    return source.sign(candidate, bytes, new Uint8Array(new ArrayBuffer(32)), signal, page);
+  };
+  return { assertion, usernames, settings, launch, state, source, get, save, signWith };
 }
 const unsigned = { kind: "delegate", reason: "assertion-failed" };
 
@@ -162,6 +181,81 @@ describe("passkeys of the managed vault", () => {
     expect(h.assertion).not.toHaveBeenCalled();
     h.state.account = `${itemId.slice(0, 4)}@example.test`;
     expect(await h.get()).toMatchObject({ kind: "assertion" });
+  });
+
+  it("compares the account of an item whose saved URI is of another site", async () => {
+    const h = fixture([login(), { ...second, uris: [{ uri: "https://other.test", match: null }] }]);
+    h.save(itemId);
+    h.state.account = `${secondId.slice(0, 4)}@example.test`;
+    expect(await h.get()).toEqual({ kind: "delegate", reason: "page-account" });
+    expect(h.assertion).not.toHaveBeenCalled();
+  });
+
+  it("gives no usernames once the settings or a candidate changed", async () => {
+    const h = fixture([login(), second]);
+    const { signal } = new AbortController();
+    const { candidates } = (await h.source.candidates(origin, rpId, signal))!;
+    const page = { ...pageRequest, document: { ...pageRequest.document, origin }, url };
+    const names = () => h.source.loginUsernames!(candidates, signal, page);
+    await expect(names()).resolves.toHaveLength(2);
+    excludeItem(h.settings, connection, secondId);
+    await expect(names()).rejects.toThrow(RemoteReadError);
+    h.settings.itemPolicies = [];
+    h.launch.ready = false;
+    await expect(names()).rejects.toThrow(RemoteReadError);
+    expect(h.usernames).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not sign with the default for a login whose passkey is of another RP ID", async () => {
+    const other = { ...passkey, rpId: "other.test" };
+    const h = fixture([login(), login({ id: secondId, credentials: [other] })]);
+    h.save(itemId);
+    h.state.login = { connectionId, itemId: secondId };
+    expect(await h.get()).toMatchObject({ kind: "delegate" });
+    expect(h.assertion).not.toHaveBeenCalled();
+  });
+
+  it("signs with the passkey the page names, whatever the default is", async () => {
+    const h = fixture([login(), second]);
+    h.save(secondId);
+    const allowCredentials = [{ type: "public-key", id: credentialId }];
+    expect(await h.get({ allowCredentials })).toMatchObject({ kind: "assertion" });
+    expect(h.assertion.mock.calls.map(([, id]) => id)).toEqual([itemId]);
+  });
+
+  it("leaves out an item held back for a review", async () => {
+    const h = fixture([login(), second]);
+    excludeField(h.settings, connection, secondId, { custom: "Gone" });
+    h.save(itemId);
+    expect(await h.get()).toMatchObject({ kind: "assertion" });
+    h.save(secondId);
+    expect(await h.get()).toMatchObject({ kind: "delegate" });
+    expect(h.assertion).toHaveBeenCalledTimes(1);
+    h.settings.siteDefaults = [];
+    expect(await h.get()).toMatchObject({ kind: "assertion" });
+    expect(h.assertion.mock.calls.map(([, id]) => id)).toEqual([itemId, itemId]);
+  });
+
+  it("signs only with the passkey that was chosen, and stops with the request", async () => {
+    const h = fixture([login(), second]);
+    h.save(itemId);
+    await expect(h.signWith(secondId)).rejects.toThrow(RemoteReadError);
+    expect(h.assertion).not.toHaveBeenCalled();
+    const controller = new AbortController();
+    h.assertion.mockImplementationOnce(async (_snapshot, _item, _input, signal) => {
+      controller.abort();
+      expect(signal!.aborted).toBe(true);
+      return signed();
+    });
+    await expect(h.signWith(itemId, controller.signal)).rejects.toThrow(RemoteReadError);
+    expect(h.assertion).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses no reply that claims another verification than the settings", async () => {
+    const h = fixture();
+    h.state.verification = "never";
+    expect(await h.get({ userVerification: "discouraged" })).toEqual(unsigned);
+    expect(h.assertion).toHaveBeenCalledTimes(1);
   });
 
   it("uses no reply for another request and none after the launch or item changed", async () => {

@@ -18,7 +18,7 @@ import {
 } from "../src/login/vault";
 import { createBrowserCryptoHost } from "../src/crypto/browser";
 import { createCryptoProbe, createCryptoProbeControls } from "../src/crypto/probe";
-import { createManagedVault } from "../src/vault/managed";
+import { createManagedVault, MANAGED_PASSKEY_MS } from "../src/vault/managed";
 import { createVaultProbe } from "../src/vault/probe";
 import { createSiteAccountsHandler } from "../src/vault/site-accounts";
 import { actionIconState, createActionIcon } from "../src/connections/action-icon";
@@ -497,14 +497,7 @@ export default defineBackground(() => {
   });
   // ADR 0028 amendment of 2026-11-17: a page's shown address is compared with usernames.
   const vaultPasskeys = managed
-    ? createPasskeySource(
-        {
-          read: settings.read,
-          // As for logins; the request's own deadline and cancellation hold while it waits.
-          handle: (request) => firstSync().then(() => settings.handle(request)),
-        },
-        managed.vault.passkeys,
-      )
+    ? createPasskeySource(settings, managed.vault.passkeys)
     : createVaultPasskeySource(
         connections,
         createVaultUsernameSource({
@@ -807,9 +800,15 @@ export default defineBackground(() => {
       })
     : createPasskeyRuntime(vaultPasskeys, {
         ...passkeyOptions,
-        ...(managed ? {} : { relatedOrigins }),
+        relatedOrigins,
         // ADR 0007: presence and verification as the profile's setting says, read per request.
-        policy: () => readPasskeyPolicy(async () => (await settings.read()).settings),
+        policy: async () => {
+          // As for logins. The request is not admitted yet, so its time starts afterwards and
+          // the first settings do not cancel it, though the page still can.
+          if (managed) await firstSync();
+          return readPasskeyPolicy(async () => (await settings.read()).settings);
+        },
+        ...(managed ? { timeoutMs: () => MANAGED_PASSKEY_MS } : {}),
         // Only the local log keeps it; the page never learns why.
         report: diagnosticsLog.passkey,
         remember: rememberPasskey,

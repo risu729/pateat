@@ -9,6 +9,9 @@ import type { RecludatHost } from "./recludat-session";
 import { connectRecludat } from "./recludat-transport";
 import type { LiveUriMatcher } from "./site-candidates";
 
+/** Budget of a passkey request. Each check asks the browser's host, about ten times in all. */
+export const MANAGED_PASSKEY_MS = 30_000;
+
 async function connectToHost(): Promise<RecludatHost> {
   const signal = AbortSignal.timeout(LOGIN_OPERATION_MS);
   // Packed by wxt.config.ts from the pinned @risu729/recludat-client.
@@ -75,6 +78,7 @@ export function createManagedVault({
   const fields: LoginFieldSource = async (...args) => (await remote()).fields(...args);
   const usernames: PageUsernameSource = async (...args) => (await remote()).usernames(...args);
   const passkeys: PasskeyVault = {
+    remote: true,
     find: (...args) => open().then((login) => login.passkeys.find(...args)),
     rpIds: (...args) => open().then((login) => login.passkeys.rpIds(...args)),
     usernames: async (...args) => (await remote()).passkeys.usernames(...args),

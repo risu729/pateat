@@ -753,8 +753,11 @@ these parts:
   again. Once a sync finds the device revoked, no vault item is used either.
 - Passkeys. The ordinary passkey runtime chooses among the managed vault's
   passkeys and hands Recludat the page's own request to check and sign. There is
-  no chooser window, so several matches without a saved default, or a page that
-  shows another account than the default, sign nothing.
+  no chooser window, so several matches without a saved default, a default
+  without a passkey, or a page that shows another account than the default, sign
+  nothing. A page that names its credentials gets the one it names. A username
+  that cannot be read, or a changed setting, also signs nothing. The request
+  waits for the first settings sync before its 30 seconds start.
 - Regex URIs. A service worker cannot start the Worker that runs them, so one
   [offscreen document](../apps/extension/src/crypto/regex-offscreen.ts) does.
 
@@ -769,7 +772,10 @@ synthetic vault and the built API Worker. These cases are not done yet:
 - Recludat signs neither a `conditional` request, as of a passkey autofill, nor
   one for another site's RP ID
   ([ADR 0084](adr/0084-passkeys-of-related-origins.md)). Both go to the browser,
-  which has no passkey.
+  which has no passkey. An item with a passkey of any other site's RP ID counts
+  as not searched, so its login takes no
+  [code or link sent to the person](adr/0084-passkeys-of-related-origins.md)
+  instead of a passkey.
 - The vault timeout setting has no effect. The browser's host ends the launch.
 - A login with an identity provider, a card fill and a fill of personal details
   get no value from the managed vault.

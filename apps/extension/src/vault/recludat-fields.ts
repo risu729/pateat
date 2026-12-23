@@ -1,3 +1,4 @@
+import { resolveRpId } from "@risu729/recludat-provider/webauthn";
 import * as v from "valibot";
 import {
   getItemEligibility,
@@ -33,6 +34,26 @@ function fieldGrant(
     slot: target.id.replace(`custom.${snapshotId}.`, "custom."),
     expected: code ? "otp" : target.kind === "boolean" ? "boolean" : "text",
   };
+}
+
+/** The username grants of the items with a passkey for an RP ID, which need no saved URI. */
+export function passkeyUsernames(
+  { byId, catalog }: AdmittedCatalogs,
+  { settings, destination }: RecludatContext,
+  rpId: string,
+) {
+  if (!resolveRpId(destination, rpId).ok) throw new Error("unavailable");
+  const intent: FieldIntent = { kind: "field", slot: "login.username", code: false };
+  const entries = [...byId.values()].flatMap(({ snapshot, logins }) =>
+    logins.flatMap(({ id, credentials }) => {
+      if (!credentials.some((credential) => credential.rpId === rpId)) return [];
+      const { connectionId, snapshotId } = snapshot;
+      const use = getItemEligibility(settings, catalog, connectionId, id);
+      if (!use.eligible) return [];
+      return [{ connectionId, id, grant: fieldGrant(use.item, use.fieldIds, intent, snapshotId) }];
+    }),
+  );
+  return { entries };
 }
 
 export async function fieldChoices(

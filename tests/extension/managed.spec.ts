@@ -164,7 +164,7 @@ type Seen = { path: string; origin: string | undefined; authorization: string | 
 /** Stands for Lustret: it passes the extension's requests to the vault and the service. */
 async function startHost(service: SyncService) {
   const seen: Seen[] = [];
-  const state = { down: false };
+  const state: { down: boolean; settings?: Promise<void> } = { down: false };
   async function respond(request: IncomingMessage, response: ServerResponse) {
     const { headers, method, url = "" } = request;
     let body = "";
@@ -183,6 +183,7 @@ async function startHost(service: SyncService) {
       response.writeHead(503).end();
       return;
     }
+    if (url === "/v1/settings") await state.settings;
     const answer = await service.request(url, {
       method: String(headers["pateat-method"]),
       ...(body ? { body: JSON.parse(body) } : {}),
@@ -358,6 +359,21 @@ test("the managed build logs in with the browser host's vault and service", asyn
       await expect(later.locator("#authenticated")).toBeVisible({ timeout: 2_000 });
     }).toPass({ timeout: 20_000 });
     expect(again).toHaveLength(1);
+    await context.close();
+
+    // A passkey request waits for the first settings and is then answered.
+    const settings = Promise.withResolvers<void>();
+    host.state.settings = settings.promise;
+    host.seen.length = 0;
+    context = await launch(profile, host.port);
+    await serveSite(context);
+    const waiting = await context.newPage();
+    await waiting.goto(`${site}/passkey`);
+    await waiting.locator("#passkey").click();
+    await expect.poll(() => host.seen.map(({ path }) => path)).toContain("/v1/settings");
+    await expect(waiting.locator("#answer")).toHaveText("");
+    settings.resolve();
+    await expect(waiting.locator("#answer")).toContainText(credentialId);
   } finally {
     await context?.close();
     await host.close();

@@ -28,6 +28,8 @@ export type PasskeyPageRequest = {
   readonly url: string;
   readonly incognito: boolean;
   readonly request: unknown;
+  /** The RP ID the request was admitted for. */
+  readonly rpId: string;
   readonly userActivation: boolean;
   /** The item of the login the answer belongs to, if one runs. */
   readonly login?: PasskeyItem | undefined;

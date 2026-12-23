@@ -290,6 +290,8 @@ export interface PasskeyVault extends Pick<
   "rpIds" | "verifyMasterPassword" | "sign"
 > {
   find: PasskeyFinder;
+  /** Its reads can fail: then nothing is known, where a local vault has no value to give. */
+  remote?: true;
   /** The login usernames of items of one connection, for a page's shown address. */
   usernames?(
     ...request: [...Parameters<LoginUsernameSource>, AbortSignal, PasskeyPageRequest]
@@ -410,8 +412,11 @@ export function createPasskeySource(
     },
     async loginUsernames(candidates, signal, page) {
       const names: (string | undefined)[] = candidates.map(() => undefined);
-      const saved = vault.usernames ? await read() : undefined;
-      if (!vault.usernames || !saved) return names;
+      if (!vault.usernames) return names;
+      const saved = await read();
+      if (vault.remote && !candidates.every((candidate) => current(saved, candidate)))
+        throw new RemoteReadError(false);
+      if (!saved) return names;
       const live = saved.snapshot.settings;
       const { catalog } = saved;
       // Read as a fill would be (ADR 0080): under the settings the candidate was found in,

@@ -10,5 +10,6 @@ export const pageRequest: PasskeyPageRequest = {
   url: "https://synthetic.example.test/login",
   incognito: false,
   request: {},
+  rpId: "synthetic.example.test",
   userActivation: true,
 };

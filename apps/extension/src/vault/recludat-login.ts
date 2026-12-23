@@ -204,7 +204,8 @@ export function createRecludatLogin({
           topUrl: page.topUrl,
           destination: page.document.origin,
           settings: live,
-          // A login has its account already, and a comparison of usernames chooses none here.
+          // A login has its account already, a comparison of usernames chooses none here, and
+          // the passkey runtime hands on a request of such a site before it asks for one.
           askEveryTime: false,
           connections: connections.map((registered) => ({
             ...registered,
@@ -279,6 +280,7 @@ export function createRecludatLogin({
           },
   });
   const passkeys = {
+    remote: true,
     async find(connectionId, rpId) {
       const source = held.get(connectionId);
       return source && passkeyMatches(source, rpId);
@@ -291,7 +293,7 @@ export function createRecludatLogin({
       remote(async (signal) => {
         const asked = itemIds.map((itemId) => ({ connection, itemId }));
         const backend = pageBackend(requestScope(page, signal), [connection], () => null);
-        const names = await backend.pageUsernames(asked, signal);
+        const names = await backend.pageUsernames(asked, signal, page.rpId);
         return Object.fromEntries(itemIds.map((id, index) => [id, names[index] ?? null]));
       }, cancel),
     /**
