@@ -73,9 +73,9 @@ source does not satisfy this gate.
 ### Release source
 
 The [extension release workflow](delivery.md#extension-releases) attaches only
-the ZIP and `SHA256SUMS` to each GitHub Release; the owner chose the smallest
-release that matches common practice over packing every dependency's source
-(2026-11-03 12:45 UTC:
+the ZIP, the managed CRX and `SHA256SUMS` to each GitHub Release; the owner
+chose the smallest release that matches common practice over packing every
+dependency's source (2026-11-03 12:45 UTC:
 「一般より手厚くするの不要なため、できるだけ配布物が小さくなるようにして」). It
 replaced an archive of the revision, the SDK's upstream archive and the registry
 tarball of every bundled package (about 24 MB), which went further than other
@@ -85,8 +85,8 @@ projects. The release text links:
   exact Pateat revision, including the service code, which the gate allows but
   does not require;
 - the [Recludat](https://github.com/risu729/recludat) source archive for the
-  installed provider's release tag, including the shared WebAuthn helpers
-  and package build instructions;
+  installed provider's release tag, including the shared WebAuthn helpers, the
+  client in the managed build and package build instructions;
 - the SDK source: `bitwarden/sdk-internal` at the commit the installed package's
   `VERSION` names, with its archive URL, as the built notices also do;
 - `bun.lock`, in the tag archive, for the version of every other package.

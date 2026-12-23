@@ -325,17 +325,18 @@ with release-plz (owner, 2026-11-03 03:19 UTC:
    tools and dependencies, runs `mise run check:sdk-source` and
    `mise run //apps/extension:zip` with `PATEAT_RELEASE=true`, the release build
    ([ADR 0019](adr/0019-local-diagnostics-and-logs.md#amendment-debug-logging-stays-on-before-publishing)),
-   then `.github/scripts/extension-release.mjs pack`, and checks that the packed
-   tag is the one release-please made.
+   then `.github/scripts/extension-release.mjs pack`, adds the
+   [managed CRX](#managed-extension-packaging), and checks that the packed tag
+   is the one release-please made.
 4. The `Publish release` job, which alone holds `contents: write` and never
    checks out or runs repository code, downloads the packed files, checks
    `SHA256SUMS` and that the release text names this commit and tag, attaches
-   the ZIP and `SHA256SUMS` to the draft, appends the release text to it and
-   publishes it as the latest release. If `Pack` or `Publish release` fails, the
-   release stays a draft with its tag; fix the cause and re-run the failed jobs.
-   Immutable releases are on, so a published release's tag and files can no
-   longer change; the files go onto the draft before it is published, never
-   after.
+   the ZIP, the CRX and `SHA256SUMS` to the draft, appends the release text to
+   it and publishes it as the latest release. If `Pack` or `Publish release`
+   fails, the release stays a draft with its tag; fix the cause and re-run the
+   failed jobs. Immutable releases are on, so a published release's tag and
+   files can no longer change; the files go onto the draft before it is
+   published, never after.
 
 The release PR and the tag are made with the bot GitHub App's token, because a
 PR or tag made with `GITHUB_TOKEN` starts no workflow and the release PR would
@@ -358,7 +359,8 @@ was deleted. Its first run,
 the token and finished the `Release PR` job. To replace the key, generate a new
 one on the App's page, set it with
 `gh secret set BOT_PRIVATE_KEY --env release`, and delete the old key there.
-Nothing uploads to the Chrome Web Store or uses a signing key.
+Nothing uploads to the Chrome Web Store. The only signing key is the one Chrome
+makes for each managed CRX, which the job deletes.
 
 Started by hand with the `dry-run` input, on any branch, the workflow only runs
 `Pack` for that branch and keeps the files as the run's artifact. Use it to
@@ -371,7 +373,9 @@ version (fixed `key`, HTTP(S) host access, no required or optional
 `dist/extension-release/`:
 
 - `pateat-<version>-chrome.zip`: the built extension.
-- `SHA256SUMS`: its SHA-256.
+- `pateat-<version>-managed.crx`: the
+  [managed build](#managed-extension-packaging).
+- `SHA256SUMS`: the SHA-256 of both.
 - `notes.md`: the release text, with links to the revision and the run, the
   tag's "Source code" archives that GitHub attaches to every release, the
   matching Recludat provider archive, and the Bitwarden SDK source at the commit
@@ -388,28 +392,29 @@ packages, and the provider and SDK source archives (owner, 2026-11-03 12:45 UTC:
 
 The
 [managed release decision](adr/0093-recludat-managed-vault.md#amendment-managed-releases-2026-12-20)
-requires the regular ZIP and a separate CRX on the same release. The workflow
-above still publishes only the ZIP with its checksums.
-
-In a clean, disposable Linux checkout, run
-`PATEAT_RELEASE=true mise run //apps/extension:build:managed`. It writes
-`apps/extension/.output/chrome-mv3-managed/`, where the
-[packer](../.github/scripts/managed-release.mjs) reads it. Use an isolated
-temporary filesystem for Chrome and pass the absolute path to a trusted Chrome
-binary.
+requires the regular ZIP and a separate CRX on the same release. The `Pack` job
+builds both from the same revision. After the ordinary pack it runs
+`mise run //apps/extension:build:managed`, whose output is
+`apps/extension/.output/chrome-mv3-managed/`, and the
+[managed packer](../.github/scripts/managed-release.mjs) with the runner's
+Chrome:
 
 ```sh
 mise exec -- node .github/scripts/managed-release.mjs pack /opt/google/chrome/chrome
 ```
 
+To pack by hand, use a clean, disposable Linux checkout with
+`PATEAT_RELEASE=true`, an isolated temporary filesystem and the absolute path to
+a trusted Chrome binary. Run the ordinary pack first.
+
 The CLI uses the same checkout and version checks as the ZIP packer. It
 requires the managed MV3 manifest, with no `nativeMessaging`, fixed key or
 update URL. It rejects symbolic links, special files and names
 ending in `.pem`. It stages a private copy and asks Chrome to pack it with
-a fresh key. It removes the temporary copy, key and profile before writing
-`pateat-<version>-managed.crx` and `SHA256SUMS` to a new
-`dist/managed-release/` directory. It reports the revision, file name,
-extension ID and digest. Never upload the staging area.
+a fresh key. It removes the temporary copy, key and profile before it adds
+`pateat-<version>-managed.crx` to `dist/extension-release/`, with its line in
+`SHA256SUMS` and its extension ID in `notes.md`. It refuses a release that has a
+managed file already. Never upload the staging area.
 
 In three isolated Linux runs on 2026-12-20, Chrome Stable 159.0.8154.112
 installed a synthetic MV3 extension packaged this way. The installed ID
@@ -423,15 +428,13 @@ On 2026-12-21, three more isolated packs with the same Chrome version
 left no profile or key and passed independent CRX signature and ID checks.
 The workflow must still use a disposable filesystem.
 
-A clean checkout cannot establish the source of ignored `.output` files.
-For the first release, start with empty outputs and build and pack both
-variants from the same revision in one read-only job. Inspect the managed
-bundle and complete the
-[managed browser checks](plan.md#phase-4-issues-and-work-as-needed). Include
-both files in one checksum list and cover both with the
-[release source](sdk-source.md#release-source). Publish only after checking
-all three assets on the draft. The local CLI checks the packer's output
-format. The consumer still needs to verify provenance and signatures.
+A clean checkout cannot establish the source of ignored `.output` files, so the
+job starts from an empty runner without a cache. `Publish release` downloads the
+draft's files again and checks them before it publishes. Before the first
+release, run the dry run, inspect its managed bundle and complete the
+[managed browser checks](plan.md#phase-4-issues-and-work-as-needed). The packer
+checks only the format of its output. Lustret verifies the signature, the ID and
+the digest it pinned.
 
 ## Repository configuration
 

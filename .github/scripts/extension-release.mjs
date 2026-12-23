@@ -7,7 +7,7 @@ import { readBitwardenSdkSource } from "../../apps/extension/sdk-source.ts";
 
 const extensionPath = "apps/extension";
 const outputPath = `${extensionPath}/.output`;
-const releasePath = "dist/extension-release";
+export const releasePath = "dist/extension-release";
 const sdkRepository = "https://github.com/bitwarden/sdk-internal";
 const defaultRepository = "risu729/pateat";
 

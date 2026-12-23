@@ -4,7 +4,8 @@ name: Extension release
 # Commits). Merging that PR tags v<version>, builds the release extension
 # (PATEAT_RELEASE=true) and publishes the GitHub Release; its source is the
 # tag's own archive (docs/delivery.md#extension-releases). Nothing here uploads
-# to the Chrome Web Store or uses a signing key.
+# to the Chrome Web Store. The only signing key is the one Chrome makes for each
+# managed CRX, which is deleted at once.
 
 'on':
   push:
@@ -101,6 +102,14 @@ jobs:
       - name: Pack the extension with its source
         id: pack
         run: mise exec -- node .github/scripts/extension-release.mjs pack
+      # Its own output; the ZIP above is packed already. Chrome signs it with a
+      # fresh key that is deleted with the staging area.
+      - name: Build the managed extension
+        run: mise run //apps/extension:build:managed
+      - name: Sign the managed extension and add it to the release
+        run: >-
+          mise exec -- node .github/scripts/managed-release.mjs pack
+          /opt/google/chrome/chrome
       - name: Require the tag release-please made
         if: ${{ !inputs.dry-run }}
         env:
@@ -160,6 +169,8 @@ jobs:
         working-directory: dist/extension-release
         run: |-
           sha256sum --check --strict SHA256SUMS
+          mapfile -t sums < SHA256SUMS
+          [[ "${#sums[@]}" == 2 ]]
           # The release text names the commit and tag it was packed for.
           grep -qF "/commit/${REVISION})" notes.md
           grep -qF "repository at \`${TAG}\`" notes.md
@@ -174,7 +185,13 @@ jobs:
             --jq .body > body.md
           { cat body.md; echo; echo '---'; echo; cat notes.md; } > release.md
           gh release upload "${TAG}" --repo "${GITHUB_REPOSITORY}" --clobber \
-            "pateat-${VERSION}-chrome.zip" SHA256SUMS
+            "pateat-${VERSION}-chrome.zip" "pateat-${VERSION}-managed.crx" \
+            SHA256SUMS
+          # A published release cannot change, so check the draft's own files.
+          gh release download "${TAG}" --repo "${GITHUB_REPOSITORY}" --dir draft
+          attached=(draft/*)
+          [[ "${#attached[@]}" == 3 ]]
+          (cd draft && sha256sum --check --strict SHA256SUMS)
           gh release edit "${TAG}" --repo "${GITHUB_REPOSITORY}" --notes-file \
             release.md \
             --title "Pateat ${VERSION}" --draft=false --latest
