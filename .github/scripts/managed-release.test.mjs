@@ -13,7 +13,7 @@ const manifest = {
   manifest_version: 3,
   name: "Pateat",
   version,
-  permissions: ["storage", "offscreen", "alarms", "idle", "nativeMessaging"],
+  permissions: ["storage", "offscreen", "alarms", "idle"],
   host_permissions: ["https://*/*", "http://*/*"],
 };
 
@@ -33,6 +33,7 @@ test("only the managed build with the release version and reviewed permissions c
     { update_url: "https://example.org/update" },
     { permissions: manifest.permissions.slice(0, -1) },
     { permissions: [...manifest.permissions, "debugger"] },
+    { permissions: [...manifest.permissions, "nativeMessaging"] },
     { host_permissions: ["https://*/*", "http://127.0.0.1/*"] },
     { optional_permissions: ["cookies"] },
     { optional_host_permissions: ["<all_urls>"] },

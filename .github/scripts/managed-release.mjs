@@ -15,13 +15,7 @@ export function verifyManagedManifest(manifest, version) {
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.name, "Pateat");
   assert.deepEqual(manifest.host_permissions, ["https://*/*", "http://*/*"]);
-  assert.deepEqual(manifest.permissions, [
-    "storage",
-    "offscreen",
-    "alarms",
-    "idle",
-    "nativeMessaging",
-  ]);
+  assert.deepEqual(manifest.permissions, ["storage", "offscreen", "alarms", "idle"]);
   for (const field of [
     "key",
     "update_url",

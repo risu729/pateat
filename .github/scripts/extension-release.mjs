@@ -19,14 +19,14 @@ export function releaseTag(version) {
 
 /**
  * The ordinary ZIP requires the fixed key and HTTP(S) host access from ADR 0050.
- * Keep the managed build's access to the native host out of this release path.
+ * No build may request native messaging (ADR 0093).
  */
 export function verifyManifest(manifest, version) {
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.version, version, "The built manifest has another version");
   assert.equal(typeof manifest.key, "string", "Release only the production build");
   for (const grants of [manifest.permissions, manifest.optional_permissions])
-    assert(!grants?.includes("nativeMessaging"), "Only the managed build may use native messaging");
+    assert(!grants?.includes("nativeMessaging"), "No build may use native messaging");
   assert.deepEqual(
     manifest.host_permissions,
     ["https://*/*", "http://*/*"],

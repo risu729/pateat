@@ -6,7 +6,9 @@ Status: accepted by the owner on 2026-12-20 at 11:35 UTC
 adds a packaging tool. The extension adapter is implemented for
 synthetic use with an injected client. The installed extension still uses its
 local vault. The [catalog amendment](#amendment-catalog-reuse-2026-12-20)
-adds session-only reuse. This amends [ADR 0001](0001-local-login-boundary.md),
+adds session-only reuse. The
+[launch amendment](#amendment-launch-authorization-without-native-messaging-2026-12-23)
+removes Native Messaging. This amends [ADR 0001](0001-local-login-boundary.md),
 [ADR 0007](0007-existing-passkey-assertions.md) and
 [ADR 0021](0021-account-choice-outside-settings.md) for the managed backend
 only. Amended by [ADR 0094](0094-recludat-packages.md) on 2026-12-20.
@@ -66,20 +68,38 @@ checks before releasing `v0.1.0`.
 Chrome on Linux can install a signed CRX without a store listing. Use a
 fresh key for each managed release and discard it after packing. Reuse those
 exact bytes on every start. The ID can change on each release, so the managed
-build must obtain its settings from the service and its launch authorization
-from the host on each browser start, including after restore. Keep the
+build must obtain its settings from the service and its
+[launch authorization](#amendment-launch-authorization-without-native-messaging-2026-12-23)
+again on each browser start, including after restore. Keep the
 ordinary build's device pairing and extension storage separate.
 
 The signing key establishes the CRX's identity for Chrome. Anyone can create
 another key. [Lustret](https://github.com/risu729/lustret) must independently
 check the release source, tag, revision, pinned digest, signature, extension
 ID, version and permissions. Verify a fresh install and an upgrade on a
-restored profile, including that an old ID cannot obtain a launch grant.
+restored profile, including that an old ID gets no answer.
 
 The [packaging tool](../delivery.md#managed-extension-packaging) is
 implemented separately from the release workflow. The file names and
 manifest checks are an agent's implementation choices. Signing a test
 extension does not authorize a managed host or a grant change.
+
+### Amendment: Launch authorization without Native Messaging (2026-12-23)
+
+The owner chose at 13:26 UTC not to use Native Messaging (「使わない(12/16
+の案)」). The managed extension sends its requests to the
+[Lustret](https://github.com/risu729/lustret) Worker itself, and the Worker
+decides whether to answer. It takes the container and the browser launch from
+what its own side attached to the connection, never from the request, and checks
+that the request's origin is the ID of the managed release it installed. The
+managed build therefore requests no `nativeMessaging` permission and has no
+grant to redeem. How it reaches the settings service is not decided.
+
+An origin does not authenticate a process. Another program in the container, or
+an extension that can rewrite request headers, can send the same one. The design
+relies on the fixed guest image and its fixed set of extensions. Revisit it
+before adding a strongly privileged extension or letting arbitrary programs run
+in the guest.
 
 ## Consequences
 
