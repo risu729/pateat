@@ -36,7 +36,7 @@ import { type LoginPauses } from "../pause";
 import { type RecipeRepairs } from "../repair";
 import type { LoginSites } from "../sites";
 import type { PasskeyItem } from "../../passkeys/runtime";
-import { type LoginFieldSource } from "../vault";
+import { type LoginFieldSource, type PageUsernameSource } from "../vault";
 import { type LogoutService } from "../switch";
 import {
   type GenerationHold,
@@ -318,6 +318,11 @@ export interface LoginGeneration {
 
 export type LoginRuntimeOptions = {
   fields: LoginFieldSource;
+  /**
+   * Reads the usernames compared with one page together, for a vault that is not local.
+   * Without it they are read one at a time through `fields`.
+   */
+  usernames?: PageUsernameSource;
   /**
    * Waits on the paired service for a code sent to the person (ADR 0092); without them a
    * `sent-code` handler is never run and its page is the person's.

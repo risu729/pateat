@@ -62,15 +62,20 @@ function host(transform: (query: Query, reply: string) => string | null = (_, re
     const reply = JSON.stringify({ v, id, connectionId, userId, stamp, result });
     return transform(query, reply);
   });
+  const exchangeUsernames = vi.fn(async (requests: readonly string[], signal?: AbortSignal) => {
+    const replies = await Promise.all(requests.map((raw) => exchange(raw, undefined, signal)));
+    return replies.every((reply) => reply !== null) ? replies : null;
+  });
   const backend = createManagedRecludatBackend({
     connectionId,
     userId,
     server,
     module,
     exchange,
+    exchangeUsernames,
     current: async () => managedContext(),
   });
-  return { backend, calls, exchange };
+  return { backend, calls, exchange, exchangeUsernames };
 }
 
 describe("managed injection with the installed Recludat client", () => {
@@ -103,6 +108,35 @@ describe("managed injection with the installed Recludat client", () => {
       expect(input).toBeUndefined();
       expect(forwarded).toBe(signal);
     }
+  });
+
+  it("sends the usernames compared with a page in one exchange", async () => {
+    const { backend, calls, exchangeUsernames } = host();
+    const connection = {
+      id: connectionId,
+      label: "Synthetic",
+      provider: "bitwarden" as const,
+      server,
+      userId,
+      snapshotId,
+      state: "ready" as const,
+      groups: [],
+      items: [],
+    };
+    const reads = [secondId, itemId].map((id) => ({ connection, itemId: id }));
+    expect(await backend.pageUsernames(reads)).toEqual(["synthetic field", "synthetic field"]);
+    expect(exchangeUsernames).toHaveBeenCalledTimes(1);
+    const asked = calls.filter(({ action }) => action.op === "field");
+    expect(asked.map(({ action }) => action)).toEqual(
+      [itemId, secondId].map((item) => ({
+        op: "field",
+        item,
+        slot: "login.username",
+        code: false,
+      })),
+    );
+    exchangeUsernames.mockResolvedValueOnce(null);
+    await expect(backend.pageUsernames(reads)).rejects.toThrow("unavailable");
   });
 
   it("keeps the WebAuthn request separate from the selected credential on the wire", async () => {

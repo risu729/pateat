@@ -79,6 +79,7 @@ function inTurn(client: Client): Client {
       return turn;
     },
     field: (...args) => exchange(client.field(...args), args[4]),
+    usernames: (...args) => exchange(client.usernames(...args), args[2]),
     assertion: (...args) => exchange(client.assertion(...args), args[3]),
   };
 }

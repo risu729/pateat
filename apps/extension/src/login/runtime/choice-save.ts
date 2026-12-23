@@ -19,7 +19,7 @@ import {
   type LiveSiteCandidate,
 } from "../../vault/site-candidates";
 import type { PasskeyItem } from "../../passkeys/runtime";
-import { loginUsernameFieldId } from "../vault";
+import { loginUsernameFieldId, type PageUsernameRead } from "../vault";
 import {
   type Execution,
   type LiveDocument,
@@ -34,6 +34,7 @@ import { withChoice, siteOf, choiceKey, frameKey } from "./steps";
 import { choiceDefaults } from "./messages";
 import { type PendingChoice, type PickedAccount } from "./session-schemas";
 import { quietly } from "./session-store";
+import { pageUsernames } from "./field-read";
 import { recordFor } from "./hold";
 import { signInPermission } from "./page-permission";
 import { parkedFor, reviewRequests } from "./passkey";
@@ -467,8 +468,8 @@ export function ownLogins(
 /**
  * The one candidate whose username equals the value the page itself set in one of
  * `targets` before anyone typed, as the document's content script compares them (ADR
- * 0028 amendment of 2026-10-23). The usernames are read one at a time, only for this
- * comparison, and never kept, logged or sent; a username that cannot be read, or one
+ * 0028 amendment of 2026-10-23). The usernames are read only for this comparison
+ * (`pageUsernames`), and never kept, logged or sent; a username that cannot be read, or one
  * the person excluded, compares nothing.
  */
 export async function siteAccount(
@@ -480,37 +481,23 @@ export async function siteAccount(
 ): Promise<LiveSiteCandidate | undefined> {
   if (candidates.length > 32) return undefined;
   const settingsValue = snapshot.snapshot.settings;
-  const usernames: string[] = [];
+  const usernames = candidates.map(() => "");
+  const reads: (PageUsernameRead & { index: number })[] = [];
+  for (const [index, { connectionId, itemId }] of candidates.entries()) {
+    const connection = snapshot.catalog.connections.find((entry) => entry.id === connectionId);
+    if (!connection) return undefined;
+    const fieldId = loginUsernameFieldId(connection, itemId);
+    // An account without a username keeps its place and matches nothing.
+    if (!fieldId) continue;
+    if (isFieldExcluded(settingsValue, snapshot.catalog, connection.id, itemId, fieldId))
+      return undefined;
+    reads.push({ connection, itemId, index });
+  }
   try {
-    for (const candidate of candidates) {
-      const connection = snapshot.catalog.connections.find(
-        (entry) => entry.id === candidate.connectionId,
-      );
-      if (!connection) return undefined;
-      const fieldId = loginUsernameFieldId(connection, candidate.itemId);
-      if (!fieldId) {
-        usernames.push("");
-        continue;
-      }
-      if (
-        isFieldExcluded(settingsValue, snapshot.catalog, connection.id, candidate.itemId, fieldId)
-      )
-        return undefined;
-      // Serial reads through the shared vault host, as for a fill.
-      // eslint-disable-next-line no-await-in-loop
-      const value = await rt
-        .fields({
-          account: {
-            origin: live.document.origin,
-            connectionId: connection.id,
-            itemId: candidate.itemId,
-          },
-          connection,
-          fieldId,
-        })
-        .catch(() => undefined);
+    const left = reads.values();
+    for await (const value of pageUsernames(rt, live, reads)) {
       if (value === undefined) return undefined;
-      usernames.push(value);
+      usernames[left.next().value!.index] = value;
     }
     const parsed = v.safeParse(
       siteAccountResultSchema,
@@ -530,6 +517,9 @@ export async function siteAccount(
     }
     live.siteAsked = true;
     return candidates[parsed.output.index];
+  } catch {
+    // A vault that is not local failed, so nothing is compared.
+    return undefined;
   } finally {
     usernames.fill("");
   }

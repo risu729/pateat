@@ -66,12 +66,16 @@ function host(binding: Registration, items: RecludatItem[]) {
   const value = { kind: "text", value: "synthetic " + binding.connectionId };
   const field = vi.fn<RecludatClient["field"]>(async () => ({ ...value }));
   const sign = vi.fn<RecludatClient["assertion"]>(async () => signed());
-  const selection = vi.fn((_revision: RecludatRevision) => ({ field, assertion: sign }));
+  const usernames = vi.fn<RecludatClient["usernames"]>(async (_snapshot, ids) =>
+    ids.map((id) => ({ kind: "text", value: `${binding.connectionId} ${id}` })),
+  );
+  const selection = vi.fn((_revision: RecludatRevision) => ({ field, usernames, assertion: sign }));
   return {
     input: { ...identity, server: binding.server, scan, selection },
     scan,
     transfer,
     field,
+    usernames,
     sign,
     selection,
     value,

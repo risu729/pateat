@@ -671,6 +671,17 @@ set to the ordinary login runtime. It supplies what the local vault does:
   after the exchange. Requests from anywhere else get no value yet. Examples are
   a fill of personal details or a card, the popup's **Fill**, sign-in through an
   identity provider and a page description that hides usernames.
+- `usernames` reads the usernames of the accounts that match a page together,
+  also before a login starts. The runtime uses it where it chooses an account by
+  what the page shows: a value the page set in its username input, a chooser's
+  list and a verification page. One connection answers up to 32 in one exchange
+  with
+  [two provider syncs](https://github.com/risu729/recludat/blob/main/docs/research/managed-comparison.md),
+  where single reads took two each. The page, settings and every enabled
+  connection are checked again before any username is compared. If one
+  connection fails or changes, none is. An account without a username the
+  settings allow stays unread, as with the local vault, which still reads one
+  username at a time.
 
 A managed read of a value or a catalog is cancelled after 15 seconds, the
 validity of a login's operation (`LOGIN_OPERATION_MS`). A late answer is

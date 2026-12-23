@@ -394,7 +394,9 @@ As implemented in the extension: a chooser's path is where its login starts,
 once the page shows no sign-in input and shows one of the chooser's buttons or
 an account listed by email. The account is chosen as for any login. The worker
 then reads the account's username and, for an email username, the other matching
-items' usernames one at a time, and asks the content script what it would click,
+items' usernames one at a time
+([together from a managed vault](../architecture.md#managed-catalog-sessions)),
+and asks the content script what it would click,
 without clicking. When an other item cannot be read, its username field is
 excluded, or more than 32 items match, the others are incomplete and no masked
 address fits. The answer is the one entry that fits, the `continue` button when

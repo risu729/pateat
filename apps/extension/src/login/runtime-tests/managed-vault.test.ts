@@ -4,6 +4,7 @@ import { login as managedItem } from "../../vault/__fixtures__/recludat";
 import type { RecludatCatalog, RecludatClient, RecludatItem } from "../../vault/recludat";
 import type { RecludatHost } from "../../vault/recludat-session";
 import type { LoginReport } from "../runtime/report";
+import { parseLoginRecipe } from "@pateat/contracts";
 const fake = await vi.hoisted(async () => (await import("./browser-fake")).createBrowserFake());
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
 const { createRecludatLogin } = await import("../../vault/recludat-login");
@@ -19,6 +20,8 @@ const {
   liveAccountPolicy,
   liveDefault,
   liveItemPolicy,
+  recipe,
+  target,
 } = createRuntimeTestHarness(fake);
 const attempts = "pateat.login-attempts.v5";
 const keyGeneration = "33333333-3333-4333-8333-333333333333";
@@ -61,17 +64,21 @@ function registered(account: { connectionId: string; userId: string }, first: Re
     kind: "text",
     value: `synthetic ${account.connectionId} ${slot}`,
   }));
+  const usernames = vi.fn<RecludatClient["usernames"]>(async (_snapshot, ids) =>
+    ids.map((id) => ({ kind: "text", value: `synthetic ${account.connectionId} ${id}` })),
+  );
   const host: RecludatHost = {
     ...account,
     server: "cloud-us",
     keyGeneration,
     scan,
-    selection: () => ({ field, assertion: async () => undefined }),
+    selection: () => ({ field, usernames, assertion: async () => undefined }),
   };
   return {
     host,
     scan,
     field,
+    usernames,
     change(changed: RecludatItem[]) {
       items = changed;
       index += 1;
@@ -100,7 +107,11 @@ function fixture(
       accountPolicies: [liveAccountPolicy(), liveAccountPolicy({ userId: other.userId })],
       ...overrides,
     },
-    { report, uris: (...args) => managed.uris(...args) },
+    {
+      report,
+      uris: (...args) => managed.uris(...args),
+      usernames: (...args) => managed.usernames(...args),
+    },
   );
   const settings = vi.fn(async () => structuredClone(h.settings.settings));
   const managed = createRecludatLogin({
@@ -348,6 +359,198 @@ describe("a login with managed connections", () => {
       "Unavailable remote value",
     );
     expect(h.mine.field).not.toHaveBeenCalled();
+  });
+});
+
+describe("the account a page names among managed accounts", () => {
+  beforeEach(reset);
+  afterEach(() => {
+    fake.state.siteAccount = { ok: false };
+    closeTab();
+  });
+  const id = (index: number) => `80000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
+  const items = (count: number, from = 0) =>
+    Array.from({ length: count }, (_, index) => loginItem({ id: id(from + index) }));
+  const compared = () =>
+    fake.state.messages.filter((message) => message.type === "login.site.account");
+  function ambiguous(
+    accounts: Parameters<typeof fixture>[1],
+    overrides: Parameters<typeof fixture>[0] = {},
+  ) {
+    const h = fixture({ siteDefaults: [], bindings: [], ...overrides }, accounts);
+    h.recipes.recipe.mockResolvedValue(
+      parseLoginRecipe({
+        ...recipe,
+        slots: ["username", "password"],
+        steps: [
+          {
+            kind: "fill",
+            path: "/signin",
+            fields: [
+              { slot: "username", target: target("email") },
+              { slot: "password", target: target("password") },
+            ],
+          },
+          recipe.steps[1]!,
+        ],
+      }),
+    );
+    return h;
+  }
+
+  it("reads 32 usernames with one exchange per connection and signs in with the named one", async () => {
+    const h = ambiguous([items(30), items(2, 30)]);
+    fake.state.siteAccount = { ok: true, index: 31 };
+    await h.hello();
+    expect(compared()).toHaveLength(1);
+    expect((compared()[0] as { usernames?: string[] }).usernames).toEqual([
+      ...items(30).map((item) => `synthetic ${connectionId} ${item.id}`),
+      ...items(2, 30).map((item) => `synthetic ${other.connectionId} ${item.id}`),
+    ]);
+    expect(h.mine.usernames).toHaveBeenCalledTimes(1);
+    expect(h.theirs.usernames).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() =>
+      expect(recorded()).toMatchObject([
+        { account: { connectionId: other.connectionId, itemId: id(31) }, state: "authenticated" },
+      ]),
+    );
+    expect(h.mine.field).not.toHaveBeenCalled();
+    const kept = JSON.stringify([fake.state.storage, fake.state.session]);
+    expect(kept).not.toContain(`synthetic ${connectionId}`);
+  });
+
+  it.each([
+    ["the read fails", async () => Promise.reject(new Error("synthetic outage"))],
+    ["an answer is missing", async () => []],
+    [
+      "there are too many answers",
+      async () => [1, 2].map((value) => ({ kind: "text", value: `synthetic ${value}` })),
+    ],
+    ["an answer is no text", async () => [{ kind: "boolean", checked: true }]],
+    ["an answer is empty", async () => [{ kind: "text", value: "" }]],
+  ])("compares nothing when %s", async (_name, answer) => {
+    const h = ambiguous([items(1), items(1, 1)]);
+    fake.state.siteAccount = { ok: true, index: 0 };
+    h.theirs.usernames.mockImplementation(answer);
+    expect(await h.hello()).toEqual({ ok: false, reason: "account-ambiguous" });
+    expect(compared()).toEqual([]);
+    expect(recorded()).toEqual([]);
+  });
+
+  it.each([
+    ["another connection changes", (h: ReturnType<typeof fixture>) => h.theirs.change(items(1, 1))],
+    ["the launch ends", (h: ReturnType<typeof fixture>) => void (h.launch.ready = false)],
+    ["the page goes", () => closeTab()],
+    [
+      "the settings turn an account off",
+      (h: ReturnType<typeof fixture>) =>
+        void (h.settings.settings.accountPolicies = [liveAccountPolicy()]),
+    ],
+  ])("compares nothing when %s during the read", async (_name, end) => {
+    const h = ambiguous([items(2), items(1, 2)]);
+    fake.state.siteAccount = { ok: true, index: 0 };
+    const answer = h.mine.usernames.getMockImplementation()!;
+    h.mine.usernames.mockImplementation(async (...args) => {
+      end(h);
+      return answer(...args);
+    });
+    await h.hello();
+    expect(h.mine.usernames).toHaveBeenCalledTimes(1);
+    expect(compared()).toEqual([]);
+    expect(recorded()).toEqual([]);
+  });
+
+  it("gives another document of the same tab nothing", async () => {
+    const h = ambiguous([items(2), []]);
+    fake.state.siteAccount = { ok: true, index: 0 };
+    const answer = h.mine.usernames.getMockImplementation()!;
+    h.mine.usernames.mockImplementationOnce(async (...args) => {
+      h.mine.usernames.mockRejectedValue(new Error("synthetic outage"));
+      await h.hello({ documentId: "next-document" });
+      return answer(...args);
+    });
+    await h.hello();
+    expect(h.mine.usernames).toHaveBeenCalledTimes(2);
+    expect(compared()).toEqual([]);
+  });
+
+  it("asks for no username the settings exclude", async () => {
+    const h = ambiguous([items(2), []], {
+      itemPolicies: [liveItemPolicy(id(1), { excludedFields: ["login.username"] })],
+    });
+    fake.state.siteAccount = { ok: true, index: 0 };
+    expect(await h.hello()).toEqual({ ok: false, reason: "account-ambiguous" });
+    expect(h.mine.usernames).not.toHaveBeenCalled();
+    expect(compared()).toEqual([]);
+  });
+
+  it("ends the read after 15 seconds", async () => {
+    const h = ambiguous([items(2), []]);
+    fake.state.siteAccount = { ok: true, index: 0 };
+    const signals: (AbortSignal | undefined)[] = [];
+    h.mine.usernames.mockImplementation((_snapshot, _ids, signal) => {
+      signals.push(signal);
+      return new Promise(() => {});
+    });
+    const started = Date.now();
+    expect(await h.hello()).toEqual({ ok: false, reason: "account-ambiguous" });
+    expect(Date.now() - started).toBeGreaterThanOrEqual(15_000);
+    expect(signals.map((signal) => signal?.aborted)).toEqual([true]);
+    expect(compared()).toEqual([]);
+  });
+
+  it("keeps the metadata read after a cancelled one whose failure comes late", async () => {
+    const h = ambiguous([items(2), []]);
+    const scan = h.mine.scan.getMockImplementation()!;
+    h.mine.usernames.mockImplementationOnce(
+      (_snapshot, _ids, signal) =>
+        new Promise((_resolve, reject) => {
+          signal?.addEventListener("abort", () => {
+            h.mine.scan.mockImplementation(async (...args) => {
+              await wait(200);
+              return scan(...args);
+            });
+            // While the next scan would run.
+            setTimeout(() => reject(new Error("synthetic cancellation")), 150);
+          });
+        }),
+    );
+    expect(await h.hello()).toEqual({ ok: false, reason: "account-ambiguous" });
+    const { connections } = await h.managed.metadata.catalog(h.settings);
+    expect(connections.map(({ state }) => state)).toEqual(["ready", "ready"]);
+  });
+
+  it("splits more than 32 usernames of one connection", async () => {
+    const h = ambiguous([items(33), []]);
+    const { connections } = await h.managed.metadata.catalog(h.settings);
+    const page = {
+      document: { tabId: 1, frameId: 0, documentId: "document", origin },
+      topDocumentId: "document",
+      url: `${origin}/signin`,
+      topUrl: `${origin}/signin`,
+      incognito: false,
+    };
+    const reads = items(33).map((item) => ({ connection: connections[0]!, itemId: item.id }));
+    const answer = await h.managed.usernames(reads.toReversed(), { page: () => page });
+    expect(answer).toEqual(
+      reads.toReversed().map(({ itemId: of }) => `synthetic ${connectionId} ${of}`),
+    );
+    expect(h.mine.usernames.mock.calls.map(([, ids]) => ids.length)).toEqual([32, 1]);
+    // An older snapshot, another account and an item that does not match get nothing.
+    for (const connection of [
+      { ...connections[0]!, snapshotId: generation(9) },
+      { ...connections[0]!, userId: other.userId },
+    ])
+      // eslint-disable-next-line no-await-in-loop
+      await expect(
+        h.managed.usernames([{ connection, itemId: id(0) }], { page: () => page }),
+      ).rejects.toThrow("Unavailable remote value");
+    expect(
+      await h.managed.usernames([{ connection: connections[0]!, itemId: id(99) }], {
+        page: () => page,
+      }),
+    ).toEqual([undefined]);
+    expect(h.mine.usernames).toHaveBeenCalledTimes(2);
   });
 });
 

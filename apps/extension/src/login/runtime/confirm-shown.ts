@@ -6,6 +6,7 @@ import * as v from "valibot";
 import { itemAsksForMasterPassword } from "@pateat/contracts";
 import { stateResultSchema } from "../wire";
 import { send } from "./attempt";
+import { pageUsernames } from "./field-read";
 import { generationSlotsFor, usernameReads } from "./generation-scope";
 import { confirmScopeKey } from "./confirm-state";
 import { MAX_HINT_USERNAMES } from "./constants";
@@ -71,31 +72,33 @@ export async function shownConfirmAccount(
   if (reads.length > MAX_HINT_USERNAMES) return undefined;
   if (!reads.length && !only) return undefined;
   const shown: { connectionId: string; itemId: string }[] = [];
-  // Serial reads through the shared vault host and of one page, as for E2.
-  /* eslint-disable no-await-in-loop */
-  for (const { connection, itemId, fieldId } of reads) {
-    if (!here()) return undefined;
-    let username = await rt
-      .fields({
-        account: { origin: live.document.origin, connectionId: connection.id, itemId },
-        connection,
-        fieldId,
-      })
-      .catch(() => undefined);
-    // An account whose username could not be read may be the one the page shows.
-    if (username === undefined) return undefined;
-    if (!username) continue;
-    const account: { username: string; masked: true } = { username, masked: true };
-    username = "";
-    const page = here();
-    const answer =
-      page && (await send(rt, page, { type: "login.state", account }).catch(() => undefined));
-    account.username = "";
-    const parsed = v.safeParse(stateResultSchema, answer);
-    if (!parsed.success || !parsed.output.ok) return undefined;
-    if (parsed.output.signs.username === true) shown.push({ connectionId: connection.id, itemId });
+  if (!here()) return undefined;
+  const left = reads.values();
+  try {
+    // One page, asked about one account at a time, as for E2.
+    for await (let username of pageUsernames(rt, live, reads)) {
+      const { connection, itemId } = left.next().value!;
+      // An account whose username could not be read may be the one the page shows.
+      if (username === undefined) return undefined;
+      if (username) {
+        const account: { username: string; masked: true } = { username, masked: true };
+        username = "";
+        const page = here();
+        const answer =
+          page && (await send(rt, page, { type: "login.state", account }).catch(() => undefined));
+        account.username = "";
+        const parsed = v.safeParse(stateResultSchema, answer);
+        if (!parsed.success || !parsed.output.ok) return undefined;
+        if (parsed.output.signs.username === true)
+          shown.push({ connectionId: connection.id, itemId });
+      }
+      // Before the next account is read.
+      if (!here()) return undefined;
+    }
+  } catch {
+    // A vault that is not local failed, so the accounts were not all compared.
+    return undefined;
   }
-  /* eslint-enable no-await-in-loop */
   const [one] = shown;
   const found =
     shown.length === 1 && one
