@@ -248,13 +248,57 @@ describe("a login with managed connections", () => {
     }
   });
 
+  // The page may show another account, so the password must wait for the username.
+  it.each([
+    ["expires", { state: "authenticated", retries: 1 }, 1],
+    ["fails", { outcome: "policy-changed" }, 0],
+  ] as const)("types nothing uncompared when the username read %s", async (how, ended, fills) => {
+    const h = fixture();
+    const answer = h.mine.field.getMockImplementation()!;
+    let refused = 0;
+    h.mine.field.mockImplementation(async (...args) => {
+      if (args[2] !== "login.username" || refused > 0) return answer(...args);
+      refused += 1;
+      expect(typed()).toEqual([]);
+      if (how === "expires") return new Promise(() => {});
+      throw new Error("synthetic outage");
+    });
+    await h.hello();
+    await vi.waitFor(() => expect(recorded()).toMatchObject([ended]), { timeout: 60_000 });
+    expect(refused).toBe(1);
+    expect(typed()).toEqual(Array.from({ length: fills }, () => password));
+  });
+
   it("answers no read outside a running login", async () => {
     const h = fixture();
     const { connections } = await h.managed.metadata.catalog(h.settings);
     const connection = connections[0]!;
     const request = { account: { origin, connectionId, itemId }, connection };
-    expect(await h.managed.fields({ ...request, fieldId: "login.password" })).toBeUndefined();
+    await expect(h.managed.fields({ ...request, fieldId: "login.password" })).rejects.toThrow(
+      "Unavailable remote value",
+    );
     expect(h.mine.field).not.toHaveBeenCalled();
+  });
+});
+
+describe("a login with the local vault", () => {
+  beforeEach(reset);
+  afterEach(closeTab);
+
+  it("still waits longer than 15 seconds for a value", async () => {
+    const h = harness();
+    h.fields.mockImplementationOnce(async () => {
+      await new Promise((resolve) => {
+        setTimeout(resolve, 16_000);
+      });
+      return password;
+    });
+    await h.hello();
+    await vi.waitFor(() => expect(recorded()).toMatchObject([{ state: "authenticated" }]), {
+      timeout: 60_000,
+    });
+    expect(typed()).toEqual([password]);
+    expect(h.fields).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -279,9 +323,38 @@ describe("the managed catalog for the settings", () => {
     expect(h.mine.scan).toHaveBeenCalledTimes(2);
   });
 
-  it("reports a connection that does not answer within 15 seconds, then recovers", async () => {
+  it("drops the held metadata when the launch is not ready or a read fails", async () => {
     const h = fixture();
-    h.theirs.scan.mockImplementationOnce(() => new Promise(() => {}));
+    const read = () => h.managed.metadata.catalog(h.settings);
+    const matched = () => h.managed.uris(connectionId, `${origin}/signin`);
+    await read();
+    expect(await matched()).toMatchObject({ ok: true, data: { candidates: [{ itemId }] } });
+    h.launch.ready = false;
+    expect((await read()).connections[0]).toMatchObject({ state: "unavailable", items: [] });
+    expect(h.mine.scan).toHaveBeenCalledTimes(1);
+    expect(await matched()).toBeUndefined();
+    h.launch.ready = true;
+    await read();
+    expect(await matched()).toMatchObject({ ok: true, data: { candidates: [{ itemId }] } });
+    h.mine.scan.mockRejectedValueOnce(new Error("synthetic outage"));
+    await read();
+    expect(await matched()).toBeUndefined();
+  });
+
+  it.each([
+    ["never answers", undefined],
+    ["reports its cancellation late", 500],
+  ])("closes a connection that %s for 15 seconds, then recovers", async (_name, delay) => {
+    const h = fixture();
+    h.theirs.scan.mockImplementationOnce(
+      (_previous, signal) =>
+        new Promise((_resolve, reject) => {
+          if (delay)
+            signal?.addEventListener("abort", () =>
+              setTimeout(() => reject(new Error("synthetic cancellation")), delay),
+            );
+        }),
+    );
     const states = async () =>
       (await h.managed.metadata.catalog(h.settings)).connections.map(({ state }) => state);
     expect(await states()).toEqual(["ready", "unavailable"]);

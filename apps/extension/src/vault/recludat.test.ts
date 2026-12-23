@@ -360,6 +360,19 @@ describe("the managed login executor's field source", () => {
     ]);
   });
 
+  it("drops a value once its caller cancels the read", async () => {
+    const { backend, client } = fixture();
+    const limit = new AbortController();
+    client.field.mockImplementationOnce(async (_snapshot, _id, _slot, _code, signal) => {
+      expect(signal?.aborted).toBe(false);
+      limit.abort();
+      expect(signal?.aborted).toBe(true);
+      return text;
+    });
+    expect(await backend.loginField(fillRequest(), { signal: limit.signal })).toBeUndefined();
+    expect(client.field).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     ["login.totp-code", "login.totp-code"],
     [custom(1), "custom.1"],

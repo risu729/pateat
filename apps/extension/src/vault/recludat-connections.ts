@@ -34,9 +34,12 @@ export type RecludatSetContext = Omit<RecludatContext, "quarantinedItemIds"> &
 
 type Client = ReturnType<typeof openRecludatSession>["client"];
 
+/** How long a cancelled scan keeps its turn, for the host to report the cancellation. */
+export const CANCELLED_TURN_MS = 1_000;
+
 /** A session keeps only its newest scan, so two overlapping ones would refuse the older
- * caller. Scan in turn instead. A cancelled scan gives up its turn even if the host does not
- * answer. */
+ * caller. Scan in turn instead. The failure of a cancelled scan would also retire the next
+ * one, so that waits for it, though not for a host that never answers. */
 function inTurn(client: Client): Client {
   let last: Promise<unknown> = Promise.resolve();
   return {
@@ -45,12 +48,18 @@ function inTurn(client: Client): Client {
       const before = last;
       const turn = before.then(() => client.catalog(signal));
       const over = Promise.withResolvers<void>();
-      const stop = () => over.resolve();
+      let grace: ReturnType<typeof setTimeout> | undefined;
+      const stop = () => {
+        grace = setTimeout(over.resolve, CANCELLED_TURN_MS);
+      };
       if (signal?.aborted) stop();
       signal?.addEventListener("abort", stop, { once: true });
       const settled = turn
-        .then(stop, stop)
-        .finally(() => signal?.removeEventListener("abort", stop));
+        .catch(() => undefined)
+        .finally(() => {
+          signal?.removeEventListener("abort", stop);
+          clearTimeout(grace);
+        });
       last = before.then(() => Promise.race([settled, over.promise]));
       return turn;
     },

@@ -26,7 +26,8 @@ import {
   type CodeWaitResult,
 } from "../../service/code-waits";
 import { exportedSettings } from "../../service/settings-sync";
-import { loginUsernameFieldId } from "../vault";
+import { loginUsernameFieldId, RemoteReadError } from "../vault";
+import { readField } from "./field-read";
 import { SENT_CODE_WATCH_MAX_MS, titleReplySchema } from "../wire";
 import { change, current, report, send } from "./attempt";
 import { idle, terminal } from "./attempt-state";
@@ -380,14 +381,18 @@ export async function sentCodeValue(
   // UTC); one that cannot be compared, as an SMS's number, is the one-wait rule's.
   const fieldId = loginUsernameFieldId(authorized.connection, run.metadata.account.itemId);
   let username: string | undefined;
+  // An address that a remote vault did not give stops the login rather than typing a code
+  // that may have gone to another one.
+  let unread = false;
   if (fieldId)
-    username = await rt
-      .fields({
-        account: run.metadata.account,
-        connection: authorized.connection,
-        fieldId,
-      })
-      .catch(() => undefined);
+    username = await readField(rt, run, {
+      account: run.metadata.account,
+      connection: authorized.connection,
+      fieldId,
+    }).catch((error: unknown) => {
+      unread = error instanceof RemoteReadError;
+      return undefined;
+    });
   if (!current(rt, run)) {
     // Nothing types the code now: the popup is told, by the login's end when it still runs,
     // as another run of it may read the answer again, else at once.
@@ -400,6 +405,12 @@ export async function sentCodeValue(
   // The person typed in the code's inputs while the username was read: no code goes in, and
   // none teaches a sender.
   if (wait.typed || wait.stopped) return unused();
+  if (unread) {
+    noticeSentCode(rt, wait, unusedNotice(wait, result, "recipient-unread"));
+    forgetResult(result);
+    reportWait(rt, run, "ended", { reason: "recipient-unread", via: result.via, waitedMs });
+    return leave("recipient-unread");
+  }
   const fits = username ? recipientFits(result.recipient, username) : "unknown";
   username = "";
   if (fits === "differs") {

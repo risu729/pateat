@@ -6,7 +6,8 @@ import {
   type CodeWaitResult,
 } from "../../service/code-waits";
 import { observedPath } from "../../observation/path";
-import { loginUsernameFieldId } from "../vault";
+import { loginUsernameFieldId, RemoteReadError } from "../vault";
+import { readField } from "./field-read";
 import { terminal } from "./attempt-state";
 import { allowed } from "./plan-2";
 import { forgetResult, registerSentCode, reportWait, type SentCodeWait } from "./sent-code";
@@ -36,7 +37,7 @@ export type SentLinkScope = {
 /** Why a link that came was not opened, as the popup's notice names it. */
 type Refusal = Extract<
   CodeNoticeReason,
-  "recipient-differs" | "unreadable" | "unwatched" | "ended"
+  "recipient-differs" | "recipient-unread" | "unreadable" | "unwatched" | "ended"
 >;
 
 /**
@@ -114,11 +115,19 @@ async function refusal(
   const authorized = await allowed(rt, run);
   if (!authorized || scopedRun(rt, scope) !== run) return "ended";
   const fieldId = loginUsernameFieldId(authorized.connection, run.metadata.account.itemId);
+  let unread = false;
   let username = fieldId
-    ? await rt
-        .fields({ account: run.metadata.account, connection: authorized.connection, fieldId })
-        .catch(() => undefined)
+    ? await readField(rt, run, {
+        account: run.metadata.account,
+        connection: authorized.connection,
+        fieldId,
+      }).catch((error: unknown) => {
+        unread = error instanceof RemoteReadError;
+        return undefined;
+      })
     : undefined;
+  // An address that a remote vault did not give leaves the link closed.
+  if (unread) return "recipient-unread";
   const fits = username ? recipientFits(result.recipient, username) : "unknown";
   username = "";
   if (fits === "differs") return "recipient-differs";

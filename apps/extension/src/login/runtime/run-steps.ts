@@ -29,9 +29,9 @@ import {
   characterSecret,
 } from "../wire";
 import { timed, withholdSpans } from "./spans";
-import { READ_EXPIRED, readField } from "./field-read";
+import { readField } from "./field-read";
 import { methodUsed } from "./methods";
-import { loginSecretKind } from "../vault";
+import { loginSecretKind, RemoteReadError } from "../vault";
 import { shownAccountUsername } from "./shown-account";
 import { newId } from "@pateat/contracts/ids";
 import { type Execution } from "./types";
@@ -530,7 +530,7 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
           // Vault reads are serial so a denial stops before any later field is released.
           // The `totp` slot always fills a code made from its field, never the raw value.
           const code = field.slot === TOTP_HANDLER_SLOT;
-          let value: Awaited<ReturnType<typeof readField>>;
+          let value: string | undefined;
           try {
             value = await timed(rt, run, "vaultMs", () =>
               readField(rt, run, {
@@ -540,16 +540,16 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
                 ...(code ? { code: true as const } : {}),
               }),
             );
-          } catch {
+          } catch (error) {
+            // Nothing went to the page, so the fill is tried again as an expired one is.
+            if (error instanceof RemoteReadError && error.expired) {
+              if (current(rt, run)) await expire(rt, run, operation);
+              return;
+            }
             // A failed read is not a page mutation; never reclassify it as uncertain.
             value = undefined;
           }
           if (!current(rt, run)) return;
-          // Nothing went to the page, so the fill is tried again as an expired one is.
-          if (value === READ_EXPIRED) {
-            await expire(rt, run, operation);
-            return;
-          }
           // Locked, resynchronized or newly denied vault access withdraws this grant.
           if (value === undefined) {
             await change(rt, run, { type: "POLICY_CHANGED" }, { cause: "field-unavailable" });
@@ -597,7 +597,16 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       }
       // A fill of a secret without the username, or the press of a login that started at a
       // `passkey` handler, is compared with the account the page shows (`shownAccount`).
-      const username = await shownAccountUsername(rt, run, operation, authorized, values);
+      let username: string | undefined;
+      try {
+        username = await shownAccountUsername(rt, run, operation, authorized, values);
+      } catch (error) {
+        if (!(error instanceof RemoteReadError)) throw error;
+        if (!current(rt, run)) return;
+        if (error.expired) await expire(rt, run, operation);
+        else await change(rt, run, { type: "POLICY_CHANGED" }, { cause: "field-unavailable" });
+        return;
+      }
       if (!current(rt, run)) return;
       if (username) expected = { username };
       // A chooser login's click on its list goes where the list's choice for its account

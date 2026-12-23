@@ -3,7 +3,7 @@ import * as v from "valibot";
 import { canonicalJson, siteDefaultConnection } from "@pateat/contracts";
 import type { LocalFieldValue } from "@risu729/recludat-provider";
 import { createRegexRunner, type RegexRunner } from "../crypto/regex";
-import type { LoginFieldSource } from "../login/vault";
+import type { LoginFieldRequest, LoginFieldScope } from "../login/vault";
 import {
   accountSchema,
   admitCatalog,
@@ -295,10 +295,10 @@ export function createRecludatAttempt<
   };
   // Re-check the executor's exact account and snapshot against the live document.
   // In a set, only the resolved choice holds a grant for the login executor.
-  const loginField: LoginFieldSource = async (
-    { account: selected, connection, fieldId, code },
-    scope,
-  ) => {
+  const loginField = async (
+    { account: selected, connection, fieldId, code }: LoginFieldRequest,
+    scope?: Partial<LoginFieldScope> & { signal?: AbortSignal },
+  ): Promise<string | undefined> => {
     const { itemId, origin, connectionId } = selected;
     const binding = lookup(connectionId);
     const { snapshotId } = connection;
@@ -338,7 +338,7 @@ export function createRecludatAttempt<
     const pending = backend.use(choice, scope?.signal);
     const version = generation;
     const value = await pending;
-    if (!active(version, held.signal) || scope?.signal.aborted) return undefined;
+    if (!active(version, held.signal) || scope?.signal?.aborted) return undefined;
     return value.kind === "text" || value.kind === "otp" ? value.value : undefined;
   };
   return { ...backend, loginField };

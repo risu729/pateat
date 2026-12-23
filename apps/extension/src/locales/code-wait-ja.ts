@@ -34,6 +34,8 @@ export const codeWaitJa = {
     "メールか SMS でコードが届きましたが、Pateat は入力しませんでした：{{why}}。",
   "it was sent to another address than this account's":
     "このアカウントとは別の宛先に送られていました",
+  "Pateat could not read this account's address to compare":
+    "宛先と比べるこのアカウントのアドレスを読み取れませんでした",
   "it could not be read as a code for this login": "このログインのコードとして読み取れませんでした",
   "more than one code arrived for this login": "このログインに複数のコードが届きました",
   "it matched more than one login waiting for a code":

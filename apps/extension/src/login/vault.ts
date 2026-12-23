@@ -28,18 +28,27 @@ export type LoginFieldPage = {
 };
 /**
  * What a running login lets a remote source check around one read. The local source needs
- * none of it: it must not be cancelled per page, as that would lock the vault.
+ * none of it, and its host has its own time limit.
  */
 export type LoginFieldScope = {
-  /** Aborts once the login no longer waits for the value. */
-  signal: AbortSignal;
   /** `undefined` once the login or its page is gone, which ends the read. */
   page(): LoginFieldPage | undefined;
 };
 /**
+ * A remote source gave no value. A step that would compare this value with the page or a
+ * message stops, where a value a local item cannot give is not compared. `expired` when the
+ * source took too long, so that the step may be tried again.
+ */
+export class RemoteReadError extends Error {
+  readonly expired: boolean;
+  constructor(expired: boolean) {
+    super(expired ? "Expired remote read" : "Unavailable remote value");
+    this.expired = expired;
+  }
+}
+/**
  * Resolve one bound field for an immediate fill. Values are never cached or persisted. Only
- * a running login's own steps pass a `scope`; a source that needs one answers nothing
- * without it.
+ * a running login's own steps pass a `scope`; a remote source refuses a read without one.
  */
 export type LoginFieldSource = (
   request: LoginFieldRequest,

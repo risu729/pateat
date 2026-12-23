@@ -8,7 +8,7 @@ import {
 import { reviewBlockedItems } from "../connections/policy";
 import { createRegexRunner, type RegexRunner } from "../crypto/regex";
 import { matchLoginUris } from "../crypto/uri-candidates";
-import type { LoginFieldSource } from "../login/vault";
+import { RemoteReadError, type LoginFieldSource } from "../login/vault";
 import type { MetadataProvider } from "../settings";
 import { serialRegexRunner } from "./recludat";
 import type { AdmittedCatalog } from "./recludat-catalog";
@@ -24,6 +24,21 @@ export type RecludatLaunch = {
   /** Every registered connection of the launch, also one the settings turn off. */
   connections: readonly RecludatRegistration[];
 };
+
+/** Runs `read` for at most as long as a login's operation is valid, then cancels it. */
+async function limited<T>(read: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const limit = new AbortController();
+  const expired = Promise.withResolvers<never>();
+  const timer = setTimeout(() => {
+    expired.reject(new RemoteReadError(true));
+    limit.abort();
+  }, LOGIN_OPERATION_MS);
+  try {
+    return await Promise.race([expired.promise, read(limit.signal)]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /** Callers that arrive before a read starts share it. Nobody is given a read that had
  * started before they asked, as a connection may have been revoked since. */
@@ -74,24 +89,17 @@ export function createRecludatLogin({
     hosts.map(({ connectionId }) => [
       connectionId,
       shareNext(async () => {
-        const limit = new AbortController();
-        const expired = Promise.withResolvers<never>();
-        const timer = setTimeout(() => {
-          expired.reject(new Error("unavailable"));
-          limit.abort();
-        }, LOGIN_OPERATION_MS);
         try {
-          const { ready, connections } = await Promise.race([expired.promise, launch()]);
-          if (!ready) throw new Error("unavailable");
-          const read = set.metadata(connections, connectionId, limit.signal);
-          const source = await Promise.race([expired.promise, read]);
+          const source = await limited(async (signal) => {
+            const { ready, connections } = await launch();
+            if (!ready) throw new Error("unavailable");
+            return set.metadata(connections, connectionId, signal);
+          });
           held.set(connectionId, source);
           return source;
         } catch (error) {
           held.delete(connectionId);
           throw error;
-        } finally {
-          clearTimeout(timer);
         }
       }),
     ]),
@@ -143,10 +151,9 @@ export function createRecludatLogin({
 
   // A read outside a running login's step has no live page to check, so it gets nothing.
   const fields: LoginFieldSource = async (request, scope) => {
-    if (!scope) return undefined;
     const { account, connection } = request;
     const { snapshotId } = connection;
-    if (!snapshotId) return undefined;
+    if (!scope || !snapshotId) throw new RemoteReadError(false);
     const backend = set.backend({
       regex: runner,
       ...(nowMs ? { nowMs } : {}),
@@ -184,7 +191,9 @@ export function createRecludatLogin({
         };
       },
     });
-    return backend.loginField(request, scope);
+    const value = await limited((signal) => backend.loginField(request, { ...scope, signal }));
+    if (value === undefined) throw new RemoteReadError(false);
+    return value;
   };
 
   return {
