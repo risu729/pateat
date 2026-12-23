@@ -3,8 +3,9 @@ import * as v from "valibot";
 import { accountSchema } from "./recludat-catalog";
 import type { RecludatHost } from "./recludat-session";
 
-// A name that no DNS server answers. The browser's host intercepts it.
-const ENDPOINT = "https://pateat.invalid/vault";
+// No DNS server answers this name. The proxy on the browser's own machine takes the request,
+// so it crosses no network in plain text and Chrome needs no extra certificate.
+const ENDPOINT = "http://pateat.invalid/vault";
 
 const servers = { us: "cloud-us", eu: "cloud-eu" } as const;
 const sessionSchema = v.strictObject({

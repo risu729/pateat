@@ -69,7 +69,7 @@ describe("the managed vault over the browser host's private name", () => {
     const { bodies, send, host } = await connected();
     expect(host).toMatchObject({ connectionId, userId, keyGeneration, server: "cloud-eu" });
     expect(bodies).toEqual([{ op: "session" }]);
-    expect(send).toHaveBeenCalledWith("https://pateat.invalid/vault", {
+    expect(send).toHaveBeenCalledWith("http://pateat.invalid/vault", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: '{"op":"session"}',

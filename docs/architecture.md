@@ -630,7 +630,10 @@ context checks and single-use choices.
 
 The [transport](../apps/extension/src/vault/recludat-transport.ts) is that
 host's extension side. It sends each step as one JSON `POST` to
-`https://pateat.invalid/vault`, a name that only the browser's host answers:
+`http://pateat.invalid/vault`. No DNS server answers that name. Chrome hands the
+request to the proxy on its own machine, which passes it to the browser's host.
+It therefore crosses no network in plain text, and Chrome needs no extra
+certificate. The managed build's Content Security Policy must allow the name.
 
 | Body | Answer |
 | --- | --- |
