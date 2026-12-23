@@ -6,7 +6,7 @@
   "type": "module",
   "dependencies": {
     "@base-ui/react": "1.10.0",
-    "@noble/curves": "2.5.1",
+    "@noble/curves": "2.5.2",
     "@pateat/contracts": "workspace:*",
     "@pateat/generation": "workspace:*",
     "@pateat/inference": "workspace:*",
