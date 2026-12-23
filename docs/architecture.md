@@ -625,8 +625,28 @@ context checks and single-use choices.
   attempt must acquire all pages again. Preserve a newer confirmation
   already accepted before the older failure arrived.
 - The host must close the session on logout, lock, revocation, profile
-  change or shutdown. Start cold on restore. The authenticated transport
-  is pending. Neither MCP can supply these callbacks.
+  change or shutdown. Start cold on restore. Neither MCP can supply these
+  callbacks.
+
+The [transport](../apps/extension/src/vault/recludat-transport.ts) is that
+host's extension side. It sends each step as one JSON `POST` to
+`https://pateat.invalid/vault`, a name that only the browser's host answers:
+
+| Body | Answer |
+| --- | --- |
+| `{"op":"session"}` | `connectionId`, `userId`, `keyGeneration` and `region` of the launch |
+| `{"op":"scan","previous":null}` | `{"kind":"scan","scan":"<id>"}`, or `unchanged` with the revision |
+| `{"op":"page","scan":"<id>","raw":"…"}` | `{"reply":"…"}` |
+| `{"op":"finish","scan":"<id>"}` | the revision of the complete scan |
+| `{"op":"exchange","previous":{…},"raw":"…","assertion":null}` | `{"reply":"…"}` |
+| `{"op":"usernames","previous":{…},"raws":["…"]}` | `{"replies":["…"]}` |
+
+The host answers `session` from its launch record and passes the others to
+[Recludat](https://github.com/risu729/recludat/blob/main/docs/design.md). A
+request carries no credential and does not name its launch, as
+[ADR 0093](adr/0093-recludat-managed-vault.md#amendment-launch-authorization-without-native-messaging-2026-12-23)
+explains. A status other than 2xx refuses it without a reason. No build uses the
+transport yet, and the host's side is pending.
 
 The [connection set](../apps/extension/src/vault/recludat-connections.ts)
 opens one session per registered connection in a launch. Recludat currently
