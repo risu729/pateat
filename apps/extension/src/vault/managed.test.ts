@@ -1,0 +1,96 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createDefaultSettings, type SettingsSnapshot } from "@pateat/contracts";
+import { connection, itemId, keyGeneration, login, snapshotId, url } from "./__fixtures__/recludat";
+import { setAccountPolicy } from "./__fixtures__/policy";
+import { createManagedVault } from "./managed";
+import type { RecludatHost } from "./recludat-session";
+
+vi.mock("wxt/browser", () => ({ browser: {} }));
+const connectionId = "primary";
+const { server, userId } = connection;
+const revision = { snapshotId, keyGeneration, content: "a".repeat(64) };
+const scan = vi.fn<RecludatHost["scan"]>(async (previous) =>
+  previous
+    ? { kind: "unchanged", revision }
+    : {
+        kind: "catalog",
+        revision,
+        catalog: {
+          connectionId,
+          userId,
+          snapshotId,
+          keyGeneration,
+          items: [login()],
+          uriContext: { defaultMatch: 0, equivalentDomains: [] },
+        },
+      },
+);
+const host: RecludatHost = {
+  connectionId,
+  server,
+  userId,
+  keyGeneration,
+  scan,
+  selection: () => {
+    throw new Error("synthetic");
+  },
+};
+
+const settings = createDefaultSettings({ connections: [] });
+setAccountPolicy(settings, connection);
+const snapshot = { revision: 1, settings } as unknown as SettingsSnapshot;
+
+function vault(connect: () => Promise<RecludatHost>, ready = true) {
+  const state = { ready };
+  const managed = createManagedVault({
+    ready: async () => state.ready,
+    settings: async () => structuredClone(settings),
+    connect,
+    regex: { run: async () => new Map() },
+  });
+  return { state, managed };
+}
+
+describe("the vault of a managed browser", () => {
+  afterEach(() => {
+    scan.mockClear();
+  });
+
+  it("asks the host once and serves its account", async () => {
+    const connect = vi.fn(async () => host);
+    const { managed } = vault(connect);
+    expect(connect).not.toHaveBeenCalled();
+    const { connections } = await managed.catalog(snapshot);
+    expect(connections).toMatchObject([{ id: connectionId, state: "ready", userId, snapshotId }]);
+    expect(await managed.uris(connectionId, url)).toMatchObject({
+      ok: true,
+      data: { candidates: [{ itemId }] },
+    });
+    expect(managed.snapshotCurrent(connectionId, snapshotId)).toBe(true);
+    expect(managed.snapshotCurrent(connectionId, itemId)).toBe(false);
+    expect(connect).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads nothing before the settings of this browser start", async () => {
+    const { managed, state } = vault(async () => host, false);
+    const states = async () =>
+      (await managed.catalog(snapshot)).connections.map((entry) => entry.state);
+    expect(await states()).toEqual(["unavailable"]);
+    expect(scan).not.toHaveBeenCalled();
+    state.ready = true;
+    expect(await states()).toEqual(["ready"]);
+  });
+
+  it("offers no account without a host and asks it again on the next use", async () => {
+    const connect = vi.fn(async () => host).mockRejectedValue(new Error("synthetic"));
+    const { managed } = vault(connect);
+    expect(await managed.catalog(snapshot)).toEqual({ connections: [] });
+    expect(await managed.uris(connectionId, url)).toBeUndefined();
+    expect(managed.snapshotCurrent(connectionId, snapshotId)).toBe(false);
+    await expect(managed.fields({} as never)).rejects.toThrow(/./u);
+    await expect(managed.usernames([], {} as never)).rejects.toThrow(/./u);
+    connect.mockResolvedValue(host);
+    expect((await managed.catalog(snapshot)).connections).toHaveLength(1);
+    expect(connect).toHaveBeenCalledTimes(5);
+  });
+});

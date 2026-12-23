@@ -3,7 +3,11 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "wxt";
 import tailwindcss from "@tailwindcss/vite";
 import { MANIFEST_KEY } from "./manifest-key";
-import { bitwardenSdkSourceAssets, readBitwardenSdkSource } from "./sdk-source";
+import {
+  bitwardenSdkSourceAssets,
+  readBitwardenSdkSource,
+  recludatClientAssets,
+} from "./sdk-source";
 
 /** CI sets PATEAT_REVISION, as for the service; a local build reads its own checkout. */
 function buildRevision(): string {
@@ -28,6 +32,9 @@ function releaseBuild(): boolean {
 function bitwardenSdkVersion(): string {
   return readBitwardenSdkSource().version;
 }
+
+/** Pages for a person, who uses none in a managed browser, and the local vault's crypto host. */
+const MANAGED_WITHOUT = ["options", "popup", "diagnostics", "passkey-picker", "crypto-offscreen"];
 
 export default defineConfig({
   modules: ["@wxt-dev/module-react"],
@@ -66,10 +73,12 @@ export default defineConfig({
     // recipe can execute. Chrome can still re-request these hosts if the user withholds
     // site access, so no redundant optional entry is declared.
     host_permissions: ["https://*/*", "http://*/*"],
-    // Plain HTTP only to a self-hosted vault on this machine (ADR 0059).
+    // Plain HTTP only to a self-hosted vault on this machine (ADR 0059), or to the host of a
+    // managed browser (ADR 0093).
     content_security_policy: {
-      extension_pages:
-        "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; connect-src 'self' https: http://localhost:* http://127.0.0.1:*",
+      extension_pages: `script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; connect-src 'self' https: ${
+        mode === "managed" ? "http://pateat.invalid" : "http://localhost:* http://127.0.0.1:*"
+      }`,
     },
     // Content-script matches do not grant access to tabs.Tab.url. The synthetic
     // coordinator needs that browser-provided URL for its fail-closed recheck.
@@ -78,11 +87,15 @@ export default defineConfig({
           host_permissions: ["https://*/*", "http://127.0.0.1/*"],
         }
       : // Fixed production ID for pairing (ADR 0020). The probe build keeps its
-        // path-derived ID so it never shares storage with the owner's production install.
-        { key: MANIFEST_KEY }),
+        // path-derived ID so it never shares storage with the owner's production install. Each
+        // managed release has an ID of its own (ADR 0093).
+        mode === "managed"
+        ? {}
+        : { key: MANIFEST_KEY }),
   }),
   hooks: {
-    "build:publicAssets"(_wxt, files) {
+    "build:publicAssets"(wxt, files) {
+      if (wxt.config.mode === "managed") files.push(...recludatClientAssets());
       for (const record of bitwardenSdkSourceAssets()) {
         const index = files.findIndex((file) => file.relativeDest === record.relativeDest);
         if (index < 0) throw new Error(`Missing SDK source notice: ${record.relativeDest}`);
@@ -102,6 +115,9 @@ export default defineConfig({
       }
     },
     "entrypoints:found"(wxt, entrypoints) {
+      const without = wxt.config.mode === "managed" ? MANAGED_WITHOUT : ["regex-offscreen"];
+      const kept = entrypoints.filter(({ name }) => !without.includes(name));
+      entrypoints.splice(0, entrypoints.length, ...kept);
       // These scripts are compatibility experiments, never production features.
       if (wxt.config.mode !== "probe") return;
       for (const name of [

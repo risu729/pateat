@@ -78,7 +78,7 @@ function shareNext<T>(read: () => Promise<T>) {
  * that cannot be read stops the choice instead of leaving a false sole match.
  *
  * The host supplies authenticated connections. Nothing here decides how it
- * authenticates, and no extension creates this source yet.
+ * authenticates. Only the managed build creates this source.
  */
 export function createRecludatLogin({
   hosts,
@@ -254,6 +254,9 @@ export function createRecludatLogin({
     uris,
     fields,
     usernames,
+    /** Whether the last `catalog` answer was made from this snapshot of the connection. */
+    snapshotCurrent: (connectionId: string, snapshotId: string) =>
+      held.get(connectionId)?.snapshot.snapshotId === snapshotId,
     close() {
       held.clear();
       set.close();

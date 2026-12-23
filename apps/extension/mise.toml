@@ -18,13 +18,18 @@ run = "node ../../node_modules/wxt/bin/wxt.mjs build --browser chrome"
 description = "Build the production extension and pack it as the release ZIP."
 depends = [":prepare"]
 # Like :build, it rewrites .wxt and the production output.
-wait_for = [":build", ":build:probe", ":typecheck"]
+wait_for = [":build", ":build:managed", ":build:probe", ":typecheck"]
 run = "node ../../node_modules/wxt/bin/wxt.mjs zip --browser chrome"
 
 [tasks."build:probe"]
 description = "Build the isolated synthetic browser-test variant."
 depends = [":build"]
 run = "node ../../node_modules/wxt/bin/wxt.mjs build --browser chrome --mode probe"
+
+[tasks."build:managed"]
+description = "Build the variant for Lustret's managed browser (ADR 0093)."
+depends = [":build:probe"]
+run = "node ../../node_modules/wxt/bin/wxt.mjs build --browser chrome --mode managed"
 
 [tasks.typecheck]
 depends = [":prepare"]

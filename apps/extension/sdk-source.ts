@@ -92,3 +92,18 @@ export function bitwardenSdkSourceAssets(root = repositoryRoot) {
     };
   });
 }
+
+/** The managed vault's client and its notices, from the version checked above (ADR 0094). */
+export function recludatClientAssets(root = repositoryRoot) {
+  readBitwardenSdkSource(root);
+  const resolve = createRequire(path.join(root, "apps/extension/package.json")).resolve;
+  const directory = path.dirname(resolve(clientName + "/package.json"));
+  return [
+    { absoluteSrc: resolve(clientName + "/wasm"), relativeDest: "recludat-client.wasm" },
+    {
+      absoluteSrc: path.join(directory, "NOTICE.md"),
+      relativeDest: "recludat-client-NOTICE.md",
+    },
+    { absoluteSrc: path.join(directory, "LICENSE"), relativeDest: "recludat-client-LICENSE.txt" },
+  ];
+}
