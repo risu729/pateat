@@ -1379,8 +1379,11 @@ Once the fixes have settled:
   [managed CRX](delivery.md#managed-extension-packaging) are built and verified
   together. The [managed build](architecture.md#the-managed-build) signs in on
   synthetic pages with a password or a passkey. The release workflow attaches
-  both with their checksums. Checking both files of a dry run is open. The first
-  release's ZIP still needs testing in the owner's Chrome. The owner has a
+  both with their checksums. Its
+  [dry run](https://github.com/risu729/pateat/actions/runs/51458888275) on
+  2026-12-23 packed both, and the CRX
+  [signed in](architecture.md#the-managed-build) in Lustret's container. The
+  first release's ZIP still needs testing in the owner's Chrome. The owner has a
   Chrome Web Store developer account and will also publish there if the store's
   policies allow it (2026-10-11). The owner accepted on 2026-10-11 (18:36 UTC)
   that a store item gets a store-assigned extension ID, so devices pair again,

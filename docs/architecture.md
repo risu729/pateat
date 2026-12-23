@@ -781,7 +781,13 @@ synthetic vault and the built API Worker. These cases are not done yet:
 - The vault timeout setting has no effect. The browser's host ends the launch.
 - A login with an identity provider, a card fill and a fill of personal details
   get no value from the managed vault.
-- No test runs the build in Lustret's container.
+- No automatic test runs the build in Lustret's container. In a local trial on
+  2026-12-23, the CRX of a
+  [release dry run](https://github.com/risu729/pateat/actions/runs/51458888275)
+  passed Lustret's verifier, was installed in its guest image and signed in to a
+  synthetic HTTPS page with a password and a passkey. The vault and the site
+  were stand-ins and the service was the built API Worker. The trial image
+  accepted the site's throwaway certificate.
 
 ### Unsupported Bitwarden sign-in cases
 
