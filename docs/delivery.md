@@ -389,9 +389,7 @@ packages, and the provider and SDK source archives (owner, 2026-11-03 12:45 UTC:
 The
 [managed release decision](adr/0093-recludat-managed-vault.md#amendment-managed-releases-2026-12-20)
 requires the regular ZIP and a separate CRX on the same release. The workflow
-above still publishes only the ZIP with its checksums. The
-[managed build](architecture.md#the-managed-build) does not answer passkey
-requests yet.
+above still publishes only the ZIP with its checksums.
 
 In a clean, disposable Linux checkout, run
 `PATEAT_RELEASE=true mise run //apps/extension:build:managed`. It writes

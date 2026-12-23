@@ -9,6 +9,7 @@ import {
 import type { PasskeyMatches } from "../crypto/passkey";
 import { excludeField, excludeItem, setAccountPolicy } from "../vault/__fixtures__/policy";
 import { vaultFailure } from "../vault/record";
+import { pageRequest as asked } from "./__fixtures__/page";
 import type { PasskeySource } from "./runtime";
 import { selectPasskey } from "./select";
 import {
@@ -711,7 +712,7 @@ describe("vault passkey source", () => {
     const { source, manager } = runtime([saved()]);
     const found = await source.candidates(origin, rpId, signal);
     const [candidate] = found!.candidates;
-    expect(await source.sign(candidate!, data, hash, signal)).toEqual(
+    expect(await source.sign(candidate!, data, hash, signal, asked)).toEqual(
       Uint8Array.of(0x30, 0x06, 0x02, 0x01, 0x01, 0x02, 0x01, 0x01),
     );
     expect(manager.findPasskeys).toHaveBeenCalledWith({ synthetic: true }, rpId);
@@ -740,7 +741,7 @@ describe("vault passkey source", () => {
     );
     const found = await source.candidates(origin, rpId, signal);
     // The username the person excluded is never read.
-    expect(await source.loginUsernames!(found!.candidates)).toEqual([
+    expect(await source.loginUsernames!(found!.candidates, signal, asked)).toEqual([
       "4444@example.com",
       undefined,
     ]);
@@ -750,7 +751,10 @@ describe("vault passkey source", () => {
     const plain = createVaultPasskeySource(
       connections as unknown as Parameters<typeof createVaultPasskeySource>[0],
     );
-    expect(await plain.loginUsernames!(found!.candidates)).toEqual([undefined, undefined]);
+    expect(await plain.loginUsernames!(found!.candidates, signal, asked)).toEqual([
+      undefined,
+      undefined,
+    ]);
   });
 
   it("reads an item's passkey RP IDs from its own connection's open vault (ADR 0084)", async () => {
@@ -813,18 +817,20 @@ describe("vault passkey source", () => {
   it("signs after revisions that only saved an SSO mapping (ADR 0085)", async () => {
     const { source, manager } = runtime([saved(), mapped(), mapped()]);
     const [candidate] = (await source.candidates(origin, rpId, signal))!.candidates;
-    expect(await source.sign(candidate!, data, hash, signal)).toBeInstanceOf(Uint8Array);
+    expect(await source.sign(candidate!, data, hash, signal, asked)).toBeInstanceOf(Uint8Array);
     expect(manager.signPasskey).toHaveBeenCalledOnce();
   });
 
   it("refuses to sign after the settings revision changes before or during signing", async () => {
     const before = runtime([saved(), saved({ revision: 4 })]);
     const [stale] = (await before.source.candidates(origin, rpId, signal))!.candidates;
-    await expect(before.source.sign(stale!, data, hash, signal)).rejects.toThrow("passkey-stale");
+    await expect(before.source.sign(stale!, data, hash, signal, asked)).rejects.toThrow(
+      "passkey-stale",
+    );
     expect(before.manager.signPasskey).not.toHaveBeenCalled();
     const during = runtime([saved(), saved(), saved({ revision: 4 })]);
     const [changed] = (await during.source.candidates(origin, rpId, signal))!.candidates;
-    await expect(during.source.sign(changed!, data, hash, signal)).rejects.toThrow(
+    await expect(during.source.sign(changed!, data, hash, signal, asked)).rejects.toThrow(
       "passkey-unavailable",
     );
   });
@@ -866,7 +872,7 @@ describe("vault passkey source", () => {
     async (_name, sequence, overrides, error) => {
       const { source } = runtime([...sequence], overrides);
       const [candidate] = (await source.candidates(origin, rpId, signal))!.candidates;
-      await expect(source.sign(candidate!, data, hash, signal)).rejects.toThrow(error);
+      await expect(source.sign(candidate!, data, hash, signal, asked)).rejects.toThrow(error);
     },
   );
 
@@ -894,7 +900,7 @@ describe("vault passkey source", () => {
       });
       const candidate = { ...stored(first), settingsRevision: 3 };
       // eslint-disable-next-line no-await-in-loop
-      await expect(source.sign(candidate, data, hash, signal)).rejects.toThrow(
+      await expect(source.sign(candidate, data, hash, signal, asked)).rejects.toThrow(
         "passkey-unavailable",
       );
       expect(manager.signPasskey).not.toHaveBeenCalled();

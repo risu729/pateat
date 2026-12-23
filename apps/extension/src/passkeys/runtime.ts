@@ -32,6 +32,7 @@ import {
 export {
   type Sender,
   type PasskeyItem,
+  type PasskeyPageRequest,
   type PasskeySource,
   type PasskeyChoice,
   type PasskeyChooser,
@@ -135,7 +136,13 @@ export function createPasskeyRuntime<TCandidate extends PasskeyCandidate>(
       account?: string | undefined;
     },
     origin: string,
-    context: { documentId: string; tabId: number; incognito: boolean; active: boolean },
+    context: {
+      documentId: string;
+      tabId: number;
+      incognito: boolean;
+      active: boolean;
+      url: string;
+    },
     detail: ReportDetail,
     after: After<TCandidate>,
   ): Promise<RuntimeResult> {
@@ -551,6 +558,7 @@ export function createPasskeyRuntime<TCandidate extends PasskeyCandidate>(
             documentId: sender.documentId!,
             tabId: sender.tab!.id!,
             incognito: sender.tab?.incognito === true,
+            url: sender.url!,
             // A prerendered or cached document never gets a window.
             active: sender.documentLifecycle === "active",
           },

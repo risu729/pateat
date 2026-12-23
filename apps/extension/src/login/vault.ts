@@ -6,6 +6,8 @@ import { resolveDummyField } from "./dummy";
 import { LOGIN_USERNAMES_PER_REQUEST } from "../crypto/wire";
 import type { LoginSecretKind } from "./wire";
 
+export { RemoteReadError } from "./remote-read";
+
 export type LoginFieldRequest = {
   account: LoginAccount;
   /** Catalog entry from the same settings read that authorized this operation. */
@@ -34,18 +36,6 @@ export type LoginFieldScope = {
   /** `undefined` once the login or its page is gone, which ends the read. */
   page(): LoginFieldPage | undefined;
 };
-/**
- * A remote source gave no value. A step that would compare this value with the page or a
- * message stops, where a value a local item cannot give is not compared. `expired` when the
- * source took too long, so that the step may be tried again.
- */
-export class RemoteReadError extends Error {
-  readonly expired: boolean;
-  constructor(expired: boolean) {
-    super(expired ? "Expired remote read" : "Unavailable remote value");
-    this.expired = expired;
-  }
-}
 /**
  * Resolve one bound field for an immediate fill. Values are never cached or persisted. Only
  * a running login's own steps pass a `scope`; a remote source refuses a read without one.

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createProbePasskeySource } from "./probe";
+import { pageRequest } from "./__fixtures__/page";
 import type { PasskeySource } from "./runtime";
 import type { PasskeyCandidate } from "./select";
 
@@ -28,9 +29,9 @@ describe("probe passkey source", () => {
     const { probe, candidates, sign } = setup();
     const local = await probe.source.candidates("http://localhost:3848", "localhost", signal);
     expect(local?.candidates).toMatchObject([{ rpId: "localhost" }]);
-    expect(await probe.source.sign(local!.candidates[0]!, data, hash, signal)).not.toEqual(
-      Uint8Array.of(1, 2, 3),
-    );
+    expect(
+      await probe.source.sign(local!.candidates[0]!, data, hash, signal, pageRequest),
+    ).not.toEqual(Uint8Array.of(1, 2, 3));
     expect(candidates).not.toHaveBeenCalled();
     expect(sign).not.toHaveBeenCalled();
 
@@ -44,12 +45,12 @@ describe("probe passkey source", () => {
       "synthetic.example.test",
       signal,
     );
-    expect(await probe.source.sign(found!.candidates[0]!, data, hash, signal)).toEqual(
+    expect(await probe.source.sign(found!.candidates[0]!, data, hash, signal, pageRequest)).toEqual(
       Uint8Array.of(1, 2, 3),
     );
-    expect(sign).toHaveBeenCalledWith(found!.candidates[0], data, hash, signal);
+    expect(sign).toHaveBeenCalledWith(found!.candidates[0], data, hash, signal, pageRequest);
     // An equal-looking candidate the other source did not return is signed with the vector key.
-    await probe.source.sign({ ...found!.candidates[0]! }, data, hash, signal);
+    await probe.source.sign({ ...found!.candidates[0]! }, data, hash, signal, pageRequest);
     expect(sign).toHaveBeenCalledTimes(1);
     expect(probe.control({ version: 1, type: "passkey.probe.status" })).toEqual({
       ok: true,
@@ -109,7 +110,13 @@ describe("probe passkey source", () => {
       probe.control({ version: 1, type: "passkey.probe.configure", signDelayMs: 3000 });
       const local = await probe.source.candidates("http://localhost:3848", "localhost", signal);
       const controller = new AbortController();
-      const signing = probe.source.sign(local!.candidates[0]!, data, hash, controller.signal);
+      const signing = probe.source.sign(
+        local!.candidates[0]!,
+        data,
+        hash,
+        controller.signal,
+        pageRequest,
+      );
       controller.abort(new Error("synthetic stop"));
       await expect(signing).rejects.toThrow("synthetic stop");
       await vi.advanceTimersByTimeAsync(3000);

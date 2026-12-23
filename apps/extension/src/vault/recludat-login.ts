@@ -1,4 +1,11 @@
 import {
+  equalBytes,
+  fromBase64Url,
+  sha256,
+  toBase64Url,
+  type BridgedGetRequest,
+} from "@risu729/recludat-provider/webauthn";
+import {
   accountPolicy,
   getItemEligibility,
   LOGIN_OPERATION_MS,
@@ -17,6 +24,8 @@ import {
   type LoginFieldSource,
   type PageUsernameSource,
 } from "../login/vault";
+import type { PasskeyPageRequest } from "../passkeys/runtime";
+import type { PasskeyVault } from "../passkeys/vault";
 import type { MetadataProvider } from "../settings";
 import { serialRegexRunner } from "./recludat";
 import type { AdmittedCatalog } from "./recludat-catalog";
@@ -25,6 +34,7 @@ import {
   type RecludatRegistration,
   type RecludatSetContext,
 } from "./recludat-connections";
+import { passkeyMatches } from "./recludat-passkeys";
 import type { RecludatHost } from "./recludat-session";
 import type { LiveUriMatcher } from "./site-candidates";
 
@@ -71,10 +81,10 @@ function shareNext<T>(read: () => Promise<T>) {
 
 /**
  * What the ordinary login runtime needs from the managed vault: the settings store's
- * `catalog`, the page matcher `uris`, the value source `fields` and `usernames` for the
- * accounts compared with a page. The runtime then
- * chooses the account by the same rules and saved site defaults as with a local vault,
- * and stops when they do not name one. Every registered connection takes part, so one
+ * `catalog`, the page matcher `uris`, the value source `fields`, `usernames` for the
+ * accounts compared with a page, and `passkeys` for the passkey runtime. The runtimes then
+ * choose the account by the same rules and saved site defaults as with a local vault,
+ * and stop when they do not name one. Every registered connection takes part, so one
  * that cannot be read stops the choice instead of leaving a false sole match.
  *
  * The host supplies authenticated connections. Nothing here decides how it
@@ -98,6 +108,8 @@ export function createRecludatLogin({
   const runner = serialRegexRunner(regex);
   /** The metadata the last `catalog` answer was made from. */
   const held = new Map<string, AdmittedCatalog>();
+  /** The items that answer held back for a review, by connection. */
+  const blocked = new Map<string, readonly string[]>();
   const reads = new Map(
     hosts.map(({ connectionId }) => [
       connectionId,
@@ -139,6 +151,7 @@ export function createRecludatLogin({
       const { catalog } = await reads.get(connectionId)!();
       const connection = catalog.connections[0]!;
       const review = reviewBlockedItems(snapshot, connection);
+      blocked.set(connectionId, review.blocked);
       return {
         ...connection,
         quarantinedItemIds: review.blocked,
@@ -165,7 +178,7 @@ export function createRecludatLogin({
   /** Checks every read against the live launch, settings and page. */
   function pageBackend<Page extends Omit<LoginFieldPage, "attemptId">>(
     scope: { page(): Page | undefined },
-    read: readonly CatalogConnection[],
+    read: readonly Pick<CatalogConnection, "id" | "quarantinedItemIds">[],
     attemptOf: (page: Page) => RecludatSetContext["attempt"],
   ) {
     const quarantined = new Map(
@@ -234,9 +247,12 @@ export function createRecludatLogin({
 
   // Every failure is a `RemoteReadError`, also one of the settings. The runtime takes any
   // other error for the local vault's and goes on without comparing the username.
-  async function remote<T>(read: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  async function remote<T>(
+    read: (signal: AbortSignal) => Promise<T>,
+    cancel?: AbortSignal,
+  ): Promise<T> {
     try {
-      return await limited(read);
+      return await limited((limit) => read(cancel ? AbortSignal.any([limit, cancel]) : limit));
     } catch (error) {
       throw error instanceof RemoteReadError ? error : new RemoteReadError(false);
     }
@@ -249,16 +265,90 @@ export function createRecludatLogin({
       return pageBackend(scope, read, () => null).pageUsernames(accounts, signal);
     });
 
+  /** The page of a passkey request, which is always a tab's top document, until it ends. */
+  const requestScope = (page: PasskeyPageRequest, signal: AbortSignal) => ({
+    page: () =>
+      signal.aborted
+        ? undefined
+        : {
+            document: { ...page.document, frameId: 0 },
+            topDocumentId: page.document.documentId,
+            url: page.url,
+            topUrl: page.url,
+            incognito: page.incognito,
+          },
+  });
+  const passkeys = {
+    async find(connectionId, rpId) {
+      const source = held.get(connectionId);
+      return source && passkeyMatches(source, rpId);
+    },
+    async rpIds({ connectionId, itemId }) {
+      const item = held.get(connectionId)?.logins.find(({ id }) => id === itemId);
+      return item && [...new Set(item.credentials.map(({ rpId }) => rpId))];
+    },
+    usernames: (connection, itemIds, cancel, page) =>
+      remote(async (signal) => {
+        const asked = itemIds.map((itemId) => ({ connection, itemId }));
+        const backend = pageBackend(requestScope(page, signal), [connection], () => null);
+        const names = await backend.pageUsernames(asked, signal);
+        return Object.fromEntries(itemIds.map((id, index) => [id, names[index] ?? null]));
+      }, cancel),
+    /**
+     * Recludat signs for the request itself, after the same choice. Its reply is used only
+     * for the very data the passkey runtime asked to sign.
+     */
+    sign: (candidate, authenticatorData, clientDataHash, cancel, page) =>
+      remote(async (signal) => {
+        const { connectionId, itemId, snapshotId, credentialId } = candidate;
+        const { documentId } = page.document;
+        // Without a login the backend also holds the choice to the saved site default.
+        const attempt = page.login ? { id: documentId, connectionId, itemId, snapshotId } : null;
+        const read = hosts.map(({ connectionId: id }) => ({
+          id,
+          quarantinedItemIds: [...(blocked.get(id) ?? [])],
+        }));
+        const backend = pageBackend(requestScope(page, signal), read, () => attempt);
+        const found = await backend.candidates(
+          {
+            kind: "assertion",
+            // The backend and Recludat each check it as the page sent it.
+            request: page.request as BridgedGetRequest,
+            userActivation: page.userActivation,
+          },
+          signal,
+        );
+        const choice = found.kind === "ready" ? found.preferred : undefined;
+        if (choice?.connectionId !== connectionId || choice.id !== itemId)
+          throw new Error("unavailable");
+        const reply = await backend.use(choice, signal);
+        if (reply.kind !== "assertion" || reply.credentialId !== credentialId)
+          throw new Error("unavailable");
+        const clientData = fromBase64Url(reply.clientDataJSON);
+        const signature = fromBase64Url(reply.signature);
+        if (
+          !clientData ||
+          !signature ||
+          reply.authenticatorData !== toBase64Url(authenticatorData) ||
+          !equalBytes(await sha256(clientData), clientDataHash)
+        )
+          throw new Error("unavailable");
+        return signature;
+      }, cancel),
+  } satisfies PasskeyVault;
+
   return {
     metadata: { catalog } satisfies MetadataProvider,
     uris,
     fields,
     usernames,
+    passkeys,
     /** Whether the last `catalog` answer was made from this snapshot of the connection. */
     snapshotCurrent: (connectionId: string, snapshotId: string) =>
       held.get(connectionId)?.snapshot.snapshotId === snapshotId,
     close() {
       held.clear();
+      blocked.clear();
       set.close();
     },
   };
