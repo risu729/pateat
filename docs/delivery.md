@@ -400,8 +400,8 @@ mise exec -- node .github/scripts/managed-release.mjs pack /opt/google/chrome/ch
 ```
 
 The CLI uses the same checkout and version checks as the ZIP packer. It
-requires the managed MV3 manifest, including `nativeMessaging`, with no
-fixed key or update URL. It rejects symbolic links, special files and names
+requires the managed MV3 manifest, with no `nativeMessaging`, fixed key or
+update URL. It rejects symbolic links, special files and names
 ending in `.pem`. It stages a private copy and asks Chrome to pack it with
 a fresh key. It removes the temporary copy, key and profile before writing
 `pateat-<version>-managed.crx` and `SHA256SUMS` to a new

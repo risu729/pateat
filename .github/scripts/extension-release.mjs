@@ -26,7 +26,7 @@ export function verifyManifest(manifest, version) {
   assert.equal(manifest.version, version, "The built manifest has another version");
   assert.equal(typeof manifest.key, "string", "Release only the production build");
   for (const grants of [manifest.permissions, manifest.optional_permissions])
-    assert(!grants?.includes("nativeMessaging"), "Only the managed build may use native messaging");
+    assert(!grants?.includes("nativeMessaging"), "No build may use native messaging");
   assert.deepEqual(
     manifest.host_permissions,
     ["https://*/*", "http://*/*"],
