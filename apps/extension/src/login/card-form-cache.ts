@@ -130,45 +130,63 @@ export function descriptionSignature(request: Pick<CardFormRequest, "observation
 /** One frame's role by its key ({@link frameKeys}), as the tab's state keeps a judgement's. */
 export type CardFrameRoleByKey = { key: string; role: CardFrameRole };
 
-/** The keys of `request`'s frames that name one frame each, by that frame. */
-function uniqueFrameKeys(request: Pick<CardFormRequest, "frames">) {
-  const counts = new Map<string, number>();
+/** `request`'s frames, each with its key ({@link frameKeys}). */
+function keyedFrames(request: Pick<CardFormRequest, "frames">) {
   const keys = frameKeys(request.frames);
-  const keyed = (request.frames ?? []).map((frame, at) => {
-    const key = keys[at]!;
-    counts.set(key, (counts.get(key) ?? 0) + 1);
-    return { frame, key };
-  });
-  return keyed.filter(({ key }) => counts.get(key) === 1);
+  return (request.frames ?? []).map((frame, at) => ({ frame, key: keys[at]! }));
+}
+
+/**
+ * The one role every entry of a key's group has (or `null` when none has one), by key; a
+ * key whose entries differ, one with a role and one without included, maps to `undefined`.
+ * Frames that share a key are told apart by nothing a judgement or a key reads, so a role
+ * holds for them only when the judgement gave all of them that same role, as Rakuten's
+ * card form, whose three frames of `static-content.payment.global.rakuten.com` carry no
+ * id, name or title, all `payment-provider` (2026-12-23).
+ */
+function rolesByKey(
+  entries: readonly { key: string; role?: CardFrameRole | undefined }[],
+): Map<string, { count: number; role: CardFrameRole | null | undefined }> {
+  const groups = new Map<string, { count: number; role: CardFrameRole | null | undefined }>();
+  for (const { key, role } of entries) {
+    const named = role ?? null;
+    const group = groups.get(key);
+    if (!group) groups.set(key, { count: 1, role: named });
+    else
+      groups.set(key, { count: group.count + 1, role: group.role === named ? named : undefined });
+  }
+  return groups;
 }
 
 /**
  * The roles a judgement of `request` named for its frames (`roles`, by the request's frame
  * IDs), by each frame's key, so a later description of the page, whose IDs may differ,
- * reads them back ({@link frameRolesIn}). A frame whose key another frame of the request
- * shares names no single frame and is left out; an `unclear` one is kept.
+ * reads them back ({@link frameRolesIn}). Frames that share a key keep one entry, only when
+ * the judgement named all of them with the same role; an `unclear` one is kept.
  */
 export function frameRolesByKey(
   request: Pick<CardFormRequest, "frames">,
   roles: readonly { frame: string; role: CardFrameRole }[],
 ): CardFrameRoleByKey[] {
   const byId = new Map(roles.map((entry) => [entry.frame, entry.role]));
-  return uniqueFrameKeys(request).flatMap(({ frame, key }) => {
-    const role = byId.get(frame.id);
-    return role ? [{ key, role }] : [];
-  });
+  const groups = rolesByKey(
+    keyedFrames(request).map(({ frame, key }) => ({ key, role: byId.get(frame.id) })),
+  );
+  return [...groups].flatMap(([key, { role }]) => (role ? [{ key, role }] : []));
 }
 
 /**
- * The roles `kept` holds by key ({@link frameRolesByKey}), in `request`'s frame IDs: a
- * frame of the request whose key is not kept, or that another frame shares, has none.
+ * The roles `kept` holds by key ({@link frameRolesByKey}), in `request`'s frame IDs: each
+ * frame of a kept key has its role, every one of several that share it too; a frame whose
+ * key is not kept has none. Read only for the description the roles were kept from, or
+ * one of the same signature ({@link descriptionSignature}), so as many frames share a key.
  */
 export function frameRolesIn(
   request: Pick<CardFormRequest, "frames">,
   kept: readonly CardFrameRoleByKey[] | undefined,
 ): { frame: string; role: CardFrameRole }[] {
   const roles = new Map((kept ?? []).map((entry) => [entry.key, entry.role]));
-  return uniqueFrameKeys(request).flatMap(({ frame, key }) => {
+  return keyedFrames(request).flatMap(({ frame, key }) => {
     const role = roles.get(key);
     return role ? [{ frame: frame.id, role }] : [];
   });
@@ -203,10 +221,11 @@ function unique<T>(entries: readonly T[], key: (entry: T) => string): Map<string
 
 /**
  * The judgement `entry` holds of the description `request`, when it covers it: every input
- * the request lists is one the judgement described, and every frame one it described once
- * and kept (an `unclear` one is not), each named by a key no other input or frame of either
- * shares. Its details and frame roles are given in the request's own IDs; an input the
- * judgement named that the page no longer shows names nothing.
+ * the request lists is one the judgement described, named by a key no other input of either
+ * shares, and every frame key the request shows one it described as many times and kept (an
+ * `unclear` frame is not), its frames all judged alike ({@link rolesByKey}). Its details and
+ * frame roles are given in the request's own IDs; an input the judgement named that the page
+ * no longer shows names nothing.
  */
 export function coveredJudgement(
   entry: CardFormCacheEntry,
@@ -216,16 +235,17 @@ export function coveredJudgement(
   if (entry.origin !== request.observation.origin || entry.path !== request.observation.path)
     return undefined;
   const candidates = unique(request.observation.candidates, candidateKey);
-  const keys = frameKeys(request.frames);
-  const frames = unique(
-    (request.frames ?? []).map((frame, at) => ({ frame, key: keys[at]! })),
-    (keyed) => keyed.key,
-  );
-  const judgedFrames = unique(entry.frames ?? [], (frame) => frame.key);
-  if (!candidates || !frames || !judgedFrames) return undefined;
+  if (!candidates) return undefined;
+  const frames = keyedFrames(request);
+  const shown = rolesByKey(frames);
+  const judgedFrames = rolesByKey(entry.frames ?? []);
   const described = new Set(entry.candidates);
   if (![...candidates.keys()].every((key) => described.has(key))) return undefined;
-  if (![...frames.keys()].every((key) => judgedFrames.has(key))) return undefined;
+  // Each frame key the request shows was described as often, and its frames judged alike.
+  for (const [key, { count }] of shown) {
+    const judgedKey = judgedFrames.get(key);
+    if (judgedKey?.count !== count || judgedKey.role === undefined) return undefined;
+  }
   if (entry.result.outcome === "abstained") return entry.result;
   return {
     outcome: "judged",
@@ -233,7 +253,7 @@ export function coveredJudgement(
       const candidate = candidates.get(key);
       return candidate ? [{ ...detail, candidate: candidate.id, target: candidate.target }] : [];
     }),
-    frames: [...frames].flatMap(([key, { frame }]) => {
+    frames: frames.flatMap(({ frame, key }) => {
       const role = judgedFrames.get(key)?.role;
       return role ? [{ frame: frame.id, role }] : [];
     }),

@@ -1833,8 +1833,16 @@ the page is. The popup's section and its **Fill** read that state
   started before it, a second at most (`CARD_FORM_WRITE_WAIT_MS`), then reads
   the judgements as they were before a write that did not land. It covers a
   later description only when every input and frame of it is one the judgement
-  described, each named by a key no other input or frame shares; then its
-  details and roles are read in the new description's IDs, and no call is made.
+  described, each input named by a key no other input shares; then its details
+  and roles are read in the new description's IDs, and no call is made. Frames
+  that share a key (one origin, no `id`, `name` or `title` that tells them
+  apart, as the three `static-content.payment.global.rakuten.com` frames of
+  Rakuten's card form, 2026-12-23) cover and keep a role only when the
+  judgement named every one of them with the same role and the description
+  shows as many of them; then each takes that role. Frames judged unlike, or one
+  left unnamed, keep none, as nothing tells which is which. Before, a later look
+  at such a page (the popup's, or a frame's report) kept the top page's
+  judgement but no frame role, so the page read as incomplete.
   A frame or input it did not describe makes the page not judged, and it is sent
   again; a frame added later never takes a judged frame's role. A frame judged
   `unclear` is not kept, so a page loaded again that shows it is judged again.
