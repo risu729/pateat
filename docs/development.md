@@ -445,6 +445,7 @@ Focused tasks are available for diagnosis:
 | `mise run //apps/extension:prepare` | Generate WXT types |
 | `mise run //apps/extension:build` | Package the Chrome extension shell |
 | `mise run //apps/extension:build:probe` | Build the isolated synthetic browser-test variant |
+| `mise run //apps/extension:build:managed` | Build the variant for Lustret's managed browser |
 | `mise run render:icons` | Render `apps/extension/icons/*.svg` (listed in `scripts/render-icons.mjs`) into the committed PNG icons (needs `browser:install`) |
 | `mise run probe:login` | Serve the synthetic login site on loopback port 3847 |
 | `mise run probe:passkeys` | Serve the synthetic passkey relying party on loopback port 3848 |

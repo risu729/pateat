@@ -636,6 +636,32 @@ describe("recipe sync schedule", () => {
     expect(limited.transport.recipeChanges).toHaveBeenCalledOnce();
   });
 
+  it("tries a first settings sync again at each use, except after a rate limit", async () => {
+    let time = 7_000;
+    const h = setup({
+      now: () => time,
+      pages: [
+        { kind: "failed", error: "unreachable" },
+        { kind: "failed", error: "rate-limited" },
+      ],
+    });
+    // Callers of one moment share a sync.
+    await Promise.all([h.sync.syncFirst(), h.sync.syncFirst()]);
+    expect(h.transport.recipeChanges).toHaveBeenCalledTimes(1);
+    await h.sync.syncFirst();
+    expect(h.transport.recipeChanges).toHaveBeenCalledTimes(2);
+
+    // The pause outlasts the worker that was told to wait.
+    const later = setup({ now: () => time, scheduled: h.schedule() });
+    await h.sync.syncFirst();
+    await later.sync.syncFirst();
+    expect(h.transport.recipeChanges).toHaveBeenCalledTimes(2);
+    expect(later.transport.recipeChanges).not.toHaveBeenCalled();
+    time += RECIPE_SYNC_RATE_LIMIT_MS;
+    await later.sync.syncFirst();
+    expect(later.transport.recipeChanges).toHaveBeenCalledOnce();
+  });
+
   it("syncs now when the clock moves backwards in the same worker", async () => {
     const DAY = 24 * 60 * 60 * 1000;
     let time = 2 * DAY;

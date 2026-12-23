@@ -129,7 +129,7 @@ if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
   const { version, revision } = await releaseInputs(process.env);
   await mkdir("dist", { recursive: true });
   const artifact = await packManaged({
-    source: "apps/extension/.output/managed-chrome-mv3",
+    source: "apps/extension/.output/chrome-mv3-managed",
     destination: "dist/managed-release",
     version,
     chrome,

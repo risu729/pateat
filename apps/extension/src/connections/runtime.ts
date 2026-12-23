@@ -98,6 +98,11 @@ export function createConnectionRuntime(
     transportOptions?: BitwardenTransportOptions;
     containsPermission?: (profile: BitwardenProfile) => Promise<boolean>;
     baseCatalog?: VaultCatalog;
+    /**
+     * The managed build's vault (ADR 0093), in place of every connection of this device: a
+     * failed read never falls back to one.
+     */
+    managedCatalog?: (snapshot: SettingsSnapshot) => Promise<VaultCatalog>;
     /** Revision dates of applied syncs, read by automatic checks (ADR 0025). */
     revisions?: ConnectionSetupDependencies["revisions"];
     /**
@@ -228,8 +233,11 @@ export function createConnectionRuntime(
       : undefined;
   }
   async function catalog(snapshot: SettingsSnapshot): Promise<VaultCatalog> {
-    const connections = [...(options.baseCatalog?.connections ?? [])];
-    for (const configuration of await registry.list()) {
+    const connections = [
+      ...(options.baseCatalog?.connections ?? []),
+      ...((await options.managedCatalog?.(snapshot))?.connections ?? []),
+    ];
+    for (const configuration of options.managedCatalog ? [] : await registry.list()) {
       try {
         // Native sessions are limited. A failure is visible, never a fabricated ready catalog.
         // eslint-disable-next-line no-await-in-loop

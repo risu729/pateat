@@ -1377,13 +1377,13 @@ Once the fixes have settled:
   the SDK's upstream link ([release source](sdk-source.md#release-source)). Hold
   `v0.1.0` until the ordinary ZIP and the
   [managed CRX](delivery.md#managed-extension-packaging) are built and verified
-  together. The managed packer accepts a synthetic extension. Connecting the
-  managed host, checking both builds and attaching both to one release with
-  their checksums remain open. The first release's ZIP still needs testing in
-  the owner's Chrome. The owner has a Chrome Web Store developer account and
-  will also publish there if the store's policies allow it (2026-10-11). The
-  owner accepted on 2026-10-11 (18:36 UTC) that a store item gets a
-  store-assigned extension ID, so devices pair again, and that the store
+  together. The [managed build](architecture.md#the-managed-build) fills a
+  synthetic page. Its passkeys, checking both builds and attaching both to one
+  release with their checksums remain open. The first release's ZIP still needs
+  testing in the owner's Chrome. The owner has a Chrome Web Store developer
+  account and will also publish there if the store's policies allow it
+  (2026-10-11). The owner accepted on 2026-10-11 (18:36 UTC) that a store item
+  gets a store-assigned extension ID, so devices pair again, and that the store
   requires a privacy policy and a Limited Use statement; drafts of both are on
   the docs website's privacy page (`apps/docs/src/privacy.md`), not reviewed by
   the owner yet. Risk: the
@@ -1517,8 +1517,9 @@ still open on 2026-10-11.
   managed version the owner chose the ordinary selection rules and saved
   site defaults on 2026-12-21. Stop when they cannot identify one account.
   [Issue 2190](https://github.com/risu729/pateat/issues/2190) tracks possible
-  future delegation of that choice. No installed-browser or real-account
-  result is claimed.
+  future delegation of that choice. The
+  [managed build](architecture.md#the-managed-build) fills a synthetic page in
+  Chromium. No result with a real account or in Lustret's container is claimed.
 - From the [external review](research/2026-10-13-external-review.md): a
   scheduled purge of the inference log, which since 2026-10-18 keeps every row
   one year (a trigger is a deployment change the owner approves); and syncing

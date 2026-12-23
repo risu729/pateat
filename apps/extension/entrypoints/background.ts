@@ -18,6 +18,7 @@ import {
 } from "../src/login/vault";
 import { createBrowserCryptoHost } from "../src/crypto/browser";
 import { createCryptoProbe, createCryptoProbeControls } from "../src/crypto/probe";
+import { createManagedVault } from "../src/vault/managed";
 import { createVaultProbe } from "../src/vault/probe";
 import { createSiteAccountsHandler } from "../src/vault/site-accounts";
 import { actionIconState, createActionIcon } from "../src/connections/action-icon";
@@ -78,6 +79,7 @@ import {
 import { createLoginGeneration } from "../src/service/generation";
 import { createLogoutService } from "../src/service/logout";
 import { createLoginRecords } from "../src/service/login-records";
+import { createManagedFetch, createManagedServiceStorage } from "../src/service/managed";
 import { readServiceReports } from "../src/service/reports-setting";
 import { createLoginOutcomes } from "../src/service/outcomes";
 import { createProblemReports } from "../src/service/problems";
@@ -144,9 +146,23 @@ export default defineBackground(() => {
     import.meta.env.MODE === "probe" ? createConnectionProbeTransport() : undefined;
   const vaultSyncRecords = createVaultSyncRecords(createBrowserVaultSyncStorage());
   const ssoNotices = ssoVaultNotices();
+  // ADR 0093: in Lustret's managed browser the vault and the service are reached through the
+  // browser's own host. Everything else is the ordinary runtime.
+  const managed =
+    import.meta.env.MODE === "managed"
+      ? {
+          fetch: createManagedFetch(),
+          vault: createManagedVault({
+            ready: async () =>
+              !(await service.settingsSyncPending()) && !(await service.connection())?.rejected,
+            settings: async () => (await settings.read()).settings,
+          }),
+        }
+      : undefined;
   const connections = createConnectionRuntime(cryptoHost, {
     revisions: vaultSyncRecords,
     ...(catalog ? { baseCatalog: catalog } : {}),
+    ...(managed ? { managedCatalog: managed.vault.catalog } : {}),
     ...(syntheticSetup
       ? {
           transportOptions: syntheticSetup.transportOptions,
@@ -237,7 +253,7 @@ export default defineBackground(() => {
   i18n.on("languageChanged", () => loginBadge.relabel());
   void followLanguagePreference();
   // The popup, logins and the site count match a vault the same way, never opening it.
-  const vaultUris = createVaultUriMatcher(connections);
+  const vaultUris = managed?.vault.uris ?? createVaultUriMatcher(connections);
   const vaultPasskeyFinder = createVaultPasskeyFinder(connections);
   // ADR 0021: how many vault items match each tab's HTTP(S) site, under the states above.
   // A count reads only vaults already open, through the login runtime's vault path.
@@ -275,7 +291,7 @@ export default defineBackground(() => {
     siteCounter.removed(tabId);
   });
   const settings = connections.settings;
-  const serviceTransport = createServiceTransport();
+  const serviceTransport = createServiceTransport(managed ? { fetch: managed.fetch } : {});
   // ADR 0040: the recipes this device holds as its own, used while no service is paired.
   const deviceRecipes = createDeviceRecipes({
     storage: createBrowserDeviceRecipeStorage(),
@@ -285,7 +301,7 @@ export default defineBackground(() => {
     forgotten: (recipes) => entryBlocks.forgotten(recipes),
   });
   const service = createServiceRuntime({
-    storage: createBrowserServiceStorage(),
+    storage: managed ? createManagedServiceStorage() : createBrowserServiceStorage(),
     transport: serviceTransport,
     // Chrome match patterns do not carry ports; site access is granted per host.
     hasSiteAccess: (origin) =>
@@ -444,7 +460,13 @@ export default defineBackground(() => {
     transport: serviceTransport,
     synced: () => recipeSync.entryBlocks(),
   });
-  // Workers stop when idle, so the persisted schedule, not each start, paces syncs.
+  // Workers stop when idle, so the persisted schedule, not each start, paces syncs. A managed
+  // browser may start from an older saved profile, so its pages wait for a first sync, and
+  // each page tries again after a failed one.
+  const firstSync = async () => {
+    if (await service.settingsSyncPending()) await recipeSync.syncFirst().catch(() => undefined);
+  };
+  if (managed) void firstSync();
   recipeSync.refreshIfStale();
   // A saved account choice or passkey default is uploaded at once instead of waiting for
   // the next sync, and the site count badge recounts for it.
@@ -460,11 +482,16 @@ export default defineBackground(() => {
   };
   // ADR 0092: waits for a code or link sent to the person. A stopped worker's waits can no
   // longer be opened, as their keys lived in its memory, so the service is told now.
-  const codeWaits = createCodeWaits({ service, storage: sessionValue(CODE_WAITS_KEY), keepAlive });
+  const codeWaits = createCodeWaits({
+    service,
+    storage: sessionValue(CODE_WAITS_KEY),
+    keepAlive,
+    ...(managed ? { fetch: managed.fetch } : {}),
+  });
   void codeWaits.removeLeftoverCodeWaits();
   const vaultFields = createVaultFieldSource(connections);
   const loginFields = combineFieldSources({
-    bitwarden: vaultFields,
+    bitwarden: managed?.vault.fields ?? vaultFields,
     ...(catalog ? { dummy: dummyFieldSource } : {}),
   });
   // ADR 0028 amendment of 2026-11-17: a page's shown address is compared with usernames.
@@ -532,7 +559,7 @@ export default defineBackground(() => {
     codeWaits,
     bindingScope: async (snapshot) =>
       bindingProfileScope(await settingsBaseStorage.read(), snapshot, await service.connection()),
-    bindingSnapshotCurrent: connections.snapshotCurrent,
+    bindingSnapshotCurrent: managed?.vault.snapshotCurrent ?? connections.snapshotCurrent,
     passkeyActive: (documentId) => passkeyActive?.(documentId) ?? false,
     vault: vaultSync,
     // Wakes a stopped worker to end a login whose wait for the site or watch ran out
@@ -552,6 +579,7 @@ export default defineBackground(() => {
       } else siteWaitAwake ??= setInterval(() => void browser.runtime.getPlatformInfo(), 20_000);
     },
     fields: loginFields,
+    ...(managed ? { usernames: managed.vault.usernames } : {}),
     sites: createLoginSites(settings),
     recipes: recipeSync.recipes,
     uris: vaultUris,
@@ -923,8 +951,13 @@ export default defineBackground(() => {
       request.type === "diagnostics.status" ? diagnostics() : diagnosticsLog.handle(request),
     chooser: (request, sender) =>
       passkeyChooser.handle(request, sender)?.catch(() => ({ ok: false })),
-    login: (request, sender) =>
-      login.handle(request, sender).catch(() => ({ ok: false, reason: "runtime-unavailable" })),
+    login: (request, sender) => {
+      const answer = () =>
+        login
+          .handle(request, sender)
+          .catch(() => ({ ok: false, reason: "runtime-unavailable" }) as const);
+      return managed ? firstSync().then(answer) : answer();
+    },
     card: (request, sender) => cardForms.handle(request, sender),
     passkeyCreate: (request, sender) =>
       passkeyCreate

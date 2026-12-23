@@ -389,13 +389,16 @@ packages, and the provider and SDK source archives (owner, 2026-11-03 12:45 UTC:
 The
 [managed release decision](adr/0093-recludat-managed-vault.md#amendment-managed-releases-2026-12-20)
 requires the regular ZIP and a separate CRX on the same release. The workflow
-above still publishes only the ZIP with its checksums. The managed host and
-build are pending. The [packer](../.github/scripts/managed-release.mjs) can
-already exercise Chrome on a synthetic managed build.
+above still publishes only the ZIP with its checksums. The
+[managed build](architecture.md#the-managed-build) does not answer passkey
+requests yet.
 
-In a clean, disposable Linux checkout, put that build in
-`apps/extension/.output/managed-chrome-mv3/`. Use an isolated temporary
-filesystem for Chrome and pass the absolute path to a trusted Chrome binary.
+In a clean, disposable Linux checkout, run
+`PATEAT_RELEASE=true mise run //apps/extension:build:managed`. It writes
+`apps/extension/.output/chrome-mv3-managed/`, where the
+[packer](../.github/scripts/managed-release.mjs) reads it. Use an isolated
+temporary filesystem for Chrome and pass the absolute path to a trusted Chrome
+binary.
 
 ```sh
 mise exec -- node .github/scripts/managed-release.mjs pack /opt/google/chrome/chrome

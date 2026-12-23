@@ -545,8 +545,8 @@ automatic email/SMS challenge retrieval.
 
 The [managed adapter](../apps/extension/src/vault/recludat.ts) implements
 [ADR 0093](adr/0093-recludat-managed-vault.md) behind explicit dependency
-injection. The shipping extension has no switch, URL, manifest permission or
-message handler for it.
+injection. Only the [managed build](#the-managed-build) uses it. The ordinary
+extension has no switch, URL, manifest permission or message handler for it.
 
 The [managed client factory](../apps/extension/src/vault/recludat-client.ts)
 initializes `@risu729/recludat-client` from a WebAssembly module compiled by
@@ -652,8 +652,7 @@ extension waits for each answer before it sends the next request, because
 Recludat refuses a fifth unanswered one. A request carries no credential and
 does not name its launch, as
 [ADR 0093](adr/0093-recludat-managed-vault.md#amendment-launch-authorization-without-native-messaging-2026-12-23)
-explains. A status other than 2xx refuses it without a reason. No build uses the
-transport yet, and the host's side is pending.
+explains. A status other than 2xx refuses it without a reason.
 
 The [connection set](../apps/extension/src/vault/recludat-connections.ts)
 opens one session per registered connection in a launch. Recludat currently
@@ -727,9 +726,51 @@ password or the code, or open the link. The local vault keeps its behavior: its
 host has its own time limit, and a username that cannot be read is not compared.
 
 [Tests](../apps/extension/src/login/runtime-tests/managed-vault.test.ts) run
-the real login runtime against synthetic hosts with two accounts. No extension
-creates this source yet. The managed extension will request the Worker itself,
-without Native Messaging (owner decision, 2026-12-23).
+the real login runtime against synthetic hosts with two accounts.
+
+#### The managed build
+
+`mise run //apps/extension:build:managed` builds the extension for Lustret's
+managed browser in WXT's `managed` mode. It has the ordinary background, content
+scripts and login runtime.
+[`background.ts`](../apps/extension/entrypoints/background.ts) replaces only
+these parts:
+
+- The vault. The [managed vault](../apps/extension/src/vault/managed.ts) asks
+  the browser's host for its account on the first use and again while it gets
+  none. The host fixes the account for the whole launch.
+  Local connections are never read. Without an account from the host no item
+  matches, so a login ends as without a vault.
+- The service. The device is
+  [always connected](../apps/extension/src/service/managed.ts). A request for
+  `/v1/settings` goes to `http://pateat.invalid/v1/settings` as a `POST` with
+  `Pateat-Method: GET`. Chrome leaves `Origin`, which the host checks, out of a
+  `GET`. The request carries no credential. The host passes it to
+  [`ManagedBrowser`](../services/api/README.md#managedbrowser).
+- Settings. Each browser start uses no vault item before a complete settings
+  sync, also with settings kept in a saved profile. A page waits for that sync,
+  at most until its requests time out, and the next page tries a failed one
+  again. Once a sync finds the device revoked, no vault item is used either.
+- Regex URIs. A service worker cannot start the Worker that runs them, so one
+  [offscreen document](../apps/extension/src/crypto/regex-offscreen.ts) does.
+
+It has no popup, settings page, diagnostics page, passkey chooser or
+cryptography host, and no fixed extension ID. Its Content Security Policy allows
+`http://pateat.invalid` instead of a vault on the same machine.
+
+A [browser test](../tests/extension/managed.spec.ts) loads the build in Chromium
+at a synthetic login page. The page is filled from a synthetic vault and the
+built API Worker. These cases are not done yet:
+
+- Passkey requests go to the browser, which has no passkey. The adapter supports
+  them, but nothing connects it to the passkey runtime.
+- A recipe that signs in with only a code or link sent to the person needs to
+  know that the item has no passkey. That is unknown here, so it does not start.
+  A code asked for after a password works.
+- The vault timeout setting has no effect. The browser's host ends the launch.
+- A login with an identity provider, a card fill and a fill of personal details
+  get no value from the managed vault.
+- No test runs the build in Lustret's container.
 
 ### Unsupported Bitwarden sign-in cases
 
