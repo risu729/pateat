@@ -1,0 +1,192 @@
+import { deviceIdSchema, syncSettingsStateSchema } from "@pateat/contracts";
+import { env, exports } from "cloudflare:workers";
+import * as v from "valibot";
+import { afterEach, describe, expect, it } from "vitest";
+import { managedDeviceId } from "../src/lustret/entrypoint";
+import { api, DAY_MS, enrollOwner, put, settings, type Device } from "./sync/harness";
+
+// Requests of Pateat in Lustret's managed browsers (ADR 0093), with synthetic owners only.
+
+const bindings = env as unknown as Record<string, unknown>;
+const PROPS = { consumer: "lustret-runtime", scope: "device-v1" };
+
+afterEach(() => {
+  delete bindings["LUSTRET_OWNER_ID"];
+});
+
+async function lustretOwner(): Promise<Device> {
+  const device = await enrollOwner();
+  bindings["LUSTRET_OWNER_ID"] = device.ownerId;
+  return device;
+}
+
+function managed(path: string, init?: RequestInit, props: unknown = PROPS): Promise<Response> {
+  const entrypoint = (
+    exports as unknown as { ManagedBrowser(options: { props: unknown }): Fetcher }
+  ).ManagedBrowser({ props });
+  return entrypoint.fetch(`http://pateat.invalid${path}`, init);
+}
+
+function managedPut(path: string, body: unknown) {
+  return managed(path, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+const rows = async (ownerId: string) =>
+  (
+    await env.DB.prepare(
+      "SELECT id, profile_id, token_hash, label, last_used_at, revoked_at FROM devices WHERE owner_id = ? AND label = 'Lustret'",
+    )
+      .bind(ownerId)
+      .all<Record<string, unknown>>()
+  ).results;
+
+describe("ManagedBrowser", () => {
+  it("reads and writes the owner's settings as one device, without a credential", async () => {
+    const device = await lustretOwner();
+    const first = await managed("/v1/settings");
+    expect(first.status).toBe(200);
+    expect(first.headers.get("Cache-Control")).toBe("no-store");
+    expect(await first.json()).toMatchObject({ profileId: device.ownerId, settings: null });
+
+    const written = await managedPut("/v1/settings", {
+      version: 1,
+      expectedRevision: 0,
+      writeId: crypto.randomUUID(),
+      settings: settings("managed.example"),
+    });
+    expect(written.status).toBe(200);
+    const seen = v.parse(syncSettingsStateSchema, await (await api(device, "/v1/settings")).json());
+    expect(seen.settings?.excludedSites).toEqual([
+      { hostname: "managed.example", includeSubdomains: true },
+    ]);
+
+    const [row, ...others] = await rows(device.ownerId);
+    expect(others).toEqual([]);
+    expect(row).toMatchObject({
+      id: managedDeviceId(device.ownerId),
+      profile_id: device.ownerId,
+      revoked_at: null,
+    });
+    // The management page accepts only such an ID when it revokes a device.
+    expect(v.is(deviceIdSchema, row?.["id"])).toBe(true);
+  });
+
+  it("creates one row for simultaneous first requests", async () => {
+    const device = await lustretOwner();
+    const statuses = await Promise.all(
+      Array.from({ length: 5 }, async () => (await managed("/v1/recipes")).status),
+    );
+    expect(statuses).toEqual([200, 200, 200, 200, 200]);
+    expect(await rows(device.ownerId)).toHaveLength(1);
+  });
+
+  it("reaches the owner's recipes, reports and code waits", async () => {
+    await lustretOwner();
+    expect((await managed("/v1/recipes")).status).toBe(200);
+    expect((await managed("/v1/device")).status).toBe(200);
+    expect((await managed(`/v1/code-waits/${crypto.randomUUID()}`)).status).toBe(404);
+    // Reached and refused for its body only.
+    const paths = ["/v1/recipes/generate", "/v1/code-waits", "/v1/device/problems"];
+    const init = {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    };
+    const refused = await Promise.all(paths.map((path) => managed(path, init)));
+    expect(refused.map((response) => response.status)).toEqual([400, 400, 400]);
+  });
+
+  it("answers nothing of another owner, whatever credential the request carries", async () => {
+    const other = await enrollOwner();
+    await put(other, "/v1/settings", {
+      version: 1,
+      expectedRevision: 0,
+      writeId: crypto.randomUUID(),
+      settings: settings("other.example"),
+    });
+    const device = await lustretOwner();
+    const response = await managed("/v1/settings", {
+      headers: { Authorization: `Bearer ${other.token}` },
+    });
+    expect(await response.json()).toMatchObject({ profileId: device.ownerId, settings: null });
+  });
+
+  it("stays revoked: no request creates the device again", async () => {
+    const device = await lustretOwner();
+    expect((await managed("/v1/settings")).status).toBe(200);
+    await env.DB.prepare("UPDATE devices SET revoked_at = ? WHERE id = ?")
+      .bind(Date.now(), managedDeviceId(device.ownerId))
+      .run();
+    const response = await managed("/v1/settings");
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: "device_revoked" });
+    expect((await managed("/v1/settings")).status).toBe(401);
+    expect(await rows(device.ownerId)).toHaveLength(1);
+  });
+
+  it("does not let one browser revoke the device of all", async () => {
+    const device = await lustretOwner();
+    expect((await managed("/v1/settings")).status).toBe(200);
+    expect((await managed("/v1/device", { method: "DELETE" })).status).toBe(404);
+    expect(await rows(device.ownerId)).toMatchObject([{ revoked_at: null }]);
+  });
+
+  it("keeps working after months without use and records the use", async () => {
+    const device = await lustretOwner();
+    await managed("/v1/settings");
+    await env.DB.prepare("UPDATE devices SET last_used_at = ? WHERE id = ?")
+      .bind(Date.now() - 200 * DAY_MS, managedDeviceId(device.ownerId))
+      .run();
+    expect((await managed("/v1/settings")).status).toBe(200);
+    const [row] = await rows(device.ownerId);
+    expect(Date.now() - Number(row?.["last_used_at"])).toBeLessThan(DAY_MS);
+  });
+
+  it("follows the device to the profile the owner moved it to", async () => {
+    const device = await lustretOwner();
+    await managed("/v1/settings");
+    const profileId = crypto.randomUUID();
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO profiles (owner_id, id, name) VALUES (?, ?, 'Agents')").bind(
+        device.ownerId,
+        profileId,
+      ),
+      env.DB.prepare("UPDATE devices SET profile_id = ? WHERE id = ?").bind(
+        profileId,
+        managedDeviceId(device.ownerId),
+      ),
+    ]);
+    expect(await (await managed("/v1/settings")).json()).toMatchObject({ profileId });
+  });
+
+  it.each([
+    ["unset", undefined],
+    ["empty", ""],
+    ["no owner", "lustret-test-owner-absent"],
+  ])("answers 503 and stores nothing while LUSTRET_OWNER_ID is %s", async (_, ownerId) => {
+    if (ownerId !== undefined) bindings["LUSTRET_OWNER_ID"] = ownerId;
+    const count = () => env.DB.prepare("SELECT count(*) AS n FROM devices").first("n");
+    const before = await count();
+    expect((await managed("/v1/settings")).status).toBe(503);
+    expect(await count()).toBe(before);
+  });
+
+  it("serves only the device routes", async () => {
+    await lustretOwner();
+    const paths = ["/health", "/manage/api/devices", "/pair", "/"];
+    const responses = await Promise.all(paths.map((path) => managed(path)));
+    expect(responses.map((response) => response.status)).toEqual([404, 404, 404, 404]);
+  });
+
+  it.each([{}, { ...PROPS, consumer: "other" }, { ...PROPS, scope: "other" }])(
+    "refuses a binding with the props %j",
+    async (props) => {
+      await lustretOwner();
+      await expect(managed("/v1/settings", undefined, props)).rejects.toThrow(/Unexpected caller/);
+    },
+  );
+});

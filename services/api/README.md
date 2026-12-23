@@ -1152,6 +1152,33 @@ kept, with how many keywords came, never the sender, subject, text, a keyword or
 a code. Two waits the model answers `yes` for are both made ambiguous, and so
 are a wait matched by step 1 or 2 and another the model answers `yes` for.
 
+### ManagedBrowser
+
+`ManagedBrowser` (`src/lustret/entrypoint.ts`) serves the `/v1` routes to Pateat
+in [Lustret](https://github.com/risu729/lustret)'s managed browsers
+([ADR 0093](../../docs/adr/0093-recludat-managed-vault.md#amendment-settings-recipes-and-codes-in-a-managed-browser-2026-12-23)).
+Only a Service Binding of the same account reaches it, and its props must be
+`{ consumer: "lustret-runtime", scope: "device-v1" }`. It reads no
+`Authorization` header.
+
+- `LUSTRET_OWNER_ID` names the owner. It is an optional secret that
+  `cloudflare.config.ts` does not declare, like `FUMI_OWNER_ID`. While it is
+  unset or names no row of `owners`, every request answers 503
+  `internal_error` and nothing is stored.
+- The first request creates one device labelled `Lustret` in the owner's first
+  profile. Its ID is derived from the owner's, so simultaneous requests create
+  one row. Nobody holds its token. The 90-day idle limit does not apply, because
+  there is no credential to expire.
+- Once the owner revokes the device, every request answers 401
+  `device_revoked`. To allow managed browsers again, clear the row's
+  `revoked_at` in D1.
+- `DELETE /v1/device` answers 404. The other routes behave as for a paired
+  device.
+- `OWNER_LIMITER` counts these requests under a key of their own.
+- The browsers share the device's last settings `writeId`. A browser that got no
+  answer to its write can miss that the write was stored when another one wrote
+  after it. It then sends its change again, against the current revision.
+
 ## Model calls a device makes with its own key
 
 [ADR 0040](../../docs/adr/0040-running-without-the-service.md), in

@@ -8,7 +8,10 @@ synthetic use with an injected client. The installed extension still uses its
 local vault. The [catalog amendment](#amendment-catalog-reuse-2026-12-20)
 adds session-only reuse. The
 [launch amendment](#amendment-launch-authorization-without-native-messaging-2026-12-23)
-removes Native Messaging. This amends [ADR 0001](0001-local-login-boundary.md),
+removes Native Messaging. The
+[service amendment](#amendment-settings-recipes-and-codes-in-a-managed-browser-2026-12-23)
+gives a managed browser the ordinary service. This amends
+[ADR 0001](0001-local-login-boundary.md),
 [ADR 0007](0007-existing-passkey-assertions.md) and
 [ADR 0021](0021-account-choice-outside-settings.md) for the managed backend
 only. Amended by [ADR 0094](0094-recludat-packages.md) on 2026-12-20.
@@ -93,13 +96,41 @@ decides whether to answer. It takes the container and the browser launch from
 what its own side attached to the connection, never from the request, and checks
 that the request's origin is the ID of the managed release it installed. The
 managed build therefore requests no `nativeMessaging` permission and has no
-grant to redeem. How it reaches the settings service is not decided.
+grant to redeem. The
+[service amendment](#amendment-settings-recipes-and-codes-in-a-managed-browser-2026-12-23)
+says how it reaches the settings service.
 
 An origin does not authenticate a process. Another program in the container, or
 an extension that can rewrite request headers, can send the same one. The design
 relies on the fixed guest image and its fixed set of extensions. Revisit it
 before adding a strongly privileged extension or letting arbitrary programs run
 in the guest.
+
+### Amendment: Settings, recipes and codes in a managed browser (2026-12-23)
+
+At 21:21 UTC the owner chose that Pateat in Lustret's browser does the same as
+in ordinary Chrome (「普段の Chrome と同じ」). It reads and writes settings and
+recipes, fills codes sent by mail and SMS, and may have a new site analysed at
+the owner's cost. The owner chose this knowing that whoever takes over Lustret
+gets both the passwords and the codes. The two rejected options were to leave
+codes to the agent, and to only read settings and recipes.
+
+The managed extension sends these requests to the Lustret Worker, as it does for
+the vault. After the same launch checks, Lustret forwards them to the
+`ManagedBrowser` entrypoint of `pateat-api` over a Service Binding
+([API](../../services/api/README.md#managedbrowser)). No device token enters the
+guest. An agent chose these details:
+
+- The optional secret `LUSTRET_OWNER_ID` names the owner. Unset, the entrypoint
+  answers nothing.
+- All managed browsers of the owner share one device, labelled `Lustret`. The
+  owner sees it on the management page, can move it to another settings profile
+  and can revoke it there. Revoking it stops every managed browser, and no
+  request creates it again.
+- A browser cannot revoke that device itself. Every other device route is the
+  same as for an ordinary device.
+- The per-minute request limit counts managed browsers apart from the owner's
+  other devices. The spend stops of the owner apply to both together.
 
 ## Consequences
 
