@@ -74,6 +74,19 @@ depends = [
   "test:tools",
 ]
 
+# CI runs these two groups in jobs of their own, beside Verify.
+[tasks."test:suites:options"]
+description = "Run the settings component suite beside the walks over every order of events."
+depends = ["//packages/contracts:test:orders", "//tests/options:test"]
+
+[tasks."test:suites:service"]
+description = "Run the service's tests beside the page and management component suites."
+depends = [
+  "//apps/extension:test:dom",
+  "//services/api:test",
+  "//tests/manage:test",
+]
+
 [tasks."check:docs"]
 run = "node scripts/check-docs.mjs"
 

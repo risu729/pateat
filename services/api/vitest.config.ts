@@ -61,7 +61,7 @@ export default defineConfig({
   test: {
     include: ["test/**/*.test.ts"],
     setupFiles: ["./test/apply-migrations.ts"],
-    // Set by CI's Verify job; `mise run coverage:summary` reports the result.
+    // Set by CI's `Suites` jobs; `mise run coverage:summary` reports the result.
     coverage: {
       enabled: Boolean(process.env["PATEAT_COVERAGE"]),
       include: ["src/**/*.{ts,tsx}"],

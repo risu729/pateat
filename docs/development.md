@@ -376,12 +376,13 @@ from the root, or as `//:check:runtime` from inside a project.
 those names joins it, each build runs once, and independent tasks run in
 parallel. Ordering is declared where it matters: the extension build waits for
 the tasks that read `.wxt`, and the Vitest Browser Mode and Playwright suites
-run after both builds and one at a time, because a build that rewrites watched
-files reloads the Vitest page and the suites share one port. The Vitest Browser
-Mode suites all use the repository root, so each sets its own Vite `cacheDir`;
-with one shared cache, a suite run after another found the other suite's
-optimized dependencies, optimized its own mid-run and reloaded a running test.
-CI still runs everything; `--affected` is for local runs only.
+run after the builds, because a build that rewrites watched files reloads the
+Vitest page. The Vitest Browser Mode suites run side by side, each on a port of
+its own, and the Playwright suite follows them. The Browser Mode suites all use
+the repository root, so each sets its own Vite `cacheDir`; with one shared
+cache, a suite run after another found the other suite's optimized dependencies,
+optimized its own mid-run and reloaded a running test. `--affected` is for
+local runs only; CI does not use it.
 
 A development tool used only as a command is a mise tool, not a devDependency:
 the TypeScript compiler is `npm:typescript` in `mise.toml`, so `tsc` comes from
@@ -584,9 +585,8 @@ VitePress fails the build on a dead link between pages. `//apps/docs:test`
 builds the site and then checks, with `apps/docs/check-links.mjs`, that every
 local link, asset and fragment in the built HTML resolves; it is one of the
 `//...:test` tasks, so `check:runtime` and CI's `Verify` job build the site on
-every run. Every pull request runs the full CI graph, including the browser
-shards
-([CI](delivery.md#current-foundation-workflows)).
+every run. A pull request that changes only the site skips the browser shards
+([CI](delivery.md#changes-that-skip-the-long-tests)).
 
 The owner decided on 2026-10-23 that the site is deployed as a public Cloudflare
 Worker that serves only static assets, with a preview for each pull request, as
@@ -622,8 +622,8 @@ enter the production coverage denominator.
 
 CI measures test coverage and reports it without failing on it (owner decision,
 2026-10-12). The Verify job runs `mise run check` with `PATEAT_COVERAGE=1`, and
-the `Orders and components` job runs the Chromium component suites with it, so
-every Vitest run writes `coverage/<run>/coverage-final.json` with
+the `Suites` jobs run the Chromium component suites and the service's tests with
+it, so every Vitest run writes `coverage/<run>/coverage-final.json` with
 `@vitest/coverage-v8`; each `test:<area>` task of the extension names its own
 `<run>` directory. The next step, `mise run coverage:summary`, merges those
 files with `@vitest/istanbul-lib-coverage` (Vitest's maintained fork of
@@ -631,12 +631,11 @@ files with `@vitest/istanbul-lib-coverage` (Vitest's maintained fork of
 coverage per project (`apps/extension/src`, `packages/*/src`,
 `services/api/src`, `services/api/web`) to the job summary; the step runs even
 after a failed check and never fails the job. A file reached by several runs
-counts once. The two jobs write separate tables: since 2026-11-06 extension code
-tested both by a unit area and by a Browser Mode suite counts in each job's
-table only for what that job ran, and the `Verify` table shows
-`services/api/web` as `-`, since only the management-page suite reaches it. No
-threshold fails CI. The packaged-extension Playwright suite (`tests/extension`)
-is not measured, so code that runs only there, such as
+counts once. The three jobs write separate tables: extension code tested both by
+a unit area and by a Browser Mode suite counts in each job's table only for what
+that job ran, and a project shows `-` in the table of a job that never reaches
+it. No threshold fails CI. The packaged-extension Playwright suite
+(`tests/extension`) is not measured, so code that runs only there, such as
 `apps/extension/src/login/content.ts` and its `content-*` modules,
 `crypto/worker.ts` and the connections, crypto and vault `probe.ts` files, shows
 as uncovered. For the same table locally, delete `coverage/`, run
@@ -2152,7 +2151,7 @@ to run two devices' syncs and edits in random orders while uploads, their
 answers and storage writes fail. Where every state is small enough to list, walk
 them all instead of sampling: the `packages/contracts/src/*.orders-*.test.ts`
 files apply every event of a fixed set to every state a small login attempt
-reaches, and CI runs them in the `Orders and components` job
+reaches, and CI runs them in the `Suites (options)` job
 ([CI](delivery.md#current-foundation-workflows)). The set holds every event type
 of the attempt machine; those that carry what the runtime works out from a
 recipe (a handler's steps, a continued page, another layout or route) are built

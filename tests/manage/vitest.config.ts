@@ -10,9 +10,11 @@ export default defineConfig({
   oxc: { jsx: { runtime: "automatic" } },
   define: { PATEAT_BUILD_REVISION: JSON.stringify("test-revision") },
   test: {
+    // Vitest's default is 23315; the Browser Mode suites run side by side.
+    api: { port: 63317 },
     include: ["tests/manage/*.test.tsx"],
     fileParallelism: false,
-    // Set by CI's `Orders and components` job; `mise run coverage:summary` reports the result.
+    // Set by CI's `Suites` jobs; `mise run coverage:summary` reports the result.
     coverage: {
       enabled: Boolean(process.env["PATEAT_COVERAGE"]),
       include: ["services/api/web/**/*.{ts,tsx}"],

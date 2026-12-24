@@ -17,12 +17,14 @@ export default defineConfig({
   // Pre-bundle up front; a mid-run optimization reloads the test page.
   optimizeDeps: { include: ["react", "react-dom", "react-dom/client", "valibot", "xstate"] },
   test: {
+    // Vitest's default is 23315; the Browser Mode suites run side by side.
+    api: { port: 63316 },
     include: [
       "apps/extension/src/{diagnostics,observation,page}/*.test.ts",
       "apps/extension/src/{connections,login,vault}/*.browser.test.ts",
       "apps/extension/src/time.test.ts",
     ],
-    // Set by CI's `Orders and components` job; `mise run coverage:summary` reports the result.
+    // Set by CI's `Suites` jobs; `mise run coverage:summary` reports the result.
     coverage: {
       enabled: Boolean(process.env["PATEAT_COVERAGE"]),
       include: ["apps/extension/src/**/*.{ts,tsx}"],

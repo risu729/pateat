@@ -77,11 +77,14 @@ run = "node ../../node_modules/vitest/vitest.mjs run src/vault --coverage.report
 
 [tasks."test:dom"]
 description = "Extract observations, resolve element locators, collect diagnostics and run the IndexedDB stores in Chromium."
-# Vitest Browser Mode reloads its page when a build rewrites files under watch, and the
-# browser suites share one port; run them after the builds and one at a time.
-depends = [":build:probe", "//services/api:build"]
-wait_for = [":build:managed", "//tests/options:test"]
-# CI's Verify job sets PATEAT_SKIP_COMPONENTS: its `Orders and components` job runs this suite.
+# Vitest Browser Mode reloads its page when a build rewrites files under watch; run the
+# browser suites after the builds. Each has a port of its own, so they run side by side.
+depends = [
+  "{% if not env.PATEAT_SKIP_COMPONENTS %}:build:probe{% endif %}",
+  "//services/api:build",
+]
+wait_for = [":build:managed"]
+# CI's Verify job sets PATEAT_SKIP_COMPONENTS: its `Suites` jobs run this suite.
 run = '{% if env.PATEAT_SKIP_COMPONENTS %}node -e "console.log(\"Skipped: CI runs the Chromium component suites in their own job.\")"{% else %}node ../../node_modules/vitest/vitest.mjs run --config src/vitest.dom.config.ts{% endif %}'
 
 [tasks.test]

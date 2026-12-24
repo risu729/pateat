@@ -11,16 +11,18 @@ for [phase 3](plan.md#phase-3-public-release).
 
 ## Current foundation workflows
 
-`ci.yml` runs the complete mise/hk graph on every PR and main push and on manual
-runs, split over these jobs (times from main
-[run 42211009805](https://github.com/risu729/pateat/actions/runs/42211009805),
-2026-11-06):
+`ci.yml` runs the complete mise/hk graph on every main push and on manual runs,
+and on every PR except for
+[the tests that its change cannot affect](#changes-that-skip-the-long-tests). It
+is split over these jobs (times from two runs of one PR on 2026-12-24):
 
 | Job | Runs | When | Time |
 | --- | --- | --- | --- |
-| `Verify` | `mise run check` with `PATEAT_SKIP_E2E=1`, `PATEAT_SKIP_ORDERS=1`, `PATEAT_SKIP_COMPONENTS=1` and `PATEAT_COVERAGE=1`: hk's static checks, every typecheck and unit test (with [coverage](development.md#test-coverage)) and the server build checks, without a browser, with hk's findings and failed steps also reported as GitHub annotations and in the job summary (`--github-annotations`, added when `GITHUB_ACTIONS` is set); on a main push it also packs the server and docs artifacts | always | 4 to 6 minutes before 2026-11-06 (5m48s in that run) |
-| `Orders and components` | `mise run //packages/contracts:test:orders` (the walks over every order of events of the small logins) beside the three Chromium component suites `//tests/options:test`, `//apps/extension:test:dom` and `//tests/manage:test` (one at a time, with coverage) | always | about 3 minutes expected |
-| `Browser (1/6)` to `(6/6)` | `mise run //tests/extension:test` with `PATEAT_E2E_SHARD=<n>/6`, the packaged-extension Playwright suite | always | 2.5 to 4 minutes |
+| `Verify` | `mise run check` with `PATEAT_SKIP_E2E=1`, `PATEAT_SKIP_ORDERS=1`, `PATEAT_SKIP_COMPONENTS=1`, `PATEAT_SKIP_SERVICE=1` and `PATEAT_COVERAGE=1`: hk's static checks, every typecheck, every other unit test (with [coverage](development.md#test-coverage)) and the server build checks, without a browser, with hk's findings and failed steps also reported as GitHub annotations and in the job summary (`--github-annotations`, added when `GITHUB_ACTIONS` is set); on a main push it also packs the server and docs artifacts | always | 3 to 4 minutes |
+| `Suites (options)` | `mise run test:suites:options`: the Chromium component suite `//tests/options:test` beside `//packages/contracts:test:orders`, the walks over every order of events of the small logins (with coverage) | unless the change [cannot affect it](#changes-that-skip-the-long-tests) | about 2.5 minutes |
+| `Suites (service)` | `mise run test:suites:service`: the service's tests (`//services/api:test`) beside the Chromium component suites `//apps/extension:test:dom` and `//tests/manage:test` (with coverage) | as above | 2 to 2.5 minutes |
+| `Orders and components` | rejects failed, cancelled or unexpectedly skipped `Suites` runs; the ruleset requires this name | skipped on matrix success | seconds |
+| `Browser (1/5)` to `(5/5)` | `mise run //tests/extension:test` with `PATEAT_E2E_SHARD=<n>/5`, the packaged-extension Playwright suite, three tests at a time | as above | 2.5 to 4 minutes |
 | `Browser` | rejects failed, cancelled or unexpectedly skipped browser runs | skipped on matrix success | seconds |
 | `Deploy tested server` | releases the tested server (below) | main push after all verification jobs succeeded | about 1 minute |
 | `Deploy tested docs` | releases the tested docs website ([docs website delivery](#docs-website-delivery)) | main push after all verification jobs succeeded | about 1 minute expected |
@@ -28,28 +30,19 @@ runs, split over these jobs (times from main
 Rules and their reasons:
 
 - No workflow-level path filters: a skipped workflow reports no required checks.
-  Every PR, documentation-only ones included, runs all verification suites; the
-  `Browser` shards are shorter than `Verify` and run beside it, so they add no
-  time. A `Changes` job with dorny/paths-filter skipped them for
-  documentation-only PRs until 2026-11-06; the owner removed it after it hung
-  for 10 minutes on a main push, failed `CI Check` and stopped that deployment
-  ([run 42060813609](https://github.com/risu729/pateat/actions/runs/42060813609)).
-- The three `PATEAT_SKIP_*` variables only move work into parallel jobs; a local
-  `mise run check` without them runs everything. The order walks and the
-  Chromium component suites leave `Verify` because beside its unit tests they
-  compete for the four CPUs: each walk took about 50 s and hit Vitest's 5 s test
-  timeout
-  ([run 40034957203](https://github.com/risu729/pateat/actions/runs/40034957203)),
-  and the component suites, which run one at a time after both extension builds,
-  made up the last 2 minutes of `Verify`
-  ([run 42211009805](https://github.com/risu729/pateat/actions/runs/42211009805));
-  started beside the unit tests instead, they still took 2m40s there because the
-  type check gating the builds and the suites themselves slowed down
-  ([run 42225972636](https://github.com/risu729/pateat/actions/runs/42225972636)).
-  Keep `Orders and components` under the longest `Browser` shard.
-- The Playwright suite runs as six shards, one worker each, split by test
-  (`fullyParallel`). `tests/extension/shard-reporter.ts` deals the tests out in
-  turn, keeping a `serial` or `default` mode suite together, because
+- The four `PATEAT_SKIP_*` variables only move work into parallel jobs; a local
+  `mise run check` without them runs everything. The order walks, the Chromium
+  component suites and the service's tests leave `Verify` because beside its
+  unit tests they compete for the four CPUs. For example, each walk took about
+  50 s there and hit Vitest's 5 s test timeout
+  ([run 40034957203](https://github.com/risu729/pateat/actions/runs/40034957203)).
+  With the variables set, `Verify` also leaves out the extension builds, which
+  only the moved suites read.
+- The component suites start after the builds and run side by side, each on a
+  port of its own.
+- The Playwright suite runs as five shards with three workers each, split by
+  test (`fullyParallel`). `tests/extension/shard-reporter.ts` deals the tests
+  out in turn, keeping a `serial` or `default` mode suite together, because
   Playwright's contiguous ranges put all 21 `login-generation.spec.ts` tests in
   one shard
   ([run 39795207166](https://github.com/risu729/pateat/actions/runs/39795207166)).
@@ -81,7 +74,28 @@ Rules and their reasons:
   `.github/workflows/actions.lock` record the actions it uses; arbitre flags the
   `./` form.
 
-The other workflows:
+### Changes that skip the long tests
+
+The `Suites` and `Browser` jobs of a pull request end after a few seconds when
+the change cannot affect them, which frees seven runners for other pull
+requests. [`test-scope.sh`](../.github/scripts/test-scope.sh) compares the merge
+commit with its base. It lists the files that cannot change their results, such
+as `docs/`, `apps/docs/`, `hk.pkl` and the workflows other than `ci.yml`.
+Tailwind scans these files too in the settings component suite, but they can
+only add rules for class names that no tested page has. A change to any other
+file runs the tests. `Verify` runs on every pull request, and a main push always
+runs every job in full, so the server is only released after the whole set.
+
+Of the 412 commits on main from 2026-11-24 to 2026-12-24, 50 changed only listed
+files. Until 2026-11-06 a `Changes` job with dorny/paths-filter decided this.
+The owner removed it after it hung for 10 minutes on a main push, failed
+`CI Check` and stopped that deployment
+([run 42060813609](https://github.com/risu729/pateat/actions/runs/42060813609)).
+Each job now decides for itself with one local `git diff`, so no other job can
+hold it up. The owner suggested running only what a change affects on 2026-12-24
+(11:24 UTC).
+
+### Other workflows
 
 - `codeql.yml` analyzes TypeScript/JavaScript and Actions on every PR, every
   main push and weekly. Like CI, only a newer PR push cancels a running

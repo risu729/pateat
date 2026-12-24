@@ -11,9 +11,10 @@ export default defineConfig({
   testDir: ".",
   testMatch: "*.spec.ts",
   // Every test starts its own browser profile and server, so shards can split the suite by
-  // test instead of by file; the one worker still runs its tests one at a time.
+  // test instead of by file. The tests mostly wait for a page: on CI's four CPUs, three at a
+  // time each took about 15% longer than alone (2026-12-24).
   fullyParallel: true,
-  workers: 1,
+  workers: 3,
   shard: shardMatch ? { current: Number(shardMatch[1]), total: Number(shardMatch[2]) } : null,
   forbidOnly: Boolean(process.env["CI"]),
   retries: 0,

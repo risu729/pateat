@@ -16,7 +16,7 @@ export default defineConfig({
   test: {
     include: ["tests/options/*.test.tsx"],
     fileParallelism: false,
-    // Set by CI's `Orders and components` job; `mise run coverage:summary` reports the result.
+    // Set by CI's `Suites` jobs; `mise run coverage:summary` reports the result.
     coverage: {
       enabled: Boolean(process.env["PATEAT_COVERAGE"]),
       include: ["apps/extension/src/**/*.{ts,tsx}"],

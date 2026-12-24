@@ -41,10 +41,11 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           # The browser shards below run the packaged-extension browser tests.
           PATEAT_SKIP_E2E: '1'
-          # The `Orders and components` job below walks every order of events of
-          # a small login and runs the Chromium component suites.
+          # The `Suites` jobs below walk every order of events of a small login
+          # and run the Chromium component suites and the service's tests.
           PATEAT_SKIP_ORDERS: '1'
           PATEAT_SKIP_COMPONENTS: '1'
+          PATEAT_SKIP_SERVICE: '1'
           # Each Vitest run writes coverage/<run>/coverage-final.json.
           PATEAT_COVERAGE: '1'
         run: mise run check
@@ -85,31 +86,45 @@ jobs:
           # "Re-run all jobs" packs the revision again under the same name.
           overwrite: true
           retention-days: 14
-  orders:
-    name: Orders and components
+  # Each entry takes minutes of CPU that Verify's unit tests compete for.
+  suites:
+    name: Suites (${{ matrix.suite }})
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     permissions:
       contents: read
+    strategy:
+      # Let every entry report its own failures.
+      fail-fast: false
+      matrix:
+        suite:
+          - options
+          - service
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+          # The merge commit of a PR and its parents.
+          fetch-depth: 2
+      - name: Look for a change that these tests can notice
+        id: scope
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+        run: |-
+          bash .github/scripts/test-scope.sh "${BASE}" >> "${GITHUB_OUTPUT}"
       - uses: $/.github/actions/setup
+        if: ${{ steps.scope.outputs.required != 'false' }}
         with:
           browser: 'true'
-      # Both take minutes of CPU that Verify's unit tests compete for: beside
-      # them each walk took about 50 s (run 40034957203), and the three Chromium
-      # suites, which run one at a time after both builds, added about 2 minutes
-      # to Verify (run 42211009805).
-      - name: Walk every order of events and run the Chromium component suites
+      - name: Run the suites of this job
+        if: ${{ steps.scope.outputs.required != 'false' }}
         env:
           PATEAT_COVERAGE: '1'
-        run: |-
-          mise run //packages/contracts:test:orders ::: //tests/options:test \
-            ::: //apps/extension:test:dom ::: //tests/manage:test
-      - name: Summarize component coverage
-        if: ${{ !cancelled() }}
+          SUITE: ${{ matrix.suite }}
+        run: mise run "test:suites:${SUITE}"
+      - name: Summarize suite coverage
+        if: >-
+          ${{ !cancelled() && steps.scope.outputs.required != 'false' }}
         continue-on-error: true
         run: mise run coverage:summary
   browser:
@@ -128,18 +143,27 @@ jobs:
           - 3
           - 4
           - 5
-          - 6
         # The number of shards above.
         total:
-          - 6
+          - 5
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+          # The merge commit of a PR and its parents.
+          fetch-depth: 2
+      - name: Look for a change that these tests can notice
+        id: scope
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+        run: |-
+          bash .github/scripts/test-scope.sh "${BASE}" >> "${GITHUB_OUTPUT}"
       - uses: $/.github/actions/setup
+        if: ${{ steps.scope.outputs.required != 'false' }}
         with:
           browser: 'true'
       - name: Run the packaged-extension browser tests
+        if: ${{ steps.scope.outputs.required != 'false' }}
         env:
           PATEAT_E2E_SHARD: ${{ matrix.shard }}/${{ matrix.total }}
         run: mise run //tests/extension:test
@@ -153,7 +177,19 @@ jobs:
           path: test-results/extension/
           if-no-files-found: ignore
           retention-days: 7
-  # A skipped guard is expected. Only a bad matrix result needs a runner.
+  # The ruleset requires the names of the two guards below. A skipped guard is
+  # expected. Only a bad matrix result needs a runner.
+  suites-guard:
+    name: Orders and components
+    needs:
+      - suites
+    if: >-
+      ${{ !cancelled() && needs.suites.result != 'success' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - run: exit 1
   browser-guard:
     name: Browser
     needs:
@@ -172,11 +208,11 @@ jobs:
     # any change.
     needs:
       - verify
-      - orders
+      - suites
       - browser
     if: >-
       ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      needs.verify.result == 'success' && needs.orders.result == 'success' &&
+      needs.verify.result == 'success' && needs.suites.result == 'success' &&
       needs.browser.result == 'success' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 20
@@ -366,11 +402,11 @@ jobs:
     # Verify archived the docs artifact this job downloads.
     needs:
       - verify
-      - orders
+      - suites
       - browser
     if: >-
       ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      needs.verify.result == 'success' && needs.orders.result == 'success' &&
+      needs.verify.result == 'success' && needs.suites.result == 'success' &&
       needs.browser.result == 'success' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 15
