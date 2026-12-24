@@ -11,16 +11,18 @@ for [phase 3](plan.md#phase-3-public-release).
 
 ## Current foundation workflows
 
-`ci.yml` runs the complete mise/hk graph on every PR and main push and on manual
-runs, split over these jobs (times from pull requests on 2026-12-24):
+`ci.yml` runs the complete mise/hk graph on every main push and on manual runs,
+and on every PR except for
+[the tests that its change cannot affect](#changes-that-skip-the-long-tests). It
+is split over these jobs (times from two runs of one PR on 2026-12-24):
 
 | Job | Runs | When | Time |
 | --- | --- | --- | --- |
-| `Verify` | `mise run check` with `PATEAT_SKIP_E2E=1`, `PATEAT_SKIP_ORDERS=1`, `PATEAT_SKIP_COMPONENTS=1`, `PATEAT_SKIP_SERVICE=1` and `PATEAT_COVERAGE=1`: hk's static checks, every typecheck, every other unit test (with [coverage](development.md#test-coverage)) and the server build checks, without a browser, with hk's findings and failed steps also reported as GitHub annotations and in the job summary (`--github-annotations`, added when `GITHUB_ACTIONS` is set); on a main push it also packs the server and docs artifacts | always | being measured |
-| `Suites (options)` | `mise run test:suites:options`: the Chromium component suite `//tests/options:test` beside `//packages/contracts:test:orders`, the walks over every order of events of the small logins (with coverage) | unless the change [cannot affect it](#changes-that-skip-the-long-tests) | being measured |
-| `Suites (service)` | `mise run test:suites:service`: the service's tests (`//services/api:test`) beside the Chromium component suites `//apps/extension:test:dom` and `//tests/manage:test` (with coverage) | as above | being measured |
+| `Verify` | `mise run check` with `PATEAT_SKIP_E2E=1`, `PATEAT_SKIP_ORDERS=1`, `PATEAT_SKIP_COMPONENTS=1`, `PATEAT_SKIP_SERVICE=1` and `PATEAT_COVERAGE=1`: hk's static checks, every typecheck, every other unit test (with [coverage](development.md#test-coverage)) and the server build checks, without a browser, with hk's findings and failed steps also reported as GitHub annotations and in the job summary (`--github-annotations`, added when `GITHUB_ACTIONS` is set); on a main push it also packs the server and docs artifacts | always | 3 to 4 minutes |
+| `Suites (options)` | `mise run test:suites:options`: the Chromium component suite `//tests/options:test` beside `//packages/contracts:test:orders`, the walks over every order of events of the small logins (with coverage) | unless the change [cannot affect it](#changes-that-skip-the-long-tests) | about 2.5 minutes |
+| `Suites (service)` | `mise run test:suites:service`: the service's tests (`//services/api:test`) beside the Chromium component suites `//apps/extension:test:dom` and `//tests/manage:test` (with coverage) | as above | 2 to 2.5 minutes |
 | `Orders and components` | rejects failed, cancelled or unexpectedly skipped `Suites` runs; the ruleset requires this name | skipped on matrix success | seconds |
-| `Browser (1/5)` to `(5/5)` | `mise run //tests/extension:test` with `PATEAT_E2E_SHARD=<n>/5`, the packaged-extension Playwright suite, three tests at a time | as above | being measured |
+| `Browser (1/5)` to `(5/5)` | `mise run //tests/extension:test` with `PATEAT_E2E_SHARD=<n>/5`, the packaged-extension Playwright suite, three tests at a time | as above | 2.5 to 4 minutes |
 | `Browser` | rejects failed, cancelled or unexpectedly skipped browser runs | skipped on matrix success | seconds |
 | `Deploy tested server` | releases the tested server (below) | main push after all verification jobs succeeded | about 1 minute |
 | `Deploy tested docs` | releases the tested docs website ([docs website delivery](#docs-website-delivery)) | main push after all verification jobs succeeded | about 1 minute expected |
@@ -77,11 +79,12 @@ Rules and their reasons:
 The `Suites` and `Browser` jobs of a pull request end after a few seconds when
 the change cannot affect them, which frees seven runners for other pull
 requests. [`test-scope.sh`](../.github/scripts/test-scope.sh) compares the merge
-commit with its base. It lists the files that these tests never read, such as
-`docs/`, `apps/docs/`, `hk.pkl` and the workflows other than `ci.yml`. A change
-to any file outside the list runs them. `Verify` runs on every pull request, and
-a main push always runs every job in full, so the server is only released after
-the whole set.
+commit with its base. It lists the files that cannot change their results, such
+as `docs/`, `apps/docs/`, `hk.pkl` and the workflows other than `ci.yml`.
+Tailwind scans these files too in the settings component suite, but they can
+only add rules for class names that no tested page has. A change to any other
+file runs the tests. `Verify` runs on every pull request, and a main push always
+runs every job in full, so the server is only released after the whole set.
 
 Of the 412 commits on main from 2026-11-24 to 2026-12-24, 50 changed only listed
 files. Until 2026-11-06 a `Changes` job with dorny/paths-filter decided this.

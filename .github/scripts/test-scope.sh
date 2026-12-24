@@ -11,7 +11,6 @@ if [[ -n ${base} ]] && git cat-file -e "${base}^{tree}" 2>/dev/null &&
 		':(exclude)README.md' \
 		':(exclude).github/ISSUE_TEMPLATE' ':(exclude).github/arbitre.yaml' \
 		':(exclude).github/renovate.json' \
-		':(exclude).github/workflows/actions.lock' \
 		':(exclude).github/workflows/codeql.yml' \
 		':(exclude).github/workflows/mise-audit.yml' \
 		':(exclude).github/workflows/pricing.yml' \

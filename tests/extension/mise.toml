@@ -7,7 +7,7 @@ run = "tsc"
 description = "Exercise the extension against synthetic local pages."
 # The service login test serves the built API Worker locally.
 depends = [
-  "{% if env.PATEAT_SKIP_E2E is undefined %}//apps/extension:build:managed{% endif %}",
+  "{% if not env.PATEAT_SKIP_E2E %}//apps/extension:build:managed{% endif %}",
   "//services/api:build",
 ]
 wait_for = ["//tests/options:test", "//apps/extension:test:dom", "//tests/manage:test"]

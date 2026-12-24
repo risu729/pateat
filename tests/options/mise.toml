@@ -6,7 +6,7 @@ run = "tsc"
 [tasks.test]
 description = "Exercise settings components with a synthetic client in Chromium."
 depends = [
-  "{% if env.PATEAT_SKIP_COMPONENTS is undefined %}//apps/extension:build:probe{% endif %}",
+  "{% if not env.PATEAT_SKIP_COMPONENTS %}//apps/extension:build:probe{% endif %}",
   "//services/api:build",
 ]
 wait_for = ["//apps/extension:build:managed"]

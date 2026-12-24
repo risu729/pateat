@@ -40,7 +40,6 @@ test("changes that no suite reads skip them", (t) => {
     "README.md",
     "docs/adr/0001-example.md",
     "apps/docs/src/index.md",
-    ".github/workflows/actions.lock",
     ".github/workflows/codeql.yml",
     "hk.pkl",
   ]) {
@@ -55,6 +54,7 @@ test("any other change runs the suites, also beside one that skips", (t) => {
   for (const path of [
     ".github/actions/setup/action.yml",
     ".github/scripts/test-scope.sh",
+    ".github/workflows/actions.lock",
     ".github/workflows/ci.yml",
     "apps/extension/README.md",
     "bun.lock",

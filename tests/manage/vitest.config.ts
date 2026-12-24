@@ -10,7 +10,7 @@ export default defineConfig({
   oxc: { jsx: { runtime: "automatic" } },
   define: { PATEAT_BUILD_REVISION: JSON.stringify("test-revision") },
   test: {
-    // Vitest's default is 63315; the Browser Mode suites run side by side.
+    // Vitest's default is 23315; the Browser Mode suites run side by side.
     api: { port: 63317 },
     include: ["tests/manage/*.test.tsx"],
     fileParallelism: false,

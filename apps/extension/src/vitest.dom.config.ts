@@ -17,7 +17,7 @@ export default defineConfig({
   // Pre-bundle up front; a mid-run optimization reloads the test page.
   optimizeDeps: { include: ["react", "react-dom", "react-dom/client", "valibot", "xstate"] },
   test: {
-    // Vitest's default is 63315; the Browser Mode suites run side by side.
+    // Vitest's default is 23315; the Browser Mode suites run side by side.
     api: { port: 63316 },
     include: [
       "apps/extension/src/{diagnostics,observation,page}/*.test.ts",

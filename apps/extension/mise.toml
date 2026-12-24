@@ -80,7 +80,7 @@ description = "Extract observations, resolve element locators, collect diagnosti
 # Vitest Browser Mode reloads its page when a build rewrites files under watch; run the
 # browser suites after the builds. Each has a port of its own, so they run side by side.
 depends = [
-  "{% if env.PATEAT_SKIP_COMPONENTS is undefined %}:build:probe{% endif %}",
+  "{% if not env.PATEAT_SKIP_COMPONENTS %}:build:probe{% endif %}",
   "//services/api:build",
 ]
 wait_for = [":build:managed"]
