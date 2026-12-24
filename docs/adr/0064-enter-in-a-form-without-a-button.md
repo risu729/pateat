@@ -20,6 +20,11 @@ Amended on 2026-11-21 by an agent
 ([below](#amendment-2026-11-21-fields-outside-a-form)): the instruction line
 says that only a field inside a form is submitted by Enter.
 
+Amended on 2026-12-24 by an agent, not confirmed by the owner (implemented; the
+live page was read without signing in)
+([below](#amendment-2026-12-24-a-transparent-default-button)): a transparent
+default button does not count as shown, and Enter waits for the page to load.
+
 ## Context
 
 x.com's sign-in (`/i/jf/onboarding/web?mode=login`, checked in cloud Chrome 156
@@ -172,3 +177,32 @@ When the plan's last field is an identifier split over several inputs, its form
 is submitted by Enter in the group's last part: the model may name the first
 part (the plan's last field) or the last part as the action, and the click step
 names the last part, which the fill typed last.
+
+## Amendment 2026-12-24: a transparent default button
+
+An agent change, not confirmed by the owner.
+
+SmartEX's login page
+(`https://shinkansen2.jr-central.co.jp/RSV_P/smart_index.htm`,
+[#2039](https://github.com/risu729/pateat/issues/2039)) lays its drawn
+「ログイン」 over the real `<input type="submit">`, which a script gives
+`opacity: 0` once the document is parsed. The description leaves out a
+transparent button, so the model saw no 「ログイン」 and the recipe presses
+Enter in the password field. The executor, however, counted every rendered
+button as shown when the fill began, whatever its opacity, and refused to press
+it (`target-missing`) after filling both fields: on 2026-12-11 and twice on
+2026-12-20 in the owner's Chrome.
+
+- The default button counts as shown when the fill began only as the description
+  reads a button, on a loaded page: not when it is transparent, under 2 pixels
+  wide or high, or hidden from assistive technology. The model could not have
+  named such a button.
+- A default button that was rendered when a fill began but not shown so, or
+  while the document was still loading, is still never pressed when it shows by
+  the time Enter is pressed, as a "Sign up" that a script fades in. SmartEX's is
+  opaque until its script runs, and transparent from then on.
+- Before Enter, a document that has not loaded is waited for: its `load` event,
+  at most 5 seconds and until 2 seconds before the step expires
+  ([ADR 0082](0082-waits-on-signals.md)). SmartEX's own check ignores every
+  submit until its `load` handler ran. A wait that runs out presses anyway. A
+  click on a button the page shows is not delayed.

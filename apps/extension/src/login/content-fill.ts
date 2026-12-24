@@ -26,6 +26,7 @@ import {
   accountReserveMs,
   matches,
   submitButton,
+  shownSubmit,
   accountQuietMs,
   type Control,
 } from "./content-dom";
@@ -233,7 +234,11 @@ export async function fillStep(native: NativeStep, step: FillStep) {
         (!context.submitsTaken || checked.inputs.every((other) => !other.value))
       ) {
         for (const other of queryAll(document, "button, input"))
-          if (submitButton(other) && visible(other)) context.submitsBefore.add(other);
+          if (submitButton(other) && visible(other) && !context.submitsBefore.get(other))
+            context.submitsBefore.set(
+              other,
+              document.readyState === "complete" && shownSubmit(other),
+            );
         context.submitsTaken = true;
       }
       context.shownBefore ??= new WeakSet(

@@ -96,10 +96,11 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
     chosen = [];
     shownBefore = undefined;
   };
-  // The submit buttons this document showed when a fill began, which Enter never presses
-  // (ADR 0064). A fill whose fields already hold values adds none once one fill has, so a
-  // button such a page shows only for a value is not taken as one the model saw.
-  const submitsBefore = new WeakSet<Element>();
+  // The submit buttons this document rendered when a fill began, each with whether the
+  // loaded page showed it then (`shownSubmit`), for Enter (`pressEnter`, ADR 0064). A fill
+  // whose fields already hold values adds none once one fill has, so a button such a page
+  // shows only for a value is not taken as one the model saw.
+  const submitsBefore = new WeakMap<Element, boolean>();
   let submitsTaken = false;
   let filledAttempt: string | undefined;
   /**

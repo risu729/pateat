@@ -212,3 +212,148 @@ describe("Enter submission of a form whose action is a `javascript:` URL", () =>
     expect(isolated).toEqual([0, 0]);
   });
 });
+
+describe("Enter in a form whose submit button the page draws over (SmartEX, #2039)", () => {
+  const button = () => document.querySelector<HTMLInputElement>("#go")!;
+  let readyState: DocumentReadyState;
+  beforeEach(() => {
+    readyState = "complete";
+    vi.spyOn(document, "readyState", "get").mockImplementation(() => readyState);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+  const show = async (style = "") => {
+    document.body.innerHTML = `<form><input id="password" type="password">
+      <input id="go" type="submit" value="Sign in" style="${style}"></form>`;
+    const submitted = vi.fn((event: SubmitEvent) => event.preventDefault());
+    document.querySelector("form")!.addEventListener("submit", submitted);
+    uninstall = installLoginContent();
+    await vi.advanceTimersByTimeAsync(200);
+    return submitted;
+  };
+  const missing = {
+    ok: false,
+    reason: "structural-mismatch",
+    detail: "target-missing",
+    mutation: "none",
+  };
+
+  it("presses a button that is transparent when the fill begins", async () => {
+    const submitted = await show("opacity: 0");
+    expect(await execute("fill")).toMatchObject({ ok: true });
+    expect(await execute("click")).toMatchObject({ ok: true, mutation: "possible" });
+    expect(submitted).toHaveBeenCalledOnce();
+    expect(submitted.mock.calls[0]![0].submitter).toBe(button());
+  });
+
+  it.each(["interactive", "complete"] as const)(
+    "presses one that turns transparent after the fill only when the page was still loading: %s",
+    async (state) => {
+      const submitted = await show();
+      readyState = state;
+      expect(await execute("fill")).toMatchObject({ ok: true });
+      button().style.opacity = "0";
+      readyState = "complete";
+      expect(await execute("click")).toMatchObject(
+        state === "interactive" ? { ok: true, mutation: "possible" } : missing,
+      );
+      expect(submitted).toHaveBeenCalledTimes(state === "interactive" ? 1 : 0);
+    },
+  );
+
+  it("never presses one that still shows, though the page was loading as the fill began", async () => {
+    const submitted = await show();
+    readyState = "interactive";
+    expect(await execute("fill")).toMatchObject({ ok: true });
+    readyState = "complete";
+    expect(await execute("click")).toMatchObject(missing);
+    expect(submitted).not.toHaveBeenCalled();
+  });
+
+  it("presses it again after a second fill in the loaded page", async () => {
+    const submitted = await show();
+    readyState = "interactive";
+    expect(await execute("fill")).toMatchObject({ ok: true });
+    button().style.opacity = "0";
+    readyState = "complete";
+    expect(await execute("click")).toMatchObject({ ok: true });
+    // The page refused the password in place and emptied the field.
+    document.querySelector<HTMLInputElement>("#password")!.value = "";
+    expect(await execute("fill")).toMatchObject({ ok: true });
+    expect(await execute("click")).toMatchObject({ ok: true, mutation: "possible" });
+    expect(submitted).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["interactive", "complete"] as const)(
+    "never presses one the page reveals after the fill, as a sign-up button: %s",
+    async (state) => {
+      const submitted = await show("opacity: 0");
+      readyState = state;
+      expect(await execute("fill")).toMatchObject({ ok: true });
+      button().style.opacity = "1";
+      readyState = "complete";
+      expect(await execute("click")).toMatchObject(missing);
+      expect(submitted).not.toHaveBeenCalled();
+    },
+  );
+
+  it("never presses one the page keeps inert until the fields are filled", async () => {
+    const submitted = await show();
+    button().inert = true;
+    expect(await execute("fill")).toMatchObject({ ok: true });
+    button().inert = false;
+    button().style.opacity = "0";
+    expect(await execute("click")).toMatchObject(missing);
+    expect(submitted).not.toHaveBeenCalled();
+  });
+
+  it("presses nothing when the page changes its path while it loads", async () => {
+    const submitted = await show("opacity: 0");
+    readyState = "interactive";
+    expect(await execute("fill")).toMatchObject({ ok: true });
+    const answer = execute("click");
+    await vi.advanceTimersByTimeAsync(500);
+    const path = location.href;
+    history.replaceState(null, "", "/elsewhere");
+    try {
+      dispatchEvent(new Event("load"));
+      expect(await answer).toMatchObject({
+        ok: false,
+        reason: "cancelled",
+        detail: "page-changed",
+      });
+      expect(submitted).not.toHaveBeenCalled();
+    } finally {
+      history.replaceState(null, "", path);
+    }
+  });
+
+  it("presses once the page has loaded, or after five seconds without it", async () => {
+    for (const loads of [true, false]) {
+      // eslint-disable-next-line no-await-in-loop
+      const submitted = await show("opacity: 0");
+      readyState = "interactive";
+      // eslint-disable-next-line no-await-in-loop
+      expect(await execute("fill")).toMatchObject({ ok: true });
+      const answer = execute("click");
+      // eslint-disable-next-line no-await-in-loop
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(submitted).not.toHaveBeenCalled();
+      if (loads) {
+        readyState = "complete";
+        dispatchEvent(new Event("load"));
+        // eslint-disable-next-line no-await-in-loop
+        await vi.advanceTimersByTimeAsync(0);
+        expect(submitted).toHaveBeenCalledOnce();
+      }
+      // eslint-disable-next-line no-await-in-loop
+      expect(await answer).toMatchObject({ ok: true, mutation: "possible" });
+      expect(submitted).toHaveBeenCalledOnce();
+      uninstall?.();
+      uninstall = undefined;
+      listeners.length = 0;
+      sent.length = 0;
+    }
+  });
+});
