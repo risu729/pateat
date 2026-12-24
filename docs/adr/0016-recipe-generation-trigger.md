@@ -120,6 +120,10 @@ Amended on 2026-12-11 by
 [payment pages are observed too](#amendment-2026-12-11-payment-pages-with-a-card-hint),
 not tied to a login, for the card judgement.
 
+Amended on 2026-12-24 by an agent, not confirmed by the owner (implemented):
+[a lone `number` or `tel` input that asks for a customer number](#amendment-2026-12-24-a-customer-number-in-a-number-or-tel-input)
+asks for an identifier alone too.
+
 Date: 2026-10-11
 
 ## Context
@@ -682,3 +686,39 @@ site too) and its host allows `personal-details`. A page is sent again only when
 it changes, and at most eight calls an hour go for one origin and path. No value
 of the vault or the page is sent: the description hides every number of the
 page's text. The conditions above for recipe generation are unchanged.
+
+## Amendment 2026-12-24: a customer number in a number or tel input
+
+Status: chosen by an agent for
+[issue 2261](https://github.com/risu729/pateat/issues/2261), not confirmed by
+the owner; implemented.
+
+JAL Pay's first login page asks for the JMB customer number alone, the password
+being on the next page. Its only input was never offered, because the rule for
+[pages that ask for an identifier alone](#pages-that-ask-for-an-identifier-alone)
+took no other type than `text`:
+
+```html
+<label for="inputJmbNumber">JMBお得意様番号</label>
+<input id="inputJmbNumber" name="jmbNumber" type="number" required>
+<button type="submit" disabled>次へ</button>
+```
+
+Decision: the page's only text-like input counts when it is of type `number` or
+`tel` too, both of which sites use to show a numeric keyboard, but only when its
+own texts, or else its label by layout, name the number of a customer or member:
+`番号` right after お客様, お得意様, 会員, 顧客, 契約者, 加入者, 利用者,
+ユーザー, 社員, 職員 or 学籍, or `number` right after customer, client, member,
+membership, subscriber, user, student, employee or flyer. This is stricter than
+[the 2026-11-09 amendment](#amendment-2026-11-09-an-identifier-inputs-label-by-layout-and-customer-numbers)
+is for `text`, where any `番号` or `number` it does not exclude counts, and an
+identifier word alone, such as `ログイン`, does too: these types also take
+quantities ("Number of guests"), phone numbers, a transfer's bank account
+(`振込先口座番号`) and one-time codes (`6桁の番号`), and such a page must
+neither be sent as a sign-in nor hide the site's sign-in entry.
+
+An input whose page says where its code comes from (`codeFieldSource`) or whose
+headings ask for a one-time code (`pageAsksForCode`) never counts. The words the
+2026-11-09 amendment excludes, inputs marked for another autofill field and
+sign-up forms stay out, and conditions 1, 2 and 4 still apply. Not covered: a
+number named by other words, such as a bank's `口座番号` as its login ID.
