@@ -109,7 +109,7 @@ export function createBrowserFake() {
     unusable: new Set<string>(),
     /**
      * Present elements that still show but are disabled or busy: unusable for every
-     * requirement but `present` and `shown`, as a "Verifying" button is.
+     * requirement but `present`, `shown` and `shown-input`, as a "Verifying" button is.
      */
     disabled: new Set<string>(),
     /**
@@ -313,7 +313,7 @@ export function createBrowserFake() {
             : state.ambiguous.has(value)
               ? "ambiguous"
               : ([undefined, "present"].includes(require) === false && state.unusable.has(value)) ||
-                  ([undefined, "present", "shown"].includes(require) === false &&
+                  ([undefined, "present", "shown", "shown-input"].includes(require) === false &&
                     state.disabled.has(value)) ||
                   ([undefined, "present", "input"].includes(require) === false &&
                     (require !== "input-unless-modal" || state.modal) &&

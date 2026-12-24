@@ -630,6 +630,11 @@ export type LoginReport = (
        */
       rejudge?: true;
       /**
+       * The page is the document of the `sent` route's press, with its form hidden: only the
+       * address was submitted there (ADR 0029 amendment of 2026-12-24).
+       */
+      addressOnly?: true;
+      /**
        * The judge could not decide a page with no sign and no evidence, or found it an
        * optional page after the sign-in, so the login completed on it (ADR 0029, ADR 0065);
        * with `not-sent` `no-candidates`, a page of click layers only completed it
@@ -642,11 +647,12 @@ export type LoginReport = (
        */
       disabledLeftOut?: true;
       /**
-       * Why an undecided or optional answer that would have completed the login did not:
+       * Why an answer that would have completed the login, undecided or optional, did not:
        * the page's description left out a disabled field (ADR 0029), a route's sign-in
        * input is kept hidden on it (`hidden-field`: in a new document after the login's own
        * step, on a code page, or in a closed dialog on a page with no sign; ADR 0029
-       * amendments of 2026-11-21, 2026-11-22 and 2026-12-10), or the login stopped before
+       * amendments of 2026-11-21, 2026-11-22 and 2026-12-10; also for `signed-in` where the
+       * `sent` route's press hid it, amendment of 2026-12-24), or the login stopped before
        * the password its item lacks, which an undecided answer never completes (ADR 0036).
        */
       notCompleted?: "disabled-left-out" | "hidden-field" | "password-empty";

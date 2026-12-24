@@ -519,8 +519,8 @@ with the plan check's code (such as `incompatible-role`).
   `password` route. The retry window, attempt row, spend limits, request log and
   revocation apply as for a first page; it grants no passkey signing permission.
 - `POST /v1/recipes/:recipeId/completion` takes
-  `{ version: 1, revision, route, observation, partial?, stop? }` for a page an
-  effect step of that revision led to, on the recipe's origin
+  `{ version: 1, revision, route, observation, partial?, stop?, addressOnly? }`
+  for a page an effect step of that revision led to, on the recipe's origin
   ([ADR 0027](../../docs/adr/0027-per-account-login-routes.md)) or on another
   HTTPS origin that a login's tab moved to, on any route the stored recipe has:
   of its registrable domain, or, right after a credential step (a password, a
@@ -564,15 +564,21 @@ with the plan check's code (such as `incompatible-role`).
   handler's, the button not a field the route fills, the `passkey` route's
   button, a switch, rejection, completion or other handler target) and is stored
   as a `totp` handler; a code sent to the person by email or SMS is stored as a
-  `sent-code` handler (ADR 0092) under the same checks, but from 4 one-digit
-  inputs on, and one from another source stores nothing. Both handlers of one
-  page land in the same next revision, and the answer carries it as `change`.
-  The kept and dropped handler kinds, with the reason a handler was dropped, are
-  logged without elements or values. A code the model named but the judge's own
-  checks refused (its source or the TOTP fill rule, before `addHandler`) is
-  logged the same way, and its request log's result carries why as
-  `totpDropped`, or as `sentCodeDropped` for one sent to the person: its source
-  when the page names another one (`source-other`),
+  `sent-code` handler
+  ([ADR 0092](../../docs/adr/0092-codes-and-links-sent-to-the-person.md)) under
+  the same checks, but from 4 one-digit inputs on, and one from another source
+  stores nothing. A `challenge` verdict with `link`, a page that tells the
+  person to open a mailed sign-in link, is stored as a `link` handler without an
+  element, only on the `sent` route. The page may show no input but a search box
+  and one for a code the opened link shows (source `opened-link`), which stores
+  nothing. The handlers of one page land in the same next revision, and the
+  answer carries it as `change`. The kept and dropped handler kinds, with the
+  reason a handler was dropped, are logged without elements or values. A code
+  the model named but the judge's own checks refused (its source or the TOTP
+  fill rule, before `addHandler`) is logged the same way, and its request log's
+  result carries why as `totpDropped`, or as `sentCodeDropped` for one sent to
+  the person: its source when the page names another one or the opened sign-in
+  link (`source-other`, `source-opened-link`),
   `unknown-field` or `unknown-submit` for an ID that is no element of the page,
   or `not-input`, `text-locator`, `not-code-field`, `code-too-short`,
   `several-code-fields`, `submit-not-button`, `submit-other-form` or
@@ -599,6 +605,14 @@ with the plan check's code (such as `incompatible-role`).
   account, under their own prompt version. Only a `passkey` handler is kept from
   it, through `addHandler` as above; a code is logged as not kept (`stop`), and
   `signed-in` or `rejected` stores no marker and answers `unclear`.
+- `addressOnly: true` (only with the `sent` route) marks the document of that
+  route's press, which submitted the address alone and keeps its form hidden
+  ([ADR 0029 amendment of 2026-12-24](../../docs/adr/0029-local-sign-in-state.md#amendment-an-email-form-hidden-by-the-sent-routes-press-2026-12-24)).
+  Its instructions are the usual ones, and a `challenge` keeps its handlers as
+  above; any other answer is given to the login but stores no marker and leaves
+  the page to be judged again. Its row is its own, so no verdict of another page
+  of the path answers it. With `rejudge: true`, that decides and nothing is
+  kept. Both are in the request log.
 
 Judgements are limited once the request holds a call slot, before credentials
 are resolved: `page_judgements` holds one row per recipe revision, page origin
@@ -624,9 +638,11 @@ The row is written just before the first model request, so a request the role
 refuses locally (`input-too-large`) gives the page back
 ([ADR 0027](../../docs/adr/0027-per-account-login-routes.md)). A stop's row is
 kept as `challenge` or undecided, so it answers only later stops' pages, and a
-stop's judgement counts toward the 20 a day. Rows of older revisions or of judge
-prompt versions other than the two current ones are deleted once their UTC day
-is over.
+stop's judgement counts toward the 20 a day. A page with `addressOnly` keeps its
+row under the usual prompt version with `-address-only`, which answers only a
+later such page with the same inputs, and only as `judged-challenge`. Rows of
+older revisions or of judge prompt versions other than the current ones are
+deleted once their UTC day is over.
 
 `src/claude/calls.ts` wraps every model call. Per owner it takes one of five
 call slots (`inference_locks`, freed after 90 seconds if never released; `busy`

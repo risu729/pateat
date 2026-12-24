@@ -30,9 +30,9 @@ import { detailFieldSchema, detailFieldInputs } from "./details";
  * that asks for the authenticator app's code (ADR 0081); `sent-code` fills the code sent to
  * the person by email or SMS into `field` and clicks `target`, as `totp` does (ADR 0092);
  * `detail` fills one of its inputs with a personal detail of a linked item and clicks
- * `target` (ADR 0061); `link` is a page that only says a sign-in link was sent by email,
- * after the `sent` route's press: it has no step, and the login opens the link its wait
- * brings in its own tab (ADR 0092, delivery 8).
+ * `target` (ADR 0061); `link` is a page that says a sign-in link was sent by email, after
+ * the `sent` route's press, also one that takes a code the opened link shows: it has no
+ * step, and the login opens the link its wait brings in its own tab (ADR 0092, delivery 8).
  */
 export const loginHandlerSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("passkey"), path, target: loginTargetSchema }),
@@ -69,9 +69,10 @@ export const loginHandlerSchema = v.variant("kind", [
     ),
   ),
   /**
-   * A page that only says a sign-in link was sent by email (ADR 0092, delivery 8), judged
-   * `link` after the `sent` route's press: no element of its own, so it shows when its path
-   * shows without the route's fill fields, and only a `sent` login reads it.
+   * A page that says a sign-in link was sent by email (ADR 0092, delivery 8), judged `link`
+   * after the `sent` route's press, also one with an input for a code the opened link shows
+   * (amendment of 2026-12-24): no element of its own, so it shows when its path shows with
+   * the route's fill fields hidden or gone, and only a `sent` login reads it.
    */
   v.strictObject({ kind: v.literal("link"), path }),
   /**

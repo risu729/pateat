@@ -2,6 +2,7 @@ import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 import { codeWaitPlainValueSchema, codeWaitRequestSchema } from "./code-waits";
 import { createAttemptMetadata } from "./login-attempt";
+import { recipeCompletionRequestSchema } from "./generation";
 import { parseLoginRecipe } from "./login/account";
 import { loginRecipeSchema, sentRouteSteps } from "./login/route-schema";
 import {
@@ -35,6 +36,22 @@ const recipe = {
   handlers: [{ kind: "link", path: "/check-email" }],
   maxSubmissions: 2,
 } as const;
+/** The judge request of the page its press left. */
+const judged = {
+  version: 1,
+  revision: 1,
+  route: "sent",
+  branch: "1000",
+  observation: {
+    version: 1,
+    origin: "https://login.example",
+    path: "/signin",
+    language: "en",
+    complete: true,
+    candidates: [{ id: "c1", role: "button", target: { by: "id", value: "resend" } }],
+  },
+  slots: [],
+};
 const issues = (value: unknown) =>
   v.safeParse(loginRecipeSchema, value).issues?.map((issue) => issue.message) ?? [];
 
@@ -271,5 +288,21 @@ describe("a wait for a code or a link (ADR 0092, delivery 8)", () => {
     };
     expect(v.is(codeWaitRequestSchema, request)).toBe(true);
     expect(v.is(codeWaitRequestSchema, { ...request, codeLength: 6 })).toBe(false);
+  });
+});
+
+describe("a judged page after the address alone was submitted (ADR 0029, 2026-12-24)", () => {
+  const accepts = (request: object) =>
+    v.is(recipeCompletionRequestSchema, { ...judged, ...request });
+
+  it("is marked only as true, and only on the sent route, also with `rejudge`", () => {
+    expect(accepts({})).toBe(true);
+    expect(accepts({ addressOnly: true })).toBe(true);
+    expect(accepts({ addressOnly: true, rejudge: true, partial: true })).toBe(true);
+    for (const addressOnly of [false, "true"]) expect(accepts({ addressOnly })).toBe(false);
+    for (const route of ["password", "passkey"]) {
+      expect(accepts({ route })).toBe(true);
+      expect(accepts({ route, addressOnly: true })).toBe(false);
+    }
   });
 });

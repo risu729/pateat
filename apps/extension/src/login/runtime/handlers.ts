@@ -170,7 +170,8 @@ export async function enterHandler(
           (target) => handler.target !== undefined && sameLoginTarget(target, handler.target),
         )) ||
         (handler.kind === "passkey" && typesPassword) ||
-        // A link page has no element: it shows when the route's fill fields are gone.
+        // A link page has no element: it shows when the route's fill fields are gone or
+        // hidden (`shown-input` below).
         handler.kind === "link" ||
         handler.kind === "password" ||
         handler.kind === "authenticator");
@@ -218,8 +219,19 @@ export async function enterHandler(
                     : handler.kind === "authenticator"
                       ? // Shown, and its text names an authenticator app's code (ADR 0081).
                         (["authenticator-choice"] as const)
-                      : (["shown"] as const)),
-          ...(sameForm ? routeFields.map(() => "writable" as const) : []),
+                      : handler.kind === "link"
+                        ? // No element of its own, so nothing here: one more would read each
+                          // target after it by the requirement of the one before.
+                          []
+                        : (["shown"] as const)),
+          // A link page needs the route's inputs hidden or gone: one that still shows, only
+          // disabled while the site answers the press, is the sign-in page (ADR 0092
+          // amendment of 2026-12-24).
+          ...(sameForm
+            ? routeFields.map(() =>
+                handler.kind === "link" ? ("shown-input" as const) : ("writable" as const),
+              )
+            : []),
           // Shown again as it shows when entered: a `detail` handler's inputs present and
           // its button shown, every other element shown.
           ...(again.length
@@ -300,6 +312,7 @@ export async function enterHandler(
     notShown(() => "moved", observed.path);
     return false;
   }
+  const stillShown = (state: string) => state !== "missing" && state !== "unusable";
   let offset = 0;
   const offsets = new Map<number, number>();
   let shown = observable
@@ -311,6 +324,8 @@ export async function enterHandler(
       const own = states.slice(0, entry.own);
       const rest = states.slice(entry.own);
       if (!own.every((state) => state === "unique")) return false;
+      // Several route inputs shown at once keep a link page the sign-in page too.
+      if (entry.handler.kind === "link") return !rest.some(stillShown);
       if (!entry.again) return rest.every((state) => state !== "unique");
       return (
         rest.slice(0, entry.own).every((state) => state === "unique") ||
@@ -325,7 +340,7 @@ export async function enterHandler(
       // A route field still shown beside a code page's button keeps it the sign-in page.
       const besideForm = observed.targets
         .slice(from + entry.own, from + entry.targets.length)
-        .some((state) => state === "unique");
+        .some(entry.handler.kind === "link" ? stillShown : (state) => state === "unique");
       return [...own, ...(besideForm ? ["sign-in-shown"] : [])].join(".");
     });
     return false;
@@ -485,7 +500,7 @@ export async function enterHandler(
     return true;
   }
   if (!current(rt, run)) return true;
-  // A page that only says a sign-in link was sent (ADR 0092, delivery 8): the login leaves it
+  // A page that says a sign-in link was sent (ADR 0092, delivery 8): the login leaves it
   // to the person, watched, and opens the link its wait brings in its own tab. Without a
   // wait that can bring one, the page is the person's.
   if (fresh.handler.kind === "link") {

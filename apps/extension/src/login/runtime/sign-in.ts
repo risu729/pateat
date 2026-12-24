@@ -38,6 +38,7 @@ import { learn } from "./judge";
 import { watchedCode } from "./watched-code";
 import { sentCodeLeft } from "./sent-code";
 import { readField } from "./field-read";
+import { onSentPage } from "./sent-route";
 import type { Runtime } from "./state";
 
 /**
@@ -290,9 +291,14 @@ export async function readSignInState(
   let username: string | undefined;
   // A login that stops before its item's missing password is not signed in by its
   // username in the header or navigation (E2): the page after the identifier may show it
-  // before the sign-in (ADR 0036). The username is not read for it at all.
+  // before the sign-in (ADR 0036). Nor is a `sent` login by the address on the page its
+  // press left, still on a sign-in path: only the address was submitted, and the page names
+  // it to say where the link or code went (ADR 0029 amendment of 2026-12-24). The username
+  // is not read for either at all.
+  const addressSent =
+    onSentPage(rt, run) && routeSignInPaths(recipe, metadata.route).includes(observed.path);
   const usernameField =
-    metadata.stopAt === undefined
+    metadata.stopAt === undefined && !addressSent
       ? loginUsernameFieldId(authorized.connection, metadata.account.itemId)
       : undefined;
   if (usernameField) {

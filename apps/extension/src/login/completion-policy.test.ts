@@ -299,6 +299,50 @@ describe("judgedCompletionResult", () => {
   );
 });
 
+describe("the page whose `sent` press hid its form (ADR 0029 amendment of 2026-12-24)", () => {
+  const judged = {
+    reading: candidate.reading,
+    completes: false,
+    stopHeld: false,
+    route: "sent",
+    addressOnly: true,
+  } as const;
+
+  it("completes nothing, not even on the judge's signed-in, and leaves the rest as it was", () => {
+    const signedIn = { ...judged, verdict: "signed-in" } as const;
+    expect(judgedCompletionResult(signedIn)).toEqual({ result: "unknown", confirmed: false });
+    expect(judgedCompletionResult({ ...signedIn, addressOnly: false })).toEqual({
+      result: "authenticated",
+      confirmed: true,
+    });
+    // A page with a sign of another sign-in step is the person's, as an undecided one is.
+    expect(
+      judgedCompletionResult({ ...signedIn, reading: { decision: "continuing", confirmed: true } }),
+    ).toEqual({ result: "challenge", confirmed: false });
+    for (const [verdict, result] of [
+      ["challenge", "challenge"],
+      ["rejected", "credential-rejected"],
+      ["unclear", "unknown"],
+    ] as const)
+      for (const addressOnly of [true, false])
+        expect(judgedCompletionResult({ ...judged, verdict, addressOnly })).toEqual({
+          result,
+          confirmed: false,
+        });
+  });
+
+  it("does not complete on a path judged signed in before", () => {
+    expect(
+      judgedCompletionResult({
+        ...judged,
+        verdict: "unclear",
+        reason: "judged-signed-in",
+        completes: true,
+      }),
+    ).toEqual({ result: "unknown", confirmed: false });
+  });
+});
+
 describe("a stop that holds the completion", () => {
   it("names the missing password, but not for a login past its passkey button (ADR 0060)", () => {
     const held = { completes: false, stopHeld: true } as const;

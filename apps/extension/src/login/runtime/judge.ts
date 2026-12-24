@@ -37,6 +37,7 @@ import { effectful, settledHere, terminal } from "./attempt-state";
 import { failureRejects, observe, passkeyStepAnswered, toStop } from "./reconcile";
 import { afterOwnStep, inOwnStepDocument, passkeyButton, readSignInState } from "./sign-in";
 import { onLoginStart, routeOf, takeOver } from "./continuation";
+import { onSentPage } from "./sent-route";
 import { DESCRIBED_WATCHES, WATCH_MS } from "./constants";
 import type { Runtime } from "./state";
 
@@ -497,9 +498,13 @@ export async function learn(
   // sign-in dialog in the step's own document and either asks to confirm the sign-in in
   // another modal dialog (amendment of 2026-12-09, #1674) or shows the signed-in page with
   // no modal open, its closed dialogs keeping the inputs hidden (amendment of 2026-12-10).
+  // Nor does one only hidden in the document of the `sent` route's press, which submitted
+  // the address alone: a site hides its email form there to say that it sent a link or a
+  // code, as platform.claude.com's does (amendment of 2026-12-24, #2049).
   const noSign = reading?.decision === "judge";
+  const sentPage = onSentPage(rt, run);
   const field =
-    afterOwnStep(rt, run) || (reading?.decision === "continuing" && reading.asksCode)
+    afterOwnStep(rt, run) || sentPage || (reading?.decision === "continuing" && reading.asksCode)
       ? ("shown-input" as const)
       : noSign
         ? ("input-unless-closed-dialog" as const)
@@ -687,6 +692,10 @@ export async function learn(
   // code field. A page beside the sign-in form never gets here, as its route input shows.
   // The step's and the watch's page limits bound it.
   const rejudge = closedDialogField && codeSource === "";
+  // Where the `sent` route's press hid the form, only the address was submitted: the service
+  // is told, so it keeps no marker or `signed-in` of such a page, and not even the judge's own
+  // `signed-in` completes the login there (ADR 0029 amendment of 2026-12-24).
+  const addressOnly = sentPage && hiddenField;
   // A code page whose marker shows keeps the earlier rule.
   if (markerShown && !rejudge) return notSent("marker-shown");
   const left = pagesLeft(run.metadata, operationId);
@@ -721,6 +730,7 @@ export async function learn(
       ...detail,
       ...(watchedPage ? { watched: true as const } : {}),
       ...(rejudge ? { rejudge: true as const } : {}),
+      ...(addressOnly ? { addressOnly: true as const } : {}),
       ...(disabledLeftOut ? { disabledLeftOut: true as const } : {}),
       ...(beside ? { beside: true as const } : {}),
       ...timed,
@@ -751,7 +761,13 @@ export async function learn(
       disabledLeftOut ? true : undefined,
       undefined,
       judged.slots,
-      ...(rejudge ? [undefined, true as const] : beside ? [true as const] : []),
+      ...(addressOnly
+        ? [undefined, rejudge ? (true as const) : undefined, true as const]
+        : rejudge
+          ? [undefined, true as const]
+          : beside
+            ? [true as const]
+            : []),
     )
     .finally(spin.stop);
   // The judge's pairings of the page's secret questions with the account's fields, kept
@@ -838,7 +854,11 @@ export async function learn(
       ...(reason ? { reason } : {}),
       ...(added ? { takenOver: false } : {}),
       ...(completes ? { completed: true } : {}),
-      ...(notCompleted ? { notCompleted } : {}),
+      ...(notCompleted
+        ? { notCompleted }
+        : addressOnly && verdict === "signed-in"
+          ? { notCompleted: "hidden-field" as const }
+          : {}),
     });
   if (movedOn || !current(rt, run)) return true;
   const { result, confirmed } = judgedCompletionResult({
@@ -851,6 +871,7 @@ export async function learn(
     stopAt: run.metadata.stopAt,
     sent,
     afterAnswer: failureRejects(rt, run),
+    addressOnly,
   });
   // The page after the final advance before a stop just past the plan's last step, not
   // found signed in or rejected and with no handler taken over, takes the login to its

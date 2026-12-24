@@ -27,6 +27,13 @@ export async function judgementsToday(backend: GenerationBackend, recipeId: stri
 }
 
 /**
+ * The prompt version a page of `addressOnly` (ADR 0029 amendment of 2026-12-24) keeps its
+ * judgement under: the usual judge's, marked, so its row never answers another page of the
+ * path, nor theirs it.
+ */
+export const addressOnlyVersion = (usualVersion: string) => `${usualVersion}-address-only`;
+
+/**
  * One generated recipe per origin and start path, so devices generating together
  * converge on it, and a page where another recipe of the origin does not start gets its
  * own (ADR 0016, "Pages where no recipe starts").

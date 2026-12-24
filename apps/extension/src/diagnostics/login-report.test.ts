@@ -127,8 +127,27 @@ describe("a login's recipe.judge line", () => {
     );
   });
 
-  // The problems contract does not know `rejudge`; a service refuses a line with it.
-  it("keeps rejudge on the device, so a judge problem line passes any service", () => {
+  it("says when only the address was submitted (ADR 0029 amendment of 2026-12-24)", () => {
+    const log = vi.fn(async () => undefined);
+    createLoginReporter({ log })({
+      type: "judge",
+      tabId: 7,
+      origin: "https://member.example",
+      recipeId: "gen-0123",
+      recipeRevision: 2,
+      route: "sent",
+      verdict: "signed-in",
+      addressOnly: true,
+    } satisfies LoginReport);
+    expect(log).toHaveBeenCalledWith(
+      "recipe.judge",
+      expect.objectContaining({ verdict: "signed-in", addressOnly: true }),
+      expect.anything(),
+    );
+  });
+
+  // The problems contract knows neither flag; a service refuses a line with one.
+  it("keeps rejudge and addressOnly on the device, so a judge problem line passes any service", () => {
     const line = problemLine({
       time: 1_795_000_000_000,
       level: "warn",
@@ -139,9 +158,11 @@ describe("a login's recipe.judge line", () => {
         verdict: "unclear",
         reason: "timeout",
         rejudge: true,
+        addressOnly: true,
       },
     });
     expect(line?.fields).not.toHaveProperty("rejudge");
+    expect(line?.fields).not.toHaveProperty("addressOnly");
     expect(v.is(problemEntrySchema, { seq: 1, ...line })).toBe(true);
   });
 });
