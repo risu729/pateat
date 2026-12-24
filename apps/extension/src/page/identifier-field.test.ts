@@ -126,8 +126,28 @@ describe("identifierInput", () => {
       expect(
         asks(`<label>${label}<input type="${type}" name="memberNumber"></label>`),
       ).toBeUndefined();
+    for (const label of [
+      "電話番号",
+      "Phone",
+      "人数",
+      "PIN",
+      "認証コード",
+      "振込先口座番号",
+      "郵便番号",
+      "Enter your member number to subscribe to the newsletter",
+    ])
+      expect(
+        asks(`<h2>${label}</h2><div><input type="${type}" name="memberNumber"></div>`),
+      ).toBeUndefined();
     expect(
-      asks(`<h2>電話番号</h2><div><input type="${type}" name="memberNumber"></div>`),
+      asks(
+        `<span id="l">Phone</span><div><input type="${type}" aria-labelledby="l" name="memberNumber"></div>`,
+      ),
+    ).toBeUndefined();
+    expect(
+      asks(
+        `<span id="l">電話番号</span><div><input type="${type}" aria-labelledby="l" placeholder="会員番号"></div>`,
+      ),
     ).toBeUndefined();
     // A phone or code word in the name leaves it out whatever the label says.
     expect(asks(`<label>会員番号<input type="${type}" name="tel"></label>`)).toBeUndefined();
