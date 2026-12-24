@@ -3,10 +3,7 @@ import {
   type LoginAttemptMetadata,
   type ChooserClick,
   type PageKind,
-  type LoginChooserRecipe,
-  type LoginRecipe,
   type LoginRoute,
-  type LoginEntryRecipe,
   type LogoutPurpose,
   type LoginDetail,
 } from "@pateat/contracts";
@@ -14,132 +11,46 @@ import type { AttemptSpans } from "./spans";
 import type { AttemptMethods } from "./methods";
 import type { ConfirmStop } from "./confirm-state";
 import type { ServiceTiming } from "../../service/transport";
-import { type ListMissReport as ListMiss, type ExecutionDetail, type LaterMiss } from "../wire";
+import { type ListMissReport as ListMiss, type LaterMiss } from "../wire";
 import { type AskReason } from "../choice-wire";
 import { type PauseLength } from "../pause";
 import { decideSignInState, type ReshownMiss, type SignInSigns } from "../sign-in-state";
 import type { AlertMiss } from "../../page/sign-in-state";
 import { type LogoutSource } from "../switch";
 import type { LeftOutCards } from "../detail-wire";
+import type {
+  AccountSource,
+  AdvanceMiss,
+  MoveMiss,
+  PolicyChangeCause,
+  RouteChange,
+  StopCause,
+} from "./report-causes";
+import type {
+  GenerationOutcome,
+  PageSampleOutcome,
+  RecipeRepairClaim,
+  UsernameTooLong,
+} from "./report-outcomes";
 
-/**
- * Why a login's move to another origin did not complete it (ADR 0022): no step or second
- * factor fits the move, the account has no username to look for, the page went away or
- * could not be read, it shows a sign-in step or asked for a passkey, or it never read
- * quiet twice.
- */
-export type MoveMiss =
-  | "no-factor"
-  | "no-vault-match"
-  | "no-username"
-  | "page-gone"
-  | "unreadable"
-  | "sign-in-shown"
-  | "passkey-request"
-  | "not-quiet";
-
-/**
- * Why a page is not sent now: no paired service, its request is in flight, or a request
- * for it reached the model within the retry window (ADR 0016).
- */
-export type GenerationHold = "not-connected" | "sending" | "sent";
-
-/**
- * What came of a repeat login's signed-in page sample (ADR 0029, owner 2026-10-18 08:05
- * UTC): `not-due` when none is due (this device sent one of the recipe and branch in the
- * last 30 days, or no service is paired), `not-sent` with why when one was due but the page
- * could not be described, the sample recorded, or the site was excluded before it left,
- * `kept`, `recent`, `gone` or `refused` for the service's answer (it logged the page, had a
- * sample already, no longer holds the recipe revision, or turned the page away), `failed`
- * with the transport's code.
- */
-export type PageSampleOutcome =
-  | { outcome: "not-due"; reason?: string }
-  | { outcome: "not-sent"; reason: string }
-  | { outcome: "kept" | "recent" | "gone" | "refused" }
-  | { outcome: "failed"; reason: string };
-
-/**
- * Whether a repair of a recipe the chosen item cannot run may be sent (ADR 0058 A, amended
- * by ADR 0041): `claimed`, with `release` to drop the claim for a request that never reached
- * the model; `not-due` when no service is paired (`not-connected`) or this device sent one
- * for the recipe and route in the last 3 days; `not-sent` when the claim could not be recorded first
- * (`storage-unavailable`).
- */
-export type RecipeRepairClaim =
-  | { outcome: "claimed"; release(): Promise<void> }
-  | { outcome: "not-due" | "not-sent"; reason?: string };
-
-/**
- * What came of one page offered for generation: the model's recipe, with the fields its
- * custom slots name remembered for `slotFields` and the recipe cache pulled once (a failed
- * pull is not reported, so the cache may not hold it yet: a continuation's login takes the
- * returned recipe itself), or its abstention, a failure or refusal with its code, or why
- * nothing was sent, for the local log. `retry` marks a page left free to send again: its
- * request did not reach the model, or it was not sent because no service is paired,
- * storage could not be written or a request for it is still in flight (ADR 0016); a
- * continuation's login then gives its request back for a later document to send (ADR
- * 0018). A continuation of a revoked or since-changed recipe is not marked.
- */
-export type GenerationOutcome =
-  /** A route recipe, or a chooser recipe for a list of accounts (ADR 0028). */
-  (
-    | { outcome: "recipe"; recipe: LoginRecipe | LoginChooserRecipe }
-    | {
-        outcome: "abstained" | "failed" | "unavailable" | "skipped";
-        reason: string;
-        retry?: true;
-      }
-    | {
-        outcome: "failed";
-        reason: "invalid-output";
-        /** Which check refused the model's output (`json`, `schema` or `plan`). */
-        check: "json" | "schema" | "plan";
-        /** The plan check's code or the output format's issue. */
-        detail?: string;
-        /** For an output format issue: where in the output it was. */
-        path?: string;
-        /** Refused output came from a model call, so the page is never left free. */
-        retry?: never;
-      }
-  ) &
-    ServiceTimed;
-
-/** What came of a page sent as a site's sign-in entry (ADR 0031): its entry recipe, or not. */
-export type EntryGenerationOutcome =
-  | ({ outcome: "recipe"; recipe: LoginEntryRecipe } & ServiceTimed)
-  | Exclude<GenerationOutcome, { outcome: "recipe" }>;
-
-/** A saved username's length and the most a page's account fields take, in UTF-16 units. */
-export type UsernameTooLong = { length: number; maxLength: number };
-
-/** How long a request that reached the service took, for the local log (ADR 0019). */
-export type ServiceTimed = { timing?: ServiceTiming };
-
-/**
- * Why an advance whose next step is on its own path was not confirmed, for the log only
- * (ADR 0019): per next target, joined by `.`, its state just before the advance
- * (`TargetState`, or `unmeasured`), its state when the advance settled, and the check that
- * decided that (`TargetCheck`), and whether the page was on the step's path. Codes only.
- */
-export type AdvanceMiss = {
-  advanceBefore: string;
-  advanceAfter: string;
-  advanceWhy: string;
-  advancePath: "same" | "other";
-};
-
-/**
- * Coordinator is packaged production code. Production admits only `sites` documents and
- * uses `recipes`; the loopback probe adapter and its controls exist only in the probe build.
- * Account metadata comes from each live settings read; values come from `fields` per fill.
- */
-/**
- * How a login's account was chosen (ADR 0013, ADR 0021): the saved default, the only match,
- * a pick in the popup, an account switch's pick (ADR 0063), or the account the page set in
- * its input (ADR 0028).
- */
-export type AccountSource = "default" | "match" | "pick" | "switch" | "site-value";
+export type {
+  AccountSource,
+  AdvanceMiss,
+  GenerationHold,
+  MoveMiss,
+  PolicyChange,
+  PolicyChangeCause,
+  RouteChange,
+  StopCause,
+} from "./report-causes";
+export type {
+  EntryGenerationOutcome,
+  GenerationOutcome,
+  PageSampleOutcome,
+  RecipeRepairClaim,
+  ServiceTimed,
+  UsernameTooLong,
+} from "./report-outcomes";
 
 /**
  * A value-free account of what the runtime decided, for the local log (ADR 0019). The
@@ -906,81 +817,6 @@ export type LoginReport = (
    */
   url?: string | undefined;
 };
-
-/**
- * Why a login changed route (ADR 0034): to the `passkey` route because the page asked for
- * a passkey by itself (`page-request`); back to its password variant because that request
- * went away before the answer (`request-missing`), the item could not answer it
- * (`answer-failed`), the recipe's rejection showed after the answer (`sign-in-rejected`),
- * or the sign-in form still showed after the answer (`sign-in-shown`); or from the `passkey`
- * route to the `password` route of the layout its button led to, which asks for the account
- * first (`passkey-button`, ADR 0060 amendment of 2026-11-18). `identifier-first` is no
- * change of route: the `passkey` login types the account identifier with its recipe's
- * `password` route fills before its button, which the page kept disabled until then (ADR
- * 0027 amendment of 2026-12-11).
- */
-export type RouteChange =
-  | "identifier-first"
-  | "passkey-button"
-  | "page-request"
-  | "request-missing"
-  | "answer-failed"
-  | "sign-in-rejected"
-  | "sign-in-shown";
-
-/**
- * What withdrew a running login's authorization (`POLICY_CHANGED`): a settings sync or a
- * save on the settings page; a settings revision other than the login's, or settings that
- * could not be read; a plan the
- * settings or vault no longer allow; a vault snapshot replaced before delivery; a
- * vault field that could not be read; or a recipe that no longer runs a resumed login.
- */
-export type PolicyChangeCause =
-  | "settings-synced"
-  | "settings-saved"
-  | "settings-revision"
-  | "settings-unavailable"
-  | "plan"
-  | "vault-replaced"
-  | "field-unavailable"
-  // Automatic login of the site was paused (ADR 0062).
-  | "paused"
-  | "recipe-changed";
-
-export type PolicyChange = { cause: PolicyChangeCause; reason?: string };
-
-/**
- * Why a login failed or was cancelled, for the log (ADR 0019): its step's elements did not
- * show in time (`elements-timeout`), a code page neither submitted the code nor took the
- * click (`code-not-submitted`), no operation could be built (`no-operation`), the operation
- * no longer validated (`operation-invalid`), a field had no binding (`slot-unbound`), the
- * page did not answer or its answer failed its check (`no-answer`), a code page said it
- * submitted the code itself but no check confirmed it (`page-submitted`), the document
- * could not be reached, as when a submit replaced it (`document-gone`), the login's item
- * could not answer its page's own passkey request (`answer-failed`, ADR 0034), the page
- * showed a CAPTCHA, so its click was left to the person (`captcha-shown`, ADR 0029), the
- * page after an effect step settled as unknown while it still showed the sign-in form
- * (S1) with no failure that acted, or while the judge gate held it back for a route's
- * sign-in input it found there, even hidden (`sign-in-shown`, ADR 0029 and its amendment
- * of 2026-12-09), the value of an identifier
- * split over several inputs did not fit them, so the page was left to the person
- * (`identifier-unfit`, ADR 0089), or the page's own reason
- * (`ExecutionDetail`), including the fixed check that rejected a fill (ADR 0010).
- */
-export type StopCause =
-  | "elements-timeout"
-  | "answer-failed"
-  | "code-not-submitted"
-  | "no-operation"
-  | "operation-invalid"
-  | "slot-unbound"
-  | "no-answer"
-  | "page-submitted"
-  | "document-gone"
-  | "captcha-shown"
-  | "sign-in-shown"
-  | "identifier-unfit"
-  | ExecutionDetail;
 
 /**
  * Whether a report goes beyond the local log: to the badge, the first-login result, the

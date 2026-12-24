@@ -79,6 +79,11 @@ import type { SettingsRuntime, LoginRuntimeOptions } from "./deps";
 
 export { LOGIN_SITE_WAIT_ALARM } from "./constants";
 
+/**
+ * Coordinator is packaged production code. Production admits only `sites` documents and
+ * uses `recipes`; the loopback probe adapter and its controls exist only in the probe build.
+ * Account metadata comes from each live settings read; values come from `fields` per fill.
+ */
 export function createLoginRuntime(settings: SettingsRuntime, options: LoginRuntimeOptions) {
   const rt = createRuntimeState(settings, options);
   startRuntime(rt);
