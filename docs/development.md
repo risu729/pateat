@@ -237,8 +237,10 @@ stale-document checks. `admit-start.ts` keeps the order of its phase and calls
 `admit-plan.ts`, `admit-unfit.ts`, `admit-list.ts`, `admit-ready.ts` and
 `admit-attempt.ts`, checking again for a stale document after each one it waited
 for. `admit-recipe.ts` does the same with `admit-layouts.ts`, `admit-later.ts`
-and `admit-watch.ts`, which calls `admit-offer.ts`. Every runtime module stays
-within the 1,000-line limit.
+and `admit-watch.ts`, which calls `admit-offer.ts`. `admit.ts` calls
+`admit-confirming.ts`, `admit-frames.ts` and `admit-move.ts`, whose answers it
+checks the same way before it goes on. Every runtime module stays within the
+1,000-line limit.
 Cross-tab holds, admission record phases and the relogin guard use pure
 decisions with separate tests; see
 [policy inputs](#login-runtime-policy-inputs).
@@ -739,6 +741,13 @@ reads, and `admit-record-policy.exhaustive.test.ts` runs the phases in
 admission's order over the record states and outcomes the schema allows, with a
 stand-in for the caller's reads. It leaves out autofill records and the finer
 exceptions of a held site.
+
+`login/runtime/admit-policy.ts` decides whether a tab's login in another frame
+keeps a document from its own, whether an announcement repeats an earlier one,
+and whether the document's time for its next login starts again. The caller
+reads the SSO flow's requested announcement once before it asks, because that
+read forgets the request. `admit-policy.exhaustive.test.ts` walks their facts,
+except the two questions about a login in a frame that it names.
 
 `login/runtime/admit-recipe-policy.ts` decides which revision of its recipe a
 resumed login goes on with, whether a page offered for generation is held back
