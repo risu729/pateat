@@ -82,6 +82,18 @@ export function holdsFixed(style: CSSStyleDeclaration): boolean {
 }
 
 /**
+ * Whether an element of computed `style` is the containing block of a descendant placed
+ * by `position`: any for one in flow or `relative` or `sticky`, a positioned one or the
+ * root element (`root`, whose box the initial containing block stands for) for an
+ * absolutely placed one, and only one that {@link holdsFixed} for a fixed one.
+ */
+export function holds(position: string, style: CSSStyleDeclaration, root: boolean): boolean {
+  if (position === "fixed") return holdsFixed(style);
+  if (position === "absolute") return root || style.position !== "static" || holdsFixed(style);
+  return true;
+}
+
+/**
  * The elements `element` is drawn through, itself first, in the flat tree ({@link
  * flatParent}): each element around it up to the first in the top layer ({@link
  * inTopLayer}), through the slot that shows an element of a shadow host's own tree and

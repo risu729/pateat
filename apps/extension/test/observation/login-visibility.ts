@@ -197,6 +197,105 @@ export function registerLoginVisibility({
     );
     expect(presence(root.querySelector<HTMLInputElement>("#code")!)).toBe("visible");
   });
+  it("leaves out an input that an element of no size around it cuts off (Money Forward ID, 2026-12-24)", () => {
+    // Its email page keeps a password input for password managers in a 0 by 0 box.
+    const password = `<input id="p" type="password" autocomplete="current-password">`;
+    const form = (kept: string) =>
+      `<form id="f"><label for="u">Email</label><input id="u" type="email" autocomplete="username">
+        ${kept}<button id="go">Sign in</button></form>`;
+    const ids = (html: string) => {
+      page(html);
+      const observation = observe();
+      expect(observation.complete, html).toBe(true);
+      return observation.candidates.map((candidate) => candidate.target.value);
+    };
+    const box = (style: string, inside = password) =>
+      `<div id="box" style="${style}">${inside}</div>`;
+    for (const kept of [
+      box("width:0;height:0;overflow:hidden"),
+      box("height:0;overflow:hidden"),
+      box("width:0;overflow:clip"),
+      box("height:1px;overflow:auto"),
+      box("height:0;overflow:hidden", `<div><span>${password}</span></div>`),
+      box(
+        "position:relative;height:0;overflow:hidden",
+        `<div style="position:absolute">${password}</div>`,
+      ),
+    ]) {
+      expect(ids(form(kept)), kept).toEqual(["u", "go"]);
+      expect(presence(document.querySelector<HTMLInputElement>("#p")!), kept).toBe("absent");
+    }
+    for (const kept of [
+      password,
+      // Nothing is cut off: no `overflow`, an inline box, or a box with room.
+      box("width:0;height:0"),
+      `<span style="overflow:hidden">${password}</span>`,
+      box("height:60px;overflow:hidden"),
+      // Placed outside the box that cuts off its own content.
+      box("height:0;overflow:hidden", `<div style="position:absolute">${password}</div>`),
+    ])
+      expect(ids(form(kept)), kept).toEqual(["u", "p", "go"]);
+    // `overflow` does not apply to a table's row.
+    page(`<form id="f"><input id="u" type="email"><table><tr id="box"
+        style="position:relative;height:0;overflow:hidden"><td style="padding:0"><div
+          style="position:absolute">${password}</div></td></tr></table>
+      <button id="go">Sign in</button></form>`);
+    expect(document.querySelector("#box")!.getBoundingClientRect().height).toBeLessThan(2);
+    expect(presence(document.querySelector<HTMLInputElement>("#p")!)).toBe("visible");
+    // The body's `overflow` is the viewport's, as while a dialog keeps the page from scrolling.
+    document.body.style.cssText = "height:0;overflow:hidden";
+    try {
+      expect(ids(form(password))).toEqual(["u", "p", "go"]);
+    } finally {
+      document.body.style.cssText = "";
+    }
+    // A button in such a box is still pressed, so it stays.
+    page(
+      `<form id="f"><input id="u" type="email">${box("height:0;overflow:hidden", `<button id="go">Sign in</button>`)}</form>`,
+    );
+    expect(observe().candidates.map((candidate) => candidate.target.value)).toEqual(["u", "go"]);
+  });
+
+  it("keeps an input whose box is opening from no height", () => {
+    page(`<form id="f"><input id="u" type="email">
+      <div id="box" style="height:0;overflow:hidden"><input id="p" type="password"></div>
+      <button id="go">Sign in</button></form>`);
+    const input = document.querySelector<HTMLInputElement>("#p")!;
+    const opening = document.querySelector("#box")!;
+    expect(presence(input)).toBe("absent");
+    const animation = opening.animate([{ height: "0px" }, { height: "60px" }], { duration: 5000 });
+    animation.pause();
+    expect(opening.getBoundingClientRect().height).toBe(0);
+    expect(presence(input)).toBe("visible");
+    animation.cancel();
+    expect(presence(input)).toBe("absent");
+  });
+
+  it("keeps an input in a grid's row that is opening, and reads shadow trees and dialogs", () => {
+    page(`<div id="grid" style="display:grid;grid-template-rows:0fr">
+      <div style="display:contents"><div id="box" style="overflow:hidden;min-height:0">
+        <input id="p" type="password"></div></div></div>`);
+    const input = () => document.querySelector<HTMLInputElement>("#p")!;
+    expect(presence(input())).toBe("absent");
+    const animation = document
+      .querySelector("#grid")!
+      .animate([{ gridTemplateRows: "0fr" }, { gridTemplateRows: "1fr" }], { duration: 5000 });
+    animation.pause();
+    expect(document.querySelector("#box")!.getBoundingClientRect().height).toBe(0);
+    expect(presence(input())).toBe("visible");
+    animation.cancel();
+    // The slot's box in the shadow tree cuts off what the host holds.
+    page(`<div id="host"><input id="p" type="password"></div>`);
+    shadow("#host", `<div style="height:0;overflow:hidden"><slot></slot></div>`);
+    expect(presence(input())).toBe("absent");
+    // A modal dialog is in the top layer, which the elements around it do not cut.
+    page(
+      `<div style="height:0;overflow:hidden"><dialog><input id="p" type="password"></dialog></div>`,
+    );
+    document.querySelector("dialog")!.showModal();
+    expect(presence(input())).toBe("visible");
+  });
+
   it("names the first cause of an incomplete observation, without page text (ADR 0019)", () => {
     const gap = (html: string, inShadow?: string) => {
       page(html);

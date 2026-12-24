@@ -4,7 +4,7 @@ import {
   drawnOpacity,
   drawnThrough,
   filterOpacity,
-  holdsFixed,
+  holds,
   MIN_CARD_INPUT_OPACITY,
   type Point,
   transparent,
@@ -91,18 +91,6 @@ const AREA_ROUNDING_PX = 1;
 
 /** The `overflow` values whose box the person can scroll. */
 const scrolls = new Set(["auto", "scroll"]);
-
-/**
- * Whether an element of computed `style` is the containing block of a descendant placed
- * by `position`: any for one in flow or `relative` or `sticky`, a positioned one or the
- * root element (`root`, whose box the initial containing block stands for) for an
- * absolutely placed one, and only one that {@link holdsFixed} for a fixed one.
- */
-function holds(position: string, style: CSSStyleDeclaration, root: boolean): boolean {
-  if (position === "fixed") return holdsFixed(style);
-  if (position === "absolute") return root || style.position !== "static" || holdsFixed(style);
-  return true;
-}
 
 /**
  * Whether an element of computed `style` applies any containment (`contain`,

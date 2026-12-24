@@ -3755,8 +3755,10 @@ in a page footer without footer markup, as on dアカウント's login page
 makes the page incomplete (agent fix, local tests only; not checked in the
 owner's Chrome). Links are context only: the plan check accepts only a button as
 the page action. Known limits: a read-only username shown again on a password
-step makes that step incomplete, and honeypot inputs moved to the right or
-clipped by `overflow: hidden` stay candidates. `extractSignedInObservation`
+step makes that step incomplete, and honeypot inputs moved to the right, or
+clipped by `overflow: hidden` other than by an element of no size around them
+([ADR 0018](adr/0018-recipe-generation-route.md#amendment-2026-12-24-an-input-its-page-cuts-off)),
+stay candidates. `extractSignedInObservation`
 describes the page after a generated recipe's final submission the same way, but
 over the whole page: every field, then buttons and links up to 48 candidates,
 listed in document order. A field it cannot describe marks it incomplete, except
