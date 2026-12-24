@@ -1703,9 +1703,12 @@ the page apart (one task on a hidden page; `nextFrame` in `src/page/frames.ts`,
 run before the next. A field that already holds its value, as a password field
 filled earlier holds it behind its mask, is left as it is, with no focus, key or
 event (owner decision, 2026-10-18, after a Cloudflare login filled fields that
-already held the values again). That is a known limit for a page that keeps its
-own copy of a value and never saw one the browser restored without an event, or
-one an earlier fill typed but stopped before `change` and blur, which may then
+already held the values again), except a login's password or Hidden value in a
+password input, which gets focus and then blur alone, so that a page that
+encodes it as the field is left does so (below). Leaving a field as it is is a
+known limit for a page that keeps its own copy of a value and never saw one the
+browser restored without an event, or one an earlier fill typed but stopped
+before `change` and blur, which may then
 submit it empty. Any other field is typed as a keyboard would type it: focus
 without scrolling, which blurs the field before; a field that already holds text
 is cleared first (`beforeinput` and `input` of type `deleteContentBackward`);
@@ -1754,6 +1757,16 @@ page that masks or upper-cases what is typed leaves it; any other substitution
 or reordering, such as `1234` into `1235`, is refused (owner, 2026-11-08 06:57
 UTC,
 [ADR 0010 amendment](adr/0010-inference-field-hints.md#amendment-2026-11-08-same-length-rewrites-only-change-case-width-or-mask)).
+One exception: when a login's fill types a whole password or Hidden value into
+an input of type `password`, any other value of the same length is kept too if
+no key was cancelled and the input held exactly the typed value as it was first
+left after the last character, by the page or by Pateat, as a bank's page that
+encodes a password as its field is left does (owner, 2026-12-24 14:37 UTC,
+[#1325](https://github.com/risu729/pateat/issues/1325)). A rewrite before the
+field is left, and one that changes the value again between the two checks, stay
+refused, as does any in another kind of field, a code, a card's value, a
+secret's chosen characters or a confirmation page's fill
+([ADR 0010 amendment](adr/0010-inference-field-hints.md#amendment-2026-12-24-a-password-the-page-encodes-as-its-field-is-left)).
 Since the owner's decision on 2026-11-07 at 03:45 UTC, a value changed only by
 inserting ASCII spaces (U+0020) and hyphen-minus (U+002D) is kept too: removing
 only the inserted characters must give exactly the typed value, with its

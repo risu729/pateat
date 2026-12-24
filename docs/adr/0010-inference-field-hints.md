@@ -21,8 +21,11 @@ the login item's slots with these hints too
 Amended on 2026-11-07 with fixed fill-rejection diagnostics (implementation
 detail; see below). Amended the same day for cleared filled inputs and for the
 owner's 03:45 UTC separator-insertion decision, implemented below. Amended on
+2026-11-08 for rewrites of the same length (owner's decision, below). Amended on
 2026-12-09 for a form the page sets up once it has loaded (an agent's fix of
-[issue 1962](https://github.com/risu729/pateat/issues/1962), below).
+[issue 1962](https://github.com/risu729/pateat/issues/1962), below). Amended on
+2026-12-24 for a password the page encodes as its field is left (owner's
+decision, implemented below).
 
 Date: 2026-10-10
 
@@ -254,7 +257,8 @@ and blur applies this rule as for any rewrite. A rewrite neither fold covers,
 such as hiragana into katakana or `-` into `ー`, is now refused. The check runs
 after the last character and again after `change` and blur, together with the
 `maxlength` limit and the separator exception above. No site-specific rule or
-wait is added.
+wait is added. The amendment of 2026-12-24 below makes one exception for a
+login's password inputs.
 
 ## Amendment 2026-12-09: a form set up once the page loaded
 
@@ -296,3 +300,87 @@ no wait: `load` is a signal the fill reads, not one it waits for. A page whose
 script runs its reset after the fill's check has passed, as one that sets its
 form up more than half a second after the values went in, is still caught only
 by the check before the click, which reconciles as before.
+
+## Amendment 2026-12-24: a password the page encodes as its field is left
+
+[Issue 1325](https://github.com/risu729/pateat/issues/1325): a bank's sign-in
+page replaces each character of its security number and password, both in
+password inputs, by another one when focus leaves the field, from a table that
+differs on each load, and the bank's server turns them back. A person's typing
+is replaced in the same way. Since the amendment of 2026-11-08
+([PR 1420](https://github.com/risu729/pateat/pull/1420)) the fill refused both
+fields as `typed-refused`.
+
+On 2026-12-24 at 14:37 UTC the owner was asked, for that site, "May a password
+be sent that the page replaces with other characters when its field is left?"
+and chose "Allow it only in password fields" (translated from Japanese), over
+leaving the sign-in to the person and over keeping every rewrite of the same
+length again.
+
+The rule: a held value of the typed value's code-point length is kept, whatever
+its characters, only when all of these hold.
+
+- A login's fill types a whole password or a Bitwarden Hidden field's value into
+  an input that is of type `password` when the typing begins and when it is
+  checked.
+- The page cancelled no key of the value.
+- The input held exactly the typed value at its first `blur` after its last
+  character went in, whether the page moved focus on or Pateat did.
+- The held value fits `maxlength`.
+
+Still refused: every other substitution in a username, a one-time code, one
+digit of a split code, a secret's chosen characters
+([ADR 0091](0091-chosen-characters-of-a-secret.md)), a personal detail, a card's
+value, a text input, a value entered on a page's software keyboard
+([ADR 0067](0067-software-keyboard-entry.md)) and a confirmation page's fill
+([ADR 0035](0035-page-kinds-per-site.md)); and in a login's password input a
+rewrite on `input`, `keyup` or `change` before the input is left, one of another
+length, and one after a cancelled key. The case, width, mask and separator
+exceptions above are unchanged.
+
+The remaining risk, which the owner accepted: once a password input was left,
+Pateat cannot tell an encoding from a page's error. A page that corrupts the
+value then, such as `1234` into `1235`, has it submitted, as it would a person's
+typing. A site may lock an account after several wrong passwords. How a rejected
+password keeps other tabs of the site from signing in is unchanged
+([ADR 0022](0022-login-attempts-per-tab-and-origin.md)).
+
+An agent's implementation choices (2026-12-24):
+
+- The caller asks for the rule (`mayEncodeOnLeave` of `typeValue`), so no other
+  fill gets it by default. A sign-in fill on page load, which submits nothing,
+  asks for it too.
+- The value is read in a capture listener on the window, before the page's own
+  `blur` and `focusout` handlers, for Chrome's events and for those Pateat sends
+  while the page does not have focus. The input's shadow root is listened to as
+  well: a move of focus within it never reaches the window, and an event from a
+  closed root names only its host there. A page that rewrites the value in a
+  window capture listener of its own, or, for a closed root, in a capture
+  listener outside it, runs first and is refused. A `blur` event a page's script
+  sends to an input that keeps focus does not count. The listeners are removed
+  however the typing ends.
+- The page may leave the input in its last `keyup`, so the check before `change`
+  and the one after `blur` both take an encoded value. One that changed again
+  between them, as when the page encodes it once more on `change`, is refused,
+  even when it changed back to the typed value. An emptied field is left to the
+  form-change checks as before.
+- A page that left the input itself while it held the typed value and replaces
+  it only later, in a timer or on the `change` that Pateat sends, is taken: the
+  input was left first.
+- A field that already holds the typed value is otherwise left untouched (owner
+  decision, 2026-10-18). With this rule it gets focus and, after the page's
+  pause, blur, with no key, `input` or `change`, so that a value the browser
+  restored is encoded. When focus made the page clear or change the value, or
+  leaving the field made it empty it, the value is typed as usual.
+
+Consumer audit: after the typing nothing compares a filled input's value with
+the planned one. The fill's and the click's form checks read emptiness and the
+page's own validity, so an encoded value that breaks the page's own `pattern` is
+still rejected. A step filled again finds an encoded value unlike the planned
+one, clears it and types again. A sign-in fill keeps any password already in its
+input. A destination change puts back the value from before the fill, and
+`fillWrote` reads events, not values. A refusal is still logged as
+`typed-refused` alone, and an encoded value that is kept is not logged. The rule
+names no site ([ADR 0033](0033-no-site-specific-features.md)). A field that
+already holds its value gets the page's existing pause twice, as the typing's
+own checks do.

@@ -417,6 +417,18 @@ describe("the popup's card Fill in a document", () => {
     expect(inner("number").value).toBe("411111111111111");
   });
 
+  it("refuses a card code the page replaces as its field is left (ADR 0010)", async () => {
+    // Only a login's password or Hidden value may be encoded so.
+    document.body.innerHTML = `<form><input id="cvc" type="password" maxlength="3"
+      autocomplete="cc-csc"></form>`;
+    const code = typed(window, "cvc");
+    code.addEventListener("blur", () => (code.value = "987"));
+    const { result } = await install(window, TOP).fill([
+      { field: "card-code", target: byId("cvc") },
+    ]);
+    expect(result).toMatchObject({ ok: false, reason: "value-unfit" });
+  });
+
   it("counts an edit the page cancels as none, and one it makes itself as the person's", async () => {
     for (const makes of [false, true]) {
       document.body.innerHTML = `<form><input id="number" type="tel">
