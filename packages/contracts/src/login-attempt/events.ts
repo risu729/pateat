@@ -295,9 +295,10 @@ export const loginAttemptEventSchema = v.variant("type", [
    */
   v.strictObject({ type: v.literal("RETRY"), final: v.optional(v.literal(true)) }),
   /**
-   * A click left to the person under a CAPTCHA (ADR 0029, S4) whose CAPTCHA passed by
-   * itself while its button still shows: the login goes back to the same click, which
-   * Pateat presses once (owner, 2026-12-19), with one more submission in its budget. The
+   * A click left to the person under a CAPTCHA (ADR 0029, S4) whose CAPTCHA passed, by
+   * itself or solved by the person, while its button still shows: the login goes back to
+   * the same click, which Pateat presses once (owner, 2026-12-19 and 2026-12-24), with one
+   * more submission in its budget. The
    * runtime checks that the click was left under a CAPTCHA and that it passed.
    */
   v.strictObject({ type: v.literal("CAPTCHA_PASSED"), document: loginDocumentSchema }),

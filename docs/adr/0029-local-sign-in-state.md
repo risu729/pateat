@@ -232,8 +232,8 @@ subagent, then answered 04:51 and 04:54 UTC):
     (`g-recaptcha-response`, `h-captcha-response`, `cf-turnstile-response`)
     holds a token yet, the form stays filled and the button is not pressed
     (owner, 20:23 UTC): the person solves the CAPTCHA and presses it (or Pateat
-    presses it once when the CAPTCHA passed by itself, amendment of 2026-12-19
-    below). The login then waits as for a held click
+    presses it once when the CAPTCHA passed, amendments of 2026-12-19 and
+    2026-12-24 below). The login then waits as for a held click
     ([ADR 0027](0027-per-account-login-routes.md)): while the button shows, the
     page is neither judged nor settled for up to ten minutes (`CAPTCHA_WAIT_MS`;
     two minutes before the amendment of 2026-12-19 below), then the login ends
@@ -1872,6 +1872,13 @@ Decision (the owner's ask; the details are an agent's):
   (`captchaPressed`), one more submission in the budget, a CAPTCHA that comes
   back or never passes left to the person for up to ten minutes, and a login at
   its budget's cap left waiting.
-- A person who presses the button themselves before Pateat reads the pass is
-  read as before (ADR 0019): the button gone or the page moved ends the held
-  wait as the person's press, and Pateat does not press again.
+- The person may press the button themselves as soon as they solved the
+  CAPTCHA, now that the tab may be in front of them. Pateat does not press when,
+  since the held wait began, the person pressed the form's submit button or
+  pressed Enter in it in the login's document (the trusted step of the
+  amendment of 2026-11-17 to ADR 0034, top document only), read both before it
+  looks at the button and again just before it goes back to the click. A press
+  that hides the button, disables it, moves the page or resets the CAPTCHA ends
+  or keeps the wait as before (ADR 0019). A press the person makes in the short
+  time between that last reading and Pateat's own click, or on a button outside
+  the form, is not seen.

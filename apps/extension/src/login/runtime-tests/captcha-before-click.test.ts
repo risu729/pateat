@@ -243,6 +243,7 @@ describe("a click under a CAPTCHA (ADR 0029, S4)", () => {
     // followed by Pateat's own press, once (ADR 0029, S4).
     it("presses the button once when the CAPTCHA passed by itself in a hidden tab", async () => {
       vi.useFakeTimers();
+      // The tab state no longer matters (owner, 2026-12-24); kept as the case first seen.
       fake.state.inactive = new Set([1]);
       captchaOnLogin();
       disabledLogin();
@@ -282,7 +283,6 @@ describe("a click under a CAPTCHA (ADR 0029, S4)", () => {
     });
     it("waits for the person again, without a second press, when the CAPTCHA comes back", async () => {
       vi.useFakeTimers();
-      fake.state.inactive = new Set([1]);
       captchaOnLogin();
       disabledLogin();
       const unsolved = {
@@ -361,6 +361,49 @@ describe("a click under a CAPTCHA (ADR 0029, S4)", () => {
       await until(settled("authenticated"));
       expect(clicks("login")).toBe(2);
       expect(status()![0]).toMatchObject({ captchaPressed: true });
+    });
+    it("does not press again after the person pressed the button themselves", async () => {
+      vi.useFakeTimers();
+      captchaOnLogin();
+      disabledLogin();
+      const unsolved = {
+        password: true,
+        code: false,
+        captcha: true,
+        captchaUnsolved: true as const,
+        invalid: false,
+        alert: false,
+      };
+      const { captchaUnsolved: _solved, ...passed } = unsolved;
+      fake.state.signs = unsolved;
+      const h = harness({}, { generation: generation() });
+      h.recipes.recipe.mockResolvedValue(plain);
+      expect(await h.hello()).toEqual({ ok: true });
+      await until(() => clicks("login") === 1);
+      await vi.advanceTimersByTimeAsync(60_000);
+      // The person solves it and presses at once; the site keeps the button pressable.
+      await h.login.handle(
+        {
+          version: 1,
+          type: "login.document.person-step",
+          token: "synthetic-token",
+          path: "/signin",
+        },
+        {
+          id: "synthetic-extension",
+          tab: { id: 1, incognito: false },
+          frameId: 0,
+          documentId: "synthetic-document",
+          origin: new URL(fake.state.pageUrl).origin,
+          url: fake.state.pageUrl,
+        } as never,
+      );
+      fake.state.signs = passed;
+      fake.state.disabled = new Set();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(clicks("login")).toBe(1);
+      expect(status()![0]).toMatchObject({ state: "awaiting-result" });
+      expect(status()![0]!["captchaPressed"]).toBeUndefined();
     });
     it("fails the step as before when the disabled button has no CAPTCHA beside it", async () => {
       vi.useFakeTimers();

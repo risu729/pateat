@@ -428,12 +428,15 @@ async function stateSigns(rt: Runtime, run: Execution) {
  * pressable on the step's path: the login goes back to that click, which its steps then
  * press as their own, once per login (ADR 0029, S4, owner 2026-12-19 and 2026-12-24).
  * Only a CAPTCHA this wait read unsolved counts as passed. `seen` keeps, across the wait's
- * rounds, whether it did. Returns whether the login went back.
+ * rounds, whether it did, and when the wait began: a press of the person's own since then
+ * (their trusted click on the form's submit button or Enter in it, ADR 0034) leaves the
+ * button theirs, so a person who presses as soon as they solved it is not followed by a
+ * second press. Returns whether the login went back.
  */
 async function pressAfterCaptcha(
   rt: Runtime,
   run: Execution,
-  seen: { unsolved: boolean },
+  seen: { unsolved: boolean; since: number },
 ): Promise<boolean> {
   const { stepIndex } = run.metadata;
   const step = attemptPlan(run.recipe, run.metadata)?.[stepIndex]?.step;
@@ -450,10 +453,15 @@ async function pressAfterCaptcha(
     seen.unsolved = true;
     return false;
   }
-  if (!seen.unsolved) return false;
+  if (!seen.unsolved || personPressed(rt, run, seen.since)) return false;
   const observed = await observe(rt, run, stepTargets(step), ["clickable"]);
   if (!observed || observed.path !== step.path || observed.targets[0] !== "unique") return false;
-  if (!current(rt, run) || run.metadata.stepIndex !== stepIndex) return false;
+  if (
+    !current(rt, run) ||
+    run.metadata.stepIndex !== stepIndex ||
+    personPressed(rt, run, seen.since)
+  )
+    return false;
   const event = { type: "CAPTCHA_PASSED" as const, document: run.live.document };
   // A login the machine would not take back, as one whose budget is spent, keeps waiting
   // for the person.
@@ -465,6 +473,13 @@ async function pressAfterCaptcha(
   delete run.heldForCaptcha;
   await change(rt, run, event);
   return current(rt, run) && run.metadata.state === "ready";
+}
+
+/** Whether the person stepped on their own in the login's document since `since` (ADR 0034). */
+function personPressed(rt: Runtime, run: Execution, since: number): boolean {
+  const { document } = run.live;
+  const step = rt.personSteps.get(`${document.tabId} ${document.origin}`);
+  return step !== undefined && step.documentId === document.documentId && step.at >= since;
 }
 
 /**
@@ -516,8 +531,8 @@ export async function reconcileBounded(rt: Runtime, run: Execution): Promise<voi
   // waits for now, and until when it may (ADR 0029, S4, amendment of 2026-11-07). A later
   // document of the login reads its own result in its own call.
   let captcha: { wait?: "unsolved" | "after"; until: number } | undefined;
-  // Whether a click held under a CAPTCHA last read it unsolved in a hidden tab.
-  const seen = { unsolved: false };
+  // Whether a click held under a CAPTCHA read it unsolved, and since when it is held.
+  const seen = { unsolved: false, since: Date.now() };
   // An SSO hop's document the tab has left is read no more: the tab's next page resumes the
   // login (ADR 0026, amendment of 2026-11-20).
   const observing = () =>
