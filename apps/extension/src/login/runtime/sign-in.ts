@@ -32,7 +32,14 @@ import {
 } from "./constants";
 import { current, report, reportAttempt, save, send, stepWaitMs, change } from "./attempt";
 import { terminal } from "./attempt-state";
-import { observe, reconcile, askAgain, failureRejects } from "./reconcile";
+import {
+  asksCodeAgain,
+  askAgain,
+  failureRejects,
+  observe,
+  reconcile,
+  startCodeField,
+} from "./reconcile";
 import { allowed } from "./plan-2";
 import { learn } from "./judge";
 import { watchedCode } from "./watched-code";
@@ -286,6 +293,10 @@ export async function readSignInState(
   // page of one layout's site may sign in to a page another layout learned.
   const otherMarked = await otherLayoutsMarked(rt, run);
   if (otherMarked === undefined) return undefined;
+  // The code page a login started at may show again, on any path, with its code's field
+  // described as another input (ADR 0049 amendment of 2026-12-24).
+  const asksCode = await asksCodeAgain(rt, run);
+  if (!current(rt, run)) return undefined;
   const authorized = await allowed(rt, run);
   if (!authorized) return undefined;
   let username: string | undefined;
@@ -372,7 +383,7 @@ export async function readSignInState(
   const signs: SignInSigns = {
     s1,
     s2: page.password,
-    s3: page.code,
+    s3: page.code || asksCode,
     s4: page.captcha,
     // After a step that asked for a passkey itself, its request counts only while no
     // answer of Pateat's followed it: one still open, left to the browser, or another
@@ -671,7 +682,7 @@ export async function watchPage(rt: Runtime, run: Execution, routed = false): Pr
   // wait for it as after a click. Each reading waits for the one before.
   const until = Date.now() + WATCH_SETTLE_MS;
   for (;;) {
-    if (proof.targets.length > 0) {
+    if (proof.targets.length > 0 && !startCodeField(run)) {
       const observed = await observe(rt, run, proof.targets, proof.shown, {
         links: proof.links,
         hidden: proof.hidden,

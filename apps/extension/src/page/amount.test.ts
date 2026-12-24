@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { showsAmount } from "./amount";
+import { pageShowsAmount, showsAmount } from "./amount";
 
 afterEach(() => {
   document.body.innerHTML = "";
@@ -27,5 +27,77 @@ describe("showsAmount", () => {
   it("never reads a control's value or hidden text", () => {
     expect(showsAmount(form('<input value="¥10,000"><textarea>$5</textarea>'))).toBe(false);
     expect(showsAmount(form('<p hidden>¥10,000</p><p style="display: none">10円</p>'))).toBe(false);
+  });
+});
+
+describe("pageShowsAmount (ADR 0049 amendment of 2026-12-24)", () => {
+  const page = (html: string) => {
+    document.body.innerHTML = html;
+    return pageShowsAmount(document);
+  };
+
+  it.each([
+    "¥1,000",
+    "￥１０００",
+    "€500.00",
+    "25 €",
+    "£ 5",
+    "₩9000",
+    "US$ 25",
+    "500 USD",
+    "JPY 5,000",
+    "0.5 btc",
+    "5 dollars",
+    "1,000 円",
+    "10万円",
+    "3 億円",
+    "20ドル",
+    "100米ドル",
+    "100 US dollars",
+    "1,000 PLN",
+    "100 kr",
+    "合計 500",
+  ])("finds the amount %s", (text) => {
+    expect(page(`<p>${text}</p>`)).toBe(true);
+  });
+
+  it.each([
+    "Enter the 6-digit code",
+    "30 seconds",
+    "確認コードは10分間有効です",
+    "円でお支払い",
+    "Pay in USD or €",
+    "Call 0120-000-000, 24 hours",
+    "3 poundings, 5 eurostars",
+    "Windows 11 CADence",
+    "10万人が利用",
+  ])("finds none in: %s", (text) => {
+    expect(page(`<p>${text}</p>`)).toBe(false);
+  });
+
+  it.each([
+    ["a read-only input", '<input readonly value="¥5,000">', true],
+    ["a chosen option", "<select><option>1<option selected>€20</select>", true],
+    ["an option not chosen", "<select><option>1<option>€20</select>", false],
+    ["a text area", "<textarea>500 USD</textarea>", true],
+    ["a hidden input", '<input type="hidden" value="¥5,000">', false],
+    ["an input that does not show", '<input style="display:none" value="¥5,000">', false],
+    ["a password input", '<input type="password" value="¥5,000">', false],
+    ["text that does not show", "<p hidden>¥5,000</p>", false],
+  ])("reads %s", (_, html, amount) => {
+    expect(page(html)).toBe(amount);
+  });
+
+  it("finds a bare number beside a table cell that names an amount", () => {
+    const row = (name: string) => page(`<table><tr><td>${name}</td><td>500.00</td></tr></table>`);
+    expect(row("Amount (USD)")).toBe(true);
+    expect(row("Version")).toBe(false);
+  });
+
+  it("reads far into the page, and takes one longer than it reads as showing an amount", () => {
+    const words = (count: number) => `<p>${"word ".repeat(count)}</p>`;
+    expect(page(words(3_900))).toBe(false);
+    expect(page(`${words(3_900)}<p>¥1,000</p>`)).toBe(true);
+    expect(page(words(25_000))).toBe(true);
   });
 });

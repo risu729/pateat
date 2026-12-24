@@ -62,7 +62,7 @@ const starts = [
     require: "writable",
     targets: [{ by: "id", value: "username" }],
   },
-  { path: "/ui/signin", require: "clickable", targets: [verify], handler: true },
+  { path: "/ui/signin", require: "clickable", targets: [verify], handler: "passkey" },
 ];
 const refused = () => ({ ok: false, reason: "form-not-ready", starts });
 /**
@@ -80,7 +80,7 @@ const signInPage = `<main><form><label>User name <input id="username" type="text
 /** The announcements that reported a ready start. */
 const announced = () =>
   sent.flatMap((message) =>
-    message["start"] ? [message["start"] as { path: string; handler?: true }] : [],
+    message["start"] ? [message["start"] as { path: string; handler?: string }] : [],
   );
 async function show(html: string) {
   history.replaceState(null, "", "/ui/signin");
@@ -94,7 +94,7 @@ async function show(html: string) {
 describe("a page that shows a passkey handler alone (ADR 0049 amendment of 2026-12-19)", () => {
   it("announces a start at the handler", async () => {
     expect(await show(passkeyPage("me@example.com"))).toEqual([
-      { path: "/ui/signin", handler: true },
+      { path: "/ui/signin", handler: "passkey" },
     ]);
   });
 
@@ -192,7 +192,7 @@ describe("a page whose handler start is refused (ADR 0053, ADR 0049 of 2026-12-1
       <button id="login-key">Sign in with a passkey</button></main>`;
     const key = { by: "text", value: "Sign in with a passkey" };
     const handlerOnly = [
-      { path: "/ui/signin", require: "clickable", targets: [key], handler: true },
+      { path: "/ui/signin", require: "clickable", targets: [key], handler: "passkey" },
     ];
     // Every announcement is refused, the handler's start too, and the page may be sent.
     const refusedAll = () => ({
@@ -204,7 +204,7 @@ describe("a page whose handler start is refused (ADR 0053, ADR 0049 of 2026-12-1
     for (let reply = 0; reply < 20; reply += 1) replies.push(refusedAll);
     uninstall = installLoginContent();
     await vi.advanceTimersByTimeAsync(6_000);
-    expect(announced()).toContainEqual({ path: "/ui/signin", handler: true });
+    expect(announced()).toContainEqual({ path: "/ui/signin", handler: "passkey" });
     expect(sent).toContainEqual(
       expect.objectContaining({ signIn: { path: "/ui/signin", passkey: true } }),
     );

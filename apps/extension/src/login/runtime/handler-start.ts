@@ -1,24 +1,30 @@
-import { handlerStartSteps } from "@pateat/contracts";
+import { handlerStartSteps, type LoginHandler } from "@pateat/contracts";
 import { handlerReadiness } from "../wire";
 import { probeMode } from "./constants";
 import { note } from "./generation";
-import { routesOf } from "./generation-scope";
+import { askedByPerson, codeStartsHeld } from "./code-start";
+import { confirmRecipeOn, routesOf } from "./generation-scope";
 import { showsMarker, showsNow } from "./markers";
 import type { AdmitContext } from "./admit-context";
 import type { LayoutChoice, Readiness } from "./types";
 import type { Runtime } from "./state";
 
 /**
- * A page that shows a recipe's `passkey` handler and none of the origin's recipes' first
- * or later steps, as a sign-in page for a remembered account that asks only for its passkey
- * (Oracle Cloud's "FIDO Authenticator Verification", 2026-12-19), starts a new login at
- * that handler (ADR 0049 amendment of 2026-12-19, owner's choice "A: start from the
- * passkey branch"). Only in the tab's top document, with no login record of the tab left,
- * so a watched or stopped login is never released this way, outside a chooser's list,
- * while the handler still shows as its readiness asks (its button, and no writable text
- * input), the handlers of one recipe alone show, and no signed-in marker of the origin's
- * recipes shows. Then `recipe`, `handler`, `start` and, when several layouts' handlers
- * show, `layoutChoices` are set, and the login is planned as any new one
+ * A page that shows a recipe's handler and none of the origin's recipes' first or later
+ * steps starts a new login at that handler (ADR 0049): a `passkey` one, as a sign-in page
+ * for a remembered account that asks only for its passkey (Oracle Cloud's "FIDO
+ * Authenticator Verification", 2026-12-19; owner's choice "A: start from the passkey
+ * branch"), or a code one, `sent-code` or `totp`, as JAL's emailed code or Meta's
+ * authenticator code opened without a sign-in step before it (amendment of 2026-12-24;
+ * owner's choice "fill in and submit both"). Only in the tab's top document, with no login
+ * record of the tab left, so a watched or stopped login is never released this way,
+ * outside a chooser's list, while the handler still shows as its readiness asks, the
+ * handlers of one recipe alone show, and no signed-in marker of the origin's recipes shows,
+ * which a site that mails a code to a signed-in person may show beside it. A code handler
+ * also starts nothing on a path a `confirm` recipe starts on (ADR 0035), nor while an
+ * earlier code start of the site that did not sign in holds it (`codeStartsHeld`), unless
+ * the person asked for this login. Then `recipe`, `handler`, `start` and, when several
+ * layouts' handlers show, `layoutChoices` are set, and the login is planned as any new one
  * (`handlerPlanMiss`). Otherwise the page is not started, and why is logged as
  * `login.refused` `not-started` `handler-<why>`. Answers a refusal only for a stale
  * document.
@@ -37,6 +43,12 @@ export async function admitHandlerStart(
   if (ctx.recorded) return miss("recorded");
   if (ctx.document.frameId !== 0 || ctx.live.topUrl) return miss("frame");
   if (ctx.chooser) return miss("chooser");
+  if (
+    at.kind !== "passkey" &&
+    !askedByPerson(rt, ctx.document.tabId, ctx.manual !== undefined) &&
+    codeStartsHeld(rt, ctx.document.origin, ctx.incognito === true)
+  )
+    return miss("held");
   const stale = (): Readiness | undefined =>
     rt.documents.get(ctx.key) === ctx.live ? undefined : { ok: false, reason: "stale-document" };
   const candidates = await Promise.resolve(
@@ -46,10 +58,10 @@ export async function admitHandlerStart(
   const shown: (LayoutChoice & { handler: number })[] = [];
   /* eslint-disable no-await-in-loop */
   for (const recipe of candidates)
-    for (const { handler, step } of handlerStartSteps(recipe)) {
-      if (step.path !== ctx.live.path) continue;
-      if (await showsNow(rt, ctx.live, handlerReadiness(step))) {
-        shown.push({ recipe, handler });
+    for (const entry of handlerStartSteps(recipe)) {
+      if (entry.kind !== at.kind || entry.step.path !== ctx.live.path) continue;
+      if (await showsNow(rt, ctx.live, handlerReadiness(entry))) {
+        shown.push({ recipe, handler: entry.handler });
         break;
       }
     }
@@ -59,8 +71,15 @@ export async function admitHandlerStart(
   // layouts whose handler shows, the first whose plan passes for the account is taken, as
   // among a later step's layouts (ADR 0060).
   if (new Set(shown.map((entry) => entry.recipe.id)).size > 1) return miss("ambiguous");
-  // A page that shows a signed-in marker of any of the origin's recipes is signed in.
-  const routes = await routesOf(rt, ctx.document.origin);
+  if (at.kind !== "passkey") {
+    const confirm = await confirmRecipeOn(rt, ctx.document.origin, ctx.live.path);
+    if (stale()) return stale();
+    if (confirm) return miss("confirm");
+  }
+  // A page that shows a signed-in marker of any of the origin's recipes is signed in. One
+  // that mails a code may show it all the same, as JAL's, whose member is signed in while
+  // it asks for the code (#2063).
+  const routes = at.kind === "sent-code" ? [] : await routesOf(rt, ctx.document.origin);
   if (stale()) return stale();
   if (!routes) return miss("unread");
   for (const recipe of routes) {
@@ -79,26 +98,34 @@ export async function admitHandlerStart(
 }
 
 /**
- * Why the plan of a login that starts at a `passkey` handler does not fit it (ADR 0049
- * amendment of 2026-12-19), for `login.refused` `no-route` `handler-start:<why>`, or
+ * Why the plan of a login that starts at a handler does not fit it (ADR 0049 amendments of
+ * 2026-12-19 and 2026-12-24), for `login.refused` `no-route` `handler-start:<why>`, or
  * undefined when it does. The plan is the `password` route, chosen as for any new login
  * but without the first page's passkey button (`handlerStart` of `planFor`), whose
  * variant's steps it records but never runs, so the item needs none of their values:
  * `fill-only` for a login that only fills, `route` for a plan that took another route or
- * would stop, and `no-passkey` for an item without a passkey for the page, which answers
- * the page's request after the press. The relogin guard, a paused site and a tab that
- * asks refuse before, as for any new login (ADR 0062).
+ * would stop, `no-passkey` for an item without a passkey for the page, which answers the
+ * page's request after the press, `no-totp` for one that makes no code, and
+ * `no-code-waits` without the paired service that brings a mailed or texted code. The
+ * relogin guard, a paused site and a tab that asks refuse before, as for any new login (ADR
+ * 0062).
  */
-export function handlerPlanMiss(plan: {
-  route: { route: string };
-  facts?: { passkey: boolean };
-  stopAt?: unknown;
-  fillOnly?: unknown;
-  signInFill?: unknown;
-  handoff?: unknown;
-}): string | undefined {
+export function handlerPlanMiss(
+  plan: {
+    route: { route: string };
+    facts?: { passkey: boolean; totp: boolean };
+    stopAt?: unknown;
+    fillOnly?: unknown;
+    signInFill?: unknown;
+    handoff?: unknown;
+  },
+  kind: LoginHandler["kind"] | undefined,
+  { waits }: { waits: boolean },
+): string | undefined {
   if (plan.fillOnly !== undefined || plan.signInFill !== undefined) return "fill-only";
   if (plan.route.route !== "password" || plan.handoff !== undefined || plan.stopAt !== undefined)
     return "route";
+  if (kind === "sent-code") return waits ? undefined : "no-code-waits";
+  if (kind === "totp") return plan.facts?.totp ? undefined : "no-totp";
   return plan.facts?.passkey ? undefined : "no-passkey";
 }

@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import { characterPositionsSchema } from "@pateat/contracts";
+import { characterPositionsSchema, START_HANDLER_KINDS } from "@pateat/contracts";
 import { entryMisses, otherMisses } from "../../page/account-list";
 import { id, path } from "./primitives";
 import { loginReadinessSchema, shownLaterSchema, startMissSchema } from "./readiness";
@@ -24,11 +24,11 @@ export const helloSchema = v.strictObject({
   type: v.literal("login.document.ready"),
   token: id,
   /**
-   * The first step's elements are ready on this path; a new attempt may start. `handler`
-   * when only a recipe's `passkey` handler a login may start at is (ADR 0049 amendment of
-   * 2026-12-19).
+   * The first step's elements are ready on this path; a new attempt may start. `handler`,
+   * its kind, when only a recipe's handler a login may start at is (ADR 0049 amendments of
+   * 2026-12-19 and 2026-12-24).
    */
-  start: v.optional(v.strictObject({ path, handler: v.optional(v.literal(true)) })),
+  start: v.optional(v.strictObject({ path, handler: v.optional(v.picklist(START_HANDLER_KINDS)) })),
   /**
    * The document changed in place after Pateat clicked an account switch in it, and is
    * announced as a new page (ADR 0078).

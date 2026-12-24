@@ -4,6 +4,7 @@ import {
   type LoginDocument,
   type LoginObservation,
   type LoginChooserRecipe,
+  type StartHandlerKind,
 } from "@pateat/contracts";
 import { browser } from "wxt/browser";
 import {
@@ -608,7 +609,7 @@ export async function ready(
   rt: Runtime,
   sender: Sender,
   token: string,
-  start?: { path: string; handler?: true | undefined },
+  start?: { path: string; handler?: StartHandlerKind | undefined },
   signIn?: { path: string; identifier?: true | undefined; passkey?: true | undefined },
   shown?: Shown,
   list?: ListOffer,
@@ -688,7 +689,7 @@ export async function admitFresh(
   token: string,
   helloKey: string,
   sequence: number,
-  start?: { path: string; handler?: true | undefined },
+  start?: { path: string; handler?: StartHandlerKind | undefined },
   signIn?: { path: string; identifier?: true | undefined; passkey?: true | undefined },
   shown?: Shown,
   list?: ListOffer,

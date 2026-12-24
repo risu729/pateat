@@ -527,7 +527,7 @@ type LaterStart = { variants: Map<number, number[]>; partial: Set<string>; butto
 export type LayoutChoice = {
   recipe: LoginRecipe;
   later?: LaterStart | undefined;
-  /** The layout's `passkey` handler a login starts at (ADR 0049, 2026-12-19). */
+  /** The layout's handler a login starts at (ADR 0049, 2026-12-19, 2026-12-24). */
   handler?: number | undefined;
 };
 

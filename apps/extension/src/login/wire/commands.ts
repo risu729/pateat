@@ -155,6 +155,15 @@ export const commandSchema = v.variant("type", [
      */
     accountAtPress: v.optional(v.literal(true)),
     /**
+     * With the code's fill, and the click after it, of a login that started at that code's
+     * handler (ADR 0049 amendment of 2026-12-24): the page is read again as at the start
+     * (`codePageMiss`), and before the fill the code's inputs are still empty, the page's
+     * words still name the code's source, and its header and navigation are compared with
+     * `account` too, whose person may be signed in there. Otherwise nothing is typed or
+     * pressed.
+     */
+    codeStart: v.optional(v.picklist(["sent-code", "totp"])),
+    /**
      * Without the recipe's switch: the page's own control for another account may be
      * clicked when the page shows another account (ADR 0078).
      */

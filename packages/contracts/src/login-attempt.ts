@@ -4,6 +4,7 @@ import type { ChooserClick } from "./login/branch-schema";
 import {
   handlerSteps,
   routeSteps,
+  startsLogin,
   type LoginItemFacts,
   type LoginRouteChoice,
 } from "./login/routes";
@@ -70,10 +71,11 @@ export function createAttemptMetadata(input: {
   /** The login starts at `startAt` with that step's password fields alone (ADR 0049). */
   startPartial?: boolean;
   /**
-   * The recipe's `passkey` handler the login starts at, entered before any route step, when
-   * its page shows that handler and none of the origin's recipes' first or later steps (ADR
-   * 0049 amendment of 2026-12-19): the plan starts at its click, after the chosen
-   * `password` variant's steps, which never run.
+   * The recipe's `passkey`, `totp` or `sent-code` handler the login starts at, entered
+   * before any route step, when its page shows that handler and none of the origin's
+   * recipes' first or later steps (ADR 0049 amendments of 2026-12-19 and 2026-12-24): the
+   * plan starts at its first step, after the chosen `password` variant's steps, which
+   * never run.
    */
   startHandler?: number;
   /**
@@ -96,7 +98,8 @@ export function createAttemptMetadata(input: {
     input.startHandler === undefined ? undefined : recipe.handlers?.[input.startHandler];
   if (
     input.startHandler !== undefined &&
-    (handler?.kind !== "passkey" ||
+    (!handler ||
+      !startsLogin(handler.kind) ||
       input.choice.route !== "password" ||
       input.startAt !== undefined ||
       input.stopAt !== undefined ||
@@ -105,7 +108,7 @@ export function createAttemptMetadata(input: {
       input.chooser !== undefined ||
       input.ssoHandoff)
   )
-    throw new Error("Only a password login without a stop starts at a passkey handler");
+    throw new Error("Only a password login without a stop starts at a handler");
   // A start at the handler records it as entered at the end of the route's steps.
   const startAt = handler ? routeLength : input.startAt;
   return parseAttemptMetadata({

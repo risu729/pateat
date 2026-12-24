@@ -7,7 +7,7 @@ import { unreadyForm } from "../page/fill-checks";
 import { clickDestinations } from "../page/form-destination";
 import { listChoice } from "../page/account-list";
 import { passedCaptcha, showsCaptcha, submittedPage } from "../page/sign-in-state";
-import { pagePath, matches } from "./content-dom";
+import { codePageMiss, pagePath, matches } from "./content-dom";
 import type { LoginStep } from "@pateat/contracts";
 import type { NativeStep } from "./content-native-step";
 
@@ -118,6 +118,12 @@ export async function clickStep(native: NativeStep, step: Extract<LoginStep, { k
     return fail("structural-mismatch", "form-changed");
   const other = checks.clickOther(element) ?? checks.deferredOther(step.purpose === "submit");
   if (other) return other;
+  // The page of a login that started at its code may have changed since the code went in, as
+  // while its button waited to be enabled (ADR 0049 amendment of 2026-12-24).
+  if (command.codeStart) {
+    const code = formInputs.find((input) => fills.has(input));
+    if (!code || codePageMiss(code, element)) return fail("structural-mismatch", "code-page");
+  }
   // An advance's next step is measured in this task, just before the click, and so
   // is what the page shows before it (ADR 0029).
   measureNext();

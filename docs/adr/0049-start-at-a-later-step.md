@@ -50,7 +50,11 @@ which rule 1 below did not allow, since a handler's press is a `click`. Amended
 on 2026-12-20 (owner, 20:27 UTC, decision card "D: remember it as a passkey
 branch"):
 [a recipe's start page that shows only a passkey button learns it as such a handler](#amendment-2026-12-20-a-passkey-handler-learned-from-the-start-page),
-also when only the page's heading names the passkey.
+also when only the page's heading names the passkey. Amended on 2026-12-24
+(owner, 14:59 UTC, decision card "fill in and submit both", implemented; local
+tests only):
+[a page that shows only a recipe's `sent-code` or `totp` handler starts a login there](#amendment-2026-12-24-a-start-at-a-code-handler),
+which rule 6 of the 2026-12-19 amendment did not allow.
 
 Date: 2026-10-18
 
@@ -344,7 +348,8 @@ only when all of these hold:
    passkey button. A fill-only login and another route do not start.
 6. Only `passkey` handlers start a login: never `totp`, `sent-code`,
    `authenticator` or any other kind, whose codes or approvals need a step
-   before them.
+   before them. (`totp` and `sent-code` do since the
+   [amendment of 2026-12-24](#amendment-2026-12-24-a-start-at-a-code-handler).)
 
 Pressing is the same as a first step's (rule 4 above, the owner's "the same as
 the first step" of 2026-10-18): just before the press the content script
@@ -503,3 +508,125 @@ Consequences:
   Oracle's page and every page without such a heading behave as before.
 - A first visit without a recipe still learns nothing from such a page; only
   ADR 0053's own button words qualify a page without a recipe.
+
+## Amendment 2026-12-24: a start at a code handler
+
+Status: accepted by the owner on 2026-12-24 (14:59 UTC (23:59 JST), decision
+card "When JAL's emailed code page or muse.ai's authenticator app code page
+opens directly, with no sign-in step, may Pateat fill in the code and submit
+it?", option "Fill in and submit both"), after a design reviewed by a subagent.
+The card said that it stops on a page that confirms an amount or shows another
+account, and that on a site where it failed no such login starts by itself for
+10 minutes. Implemented; local tests only, not checked on a real site. Replaces
+rule 6 of the
+[amendment of 2026-12-19](#amendment-2026-12-19-a-start-at-a-passkey-handler).
+
+Context: a site may open its code page with no step of the login before it. JAL
+opens its emailed code page (`https://jallogin.jal.co.jp/contents/login`) in a
+new tab from a link that a signed-in member presses, and has mailed the code
+when the page shows ([#2063](https://github.com/risu729/pateat/issues/2063)).
+Meta's authenticator app code page for muse.ai showed after a sign-in Pateat did
+not finish ([#2048](https://github.com/risu729/pateat/issues/2048)). JAL's
+recipe has a `sent-code` handler for the page, but a handler was entered only
+after an effect step, so no login started, no wait was registered and the code
+stayed the person's.
+
+Decision: a page that shows a recipe's `sent-code` or `totp` handler, and none
+of the origin's recipes' first or later steps, starts a new login at that
+handler. It fills the code and presses the handler's button, or fills alone
+where the handler has none, as when the handler is entered after a step
+([ADR 0027](0027-per-account-login-routes.md),
+[ADR 0092](0092-codes-and-links-sent-to-the-person.md)). Rules 1, 2, 4 and 5 of
+the 2026-12-19 amendment hold, with these differences:
+
+1. **What the page shows.** The code field takes a code, and it and every input
+   of a code split into one input per digit are empty. The page's own words say
+   where the code comes from: sent to the person for `sent-code`, an
+   authenticator app for `totp` (`codeFieldSource`); a page that does not say
+   starts nothing. The handler's button shows, enabled or not. No other text
+   input shows, a search box included.
+2. **Pages that ask for more than a sign-in.** The page shows no amount anywhere
+   (`pageShowsAmount`: a digit beside a currency's sign, code or name, or soon
+   after a word for an amount, in its text or in a shown control's value), not
+   only in the code's form, since a payment's amount may stand above the form
+   that takes its code. Nor do its title, headings, the texts at the code field
+   or the button say that the code approves something other than a sign-in
+   (`codeApprovesOther`: words of a transfer, payment, order, withdrawal or a
+   changed, deleted or closed account). Nor does a login start on a path a
+   `confirm` recipe starts on ([ADR 0035](0035-page-kinds-per-site.md)). Points
+   1 and 2 are read again just before the code goes in, and the page's other
+   text inputs, words and amounts once more before the button is pressed
+   (`codeStart`), since a mailed code may come minutes after the start; the code
+   then stays the person's.
+3. **Steps that use the code's input.** A first or later step that names the
+   handler's own field or button does not count as shown: the page says that the
+   input takes a code, unless its only text input names an account, as on an
+   email-first page that says it will send a code. JAL's page has one layout
+   with a `totp` step on the mailed code's input, which was refused `no-totp`
+   there.
+4. **Signed-in markers.** They keep a `totp` handler from starting, as a
+   `passkey` one, but not a `sent-code` one, since a site may ask a signed-in
+   member for a mailed code. Nor does a marker alone end such a login
+   `authenticated`: only the sign-in state of a loaded page does ([ADR
+   0029](0029-local-sign-in-state.md)), in which the code field the login
+   started at, shown on whatever path, counts as a code page still asking. So a
+   refused code whose page asks again with that field ends no login
+   `authenticated`.
+5. **The account.** It is the one a new login would use, never a choice among
+   several. For `totp` the item must make a code. For `sent-code` a paired
+   service must be there to bring it. Before the code goes in, the item's
+   username is compared with the account shown in the code's form, the page's
+   first headings and its header and navigation; another account ends the login
+   `wrong-account` with nothing typed and no switch pressed. The address the
+   code was mailed to is compared as well, as for any sent code (ADR 0092).
+6. **After a failure.** From the start of such a login until one signs in,
+   confirmed, no other starts by itself at a code page of the registrable site,
+   in any tab of the same normal or incognito session, for 10 minutes; a login
+   that ended otherwise, or left its page to the person, starts the 10 minutes
+   again. One that ended while it still waited for its first code, as after a
+   reload, submitted nothing and holds nothing: the page starts again once (ADR
+   0092 amendment of 2026-12-24). The hold is read again as the login starts, so
+   of two tabs opened together one starts. The hold outlives a stopped worker. A
+   login the person asks for in the popup is not held, and neither is one that
+   starts at a first step or a `passkey` handler.
+7. **After a finished login.** In the tab of a finished login a code page counts
+   as a logout only when that login ended `authenticated`, confirmed, in another
+   document; after a rejected or unconfirmed one the page is the person's.
+8. **The wait.** For `sent-code` the wait is registered just before the login's
+   first step.
+
+Points 1, 3, 4, 7 and 8, the whole-page reading and the words in 2, the header
+in 5 and what starts and ends the hold in 6 are the agent's choices, not
+confirmed by the owner separately.
+
+The announcement and a handler's readiness carry the handler's kind (`handler:
+"sent-code"`). A page that shows such a handler but does not start logs
+`login.refused` `not-started` with `handler-held` or `handler-confirm` besides
+the codes of the 2026-12-19 amendment, and `no-route` with
+`handler-start:no-totp` or `handler-start:no-code-waits`. A readiness misses
+with `code` for rule 1's field and words and `approval` and `amount` for rule 2.
+A fill or press that rule 2 stops answers `code-page`, a `totp` fill whose page
+no longer names an authenticator app `code-unnamed`; the fill leaves the page to
+the person as `challenge`, the press ends the login.
+
+Consequences:
+
+- JAL's emailed code and an authenticator code on a page opened directly are
+  filled and submitted without the person, once the recipe has the handler. No
+  model is called by the start.
+- Known limit: a mail that reaches the service before the wait exists is not
+  taken, as fumi offers a mail once. JAL's came 29 seconds after its page showed
+  in the one case logged.
+- Known limit: a digits-only username is not compared on a code page, whose
+  masked numbers are mostly the phone the code went to, so such an account is
+  the site's default or only match.
+- An amount or such a word shown for another reason, as an advertisement, keeps
+  the login from starting; the person types the code then.
+- Known limit: words in no list of rule 2, in a language other than English and
+  Japanese, in an image or in a frame do not stop a start, so a site that uses
+  its sign-in's code page for something else without saying so there gets the
+  code.
+- Known limit: a refused code whose page asks again with another field, beside a
+  signed-in marker, ends the login `authenticated`.
+- A code page a single-page app shows in the document a login just ended in does
+  not start one.

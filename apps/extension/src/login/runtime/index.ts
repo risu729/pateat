@@ -26,6 +26,7 @@ import {
   ENTRY_PRESSES_KEY,
   NOTED_KEY,
   RELOGINS_KEY,
+  CODE_STARTS_KEY,
   DETAIL_OFFERS_KEY,
   PENDING_DETAILS_KEY,
   REFUSED_PROPOSALS_KEY,
@@ -33,6 +34,7 @@ import {
   pendingChoiceSchema,
   askSchema,
   reloginSchema,
+  codeStartSchema,
   entryPressSchema,
   detailOfferSchema,
   pendingDetailSchema,
@@ -288,6 +290,7 @@ function startRuntime(rt: Runtime) {
       ENTRY_PRESSES_KEY,
       NOTED_KEY,
       RELOGINS_KEY,
+      CODE_STARTS_KEY,
       DETAIL_OFFERS_KEY,
       PENDING_DETAILS_KEY,
       REFUSED_PROPOSALS_KEY,
@@ -346,6 +349,13 @@ function startRuntime(rt: Runtime) {
     if (counted.success)
       for (const entry of counted.output)
         rt.relogins.set(reloginKey(entry.site, entry.incognito), entry);
+    const codes = v.safeParse(
+      v.pipe(v.array(codeStartSchema), v.maxLength(256)),
+      stored[CODE_STARTS_KEY] ?? [],
+    );
+    if (codes.success)
+      for (const entry of codes.output)
+        rt.codeStarts.set(reloginKey(entry.site, entry.incognito), entry);
     const logged = v.safeParse(
       v.pipe(v.array(v.tuple([v.string(), v.array(v.string())])), v.maxLength(256)),
       stored[NOTED_KEY] ?? [],

@@ -320,6 +320,7 @@ describe("production login document admission", () => {
           "pateat.login-stopped-asks.v1": [],
           "pateat.login-rejected-asks.v1": [],
           "pateat.login-ask-fills.v1": [],
+          "pateat.login-code-starts.v1": [],
           "pateat.login-sso-cancels.v1": [],
           "pateat.login-sso-handoffs.v1": [],
           "pateat.login-entry-presses.v1": [],
@@ -346,6 +347,7 @@ describe("production login document admission", () => {
         await vi.waitFor(() =>
           expect(fake.state.session).toEqual({
             "pateat.login-binding-reviews.v1": [],
+            "pateat.login-code-starts.v1": [],
             "pateat.login-noted.v1": [],
             "pateat.login-picks.v1": [],
             "pateat.login-choices.v1": [],

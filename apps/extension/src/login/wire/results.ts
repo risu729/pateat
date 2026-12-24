@@ -163,7 +163,10 @@ export const executionResultSchema = v.strictObject({
    * typing ran in the document (`code-unwatched`), the person typed into the code's inputs
    * or its input holds a value (`code-typed`, also between its characters), or the page's
    * words no longer say the code was sent (`code-not-sent`), or the code holds a letter
-   * and its input takes digits only (`code-letters`).
+   * and its input takes digits only (`code-letters`). With `codeStart`, a code is not typed,
+   * or its button not pressed, on a page that also asks for something else, shows an amount
+   * or says the code approves something other than a sign-in (`code-page`), nor typed from
+   * an authenticator app where the page's words no longer name one (`code-unnamed`).
    */
   detail: v.optional(
     v.picklist([
@@ -211,6 +214,8 @@ export const executionResultSchema = v.strictObject({
       "code-typed",
       "code-not-sent",
       "code-letters",
+      "code-unnamed",
+      "code-page",
     ]),
   ),
   /** Zero-based index in the fill step's fields, when a field rejected the fill. */

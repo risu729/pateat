@@ -231,9 +231,10 @@ handler's element and none of the origin's recipes' first or later steps starts
 a new login with that handler entered at its start: the attempt's plan is the
 variant's steps, never run, followed by the handler's press, and its `handlers`
 holds the handler from that step. Such a login never switches route, as any
-login with a handler entered. Only `passkey` handlers start a login this way;
-`totp`, `sent-code`, `authenticator`, `password` and `detail` handlers are still
-entered only after an effect step.
+login with a handler entered. Since 2026-12-24
+([ADR 0049](0049-start-at-a-later-step.md#amendment-2026-12-24-a-start-at-a-code-handler))
+a `totp` or `sent-code` handler starts one too; `authenticator`, `password` and
+`detail` handlers are still entered only after an effect step.
 
 Amended on 2026-12-24 (agent, for the owner's issue
 [#2062](https://github.com/risu729/pateat/issues/2062);

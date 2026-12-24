@@ -36,6 +36,7 @@ import {
   ENTRY_PRESSES_KEY,
   NOTED_KEY,
   RELOGINS_KEY,
+  CODE_STARTS_KEY,
   DETAIL_OFFERS_KEY,
   PENDING_DETAILS_KEY,
   REFUSED_PROPOSALS_KEY,
@@ -50,6 +51,7 @@ import { BINDING_REVIEWS_KEY, type BindingReviewState } from "./binding-review-s
 import { settleBindingReview } from "./binding-review";
 import { settleDetails, forgetDetail, removeRefused } from "./detail-fill";
 import { sentCodeChanged } from "./sent-code";
+import { codeStartEnded } from "./code-start";
 import { askFor, offerChoice } from "./choice";
 import { DocumentGone } from "./document-gone";
 import { takeSpans, timed } from "./spans";
@@ -107,6 +109,7 @@ export const reportAttempt = (
     endedAt?: number;
   } = {},
 ) => {
+  codeStartEnded(rt, metadata);
   // An SSO hop's own login is still logged on the device, so it never runs unseen; its
   // parent stands for the login everywhere else (ADR 0026, amendment of 2026-11-18).
   const hop = ssoChild(rt.sso, metadata);
@@ -211,6 +214,7 @@ export async function saveSession(
     { key: ENTRY_PRESSES_KEY, value: [...rt.entryPresses.values()] },
     { key: NOTED_KEY, value: [...rt.noted].map(([page, ids]) => [page, [...ids]]) },
     { key: RELOGINS_KEY, value: [...rt.relogins.values()] },
+    { key: CODE_STARTS_KEY, value: [...rt.codeStarts.values()] },
     { key: DETAIL_OFFERS_KEY, value: [...rt.detailOffers.values()] },
     { key: PENDING_DETAILS_KEY, value: [...rt.pendingDetails.values()].flat() },
     { key: REFUSED_PROPOSALS_KEY, value: [...rt.refusedProposals] },

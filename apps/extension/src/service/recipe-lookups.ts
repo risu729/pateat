@@ -173,11 +173,9 @@ export function createRecipeLookups(source: RecipeLookupSource): LoginRecipes {
     const choosers = list ? chooserLayouts(list).map((chooser) => projectionOn(chooser, path)) : [];
     // A later step a login may start at when no first step shows (ADR 0049).
     const later = once(layouts.flatMap((recipe) => laterStartSteps(recipe).map(laterReadiness)));
-    // A `passkey` handler a login may start at when neither shows (ADR 0049, 2026-12-19).
+    // A handler a login may start at when neither shows (ADR 0049, 2026-12-19, 2026-12-24).
     const handlers = once(
-      layouts.flatMap((recipe) =>
-        handlerStartSteps(recipe).map(({ step }) => handlerReadiness(step)),
-      ),
+      layouts.flatMap((recipe) => handlerStartSteps(recipe).map(handlerReadiness)),
     );
     const buttons = once(
       choosers.flatMap((recipe): LoginTarget[] =>

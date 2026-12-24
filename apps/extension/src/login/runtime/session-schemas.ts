@@ -59,6 +59,13 @@ export const ASK_FILLS_KEY = "session:pateat.login-ask-fills.v1";
 export const RELOGINS_KEY = "session:pateat.login-relogins.v1";
 
 /**
+ * Sites where a login started at a code page and did not sign in yet, by site and
+ * incognito, so no other starts there by itself for a while (ADR 0049 amendment of
+ * 2026-12-24).
+ */
+export const CODE_STARTS_KEY = "session:pateat.login-code-starts.v1";
+
+/**
  * Refusal reasons already logged, by tab, document and path, and resumed logins already
  * logged, by tab and document, so a page that announces again after a worker restart
  * does not log the same line as news (ADR 0019).
@@ -152,6 +159,22 @@ export const reloginSchema = v.strictObject({
 });
 
 export type Relogins = v.InferOutput<typeof reloginSchema>;
+
+/**
+ * The last login of a registrable site (its origin, without one) that started at a code
+ * page, in the browser's normal or incognito session, and when it began or ended without
+ * signing in (ADR 0049 amendment of 2026-12-24).
+ */
+export const codeStartSchema = v.strictObject({
+  site: v.string(),
+  incognito: v.boolean(),
+  attemptId: v.string(),
+  at: v.pipe(v.number(), v.integer(), v.minValue(0)),
+  /** The login left its page to the person, or ended without signing in, at `at`. */
+  left: v.optional(v.picklist(["watched", "ended"])),
+});
+
+export type CodeStart = v.InferOutput<typeof codeStartSchema>;
 
 /**
  * An entry recipe revision this worker blocked but could not store (ADR 0031). Revisions

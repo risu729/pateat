@@ -1,7 +1,7 @@
 import { ssoRefresh } from "./sso/moved";
 import { ssoAdmit } from "./sso/flow";
 import { offerSso } from "./sso/entry";
-import { sameLoginDocument } from "@pateat/contracts";
+import { sameLoginDocument, type StartHandlerKind } from "@pateat/contracts";
 import { browser } from "wxt/browser";
 import { observedPath } from "../../observation/path";
 import { frameKey, documentKey } from "./steps";
@@ -48,7 +48,7 @@ export async function admit(
   token: string,
   helloKey: string,
   sequence: number,
-  start?: { path: string; handler?: true | undefined },
+  start?: { path: string; handler?: StartHandlerKind | undefined },
   signIn?: { path: string; identifier?: true | undefined; passkey?: true | undefined },
   shown?: Shown,
   list?: ListOffer,
@@ -321,10 +321,10 @@ export async function admit(
     shownOther: undefined!,
     later: undefined!,
     revised: undefined!,
-    // A `passkey` handler shown alone is no first step: it may start a login only where
-    // no login record of the tab is left (ADR 0049 amendment of 2026-12-19).
+    // A handler shown alone is no first step: it may start a login only where no login
+    // record of the tab is left (ADR 0049 amendments of 2026-12-19 and 2026-12-24).
     start: start?.handler ? undefined : start,
-    ...(start?.handler ? { handlerStart: { path: start.path } } : {}),
+    ...(start?.handler ? { handlerStart: { path: start.path, kind: start.handler } } : {}),
     signIn: signIn,
     shown: shown,
     list: list,

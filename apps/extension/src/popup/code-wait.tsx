@@ -52,6 +52,7 @@ const NOTICE_REASONS = {
   "not-sent": "the page no longer asked for a code sent to you",
   unwatched: "the page changed before Pateat could type it",
   letters: "it has letters but the page's code field takes digits only",
+  page: "its page asked for more than a sign-in code",
   stopped: "you stopped waiting for it",
   closed: "its tab was closed before Pateat could type it",
   left: "Pateat had already left the code's page to you",

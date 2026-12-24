@@ -129,7 +129,7 @@ describe("a login that starts at a passkey handler its page shows alone (ADR 004
       recipes.map((used) => ({
         path: "/signin",
         steps: [used.steps[0]!],
-        handlers: handlerStartSteps(used).map(({ step }) => handlerReadiness(step)),
+        handlers: handlerStartSteps(used).map(handlerReadiness),
       })),
     );
     const handlers = vi.fn(async (_origin: string, path: string) =>
@@ -143,7 +143,7 @@ describe("a login that starts at a passkey handler its page shows alone (ADR 004
           version: 1,
           type: "login.document.ready",
           token: "synthetic-token",
-          start: { path: "/signin", handler: true },
+          start: { path: "/signin", handler: "passkey" },
         },
         sender(from),
       );
@@ -258,7 +258,7 @@ describe("a login that starts at a passkey handler its page shows alone (ADR 004
     // The content script's `text-input` miss answers the readiness as not ready.
     shows(["Verify"]);
     fake.state.awaitReply = (readiness) => ({
-      ok: !(readiness as unknown as { handler?: true }).handler,
+      ok: !(readiness as unknown as { handler?: string }).handler,
     });
     const { handlerHello, reports } = start([remembered()]);
     await handlerHello();
@@ -306,23 +306,34 @@ describe("a login that starts at a passkey handler its page shows alone (ADR 004
     expect(status() ?? []).toEqual([]);
     expect(refusals(reports)).toContain("not-started handler-frame");
   });
-  it("offers only passkey handlers as a start", () => {
+  it("offers only passkey and code handlers as a start", () => {
     const used = remembered([
       { kind: "authenticator", path: "/signin", target: { by: "text", value: "Use app" } },
       { kind: "totp", path: "/signin", field: target("code"), target: target("go") },
       { kind: "passkey", path: "/signin", target: verify },
+      { kind: "sent-code", path: "/sent", field: target("mailed"), channel: "email" },
     ]);
-    expect(handlerStartSteps(used).map(({ handler }) => handler)).toEqual([2]);
-    const readiness = handlerReadiness({
-      kind: "click",
+    expect(handlerStartSteps(used).map(({ handler, kind }) => [handler, kind])).toEqual([
+      [1, "totp"],
+      [2, "passkey"],
+      [3, "sent-code"],
+    ]);
+    const click = {
+      kind: "click" as const,
       path: "/signin",
       target: verify,
-      purpose: "advance",
+      purpose: "advance" as const,
+    };
+    expect(handlerReadiness({ kind: "passkey", step: click })).toEqual({
+      ...loginReadiness(click),
+      handler: "passkey",
     });
-    expect(readiness).toEqual({
-      ...loginReadiness({ kind: "click", path: "/signin", target: verify, purpose: "advance" }),
-      handler: true,
-    });
+    // A code handler waits for its field and names its button, which may wait for the code.
+    expect(handlerStartSteps(used).map(handlerReadiness)).toMatchObject([
+      { require: "writable", targets: [target("code")], button: target("go"), handler: "totp" },
+      { require: "clickable", targets: [verify], handler: "passkey" },
+      { require: "writable", targets: [target("mailed")], handler: "sent-code" },
+    ]);
   });
   it("starts again at the handler once the finished login's page asks for the passkey anew", async () => {
     // A finished login whose handler page shows again counts as a logout (ADR 0062 A).

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { codePageDigest } from "./code-page";
-import { codeFieldSource } from "./code-source";
+import { codeApprovesOther, codeFieldSource } from "./code-source";
 import { targetCheck, targetState } from "./target-state";
 
 // Runs in Chromium (vitest browser mode) so layout and computed styles decide what shows.
@@ -217,5 +217,90 @@ describe("the digest of a watched document's code field (ADR 0027 amendment of 2
     document.body.innerHTML = "<h1>Your events</h1><button>Profile</button>";
     const none = await codePageDigest(document);
     expect(new Set([emailed, app, none]).size).toBe(3);
+  });
+});
+
+describe("a code that approves something other than a sign-in (ADR 0049 amendment of 2026-12-24)", () => {
+  const title = document.title;
+  afterEach(() => {
+    document.title = title;
+  });
+  /** Whether the page says so, with `parts` in the places that are read. */
+  const approves = ({ name = "Example", heading = "", words = "", press = "Verify" }) => {
+    document.title = name;
+    document.body.innerHTML = `<h1>${heading}</h1><form><h2>Code</h2><p>${words}</p>
+      <input autocomplete="one-time-code"><button>${press}</button></form>`;
+    return codeApprovesOther(field(), document.querySelector("button")!);
+  };
+
+  it.each([
+    "Enter the code we emailed to approve the transfer to Taro",
+    "To change your email address, enter the code we emailed",
+    "Enter the code to finish deleting your account",
+    "Turn on the new device",
+    "Your withdrawal needs a code",
+    "Confirm your order",
+    "送金を承認するため、メールで送信したコードを入力してください",
+    "お振込みの確認",
+    "登録情報の変更",
+    "ＰＡＹＭＥＮＴ",
+  ])("reads it near the field, in the title, a first-level heading and the button: %s", (text) => {
+    expect(approves({ words: text })).toBe(true);
+    expect(approves({ name: text })).toBe(true);
+    expect(approves({ heading: text })).toBe(true);
+    expect(approves({ press: text })).toBe(true);
+  });
+
+  it.each([
+    "We emailed a code in order to sign in",
+    "Enter the code from the authentication app that you set up",
+    "Your code changes every 30 seconds",
+    "Enter the code to keep your account secure",
+    "通知先の設定にかかわらずSMSによる通知を行う場合がございます。",
+    "確認コードをメールで送信しました。",
+  ])("reads none in: %s", (text) => {
+    expect(approves({ name: text, heading: text, words: text, press: text })).toBe(false);
+  });
+
+  const mailed = "We emailed a verification code.";
+
+  it.each([
+    "Delete account",
+    "Close account",
+    "Reset password",
+    "Change password",
+    "Change email address",
+    "Send money",
+    "Account deletion",
+  ])("reads it in the first-level heading alone: %s", (heading) => {
+    expect(approves({ heading, words: mailed })).toBe(true);
+  });
+
+  it("reads it in the button alone", () => {
+    expect(approves({ words: mailed, press: "Change" })).toBe(true);
+    expect(approves({ words: mailed })).toBe(false);
+  });
+
+  it.each([
+    ["Please do not close this window.", false],
+    ["If this wasn't you, change your password.", false],
+    ["承認コードを入力してください", false],
+    ["If you did not request this transfer, call us.", true],
+    ["If you did not request this transfer, change your password.", true],
+  ])("reads a sentence at the field by what it says of the code: %s", (sentence, other) => {
+    expect(approves({ words: `${mailed} ${sentence}` })).toBe(other);
+  });
+
+  it("reads none on JAL's page (#2063)", () => {
+    const name = "JAL | ワンタイムパスワード入力";
+    const words =
+      "ワンタイムパスワードをt***@example.com宛に送りました。 ワンタイムパスワードが届かない場合は、会員ご本人様よりお問い合わせください。";
+    expect(approves({ name, heading: name, words, press: "送信" })).toBe(false);
+  });
+
+  it("leaves out words elsewhere on the page", () => {
+    approves({});
+    document.body.insertAdjacentHTML("beforeend", "<footer><a href='#'>Payments</a></footer>");
+    expect(codeApprovesOther(field())).toBe(false);
   });
 });

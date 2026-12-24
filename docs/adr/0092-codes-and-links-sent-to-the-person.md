@@ -1255,3 +1255,12 @@ Not part of this amendment: a link from another domain than the site's, as
 ([matching](#matching)). Tested with synthetic pages, unit tests, a fake service
 and faked models only; no real model has judged such a page and no real site was
 used.
+
+## Amendment 2026-12-24: a login that starts at the code page
+
+A mailed or texted code's page that opens without a login step of Pateat before
+it starts a login at the recipe's `sent-code` handler
+([ADR 0049](0049-start-at-a-later-step.md#amendment-2026-12-24-a-start-at-a-code-handler),
+owner, 14:59 UTC (23:59 JST)). No click leads to that page, so the wait is
+registered just before the code's fill, and its `since` is that moment: a mail
+the service was offered before is not taken.

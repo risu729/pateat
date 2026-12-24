@@ -38,7 +38,8 @@ export type CodeWaitShown = v.InferOutput<typeof codeWaitShownSchema>;
  * matched two waits (`ambiguous`), the person typed into the code's inputs (`typed`), the
  * page no longer said a code was sent (`not-sent`) or changed before the code could be
  * typed (`unwatched`), the code held a letter and the page's code input takes digits only
- * (`letters`), the person stopped the wait in the popup (`stopped`), the login's tab was
+ * (`letters`), the page a login started at came to show an amount, another field or words
+ * of something other than a sign-in (`page`, ADR 0049), the person stopped the wait in the popup (`stopped`), the login's tab was
  * closed before reading it (`closed`), the login had left the code's page to the person
  * and watched it (`left`, ADR 0092 amendment of 2026-12-18), or the login ended otherwise
  * before reading it, as
@@ -55,6 +56,7 @@ export const CODE_NOTICE_REASONS = [
   "not-sent",
   "unwatched",
   "letters",
+  "page",
   "stopped",
   "closed",
   "left",

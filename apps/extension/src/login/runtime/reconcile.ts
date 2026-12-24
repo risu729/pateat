@@ -107,6 +107,30 @@ export async function waitFor(
 }
 
 /**
+ * The field of the code page a login started at (ADR 0049 amendment of 2026-12-24). A site
+ * may ask a signed-in person for a code, so its signed-in marker shows before the code went
+ * in and proves nothing by itself: such a login is signed in only by the whole sign-in
+ * state of a loaded page (`signInState`), which reads `asksCodeAgain`.
+ */
+export function startCodeField(run: Execution): LoginMarkerTarget | undefined {
+  const { startHandler } = run.metadata;
+  const handler = startHandler === undefined ? undefined : run.recipe.handlers?.[startHandler];
+  return handler?.kind === "sent-code" || handler?.kind === "totp" ? handler.field : undefined;
+}
+
+/**
+ * Whether the page may still ask for the code a login started at: its field shows, on
+ * whatever path, as when a refused code is asked for again. A page that cannot be read, or
+ * shows several such fields, counts as asking.
+ */
+export async function asksCodeAgain(rt: Runtime, run: Execution): Promise<boolean> {
+  const field = startCodeField(run);
+  if (!field) return false;
+  const page = await observe(rt, run, [field], ["shown"]);
+  return page?.targets[0] !== "missing" && page?.targets[0] !== "unusable";
+}
+
+/**
  * How a page that does not prove the sign-in ends the login: as itself, on every route
  * (owner, 2026-11-08), so an unknown page settles as unknown and is watched (ADR 0027).
  * A rejection on the `passkey` route ends `challenge` unless it shows in a new document
@@ -176,8 +200,9 @@ export async function reconcile(
     proof.links.length > 0 ? { links: proof.links, hidden: proof.hidden } : {},
   );
   if (!observed) return undefined;
-  // Without a marker only the sign-in state below proves a sign-in.
-  if (proof.proves(observed.targets)) {
+  // Without a marker only the sign-in state below proves a sign-in, and so for a login that
+  // started at a code page (`startCodeField`).
+  if (!startCodeField(run) && proof.proves(observed.targets)) {
     const before = run.metadata;
     await change(rt, run, {
       type: "OBSERVED",
