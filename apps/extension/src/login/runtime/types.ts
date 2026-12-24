@@ -403,6 +403,11 @@ export type Execution = {
     steps: number;
     why: string;
   };
+  /**
+   * The `code-destination` handler whose page the latest handler reading found to offer no
+   * single address or number (ADR 0092 amendment of 2026-12-24). In memory only.
+   */
+  destinationMiss?: { documentId: string; path: string; handler: number };
   /** The `handlerMiss` keys already logged, so each is logged once. In memory only. */
   handlerMisses?: Set<string>;
   /**

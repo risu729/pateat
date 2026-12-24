@@ -49,7 +49,7 @@ import { continueBefore, replaceableClick } from "./continue-before";
 import { pause } from "./session-store";
 import { manualExecutionConflict } from "./hold";
 import { fillBaseline, fillBoundary, isFillAction } from "./sign-in-fill";
-import { leadsToSentCode, registerSentCode } from "./sent-code";
+import { leadsToSentCode, registerSentCode, watchPersonsTyping } from "./sent-code";
 import { expire, readStepValues, type StepSecrets } from "./step-values";
 import { deliverStep, type MeasuredNext } from "./step-delivery";
 import { applyReply, matchReply, recordReply } from "./step-reply";
@@ -154,6 +154,9 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
   // 2026-11-17), its baseline dropped first so the next ask takes the page as it is then.
   const changed = changedHere(run);
   if (changed) await readChangedCode(rt, run);
+  // Before the page of a code whose address the person chose settles and is read, they may
+  // type and submit it themselves (ADR 0092 amendment of 2026-12-24).
+  watchPersonsTyping(rt, run);
   if (run.metadata.state === "watching") {
     await watchPage(rt, run, routed || described || changed);
     // A `totp` handler the watch entered runs now (ADR 0027 amendment of 2026-11-17).

@@ -70,7 +70,7 @@ export type TargetState = v.InferOutput<typeof targetStateSchema>;
  * may still be typing a code into, or one that does not say, is left to them (same
  * amendment). `sent-code` takes an empty writable input whose page's words say its code was
  * sent, and `chosen-code` one whose page names no authenticator app, in a login that chose
- * on the page before where its code goes (`choseDestination`, ADR 0092 and its amendment of
+ * on the page before where its code goes (`destinationChosen`, ADR 0092 and its amendment of
  * 2026-12-24). `code-destination` takes the button or link that goes on from a page that asks
  * where to send a code and offers one address or number, enabled or not
  * (`codeDestination`, same amendment), and `shown-control` any shown element, a link too, as

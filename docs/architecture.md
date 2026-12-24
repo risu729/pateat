@@ -2566,11 +2566,13 @@ the judge gives one, with the code's `channel` (`email` or `sms`), for a code it
 says was sent on a page whose words read `sent`, and it may share the `totp`
 handler's path, input and button. Its code field's requirement is `sent-code`,
 an empty writable input whose page reads as `sent` (`code-not-sent` or
-`code-typed` otherwise). Once the login entered a `code-destination` handler it
-is `chosen-code`, which only a page that names an authenticator app fails, and a
-`totp` handler's is `watched-totp-code`. A login whose recipe has one, and that
-is not fill-only, a sign-in fill or an SSO hand-off, registers its wait for the
-code on the paired service just before the route's last submitting step
+`code-typed` otherwise). Once the login entered a `code-destination` handler, or
+left that page's choice among several addresses to the person and kept its wait
+(`personChooses`, also in a watched login), it is `chosen-code`, which only a
+page that names an authenticator app fails, and a `totp` handler's is
+`watched-totp-code`. A login whose recipe has one, and that is not fill-only, a
+sign-in fill or an SSO hand-off, registers its wait for the code on the paired
+service just before the route's last submitting step
 (`apps/extension/src/login/runtime/sent-code.ts`), with the page's title read
 then, or when the handler is chosen if none was registered; without one (no
 paired service, no registrable site, a refusal) the handler is not entered

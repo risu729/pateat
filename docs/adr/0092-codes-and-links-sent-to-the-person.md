@@ -1507,6 +1507,33 @@ control that agrees only when all of this holds:
 Any other question stays open for the person, and the login holds its click as
 any handler's.
 
+**Two addresses or more.** The page is left to the person, as one that offers no
+single address (`code-destinations`), and the login keeps its wait, or registers
+one when the judge only just named the handler, so the code the site sends after
+the person's choice arrives. The login is then watched, or its result settled as
+unknown, and Pateat presses nothing on that page. When the page after it asks
+for a code and names no authenticator app, the login enters its `sent-code`
+handler, also while watched, or has the judge learn it, and types and submits
+the code. The bounds of a watched `totp` hold
+([ADR 0027](0027-per-account-login-routes.md)): the tab's own page on the
+recipe's origin, not fill-only, not a sign-in fill. Everything a code's fill
+checks holds too: the input is empty, and the person typed nothing there. The
+person's own steps may have led elsewhere, as to a change of the address, so the
+page must also be a sign-in's code page as at a start
+([ADR 0049](0049-start-at-a-later-step.md#amendment-2026-12-24-a-start-at-a-code-handler)):
+no other text input, no words of a transfer or a change, and no amount, read
+before the code goes in and again before its button is pressed.
+
+The wait ends with the login, or once the code's page was entered and left to
+the person for any reason, or when that page already holds a typed code or names
+an authenticator app. It ends too when the person types into any text input of a
+page after the choice: that page is watched for typing from its first
+announcement (`login.sent-code.watch` without a target), since the login reads
+it only once it settled, and a code they sent meanwhile must not be followed by
+another. After that, and after the popup's Stop, the login registers no other
+wait. A page left to the person for any other reason ends the wait as before.
+While the person chooses, the badge and the popup show the wait.
+
 **The code page after it.** The page before it already said where the code went,
 so this page need not. In a recipe with this handler, the service keeps the code
 page's `sent-code` handler unless its words name an authenticator app
@@ -1522,8 +1549,10 @@ reached the code page without the choice follows the usual rules of both.
 - Addresses drawn without radio buttons, or listed in a select, are left to the
   person, and so is a question whose answers are plain elements that say nothing
   of being controls.
-- After the person chose among several addresses the login is only watched, and
-  the code stays theirs to type.
+- After the person chose among several addresses, the code is typed only while
+  the background worker that holds the wait still runs, and only a code of the
+  recipe's channel. A code sent to an address other than an item's username that
+  is an address stays the person's, as for any login.
 - A page that sends the code by a plain link to another page is pressed only
   when the link stays on the page's origin.
 

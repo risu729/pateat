@@ -22,6 +22,7 @@ import { askCharacters } from "./content-characters";
 import { sentCodeRefusal } from "./content-sent-code";
 import {
   codeFillMiss,
+  codePageMiss,
   pagePath,
   accountWaitMs,
   accountReserveMs,
@@ -206,7 +207,7 @@ export async function fillStep(native: NativeStep, step: FillStep) {
       // types it (ADR 0092).
       const sentCode = field.slot === SENT_CODE_HANDLER_SLOT;
       const refused = sentCode
-        ? sentCodeRefusal(context, input, command.codeChosen === true)
+        ? sentCodeRefusal(context, input, command.codeChosen !== undefined)
         : undefined;
       if (refused) return fail("value-mismatch", refused);
       // A login that started at this page types only what it could start for now: the page
@@ -216,6 +217,15 @@ export async function fillStep(native: NativeStep, step: FillStep) {
           ? codeFillMiss(input, command.codeStart, command.code?.submit)
           : undefined;
       if (startMiss) return fail("value-mismatch", startMiss);
+      // The person's own steps led here, so the page may ask for the code of something else
+      // than the sign-in (ADR 0092 amendment of 2026-12-24).
+      const codeButton = command.code?.submit;
+      if (
+        command.codeChosen === "person" &&
+        input instanceof HTMLInputElement &&
+        codePageMiss(input, codeButton && matches(codeButton)[0])
+      )
+        return fail("value-mismatch", "code-page");
       const own = parts.get(input);
       const group = groups.get(input);
       const all = own ?? group?.members ?? [input];

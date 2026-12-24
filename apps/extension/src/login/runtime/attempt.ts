@@ -50,7 +50,7 @@ import { remember } from "./choice-save";
 import { BINDING_REVIEWS_KEY, type BindingReviewState } from "./binding-review-state";
 import { settleBindingReview } from "./binding-review";
 import { settleDetails, forgetDetail, removeRefused } from "./detail-fill";
-import { sentCodeChanged } from "./sent-code";
+import { awaitPersonsDestination, destinationsLeft, sentCodeChanged } from "./sent-code";
 import { codeStartEnded } from "./code-start";
 import { askFor, offerChoice } from "./choice";
 import { DocumentGone } from "./document-gone";
@@ -515,6 +515,7 @@ export async function change(
   const settled = run.metadata.settled === true && previous.settled !== true ? true : undefined;
   // An ended login no longer waits for a continuation it asked for (ADR 0018).
   if (terminal(run.metadata) || idle(run.metadata)) rt.continuations.delete(run.metadata.id);
+  const choice = destinationsLeft(run);
   handlerMissed(rt, run, previous, settled);
   // The layout it ran before, when the login just switched layouts (ADR 0060).
   const layoutFrom = run.metadata.layout !== previous.layout ? previous.layout : undefined;
@@ -590,6 +591,9 @@ export async function change(
   }
   // A wait for a code sent to the person ends with its login, or when the page is left to
   // the person; a login completed by the code it typed learns the code's sender (ADR 0092).
+  // A page that asks where to send that code, left to the person, keeps it.
+  if (choice && idle(run.metadata) && !terminal(run.metadata))
+    await awaitPersonsDestination(rt, run, choice.channel);
   if (rt.sentCodes.has(run.metadata.id)) await sentCodeChanged(rt, run);
   // Refused links that another login kept from being removed are removed once one ends.
   if (rt.refusedDetails.size && terminal(run.metadata) && !terminal(previous))

@@ -23,11 +23,13 @@ import { detailInput, asksAnotherQuestion, forgetDetail, offerDetails } from "./
 import { popupDetailFill } from "./detail-popup";
 import { allowed } from "./plan-2";
 import {
-  choseDestination,
+  destinationChosen,
+  endPersonsWait,
   destinationWait,
   registerSentCode,
   sentCodeSubmitted,
 } from "./sent-code";
+import { watchedCodeKinds } from "./judge";
 import { awaitSentLink } from "./sent-link";
 import type { Runtime } from "./state";
 
@@ -155,9 +157,10 @@ export async function enterHandler(
     run.metadata.fillOnly !== true &&
     run.live.document.origin === run.recipe.origin &&
     run.live.document.frameId === 0;
-  // This login had the site send its code (ADR 0092 amendment of 2026-12-24), so the code
-  // page after it asks for that one unless it names an authenticator app.
-  const chose = choseDestination(run);
+  // This login, or the person it left the choice to, had the site send its code (ADR 0092
+  // amendment of 2026-12-24), so the code page after it asks for that one unless it names an
+  // authenticator app.
+  const chose = destinationChosen(rt, run);
   // The handler whose click this document performed and holds: its button the page only
   // hid is gone, as for the hold, not shown again (ADR 0027).
   const held =
@@ -165,12 +168,15 @@ export async function enterHandler(
   // A watched login enters only a `totp` handler it has not run, for the authenticator
   // app's code its page asks for after the person's own step (ADR 0027 amendment of
   // 2026-11-17); the page is otherwise the person's, so nothing else is entered or refused.
+  // It enters a `sent-code` handler too once it left the choice of the code's address to the
+  // person (ADR 0092 amendment of 2026-12-24).
   const watching = run.metadata.state === "watching";
+  const watchedKinds = watchedCodeKinds(rt, run);
   const entries = (run.recipe.handlers ?? []).flatMap((handler, index) => {
     if (
       handler.path !== path ||
       (watching &&
-        (handler.kind !== "totp" ||
+        (!watchedKinds.has(handler.kind) ||
           run.metadata.handlers.some((entered) => entered.index === index))) ||
       (run.metadata.signInFill === true &&
         (handler.kind !== "detail" ||
@@ -339,6 +345,7 @@ export async function enterHandler(
   };
   // Only this reading's miss is kept: an earlier one is of a page read again now.
   delete run.handlerMiss;
+  delete run.destinationMiss;
   const observed = await observe(
     rt,
     run,
@@ -374,6 +381,14 @@ export async function enterHandler(
     })
     .sort(byOrder);
   if (!shown.length) {
+    for (const { index, handler } of observable) {
+      const check = observed.checks?.[offsets.get(index) ?? 0];
+      if (check === "code-destinations")
+        run.destinationMiss = { documentId: run.live.document.documentId, path, handler: index };
+      // The person typed on the code's page, or chose an authenticator app there.
+      if (handler.kind === "sent-code" && (check === "code-typed" || check === "code-not-sent"))
+        endPersonsWait(rt, run);
+    }
     notShown((entry) => {
       const from = offsets.get(entry.index) ?? 0;
       const own = (observed.checks ?? observed.targets).slice(from, from + entry.own);

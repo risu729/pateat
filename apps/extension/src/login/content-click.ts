@@ -136,7 +136,8 @@ export async function clickStep(native: NativeStep, step: Extract<LoginStep, { k
   if (other) return other;
   // The page of a login that started at its code may have changed since the code went in, as
   // while its button waited to be enabled (ADR 0049 amendment of 2026-12-24).
-  if (command.codeStart) {
+  // So may the page the person's own steps led to (ADR 0092 amendment of 2026-12-24).
+  if (command.codeStart || command.codeChosen === "person") {
     const code = formInputs.find((input) => fills.has(input));
     if (!code || codePageMiss(code, element)) return fail("structural-mismatch", "code-page");
   }

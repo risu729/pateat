@@ -35,7 +35,7 @@ import { readField } from "./field-read";
 import { SENT_CODE_WATCH_MAX_MS, titleReplySchema } from "../wire";
 import { change, current, report, send } from "./attempt";
 import { idle, terminal } from "./attempt-state";
-import { codeStep } from "./steps";
+import { codeStep, pathNow } from "./steps";
 import type { LoginReport } from "./report";
 import type { Authorized, Execution } from "./types";
 import type { Runtime } from "./state";
@@ -125,6 +125,12 @@ export type SentCodeWait = {
   ended?: true;
   /** The person stopped the wait in the popup: the login leaves the code's page to them. */
   stopped?: true;
+  /**
+   * The page asked where to send the code and offered no single address, so the choice is
+   * the person's and the code after it still the login's to type: the wait is kept while the
+   * login leaves that page to them (ADR 0092 amendment of 2026-12-24).
+   */
+  personChooses?: true;
   /** The login's tab was closed: its notice says so rather than that the login ended. */
   closed?: true;
   /**
@@ -321,6 +327,98 @@ export function choseDestination(run: Pick<Execution, "recipe" | "metadata">): b
   );
 }
 
+/** Whether this login entered a `sent-code` handler, whose page asks for its code. */
+const enteredSentCode = (run: Pick<Execution, "recipe" | "metadata">): boolean =>
+  run.metadata.handlers.some(
+    (entered) => run.recipe.handlers?.[entered.index]?.kind === "sent-code",
+  );
+
+/**
+ * Whether the person was left to choose where this login's code goes, and its wait still
+ * waits for the page that asks for it (ADR 0092 amendment of 2026-12-24): not once that page
+ * was entered, nor once the person stopped the wait or took the page.
+ */
+export function personChose(rt: Runtime, run: Pick<Execution, "recipe" | "metadata">): boolean {
+  const wait = rt.sentCodes.get(run.metadata.id);
+  return wait?.personChooses === true && !wait.ended && !wait.typed && !enteredSentCode(run);
+}
+
+/**
+ * Who chose, on the page before, where this login's code goes: the login, or the person it
+ * left the choice to. The code's page then need not say the code was sent, only name no
+ * authenticator app (ADR 0092 amendment of 2026-12-24).
+ */
+export function destinationChosen(
+  rt: Runtime,
+  run: Pick<Execution, "recipe" | "metadata">,
+): "login" | "person" | undefined {
+  if (choseDestination(run)) return "login";
+  return rt.sentCodes.get(run.metadata.id)?.personChooses ? "person" : undefined;
+}
+
+/**
+ * The person took the code's page of a login that left them the choice of its address: they
+ * typed there, or it asks for an authenticator app's code. The wait ends on the service, and
+ * its entry stays, stopped, so the login registers no other one.
+ */
+export function endPersonsWait(rt: Runtime, run: Execution): void {
+  const wait = rt.sentCodes.get(run.metadata.id);
+  if (!wait || !personChose(rt, run)) return;
+  forgetSentCode(rt, run.metadata.id);
+  wait.stopped = true;
+  rt.sentCodes.set(run.metadata.id, wait);
+}
+
+/** How long the person's typing is watched for a wait: until it expires. */
+const watchMs = (wait: SentCodeWait): number => {
+  const left = wait.handle.expires + CODE_WAIT_CLOCK_SLACK_MS - Date.now();
+  return Math.max(0, Math.min(Math.ceil(left), SENT_CODE_WATCH_MAX_MS));
+};
+
+/**
+ * Has a page the person's choice may have led to say when they type into it, from its first
+ * reading on: a code they typed and submitted before the login read that page is never
+ * followed by Pateat's (`endPersonsWait`).
+ */
+export function watchPersonsTyping(rt: Runtime, run: Execution): void {
+  const wait = rt.sentCodes.get(run.metadata.id);
+  if (!wait || !personChose(rt, run)) return;
+  void send(rt, run.live, {
+    type: "login.sent-code.watch",
+    path: pathNow(run.live),
+    timeoutMs: watchMs(wait),
+  }).catch(() => undefined);
+}
+
+/**
+ * The `code-destination` handler whose page this login is about to leave to the person
+ * because it offers no single address or number (`code-destinations`), while the tab still
+ * shows the document and path it was read on.
+ */
+export function destinationsLeft(run: Execution) {
+  const miss = run.destinationMiss;
+  const { documentId } = run.live.document;
+  if (miss?.documentId !== documentId) return undefined;
+  const now = run.readPath?.documentId === documentId ? run.readPath.path : pathNow(run.live);
+  if (now !== miss.path) return undefined;
+  const handler = run.recipe.handlers?.[miss.handler];
+  return handler?.kind === "code-destination" && !choseDestination(run) ? handler : undefined;
+}
+
+/**
+ * Keeps, or registers, the wait of a login that left the choice of its code's address to the
+ * person, before they choose, so the code of the page after it is typed (owner, 2026-12-24).
+ */
+export async function awaitPersonsDestination(
+  rt: Runtime,
+  run: Execution,
+  channel: "email" | "sms",
+): Promise<void> {
+  if (!(await destinationWait(rt, run, channel))) return;
+  const wait = rt.sentCodes.get(run.metadata.id);
+  if (wait) wait.personChooses = true;
+}
+
 /**
  * Whether the login has a wait that can bring the code a `code-destination` handler has the
  * site send by `channel` (ADR 0092 amendment of 2026-12-24): its own, or a new one in place of
@@ -392,12 +490,11 @@ export async function sentCodeValue(
   // The person's typing is watched in the document the code goes to, also when the login
   // goes on in a new one while it waits.
   if (wait.watched !== run.live.document.documentId) {
-    const left = wait.handle.expires + CODE_WAIT_CLOCK_SLACK_MS - Date.now();
     const watched = await send(rt, run.live, {
       type: "login.sent-code.watch",
       path: step.path,
       target: field.target,
-      timeoutMs: Math.max(0, Math.min(Math.ceil(left), SENT_CODE_WATCH_MAX_MS)),
+      timeoutMs: watchMs(wait),
     });
     if (!current(rt, run)) return undefined;
     if ((watched as { ok?: unknown } | undefined)?.ok !== true) return leave("code-field-gone");
@@ -602,9 +699,14 @@ export function forgetResult(result: CodeWaitResult): void {
  * The person typed into the code input while the login waited (ADR 0092): the wait is
  * stopped, and the login, once its fill reads why, removes it and leaves the input to them.
  * After the code came, a later fill types nothing, and the code, which the person may have
- * changed, teaches no sender.
+ * changed, teaches no sender. On a page the login has not entered yet, after the person chose
+ * where the code goes, the wait ends at once.
  */
 export function sentCodeTyped(rt: Runtime, run: Execution): void {
+  if (personChose(rt, run)) {
+    endPersonsWait(rt, run);
+    return;
+  }
   const wait = rt.sentCodes.get(run.metadata.id);
   if (!wait || wait.ended || wait.typed) return;
   wait.typed = true;
@@ -677,7 +779,11 @@ export async function sentCodeChanged(rt: Runtime, run: Execution): Promise<void
   // A wait that brings a sign-in link stays while its login is watched on the link's page,
   // which the person cannot fill (ADR 0092, delivery 8); it ends with the login.
   const linkWatched = wait.link === true && !terminal(run.metadata) && state === "watching";
-  if ((terminal(run.metadata) || idle(run.metadata)) && !linkWatched) await settleSentCode(rt, run);
+  // So does one whose code comes once the person chose where it goes, and the entry of one
+  // they stopped, so the login registers no other.
+  const choosing = !terminal(run.metadata) && (personChose(rt, run) || wait.stopped === true);
+  if ((terminal(run.metadata) || idle(run.metadata)) && !linkWatched && !choosing)
+    await settleSentCode(rt, run);
 }
 
 /**
@@ -738,10 +844,17 @@ export function forgetSentCode(rt: Runtime, attemptId: string, closed = false): 
  */
 export function sweepSentCodes(rt: Runtime): void {
   if (!rt.sentCodes.size) return;
+  const kept = (wait: SentCodeWait | undefined) =>
+    wait?.personChooses === true || wait?.stopped === true;
   const live = new Set([
     ...[...rt.attempts.values()].map((run) => run.metadata.id),
     ...[...rt.persisted.values()]
-      .filter((metadata) => !terminal(metadata) && !idle(metadata))
+      .filter(
+        (metadata) =>
+          !terminal(metadata) &&
+          // One left to the person keeps the wait of their choice, and a Stop.
+          (!idle(metadata) || kept(rt.sentCodes.get(metadata.id))),
+      )
       .map((metadata) => metadata.id),
   ]);
   for (const id of [...rt.sentCodes.keys()]) if (!live.has(id)) forgetSentCode(rt, id);

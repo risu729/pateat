@@ -37,6 +37,7 @@ import { effectful, settledHere, terminal } from "./attempt-state";
 import { failureRejects, observe, passkeyStepAnswered, toStop } from "./reconcile";
 import { afterOwnStep, inOwnStepDocument, passkeyButton, readSignInState } from "./sign-in";
 import { onLoginStart, routeOf, takeOver } from "./continuation";
+import { endPersonsWait, personChose } from "./sent-code";
 import { onSentPage } from "./sent-route";
 import { DESCRIBED_WATCHES, WATCH_MS } from "./constants";
 import type { Runtime } from "./state";
@@ -462,14 +463,32 @@ export function watchesCode(run: Execution): boolean {
   );
 }
 
+/**
+ * The kinds of handler this login, watched, may enter: `totp` (`watchesCode`), and
+ * `sent-code` once the person was left to choose where its code goes (`personChose`), under
+ * the same bounds (ADR 0092 amendment of 2026-12-24).
+ */
+export function watchedCodeKinds(rt: Runtime, run: Execution): ReadonlySet<string> {
+  const { metadata, recipe, live } = run;
+  const sent =
+    metadata.state === "watching" &&
+    metadata.fillOnly !== true &&
+    metadata.signInFill !== true &&
+    live.document.frameId === 0 &&
+    live.document.origin === recipe.origin &&
+    personChose(rt, run);
+  return new Set([...(watchesCode(run) ? ["totp"] : []), ...(sent ? ["sent-code"] : [])]);
+}
+
 export async function learn(
   rt: Runtime,
   run: Execution,
   reading?: SignInReading,
   /**
    * `code`: a watched login's page that asks for another sign-in step, sent only when its
-   * words name an authenticator app as where its code comes from (`judgedCodeSource`), and
-   * whose `totp` handler the judge learns is taken over and entered (ADR 0027 amendment of
+   * words name an authenticator app as where its code comes from (`judgedCodeSource`), or do
+   * not once the person chose where a code goes (`watchedCodeKinds`), and whose `totp` or
+   * `sent-code` handler the judge learns is taken over and entered (ADR 0027 amendment of
    * 2026-11-17).
    */
   options: { code?: true } = {},
@@ -671,8 +690,13 @@ export async function learn(
   // going on whose words name one, as ImmiAccount's page with only a plain text code
   // input (ADR 0027 amendment of 2026-11-22), is a code page too once described.
   const codeSource = judgedCodeSource(observation);
-  if (options.code && codeSource !== "authenticator") return notSent("code-unnamed");
-  const codePage = options.code === true || (watchesCode(run) && codeSource === "authenticator");
+  // Once the person was left to choose where the code goes, the page is of that code unless
+  // it names an authenticator app (ADR 0092 amendment of 2026-12-24).
+  const codeKind = codeSource === "authenticator" ? "totp" : "sent-code";
+  const kinds = watchedCodeKinds(rt, run);
+  const codePage = kinds.has(codeKind);
+  if (codeKind === "totp") endPersonsWait(rt, run);
+  if (options.code && !codePage) return notSent("code-unnamed");
   // The sign-in form beside another form with a text-like input and its own button, on a
   // path without a `detail` handler, as the service checks (ADR 0061); otherwise the page
   // is still the sign-in page.
@@ -838,7 +862,7 @@ export async function learn(
     codePage &&
     (routeOf(rt, run, added && onLoginStart(run, added))?.handlers ?? []).some(
       (handler, index) =>
-        handler.kind === "totp" &&
+        handler.kind === codeKind &&
         handler.path === remaining.path &&
         !run.metadata.handlers.some((entered) => entered.index === index),
     );
