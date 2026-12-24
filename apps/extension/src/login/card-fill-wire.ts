@@ -11,6 +11,7 @@ import {
 import type { TFunction } from "i18next";
 import * as v from "valibot";
 import { cardBrands } from "../page/card-hints";
+import type { FillRejectionDetail } from "../page/fill-checks";
 import { cardFrameNonceSchema } from "./card-form-wire";
 
 // The popup's card section and its **Fill** (ADR 0035 amendment of 2026-12-11), and the
@@ -289,7 +290,12 @@ export const cardDocumentCheckSchema = v.picklist([
   /** An input does not show (`cardControlHidden`), or no longer shows when read again. */
   "not-rendered",
   "inert",
-  "transparent",
+  /** Drawn too transparent to read, by the CSS that does it (`CardControlFaint`). */
+  "opacity",
+  "opacity-around",
+  "mask",
+  "text-color",
+  "text-fill-color",
   "tiny",
   "clipped",
   "out-of-view",
@@ -383,8 +389,28 @@ export const cardFrameAreaSchema = v.strictObject({
 export const cardDocumentResultSchema = v.variant("ok", [
   v.strictObject({
     ok: v.literal(true),
-    /** Whether the page marked a value invalid once its handlers ran (`rejectsFill`). */
-    rejected: v.optional(v.literal(true)),
+    /**
+     * How the page marked a value invalid once its handlers ran (`fillRejection`), as
+     * `aria-invalid` or `alert-shown`, and the input it marked by its detail and part.
+     */
+    rejected: v.optional(
+      v.picklist([
+        "input-value-missing",
+        "input-type-mismatch",
+        "input-pattern-mismatch",
+        "input-too-long",
+        "input-too-short",
+        "input-range-underflow",
+        "input-range-overflow",
+        "input-step-mismatch",
+        "input-bad-input",
+        "input-custom-error",
+        "aria-invalid",
+        "alert-shown",
+        "status-shown",
+      ] satisfies readonly FillRejectionDetail[]),
+    ),
+    rejectedInput: v.optional(v.pipe(v.string(), v.regex(/^card-[a-z]+(?::[a-z0-9]+)?$/u))),
     /**
      * A frame the browser could not confirm visible: where its filled inputs lie now, which
      * the documents around it read once more before the values stay.

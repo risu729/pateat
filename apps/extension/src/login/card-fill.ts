@@ -745,7 +745,13 @@ export function createCardFill(options: {
                 ...result.cause,
                 ...running.documents.get(entry.documentId)!.stopped,
               }),
-          ...(result.ok && result.rejected ? { reason: "rejected" } : {}),
+          ...(result.ok && result.rejected
+            ? {
+                reason: "rejected",
+                check: result.rejected,
+                ...(result.rejectedInput ? { input: result.rejectedInput } : {}),
+              }
+            : {}),
           details: (filled.length ? filled : documentDetails(entry)).join(":"),
         });
       }

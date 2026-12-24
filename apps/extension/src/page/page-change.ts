@@ -94,3 +94,19 @@ export function pageChange(document: Document, until: number, stop?: AbortSignal
     askDefinitions(document, roots);
   });
 }
+
+/**
+ * Settles once `promise` does, or at `until` (ms since the epoch): a bound (ADR 0082).
+ * Whether `promise` settled first.
+ */
+export async function settledBy(promise: Promise<void>, until: number): Promise<boolean> {
+  let bound: ReturnType<typeof setTimeout> | undefined;
+  const settled = await Promise.race([
+    promise.then(() => true),
+    new Promise<boolean>((resolve) => {
+      bound = setTimeout(() => resolve(false), Math.max(0, until - Date.now()));
+    }),
+  ]);
+  clearTimeout(bound);
+  return settled;
+}
