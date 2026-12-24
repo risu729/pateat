@@ -199,6 +199,10 @@ them in the same order as before. `content-session.ts` keeps the document's
 state and its watches (readiness announcements, offer windows, frame visibility,
 submission listeners and URL watches) as the statements they were, in one
 closure, and exposes the bindings the other modules use through accessors.
+`content-confirm-page.ts` keeps, in a closure of its own that reaches the
+session through callbacks, the state of a page Pateat does not fill: its first
+step, the watch on its path and the reports of that step and of the person's
+submission. `start-report.ts` reads what the watched steps missed.
 `content-dispatch.ts` checks the sender and the document token and answers the
 page, detail, choice and entry commands; `content-execute.ts` runs a native
 `login.execute` operation: it repeats the operation's entry checks, runs its
