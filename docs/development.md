@@ -201,12 +201,20 @@ submission listeners and URL watches) as the statements they were, in one
 closure, and exposes the bindings the other modules use through accessors.
 `content-dispatch.ts` checks the sender and the document token and answers the
 page, detail, choice and entry commands; `content-execute.ts` runs a native
-`login.execute` operation; `content-command.ts` names their command and
-`respond` types from the wire schema; `content-dom.ts` holds the shared DOM
-checks, timings and change watcher. The moved statements are unchanged except
-that the session's names read as `context.<name>`, so every read sees the
-binding's current value after asynchronous work. The content tests keep their
-files and cases.
+`login.execute` operation: it repeats the operation's entry checks, runs its
+wait and assertion steps itself and hands the others on. `content-fill.ts` runs
+a fill (`content-fill-form.ts` reads the form and how the values go in,
+`content-fill-typing.ts` types them, `content-fill-settle.ts` reads the page's
+answer), `content-click.ts` a click and `content-press-enter.ts` an Enter;
+`content-native-step.ts` holds what they share. Its `effects` object says
+whether the operation may have changed the page or pressed a keypad key; each
+module sets it there, never a copy, because every failure reads it.
+`content-command.ts` names their command and `respond` types from the wire
+schema; `content-dom.ts` holds the shared DOM checks, timings and change
+watcher. The statements moved out of `content.ts` are unchanged except that the
+session's names read as `context.<name>`, so every read sees the binding's
+current value after asynchronous work. The content tests keep their files and
+cases.
 
 The ordinary judged-page completion rule of
 [ADR 0029](adr/0029-local-sign-in-state.md#implementation-notes) lives in

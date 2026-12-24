@@ -21,7 +21,7 @@ type Stop = "document-cancelled" | "operation-expired" | "page-changed";
  * Enter (`deferredAccount`, ADR 0049 amendment of 2026-11-03), with its wait for the
  * page's load (`deferredLoad`) and the check itself (`deferredOther`), and a click's own
  * check (`clickOther`, ADR 0049 amendment of 2026-12-19). `fail` builds the operation's
- * failure, as `executeNative`'s does.
+ * failure, as `nativeStep`'s does.
  */
 export function accountChecks<Failure extends object>(
   context: ContentSession,
