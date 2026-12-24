@@ -1,7 +1,7 @@
 import { detailLinkKey, detailQuestionKey, type LocalSettings } from "@pateat/contracts";
 
 // How one part of the settings merges between this device's copy and the service's, each
-// against the copy they last agreed on (ADR 0013); `settings-sync.ts` says what the parts are.
+// against the copy they last agreed on (ADR 0013); `synced.ts` says what the parts are.
 
 type DetailLink = NonNullable<LocalSettings["detailLinks"]>[number];
 
