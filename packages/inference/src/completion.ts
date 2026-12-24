@@ -6,8 +6,10 @@ import {
   detailPartFormatSchema,
   detailPartsFit,
   fillRoles,
+  isCodeField,
   isLoginTarget,
   isStepTarget,
+  judgedCodeInput,
   loginMarkerTargetSchema,
   signInDetailSchema,
   sameLoginTarget,
@@ -74,7 +76,14 @@ export const judgedPageSchema = v.strictObject({
           v.strictObject({
             field: reference,
             submit: v.optional(reference),
-            source: v.picklist(["authenticator-app", "sms", "email", "other", "unknown"]),
+            source: v.picklist([
+              "authenticator-app",
+              "sms",
+              "email",
+              "opened-link",
+              "other",
+              "unknown",
+            ]),
           }),
           "When the page asks for a code: its input (field; the first box when the code " +
             "takes one box per digit), the button that submits it (submit; left out when " +
@@ -125,12 +134,13 @@ export const judgedPageSchema = v.strictObject({
       detailSubmit: v.optional(
         described(reference, "The button that submits the details' inputs."),
       ),
-      // A page that only says a sign-in link was sent (ADR 0092, delivery 8).
+      // A page that says a sign-in link was sent (ADR 0092, delivery 8), also one that takes
+      // a code the opened link may show (amendment of 2026-12-24).
       link: v.optional(
         described(
           v.boolean(),
-          "True when the page only says a sign-in link was sent to the person, by email, " +
-            "and asks for nothing to be typed.",
+          "True when the page tells the person to open a sign-in link sent to them by email, " +
+            "and asks for nothing to be typed but, at most, a code the opened link shows.",
         ),
       ),
     }),
@@ -200,9 +210,13 @@ export const completionInstructions = [
   "names an authenticator app, other when it names another source such as a recovery",
   "code, card or hardware token, and unknown only when it says nothing about where the",
   "code comes from.",
-  "A page that only says a sign-in link or magic link was sent to the person's email,",
-  "such as Check your email, with no input for a code or anything else, is a challenge",
-  "with link true; a page that asks for a code fills code instead, never link.",
+  "A page that tells the person to open a sign-in link or magic link sent to their email,",
+  "such as Check your email, is a challenge with link true when it shows no input, or only",
+  "an input for a code that the page says the opened link may show instead of signing in.",
+  "The page says the link was sent there, not the code, so that code also fills code, with",
+  "source opened-link, never sms or email. A page that says a code was sent, even beside a",
+  "link, or that does not say the opened link shows the code, fills code with the source",
+  "above, never link or opened-link.",
   "A challenge that asks for a fact about the person instead of a code fills details",
   "and detailSubmit. value is birth-date for a birth date asked in one input, whole or",
   "as its year and month or its month and day, with format yyyymmdd, yyyymm,",
@@ -344,7 +358,8 @@ export type SignInJudgement =
       questions?: { field: LoginFieldTarget; slot: string; shown: string }[];
       /**
        * Why a code the model named was not kept as `totp`, for the log: its source when
-       * the page names another source (`source-other`),
+       * the page names another source (`source-other`), or one that the opened sign-in link
+       * would show (`source-opened-link`, ADR 0092 amendment of 2026-12-24),
        * `unknown-field` or `unknown-submit` for an ID that is no element of the page, or
        * the refusal of `totpCodeRefusal`. Never an element, label or value.
        */
@@ -355,13 +370,15 @@ export type SignInJudgement =
        */
       sentCodeDropped?: string;
       /**
-       * The page only says a sign-in link was sent by email (ADR 0092, delivery 8): it asks
-       * for no input, so it has no element; the `sent` login opens the link its wait brings.
+       * The page says a sign-in link was sent by email (ADR 0092, delivery 8): the `sent`
+       * login opens the link its wait brings and types nothing, so it has no element, also
+       * where the page takes a code the opened link would show (amendment of 2026-12-24).
        */
       link?: true;
       /**
-       * Why a `link` answer was not kept, for the log: the page asks for a code (`code`) or
-       * shows another input that is no search box (`input`).
+       * Why a `link` answer was not kept, for the log: the page asks for a code from another
+       * source than the opened link (`code`) or shows another input that is no search box
+       * (`input`).
        */
       linkDropped?: "code" | "input";
     };
@@ -371,10 +388,11 @@ export type SignInJudgement =
  * comes from an authenticator app, or whose source it does not say (owner decision,
  * 2026-10-13), in a field and with a button that `isTotpCode` accepts; one it says was
  * sent by email or SMS is a `sent-code` handler under the same checks (ADR 0092), and one
- * from another source (`other`) is never kept. A code split into one input per digit is
- * named by its first input, whichever of them the answer names. An answer without a
- * button keeps the code without one, for a page that submits the code once it is in,
- * when the field's form shows no button (ADR 0027 amendment of 2026-10-23).
+ * from another source (`other`), or that the opened sign-in link would show
+ * (`opened-link`, ADR 0092 amendment of 2026-12-24), is never kept. A code split into one
+ * input per digit is named by its first input, whichever of them the answer names. An
+ * answer without a button keeps the code without one, for a page that submits the code
+ * once it is in, when the field's form shows no button (ADR 0027 amendment of 2026-10-23).
  */
 function totpCode(
   page: LoginObservation,
@@ -705,6 +723,24 @@ function asksForInput(candidate: ObservedCandidate): boolean {
 }
 
 /**
+ * The inputs of a code the judge says the opened sign-in link would show (`opened-link`, ADR
+ * 0092 amendment of 2026-12-24), which a `link` page may show: a code input or a split
+ * code's inputs, whichever of them the answer names. None for a code of another source or
+ * an input that takes no code.
+ */
+function openedLinkInputs(
+  page: LoginObservation,
+  code: { field: string; source: string } | undefined,
+): readonly ObservedCandidate[] {
+  if (code?.source !== "opened-link") return [];
+  const named = page.candidates.find((candidate) => candidate.id === code.field);
+  if (!named) return [];
+  return (
+    splitCodeInputs(page, named) ?? (isCodeField(named) || judgedCodeInput(named) ? [named] : [])
+  );
+}
+
+/**
  * Sign-in judge for a page a generated recipe's steps and handlers did not explain.
  * `unclear` is an abstention; a marker that is not a button or link of this page, or a
  * page that still asks for a current password, fails closed as `invalid-output`, and an
@@ -812,14 +848,18 @@ export function createCompletionJudge(config: StructuredRoleConfig) {
             draft.code,
             slots.output,
           );
-          // A page that only says a link was sent asks for nothing: one that asks for a code
-          // or shows another input is no such page (ADR 0092, delivery 8).
+          // A page that says a link was sent asks for nothing but a code the opened link
+          // would show: one that asks for another code or shows another input is no such page
+          // (ADR 0092, delivery 8 and amendment of 2026-12-24).
+          const linkCode = openedLinkInputs(page, draft.code);
           const linkDropped =
             draft.link !== true
               ? undefined
-              : draft.code !== undefined
+              : draft.code !== undefined && draft.code.source !== "opened-link"
                 ? ("code" as const)
-                : page.candidates.some(asksForInput)
+                : page.candidates.some(
+                      (candidate) => asksForInput(candidate) && !linkCode.includes(candidate),
+                    )
                   ? ("input" as const)
                   : undefined;
           const link = draft.link === true && linkDropped === undefined;

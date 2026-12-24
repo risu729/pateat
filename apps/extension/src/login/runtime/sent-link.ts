@@ -17,7 +17,7 @@ import type { Execution } from "./types";
 import type { Runtime } from "./state";
 
 // A sign-in link sent to the person by email (ADR 0092, delivery 8): after the `sent`
-// route's press, a page that only says a link was sent (a `link` handler's page) is left to
+// route's press, a page that says a link was sent (a `link` handler's page) is left to
 // the person as `challenge`, watched, while the login's wait brings the link. The link is
 // opened in the login's own tab, with `chrome.tabs.update`, and only while that tab still
 // shows the same document of the link's page on the same site; nothing is pressed on the
@@ -162,6 +162,9 @@ async function holdSentLink(rt: Runtime, wait: SentCodeWait, scope: SentLinkScop
     return;
   }
   wait.opened = true;
+  // The page asks for the link alone, also where it takes a code: that code is one the opened
+  // link shows, so a mailed code without a link is never typed there (ADR 0092 amendment of
+  // 2026-12-24).
   const url = result.kind === "link" ? result.url : result.kind === "any" ? result.url : null;
   if (url === null || wait.delivered || wait.stopped) {
     noticeSentCode(
@@ -205,7 +208,7 @@ function reportLink(
 }
 
 /**
- * Enters a page that only says a sign-in link was sent, after the `sent` route's press (ADR
+ * Enters a page that says a sign-in link was sent, after the `sent` route's press (ADR
  * 0092, delivery 8): with the login's wait for a link, registered before the press or now,
  * the login ends `challenge` and is watched on the page while the wait brings the link,
  * which is opened in its tab (`holdSentLink`). False, with nothing changed, when no wait can

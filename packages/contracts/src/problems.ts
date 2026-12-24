@@ -104,9 +104,10 @@ export const LOCAL_ONLY_FIELDS = {
   // Whose account a verification fill uses (amended 2026-11-17), where it stopped and
   // whether its page reported its step shown (#1761) explain local autofill too.
   "login.refused": ["permissionSource", "accountSource", "stoppedAt", "unshown"],
-  // A page judged afresh for one login (ADR 0029 amendment of 2026-12-10); the service's
-  // own inference log records it.
-  "recipe.judge": ["rejudge"],
+  // A page judged afresh for one login (ADR 0029 amendment of 2026-12-10), and one after the
+  // address alone was submitted (amendment of 2026-12-24); the service's own inference log
+  // records both.
+  "recipe.judge": ["rejudge", "addressOnly"],
   "login.attempt": [
     "fillMode",
     "fillExpired",

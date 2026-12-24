@@ -67,7 +67,7 @@ export type SentCodeWait = {
    */
   kind: CodeWaitKind;
   /**
-   * The login reached a page that only says a sign-in link was sent: the wait now brings
+   * The login reached a page that says a sign-in link was sent: the wait now brings
    * the link the login opens in its tab, and is kept while the login is watched there
    * (`sent-link.ts`).
    */

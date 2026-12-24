@@ -608,6 +608,39 @@ export function registerRequestReleaseCases({
         beside: true,
       },
     );
+    // And the page the `sent` route's press hid its form on (ADR 0029, 2026-12-24).
+    h.transport.judgeCompletion.mockResolvedValueOnce({
+      kind: "result",
+      result: { version: 1, status: "unclear" },
+    });
+    await h.generation.judge(
+      recipeChange.recipeId,
+      1,
+      "sent",
+      home,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      [],
+      undefined,
+      undefined,
+      true,
+    );
+    expect(h.transport.judgeCompletion).toHaveBeenLastCalledWith(
+      connection.origin,
+      connection.credential,
+      recipeChange.recipeId,
+      {
+        version: 1,
+        revision: 1,
+        route: "sent",
+        branch: KEY,
+        observation: home,
+        slots: [],
+        addressOnly: true,
+      },
+    );
   });
 }
 

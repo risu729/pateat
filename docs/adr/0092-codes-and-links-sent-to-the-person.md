@@ -74,6 +74,13 @@ that name the site, which are learned for the site like its sender, so a later
 source that holds one matches without a model call
 ([learned senders and keywords](#learned-senders-and-keywords)).
 
+Amended on 2026-12-24 (owner, 14:37 UTC,
+[#2049](https://github.com/risu729/pateat/issues/2049)): a page that tells the
+person to open a mailed link is a `link` page also when it shows an input for a
+code the opened link shows, and a `link` page needs the route's inputs hidden or
+gone, not only disabled; see
+[the amendment below](#amendment-2026-12-24-a-link-page-that-also-takes-a-code).
+
 Amends [ADR 0027](0027-per-account-login-routes.md) (a `sent-code` handler
 beside `totp`, and a `sent` route after `password`), its
 [amendment of 2026-11-17](0027-per-account-login-routes.md#amendment-2026-11-17-where-a-code-comes-from)
@@ -1196,3 +1203,55 @@ measured in that run, for want of a valid token.
 **Consequences.** A source Clef gives a low probability costs one Claude call
 once the site has a keyword; before that the call was made anyway. An offer that
 does not match is answered up to one Claude call later, within the budget.
+
+## Amendment 2026-12-24: a link page that also takes a code
+
+**Problem.** On `platform.claude.com`
+([#2049](https://github.com/risu729/pateat/issues/2049), the owner's Chrome,
+2026-12-23 20:30 UTC) the page after the `sent` route's press says "To continue,
+click the link sent to …". Seconds later it also shows an input with "If the
+link shows a verification code instead of signing you in, enter it here." and a
+button "Verify email address". That code is not mailed: the opened link shows
+it. Delivery 8 dropped `link` on every page with a code or an input, and the
+judge could only name such a code's source as `email` or `other`, so once the
+input showed the page was no `link` page, or one that waited for a mailed code
+that never comes. The page also hides its email form instead of leaving, which
+kept it from the judge
+([ADR 0029 amendment](0029-local-sign-in-state.md#amendment-an-email-form-hidden-by-the-sent-routes-press-2026-12-24)).
+
+**Decision** (owner, 14:37 UTC, on a written proposal; the details are an
+agent's):
+
+- A page that tells the person to open a mailed link stays a `link` page when
+  its only input is for a code the opened link may show. The judge names that
+  code's source as the new `opened-link`, beside `link: true`. Its input, or a
+  split code's inputs, no longer drops `link`; any other input, an input that
+  takes no code, or an answer that does not name the code still does
+  (`linkDropped` `input`), and a code from any other source does as before
+  (`linkDropped` `code`).
+- An `opened-link` code gives no handler (`totpDropped` `source-opened-link`):
+  Pateat types nothing there, also when an `any` wait's mail brings a code
+  beside its link. The person types the code when the opened link shows one.
+- A page that says a code was sent, even beside a link, gives a `sent-code`
+  handler as before. The judge's instructions say which is which, so its prompt
+  version changed and pages judged before are judged again. The source is only
+  in the model's answer and the request log; the stored handler is unchanged.
+- A `link` handler shows only once every route input on its path is hidden or
+  gone (`shown-input`). One that still shows, only disabled while the site
+  answers the press, is the sign-in page.
+- The `link` handler is learned also after the judge wrongly answered
+  `signed-in` or nothing certain for the page before: the request says that only
+  the address was submitted (`addressOnly`), and the service keeps no marker or
+  verdict of such an answer (the ADR 0029 amendment above).
+- Found on the way: a `link` handler has no element, but the check of a page's
+  handlers listed one requirement for it, so each target after it on the same
+  path was read by the requirement of the target before. A `sent-code` page
+  learned after a `link` page on the same path could therefore never be entered,
+  and the route's inputs were read as any shown element. The list now has none
+  for it.
+
+Not part of this amendment: a link from another domain than the site's, as
+`mail.anthropic.com` sends for `platform.claude.com`, is still not opened
+([matching](#matching)). Tested with synthetic pages, unit tests, a fake service
+and faked models only; no real model has judged such a page and no real site was
+used.

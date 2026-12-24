@@ -773,6 +773,27 @@ export function registerJudgementQuotaHandlerCases({
         { decision: "challenge", link: true },
         { decision: "challenge", link: true },
       ]);
+      // A page that also takes a code the opened link shows keeps the link page alone (ADR
+      // 0092 amendment of 2026-12-24); the source is only in the request log.
+      const shown = { field: "code", submit: "verify", source: "opened-link" };
+      state.replies.push(judgeReply({ decision: "challenge", link: true, code: shown }));
+      const both = await post(device, `/v1/recipes/${first.change.recipeId}/completion`, {
+        version: 1,
+        slots: [],
+        revision: 2,
+        route: "sent",
+        observation: observation("/login/link-or-code", [
+          element("code", "text", "Verification code"),
+          element("verify", "button", "Verify email address"),
+        ]),
+      });
+      const linkOrCode = (await both.json()) as { status: string; change: { recipe: never } };
+      expect(linkOrCode.status).toBe("challenge");
+      expect(route(linkOrCode.change.recipe).handlers).toEqual([
+        { kind: "link", path: "/login/check" },
+        { kind: "link", path: "/login/link-or-code" },
+      ]);
+      expect(JSON.stringify(linkOrCode.change.recipe)).not.toContain("opened-link");
     });
   });
 }

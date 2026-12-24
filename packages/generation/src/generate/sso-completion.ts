@@ -31,7 +31,13 @@ import {
   roleConfig,
   unavailable,
 } from "./responses";
-import { JUDGEMENTS_PER_RECIPE_DAY, judgementsToday, staleHead, utcDayStart } from "./policy";
+import {
+  addressOnlyVersion,
+  JUDGEMENTS_PER_RECIPE_DAY,
+  judgementsToday,
+  staleHead,
+  utcDayStart,
+} from "./policy";
 import { markWritten } from "./layout";
 import { onStartPath } from "./start-alias";
 import { ssoMarkerUnit } from "../units";
@@ -183,6 +189,7 @@ export async function judgeSsoCompletion(
     promptVersion,
     await completionStopPromptVersion(),
     await completionBesidePromptVersion(),
+    addressOnlyVersion(promptVersion),
   ];
   const judging = backend.call({
     ...logged,

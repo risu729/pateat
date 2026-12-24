@@ -47,6 +47,7 @@ type Case = {
   inputLeftOut: boolean;
   again: (typeof rereadings)[number];
   disabledLeftOut: boolean;
+  addressOnly: boolean;
 };
 
 /** Every case with its outcome; the fresh reading only matters when it is taken. */
@@ -76,29 +77,33 @@ function* outcomes() {
                         disabledLeftOut,
                         ...(verdict === "optional" ? { path: PATH } : {}),
                       });
-                      const { result, confirmed } = judgedCompletionResult({
-                        verdict,
-                        reason,
-                        reading,
-                        completes: settled.completes,
-                        stopHeld: candidate.stopHeld,
-                        route,
-                        stopAt,
-                        sent,
-                      });
-                      const c: Case = {
-                        verdict,
-                        reason,
-                        reading,
-                        watched,
-                        route,
-                        stopAt,
-                        sent,
-                        inputLeftOut,
-                        again,
-                        disabledLeftOut,
-                      };
-                      yield { c, result, confirmed };
+                      for (const addressOnly of flags) {
+                        const { result, confirmed } = judgedCompletionResult({
+                          verdict,
+                          reason,
+                          reading,
+                          completes: settled.completes,
+                          stopHeld: candidate.stopHeld,
+                          route,
+                          stopAt,
+                          sent,
+                          addressOnly,
+                        });
+                        const c: Case = {
+                          verdict,
+                          reason,
+                          reading,
+                          watched,
+                          route,
+                          stopAt,
+                          sent,
+                          inputLeftOut,
+                          again,
+                          disabledLeftOut,
+                          addressOnly,
+                        };
+                        yield { c, result, confirmed };
+                      }
                     }
                 }
 }
@@ -187,6 +192,27 @@ describe("a judged page's outcome, over every combination", () => {
       if (o.c.verdict !== "rejected")
         byRoute.set(key(o), { ...byRoute.get(key(o)), [o.c.route]: `${o.result} ${o.confirmed}` });
     expect([...byRoute.values()].filter((r) => r.password !== r.passkey).slice(0, 5)).toEqual([]);
+  });
+
+  it("authenticates nothing where the sent route's press hid its form (ADR 0029, 2026-12-24)", () => {
+    expect(broken((o) => !(o.c.addressOnly && authenticated(o)))).toEqual([]);
+  });
+
+  it("decides every page alike there, but for one that would have completed", () => {
+    const key = (o: (typeof all)[number]) => JSON.stringify({ ...o.c, addressOnly: undefined });
+    const elsewhere = new Map(
+      all.filter((o) => !o.c.addressOnly).map((o) => [key(o), `${o.result} ${o.confirmed}`]),
+    );
+    expect(
+      broken((o) => {
+        const other = elsewhere.get(key(o))!;
+        return (
+          !o.c.addressOnly ||
+          other.startsWith("authenticated") ||
+          other === `${o.result} ${o.confirmed}`
+        );
+      }),
+    ).toEqual([]);
   });
 
   it("rejects a credential only on the password route, and only on a rejected answer", () => {

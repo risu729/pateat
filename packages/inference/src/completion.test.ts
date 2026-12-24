@@ -417,6 +417,16 @@ describe("TOTP code on a challenge page (ADR 0027)", () => {
     expect(outcome).toMatchObject({ value: { totpDropped: "source-other" } });
   });
 
+  it("adds no handler for a code the opened sign-in link would show (ADR 0092)", async () => {
+    const outcome = await answer({ source: "opened-link" }).judge(page([codeField, verify]));
+    expect(outcome).toEqual(
+      expect.objectContaining({
+        status: "ok",
+        value: { decision: "challenge", totpDropped: "source-opened-link" },
+      }),
+    );
+  });
+
   it.each(["sms", "email"] as const)(
     "keeps a code sent by %s as a sent code, never a TOTP (ADR 0092)",
     async (source) => {
