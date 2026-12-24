@@ -268,6 +268,22 @@ test("a judgement that runs shows at once, then its result", async () => {
   expect(cardSection().getByText("Checking this page's card form…").query()).toBeNull();
 });
 
+test("the cards left out are counted by why, naming none", async () => {
+  const cards = cardClient({
+    version: 1,
+    ok: true,
+    section: { ...ready, preselect: undefined, left: { "no-value": 2, more: 3 } },
+  });
+  await mount(cards);
+  await expect
+    .element(
+      cardSection().getByText(
+        "Cards not listed: 2 with no card number saved, 3 more after the first 100.",
+      ),
+    )
+    .toBeVisible();
+});
+
 test("why nothing can be filled, in neutral words", async () => {
   const cards = cardClient({
     version: 1,

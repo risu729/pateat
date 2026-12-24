@@ -121,7 +121,8 @@ function cardLeftOut(
  * 0035, amendment of 2026-12-24): of every open vault, as `cardChoices` lists them, those
  * whose number is empty, that the settings do not use, that wait for a review or changed
  * since the device read the vault, and past the section's first `max` (`listed` before
- * the cut). A locked vault's cards are said by the section's own `vault-locked`.
+ * the cut). A locked vault's cards are not counted; the section names `vault-locked` when
+ * it lists none.
  */
 export function leftOutPaymentCards(
   settings: LocalSettings,

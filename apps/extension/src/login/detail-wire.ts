@@ -208,14 +208,15 @@ export function detailName(detail: LoginDetail, t: TFunction, format?: string): 
 }
 
 /**
- * The popup's line under a card detail's list (ADR 0061 amendment of 2026-12-24): how many
- * cards it leaves out, by why, in the order of `leftOutReasons`; undefined when it leaves
- * out none. It names no card.
+ * The popup's line under a list of cards (ADR 0061 and ADR 0035 amendments of 2026-12-24):
+ * how many cards it leaves out, by why, in the order of `leftOutReasons`, `cap` being how
+ * many it lists at most; undefined when it leaves out none. It names no card.
  */
 export function leftOutText(
   detail: LoginDetail,
   left: LeftOutCards | undefined,
   t: TFunction,
+  cap = 20,
 ): string | undefined {
   if (!left) return undefined;
   const empty =
@@ -230,7 +231,7 @@ export function leftOutText(
     "not-used": (n) => t("{{n}} not used in Pateat's settings", { n }),
     review: (n) => t("{{n}} waiting for a review of their custom fields in settings", { n }),
     "vault-stale": (n) => t("{{n}} changed since this device read the vault; sync it", { n }),
-    more: (n) => t("{{n}} more after the first 20", { n }),
+    more: (n) => t("{{n}} more after the first {{cap}}", { n, cap, next: cap + 1 }),
   };
   const reasons = leftOutReasons.flatMap((reason) => {
     const n = left[reason];

@@ -196,5 +196,8 @@ describe("the cards a card detail's list leaves out", () => {
       "Cards not listed: 2 with no card number saved.",
     );
     expect(leftOutText("card-code", undefined, t)).toBeUndefined();
+    expect(leftOutText("card-number", { more: 3 }, t, 100)).toBe(
+      "Cards not listed: 3 more after the first 100.",
+    );
   });
 });

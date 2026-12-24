@@ -544,7 +544,7 @@ export const en = {
     "{{n}} waiting for a review of their custom fields in settings",
   "{{n}} changed since this device read the vault; sync it":
     "{{n}} changed since this device read the vault; sync it",
-  "{{n}} more after the first 20": "{{n}} more after the first 20",
+  "{{n}} more after the first {{cap}}": "{{n}} more after the first {{cap}}",
   "Cards not listed: {{reasons}}.": "Cards not listed: {{reasons}}.",
   leftOutSeparator: ", ",
   "Save your phone number in a Bitwarden identity, and Pateat fills it from there.":

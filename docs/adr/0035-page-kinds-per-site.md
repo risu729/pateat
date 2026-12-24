@@ -2869,4 +2869,5 @@ The section does not count:
 
 - a card in the trash, archived or quarantined;
 - a card of a vault whose settings cannot be told;
-- a locked vault's cards, which `vault-locked` already covers.
+- a locked vault's cards. The section says `vault-locked` only when it lists
+  no card at all, as before.

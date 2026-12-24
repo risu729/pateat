@@ -12,6 +12,7 @@ import {
   type CardReason,
   type CardSection,
   type CardSectionResponse,
+  MAX_SECTION_CARDS,
 } from "../login/card-fill-wire";
 import type { NoticeText, Tone } from "./site-actions";
 import { Line } from "./site-line";
@@ -124,7 +125,7 @@ export function CardFillSection({
   refetch: () => Promise<unknown>;
 }) {
   const [picked, setPicked] = useState("");
-  const leftOut = leftOutText("card-number", section.left, t);
+  const leftOut = leftOutText("card-number", section.left, t, MAX_SECTION_CARDS);
   const site = section.site.registrable ?? section.site.host;
   const readable = unicodeHost(site);
   const checked = section.cards.some((card) => cardValue(card) === picked)

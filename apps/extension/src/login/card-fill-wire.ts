@@ -61,6 +61,9 @@ export const cardReasonSchema = v.picklist([
 ]);
 export type CardReason = v.InferOutput<typeof cardReasonSchema>;
 
+/** The most card items the popup's card section lists. */
+export const MAX_SECTION_CARDS = 100;
+
 /**
  * What the popup shows about the tab's card form, made by the worker from the tab's card
  * state (`card.state`, `card.ensure`): the top page's site, each host Pateat would fill
@@ -69,9 +72,6 @@ export type CardReason = v.InferOutput<typeof cardReasonSchema>;
  * when the page shows no card form Pateat knows of, or on a site the exclusions or the
  * allowed sites leave out (ADR 0077).
  */
-/** The most card items the popup's card section lists. */
-export const MAX_SECTION_CARDS = 100;
-
 export const cardSectionSchema = v.strictObject({
   /** The top document the section is for; **Fill** names it. */
   documentId: v.optional(id),
