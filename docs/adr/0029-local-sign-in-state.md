@@ -1885,3 +1885,70 @@ Decision (the owner's ask; the details are an agent's):
   press in the short time between that last reading and Pateat's own click, a
   press of a control that is not the form's submit button, and one on a form
   without such an input.
+
+## Amendment: a marker on a page that asks for a one-time code (2026-12-24)
+
+Context: ゆうちょダイレクト
+([#2256](https://github.com/risu729/pateat/issues/2256)). After the password it
+asks where to send a one-time code (`/tp1web/pc/U990102SCR.do`, headed
+「ワンタイムパスワード送付用メールアドレス選択」, with one radio button and
+「次へ」) and then for the code (`U990202SCR.do`, heading
+「ワンタイムパスワードの入力」, a text input of 6 characters). Both pages show
+the 「ログアウト」 link of the signed-in pages, which the recipe on
+`direct3.jp-bank.japanpost.jp` had learned as its signed-in marker. In the
+owner's Chrome on 2026-12-24 at 14:08:01 UTC the login therefore ended
+`authenticated` on the first page, without a judge request, and the code page
+was never read. On `direct2`, whose recipe has no marker, the same page was
+judged `challenge` and watched. Of the 136 stored recipes with a marker, this
+was the only one found whose marker was among the elements of a page judged
+`challenge` for it (51 have such a page in the request log).
+
+Decision (the owner asked for ゆうちょ's login to be fixed; the details are an
+agent's):
+
+- A page asks for a one-time code when a shown `h1` to `h3` heading names one
+  and asks to choose where or how it is sent, or asks to enter it while an input
+  it may go in shows (`codeHeading`, `mayHoldCode` and `asksForCode` in
+  `packages/contracts/src/code-step.ts`). The words are per language, never per
+  site. A heading about another task, such as changing or setting up the
+  destination, does not count, nor do "security code" and "confirmation code",
+  which a card and an order have too. The page's title does not count: a
+  single-page app may keep the code page's title once signed in. The input may
+  be a plain text or masked one, which the amendment of 2026-11-22 to ADR 0027
+  keeps out of S3 as it is a search box on many pages; here the heading narrows
+  it.
+- While a login runs, a signed-in marker shown on such a page proves nothing:
+  the document answers it `unusable` (`signingIn` on `login.observe`). That
+  covers the completion check after a step, E1 and a watched login's pages.
+  Where no login runs, as at a page's start (ADR 0049) or for the `signedIn`
+  hint (ADR 0035), markers are read as before.
+- Such a page shows S3, so a page on another origin the tab moved to (ADR 0022)
+  and an SSO return page (ADR 0085) that ask for a code are read as any page
+  with a code input there. Without another sign it now reads `continuing`
+  instead of `judge`, so an undecided answer leaves it to the person rather than
+  completing the login unconfirmed.
+- The service judges such a page though a marker of the recipe is on it, and
+  keeps its verdict and handlers as usual (`observationAsksForCode` in
+  `judgeCompletion`).
+- The marker stays in the recipe: it is right on the signed-in pages, and a
+  later login still completes there without a model call.
+
+Not chosen:
+
+- Removing the marker once the page is judged `challenge`: a running login takes
+  over only a revision that extends its own (ADR 0027), and the judge would name
+  the same link again on the next signed-in page.
+- Refusing sign-out links as markers: they are the best evidence on most sites.
+- Letting any S2 to S5 sign refuse a marker: a signed-in page may hold a short
+  numeric input or a password form of its own.
+
+Known limits:
+
+- A signed-in landing page with such a heading and input, as one that asks to
+  verify a phone number, no longer completes on its marker. A login not watched
+  yet has it judged once, and later logins that land there end `challenge`,
+  watched; a watched login does not judge a page with S3 and stays watched until
+  another page completes it or its watch ends.
+- A page that asks for the code only outside its headings, or in words not
+  listed, is still taken as signed in when it shows a marker. So is a page that
+  draws its sign-out link before its heading.

@@ -10,6 +10,7 @@ import {
   isChooserDocument,
   isCodeField,
   judgedCodeSource,
+  observationAsksForCode,
   judgedCodeInput,
   fillRoles,
   splitCodeInputs,
@@ -223,20 +224,24 @@ export async function judgeCompletion(
   // The checks use the stored recipe, never the request: a page that still shows one of
   // the password route's fill fields, of any variant and on any path, or a signed-in
   // marker is not judged; a page judged afresh (`rejudge`) is judged with a marker shown,
-  // which there did not prove the sign-in (ADR 0029 amendment of 2026-12-10). The
+  // which there did not prove the sign-in (ADR 0029 amendment of 2026-12-10), and so is a
+  // page that asks for a one-time code or where to send it, where a marker proves nothing
+  // (`observationAsksForCode`, ADR 0029 amendment of 2026-12-24). The
   // request never names the variant the login ran. The passkey route starts beside that
   // form, so the form counts for it too; and a page on its sign-in paths that still shows
   // its button is not judged either: its passkey exchange may still be running, as the
   // extension holds it.
-  const markers = (recipe.completion ?? [])
-    .filter((marker) => (marker.origin ?? head.recipe.origin) === observation.origin)
-    .map((marker) => marker.target);
+  const markers = observationAsksForCode(observation)
+    ? []
+    : (recipe.completion ?? [])
+        .filter((marker) => (marker.origin ?? head.recipe.origin) === observation.origin)
+        .map((marker) => marker.target);
   const shown = (targets: readonly LoginMarkerTarget[]) =>
     observation.candidates.some((candidate) =>
       targets.some((target) => sameLoginTarget(target, candidate.target)),
     );
   // A stop's page is the sign-in page by design: it must show one of the route's fill
-  // fields as a password input, and never a signed-in marker.
+  // fields as a password input, and never a signed-in marker that counts.
   const stopPage = observation.candidates.some(
     (candidate) =>
       candidate.role === "password" &&

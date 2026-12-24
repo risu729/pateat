@@ -59,7 +59,9 @@ export async function observe(
     path: run.live.path,
     targets,
     ...(require ? { require } : {}),
-    ...(links ? { links } : {}),
+    // Only a signed-in marker is looked up among links here, and it proves nothing on a
+    // page that asks for a one-time code (ADR 0029 amendment of 2026-12-24).
+    ...(links ? { links, signingIn: true } : {}),
     ...(hidden ? { hidden } : {}),
     ...(signIn ? { signIn: true } : {}),
     ...(explain ? { explain: true } : {}),

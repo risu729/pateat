@@ -177,6 +177,43 @@ export function registerJudgementRejudgeCases({
     expect(await kept(device)).toEqual(before);
   });
 
+  // ゆうちょダイレクト (#2256, ADR 0029 amendment of 2026-12-24): the sign-out link the recipe
+  // learned as its marker shows on the page that asks where to send a one-time code too.
+  it("judges and keeps a page that asks for a one-time code though a marker shows", async () => {
+    const device = await owner();
+    const change = await twoPageRecipe(device);
+    state.replies.push(judgeReply({ decision: "signed-in", marker: "logout" }));
+    expect((await complete(device, change.recipeId, 2)).body).toMatchObject({
+      status: "signed-in",
+      change: { revision: 3 },
+    });
+    const calls = state.sent.length;
+    const asking = {
+      ...homePage,
+      path: "/risk",
+      headings: ["Choose where to get your verification code"],
+    };
+    state.replies.push(judgeReply({ decision: "challenge" }));
+    expect((await complete(device, change.recipeId, 3, asking)).body).toEqual({
+      version: 1,
+      status: "challenge",
+    });
+    expect(state.sent).toHaveLength(calls + 1);
+    expect(await kept(device)).toContainEqual(
+      expect.objectContaining({ path: "/risk", verdict: "challenge" }),
+    );
+    // Another task with the code is an ordinary page, which its marker keeps unjudged.
+    expect(
+      (
+        await complete(device, change.recipeId, 3, {
+          ...asking,
+          headings: ["Change where to get your verification code"],
+        })
+      ).body,
+    ).toEqual({ version: 1, status: "unavailable", reason: "not-judgeable" });
+    expect(state.sent).toHaveLength(calls + 1);
+  });
+
   it("counts toward the recipe's judgements of the day, and once they are spent answers as without the flag", async () => {
     const device = await owner();
     const change = await twoPageRecipe(device);

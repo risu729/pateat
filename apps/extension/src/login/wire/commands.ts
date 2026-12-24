@@ -103,6 +103,12 @@ export const commandSchema = v.variant("type", [
      */
     hidden: v.optional(v.pipe(v.array(v.boolean()), v.maxLength(24))),
     /**
+     * A login is running: a signed-in marker (a target with `links`) shown on a page that
+     * asks for a one-time code or where to send it (`pageAsksForCode`) answers `unusable`,
+     * as it proves nothing there (ADR 0029 amendment of 2026-12-24).
+     */
+    signingIn: v.optional(v.literal(true)),
+    /**
      * Also answer `signIn`: whether the page has loaded and which sign-in inputs other than
      * `targets` it shows, to continue a recipe on (ADR 0018).
      */

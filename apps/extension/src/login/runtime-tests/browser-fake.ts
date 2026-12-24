@@ -132,6 +132,12 @@ export function createBrowserFake() {
      */
     closedDialog: false,
     /**
+     * Whether the page asks for a one-time code or where to send it: a signed-in marker (a
+     * target with `links`) that shows is then unusable to a running login (`signingIn`, ADR
+     * 0029 amendment of 2026-12-24).
+     */
+    asksForCode: false,
+    /**
      * Present elements that a step's wait counts as usable but the page's description does
      * not see: hidden from assistive technology, transparent, tiny or off-screen, as a
      * password input an email form keeps for the browser.
@@ -366,9 +372,18 @@ export function createBrowserFake() {
               : {}),
             path: state.observedPath,
             targets: state.present
-              ? (message["targets"] as { value: string }[]).map((entry, index) =>
-                  stateOf(entry.value, (message["require"] as string[] | undefined)?.[index]),
-                )
+              ? (message["targets"] as { value: string }[]).map((entry, index) => {
+                  const found = stateOf(
+                    entry.value,
+                    (message["require"] as string[] | undefined)?.[index],
+                  );
+                  return state.asksForCode &&
+                    message["signingIn"] === true &&
+                    (message["links"] as boolean[] | undefined)?.[index] === true &&
+                    found !== "missing"
+                    ? "unusable"
+                    : found;
+                })
               : [...state.observed],
             ...(message["signIn"]
               ? {
