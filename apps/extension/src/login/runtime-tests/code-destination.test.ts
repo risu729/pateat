@@ -116,7 +116,14 @@ describe("choosing where a sign-in's code goes (ADR 0092)", () => {
       waits,
       after = pages,
       learned = bank,
-    }: { waits?: CodeWaits; after?: typeof pages; learned?: LoginRecipe } = {},
+      totp = false,
+    }: {
+      waits?: CodeWaits;
+      after?: typeof pages;
+      learned?: LoginRecipe;
+      /** The item also holds an authenticator app's key. */
+      totp?: boolean;
+    } = {},
   ) {
     const report = vi.fn<(report: LoginReport) => void>();
     fake.state.onExecute = async (message) => {
@@ -132,6 +139,23 @@ describe("choosing where a sign-in's code goes (ADR 0092)", () => {
       },
     );
     h.recipes.recipe.mockResolvedValue(learned);
+    if (totp) {
+      const original = h.store.handle.getMockImplementation()!;
+      h.store.handle.mockImplementation(async () => {
+        const response = await original();
+        if (response.ok)
+          response.catalog.connections[0]!.items[0]!.fields.push({
+            id: "login.totp-code",
+            label: "Verification code",
+            name: null,
+            kind: "otp",
+          } as never);
+        return response;
+      });
+      h.fields.mockImplementation(async ({ fieldId }) =>
+        fieldId === "login.totp-code" ? "012345" : "synthetic-secret",
+      );
+    }
     expect(await h.hello()).toEqual({ ok: true });
     const status = () =>
       (fake.state.storage["pateat.login-attempts.v5"] as { state: string }[] | undefined)?.[0];
@@ -160,6 +184,31 @@ describe("choosing where a sign-in's code goes (ADR 0092)", () => {
     expect(steps.filter(({ operation: { step } }) => step.sendsCode).length).toBe(1);
     // The page after it need not say the code was sent.
     expect(steps.filter((entry) => entry.codeChosen).length).toBe(1);
+  });
+
+  // One input takes an authenticator app's code on some logins and a sent one on others.
+  const { channel: _channel, ...both } = sentCode;
+  const either = parseLoginRecipe({
+    ...bank,
+    handlers: [{ ...both, kind: "totp" }, destination, sentCode],
+  });
+
+  it("types the code it had sent, never the item's authenticator code, on the page after it", async () => {
+    expect(await run("authenticated", { waits: codeWaits(), learned: either, totp: true })).toEqual(
+      [
+        ["code-destination", "entered"],
+        ["sent-code", "entered"],
+      ],
+    );
+    expect(clicks()).toEqual(["login", "next", "confirm"]);
+  });
+
+  it("takes a code page it reached without the choice as any login's", async () => {
+    // The site asked for no address this time, and the page does not say a code was sent.
+    const after = { ...pages, login: pages["next"]! };
+    await run("reconciling", { waits: codeWaits(), after });
+    expect(clicks()).toEqual(["login"]);
+    expect(executed().some((entry) => entry.codeChosen)).toBe(false);
   });
 
   it("types no code on a page after it that names an authenticator app", async () => {

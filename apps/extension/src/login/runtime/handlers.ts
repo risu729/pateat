@@ -1,7 +1,6 @@
 import {
   attemptPlan,
   attemptUsesCode,
-  choosesCodeDestination,
   handlerFact,
   handlerSteps,
   handlerTargets,
@@ -23,7 +22,12 @@ import { type LoginReport } from "./report";
 import { detailInput, asksAnotherQuestion, forgetDetail, offerDetails } from "./detail-fill";
 import { popupDetailFill } from "./detail-popup";
 import { allowed } from "./plan-2";
-import { registerSentCode, sentCodeSubmitted } from "./sent-code";
+import {
+  choseDestination,
+  destinationWait,
+  registerSentCode,
+  sentCodeSubmitted,
+} from "./sent-code";
 import { awaitSentLink } from "./sent-link";
 import type { Runtime } from "./state";
 
@@ -151,6 +155,9 @@ export async function enterHandler(
     run.metadata.fillOnly !== true &&
     run.live.document.origin === run.recipe.origin &&
     run.live.document.frameId === 0;
+  // This login had the site send its code (ADR 0092 amendment of 2026-12-24), so the code
+  // page after it asks for that one unless it names an authenticator app.
+  const chose = choseDestination(run);
   // The handler whose click this document performed and holds: its button the page only
   // hid is gone, as for the hold, not shown again (ADR 0027).
   const held =
@@ -225,25 +232,19 @@ export async function enterHandler(
                 // sent, so an emailed code's page on the same path never takes the TOTP
                 // (ADR 0027 amendment of 2026-11-17), and its button shown. While watched,
                 // the field must be empty on a page that names an authenticator app, so a
-                // code the person is typing, or a page that does not say, is theirs.
-                ([watching ? "watched-totp-code" : "totp-code", "shown"] as const).slice(
+                // code the person is typing, or a page that does not say, is theirs. So must it
+                // once this login had a code sent.
+                ([watching || chose ? "watched-totp-code" : "totp-code", "shown"] as const).slice(
                   0,
                   targets.length,
                 )
               : handler.kind === "sent-code"
                 ? // Its code field empty and writable on a page whose words say the code was
                   // sent, so an authenticator app's page on the same path and input never
-                  // waits for a mail (ADR 0092), and its button shown. In a recipe that
-                  // chooses where its code goes, the words need only name no authenticator
-                  // app (amendment of 2026-12-24).
-                  (
-                    [
-                      run.metadata.startHandler === undefined && choosesCodeDestination(run.recipe)
-                        ? "chosen-code"
-                        : "sent-code",
-                      "shown",
-                    ] as const
-                  ).slice(0, targets.length)
+                  // waits for a mail (ADR 0092), and its button shown. Once this login
+                  // chose where its code goes, the words need only name no authenticator app
+                  // (amendment of 2026-12-24).
+                  ([chose ? "chosen-code" : "sent-code", "shown"] as const).slice(0, targets.length)
                 : handler.kind === "detail"
                   ? // Its inputs present, as a choice page may disable all but one, and its
                     // button shown (ADR 0061).
@@ -430,12 +431,7 @@ export async function enterHandler(
     if (handler.kind === "sent-code" || handler.kind === "link") return undefined;
     // One login makes the site send one code: a second page that asks where is the
     // person's (ADR 0092 amendment of 2026-12-24).
-    if (handler.kind === "code-destination")
-      return run.metadata.handlers.some(
-        (entered) => run.recipe.handlers?.[entered.index]?.kind === "code-destination",
-      )
-        ? ("code-used" as const)
-        : undefined;
+    if (handler.kind === "code-destination") return chose ? ("code-used" as const) : undefined;
     const fact = handlerFact[handler.kind];
     if (!run.metadata.facts[fact]) return "missing-fact" as const;
     // A login that already typed or means to type a code never goes on to another one,
@@ -541,14 +537,10 @@ export async function enterHandler(
   // here, or now, on the login's first such page, once the judge named it. Without one the
   // code is the person's, and so is the choice of where it goes: Pateat makes the site send
   // no code it could not type (amendment of 2026-12-24).
-  const codeWait =
-    fresh.handler.kind === "sent-code" || fresh.handler.kind === "code-destination"
-      ? await registerSentCode(rt, run)
-      : undefined;
   if (
-    (fresh.handler.kind === "sent-code" && !codeWait) ||
-    // Nor does it send one whose wait the person stopped.
-    (fresh.handler.kind === "code-destination" && (!codeWait || codeWait.stopped))
+    (fresh.handler.kind === "sent-code" && !(await registerSentCode(rt, run))) ||
+    (fresh.handler.kind === "code-destination" &&
+      !(await destinationWait(rt, run, fresh.handler.channel)))
   ) {
     if (!current(rt, run)) return true;
     reportHandler(fresh, "no-code-wait");

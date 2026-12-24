@@ -152,10 +152,18 @@ describe("a page that asks where to send a sign-in's code (ADR 0092 amendment of
     expect(asksForCodeDestination([heading], "Confirm your payment")).toBe(false);
   });
 
-  it.each(["次へ", "次へ進む", "次へ ＞", "送信する", "認証コードを送信", "Next", "Send code"])(
-    "goes on with %s",
-    (text) => expect(goesOnToCode(text)).toBe(true),
-  );
+  it.each([
+    "次へ",
+    "次へ進む",
+    "次へ ＞",
+    "送信する",
+    "認証コードを送信",
+    "コードを送信",
+    "ワンタイムパスワードを送付",
+    "Next",
+    "Send code",
+    "Send one-time password",
+  ])("goes on with %s", (text) => expect(goesOnToCode(text)).toBe(true));
   it.each(["戻る", "ログアウト", "アドレスを登録", "次回から表示しない", "Try another way", ""])(
     "does not go on with %j",
     (text) => expect(goesOnToCode(text)).toBe(false),
@@ -171,6 +179,8 @@ describe("a page that asks where to send a sign-in's code (ADR 0092 amendment of
   it.each([
     "以下のメールアドレスにワンタイムパスワードをお送りします。よろしいですか？ a@example.com はい いいえ",
     "ワンタイムパスワードを送信しますか?",
+    "ご登録のメールアドレスに確認コードを送信します。\nよろしいでしょうか？",
+    "メールが届かない場合は設定をご確認ください。ワンタイムパスワードをお送りします。よろしいですか？",
     "We'll send a verification code to p***@transfer.example. Is that OK? Yes No",
   ])("asks whether to send the code in %s", (text) => expect(asksToSendCode(text)).toBe(true));
   it.each([
@@ -180,6 +190,15 @@ describe("a page that asks where to send a sign-in's code (ADR 0092 amendment of
     "振込を実行します。ワンタイムパスワードを送信しますか？",
     "メールマガジンをお送りします。よろしいですか？",
     "ログアウトします。よろしいですか？",
+    "We couldn't send your verification code. Send it again?",
+    "We couldn't send your verification code. Send the verification code again?",
+    "ワンタイムパスワードは送信されませんでした。もう一度送信しますか？",
+    "ワンタイムパスワードの送信を中止します。よろしいですか？",
+    "ワンタイムパスワードを送信しました。ログアウトしますか？",
+    "ワンタイムパスワードを送信し、メールアドレスを削除します。よろしいですか？",
+    "ワンタイムパスワードを送信し、端末を登録します。よろしいですか？",
+    "taro@example.jpへの振込手続きです。 ワンタイムパスワードをお送りします。よろしいですか？",
+    "ワンタイムパスワードをお送りします。規約に同意しますか？",
     "",
   ])("does not ask it in %j", (text) => expect(asksToSendCode(text)).toBe(false));
 

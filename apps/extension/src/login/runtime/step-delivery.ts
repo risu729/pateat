@@ -1,6 +1,5 @@
 import {
   attemptPlan,
-  choosesCodeDestination,
   keypadStep,
   deliverLoginOperation,
   loginStepEffect,
@@ -13,6 +12,7 @@ import { timed, withholdSpans } from "./spans";
 import { methodUsed } from "./methods";
 import { type Execution } from "./types";
 import { send } from "./attempt";
+import { choseDestination } from "./sent-code";
 import { codeStep, selfSubmitStep } from "./steps";
 import type { StepSecrets } from "./step-values";
 import type { Runtime } from "./state";
@@ -178,8 +178,7 @@ export function deliverStep(
       ...(authenticatorChoice ? { authenticatorChoice: true as const } : {}),
       ...(operation.step.kind === "fill" &&
       operation.step.fields.some((field) => field.slot === SENT_CODE_HANDLER_SLOT) &&
-      run.metadata.startHandler === undefined &&
-      choosesCodeDestination(run.recipe)
+      choseDestination(run)
         ? { codeChosen: true as const }
         : {}),
       // A `detail` handler's input is filled after its choosing radio (ADR 0061).

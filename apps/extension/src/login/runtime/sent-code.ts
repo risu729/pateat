@@ -312,6 +312,35 @@ export async function registerSentCode(
 }
 
 /**
+ * Whether this login entered a `code-destination` handler, which has the site send its code
+ * (ADR 0092 amendment of 2026-12-24).
+ */
+export function choseDestination(run: Pick<Execution, "recipe" | "metadata">): boolean {
+  return run.metadata.handlers.some(
+    (entered) => run.recipe.handlers?.[entered.index]?.kind === "code-destination",
+  );
+}
+
+/**
+ * Whether the login has a wait that can bring the code a `code-destination` handler has the
+ * site send by `channel` (ADR 0092 amendment of 2026-12-24): its own, or a new one in place of
+ * one for the other channel, registered before the judge learned the handler. None once the
+ * person stopped it.
+ */
+export async function destinationWait(
+  rt: Runtime,
+  run: Execution,
+  channel: "email" | "sms",
+): Promise<boolean> {
+  const brings = (wait: SentCodeWait | undefined) =>
+    wait !== undefined && !wait.stopped && (wait.channel === "any" || wait.channel === channel);
+  const wait = await registerSentCode(rt, run);
+  if (!wait || wait.stopped || brings(wait)) return brings(wait);
+  forgetSentCode(rt, run.metadata.id);
+  return brings(await registerSentCode(rt, run));
+}
+
+/**
  * The code for a `sent-code` handler's fill (ADR 0092): the document watches the code
  * input for the person's typing, and the login holds the wait's request until the code
  * comes, the wait ends or the person types (`sentCodeTyped`). A code sent to another

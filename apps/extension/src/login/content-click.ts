@@ -1,19 +1,13 @@
 import { isButton, modalOf, openModals } from "../page/text";
 import { pressElement } from "../page/script-url-click";
 import { closestAcross, formOf, inputsOf, queryAll, readingPage } from "../page/shadow";
-import {
-  keyable,
-  passwordChoice,
-  pressable,
-  targetCheck,
-  targetState,
-  writable,
-} from "../page/target-state";
+import { keyable, passwordChoice, pressable, targetCheck, writable } from "../page/target-state";
 import {
   answersShown,
   chooseDestination,
   codeDestination,
   sendConfirmation,
+  showsField,
   takesClick,
 } from "../page/code-destination";
 import { pageChange } from "../page/page-change";
@@ -162,7 +156,13 @@ export async function clickStep(native: NativeStep, step: Extract<LoginStep, { k
   const pressing = () =>
     !nativeCancelled() && pagePath() === step.path && Date.now() < operation.expiresAt;
   if (step.sendsCode) {
-    await sendCode(step.target, pressing, operation.expiresAt, context.waits.signal);
+    await sendCode(step.target, pressing, {
+      expiresAt: operation.expiresAt,
+      stop: context.waits.signal,
+      // The dialog's own form, too, is sent only where the background allows (ADR 0051).
+      refused: async (button) =>
+        (await destinationRefusal(() => clickDestinations(button))) !== undefined,
+    });
     return { ok: true, mutation: "possible" };
   }
   if ((await pressElement(element, pressing)) === "missed")
@@ -184,15 +184,23 @@ const ANSWER_MS = 1_000;
  * the page's one address or number, presses its button once that takes a click, and agrees to
  * the question the page then asks when its words say only that the code is sent there
  * (`sendConfirmation`). The page is read again at each of its changes (ADR 0082), until it
- * leaves its path or its button, or the operation's time ends. Whatever the page did not
+ * leaves its path, shows an input to fill, as the code's, or the operation's time ends; a
+ * button that goes or turns busy says nothing, as the question may still open. Whatever the page did not
  * allow is left to the person, who finds the page as it is: the login holds the click as any
  * handler's and reads what follows.
  */
 async function sendCode(
   target: LoginTarget,
   pressing: () => boolean,
-  expiresAt: number,
-  stop: AbortSignal,
+  {
+    expiresAt,
+    stop,
+    refused,
+  }: {
+    expiresAt: number;
+    stop: AbortSignal;
+    refused: (button: HTMLElement) => Promise<boolean>;
+  },
 ): Promise<void> {
   const until = expiresAt - ANSWER_MS;
   const going = () => pressing() && Date.now() < until;
@@ -215,13 +223,16 @@ async function sendCode(
   const before = answersShown(document);
   if ((await pressElement(control, going)) !== "clicked") return;
   while (going()) {
-    const agree = readingPage(() => sendConfirmation(document, control, before));
+    const question = () => readingPage(() => sendConfirmation(document, control, before));
+    const agree = question();
     if (agree) {
       // oxlint-disable-next-line no-await-in-loop -- the one press that ends the loop
-      await pressElement(agree, going);
+      if (!(await refused(agree)) && going() && question() === agree)
+        // oxlint-disable-next-line no-await-in-loop -- as above
+        await pressElement(agree, () => going() && question() === agree);
       return;
     }
-    if (targetState(document, target, "shown-control") !== "unique") return;
+    if (showsField(document)) return;
     // oxlint-disable-next-line no-await-in-loop -- each wait ends at the page's next change
     await pageChange(document, until, stop);
   }

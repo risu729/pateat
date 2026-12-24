@@ -203,7 +203,7 @@ export const commandSchema = v.variant("type", [
      */
     authenticatorChoice: v.optional(v.literal(true)),
     /**
-     * With a `sent-code` handler's fill in a recipe that chooses on the page before where its
+     * With a `sent-code` handler's fill in a login that chose on the page before where its
      * code goes (ADR 0092 amendment of 2026-12-24): the page's words need not say the code was
      * sent, only name no authenticator app.
      */

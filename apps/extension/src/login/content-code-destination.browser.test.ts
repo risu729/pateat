@@ -12,7 +12,8 @@ type Listener = (
   sender: { id: string },
   respond: (value: unknown) => void,
 ) => boolean | undefined;
-const { sent, listeners } = vi.hoisted(() => ({
+const { sent, listeners, destinations } = vi.hoisted(() => ({
+  destinations: { allowed: true },
   sent: [] as Record<string, unknown>[],
   listeners: [] as Listener[],
 }));
@@ -31,7 +32,8 @@ vi.mock("../messaging/protocol", () => ({
   sendMessage: async (_channel: string, message: Record<string, unknown>) => {
     sent.push(message);
     if (message["type"] === "login.operation.authorize") return true;
-    if (message["type"] === "login.destination.check") return { ok: true };
+    if (message["type"] === "login.destination.check")
+      return destinations.allowed ? { ok: true } : { ok: false, reason: "form-off-origin" };
     return { ok: false, reason: "stale-document" };
   },
 }));
@@ -41,6 +43,7 @@ const originalTitle = document.title;
 afterEach(() => {
   uninstall?.();
   uninstall = undefined;
+  destinations.allowed = true;
   listeners.length = 0;
   sent.length = 0;
   document.body.innerHTML = "";
@@ -243,6 +246,47 @@ describe("the press that makes a site send a sign-in's code (ADR 0092)", () => {
     expect(await press(next, 2_500)).toEqual(done);
     expect(pressed).toEqual(["go"]);
     expect(document.querySelector<HTMLElement>("#layer")!.style.display).toBe("block");
+  });
+
+  it.each<[string, (form: HTMLElement, go: HTMLElement) => void]>([
+    ["turns busy", (form) => form.setAttribute("inert", "")],
+    ["is hidden from assistive technology", (form) => form.setAttribute("aria-hidden", "true")],
+    ["renames its button", (_, go) => (go.textContent = "送信中")],
+  ])("agrees to a question that opens after the page %s", async (_, change) => {
+    const pressed = await page();
+    const go = document.querySelector<HTMLElement>("#go")!;
+    go.addEventListener("click", () => change(document.querySelector<HTMLElement>("#f")!, go));
+    expect(await press()).toEqual(done);
+    expect(pressed).toEqual(["go", "yes"]);
+  });
+
+  it("ends at the code's input though the button stays", async () => {
+    const pressed = await page({ dialog: "" });
+    document.querySelector("#go")!.addEventListener("click", () => {
+      document.querySelector("#layer")!.outerHTML = `<div><input type="text" name="code"></div>`;
+    });
+    const started = Date.now();
+    expect(await press()).toEqual(done);
+    expect(Date.now() - started).toBeLessThan(5_000);
+    expect(pressed).toEqual(["go"]);
+  });
+
+  it("never agrees in a form that is sent to a site the background refuses", async () => {
+    const pressed = await page({
+      dialog: `<form action="https://other.example/send"><p>${question}</p><button type="button" id="no">いいえ</button><button id="yes">はい</button></form>`,
+    });
+    destinations.allowed = false;
+    expect(await press()).toEqual(done);
+    expect(pressed).toEqual(["go"]);
+  });
+
+  it("agrees to nothing once the login is cancelled", async () => {
+    const pressed = await page();
+    document.querySelector("#go")!.addEventListener("click", () => {
+      void ask({ type: "login.cancel" });
+    });
+    await press(next, 2_500);
+    expect(pressed).toEqual(["go"]);
   });
 
   it("never agrees with a control that showed before the press", async () => {

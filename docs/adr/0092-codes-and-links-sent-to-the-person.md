@@ -1468,7 +1468,9 @@ change to the account, the button's label and text only go on (`goesOnToCode`:
 fill-only, a sign-in fill, watched or at a stop, in the tab's own page on the
 recipe's origin, while no fill field of the route shows. It needs the login's
 wait for the code, so the site sends no code Pateat could not type
-(`no-code-wait`), also when the person stopped that wait. One login enters one
+(`no-code-wait`), also when the person stopped that wait; a wait for the other
+channel, registered before the judge learned the handler, is replaced. One login
+enters one
 such handler: a second page that asks where is the person's (`code-used`), and
 so is the same page shown again (`shown-again`). The handler's channel counts
 for the wait like a `sent-code` handler's, so the wait is registered before the
@@ -1485,29 +1487,36 @@ again before the click and again after the radio button is chosen):
 
 **The press.** The radio button is clicked, and the button pressed once it takes
 a click. The document then waits, on the page's own changes and within the
-operation's 15 seconds, for a question. It presses the control that agrees only
-when all of this holds:
+operation's 15 seconds, for a question, also while the page turns the button
+busy; it stops at a field to fill, as the code's page shows. It presses the
+control that agrees only when all of this holds:
 
 - it is the only such control (はい, OK, Yes, Send) that did not show before;
 - its open dialog, or without one the largest part of the page around it that
   does not hold 「次へ」, also got a control that declines, and holds no field
   and no amount;
-- that part's text asks (a question mark or よろしい), one of its sentences says
-  a one-time code is sent, and nothing in it names a failure, a payment, an
-  order or a change (`asksToSendCode`).
+- one sentence of that part's text says a one-time code is sent, now and not
+  already; each question in it is that sentence or a bare 「よろしいですか」;
+  and nothing in it names a failure, a payment, an order, a change, a deletion,
+  a registration or a sign-out (`asksToSendCode`);
+- a form that control submits goes where ADR 0051 allows, as for any click.
 
 Any other question stays open for the person, and the login holds its click as
 any handler's.
 
-**The code page after it.** In a recipe with this handler, a `sent-code` handler
-is learned, entered and filled unless the page's words name an authenticator app
-(`codeWasSent`): the page before it already said where the code went. In every
-other recipe the page must still say so itself.
+**The code page after it.** The page before it already said where the code went,
+so this page need not. In a recipe with this handler, the service keeps the code
+page's `sent-code` handler unless its words name an authenticator app
+(`codeWasSent`), also when the judge found no source for the code. A login that
+entered this handler enters and fills `sent-code` under the same rule, and a
+`totp` handler only when the page names an authenticator app. A login that
+reached the code page without the choice follows the usual rules of both.
 
 **Known limits.**
 
 - Addresses drawn without radio buttons, or listed in a select, are left to the
-  person.
+  person, and so is a question whose answers are plain elements that say nothing
+  of being controls.
 - After the person chose among several addresses the login is only watched, and
   the code stays theirs to type.
 - A page that sends the code by a plain link to another page is pressed only

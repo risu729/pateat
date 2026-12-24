@@ -47,6 +47,15 @@ const amountIn = (text: string) => {
 };
 
 /**
+ * Whether an amount of any currency {@link amountPatterns} reads shows inside `element`, or it
+ * holds more text than is read: as {@link pageShowsAmount}, of a part of the page.
+ */
+export function showsAnyAmount(element: Element): boolean {
+  const text = renderedText(element, pageReadLimit) ?? "";
+  return text.length > pageReadLimit || amountIn(text);
+}
+
+/**
  * Whether an amount shows anywhere on the page, for a login that starts at its code page
  * (ADR 0049 amendment of 2026-12-24): such a page may confirm a payment, whose amount need
  * not be inside the code's form. Unlike {@link showsAmount} it reads more currencies and the

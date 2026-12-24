@@ -67,10 +67,14 @@ const label = (text: string) =>
     .normalize("NFKC")
     .replaceAll(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
-const goesOnLabel =
-  /^(?:次へ(?:進む)?|次に進む|進む|続ける|続行(?:する)?|(?:(?:ワンタイムパスワード|(?:認証|確認)コード)を)?(?:送信|送る|受け取る)(?:する)?|next|continue|submit|(?:send|get)(?: me)?(?: (?:a|the|my))?(?: (?:verification|one time))?(?: code)?)$/iu;
+/** 「コードを送信」 and "Send one-time password" without what they send. */
+const sendsLabel = String.raw`(?:(?:ワンタイム(?:パスワード|パスコード|コード)|(?:認証|確認|検証)?コード|認証番号)を)?(?:送信|送付|送る|受け取る)(?:する)?|send(?: me)?(?: (?:a|an|the|my))?(?: (?:one time|verification))?(?: (?:code|password|passcode))?`;
+const goesOnLabel = new RegExp(
+  `^(?:次へ(?:進む)?|次に進む|進む|続ける|続行(?:する)?|next|continue|submit|get(?: (?:a|the|my))? code|${sendsLabel})$`,
+  "iu",
+);
 const declinesLabel = /^(?:いいえ|キャンセル|取消|取り消し|戻る|閉じる|no|cancel|back|close)$/iu;
-const agreesLabel = /^(?:はい|ok|送信(?:する)?|送る|yes|send(?: (?:the )?code)?|continue)$/iu;
+const agreesLabel = new RegExp(`^(?:はい|ok|yes|continue|${sendsLabel})$`, "iu");
 
 /**
  * Whether a button's whole text only goes on from a page that asks where to send a code, as
@@ -83,31 +87,44 @@ export const agreesToSend = (text: string) => agreesLabel.test(label(text));
 /** Whether a button's whole text declines a question, as 「いいえ」 and "Cancel" do. */
 export const declinesToSend = (text: string) => declinesLabel.test(label(text));
 
-/** Words of a message that the code was not sent, or that something went wrong. */
-const failureWords =
-  /できま|出来ま|失敗|エラー|上限|超え|無効|\b(?:errors?|fail\w*|unable|can\s*not|can['']?t|could\s*n['']?t|did\s*n['']?t|limit|invalid|too\s+many)\b/iu;
-/** What makes a text a question to the person: a question mark or よろしい. */
-const questionWords = /[?？]|よろしい/u;
+/** Words of a failure, or of another thing to agree to than sending a code. */
+const otherQuestionWords =
+  /失敗|エラー|上限|超え|無効|中止|中断|取り?消|削除|ログアウト|サインアウト|ログオフ|登録(?!の|済|され|してい|いただ|メール|アドレス|電話)|\b(?:errors?|fail\w*|unable|limit|invalid|too\s+many|stop\w*|delet\w*|remov\w*|regist(?:er|ration)|(?:log|sign)\s*(?:out|off))\b/iu;
+/** Words that make a sentence say a code was not sent, or was sent already. */
+const notNowWords =
+  /ません|ない|なかっ|しました|されました|ました|\bnot\b|\bcannot\b|n['']t\b|\b(?:was|were|been|have|has|already|again)\b|再度|もう一度/iu;
+/** A question that only asks to agree to what the sentences before it say. */
+const bareQuestion =
+  /^(?:(?:これ|以上|上記)で)?よろしい(?:でしょうか|ですか)$|^(?:is (?:that|this) (?:ok|okay|correct)|ok|okay|continue|proceed|do you want to continue|would you like to continue)$/iu;
+/** An email address, masked or not, whatever words it is made of. */
+const addressPattern = /[\w.*•●…%+-]+@[\w.*•●…-]+/gu;
 
 /**
- * Whether a dialog's text asks whether to send a one-time code, as
- * 「以下のメールアドレスにワンタイムパスワードをお送りします。よろしいですか？」 does: one of
- * its sentences says the code is sent, naming no other task, the text asks, and nothing in
- * it names a failure, a payment, an order or a change (ADR 0092 amendment of 2026-12-24).
+ * Whether a dialog's text asks whether to send a one-time code, and nothing else, as
+ * 「以下のメールアドレスにワンタイムパスワードをお送りします。よろしいですか？」 does (ADR 0092
+ * amendment of 2026-12-24): one of its sentences says the code is sent, now and not
+ * already, naming no other task; each question in it is such a sentence or only asks
+ * whether that is all right; and nothing in it names a failure, a payment, an order, a
+ * change, a deletion or a sign-out. A text it does not know is not one: the person answers.
  */
 export function asksToSendCode(text: string): boolean {
-  const folded = text
-    .normalize("NFKC")
-    // An address says nothing, whatever words it holds.
-    .split(/\s+/u)
-    .filter((piece) => !piece.includes("@"))
-    .join(" ");
-  if (!questionWords.test(folded) || failureWords.test(folded) || otherPurposeWords.test(folded))
-    return false;
-  return folded.split(/[。.?？!！]/u).some((sentence) => {
-    const spaced = sentence.replaceAll(/[^\p{L}\p{N}]+/gu, " ");
-    return codeWords.test(spaced) && sendWords.test(spaced) && !otherTaskWords.test(spaced);
+  const folded = text.normalize("NFKC").replaceAll(addressPattern, " ");
+  if (otherQuestionWords.test(folded) || otherPurposeWords.test(folded)) return false;
+  const sentences = [...folded.matchAll(/([^。.?!\n]+)([。.?!\n]|$)/gu)].map(([, words, end]) => {
+    const spaced = words!.replaceAll(/[^\p{L}\p{N}'']+/gu, " ").trim();
+    const aboutCode = codeWords.test(spaced);
+    return {
+      asks: end === "?" || /よろしい/u.test(spaced),
+      bare: bareQuestion.test(spaced),
+      sends: aboutCode && sendWords.test(spaced) && !otherTaskWords.test(spaced),
+      notNow: (aboutCode || sendWords.test(spaced)) && notNowWords.test(spaced),
+    };
   });
+  return (
+    sentences.some(({ sends }) => sends) &&
+    sentences.some(({ asks }) => asks) &&
+    sentences.every(({ asks, bare, sends, notNow }) => !notNow && (!asks || bare || sends))
+  );
 }
 
 /**

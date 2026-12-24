@@ -7,7 +7,7 @@ import {
   type LoginTarget,
 } from "@pateat/contracts";
 import { visibleText } from "../observation/extract-text";
-import { showsAmount } from "./amount";
+import { showsAnyAmount } from "./amount";
 import { closestAcross, flatContains, queryAll } from "./shadow";
 import { findTargets, visible } from "./targets";
 import {
@@ -99,8 +99,8 @@ export function codeDestination(
   if (!asksForCodeDestination(headings, document.title) || !says(only, goesOnToCode))
     return { miss: "code-task" };
   if (
-    queryAll(document, "input, select, textarea").some(asksForValue) ||
-    showsAmount(closestAcross(only, "form") ?? document.body) ||
+    showsField(document) ||
+    showsAnyAmount(closestAcross(only, "form") ?? document.body) ||
     openModals(document).some((modal) => !flatContains(modal, only))
   )
     return { miss: "code-beside" };
@@ -164,7 +164,7 @@ export function sendConfirmation(
     queryAll(document, "input, select, textarea").some(
       (element) => flatContains(question, element) && asksForValue(element),
     ) ||
-    showsAmount(question)
+    showsAnyAmount(question)
   )
     return undefined;
   const text = renderedText(question, questionLimit);
@@ -193,3 +193,7 @@ function around(element: Element): Element | null {
     (root instanceof ShadowRoot && element.parentNode === root ? root.host : null)
   );
 }
+
+/** Whether the page shows an input to fill, as the code's page does and the one before never. */
+export const showsField = (document: Document): boolean =>
+  queryAll(document, "input, select, textarea").some(asksForValue);
