@@ -2,7 +2,7 @@ import * as v from "valibot";
 import type { TrustedRecord } from "../storage";
 
 // When each card item was last filled on this device (ADR 0035 amendment of 2026-12-11,
-// 「最後に使った順に並べる」), so the popup lists the card last used first, as the
+// "order by last use"), so the popup lists the card last used first, as the
 // official extension's `lastUsedDate` does. Device data, not a setting: never synced or
 // sent, and it holds no card value or name.
 

@@ -439,14 +439,11 @@ address's passkeys. No recipe starts on `/sign_in/password`, so rule 2 handed
 the request to the browser, which held no passkey for the site. An item with
 only a passkey and no password could not sign in there.
 
-The owner's decision of 2026-11-17 at 18:22 UTC, on a decision card: "Money
-Forward: メール入力後にサイトが特定のパスキーを求めたら、Pateat が答えますか"
-("When the site asks for a specific passkey after the email is entered, does
-Pateat answer?"), choosing "答える(おすすめ)" ("Answer (recommended)"):
-"求められたパスキーを持つ項目が1つなら、
-Pateatのログイン中でなくてもその項目で答えます。打ったメールのアカウントで入ります。"
-("If one item holds the requested passkey, Pateat answers with that item even
-when no Pateat login runs. It signs in to the account whose email was typed.")
+The owner's decision of 2026-11-17 at 18:22 UTC, on a decision card: "When the
+site asks for a specific passkey after the email is entered, does Pateat
+answer?", choosing "answer (recommended)": "If one item holds the requested
+passkey, Pateat answers with that item even when no Pateat login runs. It signs
+in to the account whose email was typed."
 
 Rule 2 gets one exception: a `conditional` request whose `allowCredentials` is
 not empty, made right after the person's own sign-in step, on that page or the

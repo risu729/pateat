@@ -1,12 +1,10 @@
 # ADR 0057: Pages without a sign-in input are decided once the DOM is quiet
 
 Status: accepted by the owner on 2026-10-19. At 20:22 UTC the owner chose the
-decision card's option 「DOM が静かになったら」 (once the DOM is quiet),
-described as 「1 秒変化が無ければ決める (最大 10
-秒)。入口とアカウント一覧も速くなる。」 (decide when nothing has changed for one
-second, at most 10 seconds; entries and account lists get faster too), and at
-20:23 UTC added 「動きがあっても5秒でいい」 (5 seconds is enough even if it
-keeps changing), which sets the limit to 5 seconds instead of 10. Implemented in
+decision card's option "once the DOM is quiet", described as "decide when
+nothing has changed for one second, at most 10 seconds; entries and account
+lists get faster too", and at 20:23 UTC added "5 seconds is enough even if it
+keeps changing", which sets the limit to 5 seconds instead of 10. Implemented in
 the extension (local tests only; not yet checked in the owner's Chrome). Amends
 [ADR 0016](0016-recipe-generation-trigger.md),
 [ADR 0028](0028-account-chooser-login-pages.md) and

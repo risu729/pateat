@@ -1,13 +1,10 @@
 # ADR 0049: A login may start at a later step its page shows
 
 Status: accepted by the owner on 2026-10-18 at 01:40 UTC. On 2026-10-16 at 08:32
-UTC the owner asked
-「レシピは途中のページからも始められる方がいいと思うのですが、どう？
-再ログインで任意のページからログアウトしてサインインが必要になりますよね？」
-(recipes should be able to start from a page in the middle too; after a logout,
-signing in again can start from any page). Shown plan A below with its press
-rule as a choice, the owner answered 「1 ステップ目と同じ」 (the same as a first
-step). Implemented (local tests and a synthetic end-to-end test; not yet checked
+UTC the owner asked "recipes should be able to start from a page in the middle
+too; after a logout, signing in again can start from any page". Shown plan A
+below with its press rule as a choice, the owner answered "the same as a first
+step". Implemented (local tests and a synthetic end-to-end test; not yet checked
 on a real site). Amends
 [ADR 0013](0013-service-held-recipes-and-settings.md#recipe-lookup) (an attempt
 starts only at a recipe's first step),
@@ -31,11 +28,11 @@ layouts of the recipe that owns it the login takes the one whose later step
 shows most, whose plan passes for the account, of the page's language, then the
 newest. Any layout's signed-in marker keeps a later step from starting.
 
-Amended on 2026-10-24 (owner, 10:48 UTC, decision card "A:
-パスワード欄だけで始める", implemented):
+Amended on 2026-10-24 (owner, 10:48 UTC, decision card "A: start with the
+password field alone", implemented):
 [a fill step that fills the password with an account identifier may start with its password alone](#amendment-2026-10-24-a-one-page-form-with-its-password-alone),
 which the Consequences listed as not fixed. Amended on 2026-11-03 (owner, 11:14
-UTC, decision card "送信クリックの直前に確認"):
+UTC, decision card "check right before the submit click"):
 [a password-only fill no longer waits for the page to settle; the shown account is compared just before the next click](#amendment-2026-11-03-the-shown-account-checked-at-the-click).
 Amended on 2026-11-17 by
 [ADR 0067](0067-software-keyboard-entry.md#amendment-2026-11-17-a-read-only-field-that-shows-a-value)
@@ -46,11 +43,12 @@ compared with the number in a shown read-only input marked
 `autocomplete="username"` of the form (of the document, for a fill outside any
 form), as a member number shown again above the password, without spaces,
 hyphens or leading zeros on either side, so a form for another member ends
-`wrong-account`. Amended on 2026-12-19 (owner, 16:00 UTC, decision card 「A:
-パスキー分岐から始める」, implemented; local tests only):
+`wrong-account`. Amended on 2026-12-19 (owner, 16:00 UTC, decision card "A:
+start from the passkey branch", implemented; local tests only):
 [a page that shows only a recipe's `passkey` handler starts a login there](#amendment-2026-12-19-a-start-at-a-passkey-handler),
 which rule 1 below did not allow, since a handler's press is a `click`. Amended
-on 2026-12-20 (owner, 20:27 UTC, decision card 「D: パスキー分岐として覚える」):
+on 2026-12-20 (owner, 20:27 UTC, decision card "D: remember it as a passkey
+branch"):
 [a recipe's start page that shows only a passkey button learns it as such a handler](#amendment-2026-12-20-a-passkey-handler-learned-from-the-start-page),
 also when only the page's heading names the passkey.
 
@@ -221,9 +219,9 @@ Details added in implementation, not confirmed by the owner:
 
 ## Amendment 2026-10-24: a one-page form with its password alone
 
-Status: accepted by the owner on 2026-10-24 (10:48 UTC, decision card "A:
-パスワード欄だけで始める"), over generating a layout for that page (B) or no
-change (C).
+Status: accepted by the owner on 2026-10-24 (10:48 UTC, decision card "A: start
+with the password field alone"), over generating a layout for that page (B) or
+no change (C).
 
 Real Chrome on 2026-10-24 (10:32 UTC): Duolingo's recipe `gen-d0ad348b…`,
 generated for its sign-in form on `/`, fills the email and the password in one
@@ -256,10 +254,10 @@ input the person can type into is never read. `login.start` logs `startPartial`.
 ## Amendment 2026-11-03: the shown account checked at the click
 
 Status: accepted by the owner on 2026-11-03 (11:14 UTC, decision card
-"パスワードだけの画面:
-表示中アカウントの確認を、ページが落ち着く前から送信クリック時に移してよいですか",
-option "送信クリックの直前に確認"), over checking once the account shows (B) or
-keeping the wait (C). Implemented; local tests only.
+"Password-only screen: may the check of the shown account move from before the
+page settles to the submit click?", option "check right before the submit
+click"), over checking once the account shows (B) or keeping the wait (C).
+Implemented; local tests only.
 
 Context: before a fill that writes a secret but not the username, while the page
 showed no identifier to compare with, the content script waited for the
@@ -300,10 +298,10 @@ its press leaves the typed password in the form.
 
 ## Amendment 2026-12-19: a start at a passkey handler
 
-Status: accepted by the owner on 2026-12-19 (16:00 UTC, decision card
-「パスキー確認画面だけが出たとき、自動で Verify を押してログインしますか?」,
-option 「A: パスキー分岐から始める」). Implemented; local tests only, not
-checked on the real site.
+Status: accepted by the owner on 2026-12-19 (16:00 UTC, decision card "When only
+the passkey verification screen shows, should Pateat press Verify by itself and
+log in?", option "A: start from the passkey branch"). Implemented; local tests
+only, not checked on the real site.
 
 Context: Oracle Cloud's sign-in page (2026-12-19) showed a remembered account's
 "FIDO Authenticator Verification" on the recipe's start path: the account's name
@@ -348,8 +346,8 @@ only when all of these hold:
    `authenticator` or any other kind, whose codes or approvals need a step
    before them.
 
-Pressing is the same as a first step's (rule 4 above, the owner's 「1
-ステップ目と同じ」 of 2026-10-18): just before the press the content script
+Pressing is the same as a first step's (rule 4 above, the owner's "the same as
+the first step" of 2026-10-18): just before the press the content script
 compares the item's username with the account the page shows, ignoring case
 (`pressShowsOther`). It reads the account beside the button: the rendered text
 of the button's nearest ancestor that shows an email address or masked ID, read
@@ -359,10 +357,10 @@ navigation, contacts (`mailto:` links, `<address>`), footer, outputs, editable
 text or live regions and never an input's value; and the page's header,
 navigation and first eight headings, as the shown-account check of every fill
 does. A support address elsewhere on the page ("Write to <help@example.com>") is
-not read. As the owner was told on the card (「別アカウントが出ていれば押さずに
-wrong-account で止めます」), another account shown ends the login
-`wrong-account` with nothing pressed: no switch is sent with this press, neither
-the recipe's nor the page's own
+not read. As the owner was told on the card ("if another account is shown, it
+stops with wrong-account without pressing"), another account shown ends the
+login `wrong-account` with nothing pressed: no switch is sent with this press,
+neither the recipe's nor the page's own
 ([ADR 0078](0078-the-pages-own-account-switch.md)). No account shown, or the
 item's own, presses. The passkey answer is limited to the login's item as for
 any handler (ADR 0034's `allowCredentials` filter). No model is called. The
@@ -406,9 +404,9 @@ Consequences:
 
 ## Amendment 2026-12-20: a passkey handler learned from the start page
 
-Status: accepted by the owner on 2026-12-20 (20:27 UTC, decision card
-「楽天のパスキー画面の Continue を、どう覚えさせますか?」, option 「D:
-パスキー分岐として覚える」), after a proposal reviewed by a subagent
+Status: accepted by the owner on 2026-12-20 (20:27 UTC, decision card "How
+should Pateat learn the Continue button on Rakuten's passkey screen?", option
+"D: remember it as a passkey branch"), after a proposal reviewed by a subagent
 (`designs/passkey-heading-button-proposal-ja.md` in the project files).
 Implemented; local tests only, not checked on the real site. Amends
 [ADR 0041](0041-repair-stale-recipes.md) (a new kind of start-page repair) and

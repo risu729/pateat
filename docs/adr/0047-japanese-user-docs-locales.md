@@ -2,12 +2,11 @@
 
 Status: accepted by the owner on 2026-10-23. Asked how the docs website should
 offer Japanese, the owner chose option A (`/ja/`, no automatic language
-redirect, a language switch), then added at 13:00 UTC:
-「公開ページはgoogle様の推奨に従えばいいが、privateなのは UX優先して」 (public
-pages follow Google's recommendation; private pages put UX first), and on a
-decision card (about 13:07 UTC) `/ja/` plus `hreflang`, with no redirect. The
-owner also said at 12:59 UTC to pick the generally best option for front-end
-design details instead of asking. First proposed in
+redirect, a language switch), then added at 13:00 UTC: "public pages follow
+Google's recommendation; private pages put UX first", and on a decision card
+(about 13:07 UTC) `/ja/` plus `hreflang`, with no redirect. The owner also said
+at 12:59 UTC to pick the generally best option for front-end design details
+instead of asking. First proposed in
 [PR 721](https://github.com/risu729/pateat/pull/721) on 2026-10-17. Amended on
 2026-11-07 by [PR 1346](https://github.com/risu729/pateat/pull/1346): the site
 is served under `/docs/` on `pateat.takuk.me`, so the paths below are relative

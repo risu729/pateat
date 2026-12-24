@@ -93,13 +93,13 @@ const texts = (max: number) =>
 
 /**
  * One frame element of the page, as only the page around it shows it (ADR 0035 amendments
- * of 2026-12-11, 「トップ側だけで判定」, and of 2026-12-18): the frame's current origin,
- * which the worker reads from the browser and no page can change (absent when it is no
- * HTTP(S) origin, as for `about:blank`), the element's `title`, `id` and `name`, its box in
- * CSS pixels of the top page, and the headings and short texts around it. For an element
- * inside another listed frame, `parent` names that frame: its element, headings and texts
- * are read from that frame's document, the top page's or another of the page's site, and
- * its box is offset by that frame's. Never the frame's own text.
+ * of 2026-12-11, "judge from the top page only", and of 2026-12-18): the frame's current
+ * origin, which the worker reads from the browser and no page can change (absent when it
+ * is no HTTP(S) origin, as for `about:blank`), the element's `title`, `id` and `name`,
+ * its box in CSS pixels of the top page, and the headings and short texts around it. For
+ * an element inside another listed frame, `parent` names that frame: its element,
+ * headings and texts are read from that frame's document, the top page's or another of
+ * the page's site, and its box is offset by that frame's. Never the frame's own text.
  */
 export const cardFrameSchema = v.strictObject({
   id: cardFrameIdSchema,

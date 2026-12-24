@@ -94,10 +94,10 @@ Google's "Choose an account" page is a similar list on another path.
 The owner decided on 2026-10-12:
 
 - 04:36 UTC: Pateat never records a person's own clicks or input to build recipe
-  steps ("操作を覚える、みたいなのはスコープ外"). Which page is a login page,
-  and what it offers, is judged by the AI first. On Cloudflare Pateat chooses
-  the profile of the item that is the site default in Pateat, when the list has
-  one, rather than "Sign in with another profile".
+  steps ("things like learning the person's operations are out of scope"). Which
+  page is a login page, and what it offers, is judged by the AI first. On
+  Cloudflare Pateat chooses the profile of the item that is the site default in
+  Pateat, when the list has one, rather than "Sign in with another profile".
 - 04:43 UTC: a profile whose email is partly masked may be chosen when it
   identifies the item unambiguously, with a minimum of visible characters,
   because an account that is not in the vault may look alike. When no profile
@@ -224,14 +224,14 @@ profiles wrap each address in one, and the list was not found before
 (2026-10-12). The service's check of the answer also refuses a control whose
 text holds `[account]`.
 
-Amended on 2026-10-17 by the owner's decision (02:15 UTC, decision card "A:
-1時間送らない"), after the owner's Chrome sent a signed-in Cloudflare dashboard
-opened in a new tab as a list, five minutes after Pateat's login in another tab:
-the dashboard lists the site's accounts with their email addresses, and the AI
-abstained (`no-login-form`). While another tab's login of the same origin
-authenticated less than an hour ago, including one completed without the judge's
-verdict ([ADR 0029](0029-local-sign-in-state.md)), a list of accounts is not
-sent (`signed-in-elsewhere`, logged as `after-sign-in` is). It is still sent
+Amended on 2026-10-17 by the owner's decision (02:15 UTC, decision card "A: do
+not send for 1 hour"), after the owner's Chrome sent a signed-in Cloudflare
+dashboard opened in a new tab as a list, five minutes after Pateat's login in
+another tab: the dashboard lists the site's accounts with their email addresses,
+and the AI abstained (`no-login-form`). While another tab's login of the same
+origin authenticated less than an hour ago, including one completed without the
+judge's verdict ([ADR 0029](0029-local-sign-in-state.md)), a list of accounts is
+not sent (`signed-in-elsewhere`, logged as `after-sign-in` is). It is still sent
 once this tab clicked a control that logs out (a click less than 10 minutes old,
 until its first step shows), or while any tab of the origin asks after a logout
 ([ADR 0021](0021-account-choice-outside-settings.md) D). The hour bounds the
@@ -469,11 +469,11 @@ what any first step does:
   ([ADR 0034](0034-answer-page-passkey-requests.md)), while a click on `other`
   from the list stops before the password.
 
-Amended on 2026-10-17 by the owner's decision (00:11 UTC, decision card "A:
-生成に送る", send it for generation), after the owner's Chrome on Cloudflare
-still started nothing on that form with the build above: the stored chooser had
-`other` but no `afterOther`, since no login had clicked `other` there yet (read
-from the service's database on 2026-10-16 15:36 UTC). The form was no start
+Amended on 2026-10-17 by the owner's decision (00:11 UTC, decision card "A: send
+it for generation"), after the owner's Chrome on Cloudflare still started
+nothing on that form with the build above: the stored chooser had `other` but no
+`afterOther`, since no login had clicked `other` there yet (read from the
+service's database on 2026-10-16 15:36 UTC). The form was no start
 (`login.refused` `not-started` `first-step-missing`) and, with a chooser on its
 path, was never sent for generation. Now, when a chooser has `other` and no
 `afterOther`, and its path in a top-level document shows a sign-in form while
@@ -644,8 +644,8 @@ information unless there is a sound reason, and a reasoned difference is
 recorded. A list of accounts was sent with the slots a form gets, custom field
 names and the username's value shape included, only because the request contract
 required at least one slot; the model maps no slot on a list. The owner chose
-"送らない" (11:48 UTC): a list is sent with `slots: []`. The extension reads no
-custom field for its shape and adds no value shape there; it still reads the
+"do not send" (11:48 UTC): a list is sent with `slots: []`. The extension reads
+no custom field for its shape and adds no value shape there; it still reads the
 matching items' usernames, to compare the shown texts and to hide them. The
 reason recorded: a list has no fields, its answer names only controls, and a
 chooser fills nothing until a branch is generated, whose pages are sent with
@@ -663,9 +663,9 @@ changes.
 
 ## Amendment 2026-10-23: the value the page set in the account input
 
-The owner's decision (2026-10-23 22:32 UTC, "一旦それで", after the criteria
-below were proposed in the thread): on id.moneyforward.com two vault items
-matched, no site default was set, and every login was refused
+The owner's decision (2026-10-23 22:32 UTC, "go with that for now", after the
+criteria below were proposed in the thread): on id.moneyforward.com two vault
+items matched, no site default was set, and every login was refused
 `account-ambiguous` (Real Chrome, build `c3197c3`, 22:06 to 22:13 UTC). The site
 remembers the last account: its `/sign_in` page comes with the email already in
 the email input (`mfid_user[email]`'s `value` attribute set by the site), not as
@@ -726,10 +726,10 @@ to an item that matches the page.
 ## Amendment 2026-10-24: one rule for a control for another account
 
 Amended by [ADR 0078](0078-the-pages-own-account-switch.md). The owner found it
-wrong that pages behave slightly differently (2026-10-24 01:35 UTC:
-"ページによって挙動が微妙に違うのおかしいからちゃんと直して"). A list's `other`
-button, a recipe's `accountSwitch` and the page's own control for another
-account are now clicked by one rule (`clickableSwitch` in
+wrong that pages behave slightly differently (2026-10-24 01:35 UTC: "it is wrong
+that the behavior differs slightly from page to page, so fix it properly"). A
+list's `other` button, a recipe's `accountSwitch` and the page's own control for
+another account are now clicked by one rule (`clickableSwitch` in
 `apps/extension/src/page/account-list.ts`): never when its text holds an email
 address, a masked text or a run of four or more digits, or words for another
 action ("Add another account", "Sign out of other accounts",
@@ -753,13 +753,13 @@ replacing the other ([ADR 0041](0041-repair-stale-recipes.md) section 6).
 
 ## Amendment 2026-11-08: the page after any sign-in
 
-Owner, 2026-11-08 at 02:58 UTC,
-「同様に意味もなく認証方法で分けてあるのをすべて直して」. "The page right after
-a submitted password form" was the only page after a sign-in that was never sent
-as a list of accounts, a sign-in entry or a page asking for an identifier alone,
-and that a repair skipped (ADR 0041). A sign-in by a code or by a passkey leads
-to the same kind of page, and nothing gave a reason to treat it otherwise. Now
-the same skip follows any of them:
+Owner, 2026-11-08 at 02:58 UTC, "likewise, fix everything that is split by
+sign-in method for no reason". "The page right after a submitted password form"
+was the only page after a sign-in that was never sent as a list of accounts, a
+sign-in entry or a page asking for an identifier alone, and that a repair
+skipped (ADR 0041). A sign-in by a code or by a passkey leads to the same kind
+of page, and nothing gave a reason to treat it otherwise. Now the same skip
+follows any of them:
 
 - a form submitted with a code input marked `autocomplete="one-time-code"`
   counts as a password form does: for its document's next path and the tab's
@@ -777,20 +777,18 @@ the same skip follows any of them:
 
 Owner (risu), 2026-11-17 at 13:51 UTC: option A, the recommended option of the
 first decision of the proposal
-`designs/passkey-account-typed-email-proposal-ja.md` in the project files:
-「ページのフォームか見出しに、伏せ字なしのメールがちょうど 1 つ出ていて、
-それが既定とは別の一致項目のユーザー名と同じとき、既定では答えず選択ウィンドウを開く。
-その項目を先頭に出す」 (when the page's form or headings show exactly one
-unmasked email address and it equals the username of a matching item other than
-the default, do not answer with the default: open the chooser window with that
-item first). Context: [#1670](https://github.com/risu729/pateat/issues/1670):
-OpenAI's vault held three items with passkeys, the site default was another one
-than the account the person typed on `auth.openai.com`, and the page's passkey
-request named no account (an empty `allowCredentials`), so Pateat answered with
-the default. Until now the address a page shows only stopped a login that would
-fill another account (`showsOtherAccount` in
-`apps/extension/src/page/accounts.ts`), and the page's values chose an item only
-without a default (the amendment of 2026-10-23 above).
+`designs/passkey-account-typed-email-proposal-ja.md` in the project files: "when
+the page's form or headings show exactly one unmasked email address and it
+equals the username of a matching item other than the default, do not answer
+with the default: open the chooser window with that item first". Context:
+[#1670](https://github.com/risu729/pateat/issues/1670): OpenAI's vault held
+three items with passkeys, the site default was another one than the account the
+person typed on `auth.openai.com`, and the page's passkey request named no
+account (an empty `allowCredentials`), so Pateat answered with the default.
+Until now the address a page shows only stopped a login that would fill another
+account (`showsOtherAccount` in `apps/extension/src/page/accounts.ts`), and the
+page's values chose an item only without a default (the amendment of 2026-10-23
+above).
 
 A passkey request the person's click made, that waits for no autofill choice and
 names no credentials (discoverable), and that the site default would answer, now
@@ -852,7 +850,7 @@ The agent's choices, not confirmed by the owner:
   or URL input, a textarea or editable text, not read-only or disabled) outside
   its header and navigation reads nothing, since its text may echo what is typed
   there; the page after the email, as OpenAI's method selection, has no such
-  field. The owner's 「打った文字の こだま」 (an echo of what was typed) is read
+  field. The owner's "an echo of what was typed" is read
   as such a live echo in the same page, not as the next page naming the account
   the person entered, which is the case the decision is for.
 - The document is read at each such request until an address is found ("read

@@ -2,15 +2,13 @@
 
 Status: accepted by the owner on 2026-10-18 at 01:41 UTC. Asked why Pateat skips
 `http:` pages, and offered the options of filling without submitting there or
-limiting them to items whose URI is saved as `http://`, the owner answered 「ok
-sure. then follow bw. vault の URI が http
-で保存されている項目に限る、で、自動送信は入れる」 (follow Bitwarden; limit it
-to items whose vault URI is saved with `http`, and include the automatic
-submit). Implemented (local tests only; not yet checked on a real site). Amends
-[ADR 0009](0009-install-time-https-site-access.md), whose "plain HTTP pages are
-never admitted" rule had no recorded reason. Amended on 2026-10-19 at 01:25 UTC:
-asked whether `http://localhost` pages should answer passkeys as Bitwarden's
-extension does, the owner chose 「Bitwarden に合わせる」 (follow Bitwarden) over
+limiting them to items whose URI is saved as `http://`, the owner answered
+"follow Bitwarden; limit it to items whose vault URI is saved with `http`, and
+include the automatic submit". Implemented (local tests only; not yet checked on
+a real site). Amends [ADR 0009](0009-install-time-https-site-access.md), whose
+"plain HTTP pages are never admitted" rule had no recorded reason. Amended on
+2026-10-19 at 01:25 UTC: asked whether `http://localhost` pages should answer
+passkeys as Bitwarden's extension does, the owner chose "follow Bitwarden" over
 keeping passkeys on HTTPS only.
 
 Date: 2026-10-18

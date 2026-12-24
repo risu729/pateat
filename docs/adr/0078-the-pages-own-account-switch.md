@@ -1,10 +1,11 @@
 # ADR 0078: A page's own control for another account switches without a recipe target
 
-Status: accepted by the owner on 2026-10-24 (01:35 UTC, decision card "A:
-決まりに合う1つを押す"), after it was built ahead of the decision on 2026-10-23
-as the owner asked ("ある程度決め打ちで進め、後から判断"). Decision 3 follows
-the owner's message right after (01:35 UTC):
-"ページによって挙動が微妙に違うのおかしいからちゃんと直して". Amends
+Status: accepted by the owner on 2026-10-24 (01:35 UTC, decision card "A: press
+the one that matches the rule"), after it was built ahead of the decision on
+2026-10-23 as the owner asked ("go ahead on reasonable assumptions, and decide
+afterwards"). Decision 3 follows the owner's message right after (01:35 UTC):
+"it is wrong that the behavior differs slightly from page to page, so fix it
+properly". Amends
 [ADR 0028](0028-account-chooser-login-pages.md#amendment-2026-10-24-one-rule-for-a-control-for-another-account).
 
 Date: 2026-10-23

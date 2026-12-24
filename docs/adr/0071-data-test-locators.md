@@ -1,9 +1,9 @@
 # ADR 0071: Elements may be named by their `data-test` attribute
 
 Status: accepted by the owner on 2026-10-23 at 11:32 UTC. Built ahead of the
-decision as the owner asked that day ("ある程度決め打ちで進め、後から判断"),
-then shown this proposal on a card; the owner picked the recommended option,
-「採用してマージ」.
+decision as the owner asked that day ("go ahead on reasonable assumptions, and
+decide afterwards"), then shown this proposal on a card; the owner picked the
+recommended option, "adopt and merge".
 
 Date: 2026-10-23
 
@@ -93,9 +93,9 @@ use `data-qa` or `data-cy`).
 
 ## Amendment 2026-10-24: test attributes first
 
-Status: accepted by the owner on 2026-10-24 (23:07 UTC, decision card "A:
-テスト用属性を先にする", recommended, over B, demoting counter IDs alone, and C,
-no change).
+Status: accepted by the owner on 2026-10-24 (23:07 UTC, decision card "A: put
+the test attributes first", recommended, over B, demoting counter IDs alone, and
+C, no change).
 
 Real Chrome on 2026-10-24: Duolingo's generated recipe `gen-d0ad348b…` (revision
 2, read from the service's copy) names its fields
@@ -125,8 +125,8 @@ Consequences:
 
 ## Amendment 2026-11-02: counter-shaped IDs give way
 
-Status: accepted by the owner on 2026-11-02 (07:19 UTC, decision card
-"数字で終わる id だけ後回し", recommended, over `name` before `id` for every
+Status: accepted by the owner on 2026-11-02 (07:19 UTC, decision card "only ids
+that end in a digit come later", recommended, over `name` before `id` for every
 element, and no change). It reverses the "demoting only counter-like IDs (B)"
 rejection above, for a shape that needs no other element.
 
@@ -160,8 +160,8 @@ Consequences:
 ## Amendment 2026-11-08: a field's id and name first
 
 Status: accepted by the owner on 2026-11-08 (15:07 UTC, decision card "A:
-入力欄だけ id/name を先に", recommended, over B, teaching each check that a code
-input is no step's field, and C, no change).
+id/name first for inputs only", recommended, over B, teaching each check that a
+code input is no step's field, and C, no change).
 
 JetBrains Account ([issue #1413](https://github.com/risu729/pateat/issues/1413))
 swaps its views in place on `/login`, and every input carries

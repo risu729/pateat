@@ -417,7 +417,7 @@ true. The release workflow builds the published zip with it
 
 ## Amendment 2026-10-18: first login results for evaluation
 
-On 2026-10-18 at 06:08 UTC the owner chose on a decision card ("送る", option B
+On 2026-10-18 at 06:08 UTC the owner chose on a decision card ("send", option B
 of the corpus design note's section 2.3) that failures of generated plans reach
 the service for the evaluation corpus
 ([ADR 0012](0012-inference-request-log.md)), where the local log keeps them only
@@ -476,13 +476,12 @@ one exception:
 
 ## Amendment 2026-10-18: how long requests and logins take
 
-On 2026-10-18 at 07:28 UTC the owner asked for speed to be recorded:
-「速度を重視したいので、速度、通信にどれだけかかってるか、LLM
-APIがどれくらいで返してるか、とか記録するようにしておいてほしい」. At 08:38 UTC
-the owner approved the plan; its extension part below needed no new decision.
-The local log now records durations, in whole milliseconds, as `count` fields.
-Nothing of this leaves the device; sending timings to the service is a separate
-decision.
+On 2026-10-18 at 07:28 UTC the owner asked for speed to be recorded: "speed
+matters to me, so please record the speed: how long the communication takes, how
+quickly the LLM API answers, and so on". At 08:38 UTC the owner approved the
+plan; its extension part below needed no new decision. The local log now records
+durations, in whole milliseconds, as `count` fields. Nothing of this leaves the
+device; sending timings to the service is a separate decision.
 
 - `recipe.generate`, `recipe.judge` and `service.sync` record how long the
   request took: `roundTripMs` from just before it is sent until its body is
@@ -540,11 +539,12 @@ Not confirmed by the owner (the agent's choices):
 ## Amendment 2026-10-18: every login's record sent to the service
 
 On 2026-10-18 at 08:38 UTC the owner chose to send every login's result and
-times to the service ("毎回送る"), and wrote that logs going from the service to
-a device should stay off while those going from a device to the service are fine
-for now ([ADR 0055](0055-login-records-sent-to-the-service.md)). So "logs are
-never synced" now means: no log goes from the service to a device, and a device
-sends only the two value-free records below, never its log.
+times to the service ("send every time"), and wrote that logs going from the
+service to a device should stay off while those going from a device to the
+service are fine for now
+([ADR 0055](0055-login-records-sent-to-the-service.md)). So "logs are never
+synced" now means: no log goes from the service to a device, and a device sends
+only the two value-free records below, never its log.
 
 - The first-login result code above, unchanged.
 - One record of each login on a recipe revision that ends, signed in or blocked:
@@ -573,12 +573,12 @@ Not confirmed by the owner (the agent's choices):
 
 ## Amendment 2026-11-03: where a login's own time went
 
-On 2026-11-03 the owner asked why logins are slow
-(「遅くない？なんでこんな遅いの」, 03:20 UTC). Production records of the week
-before showed most of a login without generation in `otherMs`, which does not
-say what took the time. So the `login.attempt` entry that carries a login's
-times also carries, as `count` fields, where Pateat's own time went. A problem
-line ([ADR 0066](0066-problem-lines-sent-to-the-service.md)) leaves them out
+On 2026-11-03 the owner asked why logins are slow ("isn't it slow? Why is it
+this slow?", 03:20 UTC). Production records of the week before showed most of a
+login without generation in `otherMs`, which does not say what took the time. So
+the `login.attempt` entry that carries a login's times also carries, as `count`
+fields, where Pateat's own time went. A problem line
+([ADR 0066](0066-problem-lines-sent-to-the-service.md)) leaves them out
 (`LOCAL_ONLY_FIELDS`). They were first kept on the device only; since the
 owner's answer of 11:15 UTC the same day the login record sends them too
 ([ADR 0055](0055-login-records-sent-to-the-service.md#amendment-2026-11-03-where-pateats-own-time-went)).
@@ -626,9 +626,10 @@ A login's time counted from when the extension first saw its document, kept for
 as long as the document stayed. In a single-page site that put two other times
 into a login: the time the person spent on the site before moving in place to
 its sign-in page, and, for a login after a sign-out in place, everything since
-the login before it. On 2026-11-03 at 11:10 UTC the owner chose (「B:
-SPA移動と再ログインで」) to start the time again in those two cases only, and to
-keep everything else, so Pateat's own work before a form is ready still counts:
+the login before it. On 2026-11-03 at 11:10 UTC the owner chose ("B: on SPA
+navigation and re-login") to start the time again in those two cases only, and
+to keep everything else, so Pateat's own work before a form is ready still
+counts:
 
 - A document that moves in place to another path, as a single-page site's route
   to its sign-in, starts its next login's time again when it first announces

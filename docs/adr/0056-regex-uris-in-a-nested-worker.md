@@ -5,9 +5,8 @@ proposal (evaluate Regex with the browser's `RegExp` in a separate Worker
 stopped after a time limit, or with the re2js library; use a Regex-only match
 for automatic login like the other modes, or only from a popup pick; keep or
 widen the `http:` rule of [ADR 0050](0050-http-pages-for-http-items.md)), the
-owner answered 「おすすめ通りでいいが5秒で打ち切って」 (the recommendations are
-fine, but stop it after 5 seconds). Implemented (local tests only; not yet
-checked on a real site).
+owner answered "the recommendations are fine, but stop it after 5 seconds".
+Implemented (local tests only; not yet checked on a real site).
 [Amended on 2026-10-19](#amendment-2026-10-19-alternatives-considered) to record
 the alternatives the proposal weighed; no new owner decision, and the decision
 is unchanged.

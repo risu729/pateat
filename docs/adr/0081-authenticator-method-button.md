@@ -1,7 +1,7 @@
 # ADR 0081: A learned button goes on to the authenticator app's code
 
 Status: accepted by the owner on 2026-11-02 at 06:58 UTC, on a decision card
-that chose option A, 「A 覚えて押す」 (learn the button and press it), over B
+that chose option A, "learn the button and press it", over B
 (the person chooses and Pateat fills the code during the watch) and C (keep it
 as is). An agent proposed it for
 [#1152](https://github.com/risu729/pateat/issues/1152) after the owner said on
@@ -195,15 +195,15 @@ so the judged page was described with none of them and the judge could name no
 
 ## Amendment 2026-11-08: after any first factor
 
-Owner, 2026-11-08 at 02:58 UTC,
-「同様に意味もなく認証方法で分けてあるのをすべて直して」. Decision 5 let only a
-`password` login press the button, once its password was filled, "so a button
-that offers a code instead of the password never skips the password". A
-`passkey` login whose answer went back has the same first factor done, and a
-site may then ask how to confirm the sign-in as it does after a password. Now
-the button is pressed after either first factor: the password filled in this
-login, or Pateat's answer to the passkey request of its step. Before either, it
-is still never pressed, so it never skips the password or the passkey.
+Owner, 2026-11-08 at 02:58 UTC, "likewise, fix everything that is split by
+sign-in method for no reason". Decision 5 let only a `password` login press the
+button, once its password was filled, "so a button that offers a code instead of
+the password never skips the password". A `passkey` login whose answer went back
+has the same first factor done, and a site may then ask how to confirm the
+sign-in as it does after a password. Now the button is pressed after either
+first factor: the password filled in this login, or Pateat's answer to the
+passkey request of its step. Before either, it is still never pressed, so it
+never skips the password or the passkey.
 
 ## Amendment 2026-11-17: the code during the watch
 

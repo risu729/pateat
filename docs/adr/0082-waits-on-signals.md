@@ -1,7 +1,7 @@
 # ADR 0082: Waits for the page wait on signals, not on set times
 
 Status: accepted by the owner on 2026-11-03 at 03:31 UTC, who wrote
-「固定の待ちは基本的に 禁止します。」 (fixed waits are basically forbidden)
+"fixed waits are basically forbidden"
 after asking at 03:20 UTC why logins are so slow. The rule is the owner's. Which
 signal replaces each wait, and the order in which the waits are replaced, are an
 agent's and were not confirmed one by one. The first replacements (below) are

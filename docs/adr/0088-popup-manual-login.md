@@ -1,11 +1,11 @@
 # ADR 0088: A one-time login from the popup
 
-Status: requested by the owner on 2026-11-11 UTC (recorded at 15:07 UTC),
-「あと、UIでポップアップからforce
-login(条件などで止まっているもの)できるようにして」. This change implements the
-request. The scope and lifecycle details below began as the implementation's
-interpretation of that request; the owner approved merging the change with them
-on 2026-11-15. Amends [ADR 0022](0022-login-attempts-per-tab-and-origin.md),
+Status: requested by the owner on 2026-11-11 UTC (recorded at 15:07 UTC), "also,
+let the popup's UI force a login (one held back by conditions and the like)".
+This change implements the request. The scope and lifecycle details below began
+as the implementation's interpretation of that request; the owner approved
+merging the change with them on 2026-11-15. Amends
+[ADR 0022](0022-login-attempts-per-tab-and-origin.md),
 [ADR 0035](0035-page-kinds-per-site.md) and
 [ADR 0062](0062-log-in-again-after-a-logout.md) for this new explicit action;
 ordinary automatic logins and the existing account-choice action keep their
@@ -270,8 +270,8 @@ B: the matching accounts, "Make it the default for {host}" and **Log in**).
 **Log in now** came first in the popup, above the choice, and it never saves a
 default ([above](#decision)), so the site kept asking for an account at every
 login. Asked how the popup should show **Log in now** while the account choice
-shows, the owner chose at 11:26 UTC to hide it while the choice shows
-(「選択中は隠す」), and to show it below the choice section only where the
+shows, the owner chose at 11:26 UTC to hide it while the choice shows ("hide it
+while choosing"), and to show it below the choice section only where the
 choice's **Log in** cannot be pressed, as while another tab's login holds the
 site.
 

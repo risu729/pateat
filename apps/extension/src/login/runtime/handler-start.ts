@@ -12,15 +12,16 @@ import type { Runtime } from "./state";
  * A page that shows a recipe's `passkey` handler and none of the origin's recipes' first
  * or later steps, as a sign-in page for a remembered account that asks only for its passkey
  * (Oracle Cloud's "FIDO Authenticator Verification", 2026-12-19), starts a new login at
- * that handler (ADR 0049 amendment of 2026-12-19, owner's choice 「A: パスキー分岐から始める」).
- * Only in the tab's top document, with no login record of the tab left, so a watched or
- * stopped login is never released this way, outside a chooser's list, while the handler
- * still shows as its readiness asks (its button, and no writable text input), the handlers
- * of one recipe alone show, and no signed-in marker of the origin's recipes shows. Then
- * `recipe`, `handler`, `start` and, when several layouts' handlers show, `layoutChoices`
- * are set, and the login is planned as any new one (`handlerPlanMiss`). Otherwise the page
- * is not started, and why is logged as `login.refused` `not-started` `handler-<why>`.
- * Answers a refusal only for a stale document.
+ * that handler (ADR 0049 amendment of 2026-12-19, owner's choice "A: start from the
+ * passkey branch"). Only in the tab's top document, with no login record of the tab left,
+ * so a watched or stopped login is never released this way, outside a chooser's list,
+ * while the handler still shows as its readiness asks (its button, and no writable text
+ * input), the handlers of one recipe alone show, and no signed-in marker of the origin's
+ * recipes shows. Then `recipe`, `handler`, `start` and, when several layouts' handlers
+ * show, `layoutChoices` are set, and the login is planned as any new one
+ * (`handlerPlanMiss`). Otherwise the page is not started, and why is logged as
+ * `login.refused` `not-started` `handler-<why>`. Answers a refusal only for a stale
+ * document.
  */
 export async function admitHandlerStart(
   rt: Runtime,

@@ -66,8 +66,8 @@ implemented): condition 1 reads "the site is not paused": a timed pause, an
 exclusion rule, or a private window while automatic login is off there keeps the
 page from being sent (`recipe.generate` skipped `paused`).
 
-Amended on 2026-10-24 (owner, 09:06 UTC, decision card "A: URL が変われば送る",
-implemented):
+Amended on 2026-10-24 (owner, 09:06 UTC, decision card "A: send when the URL
+changes", implemented):
 [a same-document URL change is a new page](#amendment-2026-10-24-a-same-document-url-change-is-a-new-page)
 whose sign-in input may be sent within 10 seconds of the change.
 
@@ -87,8 +87,8 @@ Amended on 2026-11-07 by [ADR 0086](0086-logins-in-frames-like-top-pages.md)
 item matches both the frame's and the tab's URL and the frame is shown in the
 page.
 
-Amended on 2026-11-10 (owner, 02:29 UTC, decision card "A:
-見出しと「番号」を読む", implemented):
+Amended on 2026-11-10 (owner, 02:29 UTC, decision card "A: read the heading and
+番号 (number)", implemented):
 [an identifier input's label by layout, and customer numbers](#amendment-2026-11-09-an-identifier-inputs-label-by-layout-and-customer-numbers).
 
 Amended on 2026-11-18 by
@@ -116,7 +116,7 @@ is labelled by that header, so the identifier rule below may read it.
 
 Amended on 2026-12-11 by
 [ADR 0035](0035-page-kinds-per-site.md#amendment-2026-12-11-card-details-on-payment-forms-decisions-so-far)
-(owner, 04:51 UTC, 「両方」; implemented):
+(owner, 04:51 UTC, "both"; implemented):
 [payment pages are observed too](#amendment-2026-12-11-payment-pages-with-a-card-hint),
 not tied to a login, for the card judgement.
 
@@ -426,9 +426,9 @@ send when that wait ended is still sent if it shows a sign-in input within the
 
 ## Amendment 2026-10-24: a same-document URL change is a new page
 
-Status: accepted by the owner on 2026-10-24 (09:06 UTC, decision card "A: URL
-が変われば送る"), over sending a form shown at any time once per path (B) or no
-change (C).
+Status: accepted by the owner on 2026-10-24 (09:06 UTC, decision card "A: send
+when the URL changes"), over sending a form shown at any time once per path (B)
+or no change (C).
 
 Real Chrome on 2026-10-24 (08:25 UTC): Duolingo's landing page
 `https://www.duolingo.com/` routes to its sign-in form in place. The person
@@ -465,9 +465,9 @@ per path without that choice too; the choice sends it once more.
 
 ## Amendment 2026-11-04: a form shown in place later is sent once per path
 
-Status: accepted by the owner on 2026-11-04 (14:04 UTC, decision card 「送る
-(パスごとに1回)」), over keeping the rule of the 2026-10-24 amendment that a
-form shown later without a URL change is not sent.
+Status: accepted by the owner on 2026-11-04 (14:04 UTC, decision card "send
+(once per path)"), over keeping the rule of the 2026-10-24 amendment that a form
+shown later without a URL change is not sent.
 
 Real Chrome on 2026-11-04 (13:43 UTC): Discord's `/login` first shows Discord's
 own list of remembered accounts, which is not sent (`nothing-offered`,
@@ -495,9 +495,9 @@ is not sent. A default chosen in the popup still announces the page as new
 
 ## Amendment 2026-11-09: an identifier input's label by layout, and customer numbers
 
-Status: accepted by the owner on 2026-11-10 (02:29 UTC, decision card "A:
-見出しと「番号」を読む", over listing number phrases one by one or reading no
-words at all; implemented)
+Status: accepted by the owner on 2026-11-10 (02:29 UTC, decision card "A: read
+the heading and 番号 (number)", over listing number phrases one by one or
+reading no words at all; implemented)
 ([#1435](https://github.com/risu729/pateat/issues/1435)).
 
 Real Chrome on 2026-11-09: Mizuho Direct's first page asks for the customer
@@ -619,10 +619,10 @@ submit.
 ## Amendment 2026-12-11: a field named only by its table cell's header
 
 Status: accepted by the owner on 2026-12-11 at 02:57 UTC, and implemented,
-choosing option A on the card 「名前のない入力欄は、同じ行の表見出し（th）か dt
-をラベルにしてよいですか」 (「th・dt をラベルにする（A）」). Passing the text
-near the field to the judge instead, or the form's lead sentence, were the other
-options.
+choosing option A on the card "May an input without a name take the table
+heading (th) or dt in the same row as its label?" ("use th and dt as the label
+(A)"). Passing the text near the field to the judge instead, or the form's lead
+sentence, were the other options.
 
 On EPOS Net's 本人様確認 page
 ([#1467](https://github.com/risu729/pateat/issues/1467)), read in the owner's
@@ -664,7 +664,7 @@ do not read it.
 
 Status: accepted by the owner on 2026-12-11 at 04:51 UTC through
 [ADR 0035's card decisions](0035-page-kinds-per-site.md#amendment-2026-12-11-card-details-on-payment-forms-decisions-so-far)
-(「両方」), and implemented
+("both"), and implemented
 ([ADR 0035](0035-page-kinds-per-site.md#implementation-of-the-triggers-and-the-kept-judgements)).
 
 The pages observed and sent are no longer only pages with a vault match where no

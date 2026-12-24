@@ -104,8 +104,8 @@ The other workflows:
   lists main's rates again. The new PR, or the new commit on an open one, starts
   CI because the App's token made it; the job token's would not, and the
   repository does not let GitHub Actions create or approve pull requests (owner,
-  2026-11-07 13:25 UTC: 「料金の自動更新はbot app使って」). A PR from a fork
-  with the same branch name is ignored.
+  2026-11-07 13:25 UTC: "use the bot app for the automatic pricing updates"). A
+  PR from a fork with the same branch name is ignored.
 - `release.yml` maintains the extension release PR and publishes merged ones
   ([extension releases](#extension-releases)).
 
@@ -300,7 +300,7 @@ acknowledgement.
 
 `release.yml` ("Extension release") releases the extension the way biwa does
 with release-plz (owner, 2026-11-03 03:19 UTC:
-「リリースworkflowはbiwaみたく、マージしたら走る感じで」), with
+"make the release workflow run on merge, like biwa's"), with
 [release-please](https://github.com/googleapis/release-please-action):
 
 1. Every push to main runs the `Release PR` job, which opens or updates one
@@ -317,7 +317,7 @@ with release-plz (owner, 2026-11-03 03:19 UTC:
 2. Merging the release PR is the release. On that push the same job tags
    `v<version>` at the merge commit and creates a draft GitHub Release with the
    changelog section. The owner authorized an agent to merge the release PR
-   (「release-please PRはエージェントがマージでいいと思う」). Review it under
+   ("I think an agent may merge the release-please PR"). Review it under
    the [merge rules](#merging) and check both builds before merging. Hold
    the first release until the [managed extension](#managed-extension-packaging)
    is ready.
@@ -384,9 +384,9 @@ version (fixed `key`, HTTP(S) host access, no required or optional
 The release attaches no source archive of its own: like most GPL projects, its
 source is the repository at the release tag, with `bun.lock` pinning the other
 packages, and the provider and SDK source archives (owner, 2026-11-03 12:45 UTC:
-「一般より手厚くするの不要なため、できるだけ配布物が小さくなるようにして」;
-[release source](sdk-source.md#release-source)). Releases are never deleted
-(owner, 2026-11-03 12:34 UTC, "ずっと残す").
+"there is no need to provide more than is common, so make the distributed files
+as small as possible"; [release source](sdk-source.md#release-source)). Releases
+are never deleted (owner, 2026-11-03 12:34 UTC, "keep them forever").
 
 ### Managed extension packaging
 
@@ -451,8 +451,8 @@ repository administrator bypass works only through a PR, never as a direct push;
 do not weaken rules just because the first PR has no CI. Pateat, Kogane, Kuebiko
 and Fumi share this policy with repository-specific check names. The owner's
 other active repositories run the same `codeql.yml` (owner, 2026-11-07 13:25
-UTC: 「codeqlは他と合わせて。pushしたときにapproveも併せて。
-管理者のbypassはprだけに合わせて」).
+UTC: "match CodeQL with the others. Match the approval on push too. Match the
+admin bypass to PRs only").
 
 The initial main commit has an empty tree. The owner authorized the
 documentation PR's bypass merge. Missing required checks are not passing checks.
@@ -464,14 +464,14 @@ bypass requirements.
 Use read-only workflow permissions by default and prohibit Actions from creating
 or approving PRs. Require every action to be pinned to a full commit SHA
 (`sha_pinning_required`), as in all the owner's active repositories (owner,
-2026-11-07 13:25 UTC: 「sha_pinning_requiredは全部オンにしていい」). Require
-workflow approval for all external fork contributors; retain Actions
+2026-11-07 13:25 UTC: "sha_pinning_required may be turned on everywhere").
+Require workflow approval for all external fork contributors; retain Actions
 artifacts/logs for 90 days, using Kuebiko as the reference for these settings.
 Kogane currently requires approval only for first-time contributors. Enable
 secret scanning/push protection and security updates consistently with existing
 repositories where GitHub supports them. Immutable releases are enabled, as in
-Kuebiko, before the first release (owner, 2026-11-07 13:21 UTC: 「Immutable
-releasesは有効化して」). No deployment credentials are created for this PR.
+Kuebiko, before the first release (owner, 2026-11-07 13:21 UTC: "enable
+immutable releases"). No deployment credentials are created for this PR.
 
 ### Merging
 
@@ -483,21 +483,20 @@ open questions, 2026-10-18 02:12 UTC). A merge that releases the service to
 production, including the paid calls the release starts within the spending
 caps, needs no separate owner confirmation (owner, 2026-10-19 04:43 UTC,
 answering a request to merge and release a change that re-judged pages:
-「今後聞かなくていい」, "no need to ask from now on"). Normal merges do not use
+"no need to ask from now on"). Normal merges do not use
 the administrator bypass, except for a PR blocked only by unsigned commits
 (owner, 2026-10-19 01:01 UTC: "i allow bypass merging for PRs with unsigned
 commits"). Implementation is not deferred to later or follow-up work unless it
 is very large (owner, 2026-10-19 21:00 UTC:
-「実装を後回しにするのは基本的によほど大きくない限りやめて」).
+"basically stop putting implementation off unless it is very large").
 
 ### Branch cleanup
 
 A branch whose contents are not needed, for example because they are already
 squash-merged into `main` or were superseded, may be deleted without asking the
-owner each time (owner, 2026-11-02 07:01 UTC:
-「ブランチは消してよいです。中身が必要でなければ常に」, "branches may be
-deleted, always, when their contents are not needed"). The branch of an open PR,
-including a parked one, still holds needed contents and stays.
+owner each time (owner, 2026-11-02 07:01 UTC: "branches may be deleted, always,
+when their contents are not needed"). The branch of an open PR, including a
+parked one, still holds needed contents and stays.
 
 ### Issue labels
 

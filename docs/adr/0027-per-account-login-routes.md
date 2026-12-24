@@ -95,10 +95,10 @@ UTC, implemented): a later step a login may start at releases a watched login as
 its first step does, and the start page's `passkey` button is not offered to a
 login that starts at a later step.
 
-Amended on 2026-10-18 by the owner (decision card
-「カスタムフィールドのスロット名を、LLM
-ではなくページの欄の名前から作りますか?」, answer 「進める」, 08:58:31 UTC): a
-custom-field slot is named from the page's text for its field, not by the model
+Amended on 2026-10-18 by the owner (decision card "Should custom-field slot
+names come from the names of the page's fields instead of the LLM?", answer "go
+ahead", 08:58:31 UTC): a custom-field slot is named from the page's text for its
+field, not by the model
 ([slot names from the page](#amendment-2026-10-18-slot-names-from-the-page)),
 which replaces the model's names in
 [Custom fields in generation](#custom-fields-in-generation), "Generic IDs" and
@@ -106,9 +106,9 @@ the alternatives' slot names under "Generation" in
 [Implementation choices](#implementation-choices); implemented.
 
 Amended on 2026-10-19 by the owner (decision card on keeping slot names when a
-recipe is generated again, answer 「A 前の名前を使う」, 01:22 UTC): a custom
-field that the owner's saved bindings of the recipe already name keeps that name
-on any generated page
+recipe is generated again, answer "A: use the previous names", 01:22 UTC): a
+custom field that the owner's saved bindings of the recipe already name keeps
+that name on any generated page
 ([slot names from the bindings](#amendment-2026-10-19-slot-names-from-the-bindings)),
 which amends [ADR 0018](0018-recipe-generation-route.md) (the service reads the
 bindings while generating) and [ADR 0012](0012-inference-request-log.md) (a
@@ -224,16 +224,16 @@ pressed gets the account identifier first, typed with the recipe's leading
 
 Amended on 2026-12-19 by
 [ADR 0049](0049-start-at-a-later-step.md#amendment-2026-12-19-a-start-at-a-passkey-handler)
-(owner, 16:00 UTC, decision card 「A: パスキー分岐から始める」; implemented,
-local tests only): a handler is no longer entered only after an effect step or
-during the watch. A page that shows a recipe's `passkey` handler's element and
-none of the origin's recipes' first or later steps starts a new login with that
-handler entered at its start: the attempt's plan is the variant's steps, never
-run, followed by the handler's press, and its `handlers` holds the handler from
-that step. Such a login never switches route, as any login with a handler
-entered. Only `passkey` handlers start a login this way; `totp`, `sent-code`,
-`authenticator`, `password` and `detail` handlers are still entered only after
-an effect step.
+(owner, 16:00 UTC, decision card "A: start from the passkey branch";
+implemented, local tests only): a handler is no longer entered only after an
+effect step or during the watch. A page that shows a recipe's `passkey`
+handler's element and none of the origin's recipes' first or later steps starts
+a new login with that handler entered at its start: the attempt's plan is the
+variant's steps, never run, followed by the handler's press, and its `handlers`
+holds the handler from that step. Such a login never switches route, as any
+login with a handler entered. Only `passkey` handlers start a login this way;
+`totp`, `sent-code`, `authenticator`, `password` and `detail` handlers are still
+entered only after an effect step.
 
 Date: 2026-10-11
 
@@ -1098,7 +1098,7 @@ with `watched`, warn for its undecided answers and `page-limit`, and
 
 Amended 2026-10-13 by the owner (04:30 UTC, decision card asking whether a
 sign-in page shown again after a confirmation page timed out also makes the
-site's other tabs only fill; answer 「このタブだけ」, this tab only), replacing
+site's other tabs only fill; answer "this tab only"), replacing
 the release above: a watched login never signed in, so the first step showing
 again is no logout ([ADR 0021 D](0021-account-choice-outside-settings.md)).
 Evidence: Oracle Cloud's challenge page timed out back to its sign-in page
@@ -1135,21 +1135,21 @@ recorded as signed in there. Keeping such a tab waiting instead would refuse a
 person who starts over in a new tab while an old logout is still recorded
 elsewhere.
 
-Amended 2026-10-23 by the owner (13:24 UTC,
-「同時に2つのタブで進むのは無駄ですね、やめましょう」), replacing the second
-point above and closing the known gap. Evidence: on Instagram (Real Chrome,
-13:09 UTC) a login waited for its WhatsApp code in one tab, the sign-in page
-opened in a new tab 28 seconds later logged in again, and two codes were sent.
-Now only the watched login's own tab ends its watch. Until the watch ends (10
-minutes) or its tab closes, the login holds the site against the site's other
-tabs, as ADR 0022's hold does, past that hold's 5 minutes: they are refused
-`origin-busy` and fill nothing. So a person who starts over in a new tab after
-an expired code or approval, as on 三菱UFJ銀行, closes the old tab or waits; the
-tooltip and popup say "wait up to 10 minutes". The owner added at 13:24 UTC
-「incognitoみたいに共有されないってわかってるなら 無駄にブロックしないで」: no
-tab holds back, or asks because of, a tab that Chrome reports in an incognito
-window when it is not, or the other way around, since the two keep separate
-cookies. A tab whose window Chrome has not reported yet counts as sharing.
+Amended 2026-10-23 by the owner (13:24 UTC, "going on in two tabs at once is
+wasteful, let's stop that"), replacing the second point above and closing the
+known gap. Evidence: on Instagram (Real Chrome, 13:09 UTC) a login waited for
+its WhatsApp code in one tab, the sign-in page opened in a new tab 28 seconds
+later logged in again, and two codes were sent. Now only the watched login's own
+tab ends its watch. Until the watch ends (10 minutes) or its tab closes, the
+login holds the site against the site's other tabs, as ADR 0022's hold does,
+past that hold's 5 minutes: they are refused `origin-busy` and fill nothing. So
+a person who starts over in a new tab after an expired code or approval, as on
+三菱UFJ銀行, closes the old tab or waits; the tooltip and popup say "wait up to
+10 minutes". The owner added at 13:24 UTC "don't block needlessly when it is
+known that nothing is shared, as in incognito": no tab holds back, or asks
+because of, a tab that Chrome reports in an incognito window when it is not, or
+the other way around, since the two keep separate cookies. A tab whose window
+Chrome has not reported yet counts as sharing.
 
 ## Consequences
 
@@ -1242,7 +1242,7 @@ The owner asked at 07:29 UTC whether the slot names could come from the page's
 fields instead of the model, and at 07:54 UTC asked for no limit on words or
 length, for Japanese names to stay Japanese, and for names that say which field
 they are, not `field-one`. The proposal that followed was reviewed by an
-independent subagent against the code and accepted at 08:58:31 UTC ("進める").
+independent subagent against the code and accepted at 08:58:31 UTC ("go ahead").
 
 - **The model maps, the service names.** The generation answer has no `name`; it
   maps request slots to candidates only. Plan validation (`customSlotNames`, run
@@ -1307,14 +1307,14 @@ production recipes already have stay valid.
 ## Amendment 2026-10-19: slot names from the bindings
 
 At 00:58 UTC the owner asked that a recipe generated again be tied to the names
-it already has
-(「レシピの作り直しのときに、既にある名前と紐づけるようにすればいいのでは？」).
-Revoking a recipe in `/manage` leaves only its tombstone, and the recipe
-generated again has the same ID, so its saved bindings still apply; but a page
-whose wording changed gives new names, and those bindings then fail
+it already has ("why not link it to the existing names when the recipe is made
+again?"). Revoking a recipe in `/manage` leaves only its tombstone, and the
+recipe generated again has the same ID, so its saved bindings still apply; but a
+page whose wording changed gives new names, and those bindings then fail
 `binding-slots-mismatch`. The proposal (A: the service reuses the bound names;
 B: the extension renames the bindings) was reviewed by an independent subagent
-against the code, and the owner chose A at 01:22 UTC (「A 前の名前を使う」).
+against the code, and the owner chose A at 01:22 UTC ("A: use the previous
+names").
 
 - **Bindings read.** For every generated page with a custom-field offer (a
   recipe's first page, new or generated again, a continuation and a chooser
@@ -1984,11 +1984,11 @@ Decision:
 
 ## Amendment 2026-11-08: every route is watched
 
-Owner's request on 2026-11-08 at 02:58 UTC:
-「同様に意味もなく認証方法で分けてあるのを すべて直して」 (after one move rule
-for every sign-in method, ADR 0022). Nothing in this ADR gave a reason to watch
-only the `password` route, and a login that stops before its item's missing
-password (ADR 0036), which ends with a passkey, was already watched.
+Owner's request on 2026-11-08 at 02:58 UTC: "likewise, fix everything that is
+split by sign-in method for no reason" (after one move rule for every sign-in
+method, ADR 0022). Nothing in this ADR gave a reason to watch only the
+`password` route, and a login that stops before its item's missing password (ADR
+0036), which ends with a passkey, was already watched.
 
 - **Which logins** now reads: a login in the tab's top document or in a frame
   (ADR 0086) whose result stops at `challenge`, for any reason, or settles as
@@ -2385,7 +2385,7 @@ choose the route either (ADR 0034).
 The owner, 2026-11-18 (02:07 UTC, on Qantas's sign-in,
 [#1675](https://github.com/risu729/pateat/issues/1675)): Pateat should have used
 the item's passkey instead of the password route. The owner chose option
-「進める(今のレシピで)」 at 02:16 UTC. As recorded in
+"go ahead (with the current recipe)" at 02:16 UTC. As recorded in
 [ADR 0060's amendment of 2026-11-18](0060-recipe-layouts.md#amendment-2026-11-18-a-passkey-button-that-leads-to-a-step-asking-for-the-account):
 
 - **Route choice (unchanged):** rule 1 of the [executor](#executor) still needs
@@ -2504,17 +2504,18 @@ A note, not a change to this ADR's rules.
 19:00 UTC) types one identifier, such as a customer number, into 2 to 6 inputs
 named with the numbers 1, 2, 3… and a `maxlength` of 2 to 8 each. The owner
 asked for it to be kept apart from the code split into one input per digit here
-(「1桁ずつのtotpとは別のものとして扱ってね。判定とか」): neither rule reads the
-other's detection, an input of one character is never such a part, and only the
-typing is shared. A part marked in a page's description is never a code input
-(`isCodeField`), whatever its type or `inputmode`.
+("treat it as something separate from TOTP with one digit per box, for the
+judgement and so on"): neither rule reads the other's detection, an input of one
+character is never such a part, and only the typing is shared. A part marked in
+a page's description is never a code input (`isCodeField`), whatever its type or
+`inputmode`.
 
 ## Amendment 2026-11-22: a watched page with a plain code input
 
-Owner's request of 2026-11-21 at 20:49 UTC (「そういうのちゃんと直して」), after
-the amendment of 2026-11-21 noted that a watched login still left ImmiAccount's
-code page to the person. A login watches its pages once its result stops at
-`challenge` or settles as unknown
+Owner's request of 2026-11-21 at 20:49 UTC ("fix that kind of thing properly"),
+after the amendment of 2026-11-21 noted that a watched login still left
+ImmiAccount's code page to the person. A login watches its pages once its result
+stops at `challenge` or settles as unknown
 ([Watching after a challenge](#watching-after-a-challenge)), as at a stop before
 a password its item lacks or when a page after the step was not judged. Such a
 login types the item's TOTP only into a page that asks for another sign-in step

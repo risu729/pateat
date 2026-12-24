@@ -1965,20 +1965,19 @@ lint rule above: the Worker turns the flag on and the service and
 `packages/inference` may use Temporal; the owner pages and `packages/contracts`,
 which run in whichever browser opens them, keep `Date`, and lint forbids
 `Temporal` only there. On 2026-10-18 at 08:39 UTC the owner wrote, about the
-dashboard's charts, 「あ、ライブラリは
-Recharts?いい感じの探して使ってほしい。新しくてメンテされるやつ」 ("Oh, is the
-library Recharts? Find a good one and use it, a new one that is maintained"),
-leaving the choice to the agent. In its reply (about 08:45 UTC) the agent chose
-Recharts 3 (3.10.1, MIT), used through the shadcn/ui Base UI Chart component
-copied in as owned code (`services/api/web/chart.tsx`), over TanStack Charts
-1.x, which reached 1.0 only on 2026-10-03, for maturity; uPlot and Observable
-Plot were the smaller, non-React options of the dashboard proposal. The English
-rendering of the owner's words and the choice itself are the agent's, not
-confirmed by the owner. Recharts needs `react-is` as a peer. It is loaded with
-`React.lazy`, so only the dashboard downloads it (about 110 kB gzip). The
-current manifests and lockfile describe what is installed. WXT + TypeScript +
-Valibot remain confirmed choices; existing Vitest, Playwright and build tools
-remain in use. WXT drives Vite 8 (Rolldown) for the extension build
+dashboard's charts, "Oh, is the library Recharts? Find a good one and use it, a
+new one that is maintained", leaving the choice to the agent. In its reply
+(about 08:45 UTC) the agent chose Recharts 3 (3.10.1, MIT), used through the
+shadcn/ui Base UI Chart component copied in as owned code
+(`services/api/web/chart.tsx`), over TanStack Charts 1.x, which reached 1.0 only
+on 2026-10-03, for maturity; uPlot and Observable Plot were the smaller,
+non-React options of the dashboard proposal. The English rendering of the
+owner's words and the choice itself are the agent's, not confirmed by the owner.
+Recharts needs `react-is` as a peer. It is loaded with `React.lazy`, so only the
+dashboard downloads it (about 110 kB gzip). The current manifests and lockfile
+describe what is installed. WXT + TypeScript + Valibot remain confirmed choices;
+existing Vitest, Playwright and build tools remain in use. WXT drives Vite 8
+(Rolldown) for the extension build
 ([what each layer does](research/2026-10-12-wxt-build-pipeline.md)).
 
 | Area | Choice and integration status | Owning slice |

@@ -2,16 +2,15 @@
 
 Status: accepted by the owner on 2026-10-19, implemented. The owner brought this
 phase-4 item into the current work and had ADR 0016 and ADR 0027 amended for it
-on 2026-10-19 (13:36 UTC, 「今入れる」), and decided its rules through decision
+on 2026-10-19 (13:36 UTC, "merge now"), and decided its rules through decision
 cards that day (UTC): send a page only when a URI-matching item holds a passkey
 for its RP ID (14:08); keep 生体認証 and widen the passkey button words, "broad
 is fine" (20:29); give such pages their own generation instructions (20:30,
-card), with the standing rule 「指示は汎用化する必要がない、分けてよい」
-("instructions need not be generalized; splitting them is fine", 20:30); and the
-recipe shape `passkeyOnly: true`, `slots: []`, one click (20:31); and, on a page
-that also shows a sign-in entry or a list of accounts, the method each item can
-use (22:44, card 「項目で分ける」, "split by item"). That such pages share the
-no-input page wait was decided the same day (20:23). Amends
+card), with the standing rule "instructions need not be generalized; splitting
+them is fine" (20:30); and the recipe shape `passkeyOnly: true`, `slots: []`,
+one click (20:31); and, on a page that also shows a sign-in entry or a list of
+accounts, the method each item can use (22:44, card "split by item"). That such
+pages share the no-input page wait was decided the same day (20:23). Amends
 [ADR 0016](0016-recipe-generation-trigger.md) (conditions 2 and 3) and
 [ADR 0027](0027-per-account-login-routes.md) (passkey-only start pages are
 generated; wider passkey words). Preserves
@@ -26,8 +25,8 @@ or a passkey Pateat answered.
 
 Amended on 2026-12-20 by
 [ADR 0049](0049-start-at-a-later-step.md#amendment-2026-12-20-a-passkey-handler-learned-from-the-start-page)
-(owner, 20:27 UTC, 「D: パスキー分岐として覚える」): a recipe's stale start page
-that shows only a passkey button is sent as a passkey-only request with
+(owner, 20:27 UTC, "D: remember it as a passkey branch"): a recipe's stale start
+page that shows only a passkey button is sent as a passkey-only request with
 `repair`, and its button becomes a `passkey` handler of the recipe rather than a
 layout; there a step button such as "Continue" counts as the passkey button when
 a heading of the page names a passkey sign-in (`headingPasskeyButton`), and the

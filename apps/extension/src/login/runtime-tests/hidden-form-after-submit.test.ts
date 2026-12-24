@@ -561,10 +561,10 @@ describe("a sign-in form kept hidden after the submit (ADR 0029)", () => {
   });
 
   describe("a watched login's page with its sign-in dialog closed (#1674)", () => {
-    // ANA (2026-12-10, owner's 「閉じた入力枠は数えない」): once the person pressed ログイン
-    // in the confirmation, the page shows no modal any more, but its closed sign-in dialog
-    // keeps the route's inputs hidden, in the same document or in a later one whose static
-    // HTML holds the dialog (ADR 0029 amendment of 2026-12-10).
+    // ANA (2026-12-10, owner's "do not count a closed input frame"): once the person
+    // pressed ログイン in the confirmation, the page shows no modal any more, but its closed
+    // sign-in dialog keeps the route's inputs hidden, in the same document or in a later
+    // one whose static HTML holds the dialog (ADR 0029 amendment of 2026-12-10).
     const confirmPage = {
       ...signedInPage,
       observation: {

@@ -1,15 +1,14 @@
 # ADR 0080: The crypto Worker keeps login usernames while a vault is unlocked
 
-Status: accepted by the owner on 2026-10-25 (08:22 UTC, decision card
-「ポップアップのユーザー名を、ロック解除中は crypto Worker に持たせますか？」,
-option 「crypto Worker に持たせる」), after the owner asked at 2026-10-24 22:43
-UTC whether the popup's accounts could be found before it opens
-(「これポップアップ開く前から計算しておけないの？」) and agreed at 2026-10-25
-03:01 UTC to keep the matched usernames in memory (「そうですね、それで」). The
-proposal the owner read is `designs/popup-account-prefetch-proposal-ja.md` in
-the project files. Amends [ADR 0021](0021-account-choice-outside-settings.md)
-(the popup caches no usernames) and the owner's decision of 2026-10-23 recorded
-in
+Status: accepted by the owner on 2026-10-25 (08:22 UTC, decision card "Should
+the crypto Worker keep the popup's usernames while unlocked?", option "keep them
+in the crypto Worker"), after the owner asked at 2026-10-24 22:43 UTC whether
+the popup's accounts could be found before it opens ("can't this be computed
+before the popup opens?") and agreed at 2026-10-25 03:01 UTC to keep the matched
+usernames in memory ("yes, let's do that"). The proposal the owner read is
+`designs/popup-account-prefetch-proposal-ja.md` in the project files. Amends
+[ADR 0021](0021-account-choice-outside-settings.md) (the popup caches no
+usernames) and the owner's decision of 2026-10-23 recorded in
 [Decrypted items in memory](../bitwarden-differences.md#decrypted-items-in-memory).
 
 Date: 2026-10-25
@@ -113,10 +112,10 @@ release by a future SSO executor retains the normal use boundary.
 On 2026-11-21 at 10:08 UTC the owner showed the Sites list, where each origin
 row's select named its saved default only as
 `みずほダイレクト in bitwarden - risu`, and asked for the account ID there
-(「ここ、IDが出ないと区別できない」). Decision 3 reads a username only for an
-item the search finds to match `origin/`, so a row whose search finds no match,
-or cannot finish, names its item without one. The official Bitwarden vault list
-names every login by its username.
+("here, they cannot be told apart unless the ID is shown"). Decision 3 reads a
+username only for an item the search finds to match `origin/`, so a row whose
+search finds no match, or cannot finish, names its item without one. The
+official Bitwarden vault list names every login by its username.
 
 `settings.site-accounts` now also takes `named`, the items the settings page
 shows for the origin whether or not they match: the saved default's item on its

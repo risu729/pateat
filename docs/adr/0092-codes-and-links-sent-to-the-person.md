@@ -64,12 +64,11 @@ too many.
 
 At 10:50 UTC the owner decided:
 
-<!-- rumdl-disable-next-line MD013 -->
-> 英字混ざっててもやる。あと、ai判定毎回繰り返さなくていいようにメールに入ってるキーワードとかで紐づけ記録するようにして
+> Do it even when letters are mixed in. And so the AI check does not have to be
+> repeated every time, record an association by keywords in the mail and the
+> like.
 
-("Do it even when letters are mixed in. And so the AI check does not have to be
-repeated every time, record an association by keywords in the mail and the
-like"): a code with letters is typed too, replacing delivery 5's choice of
+So a code with letters is typed too, replacing delivery 5's choice of
 digits only, and the model check's `yes` also names the words of the mail or SMS
 that name the site, which are learned for the site like its sender, so a later
 source that holds one matches without a model call
@@ -963,7 +962,7 @@ description on 2026-12-12, answered `already-judged`, and the login ended
 `unknown-submit` with the mailed code untyped.
 
 **Decision** (by an agent, fixing the fault the owner reported on 2026-12-18
-17:08 UTC, 「ログイン完了判定がおかしい」):
+17:08 UTC, "the login-completion judgement is wrong"):
 
 - A tel input that declares no `maxlength` (or one past 1024) and whose
   `autocomplete` names nothing the description shows but `off` may be a `totp`
@@ -1007,7 +1006,7 @@ Zenn's `/enter` was refused `no-route` `sent-not-taken:tab-not-shown` every one
 or two minutes, and `window-unfocused` once the popup opened: the page had
 announced while its tab was behind another, and nothing asked it again once the
 owner looked at it, so the login never started by itself
-(「そもそもログイン自動でするべき」).
+("it should log in automatically in the first place").
 
 **Decision** (by an agent, fixing that fault): when a tab becomes the one its
 window shows (`tabs.onActivated`), or a window takes the focus

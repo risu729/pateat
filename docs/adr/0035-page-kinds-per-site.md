@@ -346,7 +346,7 @@ they are built.
 
 ## Amendment 2026-10-18: login results on the service
 
-By the same decision ("送る",
+By the same decision ("send",
 [ADR 0019](0019-local-diagnostics-and-logs.md#amendment-2026-10-18-first-login-results-for-evaluation)),
 the outcome, cause and step of each recipe revision's first login reach the
 service's `login_outcomes` table. For those codes the corpus joins request log
@@ -483,9 +483,9 @@ sent followed the same day, all local, with these readings:
 ## Implementation of delivery 2
 
 Implemented in November 2026 after the owner asked to continue the plan and
-roadmap (2026-11-11 UTC: 「他もplan? roadmap見てやって」). The accepted
-per-profile and per-site design above is unchanged. These are implementation
-choices within it, not additional owner decisions:
+roadmap (2026-11-11 UTC: "do the rest too, looking at the plan? roadmap"). The
+accepted per-profile and per-site design above is unchanged. These are
+implementation choices within it, not additional owner decisions:
 
 - The settings document omits default page permissions and an empty override
   list, following ADR 0024's later default-absence rule. A present defaults
@@ -703,11 +703,11 @@ removes its entries. No vault value or page text is written to this store.
 The owner decided on 2026-11-17 at 13:15 UTC, answering two questions about
 verification pages a tab reaches without Pateat's own login in it:
 
-1. Automatic filling stays as it is (「いまのまま」): a `confirm` or `unclear`
+1. Automatic filling stays as it is ("as it is now"): a `confirm` or `unclear`
    page is filled by itself only in a tab whose own Pateat login finished
    `authenticated`, with that login's account, as
    [delivery 3](#implementation-of-delivery-3) describes.
-2. The popup gets a button for such pages (「付ける」). On a page whose path has
+2. The popup gets a button for such pages ("add it"). On a page whose path has
    a `confirm` or `unclear` recipe, the popup shows **Fill** (「入力」) instead
    of **Log in now**. The person picks one of the page's matching accounts, and
    Pateat fills that account's password into the recipe's fillable fields. It
@@ -844,7 +844,7 @@ and **Confirm New Password**, names and a phone number, and saves with
 **Update My Account**. Generation abstained on it twice in production, while the
 response format named every password-change form as no login form, so the popup
 never offered **Fill** there. The owner decided on 2026-11-19 at 01:37 UTC
-(「対象にする」, on a card that read "With 入力, fill only the current-password
+("include it", on a card that read "With Fill, fill only the current-password
 field. Leave the new-password fields empty, and press no button."): such a page
 is a verification page, and **Fill** fills its current password alone.
 
@@ -928,9 +928,9 @@ false. With
 [ADR 0064's 2026-11-21 amendment](0064-enter-in-a-form-without-a-button.md#amendment-2026-11-21-fields-outside-a-form),
 the page's logged observation gave 2 correct `confirm` plans and 3
 `insufficient-evidence` abstentions in 5 calls, and 5 of 5 correct plans with
-`signedIn` true. The owner decided on 2026-11-21 at 19:00 UTC
-(「自動入力時だけ伝える」, on a card that read "send true only for automatic
-input after the tab's own Pateat login"):
+`signedIn` true. The owner decided on 2026-11-21 at 19:00 UTC ("tell it only for
+automatic filling", on a card that read "send true only for automatic input
+after the tab's own Pateat login"):
 
 - The automatic generation of [delivery 3](#implementation-of-delivery-3), which
   runs only in a tab whose own login finished `authenticated`, sends `signedIn`
@@ -987,8 +987,8 @@ field's name with the heading, as its instructions ask; nothing it is sent tells
 the two secrets apart, and a secret's length is never sent (ADR 0010). The
 recipe of `/amcmember/amcprofile/AMCEmailInfo` made the same choice.
 
-Decision (owner, 2026-11-22 15:07 UTC, 「名前一致+手動選択」 on a decision
-card):
+Decision (owner, 2026-11-22 15:07 UTC, "name match + manual choice" on a
+decision card):
 
 - On a `confirm` or `unclear` plan for a page that starts its layout, a slot
   that offers a custom vault field fills a `password` input only when the
@@ -1021,7 +1021,8 @@ amendment allows, and that choice outranks the recipe's slots.
 
 ## Amendment 2026-11-22: the field Fill uses, chosen in the popup
 
-Decision (owner, 2026-11-22 15:07 UTC, the same 「名前一致+手動選択」 choice):
+Decision (owner, 2026-11-22 15:07 UTC, the same "name match + manual choice"
+choice):
 
 - When a verification page's recipe fills exactly one slot there, other than
   `username` and `totp`, the popup's **Fill** shows a 「入力する項目」 choice
@@ -1080,8 +1081,8 @@ the site is signed in also when Pateat did not log in to it in that tab
 lent its account (delivery 3), and every other tab had only the popup's
 **Fill**.
 
-Decision (owner, 2026-11-22 15:07 UTC, 「ユーザー名で決まる時」 on a decision
-card):
+Decision (owner, 2026-11-22 15:07 UTC, "when the username decides it" on a
+decision card):
 
 - In a tab without a login record for the page's origin, a top page on whose
   path a `confirm` or `unclear` recipe starts with a fill, which Pateat may fill
@@ -1099,8 +1100,8 @@ card):
   unavailable or an item's URIs could not all be checked, when a username cannot
   be read or the page does not answer, or when more than `MAX_HINT_USERNAMES`
   (8) accounts would be read.
-- An account number shown masked counts too (owner, 2026-11-22 17:16 UTC,
-  「見えている桁で決まれば入力」 on a decision card, for ANA's 「お客様番号：
+- An account number shown masked counts too (owner, 2026-11-22 17:16 UTC, "fill
+  if the visible digits decide it" on a decision card, for ANA's 「お客様番号：
   ******0287」 inside its re-authentication form, 2026-11-22): for an all-digit
   username of 8 digits or more, a run of digits and mask characters (`*`, `●`,
   `•`) in a form, dialog, header or navigation, as long as the number and ending
@@ -1151,9 +1152,9 @@ when the page showed the username of exactly one matching account; otherwise the
 page logged `confirm-unsupported` and waited for the popup's **Fill**, also when
 only one account matched it.
 
-Decision (owner, 2026-12-10 05:43 UTC, 「1件なら自動入力」 on a decision card:
-with the conditions below, fill only, automatically, even when the page shows no
-name, never press):
+Decision (owner, 2026-12-10 05:43 UTC, "fill automatically if there is one" on a
+decision card: with the conditions below, fill only, automatically, even when
+the page shows no name, never press):
 
 - Everything the rule of 2026-11-22 requires still holds: a top document only,
   on whose path a `confirm` or `unclear` recipe starts with a safe `prepare`
@@ -1233,9 +1234,9 @@ owner's account. The rule of 2026-11-22 above covered only `confirm` and
 ([ADR 0083](0083-clef-first-for-sign-in-forms.md)), whose plan no such rule
 checked.
 
-Decision (agent, 2026-11-23, following the owner's 「名前一致+手動選択」 of
-2026-11-22 and Bitwarden, which fills a custom field only into an input its name
-matches):
+Decision (agent, 2026-11-23, following the owner's "name match + manual choice"
+of 2026-11-22 and Bitwarden, which fills a custom field only into an input its
+name matches):
 
 - A `sign-in` plan, generated or Clef's, follows the rule above for an input
   that reads as the account's plain password: marked `current-password`, or one
@@ -1286,7 +1287,7 @@ popup's card section and its **Fill**
 Decisions (owner, 2026-12-11, on decision cards after a subagent-reviewed
 proposal; the keyboard shortcut below widens the first one):
 
-- When (02:57 UTC, 「Fillを押した時だけ」): a card is filled only when the
+- When (02:57 UTC, "only when Fill is pressed"): a card is filled only when the
   person picks a card item in the popup and presses **Fill**, as the official
   Bitwarden extension and Chrome do. Opening a page never fills a card, even
   when one card would be the only candidate, and Pateat never presses the form's
@@ -1295,28 +1296,28 @@ proposal; the keyboard shortcut below widens the first one):
   before; a suggestion under the focused input (the official inline menu). A
   card item has no URIs, so automatic filling would give the number to any page
   that looks like a payment form.
-- Which inputs (02:57 UTC, 「毎回AIで判定」): a payment page's card inputs are
-  judged by the AI, as a login page's are, rather than by local rules alone or
-  by rules with an AI fallback the person asks for. The local rules of the
-  proposal (`autocomplete` `cc-*` tokens, English and Japanese words, an input
-  group with a number and an expiry or code) check the inputs the AI names.
-  Values never leave the device; the AI sees the page description only.
-- Frames of another site (02:58 UTC,
-  「AIによる判定で安全性も判定して」「違う、iframeの 話」): whether a card
-  number and code may go into a frame of another site than the tab's page is
-  judged by the AI too, replacing the proposed rule that needed the person to
-  click an input in the frame or to approve the pair of sites once. The top
-  page's judgement names, for each frame that holds card inputs, a `role` of
-  `same-site`, `payment-provider` (the page's payment service, such as
-  `js.stripe.com`), `unrelated` (an advertisement, embedded article or chat) or
-  `unclear`. Only `same-site` and `payment-provider` frames are filled. A nested
-  frame is judged by its outermost frame of another site, so a real payment
-  frame inside an advertisement frame is not filled. The device's own checks
-  (https, the input shown and not covered, form destinations, the same document
-  as when offered) still apply whatever the role.
-- What that judgement reads (04:42 UTC, 「トップ側だけで判定」; replaced on
-  2026-12-18 by "the top page or the nearest document of the page's site around
-  the frame",
+- Which inputs (02:57 UTC, "judge with AI every time"): a payment page's card
+  inputs are judged by the AI, as a login page's are, rather than by local rules
+  alone or by rules with an AI fallback the person asks for. The local rules of
+  the proposal (`autocomplete` `cc-*` tokens, English and Japanese words, an
+  input group with a number and an expiry or code) check the inputs the AI
+  names. Values never leave the device; the AI sees the page description only.
+- Frames of another site (02:58 UTC, "judge the safety too, with the AI
+  judgement" and "no, I mean the iframe"): whether a card number and code may go
+  into a frame of another site than the tab's page is judged by the AI too,
+  replacing the proposed rule that needed the person to click an input in the
+  frame or to approve the pair of sites once. The top page's judgement names,
+  for each frame that holds card inputs, a `role` of `same-site`,
+  `payment-provider` (the page's payment service, such as `js.stripe.com`),
+  `unrelated` (an advertisement, embedded article or chat) or `unclear`. Only
+  `same-site` and `payment-provider` frames are filled. A nested frame is judged
+  by its outermost frame of another site, so a real payment frame inside an
+  advertisement frame is not filled. The device's own checks (https, the input
+  shown and not covered, form destinations, the same document as when offered)
+  still apply whatever the role.
+- What that judgement reads (04:42 UTC, "judge from the top page only"; replaced
+  on 2026-12-18 by "the top page or the nearest document of the page's site
+  around the frame",
   [below](#amendment-2026-12-18-card-frames-inside-a-frame-of-the-pages-site)):
   only the top page's description and the frame's current origin: the frame
   element's title, ID, name, size and position, and the headings and text around
@@ -1333,7 +1334,7 @@ script or `about:blank` frame of the top's origin that does, can collect the
 number without any frame; the popup shows the top site prominently for that
 reason.
 
-- Which pages are sent (04:51 UTC, 「両方」): a page is sent for the card
+- Which pages are sent (04:51 UTC, "both"): a page is sent for the card
   judgement when it opens and shows a local hint (an input marked `cc-*`, or
   card words such as カード番号, 有効期限, セキュリティコード, card number or
   CVC in an input's texts, read in the frame that holds it; no list of
@@ -1348,42 +1349,44 @@ reason.
   judged, and a frame added later never inherits a role. Pages not tied to a
   login, such as a guest checkout, are sent too, which widens
   [ADR 0016](0016-recipe-generation-trigger.md)'s pages observed.
-- An `unclear` frame (04:51 UTC, 「入れず判定し直す」): Pateat fills nothing
-  there, not even the expiry or name, and the popup says why. `unclear` is not
-  kept, so the page is judged again when it changes. Rejected: the person
+- An `unclear` frame (04:51 UTC, "do not fill, and judge again"): Pateat fills
+  nothing there, not even the expiry or name, and the popup says why. `unclear`
+  is not kept, so the page is judged again when it changes. Rejected: the person
   approving the pair of sites once, which would bring back the rule the AI
   judgement replaced and lets a frame aim for `unclear`, and confirming each
   time.
-- Which card comes first (04:55 UTC, 「最後に使った順に並べる」): as in the
+- Which card comes first (04:55 UTC, "order by last use"): as in the
   official extension, the popup lists cards by their last successful fill on
   this device, then by name. The last use is device data, like the official
   `lastUsedDate`, not a synced setting. Rejected then: recording the last card
   per site, on the device or synced (which would leave the shops where the
   person paid on the service), and no ordering.
-- A keyboard shortcut (04:56 UTC, 「1枚ならそのまま入れる」): a command like the
-  official `autofill_card`, with no default key. When a card is chosen by the
-  order below, it fills that card without the popup, with every check the
-  popup's Fill makes, and then shows the card's name and where the number went
-  (for example "Visa, card number, CVN → shop.oracle.com"); otherwise it opens
-  the popup. This widens the first decision: a card is filled when the person
-  presses the popup's Fill or this shortcut. A second press while the first
-  fill's values are still in the page opens the popup instead of moving to the
-  next card, which would give the page several card numbers. Rejected: a
-  shortcut that only opens the popup with Fill focused, and no shortcut.
-- Default cards (owner's suggestion at 04:56 UTC, chosen at 05:43 UTC,
-  「既定→末尾4桁→最後」): the person may set a default card for a site (the top
-  page's registrable domain, such as `oracle.com`, never a frame's site, so
-  `js.stripe.com` does not carry one card to every shop) and a default for all
-  sites, from the popup or the settings page. Only a default the person sets is
-  stored, as a synced setting holding the vault connection and item ID, never
-  the card's name; an entry whose item is gone or no longer allowed is ignored.
-  The shortcut fills, and the popup preselects, the first of: the only allowed
-  card; the site's default; the one card the page's last four digits and brand
-  decide; the default for all sites; and, for the shortcut only, the card last
-  used on this device (the popup only lists it first). When the site's default
-  and the card the last digits decide differ, the shortcut opens the popup,
-  since a page that replaces a card shows the old card's digits. Rejected: the
-  last-used card only, as the official extension does, and defaults only.
+- A keyboard shortcut (04:56 UTC, "fill it directly if there is one card"): a
+  command like the official `autofill_card`, with no default key. When a card is
+  chosen by the order below, it fills that card without the popup, with every
+  check the popup's Fill makes, and then shows the card's name and where the
+  number went (for example "Visa, card number, CVN → shop.oracle.com");
+  otherwise it opens the popup. This widens the first decision: a card is filled
+  when the person presses the popup's Fill or this shortcut. A second press
+  while the first fill's values are still in the page opens the popup instead of
+  moving to the next card, which would give the page several card numbers.
+  Rejected: a shortcut that only opens the popup with Fill focused, and no
+  shortcut.
+- Default cards (owner's suggestion at 04:56 UTC, chosen at 05:43 UTC, "default
+  → last 4 digits → last used"): the person may set a default card for a site
+  (the top page's registrable domain, such as `oracle.com`, never a frame's
+  site, so `js.stripe.com` does not carry one card to every shop) and a default
+  for all sites, from the popup or the settings page. Only a default the person
+  sets is stored, as a synced setting holding the vault connection and item ID,
+  never the card's name; an entry whose item is gone or no longer allowed is
+  ignored. The shortcut fills, and the popup preselects, the first of: the only
+  allowed card; the site's default; the one card the page's last four digits and
+  brand decide; the default for all sites; and, for the shortcut only, the card
+  last used on this device (the popup only lists it first). When the site's
+  default and the card the last digits decide differ, the shortcut opens the
+  popup, since a page that replaces a card shows the old card's digits.
+  Rejected: the last-used card only, as the official extension does, and
+  defaults only.
 - Where the shortcut shows what it did (2026-12-11 15:45 UTC, on a decision
   card): the toolbar icon's badge and its tooltip (the action's title) for the
   tab. After a fill the badge marks it and the tooltip names the card and where
@@ -2580,9 +2583,9 @@ frame, and the popup said the page holds no complete card form.
 
 Decision (owner, 2026-12-18 18:34 UTC, on a decision card after a
 subagent-reviewed proposal, option A′): what judges a frame's role is no longer
-"only the top page's side" (the decision of 2026-12-11 04:42 UTC,
-「トップ側だけで判定」) but "the top page or the nearest document of the page's
-site around the frame". A frame of the page's site already gets the card number
+"only the top page's side" (the decision of 2026-12-11 04:42 UTC, "judge from
+the top page only") but "the top page or the nearest document of the page's site
+around the frame". A frame of the page's site already gets the card number
 directly, as a `same-site` frame, so its own description of the frame element it
 shows, its title, ID, name, box and the text around it, is as trustworthy as the
 top page's; a document of another site still neither describes a frame nor binds
@@ -2698,17 +2701,16 @@ card input inside a frame could ever be filled, while inputs of the top page,
 which Pateat checks itself (`uncovered`), could.
 
 Decision (owner, 2026-12-19 17:08 UTC, on a decision card after a
-subagent-reviewed proposal, option A, 「外側の文書ごとに自前の確認でやり直す」,
-"check again with Pateat's own checks in each outer document"; the owner had
-said that an invisible cover is no cover and should be ignored): when the
-browser cannot confirm that a frame is visible, its frame is no longer refused
-at once; every document around it reads it with Pateat's own checks instead, the
-same checks the top page's inputs get. When the browser reads the frame as
-visible, nothing changes. Rejected: doing so only when Pateat finds a layer that
-draws nothing (option B), which does not help when the cause is another
-extension's closed overlay or the browser, and is no stronger against a page
-that places such a layer itself; and keeping the refusal with a note in the
-popup (option C).
+subagent-reviewed proposal, option A, "check again with Pateat's own checks in
+each outer document"; the owner had said that an invisible cover is no cover and
+should be ignored): when the browser cannot confirm that a frame is visible, its
+frame is no longer refused at once; every document around it reads it with
+Pateat's own checks instead, the same checks the top page's inputs get. When the
+browser reads the frame as visible, nothing changes. Rejected: doing so only
+when Pateat finds a layer that draws nothing (option B), which does not help
+when the cause is another extension's closed overlay or the browser, and is no
+stronger against a page that places such a layer itself; and keeping the refusal
+with a note in the popup (option C).
 
 What is built:
 

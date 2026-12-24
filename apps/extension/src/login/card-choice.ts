@@ -8,10 +8,11 @@ import {
 import type { CardSection } from "./card-fill-wire";
 
 // Which card items Pateat may fill, and which one it chooses for the person (ADR 0035
-// amendment of 2026-12-11, 「既定→末尾4桁→最後」): the only one; the site's default; the
-// one card the page's last four digits and brand decide; the default for all sites. The
-// card last used on this device comes last, for the keyboard shortcut only; the popup only
-// lists it first. Pure, so the popup's section, the settings page and the shortcut share it.
+// amendment of 2026-12-11, "default → last 4 digits → last used"): the only one; the
+// site's default; the one card the page's last four digits and brand decide; the default
+// for all sites. The card last used on this device comes last, for the keyboard shortcut
+// only; the popup only lists it first. Pure, so the popup's section, the settings page
+// and the shortcut share it.
 
 /** A card item Pateat may fill, as the popup lists it. */
 export type CardChoice = CardSection["cards"][number];

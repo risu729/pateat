@@ -1,10 +1,10 @@
 # ADR 0037: Fields located by their visible name
 
-Status: accepted by the owner on 2026-10-13 at 04:50 UTC (decision card
-「入力欄に毎回変わる ID しかないとき、レシピは画面の表示名で欄を探しますか？」,
-answer 「表示名で探す」). Adds a locator to the list the
-[architecture](../architecture.md#declarative-recipes-and-ai) keeps; no earlier
-ADR lists them. Corrected on 2026-10-14 by the
+Status: accepted by the owner on 2026-10-13 at 04:50 UTC (decision card "When
+inputs have only IDs that change every time, should a recipe find the field by
+its name shown on the page?", answer "find by the shown name"). Adds a locator
+to the list the [architecture](../architecture.md#declarative-recipes-and-ai)
+keeps; no earlier ADR lists them. Corrected on 2026-10-14 by the
 [wording changes amendment](#amendment-wording-changes) (item 5 of the
 decision). Amended on 2026-10-18 by
 [ADR 0027](0027-per-account-login-routes.md#amendment-2026-10-18-slot-names-from-the-page)

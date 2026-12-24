@@ -1,14 +1,12 @@
 # ADR 0058: Recipes that are not used or cannot run are removed automatically
 
-Status: accepted by the owner on 2026-10-19. At 20:23 UTC the owner wrote
-「金銭的なのは良くて、使わないレシピは勝手に消えるようにしたいがどうすべき？」
-(cost is fine; unused recipes should disappear on their own, how should that
-work?). On the decision card
-「使えないレシピや使われないレシピを、どう自動で消しますか?」 the owner chose
-「両方」 (both) at 20:28:59 UTC: a recipe the chosen item cannot run is revoked
-and generated again at once, and a recipe not used for 90 days is revoked by the
-service. Parts A and B are implemented (local tests only); see
-[Delivery](#delivery). Amends
+Status: accepted by the owner on 2026-10-19. At 20:23 UTC the owner wrote "cost
+is fine; unused recipes should disappear on their own, how should that work?".
+On the decision card "How should recipes that do not work or are not used be
+removed automatically?" the owner chose "both" at 20:28:59 UTC: a recipe the
+chosen item cannot run is revoked and generated again at once, and a recipe not
+used for 90 days is revoked by the service. Parts A and B are implemented (local
+tests only); see [Delivery](#delivery). Amends
 [ADR 0013](0013-service-held-recipes-and-settings.md) (only the owner revoked
 recipes) and [ADR 0016](0016-recipe-generation-trigger.md) (a page with a recipe
 is not generated again).

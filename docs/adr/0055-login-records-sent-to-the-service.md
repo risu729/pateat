@@ -2,15 +2,14 @@
 
 Status: accepted by the owner on 2026-10-18 at 08:38 UTC. On a decision card for
 section 2.4 of the speed dashboard proposal, which asked whether each login's
-times and result should be sent to the service, the owner chose option A,
-"毎回送る" (send every time). At 08:38:40 UTC the owner added:
-「ログは同期しない、というのは、サーバー->クライアントはやめたいですが、クライアント->サーバーは別にいいです。リリース前の考慮事項として記録はしておいて。一旦ユーザー私だけなので大丈夫」
-(that logs are not synced: server to client should stay off, but client to
-server is fine; record it as something to consider before release; for now the
-owner is the only user, so it is fine). Implemented (local tests only; not
-deployed). Amends [ADR 0019](0019-local-diagnostics-and-logs.md) (logs are not
-synced) and [ADR 0012](0012-inference-request-log.md) (what the service keeps
-beside the request log). Amended on 2026-10-19 by
+times and result should be sent to the service, the owner chose option A, "send
+every time". At 08:38:40 UTC the owner added: "by 'logs are not synced' I mean
+that I do not want server -> client, but client -> server is fine. Do record it
+as something to consider before the release. I am the only user for now, so it
+is all right". Implemented (local tests only; not deployed). Amends
+[ADR 0019](0019-local-diagnostics-and-logs.md) (logs are not synced) and
+[ADR 0012](0012-inference-request-log.md) (what the service keeps beside the
+request log). Amended on 2026-10-19 by
 [ADR 0058](0058-automatic-recipe-removal.md): a device also tells the service
 when a login starts on a recipe revision, recipe ID and revision only (an
 agent's choice, not confirmed by the owner). Amended on 2026-10-23 by
@@ -22,7 +21,7 @@ turn off both kinds of sending was on the
 Amended on 2026-11-02: the settings page's "Reports to the service" section has
 a checkbox, "Send login records and problem reports to the service", that turns
 off both kinds of sending (owner, 2026-11-02 07:51 UTC:
-「追加だけして、既定は今まで通」, add it with the default unchanged). It is on
+"just add it, and keep the default as it has been"). It is on
 by default. It is the profile setting `serviceReports`, synced with the profile
 like `loginInPrivateWindows` ([ADR 0024](0024-settings-profiles.md); owner,
 09:48 UTC: settings sync by default), such as
@@ -44,7 +43,7 @@ being removed.
 
 Revisited on 2026-11-03 for other users: on a decision card asking whether login
 records and problem lines should stay on by default once other people use
-Pateat, the owner chose "既定オンのまま" (keep them on by default; 03:19 UTC).
+Pateat, the owner chose "keep it on by default" (03:19 UTC).
 Other people run their own Pateat service rather than sharing the owner's, so
 what a device sends goes to a service its own user runs, and the checkbox above
 turns it off. Logs still never go from the service to a device.
@@ -140,8 +139,8 @@ On 2026-11-03 the local log began to say where a login's own time (`otherMs`)
 went
 ([ADR 0019](0019-local-diagnostics-and-logs.md#amendment-2026-11-03-where-a-logins-own-time-went)),
 on the device only, so as not to widen this record without the owner. The owner
-asked 「なんで端末内だけ？」 (11:11 UTC) and, after the reason and a proposal to
-send them, answered 「はい、それで」 (11:15 UTC). So the record also carries
+asked "why only on the device?" (11:11 UTC) and, after the reason and a proposal
+to send them, answered "yes, do that" (11:15 UTC). So the record also carries
 those parts, and the dashboard shows their medians:
 
 - `beforeShownMs`, `startMs`, `awaitMs`, `saveMs`, `statusMs`, `checkMs`,
@@ -177,11 +176,9 @@ signed in with the item's passkey or its password, and a login's route alone
 does not tell it: a login on the `password` route answers its page's passkey
 request with the item too ([ADR 0027](0027-per-account-login-routes.md) rule 4).
 On the proposal (`designs/login-method-used-log-proposal-ja.md` in the project
-files), the owner chose option A at 02:59 UTC: 「A1. A. 2.
-はい、あとユーザーがルートを変えたのとかはエラーではない。3.
-SSoも出していいと思うが？除外する必要はないでしょ」 (option A; yes to the scope,
-and a route the person changed is not an error; SSO is included too). So the
-record also carries:
+files), the owner chose option A at 02:59 UTC: "A1. A. 2. Yes, and the user
+changing the route and the like is not an error. 3. I think SSO may be shown
+too? There is no need to exclude it". So the record also carries:
 
 - `route`: the route the login ran, `password`, `passkey` or `sso`
   ([ADR 0085](0085-one-item-for-native-and-sso-login.md)).
