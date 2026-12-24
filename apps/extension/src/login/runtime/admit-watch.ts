@@ -1,0 +1,168 @@
+import { pressEntry, refuseEntry } from "./entry-press";
+import { probeMode } from "./constants";
+import { publish } from "./attempt";
+import { type Readiness } from "./types";
+import { confirmPage } from "./markers";
+import { confirmRecipeOn, startsFor } from "./generation-scope";
+import { repairChooserForm, repairStale, sendRepair } from "./repair-run";
+import { manualPending, manualGenerating, endManual } from "./manual-scope";
+import type { Runtime } from "./state";
+import type { AdmitContext } from "./admit-context";
+import { passiveSignIn, pageOff } from "./sign-in-fill";
+import { admitConfirmShown } from "./confirm-admit";
+import { pagePermission } from "./page-permission";
+import { offerOtherBranch, offerPage } from "./admit-offer";
+
+/**
+ * Answers a new login's page that shows no first step of a recipe: presses the site's sign-in
+ * entry (ADR 0031), fills a verification (ADR 0035), or sends the page for generation, and
+ * otherwise watches for the first steps of every recipe of its origin.
+ */
+export async function watchPage(rt: Runtime, ctx: AdmitContext): Promise<Readiness> {
+  const starts = await startsFor(rt, ctx.document.origin);
+  if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
+  // A site's sign-in entry on this path is pressed once its checks pass (ADR 0031).
+  const entryRecipe =
+    ctx.recipe || ctx.document.frameId !== 0
+      ? undefined
+      : (await rt.recipes.entries(ctx.document.origin).catch(() => [])).find(
+          (candidate) => candidate.entry.path === ctx.live.path,
+        );
+  if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
+  if (entryRecipe && manualPending(rt, ctx.live)) {
+    endManual(rt, ctx.document.tabId, "sign-in-page-required");
+    return ctx.refuse("sign-in-page-required");
+  }
+  // A page that only fills presses no entry (ADR 0035).
+  const passive = entryRecipe ? await passiveSignIn(rt, ctx.live) : false;
+  if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
+  if (entryRecipe && !passive) {
+    ctx.live.state = "watching";
+    delete ctx.live.reason;
+    await publish(rt, ctx.live);
+    void pressEntry(rt, ctx.live, entryRecipe).catch(() =>
+      refuseEntry(rt, ctx.live, entryRecipe, "exception"),
+    );
+    return { ok: false, reason: "entry", starts };
+  }
+  // A recipe generated as `confirm` or `unclear` starts on this path: a verification
+  // while signed in, which a tab without Pateat's login fills only for the account the
+  // page shows or its only matching account (`admitConfirmShown`); otherwise the page is
+  // neither logged in to nor sent for generation again, and only watches (ADR 0035).
+  const confirm =
+    ctx.recipe || ((ctx.document.frameId !== 0 || ctx.live.topUrl) && !manualPending(rt, ctx.live))
+      ? undefined
+      : await confirmRecipeOn(rt, ctx.document.origin, ctx.live.path);
+  if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
+  if (confirm && manualPending(rt, ctx.live)) {
+    return repairManualPage(rt, ctx, confirm);
+  }
+  if (confirm && ctx.document.frameId === 0 && !ctx.live.topUrl) {
+    const snapshot = await rt.settings.handle({ version: 1, type: "settings.get" });
+    if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
+    if (!snapshot.ok) return ctx.refuse("settings-unavailable");
+    const permission = pagePermission(snapshot.snapshot.settings, ctx.live.url, "confirm");
+    if (permission.permission !== "fill")
+      return pageOff(rt, ctx.live, confirm, permission.source, ctx.shown?.amount);
+    const visit = confirmPage(rt, ctx.live, confirm);
+    // The page shows the username of one matching account (ADR 0035, amended 2026-11-22),
+    // or only one account matches it (amended 2026-12-10).
+    const shown = await admitConfirmShown(rt, ctx, confirm, visit);
+    if (shown) return shown;
+    ctx.notStarted("confirm-unsupported", visit);
+    ctx.live.state = "watching";
+    delete ctx.live.reason;
+    await publish(rt, ctx.live);
+    return { ok: false, reason: "recipe-not-found", starts, confirm: visit.first };
+  }
+  const other = await offerOtherBranch(rt, ctx);
+  if ("answer" in other) return other.answer;
+  if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
+  const { otherBranch } = other;
+  const offered = await offerPage(rt, ctx);
+  if ("answer" in offered) return offered.answer;
+  if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
+  const { offer, entryPage } = offered;
+  // No recipe of the origin and no login in the tab: ordinary browsing (ADR 0019).
+  if (!ctx.recipe && !starts.length && !offer)
+    return ctx.refuse("recipe-not-found", undefined, true);
+  // Only an origin with a recipe: elsewhere every sign-in page would be logged.
+  if (starts.length) ctx.notStarted(ctx.recipe ? "first-step-missing" : "no-recipe-on-path");
+  if (manualPending(rt, ctx.live)) {
+    if (ctx.recipe && ctx.shown?.path === ctx.live.path)
+      return repairManualPage(rt, ctx, ctx.recipe);
+    if (ctx.unoffered?.path === ctx.live.path) {
+      endManual(rt, ctx.document.tabId, ctx.unoffered.why);
+      return ctx.refuse("form-not-ready");
+    }
+  }
+  // A generated recipe's own start page that misses its first steps may be stale
+  // (ADR 0041).
+  if (
+    ctx.recipe &&
+    !ctx.chooser &&
+    !ctx.later &&
+    !(probeMode && ctx.live.document.origin === rt.vars.origin) &&
+    ctx.shown?.path === ctx.live.path
+  )
+    void repairStale(rt, ctx.live, ctx.recipe, ctx.shown.miss, ctx.shown.accounts).catch(
+      () => undefined,
+    );
+  // A generated chooser's path that shows a sign-in form instead of its list, where the
+  // form is no `other` branch's page, is sent as a form (ADR 0041 section 6, #1248).
+  else if (
+    ctx.chooser &&
+    !ctx.previous &&
+    !ctx.shownOther &&
+    !(probeMode && ctx.live.document.origin === rt.vars.origin) &&
+    ctx.shown?.path === ctx.live.path &&
+    !ctx.shown.accounts
+  )
+    void repairChooserForm(rt, ctx.live, ctx.chooser, ctx.shown.miss).catch(() => undefined);
+  ctx.live.state = "watching";
+  delete ctx.live.reason;
+  await publish(rt, ctx.live);
+  return {
+    ok: false,
+    reason: ctx.recipe ? "form-not-ready" : "recipe-not-found",
+    starts,
+    ...(offer || otherBranch ? { generate: true as const } : {}),
+    ...(offer && entryPage ? { entry: true as const } : {}),
+  };
+}
+
+/** Re-evaluates a cached page kind through the ordinary repair route and its spending limits. */
+async function repairManualPage(
+  rt: Runtime,
+  ctx: AdmitContext,
+  recipe: { id: string; revision: number },
+): Promise<Readiness> {
+  const manual = manualPending(rt, ctx.live);
+  if (!manual) return ctx.refuse("stale-document");
+  if (manual.generated) {
+    endManual(rt, ctx.document.tabId, "not-a-login-page");
+    return ctx.refuse("form-not-ready");
+  }
+  manualGenerating(rt, ctx.live);
+  ctx.live.state = "generating";
+  delete ctx.live.reason;
+  await publish(rt, ctx.live);
+  if (!manualPending(rt, ctx.live)) return { ok: false, reason: "stale-document" };
+  void sendRepair(rt, ctx.live, recipe).then(
+    (outcome) => {
+      if (manualPending(rt, ctx.live) === manual && outcome?.outcome !== "recipe")
+        endManual(
+          rt,
+          ctx.document.tabId,
+          outcome && "reason" in outcome ? outcome.reason : "repair-not-due",
+          manual,
+        );
+      return undefined;
+    },
+    () => {
+      if (manualPending(rt, ctx.live) === manual)
+        endManual(rt, ctx.document.tabId, "unavailable", manual);
+    },
+  );
+  return { ok: false, reason: "generating" };
+}
