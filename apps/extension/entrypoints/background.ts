@@ -26,7 +26,7 @@ import { createConnectionRuntime } from "../src/connections/runtime";
 import { createConnectionProbeTransport } from "../src/connections/probe";
 import { createPasskeyBrowserSites, watchSettingsWrites } from "../src/passkeys/browser-sites";
 import { createLoginReprompt, createVaultPasswordCheck } from "../src/login/reprompt";
-import { CHOOSER_PAGE, createPasskeyChooser } from "../src/passkeys/chooser";
+import { createBrowserPasskeyChooser } from "../src/passkeys/browser-chooser";
 import { createPasskeyCreateHandler } from "../src/passkeys/create";
 import { createProbePasskeySource } from "../src/passkeys/probe";
 import { readPasskeyPolicy } from "../src/passkeys/policy";
@@ -34,16 +34,10 @@ import { createRelatedOrigins } from "../src/passkeys/related-origins";
 import { createPasskeyRuntime } from "../src/passkeys/runtime";
 import { createSignIns, SIGN_INS_KEY } from "../src/passkeys/sign-ins";
 import { SETTINGS_STORAGE_KEY } from "../src/settings";
-import { settingChanged, snapshotSetting } from "../src/profile-setting";
+import { snapshotSetting } from "../src/profile-setting";
 import { sessionValue, trustedRecord } from "../src/storage";
-import {
-  createVaultTimeout,
-  IDLE_DETECTION_SECONDS,
-  keyRetention,
-  parseVaultTimeout,
-  VAULT_ACTIVITY_KEY,
-  VAULT_TIMEOUT_ALARM,
-} from "../src/vault/timeout";
+import { createBrowserVaultTimeout } from "../src/vault/browser-timeout";
+import { keyRetention, parseVaultTimeout, VAULT_TIMEOUT_ALARM } from "../src/vault/timeout";
 import { followLanguagePreference, i18n } from "../src/i18n";
 import { createLoginBadge, LOGIN_BADGE_KEY, setActionBadge } from "../src/login/badge";
 import { createCardFormsRuntime } from "../src/login/card-forms-runtime";
@@ -74,10 +68,11 @@ import {
   createDeviceGeneration,
   createDeviceGenerationBackend,
   DEVICE_GENERATION_KEY,
-  DEVICE_GENERATION_ORIGIN,
   generationConnection,
 } from "../src/service/device-generation";
 import { createLoginGeneration } from "../src/service/generation";
+import { createGenerationRequests } from "../src/service/generation-requests";
+import { createKeepAwake, keepAlive } from "../src/service/keep-alive";
 import { createLogoutService } from "../src/service/logout";
 import { createLoginRecords } from "../src/service/login-records";
 import { createManagedFetch, createManagedServiceStorage } from "../src/service/managed";
@@ -203,37 +198,11 @@ export default defineBackground(() => {
   const vaultTimeoutSetting = {
     read: async () => snapshotSetting(await settingsSnapshot.read(), "vaultTimeout"),
   };
-  const vaultTimeout = createVaultTimeout({
+  const vaultTimeout = createBrowserVaultTimeout({
     setting: vaultTimeoutSetting,
-    activity: sessionValue(VAULT_ACTIVITY_KEY),
     timeOut: (action, connectionIds, retry) => connections.timeOut(action, connectionIds, retry),
     keepKeys: (retention) => connections.keepKeys(retention),
-    schedule: async (when) => {
-      if (when === undefined) await browser.alarms.clear(VAULT_TIMEOUT_ALARM);
-      else await browser.alarms.create(VAULT_TIMEOUT_ALARM, { when });
-    },
     report: diagnosticsLog.vaultTimeout,
-  });
-  // Each worker start checks first, so a restart locks before anything uses a vault, then
-  // moves any key a changed setting left in the wrong place.
-  void vaultTimeout
-    .check()
-    .catch(() => undefined)
-    .then(() => vaultTimeout.apply())
-    .catch(() => undefined);
-  browser.storage.onChanged.addListener((changes, area) => {
-    const snapshot = changes[SETTINGS_STORAGE_KEY];
-    if (
-      area === "local" &&
-      snapshot &&
-      settingChanged("vaultTimeout", snapshot.newValue, snapshot.oldValue)
-    )
-      void vaultTimeout.changed().catch(() => undefined);
-  });
-  // "On system idle" and "On system lock", as the official extension detects them.
-  browser.idle.setDetectionInterval(IDLE_DETECTION_SECONDS);
-  browser.idle.onStateChanged.addListener((state) => {
-    void vaultTimeout.idle(state).catch(() => undefined);
   });
   // The manifest default is the locked icon; a running worker switches it.
   const actionIcon = createActionIcon({
@@ -410,7 +379,6 @@ export default defineBackground(() => {
     // ADR 0060: unpaired, the layout a login starts on is marked used here.
     local: (recipeId, layout) => deviceGenerationBackend.markLayoutUsed(recipeId, layout),
   });
-  const modelRequests = deviceModel.wrap(serviceTransport);
   // Generation and logout go to the paired service, or without a pairing to this device's
   // own routes while a key is saved (ADR 0040, ADR 0063).
   const generationService = {
@@ -425,9 +393,11 @@ export default defineBackground(() => {
           ),
       ),
   };
-  const deviceGeneration = createDeviceGeneration(deviceGenerationBackend);
-  const generationRequests = (origin: string) =>
-    origin === DEVICE_GENERATION_ORIGIN ? deviceGeneration : modelRequests;
+  const generationRequests = createGenerationRequests({
+    device: createDeviceGeneration(deviceGenerationBackend),
+    service: deviceModel.wrap(serviceTransport),
+    samplePage: serviceTransport.samplePage,
+  });
   const recipeCacheStorage = createBrowserRecipeCacheStorage();
   const recipeScheduleStorage = createBrowserRecipeScheduleStorage();
   const recipeSync = createRecipeSync({
@@ -475,12 +445,6 @@ export default defineBackground(() => {
     void recipeSync.sync();
     void siteCounter.refresh();
   });
-  // A model call can outlast the worker's 30-second idle timeout; an extension API call
-  // resets it, so the answer is not lost with a stopped worker.
-  const keepAlive = <T>(work: Promise<T>): Promise<T> => {
-    const timer = setInterval(() => void browser.runtime.getPlatformInfo(), 20_000);
-    return work.finally(() => clearInterval(timer));
-  };
   // ADR 0092: waits for a code or link sent to the person. A stopped worker's waits can no
   // longer be opened, as their keys lived in its memory, so the service is told now.
   const codeWaits = createCodeWaits({
@@ -544,7 +508,6 @@ export default defineBackground(() => {
   );
   const noteSignIn = (tabId: number, origin: string, rpId?: string) =>
     void signIns.add(tabId, { origin, ...(rpId === undefined ? {} : { rpId }) }).catch(() => {});
-  let siteWaitAwake: ReturnType<typeof setInterval> | undefined;
   let passkeyActive: ((documentId: string) => boolean) | undefined;
   const ssoSource = createVaultSsoSource(managed?.vault.sso ?? localSsoVaults(connections), () =>
     settings.handle({ version: 1, type: "settings.get" }),
@@ -579,12 +542,7 @@ export default defineBackground(() => {
     // waits kept in memory end it; the alarm covers a worker stopped anyway. A watch ends by
     // the alarm alone, so it keeps no worker up.
     keepAlive: (work) => void keepAlive(work),
-    keepAwake: (awake) => {
-      if (!awake) {
-        clearInterval(siteWaitAwake);
-        siteWaitAwake = undefined;
-      } else siteWaitAwake ??= setInterval(() => void browser.runtime.getPlatformInfo(), 20_000);
-    },
+    keepAwake: createKeepAwake(),
     fields: loginFields,
     ...(managed ? { usernames: managed.vault.usernames } : {}),
     sites: createLoginSites(settings),
@@ -592,21 +550,7 @@ export default defineBackground(() => {
     uris: vaultUris,
     generation: createLoginGeneration({
       service: generationService,
-      transport: {
-        generateSso: (origin, credential, request) => {
-          const generate = generationRequests(origin).generateSso;
-          return generate
-            ? keepAlive(generate(origin, credential, request))
-            : Promise.resolve({ kind: "failed" as const, error: "unexpected-response" as const });
-        },
-        generateRecipe: (origin, ...request) =>
-          keepAlive(generationRequests(origin).generateRecipe(origin, ...request)),
-        generateEntry: (origin, ...request) =>
-          keepAlive(generationRequests(origin).generateEntry(origin, ...request)),
-        judgeCompletion: (origin, ...request) =>
-          keepAlive(generationRequests(origin).judgeCompletion(origin, ...request)),
-        samplePage: (...request) => keepAlive(serviceTransport.samplePage(...request)),
-      },
+      transport: generationRequests,
       storage: createBrowserGenerationAttemptStorage(),
       slotStorage: createBrowserGeneratedSlotStorage(),
       sampleStorage: createBrowserPageSampleStorage(),
@@ -617,10 +561,7 @@ export default defineBackground(() => {
     // ADR 0063: an account switch from the popup signs the tab out first.
     logout: createLogoutService({
       service: generationService,
-      transport: {
-        generateLogout: (origin, ...request) =>
-          keepAlive(generationRequests(origin).generateLogout(origin, ...request)),
-      },
+      transport: generationRequests,
       recipes: recipeSync.recipes,
       refresh: () => recipeSync.sync({ settings: false }),
     }),
@@ -684,23 +625,7 @@ export default defineBackground(() => {
       settingsSyncPending: () => service.settingsSyncPending(),
     }),
   });
-  // ADR 0021: one Pateat window to choose among several matching passkeys.
-  const passkeyChooser = createPasskeyChooser({
-    pageUrl: browser.runtime.getURL(CHOOSER_PAGE),
-    createWindow: (options) => browser.windows.create(options),
-    removeWindow: (windowId) => browser.windows.remove(windowId),
-    async tabWindowBounds(tabId) {
-      const tab = await browser.tabs.get(tabId);
-      return browser.windows.get(tab.windowId);
-    },
-    async focusTab(tabId) {
-      const tab = await browser.tabs.get(tabId);
-      await browser.windows.update(tab.windowId, { focused: true });
-    },
-    onWindowRemoved: (listener) => browser.windows.onRemoved.addListener(listener),
-    onTabRemoved: (listener) => browser.tabs.onRemoved.addListener(listener),
-    keepAlive,
-  });
+  const passkeyChooser = createBrowserPasskeyChooser();
   // A tab Chrome discards to save memory gets a new ID; its sign-ins and badge stay with it.
   browser.tabs.onReplaced.addListener((added, removed) => {
     loginBadge.replaced(added, removed);
@@ -922,8 +847,7 @@ export default defineBackground(() => {
     settingsSaved,
     pause: login.pauseOf,
     service: generationService,
-    judgeCardForm: (origin, ...request) =>
-      keepAlive(generationRequests(origin).judgeCardForm(origin, ...request)),
+    judgeCardForm: generationRequests.judgeCardForm,
     report: diagnosticsLog.cardForm,
     fields: loginFields,
     askMasterPassword,
