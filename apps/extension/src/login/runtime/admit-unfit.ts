@@ -1,0 +1,123 @@
+import { passkeyAnswersRequest } from "@pateat/contracts";
+import { quietly } from "./session-store";
+import { CHOICE_SAVED } from "./constants";
+import { pauseOf } from "./pause";
+import { saveSession, publish } from "./attempt";
+import { offerChoice } from "./choice";
+import { retryAfterSync } from "./generation";
+import { noteChoice } from "./choice-save";
+import { reviewRequests, restartForRequest } from "./passkey";
+import { offerBindingReview } from "./binding-review";
+import { repairUnfit } from "./repair-run";
+import type { Readiness } from "./types";
+import type { AdmitStartContext } from "./admit-context";
+import type { UnfitRoute } from "./admit-start-policy";
+import type { PlanScope, StartPlan } from "./admit-plan";
+import type { Runtime } from "./state";
+
+type RefusedPlan = Extract<StartPlan, { ok: false }>;
+
+/**
+ * Sends the start page of a recipe the chosen item cannot run for repair (ADR 0058 A).
+ * Until the answer the page waits as for a generation; a page the repair did not answer
+ * with a recipe is refused as it would have been.
+ */
+export async function repairStart(
+  rt: Runtime,
+  ctx: AdmitStartContext,
+  plan: RefusedPlan,
+  unfit: UnfitRoute,
+  awaitsRequest: boolean,
+): Promise<Readiness> {
+  // A pause that started meanwhile admits the document again (ADR 0062).
+  if ((await pauseOf(rt, ctx.live)) !== undefined) return { ok: false, reason: CHOICE_SAVED };
+  if (awaitsRequest) {
+    ctx.live.awaitsPageRequest = true;
+    ctx.live.repairing = true;
+  }
+  ctx.live.state = "generating";
+  delete ctx.live.reason;
+  await publish(rt, ctx.live);
+  void repairUnfit(rt, ctx.live, ctx.recipe, {
+    reason: plan.reason,
+    ...("detail" in plan && typeof plan.detail === "string" ? { detail: plan.detail } : {}),
+    route: unfit,
+  })
+    .catch(() => undefined)
+    .finally(() => {
+      // A request that waited for it is decided again, also when the repair failed.
+      delete ctx.live.repairing;
+      reviewRequests(rt);
+    });
+  return { ok: false, reason: "generating" };
+}
+
+/** Refuses a login its account's plan does not allow, offering what the person can choose. */
+export async function refuseStart(
+  rt: Runtime,
+  ctx: AdmitStartContext,
+  plan: RefusedPlan,
+  { snapshot }: PlanScope,
+  {
+    unfit,
+    kept,
+    awaitsRequest,
+  }: {
+    unfit: UnfitRoute | undefined;
+    /** What kept its page from repair (`repairKept`). */
+    kept: string | undefined;
+    awaitsRequest: boolean;
+  },
+): Promise<Readiness> {
+  if (!ctx.previous && !ctx.switched && "repair" in plan && plan.repair)
+    await offerBindingReview(rt, snapshot, ctx.live, ctx.recipe, plan.repair);
+  const candidates =
+    "candidates" in plan && Array.isArray(plan.candidates) ? plan.candidates : undefined;
+  // An account the page's value picked for a login that did not start is dropped, so
+  // a default saved or a logout later decides this document again.
+  const site = rt.picked.get(ctx.document.tabId);
+  if (site?.site && site.attemptId === undefined && site.documentId === ctx.document.documentId) {
+    rt.picked.delete(ctx.document.tabId);
+    void quietly(rt, () => saveSession(rt));
+  }
+  // Only a fresh start can be restarted with a picked account (ADR 0021). The page
+  // after an account switch belongs to that login, so it offers none.
+  if (!ctx.previous && !ctx.switched && candidates) {
+    const asked = "ask" in plan && plan.ask === true ? ctx.ask : undefined;
+    const pausedChoice = "paused" in plan && plan.paused === true;
+    offerChoice(rt, ctx.document, candidates, asked, pausedChoice);
+    // Outside an ask, the page's own conditional request may wait for the pick, on a
+    // recipe without a passkey button (ADR 0034); a paused site hands it on (ADR 0062).
+    noteChoice(
+      rt,
+      ctx.document,
+      candidates,
+      !asked && !pausedChoice && ctx.document.frameId === 0 && passkeyAnswersRequest(ctx.recipe),
+    );
+  }
+  const refused = await ctx.refuse(
+    plan.reason,
+    (unfit === "sent" && kept && `sent-not-taken:repair-${kept}`) ||
+      ("detail" in plan && typeof plan.detail === "string"
+        ? plan.detail
+        : plan.reason === "account-asked"
+          ? // Why the tab asks: its own rejection or stopped login, or another tab's
+            // rejection (ADR 0021 D).
+            ctx.ask
+          : // No vault item matches the page, which a vault sync may change.
+            "noUriMatch" in plan && plan.noUriMatch
+            ? "no-uri-match"
+            : undefined),
+    undefined,
+    candidates?.length,
+  );
+  // Asked while the page still holds vault replacement off, so a check started by
+  // this page's announcement cannot apply before the miss is registered.
+  if (!ctx.previous && !ctx.switched && "noUriMatch" in plan && plan.noUriMatch)
+    retryAfterSync(rt, ctx.live, plan.reason);
+  if (awaitsRequest && rt.documents.get(ctx.key) === ctx.live) {
+    ctx.live.awaitsPageRequest = true;
+    restartForRequest(rt, ctx.live);
+  }
+  return refused;
+}

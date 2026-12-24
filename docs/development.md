@@ -233,7 +233,10 @@ exposes the public callbacks. Admission proceeds through `admit.ts`,
 `admit-record.ts`, `admit-recipe.ts` and `admit-start.ts`, sharing an explicit
 mutable `AdmitContext` across the original sequential phases. Each phase returns
 directly into the next; it adds no await between the original effects and
-stale-document checks. Every runtime module stays within the 1,000-line limit.
+stale-document checks. `admit-start.ts` keeps the order of its phase and calls
+`admit-plan.ts`, `admit-unfit.ts`, `admit-list.ts`, `admit-ready.ts` and
+`admit-attempt.ts`, checking again for a stale document after each one it waited
+for. Every runtime module stays within the 1,000-line limit.
 Cross-tab holds, admission record phases and the relogin guard use pure
 decisions with separate tests; see
 [policy inputs](#login-runtime-policy-inputs).
@@ -734,6 +737,13 @@ reads, and `admit-record-policy.exhaustive.test.ts` runs the phases in
 admission's order over the record states and outcomes the schema allows, with a
 stand-in for the caller's reads. It leaves out autofill records and the finer
 exceptions of a held site.
+
+`login/runtime/admit-start-policy.ts` holds the decisions of a login's start
+that read only facts: whether a page is filled while the tab asks for an
+account, what keeps a recipe the item cannot run from repair, whether the page
+waits for its own passkey request, and where a login starts whose page shows a
+later step. `admit-start-policy.exhaustive.test.ts` walks every combination of
+those facts except two that admission never makes.
 
 `login/runtime/step-reply-policy.ts` decides what a page's answer to one login
 step means, from the answer and the step it ran. A refused sent code and a code

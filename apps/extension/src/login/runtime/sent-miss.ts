@@ -1,10 +1,7 @@
-import { isGeneratedRecipeId, recipeHasRoute, type LoginRecipe } from "@pateat/contracts";
-import { probeMode } from "./constants";
-import { recipeInUse } from "./generation";
+import { recipeHasRoute, type LoginRecipe } from "@pateat/contracts";
 import { passkeyHeld, passwordHeld } from "./item-facts";
 import { defaultUsernameHeld, usernameHeld } from "./sent-route";
 export { sentRouteMiss } from "./sent-route";
-import type { AdmitStartContext } from "./admit-context";
 import type { Runtime } from "./state";
 
 // Why the `sent` route was not taken, for the log and the popup (ADR 0092 amendment of
@@ -84,33 +81,4 @@ export function sentNotTaken<Refused extends { ok: false; reason: string }>(
     refused.detail === "password-empty:no-passkey"
     ? { ...refused, detail: `sent-not-taken:${miss}` }
     : refused;
-}
-
-/**
- * Which condition kept the repair that would learn a `sent` route the recipe lacks (ADR
- * 0058 A) from starting, in the order `admitStart` checks them, as the refusal's detail
- * `sent-not-taken:repair-<condition>` in place of the password route's, or undefined.
- */
-export function sentRepairDetail(
-  rt: Runtime,
-  ctx: AdmitStartContext,
-  deferred: unknown,
-  pausedStart: boolean,
-): string | undefined {
-  const kept: [string, unknown][] = [
-    ["resumed", ctx.previous],
-    ["switched", ctx.switched],
-    ["tab-asks", ctx.ask],
-    ["chooser", ctx.chooser],
-    ["shown-other", ctx.shownOther],
-    ["deferred", deferred],
-    ["later-start", ctx.later],
-    ["paused", pausedStart],
-    ["probe", probeMode && ctx.document.origin === rt.vars.origin],
-    ["not-generated", !isGeneratedRecipeId(ctx.recipe.id)],
-    ["no-repairs", !rt.generation?.claimRepair || !rt.repairs],
-    ["recipe-in-use", recipeInUse(rt, ctx.recipe.id)],
-  ];
-  const skipped = kept.find(([, value]) => Boolean(value))?.[0];
-  return skipped && `sent-not-taken:repair-${skipped}`;
 }
