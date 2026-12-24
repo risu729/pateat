@@ -1,7 +1,5 @@
 import { recipeSlotIdSchema } from "../settings";
 import { identifier, observedText, unique, textLength } from "./candidate";
-import { showsCodeField } from "./code-fields";
-import type { LoginObservation } from "./page";
 import * as v from "valibot";
 
 /** Character classes of a value shape, in their canonical order. */
@@ -134,15 +132,3 @@ export const customFieldSlotDescriptions = {
   hidden: "concealed value of the user's vault field named in fieldName, such as a PIN",
   "one-time-code": "one-time code from the user's vault field named in fieldName",
 } as const satisfies Record<SemanticSlot["kind"], string>;
-
-/**
- * The slots offered for a page: one-time-code slots only when the page shows a code field,
- * so the slots never tell the model whether an account has TOTP (ADR 0027).
- */
-export function slotsForPage(
-  observation: Pick<LoginObservation, "candidates">,
-  slots: readonly SemanticSlot[],
-): SemanticSlot[] {
-  const code = showsCodeField(observation);
-  return slots.filter((slot) => code || slot.kind !== "one-time-code");
-}

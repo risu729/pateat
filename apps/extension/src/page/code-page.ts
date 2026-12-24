@@ -1,6 +1,7 @@
 import { nearCodeHeadings } from "../observation/extract-near-text";
 import { codeFieldSource } from "./code-source";
 import { shownCodeInputs } from "./sign-in-state";
+import { autocompleteTokens } from "./targets";
 
 /**
  * A digest of the page's first shown code field as a watched login reads it (ADR 0027
@@ -20,4 +21,23 @@ export async function codePageDigest(document: Document): Promise<string> {
   return [...new Uint8Array(digest).slice(0, 8)]
     .map((byte) => byte.toString(16).padStart(2, "0"))
     .join("");
+}
+
+/** The most characters a one-time code's input takes; a phone or member number's takes more. */
+const codeLength = 8;
+
+/**
+ * Whether the page's words say that its code was sent to the person (ADR 0027 amendment of
+ * 2026-12-24): one of its code inputs reads `sent` (`codeFieldSource`) and none
+ * `authenticator`. Those marked `one-time-code` are read, or without one those as short as a
+ * code, or else all: a postal code's input may come before the code's, and a phone number's
+ * beside it may say that offers are sent there.
+ */
+export function saysCodeSent(document: Document): boolean {
+  const inputs = shownCodeInputs(document);
+  const marked = inputs.filter((input) => autocompleteTokens(input).includes("one-time-code"));
+  const short = inputs.filter((input) => input.maxLength <= codeLength);
+  const read = marked.length ? marked : short.length ? short : inputs;
+  const sources = new Set(read.map(codeFieldSource));
+  return sources.has("sent") && !sources.has("authenticator");
 }

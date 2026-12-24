@@ -1612,14 +1612,17 @@ passkey request for, whatever the sign-in method
 The request also offers one slot per custom field a matching item allows (Text,
 Hidden, or Linked with an allowed source), named by field name and position,
 under an opaque ID such as `custom-1`
-([ADR 0027](adr/0027-per-account-login-routes.md)). A field named `SSO` or
-`SSO <number>` (`isSsoFieldName`: after NFKC normalization, ignoring surrounding
-white space and letter case) is never offered, read for a shape, bound to a slot
-or used as a personal detail, and a Linked field that reads one is never
-offered; a saved binding that names such a field refuses `sso-field` before any
-fill, a template or generated slot map that names one is passed over and refuses
-`sso-field` when no other fits, and a `password` variant with such a binding is
-passed over for the next
+([ADR 0027](adr/0027-per-account-login-routes.md)). The authenticator code is
+offered only for a page with a code field, and not where the page says that its
+code was sent to the person (`codeSent`, `slotsForPage`;
+[ADR 0027 amendment of 2026-12-24](adr/0027-per-account-login-routes.md#amendment-2026-12-24-no-authenticator-code-for-a-sent-code)).
+A field named `SSO` or `SSO <number>` (`isSsoFieldName`: after NFKC
+normalization, ignoring surrounding white space and letter case) is never
+offered, read for a shape, bound to a slot or used as a personal detail, and a
+Linked field that reads one is never offered; a saved binding that names such a
+field refuses `sso-field` before any fill, a template or generated slot map that
+names one is passed over and refuses `sso-field` when no other fits, and a
+`password` variant with such a binding is passed over for the next
 ([ADR 0085](adr/0085-one-item-for-native-and-sso-login.md)). Just before
 sending, it reads the matching items' usernames and the values of Text fields
 and of Linked fields that read the username or a Text field for their shape,

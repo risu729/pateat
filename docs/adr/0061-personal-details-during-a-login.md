@@ -445,7 +445,8 @@ built with the same schema and builder as a generation request's
 [ADR 0027](0027-per-account-login-routes.md#custom-fields-in-generation)): the
 login item's built-in fields it can fill, one slot per custom field it allows by
 `fieldName` and position, the username's shape and the Text fields' shapes.
-`totp` only when the page shows a code field (`slotsForPage`); Hidden fields are
+`totp` only when the page shows a code field and does not say its code was sent
+(`slotsForPage`); Hidden fields are
 never shaped; never a value, an item name or a binding. The slots come from the
 login's own item only, not every item that matches the page. On the `passkey`
 route, which reads no vault value, they carry no shapes. The username's shape

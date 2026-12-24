@@ -9,8 +9,8 @@ import {
   isCodeField,
   showsBesideForm,
   showsCodeField,
-  slotsForPage,
 } from "./observation";
+import { slotsForPage } from "./authenticator-choice";
 
 const base = {
   version: 1,
@@ -338,6 +338,28 @@ describe("code fields on a generated page (ADR 0027)", () => {
       builtInLoginSlots.username,
       builtInLoginSlots.password,
     ]);
+  });
+
+  it.each([
+    ["sent", "We sent a code to [email]", false],
+    ["made by an authenticator app", "Enter the code from your authenticator app", true],
+    ["of no named source", "Enter the 6-digit code", true],
+  ])("offers totp unless the page says its code was sent: a code %s", (_label, text, offered) => {
+    const page = { ...base, ...field({ autocomplete: "one-time-code" }), nearCode: [text] };
+    expect(parse(page)).toBe(true);
+    expect(slotsForPage(page as never, slots)).toEqual(
+      offered ? slots : slots.filter((slot) => slot.kind !== "one-time-code"),
+    );
+  });
+
+  it("still offers totp when only a heading elsewhere speaks of something sent", () => {
+    const page = {
+      ...base,
+      ...field({ autocomplete: "one-time-code", label: "2FA code" }),
+      headings: ["Sign in", "Get news sent to your inbox"],
+    };
+    expect(parse(page)).toBe(true);
+    expect(slotsForPage(page as never, slots)).toEqual(slots);
   });
 
   it("judges each element on its own, as the executor's TOTP fill rule does", () => {

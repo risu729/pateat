@@ -264,3 +264,59 @@ describe("login.entry.check's list of accounts (ADR 0079)", () => {
     expect(await check()).toEqual({ ok: true, signIn: true, start: false, signUp: false });
   });
 });
+
+describe("login.extract's sent code (ADR 0027 amendment of 2026-12-24)", () => {
+  const extract = async (words: string, page: string, before = "") => {
+    document.body.innerHTML = `${before}<main><h1>ワンタイムパスワード入力</h1><form><p>${words}</p>
+      <input id="code" aria-label="コード" inputmode="numeric" maxlength="6"><button id="go">送信</button></form></main>`;
+    uninstall = installLoginContent();
+    await vi.advanceTimersByTimeAsync(200);
+    const token = sent.find((message) => typeof message["token"] === "string")?.["token"];
+    let answer: unknown;
+    for (const listener of listeners)
+      listener(
+        { version: 1, type: "login.extract", token, page },
+        { id: "synthetic-extension" },
+        (value) => (answer = value),
+      );
+    return answer as { ok: boolean; codeSent?: true };
+  };
+  // JAL's words (#2063).
+  const mailed = "ワンタイムパスワードをtaro@example.com宛に送りました。";
+
+  it("is told for a sign-in page whose words say so, and its words are not sent", async () => {
+    const answer = await extract(mailed, "login");
+    expect(answer).toMatchObject({ ok: true, codeSent: true });
+    expect(JSON.stringify(answer)).not.toContain("宛に");
+  });
+
+  it("is told where another short numeric input comes first", async () => {
+    const zip = '<header><input aria-label="ZIP" inputmode="numeric" maxlength="5"></header>';
+    expect((await extract(mailed, "login", zip)).codeSent).toBe(true);
+  });
+
+  it("is not told where only a phone number's input beside the code says so", async () => {
+    const offers =
+      '<form><p>Get offers sent to your phone</p><input type="tel" maxlength="10"></form>';
+    expect((await extract("Enter your 2FA code.", "login", offers)).codeSent).toBeUndefined();
+  });
+
+  it("is not told where only a heading elsewhere speaks of something sent", async () => {
+    const news = '<form><h3>Get news sent to your inbox</h3><input type="email"></form>';
+    expect((await extract("Enter your 2FA code.", "login", news)).codeSent).toBeUndefined();
+  });
+
+  it.each([
+    [
+      "for an authenticator app's code",
+      "認証アプリに表示されたコードを入力してください。",
+      "login",
+    ],
+    ["where the words name no source", "6桁の数字を入力してください。", "login"],
+    ["for a page after a step, whose description carries the words", mailed, "signed-in"],
+  ])("is not told %s", async (_, words, page) => {
+    const answer = await extract(words, page);
+    expect(answer.ok).toBe(true);
+    expect(answer.codeSent).toBeUndefined();
+  });
+});

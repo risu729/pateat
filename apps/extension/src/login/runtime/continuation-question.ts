@@ -9,7 +9,7 @@ import { extractResultSchema } from "../wire";
 import { type Execution, type GenerationScope } from "./types";
 import { change, current, report, send, spinning, spend } from "./attempt";
 
-import { logCode, acceptedObservation, branchField, outcomeFields } from "./steps";
+import { logCode, acceptedObservation, branchField, outcomeFields, slotsUnlessSent } from "./steps";
 
 import { generationSlotsFor, hiddenReads, customSlots } from "./generation-scope";
 import { readUsernames, usernameShape, hideUsernames } from "./markers";
@@ -69,6 +69,7 @@ export async function askContinuation(
     .slice(0, 24);
   let observation: LoginObservation | undefined;
   let aside: readonly string[] = [];
+  let codeSent = false;
   let missing = "extract-failed";
   // Why a described page is not sent, for the log (ADR 0019).
   let detail: string | undefined;
@@ -92,7 +93,7 @@ export async function askContinuation(
         origin: run.live.document.origin,
         path,
       });
-      if ("observation" in accepted) ({ observation, aside } = accepted);
+      if ("observation" in accepted) ({ observation, aside, codeSent } = accepted);
       else {
         missing = "incomplete-observation";
         detail = accepted.detail;
@@ -164,7 +165,7 @@ export async function askContinuation(
     ownPasswordField(rt, scope, metadata.account)
       ? [...scope.slots, builtInLoginSlots.password]
       : scope.slots;
-  const slots = offered.filter((slot) => !filled.has(slot.id));
+  const slots = slotsUnlessSent(offered, codeSent).filter((slot) => !filled.has(slot.id));
   // Likewise a custom field the recipe's generated slot map already names (ADR 0027).
   const named = await Promise.resolve(generation.slotFields(recipe.id)).catch(() => undefined);
   const offers = scope.offers.filter(

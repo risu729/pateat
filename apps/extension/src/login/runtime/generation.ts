@@ -34,6 +34,7 @@ import {
   asksAccount,
   outcomeFields,
   usernameTooLong,
+  slotsUnlessSent,
 } from "./steps";
 import { manualPending, manualGenerating, endManual } from "./manual-scope";
 import { EXTRACT_READS, EXTRACT_RETRY_MS, probeMode, CHOICE_SAVED } from "./constants";
@@ -142,6 +143,7 @@ export async function generateFor(
   try {
     let observation: LoginObservation | undefined;
     let aside: readonly string[] = [];
+    let codeSent = false;
     // A page that renders its form in steps or fades it in may offer itself before the
     // form is whole or opaque, so a page that cannot be described yet is read again
     // (Vpass, 2026-10-12; Microsoft Entra, 2026-10-17).
@@ -186,7 +188,7 @@ export async function generateFor(
           list: list !== undefined,
         });
         if ("observation" in accepted) {
-          ({ observation, aside } = accepted);
+          ({ observation, aside, codeSent } = accepted);
           break;
         }
         unsent = "incomplete-observation";
@@ -223,7 +225,7 @@ export async function generateFor(
               })
             : undefined;
         if (accepted && "observation" in accepted) {
-          ({ observation, aside } = accepted);
+          ({ observation, aside, codeSent } = accepted);
           list = undefined;
           passkeyOnly = false;
           break;
@@ -289,7 +291,7 @@ export async function generateFor(
     const slots = slotless
       ? []
       : [
-          ...scope.slots.map((slot) =>
+          ...slotsUnlessSent(scope.slots, codeSent).map((slot) =>
             slot.id === "username" && shape ? { ...slot, valueShape: shape } : slot,
           ),
           ...custom,

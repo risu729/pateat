@@ -240,9 +240,12 @@ export function acceptedObservation(
     readonly gap?: string | undefined;
     readonly gapDetail?: string | undefined;
     readonly aside?: readonly string[] | undefined;
+    readonly codeSent?: true | undefined;
   },
   expected: { readonly origin: string; readonly path: string; readonly list?: boolean },
-): { observation: LoginObservation; aside: readonly string[] } | { detail: string } {
+):
+  | { observation: LoginObservation; aside: readonly string[]; codeSent: boolean }
+  | { detail: string } {
   const parsed = v.safeParse(loginObservationSchema, described.observation);
   if (!parsed.success) return { detail: "invalid-observation" };
   const observation = parsed.output;
@@ -257,8 +260,20 @@ export function acceptedObservation(
   if (observation.path !== expected.path) return { detail: "path-changed" };
   if (expected.list !== undefined && (observation.accounts !== undefined) !== expected.list)
     return { detail: "list-mismatch" };
-  return { observation, aside: described.aside ?? [] };
+  return {
+    observation,
+    aside: described.aside ?? [],
+    codeSent: described.codeSent === true,
+  };
 }
+
+/**
+ * The slots offered for a described sign-in page: no authenticator code's when the page's
+ * own words say its code was sent to the person (ADR 0027 amendment of 2026-12-24). The
+ * page's own answer (`codeSent`) says so, as its description carries no text near the code.
+ */
+export const slotsUnlessSent = (slots: readonly SemanticSlot[], codeSent: boolean) =>
+  slots.filter((slot) => !codeSent || slot.kind !== "one-time-code");
 
 /** Roles of a field that can take an account's email address, username or ID. */
 export const accountRoles = new Set(["text", "email", "tel", "number"]);

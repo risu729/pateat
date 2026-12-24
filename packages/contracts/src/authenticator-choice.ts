@@ -1,4 +1,10 @@
-import { firstCodeField, judgedCodeInput, type LoginObservation } from "./observation";
+import {
+  firstCodeField,
+  judgedCodeInput,
+  showsCodeField,
+  type LoginObservation,
+  type SemanticSlot,
+} from "./observation";
 
 /**
  * Words, per language, of a button that goes on to typing a code from an authenticator
@@ -156,17 +162,48 @@ export function codeSourceOf(texts: readonly string[]): CodeSource | undefined {
  * 2026-11-22).
  */
 export function judgedCodeSource(observation: LoginObservation): CodeSource | "" {
+  const own = codeTexts(observation);
+  if (!own) return "";
+  return codeSourceOf([observation.title ?? "", ...(observation.headings ?? []), ...own]) ?? "";
+}
+
+/** The texts at a described page's code field; undefined on a page without one. */
+function codeTexts(observation: LoginObservation): string[] | undefined {
   const judged = observation.candidates.filter(judgedCodeInput);
   const code = firstCodeField(observation) ?? (judged.length === 1 ? judged[0] : undefined);
-  if (!code) return "";
   return (
-    codeSourceOf([
-      observation.title ?? "",
-      ...(observation.headings ?? []),
+    code && [
       ...(observation.nearCode ?? []),
       code.label ?? "",
       code.placeholder ?? "",
       code.description ?? "",
-    ]) ?? ""
+    ]
   );
+}
+
+/**
+ * Whether the texts at a described page's code field say that the code was sent, and its
+ * title and headings name no authenticator app (ADR 0027 amendment of 2026-12-24). Unlike
+ * {@link judgedCodeSource} the title and headings alone never say so: they cover the whole
+ * page, as a footer's "Get news sent to your inbox" does.
+ */
+export function saysCodeSent(observation: LoginObservation): boolean {
+  return (
+    codeSourceOf(codeTexts(observation) ?? []) === "sent" &&
+    judgedCodeSource(observation) === "sent"
+  );
+}
+
+/**
+ * The slots offered for a page: one-time-code slots only when the page shows a code field,
+ * so the slots never tell the model whether an account has TOTP (ADR 0027), and none when
+ * the texts at that field say the code was sent to the person ({@link saysCodeSent}): no item
+ * makes such a code (ADR 0027 amendment of 2026-12-24).
+ */
+export function slotsForPage(
+  observation: LoginObservation,
+  slots: readonly SemanticSlot[],
+): SemanticSlot[] {
+  const code = showsCodeField(observation) && !saysCodeSent(observation);
+  return slots.filter((slot) => code || slot.kind !== "one-time-code");
 }
