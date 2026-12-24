@@ -82,7 +82,7 @@ describe("identifierInput", () => {
     expect(asks('<h2>お客さま番号</h2><div><input type="tel" id="txb1"></div>')).toBe("sole");
     expect(asks('<input type="number" aria-label="Customer number">')).toBe("sole");
     expect(asks('<input type="tel" name="memberNumber">')).toBe("sole");
-    for (const label of ["お客様番号", "ご契約者番号", "ご利用者番号", "Frequent flyer number"])
+    for (const label of ["お客様番号", "ご契約者様番号", "従業員番号", "Frequent flyer number"])
       expect(asks(`<label>${label}<input type="tel" name="f"></label>`)).toBe("sole");
   });
 
@@ -103,6 +103,13 @@ describe("identifierInput", () => {
     ])
       expect(asks(`<label>${label}<input type="${type}" name="f"></label>`)).toBeUndefined();
     expect(asks(`<label>Quantity<input type="${type}" name="number"></label>`)).toBeUndefined();
+    // What the page shows goes before the name, which says a member's number.
+    for (const label of ["人数", "Phone", "認証コード"])
+      expect(
+        asks(`<label>${label}<input type="${type}" name="memberNumber"></label>`),
+      ).toBeUndefined();
+    // A phone or code word in the name leaves it out whatever the label says.
+    expect(asks(`<label>会員番号<input type="${type}" name="tel"></label>`)).toBeUndefined();
     // A login word alone may name a code, and does not name a number.
     expect(asks(`<label>Login code<input type="${type}" name="f"></label>`)).toBeUndefined();
     expect(asks(`<label>ログイン<input type="${type}" name="f"></label>`)).toBeUndefined();
@@ -130,6 +137,15 @@ describe("identifierInput", () => {
     ).toBeUndefined();
     expect(
       asks(`<label>会員番号<input type="${type}" autocomplete="one-time-code"></label>`),
+    ).toBeUndefined();
+    // The page asks for a code, or says it was sent, beside a member's number.
+    expect(
+      asks(`<h1>認証コードの入力</h1><label>会員番号<input type="${type}" name="f"></label>`),
+    ).toBeUndefined();
+    expect(
+      asks(
+        `<form><p>認証コードをSMSでお送りしました。</p><label>会員番号<input type="${type}" name="f"></label></form>`,
+      ),
     ).toBeUndefined();
     // Pages whose words do not say where the code comes from.
     for (const label of ["6桁の番号", "SMSに記載の番号", "ワンタイムパスワード", "OTP"])

@@ -706,10 +706,12 @@ took no other type than `text`:
 
 Decision: the page's only text-like input counts when it is of type `number` or
 `tel` too, both of which sites use to show a numeric keyboard, but only when its
-own texts, or else its label by layout, name the number of a customer or member:
-`番号` right after お客様, お得意様, 会員, 顧客, 契約者, 加入者, 利用者,
-ユーザー, 社員, 職員 or 学籍, or `number` right after customer, client, member,
-membership, subscriber, user, student, employee or flyer. This is stricter than
+label (as the page's observation reads it) or placeholder, or its name or id
+when it has neither, names the number of a customer or member: `番号` right
+after お客様, お得意様, 会員, 顧客, 契約者, 加入者, 利用者, ユーザー, 社員,
+職員, 従業員 or 学籍 (様 or さま may stand between), or `number` right after
+customer, client, member, membership, subscriber, user, student, employee or
+flyer. This is stricter than
 [the 2026-11-09 amendment](#amendment-2026-11-09-an-identifier-inputs-label-by-layout-and-customer-numbers)
 is for `text`, where any `番号` or `number` it does not exclude counts, and an
 identifier word alone, such as `ログイン`, does too: these types also take
@@ -721,4 +723,5 @@ An input whose page says where its code comes from (`codeFieldSource`) or whose
 headings ask for a one-time code (`pageAsksForCode`) never counts. The words the
 2026-11-09 amendment excludes, inputs marked for another autofill field and
 sign-up forms stay out, and conditions 1, 2 and 4 still apply. Not covered: a
-number named by other words, such as a bank's `口座番号` as its login ID.
+number named otherwise, such as a bank's `口座番号` as its login ID, `会員No.`,
+or an ID (`ログインID`) in such an input.
