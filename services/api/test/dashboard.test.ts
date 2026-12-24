@@ -607,7 +607,7 @@ describe("owner web UI dashboard", () => {
     expect(data.stats.spend).toEqual({
       dayMicroUsd: 0,
       monthMicroUsd: 0,
-      dailyLimitMicroUsd: 5_000_000,
+      dailyLimitMicroUsd: 50_000_000,
       monthlyLimitMicroUsd: 100_000_000,
     });
     expect(await ownerIdFor(by.subject)).toBeNull();

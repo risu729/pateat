@@ -8,6 +8,7 @@ import { env, exports } from "cloudflare:workers";
 import { logoutInstructions, logoutPromptVersion } from "@pateat/inference";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDeviceToken, hashDeviceToken } from "../src/auth";
+import { CLAUDE_CALL_LIMITS } from "../src/claude/calls";
 import { saveWifCredential } from "../src/claude/credentials";
 import { revokeUnusedRecipes } from "../src/recipe-store";
 import { RECIPE_IDLE_LIMIT_MS } from "../src/limits";
@@ -377,7 +378,7 @@ describe("logout generation for an account switch (ADR 0063)", () => {
     await env.DB.prepare(
       "INSERT INTO inference_spend (owner_id, period, calls, cost_micro_usd) VALUES (?, ?, 1, ?)",
     )
-      .bind(device.ownerId, new Date().toISOString().slice(0, 10), 5_000_000)
+      .bind(device.ownerId, new Date().toISOString().slice(0, 10), CLAUDE_CALL_LIMITS.dailyMicroUsd)
       .run();
     expect(await logout(device, homePage)).toEqual({
       version: 1,

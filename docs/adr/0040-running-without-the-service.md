@@ -65,23 +65,24 @@ pressed.
 
 ### Spend limits on the device
 
-A key starts with the service's own limits, $5 a day and $100 a month (UTC), and
-the person can change them. The device counts what its key spent: the usage
-Anthropic reports at the model's published rates
-(`@pateat/inference/claude-rates`), also for an answer too large to pass on; for
-a call that timed out, answered without usage or whose answer could not be read,
-the worst case of 64 KiB of input (or the body's bytes, when longer) and 1,024
-output tokens, at the highest listed rates when the model is not priced; nothing
-for a call that never reached Anthropic or that it answered with an error.
-Before each call, a device at either limit answers as the service's own stops do
-(`unavailable` with `daily-limit` or `monthly-limit`) and makes no call. Chosen
-by an agent: a spend count or a key record that cannot be read, or reads as no
-record this version knows, fails the request; it never counts as nothing spent,
-and never falls back to the owner's credential on the service. A cost that could
-not be written still counts toward the limits until it is. Requests in flight at
-once each check the limit before the others are charged, so the limits can be
-passed by one call's cost per such request. The service's limits do not count a
-device's calls.
+A key starts at $5 a day and $100 a month (UTC), and the person can change them.
+These were the service's own limits until the service's daily one became $50 on
+[2026-12-24](0018-recipe-generation-route.md#amendment-2026-12-24-ten-times-the-daily-limits).
+The device counts what its key spent: the usage Anthropic reports at the model's
+published rates (`@pateat/inference/claude-rates`), also for an answer too large
+to pass on; for a call that timed out, answered without usage or whose answer
+could not be read, the worst case of 64 KiB of input (or the body's bytes, when
+longer) and 1,024 output tokens, at the highest listed rates when the model is
+not priced; nothing for a call that never reached Anthropic or that it answered
+with an error. Before each call, a device at either limit answers as the
+service's own stops do (`unavailable` with `daily-limit` or `monthly-limit`) and
+makes no call. Chosen by an agent: a spend count or a key record that cannot be
+read, or reads as no record this version knows, fails the request; it never
+counts as nothing spent, and never falls back to the owner's credential on the
+service. A cost that could not be written still counts toward the limits until
+it is. Requests in flight at once each check the limit before the others are
+charged, so the limits can be passed by one call's cost per such request. The
+service's limits do not count a device's calls.
 
 ### A paired device with its own key
 

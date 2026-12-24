@@ -251,6 +251,11 @@ Amended on 2026-12-24 (agent, for the owner's issue
 that says its code was sent to the person offers no `totp` slot and keeps no
 `totp` handler.
 
+Amended on 2026-12-24 by
+[ADR 0018](0018-recipe-generation-route.md#amendment-2026-12-24-ten-times-the-daily-limits)
+(owner, 23:28 UTC; implemented): a recipe is judged at most 200 times a UTC day,
+not 20, and the service stops at $50 a day, not $5.
+
 Date: 2026-10-11
 
 ## Context

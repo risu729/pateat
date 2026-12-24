@@ -3,6 +3,7 @@ import {
   manageRequestLogDeletedSchema,
   manageRequestLogSchema,
 } from "@pateat/contracts";
+import { JUDGEMENTS_PER_RECIPE_DAY } from "@pateat/generation";
 import { env } from "cloudflare:workers";
 import * as v from "valibot";
 import { expect, it } from "vitest";
@@ -155,7 +156,7 @@ export function registerOwnerRequestLogCases({ manageApi, pairDevice }: OwnerTes
       insertCardForm(theirs!),
     ]);
     // The day's judge requests of the recipe (ADR 0027 amendment of 2026-12-24).
-    await spendJudgements(mine!, "gen-synthetic", 20);
+    await spendJudgements(mine!, "gen-synthetic", JUDGEMENTS_PER_RECIPE_DAY);
     // The owner's first profile has the owner's ID.
     const settings = await request(`/manage/api/profiles/${mine}/settings`, {
       method: "PUT",
@@ -233,7 +234,7 @@ export function registerOwnerRequestLogCases({ manageApi, pairDevice }: OwnerTes
       [{ state: "active" }],
     ]);
     // So do the day's counted judge requests: the recipe gets no further ones today.
-    expect(await countedJudgements(mine!, "gen-synthetic")).toBe(20);
+    expect(await countedJudgements(mine!, "gen-synthetic")).toBe(JUDGEMENTS_PER_RECIPE_DAY);
     // Deleting an empty log is harmless.
     expect(
       await (await manageApi("/manage/api/request-log", first.token, "DELETE")).json(),

@@ -1,7 +1,7 @@
 import { completionPromptVersion } from "@pateat/inference";
 import { builtInLoginSlots } from "@pateat/contracts";
 import { describe, expect, it, vi } from "vitest";
-import { judgedInputs } from "@pateat/generation";
+import { judgedInputs, JUDGEMENTS_PER_RECIPE_DAY } from "@pateat/generation";
 import { countedJudgements, spendJudgements } from "../judgement-count";
 import type { PageJudgementContext, Device } from "./context";
 
@@ -103,18 +103,18 @@ export function registerJudgementQuotaHandlerCases({
     expect(state.sent).toHaveLength(calls);
     // Nothing reached the model, so the page gives the judgement back (ADR 0027): its
     // resend is refused locally again, not `judgement-unanswered`, and no row holds the
-    // path without a verdict or counts toward the recipe's 20 a day.
+    // path without a verdict or counts toward the recipe's day.
     expect((await complete(device, change.recipeId, 2, big)).body).toEqual(refused);
     expect(state.sent).toHaveLength(calls);
     expect(await judgements(device)).toEqual([]);
     expect(await countedJudgements(device.ownerId, change.recipeId)).toBe(0);
   });
 
-  it("judges a recipe at most 20 times a UTC day, whatever the path", async () => {
+  it("judges a recipe only so many times a UTC day, whatever the path", async () => {
     const device = await owner();
     const change = await twoPageRecipe(device);
     // The day's first requests, so that only its last ones go through the model.
-    await spendJudgements(device.ownerId, change.recipeId, 16);
+    await spendJudgements(device.ownerId, change.recipeId, JUDGEMENTS_PER_RECIPE_DAY - 4);
     const calls = state.sent.length;
     for (let index = 0; index < 4; index++) {
       state.replies.push(judgeReply({ decision: "rejected" }));
@@ -135,24 +135,36 @@ export function registerJudgementQuotaHandlerCases({
     const device = await owner();
     const other = await owner();
     const change = await twoPageRecipe(device);
-    await spendJudgements(device.ownerId, change.recipeId, 19, dayStart());
-    await spendJudgements(device.ownerId, change.recipeId, 20, dayStart() - 1);
-    await spendJudgements(device.ownerId, "gen-other", 20, dayStart());
+    await spendJudgements(
+      device.ownerId,
+      change.recipeId,
+      JUDGEMENTS_PER_RECIPE_DAY - 1,
+      dayStart(),
+    );
+    await spendJudgements(
+      device.ownerId,
+      change.recipeId,
+      JUDGEMENTS_PER_RECIPE_DAY,
+      dayStart() - 1,
+    );
+    await spendJudgements(device.ownerId, "gen-other", JUDGEMENTS_PER_RECIPE_DAY, dayStart());
     // Two owners' recipes of one page have one ID.
-    await spendJudgements(other.ownerId, change.recipeId, 20, dayStart());
+    await spendJudgements(other.ownerId, change.recipeId, JUDGEMENTS_PER_RECIPE_DAY, dayStart());
     state.replies.push(judgeReply({ decision: "rejected" }));
     expect((await complete(device, change.recipeId, 2)).body).toEqual({
       version: 1,
       status: "rejected",
     });
-    // That was the 20th today; the next page waits for the next UTC day.
+    // That was today's last; the next page waits for the next UTC day.
     expect(
       (await complete(device, change.recipeId, 2, { ...homePage, path: "/welcome" })).body,
     ).toMatchObject({ reason: "judgement-limit" });
-    // Yesterday's counts went with that 20th; the others stay.
-    expect(await countedJudgements(device.ownerId, change.recipeId)).toBe(20);
-    expect(await countedJudgements(device.ownerId, "gen-other")).toBe(20);
-    expect(await countedJudgements(other.ownerId, change.recipeId)).toBe(20);
+    // Yesterday's counts went with that one; the others stay.
+    expect(await countedJudgements(device.ownerId, change.recipeId)).toBe(
+      JUDGEMENTS_PER_RECIPE_DAY,
+    );
+    expect(await countedJudgements(device.ownerId, "gen-other")).toBe(JUDGEMENTS_PER_RECIPE_DAY);
+    expect(await countedJudgements(other.ownerId, change.recipeId)).toBe(JUDGEMENTS_PER_RECIPE_DAY);
   });
 
   it("purges older revisions' and judges' judgements once their day is over", async () => {

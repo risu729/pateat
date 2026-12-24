@@ -8,6 +8,7 @@ import { env, exports } from "cloudflare:workers";
 import { fieldDecisionPromptVersion, generationPromptVersion } from "@pateat/inference";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDeviceToken, hashDeviceToken } from "../src/auth";
+import { CLAUDE_CALL_LIMITS } from "../src/claude/calls";
 import { saveWifCredential } from "../src/claude/credentials";
 
 // Clef first, Claude when Clef abstains (ADR 0083). Synthetic owners and pages only: the
@@ -251,7 +252,7 @@ describe("Clef first for sign-in forms (ADR 0083)", () => {
     await env.DB.prepare(
       "INSERT INTO inference_spend (owner_id, period, calls, cost_micro_usd) VALUES (?, ?, 1, ?)",
     )
-      .bind(device.ownerId, day, 5_000_000 - 100)
+      .bind(device.ownerId, day, CLAUDE_CALL_LIMITS.dailyMicroUsd - 100)
       .run();
     clef = { confidence: 0.6 };
     expect(await generate(device)).toMatchObject({ status: "unavailable", reason: "daily-limit" });

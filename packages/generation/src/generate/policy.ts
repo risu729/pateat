@@ -12,10 +12,11 @@ export const ATTEMPT_WINDOW_MS = 10 * 60 * 1000;
 export const MIN_GENERATION_RECIPE_ROOM_BYTES = 32 * 1024;
 const DAY_MS = 24 * 60 * 60 * 1000;
 /**
- * Judge requests per recipe per UTC day, whatever the path and the verdict (owner, ADR
- * 0027); each counts once, however many model calls its fallbacks make.
+ * Judge requests per recipe per UTC day, whatever the path and the verdict (ADR 0027; 20
+ * until the owner asked for much looser daily limits on 2026-12-24); each counts once,
+ * however many model calls its fallbacks make.
  */
-export const JUDGEMENTS_PER_RECIPE_DAY = 20;
+export const JUDGEMENTS_PER_RECIPE_DAY = 200;
 export const utcDayStart = (now: number) => now - (now % DAY_MS);
 /**
  * One judge request's place in the recipe's judgements of the UTC day (ADR 0027 amendment

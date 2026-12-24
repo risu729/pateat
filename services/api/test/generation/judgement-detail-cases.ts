@@ -2,7 +2,7 @@ import { type LoginObservation, type RecipeCompletionResult } from "@pateat/cont
 import { exports } from "cloudflare:workers";
 import { completionPromptVersion, completionStopPromptVersion } from "@pateat/inference";
 import { describe, expect, it, vi } from "vitest";
-import { judgedInputs, staleHead } from "@pateat/generation";
+import { judgedInputs, JUDGEMENTS_PER_RECIPE_DAY, staleHead } from "@pateat/generation";
 import { spendJudgements } from "../judgement-count";
 import type { PageJudgementContext, Device } from "./context";
 
@@ -633,7 +633,7 @@ export function registerJudgementDetailCases({
       expect(state.sent).toHaveLength(calls);
     });
 
-    it("keeps a stop's judgements apart from other pages' of the path, within the day's 20", async () => {
+    it("keeps a stop's judgements apart from other pages' of the path, within the day's limit", async () => {
       const device = await owner();
       const change = await twoPageRecipe(device);
       state.replies.push(judgeReply({ decision: "challenge" }));
@@ -662,8 +662,8 @@ export function registerJudgementDetailCases({
         status: "challenge",
         change: { revision: 3, recipe: { handlers: [{ kind: "totp", path: "/password" }] } },
       });
-      // A stop's judgement counts toward the recipe's 20 a day.
-      await spendJudgements(device.ownerId, change.recipeId, 18);
+      // A stop's judgement counts toward the recipe's day.
+      await spendJudgements(device.ownerId, change.recipeId, JUDGEMENTS_PER_RECIPE_DAY - 2);
       const calls = state.sent.length;
       expect((await atStop(device, change.recipeId, 3)).body).toEqual({
         version: 1,

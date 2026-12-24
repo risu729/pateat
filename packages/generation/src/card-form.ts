@@ -21,10 +21,11 @@ import {
 // written; the device keeps the answer.
 
 /**
- * The owner's card judgements per UTC day, wherever the page was judged (set by the owner on
- * 2026-12-11, ADR 0035's amendment of that day): about $1.40 a day at 1.4 cents a page.
+ * The owner's card judgements per UTC day, wherever the page was judged (ADR 0035's
+ * amendment of 2026-12-11; 100 until the owner asked for much looser daily limits on
+ * 2026-12-24): about $14 a day at 1.4 cents a page.
  */
-export const CARD_FORM_JUDGEMENTS_PER_DAY = 100;
+export const CARD_FORM_JUDGEMENTS_PER_DAY = 1_000;
 
 /**
  * `POST /v1/card-forms`. A request over the owner's daily count of card judgements is

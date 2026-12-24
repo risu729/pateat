@@ -1,6 +1,6 @@
 import { completionPromptVersion } from "@pateat/inference";
 import { expect, it } from "vitest";
-import { judgedInputs } from "@pateat/generation";
+import { judgedInputs, JUDGEMENTS_PER_RECIPE_DAY } from "@pateat/generation";
 import { countedJudgements, spendAfterCheck, spendJudgements } from "../judgement-count";
 import type { PageJudgementContext, Device } from "./context";
 
@@ -219,9 +219,9 @@ export function registerJudgementRejudgeCases({
     const device = await owner();
     const change = await twoPageRecipe(device);
     await keptChallenge(device, change.recipeId);
-    await spendJudgements(device.ownerId, change.recipeId, 19);
+    await spendJudgements(device.ownerId, change.recipeId, JUDGEMENTS_PER_RECIPE_DAY - 1);
     const calls = state.sent.length;
-    // 19 counted: the page is judged again, and that judgement is the day's 20th.
+    // One is left: the page is judged again, and that judgement is the day's last.
     state.replies.push(judgeReply({ decision: "unclear" }));
     expect((await rejudged(device, change.recipeId)).body).toEqual({
       version: 1,
@@ -281,7 +281,9 @@ export function registerJudgementRejudgeCases({
         spy.mockRestore();
       }
       expect(state.sent).toHaveLength(calls);
-      expect(await countedJudgements(device.ownerId, change.recipeId)).toBe(20);
+      expect(await countedJudgements(device.ownerId, change.recipeId)).toBe(
+        JUDGEMENTS_PER_RECIPE_DAY,
+      );
     },
   );
 }
