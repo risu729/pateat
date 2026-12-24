@@ -58,6 +58,8 @@ export function releaseNotes({
 
 - \`${zip.name}\`: the extension. Unzip it and load the folder with Load unpacked on
   \`chrome://extensions\` in developer mode.
+  To update, unzip the new release over the same folder and press Reload on Pateat's
+  card there. Restarting Chrome alone can leave the old service worker running.
 - Source: "Source code" below is the repository at \`${tag}\`, with its lockfiles and
   [build instructions](${repo}/blob/${revision}/docs/sdk-source.md#build-and-installation).
   The [Recludat provider source for v${providerVersion}](https://github.com/risu729/recludat/archive/refs/tags/v${providerVersion}.tar.gz)
