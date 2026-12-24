@@ -19,7 +19,7 @@ import { pageOff, recordedFillShows } from "./sign-in-fill";
 import { probeRecipe } from "../dummy";
 import { explicitlyPicked, pagePermission } from "./page-permission";
 import { terminal } from "./attempt-state";
-import { forgetSentCode } from "./sent-code";
+import { codeUnsent, forgetSentCode } from "./sent-code";
 import { admitConfirm, offersConfirmGeneration } from "./confirm-admit";
 import { admitRecipe } from "./admit-recipe";
 import type { AdmitContext } from "./admit-context";
@@ -212,6 +212,45 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
   };
 
   /**
+   * Ends a login whose code page the tab left before the code came (ADR 0092 amendment of
+   * 2026-12-24): its wait goes, and the tab starts again once, or asks as after a stopped
+   * login when it was already such a restart. Returns a refusal when it could not, else
+   * undefined.
+   */
+  const leaveCodePage = async (
+    login: LoginAttemptMetadata,
+    recipe: LoginRecipe,
+  ): Promise<Readiness | undefined> => {
+    const { tabId } = login.document;
+    const key = recordKey(tabId, ctx.document.origin);
+    rt.attempts.delete(tabId);
+    forgetSentCode(rt, login.id);
+    const pick = rt.picked.get(tabId);
+    const unpicked = pick?.attemptId === login.id && rt.picked.delete(tabId);
+    const marks = startsAgain(login, unpicked, true) ? rt.restarts : rt.stoppedAsks;
+    const marked = !marks.has(key);
+    marks.add(key);
+    try {
+      await saveSession(rt);
+    } catch {
+      if (marked) marks.delete(key);
+      if (unpicked) rt.picked.set(tabId, pick);
+      return ctx.refuse("storage-unavailable");
+    }
+    reportAttempt(rt, transitionLoginAttempt(login, { type: "CANCEL" }), recipe, undefined, {
+      reason: "code-page-left",
+    });
+    try {
+      await forget(rt, key);
+    } catch {
+      return ctx.refuse("storage-unavailable");
+    }
+    if (rt.attempts.get(tabId)?.metadata.id === login.id) rt.attempts.delete(tabId);
+    if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
+    return undefined;
+  };
+
+  /**
    * Ends a watched login, which never signed in, once the recipe's first step shows again,
    * as after a code or an approval expired (ADR 0027). Only the watched login's tab asks
    * and fills, as after a stopped login (owner, 2026-10-13). Only its own tab's page ends
@@ -262,6 +301,26 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
     if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
     return undefined;
   };
+
+  // The tab's top page left the code page before the code came, as the person going back
+  // to the sign-in form: no code went to the site. The login ends there and, once, starts
+  // again from the first step in the tab's next sign-in form, as after a challenge (owner,
+  // 2026-12-24, ADR 0092); it does not watch on, which would hold the tab.
+  {
+    const run = rt.attempts.get(ctx.document.tabId);
+    if (
+      ctx.recorded &&
+      run?.metadata.id === ctx.recorded.id &&
+      ctx.document.frameId === 0 &&
+      run.metadata.document.frameId === 0 &&
+      !terminal(run.metadata) &&
+      codeUnsent(rt, run.recipe, run.metadata, ctx.document)
+    ) {
+      const refused = await leaveCodePage(run.metadata, run.recipe);
+      if (refused) return refused;
+      ctx.recorded = undefined;
+    }
+  }
 
   // A watch that ran out ends the login where it stopped (ADR 0027). Its record keeps its
   // time, so it does not hold the site again.
@@ -472,14 +531,19 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
 
 /**
  * Whether a tab's login that ended starts again by itself when its first step shows in a
- * new page of the tab (owner, 2026-12-19, ADR 0027): one that ended at a challenge, in the
- * tab's page, that was not itself such a restart. One with an account the person picked
- * (`picked`) or switched to asks, since a new start takes the site's usual account. Any
- * other asks, as before.
+ * new page of the tab (owner, 2026-12-19, ADR 0027): one that ended at a challenge, or
+ * whose code page the tab left before the code came (`codeLeft`, owner, 2026-12-24, ADR
+ * 0092), in the tab's page, that was not itself such a restart. One with an account the
+ * person picked (`picked`) or switched to asks, since a new start takes the site's usual
+ * account. Any other asks, as before.
  */
-export function startsAgain(login: LoginAttemptMetadata, picked = false): boolean {
+export function startsAgain(
+  login: LoginAttemptMetadata,
+  picked = false,
+  codeLeft = false,
+): boolean {
   return (
-    (login.outcome === "challenge" || login.outcome === "challenge-abandoned") &&
+    (codeLeft || login.outcome === "challenge" || login.outcome === "challenge-abandoned") &&
     login.restarted !== true &&
     !picked &&
     login.accountSwitched !== true &&

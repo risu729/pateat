@@ -724,6 +724,26 @@ async function learnSender(rt: Runtime, run: Execution, learn: SentCodeLearn): P
 }
 
 /**
+ * Whether a new document of the tab replaced the page while the login's `sent-code` fill
+ * still waited for its code (ADR 0092): nothing went to the page. A worker that restarted
+ * holds no wait and cannot tell, nor can a fill whose code the person typed.
+ */
+export function codeUnsent(
+  rt: Runtime,
+  recipe: LoginRecipe,
+  previous: LoginAttemptMetadata,
+  document: LoginDocument,
+): boolean {
+  if (previous.document.documentId === document.documentId) return false;
+  if (previous.operationKind !== "fill" || previous.operationId === undefined) return false;
+  const handler = attemptPlan(recipe, previous)?.[previous.stepIndex]?.handler;
+  if (handler === undefined || recipe.handlers?.[handler]?.kind !== "sent-code") return false;
+  const wait = rt.sentCodes.get(previous.id);
+  // A code the person typed may have gone in and been submitted by the page itself.
+  return wait !== undefined && !wait.delivered && !wait.typed;
+}
+
+/**
  * The login as it stood when a new document of its tab replaced the page (ADR 0092): a
  * `sent-code` fill still waiting for its code sent nothing to the page, so the page
  * submitted no code by itself, as one the person left for another does. Its fill failed
@@ -737,13 +757,8 @@ export function unsentCode(
   previous: LoginAttemptMetadata,
   document: LoginDocument,
 ): LoginAttemptMetadata {
-  if (previous.document.documentId === document.documentId) return previous;
-  if (previous.operationKind !== "fill" || previous.operationId === undefined) return previous;
-  const handler = attemptPlan(recipe, previous)?.[previous.stepIndex]?.handler;
-  if (handler === undefined || recipe.handlers?.[handler]?.kind !== "sent-code") return previous;
-  const wait = rt.sentCodes.get(previous.id);
-  // A code the person typed may have gone in and been submitted by the page itself.
-  if (!wait || wait.delivered || wait.typed) return previous;
+  if (!codeUnsent(rt, recipe, previous, document) || previous.operationId === undefined)
+    return previous;
   return transitionLoginAttempt(previous, {
     type: "FAILED",
     reason: "timeout",

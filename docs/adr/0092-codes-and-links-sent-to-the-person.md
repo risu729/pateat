@@ -1135,3 +1135,26 @@ fill is recorded as failed with nothing sent (as an operation that never reached
 the page is) and tried again, and the new page is read as for any step that
 submitted nothing more. A worker that restarted holds no wait, and a code the
 person typed may have gone in: both keep the earlier reading.
+
+## Amendment 2026-12-24: a code page left before the code came starts again
+
+**Problem.** On 2026-12-24 in the owner's Chrome (build `f0a72968`), a Zenn
+login went back to the sign-in page at 13:16:33 UTC before the code came. The
+amendment of 2026-12-20 read that page as not signed in, but the login watched
+on: when the next document announced itself before its form showed, the login
+resumed there and held the tab, so the form shown at 13:20:25 UTC was not
+filled. Had its form shown first, the login would have ended as a watched login
+does when the first step shows again (ADR 0027), and the tab would only have
+filled.
+
+**Decision** (owner, decision card "When you go back from the code page before
+the code comes, log in again automatically on the next form?", answer "Log in
+again automatically (once)", 13:50:06 UTC (22:50 JST)): when the tab's top
+document leaves the code page while the `sent-code` fill still waits for its
+code, the login ends there (`login.attempt` outcome `cancelled`, reason
+`code-page-left`) and holds the tab no more. The tab's next sign-in form starts
+a new login from the first step once, as after a challenge (ADR 0027, amended
+2026-12-19), and the site sends a new mail. A login that was itself such a
+restart, or that used an account the person picked or switched to, asks and
+fills only instead. The worker that restarted and the code the person typed keep
+the reading of the amendment of 2026-12-20, as does a code page in a frame.

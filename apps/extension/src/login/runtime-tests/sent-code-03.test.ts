@@ -189,31 +189,49 @@ describe("keywords and codes with letters (ADR 0092)", () => {
     expect(codeFills()).toEqual([{ slot: "sent-code", value: "VXN4Y67L", secret: "otp" }]);
   }, 10_000);
 
-  it("reads a page left before the code came as no code submitted (ADR 0092)", async () => {
+  it("starts again once after the code page was left before the code came (ADR 0092)", async () => {
     onClick({ login: toCode, confirm: toHome });
     // The code never comes while the code page shows.
     const { waits } = codeWaits(() => new Promise(() => undefined));
-    const h = harness({}, { passkeys: noPasskey, codeWaits: waits });
+    const report = vi.fn<(report: LoginReport) => void>();
+    const h = harness({}, { passkeys: noPasskey, codeWaits: waits, report });
     h.recipes.recipe.mockResolvedValue(sent);
     expect(await h.hello()).toEqual({ ok: true });
     await vi.waitFor(() => expect(waits.awaitCodeWait).toHaveBeenCalled(), { timeout: 6_000 });
     expect(status()).toMatchObject([{ state: "executing", stepIndex: 2, operationKind: "fill" }]);
-    // The person goes back to the sign-in page, as on zenn.dev on 2026-12-20 at 17:33:56
-    // UTC: the code's fill sent nothing, so the page submitted no code by itself.
+    // The person goes back to the sign-in page before the code came, as on zenn.dev on
+    // 2026-12-20 at 17:33:56 and 2026-12-24 at 13:16:33 UTC: no code went to the site. The
+    // page first announces before its form shows.
     fake.state.observedPath = "/signin";
     fake.state.present = new Set(["password", "login"]);
     fake.state.extracted = {};
-    expect(await h.hello({ documentId: "went-back" }, false)).toMatchObject({ ok: true });
-    expect(status()).toMatchObject([
-      { stepIndex: 2, submissions: 1, retryRequired: true, document: { documentId: "went-back" } },
-    ]);
-    await vi.waitFor(() => expect(status()).toMatchObject([{ settled: true }]), {
-      timeout: 15_000,
-    });
-    expect(status()![0]!["state"]).not.toBe("authenticated");
+    await h.hello({ documentId: "went-back" }, false);
+    // The login ended there, so it holds the tab no more and never reads a sign-in.
+    expect(status() ?? []).toEqual([]);
+    expect(report).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "attempt", outcome: "cancelled", reason: "code-page-left" }),
+    );
     expect(clicks("confirm")).toBe(0);
     expect(codeFills()).toEqual([]);
-  }, 20_000);
+    // Its form shows: the login starts again from the first step, once (owner, 2026-12-24).
+    const before = clicks("login");
+    expect(await h.hello({ documentId: "went-back" })).toEqual({ ok: true });
+    await vi.waitFor(() => expect(clicks("login")).toBe(before + 1), { timeout: 6_000 });
+    expect(status()).toMatchObject([{ restarted: true }]);
+    expect(status()![0]!["fillOnly"]).toBeUndefined();
+    // Left again before its code came, the tab asks and fills only, as after a stopped login.
+    await vi.waitFor(() => expect(waits.awaitCodeWait).toHaveBeenCalledTimes(2), {
+      timeout: 6_000,
+    });
+    fake.state.observedPath = "/signin";
+    fake.state.present = new Set(["password", "login"]);
+    await h.hello({ documentId: "went-back-again" }, false);
+    expect(status() ?? []).toEqual([]);
+    expect(await h.hello({ documentId: "went-back-again" })).toEqual({ ok: true });
+    await vi.waitFor(() => expect(status()).toMatchObject([{ fillOnly: true }]), {
+      timeout: 6_000,
+    });
+  }, 30_000);
 
   it("learns the sender and the keywords of a code the model matched once the login completes", async () => {
     onClick({ login: toCode, confirm: toHome });
