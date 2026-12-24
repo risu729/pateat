@@ -30,7 +30,7 @@ import {
 } from "./types";
 import { type LoginReport } from "./report";
 import { report, loginElsewhere, saveSession, send } from "./attempt";
-import { withChoice, siteOf, choiceKey, frameKey } from "./steps";
+import { withChoice, siteOf, choiceKey, frameKey, logCode } from "./steps";
 import { choiceDefaults } from "./messages";
 import { type PendingChoice, type PickedAccount } from "./session-schemas";
 import { quietly } from "./session-store";
@@ -141,14 +141,19 @@ export async function siteCandidates(
       url,
       match: rt.uris!,
     });
+  // Why a connection could not be searched, for the log: its matches may be missing.
+  const unavailable = (connections: readonly { reason: string }[]) => ({
+    reason: "vault-unavailable",
+    detail: logCode(connections[0]!.reason),
+  });
   const scope = await find(live.url);
   if (!scope.ok) return { reason: scope.reason };
-  if (scope.unavailableConnections.length > 0) return { reason: "vault-unavailable" };
+  if (scope.unavailableConnections.length > 0) return unavailable(scope.unavailableConnections);
   if (scope.incompleteItems.length > 0) return { reason: "item-uri-unevaluated" };
   if (!live.topUrl) return { candidates: scope.candidates };
   const top = await find(live.topUrl);
   if (!top.ok) return { reason: top.reason };
-  if (top.unavailableConnections.length > 0) return { reason: "vault-unavailable" };
+  if (top.unavailableConnections.length > 0) return unavailable(top.unavailableConnections);
   if (top.incompleteItems.length > 0) return { reason: "item-uri-unevaluated" };
   return {
     candidates: scope.candidates.filter((entry) =>
@@ -294,7 +299,8 @@ export async function choose(
     if (rt.uris) {
       const found = await siteCandidates(rt, snapshot, live);
       // Without the matches, the saved default alone is still offered.
-      if ("reason" in found && !listed.length) return { reason: found.reason };
+      if ("reason" in found && !listed.length)
+        return { reason: found.reason, ...("detail" in found ? { detail: found.detail } : {}) };
       for (const entry of "reason" in found ? [] : found.candidates)
         if (
           !listed.some(
@@ -334,7 +340,12 @@ export async function choose(
           saved: true,
           source: "default",
         }
-      : { reason: connection.reason };
+      : {
+          reason: connection.reason,
+          ...(connection.reason === "vault-unavailable"
+            ? { detail: "site-default-account-unknown" }
+            : {}),
+        };
   }
   if (!rt.uris) return { reason: "default-not-set" };
   // Any sync replaces a snapshot ID, so a new match from a later sync is still noticed.
@@ -352,7 +363,8 @@ export async function choose(
     };
   delete live.autoChoice;
   const found = await siteCandidates(rt, snapshot, live);
-  if ("reason" in found) return { reason: found.reason };
+  if ("reason" in found)
+    return { reason: found.reason, ...("detail" in found ? { detail: found.detail } : {}) };
   const candidates = ssoRunsOn(rt, snapshot, live, { paused, fill, confirm })
     ? [...found.candidates]
     : ownLogins(snapshot, found.candidates);

@@ -416,6 +416,7 @@ export async function planFor(
         ...(found.ask ? { ask: true as const } : {}),
         ...(found.paused ? { paused: true as const } : {}),
         ...(found.noUriMatch ? { noUriMatch: true as const } : {}),
+        ...(found.detail ? { detail: found.detail } : {}),
       };
     chosen = found;
     savedDefault = found.saved;
