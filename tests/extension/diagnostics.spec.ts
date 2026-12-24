@@ -4,12 +4,14 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import extensionPackage from "../../apps/extension/package.json" with { type: "json" };
 import { v1Email } from "../../apps/extension/test/bitwarden/crypto";
 import { sendToBackground } from "./background-message";
 import { beginInput, setupProbe, setupRequest } from "./connection-fixture";
 import { withVaultProfile } from "./vault-fixture";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
+const escapedVersion = extensionPackage.version.replaceAll(".", String.raw`\.`);
 const extensionDirectory = resolve(repository, "apps/extension/.output/chrome-mv3");
 
 async function logs(page: Page): Promise<string> {
@@ -43,7 +45,10 @@ test("production diagnostics show the build, checks and a value-free bug report"
     await page.goto(`chrome-extension://${id}/diagnostics.html`);
     await expect(page.getByRole("heading", { name: "Diagnostics", exact: true })).toBeVisible();
     await expect(page.locator("#diagnostics-version")).toHaveText(
-      /^0\.1\.0 \(([0-9a-f]{7}|development)\) production build$/u,
+      new RegExp(
+        String.raw`^${escapedVersion} \(([0-9a-f]{7}|development)\) production build$`,
+        "u",
+      ),
     );
     await expect(page.locator("#diagnostics-browser")).toHaveText(/^(Chrome|Chromium) \d+\./u);
     await expect(page.locator("#diagnostics-sdk")).toHaveText(/^0\.2\.0-main\.\d+$/u);
@@ -54,7 +59,10 @@ test("production diagnostics show the build, checks and a value-free bug report"
     await expect(page.locator("#diagnostics-service")).toHaveText("not-configured");
     const report = await preview(page);
     expect(report).toMatch(
-      /^Pateat 0\.1\.0 \(([0-9a-f]{7}|development)\) · production build · unpacked install \(development\)\n/u,
+      new RegExp(
+        String.raw`^Pateat ${escapedVersion} \(([0-9a-f]{7}|development)\) · production build · unpacked install \(development\)\n`,
+        "u",
+      ),
     );
     expect(report).toContain(
       "Permissions: alarms, idle, storage, offscreen, http://*/*, https://*/*",
@@ -77,7 +85,10 @@ test("production diagnostics show the build, checks and a value-free bug report"
     await expect(page.locator("#logs-preview")).toContainText('"sites":"replaced"');
     const saved = (await page.locator("#logs-preview").textContent()) ?? "";
     const [header, ...lines] = saved.trimEnd().split("\n");
-    expect(JSON.parse(header ?? "")).toMatchObject({ pateat: "0.1.0", sites: "replaced" });
+    expect(JSON.parse(header ?? "")).toMatchObject({
+      pateat: extensionPackage.version,
+      sites: "replaced",
+    });
     expect(lines.map((line) => (JSON.parse(line) as { event: string }).event)).toContain(
       "log.debug",
     );
