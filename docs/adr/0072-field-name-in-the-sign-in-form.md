@@ -1,9 +1,9 @@
 # ADR 0072: A field may be named by its `name` within the sign-in form
 
 Status: accepted by the owner on 2026-10-23 at 11:32 UTC. Built ahead of the
-decision as the owner asked that day ("ある程度決め打ちで進め、後から判断"),
-then shown the proposal on a card; the owner picked the recommended option,
-「進める」.
+decision as the owner asked that day ("go ahead on reasonable assumptions, and
+decide afterwards"), then shown the proposal on a card; the owner picked the
+recommended option, "go ahead".
 
 Date: 2026-10-23
 

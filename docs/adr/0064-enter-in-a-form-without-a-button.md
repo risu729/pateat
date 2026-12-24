@@ -1,10 +1,10 @@
 # ADR 0064: A form that shows no button is submitted by Enter in its last field
 
 Status: accepted by the owner on 2026-10-23 at 11:31 UTC (「ok」, after asking
-what was left to decide and its downsides:
-「これでいいように思うが決めるべきことは何？デメリットあるの？」), implemented.
-It was built ahead of that decision under the owner's 05:28 UTC rule to set the
-phases aside, proceed on a working rule and decide afterwards. Found on x.com
+what was left to decide and its downsides: "this seems fine to me, but what is
+there to decide? Are there downsides?"), implemented. It was built ahead of that
+decision under the owner's 05:28 UTC rule to set the phases aside, proceed on a
+working rule and decide afterwards. Found on x.com
 ([#860](https://github.com/risu729/pateat/issues/860)). Amends
 [ADR 0018](0018-recipe-generation-route.md) (what a plan's action may be).
 
@@ -128,9 +128,10 @@ button it finds in the form, else calls `requestSubmit()` on it
   the page then shows**: would also cover a button that appears but is not a
   submit button. Refused by the owner on 2026-10-23 at 11:25 UTC for all
   generation: a page that changes when a username is typed makes it troublesome
-  (「仮の値を入れるのは一旦しない方向で。やらないと対応できないことが出てきたら再考する」,
-  「ユーザー名入力によってページが変わったりすると面倒なため」). Reconsidered
-  only when a site cannot be handled without it.
+  ("let's not enter placeholder values for now. Reconsider if something comes up
+  that cannot be handled without it", "because it is a hassle if the page
+  changes when a username is entered"). Reconsidered only when a site cannot be
+  handled without it.
 - **Typing a real Enter key**: a content script cannot send a trusted key press;
   `click()` on the default button is what the browser's implicit submission
   does.

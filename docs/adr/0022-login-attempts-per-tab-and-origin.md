@@ -11,24 +11,24 @@ that stops before its item's missing password; implemented). Amended on
 owner's github.com report): a top-level password login whose site answers with
 its sign-in form again, or that ends `credential-rejected`, is released as after
 a logout in its page, so other tabs of the site ask instead of being held; none
-submits by itself (implemented). Amended on 2026-10-13 (after the owner's
-「全部進めて」 at 06:58 UTC, as a bug fix): a new page that goes away before its
-quiet readings does not end a moved login, and a move that does not complete is
-logged with why. Evidence: on Oracle Cloud a login whose passkey second factor
-Pateat answered at 06:48:12 UTC ended `left-origin` 7 ms after its sign-in page
-went away, with no judgement of the console it reached; that a redirect page
-caused it is inferred. Amended on 2026-10-13 (owner's choice 「完了扱い」 on a
-decision card at 13:54 UTC): a passkey that Pateat answers, with the login's own
-item, on a page of another origin of the site that the tab moved to and that
-asked for it lets the tab's next page complete the login; see "A move after a
-passkey answer". Evidence: in the owner's Chrome on `4deb95d` at 08:51 UTC, an
-OpenAI Platform login pressed the remembered account's row on
-`platform.openai.com`, the tab moved to
+submits by itself (implemented). Amended on 2026-10-13 (after the owner's "go
+ahead with all of it" at 06:58 UTC, as a bug fix): a new page that goes away
+before its quiet readings does not end a moved login, and a move that does not
+complete is logged with why. Evidence: on Oracle Cloud a login whose passkey
+second factor Pateat answered at 06:48:12 UTC ended `left-origin` 7 ms after its
+sign-in page went away, with no judgement of the console it reached; that a
+redirect page caused it is inferred. Amended on 2026-10-13 (owner's choice
+"treat it as completed" on a decision card at 13:54 UTC): a passkey that Pateat
+answers, with the login's own item, on a page of another origin of the site that
+the tab moved to and that asked for it lets the tab's next page complete the
+login; see "A move after a passkey answer". Evidence: in the owner's Chrome on
+`4deb95d` at 08:51 UTC, an OpenAI Platform login pressed the remembered
+account's row on `platform.openai.com`, the tab moved to
 `auth.openai.com/auth_challenge/passkey`, which asked for a passkey, and the
 login ended `left-origin` there; Pateat then answered that request outside the
 login, and the tab came back to `platform.openai.com/auth/callback` signed in.
 Which item answered was not recorded. Amended on 2026-11-04 by the owner's
-choice 「成功と記録する」 on a decision card at 11:20 UTC
+choice "record it as a success" on a decision card at 11:20 UTC
 ([ADR 0036](0036-passkey-after-the-identifier.md), "A page of another site that
 asks for a passkey"): for a login that stops before its item's missing password,
 that page may be of any site, and the answer also lets the login's own origin
@@ -112,17 +112,17 @@ without a logout, so that tab logs in as before,
 [ADR 0027](0027-per-account-login-routes.md#watching-after-a-challenge); since
 2026-10-23 the watched login holds the site for its whole watch instead, and no
 hold crosses between incognito and normal windows). Amended again on 2026-10-12
-(21:18 UTC, owner's choice 「AI判定」 on a decision card): a `password` login
-whose tab moves to another origin of the same site right after the submission
-completes when the new page shows the account's username, and, as the next
-change, the judge decides once when it does not; see "Leaving the origin after a
-possible submission ends the attempt" below. Evidence: on モッピー at 20:52 UTC
-Pateat submitted the password on `ssl.pc.moppy.jp`, the site moved the tab to
-the signed-in `pc.moppy.jp`, and the login ended `left-origin`, so it saved no
-account choice and held the site in other tabs for 5 minutes. The judge for a
-page without the username was implemented as that choice's second delivery
-(2026-10-12). Amended again on 2026-10-13 (01:59 UTC, owner's choice
-「コード送信後だけ」 on a decision card; confirmed in the thread at 02:25 UTC):
+(21:18 UTC, owner's choice "AI judgement" on a decision card): a `password`
+login whose tab moves to another origin of the same site right after the
+submission completes when the new page shows the account's username, and, as the
+next change, the judge decides once when it does not; see "Leaving the origin
+after a possible submission ends the attempt" below. Evidence: on モッピー at
+20:52 UTC Pateat submitted the password on `ssl.pc.moppy.jp`, the site moved the
+tab to the signed-in `pc.moppy.jp`, and the login ended `left-origin`, so it
+saved no account choice and held the site in other tabs for 5 minutes. The judge
+for a page without the username was implemented as that choice's second delivery
+(2026-10-12). Amended again on 2026-10-13 (01:59 UTC, owner's choice "only after
+a code was submitted" on a decision card; confirmed in the thread at 02:25 UTC):
 the same check also completes a move to another site, but only right after a
 TOTP code was submitted; see "A move to another site after a second factor"
 below. Evidence: in the Grok Bot's browser at 22:05:05 UTC on 2026-10-12, Pateat
@@ -130,7 +130,7 @@ submitted a TOTP handler's code on `login.microsoftonline.com`, the site moved
 the tab to the signed-in `m365.cloud.microsoft` two seconds later, and the login
 ended `left-origin`, so it saved no account choice and held the sign-in page in
 other tabs for 5 minutes. Amended again on 2026-10-13 (03:13 UTC, owner's choice
-「同じ扱い」 on a decision card; confirmed in the thread at 03:30 UTC): a
+"same treatment" on a decision card; confirmed in the thread at 03:30 UTC): a
 passkey Pateat answered as the second factor after the password counts like a
 TOTP code there. Evidence: on Oracle Cloud at 02:59 UTC, Pateat answered the
 security key request that followed the password, the tab moved to the signed-in
@@ -309,13 +309,13 @@ chose to fix them now; the SSO policy itself is recorded separately.
     still ends the attempt as above. Nor is a new top page of another HTTPS
     origin of the attempt's registrable domain (as for a move after a password
     submission, below) that asks for a passkey after the attempt's last effect
-    step, at most 30 seconds after it (2026-10-13, owner's 「完了扱い」): the
-    attempt is kept, logged as `passkey-request` with `kept`, and that page
-    starts no login of its own; its frames leave the move to the tab's top
-    pages. A passkey Pateat answers there, as any page's request (ADR 0034),
-    counts as above only when the item that signed it is the attempt's own and
-    it came after that page's request: the tab's next top page, at most 30
-    seconds after the answer, then completes the attempt when its host is the
+    step, at most 30 seconds after it (2026-10-13, owner's "treat it as
+    completed"): the attempt is kept, logged as `passkey-request` with `kept`,
+    and that page starts no login of its own; its frames leave the move to the
+    tab's top pages. A passkey Pateat answers there, as any page's request (ADR
+    0034), counts as above only when the item that signed it is the attempt's
+    own and it came after that page's request: the tab's next top page, at most
+    30 seconds after the answer, then completes the attempt when its host is the
     passkey's RP ID or under it, the attempt's own origin included, and it reads
     quiet as above. That page announcing again keeps the attempt waiting while
     it shows no password field, code input or CAPTCHA, within 30 seconds of its
@@ -329,24 +329,24 @@ chose to fix them now; the SSO policy itself is recorded separately.
     page of any site that asks so (HTTPS, or HTTP for an HTTP login), its new
     top page read as above for that request, and after such an answer its own
     origin completes it too, whatever the passkey's RP ID (2026-11-04, owner's
-    「成功と記録する」). A page that asked and stays open ends it `left-origin`
-    61 seconds after it last held the attempt, once no next page could complete
-    it, or, when the worker stopped meanwhile, when its wait for the site ran
-    out (below). The item is kept in memory with the answer only, as the answer
-    is, and so is the waiting: after a worker restart, the tab's next page on
-    the attempt's own origin resumes it as the page after its last step (ADR
-    0029), and one on another origin ends it `left-origin` (an agent's reading,
-    not confirmed by the owner separately). A page whose request comes only
-    after its readings ended is not held. This and every other move that does
-    not complete the attempt is logged with why (`login.move`). The completion
-    saves an automatic account choice and releases the origin like any other
-    `authenticated` attempt; it is the one completion that needs neither a
-    completion check, ADR 0029 evidence nor the judge, also on the `passkey`
-    route of [ADR 0027](0027-per-account-login-routes.md). The answer is kept in
-    memory only, so after a worker restart, or with any condition not met, the
-    attempt ends `left-origin` as before. A site that rejects the assertion and
-    sends the tab to a quiet page of the same site is counted as signed in;
-    other tabs may then log in there again.
+    "record it as a success"). A page that asked and stays open ends it
+    `left-origin` 61 seconds after it last held the attempt, once no next page
+    could complete it, or, when the worker stopped meanwhile, when its wait for
+    the site ran out (below). The item is kept in memory with the answer only,
+    as the answer is, and so is the waiting: after a worker restart, the tab's
+    next page on the attempt's own origin resumes it as the page after its last
+    step (ADR 0029), and one on another origin ends it `left-origin` (an agent's
+    reading, not confirmed by the owner separately). A page whose request comes
+    only after its readings ended is not held. This and every other move that
+    does not complete the attempt is logged with why (`login.move`). The
+    completion saves an automatic account choice and releases the origin like
+    any other `authenticated` attempt; it is the one completion that needs
+    neither a completion check, ADR 0029 evidence nor the judge, also on the
+    `passkey` route of [ADR 0027](0027-per-account-login-routes.md). The answer
+    is kept in memory only, so after a worker restart, or with any condition not
+    met, the attempt ends `left-origin` as before. A site that rejects the
+    assertion and sends the tab to a quiet page of the same site is counted as
+    signed in; other tabs may then log in there again.
   - **A move after a password submission** (amended 2026-10-12, owner's choice
     at 21:18 UTC). A top-level attempt on the `password` route ends
     `authenticated` instead when all of these hold: its last effect step (a fill
@@ -528,18 +528,18 @@ chose to fix them now; the SSO policy itself is recorded separately.
   failure. For a password submission the owner later chose the username on the
   new page, with the judge as its fallback (21:18 UTC, above).
 - **Treat a move to another site after any submission like one to the same
-  site** (「同じ扱い」, 2026-10-13). Not chosen: right after the password step,
-  an error page or an identity provider of another site could complete the
+  site** ("same treatment", 2026-10-13). Not chosen: right after the password
+  step, an error page or an identity provider of another site could complete the
   login, while after a TOTP code the password is known to have been accepted.
-- **Keep ending a move to another site `left-origin`** (「今のまま」, the rule
+- **Keep ending a move to another site `left-origin`** ("as it is now", the rule
   before 2026-10-13). Not chosen: on Microsoft the signed-in page is on another
   site, so the login never completed, saved no account choice and held the site
   in other tabs.
 - **After a passkey second factor, keep ending a move to another site
-  `left-origin` unless it is the passkey's own site** (「今のまま」 on the 03:13
-  UTC card). Not chosen: on Oracle Cloud the signed-in page after the security
-  key is on another site, and the password was accepted before the passkey was
-  asked for, as before a TOTP code.
+  `left-origin` unless it is the passkey's own site** ("as it is now" on the
+  03:13 UTC card). Not chosen: on Oracle Cloud the signed-in page after the
+  security key is on another site, and the password was accepted before the
+  passkey was asked for, as before a TOTP code.
 - **After a password submission, keep ending such a move `left-origin`** (the
   rule before 21:18 UTC on 2026-10-12). Not chosen: on モッピー the signed-in
   page is on another host, so the login never completed and held the site in
@@ -548,27 +548,26 @@ chose to fix them now; the SSO policy itself is recorded separately.
   field, code input or CAPTCHA.** Rejected by the owner (21:18 UTC): a page that
   waits for an approval in an app, or an error page, shows none of them and
   would complete.
-- **After a password submission, watch the new page for 10 minutes**
-  (「10分見守る」 on the owner's card): read the new page for 10 minutes, as a
-  login is watched after a `challenge`
-  ([ADR 0027](0027-per-account-login-routes.md)), and complete on evidence or
-  the judge. The card noted that it could also complete after a second factor on
-  the new page, and that it was the largest change. The owner chose 「AI判定」
-  instead.
+- **After a password submission, watch the new page for 10 minutes** ("watch for
+  10 minutes" on the owner's card): read the new page for 10 minutes, as a login
+  is watched after a `challenge` ([ADR 0027](0027-per-account-login-routes.md)),
+  and complete on evidence or the judge. The card noted that it could also
+  complete after a second factor on the new page, and that it was the largest
+  change. The owner chose "AI judgement" instead.
 - **Release the origin hold on `left-origin`.** Rejected after a submission:
   moving to another origin is not proof of success (an identity provider can
   forward to a second factor on another origin, or to an error page). Another
   tab could then submit the same password again, adding second-factor prompts or
   locking the account. Accepted when nothing was submitted (owner, 2026-11-09
-  11:08 UTC, 「すぐ開放していい」): on 2026-11-06 at 21:40 UTC in the owner's
-  Chrome, a Resend login whose tab was sent to another page while its first step
-  filled the email address ended `left-origin` with no submission, and a new
-  tab's login was refused `origin-busy` for 5 minutes. Only a submission (a
-  click, or a fill whose step submits) counts; a filled username or password
-  whose button was never pressed sent nothing to the site. A fill the page may
-  submit by itself (a software keyboard's keys before its submit, or a TOTP
-  code, ADR 0067 and ADR 0027) still holds when the tab leaves while it runs,
-  since a PIN pad may have submitted at its last key. The outcome stays
+  11:08 UTC, "it may be released right away"): on 2026-11-06 at 21:40 UTC in the
+  owner's Chrome, a Resend login whose tab was sent to another page while its
+  first step filled the email address ended `left-origin` with no submission,
+  and a new tab's login was refused `origin-busy` for 5 minutes. Only a
+  submission (a click, or a fill whose step submits) counts; a filled username
+  or password whose button was never pressed sent nothing to the site. A fill
+  the page may submit by itself (a software keyboard's keys before its submit,
+  or a TOTP code, ADR 0067 and ADR 0027) still holds when the tab leaves while
+  it runs, since a PIN pad may have submitted at its last key. The outcome stays
   `left-origin`. Widened on 2026-11-28 (#1847, an agent's change applying this
   rule, not confirmed by the owner separately): a login that sent nothing but
   its account identifier before its stop (ADR 0036) holds nothing either, though
@@ -590,15 +589,15 @@ chose to fix them now; the SSO policy itself is recorded separately.
 
 ## Amendment 2026-11-08: one move rule for every sign-in method
 
-Accepted by the owner on 2026-11-08: 「B: 静かなページなら成功」 on a decision
-card at 02:58 UTC, after the agent's proposal to use one rule for the password
-and the passkey (「パスワードとパスキーで分ける意味は？」), then
-「同様に意味もなく認証方法で分けてあるのを すべて直して」. Evidence: in the
-owner's Chrome on `8364867e` at 16:27 UTC on 2026-11-07, a Logi ID login on the
-`passkey` route answered its passkey for RP ID `id.logi.com`, the tab moved to
-the signed-in `www.logicool.co.jp` 5 seconds later, and the login ended
-`left-origin` (`login.move` reason `no-factor`), as the same move after a
-password alone would have.
+Accepted by the owner on 2026-11-08: "B: a quiet page is a success" on a
+decision card at 02:58 UTC, after the agent's proposal to use one rule for the
+password and the passkey ("what is the point of treating the password and the
+passkey differently?"), then "likewise, fix everything that is split by sign-in
+method for no reason". Evidence: in the owner's Chrome on `8364867e` at 16:27
+UTC on 2026-11-07, a Logi ID login on the `passkey` route answered its passkey
+for RP ID `id.logi.com`, the tab moved to the signed-in `www.logicool.co.jp` 5
+seconds later, and the login ended `left-origin` (`login.move` reason
+`no-factor`), as the same move after a password alone would have.
 
 This replaces the RP ID condition of "A move after a passkey answer", the
 username and judge of "A move after a password submission" after a submitted

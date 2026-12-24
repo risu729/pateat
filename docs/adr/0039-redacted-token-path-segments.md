@@ -2,12 +2,11 @@
 
 Status: accepted by the owner on 2026-10-16 at 14:10 UTC. Asked whether login
 pages should get the same `[id]` replacement the signed-in judge already uses,
-the owner answered 「ログインページも同じ、というかすべてのページで同じでいい」
-(login pages the same; in fact the same on every page is fine). Implemented
-(local tests only; not yet checked on a real site). Replaces the implementation
-choice of [ADR 0016](0016-recipe-generation-trigger.md) made on 2026-10-11
-without an owner decision, that a page whose path may carry a token is never
-observed or sent, and extends the `[id]` rule of
+the owner answered "login pages the same; in fact the same on every page is
+fine". Implemented (local tests only; not yet checked on a real site). Replaces
+the implementation choice of [ADR 0016](0016-recipe-generation-trigger.md) made
+on 2026-10-11 without an owner decision, that a page whose path may carry a
+token is never observed or sent, and extends the `[id]` rule of
 [ADR 0029](0029-local-sign-in-state.md) ("Pages that could not be sent", owner,
 2026-10-12 19:23 UTC) from the judged page to every page, including its
 handlers.

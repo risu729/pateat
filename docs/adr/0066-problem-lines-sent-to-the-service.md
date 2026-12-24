@@ -10,14 +10,14 @@ decision cards, the owner answered the two remaining questions: the `info` lines
 that say why Pateat did nothing are sent too (option B), and the service keeps
 the lines a year like its other logs (option A). Earlier that day the owner had
 asked for work to go ahead on the most likely answer and be judged later
-(「フェーズは一旦無視して、ある程度決め打ちで進め、後から判断」). Which `info`
-events count as doing nothing, the limits and the redaction are an agent's
-choices, not confirmed by the owner. Implemented and deployed: production
-`problem_log` holds lines from the owner's devices (read 2026-11-06). Amends
-[ADR 0019](0019-local-diagnostics-and-logs.md) (logs are not synced) and
-[ADR 0055](0055-login-records-sent-to-the-service.md) (what a device sends).
-Amended on 2026-11-02: the profile setting described in ADR 0055's amendment of
-that day turns the sending off; it is on by default.
+("ignore the phases for now, go ahead on reasonable assumptions, and decide
+afterwards"). Which `info` events count as doing nothing, the limits and the
+redaction are an agent's choices, not confirmed by the owner. Implemented and
+deployed: production `problem_log` holds lines from the owner's devices (read
+2026-11-06). Amends [ADR 0019](0019-local-diagnostics-and-logs.md) (logs are not
+synced) and [ADR 0055](0055-login-records-sent-to-the-service.md) (what a device
+sends). Amended on 2026-11-02: the profile setting described in ADR 0055's
+amendment of that day turns the sending off; it is on by default.
 
 Amended on 2026-11-07 for
 [issue 1317](https://github.com/risu729/pateat/issues/1317): send only the final

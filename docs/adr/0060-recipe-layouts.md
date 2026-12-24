@@ -464,12 +464,12 @@ switch ran from the `passkey` route, so nothing typed the number or pressed
 discoverable, the form's `passkey` route was never chosen (ADR 0027), and the
 login took the `password` route instead.
 
-- **Decision (owner, 2026-11-18 02:16 UTC, option 「進める(今のレシピで)」 on
-  the card 「Qantas のパスキー→会員番号→CONTINUE を Pateat
-  が自動で進めますか」):** after the passkey button's click, the login switches
-  to the layout already learned for the step that asks for the account, fills
-  the identifier and presses Continue, and the page's passkey request is
-  answered with the login's item. No page is generated for it.
+- **Decision (owner, 2026-11-18 02:16 UTC, option "go ahead (with the current
+  recipe)" on the card "Should Pateat automatically go through Qantas's passkey
+  → membership number → CONTINUE?"):** after the passkey button's click, the
+  login switches to the layout already learned for the step that asks for the
+  account, fills the identifier and presses Continue, and the page's passkey
+  request is answered with the login's item. No page is generated for it.
 - **The layout the button leads to (agent's choice, details beyond the card):**
   another layout of the same recipe, of its revision or a newer one, starting on
   the button's path, with no passkey button of its own, no alternatives, no
@@ -543,7 +543,7 @@ login took the `password` route instead.
 
 Added after [#1716](https://github.com/risu729/pateat/issues/1716). The owner
 approved it on 2026-11-19 at 01:37 UTC on a decision card, choosing
-「同じフォームのURLを追加」 for the option "If it is the same form as before,
+"add the same form's URL" for the option "If it is the same form as before,
 add that URL to the current recipe. No AI call, and the two-step verification
 settings are carried over." The rules below marked as the agent's choice were
 taken for the most conservative reading and are not confirmed by the owner.

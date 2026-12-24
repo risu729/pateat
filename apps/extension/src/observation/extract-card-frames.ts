@@ -76,7 +76,7 @@ function contentOrigin(
 
 /**
  * The frame elements of a describing document, the top page or a frame of its site the
- * worker asked (ADR 0035 amendments of 2026-12-11, 「トップ側だけで判定」, and of
+ * worker asked (ADR 0035 amendments of 2026-12-11, "judge from the top page only", and of
  * 2026-12-18), for the card judgement, in page order, shadow trees included, up to `max`
  * (16 at most): each shown `<iframe>` or `<frame>` (`cardFrameShown`) as `frame:1`,
  * `frame:2`…, with its `title`, `id` and `name`, its box in CSS pixels of the top page's

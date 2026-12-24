@@ -1,7 +1,7 @@
 # ADR 0093: Use Recludat in a managed browser
 
 Status: accepted by the owner on 2026-12-20 at 11:35 UTC
-(「pateatに実装もしていいですよ」). The
+("you may implement it in Pateat too"). The
 [managed release amendment](#amendment-managed-releases-2026-12-20)
 adds a packaging tool. The extension adapter is implemented for
 synthetic use with an injected client. The installed extension still uses its
@@ -31,7 +31,7 @@ exclusion or select a passkey by a saved URL instead of its RP ID.
 Keep the existing local connection. A separately provisioned, trusted Pateat
 extension may instead use [Recludat](https://github.com/risu729/recludat).
 The owner chose access to the whole connected vault
-(「基本的にpateatからはvaultの中身すべてにアクセスできる設計でいい」).
+("basically, a design where Pateat can access everything in the vault is fine").
 This supersedes the narrower candidate visibility proposed in
 [issue 2142](https://github.com/risu729/pateat/issues/2142). The extension
 collects all pages of one catalog before applying its own settings. It can
@@ -45,13 +45,13 @@ password, account key, provider tokens, TOTP seeds or passkey private keys
 through this adapter. The settings and recipe service remains outside the
 vault path.
 
-The owner chose
-「確認なしでパスキー署名返していいし、マスターパスワードの再入力も不要。」 A
-selected passkey can therefore sign without another confirmation. Pateat keeps
-its existing default presence and verification flags and honors an explicit
-stricter setting. Neither flag proves an interactive ceremony. Managed
-connections omit the master password question even for a site with re-prompt
-enabled. Item choice and field restrictions still apply.
+The owner chose "It may return passkey signatures without confirmation, and
+re-entering the master password is not needed either." A selected passkey can
+therefore sign without another confirmation. Pateat keeps its existing default
+presence and verification flags and honors an explicit stricter setting. Neither
+flag proves an interactive ceremony. Managed connections omit the master
+password question even for a site with re-prompt enabled. Item choice and field
+restrictions still apply.
 
 An agent chose the
 [adapter interface](../architecture.md#managed-browser-backend) and its initial
@@ -60,13 +60,12 @@ decision authorizes neither live account access nor writes.
 
 ### Amendment: Managed releases (2026-12-20)
 
-The owner approved the first release condition at 19:10 UTC
-(「他は推奨案でいい。0.1.0のリリースタイミングもそれで」) and the managed
-packaging approach at 19:35 UTC
-(「それでいいよ。ビルド関連はこれで全部決まった？」). Publish the ordinary ZIP
-with its fixed extension ID and a separate managed CRX from the same commit and
-version on one immutable release. Wait for both builds and their acceptance
-checks before releasing `v0.1.0`.
+The owner approved the first release condition at 19:10 UTC ("the recommended
+options are fine for the rest. The 0.1.0 release timing too") and the managed
+packaging approach at 19:35 UTC ("that is fine. Is everything about the build
+decided now?"). Publish the ordinary ZIP with its fixed extension ID and a
+separate managed CRX from the same commit and version on one immutable release.
+Wait for both builds and their acceptance checks before releasing `v0.1.0`.
 
 Chrome on Linux can install a signed CRX without a store listing. Use a
 fresh key for each managed release and discard it after packing. Reuse those
@@ -90,8 +89,8 @@ extension does not authorize a managed host or a grant change.
 
 ### Amendment: Launch authorization without Native Messaging (2026-12-23)
 
-The owner chose at 13:26 UTC not to use Native Messaging (「使わない(12/16
-の案)」). The managed extension sends its requests to the
+The owner chose at 13:26 UTC not to use Native Messaging ("do not use it (the
+12/16 proposal)"). The managed extension sends its requests to the
 [Lustret](https://github.com/risu729/lustret) Worker itself, and the Worker
 decides whether to answer. It takes the container and the browser launch from
 what its own side attached to the connection, never from the request, and checks
@@ -110,11 +109,11 @@ in the guest.
 ### Amendment: Settings, recipes and codes in a managed browser (2026-12-23)
 
 At 21:21 UTC the owner chose that Pateat in Lustret's browser does the same as
-in ordinary Chrome (「普段の Chrome と同じ」). It reads and writes settings and
-recipes, fills codes sent by mail and SMS, and may have a new site analysed at
-the owner's cost. The owner chose this knowing that whoever takes over Lustret
-gets both the passwords and the codes. The two rejected options were to leave
-codes to the agent, and to only read settings and recipes.
+in ordinary Chrome ("the same as the usual Chrome"). It reads and writes
+settings and recipes, fills codes sent by mail and SMS, and may have a new site
+analysed at the owner's cost. The owner chose this knowing that whoever takes
+over Lustret gets both the passwords and the codes. The two rejected options
+were to leave codes to the agent, and to only read settings and recipes.
 
 The managed extension sends these requests to the Lustret Worker, as it does for
 the vault. After the same launch checks, Lustret forwards them to the
@@ -149,7 +148,7 @@ connection or another account to complete an operation. See the
 
 ### Amendment: Catalog reuse (2026-12-20)
 
-The owner approved reuse at 20:02 UTC (「そうね、それがよさそう。」).
+The owner approved reuse at 20:02 UTC ("Yes, that sounds good.").
 Keep a complete, verified metadata catalog in trusted extension memory per
 connection and launch. Recheck freshness and revocation on every choice,
 including a default, a sole candidate or no match. Fetch all pages on first

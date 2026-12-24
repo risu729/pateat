@@ -1,22 +1,22 @@
 # ADR 0083: Clef first for sign-in forms, Claude when Clef abstains
 
 Status: accepted by the owner on 2026-11-04. The owner agreed to the design at
-05:56 UTC (「それでいいと思う」): Clef answers a sign-in form at a threshold of
-0.7, and Claude answers when Clef abstains. At 05:59 UTC the owner decided how
-it is paid and called
-(「clefはclaudeと同様のコスト負担で。とりあえずローカルからはトークンで、サーバーからならworkersなのでそのまま繋げるはず」):
-Clef's cost is carried the way Claude's is, a device calls it with a Cloudflare
-token, and the service calls it through its Workers AI binding. Details marked
-"chosen by an agent" were not asked. The questions and the decision role are
-implemented in `packages/inference` (`buildFieldQuestions`,
-`createFieldMappingDecider`, `createClefBindingModel`), and the service asks
-Clef through its binding (`sendClefCall` in `services/api/src/claude/calls.ts`).
-A device without a pairing asks Clef with its own Cloudflare token (`callModel`
-in `apps/extension/src/service/device-generation.ts`), and so does a paired
-device with its own key, through the device-model protocol (`deviceClefRelay` in
-`calls.ts`; the owner, 09:32 UTC:
-「clefも同じようにしたらいいのでは？ペアリング有無関わらず」). Amends
-[ADR 0003](0003-service-and-ai.md) and
+05:56 UTC ("I think that is fine"): Clef answers a sign-in form at a threshold
+of 0.7, and Claude answers when Clef abstains. At 05:59 UTC the owner decided
+how it is paid and called ("Clef's cost is carried the same way as Claude's. For
+now use a token from local, and from the server it is Workers, so it should
+connect as it is"): Clef's cost is carried the way Claude's is, a device calls
+it with a Cloudflare token, and the service calls it through its Workers AI
+binding. Details marked "chosen by an agent" were not asked. The questions and
+the decision role are implemented in `packages/inference`
+(`buildFieldQuestions`, `createFieldMappingDecider`, `createClefBindingModel`),
+and the service asks Clef through its binding (`sendClefCall` in
+`services/api/src/claude/calls.ts`). A device without a pairing asks Clef with
+its own Cloudflare token (`callModel` in
+`apps/extension/src/service/device-generation.ts`), and so does a paired device
+with its own key, through the device-model protocol (`deviceClefRelay` in
+`calls.ts`; the owner, 09:32 UTC: "why not do the same for Clef? Whether paired
+or not"). Amends [ADR 0003](0003-service-and-ai.md) and
 [ADR 0014](0014-claude-generation-provider.md). Amended on 2026-11-23 by
 [ADR 0035](0035-page-kinds-per-site.md#amendment-2026-11-23-a-custom-field-in-a-sign-ins-password-input):
 Clef's plan follows the same custom-field rule as a generated sign-in. Amended

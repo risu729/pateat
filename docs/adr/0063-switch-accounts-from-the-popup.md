@@ -7,18 +7,20 @@ Status: accepted by the owner on 2026-10-23 and implemented in
 later. On 2026-10-23:
 
 - 11:57 UTC (20:57 JST): build the switch in the same pull request as ADR 0062
-  (「切替は一緒にやってしまいましょう」).
-- 11:58 UTC (20:58 JST), how Pateat logs out
-  (「方法1でいいです。ただし、多くなりそうなので、機械的にログアウトがどれかはっきりわかるときは送らないようにしたい。…ログアウトっぽいボタンを押して一定時間(5秒とか？)反応が無ければAIに送る感じで」):
+  ("let's do the switch together with it").
+- 11:58 UTC (20:58 JST), how Pateat logs out ("method 1 is fine. But there may
+  be many, so I want nothing sent when it is mechanically clear which one is the
+  logout. … Something like pressing the button that looks like a logout, and
+  sending it to the AI if nothing happens for a set time (5 seconds or so?)"):
   through the model, but a clear match of a logout control in the page is
   clicked first without a model call; when the page shows no reaction within
   about 5 seconds, several controls match, or a menu or dialog opens, the page
   goes to the model, with the local click.
 - 11:59 UTC (20:59 JST), how long a pick that is not made the default lasts
-  (「既定にするがオフの時は、毎回聞く、でいいです。自動ログインできない」): the
-  site asks every time, logging in by itself no more, until a pick is made the
-  default or the saved default changes. This replaces the proposal's pick kept
-  for the browser session.
+  ("when 'make default' is off, asking every time is fine. Automatic login is
+  not possible then"): the site asks every time, logging in by itself no more,
+  until a pick is made the default or the saved default changes. This replaces
+  the proposal's pick kept for the browser session.
 
 Builds the account switch that
 [ADR 0021](0021-account-choice-outside-settings.md#later) kept for later and

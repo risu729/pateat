@@ -1,13 +1,13 @@
 # ADR 0089: An identifier split over several inputs
 
 Status: accepted by the owner on 2026-11-21 (decision card answered option A at
-19:00 UTC), with the condition written at 18:59:58 UTC:
-「Aでいいと思うが、1桁ずつのtotpとは別のものとして扱ってね。判定とか。入力とかで共通化はしていいけど」
-(A is fine, but treat it as something separate from the one-digit-per-input
-TOTP: its detection and so on. Sharing the typing code is fine). Implemented;
-local and synthetic tests only, not yet tried on the real page. Found on
-ゆうちょダイレクト ([#1758](https://github.com/risu729/pateat/issues/1758)).
-Amends [ADR 0016](0016-recipe-generation-trigger.md) (a page that asks for an
+19:00 UTC), with the condition written at 18:59:58 UTC: "I think A is fine, but
+treat it as something separate from TOTP with one digit per box, for the
+judgement and so on. Sharing code for the filling and the like is fine".
+Implemented; local and synthetic tests only, not yet tried on the real page.
+Found on ゆうちょダイレクト
+([#1758](https://github.com/risu729/pateat/issues/1758)). Amends
+[ADR 0016](0016-recipe-generation-trigger.md) (a page that asks for an
 identifier alone), [ADR 0018](0018-recipe-generation-route.md) (what a plan's
 field and action may be) and
 [ADR 0064](0064-enter-in-a-form-without-a-button.md) (where Enter is pressed);

@@ -3,42 +3,43 @@
 Status: accepted by the owner on 2026-10-23 and implemented in
 [PR #866](https://github.com/risu729/pateat/pull/866). On 2026-10-22 (11:37 UTC,
 20:37 JST) the owner asked to drop the rule that Pateat does not log in by
-itself after a logout (「バグの温床なのでやめたい」), to log in automatically
-whenever a login page is entered, and to add a button that pauses automatic
-login for a while, designed together with account switching
+itself after a logout ("I want to stop doing it, as it breeds bugs"), to log in
+automatically whenever a login page is entered, and to add a button that pauses
+automatic login for a while, designed together with account switching
 ([ADR 0063](0063-switch-accounts-from-the-popup.md)). A reviewed proposal asked
 its questions by decision card; before they were answered, the owner asked on
 2026-10-23 (05:28 UTC, 14:28 JST) to build on the likely answers and decide
-later (「フェーズは一旦無視して、ある程度決め打ちで進め、後から 判断」). Then,
-on 2026-10-23:
+later ("ignore the phases for now, go ahead on reasonable assumptions, and
+decide afterwards"). Then, on 2026-10-23:
 
 - 11:54 UTC (20:54 JST), A and C, by a card tap: log in again after a logout,
-  with the repeat guard (「自動ログイン + 歯止め」, over asking when a later
+  with the repeat guard ("automatic login + a guard", over asking when a later
   step starts and keeping the current rule).
 - 11:55 UTC (20:55 JST), B: the remaining asks fill the page once without
-  pressing, as before
-  (「追加認証は入力だけするんじゃないの？それと同じではないですか？」, the same
-  as [ADR 0035](0035-page-kinds-per-site.md)'s `confirm` pages); the recommended
-  option, asking without filling, was not taken.
+  pressing, as before ("doesn't additional authentication only fill? Isn't this
+  the same as that?", the same as [ADR 0035](0035-page-kinds-per-site.md)'s
+  `confirm` pages); the recommended option, asking without filling, was not
+  taken.
 - 11:56 UTC (20:56 JST), D: on a paused site, a passkey request the person
   starts opens the account chooser, with the site default treated as unset, and
-  nothing logs in automatically
-  (「これはアカウント選択画面を出すようにしましょう。既定がunsetされたという扱いでいい
-  し、あと自動ログインは基本的に一切しない」).
+  nothing logs in automatically ("let's show the account selection screen here.
+  It can be treated as if the default had been unset, and basically no automatic
+  login at all").
 - 11:56–11:57 UTC (20:56–20:57 JST), E: a setting for private windows, off by
-  default
-  (「incognitoで一括して自動ログインを永久に止める設定は作っておきましょうか」
-  「incognitoでも入力するか、既定オフみたいなことね」).
+  default ("let's make a setting that permanently stops automatic login in
+  incognito as a whole" and "that is, something like 'fill in incognito too',
+  off by default").
 - 12:00 UTC (21:00 JST), D, by a card: the pause covers the whole site, and its
-  length is chosen when pressing it (「サイト全体・押すとき選ぶ」). At 12:01 UTC
-  (21:01 JST):
-  「ブラウザを閉じるまで、は、オンにもどすまで、にしましょう。既存の対象外にする設定と一緒にして。細かい挙動の差分は基本的に不要なのでいいです。」,
-  so the lengths are 10 minutes, 1 hour and "Until turned back on", which is the
+  length is chosen when pressing it ("the whole site, chosen when pressing"). At
+  12:01 UTC (21:01 JST): "let's make 'until the browser closes' 'until it is
+  turned back on'. Combine it with the existing setting that excludes a site.
+  Small differences in behavior are basically not needed, so that is fine.", so
+  the lengths are 10 minutes, 1 hour and "Until turned back on", which is the
   existing site exclusion. By a card at 12:14 UTC (21:14 JST), the exclusion now
-  pauses instead of turning Pateat off on the site
-  (「対象外も一時停止の動きに」), and the popup's "Pateat on this site" switch
-  and the pause button become one control whose rule is the registrable site
-  with its subdomains.
+  pauses instead of turning Pateat off on the site ("make excluded sites behave
+  like paused ones too"), and the popup's "Pateat on this site" switch and the
+  pause button become one control whose rule is the registrable site with its
+  subdomains.
 
 Replaces
 [ADR 0021 D](0021-account-choice-outside-settings.md#d-after-a-logout-choose-again-detection-l1)
@@ -69,7 +70,7 @@ one-time popup login.
 
 Amended on 2026-12-19 by
 [ADR 0049](0049-start-at-a-later-step.md#amendment-2026-12-19-a-start-at-a-passkey-handler)
-(owner, 16:00 UTC, decision card 「A: パスキー分岐から始める」): a recipe's
+(owner, 16:00 UTC, decision card "A: start from the passkey branch"): a recipe's
 `passkey` handler shown alone, which may start a login, counts in A as a first
 step shown again after a finished login. It never ends a watched login or
 releases a stopped one.
@@ -137,8 +138,8 @@ just failed:
 
 - a rejected password (`credential-rejected`, or the sign-in form shown again
   after the password): every tab of the site asks and none offers a pick
-  (`rejectedElsewhere`), as the owner chose on 2026-10-13 (「他のタブも聞く」);
-  kept in `pateat.login-rejected-asks.v1`;
+  (`rejectedElsewhere`), as the owner chose on 2026-10-13 ("other tabs ask
+  too"); kept in `pateat.login-rejected-asks.v1`;
 - a login stopped after a submission (`pateat.login-stopped-asks.v1`, ADR 0021
   D, 2026-10-12);
 - a watched login abandoned (`challenge-abandoned`, `watch-abandoned`,
@@ -342,18 +343,18 @@ session.
 
 ## Amendment 2026-11-08: a pick takes its usual route
 
-Owner, 2026-11-08 at 02:58 UTC,
-「同様に意味もなく認証方法で分けてあるのをすべて直して」. A pick on a paused
-site logged in only on the `password` route, so an item that holds a passkey but
-no password was refused even on a recipe with a passkey button. The pause keeps
-Pateat from signing without a choice; the pick is that choice, and while its
-login runs the bridge signs the request of the login's own step with the picked
-item without a chooser (ADR 0027). Now the pick takes the route any pick takes,
-the `passkey` route when the item and the recipe fit it. The page's own passkey
-requests outside a login are still handed on or open the chooser as above, and
-an item without a password that cannot take the `passkey` route (no passkey
-button on the recipe, no discoverable passkey on the item, or the site's passkey
-requests going to the browser) is still refused `paused-no-password`.
+Owner, 2026-11-08 at 02:58 UTC, "likewise, fix everything that is split by
+sign-in method for no reason". A pick on a paused site logged in only on the
+`password` route, so an item that holds a passkey but no password was refused
+even on a recipe with a passkey button. The pause keeps Pateat from signing
+without a choice; the pick is that choice, and while its login runs the bridge
+signs the request of the login's own step with the picked item without a chooser
+(ADR 0027). Now the pick takes the route any pick takes, the `passkey` route
+when the item and the recipe fit it. The page's own passkey requests outside a
+login are still handed on or open the chooser as above, and an item without a
+password that cannot take the `passkey` route (no passkey button on the recipe,
+no discoverable passkey on the item, or the site's passkey requests going to the
+browser) is still refused `paused-no-password`.
 
 ## Amendment 2026-11-11: explicit one-time login
 

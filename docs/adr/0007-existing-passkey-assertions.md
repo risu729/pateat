@@ -383,24 +383,23 @@ later per-site setting supplies the policy without changing admission or
 assertion code; until then every claimed request uses the initial policy (but
 see the amendment below).
 
-Amended on 2026-11-02 (owner, 07:51 UTC: 「追加だけして、既定は今まで通」, add
-the setting with the default unchanged): the settings page's Passkeys section
-has two checkboxes, "Answer passkey requests without a click on the page"
-(presence `always` when checked, `activation` when not) and "Tell sites that you
-were verified" (verification `always` or `never`). Both are checked by default,
-the initial policy. The policy is the profile setting `passkeyPolicy`, synced
-with the profile ([ADR 0024](0024-settings-profiles.md); owner, 09:48 UTC:
-settings sync by default), such as
-`{ "presence": "activation", "verification": "never" }`, and absent while both
-are `always`. One policy covers every site rather than one per site (an agent's
-choice). The worker reads it for each request, so a change applies to the next
-one. Settings that cannot be read give `activation` and `never`. While either is
-off, page-load and executor-triggered requests or UV-required requests go to the
-browser, so Pateat's own passkey logins there need the person: a login whose
-recipe presses a passkey button still takes that route, and the browser's prompt
-opens. A cancel the page sends while the policy is read is kept, so that request
-ends cancelled. The probe build, for synthetic tests only, keeps its own policy
-and ignores this setting.
+Amended on 2026-11-02 (owner, 07:51 UTC: "just add it, and keep the default as
+it has been"): the settings page's Passkeys section has two checkboxes, "Answer
+passkey requests without a click on the page" (presence `always` when checked,
+`activation` when not) and "Tell sites that you were verified" (verification
+`always` or `never`). Both are checked by default, the initial policy. The
+policy is the profile setting `passkeyPolicy`, synced with the profile
+([ADR 0024](0024-settings-profiles.md); owner, 09:48 UTC: settings sync by
+default), such as `{ "presence": "activation", "verification": "never" }`, and
+absent while both are `always`. One policy covers every site rather than one per
+site (an agent's choice). The worker reads it for each request, so a change
+applies to the next one. Settings that cannot be read give `activation` and
+`never`. While either is off, page-load and executor-triggered requests or
+UV-required requests go to the browser, so Pateat's own passkey logins there
+need the person: a login whose recipe presses a passkey button still takes that
+route, and the browser's prompt opens. A cancel the page sends while the policy
+is read is kept, so that request ends cancelled. The probe build, for synthetic
+tests only, keeps its own policy and ignores this setting.
 
 ## Alternatives
 

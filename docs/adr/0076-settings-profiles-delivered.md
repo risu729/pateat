@@ -58,17 +58,18 @@ warning.
   when there is only one, so a reinstalled agent browser never takes the local
   browser's wider settings silently (ADR 0024).
 - The extension's settings page then asks which profile the device uses, with a
-  choice to create a new one named after the device by default (owner, Q4:
-  「新しいプロファイルを 作成、とかもできるようにいて」). A new profile has no
+  choice to create a new one named after the device by default (owner, Q4: "make
+  it possible to create a new profile and so on, too"). A new profile has no
   document until the device's first sync, which uploads the device's own
   exclusions and saved accounts into it (`newProfile: true` on
   `GET /v1/settings`).
 - Choosing an existing profile replaces the device's exclusions, allowed sites
   ([ADR 0077](0077-allowed-sites.md)), sites that ask for the master password
-  and saved accounts with the profile's (owner, Q4: 「サービスのほうを使う」).
-  When the device holds any, or has the allowed sites on, the page first shows a
+  and saved accounts with the profile's (owner, Q4: "use the service's"). When
+  the device holds any, or has the allowed sites on, the page first shows a
   warning with their counts and three buttons: **Pair and replace**,
-  **Create a new profile instead** and **Back** (owner, Q4: 「警告画面はいる」).
+  **Create a new profile instead** and **Back** (owner, Q4: "the warning screen
+  is needed").
 - Bindings belong to the owner, so they keep merging both ways when a device
   adopts a profile (implementation).
 

@@ -10,13 +10,12 @@ vaultwarden server. (make this clear, the only supported one is the latest
 one)." Replaces "Vaultwarden support is later work" (owner, 2026-10-11).
 Decision 5 was accepted at 22:34 UTC: asked whether Pateat should send email
 two-step codes like the official extension, by a button, or not at all, the
-owner wrote 「テストじゃなくてもそれないと困らないか？そうなら実装して」
-(wouldn't it be a problem without it, even outside tests? if so, implement it),
-read as "like the official extension". Decision 6 was accepted at 22:40 UTC by a
-card tap: offered Mailpit and the in-process `smtp-server` library, with
-`smtp-server` recommended, the owner picked Mailpit. All six decisions are
-implemented, and CI tests Pateat against the pinned Vaultwarden image
-(`tests/vaultwarden/`, `tests/extension/vaultwarden.spec.ts`). Unknown-key
+owner wrote "wouldn't it be a problem without it, even outside tests? if so,
+implement it", read as "like the official extension". Decision 6 was accepted at
+22:40 UTC by a card tap: offered Mailpit and the in-process `smtp-server`
+library, with `smtp-server` recommended, the owner picked Mailpit. All six
+decisions are implemented, and CI tests Pateat against the pinned Vaultwarden
+image (`tests/vaultwarden/`, `tests/extension/vaultwarden.spec.ts`). Unknown-key
 handling outside nested cipher objects (legacy flat `data`) and the exact
 message list in decision 4 are the agent's reading of the answers, not confirmed
 by the owner. The

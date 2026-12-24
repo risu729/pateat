@@ -5,9 +5,9 @@ the proposal: treat the account as signed in, leave the page as it is and press
 nothing. Implemented (local tests and a paid judge benchmark on hand-built
 pages; not checked on a real site). A first version that pressed a learned
 button (option A, below) was built ahead of the decision under the owner's
-2026-10-23 rule to set the phases aside and decide afterwards
-("フェーズは一旦無視して、ある程度決め打ちで進め、後から判断") and was replaced
-before merging. The proposal, in Japanese, is
+2026-10-23 rule to set the phases aside and decide afterwards ("ignore the
+phases for now, go ahead on reasonable assumptions, and decide afterwards") and
+was replaced before merging. The proposal, in Japanese, is
 `designs/optional-page-after-login-proposal-ja.md` in the project files. Amends
 [ADR 0029](0029-local-sign-in-state.md) (a new judge answer and its outcome) and
 [ADR 0027](0027-per-account-login-routes.md) (a watched login completes on it).
@@ -172,25 +172,23 @@ Before this ADR (read from the code on 2026-10-23):
 
 ## Amendment 2026-11-08: a passkey answer counts as the sent credential
 
-Owner, 2026-11-08 at 02:58 UTC,
-「同様に意味もなく認証方法で分けてあるのをすべて直して」 after choosing one move
-rule for every sign-in method (ADR 0022's amendment of that day). Decision 3's
-"the `passkey` route never completes on `optional`" had no reason of its own: it
-followed ADR 0027's settlement of that route, which ADR 0029's amendment of
-2026-10-24 already replaced for undecided pages. Now Pateat's answer to the
-passkey request of the attempt's step counts as its sent credential, as a
-submitted password or TOTP code does, on any route, so an `optional` page after
-that answer completes the login under the same conditions; before it, the page
-is still not known to be signed in. A move judged `optional` (ADR 0022) counts
-the answer the same way.
+Owner, 2026-11-08 at 02:58 UTC, "likewise, fix everything that is split by
+sign-in method for no reason" after choosing one move rule for every sign-in
+method (ADR 0022's amendment of that day). Decision 3's "the `passkey` route
+never completes on `optional`" had no reason of its own: it followed ADR 0027's
+settlement of that route, which ADR 0029's amendment of 2026-10-24 already
+replaced for undecided pages. Now Pateat's answer to the passkey request of the
+attempt's step counts as its sent credential, as a submitted password or TOTP
+code does, on any route, so an `optional` page after that answer completes the
+login under the same conditions; before it, the page is still not known to be
+signed in. A move judged `optional` (ADR 0022) counts the answer the same way.
 
 ## Amendment 2026-11-22: a native login presses Yes on a stay-signed-in question
 
-Owner, 2026-11-22 at 20:32 UTC, choosing 「SSO と同じ条件
-(見出し、ユーザー名の表示、Yes ボタン 1 つ)
-で押します。条件が合わなければ今と同じく本人待ちです。」 Implemented, with local
-runtime tests and Chromium component tests on a synthetic page; not checked on a
-real site.
+Owner, 2026-11-22 at 20:32 UTC, choosing "Press it under the same conditions as
+SSO (the heading, the username shown, one Yes button). If the conditions are not
+met, it waits for the person as now." Implemented, with local runtime tests and
+Chromium component tests on a synthetic page; not checked on a real site.
 
 Evidence, 2026-11-21 on the production build
 ([issue #1772](https://github.com/risu729/pateat/issues/1772)): UNSW Connect

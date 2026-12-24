@@ -1,8 +1,8 @@
 # ADR 0090: A click layer named by the text laid over it
 
 Status: accepted by the owner on 2026-11-28 (decision card answered
-"採用して実装する" at 00:53 UTC). At 00:54 UTC the owner added
-「クリック時の照合も入れて。」 (also check at click time). Implemented. Tested
+"adopt and implement" at 00:53 UTC). At 00:54 UTC the owner added
+"also check at click time". Implemented. Tested
 only with local and synthetic tests; not yet tried on the real page. Found on
 UNSW's Endeavour sign-in (`https://unsw.openacademies.com/Apps/Endeavour/`).
 Amends [ADR 0018](0018-recipe-generation-route.md) (what a plan's action may

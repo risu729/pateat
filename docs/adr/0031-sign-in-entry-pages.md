@@ -132,16 +132,16 @@ The owner decided on 2026-10-12:
 
 - 03:31 UTC: prompts stay short and language-neutral.
 - 04:36 UTC: Pateat never records the person's own clicks or input to build
-  recipes ("操作を覚える、みたいなのはスコープ外"); what a page is and what it
-  offers is judged by the AI first, as in ADR 0028.
+  recipes ("things like learning the person's operations are out of scope");
+  what a page is and what it offers is judged by the AI first, as in ADR 0028.
 - 06:26 UTC: on pixiv's top page Pateat presses "Login" itself to reach the real
   login page. It never presses "Create account" or a sign-in through another
   service.
-- 06:53 UTC (decision card, option 「戻り先つきだけ」, "only with a return
-  target"): Pateat presses only when the site sent the visitor to the page to
-  sign in first, shown by a query value that names another path of the same
-  site, such as `return_to=/bookmark_new_illust.php` on pixiv. A manual logout
-  that lands on the bare top page is never undone.
+- 06:53 UTC (decision card, option "only with a return target"): Pateat presses
+  only when the site sent the visitor to the page to sign in first, shown by a
+  query value that names another path of the same site, such as
+  `return_to=/bookmark_new_illust.php` on pixiv. A manual logout that lands on
+  the bare top page is never undone.
 
 The approved proposal's design follows. The press only opens the site's login
 page. It reads no vault field and fills nothing. The page it leads to logs in
@@ -502,7 +502,7 @@ information unless there is a sound reason, and a reasoned difference is
 recorded. An entry page was sent without the vault being read, so its text was
 not run through `withoutUsernames` as a page sent for generation and a judged
 page are, though a signed-out page may still greet a remembered account by name.
-The owner chose "ユーザー名だけ隠す" (11:48 UTC). The worker keeps the vault
+The owner chose "hide only the username" (11:48 UTC). The worker keeps the vault
 items that matched the page when the entry was offered (the match
 `no-vault-match` checks), reads their usernames one at a time once the page is
 described, and hides them by generation's rule: each place in the title,

@@ -3,13 +3,13 @@
 Status: accepted by the owner on 2026-10-18 at 01:38 UTC, on a decision card
 that chose option B of the proposal
 `designs/method-choice-after-identifier-proposal-ja.md` in the project files,
-「判定 AI がパスワードへ進むボタンを覚える」 (the judge learns a button that
-goes on to the password). The proposal was reviewed twice against the code by
-another AI before it was put to the owner. The owner was not asked the
-proposal's second question separately, so passkey buttons stay as they are (see
-[Unchanged](#unchanged)). Implemented (local tests only; not yet checked on a
-real site). Amends [ADR 0027](0027-per-account-login-routes.md) (a third handler
-kind, what the judge may name, and the order of handlers shown together) and
+"the judge learns a button that goes on to the password". The proposal was
+reviewed twice against the code by another AI before it was put to the owner.
+The owner was not asked the proposal's second question separately, so passkey
+buttons stay as they are (see [Unchanged](#unchanged)). Implemented (local tests
+only; not yet checked on a real site). Amends
+[ADR 0027](0027-per-account-login-routes.md) (a third handler kind, what the
+judge may name, and the order of handlers shown together) and
 [ADR 0018](0018-recipe-generation-route.md) (a continuation after that handler's
 click). Amended on 2026-10-19 by the owner (01:26 UTC, option A1): the handler's
 button may be named by its accessible name, and the Context's "Password" and
@@ -232,7 +232,7 @@ amendment). This ADR does not amend ADR 0036.
 
 Accepted by the owner on 2026-10-19 at 01:26 UTC, on a decision card that chose
 option A1 of the proposal `designs/select-by-accessible-name-proposal-ja.md` in
-the project files, 「A1 名前で区別」 (tell them apart by name). Another AI
+the project files, "tell them apart by name". Another AI
 checked the proposal against the code (main `440bc8a`) before it was put to the
 owner. Option A2 was not chosen. Implemented (local tests only; not yet checked
 on a real site). Also amends [ADR 0037](0037-fields-by-visible-name.md) (a
@@ -379,7 +379,7 @@ change, the agent also chose, likewise unconfirmed:
 ## Amendment: a login form's button named only by its accessible name
 
 Accepted by the owner on 2026-10-23 at 11:52 UTC, on a decision card that chose
-option A, 「採用 (#882 をマージ)」, over B (a new locator for the form's submit
+option A, "adopt (merge #882)", over B (a new locator for the form's submit
 button) and C (keep it as is). An agent proposed it after the owner said on
 2026-10-23 at 05:28 UTC to go ahead with such fixes on an assumed decision and
 judge them afterwards; another AI reviewed the design and the code before the

@@ -4,20 +4,21 @@ Status: accepted by the owner on 2026-10-23 at 12:28 UTC, choosing option A:
 press the page's own on-screen keys (setting the field's value, B, and leaving
 these pages to the person, C, were the other options). Built ahead of the
 decision on the owner's 2026-10-23 rule to set the phases aside, proceed on the
-most likely answer and decide afterwards
-(「フェーズは一旦無視して、ある程度決め打ちで進め、後から判断という今あるprたちと同じ例外扱いで」);
-the plan's phase 4 item on entering a value on a page's software keyboard is the
-owner's (2026-10-17 03:35 UTC). On 2026-10-23 at 13:01 UTC the owner also chose,
-on two cards: a keypad that leaves the visible field unchanged gets no press
-past the first (the check after each press stays), and option B for keypads
-without a unique `id` or `data-testid`: they may be named by a class or by their
-position when that names them alone at run time, letters-only keyboards count,
-and date pickers, pagination and `A`-`Z` index bars are kept out by general
-structural guards. The other choices below are an agent's defaults. Amends
-[ADR 0010](0010-inference-field-hints.md) (a read-only field beside a keypad is
-described), [ADR 0016](0016-recipe-generation-trigger.md) (such a password field
-is a sign-in input) and [ADR 0029](0029-local-sign-in-state.md) (such a field
-counts in the signs of a failure and S2),
+most likely answer and decide afterwards ("with the same exception as the
+current PRs: ignore the phases for now, go ahead on reasonable assumptions, and
+decide afterwards"); the plan's phase 4 item on entering a value on a page's
+software keyboard is the owner's (2026-10-17 03:35 UTC). On 2026-10-23 at 13:01
+UTC the owner also chose, on two cards: a keypad that leaves the visible field
+unchanged gets no press past the first (the check after each press stays), and
+option B for keypads without a unique `id` or `data-testid`: they may be named
+by a class or by their position when that names them alone at run time,
+letters-only keyboards count, and date pickers, pagination and `A`-`Z` index
+bars are kept out by general structural guards. The other choices below are an
+agent's defaults. Amends [ADR 0010](0010-inference-field-hints.md) (a read-only
+field beside a keypad is described),
+[ADR 0016](0016-recipe-generation-trigger.md) (such a password field is a
+sign-in input) and [ADR 0029](0029-local-sign-in-state.md) (such a field counts
+in the signs of a failure and S2),
 [ADR 0021](0021-account-choice-outside-settings.md) (a fill-only login ends
 before a keypad fill) and [ADR 0027](0027-per-account-login-routes.md) (a keypad
 that submits by itself is taken as a code that does). Revised on 2026-10-23

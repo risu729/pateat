@@ -75,8 +75,8 @@ source does not satisfy this gate.
 The [extension release workflow](delivery.md#extension-releases) attaches only
 the ZIP, the managed CRX and `SHA256SUMS` to each GitHub Release; the owner
 chose the smallest release that matches common practice over packing every
-dependency's source (2026-11-03 12:45 UTC:
-「一般より手厚くするの不要なため、できるだけ配布物が小さくなるようにして」). It
+dependency's source (2026-11-03 12:45 UTC: "there is no need to provide more
+than is common, so make the distributed files as small as possible"). It
 replaced an archive of the revision, the SDK's upstream archive and the registry
 tarball of every bundled package (about 24 MB), which went further than other
 projects. The release text links:
@@ -92,4 +92,4 @@ projects. The release text links:
 - `bun.lock`, in the tag archive, for the version of every other package.
 
 Releases and their files are kept forever (owner, 2026-11-03 12:34 UTC,
-"ずっと残す").
+"keep them forever").

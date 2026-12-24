@@ -1,13 +1,12 @@
 # ADR 0079: A chooser layout holds the passkey button shown beside its list
 
-Status: accepted by the owner on 2026-10-25 (00:16 UTC, decision card
-「パスキーボタンの横に一覧があるページを、どう直しますか?」, option 「案 A:
-一覧にボタンを持たせる」), after the owner asked at 2026-10-24 22:44 UTC for the
-replacement of the button by a list to be fixed
-(「これは修正すべきだと思いますが、どうすればいい？」). The proposal the owner
-read is `designs/passkey-beside-list-proposal-ja.md` in the project files.
-Amends [ADR 0053](0053-passkey-only-generation.md) (decision 7's
-implementation),
+Status: accepted by the owner on 2026-10-25 (00:16 UTC, decision card "How
+should pages with a list beside the passkey button be fixed?", option "option A:
+give the list the button"), after the owner asked at 2026-10-24 22:44 UTC for
+the replacement of the button by a list to be fixed ("I think this should be
+fixed, but how?"). The proposal the owner read is
+`designs/passkey-beside-list-proposal-ja.md` in the project files. Amends
+[ADR 0053](0053-passkey-only-generation.md) (decision 7's implementation),
 [ADR 0028](0028-account-chooser-login-pages.md),
 [ADR 0060](0060-recipe-layouts.md) (the chooser layout's members) and
 [ADR 0041](0041-repair-stale-recipes.md) section 6.

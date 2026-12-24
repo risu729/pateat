@@ -1,7 +1,7 @@
 # ADR 0085: One vault item for a site account's password and SSO sign-ins
 
 Status: accepted by the owner on 2026-11-07 (12:51 UTC:
-「これはそのまま反映していいです」, the proposal of
+"this may be applied as it is", the proposal of
 [#1380](https://github.com/risu729/pateat/issues/1380) applied as written); not
 verified on real accounts; the scoped route is implemented and checked with
 synthetic packaged fixtures. Amended on 2026-11-12 by the local discovery
@@ -746,10 +746,10 @@ not recorded.
 
 The owner wrote on 2026-11-18 at 14:14 UTC, about
 [#1687](https://github.com/risu729/pateat/issues/1687) on
-`flow.idp.hashicorp.com/login`:
-「そもそもSSOってログイン画面で自動で始まるべきでは？なんで？」. The owner's
-decision: SSO starts automatically on the login page. A broker page's first
-visit no longer needs the person's entry choice
+`flow.idp.hashicorp.com/login`: "shouldn't SSO start automatically on the login
+page in the first place? Why?". The owner's decision: SSO starts automatically
+on the login page. A broker page's first visit no longer needs the person's
+entry choice
 ([amendment above](#amendment-2026-11-18-a-broker-pages-provider-entry)).
 
 The label rule below is the agent's choice, not confirmed by the owner:
@@ -913,14 +913,12 @@ and shows the broker page whose `Sign in with IBMid` entry the
 [amendment above](#amendment-2026-11-18-sso-starts-automatically-on-the-login-page)
 presses only after that. The automatic order found no entry on the first page
 and waited with `entry-required`, so SSO never started by itself. The owner was
-asked on 2026-11-28, on a decision card answered at 07:42 UTC: 「SSO
-アイテムで、IdP の手前のメール入力ページを Pateat が進めてよいですか?」 ("May
-Pateat advance the email page before the IdP for an SSO item?"), and chose
-「進めてよい (生成も可)」 ("Yes, it may, generation included"): Pateat types the
-SSO item's saved Username into the site's identifier-only page and presses
-Continue, and on a first visit may have that page's recipe generated, a paid
-call. The URL-form `SSO` value and the item's empty password are never typed.
-This changes two rules of
+asked on 2026-11-28, on a decision card answered at 07:42 UTC: "May Pateat
+advance the email page before the IdP for an SSO item?", and chose "Yes, it may,
+generation included": Pateat types the SSO item's saved Username into the site's
+identifier-only page and presses Continue, and on a first visit may have that
+page's recipe generated, a paid call. The URL-form `SSO` value and the item's
+empty password are never typed. This changes two rules of
 [ADR 0026](0026-sign-in-through-identity-providers.md#amendment-2026-11-28-an-identifier-page-before-the-idp-entry)
 for this identifier step only.
 

@@ -2,7 +2,7 @@
 
 Status: accepted by the owner on 2026-10-19 at 01:29 UTC. Asked which rule
 applies when a login form submits to another host of the same site, the owner
-chose 「項目のルール」: the login's vault item decides under its own URI match
+chose "the item's rule": the login's vault item decides under its own URI match
 detection. Earlier, on 2026-10-18 at 04:30 UTC, the owner had asked to follow
 the official clients' per-URL rules and to record the rule in an ADR.
 Implemented (local tests only; not yet checked on a real site). Amends the form

@@ -1,10 +1,10 @@
 # ADR 0038: The toolbar badge and popup show what a login did
 
 Status: accepted by the owner on 2026-10-13 at 19:28 UTC, answering the four
-questions of the reviewed proposal: 「1. 一旦点字 2. 赤！ 3. 緑数秒 4.
-warningっぽいの数秒、詳しくはポップアップでよい」. Amends
-[ADR 0021](0021-account-choice-outside-settings.md) (the waiting-choice badge
-and the
+questions of the reviewed proposal: "1. braille for now 2. red! 3. green for a
+few seconds 4. something warning-like for a few seconds, the details can be in
+the popup". Amends [ADR 0021](0021-account-choice-outside-settings.md) (the
+waiting-choice badge and the
 [site count badge](0021-account-choice-outside-settings.md#site-count-badge))
 and replaces the spinning toolbar icon the owner chose at 14:04 UTC the same
 day.

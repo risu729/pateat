@@ -3,7 +3,7 @@ import { queryAll, readingPage } from "../page/shadow";
 import { enabled, fillTypes, presence } from "./extract-controls";
 import { fieldLabel } from "./extract-labels";
 
-// A document's local card hint (ADR 0035 amendment of 2026-12-11, 「両方」): an input marked
+// A document's local card hint (ADR 0035 amendment of 2026-12-11, "both"): an input marked
 // with a card's `autocomplete` token, or one whose own texts hold a card word, read in the
 // document that holds it. It decides only whether the document is worth describing for the
 // card judgement; the judgement itself decides which inputs take a card. No list of

@@ -93,7 +93,7 @@ Evaluation data:
 
 The owner chose on decision cards at 06:08 UTC that the log keeps what a
 real-page evaluation corpus needs later, without waiting for phase 1 to finish
-("今入れる"):
+("merge now"):
 
 - Each row records the recipe it is for, the chooser branch (empty without one),
   the head revision when the call was made, the revision the call wrote (set
@@ -102,13 +102,13 @@ real-page evaluation corpus needs later, without waiting for phase 1 to finish
   service build, and the first 12 hex digits of the SHA-256 of the observation
   sent. `request` stays the instructions and input as sent.
 - `answer` keeps the model's own answer next to `result`, for both roles and
-  every decision, `unclear` and output the local checks refused included
-  ("残す"): a generated plan before local changes, so a dropped passkey button
+  every decision, `unclear` and output the local checks refused included ("keep
+  them"): a generated plan before local changes, so a dropped passkey button
   still shows. Output the response format itself refused has none. Any ID that
   is not a candidate or slot of the request becomes `?` and each generated name
   `name-N`, so no page text quoted by the model and no vault field name is kept.
-- Every row is kept one year instead of 90 days ("全部 1 年"), which covers ADR
-  0035's year for `confirm`, `unclear` and `signedIn` rows. Since rows hold
+- Every row is kept one year instead of 90 days ("1 year for all"), which covers
+  ADR 0035's year for `confirm`, `unclear` and `signedIn` rows. Since rows hold
   custom field names and username shapes for longer, the delete-all action is
   built now: the web UI's Request log page deletes all of the owner's rows after
   a confirmation; recipes, settings and the spend the limits count stay.
@@ -122,7 +122,7 @@ choice, not confirmed by the owner.
 
 ## Amendment 2026-10-18: login result codes
 
-With the same decision cards (06:08 UTC, "送る"), devices send how the first
+With the same decision cards (06:08 UTC, "send"), devices send how the first
 login of each recipe revision ended, as codes only
 ([ADR 0019](0019-local-diagnostics-and-logs.md#amendment-2026-10-18-first-login-results-for-evaluation)),
 so a corpus entry joins the generation row with its result without the device's
@@ -148,12 +148,12 @@ so a corpus entry joins the generation row with its result without the device's
 ## Amendment 2026-10-18: earlier rows filled in
 
 The owner chose on a decision card at 08:58 UTC to write the new columns of the
-154 rows logged before them ("書く"). The values come from the stored records:
-each row's own `request` and `result`, the recipe revisions and tombstones, the
-recipe heads, the page judgements, and when each row and revision was written. A
-value was written only where those records decide it, one row per statement by
-`id`, and only into an empty column of a row with no `build` from before the
-columns were added.
+154 rows logged before them ("write them"). The values come from the stored
+records: each row's own `request` and `result`, the recipe revisions and
+tombstones, the recipe heads, the page judgements, and when each row and
+revision was written. A value was written only where those records decide it,
+one row per statement by `id`, and only into an empty column of a row with no
+`build` from before the columns were added.
 
 - `observation_hash` and `recipe_id` are set on every earlier row.
 - `revision` stays empty where the recipe was revoked later and the revision the
@@ -173,10 +173,10 @@ included, and is the last resort.
 ## Amendment 2026-10-18: requests answered without a model call
 
 The owner chose on a decision card at 08:04 UTC that a request answered without
-calling the model is logged too ("残す"). The log keeps every generation and
-judgement request the service receives, not only each one it sends, replacing
-ADR 0018's "Requests refused locally before any model call are not logged". A
-body that fails validation is still not logged.
+calling the model is logged too ("keep them"). The log keeps every generation
+and judgement request the service receives, not only each one it sends,
+replacing ADR 0018's "Requests refused locally before any model call are not
+logged". A body that fails validation is still not logged.
 
 - The row's `outcome` is the code the request was answered with: a spend limit,
   `busy`, a credential code, `recently-tried`, `judgement-limit`, a page judged
@@ -215,10 +215,10 @@ including those of an owner without Claude credentials
 
 ## Amendment 2026-10-18: request timings
 
-The owner asked at 07:28 UTC for speed to be recorded:
-「速度を重視したいので、速度、通信にどれだけかかってるか、LLM
-APIがどれくらいで返してるか、とか記録するようにしておいてほしい」. At 08:38 UTC
-the owner approved the plan, whose service part needed no further choice:
+The owner asked at 07:28 UTC for speed to be recorded: "speed matters to me, so
+please record the speed: how long the communication takes, how quickly the LLM
+API answers, and so on". At 08:38 UTC the owner approved the plan, whose service
+part needed no further choice:
 
 - Each row records `pre_model_ms` (from the Worker receiving the request to just
   before the model call), `token_ms` (the part of it spent resolving the
@@ -282,12 +282,12 @@ logs nothing.
 ## Amendment 2026-11-03: the request-log corpus
 
 The owner chose on decision cards that the finite-choice comparison with Clef
-waits for a corpus built from the request log (11:19 UTC,
-「本番ログのコーパスが先」, over first comparing on the hand-collected pages),
+waits for a corpus built from the request log (11:19 UTC, "the corpus from the
+production logs comes first", over first comparing on the hand-collected pages),
 and how its truths are labelled (11:36 UTC). On publishing, the owner wrote at
-11:35 UTC: 「\*.slack.com,
-\*.oraclecloud.comのような一部情報が使っているサイト以上に入っているもの以外はrepoにそのまま入れていいです」,
-and at 11:36 UTC 「あと入れていいか迷うものあったら確認して」.
+11:35 UTC: "everything may go into the repo as it is, except entries like
+\*.slack.com and \*.oraclecloud.com that hold more than which site is used", and
+at 11:36 UTC "and check with me if you are unsure whether something may go in".
 
 - A corpus entry is one generation request: rows asking the same thing of the
   same observation (its hash, the recipe page, the request's flags and slots)
@@ -331,10 +331,10 @@ The first corpus (2026-11-03) holds 185 cases: 15 labelled by their login and
   press "Sign in using root user email" without a field.
 - Instagram's page with three saved profiles names only "Use another profile",
   since the extension clicks "Continue" only beside a single shown account (ADR
-  0028; owner 13:30 UTC 「それでいいんじゃない？」).
-- The owner left the other pages to the agent (13:30 UTC
-  「知らない。がんばれ」), so the agent checked the failed-login and sampled
-  pages and kept the agreed labels.
+  0028; owner 13:30 UTC "that seems fine, doesn't it?").
+- The owner left the other pages to the agent (13:30 UTC "I don't know. Do your
+  best"), so the agent checked the failed-login and sampled pages and kept the
+  agreed labels.
 - Of the pages the agent asked about, the Microsoft sign-in under the
   `unsw.edu.au` tenant path and Stripe's billing page for Cursor go into the
   repository, and UNSW's accommodation payment page stays out (13:32 UTC, 「ok」
@@ -343,7 +343,7 @@ The first corpus (2026-11-03) holds 185 cases: 15 labelled by their login and
 
 The first Claude run on it (Opus 5.5, low effort, 2026-11-03) answered 176 of
 185, with five false submits. At the owner's ask (13:55 UTC
-「まずそこらへん直しませんか？」) the agent changed the generation instructions
+"shall we fix those first?") the agent changed the generation instructions
 for the four kinds of miss that the right answer is clear for, and scoring for
 one:
 

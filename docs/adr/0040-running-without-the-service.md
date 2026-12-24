@@ -44,7 +44,7 @@ Whether it is paired decides only where recipes are kept and shared.
 | Paired | This device calls the model; the service checks and stores the result | The service calls the model with the owner's credential, as before |
 
 Amended on 2026-11-02 by [ADR 0024](0024-settings-profiles.md) (owner, 10:14
-UTC, 「そうして」 to syncing them): the daily and monthly spend limits are the
+UTC, "do that" to syncing them): the daily and monthly spend limits are the
 profile setting `modelSpendLimits` (`dailyUsd` and `monthlyUsd`), synced with
 the profile and absent at $5 and $100; they can be set before a key is saved.
 Each device still counts its own key's spend against them. The key stays on the

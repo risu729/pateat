@@ -575,7 +575,7 @@ while it runs, stops on any settings change as every native login does
 Status: accepted. An agent made every decision below and implemented it. The
 owner approved decision 3, that an IdP page with nothing to choose waits and
 presses nothing instead of stopping the flow, on 2026-11-19 at 01:37 UTC
-(「待つ(何も押さない)」); the other decisions are the agent's.
+("wait (press nothing)"); the other decisions are the agent's.
 
 On 2026-11-18 at 18:02 UTC, in the owner's Chrome, the flow of
 [#1687](https://github.com/risu729/pateat/issues/1687) pressed "Sign in with
@@ -695,8 +695,8 @@ method exists only where the judge named it (`passkeyButton`, which an
 is), so a recipe without one needs a new revision from the judge, which is a
 paid call.
 
-Settled on 2026-12-19 by the owner (16:00 UTC, decision card 「A:
-パスキー分岐から始める」), in
+Settled on 2026-12-19 by the owner (16:00 UTC, decision card "A: start from the
+passkey branch"), in
 [ADR 0049](0049-start-at-a-later-step.md#amendment-2026-12-19-a-start-at-a-passkey-handler):
 a page that shows a recipe's `passkey` handler and none of the origin's recipes'
 first or later steps starts a login at that handler, for an item that holds a
@@ -1116,11 +1116,9 @@ An SSO return's markers are now looked up the same way.
 
 Decided by the owner on 2026-11-28 for
 [#1847](https://github.com/risu729/pateat/issues/1847), on a decision card
-answered at 07:42 UTC: 「SSO アイテムで、IdP の手前のメール入力ページを Pateat
-が進めてよいですか?」 ("May Pateat advance the email page before the IdP for an
-SSO item?"), with the chosen option 「進めてよい (生成も可)」 ("Yes, it may,
-generation included"). It changes two lines of the decision above, for this
-identifier step only:
+answered at 07:42 UTC: "May Pateat advance the email page before the IdP for an
+SSO item?", with the chosen option "Yes, it may, generation included". It
+changes two lines of the decision above, for this identifier step only:
 
 - "SSO that first asks for a work email or company domain on the site is out of
   scope" (**On the site**) no longer holds for a page that asks for the account

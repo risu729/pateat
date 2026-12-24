@@ -13,13 +13,14 @@ import { cardStatePage } from "./card-form-state";
 import type { CardNotices } from "./card-notice";
 import type { CardUses } from "./card-uses";
 
-// The keyboard shortcut that fills a card (ADR 0035 amendment of 2026-12-11, 「1枚なら
-// そのまま入れる」): a command like the official extension's `autofill_card`, with no
-// default key. It reads the popup's section for the active tab and fills the card the
-// owner's order decides, with the popup's **Fill** and every check it makes, then names the
-// card and where it went on the toolbar icon's badge and tooltip (owner, 2026-12-11 15:45
-// UTC); otherwise it opens the popup. A press while an earlier fill's values are still in
-// the page opens the popup too, so the page never gets a second card.
+// The keyboard shortcut that fills a card (ADR 0035 amendment of 2026-12-11, "fill it
+// directly if there is one card"): a command like the official extension's
+// `autofill_card`, with no default key. It reads the popup's section for the active tab
+// and fills the card the owner's order decides, with the popup's **Fill** and every check
+// it makes, then names the card and where it went on the toolbar icon's badge and tooltip
+// (owner, 2026-12-11 15:45 UTC); otherwise it opens the popup. A press while an earlier
+// fill's values are still in the page opens the popup too, so the page never gets a
+// second card.
 
 /** The manifest's command (`commands`), with no suggested key. */
 export const CARD_SHORTCUT_COMMAND = "fill_card";

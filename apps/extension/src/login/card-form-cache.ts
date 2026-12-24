@@ -274,7 +274,8 @@ export function coveredJudgement(
 
 /**
  * The entry to keep for a judged or abstained answer to `request`. A frame judged
- * `unclear` is left out (owner, 「入れず判定し直す」), so the page is judged again.
+ * `unclear` is left out (owner, "do not fill, and judge again"), so the page is judged
+ * again.
  */
 export function cacheEntry(
   request: Pick<CardFormRequest, "document" | "observation" | "frames">,

@@ -14,7 +14,7 @@ The other details below were chosen by an agent and are marked so. Amends
 [ADR 0025](0025-automatic-vault-sync.md).
 
 Amended on 2026-11-02 by [ADR 0024](0024-settings-profiles.md) (owner, 10:14
-UTC, 「そうして」 to syncing it): the timeout and its action are the profile
+UTC, "do that" to syncing it): the timeout and its action are the profile
 setting `vaultTimeout`, synced with the profile, instead of a record per device.
 It is absent at **Never** with **Lock**, so a profile that never changed it
 behaves as before; the settings page writes it like the other profile settings,

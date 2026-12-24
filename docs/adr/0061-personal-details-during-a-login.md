@@ -128,46 +128,49 @@ decrypts identity and card items and lists their fields in the catalog
 6. A link may name a custom field, and the field's name is stored in the owner's
    settings on the service as binding references are, even when the name says
    something about the person, as a field named after its secret question does
-   (2026-10-23 11:17 UTC, 「このままでよい」).
+   (2026-10-23 11:17 UTC, "fine as it is").
 7. Every model call gets the same account information unless a reason to differ
-   is recorded (11:19 UTC:
-   「ページによって送る情報変えてるとか、妥当な理由が無ければ全部直して」). The
-   judge therefore gets the account's slots as generation does
+   is recorded (11:19 UTC: "things like sending different information depending
+   on the page: fix all of it unless there is a valid reason"). The judge
+   therefore gets the account's slots as generation does
    ([below](#the-judge-gets-the-accounts-slots)).
 8. Every linked value is filled automatically, whole card numbers, expiry dates
-   and PINs included (11:41:30 UTC, choosing the option 「全部」: 「2. a.
-   全部いれていい基本。ただしログインしてるかの追跡はログアウト後の自動ログインやめる(別で検討中)でも残るはずなので、ログイン完了後の確認画面で自動入力までに止めるのはそのままでいいと思います、たぶん」).
-   A confirmation screen after a completed login is unchanged: Pateat still
-   stops at the fill there. So a page that asks for a whole card number or a PIN
-   now has a detail; `manualDetails` stays empty.
+   and PINs included (11:41:30 UTC, choosing the option "everything": "2. a.
+   Basically everything may be filled. But tracking whether it is logged in
+   should remain even if automatic login after a logout is dropped (being
+   considered separately), so I think stopping at automatic filling on a
+   confirmation screen after a completed login can stay as it is, probably"). A
+   confirmation screen after a completed login is unchanged: Pateat still stops
+   at the fill there. So a page that asks for a whole card number or a PIN now
+   has a detail; `manualDetails` stays empty.
 9. A page that shows the sign-in form again with a detail form beside it is
-   judged (12:25 UTC, 「判定に送る」), amending ADR 0027's rule that a page
-   showing a route fill field is never judged
+   judged (12:25 UTC, "send it to the judge"), amending ADR 0027's rule that a
+   page showing a route fill field is never judged
    ([below](#judging-a-page-beside-the-sign-in-form)).
 10. A value split over several inputs is filled, a birth date in year, month and
     day selects and a card number, PIN or expiry date over several boxes
-    included (12:26 UTC, 「全部入れる」). Delivery 8 builds it.
+    included (12:26 UTC, "fill all of them"). Delivery 8 builds it.
 11. The guess of the vault item also compares the masked last four digits and
     the card brand that the page shows with the vault's cards, on the device
-    (12:26 UTC, 「下 4 桁とブランドも見る」). See
+    (12:26 UTC, "look at the last 4 digits and the brand too"). See
     [The card guess](#the-card-guess).
 12. On a site that asks for Bitwarden's master password re-prompt, a linked
     identity or card item with re-prompt is read as usual when the login already
     holds the master password, and the master password is asked for first when
-    it does not (21:50:15 UTC,
-    「入力済みならそのまま、していなければ聞く、でいいんじゃない」). See
+    it does not (21:50:15 UTC, "if it was already entered, go ahead, and if not,
+    ask; isn't that fine?"). See
     [Items with Bitwarden's re-prompt](#items-with-bitwardens-re-prompt).
 13. A birth date or phone number is the person's own, so it is read only from
     the login item, an identity or a secure note, never another site's login
     item, whose field may hold that site's own number, or a card (2026-11-21
     10:12 UTC). The login item's field, kept for the site, comes first, then an
-    identity's, then a secure note's (10:23 UTC,
-    「ログイン中のアイテム自身を優先すべき」). The popup shows the value each
-    field gives, as the fill types it, and says where to save one when no field
-    gives it. When exactly one field gives it, a login fills it without a link,
-    as a linked value, and saves the link once it is confirmed (10:12 UTC,
-    「1・2・3 すべて」). This narrows decided 2 for these two details: the only
-    field is no guess to confirm.
+    identity's, then a secure note's (10:23 UTC, "the item being logged in with
+    should itself come first"). The popup shows the value each field gives, as
+    the fill types it, and says where to save one when no field gives it. When
+    exactly one field gives it, a login fills it without a link, as a linked
+    value, and saves the link once it is confirmed (10:12 UTC, "1, 2 and 3, all
+    of them"). This narrows decided 2 for these two details: the only field is
+    no guess to confirm.
 
 ## Decision
 

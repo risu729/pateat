@@ -2,11 +2,11 @@ import * as v from "valibot";
 import { siteKey } from "../site-key";
 import { hostnameSchema, identifier, vaultServerSchema } from "./schema-primitives";
 
-// Default cards (ADR 0035 amendment of 2026-12-11, 「既定→末尾4桁→最後」): a card the
-// person set for a site, the top page's registrable domain, and one for all sites. Only
-// what the person set is stored, and only the item's reference: its provider account and
-// item ID, the same on every device that connects the account (ADR 0023), never the
-// card's name or any of its values. A profile part (ADR 0024).
+// Default cards (ADR 0035 amendment of 2026-12-11, "default → last 4 digits → last
+// used"): a card the person set for a site, the top page's registrable domain, and one
+// for all sites. Only what the person set is stored, and only the item's reference: its
+// provider account and item ID, the same on every device that connects the account (ADR
+// 0023), never the card's name or any of its values. A profile part (ADR 0024).
 
 /** Sites with a default card at most; a new one past it is refused. */
 export const MAX_CARD_SITE_DEFAULTS = 200;

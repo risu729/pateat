@@ -3,8 +3,8 @@ import * as v from "valibot";
 import { afterEach, describe, expect, it } from "vitest";
 import { describeCardFrames } from "./extract-card-frames";
 
-// ADR 0035 amendment of 2026-12-11 (「トップ側だけで判定」): the top page's frame elements,
-// described from the top page's side only. Synthetic pages.
+// ADR 0035 amendment of 2026-12-11 ("judge from the top page only"): the top page's frame
+// elements, described from the top page's side only. Synthetic pages.
 
 afterEach(() => {
   document.body.innerHTML = "";

@@ -1,11 +1,11 @@
 # ADR 0086: Logins in frames are treated like logins in the tab's page
 
-Status: accepted by the owner on 2026-11-07 at 13:06 UTC, who chose 「案A:
-同じように扱う」 on a decision card asking whether a login inside a frame should
-be treated like one in the tab's top page. The proposal was reviewed against the
-code by a subagent first. The delivery order, the item-URL condition on the
-tab's new page and the visibility condition below were in the proposal; details
-marked "chosen by an agent" were not asked. Amends
+Status: accepted by the owner on 2026-11-07 at 13:06 UTC, who chose "option A:
+treat them the same way" on a decision card asking whether a login inside a
+frame should be treated like one in the tab's top page. The proposal was
+reviewed against the code by a subagent first. The delivery order, the item-URL
+condition on the tab's new page and the visibility condition below were in the
+proposal; details marked "chosen by an agent" were not asked. Amends
 [ADR 0016](0016-recipe-generation-trigger.md) (frames are sent, delivery 3),
 [ADR 0017](0017-login-forms-in-frames.md) (a whole-tab navigation after a
 frame's login), [ADR 0022](0022-login-attempts-per-tab-and-origin.md) (moves),

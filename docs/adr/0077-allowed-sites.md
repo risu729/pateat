@@ -16,7 +16,7 @@ of automatic login and replaced the popup's switch with a pause row, and main
 renamed the button **Resume**, so the parts about the switch and the button were
 reworked on 2026-10-24. On 2026-10-24 at 22:40 UTC (07:40 JST) the owner chose
 that a site left out is paused like an excluded site rather than stopped fully
-(「一時停止でいいんじゃないの？」), after the agent compared the two: a pause
+("isn't a pause fine?"), after the agent compared the two: a pause
 already sends no page and fills nothing by itself, so what is left, a pick in
 the popup or a choice in the passkey window, needs the person's own action.
 Amends [ADR 0024](0024-settings-profiles.md) (a new profile part). Replaces the

@@ -9,7 +9,7 @@ implemented. Amended on 2026-10-12 by
 [ADR 0027](0027-per-account-login-routes.md#watching-after-a-challenge): in D, a
 watched login is released like a finished one when its first step shows in a new
 page of its tab or of another tab of the site (implemented). Amended on
-2026-10-13 by ADR 0027 (owner's 「このタブだけ」): a watched login is no longer
+2026-10-13 by ADR 0027 (owner's "this tab only"): a watched login is no longer
 released as a logout; only its own tab asks (implemented, see the end of D).
 Amended on 2026-10-13 by the owner's [site count badge](#site-count-badge)
 decision (part B, implemented on 2026-10-23). Amended on 2026-10-16 by the
@@ -89,7 +89,7 @@ its accounts are offered once a recipe's first step is ready there. The record
 is released as after a logout, so the site's other tabs ask too (and fill
 without pressing) instead of waiting out the 5-minute hold of ADR 0022 and then
 submitting the same account again; the owner confirmed this on 2026-10-13 (06:33
-UTC, decision card answer 「他のタブも聞く」, other tabs ask too) over asking in
+UTC, decision card answer "other tabs ask too") over asking in
 this tab only as for an abandoned watch below, so a refused password is not sent
 again from another tab. A document whose login ended with a rejection takes the
 form still showing as shown again, and a new login in the same document, as
@@ -103,12 +103,12 @@ In the tab whose login the site rejected, the popup's list has no account
 chosen, and Log in stays disabled until the user picks one, so a single press
 there never sends the rejected account again; the "make default" box keeps its
 usual state. The owner chose this on 2026-10-13 (13:54 UTC, decision card answer
-「何も選ばない」) over choosing the first other account or also clearing the box
+"select nothing") over choosing the first other account or also clearing the box
 (implemented). The site's other tabs that offer a choice while the rejected tab
 still asks choose no account either (the popup's answer carries
 `rejectedElsewhere`); the owner chose this on 2026-10-13 (14:43 UTC, decision
-card answer 「他のタブもそろえる」) over leaving them on the first account
-(implemented).
+card answer "keep the other tabs in step too") over leaving them on the first
+account (implemented).
 
 Amended on 2026-10-14 by
 [ADR 0029](0029-local-sign-in-state.md#amendment-unconfirmed-completion-2026-10-14):
@@ -424,7 +424,7 @@ ADR 0022's choice that a new tab logs in).
 
 Amended 2026-10-13 by the owner (04:30 UTC, decision card asking whether a
 sign-in page shown again after a confirmation page timed out also makes the
-site's other tabs only fill; answer 「このタブだけ」, this tab only): the first
+site's other tabs only fill; answer "this tab only"): the first
 step showing again while a login is watched under
 [ADR 0027](0027-per-account-login-routes.md#watching-after-a-challenge) is no
 logout, since that login never signed in. Evidence: on Oracle Cloud (2026-10-13
@@ -476,17 +476,16 @@ searched, the request goes to the browser instead of being signed unasked.
 
 #### Logout clicks
 
-Amended 2026-10-16 by the owner (14:06 UTC, decision card answer 「B:
-語のクリック」, then
-「表示テキスト以外、ariaとかも見て」「後周りのテキストとか。他と同様です」: read
-ARIA names and the text around a control as other page reading does). Evidence:
-on dash.cloudflare.com the owner logged out of a session that no Pateat login in
-that tab had started, and Pateat logged in again with the site default. A click
-on a control that logs out now counts as a logout of that tab's site, so the
-case above is detected when the person logs out by hand. An expired session
-still logs in by itself, since nobody clicked, so the constraint holds; the tab
-asks wrongly only when the session also expires within 10 minutes after such a
-click.
+Amended 2026-10-16 by the owner (14:06 UTC, decision card answer "B: clicks on
+the words", then "look at more than the visible text, ARIA and so on too" and
+"and the surrounding text. Same as elsewhere": read ARIA names and the text
+around a control as other page reading does). Evidence: on dash.cloudflare.com
+the owner logged out of a session that no Pateat login in that tab had started,
+and Pateat logged in again with the site default. A click on a control that logs
+out now counts as a logout of that tab's site, so the case above is detected
+when the person logs out by hand. An expired session still logs in by itself,
+since nobody clicked, so the constraint holds; the tab asks wrongly only when
+the session also expires within 10 minutes after such a click.
 
 - The content script listens for clicks on the window in the capture phase, so
   the click is read before most of the page's handlers act on it, and reads the

@@ -8,7 +8,7 @@ import {
   showsCardHint,
 } from "./card-words";
 
-// ADR 0035 amendment of 2026-12-11 (「両方」): a document's local card hint. Synthetic pages.
+// ADR 0035 amendment of 2026-12-11 ("both"): a document's local card hint. Synthetic pages.
 
 afterEach(() => {
   document.body.innerHTML = "";

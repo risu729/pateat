@@ -1,12 +1,11 @@
 # ADR 0036: Items without a password go on to a passkey after the identifier
 
-Status: accepted by the owner on 2026-10-13 at 02:10 UTC (option A,
-"進めて答える", of the proposal `designs/email-then-passkey-proposal.md` in the
-project files, reviewed against the code by a subagent three times before it was
-put to the owner). Amends [ADR 0027](0027-per-account-login-routes.md) (route
-choice, the end at `challenge`),
-[ADR 0034](0034-answer-page-passkey-requests.md) (rules 3 and 5),
-[ADR 0029](0029-local-sign-in-state.md) (E2 and an undecided answer),
+Status: accepted by the owner on 2026-10-13 at 02:10 UTC (option A, "go on and
+answer", of the proposal `designs/email-then-passkey-proposal.md` in the project
+files, reviewed against the code by a subagent three times before it was put to
+the owner). Amends [ADR 0027](0027-per-account-login-routes.md) (route choice,
+the end at `challenge`), [ADR 0034](0034-answer-page-passkey-requests.md) (rules
+3 and 5), [ADR 0029](0029-local-sign-in-state.md) (E2 and an undecided answer),
 [ADR 0022](0022-login-attempts-per-tab-and-origin.md) (moves) and
 [ADR 0021](0021-account-choice-outside-settings.md) D (fill only). Amended on
 2026-10-13 by the owner (05:39 UTC): at the stop, a passkey button beside the
@@ -18,8 +17,8 @@ on a list of accounts). Amended on 2026-11-04 by
 [ADR 0084](0084-passkeys-of-related-origins.md): an RP ID the origin may use in
 rule 1 includes one of another site whose `/.well-known/webauthn` lists the
 origin, as `openai.com` lists `https://chatgpt.com`. Amended on 2026-11-04 by
-the owner's choice 「成功と記録する」 on a decision card at 11:20 UTC: a page of
-another site that asks for a passkey keeps such a login too (below,
+the owner's choice "record it as a success" on a decision card at 11:20 UTC: a
+page of another site that asks for a passkey keeps such a login too (below,
 [ADR 0022](0022-login-attempts-per-tab-and-origin.md)). Amended on 2026-11-17 by
 [ADR 0034](0034-answer-page-passkey-requests.md#amendment-a-request-its-page-moved-away-from-2026-11-17)
 (agent change, not confirmed by the owner): the stop answers only a request
@@ -123,8 +122,8 @@ password need only the identifier.
    the `password` slot.) Amended on 2026-10-13 by the owner (05:39 UTC): a "sign
    in with a passkey" button beside the password field is pressed when the item
    has a passkey, as below in "A passkey button beside the password field" (the
-   owner's answer, 「パスキーが登録されてるなら押したほうがいいのでは？」, to
-   whether Pateat should press it).
+   owner's answer, "if a passkey is registered, isn't it better to press it?",
+   to whether Pateat should press it).
 7. **Logs.** `login.attempt` names the stop (`stop=password`), and the
    `challenge` at the stop names `password-empty`. A `no-route` refusal of an
    item without a password that does not go on names which condition failed
@@ -134,7 +133,7 @@ password need only the identifier.
    no reason). The fact shows in the log as the `no-route` detail already does
    (ADR 0027 keeps facts out of logs otherwise); no value does.
 
-**Identifier-only recipes (owner, 2026-10-13 04:42 UTC, card 「進める」).**
+**Identifier-only recipes (owner, 2026-10-13 04:42 UTC, card "go ahead").**
 Option A named OpenAI Platform as its goal. Its stored recipe (revision 1) is
 identifier-first and ends at Continue: the page after the email was never
 generated, so its variant fills no password, and build 85085b7 still refused it
@@ -193,11 +192,10 @@ refusal of such a variant names why after the colon too (rule 7), with
 
 **A passkey button beside the password field.** Amended on 2026-10-13 by the
 owner (05:39 UTC), answering whether Pateat should press a "sign in with a
-passkey" button beside a password field:
-「パスキーが登録されてるなら押したほうがいいのでは？」 (if a passkey is
-registered, it should press it). So at the stop, a login of an item with a
-usable passkey presses such a button, and nothing at or after the stop runs and
-the password is never filled, as before. How it does so:
+passkey" button beside a password field: "if a passkey is registered, it should
+press it". So at the stop, a login of an item with a usable passkey presses such
+a button, and nothing at or after the stop runs and the password is never
+filled, as before. How it does so:
 
 1. A `passkey` handler of the recipe whose button shows on the page at the stop
    is entered before the stop step, and the stop moves along with the plan as
@@ -261,22 +259,18 @@ button is learned there. `password-not-allowed` is still out of scope.
 
 ### Account lists
 
-**Account lists (owner, 2026-10-13 06:32 UTC, card 「進める」).** At 06:29 UTC
+**Account lists (owner, 2026-10-13 06:32 UTC, card "go ahead").** At 06:29 UTC
 the owner's Chrome showed `https://platform.openai.com/login` as a page that
 starts with buttons: a row for a remembered account, and "Continue with email",
 Google and others. It was generated as a list of accounts (ADR 0028, logged
 `page: accounts`), and the passkey-only item's login was refused `no-route`
 `password-empty:chooser` with nothing pressed. The owner answered:
 
-- Question:
-  「保存済みアカウントの一覧ページでも、パスワードのないアカウントで先へ進めますか？」
-  ("On a page that lists saved accounts, does an account without a password go
-  on too?")
-- Chosen option:
-  「該当アカウントの行（なければ「別のアカウント」）を押します。次のページの手順を生成し（有料、サイトごとに
-  1 回）、passkey を待ちます。」 ("Press the matching account's row, or 'another
-  account' when there is none. Generate the next page's steps (paid, once per
-  site) and wait for the passkey.")
+- Question: "On a page that lists saved accounts, does an account without a
+  password go on too?"
+- Chosen option: "Press the matching account's row, or 'another account' when
+  there is none. Generate the next page's steps (paid, once per site) and wait
+  for the passkey."
 
 As implemented (local tests only):
 
@@ -302,7 +296,7 @@ As implemented (local tests only):
    continued as the branch's first page, a paid ADR 0018 call, offering the
    `password` slot, and the stop moves into the continued branch).
    *An agent's reading, not confirmed by the owner separately:* the owner's
-   option says 「有料、サイトごとに 1 回」 (paid, once per site). In fact each
+   option says "paid, once per site". In fact each
    branch (`afterAccount` and `afterOther`) is generated once, so a site can
    take up to two such calls, and an identifier-only branch takes one more for
    the page after its own Continue: one login through `other` with no stored
@@ -358,27 +352,27 @@ account signed in. It does not continue its branch there (the service assembles
 a page only for the recipe's origin, `origin-mismatch`), and the login itself
 does not answer a passkey request there; a page of that origin is handled as any
 page of that origin, so ADR 0034 may answer its request. Since the owner's
-「完了扱い」 (13:54 UTC, amending ADR 0022), a page of another origin of the
-site that asks for a passkey keeps the login, and a passkey answered there with
-the login's item lets the tab's next quiet page, back on the login's origin too,
-complete it. Until then this limit was an agent's decision: the login ended
-`left-origin` on that page.
+"treat it as completed" (13:54 UTC, amending ADR 0022), a page of another origin
+of the site that asks for a passkey keeps the login, and a passkey answered
+there with the login's item lets the tab's next quiet page, back on the login's
+origin too, complete it. Until then this limit was an agent's decision: the
+login ended `left-origin` on that page.
 
-**A page of another site that asks for a passkey** (owner's choice
-「成功と記録する」 on 2026-11-04 at 11:20 UTC). In the owner's Chrome at 11:04
-UTC that day, a login of the OpenAI item on `https://chatgpt.com` sent the
-email, the tab moved to `auth.openai.com/auth_challenge/passkey`, which asked
-for an `openai.com` passkey ([ADR 0084](0084-passkeys-of-related-origins.md)),
-and the login ended `left-origin` (`no-factor`); Pateat then answered the
-request with the item outside the login and the tab came back to `chatgpt.com`
-signed in. A login with a stop is now kept by a page of any site (HTTPS, or HTTP
-for a login of an HTTP origin, as after a second factor) as by another origin of
-its own site (ADR 0022, "A move after a passkey answer"): its new top page is
-read as a moved page is, within 30 seconds of the login's last step, and a
-passkey request there holds the login. A passkey answered there with the login's
-item lets the tab's next quiet page complete it, on a host of the passkey's RP
-ID or, whatever that RP ID, back on the login's own origin; any other answer, or
-none, ends it `left-origin` as before.
+**A page of another site that asks for a passkey** (owner's choice "record it as
+a success" on 2026-11-04 at 11:20 UTC). In the owner's Chrome at 11:04 UTC that
+day, a login of the OpenAI item on `https://chatgpt.com` sent the email, the tab
+moved to `auth.openai.com/auth_challenge/passkey`, which asked for an
+`openai.com` passkey ([ADR 0084](0084-passkeys-of-related-origins.md)), and the
+login ended `left-origin` (`no-factor`); Pateat then answered the request with
+the item outside the login and the tab came back to `chatgpt.com` signed in. A
+login with a stop is now kept by a page of any site (HTTPS, or HTTP for a login
+of an HTTP origin, as after a second factor) as by another origin of its own
+site (ADR 0022, "A move after a passkey answer"): its new top page is read as a
+moved page is, within 30 seconds of the login's last step, and a passkey request
+there holds the login. A passkey answered there with the login's item lets the
+tab's next quiet page complete it, on a host of the passkey's RP ID or, whatever
+that RP ID, back on the login's own origin; any other answer, or none, ends it
+`left-origin` as before.
 *An agent's reading, not confirmed by the owner separately:* the login's own
 origin counts after such an answer also when the page that asked was of its own
 site; a page of another site that asks for nothing ends the login `left-origin`
@@ -439,13 +433,10 @@ learned or entered there.
 
 Owner (risu), 2026-11-17 at 13:50 UTC: option D, the recommended option of the
 second decision of the proposal
-`designs/passkey-account-typed-email-proposal-ja.md` in the project files:
-「Pateat のログインが同じサイト、または関連オリジン（ADR 0084、chatgpt.com と
-openai.com など）へ 30
-秒以内に移り、そこでパスキー要求が出たら、そのログインの項目で答える」 (when a
-Pateat login moves to the same site, or to a related origin of ADR 0084 such as
-`chatgpt.com` and `openai.com`, within 30 seconds, and a passkey request comes
-there, it is answered with that login's item). Context:
+`designs/passkey-account-typed-email-proposal-ja.md` in the project files: "when
+a Pateat login moves within 30 seconds to the same site or a related origin (ADR
+0084, such as chatgpt.com and openai.com) and a passkey request comes there,
+answer it with that login's item". Context:
 [#1670](https://github.com/risu729/pateat/issues/1670): a login started on
 `chatgpt.com` moved to `auth.openai.com`, whose passkey request was answered
 with the site default, because only a login of the requesting origin answered

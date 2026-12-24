@@ -4,16 +4,15 @@ Status: accepted by the owner on 2026-10-19. At 13:36 UTC the owner chose to
 merge [#658](https://github.com/risu729/pateat/pull/658) now (landed as
 [#803](https://github.com/risu729/pateat/pull/803)), which replaces the
 2026-10-14 choice to delegate these requests. At 20:48 UTC the owner chose to
-treat an Immediate UI request exactly like other passkey get requests:
-「ほかのパスキー要求と同じ扱いにすれば」 ("treat it the same as other passkey
-requests"). At 20:56 UTC the owner chose to keep the feature and to use the
-normal 10-second lookup limit. Amends
+treat an Immediate UI request exactly like other passkey get requests: "treat it
+the same as other passkey requests". At 20:56 UTC the owner chose to keep the
+feature and to use the normal 10-second lookup limit. Amends
 [ADR 0007](0007-existing-passkey-assertions.md) and
 [ADR 0021](0021-account-choice-outside-settings.md) C and D. Implemented (unit
 tests and synthetic browser tests only; not yet checked in installed Chrome or
 on a real site). Amended on 2026-10-19 at 22:42 UTC: the owner confirmed the
 delegations where Chrome rejects Immediate UI, which an agent had added, by
-choosing 「渡す (今のまま)」 ("hand them on, as now").
+choosing "hand them on, as now".
 
 Amended on 2026-10-23 by [ADR 0062](0062-log-in-again-after-a-logout.md)
 (accepted and implemented): the chooser no longer opens because Pateat signed in

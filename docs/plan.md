@@ -51,7 +51,7 @@ V2 accounts, and a V1 and a V2 account each sync an edited item and sign in to a
 synthetic site with its password, authenticator code and passkey.
 
 The owner chose to merge six pull requests built ahead of their phases now
-instead of at their phase (2026-10-19 13:36 UTC, 「今入れる」, over keeping them
+instead of at their phase (2026-10-19 13:36 UTC, "merge now", over keeping them
 until their phase or settling only their designs now): from phase 3,
 [#613](https://github.com/risu729/pateat/pull/613) (running without the service)
 and [#617](https://github.com/risu729/pateat/pull/617) (repairing a generated
@@ -90,8 +90,8 @@ as [ADR 0077](adr/0077-allowed-sites.md) through
 [#997](https://github.com/risu729/pateat/pull/997) to
 [#1021](https://github.com/risu729/pateat/pull/1021).
 
-Accessibility work has lower priority from 2026-10-23 (owner, 12:57 UTC,
-「一旦アクセシビリティの優先度は下げる」): accessibility work not yet started
+Accessibility work has lower priority from 2026-10-23 (owner, 12:57 UTC, "lower
+the priority of accessibility for now"): accessibility work not yet started
 waits behind the rest of its phase, while accessibility pull requests that
 already exist continue as before (12:58 UTC).
 
@@ -114,7 +114,7 @@ date of its latest check:
 | A stored passkey | npm, pixiv | Done |
 | The page's own passkey request, including `required`, and choosing again after a logout ([ADR 0034](adr/0034-answer-page-passkey-requests.md)) | Wise | Signed in with the passkey on `1df2d38`; no Bitwarden "Save passkey" window followed on `fdf57ef` (below); the choice after a logout was removed on 2026-10-23 by [ADR 0062](adr/0062-log-in-again-after-a-logout.md) |
 | A TOTP code from an authenticator app, the source said outside the code form or not at all | Resend | Done: on `2675f0f` with the service at `4ece681` (2026-10-13 05:06 UTC), Pateat went from `/login` through the email, Next and password, the judge answered `challenge`, Pateat typed the item's TOTP and submitted it, and the record ended `authenticated`; nobody typed the code. On `fdf57ef` the code had been dropped as `source-unknown`; a code page that says nothing about where the code comes from now keeps the code and types the item's TOTP once (ADR 0027, owner, 2026-10-13 04:01 UTC) |
-| A TOTP code split into one-digit inputs | ニコニコ | Candidate from its public code (six `maxlength` 1 inputs, [research](research/2026-10-12-split-totp-inputs.md)). In the owner's Chrome on 2026-10-13 at 04:56 UTC the code was typed and submitted, but the signed-in `www.nicovideo.jp/` was judged `unclear` and the login ended `left-origin`: its only signed-in link, to `/my`, shows the nickname. A marker may now name a link by its path (owner's 「リンク先で見分ける」, 05:17 UTC) ([ADR 0029](adr/0029-local-sign-in-state.md)). Done in two runs: on `2675f0f` (04:56 UTC) Pateat typed the item's TOTP into the six inputs, and on `7226178` (07:38 UTC) the moved-to `www.nicovideo.jp` page was judged `signed-in` and the record ended `authenticated`, with no code page that time. Both in one run is not yet seen. Resend has one input (real-Chrome check, 2026-10-12) |
+| A TOTP code split into one-digit inputs | ニコニコ | Candidate from its public code (six `maxlength` 1 inputs, [research](research/2026-10-12-split-totp-inputs.md)). In the owner's Chrome on 2026-10-13 at 04:56 UTC the code was typed and submitted, but the signed-in `www.nicovideo.jp/` was judged `unclear` and the login ended `left-origin`: its only signed-in link, to `/my`, shows the nickname. A marker may now name a link by its path (owner's "tell them apart by the link's destination", 05:17 UTC) ([ADR 0029](adr/0029-local-sign-in-state.md)). Done in two runs: on `2675f0f` (04:56 UTC) Pateat typed the item's TOTP into the six inputs, and on `7226178` (07:38 UTC) the moved-to `www.nicovideo.jp` page was judged `signed-in` and the record ended `authenticated`, with no code page that time. Both in one run is not yet seen. Resend has one input (real-Chrome check, 2026-10-12) |
 | An identifier split over several inputs ([ADR 0089](adr/0089-identifiers-split-over-several-inputs.md)) | ゆうちょダイレクト | Nothing was sent or filled on its customer-number page in the owner's Chrome ([#1758](https://github.com/risu729/pateat/issues/1758)). The group of numbered inputs now counts as the page's identifier input and its parts are filled from the one username (owner's option A, 2026-11-21 19:00 UTC); synthetic tests only, check in the owner's Chrome |
 | A few characters of a password and a Hidden field, at positions the page chooses on every visit ([ADR 0091](adr/0091-chosen-characters-of-a-secret.md)) | Santander International | Nothing was filled on its second step: generation answered `insufficient-evidence` for its two groups of three one-character inputs (2026-12-09). Each group's positions are now read on the device at fill time and only those characters reach the page (owner, 2026-12-09 16:25 UTC); the one-character `<select>` form is built too. Synthetic tests only; real-site check pending in the owner's Chrome |
 | Approval in an app, then the signed-in page ([ADR 0027](adr/0027-per-account-login-routes.md#watching-after-a-challenge)) | 三菱UFJダイレクト | Done |
@@ -122,8 +122,8 @@ date of its latest check:
 | A CAPTCHA the person solves, then the signed-in page | Q-move | Done: on `8b60ff2` (2026-10-13 06:56 UTC) the owner ticked the reCAPTCHA while Pateat watched, and the record ended `authenticated`. Earlier a disabled field had kept the signed-in page from the judge ([ADR 0029](adr/0029-local-sign-in-state.md)) |
 | A CAPTCHA the site shows only after its button was pressed, then the next sign-in step in the same document | Epic Games | On 2026-11-07 the result settled as unknown while the owner solved the hCaptcha after Continue, so the password step was not continued ([issue #1379](https://github.com/risu729/pateat/issues/1379)). The result now waits for the person while the CAPTCHA shows ([ADR 0029, amended 2026-11-07](adr/0029-local-sign-in-state.md#amendment-a-captcha-after-the-step-2026-11-07)); synthetic tests only, recheck in the owner's Chrome |
 | A signed-in page on another host of the same site | JAL (`jallogin.jal.co.jp` to `www.jal.co.jp`, after a passkey), モッピー (`ssl.pc.moppy.jp` to `pc.moppy.jp`, after a password) | Both records ended `left-origin`. JAL: done (signed in on `4deb95d` in the owner's Chrome, 2026-10-13 09:05 UTC: the `www.jal.co.jp` page was judged `signed-in`, marked `moved`, and the account choice was saved; started from JAL's own sign-in button in a fresh tab). モッピー: done; a password login completes when the new host's page shows the account's username, or, when it does not, a marker learned on that host shows or the judge answers `signed-in` once (signed in on `fdf57ef` in the owner's Chrome, 2026-10-13 02:53 UTC: the `pc.moppy.jp` page was judged `signed-in`, marked `moved`, and the account choice was saved) ([ADR 0022](adr/0022-login-attempts-per-tab-and-origin.md)) |
-| A signed-in page on another site after a TOTP code | Microsoft (`login.microsoftonline.com` to `m365.cloud.microsoft`, Grok Bot) | Ended `left-origin` on 2026-10-12 22:05 UTC. A move to another site within 30 seconds of a submitted TOTP code now completes on the same checks as モッピー, the username or one judgement (owner's 「コード送信後だけ」, 2026-10-13 01:59 UTC; synthetic tests only; recheck on the Grok Bot) ([ADR 0022](adr/0022-login-attempts-per-tab-and-origin.md)) |
-| A signed-in page on another site after a passkey second factor | Oracle Cloud (security key after the password on an `oraclecloud.com` sign-in host, then `cloud.oracle.com`) | Ended `left-origin` on 2026-10-13 02:59 UTC, 3 seconds after Pateat answered the security key. A move to another site within 30 seconds of a passkey Pateat answered after the item's password now completes on the same checks (owner's 「同じ扱い」, 2026-10-13 03:13 UTC). Done: on `4deb95d` in the owner's Chrome (2026-10-13 08:58 UTC) the sign-in page that went away before it was read kept the login ([#484](https://github.com/risu729/pateat/pull/484)), the IDCS login answered the security key, `cloud.oracle.com` was judged `signed-in`, marked `moved`, and the account choice was saved ([ADR 0022](adr/0022-login-attempts-per-tab-and-origin.md)) |
+| A signed-in page on another site after a TOTP code | Microsoft (`login.microsoftonline.com` to `m365.cloud.microsoft`, Grok Bot) | Ended `left-origin` on 2026-10-12 22:05 UTC. A move to another site within 30 seconds of a submitted TOTP code now completes on the same checks as モッピー, the username or one judgement (owner's "only after a code was submitted", 2026-10-13 01:59 UTC; synthetic tests only; recheck on the Grok Bot) ([ADR 0022](adr/0022-login-attempts-per-tab-and-origin.md)) |
+| A signed-in page on another site after a passkey second factor | Oracle Cloud (security key after the password on an `oraclecloud.com` sign-in host, then `cloud.oracle.com`) | Ended `left-origin` on 2026-10-13 02:59 UTC, 3 seconds after Pateat answered the security key. A move to another site within 30 seconds of a passkey Pateat answered after the item's password now completes on the same checks (owner's "same treatment", 2026-10-13 03:13 UTC). Done: on `4deb95d` in the owner's Chrome (2026-10-13 08:58 UTC) the sign-in page that went away before it was read kept the login ([#484](https://github.com/risu729/pateat/pull/484)), the IDCS login answered the security key, `cloud.oracle.com` was judged `signed-in`, marked `moved`, and the account choice was saved ([ADR 0022](adr/0022-login-attempts-per-tab-and-origin.md)) |
 | A sign-in form in a frame of another host of the site, then the page's own route to the signed-in page ([ADR 0086](adr/0086-logins-in-frames-like-top-pages.md)) | Apple Account (`idmsa.apple.com` inside `account.apple.com/sign-in`) | Stayed at the identifier step in the owner's Chrome on 2026-11-07 ([#1378](https://github.com/risu729/pateat/issues/1378)): frames were never sent for generation. Deliveries 1 (reading in the frame, its watch, the tab's new page), 2 (the popup's choice for the frame and why a frame is not logged in to) and 3 (generation of a shown frame's page, its continuation, handlers, repair and judge) are in; the owner's check on Apple follows |
 | Google's own sign-in (email first, account choice) | Google | Done: on `8b60ff2` (2026-10-13 07:24 UTC), from `accounts.google.com/AddSession` without signing out, Pateat answered with the item's passkey, returned to `myaccount.google.com`, and the record ended `authenticated`; nobody pressed anything |
 | Choosing among several accounts of one site in the popup ([#187](https://github.com/risu729/pateat/pull/187)) | GitHub | Signed in; recheck the shortened item IDs and the silent stop while another tab's login holds the site, and that a pick of an item with a passkey signs in with it ([ADR 0034](adr/0034-answer-page-passkey-requests.md), local tests only) |
@@ -627,7 +627,7 @@ files rather than in this repository.
     or `http://127.0.0.1` (`default-not-set`). The owner's Chrome, vault and a
     service-generated recipe for an `http:` origin are still unchecked.
   - On 三菱UFJ銀行, after an expired QR code, the sign-in page in the same tab
-    is filled without pressing anything (owner, 2026-10-13: 「このタブだけ」;
+    is filled without pressing anything (owner, 2026-10-13: "this tab only";
     ADR 0027). Since 2026-10-23 a new tab waits until the old tab closes or its
     10-minute watch ends.
   - M3's password login on a real site, and M4's sync against the deployed
@@ -915,7 +915,7 @@ files rather than in this repository.
   log ([ADR 0012](adr/0012-inference-request-log.md)), not only logs the owner
   sends from the device (owner, 2026-10-11 18:45 UTC). The owner later allowed
   reading logs and the like freely (2026-10-18 04:35 UTC:
-  「ログなどはすべて自由に読んでください」, "read the logs and so on freely").
+  "read the logs and so on freely").
 - Browser agents that drive the owner's Chrome, such as Claude in Chrome and
   ChatGPT's agent in Chrome, must be logged in by Pateat and carry on with their
   task. This is the M1/M6 "Chrome use coexistence" gate, and it can only be
@@ -1008,8 +1008,8 @@ files rather than in this repository.
   that Chrome on `4deb95d` (08:51 UTC) the row's click moved the tab to
   `auth.openai.com`, which asked for a passkey; Pateat answered it and the tab
   came back signed in, but the login had ended `left-origin`. By the owner's
-  「完了扱い」 (13:54 UTC), a passkey answered on such a page with the login's
-  item now lets the next quiet page complete the login
+  "treat it as completed" (13:54 UTC), a passkey answered on such a page with
+  the login's item now lets the next quiet page complete the login
   ([ADR 0022](adr/0022-login-attempts-per-tab-and-origin.md)). Done in that
   Chrome on `957a53d` (15:08 UTC): after the row's click, `auth.openai.com` held
   the login (`login.move` `passkey-request` `kept`), Pateat answered its
@@ -1031,7 +1031,7 @@ files rather than in this repository.
   take requests from an agent without the owner pasting them
   ([Grok Bot remote access](research/2026-10-12-grok-bot-remote-access.md)). The
   owner's Bot already runs a routine that reads a Notion request page (owner,
-  2026-10-12 18:16 UTC: 「もう作ってある」), and the owner then set remote
+  2026-10-12 18:16 UTC: "it is already made"), and the owner then set remote
   access aside for now and asked for commands to run in the computer's terminal
   instead (18:24 UTC). The read-only probe run there on 2026-10-12 found the
   browser-tool guards in the computer's own `sand-host` process, Chrome 154 from
@@ -1257,7 +1257,7 @@ Once the fixes have settled:
   and time on the service side) and the problem lines to the service was
   revisited for other users. They stay on by default, with the off switch below;
   other people run their own service, and logs never go from the service to a
-  device (owner, 2026-11-03 03:19 UTC, "既定オンのまま";
+  device (owner, 2026-11-03 03:19 UTC, "keep it on by default";
   [ADR 0055](adr/0055-login-records-sent-to-the-service.md)).
 - Done (2026-11-02): a setting that turns off what a device sends on its own,
   the login records of [ADR 0055](adr/0055-login-records-sent-to-the-service.md)
@@ -3519,18 +3519,18 @@ pages of 2026-10-11 were still the corpus then.
 On 2026-10-23 a cloud session reached most sites and observed about 270 public
 pages with main `381116f` in Chrome for Testing 156 (Playwright's Chromium 141
 lacks `Map.prototype.getOrInsertComputed`, which the extractor uses). The owner
-asked for a larger corpus that day, ahead of the phase order
-("フェーズは一旦無視して、ある程度決め打ちで進め、後から判断"), so the agent
-chose the pages and labels below and the owner may change them. 65 cases were
-added to the Japanese pages (71 in all) and 18 English pages went to a new set,
-`packages/inference/src/corpus/web.json` (`--corpus web`), observed the same way
-with locale `ja-JP` as in the owner's Chrome; a page observed as `en` goes to
-the English set, one observed as `ja` or `mixed` to the Japanese set. They
-include sites in the request log (EPOS Net, Wise, Slack, UniSuper, connpass,
-Moppy, Q-move, AIRDO and others), banks and securities firms (MUFG, au Jibun
-Bank, Matsui, Mitsubishi UFJ eSmart, Daiwa, GMO Click, St.George), AWS IAM,
-identifier-first pages (`advance`), 11 passkey buttons, decoy search, sign-up
-and social sign-in controls, unlabelled fields (COLOPL recruiting, Apple
+asked for a larger corpus that day, ahead of the phase order ("ignore the phases
+for now, go ahead on reasonable assumptions, and decide afterwards"), so the
+agent chose the pages and labels below and the owner may change them. 65 cases
+were added to the Japanese pages (71 in all) and 18 English pages went to a new
+set, `packages/inference/src/corpus/web.json` (`--corpus web`), observed the
+same way with locale `ja-JP` as in the owner's Chrome; a page observed as `en`
+goes to the English set, one observed as `ja` or `mixed` to the Japanese set.
+They include sites in the request log (EPOS Net, Wise, Slack, UniSuper,
+connpass, Moppy, Q-move, AIRDO and others), banks and securities firms (MUFG, au
+Jibun Bank, Matsui, Mitsubishi UFJ eSmart, Daiwa, GMO Click, St.George), AWS
+IAM, identifier-first pages (`advance`), 11 passkey buttons, decoy search,
+sign-up and social sign-in controls, unlabelled fields (COLOPL recruiting, Apple
 Account), text CAPTCHA fields beside the login form (BizReach, Mobile Suica:
 labelled as plans, the person types the CAPTCHA), and 12 pages that must abstain
 (sign-up pages, search-only and 404 pages, Yahoo! JAPAN's CAPTCHA page). A case

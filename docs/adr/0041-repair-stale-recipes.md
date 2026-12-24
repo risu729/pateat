@@ -31,10 +31,10 @@ or a passkey Pateat answered.
 
 Amended on 2026-12-20 by
 [ADR 0049](0049-start-at-a-later-step.md#amendment-2026-12-20-a-passkey-handler-learned-from-the-start-page)
-(owner, 20:27 UTC, 「D: パスキー分岐として覚える」): a stale start page that
-shows no fillable field and a passkey button (by its own words, or a step button
-under a heading that names a passkey sign-in) is sent before any list it shows,
-as a passkey-only request with `repair`; the answer adds the button as a
+(owner, 20:27 UTC, "D: remember it as a passkey branch"): a stale start page
+that shows no fillable field and a passkey button (by its own words, or a step
+button under a heading that names a passkey sign-in) is sent before any list it
+shows, as a passkey-only request with `repair`; the answer adds the button as a
 `passkey` handler to the recipe's layouts on that path and adds no layout.
 
 Amended on 2026-11-07 by [ADR 0086](0086-logins-in-frames-like-top-pages.md)

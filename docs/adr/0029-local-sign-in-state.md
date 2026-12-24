@@ -14,24 +14,24 @@ sent". Amended on 2026-10-12 (13:08 UTC, owner's choice) by
 [ADR 0027](0027-per-account-login-routes.md#watching-after-a-challenge): the
 pages of a login watched after `challenge` or an unknown result; see the end of
 the implementation notes. Amended on 2026-10-12 by the owner's choice at 20:23
-UTC (「入力だけ」, fill only): a click that would run while S4 shows is left to
-the person, after Q-move's login page showed a CAPTCHA before its submission;
-see S4 below. Amended on 2026-10-12 by the owner's choice at 21:18 UTC
-(「AI判定」, [ADR 0022](0022-login-attempts-per-tab-and-origin.md)): E2 is also
-read on a page of another origin of the same site that a `password` login's tab
-moves to right after the submission; see the end of the implementation notes.
-Amended again on 2026-10-13 by the owner's choice at 01:59 UTC
-(「コード送信後だけ」, ADR 0022): the same applies to a move to another site
-within 30 seconds of a TOTP code, and, by the owner's choice at 03:13 UTC
-(「同じ扱い」), of a passkey Pateat answered after the password. Amended on
-2026-10-13 by the owner's choice at 05:17 UTC (「リンク先で見分ける」): a marker
-may name a link by its path; see "Markers that name a link by its path" below.
-Amended on 2026-10-12 by the owner's choice at 22:03 UTC (「除いて慎重に」,
-leave out with care): a disabled field that does not look like a sign-in field
-is left out of a judged page, and such a page completes only on `signed-in`,
-after Q-move's signed-in page was never judged; see "Disabled fields" in the
-implementation notes. Amended on 2026-10-12 by the owner's choice at 22:03 UTC
-(「誤り表示時」, when it shows an error): a sign-in form that comes back as the
+UTC ("fill only"): a click that would run while S4 shows is left to the person,
+after Q-move's login page showed a CAPTCHA before its submission; see S4 below.
+Amended on 2026-10-12 by the owner's choice at 21:18 UTC ("AI judgement",
+[ADR 0022](0022-login-attempts-per-tab-and-origin.md)): E2 is also read on a
+page of another origin of the same site that a `password` login's tab moves to
+right after the submission; see the end of the implementation notes. Amended
+again on 2026-10-13 by the owner's choice at 01:59 UTC ("only after a code was
+submitted", ADR 0022): the same applies to a move to another site within 30
+seconds of a TOTP code, and, by the owner's choice at 03:13 UTC ("same
+treatment"), of a passkey Pateat answered after the password. Amended on
+2026-10-13 by the owner's choice at 05:17 UTC ("tell them apart by the link's
+destination"): a marker may name a link by its path; see "Markers that name a
+link by its path" below. Amended on 2026-10-12 by the owner's choice at 22:03
+UTC ("leave out with care"): a disabled field that does not look like a sign-in
+field is left out of a judged page, and such a page completes only on
+`signed-in`, after Q-move's signed-in page was never judged; see "Disabled
+fields" in the implementation notes. Amended on 2026-10-12 by the owner's choice
+at 22:03 UTC ("when it shows an error"): a sign-in form that comes back as the
 first new document after the submission is rejected when it marks a failure next
 to it; see "Signs of a failure" below. Amends
 [ADR 0018](0018-recipe-generation-route.md) (how success is decided after a
@@ -104,11 +104,11 @@ Amended on 2026-10-24 (owner, 22:45 UTC, option A of a decision card): the
 [the amendment below](#amendment-the-passkey-route-reads-the-sign-in-state-2026-10-24).
 This also amends [ADR 0027](0027-per-account-login-routes.md).
 
-Amended on 2026-11-03 (owner, 11:15 UTC, option 「すぐ読み、外れたら直す」 of a
-decision card): a `signed-in` reading completes the login as soon as the loaded
-document shows it, without the 3-second budget or a second reading a second
-later, and the sign-in form showing again in that document within 30 seconds
-corrects the result to a failure; see
+Amended on 2026-11-03 (owner, 11:15 UTC, option "read at once, and correct it if
+wrong" of a decision card): a `signed-in` reading completes the login as soon as
+the loaded document shows it, without the 3-second budget or a second reading a
+second later, and the sign-in form showing again in that document within 30
+seconds corrects the result to a failure; see
 [the amendment below](#amendment-read-the-result-at-once-and-correct-it-2026-11-03).
 This replaces "a confirmed result never changes" and also amends
 [ADR 0027](0027-per-account-login-routes.md),
@@ -126,7 +126,7 @@ back; see
 [the amendment below](#amendment-an-undecided-page-completes-only-after-the-credential-2026-11-08).
 
 Amended on 2026-11-17 (owner, 13:57 UTC: Cloudflare's security key fell back to
-the Bitwarden chooser, 「直して」): a passkey request of the document a login
+the Bitwarden chooser, "fix it"): a passkey request of the document a login
 completed in, within the correction's 30 seconds, is that login's second factor
 and is answered with its item; see
 [the amendment below](#amendment-a-second-factor-after-an-early-completion-2026-11-17).
@@ -134,10 +134,11 @@ This replaces one of the agent's choices of the 2026-11-03 amendment and narrows
 the passkey re-verification of
 [ADR 0035](0035-page-kinds-per-site.md#passkey-re-verification).
 
-Amended on 2026-11-28 (owner, 06:14 UTC, 「条件付きで成功とみなす」 on a
-decision card): a page with nothing to describe for the judge, after the
-credential went back, in the step's own document and on its sign-in path with
-the route's sign-in inputs gone from it, completes the login unconfirmed; see
+Amended on 2026-11-28 (owner, 06:14 UTC, "count it as a success under
+conditions" on a decision card): a page with nothing to describe for the judge,
+after the credential went back, in the step's own document and on its sign-in
+path with the route's sign-in inputs gone from it, completes the login
+unconfirmed; see
 [the amendment below](#amendment-a-page-with-nothing-to-describe-completes-unconfirmed-2026-11-28).
 
 Amended on 2026-12-09 (an agent's choice, a fix of the judge gate against this
@@ -147,17 +148,17 @@ a route's sign-in input that is only hidden in a closed dialog while another
 modal dialog is open does not keep the page from the judge; see
 [the amendment below](#amendment-a-modal-dialog-in-front-of-a-hidden-sign-in-form-2026-12-09).
 
-Amended on 2026-12-10 (owner, 「閉じた入力枠は数えない」, the two consequences
-that amendment left to the owner, extended to unwatched logins after a
-real-Chrome check the same day): on a page with no sign a route's sign-in input
-only hidden in a closed dialog does not count, watched or not, and such a page
-is judged afresh for that login with nothing kept; a page whose modal dialog
-stands in front of such a dialog is read again in the same document once that
-modal closes; see
+Amended on 2026-12-10 (owner, "do not count a closed input frame", the two
+consequences that amendment left to the owner, extended to unwatched logins
+after a real-Chrome check the same day): on a page with no sign a route's
+sign-in input only hidden in a closed dialog does not count, watched or not, and
+such a page is judged afresh for that login with nothing kept; a page whose
+modal dialog stands in front of such a dialog is read again in the same document
+once that modal closes; see
 [the amendment below](#amendment-a-closed-sign-in-dialog-2026-12-10).
 
-Amended on 2026-12-11 (owner, 02:57 UTC, 「ラベルの文字も比べる（B1）」 on a
-decision card): the digest of a judged page's inputs also holds each input's
+Amended on 2026-12-11 (owner, 02:57 UTC, "compare the label's text too (B1)" on
+a decision card): the digest of a judged page's inputs also holds each input's
 label, so a kept `challenge` or `unclear` row answers only a description whose
 inputs have the same labels; see
 [the amendment below](#amendment-a-challenge-is-judged-again-for-other-labels-2026-12-11).
@@ -254,13 +255,13 @@ subagent, then answered 04:51 and 04:54 UTC):
     one of the recipe's sign-in fields shown with `aria-invalid="true"`, and F2
     is any text of such an element next to the sign-in form: inside it, named by
     one of its fields, or sharing a container with it that holds no page header,
-    navigation, footer, dialog or other form (owner, 22:03 UTC: an error text,
-    「エラー文」). A site-wide banner does not count. Without F1 or F2 the page
-    stays `unknown`, as before. A message that the session expired counts as F2
-    too (owner's acceptance). Such a page with a recognised CAPTCHA (S4:
-    reCAPTCHA, hCaptcha, Turnstile) is never rejected: the site may be asking
-    for the CAPTCHA rather than refusing the password. This holds also when the
-    login is already watched after the submitted document's own reading; a later
+    navigation, footer, dialog or other form (owner, 22:03 UTC: an error text).
+    A site-wide banner does not count. Without F1 or F2 the page stays
+    `unknown`, as before. A message that the session expired counts as F2 too
+    (owner's acceptance). Such a page with a recognised CAPTCHA (S4: reCAPTCHA,
+    hCaptcha, Turnstile) is never rejected: the site may be asking for the
+    CAPTCHA rather than refusing the password. This holds also when the login is
+    already watched after the submitted document's own reading; a later
     document, such as the person's own retry, and a page after an `advance` or a
     passkey step are never read this way. Evidence: on GitHub at 21:16:51 UTC
     the wrong account was chosen, Pateat filled and submitted it, and GitHub
@@ -507,9 +508,9 @@ this shipped keep working: on 2026-10-12 at 18:07 UTC the owner chose to rewrite
 them once, so D1 migration 0013 turns each stored completion into a one-marker
 list, and leaves out one whose locator another element of the recipe also uses.
 
-Markers that name a link by its path (owner's choice 「リンク先で見分ける」 on a
-decision card, 2026-10-13 05:17 UTC): on the signed-in page's description, a
-link to the page's own origin is located by its path
+Markers that name a link by its path (owner's choice "tell them apart by the
+link's destination" on a decision card, 2026-10-13 05:17 UTC): on the signed-in
+page's description, a link to the page's own origin is located by its path
 (`{ "by": "href", "value": "/my" }`) before its text, when no other link of the
 page goes there and the path holds only letters, `-`, `.`, `_`, `~` and `/`, so
 it never carries a number, a numeric or random ID or a percent-encoded name, and
@@ -563,33 +564,34 @@ carries `[id]` the same way, a login page with such a path is no longer refused,
 and since the extension compares a live page through the same redacted path, a
 page on a path with `[id]` may get a handler.
 
-Disabled fields (owner, 2026-10-12 22:03 UTC, 「除いて慎重に」): on 2026-10-12
-at 21:29 UTC, after the owner solved Q-move's CAPTCHA and signed in, its history
-page had a disabled field that does not look like a sign-in field. The page was
-logged `recipe.judge not-sent` `disabled-field`, never judged, and the login
-recorded no completion; which field it was is inferred. The owner chose to leave
-such a field out of the description and judge the page, but such a page then
-completes only when the judge answers `signed-in`. `unclear` with no reason,
-`already-judged` or a limit leaves the login unknown there, as a page that was
-not sent would, since a code page whose code field stays disabled until the code
-is sent could otherwise complete. `rejected` and `challenge` act as on any page.
-A disabled field that may be a sign-in field, by the rule for read-only ones (a
-password or email input, one with any autocomplete token the description carries
-other than `off`, such as `username`, `one-time-code` or a personal-data token
-such as `tel`, or a short numeric field), still keeps the page from the judge
-(`unfillable-field`). The description itself is unchanged; the request says that
-a field was left out (`partial`). The service keeps a `signed-in`, `challenge`
-or `rejected` verdict for such a page as for any page, but stores an abstention
-as `partial` rather than `unclear`: a later login whose page leaves the field
-out again gets `already-judged`, which never completes it, and a page of the
-path described in full is judged again, within the daily limits, so that page
-cannot complete on the earlier abstention once the code field is enabled. Each
-`recipe.judge` entry of such a page carries `disabledLeftOut`, and an undecided
-answer that would otherwise have completed the login is a warning marked
-`notCompleted` `disabled-left-out`. Not chosen: leaving such fields out and
-letting an undecided answer complete (the code page above), showing them to the
-judge marked disabled (a larger change of the description and the judge's
-instructions, and pages judged again), and keeping such pages from the judge.
+Disabled fields (owner, 2026-10-12 22:03 UTC, "leave out with care"): on
+2026-10-12 at 21:29 UTC, after the owner solved Q-move's CAPTCHA and signed in,
+its history page had a disabled field that does not look like a sign-in field.
+The page was logged `recipe.judge not-sent` `disabled-field`, never judged, and
+the login recorded no completion; which field it was is inferred. The owner
+chose to leave such a field out of the description and judge the page, but such
+a page then completes only when the judge answers `signed-in`. `unclear` with no
+reason, `already-judged` or a limit leaves the login unknown there, as a page
+that was not sent would, since a code page whose code field stays disabled until
+the code is sent could otherwise complete. `rejected` and `challenge` act as on
+any page. A disabled field that may be a sign-in field, by the rule for
+read-only ones (a password or email input, one with any autocomplete token the
+description carries other than `off`, such as `username`, `one-time-code` or a
+personal-data token such as `tel`, or a short numeric field), still keeps the
+page from the judge (`unfillable-field`). The description itself is unchanged;
+the request says that a field was left out (`partial`). The service keeps a
+`signed-in`, `challenge` or `rejected` verdict for such a page as for any page,
+but stores an abstention as `partial` rather than `unclear`: a later login whose
+page leaves the field out again gets `already-judged`, which never completes it,
+and a page of the path described in full is judged again, within the daily
+limits, so that page cannot complete on the earlier abstention once the code
+field is enabled. Each `recipe.judge` entry of such a page carries
+`disabledLeftOut`, and an undecided answer that would otherwise have completed
+the login is a warning marked `notCompleted` `disabled-left-out`. Not chosen:
+leaving such fields out and letting an undecided answer complete (the code page
+above), showing them to the judge marked disabled (a larger change of the
+description and the judge's instructions, and pages judged again), and keeping
+such pages from the judge.
 
 Watched logins (owner, 2026-10-12 13:08 UTC,
 [ADR 0027](0027-per-account-login-routes.md#watching-after-a-challenge)):
@@ -688,12 +690,10 @@ judged, so the request log ([ADR 0012](0012-inference-request-log.md)) held only
 pages the model found hard. An evaluation corpus also needs pages that are easy
 for it.
 
-The owner chose on a decision card on 2026-10-18 at 08:05 UTC, asked "2
-回目以降のログインのページも送って残しますか?", the option "絞って入れる", whose
-stated consequence was "レシピのパスごとに 30 日に 1
-回だけ、サインイン後のページを抽き出して送ります。ADR 0029 を改めます。" (once
-in 30 days per recipe path, the page after the sign-in is extracted and sent;
-ADR 0029 is amended).
+The owner chose on a decision card on 2026-10-18 at 08:05 UTC, asked "Should the
+pages of the second and later logins be sent and kept too?", the option "add it,
+narrowed down", whose stated consequence was "Only once in 30 days per recipe
+path, the page after the sign-in is extracted and sent. This amends ADR 0029."
 
 What leaves the device, and how often:
 
@@ -779,8 +779,8 @@ the route's reading was only logged, and a page judged `signed-in` before
 (`judged-signed-in`) never completed it. The record above gives no reason of its
 own for that rule: it kept ADR 0027's settlement of the route, which is about
 never falling back to typing the password. The owner chose on 2026-10-24 at
-22:45 UTC (option A, 「パスワードと同じ規則」; options reviewed by a subagent
-against the code and the ADRs):
+22:45 UTC (option A, "the same rule as the password"; options reviewed by a
+subagent against the code and the ADRs):
 
 - On the `passkey` route the reading is read again a second apart as on the
   `password` route, and a confirmed `signed-in` (E1 or E2; the route has no E3)
@@ -823,14 +823,12 @@ showed the account's username in its header still took 4 to 4.5 s to complete.
 The waits were there so that a page still redirecting, or about to ask for a
 second factor, did not settle the login.
 
-The owner was asked on a decision card at 03:47 UTC "サインイン結果の判定:
-3秒待ちをやめ、 すぐ読んでよいですか" and chose at 11:15 UTC
-「すぐ読み、外れたら直す」, whose stated consequence was
-"結果をすぐ確定し、同じページが後でサインイン画面に戻ったら失敗に直す。ADR 0029
-の『確定した結果は変えない』を改める必要がある。" (settle the result at once,
-and correct it to a failure if the same page later goes back to the sign-in
-screen; this changes "a confirmed result never changes"). The other options were
-to wait for a signal with a bound, or to keep the 3 s.
+The owner was asked on a decision card at 03:47 UTC "Judging the sign-in result:
+may Pateat drop the 3-second wait and read at once?" and chose at 11:15 UTC
+"read at once, and correct it if wrong", whose stated consequence was "settle
+the result at once, and correct it to a failure if the same page later goes back
+to the sign-in screen; this changes 'a confirmed result never changes'". The
+other options were to wait for a signal with a bound, or to keep the 3 s.
 
 Decision:
 
@@ -1077,31 +1075,30 @@ row kept before this change holds a digest of the older form, so each page kept
 
 ## Amendment: an undecided page completes only after the credential (2026-11-08)
 
-Owner, 2026-11-08 at 02:58 UTC,
-「同様に意味もなく認証方法で分けてあるのをすべて直して」. The amendment of
-2026-10-24 let an undecided answer complete the `passkey` route only once
-Pateat's answer to its step's passkey request went back, "since a quiet page
-before it may be the sign-in page still". That reason holds on the `password`
-route too, where an undecided page completed even after an identifier's Next
-alone. One rule now applies to both routes, and to `optional` pages (ADR 0065):
-an undecided or optional answer completes the login only once this attempt's
-credential went back, meaning a password or TOTP code it submitted (as ADR 0065
-already counted it) or Pateat's answer to its step's passkey request. A path the
-judge found signed in before (`judged-signed-in`) needs none, as at a stop (ADR
-0036), since the site may sign the person in after the identifier alone. Before
-the credential, such a page settles as `unknown-submit`, as an undecided passkey
-page did.
+Owner, 2026-11-08 at 02:58 UTC, "likewise, fix everything that is split by
+sign-in method for no reason". The amendment of 2026-10-24 let an undecided
+answer complete the `passkey` route only once Pateat's answer to its step's
+passkey request went back, "since a quiet page before it may be the sign-in page
+still". That reason holds on the `password` route too, where an undecided page
+completed even after an identifier's Next alone. One rule now applies to both
+routes, and to `optional` pages (ADR 0065): an undecided or optional answer
+completes the login only once this attempt's credential went back, meaning a
+password or TOTP code it submitted (as ADR 0065 already counted it) or Pateat's
+answer to its step's passkey request. A path the judge found signed in before
+(`judged-signed-in`) needs none, as at a stop (ADR 0036), since the site may
+sign the person in after the identifier alone. Before the credential, such a
+page settles as `unknown-submit`, as an undecided passkey page did.
 
 ## Amendment: a failure after Pateat's passkey answer rejects it (2026-11-08)
 
-The owner was asked on a decision card at 03:45 UTC
-"パスキーのログインでサイトが「失敗」を示したとき、パスワードの拒否と同じ扱いにしますか"
-and chose at 06:39 UTC 「同じ扱いにする」, whose stated consequence was "Pateat
-がパスキーを返した後の新しいページで失敗が出たら
-credential-rejected。自動ログインを止め、次はアカウントを聞きます。". The only
-reason the `passkey` route rejected no credential was that a failure beside the
-sign-in form may be older than the passkey answer; that does not hold for a
-document that came after it.
+The owner was asked on a decision card at 03:45 UTC "When the site shows a
+failure in a passkey login, should it be treated the same as a rejected
+password?" and chose at 06:39 UTC "treat it the same", whose stated consequence
+was "If a failure shows on the new page after Pateat answered with the passkey,
+it is credential-rejected. Automatic login stops, and next time Pateat asks for
+the account.". The only reason the `passkey` route rejected no credential was
+that a failure beside the sign-in form may be older than the passkey answer;
+that does not hold for a document that came after it.
 
 On the `passkey` route, a failure now ends the login `credential-rejected`, as
 on the `password` route, when it shows in a document other than the one Pateat's
@@ -1170,8 +1167,8 @@ descriptions have the same inputs, so the emailed code page's row, kept
 `challenge` with no handler by design, answered the authenticator page
 `judged-challenge` with no model call, and its `totp` handler could never be
 learned. The owner chose on 2026-11-17 at 08:49 UTC that Pateat types the
-authenticator app's code there ("案1 見守り中に TOTP を入れる"); this is the
-part of that choice about kept judgements.
+authenticator app's code there ("option 1: enter the TOTP while watching"); this
+is the part of that choice about kept judgements.
 
 A page's judgement row is now also keyed by where its code comes from
 (`judgedCodeSource` in `packages/contracts/src/authenticator-choice.ts`, column
@@ -1209,11 +1206,11 @@ as a re-verification after Pateat's login in the tab
 ([ADR 0035](0035-page-kinds-per-site.md#passkey-re-verification)) and handed to
 Bitwarden (`passkey.request` `delegate`, reason `confirm-fill`). The same
 happened at 13:56:37 UTC from Cloudflare's profile list (build 36a5362). The
-owner asked at 13:57 UTC for it to be fixed:
-「cloudflareでログインしたんだけど、なぜかbwのパスキー選択画面に
-フォールバックする。直して」. [ADR 0027](0027-per-account-login-routes.md)
-already decided that a security key asked for as the second factor signs in with
-no human action (owner, 2026-10-11 12:52 UTC).
+owner asked at 13:57 UTC for it to be fixed: "I logged in on Cloudflare, but for
+some reason it falls back to Bitwarden's passkey selection screen. Fix it".
+[ADR 0027](0027-per-account-login-routes.md) already decided that a security key
+asked for as the second factor signs in with no human action (owner, 2026-10-11
+12:52 UTC).
 
 Decision:
 
@@ -1256,7 +1253,7 @@ route's fields on that path, also counted even hidden (`marker-shown`). The
 account the owner chose with "Make it the default" was not saved, since a choice
 is saved only once the login is `authenticated` (ADR 0013).
 
-Decision (owner, 2026-11-21 20:02 UTC, 「新しいページでは数えない」 on a
+Decision (owner, 2026-11-21 20:02 UTC, "do not count it on a new page" on a
 decision card):
 
 - In a new document after the login's own effect step, one other than the step's
@@ -1328,9 +1325,9 @@ tab stayed fill-only (`stopped-login`) until the person picked an account again.
 A marker cannot help: the only layers whose text stays the same, "exit" and "×",
 show on the sign-in page too.
 
-Decision (owner, 2026-11-28 06:14 UTC, 「条件付きで成功とみなす」 on a decision
-card: when the sign-in fields are gone after the submit and the page has no
-candidate, the login ends as a success without confirmation):
+Decision (owner, 2026-11-28 06:14 UTC, "count it as a success under conditions"
+on a decision card: when the sign-in fields are gone after the submit and the
+page has no candidate, the login ends as a success without confirmation):
 
 - A page whose description for the judge has nothing in it (`no-candidates`)
   completes the login `authenticated` with `unconfirmed: true`, as an undecided
@@ -1498,7 +1495,7 @@ sign-in dialog with its inputs hidden, in that document once the confirmation
 closed or in a later one whose static HTML holds the dialog, has no other modal
 open, so the hidden inputs still counted and the page was not sent to the judge
 (`recipe.judge` `not-sent` `sign-in-shown`). The owner chose
-「閉じた入力枠は数えない」 (a closed input frame does not count) on 2026-12-10.
+"a closed input frame does not count" on 2026-12-10.
 Its first version, merged in #1976, read the rule for watched logins only. A
 real-Chrome check of that build the same day (at 04:00, a fresh tab, signed out)
 showed the step's own page signed in, its sign-out button and member bar shown,
@@ -1704,11 +1701,11 @@ of the service only misses the fix, and the service deploys from `main` with it
 
 ## Amendment: a challenge is judged again for other labels (2026-12-11)
 
-Status: accepted by the owner on 2026-12-11 at 02:57 UTC, choosing
-「ラベルの文字も比べる（B1）」 on the card 「保存済みの challenge
-判定を、欄のラベルが変わったら判定し直しにしますか」, and implemented. Comparing
-only whether each input has a label (B2) and deleting EPOS Net's rows by hand
-(B3) were the other options.
+Status: accepted by the owner on 2026-12-11 at 02:57 UTC, choosing "compare the
+label's text too (B1)" on the card "Should a saved challenge judgement be judged
+again when a field's label changes?", and implemented. Comparing only whether
+each input has a label (B2) and deleting EPOS Net's rows by hand (B3) were the
+other options.
 
 Context: on EPOS Net's 本人様確認 page
 ([#1467](https://github.com/risu729/pateat/issues/1467)), the card security code
@@ -1761,8 +1758,8 @@ tab at 08:41, Turnstile passed and the button became enabled at 08:41:08, the
 owner pressed it at 08:42:04 and Zenn showed its code input at 08:42:05, but no
 login was left to type the code. The popup said "The login did not succeed: the
 steps kept failing, and the retry limit was reached." The owner (08:42:59 UTC):
-「人を待ってる間に勝手にこう落ちた二様にして」, that is, a login must not give
-itself up while it waits for the person.
+"make it not give up by itself like this while it is waiting for the person",
+that is, a login must not give itself up while it waits for the person.
 
 Decision (the owner's ask; the details are an agent's):
 
@@ -1811,9 +1808,10 @@ passed by itself at 12:37:15 while the tab stayed hidden, and the button became
 pressable, but nobody was at the tab: the button was disabled again at 12:42:05
 (likely the token expiring) and the login ended `challenge` at 12:43:14, ten
 minutes after its wait began. The owner (decision card, 13:08:33 UTC): Pateat
-may press the button once the CAPTCHA passed by itself; and (13:08:59 UTC)
-「裏で通ったら押していいけど、通らなくてもエラーにならずに人の介入？を待つように
-してねってことね。で、その後も続くように」.
+may press the button once the CAPTCHA passed by itself; and (13:08:59 UTC) "it
+may press the button if it passes in the background, but I mean that if it does
+not pass, it should wait for the person to step in instead of ending in an
+error, and carry on after that".
 
 Decision (the owner's choice; the details are an agent's):
 
@@ -1855,10 +1853,11 @@ to the person beside an unsolved Turnstile (`captcha-shown`). The owner ticked
 the checkbox with the tab in front and it showed Success, but Pateat did not
 press the button: the amendment of 2026-12-19 left a CAPTCHA passed in a shown
 tab to the person. The code was sent only at 03:59:30, after the person had
-waited. The owner (03:54:49 UTC): 「zennは押したけど確認コードの送信は自動で
-やってくれなかったよ」, read with their words of 2026-12-19 (「通らなくても
-エラーにならずに人の介入？を待つようにしてねってことね。で、その後も続くように」):
-the login should go on by itself once the CAPTCHA passed, whoever passed it.
+waited. The owner (03:54:49 UTC): "on Zenn I ticked it, but the confirmation
+code was not sent automatically", read with their words of 2026-12-19 ("I mean
+that if it does not pass, it should wait for the person to step in instead of
+ending in an error, and carry on after that"): the login should go on by itself
+once the CAPTCHA passed, whoever passed it.
 
 Decision (the owner's ask; the details are an agent's):
 

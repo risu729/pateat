@@ -1,13 +1,12 @@
 # ADR 0091: Chosen characters of a secret
 
 Status: accepted by the owner on 2026-12-09. The owner adopted the proposal with
-its bounds at 16:25:32 UTC (「この案で実装する」). The condition written at
-16:25:31 UTC was 「上限はページ超えて保持しないこと。。他はいい」 (keep no bound
-across pages; the rest is fine). At 16:24:28 UTC the owner also asked for the
-form that takes one character per `<select>` to be built now (「一緒に作る」),
-tested on synthetic pages only. Implemented. Tested only with local and
-synthetic tests; not yet tried on the real page. Found on Santander
-International's second login step. Amends
+its bounds at 16:25:32 UTC ("implement this proposal"). The condition written at
+16:25:31 UTC was "keep no bound across pages; the rest is fine". At 16:24:28 UTC
+the owner also asked for the form that takes one character per `<select>` to be
+built now ("build it together"), tested on synthetic pages only. Implemented.
+Tested only with local and synthetic tests; not yet tried on the real page.
+Found on Santander International's second login step. Amends
 [ADR 0013](0013-service-held-recipes-and-settings.md) (fill restrictions),
 [ADR 0016](0016-recipe-generation-trigger.md) and
 [ADR 0018](0018-recipe-generation-route.md) (what a login page's description

@@ -1,8 +1,8 @@
 # ADR 0094: Share the provider and managed client through Recludat packages
 
 Status: accepted by the owner on 2026-12-20 before 20:21 UTC (exact time
-unavailable), 「まずこれの移動、pateat -> recludatとpateat側のこのnpm
-packages使うように移行をしましょうか」. Implemented for the local extension and
+unavailable), "shall we first do this move, pateat -> recludat, and migrate the
+Pateat side to use these npm packages". Implemented for the local extension and
 the managed adapter with an injected transport. This amends
 [ADR 0005](0005-bitwarden-local-crypto.md) and
 [ADR 0093](0093-recludat-managed-vault.md). Live managed access remains
