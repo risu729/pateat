@@ -1994,14 +1994,14 @@ locators name the same input, the step fills nothing and fails
 except a button outside every form for the fields of the page's only password
 form when that form lists no button of its own, no field outside every form is
 described and the button comes right after that form's last described element
-(`besideForm` in `packages/inference/src/plan.ts`, owner's choice 2026-10-23;
-since 2026-11-07 other buttons outside every form may follow it). Where the
-values go is checked in the page, as the browser would submit the form: before a
-fill step writes into a form, the form's `action` attribute, and before a click
-on a submit button or image input, that control's `formaction` attribute or else
-its form's `action`, resolved against the document's base URL (so a
-`<base href>` counts; an empty or missing value is the document's URL), must
-have the document's own origin, or be allowed by the background
+(`besideForm` in `packages/inference/src/plan/page.ts`, owner's choice
+2026-10-23; since 2026-11-07 other buttons outside every form may follow it).
+Where the values go is checked in the page, as the browser would submit the
+form: before a fill step writes into a form, the form's `action` attribute, and
+before a click on a submit button or image input, that control's `formaction`
+attribute or else its form's `action`, resolved against the document's base URL
+(so a `<base href>` counts; an empty or missing value is the document's URL),
+must have the document's own origin, or be allowed by the background
 ([ADR 0051](adr/0051-form-destinations-by-item-uri-match.md)). The content
 script sends only an HTTP(S) destination on another origin to the background
 (`login.destination.check`, with the attempt's token and current operation),
@@ -3129,8 +3129,9 @@ race-free operation before a wait/ownership mechanism is established.
 
 Read from the code on 2026-10-17; none of these is handled today, and none is a
 decision to keep it. Generated recipes hold only preparing fills and clicks
-(`packages/inference/src/plan.ts`), so the cases about other step kinds arise
-only from recipes written by hand.
+(`packages/inference/src/plan/page.ts` and
+`packages/inference/src/plan/generated.ts`), so the cases about other step kinds
+arise only from recipes written by hand.
 
 - At most 100 login records, one per tab and origin, are kept. A record stays
   after its login ended, until its tab closes or the record is released (a

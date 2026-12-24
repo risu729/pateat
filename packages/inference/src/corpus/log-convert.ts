@@ -90,7 +90,7 @@ const longId = /[0-9a-f]{16,}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0
 const email = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/gu;
 // ASCII and full-width digits, as Japanese pages print both.
 const digitRun = /[0-9０-９]{4,}/gu;
-// The redaction marks a listed account's text keeps (`accountText` in plan.ts).
+// The redaction marks a listed account's text keeps (`accountText` in plan/entry.ts).
 const accountMarks = /\[(?:email|masked|number|account)\]/gu;
 
 /**

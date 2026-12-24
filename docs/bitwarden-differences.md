@@ -139,7 +139,7 @@ Pateat's rule is in
 
 Official code is pinned at
 [`abccf1e`](https://github.com/bitwarden/clients/tree/abccf1e342dccba06a3cc635cd4c706defa64a32).
-Pateat's rule is `besideForm` in `packages/inference/src/plan.ts`
+Pateat's rule is `besideForm` in `packages/inference/src/plan/page.ts`
 ([plan](plan.md#ai-evaluation-harness-progress)).
 
 - For filled fields inside a form, the official auto-submit looks for a login
