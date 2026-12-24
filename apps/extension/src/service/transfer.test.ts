@@ -343,6 +343,28 @@ describe("export and import", () => {
     });
   });
 
+  it("carries the senders whose links always open and counts each one the file changes", async () => {
+    const chosen = (domain: string, addedAt = "2026-12-24T15:00:00.000Z") => ({
+      site: "login.example",
+      domain,
+      addedAt,
+    });
+    const file = await exported(
+      setup({ settings: settingsOf({ linkSenders: [chosen("a.example"), chosen("b.example")] }) }),
+    );
+    expect(file.settings.linkSenders).toEqual([chosen("a.example"), chosen("b.example")]);
+    const device = setup({
+      settings: settingsOf({
+        linkSenders: [chosen("a.example"), chosen("c.example")],
+      }),
+    });
+    expect(await device.transfer.handle(importRequest(file, false))).toMatchObject({
+      sites: [],
+      policies: 0,
+      others: 1,
+    });
+  });
+
   it("carries default cards and counts each site and the default for all sites as another setting", async () => {
     const card = (itemId: string) => ({ ...owner, server: "cloud-us" as const, itemId });
     const file = await exported(

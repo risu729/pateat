@@ -1,4 +1,4 @@
-import type { CodeWaitPlainValue, SealedCodeWaitValue } from "@pateat/contracts";
+import type { CodeWaitCandidate, CodeWaitPlainValue, SealedCodeWaitValue } from "@pateat/contracts";
 
 // ECIES to the wait's own P-256 key (ADR 0092): the object keeps a code or link only
 // encrypted, because a SQLite-backed Durable Object can be restored to an earlier point.
@@ -36,7 +36,7 @@ async function aesKey(privateKey: CryptoKey, publicKey: CryptoKey, waitId: strin
 export async function sealValue(
   recipient: PublicJwk,
   waitId: string,
-  value: CodeWaitPlainValue,
+  value: CodeWaitPlainValue | CodeWaitCandidate,
 ): Promise<SealedCodeWaitValue> {
   const ephemeral = (await crypto.subtle.generateKey(ECDH, true, ["deriveBits"])) as CryptoKeyPair;
   const key = await aesKey(ephemeral.privateKey, await importWaitKey(recipient), waitId);

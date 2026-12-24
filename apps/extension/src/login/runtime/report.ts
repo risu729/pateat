@@ -808,7 +808,10 @@ export type LoginReport = (
       recipeRevision: number;
       /**
        * Besides a code's: `link` when the login waits on a page that says a sign-in link
-       * was sent, and `opened` once the link opened in its tab (ADR 0092, delivery 8).
+       * was sent, and `opened` once the link opened in its tab (ADR 0092, delivery 8). For a
+       * link from another domain (amendment of 2026-12-24), `offered` when the person is
+       * asked, `not-offered` or `withdrawn` with `reason`, and `sender-saved` or
+       * `sender-not-saved` for an always press.
        */
       outcome:
         | "registered"
@@ -816,6 +819,11 @@ export type LoginReport = (
         | "failed"
         | "link"
         | "opened"
+        | "offered"
+        | "not-offered"
+        | "withdrawn"
+        | "sender-saved"
+        | "sender-not-saved"
         | "arrived"
         | "typed"
         | "recipient-differs"

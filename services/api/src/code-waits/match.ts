@@ -1,5 +1,6 @@
-import { codeKeywordIn, type CodeWaitSenders } from "@pateat/contracts";
+import { codeEmailSenderSchema, codeKeywordIn, type CodeWaitSenders } from "@pateat/contracts";
 import { registrableSite } from "@pateat/contracts/site";
+import * as v from "valibot";
 import { HOST_NAME, maskSource } from "./mask";
 import type { CodeOffer } from "./offer";
 
@@ -16,9 +17,10 @@ type Step = "site" | "learned" | "keyword" | "model";
 
 type MatchedCode =
   | { kind: "code"; value: string }
-  | { kind: "link"; url: string }
+  /** `chosen`: the link came through a domain the person always opens (`linkChosen`). */
+  | { kind: "link"; url: string; chosen?: true }
   /** An `any` wait's code and link, at least one of them (ADR 0092, delivery 8). */
-  | { kind: "any"; value: string | null; url: string | null };
+  | { kind: "any"; value: string | null; url: string | null; chosen?: true };
 
 /** The code or link a source gives a wait, before it is sealed with its source. */
 export type MatchedValue = MatchedCode & { via: MatchedVia };
@@ -75,6 +77,20 @@ export function mailStep(
   )
     ? "learned"
     : undefined;
+}
+
+/**
+ * Whether mail of `domain` is mail the person chose to always open links from for the wait's
+ * site (ADR 0092 amendment of 2026-12-24): exactly one of the wait's `links`, never a parent
+ * or subdomain. It lets a link to the site itself through, never a code.
+ */
+function linkChosen(domain: string, wait: Pick<MatchedWait, "site" | "senders">): boolean {
+  const host = plainHost(domain);
+  return (
+    siteOf(domain) !== undefined &&
+    siteOf(wait.site) === wait.site &&
+    (wait.senders.links ?? []).some((chosen) => plainHost(chosen) === host)
+  );
 }
 
 /**
@@ -200,9 +216,13 @@ function oneCode(wait: MatchedWait, offer: CodeOffer): string | undefined {
   return codes.size === 1 ? code : undefined;
 }
 
-/** The one link of the wait's site `offer` holds, if exactly one. */
-function oneLink(wait: MatchedWait, offer: CodeOffer): string | undefined {
-  const links = new Set(offer.links.map((link) => siteLink(link.url, wait)));
+/**
+ * The one link of the wait's site `offer` holds, if exactly one; also of a learned sender's
+ * own host, unless `siteOnly`.
+ */
+function oneLink(wait: MatchedWait, offer: CodeOffer, siteOnly: boolean): string | undefined {
+  const hosts = siteOnly ? { ...wait, senders: { email: [], sms: [] } } : wait;
+  const links = new Set(offer.links.map((link) => siteLink(link.url, hosts)));
   links.delete(undefined);
   const [url] = links;
   return links.size === 1 ? url : undefined;
@@ -212,20 +232,26 @@ function oneLink(wait: MatchedWait, offer: CodeOffer): string | undefined {
  * The one code or link `offer` holds for `wait`. "One" counts distinct values: the same
  * code twice, or one link written two ways that normalize to the same URL, is one. An
  * `any` wait (ADR 0092, delivery 8) takes the one code and the one link together, each
- * by its own rule, and a link only from mail that met step 1 or 2 of the mail check
- * (`linkAllowed`), never through a learned keyword or the model.
+ * by its own rule: the code when the source met a step (`allowed.code`), and the link only
+ * from mail that met step 1 or 2 of the mail check (`fits`) or that the person always opens
+ * (`chosen`), never through a learned keyword or the model.
  */
-function valueOf(wait: MatchedWait, offer: CodeOffer, linkAllowed = true): MatchedCode | undefined {
-  if (wait.kind === "code") {
-    const code = oneCode(wait, offer);
-    return code === undefined ? undefined : { kind: "code", value: code };
-  }
-  const url = offer.channel === "mail" && linkAllowed ? oneLink(wait, offer) : undefined;
-  if (wait.kind === "link") return url === undefined ? undefined : { kind: "link", url };
-  const code = oneCode(wait, offer);
+function valueOf(
+  wait: MatchedWait,
+  offer: CodeOffer,
+  allowed: { code: boolean; link: "fits" | "chosen" | "none" },
+): MatchedCode | undefined {
+  const code = wait.kind !== "link" && allowed.code ? oneCode(wait, offer) : undefined;
+  if (wait.kind === "code") return code === undefined ? undefined : { kind: "code", value: code };
+  const url =
+    offer.channel === "mail" && allowed.link !== "none"
+      ? oneLink(wait, offer, allowed.link === "chosen")
+      : undefined;
+  const chosen = url !== undefined && allowed.link === "chosen" ? { chosen: true as const } : {};
+  if (wait.kind === "link") return url === undefined ? undefined : { kind: "link", url, ...chosen };
   return code === undefined && url === undefined
     ? undefined
-    : { kind: "any", value: code ?? null, url: url ?? null };
+    : { kind: "any", value: code ?? null, url: url ?? null, ...chosen };
 }
 
 /** Whether fumi's receive time of `offer` is inside the wait. */
@@ -237,7 +263,8 @@ function inWindow(wait: MatchedWait, offer: CodeOffer): boolean {
 /**
  * The code or link `offer` gives `wait`, or `undefined` when it does not match it.
  * `modelSaidYes` is the model check's answer for this wait (ADR 0092, Matching, step 4),
- * asked only where `needsModelCheck` said so. A learned keyword's match is `learned`.
+ * asked only where `needsModelCheck` said so. A learned keyword's match is `learned`, and so
+ * is that of a link alone from a domain the person always opens, marked `chosen`.
  */
 export function matchOffer(
   wait: MatchedWait,
@@ -246,9 +273,49 @@ export function matchOffer(
 ): MatchedValue | undefined {
   if (!inWindow(wait, offer)) return undefined;
   const step = sourceFits(wait, offer, modelSaidYes);
-  if (step === undefined) return undefined;
-  const value = valueOf(wait, offer, step === "site" || step === "learned");
-  return value && { ...value, via: step === "keyword" ? "learned" : step };
+  const chosen =
+    offer.channel === "mail" &&
+    wait.kind !== "code" &&
+    wait.channel !== "sms" &&
+    offer.authenticatedDomain !== null &&
+    linkChosen(offer.authenticatedDomain, wait);
+  if (step === undefined && !chosen) return undefined;
+  const value = valueOf(wait, offer, {
+    code: step !== undefined,
+    link: step === "site" || step === "learned" ? "fits" : chosen ? "chosen" : "none",
+  });
+  return value && { ...value, via: step === undefined || step === "keyword" ? "learned" : step };
+}
+
+/**
+ * What a match still gives when its mail also fits another live wait (ADR 0092 amendment of
+ * 2026-12-24): not a link that came only through a domain the person always opens (`chosen`),
+ * as nothing tells whose it is; the code beside it, which met its own step, stays.
+ */
+export function withoutChosenLink(value: MatchedValue): MatchedValue | undefined {
+  if (value.kind === "code" || !value.chosen) return value;
+  if (value.kind === "link" || value.value === null) return undefined;
+  return { kind: "any", value: value.value, url: null, via: value.via };
+}
+
+/**
+ * The link of `offer` that the person may be asked about for `wait` (ADR 0092 amendment of
+ * 2026-12-24), with the mail's authenticated domain, or `undefined`: mail of a domain that is
+ * neither the site's, nor learned, nor one the person always opens, for a wait that takes a
+ * link, received inside the wait, with exactly one link to the wait's site itself. It is
+ * asked only about a source that matched no wait, and is never opened without the person.
+ */
+export function linkCandidate(
+  wait: MatchedWait,
+  offer: CodeOffer,
+): { url: string; domain: string } | undefined {
+  if (offer.channel !== "mail" || offer.authenticatedDomain === null) return undefined;
+  if (wait.kind === "code" || wait.channel === "sms" || !inWindow(wait, offer)) return undefined;
+  const domain = plainHost(offer.authenticatedDomain);
+  if (!v.is(codeEmailSenderSchema, domain) || siteOf(wait.site) !== wait.site) return undefined;
+  if (mailStep(domain, wait) !== undefined || linkChosen(domain, wait)) return undefined;
+  const url = oneLink(wait, offer, true);
+  return url === undefined ? undefined : { url, domain };
 }
 
 /**
@@ -263,5 +330,5 @@ export function needsModelCheck(wait: MatchedWait, offer: CodeOffer): boolean {
   if (wait.kind === "link" || !inWindow(wait, offer) || sourceFits(wait, offer, false))
     return false;
   if (sourceFits(wait, offer, true) !== "model") return false;
-  return valueOf(wait, offer, false) !== undefined;
+  return valueOf(wait, offer, { code: true, link: "none" }) !== undefined;
 }

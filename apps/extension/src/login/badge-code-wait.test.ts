@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { i18n } from "../i18n";
-import { CODE_WAIT_TEXT, createLoginBadge, memoryBadgeStorage, type BadgeDetails } from "./badge";
+import { createLoginBadge, memoryBadgeStorage, type BadgeDetails } from "./badge";
+import { CODE_WAIT_TEXT, LINK_OFFER_TEXT } from "./badge-code-wait";
 import type { LoginReport } from "./runtime/report";
 
 vi.mock("wxt/browser", () => ({ browser: {} }));
@@ -82,6 +83,33 @@ describe("a code wait on the badge", () => {
     h.badge.codeWait(tabId, { channel: "any", kind: "any", expires: Date.now() + 10 * 60_000 });
     await h.flush();
     expect(h.view().title).toContain("waiting for the code or sign-in link sent to you");
+  });
+
+  it("asks about a link from another domain, naming its sender (ADR 0092, 2026-12-24)", async () => {
+    const h = harness();
+    const wait = {
+      channel: "email",
+      kind: "link",
+      expires: Date.now() + 10 * 60_000,
+    } as const;
+    h.badge.codeWait(tabId, wait);
+    h.badge.codeWait(tabId, {
+      ...wait,
+      offer: { host: "app.login.example", sender: "mail.sender.example" },
+    });
+    await h.flush();
+    // The amber of what waits for the person, as an account choice.
+    expect(h.view()).toEqual({
+      text: LINK_OFFER_TEXT,
+      color: "#8a5a00",
+      textColor: "#ffffff",
+      title:
+        "Pateat: a sign-in link for app.login.example arrived from mail.sender.example. Click to choose whether to open it.",
+    });
+    // Withdrawn, the wait shows as before.
+    h.badge.codeWait(tabId, wait);
+    await h.flush();
+    expect(h.view()).toMatchObject(WAITING);
   });
 
   it("stands below a waiting choice and a spin, and over a pause and a result", async () => {

@@ -7,6 +7,12 @@ import type { TFunction } from "i18next";
 import * as v from "valibot";
 import { browser } from "wxt/browser";
 import { localClock } from "../time";
+import {
+  CODE_WAIT_TEXT,
+  codeWaitTitle,
+  LINK_OFFER_TEXT,
+  type BadgeCodeWait,
+} from "./badge-code-wait";
 import { pauseSite, type PauseState } from "./pause";
 import {
   FAILED_REFUSALS,
@@ -76,17 +82,6 @@ export type BadgeDetails = {
 };
 
 /**
- * A code sent to the person that the tab's login waits for (ADR 0092): the channel the
- * wait asks for and when the service ends it, in epoch milliseconds.
- */
-export type BadgeCodeWait = {
-  channel: "email" | "sms" | "any";
-  /** A sign-in link, or a code or link before the next page is known (ADR 0092). */
-  kind?: "link" | "any" | undefined;
-  expires: number;
-};
-
-/**
  * What the card keyboard shortcut's last press in the tab did (ADR 0035): a card it filled
  * (`filled`), a fill that filled nothing (`failed`), or a popup it could not open
  * (`choose`), with its tooltip, translated when drawn, until `until` at the latest.
@@ -118,20 +113,6 @@ const STYLES = {
 } as const;
 /** The badge text of a tab whose site has automatic login paused (ADR 0062). */
 export const PAUSED_TEXT = "II";
-/** The badge text of a tab whose login waits for a code sent to the person (ADR 0092). */
-export const CODE_WAIT_TEXT = "✉";
-/** The tooltip of a tab whose login waits for a code, by the wait's channel. */
-const CODE_WAIT_TITLES = {
-  email: "Pateat: waiting for the code sent by email, until {{time}}. Click to stop waiting.",
-  sms: "Pateat: waiting for the code sent by SMS, until {{time}}. Click to stop waiting.",
-  any: "Pateat: waiting for the code sent by email or SMS, until {{time}}. Click to stop waiting.",
-} as const;
-/** The tooltip of a tab whose login waits for a sign-in link, or either (ADR 0092). */
-const LINK_WAIT_TITLES = {
-  link: "Pateat: waiting for the sign-in link sent by email, until {{time}}. Click to stop waiting.",
-  any: "Pateat: waiting for the code or sign-in link sent to you, until {{time}}. Click to stop waiting.",
-} as const;
-
 const RESULT_TEXT = { failed: "!", succeeded: "✓", unsettled: "!" } as const;
 /** The card shortcut's marks: a card filled, nothing filled, a popup to open by hand. */
 const CARD_MARKS = {
@@ -379,12 +360,10 @@ export function createLoginBadge(deps: {
     const codeWait = codeWaits.get(tabId);
     if (codeWait && codeWait.expires > now())
       return {
-        text: CODE_WAIT_TEXT,
-        ...STYLES.waiting,
-        title: t(
-          codeWait.kind ? LINK_WAIT_TITLES[codeWait.kind] : CODE_WAIT_TITLES[codeWait.channel],
-          { time: localClock(codeWait.expires) },
-        ),
+        text: codeWait.offer ? LINK_OFFER_TEXT : CODE_WAIT_TEXT,
+        // A link the person is asked about waits for them, as an account choice does.
+        ...(codeWait.offer ? STYLES.choice : STYLES.waiting),
+        title: codeWaitTitle(codeWait, t),
       };
     // The card shortcut's last press shows below them: a login waits on the person there.
     const card = cards.get(tabId);

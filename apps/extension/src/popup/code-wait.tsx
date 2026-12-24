@@ -5,7 +5,8 @@ import type { CodeNotice, CodeNoticeReason, CodeWaitShown } from "../login/code-
 // The popup's lines about a code or sign-in link sent to the person (ADR 0092, deliveries 7
 // and 8): what the tab's login waits for and how long it still waits, and, once, that a
 // code came for the site and was not typed, or a link and was not opened. Neither ever
-// shows the code, its sender or its recipient.
+// shows the code, its sender or its recipient; the question about a link from another domain
+// does name its sender (`link-offer.tsx`).
 
 const MINUTE_MS = 60_000;
 
@@ -41,10 +42,15 @@ const NOTICE = {
   any: "A code arrived by email or SMS but Pateat did not type it: {{why}}.",
 } as const;
 
-/** Why the code was not typed, in plain words that name neither its sender nor recipient. */
+/**
+ * Why the code was not typed, in plain words that name neither its sender nor recipient; the
+ * reasons only a link has, `recipient-unknown` and `sender-removed`, read as a link's.
+ */
 const NOTICE_REASONS = {
   "recipient-differs": "it was sent to another address than this account's",
   "recipient-unread": "Pateat could not read this account's address to compare",
+  "recipient-unknown": "Pateat could not tell whether it was sent to this account's address",
+  "sender-removed": "its sender is no longer one whose links always open",
   unreadable: "it could not be read as a code for this login",
   spoiled: "more than one code arrived for this login",
   ambiguous: "it matched more than one login waiting for a code",

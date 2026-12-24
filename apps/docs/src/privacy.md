@@ -136,7 +136,9 @@ service is used only by the person who runs it. The extension sends the service:
   Pateat may use, a fingerprint (hash) of each item's encrypted custom fields
   when you last reviewed them, and whether the popup shows **This page**; and,
   for all profiles, which vault field fills which part of a site's login and
-  which vault item and field gives each personal detail a site asks for. Default
+  which vault item and field gives each personal detail a site asks for, and the
+  mail domains whose sign-in links you chose to always open, each with its site.
+  Default
   accounts, item and field limits and field choices are identified by vault item
   and account IDs, with the item's, the connection's and the selected groups'
   names and the names of custom fields. A personal-detail link is identified by

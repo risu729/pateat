@@ -54,14 +54,15 @@ export const profileDocument = (document: LocalSettings) => ({
  * the items that hold a login's personal details (ADR 0061), which name vault items and
  * fields per site as bindings do, the mappings from a site account's SSO method to its
  * identity provider's item and sign-in origin (ADR 0085), and the senders learned for a
- * site's codes (ADR 0092), which say who sends a site's mail and SMS whatever profile a
- * device uses.
+ * site's codes and those whose sign-in links the person always opens (ADR 0092), which say
+ * who sends a site's mail and SMS whatever profile a device uses.
  */
 export const ownerDocument = (document: LocalSettings) => ({
   bindings: document.bindings,
   detailLinks: document.detailLinks,
   ssoMappings: document.ssoMappings,
   codeSenders: document.codeSenders,
+  linkSenders: document.linkSenders,
 });
 
 /** The exact document read back and uploaded, including schema defaults. */
@@ -82,6 +83,7 @@ function composeSettings(
     ...(shared.detailLinks ? { detailLinks: shared.detailLinks } : {}),
     ...(shared.ssoMappings ? { ssoMappings: shared.ssoMappings } : {}),
     ...(shared.codeSenders ? { codeSenders: shared.codeSenders } : {}),
+    ...(shared.linkSenders ? { linkSenders: shared.linkSenders } : {}),
   });
 }
 

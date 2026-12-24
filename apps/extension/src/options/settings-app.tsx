@@ -21,6 +21,7 @@ import {
   KeyRound,
   Link,
   ListChecks,
+  MailCheck,
   Send,
   Shield,
   SlidersHorizontal,
@@ -42,6 +43,7 @@ import { PAGE_PERMISSIONS_SECTION } from "./page-permission-controls";
 import { SitePolicy } from "./site-policy";
 import { AllowedSites } from "./allowed-sites";
 import { CARD_DEFAULTS_SECTION, CardDefaults } from "./card-defaults";
+import { LINK_SENDERS_SECTION, LinkSenders } from "./link-senders";
 import { BitwardenSetup } from "./bitwarden-setup";
 import { DeviceModelPanel, type DeviceModelClient } from "./device-model";
 import { TransferPanel, type TransferClient } from "./transfer";
@@ -320,6 +322,7 @@ export function SettingsApp({
     form.setFieldValue("detailLinks", value.detailLinks);
     form.setFieldValue("ssoMappings", value.ssoMappings);
     form.setFieldValue("codeSenders", value.codeSenders);
+    form.setFieldValue("linkSenders", value.linkSenders);
     form.setFieldValue("loginInPrivateWindows", value.loginInPrivateWindows);
     form.setFieldValue("serviceReports", value.serviceReports);
     form.setFieldValue("passkeyPolicy", value.passkeyPolicy);
@@ -416,6 +419,7 @@ export function SettingsApp({
     form.setFieldValue("detailLinks", next.detailLinks);
     form.setFieldValue("ssoMappings", next.ssoMappings);
     form.setFieldValue("codeSenders", next.codeSenders);
+    form.setFieldValue("linkSenders", next.linkSenders);
     form.setFieldValue("loginInPrivateWindows", next.loginInPrivateWindows);
     form.setFieldValue("serviceReports", next.serviceReports);
     form.setFieldValue("passkeyPolicy", next.passkeyPolicy);
@@ -565,6 +569,7 @@ export function SettingsApp({
     { id: "allowed-sites", label: t("Allowed sites"), icon: ListChecks },
     { id: PAGE_PERMISSIONS_SECTION, label: t("Page behavior"), icon: SlidersHorizontal },
     { id: CARD_DEFAULTS_SECTION, label: t("Cards"), icon: CreditCard },
+    { id: LINK_SENDERS_SECTION, label: t("Sign-in links"), icon: MailCheck },
     { id: PRIVATE_WINDOWS_SECTION, label: t("Private windows"), icon: EyeOff },
     { id: PASSKEYS_SECTION, label: t("Passkeys"), icon: Fingerprint },
     { id: SERVICE_REPORTS_SECTION, label: t("Reports to the service"), icon: Send },
@@ -764,6 +769,7 @@ export function SettingsApp({
               <PagePermissions key={`page-permissions-${generation}`} draft={draft} edit={edit} />
             )}
             {accepted && <CardDefaults draft={draft} catalog={accepted.catalog} edit={edit} />}
+            {accepted && <LinkSenders draft={draft} edit={edit} />}
             {accepted && <PrivateWindows draft={draft} edit={edit} />}
             {accepted && <PasskeyPolicyPanel draft={draft} edit={edit} />}
             {accepted && <ServiceReports draft={draft} edit={edit} />}

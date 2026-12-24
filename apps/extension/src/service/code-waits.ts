@@ -4,6 +4,7 @@ import {
   MAX_CODE_WAIT_TITLE,
   parseInstant,
   codeKeywordAllowed,
+  codeWaitCandidateSchema,
   codeWaitCodeLengthSchema,
   codeWaitCreatedSchema,
   codeWaitPlainValueSchema,
@@ -12,10 +13,12 @@ import {
   codeWaitSiteSchema,
   codeWaitStatusSchema,
   isCodeKeyword,
+  type CodeWaitCandidate,
   type CodeWaitPlainValue,
   type CodeWaitRequest,
   type CodeWaitSenders,
   type LearnedCodeEntry,
+  type LinkSender,
   type SealedCodeWaitValue,
 } from "@pateat/contracts";
 import { registrableSite } from "@pateat/contracts/site";
@@ -145,7 +148,16 @@ type Secret = {
   channel: CodeWaitChannel;
   /** The `GET`s the wait may still send. */
   requests: number;
+  /** The number of the last candidate change the service gave (`CodeWaitCandidateSeen`). */
+  seen: number;
 };
+
+/**
+ * Told of the wait's candidate as it changes (ADR 0092 amendment of 2026-12-24): a link to the
+ * site from mail of another domain, for the person to say whether it is opened, or undefined
+ * once the service withdrew it or it could not be read. The wait goes on either way.
+ */
+export type CodeWaitCandidateSeen = (candidate: CodeWaitCandidate | undefined) => void;
 
 /** Whether the network is up, and a wait for it to come back. */
 type Network = {
@@ -254,19 +266,42 @@ export function learnedCodeWaitSenders(
   };
 }
 
+/**
+ * The mail domains whose links the person chose to always open for `site` (`linkSenders`, ADR
+ * 0092 amendment of 2026-12-24), as a wait sends them: the newest choices, at most
+ * `MAX_CODE_WAIT_SENDERS`. One left out is asked about again.
+ */
+export function chosenLinkDomains(
+  linkSenders: readonly LinkSender[] | undefined,
+  site: string,
+): string[] {
+  const added = (entry: LinkSender) => parseInstant(entry.addedAt) ?? -1n;
+  return (linkSenders ?? [])
+    .filter((entry) => entry.site === site)
+    .toSorted((left, right) => {
+      const [a, b] = [added(left), added(right)];
+      return a === b ? 0 : a > b ? -1 : 1;
+    })
+    .map((entry) => entry.domain)
+    .slice(0, MAX_CODE_WAIT_SENDERS);
+}
+
 /** An email address as `recipientFits` compares it: one `@` with something on each side. */
 const ADDRESS = /^[^\s@]+@[^\s@]+$/u;
+/** A `To` header of one address after a display name, which holds no `@`. */
+const NAMED_ADDRESS = /^[^@<>]*<(?<address>[^\s@<>]+@[^\s@<>]+)>$/u;
 
 /**
  * Opens a value sealed by the service's `sealValue`: ECDH of the wait's private key with
  * the ephemeral `epk`, HKDF-SHA-256 (salt: the wait ID, info: `pateat code-wait v1`) to an
- * AES-256-GCM key. Undefined when it does not open or is not a code or link.
+ * AES-256-GCM key. Undefined when it does not open or is not of `schema`.
  */
-export async function openCodeWaitValue(
+async function openSealed<Schema extends v.GenericSchema>(
+  schema: Schema,
   privateKey: CryptoKey,
   waitId: string,
   sealed: SealedCodeWaitValue,
-): Promise<CodeWaitPlainValue | undefined> {
+): Promise<v.InferOutput<Schema> | undefined> {
   const iv = fromBase64Url(sealed.iv);
   const ciphertext = fromBase64Url(sealed.ciphertext);
   if (!iv || !ciphertext) return undefined;
@@ -292,7 +327,7 @@ export async function openCodeWaitValue(
       ciphertext as Uint8Array<ArrayBuffer>,
     );
     const parsed = v.safeParse(
-      codeWaitPlainValueSchema,
+      schema,
       JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(plain)),
     );
     return parsed.success ? parsed.output : undefined;
@@ -301,9 +336,17 @@ export async function openCodeWaitValue(
   }
 }
 
+/** Opens a wait's code or link (`openSealed`), never a candidate. */
+export const openCodeWaitValue = (
+  privateKey: CryptoKey,
+  waitId: string,
+  sealed: SealedCodeWaitValue,
+): Promise<CodeWaitPlainValue | undefined> =>
+  openSealed(codeWaitPlainValueSchema, privateKey, waitId, sealed);
+
 /**
  * Whether the address a code was sent to is the item's username, compared after trimming
- * and ignoring case. `fits`: the same address. `differs`: two different email addresses;
+ * and ignoring case, without a display name before it. `fits`: the same address. `differs`: two different email addresses;
  * the `sent-code` handler then types nothing. `unknown`: they cannot be compared, because
  * the source has no recipient, the recipient is not an email address (such as an SMS's
  * number) or the username is not one (such as a handle or a phone number); the caller
@@ -313,7 +356,8 @@ export function recipientFits(
   recipient: string | null | undefined,
   username: string,
 ): "fits" | "differs" | "unknown" {
-  const sent = recipient?.trim().toLowerCase() ?? "";
+  const header = recipient?.trim().toLowerCase() ?? "";
+  const sent = NAMED_ADDRESS.exec(header)?.groups?.["address"] ?? header;
   const name = username.trim().toLowerCase();
   if (!ADDRESS.test(sent) || !ADDRESS.test(name)) return "unknown";
   return sent === name ? "fits" : "differs";
@@ -438,6 +482,7 @@ export function createCodeWaits(options: {
         kind: handle.kind,
         channel: handle.channel,
         requests: requestBudget(handle.expires + CODE_WAIT_CLOCK_SLACK_MS - now()),
+        seen: 0,
       });
       await recorded.add(handle.id);
       return { kind: "registered", handle };
@@ -455,13 +500,15 @@ export function createCodeWaits(options: {
    * to `MAX_CODE_WAIT_FAILURES` in a row; only a `waiting` the service held for at least
    * `EARLY_WAITING_MS` starts that count again. While `navigator.onLine` is false no
    * request is sent: the wait waits for the `online` event, bounded by the signal and the
-   * expiry, and spends no attempt. The wait sends at most `requestBudget` requests in all.
+   * expiry, and spends no attempt. A `waiting` answer that brings the wait's candidate, or
+   * its withdrawal, is told to `onCandidate`, and the wait is held again. The wait sends at
+   * most `requestBudget` requests in all.
    * The wait is left on the service: the caller acknowledges or removes it, as it does
    * after `lost`.
    */
   function awaitCodeWait(
     handle: CodeWaitHandle,
-    { signal }: { signal?: AbortSignal } = {},
+    { signal, onCandidate }: { signal?: AbortSignal; onCandidate?: CodeWaitCandidateSeen } = {},
   ): Promise<CodeWaitResult> {
     const secret = secrets.get(handle.id);
     if (!secret) return Promise.resolve({ status: "failed", error: "lost" });
@@ -483,7 +530,7 @@ export function createCodeWaits(options: {
         // oxlint-disable-next-line no-await-in-loop -- one held request at a time
         const response = await call(
           connection.origin,
-          path(handle.id),
+          secret.seen ? `${path(handle.id)}?seen=${secret.seen}` : path(handle.id),
           { method: "GET", headers: authorization(connection) },
           { timeout: CODE_WAIT_HOLD_TIMEOUT_MS, ...(signal ? { signal } : {}) },
         );
@@ -513,6 +560,16 @@ export function createCodeWaits(options: {
         const status = answer.output;
         if (status.status === "waiting") {
           if (now() - sentAt >= EARLY_WAITING_MS) failures = 0;
+          const { candidate } = status;
+          if (candidate && candidate.seq > secret.seen) {
+            secret.seen = candidate.seq;
+            const opened =
+              candidate.value &&
+              // oxlint-disable-next-line no-await-in-loop -- one change of the wait at a time
+              (await openSealed(codeWaitCandidateSchema, privateKey, handle.id, candidate.value));
+            if (signal?.aborted) return { status: "stopped" };
+            onCandidate?.(opened ?? undefined);
+          }
           continue;
         }
         if (status.status !== "ready") return { status: status.status };

@@ -4,7 +4,10 @@ import {
   codeNoticeSchema,
   codeWaitShownSchema,
   codeWaitStopResponseSchema,
+  linkOfferOpenResponseSchema,
   type CodeWaitStopResponse,
+  type LinkOfferOpenRequest,
+  type LinkOfferOpenResponse,
 } from "./code-wait-wire";
 
 /** The lengths the person chooses from when pausing (ADR 0062), in milliseconds. */
@@ -503,6 +506,10 @@ export interface ChoiceClient {
   defaultChosen(tabId: number): Promise<DefaultChosenResponse>;
   /** Stops the code the tab's login waits for (ADR 0092); the page is left to the person. */
   stopCodeWait(tabId: number): Promise<CodeWaitStopResponse>;
+  /** The person's press on a sign-in link from another domain (ADR 0092). */
+  openLinkOffer(
+    request: Omit<LinkOfferOpenRequest, "version" | "type">,
+  ): Promise<LinkOfferOpenResponse>;
 }
 
 export function createChoiceClient(send: (message: unknown) => Promise<unknown>): ChoiceClient {
@@ -548,6 +555,11 @@ export function createChoiceClient(send: (message: unknown) => Promise<unknown>)
       v.parse(
         codeWaitStopResponseSchema,
         await send({ version: 1, type: "login.code-wait.stop", tabId: tab }),
+      ),
+    openLinkOffer: async (request) =>
+      v.parse(
+        linkOfferOpenResponseSchema,
+        await send({ version: 1, type: "login.link-offer.open", ...request }),
       ),
   };
 }

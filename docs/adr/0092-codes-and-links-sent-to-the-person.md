@@ -81,6 +81,14 @@ code the opened link shows, and a `link` page needs the route's inputs hidden or
 gone, not only disabled; see
 [the amendment below](#amendment-2026-12-24-a-link-page-that-also-takes-a-code).
 
+Amended on 2026-12-24 (owner, 14:37 UTC,
+[#2049](https://github.com/risu729/pateat/issues/2049)): a sign-in link to the
+site in mail of another domain is offered in the popup and opened when the
+person presses, and a sender can be set to always open for the site, which the
+settings page lists and removes. This changes "a link never does" (teach a
+sender) and "no settings page" below, for links only; see
+[the amendment below](#amendment-2026-12-24-a-sign-in-link-from-another-domain).
+
 Amends [ADR 0027](0027-per-account-login-routes.md) (a `sent-code` handler
 beside `totp`, and a `sent` route after `password`), its
 [amendment of 2026-11-17](0027-per-account-login-routes.md#amendment-2026-11-17-where-a-code-comes-from)
@@ -254,7 +262,10 @@ time.
   or the model: opening it signs in, a keyword is only a word any mail may hold,
   and the model sees only masked text. An `any` wait takes the source's one code
   and its one link together, each by its own rule, so a source that matched only
-  through a keyword or the model gives it the code alone.
+  through a keyword or the model gives it the code alone. Mail of another domain
+  is offered to the person instead, and its link matches when they chose to
+  always open that sender's
+  ([amendment of 2026-12-24](#amendment-2026-12-24-a-sign-in-link-from-another-domain)).
 
 Otherwise:
 
@@ -303,7 +314,9 @@ match without a model call:
   ```
 
 - Only a code learns a sender or keyword, and only one that matched through the
-  model; a link never does.
+  model; a link never does. A sender whose links always open is a separate list
+  that only the person's press adds to
+  ([amendment of 2026-12-24](#amendment-2026-12-24-a-sign-in-link-from-another-domain)).
 
 - A keyword is a word or name that Claude quoted with its `yes`, kept only when
   it is found as a whole word in the masked sender or subject of a mail, or the
@@ -326,10 +339,12 @@ match without a model call:
   ([ADR 0076](0076-settings-profiles-delivered.md)). The list holds at most 300
   entries and 32 KiB of JSON; past that the oldest learned entry goes.
 
-- No settings page shows or edits them (owner, 05:43 UTC). A wrong one lets that
-  sender's codes, or codes of mail and SMS holding that keyword, skip the model
-  for that site, and a wrong sender's mail's links match; the recipient check on
-  the device and the one-wait rule still hold.
+- No settings page shows or edits them (owner, 05:43 UTC; the senders whose
+  links always open do have one,
+  [amendment of 2026-12-24](#amendment-2026-12-24-a-sign-in-link-from-another-domain)).
+  A wrong one lets that sender's codes, or codes of mail and SMS holding that
+  keyword, skip the model for that site, and a wrong sender's mail's links
+  match; the recipient check on the device and the one-wait rule still hold.
 
 ### The `sent-code` handler
 
@@ -1251,7 +1266,157 @@ agent's):
   for it.
 
 Not part of this amendment: a link from another domain than the site's, as
-`mail.anthropic.com` sends for `platform.claude.com`, is still not opened
-([matching](#matching)). Tested with synthetic pages, unit tests, a fake service
-and faked models only; no real model has judged such a page and no real site was
-used.
+`mail.anthropic.com` sends for `platform.claude.com`, which is
+[the next amendment](#amendment-2026-12-24-a-sign-in-link-from-another-domain)'s.
+Tested with synthetic pages, unit tests, a fake service and faked models only;
+no real model has judged such a page and no real site was used.
+
+## Amendment 2026-12-24: a sign-in link from another domain
+
+**Problem.** `platform.claude.com`
+([#2049](https://github.com/risu729/pateat/issues/2049)) signs in with a mailed
+link only, sent by `mail.anthropic.com`. A link opened only from mail of the
+site's own domain or a learned sender ([matching](#matching)), and only a code
+teaches a sender, so a site that sends links alone from another domain could
+never be signed in to: its mail matched nothing and the person opened it by
+hand.
+
+**Decision** (owner, 2026-12-24 14:37 UTC, on a written proposal with three
+options: ask each time, also offer to always open, or leave it as it was; the
+answer was "Let me also choose Always open", translated from Japanese):
+
+- Pateat asks in the popup before it opens such a link, naming the domain it
+  came from, and marks the toolbar badge. Without a press nothing opens.
+- The popup also offers **Always open from this sender**. Later links from that
+  domain for that site open without asking, and fumi then does not notify the
+  person of the mail.
+- The settings page lists those senders, each with **Remove**.
+
+It changes two decisions of 2026-12-11, for links only: "a link never does"
+(teach a sender), as the person may now add one by a press, and "there is no
+settings screen for any of it", because a standing permission needs a place to
+take it back. Learned senders of codes are unchanged and still shown nowhere.
+A model still never decides that a link is opened.
+
+**The risk.** Somebody else can ask the site for a sign-in link to their own
+account and send it to the person, who then uses that account as if it were
+theirs (login CSRF), or can send a link that leads elsewhere. The mail's domain
+is the one thing the person can judge, so the press shows the whole
+authenticated domain, in its ASCII form, and never the From name, which the
+sender chooses. For a sender set to always open nobody looks at the domain any
+more, which the owner accepted; what is left is that the domain is
+authenticated, that the mail went to the login's own username, that the link
+leads to the site itself, and that exactly one login waits for it.
+
+A domain is not one sender. Where many people can send mail from it, as a mail
+provider's own domain, a company's, or a delivery service's that all its
+customers share, **Always open from this sender** means that any of them can
+have a link opened without a press while a login for that site waits, one for
+their own account included. Pateat cannot tell such a domain from a site's own
+and blocks none: the popup says it under that button, the setup page says it
+too, and asking each time stays the safer choice for them.
+
+**When it is offered.** All of these must hold:
+
+- The wait takes a link (`link` or `any`), and the mail came while it waited.
+- The mail's authenticated domain is neither the site's nor a learned sender,
+  and the mail matched no wait at all.
+- It holds exactly one https link, without user info, whose host has the site
+  itself as its registrable domain. The sender's own hosts, and a learned
+  sender's, do not count.
+- Exactly one live wait fits it, and none that always opens the domain's links
+  fits it too.
+- On the device: the login is watched on the page that says a link was sent, in
+  the same document, and the mail's recipient is the item's username. A
+  recipient that cannot be compared is refused here, while a link from the
+  site's own mail still opens then, as before.
+
+A link that fails on the device is dropped without a word: fumi was told
+`not_applicable`, so it notifies the person of the mail itself.
+
+**When it is withdrawn.** The login ends, its page moves to another document or
+path, the person stops waiting, the wait expires, or a link from the site's own
+or a learned sender comes, which always wins. Newer mail of the same domain
+replaces the link, by fumi's receive time. Mail of a second domain ends the
+asking for that wait, as nothing tells which one the login caused, and mail that
+fits two waits is offered to neither. A wait's candidate changes at most ten
+times (`MAX_CANDIDATE_CHANGES`); the next newer mail ends the asking for that
+wait too. Each change answers the device's held request early, and the device
+sends a bounded number of them for one wait (59, about 27 of them used by a wait
+that runs its ten minutes), so without that bound many mails of one domain could
+end the wait before the site's own link came. The offer and the wait's key live
+in the worker's memory only, so a restarted worker offers nothing; the mail is
+still in the mailbox.
+
+**The press.** It names the offer the popup showed by an ID made anew for each
+link offered, with its sender and site, and the worker checks everything again
+before it moves the login's tab to the link. Two presses open it once. A press
+on an offer that is gone, or that a newer mail replaced after the popup showed
+it, opens nothing and the popup says so, also when the newer link has the same
+sender and host. An offer that comes while the popup is open puts its buttons
+below **Stop waiting**, so a press meant for that never opens a link. The link
+keeps its fragment, where this site's token is. After it opened, the wait is
+removed on the service. With **Always open from this sender** the sender is
+saved after the link opened; when that fails the popup says that the link opened
+and the choice was not saved.
+
+**The choice** is the owner's synced list `linkSenders`, apart from
+`codeSenders`, which also lets codes skip the model check and lets a link lead
+to the sender's own domain:
+
+```json
+{ "linkSenders": [
+  { "site": "claude.com", "domain": "mail.anthropic.com",
+    "addedAt": "2026-12-24T15:00:00.000Z" }
+] }
+```
+
+A wait sends its site's domains as `senders.links`. An entry matches that exact
+domain, never a parent or a subdomain, and only a link to the site itself; the
+code beside such a link still needs its own step. It is given only when the mail
+fits no other live wait, as a match or as a link to ask about. Otherwise nothing
+tells whose it is: the link is given to none, the mail is the person's
+(`not_applicable`) and the waits go on, while another wait's own match, or the
+code beside the link, is given as if nothing had been chosen. A link that is
+given claims its source (`handled`). The device checks again that the entry is
+still on its list and that the recipient is the username; when either fails,
+nothing opens and the popup says why, as fumi does not.
+
+**What the service keeps.** The link and its recipient only sealed to the wait's
+key, like a value, and beside them the sender's domain and the receive time in
+the clear, to tell a newer mail and a second domain apart. They go with the
+wait's match, removal or expiry, ten minutes after its registration at most.
+None of it is logged on either side; the log holds outcomes and times.
+
+**Chosen by an agent, not confirmed by the owner:**
+
+- The badge shows `✉?` in the amber of a waiting account choice.
+- The list holds at most 100 entries and 16 KiB; past that the oldest choice
+  goes, and Pateat asks about that sender again. A wait sends the 20 newest.
+- The setting belongs to the owner, not to a profile, like the learned senders,
+  so it applies on every device.
+- After a second domain the wait asks about none, also when the first one mails
+  again. Two fitting waits withdraw what they hold, but a later mail that fits
+  one of them is offered again.
+- A sealed candidate has its own `kind`, so it can never be read as a value the
+  service matched, and a value from such a sender is marked `chosen`, which is
+  what the stricter check on the device reads.
+- Ten changes of one wait's candidate, and asking about none after them rather
+  than keeping the last link: ten mails in ten minutes are no person's resends.
+
+**Known limits.**
+
+- Mail of another domain that holds a code and a link, and that a wait took for
+  its code through the model check or a learned keyword, offers no link.
+- fumi offers a link only from mail whose signature covers `To`.
+- A `To` with a display name is compared by the address in its angle brackets;
+  one that names several addresses cannot be compared.
+- An offer in a tab that Chrome replaces is dropped.
+- A wait belongs to the document that showed the page. Where the page loads
+  again, as a "Resend" button may do, that wait offers and opens nothing more,
+  as for the site's own links before.
+
+Tested with synthetic offers and pages, unit tests, component tests and a fake
+service only. The Claude Console mail of 2026-12-23 was read with the owner's
+permission (2026-12-24 15:23 UTC) to confirm its authenticated domain and that
+its link leads to the site with the token in the fragment; no link was opened.

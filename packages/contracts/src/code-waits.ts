@@ -65,6 +65,13 @@ export const codeWaitSendersSchema = v.strictObject({
       sms: v.pipe(v.array(codeKeywordSchema), v.maxLength(MAX_CODE_WAIT_SENDERS)),
     }),
   ),
+  /**
+   * Authenticated mail domains whose sign-in links the person chose to always open for the
+   * site (ADR 0092 amendment of 2026-12-24), from the owner's synced `linkSenders`: they let
+   * a link to the site itself through, never a code, and are no link host themselves.
+   * Absent is the same as none.
+   */
+  links: v.optional(v.pipe(v.array(codeEmailSenderSchema), v.maxLength(MAX_CODE_WAIT_SENDERS))),
 });
 
 export const codeWaitChannelSchema = v.picklist(["email", "sms", "any"]);
@@ -140,12 +147,25 @@ const codeWaitSourceFields = {
 };
 
 /**
+ * The link came from mail of a domain the person chose to always open for the site (`links`
+ * of the wait's senders, ADR 0092 amendment of 2026-12-24), not by `via`'s step, which is
+ * then the code's of an `any` wait, or `learned` for the link alone. The device opens it
+ * only for the site itself, when its recipient is the item's username.
+ */
+const chosenSchema = v.optional(v.literal(true));
+
+/**
  * What a sealed value holds once decrypted: the code or link and its source, so nothing of
  * the source is kept or answered in the clear.
  */
 export const codeWaitPlainValueSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("code"), value: v.string(), ...codeWaitSourceFields }),
-  v.strictObject({ kind: v.literal("link"), url: v.string(), ...codeWaitSourceFields }),
+  v.strictObject({
+    kind: v.literal("link"),
+    url: v.string(),
+    chosen: chosenSchema,
+    ...codeWaitSourceFields,
+  }),
   /**
    * An `any` wait's value: the source's one code and its one link, each `null` when the
    * source gives none, never both (ADR 0092, delivery 8).
@@ -155,19 +175,56 @@ export const codeWaitPlainValueSchema = v.variant("kind", [
       kind: v.literal("any"),
       value: v.nullable(v.string()),
       url: v.nullable(v.string()),
+      chosen: chosenSchema,
       ...codeWaitSourceFields,
     }),
     v.check((any) => any.value !== null || any.url !== null, "An any value holds a code or link"),
   ),
 ]);
 
+/**
+ * What a sealed candidate holds once decrypted (ADR 0092 amendment of 2026-12-24): the one
+ * link to the wait's site in mail of another authenticated domain, which the device opens
+ * only when the person says so. Its `kind` is none of a value's, so neither is ever read as
+ * the other.
+ */
+export const codeWaitCandidateSchema = v.strictObject({
+  kind: v.literal("candidate"),
+  url: v.string(),
+  recipient: v.nullable(v.string()),
+  /** The mail's authenticated domain, which the popup shows whole. */
+  domain: codeEmailSenderSchema,
+});
+
 export const codeWaitStatusSchema = v.variant("status", [
-  v.strictObject({ status: v.literal("waiting") }),
+  v.strictObject({
+    status: v.literal("waiting"),
+    /**
+     * The wait's candidate when it changed since the `seen` number the device sent: `value`
+     * is null once the service withdrew it. The wait goes on.
+     */
+    candidate: v.optional(
+      v.strictObject({
+        seq: v.pipe(v.number(), v.integer(), v.minValue(1)),
+        value: v.nullable(sealedCodeWaitValueSchema),
+      }),
+    ),
+  }),
   v.strictObject({ status: v.literal("ready"), value: sealedCodeWaitValueSchema }),
   v.strictObject({ status: v.literal("ambiguous") }),
   v.strictObject({ status: v.literal("spoiled") }),
   v.strictObject({ status: v.literal("expired") }),
 ]);
+
+/**
+ * The query of `GET /v1/code-waits/:id`: the number (`seq`) of the last candidate change the
+ * device was given, absent before the first.
+ */
+export const codeWaitHoldQuerySchema = v.strictObject({
+  seen: v.optional(
+    v.pipe(v.string(), v.regex(/^\d{1,9}$/u), v.transform(Number), v.number(), v.integer()),
+  ),
+});
 
 /**
  * The answer to `DELETE /v1/code-waits/:id`: whether the wait held a code or link the
@@ -182,5 +239,6 @@ export type CodeWaitPublicKey = v.InferOutput<typeof codeWaitPublicKeySchema>;
 export type CodeWaitCreated = v.InferOutput<typeof codeWaitCreatedSchema>;
 export type SealedCodeWaitValue = v.InferOutput<typeof sealedCodeWaitValueSchema>;
 export type CodeWaitPlainValue = v.InferOutput<typeof codeWaitPlainValueSchema>;
+export type CodeWaitCandidate = v.InferOutput<typeof codeWaitCandidateSchema>;
 export type CodeWaitStatus = v.InferOutput<typeof codeWaitStatusSchema>;
 export type CodeWaitRemoved = v.InferOutput<typeof codeWaitRemovedSchema>;

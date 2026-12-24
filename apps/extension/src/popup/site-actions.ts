@@ -11,6 +11,7 @@ import {
 } from "../login/choice-wire";
 import { detailFillFailure, detailName, type DetailClient } from "../login/detail-wire";
 import { PAUSE_CHOICES, siteRules } from "./pause";
+import type { LinkOfferShown } from "../login/code-wait-wire";
 import type { useSiteQueries } from "./site-queries";
 import type { PopupHost } from "./site-app";
 import type { DetailSource } from "./site-details";
@@ -421,6 +422,59 @@ export function createSiteActions({
       setBusy(false);
     }
   }
+  /**
+   * Opens the sign-in link from another domain that the popup asks about (ADR 0092 amendment
+   * of 2026-12-24), and with `always` saves its sender for the site. The press names the
+   * offer the popup showed, so the worker opens nothing else, as a link that replaced it.
+   */
+  async function openLinkOffer({ id, site, sender }: LinkOfferShown, always: boolean) {
+    if (tabId === undefined || busy) return;
+    setBusy(true);
+    say((translate) => translate("Opening the sign-in link…"), "progress");
+    try {
+      const response = await choices.openLinkOffer({ tabId, offer: id, site, sender, always });
+      if (!response.ok)
+        say(
+          (translate) =>
+            translate("This sign-in link can no longer be opened here. Pateat opened nothing."),
+          "error",
+        );
+      else if (always && response.saved !== true)
+        say(
+          (translate) =>
+            translate(
+              "Pateat opened the sign-in link but could not save your choice. It will ask again next time.",
+            ),
+          "error",
+        );
+      else if (always)
+        say(
+          (translate) =>
+            translate(
+              "Pateat opened the sign-in link and will open those from {{sender}} without asking.",
+              { sender },
+            ),
+          "success",
+        );
+      else say((translate) => translate("Pateat opened the sign-in link."), "success");
+      await Promise.all([
+        ...["page-status", "pause-state"].map((query) =>
+          queryClient.invalidateQueries({ queryKey: ["popup", query, tabId] }),
+        ),
+        // The worker changed the settings the popup shows and saves from.
+        ...(response.ok && response.saved ? [settings.refetch()] : []),
+      ]);
+    } catch {
+      // The worker may still have opened it: the page shows whether it did.
+      say(
+        (translate) =>
+          translate("Pateat could not say whether the sign-in link opened. Check the page."),
+        "error",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
   return {
     change,
     pick,
@@ -431,5 +485,6 @@ export function createSiteActions({
     removeDetail,
     askAgain,
     stopCodeWait,
+    openLinkOffer,
   };
 }
