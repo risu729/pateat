@@ -39,8 +39,12 @@ const passkeyPassword = `synthetic-passkey-${randomUUID()}`;
 const connectionId = "synthetic-vaultwarden";
 const device = { identifier: randomUUID(), name: "Pateat Vaultwarden self-check" };
 
-function seedAccount() {
-  return registerAccount(server.baseUrl, { email: `${randomUUID()}@example.test`, password });
+function seedAccount(accountVersion?: "v1" | "v2") {
+  return registerAccount(server.baseUrl, {
+    email: `${randomUUID()}@example.test`,
+    password,
+    ...(accountVersion ? { accountVersion } : {}),
+  });
 }
 
 function transportFor() {
@@ -87,85 +91,88 @@ async function passwordToken(
   return token.data;
 }
 
-it("registers, signs in, syncs, maps and decrypts through the Recludat provider", async () => {
-  const account = await seedAccount();
-  const plainId = await addLogin(account, {
-    name: "Synthetic loopback site",
-    username: "synthetic-user",
-    password: sitePassword,
-    uris: [{ uri: "http://localhost:3847/login" }],
-  });
-  const importedId = await addImportedPasskeyLogin(account, {
-    name: "Synthetic imported passkey",
-    username: "synthetic-passkey-user",
-    password: passkeyPassword,
-    uri: "https://passkey.example.test/",
-    rpId: "passkey.example.test",
-  });
-
-  const transport = transportFor();
-  const authenticated = await passwordToken(transport, account);
-  if (authenticated.kind !== "authenticated") throw new Error(`Got ${authenticated.kind}`);
-  const sync = await transport.sync({
-    connectionId,
-    accessToken: authenticated.tokens.accessToken,
-  });
-  if (!sync.ok) throw new Error(`Sync failed: ${sync.error.code}`);
-
-  // Vaultwarden returns the stored login JSON verbatim, including the key Pateat does not read.
-  const imported = sync.data.ciphers.find((cipher) => cipher["id"] === importedId);
-  expect(imported?.["login"]).toMatchObject({ fido2Credentials: [{ response: null }] });
-
-  const mapper = createBitwardenAccountMapper(transport.profile, {
-    kind: "bootstrap",
-    email: account.email,
-  });
-  if (!mapper.ok) throw new Error(`Mapper refused: ${mapper.error.code}`);
-  const prepared = mapper.data.map({ connectionId, authenticated, sync: sync.data });
-  if (!prepared.ok) throw new Error(`Mapping failed: ${prepared.error.code}`);
-  expect(prepared.data.binding).toMatchObject({ userId: account.userId, accountVersion: "v1" });
-
-  const session = await createLocalCryptoSession(
-    {
-      connectionId,
-      userId: prepared.data.binding.userId,
-      email: prepared.data.binding.email,
-      kdf: prepared.data.kdf,
-      accountCryptographicState: prepared.data.accountCryptographicState,
-      organizationKeys: prepared.data.organizationKeys,
-      minimumSecurityVersion: prepared.data.minimumSecurityVersion,
-      unlock: {
-        kind: "password",
-        password,
-        masterPasswordUnlock: prepared.data.masterPasswordUnlock,
-      },
-    },
-    nodeSdk,
-  );
-  if (!session.ok) throw new Error(`Unlock failed: ${session.error.code}`);
-  try {
-    const cipher = prepared.data.ciphers.find((entry) => String(entry.id) === plainId);
-    const decrypted = await session.data.decryptCipher({ connectionId, cipher });
-    if (!decrypted.ok) throw new Error(`Decryption failed: ${decrypted.error.code}`);
-    expect(decrypted.data.name).toBe("Synthetic loopback site");
-    expect(decrypted.data.login).toMatchObject({
+it.each(["v1", "v2"] as const)(
+  "registers a %s account, signs in, syncs, maps and decrypts through the Recludat provider",
+  async (accountVersion) => {
+    const account = await seedAccount(accountVersion);
+    const plainId = await addLogin(account, {
+      name: "Synthetic loopback site",
       username: "synthetic-user",
       password: sitePassword,
       uris: [{ uri: "http://localhost:3847/login" }],
     });
-    // The imported item maps and its passkey decrypts without the key Pateat does not read.
-    const passkey = prepared.data.ciphers.find((entry) => String(entry.id) === importedId);
-    const credentials = await session.data.decryptFido2Credentials({
-      connectionId,
-      cipher: passkey,
+    const importedId = await addImportedPasskeyLogin(account, {
+      name: "Synthetic imported passkey",
+      username: "synthetic-passkey-user",
+      password: passkeyPassword,
+      uri: "https://passkey.example.test/",
+      rpId: "passkey.example.test",
     });
-    if (!credentials.ok) throw new Error(`Passkey failed: ${credentials.error.code}`);
-    expect(credentials.data).toHaveLength(1);
-    expect(credentials.data[0]).toMatchObject({ rpId: "passkey.example.test" });
-  } finally {
-    session.data.dispose();
-  }
-});
+
+    const transport = transportFor();
+    const authenticated = await passwordToken(transport, account);
+    if (authenticated.kind !== "authenticated") throw new Error(`Got ${authenticated.kind}`);
+    const sync = await transport.sync({
+      connectionId,
+      accessToken: authenticated.tokens.accessToken,
+    });
+    if (!sync.ok) throw new Error(`Sync failed: ${sync.error.code}`);
+
+    // Vaultwarden returns the stored login JSON verbatim, including the key Pateat does not read.
+    const imported = sync.data.ciphers.find((cipher) => cipher["id"] === importedId);
+    expect(imported?.["login"]).toMatchObject({ fido2Credentials: [{ response: null }] });
+
+    const mapper = createBitwardenAccountMapper(transport.profile, {
+      kind: "bootstrap",
+      email: account.email,
+    });
+    if (!mapper.ok) throw new Error(`Mapper refused: ${mapper.error.code}`);
+    const prepared = mapper.data.map({ connectionId, authenticated, sync: sync.data });
+    if (!prepared.ok) throw new Error(`Mapping failed: ${prepared.error.code}`);
+    expect(prepared.data.binding).toMatchObject({ userId: account.userId, accountVersion });
+
+    const session = await createLocalCryptoSession(
+      {
+        connectionId,
+        userId: prepared.data.binding.userId,
+        email: prepared.data.binding.email,
+        kdf: prepared.data.kdf,
+        accountCryptographicState: prepared.data.accountCryptographicState,
+        organizationKeys: prepared.data.organizationKeys,
+        minimumSecurityVersion: prepared.data.minimumSecurityVersion,
+        unlock: {
+          kind: "password",
+          password,
+          masterPasswordUnlock: prepared.data.masterPasswordUnlock,
+        },
+      },
+      nodeSdk,
+    );
+    if (!session.ok) throw new Error(`Unlock failed: ${session.error.code}`);
+    try {
+      const cipher = prepared.data.ciphers.find((entry) => String(entry.id) === plainId);
+      const decrypted = await session.data.decryptCipher({ connectionId, cipher });
+      if (!decrypted.ok) throw new Error(`Decryption failed: ${decrypted.error.code}`);
+      expect(decrypted.data.name).toBe("Synthetic loopback site");
+      expect(decrypted.data.login).toMatchObject({
+        username: "synthetic-user",
+        password: sitePassword,
+        uris: [{ uri: "http://localhost:3847/login" }],
+      });
+      // The imported item maps and its passkey decrypts without the key Pateat does not read.
+      const passkey = prepared.data.ciphers.find((entry) => String(entry.id) === importedId);
+      const credentials = await session.data.decryptFido2Credentials({
+        connectionId,
+        cipher: passkey,
+      });
+      if (!credentials.ok) throw new Error(`Passkey failed: ${credentials.error.code}`);
+      expect(credentials.data).toHaveLength(1);
+      expect(credentials.data[0]).toMatchObject({ rpId: "passkey.example.test" });
+    } finally {
+      session.data.dispose();
+    }
+  },
+);
 
 it("asks for and accepts an authenticator code", async () => {
   const account = await seedAccount();

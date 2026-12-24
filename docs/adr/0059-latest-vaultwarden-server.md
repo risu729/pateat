@@ -19,7 +19,9 @@ implemented, and CI tests Pateat against the pinned Vaultwarden image
 (`tests/vaultwarden/`, `tests/extension/vaultwarden.spec.ts`). Unknown-key
 handling outside nested cipher objects (legacy flat `data`) and the exact
 message list in decision 4 are the agent's reading of the answers, not confirmed
-by the owner.
+by the owner. The
+[2026-12-24 amendment](#amendment-2026-12-24-v2-accounts-on-vaultwarden-1380)
+replaces decision 1's statement that Vaultwarden has no V2 accounts.
 
 Date: 2026-10-19
 
@@ -129,3 +131,24 @@ things did not:
 - Keep self-hosted roots HTTPS-only: testing in the owner's Chrome would need a
   local CA in the Windows trust store, whose private key could impersonate any
   HTTPS site there.
+
+## Amendment 2026-12-24: V2 accounts on Vaultwarden 1.38.0
+
+Vaultwarden 1.38.0 (2026-12-20) stores V2 accounts, which have a signature key
+pair and a signed security state, and its web vault makes new accounts that way.
+Accounts made earlier stay V1. The owner asked on 2026-12-24 for Vaultwarden to
+work and for an end-to-end test of it in GitHub Actions.
+
+- The tests run on 1.38.0. Their synthetic accounts are V2, made by the pinned
+  SDK's own registration, unless a test asks for V1.
+- Both kinds of account connect in the production build, receive an item edited
+  on the server, and sign in to a synthetic site with its password, its
+  authenticator code and its passkey.
+- Vaultwarden 1.38.0 refuses every password sign-in without
+  `Bitwarden-Client-Version`, and a V2 account's below 2026.10.1. The Recludat
+  provider announced 2026.2.0 up to 1.2.0, so Pateat could not sign in to a V2
+  account. Provider 1.2.1 announces 2026.10.1.
+
+New-device OTP is still covered only by the synthetic official-shape fixtures,
+because Vaultwarden does not have it. Passing on Vaultwarden is still no
+evidence for the official server.

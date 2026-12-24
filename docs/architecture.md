@@ -236,12 +236,16 @@ so an honest Chrome device profile can omit restricted items. Missing records
 cannot prove deletion. An explicitly unavailable item cannot authorize reuse of
 its old cached secret; cache reconciliation still needs its own integration. The
 isolated requests advertise the fixed read-protocol baseline
-`Bitwarden-Client-Version: 2026.2.0` and truthful Chrome `Device-Type: 2`. This
+`Bitwarden-Client-Version: 2026.10.1` and truthful Chrome `Device-Type: 2`. This
 is a protocol compatibility label, separate from Pateat's product version, and
 does not claim support for every official-client capability or item type. The
-[pinned server validator](https://github.com/bitwarden/server/blob/9ee4e0ebf502fd1c8bf5c1bbcbc2942c3b66bbcc/src/Identity/IdentityServer/RequestValidators/ClientVersionValidator.cs)
-requires a version header for existing accounts. Report version rejection as
-protocol incompatibility; do not retry with another version or device identity.
+[official server](https://github.com/bitwarden/server/blob/b0c3a69cbe820b0f23d60eaedc34cf97e2a39243/src/Identity/IdentityServer/RequestValidators/ClientVersionValidator.cs)
+([minimum version](https://github.com/bitwarden/server/blob/b0c3a69cbe820b0f23d60eaedc34cf97e2a39243/src/Core/KeyManagement/Constants.cs#L5))
+and
+[Vaultwarden 1.38.0](https://github.com/dani-garcia/vaultwarden/blob/d9c15a57f626348db121e48341e2a4c6b56b5547/src/api/identity.rs#L613-L670)
+require a version header, and refuse a V2 account's password sign-in below that
+version. Report version rejection as protocol incompatibility; do not retry with
+another version or device identity.
 
 The pure account mapper prepares trusted transport responses for local crypto.
 It correlates token subject, sync profile and a known account's canonical

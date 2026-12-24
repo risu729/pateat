@@ -56,6 +56,9 @@ A wrong authenticator code has the same shape with
 
 ## What Vaultwarden cannot show
 
+This describes 1.37.4. Since 1.38.0 Vaultwarden has V2 accounts
+([ADR 0059](../adr/0059-latest-vaultwarden-server.md#amendment-2026-12-24-v2-accounts-on-vaultwarden-1380)).
+
 - V2 accounts: it always sends `signatureKeyPair`, `securityState` and
   `signedPublicKey` as `null`
   ([user.rs](https://github.com/dani-garcia/vaultwarden/blob/7c188967e7a467b19b2757bc3326f9cf3ccae327/src/db/models/user.rs#L264-L280)).
