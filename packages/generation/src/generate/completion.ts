@@ -585,8 +585,8 @@ export async function judgeCompletion(
       if (!withHandlers) return { version: 1, status: "unclear" };
     }
     if (!changed || !withHandlers) {
-      // Another login of the layout learned the page's handler since this one's revision:
-      // that revision is the answer (ADR 0060 amendment of 2026-12-24).
+      // The head has the page's handler already, as one another login of the layout learned
+      // since this one's revision: that revision is the answer (ADR 0060 amendment of 2026-12-24).
       const known =
         head.revision !== request.revision && handlers.some(({ reason }) => reason === "duplicate");
       const change = known ? answerable(head) : undefined;

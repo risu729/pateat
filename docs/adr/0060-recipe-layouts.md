@@ -748,6 +748,10 @@ more onto that newer revision while the judged route is unchanged there
   or that finds the document changed between its checks and the call, still
   leaves the page to the person; the next login is judged afresh or has the
   handler.
+- Only the first login of an older revision per page and head is answered with
+  the head's handler. A later one is answered from the kept verdict, without a
+  revision, and leaves the code to the person; a login that starts then has the
+  handler.
 - Recipes generated on the device keep only their head, so a judgement there
   still needs the head's revision. So does a return from an identity provider
   ([ADR 0026](0026-sign-in-through-identity-providers.md)).

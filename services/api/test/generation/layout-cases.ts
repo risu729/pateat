@@ -475,6 +475,10 @@ export function registerLayoutCases({
       revision: 9,
       layouts: [email, { ...together, handlers: [sent, totp] }],
     });
+    // A page the judge names no handler for brings no newer revision, though it has one.
+    await put(9, [email, { ...together, handlers: [sent, totp] }]);
+    state.replies.push(judgeReply({ decision: "challenge" }));
+    expect(await judge("2000", 9)).toEqual({ version: 1, status: "challenge" });
     // The layout's own steps changed since the login ran them: nothing is judged.
     const changed = {
       ...together,
@@ -482,13 +486,13 @@ export function registerLayoutCases({
         step.kind === "click" ? { ...step, target: { by: "id" as const, value: "other" } } : step,
       ),
     };
-    await put(9, [email, changed]);
+    await put(10, [email, changed]);
     expect(await judge("2000", 1)).toEqual({
       version: 1,
       status: "unavailable",
       reason: "recipe-conflict",
     });
-    expect(state.sent).toHaveLength(5);
+    expect(state.sent).toHaveLength(6);
   });
 
   it("learns a marker into a layout another write moved to a newer revision", async () => {
