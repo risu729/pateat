@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseLoginRecipe, type LoginRecipe } from "@pateat/contracts";
 import type { CodeWaits } from "../../service/code-waits";
+import type { LoginGeneration } from "../runtime/deps";
 import type { LoginReport } from "../runtime/report";
 const fake = await vi.hoisted(async () => (await import("./browser-fake")).createBrowserFake());
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
@@ -34,6 +35,7 @@ describe("choosing where a sign-in's code goes (ADR 0092)", () => {
     fake.state.codeSent = new Set();
     fake.state.appCode = new Set();
     fake.state.destinations = new Set(["next"]);
+    fake.state.signs = undefined;
     fake.state.disabled = new Set();
     fake.state.awaited = { ok: true };
     fake.state.executeReply = undefined;
@@ -109,21 +111,18 @@ describe("choosing where a sign-in's code goes (ADR 0092)", () => {
       removeLeftoverCodeWaits: vi.fn<CodeWaits["removeLeftoverCodeWaits"]>(async () => undefined),
     };
   }
+  interface Options {
+    waits?: CodeWaits;
+    after?: typeof pages;
+    learned?: LoginRecipe;
+    /** The item also holds an authenticator app's key. */
+    totp?: boolean;
+    judge?: LoginGeneration["judge"];
+  }
   /** Runs the login until it is in `state`, with the pages its clicks lead to. */
-  async function run(
+  async function begin(
     state: string,
-    {
-      waits,
-      after = pages,
-      learned = bank,
-      totp = false,
-    }: {
-      waits?: CodeWaits;
-      after?: typeof pages;
-      learned?: LoginRecipe;
-      /** The item also holds an authenticator app's key. */
-      totp?: boolean;
-    } = {},
+    { waits, after = pages, learned = bank, totp = false, judge }: Options = {},
   ) {
     const report = vi.fn<(report: LoginReport) => void>();
     fake.state.onExecute = async (message) => {
@@ -136,6 +135,17 @@ describe("choosing where a sign-in's code goes (ADR 0092)", () => {
         passkeys: vi.fn(async () => ({ passkey: false, discoverable: false })),
         report,
         ...(waits ? { codeWaits: waits } : {}),
+        ...(judge
+          ? {
+              generation: {
+                available: vi.fn<LoginGeneration["available"]>(async () => true),
+                generate: vi.fn<LoginGeneration["generate"]>(),
+                generateEntry: vi.fn<LoginGeneration["generateEntry"]>(),
+                judge: vi.fn(judge),
+                slotFields: vi.fn<LoginGeneration["slotFields"]>(async () => undefined),
+              },
+            }
+          : {}),
       },
     );
     h.recipes.recipe.mockResolvedValue(learned);
@@ -159,17 +169,23 @@ describe("choosing where a sign-in's code goes (ADR 0092)", () => {
     expect(await h.hello()).toEqual({ ok: true });
     const status = () =>
       (fake.state.storage["pateat.login-attempts.v5"] as { state: string }[] | undefined)?.[0];
-    for (let spent = 0; status()?.state !== state && spent < 200_000; spent += 100)
-      // eslint-disable-next-line no-await-in-loop
-      await vi.advanceTimersByTimeAsync(100);
-    expect(status()).toMatchObject({ state });
+    const reach = async (wanted: string) => {
+      for (let spent = 0; status()?.state !== wanted && spent < 200_000; spent += 100)
+        // eslint-disable-next-line no-await-in-loop
+        await vi.advanceTimersByTimeAsync(100);
+      expect(status()).toMatchObject({ state: wanted });
+    };
+    await reach(state);
     // Nothing more is pressed or typed there later.
     await vi.advanceTimersByTimeAsync(130_000);
     expect(status()).toMatchObject({ state });
-    return report.mock.calls.flatMap(([value]) =>
-      value.type === "handler" ? [[value.kind, value.outcome]] : [],
-    );
+    const handlers = () =>
+      report.mock.calls.flatMap(([value]) =>
+        value.type === "handler" ? [[value.kind, value.outcome]] : [],
+      );
+    return { h, handlers, reach, status };
   }
+  const run = async (state: string, options?: Options) => (await begin(state, options)).handlers();
 
   it("presses the button once the login has its wait, and types the code of the next page", async () => {
     const waits = codeWaits();
@@ -256,5 +272,129 @@ describe("choosing where a sign-in's code goes (ADR 0092)", () => {
       ["code-destination", "code-used"],
     ]);
     expect(clicks()).toEqual(["login", "next"]);
+  });
+
+  // Two addresses or more: the choice is the person's, and the code after it is still typed
+  // (owner, 2026-12-24).
+  describe("after the person chose where the code goes", () => {
+    const sign = (code: boolean) => () => ({
+      password: false,
+      code,
+      captcha: false,
+      invalid: false,
+      alert: false,
+      username: false,
+    });
+    const observation = (path: string, headings: string[], label: string, id: string) => ({
+      version: 1,
+      origin: "https://login.example",
+      path,
+      language: "ja",
+      complete: true,
+      headings,
+      candidates: [{ id: "c1", role: "button", target: target(id), label }],
+    });
+    const describePage = (path: string, page: object) => {
+      fake.state.extracted = { "signed-in": { ok: true, observation: page } };
+      fake.state.pageUrl = `https://login.example${path}`;
+    };
+    /** The person pressed the page's own buttons: the code's page, in a new document. */
+    const personChooses = async (h: Awaited<ReturnType<typeof begin>>["h"]) => {
+      show(pages["next"]);
+      describePage("/verify", {
+        ...observation("/verify", ["ワンタイムパスワード入力"], "確認", "confirm"),
+        candidates: [
+          {
+            id: "c1",
+            role: "text",
+            target: target("code"),
+            label: "ワンタイムパスワード",
+            autocomplete: "one-time-code",
+          },
+          { id: "c2", role: "button", target: target("confirm"), label: "確認" },
+        ],
+      });
+      fake.state.signs = sign(true);
+      await h.hello({ documentId: "verify" }, false);
+    };
+    beforeEach(() => {
+      fake.state.destinations = new Set();
+      describePage(
+        "/signin",
+        observation("/address", ["ワンタイムパスワード送付用メールアドレス選択"], "次へ", "next"),
+      );
+      fake.state.signs = sign(false);
+    });
+    const challenge: LoginGeneration["judge"] = async (...args) => {
+      args[4]?.();
+      return { verdict: "challenge" };
+    };
+
+    it("types and submits the code on the page after it", async () => {
+      const waits = codeWaits();
+      const { h, handlers, reach } = await begin("watching", { waits, judge: challenge });
+      expect(clicks()).toEqual(["login"]);
+      expect(waits.awaitCodeWait).not.toHaveBeenCalled();
+      expect(waits.removeCodeWait).not.toHaveBeenCalled();
+      await personChooses(h);
+      await reach("authenticated");
+      expect(clicks()).toEqual(["login", "confirm"]);
+      expect(handlers()).toEqual([
+        ["code-destination", "not-shown"],
+        ["sent-code", "entered"],
+      ]);
+      expect(executed().filter((entry) => entry.codeChosen).length).toBe(1);
+      expect(waits.registerCodeWait).toHaveBeenCalledOnce();
+      expect(waits.ackCodeWait).toHaveBeenCalledOnce();
+    });
+
+    it("does so on a first login, whose pages the judge learns", async () => {
+      const waits = codeWaits();
+      const { handlers: _handlers, ...none } = bank;
+      const learned = parseLoginRecipe({ ...none, revision: 1 });
+      const first = parseLoginRecipe({ ...bank, handlers: [destination], revision: 2 });
+      const second = parseLoginRecipe({ ...bank, revision: 3 });
+      const judge: LoginGeneration["judge"] = async (...args) => {
+        args[4]?.();
+        const { path } = args[3] as { path: string };
+        return { verdict: "challenge", recipe: path === "/address" ? first : second };
+      };
+      const { h, reach } = await begin("watching", { waits, judge, learned });
+      // Before the person chose: the code comes only after that.
+      expect(waits.registerCodeWait).toHaveBeenCalledOnce();
+      h.recipes.recipe.mockResolvedValue(first);
+      await personChooses(h);
+      await reach("authenticated");
+      expect(clicks()).toEqual(["login", "confirm"]);
+    });
+
+    it("types nothing on a page that names an authenticator app", async () => {
+      const waits = codeWaits();
+      const { h } = await begin("watching", { waits, judge: challenge });
+      fake.state.appCode = new Set(["code"]);
+      await personChooses(h);
+      await vi.advanceTimersByTimeAsync(130_000);
+      expect(clicks()).toEqual(["login"]);
+      expect(waits.awaitCodeWait).not.toHaveBeenCalled();
+    });
+
+    it("leaves the code to the person without a wait for it", async () => {
+      const { h } = await begin("watching", { judge: challenge });
+      await personChooses(h);
+      await vi.advanceTimersByTimeAsync(130_000);
+      expect(clicks()).toEqual(["login"]);
+    });
+
+    it("ends the wait of a page left to the person for another reason", async () => {
+      const waits = codeWaits();
+      fake.state.destinations = new Set(["next"]);
+      fake.state.disabled = new Set();
+      const after = { ...pages, login: { path: "/address", present: ["other"] } };
+      const { h } = await begin("watching", { waits, judge: challenge, after });
+      expect(waits.removeCodeWait).toHaveBeenCalledOnce();
+      await personChooses(h);
+      await vi.advanceTimersByTimeAsync(130_000);
+      expect(clicks()).toEqual(["login"]);
+    });
   });
 });

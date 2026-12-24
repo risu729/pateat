@@ -125,6 +125,12 @@ export type SentCodeWait = {
   ended?: true;
   /** The person stopped the wait in the popup: the login leaves the code's page to them. */
   stopped?: true;
+  /**
+   * The page asked where to send the code and offered no single address, so the choice is
+   * the person's and the code after it still the login's to type: the wait is kept while the
+   * login leaves that page to them (ADR 0092 amendment of 2026-12-24).
+   */
+  personChooses?: true;
   /** The login's tab was closed: its notice says so rather than that the login ended. */
   closed?: true;
   /**
@@ -319,6 +325,54 @@ export function choseDestination(run: Pick<Execution, "recipe" | "metadata">): b
   return run.metadata.handlers.some(
     (entered) => run.recipe.handlers?.[entered.index]?.kind === "code-destination",
   );
+}
+
+/**
+ * Whether the person was left to choose where this login's code goes, and its wait still
+ * waits for it (ADR 0092 amendment of 2026-12-24).
+ */
+export function personChose(rt: Runtime, run: Pick<Execution, "metadata">): boolean {
+  const wait = rt.sentCodes.get(run.metadata.id);
+  return (
+    wait?.personChooses === true && !wait.ended && !wait.stopped && !wait.typed && !wait.delivered
+  );
+}
+
+/**
+ * Whether this login's code was sent where it, or the person before it, chose: the code's
+ * page need not say so again, only name no authenticator app (ADR 0092 amendment of
+ * 2026-12-24).
+ */
+export const destinationChosen = (
+  rt: Runtime,
+  run: Pick<Execution, "recipe" | "metadata">,
+): boolean => choseDestination(run) || rt.sentCodes.get(run.metadata.id)?.personChooses === true;
+
+/**
+ * The `code-destination` handler whose page this login is about to leave to the person only
+ * because it offers no single address or number (`code-destinations`), read before the miss
+ * is logged.
+ */
+export function destinationsLeft(run: Execution) {
+  const miss = run.handlerMiss;
+  if (miss?.why !== "code-destinations" || miss.documentId !== run.live.document.documentId)
+    return undefined;
+  const handler = run.recipe.handlers?.[miss.handler];
+  return handler?.kind === "code-destination" && !choseDestination(run) ? handler : undefined;
+}
+
+/**
+ * Keeps, or registers, the wait of a login that left the choice of its code's address to the
+ * person, before they choose, so the code of the page after it is typed (owner, 2026-12-24).
+ */
+export async function awaitPersonsDestination(
+  rt: Runtime,
+  run: Execution,
+  channel: "email" | "sms",
+): Promise<void> {
+  if (!(await destinationWait(rt, run, channel))) return;
+  const wait = rt.sentCodes.get(run.metadata.id);
+  if (wait) wait.personChooses = true;
 }
 
 /**
@@ -677,7 +731,10 @@ export async function sentCodeChanged(rt: Runtime, run: Execution): Promise<void
   // A wait that brings a sign-in link stays while its login is watched on the link's page,
   // which the person cannot fill (ADR 0092, delivery 8); it ends with the login.
   const linkWatched = wait.link === true && !terminal(run.metadata) && state === "watching";
-  if ((terminal(run.metadata) || idle(run.metadata)) && !linkWatched) await settleSentCode(rt, run);
+  // So does one whose code comes once the person chose where it goes.
+  const choosing = !terminal(run.metadata) && personChose(rt, run);
+  if ((terminal(run.metadata) || idle(run.metadata)) && !linkWatched && !choosing)
+    await settleSentCode(rt, run);
 }
 
 /**

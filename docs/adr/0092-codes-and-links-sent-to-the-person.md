@@ -1507,6 +1507,21 @@ control that agrees only when all of this holds:
 Any other question stays open for the person, and the login holds its click as
 any handler's.
 
+**Two addresses or more.** The page is left to the person, as one that offers no
+single address (`code-destinations`), and the login keeps its wait, or registers
+one when the judge only just named the handler, so the code the site sends after
+the person's choice arrives. The login is then watched, or its result settled as
+unknown, and Pateat presses nothing on that page. When the page after it asks
+for a code and names no authenticator app, the login enters its `sent-code`
+handler, also while watched, or has the judge learn it, and types and submits
+the code. The bounds of a watched `totp` hold
+([ADR 0027](0027-per-account-login-routes.md)): the tab's own page on the
+recipe's origin, not fill-only, not a sign-in fill. Everything a code's fill
+checks holds too: the input is empty, the person typed nothing there, and the
+popup's Stop ends the wait. The wait ends with the login, once its code was
+typed, or when it expires. A page left to the person for any other reason ends
+the wait as before.
+
 **The code page after it.** The page before it already said where the code went,
 so this page need not. In a recipe with this handler, the service keeps the code
 page's `sent-code` handler unless its words name an authenticator app
@@ -1522,8 +1537,10 @@ reached the code page without the choice follows the usual rules of both.
 - Addresses drawn without radio buttons, or listed in a select, are left to the
   person, and so is a question whose answers are plain elements that say nothing
   of being controls.
-- After the person chose among several addresses the login is only watched, and
-  the code stays theirs to type.
+- After the person chose among several addresses, the code is typed only while
+  the background worker that holds the wait still runs, and only a code of the
+  recipe's channel. A code sent to an address other than an item's username that
+  is an address stays the person's, as for any login.
 - A page that sends the code by a plain link to another page is pressed only
   when the link stays on the page's origin.
 

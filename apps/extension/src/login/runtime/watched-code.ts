@@ -1,7 +1,7 @@
 import { type Execution, type SignInReading } from "./types";
 import { current } from "./attempt";
 import { enterHandler } from "./handlers";
-import { learn, watchesCode } from "./judge";
+import { learn, watchedCodeKinds } from "./judge";
 import { observe } from "./reconcile";
 import { pathNow } from "./steps";
 import type { Runtime } from "./state";
@@ -21,6 +21,10 @@ import type { Runtime } from "./state";
  * is otherwise judged as any such page, where `learn` takes over a `totp` handler learned
  * on a page whose words name an authenticator app. Returns whether the page was dealt with
  * so: a handler entered, or the page sent to the judge.
+ *
+ * So does a page that asks for the code the site sent once the person chose where it goes,
+ * with a `sent-code` handler, unless its words name an authenticator app (ADR 0092 amendment
+ * of 2026-12-24).
  */
 export async function watchedCode(
   rt: Runtime,
@@ -28,12 +32,13 @@ export async function watchedCode(
   reading: SignInReading,
 ): Promise<boolean> {
   const { metadata, recipe } = run;
-  if ((reading.decision !== "continuing" && reading.decision !== "judge") || !watchesCode(run))
+  const kinds = watchedCodeKinds(rt, run);
+  if ((reading.decision !== "continuing" && reading.decision !== "judge") || !kinds.size)
     return false;
   const path = pathNow(run.live);
   const known = (recipe.handlers ?? []).filter(
     (handler, index) =>
-      handler.kind === "totp" &&
+      kinds.has(handler.kind) &&
       handler.path === path &&
       !metadata.handlers.some((entered) => entered.index === index),
   );
@@ -42,7 +47,9 @@ export async function watchedCode(
     // handler's code field is there: a signed-in page on the same path, as ImmiAccount's
     // /lusc/login is, is judged as before and logs no handler miss.
     if (reading.decision === "judge") {
-      const fields = known.flatMap((handler) => (handler.kind === "totp" ? [handler.field] : []));
+      const fields = known.flatMap((handler) =>
+        handler.kind === "totp" || handler.kind === "sent-code" ? [handler.field] : [],
+      );
       const seen = await observe(
         rt,
         run,

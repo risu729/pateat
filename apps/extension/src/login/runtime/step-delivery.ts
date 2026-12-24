@@ -12,7 +12,7 @@ import { timed, withholdSpans } from "./spans";
 import { methodUsed } from "./methods";
 import { type Execution } from "./types";
 import { send } from "./attempt";
-import { choseDestination } from "./sent-code";
+import { destinationChosen } from "./sent-code";
 import { codeStep, mayPressKeys, selfSubmitStep } from "./steps";
 import type { StepSecrets } from "./step-values";
 import type { Runtime } from "./state";
@@ -178,7 +178,7 @@ export function deliverStep(
       ...(authenticatorChoice ? { authenticatorChoice: true as const } : {}),
       ...(operation.step.kind === "fill" &&
       operation.step.fields.some((field) => field.slot === SENT_CODE_HANDLER_SLOT) &&
-      choseDestination(run)
+      destinationChosen(rt, run)
         ? { codeChosen: true as const }
         : {}),
       ...(mayPressKeys(run.recipe, run.metadata, operation) ? { pressKeys: true as const } : {}),
