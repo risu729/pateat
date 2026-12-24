@@ -289,6 +289,9 @@ describe("targetState", () => {
     expect(check(`<input id="pw" type="password" style="position:absolute;left:-10000px">`)).toBe(
       "off-start",
     );
+    expect(
+      check(`<div style="width:0;height:0;overflow:hidden"><input id="pw" type="password"></div>`),
+    ).toBe("clipped");
     // The input the email view keeps for the browser: hidden from assistive technology first.
     page(emailView);
     expect(targetCheck(document, password, "described-writable")).toBe("hidden-attr");

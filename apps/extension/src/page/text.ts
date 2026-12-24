@@ -806,7 +806,7 @@ export function linkText(element: Element): string | undefined {
 }
 
 /** The `<input>` types a login fills, which a `{ by: "label" }` locator names. */
-const fieldInputTypes = new Set(["text", "email", "tel", "number", "password"]);
+export const fieldInputTypes = new Set(["text", "email", "tel", "number", "password"]);
 const fieldNameLimit = 120;
 
 /**

@@ -89,6 +89,11 @@ Amended on 2026-12-11 by [ADR 0092](0092-codes-and-links-sent-to-the-person.md)
 sign-in, the username and the button that sends the code or link, for the `sent`
 route.
 
+Amended on 2026-12-24 (agent change, not confirmed by the owner; implemented,
+local tests only): the description leaves out an input that an element of no
+size around it cuts off
+([below](#amendment-2026-12-24-an-input-its-page-cuts-off)).
+
 Date: 2026-10-11
 
 ## Context
@@ -619,3 +624,34 @@ types the built-in `username` slot, and otherwise dropped without failing the
 page, as a passkey button is. On an email-only page it is the plan's own action,
 so the `password` route and the `sent` route share the click. A later page never
 brings one.
+
+## Amendment 2026-12-24: an input its page cuts off
+
+An agent change, as a general page rule
+([ADR 0033](0033-no-site-specific-features.md)), not confirmed by the owner.
+
+Money Forward ID's email page (`https://id.moneyforward.com/sign_in`) keeps a
+password input for password managers inside a 0 by 0 `<div>` with
+`overflow: hidden`. The input itself is 22 by 40 pixels, so the description
+listed it. [The action's purpose](#the-actions-purpose) therefore read the
+email's button as submitting an empty password, and the stored recipe ends in a
+`submit`. An item with a passkey and no password then had no route once the
+page's own passkey request had gone to the browser, as on 2026-12-24 at 13:10
+UTC, when the page had asked before a vault item matched it: the login was
+refused `password-empty:no-password-step`, and the repair's model answered
+`insufficient-evidence`.
+
+- The description leaves out an input to type in that an element around it cuts
+  off whole: one whose `overflow` is not `visible` and whose box is under 2
+  pixels on that axis (`clipped`, `presenceMiss`), as it leaves out an input
+  moved before the page's start. The email's button then advances, so such an
+  item types its email and goes on to its passkey on the next page
+  ([ADR 0036](0036-passkey-after-the-identifier.md)).
+- A box still opening by an animation or transition cuts nothing off, nor does
+  the root element or `<body>`, whose `overflow` is usually the viewport's. Only
+  an element in the input's chain of containing blocks counts.
+- Buttons and other controls are described as before, since a click presses them
+  unseen.
+- A stored recipe changes only when its page is generated or repaired again. The
+  repair adds the new layout beside the old one, and a login takes the layout
+  its item can run ([ADR 0060](0060-recipe-layouts.md)).

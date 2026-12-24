@@ -97,7 +97,8 @@ export type TargetRequirement = v.InferOutput<typeof targetRequirementSchema>;
  * otherwise (`not-rendered`), or seen but disabled, read-only or no such control
  * (`not-writable`, `not-clickable`); or, with `described-writable` or
  * `described-clickable`, the first reason the page's description would not see it
- * (`presenceMiss`: `hidden-attr`, `not-rendered`, `off-start`, `transparent`, `tiny`);
+ * (`presenceMiss`: `hidden-attr`, `not-rendered`, `off-start`, `transparent`, `tiny`,
+ * `clipped`);
  * or, with `totp-code`, a writable input whose page says its code was sent (`code-sent`);
  * or, with `watched-totp-code`, a writable input whose page does not name an authenticator
  * app (`code-sent` when it says the code was sent, `code-unnamed` otherwise) or that holds
@@ -123,6 +124,7 @@ export const targetCheckSchema = v.picklist([
   "off-start",
   "transparent",
   "tiny",
+  "clipped",
   "code-sent",
   "code-unnamed",
   "code-typed",
