@@ -369,6 +369,94 @@ export function registerLayoutCases({
     ]);
   });
 
+  // muse.ai on 2026-12-12 (#2048): another tab's page added a layout at revision 3 two
+  // seconds before the code page of the login that ran the first layout at revision 2.
+  it("judges a login's page after a write of another layout, and writes over one", async () => {
+    const device = await owner();
+    const { recipeId, document, email, together } = await twoLayouts(device);
+    const marker = [{ target: { by: "id" as const, value: "logout" } }];
+    const put = async (expectedRevision: number, layouts: unknown[]) => {
+      const response = await post(
+        device,
+        `/v1/recipes/${recipeId}`,
+        {
+          version: 1,
+          expectedRevision,
+          state: "active",
+          recipe: { ...document, revision: expectedRevision + 1, layouts },
+        },
+        "PUT",
+      );
+      expect(response.status).toBe(200);
+    };
+    const codePage = {
+      ...homePage,
+      path: "/code",
+      title: "Two-factor authentication",
+      headings: ["Enter the code from your authenticator app"],
+      candidates: [
+        {
+          id: "code",
+          role: "text",
+          target: { by: "id", value: "code" },
+          autocomplete: "one-time-code",
+          group: "form",
+        },
+        {
+          id: "verify",
+          role: "button",
+          target: { by: "id", value: "verify" },
+          label: "Continue",
+          group: "form",
+        },
+      ],
+    };
+    const judge = (branch: string, revision: number) =>
+      post(device, `/v1/recipes/${recipeId}/completion`, {
+        version: 1,
+        revision,
+        route: "password",
+        branch,
+        observation: codePage,
+        slots: [],
+      }).then(async (response) => (await response.json()) as RecipeCompletionResult);
+    const code = judgeReply({
+      decision: "challenge",
+      code: { field: "code", submit: "verify", source: "authenticator-app" },
+    });
+    const totp = {
+      kind: "totp",
+      path: "/code",
+      field: { by: "id", value: "code" },
+      target: { by: "id", value: "verify" },
+    };
+    await put(1, [{ ...email, completion: marker }, together]);
+    // Another write of the first layout lands during the call, on revision 3.
+    state.during = () => put(2, [email, together]);
+    state.replies.push(code);
+    expect(await judge("2000", 1)).toMatchObject({ status: "challenge", change: { revision: 4 } });
+    expect(await storedHead(device.ownerId, recipeId)).toEqual({
+      ...document,
+      revision: 4,
+      layouts: [email, { ...together, handlers: [totp] }],
+    });
+    // The layout's own steps changed since the login ran them: nothing is judged.
+    state.during = undefined;
+    const changed = {
+      ...together,
+      steps: together.steps.map((step) =>
+        step.kind === "click" ? { ...step, target: { by: "id" as const, value: "other" } } : step,
+      ),
+    };
+    await put(4, [email, changed]);
+    expect(await judge("2000", 1)).toEqual({
+      version: 1,
+      status: "unavailable",
+      reason: "recipe-conflict",
+    });
+    expect(state.sent).toHaveLength(1);
+  });
+
   it("builds a layout from the model's answer without writing it", async () => {
     state.replies.push({ text: plan([["email", "email"]], "next", "advance") });
     const device = await owner();

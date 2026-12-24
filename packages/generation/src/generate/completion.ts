@@ -57,7 +57,7 @@ import {
   answerable,
 } from "./responses";
 import { JUDGEMENTS_PER_RECIPE_DAY, judgementsToday, utcDayStart, staleHead } from "./policy";
-import { routeOf, stored, markWritten } from "./layout";
+import { routeOf, runsBranch, stored, markWritten, writeJudged } from "./layout";
 import { onStartPath } from "./start-alias";
 
 /**
@@ -196,7 +196,8 @@ export async function judgeCompletion(
   const unsent = (answer: Extract<RecipeCompletionResult, UnsentAnswer>, loginPaths?: string[]) =>
     answerUnsent(backend, logged(loginPaths), answer);
   if (head.state === "revoked") return unsent(unavailable("recipe-revoked"));
-  // Only a page of the revision that ran, on a route the stored recipe has, is judged: the
+  // Only a page of the route that ran, on a route the stored recipe has, is judged, also
+  // after a write of the recipe's other layouts (`runsBranch`, ADR 0060): the
   // recipe's own, or for a chooser (ADR 0028) the route of the branch the login took. An
   // entry recipe (ADR 0031) has no route.
   const recipe = routeOf(head.recipe, branch);
@@ -207,7 +208,11 @@ export async function judgeCompletion(
   // markers there carry that origin.
   const moved = observation.origin !== head.recipe.origin;
   if (moved && !loginMoveFits(head.recipe.origin, observation.origin, true)) return null;
-  if (!recipe || head.revision !== request.revision || !recipeHasRoute(recipe, route))
+  if (
+    !recipe ||
+    !recipeHasRoute(recipe, route) ||
+    !(await runsBranch(backend, head, branch, request.revision))
+  )
     return unsent(unavailable("recipe-conflict"));
   const loginPaths = judgedLoginPaths(head.recipe, recipe, route);
   if (!observation.complete) return unsent(failed("incomplete-observation"), loginPaths);
@@ -579,23 +584,25 @@ export async function judgeCompletion(
       await keepVerdict(withHandlers ? "challenge" : "unclear");
       if (!withHandlers) return { version: 1, status: "unclear" };
     }
-    if (!withHandlers) return { version: 1, status: "challenge", ...questions };
+    if (!changed || !withHandlers) return { version: 1, status: "challenge", ...questions };
     // Handlers are only appended, so the ones after the judged route's are this call's.
     const before = recipe.handlers?.length ?? 0;
-    const added = (changed?.handlers ?? []).slice(before).map((_, index) => before + index);
-    const written = await backend.writeRecipe(
-      recipeId,
-      { version: 1, state: "active", expectedRevision: head.revision, recipe: withHandlers },
-      { sources: judged(added.map(handlerUnit)) },
+    const added = (changed.handlers ?? []).slice(before).map((_, index) => before + index);
+    const written = await writeJudged(
+      backend,
+      head,
+      branch,
+      changed,
+      judged(added.map(handlerUnit)),
     );
-    if (written.ok) {
+    if (written?.ok) {
       await backend.keepLogRevision(call.logId, written.change.revision);
       await markWritten(backend, recipeId, branch);
     }
     // The page is a challenge whether or not its handlers fit the owner's recipe bytes.
-    if (!written.ok && written.limited)
+    if (written?.ok === false && written.limited)
       console.warn("Judged page handlers refused by the recipe limit", { recipeId });
-    const change = written.ok ? answerable(written.change) : undefined;
+    const change = written?.ok ? answerable(written.change) : undefined;
     return { version: 1, status: "challenge", ...(change ? { change } : {}), ...questions };
   }
   // A later signed-in page adds its marker, up to four (ADR 0029). A page whose marker
@@ -616,18 +623,20 @@ export async function judgeCompletion(
   if (!learnedRecipe) return signedInAnyway ? signedIn : failed("recipe-invalid");
   // The marker learned is the route's last one.
   const learnedMarkers = learned.recipe.completion?.length ?? 0;
-  const written = await backend.writeRecipe(
-    recipeId,
-    { version: 1, state: "active", expectedRevision: head.revision, recipe: learnedRecipe },
-    { sources: judged(learnedMarkers ? [markerUnit(learnedMarkers - 1)] : []) },
+  const written = await writeJudged(
+    backend,
+    head,
+    branch,
+    learned.recipe,
+    judged(learnedMarkers ? [markerUnit(learnedMarkers - 1)] : []),
   );
-  if (written.ok) {
+  if (written?.ok) {
     await backend.keepLogRevision(call.logId, written.change.revision);
     await markWritten(backend, recipeId, branch);
   }
-  const limited = !written.ok && written.limited;
+  const limited = written?.ok === false && written.limited;
   if (limited) console.warn("Signed-in marker refused by the recipe limit", { recipeId });
-  const change = written.ok ? answerable(written.change) : undefined;
+  const change = written?.ok ? answerable(written.change) : undefined;
   if (change) return { ...signedIn, change };
   if (signedInAnyway) return signedIn;
   return unavailable(limited ? "recipe-limit" : "recipe-conflict");
