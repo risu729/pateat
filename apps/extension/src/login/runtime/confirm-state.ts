@@ -68,12 +68,18 @@ export const confirmScopeKey = (snapshot: {
       id: string;
       snapshotId?: string | undefined;
       state?: string | undefined;
+      signedOut?: true | undefined;
     }[];
   };
 }): string =>
   JSON.stringify([
     snapshot.snapshot.revision,
-    snapshot.catalog.connections.map((entry) => [entry.id, entry.snapshotId, entry.state]),
+    snapshot.catalog.connections.map((entry) => [
+      entry.id,
+      entry.snapshotId,
+      entry.state,
+      entry.signedOut,
+    ]),
   ]);
 
 export type ConfirmWork = {
