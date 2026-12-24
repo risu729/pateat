@@ -313,4 +313,68 @@ describe("a login in a frame, read on its own frame and its tab's pages (ADR 008
     );
     expect(executes()).toHaveLength(2);
   }, 10_000);
+
+  it("ends the watch when the frame's later document shows the first step in place", async () => {
+    // The site asks for a code the person enters: the login settles and is watched.
+    fake.state.onExecute = (message) => {
+      if ((message["operation"] as { step: { kind: string } }).step.kind === "click")
+        fake.state.observed = ["missing", "missing"];
+      return Promise.resolve();
+    };
+    fake.state.signs = { ...quiet, code: true };
+    const reports: LoginReport[] = [];
+    const h = await framed({ reports });
+    await vi.waitFor(() => expect(record()).toMatchObject({ watch: {} }), { timeout: 8_000 });
+    // The frame's next document asks for the code again, so the watch goes on. Then the code
+    // expires, and the site shows its sign-in form in that document.
+    fake.state.gone.add("frame-one");
+    const next = { frameId: 3, documentId: "frame-two", tab: { id: 1, url: page } };
+    expect(await h.hello(next, false)).toEqual({ ok: true, starts: expect.any(Array) });
+    expect(record()).toMatchObject({ watch: {} });
+    fake.state.present = new Set(["user", "password", "login"]);
+    expect(await h.hello(next)).toEqual({ ok: true });
+    expect(reports).toContainEqual(
+      expect.objectContaining({ type: "attempt", outcome: "watch-abandoned" }),
+    );
+    // The tab asks and fills, and only the person submits again.
+    await vi.waitFor(() => expect(executes().length).toBeGreaterThan(2));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(
+      executes()
+        .slice(2)
+        .map(
+          (entry) =>
+            (entry as unknown as { operation: { step: { kind: string } } }).operation.step.kind,
+        ),
+    ).toEqual(["fill"]);
+  }, 15_000);
+
+  it("takes the frame's document again only when it switched accounts in place (ADR 0078)", async () => {
+    fake.state.executeReply = { ok: false, reason: "wrong-account", switchable: true };
+    onTestFinished(() => {
+      fake.state.executeReply = undefined;
+    });
+    const h = harness({ siteDefaults: [] }, { allowedOrigins: [], uris, username: true });
+    fake.state.tabUrls[1] = page;
+    await h.hello({ documentId: "page-one", url: page }, false);
+    const frame = { frameId: 3, documentId: "frame-one", tab: { id: 1, url: page } };
+    expect(await h.hello(frame)).toEqual({ ok: true });
+    await vi.waitFor(() =>
+      expect(record()).toMatchObject({ state: "blocked", outcome: "account-switched" }),
+    );
+    expect(await h.hello(frame)).toEqual({ ok: false, reason: "duplicate-document" });
+    // The switched page announces itself without its form, then the form once it shows.
+    expect(await h.hello(frame, false, true)).toMatchObject({
+      ok: false,
+      reason: "form-not-ready",
+    });
+    expect(await h.hello(frame)).toEqual({ ok: true });
+    await vi.waitFor(() =>
+      expect(record()).toMatchObject({
+        state: "blocked",
+        outcome: "wrong-account",
+        accountSwitched: true,
+      }),
+    );
+  });
 });

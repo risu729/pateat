@@ -248,13 +248,7 @@ describe("whether an announcement repeats an earlier one", () => {
   const startsOver = ({ login, showsStart }: Case) =>
     showsStart && login?.watch?.documentId === "earlier";
 
-  // Left out: a frame that switched accounts in place, or whose later document shows the first
-  // step of a watched login only when it announces again. ADR 0078 and 0086 read as if these
-  // count as in the tab's page, but the policy says that they repeat.
-  const cases = all.filter(
-    (c) => c.top || c.otherToken || c.refreshingSso || !(switched(c) || startsOver(c)),
-  );
-  const own = cases.filter(({ otherToken }) => !otherToken);
+  const own = all.filter(({ otherToken }) => !otherToken);
 
   const never: Reason<Case>[] = [
     ["of a document that carries no login", ({ login }) => login === undefined],
@@ -263,8 +257,11 @@ describe("whether an announcement repeats an earlier one", () => {
       "of the tab's page once its login finished (ADR 0062)",
       (c) => c.top && endedAs(c) === "finished",
     ],
-    ["marked as switched after its login switched accounts (ADR 0078)", switched],
-    ["of a watched login's first step on a later page than the watch's (ADR 0027)", startsOver],
+    [
+      "marked as switched after its login switched accounts in the page or a frame (ADR 0078)",
+      switched,
+    ],
+    ["of a watched login's first step in a later document (ADR 0027, 0086)", startsOver],
   ];
 
   it("walks every case, and each rule decides one alone", () => {
@@ -278,7 +275,7 @@ describe("whether an announcement repeats an earlier one", () => {
   });
 
   it("always repeats from another content script of the document", () => {
-    expect(broken(cases, ({ otherToken, repeats }) => !otherToken || repeats)).toEqual([]);
+    expect(broken(all, ({ otherToken, repeats }) => !otherToken || repeats)).toEqual([]);
   });
 
   it.each(never)("never repeats when it is one %s", (_, holds) => {

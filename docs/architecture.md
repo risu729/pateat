@@ -4154,9 +4154,11 @@ ends `credential-rejected`, moves to a later step, or stays unknown
 (`unknown-submit`), so no account choice is saved. An unknown attempt stays in
 `reconciling` until its tab closes or, for a top-level attempt, until the tab
 shows a page of another origin that Pateat may run on (`left-origin`, ADR 0022):
-meanwhile it holds the origin. A top-level `password` attempt ends sooner, after
-its 10-minute watch or when its first step shows again in a new page
-([ADR 0027](adr/0027-per-account-login-routes.md#watching-after-a-challenge)).
+meanwhile it holds the origin. A `password` attempt ends sooner, after its
+10-minute watch or when its first step shows again in a new page
+([ADR 0027](adr/0027-per-account-login-routes.md#watching-after-a-challenge)),
+or, for an attempt in a frame, in a new document of that frame
+([ADR 0086](adr/0086-logins-in-frames-like-top-pages.md)).
 The extension sends a page no check explains to be judged, which settles such
 attempts
 ([Background execution](#background-execution)).
