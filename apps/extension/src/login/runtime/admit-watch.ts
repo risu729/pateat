@@ -1,10 +1,11 @@
+import type { LoginRecipe } from "@pateat/contracts";
 import { pressEntry, refuseEntry } from "./entry-press";
 import { probeMode } from "./constants";
 import { publish } from "./attempt";
-import { type Readiness } from "./types";
-import { confirmPage } from "./markers";
+import { type Readiness, type Shown } from "./types";
+import { confirmPage, showsAnyMarker } from "./markers";
 import { confirmRecipeOn, startsFor } from "./generation-scope";
-import { repairChooserForm, repairStale, sendRepair } from "./repair-run";
+import { listPage, repairChooserForm, repairStale, sendRepair } from "./repair-run";
 import { manualPending, manualGenerating, endManual } from "./manual-scope";
 import type { Runtime } from "./state";
 import type { AdmitContext } from "./admit-context";
@@ -105,9 +106,7 @@ export async function watchPage(rt: Runtime, ctx: AdmitContext): Promise<Readine
     !(probeMode && ctx.live.document.origin === rt.vars.origin) &&
     ctx.shown?.path === ctx.live.path
   )
-    void repairStale(rt, ctx.live, ctx.recipe, ctx.shown.miss, ctx.shown.accounts).catch(
-      () => undefined,
-    );
+    repairShown(rt, ctx, ctx.recipe, ctx.shown);
   // A generated chooser's path that shows a sign-in form instead of its list, where the
   // form is no `other` branch's page, is sent as a form (ADR 0041 section 6, #1248).
   else if (
@@ -131,11 +130,31 @@ export async function watchPage(rt: Runtime, ctx: AdmitContext): Promise<Readine
   };
 }
 
-/** Re-evaluates a cached page kind through the ordinary repair route and its spending limits. */
+/** Sends `recipe`'s start page, which reported what its first steps miss, if it is stale (ADR 0041). */
+export function repairShown(
+  rt: Runtime,
+  ctx: AdmitContext,
+  recipe: LoginRecipe,
+  { miss, accounts, names }: Shown,
+): void {
+  void repairStale(
+    rt,
+    ctx.live,
+    recipe,
+    miss,
+    accounts && { names, asking: ctx.ask !== undefined, paused: ctx.paused },
+  ).catch(() => undefined);
+}
+
+/**
+ * Re-evaluates a cached page kind through the ordinary repair route and its spending limits: a
+ * list of accounts as the list it is, by names only where a page's own repair would take it
+ * for no signed-in page (`repairStale`), as a stored list presses its control by itself later.
+ */
 async function repairManualPage(
   rt: Runtime,
   ctx: AdmitContext,
-  recipe: { id: string; revision: number },
+  recipe: LoginRecipe,
 ): Promise<Readiness> {
   const manual = manualPending(rt, ctx.live);
   if (!manual) return ctx.refuse("stale-document");
@@ -143,12 +162,23 @@ async function repairManualPage(
     endManual(rt, ctx.document.tabId, "not-a-login-page");
     return ctx.refuse("form-not-ready");
   }
+  const shown = ctx.shown?.path === ctx.live.path ? ctx.shown : undefined;
+  if (
+    shown?.names &&
+    (rt.afterSignIn.get(ctx.document.tabId) === ctx.document.documentId ||
+      (await showsAnyMarker(rt, ctx.live, recipe)))
+  ) {
+    if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
+    endManual(rt, ctx.document.tabId, "not-a-login-page", manual);
+    return ctx.refuse("form-not-ready");
+  }
+  if (!manualPending(rt, ctx.live)) return { ok: false, reason: "stale-document" };
   manualGenerating(rt, ctx.live);
   ctx.live.state = "generating";
   delete ctx.live.reason;
   await publish(rt, ctx.live);
   if (!manualPending(rt, ctx.live)) return { ok: false, reason: "stale-document" };
-  void sendRepair(rt, ctx.live, recipe).then(
+  void sendRepair(rt, ctx.live, recipe, shown?.accounts ? listPage(shown.names) : {}).then(
     (outcome) => {
       if (manualPending(rt, ctx.live) === manual && outcome?.outcome !== "recipe")
         endManual(

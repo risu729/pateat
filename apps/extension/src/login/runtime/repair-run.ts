@@ -33,7 +33,7 @@ import { restartForRequest } from "./passkey";
 import { listReadiness, listedNames, showsAnyMarker, shownTargets, showsNow } from "./markers";
 import { generationSlotsFor, pageGenerationScope } from "./generation-scope";
 import { vaultMatches, generateEntryFor } from "./entry-press";
-import { tabAttempt } from "./hold";
+import { signedInElsewhere, tabAttempt } from "./hold";
 import { terminal } from "./attempt-state";
 import type { Runtime } from "./state";
 
@@ -197,8 +197,12 @@ export async function repairStale(
   live: LiveDocument,
   recipe: LoginRecipe,
   miss: StartMiss | undefined,
-  /** The page lists accounts by email instead of asking for a sign-in (ADR 0041 section 6). */
-  accounts?: true,
+  /**
+   * The page lists accounts instead of asking for a sign-in (ADR 0041 section 6): by email,
+   * or by `names` beside a control for another account (ADR 0028 amendment of 2026-12-24),
+   * which a signed-in page shows more easily, so it is held back as a first page is.
+   */
+  accounts?: { names?: readonly string[] | undefined; asking: boolean; paused: boolean },
 ): Promise<void> {
   if (!rt.repairs || !rt.generation) return;
   if (!recipe.id.startsWith("gen-")) return;
@@ -219,6 +223,17 @@ export async function repairStale(
   if (verdict !== "stale") {
     log("skipped", verdict);
     return;
+  }
+  if (accounts?.names) {
+    const held = accounts.paused
+      ? "paused"
+      : !accounts.asking && signedInElsewhere(rt, live.document.tabId, live.document.origin)
+        ? "signed-in-elsewhere"
+        : undefined;
+    if (held) {
+      log("skipped", held);
+      return;
+    }
   }
   // A page that shows the account is signed in is no stale start page, though it may hold
   // an email input, as a profile form: the tab's next page after a sign-in (a submitted
@@ -249,7 +264,7 @@ export async function repairStale(
   if (
     !ownHandler &&
     !recipe.passkeyOnly &&
-    (await showsPasskeyPage(rt, live, accounts === true)) &&
+    (await showsPasskeyPage(rt, live, accounts !== undefined)) &&
     rt.documents.get(key) === live &&
     (await generationSlotsFor(rt, live, undefined, "some").catch(() => undefined))
   ) {
@@ -266,8 +281,14 @@ export async function repairStale(
     log("skipped", "handler");
     return;
   }
-  await sendRepair(rt, live, recipe, accounts ? { kind: "list" } : {});
+  await sendRepair(rt, live, recipe, accounts ? listPage(accounts.names) : {});
 }
+
+/** The page of a repair as a list, by email or by `names` beside a control for another account. */
+export const listPage = (names: readonly string[] | undefined) => ({
+  kind: "list" as const,
+  ...(names ? { names, other: true as const } : {}),
+});
 
 /**
  * Whether the page describes as a passkey page for a start page's repair, read once as it

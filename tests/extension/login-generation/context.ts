@@ -28,3 +28,8 @@ export type LayoutRepairContext = Pick<
   LoginGenerationTestFixtures,
   "site" | "password" | "serveSite" | "syntheticClaude" | "connect"
 >;
+
+export type RememberedAccountContext = Pick<
+  LoginGenerationTestFixtures,
+  "site" | "password" | "SETTLE_MS" | "syntheticClaude" | "connect" | "username"
+>;

@@ -5,16 +5,18 @@ import {
   accountEntryMiss,
   accountNames,
   besideEmails,
+  mayNameOtherAccount,
+  otherAccountControl,
   otherAccountMiss,
   type EntryMiss,
   type OtherMiss,
 } from "../page/account-list";
-import { identifierInput } from "../page/identifier-field";
+import { answerInput, identifierInput } from "../page/identifier-field";
+import { readingPage } from "../page/shadow";
 
 /** Whether the page lists an account by its email, masked or not (ADR 0028). */
-export function listsAccounts(document: Document): boolean {
-  return accountEntries(document).length > 0 || besideEmails(document).length > 0;
-}
+export const listsAccounts = (document: Document): boolean =>
+  readingPage(() => accountEntries(document).length > 0 || besideEmails(document).length > 0);
 
 /**
  * What a page offers as a list of accounts (ADR 0028): its path once it lists an account
@@ -33,7 +35,11 @@ export type ListedAccounts = {
 export const logOnly = (list: { names?: string[]; missed?: EntryMiss }): boolean =>
   list.missed !== undefined && !list.names;
 
-export function listedAccounts(document: Document): ListedAccounts | undefined {
+/** The {@link ListedAccounts} a page shows, if any. */
+export const listedAccounts = (document: Document): ListedAccounts | undefined =>
+  readingPage(() => readListed(document));
+
+function readListed(document: Document): ListedAccounts | undefined {
   const path = observedPath(document.location.pathname);
   // A list by email may be sent without an email username only for its control to sign
   // in with another account (ADR 0028).
@@ -58,6 +64,26 @@ export function listedAccounts(document: Document): ListedAccounts | undefined {
     ...(missed ? { missed } : {}),
   };
 }
+
+/**
+ * On a path where a recipe's first step is watched, the short texts that may name an
+ * account beside a control to sign in with another one, of a page that lists no account by
+ * email (ADR 0028 amendment of 2026-12-24); `undefined` where either is missing or the page
+ * asks for an identifier or a secret answer. Read on every change of such a page, so the
+ * page's words are looked at before its controls, and why no control counts is not sought as
+ * {@link listedAccounts} does for its log.
+ */
+export const namedAccountsHere = (document: Document): string[] | undefined =>
+  readingPage(() => {
+    if (!mayNameOtherAccount(document)) return undefined;
+    const names = accountNames(document);
+    return names.length &&
+      otherAccountControl(document, names) === "shown" &&
+      !identifierInput(document) &&
+      !answerInput(document)
+      ? names
+      : undefined;
+  });
 
 /**
  * What a page that shows no sign-in input is offered as once the offer wait (ADR 0057) decides:

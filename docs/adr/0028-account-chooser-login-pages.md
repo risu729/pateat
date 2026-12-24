@@ -59,6 +59,10 @@ Amended on 2026-11-17 (owner, 13:51 UTC, option A):
 than the site default's opens the chooser window with that account first instead
 of signing with the default.
 
+Amended on 2026-12-24 (owner, 18:02 UTC, "Press it after the AI checks"):
+[a remembered account's card in place of a stored form](#amendment-2026-12-24-a-remembered-accounts-card-in-place-of-a-stored-form)
+is sent as a list too, and a part of the page is no list entry.
+
 Date: 2026-10-12
 
 Note added on 2026-10-12 with [ADR 0031](0031-sign-in-entry-pages.md): the retry
@@ -872,3 +876,116 @@ The agent's choices, not confirmed by the owner:
   without a default.
 - Whether OpenAI's page shows the address in its form or headings has not been
   checked on the real site.
+
+## Amendment 2026-12-24: a remembered account's card in place of a stored form
+
+**Problem.** After a sign-out, muse.ai's page `/` shows the remembered Meta
+account's name with "Log in" and "Use another account", and no input
+([#2048](https://github.com/risu729/pateat/issues/2048)). Two things kept Pateat
+from doing anything there in the owner's Chrome on 2026-12-24 at 16:49 UTC:
+
+- The page was described as a list with one entry, whose text began at the
+  page's first words, and with no control, and the model abstained
+  (`insufficient-evidence`). An element around the whole page was clickable by
+  its `tabindex` or its cursor, and an address in the page's text made it an
+  entry; every control inside it was then left out as an entry's own.
+- Where a recipe's form is expected, only a list by email is reported and sent
+  for repair ([ADR 0041](0041-repair-stale-recipes.md), section 6), so read
+  rightly, as a name beside buttons, the page would not be sent at all.
+
+**Decision** (owner, 2026-12-24 18:02 UTC, decision card "On the page with only
+"Log in / Use another account" that muse.ai shows after signing out, may Pateat
+press "Use another account"?", answered "Press it after the AI checks"): the
+page is sent to the model with its short texts hidden, and when the answer says
+that it is a choice of accounts, Pateat presses the control for another account
+and goes on to the password and the code. "Log in" is not pressed, as a display
+name does not say which item's account it is. Pressing without the model, and
+leaving the press to the person, were the options not chosen.
+
+How it is done (the agent's choices):
+
+- A path where a recipe's first step is watched but missing, and which lists no
+  account by email, is reported after the step wait, once per path, when it
+  shows short texts that may name an account beside a control for another
+  account
+  ([the same rule](#a-shown-account-with-a-separate-button-and-usernames-that-are-not-emails)
+  as for a first page). Not when the page shows a sign-in input, asks for an
+  identifier or a secret answer, or is the page right after a submitted sign-in
+  form.
+- It is sent as a list under the limits of a start page's repair: once per
+  document, and once per recipe, device and UTC day after an answer that adds
+  nothing. Every shown text is hidden as `[account]`, or only those that name a
+  matching item's username when one does.
+- A signed-in page shows such texts more easily than a list by email, so it is
+  also held back as a first page is: on a paused site (`paused`,
+  [ADR 0062](0062-log-in-again-after-a-logout.md)), and within an hour of
+  another tab's login of the origin unless the tab asks for an account
+  (`signed-in-elsewhere`). As for any start page, it is not sent after a sign-in
+  or where a signed-in marker the recipe learned shows. A list by email is sent
+  as before.
+- The tab that signed in keeps its login's record after a sign-out, until a
+  first step shows again ([ADR 0021](0021-account-choice-outside-settings.md)
+  D). There the page is sent as in any tab, without releasing that record; the
+  stored list then shows as a first step and releases it. In the document the
+  login ended in, a list already showing starts a login by itself only when such
+  a card was reported there since the login ended; what the login left showing
+  starts none, as before.
+- **Log in now** sends a page that lists accounts, by name or by email, as the
+  list. The page reports what it shows again for it after the step wait. By
+  name, it is not sent where a learned signed-in marker shows or right after a
+  sign-in (`not-a-login-page`), since a stored list presses its control by
+  itself on later visits. The limits above count as well: a page already sent
+  from the same document, or a recipe held for the day, answers
+  `repair-not-due`.
+- Every check of such a page first looks for the words of a control for another
+  account in its text, and searches the page's controls only when they show.
+- The answer adds a chooser layout beside the recipe's form. The login on it is
+  the existing one: a display name fits no username, so `other` is clicked, once
+  per login.
+- The form after that click is generated as the layout's `other` branch, also
+  when it is the recipe's own stored form: one more call, about $0.007, once,
+  and a code page's handler is learned again for the branch. Going on with the
+  stored form instead would let a login move from a chooser to a layout of
+  another kind, which the attempt record, its resumption on the next page and
+  the service's writes for a branch do not know. Copying the form into the
+  branch before any press was not done either: the button may lead to a
+  different form, and a stored branch keeps the right one from being sent.
+- An element that only `tabindex` or `cursor: pointer` makes clickable is no
+  entry when it holds more than three innermost clickable elements with words.
+  Three is the limit a text beside buttons has already
+  ([Wise](#which-pages-are-sent), `maxBesideButtons`). It is no control around
+  the texts inside it either, so a name beside its own buttons is read.
+  Unchanged: a native button, a link and an element with an entry role, however
+  many controls it holds, and an entry inside such a part of the page.
+
+Known limits:
+
+- Another tab gets nothing for an hour while the tab that signed in stays open
+  (`signed-in-elsewhere`), unless it asks for an account.
+- In the tab that signed in, a list by email in place of a form is still not
+  sent, as before.
+- The document a sign-in led to is not sent when that sign-in submitted a form
+  with a password or a marked code, so a sign-out in place there waits for the
+  next page load. In the document the login ended in, a card within 30 seconds
+  of the end makes the tab ask for an account
+  ([ADR 0029](0029-local-sign-in-state.md)).
+- A card reported in a document before a login there is not reported again after
+  a sign-out in place, until the page loads again or on **Log in now**.
+- More than 8 short texts, or more than 8 controls, make the page's description
+  incomplete, so it is not sent.
+- A name is hidden where it stands alone or in a longer text with the same
+  spelling, never where a longer text writes it differently: with "Taro" beside
+  the buttons, "Welcome back, Taro Yamada" goes out as "Welcome back, [account]
+  Yamada".
+- A row clickable only by `tabindex` or its cursor, with an address and four or
+  more worded buttons of its own, is no longer an entry.
+- A signed-in page on the form's path that shows a name beside a control such as
+  "Switch account" is sent, about $0.007, at most once per recipe, device and
+  day, and an abstention there holds the real card back until the next UTC day.
+- As for any chooser, once stored its button is pressed wherever its text shows
+  on the list's path without a sign-in input, so a wrong answer about a
+  signed-in page would press its account menu's control.
+
+Tested locally with pages made up from the logged description. The real page's
+markup was not read, and none of this is checked on muse.ai yet, nor where its
+"Use another account" leads.

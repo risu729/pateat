@@ -331,6 +331,143 @@ describe("a chooser's path that shows a sign-in form instead of its list (ADR 00
   });
 });
 
+describe("a start page that shows a remembered account's card (ADR 0028, 2026-12-24)", () => {
+  const card = (more = "") => `<main><section><h2>Log into Muse</h2><span>Taro Yamada</span>
+    <button>Log in</button><button>Use another account</button></section>${more}</main>`;
+  const report = async (html: string, watched: unknown[] = starts) => {
+    history.replaceState(null, "", "/signin");
+    document.body.innerHTML = html;
+    replies.push(() => ({ ok: false, reason: "form-not-ready", starts: watched }));
+    uninstall = installLoginContent();
+    await vi.advanceTimersByTimeAsync(LOGIN_STEP_WAIT_MS - 100);
+    expect(sent.filter((message) => message["shown"])).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    return sent.filter((message) => message["shown"]).map((message) => message["shown"]);
+  };
+
+  it("reports its names once, after the step wait", async () => {
+    const reports = await report(card());
+    expect(reports).toMatchObject([
+      { path: "/signin", accounts: true, miss: { missing: [{ by: "name", value: "email" }] } },
+    ]);
+    expect((reports[0] as { names: string[] }).names).toContain("Taro Yamada");
+    document.querySelector("main")!.append(document.createElement("p"));
+    await vi.advanceTimersByTimeAsync(LOGIN_STEP_WAIT_MS * 2);
+    expect(sent.filter((message) => message["shown"])).toHaveLength(1);
+  });
+
+  it.each([
+    ["without a control for another account", card().replace("Use another account", "Help")],
+    ["with one that adds an account", card().replace("Use another", "Add another")],
+    ["beside an account's input", card('<input type="email" name="user">')],
+  ])("reports no name %s", async (_, html) => {
+    const reports = await report(html);
+    expect(reports.filter((shown) => (shown as { names?: string[] }).names)).toEqual([]);
+  });
+
+  it.each([
+    ["a list stored for a card it reported", card(), ["/signin"]],
+    ["no list that already showed when its login ended", undefined, []],
+  ])("the document a login ended in starts %s", async (_, html, started) => {
+    const list = [
+      {
+        path: "/signin",
+        require: "clickable",
+        targets: [{ by: "text", value: "Use another account" }],
+        accounts: true,
+      },
+    ];
+    history.replaceState(null, "", "/signin");
+    document.body.innerHTML = html ? "<main><h1>Your studio</h1></main>" : card();
+    replies.push(() => ({ ok: true }));
+    uninstall = installLoginContent();
+    await vi.advanceTimersByTimeAsync(200);
+    const command = (message: Record<string, unknown>) => {
+      for (const listener of listeners)
+        listener({ version: 1, ...message }, { id: "synthetic-extension" }, () => undefined);
+    };
+    const loggedIn = (watched: unknown[]) => () => ({
+      ok: false,
+      reason: "logged-in",
+      starts: watched,
+    });
+    replies.push(loggedIn(html ? starts : list));
+    command({
+      type: "login.status",
+      token: sent[0]!["token"],
+      state: "authenticated",
+      stepIndex: 1,
+    });
+    await vi.advanceTimersByTimeAsync(200);
+    if (html) {
+      // Signed out in place: the card is reported, and stored as a list meanwhile.
+      document.body.innerHTML = html;
+      await vi.advanceTimersByTimeAsync(LOGIN_STEP_WAIT_MS + 1_000);
+      expect(sent.filter((message) => message["shown"])).toHaveLength(1);
+      replies.push(loggedIn(list));
+      command({ type: "login.reconnect" });
+    }
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(announced().slice(0, 1)).toEqual(started);
+  });
+
+  it.each([
+    ["a card", card()],
+    ["a form the recipe does not know", '<form><input type="password" name="pin"></form>'],
+  ])(
+    "does not log in again on what a login left showing after %s was reported",
+    async (_, html) => {
+      expect(await report(html)).toHaveLength(1);
+      const status = (state: string) => {
+        for (const listener of listeners)
+          listener(
+            { version: 1, type: "login.status", token: sent[0]!["token"], state, stepIndex: 0 },
+            { id: "synthetic-extension" },
+            () => undefined,
+          );
+      };
+      // The form shows late, its login runs, and it still shows once the login ended.
+      replies.push(() => ({ ok: true }));
+      document.body.innerHTML = '<form><input name="email"><button>Next</button></form>';
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(announced()).toEqual(["/signin"]);
+      status("executing");
+      replies.push(() => ({ ok: false, reason: "logged-in", starts }));
+      status("authenticated");
+      await vi.advanceTimersByTimeAsync(1_000);
+      document.body.append(document.createElement("p"));
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(announced()).toEqual(["/signin"]);
+    },
+  );
+
+  it.each([
+    ["a remembered account's card", card(), true],
+    ["a form the recipe does not know", '<form><input type="password" name="pin"></form>', false],
+  ])("reports %s again after Log in now", async (_, html, named) => {
+    expect(await report(html)).toHaveLength(1);
+    const reconnect = async (fresh: boolean) => {
+      replies.push(() => ({ ok: false, reason: "form-not-ready", starts }));
+      for (const listener of listeners)
+        listener(
+          { version: 1, type: "login.reconnect", ...(fresh ? { fresh } : {}) },
+          { id: "synthetic-extension" },
+          () => undefined,
+        );
+      await vi.advanceTimersByTimeAsync(LOGIN_STEP_WAIT_MS + 1_000);
+      return sent.flatMap((message) => (message["shown"] ? [message["shown"]] : []));
+    };
+    expect(await reconnect(false)).toHaveLength(1);
+    const reports = await reconnect(true);
+    expect(reports).toHaveLength(2);
+    expect("names" in (reports[1] as object)).toBe(named);
+  });
+
+  it("reports nothing where no first step is watched on the path", async () => {
+    expect(await report(card(), [{ ...starts[0], path: "/login" }])).toEqual([]);
+  });
+});
+
 describe("a start page whose first step's target names another kind of element (ADR 0041)", () => {
   const ember = { by: "id", value: "ember9" };
   const shown = async (html: string, clicked = false) => {

@@ -23,6 +23,7 @@ import { codeUnsent, forgetSentCode } from "./sent-code";
 import { dropCodeStart } from "./code-start";
 import { admitConfirm, offersConfirmGeneration } from "./confirm-admit";
 import { admitRecipe } from "./admit-recipe";
+import { repairShown } from "./admit-watch";
 import type { AdmitContext } from "./admit-context";
 
 export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readiness> {
@@ -129,6 +130,22 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
         ended.document.documentId !== ctx.document.documentId))
       ? at
       : undefined;
+
+  /**
+   * In the tab that signed in, a page that shows an account by name beside a control for
+   * another one in place of its recipe's form, as after a sign-out, is sent as a list as in
+   * any tab (ADR 0028 amendment of 2026-12-24). The login's record stays: only the stored
+   * list, once it shows as a first step, releases it as a logout (ADR 0021 D).
+   */
+  const repairAfterSignOut = async (ended: LoginAttemptMetadata): Promise<void> => {
+    const { shown, live } = ctx;
+    if (ended.state !== "authenticated" || !shown?.names || shown.path !== live.path) return;
+    if (probeMode && live.document.origin === rt.vars.origin) return;
+    const recipe = await Promise.resolve(rt.recipes.recipe(live.document.origin, live.path)).catch(
+      () => undefined,
+    );
+    if (recipe && rt.documents.get(ctx.key) === live) repairShown(rt, ctx, recipe, shown);
+  };
 
   // Each decision sees the current context and picks after the preceding awaited effect.
   const recordStep = (phase: RecordPhase, seen: Omit<RecordSeen, "phase"> = {}, now = 0) =>
@@ -434,6 +451,8 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
       if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
       if (visit) ctx.notStarted("confirm-unsupported", visit);
       else ctx.notStarted("logged-in");
+      if (!confirm) await repairAfterSignOut(ctx.recorded);
+      if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
       return {
         ok: false,
         reason: "logged-in",

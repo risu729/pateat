@@ -11,6 +11,7 @@ import { breaksQuiet, pageWatch } from "../page/quiet";
 import {
   listedAccounts,
   listsAccounts,
+  namedAccountsHere,
   logOnly,
   noInputOffer,
   type ListedAccounts,
@@ -158,6 +159,9 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
   // each so the background can log a login that did not start; and the paths of a page
   // Pateat does not fill whose first step was reported (`content-confirm-page.ts`).
   const shown = new Set<string>();
+  // Of those, where a remembered account's card was reported since a login ended in this
+  // document (`ended`): no element there is what that login left showing.
+  const signedOut = new Set<string>();
   let shownTimer: ReturnType<typeof setTimeout> | undefined;
   // Whether this document shows in the tab's page: a frame's page is offered for
   // generation only once it does (ADR 0086), and the looks waiting for it look again then.
@@ -455,11 +459,22 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
     return showsSignIn() || (watchedHere().length > 0 && identifierInput(document) === "sole");
   }
   /**
-   * Whether a path where a first step is watched lists accounts by email instead of asking
-   * for a sign-in, as a start page that became a list of accounts (ADR 0028, ADR 0041).
+   * What a path where a first step is watched shows of accounts instead of asking for a
+   * sign-in, as a start page that became a list of accounts (ADR 0028, ADR 0041): one by
+   * email, or `names` beside a control for another account, as a remembered account's card
+   * shows (ADR 0028 amendment of 2026-12-24), never right after a submitted sign-in form.
    */
-  function listsHere(): boolean {
-    return watchedHere().length > 0 && !showsSignIn() && listsAccounts(document);
+  function listsHere(): { accounts: true; names?: string[] } | undefined {
+    if (!watchedHere().length || showsSignIn()) return undefined;
+    if (listsAccounts(document)) return { accounts: true };
+    const names = afterSubmitted() ? undefined : namedAccountsHere(document);
+    return names && { accounts: true, names };
+  }
+  /** Lets every path be reported again, as after **Log in now** (`login.reconnect` `fresh`). */
+  function forgetShown(): void {
+    clearTimeout(shownTimer);
+    shownTimer = undefined;
+    shown.clear();
   }
   /**
    * Reports a sign-in input, or a list of accounts where a first step is watched, that
@@ -483,9 +498,10 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
         readingPage(() => starts.some(ready))
       )
         return;
-      const asks = asksSignIn();
-      if ((!asks && !listsHere()) || !inTab.shown()) return;
+      const list = readingPage(() => (asksSignIn() ? {} : listsHere()));
+      if (!list || !inTab.shown()) return;
       shown.add(path);
+      if (ended && "names" in list && list.names) signedOut.add(path);
       const miss = startMiss(starts);
       const later = laterReport(starts);
       void sendMessage("login", {
@@ -496,7 +512,7 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
           ...confirmPage.shownReport(path),
           ...(miss ? { miss } : {}),
           ...(later ? { later } : {}),
-          ...(asks ? {} : { accounts: true as const }),
+          ...list,
         },
       }).catch(() => undefined);
     }, LOGIN_STEP_WAIT_MS);
@@ -568,8 +584,10 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
       watch(parsed.output.starts, parsed.output.generate === true, parsed.output.entry === true);
       // In the document that logged in, a form still showing does not log in again; only its
       // next appearance does (ADR 0021 D, ADR 0062). After a rejection it is the form shown
-      // again.
-      if (ended && !rejected && !start) announced = starts.some(ready);
+      // again, and after a sign-out in place, whose card was reported since the login ended,
+      // the list stored for that card is no form the login ran on.
+      if (ended && !rejected && !start)
+        announced = !signedOut.has(pagePath()) && starts.some(ready);
       // A refused start means the background did not see the form on this path yet, for
       // example while the tab still shows the previous URL.
       if (start) retry();
@@ -730,6 +748,7 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
     },
     set ended(value: typeof ended) {
       ended = value;
+      signedOut.clear();
     },
     get rejected() {
       return rejected;
@@ -823,6 +842,7 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
     submitListeners,
     navigation,
     clearOffer,
+    forgetShown,
     unwatch,
     get retries() {
       return retries;

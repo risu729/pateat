@@ -14,6 +14,7 @@ import { registerRecipeLearning } from "./login-generation/recipe-learning-cases
 import { registerContinuations } from "./login-generation/continuation-cases";
 import { registerEntryPages } from "./login-generation/entry-page-cases";
 import { registerLayoutRepair } from "./login-generation/layout-repair-cases";
+import { registerRememberedAccounts } from "./login-generation/remembered-account-cases";
 
 // The synthetic Bitwarden item stores the URI https://synthetic.example.test/login, the
 // username "test_username" and the login password "test_password". The site has no recipe;
@@ -65,13 +66,14 @@ type Candidate = { id: string; role: string; target: { by: string; value: string
 type Prompt = {
   task: string;
   signedIn?: boolean;
-  observation: { origin: string; path: string; candidates: Candidate[] };
+  observation: { origin: string; path: string; candidates: Candidate[]; accounts?: string[] };
 };
 
 /**
  * Answers the Worker's token exchange and Messages API calls the way Claude would for
  * the fixture pages: fill the password and press "Log in", or on a page without a password
- * input fill the account and press "Next", then mark "Sign out" as the signed-in evidence.
+ * input fill the account and press "Next", fill both where a page shows both, name "Use
+ * another account" on a list of accounts (ADR 0028), then mark "Sign out" as the signed-in evidence.
  * A judged page that asks how to verify names its "Select Password." control as the
  * button that goes on to the password (ADR 0048), and an optional page after the sign-in,
  * one with a "Remind me later" button, is `optional` (ADR 0065). The page descriptions it
@@ -176,39 +178,46 @@ function syntheticClaude({ abstainOnPassword = false }: { abstainOnPassword?: bo
                     ? // The `link` marker variant's account link has no id, so only its text names it.
                       { decision: "signed-in", marker: byTarget("My page", "text") }
                     : { decision: "rejected" }
-          : passwordPage && abstainOnPassword
-            ? { decision: "abstain", reason: "ambiguous" }
-            : passwordPage
-              ? {
-                  decision: "plan",
-                  pageKind: "sign-in",
-                  irreversible: "no",
-                  fields: [{ slot: "password", candidate: byTarget(passwordField) }],
-                  action: { candidate: login(), purpose: "submit" },
-                }
-              : {
-                  decision: "plan",
-                  pageKind: "sign-in",
-                  irreversible: "no",
-                  // The `identifier-kept` fixture's email input is `email`.
-                  fields: [
-                    {
-                      slot: "username",
-                      candidate: hasId("account") ? byTarget("account") : byTarget("email"),
+          : prompt.observation.accounts
+            ? { decision: "account-list", other: byTarget("Use another account", "text") }
+            : passwordPage && abstainOnPassword
+              ? { decision: "abstain", reason: "ambiguous" }
+              : passwordPage
+                ? {
+                    decision: "plan",
+                    pageKind: "sign-in",
+                    irreversible: "no",
+                    fields: [
+                      ...(hasId("account")
+                        ? [{ slot: "username", candidate: byTarget("account") }]
+                        : []),
+                      { slot: "password", candidate: byTarget(passwordField) },
+                    ],
+                    action: { candidate: login(), purpose: "submit" },
+                  }
+                : {
+                    decision: "plan",
+                    pageKind: "sign-in",
+                    irreversible: "no",
+                    // The `identifier-kept` fixture's email input is `email`.
+                    fields: [
+                      {
+                        slot: "username",
+                        candidate: hasId("account") ? byTarget("account") : byTarget("email"),
+                      },
+                    ],
+                    // A form that shows no button is submitted after its last field (ADR 0064).
+                    action: {
+                      candidate: prompt.observation.candidates.some(
+                        ({ target }) => target.by === "id" && target.value === "next",
+                      )
+                        ? byTarget("next")
+                        : hasTest("button")
+                          ? byTarget("button", "data-test")
+                          : byTarget("account"),
+                      purpose: "advance",
                     },
-                  ],
-                  // A form that shows no button is submitted after its last field (ADR 0064).
-                  action: {
-                    candidate: prompt.observation.candidates.some(
-                      ({ target }) => target.by === "id" && target.value === "next",
-                    )
-                      ? byTarget("next")
-                      : hasTest("button")
-                        ? byTarget("button", "data-test")
-                        : byTarget("account"),
-                    purpose: "advance",
-                  },
-                };
+                  };
     return {
       id: "msg_synthetic",
       type: "message",
@@ -330,4 +339,13 @@ registerLayoutRepair({
   serveSite,
   syntheticClaude,
   connect,
+});
+
+registerRememberedAccounts({
+  site,
+  password,
+  SETTLE_MS,
+  syntheticClaude,
+  connect,
+  username,
 });
