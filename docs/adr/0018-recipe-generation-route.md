@@ -651,8 +651,9 @@ refused `password-empty:no-password-step`, and the repair's model answered
 - A box cuts nothing off while it, or the element around it, runs an animation
   or transition, as one that opens; a box a script opens step by step does until
   it has a size. Nor does the root element or `<body>`, whose `overflow` is
-  usually the viewport's. Only an element in the input's chain of containing
-  blocks counts.
+  usually the viewport's, an inline box, or a table's row or column, which
+  `overflow` does not apply to. Only an element in the input's chain of
+  containing blocks counts.
 - Buttons and other controls are described as before, since a click presses them
   unseen.
 - A stored recipe changes only when its page is generated or repaired again. The

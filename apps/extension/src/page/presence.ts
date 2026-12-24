@@ -21,16 +21,22 @@ const uncut = new Set([
 /**
  * Whether an animation or transition of `box` or of the element around it has not ended, as
  * of a box that opens: by its own height, or as the item of a grid whose row opens
- * (`grid-template-rows` from `0fr` to `1fr`).
+ * (`grid-template-rows` from `0fr` to `1fr`), past any element of `display: contents`
+ * between them. Any animation counts, an endless one too, so an input is then read as if
+ * its box did not cut it off.
  */
-const opening = (box: Element) =>
-  [box, flatParent(box)].some(
+function opening(box: Element, view: Window): boolean {
+  let around = flatParent(box);
+  while (around && view.getComputedStyle(around).display === "contents")
+    around = flatParent(around);
+  return [box, around].some(
     (element) =>
       element &&
       Element.prototype.getAnimations
         .call(element)
         .some(({ playState }) => playState === "running" || playState === "paused"),
   );
+}
 
 /**
  * Whether `element` is an input to type in that shows nowhere because an element around it
@@ -56,7 +62,7 @@ function clippedAway(element: HTMLElement, view: Window): boolean {
     if (
       ((style.overflowX !== "visible" && box.width < 2) ||
         (style.overflowY !== "visible" && box.height < 2)) &&
-      !opening(at)
+      !opening(at, view)
     )
       return true;
   }

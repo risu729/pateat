@@ -273,7 +273,8 @@ export function registerLoginVisibility({
 
   it("keeps an input in a grid's row that is opening, and reads shadow trees and dialogs", () => {
     page(`<div id="grid" style="display:grid;grid-template-rows:0fr">
-      <div id="box" style="overflow:hidden;min-height:0"><input id="p" type="password"></div></div>`);
+      <div style="display:contents"><div id="box" style="overflow:hidden;min-height:0">
+        <input id="p" type="password"></div></div></div>`);
     const input = () => document.querySelector<HTMLInputElement>("#p")!;
     expect(presence(input())).toBe("absent");
     const animation = document
