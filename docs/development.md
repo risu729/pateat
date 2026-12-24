@@ -729,7 +729,9 @@ values to the following phase. Eligibility and rejection decisions made before a
 read stay latched across that read; skipped reads retain their stale-document
 checks. The policy tests cover phase ordering, caller tests exercise deferred
 reads, and `admit-record-policy.exhaustive.test.ts` runs the phases in
-admission's order over every record state and outcome.
+admission's order over the record states and outcomes the schema allows, with a
+stand-in for the caller's reads. It leaves out autofill records and the finer
+exceptions of a held site.
 
 `login/runtime/relogin-policy.ts` decides which automatic completions count and
 returns a new, insertion-ordered history map for the ten-minute guard. It

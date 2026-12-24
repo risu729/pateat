@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   createDefaultSettings,
+  customFieldReviewState,
   getItemEligibility,
   isFieldExcluded,
   type AccountPolicy,
@@ -9,6 +10,7 @@ import {
   type ItemPolicy,
   type LocalSettings,
   type VaultCatalog,
+  type VaultItemMetadata,
 } from "./settings";
 
 // Which vault item a device may use, and which of its fields, over every combination of the
@@ -23,25 +25,36 @@ const account = {
   userId: "00000000-0000-4000-8000-000000000001",
 };
 const elsewhere = { ...account, server: "cloud-us" };
+// Accounts that share all but one part of the key with it.
+const strangers = [
+  { ...account, userId: "00000000-0000-4000-8000-000000000002" },
+  { ...account, provider: "other" },
+];
 const flags = [false, true];
 const evidence = (digit: string) => `bitwarden-v1:sha256:${digit.repeat(64)}`;
 
-// The item's fields: two built in, two custom ones of one name and one of another.
-const fieldIds = ["login.username", "login.password", custom(0), custom(1), custom(2)];
-const fields = fieldIds.map((id, index) => ({
-  id,
-  label: id,
-  name: ([null, null, "PIN", "PIN", "Branch"] as const)[index]!,
-  kind: "text" as const,
-}));
+// The item's fields: two built in, two custom ones of one name listed out of their vault
+// order, an unnamed one and one of another name.
+const fields = (
+  [
+    ["login.username", null],
+    ["login.password", null],
+    [custom(10), "PIN"],
+    [custom(2), "PIN"],
+    [custom(3), null],
+    [custom(4), "Branch"],
+  ] as const
+).map(([id, name]) => ({ id, label: id, name, kind: "text" as const }));
+const fieldIds: string[] = fields.map((field) => field.id);
 
 /** Each kind of exclusion, with the field it names in the item above, if it still names one. */
 const references: { value: ExcludedField; names?: string; lost?: true }[] = [
   { value: "login.password", names: "login.password" },
   // A built-in field the item lacks excludes nothing and blocks nothing.
   { value: "login.totp" },
-  { value: { custom: "PIN", position: 2, count: 2 }, names: custom(1) },
-  { value: { custom: "Branch" }, names: custom(2) },
+  { value: { custom: "PIN", position: 2, count: 2 }, names: custom(10) },
+  { value: { custom: null, position: 1, count: 1 }, names: custom(3) },
+  { value: { custom: "Branch" }, names: custom(4) },
   // The count changed, the name is ambiguous without a position, or the name is gone.
   { value: { custom: "PIN", position: 1, count: 1 }, lost: true },
   { value: { custom: "PIN" }, lost: true },
@@ -50,9 +63,10 @@ const references: { value: ExcludedField; names?: string; lost?: true }[] = [
 type Exclusions = typeof references;
 const allFields: Exclusions = [
   ...["login.username", "login.password"].map((id) => ({ value: id, names: id })),
-  { value: { custom: "PIN", position: 1, count: 2 }, names: custom(0) },
-  { value: { custom: "PIN", position: 2, count: 2 }, names: custom(1) },
-  { value: { custom: "Branch", position: 1, count: 1 }, names: custom(2) },
+  { value: { custom: "PIN", position: 1, count: 2 }, names: custom(2) },
+  { value: { custom: "PIN", position: 2, count: 2 }, names: custom(10) },
+  { value: { custom: null }, names: custom(3) },
+  { value: { custom: "Branch", position: 1, count: 1 }, names: custom(4) },
 ];
 const everyExclusions: Exclusions[] = [
   [],
@@ -97,6 +111,8 @@ const accountPolicies = [
 ];
 const connections = ["named", "unnamed", "missing"] as const;
 const otherServers = ["none", "account", "item", "review"] as const;
+/** What the entries of other items and accounts say, listed first: they must change nothing. */
+const others = ["none", "allow", "refuse"] as const;
 
 type Live = {
   pending: boolean;
@@ -105,6 +121,7 @@ type Live = {
   item: boolean;
 };
 type Case = Live & {
+  others: (typeof others)[number];
   policy: (typeof accountPolicies)[number];
   itemPolicy: (typeof itemPolicies)[number];
   review: (typeof reviews)[number];
@@ -121,11 +138,11 @@ const everyLive: Live[] = flags.flatMap((pending) =>
 );
 // Every item entry meets every account policy on a settled device; every other standing of the
 // device meets every account policy with an item's entry of each kind.
-const cases: Case[] = [
+const own: Omit<Case, "others">[] = [
   ...accountPolicies.flatMap((policy) =>
     itemPolicies.flatMap((itemPolicy) =>
       reviews.flatMap((review) =>
-        flags.map((own) => ({ ...settled, policy, itemPolicy, review, evidence: own })),
+        flags.map((known) => ({ ...settled, policy, itemPolicy, review, evidence: known })),
       ),
     ),
   ),
@@ -147,6 +164,8 @@ const cases: Case[] = [
   ),
 ];
 
+const cases: Case[] = others.flatMap((other) => own.map((o) => ({ ...o, others: other })));
+
 const defaults = createDefaultSettings({ connections: [] });
 function settingsOf(o: Case): LocalSettings {
   const itemEntry = (server: string, excludedFields: ExcludedField[]): ItemPolicy => ({
@@ -165,9 +184,25 @@ function settingsOf(o: Case): LocalSettings {
     evidence: evidence(matches ? "a" : "b"),
     revisionDate: at,
   });
+  const allow = o.others === "allow";
+  const nearby = o.others === "none" ? [] : strangers;
+  // Another item of this account, and this item's ID in another account.
+  const nearbyItems =
+    o.others === "none"
+      ? []
+      : [
+          { ...account, itemId: "item-0" },
+          ...strangers.map((stranger) => ({ ...stranger, itemId: "item-1" })),
+        ];
   return {
     ...defaults,
     accountPolicies: [
+      ...nearby.map((stranger) => ({
+        ...stranger,
+        accountName: "Other",
+        enabled: allow,
+        selection: allow ? { mode: "all" as const } : { mode: "selected" as const, groups: [] },
+      })),
       ...(o.policy ? [{ ...account, accountName: "Vault", ...o.policy }] : []),
       ...(o.otherServer === "account"
         ? [
@@ -181,6 +216,13 @@ function settingsOf(o: Case): LocalSettings {
         : []),
     ],
     itemPolicies: [
+      ...nearbyItems.map((key) => ({
+        ...key,
+        itemName: "Other",
+        selected: allow,
+        excluded: !allow,
+        excludedFields: allow ? [] : fieldIds.slice(0, 2),
+      })),
       ...(o.itemPolicy
         ? [
             itemEntry(
@@ -192,45 +234,62 @@ function settingsOf(o: Case): LocalSettings {
       ...(o.otherServer === "item" ? [itemEntry(elsewhere.server, [])] : []),
     ],
     customFieldReviews: [
+      ...nearbyItems.map((key) => ({
+        ...key,
+        evidence: evidence(allow ? "a" : "b"),
+        revisionDate: reviewedAt.same,
+      })),
       ...(o.review ? [reviewEntry(account.server, o.review.matches, reviewedAt[o.review.at])] : []),
       ...(o.otherServer === "review" ? [reviewEntry(elsewhere.server, true, reviewedAt.same)] : []),
     ],
   };
 }
 
-const catalogOf = (o: Case): VaultCatalog => ({
-  ...(o.pending ? { settingsSyncPending: true as const } : {}),
-  connections:
-    o.connection === "missing"
-      ? []
-      : [
-          {
-            id: "vault",
-            label: "Vault",
-            provider: account.provider,
-            server: account.server,
-            ...(o.connection === "named"
-              ? { userId: account.userId }
-              : { lockedUserId: account.userId }),
-            snapshotId,
-            groups: [{ id: "folder-1", label: "Banking", kind: "folder" }],
-            items: o.item
-              ? [
-                  {
-                    id: "item-1",
-                    label: "Example Bank",
-                    allowedOrigins: ["https://bank.example"],
-                    groupIds: ["folder-1"],
-                    ...(o.evidence
-                      ? { evidence: evidence("a"), revisionDate: reviewedAt.same }
-                      : {}),
-                    fields,
-                  },
-                ]
-              : [],
-          },
-        ],
-});
+function catalogOf(o: Case): VaultCatalog {
+  const vault = (id: string, key: Partial<typeof account>, items: VaultItemMetadata[]) => ({
+    id,
+    label: id,
+    provider: account.provider,
+    server: account.server,
+    ...key,
+    snapshotId,
+    groups: [{ id: "folder-1", label: "Banking", kind: "folder" as const }],
+    items,
+  });
+  const entry = (id: string): VaultItemMetadata => ({
+    id,
+    label: id,
+    allowedOrigins: ["https://bank.example"],
+    groupIds: ["folder-1"],
+    ...(o.evidence ? { evidence: evidence("a"), revisionDate: reviewedAt.same } : {}),
+    fields,
+  });
+  // Another item, and another account's vault with the same item ID, come first.
+  const other = o.others === "none" ? [] : [{ ...entry("item-0"), fields: fields.slice(0, 1) }];
+  const named =
+    o.connection === "named" ? { userId: account.userId } : { lockedUserId: account.userId };
+  return {
+    ...(o.pending ? { settingsSyncPending: true as const } : {}),
+    connections: [
+      ...(o.others === "none"
+        ? []
+        : [vault("other", strangers[0]!, [{ ...entry("item-1"), fields: fields.slice(0, 1) }])]),
+      ...(o.connection === "missing"
+        ? []
+        : [vault("vault", named, [...other, ...(o.item ? [entry("item-1")] : [])])]),
+    ],
+  };
+}
+
+/** Where the item stands on the review of its custom fields (ADR 0023). */
+function reviewOf(o: Case): ReturnType<typeof customFieldReviewState> {
+  const exclusions = o.itemPolicy?.exclusions ?? [];
+  if (!o.review && exclusions.every((entry) => typeof entry.value === "string")) return "none";
+  if (o.review?.matches && o.evidence)
+    return exclusions.some((entry) => entry.lost) ? "review-required" : "reviewed";
+  // Only a device whose copy is strictly older than the record waits for a vault sync.
+  return o.evidence && o.review?.at === "newer" ? "vault-stale" : "review-required";
+}
 
 /** Why ADR 0023 lets the device use nothing of the item, or undefined when it may use it. */
 function refusal(o: Case): string | undefined {
@@ -246,14 +305,8 @@ function refusal(o: Case): string | undefined {
     o.policy.selection.groups.some((group) => group.id === "folder-1");
   if (o.policy.selection.mode === "selected" && !inGroup && !o.itemPolicy?.selected)
     return "item-not-selected";
-  const exclusions = o.itemPolicy?.exclusions ?? [];
-  const guarded =
-    o.review !== undefined || exclusions.some((entry) => typeof entry.value !== "string");
-  if (
-    guarded &&
-    !(o.review?.matches && o.evidence && !exclusions.some((entry) => entry.lost === true))
-  )
-    return "review-required";
+  if (!["none", "reviewed"].includes(reviewOf(o))) return "review-required";
+  const { exclusions } = o.itemPolicy ?? {};
   return exclusions === allFields ? "fields-excluded" : undefined;
 }
 
@@ -271,7 +324,7 @@ const broken = (rule: (entry: Result) => boolean) =>
 
 describe("the vault items a device may use, over every synced policy (ADR 0023)", () => {
   it("walks every case, both ways", () => {
-    expect(results.length).toBeGreaterThan(15_000);
+    expect(results.length).toBeGreaterThan(50_000);
     const reasons = new Set(
       results.map(({ result }) => (result.eligible ? "eligible" : result.reason)),
     );
@@ -292,6 +345,17 @@ describe("the vault items a device may use, over every synced policy (ADR 0023)"
   it("uses an item exactly when the policy allows it, and says why not", () => {
     expect(
       broken(({ o, result }) => (result.eligible ? undefined : result.reason) === refusal(o)),
+    ).toEqual([]);
+  });
+
+  it("tells a vault that needs a sync from an item that needs a review", () => {
+    expect(
+      broken(({ o, settings, catalog }) => {
+        const item = catalog.connections
+          .find((entry) => entry.id === "vault")
+          ?.items.find((entry) => entry.id === "item-1");
+        return !item || customFieldReviewState(settings, account, item) === reviewOf(o);
+      }),
     ).toEqual([]);
   });
 
