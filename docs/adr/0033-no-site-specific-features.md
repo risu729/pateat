@@ -34,7 +34,7 @@ strictly necessary", and to be told about any that already exist.
 - Site names in comments and documents as examples, in ADRs, the plan and
   research notes as dated evidence, and in tests and evaluation data are not
   behavior. Word lists per language, such as the English and Japanese passkey
-  words in `packages/inference/src/plan.ts`, name no site.
+  words in `packages/contracts/src/passkey-button.ts`, name no site.
 
 ## Consequences
 

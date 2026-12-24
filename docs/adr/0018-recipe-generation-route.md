@@ -143,7 +143,8 @@ refuses a secret.
 
 The checks that keep sign-up forms out are implementation choices made with it,
 not owner decisions (`loneNewPassword` and `validatePagePlan` in
-`packages/inference/src/plan.ts`). All must hold:
+`packages/inference/src/plan/fit.ts` and `packages/inference/src/plan/page.ts`).
+All must hold:
 
 - It is the only input of its form that is a password input or marked
   `current-password` or `new-password`, so there is no confirmation field.
@@ -526,7 +527,7 @@ answered `submit` for the button after an email alone, twice, so a passkey-only
 item never reached the page after it
 ([ADR 0036](0036-passkey-after-the-identifier.md),
 `password-empty:no-password-step`). `actionPurpose`
-(`packages/inference/src/plan.ts`) sets it when the plan is checked:
+(`packages/inference/src/plan/page.ts`) sets it when the plan is checked:
 
 - a click after a password, a hidden value or a code submits;
 - a click after identifiers alone advances, unless its form (the action's group,
