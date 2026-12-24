@@ -520,7 +520,10 @@ confirmed by the owner:
   or the input holds a value (`code-typed`), or the page's words no longer say a
   code was sent, as when the person switched the page in place to an
   authenticator app's code while the mail was on its way (`code-not-sent`). The
-  login then ends `challenge`.
+  login then ends `challenge`. So does one whose code the person typed into
+  between two of its characters (`code-typed` with `mutation` `possible`): the
+  document stops there and leaves what is in the input (fixed 2026-12-24; until
+  then the login's record stayed unfinished).
 - **The recipient check**: the username is read from the vault only after a code
   came; an address that cannot be compared (`unknown`, such as an SMS's number
   or a username that is no email address) types the code, leaving it to the

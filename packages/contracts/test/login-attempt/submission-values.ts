@@ -110,7 +110,8 @@ export function registerSubmissionValues({
         stage: "after-fill",
         challenge: true,
       }),
-    ).toEqual(intent);
+      // A sent code the person typed into, with part of it in (ADR 0092).
+    ).toMatchObject({ state: "watching", outcome: "challenge", mutationIntent: true });
     const rejected = transitionLoginAttempt(intent, {
       type: "VALUE_REJECTED",
       operationId: "fill-one",
@@ -171,6 +172,16 @@ export function registerSubmissionValues({
         stage: "code-refused",
       }),
     ).toMatchObject({ state: "blocked", outcome: "fill-rejected", submissions: 1 });
+    // So does a sent code that types as its own submission, left to the person (ADR 0092).
+    expect(
+      transitionLoginAttempt(submit, {
+        type: "VALUE_REJECTED",
+        operationId: "input-one",
+        document,
+        stage: "code-refused",
+        challenge: true,
+      }),
+    ).toMatchObject({ state: "watching", outcome: "challenge", submissions: 1 });
   });
 
   it("policy revocation cancels in-flight work and stale replies cannot restore it", () => {

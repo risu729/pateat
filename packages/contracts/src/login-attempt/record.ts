@@ -142,7 +142,8 @@ export function record(
       };
     }
     case "VALUE_REJECTED":
-      if (event.stage !== "before-fill") return { outcome: "fill-rejected" };
+      if (event.stage !== "before-fill")
+        return { outcome: event.challenge ? "challenge" : "fill-rejected" };
       return {
         outcome: event.challenge ? "challenge" : "value-mismatch",
         // As with a wrong account, the reserved fill effect never started.

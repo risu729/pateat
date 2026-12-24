@@ -326,30 +326,46 @@ describe("the badge and popup of a code wait (ADR 0092)", () => {
     },
   );
 
+  const refused = { ok: false, reason: "value-mismatch", mutation: "none" } as const;
+  // The person typed between two characters of the code, so part of it is in.
+  const partTyped = { ok: false, reason: "cancelled", mutation: "possible" } as const;
+  const { target: _button, ...buttonless } = sentHandler;
   it.each([
-    ["code-typed", "typed"],
-    ["code-not-sent", "not-sent"],
+    { detail: "code-typed", reason: "typed", answer: refused, recipe: sent },
+    { detail: "code-typed", reason: "typed", answer: partTyped, recipe: sent },
+    {
+      detail: "code-typed",
+      reason: "typed",
+      answer: partTyped,
+      recipe: parseLoginRecipe({ ...unlearned, completion: home, handlers: [buttonless] }),
+    },
+    { detail: "code-not-sent", reason: "not-sent", answer: refused, recipe: sent },
     // A code with letters for an input that takes digits only (owner, 2026-12-11 10:50 UTC).
-    ["code-letters", "letters"],
-  ])("tells the popup of a code the page refused (%s)", async (detail, reason) => {
-    onClick({ login: toCode, confirm: toHome });
-    const clicked = fake.state.onExecute!;
-    fake.state.onExecute = async (message, tabId) => {
-      await clicked(message, tabId);
-      const fills = (message["values"] as { slot: string }[] | undefined) ?? [];
-      fake.state.executeReply = fills.some((value) => value.slot === "sent-code")
-        ? { ok: false, reason: "value-mismatch", detail, mutation: "none" }
-        : undefined;
-    };
-    const { waits } = codeWaits(async () => code({ channel: "sms" }));
-    const h = harness({}, { passkeys: noPasskey, codeWaits: waits });
-    h.recipes.recipe.mockResolvedValue(sent);
-    expect(await h.hello()).toEqual({ ok: true });
-    await until(settled("watching", "challenge"), 10_000);
-    expect(codeFills()).toHaveLength(1);
-    // The code's own channel, not the wait's.
-    expect((await pageStatus(h)).codeNotice).toEqual({ channel: "sms", reason });
-  });
+    { detail: "code-letters", reason: "letters", answer: refused, recipe: sent },
+  ])(
+    "tells the popup of a code the page refused ($detail, $answer.reason, button $recipe.handlers.0.target.value)",
+    async ({ detail, reason, answer, recipe: shown }) => {
+      onClick({ login: toCode, confirm: toHome });
+      const clicked = fake.state.onExecute!;
+      fake.state.onExecute = async (message, tabId) => {
+        await clicked(message, tabId);
+        const fills = (message["values"] as { slot: string }[] | undefined) ?? [];
+        fake.state.executeReply = fills.some((value) => value.slot === "sent-code")
+          ? { ...answer, detail }
+          : undefined;
+      };
+      const { waits } = codeWaits(async () => code({ channel: "sms" }));
+      const h = harness({}, { passkeys: noPasskey, codeWaits: waits });
+      h.recipes.recipe.mockResolvedValue(shown);
+      expect(await h.hello()).toEqual({ ok: true });
+      await until(settled("watching", "challenge"), 10_000);
+      expect(codeFills()).toHaveLength(1);
+      // The person goes on from there: Pateat presses nothing.
+      expect(clicks("confirm")).toBe(0);
+      // The code's own channel, not the wait's.
+      expect((await pageStatus(h)).codeNotice).toEqual({ channel: "sms", reason });
+    },
+  );
 
   it("tells the popup nothing when no code came", async () => {
     onClick({ login: toCode, confirm: toHome });
