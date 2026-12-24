@@ -1,10 +1,12 @@
-import type { LoginAccount, VaultConnectionMetadata } from "@pateat/contracts";
+import type { LoginAccount, LoginDocument, VaultConnectionMetadata } from "@pateat/contracts";
 import type { ConnectionRuntime } from "../connections/runtime";
 import type { LiveUriMatcher } from "../vault/site-candidates";
 import { vaultFailure } from "../vault/record";
 import { resolveDummyField } from "./dummy";
 import { LOGIN_USERNAMES_PER_REQUEST } from "../crypto/wire";
 import type { LoginSecretKind } from "./wire";
+
+export { RemoteReadError } from "./remote-read";
 
 export type LoginFieldRequest = {
   account: LoginAccount;
@@ -17,8 +19,44 @@ export type LoginFieldRequest = {
    */
   code?: true;
 };
-/** Resolve one bound field for an immediate fill. Values are never cached or persisted. */
-export type LoginFieldSource = (request: LoginFieldRequest) => Promise<string | undefined>;
+/** The page of a running login, as the worker knows it at the moment it is asked. */
+export type LoginFieldPage = {
+  attemptId: string;
+  document: LoginDocument;
+  topDocumentId: string;
+  url: string;
+  topUrl: string;
+  incognito: boolean;
+};
+/**
+ * What a running login lets a remote source check around one read. The local source needs
+ * none of it, and its host has its own time limit.
+ */
+export type LoginFieldScope = {
+  /** `undefined` once the login or its page is gone, which ends the read. */
+  page(): LoginFieldPage | undefined;
+};
+/**
+ * Resolve one bound field for an immediate fill. Values are never cached or persisted. Only
+ * a running login's own steps pass a `scope`; a remote source refuses a read without one.
+ */
+export type LoginFieldSource = (
+  request: LoginFieldRequest,
+  scope?: LoginFieldScope,
+) => Promise<string | undefined>;
+
+/** One account whose login username is compared with what a page shows. */
+export type PageUsernameRead = { connection: VaultConnectionMetadata; itemId: string };
+/**
+ * The login usernames of several accounts that match one page, read together, in the order
+ * asked; `undefined` for one without a username that Pateat may use. A remote source answers
+ * all of them from one check of every connection, or none. No login has to run, but the
+ * page must stay the same until the answer.
+ */
+export type PageUsernameSource = (
+  reads: readonly PageUsernameRead[],
+  scope: { page(): Omit<LoginFieldPage, "attemptId"> | undefined },
+) => Promise<(string | undefined)[]>;
 
 /**
  * Live connections resolve through the connection runtime, which rechecks the saved
@@ -177,10 +215,10 @@ export const dummyFieldSource: LoginFieldSource = async ({ connection, fieldId, 
 export function combineFieldSources(
   sources: Partial<Record<string, LoginFieldSource>>,
 ): LoginFieldSource {
-  return async (request) => {
+  return async (request, scope) => {
     const source = Object.hasOwn(sources, request.connection.provider)
       ? sources[request.connection.provider]
       : undefined;
-    return source ? source(request) : undefined;
+    return source ? source(request, scope) : undefined;
   };
 }

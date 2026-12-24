@@ -185,18 +185,19 @@ export function registerFailureSigns({
             (tab) => !originalTabs.some((old) => old.id === tab.id),
           )?.id;
           expect(otherTabId).toBeDefined();
-          await expect.poll(documents).toContainEqual(
-            expect.objectContaining({
-              tabId: otherTabId,
-              state: "denied",
-              reason: expect.stringMatching(/origin-busy|account-asked|site-wait|other-tab/u),
-            }),
-          );
           // The probe intentionally runs a full login where production only fills while
-          // asking. Record its one extra press after release; a watched result still holds,
-          // which the click counts below show.
+          // asking. After release, wait for the fixture's answer before polling for the
+          // denial that follows it. A watched result still prevents the press.
           if (released)
             await expect(other.locator("#response-state")).toHaveText("Answer received");
+          const denial = {
+            documentId: expect.stringMatching(/\S/u),
+            state: "denied",
+            reason: expect.stringMatching(/^(?:origin-busy|account-asked|site-wait|other-tab)$/u),
+          };
+          await expect
+            .poll(documents)
+            .toContainEqual(expect.objectContaining({ tabId: otherTabId, ...denial }));
           expect(
             await other.evaluate(() => Number(sessionStorage.getItem("submitClicks") || 0)),
           ).toBe(released ? 1 : 0);
@@ -208,13 +209,14 @@ export function registerFailureSigns({
             // Reopen the start page, with its response flag cleared, in the original tab.
             // The probe's fill-only exception permits one press; its own denial bounds it.
             await page.goto(`${fixture.origin}${variant.path}`);
+            await expect(page.locator("#response-state")).toHaveText("Answer received");
             await expect
               .poll(async () =>
                 (await documents()).find(
                   (entry) => entry.tabId === tabId && entry.documentId !== originalDocument,
                 ),
               )
-              .toMatchObject({ state: "denied" });
+              .toMatchObject(denial);
             expect(await count()).toEqual({ identity: 0, password: 2 });
           } else {
             await expect.poll(status).toMatchObject({

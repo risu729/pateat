@@ -168,10 +168,10 @@ export function createRecipeSync(options: {
   }
 
   /**
-   * When the next background sync is due. A clock that moved backwards past the last
-   * start makes it due now, checked on every call, also after a sync in this worker.
+   * The last start and when the next background sync is due. A clock that moved backwards
+   * past that start makes it due now, checked on every call, also after a sync in this worker.
    */
-  async function dueAt(): Promise<number> {
+  async function lastPlan() {
     planned ??= schedule.read().then(
       (stored) => {
         const parsed = v.safeParse(scheduleSchema, stored);
@@ -180,8 +180,9 @@ export function createRecipeSync(options: {
       () => undefined,
     );
     const next = await planned;
-    return next && next.startedAt <= now() ? next.retryAt : 0;
+    return next && next.startedAt <= now() ? next : undefined;
   }
+  const dueAt = async () => (await lastPlan())?.retryAt ?? 0;
   function plan(startedAt: number, delay: number) {
     planned = Promise.resolve({ startedAt, retryAt: startedAt + delay });
     // Best effort: a lost write only makes the next worker start sync sooner.
@@ -562,6 +563,18 @@ export function createRecipeSync(options: {
     return running;
   }
 
+  /**
+   * For a device that waits for its first settings sync (ADR 0023): joins the sync running
+   * now or starts one, so the next caller tries again after a failure. Of the schedule only
+   * the pause after a rate limit holds here.
+   */
+  async function syncFirst(): Promise<void> {
+    const last = await lastPlan();
+    const limited =
+      last?.retryAt === (last?.startedAt ?? 0) + RECIPE_SYNC_RATE_LIMIT_MS && now() < last.retryAt;
+    if (!limited) await (running ?? sync());
+  }
+
   // The sync a lookup's `refreshIfStale` is deciding on, until it is known whether one runs.
   let refreshing: Promise<unknown> | undefined;
   /** Starts a background sync when the last attempt, even in an earlier worker, is old. */
@@ -685,5 +698,15 @@ export function createRecipeSync(options: {
     return (await current(false))?.recipes;
   }
 
-  return { sync, refreshIfStale, clear, synced, syncedBlocks, entryBlocks, inUse, recipes };
+  return {
+    sync,
+    syncFirst,
+    refreshIfStale,
+    clear,
+    synced,
+    syncedBlocks,
+    entryBlocks,
+    inUse,
+    recipes,
+  };
 }

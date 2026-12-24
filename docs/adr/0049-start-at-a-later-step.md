@@ -49,7 +49,10 @@ hyphens or leading zeros on either side, so a form for another member ends
 `wrong-account`. Amended on 2026-12-19 (owner, 16:00 UTC, decision card 「A:
 パスキー分岐から始める」, implemented; local tests only):
 [a page that shows only a recipe's `passkey` handler starts a login there](#amendment-2026-12-19-a-start-at-a-passkey-handler),
-which rule 1 below did not allow, since a handler's press is a `click`.
+which rule 1 below did not allow, since a handler's press is a `click`. Amended
+on 2026-12-20 (owner, 20:27 UTC, decision card 「D: パスキー分岐として覚える」):
+[a recipe's start page that shows only a passkey button learns it as such a handler](#amendment-2026-12-20-a-passkey-handler-learned-from-the-start-page),
+also when only the page's heading names the passkey.
 
 Date: 2026-10-18
 
@@ -400,3 +403,105 @@ Consequences:
 - A recipe without a `passkey` handler for the page's button still does not
   start; a handler is learned only from a judged result page, which is a paid
   call.
+
+## Amendment 2026-12-20: a passkey handler learned from the start page
+
+Status: accepted by the owner on 2026-12-20 (20:27 UTC, decision card
+「楽天のパスキー画面の Continue を、どう覚えさせますか?」, option 「D:
+パスキー分岐として覚える」), after a proposal reviewed by a subagent
+(`designs/passkey-heading-button-proposal-ja.md` in the project files).
+Implemented; local tests only, not checked on the real site. Amends
+[ADR 0041](0041-repair-stale-recipes.md) (a new kind of start-page repair) and
+[ADR 0053](0053-passkey-only-generation.md) (a button named by the page's
+heading).
+
+Context: Rakuten's `https://login.account.rakuten.com/session/upgrade`
+(2026-12-20, the owner's Chrome) showed a remembered account's passkey page on
+the start path of recipe `gen-59ed3558a7ae48afae359fd59839dc96`, whose only
+layout re-enters the password there (`#password_current`, `#cta011`) and has no
+handler: the heading `Continue with "Passkey"`, the account's address as text,
+and the buttons "Continue", "Sign in with a different account" and "Language",
+with no input. The login logged `login.refused` `not-started`
+`first-step-missing`, and the stale start page went for repair as a list of
+accounts (ADR 0041 section 6). The model abstained (`no-login-form`, request log
+`01a29480-3b6f-7070-b74f-77656762b670`, 17:29:21 UTC; the same on 2026-12-19 at
+16:20 UTC), by the list line that a page showing one account only for another
+sign-in factor is no list ([ADR 0028](0028-account-chooser-login-pages.md)). Had
+it named "Continue" as the list's passkey button, the service would have dropped
+it, since only a button whose own words name a passkey was one (`namesPasskey`).
+The person pressed Continue, and Pateat answered the passkey request.
+
+Decision: such a page teaches the recipe a `passkey` handler for its button, and
+the next visit starts there by the 2026-12-19 amendment above: only for an item
+that holds a passkey for the page, after the shown-account check, pressing
+nothing for another account.
+
+1. **Which page.** The start path of a generated recipe that is not
+   passkey-only, whose start page misses its first steps as a stale page (ADR
+   0041), shows no fillable field, and shows either a button whose own words
+   name a passkey (ADR 0053) or, when none does, a step button under a heading
+   that names a passkey sign-in, while a matching item holds a discoverable
+   passkey for the page (as only such an item starts at the handler). Beside a
+   list of accounts only the heading's step button counts, as the one account
+   shown there is the one the passkey signs in to; a button whose own words name
+   a passkey beside a list stays the list's passkey route
+   ([ADR 0079](0079-passkey-button-beside-an-account-list.md)). Such a page is
+   sent before its list. A page that already shows all of one of the recipe's
+   handlers on its path is not sent, and neither are the pages ADR 0041 already
+   skips (a signed-in marker, the page after a sign-in, an error status).
+2. **A heading that names a passkey.** One of the page's first eight `h1` to
+   `h3` headings outside its header, navigation and footer names a passkey or
+   security key by ADR 0053's words, and none that does reads as a registration
+   (the words of `registersPasskey`), an offer to switch to one ("faster", "next
+   time", "passwordless", "次回", "今後") or a failed one ("couldn't", "failed",
+   "失敗"). Then a button outside the header, navigation and footer is one when
+   its label, and its text when it is located by text, read only as a step word:
+   "Continue", "Next", "Verify", "Sign in", "Log in", "Proceed", "OK", "Submit",
+   "Confirm", "Go", "Start", "続ける", "続行", "次へ", "進む", "確認", "認証",
+   "ログイン", "サインイン", "開始", "はい" (`headingPasskeyButton`). So "Sign
+   in with a different account", "Use password instead" and "Language" never
+   are, and a button located without a label needs one.
+3. **What is sent.** The page goes as a passkey-only request (ADR 0053) with
+   `repair` naming the recipe revision, once per document and revision and
+   within ADR 0041's daily repair, with only those buttons as candidates. The
+   passkey-only instructions gain one sentence: a button whose own text only
+   goes on, such as Continue or Verify, is that button when a heading says the
+   page goes on with a passkey or security key. The service checks the answered
+   button by rule 2 again against the headings sent, beside ADR 0053's checks.
+4. **What is written.** Only an answer of a `sign-in` page whose submission
+   is not irreversible writes: a confirmation before an action never starts a
+   login ([ADR 0035](0035-page-kinds-per-site.md)). The button becomes a
+   `passkey` handler on the page's path in every layout of the recipe that
+   starts on that path and is not passkey-only, unless the layout already has a
+   `passkey` handler on the path (kept, with what a judgement learned there),
+   already names the button anywhere (a step, a button, a handler or a marker,
+   as an identifier-first Continue) or holds the most handlers (16), as the
+   judge adds none there. Nothing else changes, no layout is added, and the
+   revision goes up by one. Provenance is the call's, as `handler:<index>` of
+   each layout ([ADR 0060](0060-recipe-layouts.md#generation-provenance)). An
+   answer that adds nothing writes nothing and still spends the day's repair, as
+   any repair that reached the model. A passkey-only request without `repair`
+   still needs a button whose own words name a passkey.
+5. **Checked on the device too.** Before sending, the extension checks the
+   chosen buttons by rule 2 against the headings it will send (which, unlike its
+   own read, include the header's and navigation's), so a page the service would
+   refuse is not sent.
+
+Agent's choices, not confirmed by the owner separately:
+
+- A start page that shows a button whose own words name a passkey (no heading
+  needed) is sent the same way, as it is the same kind of page.
+- The step and offer words in rule 2 are the agent's lists, kept narrow; a page
+  outside them keeps today's behaviour.
+- The request log keeps the page as a repair (`recipe_page` `first`), and the
+  device logs it as `recipe.generate` `page: repair`.
+
+Consequences:
+
+- Rakuten's page signs in at its next visit without the person's press, after
+  one paid call (about $0.02) that is not repeated while the handler shows.
+- The list line of ADR 0028, the generation role's prompt, form plans
+  (`passkeyButtonOf`) and the judge's `passkey` options are unchanged, so
+  Oracle's page and every page without such a heading behave as before.
+- A first visit without a recipe still learns nothing from such a page; only
+  ADR 0053's own button words qualify a page without a recipe.

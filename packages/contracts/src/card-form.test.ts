@@ -489,7 +489,12 @@ describe("whether a payment page's documents make one card form", () => {
       cardFormComplete([
         {
           document: "top",
-          details: [{ field: "card-number" }, { field: "card-number" }, { field: "card-expiry" }],
+          details: [
+            { field: "card-number", part: 1 },
+            { field: "card-number", part: 2 },
+            { field: "card-expiry", part: "month", format: "mm" },
+            { field: "card-expiry", part: "year", format: "yyyy" },
+          ],
         },
       ]),
     ).toBe(true);
@@ -528,6 +533,52 @@ describe("whether a payment page's documents make one card form", () => {
     expect(
       cardFormComplete([top("card-number", "card-code"), inFrame("unrelated", "card-number")]),
     ).toBe(true);
+  });
+
+  const month = { field: "card-expiry", part: "month", format: "mm" } as const;
+  const year = { field: "card-expiry", part: "year", format: "yyyy" } as const;
+  const parts = (...details: JudgedCardDocument["details"]): JudgedCardDocument => ({
+    document: "frame",
+    role: "same-site",
+    details,
+  });
+
+  it("joins an expiry date's month and year in frames of their own", () => {
+    // Rakuten's card form: the number, the month select and the year select each in a
+    // frame of the page's site, the holder name in the top page.
+    expect(
+      cardFormComplete([
+        top("card-name"),
+        inFrame("same-site", "card-number"),
+        parts(month),
+        parts(year),
+      ]),
+    ).toBe(true);
+    // A month alone names no expiry date, and the number alone makes no card.
+    expect(
+      cardFormComplete([top("card-name"), inFrame("same-site", "card-number"), parts(month)]),
+    ).toBe(false);
+    expect(cardFormComplete([inFrame("same-site", "card-number", "card-code"), parts(month)])).toBe(
+      true,
+    );
+  });
+
+  it("refuses an expiry date's part in two documents, or a date named whole and in parts", () => {
+    const number = inFrame("same-site", "card-number");
+    expect(cardFormComplete([number, parts(month), parts(month)])).toBe(false);
+    expect(cardFormComplete([number, parts(month), parts(month), parts(year)])).toBe(false);
+    expect(cardFormComplete([number, parts(month, year), parts(year)])).toBe(false);
+    expect(cardFormComplete([number, parts(month), inFrame("same-site", "card-expiry")])).toBe(
+      false,
+    );
+    // A number's digit groups are never shared out over documents.
+    expect(
+      cardFormComplete([
+        parts({ field: "card-number", part: 1 }),
+        parts({ field: "card-number", part: 2 }),
+        parts(month, year),
+      ]),
+    ).toBe(false);
   });
 });
 

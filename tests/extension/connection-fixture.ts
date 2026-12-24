@@ -10,8 +10,8 @@ import type {
   SettingsResponse,
   VaultCatalog,
 } from "../../packages/contracts/src/index";
-import type { CustomAccountVariant } from "../../packages/bitwarden/src/__fixtures__/connection";
-import { v1Email, v1Password } from "../../packages/bitwarden/src/__fixtures__/crypto";
+import type { CustomAccountVariant } from "../../apps/extension/test/bitwarden/connection";
+import { v1Email, v1Password } from "../../apps/extension/test/bitwarden/crypto";
 import { sendToBackground } from "./background-message";
 
 type Port = {

@@ -1,6 +1,6 @@
+import { toBase64Url } from "@risu729/recludat-provider/webauthn";
 import { isSsoFieldName, ssoMethodName } from "@pateat/contracts";
-import type { LocalCryptoSession } from "@pateat/bitwarden";
-import { toBase64Url } from "../passkeys/encoding";
+import type { LocalCryptoSession } from "@risu729/recludat-provider";
 import type { HostSessionRef } from "./wire";
 import {
   SSO_METHOD_LIMIT,

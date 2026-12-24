@@ -13,7 +13,7 @@ import {
   type VaultCatalog,
   type VaultServer,
 } from "@pateat/contracts";
-import type { LocalVaultMetadata } from "@pateat/bitwarden";
+import type { LocalVaultMetadata } from "@risu729/recludat-provider";
 import * as v from "valibot";
 import { catalogEntry } from "../connections/catalog";
 import type { ConnectionRuntime } from "../connections/runtime";

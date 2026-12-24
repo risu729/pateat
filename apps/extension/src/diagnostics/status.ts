@@ -1,7 +1,7 @@
 // Collects the diagnostics summary in the service worker (ADR 0019). Every field is a
 // version, state, count, time or reason code; values, names, emails and hosts stay here.
 import type { VaultSyncEntry } from "../connections/auto-sync";
-import type { BitwardenProfile } from "@pateat/bitwarden";
+import type { BitwardenProfile } from "@risu729/recludat-provider";
 import { pagePermissionDocument, type LocalSettings, type ServiceState } from "@pateat/contracts";
 import * as v from "valibot";
 import type { SetupReply } from "../connections/types";

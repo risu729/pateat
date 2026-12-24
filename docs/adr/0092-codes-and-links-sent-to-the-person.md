@@ -297,6 +297,7 @@ match without a model call:
 
 - Only a code learns a sender or keyword, and only one that matched through the
   model; a link never does.
+
 - A keyword is a word or name that Claude quoted with its `yes`, kept only when
   it is found as a whole word in the masked sender or subject of a mail, or the
   masked sender or first line of an SMS (where a bracketed header such as
@@ -313,9 +314,11 @@ match without a model call:
   while Han, Katakana, other letters and digits carry it on, for a keyword of
   any writing. So `SMBC` is in `【SMBC】`, `SMBCからのお知らせ` and `smbc.co.jp`
   but not in `【SMBC日興証券】`, and `楽天` is not in `【楽天銀行】`.
+
 - They merge between devices entry by entry like the other synced lists
   ([ADR 0076](0076-settings-profiles-delivered.md)). The list holds at most 300
   entries and 32 KiB of JSON; past that the oldest learned entry goes.
+
 - No settings page shows or edits them (owner, 05:43 UTC). A wrong one lets that
   sender's codes, or codes of mail and SMS holding that keyword, skip the model
   for that site, and a wrong sender's mail's links match; the recipient check on
@@ -340,13 +343,14 @@ An item with a username and neither a password nor a passkey gets the route
 `sent`, tried last (passkey, SSO, password, `sent`). Generation learns the first
 step: the username and the button that sends the code or link ("Continue with
 email"). The wait is registered just before that press. Each press makes the
-site send a mail, so this route starts only in a new login, never in an
-automatic re-login ([ADR 0062](0062-log-in-again-after-a-logout.md)); it runs in
-a background tab as in a shown one (amendment of 2026-12-18, owner). The next
-page is a `sent-code` page, or a page that only says a link was sent, which the
-judge answers with the new `link` (a challenge with no input). A link that
-arrives is opened in the login's tab (`chrome.tabs.update`); nothing is pressed
-on the page it opens, whose state is read as after any move
+site send a mail, so this route starts only in a new login, including an
+automatic re-login after a logout
+([ADR 0062](0062-log-in-again-after-a-logout.md); amendment of 2026-12-20,
+owner); it runs in a background tab as in a shown one (amendment of 2026-12-18,
+owner). The next page is a `sent-code` page, or a page that only says a link was
+sent, which the judge answers with the new `link` (a challenge with no input). A
+link that arrives is opened in the login's tab (`chrome.tabs.update`); nothing
+is pressed on the page it opens, whose state is read as after any move
 ([ADR 0029](0029-local-sign-in-state.md)).
 
 ### What the person sees
@@ -678,10 +682,9 @@ path segments and the notices' wording); not confirmed by the owner:
 - **Where it starts**: a new login in the top document of any tab, shown in its
   window or not, its window focused or not (amendment of 2026-12-18, owner,
   which replaced the shown-tab and focused-window checks of this delivery and of
-  the amendment of 2026-12-12). A login resumed on a later page keeps its route;
-  an automatic re-login after a logout
-  ([ADR 0062](0062-log-in-again-after-a-logout.md) A, a finished record
-  released), a paused site, a start at a later step
+  the amendment of 2026-12-12), an automatic re-login after a logout included
+  (amendment of 2026-12-20, owner). A login resumed on a later page keeps its
+  route; a paused site, a start at a later step
   ([ADR 0049](0049-start-at-a-later-step.md)) and an account chooser's login
   ([ADR 0028](0028-account-chooser-login-pages.md)) never take it. A pick in the
   popup and **Log in now** ([ADR 0088](0088-popup-manual-login.md)) may. The
@@ -1088,3 +1091,45 @@ ended:
   「Pateat はコードのページの入力をすでに手動に任せていました」.
 - link: "Pateat had already left the page to you",
   「Pateat はこのページをすでに手動に任せていました」.
+
+## Amendment 2026-12-20: a mailed-code site logs in again after a logout
+
+**Problem.** On 2026-12-20 in the owner's Chrome (build `2ab37acd`), a Zenn
+login signed in at 17:30:00 UTC. After a sign-out in the same tab, the email
+form showed again at 17:30:34 UTC and nothing happened (`login.refused`
+`no-route` `sent-not-taken:relogin`): the `sent` route never started in an
+automatic re-login after a logout
+([ADR 0062](0062-log-in-again-after-a-logout.md) A), a rule an agent had added
+because each press makes the site send a mail.
+
+**Decision** (owner, decision card, 17:33:26 UTC (02:33 JST, 12-21)): a
+mailed-code site logs in again by itself after a logout, as a password site
+does. The `sent` route starts in an automatic re-login, and the site sends a new
+mail. The limit of [ADR 0062](0062-log-in-again-after-a-logout.md) C on repeated
+automatic logins still applies, so a site that logs out again at once asks after
+its second login. That limit counts only logins that signed in, so the `sent`
+route starts again only after a released login that ended `authenticated`; after
+one that left the origin or was interrupted without proving it signed in, it
+does not (`sent-not-taken:relogin-unconfirmed`, by an agent), or a site that
+sends the tab back to its form could mail again and again. Every other guard
+stays: only a new login in a top document, never a paused site, a resumed login,
+a later step's start or an account chooser's login. The amendment "the `sent`
+route logs in in a background tab" listed the re-login among the guards; this
+amendment takes it out.
+
+## Amendment 2026-12-20: a page left before the code came submitted no code
+
+**Problem.** On 2026-12-20 at 17:33:56 UTC in the owner's Chrome, the tab went
+back to Zenn's `/enter` 0.4 s after the `sent-code` handler started its fill,
+before the code came (Fumi received the mail at 17:33:58 UTC).
+The fill counted as one the page may submit by itself at its last digit (ADR
+0027), so the new page was read as the page having submitted the code: the
+login took the confirm click as done, judged `/enter` `unclear`, and ended
+`authenticated`, unconfirmed, on a signed-out page.
+
+**Decision** (by an agent): when a new document of the tab replaces the page
+while a `sent-code` fill still waits for its code, nothing went to the page. The
+fill is recorded as failed with nothing sent (as an operation that never reached
+the page is) and tried again, and the new page is read as for any step that
+submitted nothing more. A worker that restarted holds no wait, and a code the
+person typed may have gone in: both keep the earlier reading.

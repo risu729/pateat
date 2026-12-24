@@ -44,6 +44,7 @@ const NOTICE = {
 /** Why the code was not typed, in plain words that name neither its sender nor recipient. */
 const NOTICE_REASONS = {
   "recipient-differs": "it was sent to another address than this account's",
+  "recipient-unread": "Pateat could not read this account's address to compare",
   unreadable: "it could not be read as a code for this login",
   spoiled: "more than one code arrived for this login",
   ambiguous: "it matched more than one login waiting for a code",

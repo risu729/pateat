@@ -6,14 +6,11 @@
 import { createHash, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import * as v from "valibot";
 
-import {
-  derivePasswordAuthentication,
-  generateLocalTotp,
-} from "../../packages/bitwarden/src/index";
-import { nodeSdk } from "../../packages/bitwarden/src/__fixtures__/node-sdk";
+import { derivePasswordAuthentication, generateLocalTotp } from "@risu729/recludat-provider";
+import { nodeSdk } from "../../apps/extension/test/bitwarden/node-sdk";
 import { readTwoStepCode } from "./mailpit";
 
-const { PureCrypto } = nodeSdk;
+const { PureCrypto, PublicKeyEncryptionAlgorithm } = nodeSdk;
 
 export interface SeededAccount {
   readonly baseUrl: string;
@@ -129,9 +126,14 @@ export async function registerAccount(
     email,
     { pBKDF2: { iterations: kdfIterations } },
   );
-  const privateKey = PureCrypto.rsa_generate_keypair();
-  const publicKey = PureCrypto.rsa_extract_public_key(privateKey).toBase64();
-  const encryptedPrivateKey = PureCrypto.wrap_decapsulation_key(privateKey, userKey);
+  const privateKey = PureCrypto.make_public_key_encryption_private_key(
+    PublicKeyEncryptionAlgorithm.RsaOaepSha1,
+  );
+  const publicKey = PureCrypto.derive_public_key_encryption_public_key(privateKey).toBase64();
+  const encryptedPrivateKey = PureCrypto.wrap_public_key_encryption_private_key(
+    privateKey,
+    userKey,
+  );
   privateKey.fill(0);
 
   // With SIGNUPS_VERIFY off the server answers with the verification token instead of mailing it.

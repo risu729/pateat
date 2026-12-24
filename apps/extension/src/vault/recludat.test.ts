@@ -1,34 +1,37 @@
 import { describe, expect, it, vi } from "vitest";
-import { createDefaultSettings, itemAsksForMasterPassword } from "@pateat/contracts";
+import { itemAsksForMasterPassword } from "@pateat/contracts";
 import type { LoginFieldRequest, LoginFieldSource } from "../login/vault";
-import { createPasskeyAssertion } from "../passkeys/assertion";
-import { toBase64Url } from "../passkeys/encoding";
-import { INITIAL_PASSKEY_POLICY } from "../passkeys/policy";
-import { signAssertion } from "../passkeys/signature";
+import { INITIAL_PASSKEY_POLICY } from "@risu729/recludat-provider/webauthn";
+import {
+  connectionId,
+  userId,
+  snapshotId,
+  itemId,
+  secondId,
+  stamp,
+  server,
+  account,
+  connection,
+  rpId,
+  origin,
+  url,
+  request,
+  credentialId,
+  passkey,
+  login,
+  managedContext,
+  signed,
+} from "./__fixtures__/recludat";
 import { excludeField, excludeItem, itemPolicy, setAccountPolicy } from "./__fixtures__/policy";
 import {
   createRecludatBackend,
   type RecludatCatalog,
   type RecludatClient,
-  type RecludatContext,
   type RecludatItem,
 } from "./recludat";
 
-const connectionId = "synthetic";
-const userId = "11111111-1111-4111-8111-111111111111";
-const snapshotId = "22222222-2222-4222-8222-222222222222";
-const keyGeneration = "33333333-3333-4333-8333-333333333333";
-const itemId = "44444444-4444-4444-8444-444444444444";
-const secondId = "55555555-5555-4555-8555-555555555555";
 const anotherId = "66666666-6666-4666-8666-666666666666";
 const folder = "77777777-7777-4777-8777-777777777777";
-const stamp = { connectionId, userId, snapshotId, keyGeneration };
-const server = "cloud-us";
-const account = { provider: "bitwarden" as const, server, userId };
-const connection = { ...account, label: "Synthetic account" };
-const rpId = "synthetic.example.test";
-const origin = "https://" + rpId;
-const url = origin + "/login";
 const now = 1_672_531_200_000;
 const unavailable = { kind: "unavailable" };
 const empty = { kind: "ready", choices: [] };
@@ -37,64 +40,11 @@ const otp = { kind: "otp", value: "194506", period: 30, validUntilMs: now + 30_0
 const field = (slot: string, code = false) => ({ kind: "field" as const, slot, code });
 const password = field("login.password");
 const custom = (index: number) => `custom.${snapshotId}.${index}`;
-const challenge = toBase64Url(new Uint8Array(32).fill(7));
-const request = { rpId, challenge, allowCredentials: [], userVerification: "required" };
 const assertion = { kind: "assertion" as const, request, userActivation: false };
-const credentialId = "EjRWeBI0QjSCNBI0VniavA";
-const userHandle = "c3ludGhldGljLXVzZXI";
-const passkey = {
-  credentialId: "12345678-1234-4234-8234-123456789abc",
-  keyType: "public-key",
-  keyAlgorithm: "ECDSA",
-  keyCurve: "P-256",
-  rpId,
-  userHandle: userHandle + "=",
-  userName: "synthetic user",
-  counter: "0",
-  discoverable: "true",
-};
-
-function login(changes: Partial<RecludatItem> = {}): RecludatItem {
-  return {
-    id: itemId,
-    name: "First",
-    type: 1,
-    folder: null,
-    collections: [],
-    inactive: false,
-    reprompt: true,
-    username: true,
-    password: true,
-    totp: true,
-    uris: [{ uri: url, match: null }],
-    fields: [
-      { name: "PIN", type: 1, linkedId: null, code: false },
-      { name: "Code", type: 0, linkedId: null, code: true },
-      { name: "Keep", type: 2, linkedId: null, code: false },
-      { name: "Linked", type: 3, linkedId: 101, code: false },
-    ],
-    credentials: [passkey],
-    ...changes,
-  };
-}
 
 function fixture(items: RecludatItem[] = [login()]) {
-  const settings = setAccountPolicy(createDefaultSettings({ connections: [] }), connection);
-  settings.repromptSites.push({ hostname: rpId, includeSubdomains: false });
-  const context: RecludatContext = {
-    url,
-    topUrl: url,
-    destination: origin,
-    incognito: false,
-    attempt: null,
-    tabId: 7,
-    frameId: 0,
-    documentId: "document-a",
-    topDocumentId: "document-a",
-    settings,
-    quarantinedItemIds: [],
-    ready: true,
-  };
+  const context = managedContext();
+  const { settings } = context;
   const catalog: RecludatCatalog = {
     ...stamp,
     items,
@@ -103,6 +53,9 @@ function fixture(items: RecludatItem[] = [login()]) {
   const client = {
     catalog: vi.fn<RecludatClient["catalog"]>(async () => structuredClone(catalog)),
     field: vi.fn<RecludatClient["field"]>(async () => structuredClone(text)),
+    usernames: vi.fn<RecludatClient["usernames"]>(async () => {
+      throw new Error("Unexpected usernames");
+    }),
     assertion: vi.fn<RecludatClient["assertion"]>(async () => {
       throw new Error("Unexpected assertion");
     }),
@@ -410,6 +363,19 @@ describe("the managed login executor's field source", () => {
     ]);
   });
 
+  it("drops a value once its caller cancels the read", async () => {
+    const { backend, client } = fixture();
+    const limit = new AbortController();
+    client.field.mockImplementationOnce(async (_snapshot, _id, _slot, _code, signal) => {
+      expect(signal?.aborted).toBe(false);
+      limit.abort();
+      expect(signal?.aborted).toBe(true);
+      return text;
+    });
+    expect(await backend.loginField(fillRequest(), { signal: limit.signal })).toBeUndefined();
+    expect(client.field).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     ["login.totp-code", "login.totp-code"],
     [custom(1), "custom.1"],
@@ -651,30 +617,6 @@ describe("managed session and snapshot authority", () => {
     expect(client.field.mock.calls[0]?.[4]).toBe(abort.signal);
   });
 });
-
-// The remote client double signs with a throwaway WebCrypto key. Pateat checks
-// what the reply is bound to. The site's verifier holds the public key.
-async function signed(
-  input: { origin?: string; rpId?: string; challenge?: Uint8Array<ArrayBuffer> } = {},
-) {
-  const key = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, [
-    "sign",
-    "verify",
-  ]);
-  const domain = input.rpId ?? rpId;
-  const result = await createPasskeyAssertion(
-    {
-      origin: input.origin ?? origin,
-      rpId: domain,
-      challenge: input.challenge ?? new Uint8Array(32).fill(7),
-      allowCredentialIds: [],
-      userVerified: true,
-    },
-    { credentialId, rpId: domain, userHandle, counter: 0, discoverable: true },
-    (auth, hash) => signAssertion(key.privateKey, auth, hash),
-  );
-  return { kind: "assertion", ...result };
-}
 
 describe("managed passkey assertions", () => {
   it("finds the credential by RP without a saved URI, activation or new password prompt", async () => {

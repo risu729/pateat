@@ -50,7 +50,22 @@ describe("the popup's card Fill of inputs that do not show", () => {
       ],
       [
         page(`<div style="opacity: 0"><input id="number" type="tel"></div>`),
-        numberHidden("transparent"),
+        numberHidden("opacity-around"),
+      ],
+      [page(`<input id="number" type="tel" style="opacity: 0.2">`), numberHidden("opacity")],
+      [
+        page(`<input id="number" type="tel" style="color: transparent">`),
+        numberHidden("text-color"),
+      ],
+      [
+        page(`<input id="number" type="tel" style="-webkit-text-fill-color: transparent">`),
+        numberHidden("text-fill-color"),
+      ],
+      [
+        page(
+          `<div style="mask-image: linear-gradient(transparent, transparent)"><input id="number" type="tel"></div>`,
+        ),
+        numberHidden("mask"),
       ],
       [
         page(
@@ -118,7 +133,7 @@ describe("the popup's card Fill of inputs that do not show", () => {
         "under a filter of opacity 0",
         `<div style="filter: opacity(0)"><input id="number" type="tel"></div>`,
         () => undefined,
-        "transparent",
+        "opacity-around",
       ],
     ];
     for (const [label, number, arrange, check] of cases) {

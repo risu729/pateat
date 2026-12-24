@@ -5,7 +5,7 @@ import {
   generationOutputRejectionSchema,
   generationUnavailableReasonSchema,
 } from "./generation";
-import { MAX_DETAIL_PARTS } from "./login/details";
+import { detailPartsFit, MAX_DETAIL_PARTS } from "./login/details";
 import { loginOriginSchema } from "./login/targets";
 import {
   observedTextSchema,
@@ -449,28 +449,57 @@ export function cardFrameFillRoles(
  * frame's own with the role the top page's judgement gave the frame, as
  * {@link cardFrameFillRoles} reads it (for a nested frame, its outermost frame of another
  * site's; `same-site` for a frame of the page's site; none when the judgement named none),
- * and the card details its own judgement named.
+ * and the card details its own judgement named, with a split value's part and format.
  */
 export type JudgedCardDocument = {
-  details: readonly Pick<CardFormDetail, "field">[];
+  details: readonly Pick<CardFormDetail, "field" | "part" | "format">[];
 } & ({ document: "top" } | { document: "frame"; role: CardFrameRole | undefined });
 
 /**
  * Whether a payment page's judged documents make one card form (ADR 0035 amendment of
  * 2026-12-11): across the top document and the frames whose role may be filled
  * ({@link cardFrameFillable}), a card number with an expiry date or security code, and no
- * detail named in more than one of them, which would be two forms. A split value's parts
- * are always in one document, as each document's judgement is checked on its own. Frames
- * that may not be filled count for nothing, so a card completed only by an `unclear` or
+ * detail named in more than one of them, which would be two forms, except a split
+ * expiry date whose parts the documents share out: a payment service may put the month
+ * and the year each in a frame of its own (the agent's choice). Such a detail is named
+ * only as parts in every document, no part twice, and counts once its parts together
+ * make the date ({@link detailPartsFit}); a month alone names no expiry date. A card
+ * number's digit groups are cut by their own document's inputs, so they are never shared
+ * out: a document's judgement names all of them or none (`validateCardForm`). Frames that
+ * may not be filled count for nothing, so a card completed only by an `unclear` or
  * `unrelated` frame is not complete.
  */
 export function cardFormComplete(documents: readonly JudgedCardDocument[]): boolean {
-  const named = new Map<CardDetail, number>();
+  const named = new Map<CardDetail, JudgedCardDocument["details"][number][][]>();
   for (const judged of documents) {
     if (judged.document === "frame" && !cardFrameFillable(judged.role)) continue;
-    for (const field of new Set(judged.details.map((detail) => detail.field)))
-      named.set(field, (named.get(field) ?? 0) + 1);
+    for (const [field, entries] of Map.groupBy(judged.details, (detail) => detail.field))
+      named.set(field, [...(named.get(field) ?? []), entries]);
   }
-  if ([...named.values()].some((count) => count > 1)) return false;
-  return named.has("card-number") && (named.has("card-expiry") || named.has("card-code"));
+  const present = new Set<CardDetail>();
+  for (const [field, namings] of named) {
+    const parts = namings.flat();
+    if (namings.length === 1 && parts.every((entry) => entry.part === undefined)) {
+      present.add(field);
+      continue;
+    }
+    if (namings.length > 1) {
+      const names = parts.map((entry) => entry.part);
+      if (names.some((part) => typeof part !== "string") || new Set(names).size !== names.length)
+        return false;
+    }
+    // One document's digit groups make a number, as its judgement was checked.
+    if (parts.every((entry) => typeof entry.part === "number")) present.add(field);
+    else if (
+      detailPartsFit(
+        field,
+        parts.map((entry) => ({
+          part: entry.part as "month" | "year",
+          format: entry.format as DetailPartFormat | undefined,
+        })),
+      )
+    )
+      present.add(field);
+  }
+  return present.has("card-number") && (present.has("card-expiry") || present.has("card-code"));
 }

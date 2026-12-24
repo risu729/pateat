@@ -1,10 +1,14 @@
+import {
+  INITIAL_PASSKEY_POLICY,
+  type PasskeyPolicy,
+  admitGetRequest,
+  describeInvalidRequest,
+  resolveRpId,
+} from "@risu729/recludat-provider/webauthn";
 import { CHOICE_ONLY_CAUSES, type SettingsChangeCause } from "@pateat/contracts";
 import * as v from "valibot";
 
-import { INITIAL_PASSKEY_POLICY, type PasskeyPolicy } from "./policy";
-import { admitGetRequest, describeInvalidRequest } from "./request";
 import { needsRelatedOrigins } from "./related-origins";
-import { resolveRpId } from "./rp-id";
 import { type PasskeyCandidate } from "./select";
 import { RUNTIME_TIMEOUT_MS, runtimeMessageSchema, type RuntimeResult } from "./wire";
 
@@ -28,6 +32,7 @@ import {
 export {
   type Sender,
   type PasskeyItem,
+  type PasskeyPageRequest,
   type PasskeySource,
   type PasskeyChoice,
   type PasskeyChooser,
@@ -131,7 +136,13 @@ export function createPasskeyRuntime<TCandidate extends PasskeyCandidate>(
       account?: string | undefined;
     },
     origin: string,
-    context: { documentId: string; tabId: number; incognito: boolean; active: boolean },
+    context: {
+      documentId: string;
+      tabId: number;
+      incognito: boolean;
+      active: boolean;
+      url: string;
+    },
     detail: ReportDetail,
     after: After<TCandidate>,
   ): Promise<RuntimeResult> {
@@ -442,8 +453,11 @@ export function createPasskeyRuntime<TCandidate extends PasskeyCandidate>(
       const { rpId } = admission.request;
       if (!moved.sameSite && !resolveRpId(moved.origin, rpId).ok) {
         const held = await abortable(source.candidates(origin, rpId, signal, item), signal);
+        const holds = held?.candidates.some((candidate) => candidate.rpId === rpId) === true;
+        // Unknown is not "none": the site default must not answer for this login.
+        if (!holds && !held?.complete) throw new Error("passkey-unavailable");
         if (
-          !held?.candidates.some((candidate) => candidate.rpId === rpId) ||
+          !holds ||
           !options.relatedOrigins ||
           !(await abortable(options.relatedOrigins.allows(moved.origin, rpId), signal))
         )
@@ -547,6 +561,7 @@ export function createPasskeyRuntime<TCandidate extends PasskeyCandidate>(
             documentId: sender.documentId!,
             tabId: sender.tab!.id!,
             incognito: sender.tab?.incognito === true,
+            url: sender.url!,
             // A prerendered or cached document never gets a window.
             active: sender.documentLifecycle === "active",
           },

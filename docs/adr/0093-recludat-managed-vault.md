@@ -1,12 +1,20 @@
 # ADR 0093: Use Recludat in a managed browser
 
 Status: accepted by the owner on 2026-12-20 at 11:35 UTC
-(「pateatに実装もしていいですよ」). The extension adapter is implemented for
+(「pateatに実装もしていいですよ」). The
+[managed release amendment](#amendment-managed-releases-2026-12-20)
+adds a packaging tool. The extension adapter is implemented for
 synthetic use with an injected client. The installed extension still uses its
-local vault. This amends [ADR 0001](0001-local-login-boundary.md),
+local vault. The [catalog amendment](#amendment-catalog-reuse-2026-12-20)
+adds session-only reuse. The
+[launch amendment](#amendment-launch-authorization-without-native-messaging-2026-12-23)
+removes Native Messaging. The
+[service amendment](#amendment-settings-recipes-and-codes-in-a-managed-browser-2026-12-23)
+gives a managed browser the ordinary service. This amends
+[ADR 0001](0001-local-login-boundary.md),
 [ADR 0007](0007-existing-passkey-assertions.md) and
 [ADR 0021](0021-account-choice-outside-settings.md) for the managed backend
-only.
+only. Amended by [ADR 0094](0094-recludat-packages.md) on 2026-12-20.
 
 Date: 2026-12-20
 
@@ -50,6 +58,81 @@ An agent chose the
 restrictions. The owner has not separately confirmed those details. This
 decision authorizes neither live account access nor writes.
 
+### Amendment: Managed releases (2026-12-20)
+
+The owner approved the first release condition at 19:10 UTC
+(「他は推奨案でいい。0.1.0のリリースタイミングもそれで」) and the managed
+packaging approach at 19:35 UTC
+(「それでいいよ。ビルド関連はこれで全部決まった？」). Publish the ordinary ZIP
+with its fixed extension ID and a separate managed CRX from the same commit and
+version on one immutable release. Wait for both builds and their acceptance
+checks before releasing `v0.1.0`.
+
+Chrome on Linux can install a signed CRX without a store listing. Use a
+fresh key for each managed release and discard it after packing. Reuse those
+exact bytes on every start. The ID can change on each release, so the managed
+build must obtain its settings from the service and its
+[launch authorization](#amendment-launch-authorization-without-native-messaging-2026-12-23)
+again on each browser start, including after restore. Keep the
+ordinary build's device pairing and extension storage separate.
+
+The signing key establishes the CRX's identity for Chrome. Anyone can create
+another key. [Lustret](https://github.com/risu729/lustret) must independently
+check the release source, tag, revision, pinned digest, signature, extension
+ID, version and permissions. Verify a fresh install and an upgrade on a
+restored profile, including that an old ID gets no answer.
+
+The release workflow runs the
+[packaging tool](../delivery.md#managed-extension-packaging) and attaches the
+CRX to the same release as the ZIP. The file names and manifest checks are an
+agent's implementation choices. Signing a test
+extension does not authorize a managed host or a grant change.
+
+### Amendment: Launch authorization without Native Messaging (2026-12-23)
+
+The owner chose at 13:26 UTC not to use Native Messaging (「使わない(12/16
+の案)」). The managed extension sends its requests to the
+[Lustret](https://github.com/risu729/lustret) Worker itself, and the Worker
+decides whether to answer. It takes the container and the browser launch from
+what its own side attached to the connection, never from the request, and checks
+that the request's origin is the ID of the managed release it installed. The
+managed build therefore requests no `nativeMessaging` permission and has no
+grant to redeem. The
+[service amendment](#amendment-settings-recipes-and-codes-in-a-managed-browser-2026-12-23)
+says how it reaches the settings service.
+
+An origin does not authenticate a process. Another program in the container, or
+an extension that can rewrite request headers, can send the same one. The design
+relies on the fixed guest image and its fixed set of extensions. Revisit it
+before adding a strongly privileged extension or letting arbitrary programs run
+in the guest.
+
+### Amendment: Settings, recipes and codes in a managed browser (2026-12-23)
+
+At 21:21 UTC the owner chose that Pateat in Lustret's browser does the same as
+in ordinary Chrome (「普段の Chrome と同じ」). It reads and writes settings and
+recipes, fills codes sent by mail and SMS, and may have a new site analysed at
+the owner's cost. The owner chose this knowing that whoever takes over Lustret
+gets both the passwords and the codes. The two rejected options were to leave
+codes to the agent, and to only read settings and recipes.
+
+The managed extension sends these requests to the Lustret Worker, as it does for
+the vault. After the same launch checks, Lustret forwards them to the
+`ManagedBrowser` entrypoint of `pateat-api` over a Service Binding
+([API](../../services/api/README.md#managedbrowser)). No device token enters the
+guest. An agent chose these details:
+
+- The optional secret `LUSTRET_OWNER_ID` names the owner. Unset, the entrypoint
+  answers nothing.
+- All managed browsers of the owner share one device, labelled `Lustret`. The
+  owner sees it on the management page, can move it to another settings profile
+  and can revoke it there. Revoking it stops every managed browser, and no
+  request creates it again.
+- A browser cannot revoke that device itself. Every other device route is the
+  same as for an ordinary device.
+- The per-minute request limit counts managed browsers apart from the owner's
+  other devices. The spend stops of the owner apply to both together.
+
 ## Consequences
 
 Anyone controlling this extension, its privileged relay or the decrypting
@@ -64,6 +147,22 @@ managed browser. Service failure stops remote use. Never fall back to a local
 connection or another account to complete an operation. See the
 [remaining acceptance checks](../plan.md#phase-4-issues-and-work-as-needed).
 
+### Amendment: Catalog reuse (2026-12-20)
+
+The owner approved reuse at 20:02 UTC (「そうね、それがよさそう。」).
+Keep a complete, verified metadata catalog in trusted extension memory per
+connection and launch. Recheck freshness and revocation on every choice,
+including a default, a sole candidate or no match. Fetch all pages on first
+use and after a change. Preserve Pateat's existing URL matching and selection
+rules. A server-side site search could omit alternatives or credentials
+without saved URIs.
+
+The [session adapter](../architecture.md#managed-catalog-sessions) implements
+this for an injected connection. It never caches released values or signatures.
+Reusing one catalog saves page transfers while keeping a complete list in
+memory until invalidation or shutdown. The authenticated host and checks
+across all enabled connections remain prerequisites for activation.
+
 ## Alternatives
 
 - Provision a local Bitwarden session in every disposable browser. That
@@ -73,3 +172,10 @@ connection or another account to complete an operation. See the
 - Send private keys to the extension for signing. Keeping signing in the
   Vault lets the extension operate without those keys and confines each
   request to a WebAuthn assertion.
+
+## Amendment: Managed client package (2026-12-20)
+
+[ADR 0094](0094-recludat-packages.md) adds a factory that composes the
+adapter with Recludat's packaged client. The separate managed host must
+supply an authenticated exchange. The same authorization and acceptance
+conditions apply.

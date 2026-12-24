@@ -1,18 +1,25 @@
-import * as v from "valibot";
-import { mapLocalPasskeyCredentials, type LocalPasskeyCredential } from "@pateat/bitwarden";
-import { isPasskeyBrowserSite } from "@pateat/contracts";
-import { createPasskeyAssertion, type PasskeyAssertion } from "../passkeys/assertion";
-import { fromBase64Url } from "../passkeys/encoding";
-import { INITIAL_PASSKEY_POLICY, type PasskeyPolicy } from "../passkeys/policy";
 import {
+  createPasskeyAssertion,
+  type PasskeyAssertion,
+  fromBase64Url,
+  INITIAL_PASSKEY_POLICY,
+  type PasskeyPolicy,
   admitGetRequest,
   type AdmittedGetRequest,
   type BridgedGetRequest,
-} from "../passkeys/request";
-import { matchingPasskeys, selectPasskey } from "../passkeys/select";
+  matchingPasskeys,
+} from "@risu729/recludat-provider/webauthn";
+import * as v from "valibot";
+import {
+  mapLocalPasskeyCredentials,
+  type LocalPasskeyCredential,
+} from "@risu729/recludat-provider/metadata";
+import { isPasskeyBrowserSite } from "@pateat/contracts";
+import { selectPasskey } from "../passkeys/select";
 import { derToP1363 } from "../passkeys/signature";
 import { findVaultPasskeys, type VaultPasskeyCandidate } from "../passkeys/vault";
-import type { RecludatContext, AdmittedCatalog } from "./recludat-catalog";
+import type { PasskeyMatches } from "../crypto/passkey";
+import type { AdmittedCatalog, AdmittedCatalogs, RecludatContext } from "./recludat-catalog";
 
 export type AssertionIntent = {
   kind: "assertion";
@@ -33,12 +40,39 @@ type AssertionGrant = {
   credential: VaultPasskeyCandidate;
 };
 
+/** The stored passkeys of one connection for an RP ID, as the local vault finds them. */
+export function passkeyMatches({ logins, snapshot }: AdmittedCatalog, rpId: string) {
+  const { connectionId, userId, snapshotId } = snapshot;
+  const candidates: LocalPasskeyCredential[] = [];
+  const unavailableItemIds: string[] = [];
+  for (const item of logins) {
+    if (!item.credentials.some((credential) => credential.rpId === rpId)) continue;
+    const mapped = mapLocalPasskeyCredentials({
+      connectionId,
+      userId,
+      snapshotId,
+      itemId: item.id,
+      credentials: item.credentials,
+    });
+    if (mapped.ok) candidates.push(...mapped.data);
+    else unavailableItemIds.push(item.id);
+  }
+  const data: PasskeyMatches = {
+    connectionId,
+    userId,
+    snapshotId,
+    rpId,
+    candidates,
+    unavailableItemIds,
+  };
+  return { ok: true as const, data };
+}
+
 export async function assertionChoices(
-  { logins, snapshot, catalog }: AdmittedCatalog,
+  { byId, catalog }: AdmittedCatalogs,
   ctx: RecludatContext,
   intent: AssertionIntent,
 ) {
-  const { connectionId, userId, snapshotId } = snapshot;
   const { destination: origin, settings } = ctx;
   if (ctx.frameId !== 0 || isPasskeyBrowserSite(settings, origin)) throw new Error("unavailable");
   const { request, userActivation } = intent;
@@ -53,28 +87,9 @@ export async function assertionChoices(
     rpId,
     // An existing login must either use its chosen item or stop. In particular
     // the origin's default cannot supply another account's credential.
-    ...(ctx.attempt ? { only: { connectionId, itemId: ctx.attempt.itemId } } : {}),
+    ...(ctx.attempt ? { only: ctx.attempt } : {}),
     saved: { version: 1, ok: true, snapshot: { version: 1, revision: 0, settings }, catalog },
-    find: () => {
-      const candidates: LocalPasskeyCredential[] = [];
-      const unavailableItemIds: string[] = [];
-      for (const item of logins) {
-        if (!item.credentials.some((credential) => credential.rpId === rpId)) continue;
-        const mapped = mapLocalPasskeyCredentials({
-          connectionId,
-          userId,
-          snapshotId,
-          itemId: item.id,
-          credentials: item.credentials,
-        });
-        if (mapped.ok) candidates.push(...mapped.data);
-        else unavailableItemIds.push(item.id);
-      }
-      return Promise.resolve({
-        ok: true as const,
-        data: { connectionId, userId, snapshotId, rpId, candidates, unavailableItemIds },
-      });
-    },
+    find: async (connectionId) => passkeyMatches(byId.get(connectionId)!, rpId),
   });
   if (!found?.complete) throw new Error("unavailable");
   // Select before filtering, as the local runtime does. An unsupported alternative
@@ -96,9 +111,17 @@ export async function assertionChoices(
       credential,
       admitted: admission.request,
     };
-    return { id: credential.itemId, label: credential.display?.item ?? credential.itemId, grant };
+    return {
+      connectionId: credential.connectionId,
+      id: credential.itemId,
+      label: credential.display?.item ?? credential.itemId,
+      grant,
+    };
   });
-  const preferred = selected.kind === "credential" ? selected.credential.itemId : undefined;
+  const preferred =
+    selected.kind === "credential"
+      ? entries.find((entry) => entry.grant.credential === selected.credential)
+      : undefined;
   return { entries, preferred };
 }
 

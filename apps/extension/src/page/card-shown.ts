@@ -3,10 +3,12 @@ import {
   type Box,
   drawnOpacity,
   drawnThrough,
+  filterOpacity,
   holdsFixed,
   MIN_CARD_INPUT_OPACITY,
   type Point,
   transparent,
+  unreadableEffect,
   zoomOf,
 } from "./card-style";
 import type { FrameReading } from "./frame-shown";
@@ -24,14 +26,14 @@ export const MIN_CARD_INPUT_PX = 8;
 /**
  * Why a card input does not show now ({@link cardControlHidden}), as the card fill's log
  * names it: not rendered (disconnected, not drawn, or content skipped), `inert`, drawn
- * transparent, smaller than {@link MIN_CARD_INPUT_PX} either way itself (`tiny`) or once
- * the elements around it clip it (`clipped`), out of the viewport, not whole in a frame's
- * viewport, or covered.
+ * transparent ({@link CardControlFaint}), smaller than {@link MIN_CARD_INPUT_PX} either way
+ * itself (`tiny`) or once the elements around it clip it (`clipped`), out of the viewport,
+ * not whole in a frame's viewport, or covered.
  */
 export type CardControlHidden =
   | "not-rendered"
   | "inert"
-  | "transparent"
+  | CardControlFaint
   | "tiny"
   | "clipped"
   | "out-of-view"
@@ -39,19 +41,44 @@ export type CardControlHidden =
   | "covered";
 
 /**
- * Whether the text `element` shows is drawn fully transparent, its `color` or its
- * `-webkit-text-fill-color`: a text input or select whose value the person cannot read.
+ * Which reading made a card input transparent, by the CSS that does it: its own `opacity`
+ * or `opacity()` filter below {@link MIN_CARD_INPUT_OPACITY} (`opacity`), or only together
+ * with those of the elements it is drawn through (`opacity-around`), a mask image or an SVG
+ * filter on it or around it (`mask`), or its text drawn fully transparent, by `color`
+ * (`text-color`) or `-webkit-text-fill-color` (`text-fill-color`).
  */
-function transparentText(element: Element, style: CSSStyleDeclaration): boolean {
+export type CardControlFaint =
+  | "opacity"
+  | "opacity-around"
+  | "mask"
+  | "text-color"
+  | "text-fill-color";
+
+/**
+ * Whether `element`, with every element it is drawn through, is drawn too transparent to
+ * read, and by which CSS ({@link CardControlFaint}); undefined when it is not.
+ */
+function faintBy(element: Element, view: Window): CardControlFaint | undefined {
+  if (drawnOpacity(element, view) < MIN_CARD_INPUT_OPACITY) {
+    const around = [...drawnThrough(element, view)];
+    if (around.some(({ style }) => unreadableEffect(style))) return "mask";
+    const own = around[0]!.style;
+    const opacity = Number.parseFloat(own.opacity);
+    return (Number.isFinite(opacity) ? opacity : 1) * filterOpacity(own.filter) <
+      MIN_CARD_INPUT_OPACITY
+      ? "opacity"
+      : "opacity-around";
+  }
   const text =
     element instanceof HTMLSelectElement ||
     (element instanceof HTMLInputElement &&
       element.type !== "radio" &&
       element.type !== "checkbox");
-  return (
-    text &&
-    (transparent(style.color) || transparent(style.getPropertyValue("-webkit-text-fill-color")))
-  );
+  if (!text) return undefined;
+  const style = view.getComputedStyle(element);
+  if (transparent(style.color)) return "text-color";
+  if (transparent(style.getPropertyValue("-webkit-text-fill-color"))) return "text-fill-color";
+  return undefined;
 }
 
 /**
@@ -276,8 +303,8 @@ function renderedBox(element: Element, scrollable: boolean): Box | CardControlHi
     })
   )
     return "not-rendered";
-  if (drawnOpacity(element, view) < MIN_CARD_INPUT_OPACITY) return "transparent";
-  if (transparentText(element, view.getComputedStyle(element))) return "transparent";
+  const faint = faintBy(element, view);
+  if (faint) return faint;
   const box = clippedBox(element, scrollable);
   if (box.right - box.left < MIN_CARD_INPUT_PX || box.bottom - box.top < MIN_CARD_INPUT_PX) {
     const own = element.getBoundingClientRect();

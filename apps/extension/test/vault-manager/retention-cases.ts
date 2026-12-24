@@ -1,11 +1,7 @@
 import { expect, it, vi } from "vitest";
 import type { KeyRetention } from "../../src/vault/manager-types";
 import { type VaultEntry, vaultFailure } from "../../src/vault/record";
-import {
-  legacyItemKey,
-  v1Password,
-  V2_DECRYPTED_USER_KEY,
-} from "../../../../packages/bitwarden/src/__fixtures__/crypto";
+import { legacyItemKey, v1Password, V2_DECRYPTED_USER_KEY } from "../bitwarden/crypto";
 import {
   activeEntry,
   disabledEntry,

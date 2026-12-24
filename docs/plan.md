@@ -1374,8 +1374,16 @@ Once the fixes have settled:
   ([extension releases](delivery.md#extension-releases); owner, 2026-11-03 03:19
   UTC). The bot App `risu729-pateat-bot` (named `pateat-release-bot` until
   2026-12-18) is set up (2026-11-03). The source is the tag's own archive plus
-  the SDK's upstream link ([release source](sdk-source.md#release-source)).
-  Open: loading the first release's ZIP in the owner's Chrome. The owner has a
+  the SDK's upstream link ([release source](sdk-source.md#release-source)). Hold
+  `v0.1.0` until the ordinary ZIP and the
+  [managed CRX](delivery.md#managed-extension-packaging) are built and verified
+  together. The [managed build](architecture.md#the-managed-build) signs in on
+  synthetic pages with a password or a passkey. The release workflow attaches
+  both with their checksums. Its
+  [dry run](https://github.com/risu729/pateat/actions/runs/51458888275) on
+  2026-12-23 packed both, and the CRX
+  [signed in](architecture.md#the-managed-build) in Lustret's container. The
+  first release's ZIP still needs testing in the owner's Chrome. The owner has a
   Chrome Web Store developer account and will also publish there if the store's
   policies allow it (2026-10-11). The owner accepted on 2026-10-11 (18:36 UTC)
   that a store item gets a store-assigned extension ID, so devices pair again,
@@ -1490,14 +1498,31 @@ still open on 2026-10-11.
 
 - [Managed browser vault access](https://github.com/risu729/pateat/issues/2142).
   [ADR 0093](adr/0093-recludat-managed-vault.md) defines the current trust
-  boundary. The [adapter](architecture.md#managed-browser-backend) has
+  boundary. [ADR 0094](adr/0094-recludat-packages.md) records the local
+  provider and the separate managed client. The
+  [adapter](architecture.md#managed-browser-backend) accepts an injected
+  transport through the managed client factory and has
   [synthetic tests](../apps/extension/src/vault/recludat.test.ts). Before
   enabling it, connect a separately packaged managed extension to an
   authenticated host, inspect its dependency graph, permissions and logs,
   and verify the full login and passkey bridges in a browser with the same
   synthetic vault as the local extension. Include cancellation, page
-  replacement, restart, interrupted sync, key rotation and revocation. No
-  installed-browser or real-account result is claimed.
+  replacement, restart, interrupted sync, key rotation and revocation.
+  [Session tests](../apps/extension/src/vault/recludat-session.test.ts)
+  cover catalog reuse on one injected connection. The
+  [connection set](architecture.md#managed-catalog-sessions) and its
+  [synthetic tests](../apps/extension/src/vault/recludat-connections.test.ts)
+  cover all enabled connections before selection and release. The
+  [login source](../apps/extension/src/vault/recludat-login.ts) runs the
+  ordinary login runtime on them with
+  [synthetic hosts](../apps/extension/src/login/runtime-tests/managed-vault.test.ts).
+  For the first
+  managed version the owner chose the ordinary selection rules and saved
+  site defaults on 2026-12-21. Stop when they cannot identify one account.
+  [Issue 2190](https://github.com/risu729/pateat/issues/2190) tracks possible
+  future delegation of that choice. The
+  [managed build](architecture.md#the-managed-build) fills a synthetic page in
+  Chromium. No result with a real account or in Lustret's container is claimed.
 - From the [external review](research/2026-10-13-external-review.md): a
   scheduled purge of the inference log, which since 2026-10-18 keeps every row
   one year (a trigger is a deployment change the owner approves); and syncing
@@ -1893,13 +1918,14 @@ still needs the Chrome use coexistence probe.
 
 ## Bitwarden transport progress
 
-The first M3 slice isolates provider endpoints and transport in
-`packages/bitwarden`. It covers official US/EU environments and standard HTTPS
-self-hosted service paths, with fixed prelogin and encrypted-sync operations.
-Redirects, browser cookies, automatic retries and arbitrary caller-supplied
-request destinations are excluded. Response size, cancellation and parsing
-boundaries have synthetic tests; errors do not expose request or response
-bodies.
+The first M3 slice isolates provider endpoints and transport in the local
+`@risu729/recludat-provider` dependency
+([ADR 0094](adr/0094-recludat-packages.md)). It covers official US/EU
+environments and standard HTTPS self-hosted service paths, with fixed prelogin
+and encrypted-sync operations. Redirects, browser cookies, automatic retries and
+arbitrary caller-supplied request destinations are excluded. Response size,
+cancellation and parsing boundaries have synthetic tests; errors do not expose
+request or response bodies.
 
 The connection setup below integrates this library with extension settings and
 the local cache. The isolated authentication and account-mapping operations are
@@ -2031,25 +2057,24 @@ Disposing a snapshot prevents later resolution. The host must still enforce
 destination policy and invalidate stale operations.
 
 OTPAuth supplies the HMAC-based one-time password; `generateLocalTotp` in
-`packages/bitwarden/src/totp.ts` reads the key exactly as the official SDK's
-`Totp::from_str` and `decode_b32` do
+[`totp.ts`](https://github.com/risu729/recludat/blob/main/packages/provider/src/totp.ts)
+reads the key exactly as the official SDK's `Totp::from_str` and `decode_b32` do
 ([sdk-internal `totp.rs`](https://github.com/bitwarden/sdk-internal/blob/main/crates/bitwarden-vault/src/totp.rs)),
 so Pateat fills the code the person sees in Bitwarden (owner, 2026-10-23: full
 parity). The whole key is lower-cased first. In an `otpauth://` URI the host is
 ignored, so `otpauth://hotp/…` is read as TOTP; the last of repeated parameters
 wins; unknown parameters (`image`, `counter`, `encoder`, …) are ignored; an
-unknown `algorithm` falls back to SHA1; `digits` is clamped to 0–10 (10 digits
-use the SDK's wrapped `u32` modulus); `period` is at least 1; a `digits` or
-`period` that is not a `u32` takes the default. `steam://` gives a
-five-character Steam code. Any character outside the Base32 alphabet, `=`
-included, is skipped, and the bits after the last whole byte are dropped, so a
-short secret gives an empty key, which still yields a code. Only an empty key,
-an `otpauth://` URI that does not parse or has no `secret`, and a key over 8,192
-characters (a memory bound) give `invalid-totp`. OTP seeds are not field values
-or inference inputs: a Text or Hidden custom field shaped like a key
-(`isTotpSeed`, a stricter test than the generator's) is flagged in the catalog,
-gives only codes for the `totp` slot and is never offered to generation or
-filled as text
+unknown `algorithm` falls back to SHA1; `digits` is clamped to 0–10; `period` is
+at least 1; a `digits` or `period` that is not a `u32` takes the default.
+`steam://` gives a five-character Steam code. Any character outside the Base32
+alphabet, `=` included, is skipped, and the bits after the last whole byte are
+dropped, so a short secret gives an empty key, which still yields a code. Only
+an empty key, an `otpauth://` URI that does not parse or has no `secret`, and a
+key over 8,192 characters (a memory bound) give `invalid-totp`. OTP seeds are
+not field values or inference inputs: a Text or Hidden custom field shaped like
+a key (`isTotpSeed`, a stricter test than the generator's) is flagged in the
+catalog, gives only codes for the `totp` slot and is never offered to generation
+or filled as text
 ([ADR 0027 amendment](adr/0027-per-account-login-routes.md#amendment-2026-10-23-a-totp-code-from-a-custom-field),
 owner 2026-10-23). Independent RFC 6238 and pinned upstream answers, clock
 boundaries and the packaged MV3 probe are the verification gates for this slice.
@@ -2734,7 +2759,7 @@ Worker, extension and web UI tests cover it.
 ## Passkey progress
 
 [ADR 0007](adr/0007-existing-passkey-assertions.md) records the M5 bridge and
-presence policy. The Bitwarden package maps one decrypted FIDO2 credential view
+presence policy. The Recludat provider maps one decrypted FIDO2 credential view
 per item into secret-free metadata: ECDSA P-256 public-key credentials, GUID or
 `b64.` credential IDs, canonical user handles, lowercase ASCII domain RP IDs (no
 IP literals) and decimal counters. Items with several credentials are rejected

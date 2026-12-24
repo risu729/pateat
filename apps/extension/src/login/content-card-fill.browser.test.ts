@@ -62,7 +62,10 @@ describe("the popup's card Fill in a document", () => {
     expect(value(view, "cvn")).toBe("123");
     // The values went only into this document's own answer, never another message.
     expect(sent.map((message) => message["type"])).toEqual(["card.fill.authorize"]);
-    expect(JSON.stringify(sent)).not.toMatch(/4111|2031|123/u);
+    // The fill's random ID may hold such digits by chance; it holds no card value.
+    expect(JSON.stringify(sent.map(({ fillId: _id, ...rest }) => rest))).not.toMatch(
+      /4111|2031|123/u,
+    );
   });
 
   it("fills a card split across a provider's frames, each with its own values", async () => {
@@ -99,6 +102,41 @@ describe("the popup's card Fill in a document", () => {
     expect(value(number.contentWindow!, "number")).toBe("4111111111111111");
     expect(value(expiry.contentWindow!, "exp")).toBe("04/31");
     expect(value(code.contentWindow!, "cvc")).toBe("123");
+  });
+
+  it("fills an expiry month select and year select each in a frame of its own", async () => {
+    // Rakuten's shape: the number, the month and the year each in a frame of one payment
+    // origin, the holder name in the top page.
+    document.body.innerHTML = `<form><label>Name on card <input id="holder" type="text"></label></form>`;
+    const shape = "width: 300px; height: 40px";
+    const number = await frame(document, blob(`<input id="number" type="tel">`), shape);
+    const month = await frame(
+      document,
+      blob(`<select id="month" aria-label="Month"><option value="">--</option>${MONTHS}</select>`),
+      shape,
+    );
+    const year = await frame(
+      document,
+      blob(`<select id="year" aria-label="Year"><option value="">--</option>${YEARS}</select>`),
+      shape,
+    );
+    const provider = "https://static-content.pay.example";
+    const results = await Promise.all([
+      install(window, TOP).fill([{ field: "card-name", target: byId("holder") }]),
+      install(number.contentWindow!, provider).fill([
+        { field: "card-number", target: byId("number") },
+      ]),
+      install(month.contentWindow!, provider).fill([
+        { field: "card-expiry", part: "month", format: "mm", target: byId("month") },
+      ]),
+      install(year.contentWindow!, provider).fill([
+        { field: "card-expiry", part: "year", format: "yyyy", target: byId("year") },
+      ]),
+    ]);
+    expect(results.map(({ result }) => result)).toEqual(Array(4).fill({ ok: true }));
+    expect(value(number.contentWindow!, "number")).toBe("4111111111111111");
+    expect(value(month.contentWindow!, "month")).toBe("04");
+    expect(value(year.contentWindow!, "year")).toBe("2031");
   });
 
   it("leaves an advertisement's frame beside the form alone", async () => {
@@ -167,6 +205,26 @@ describe("the popup's card Fill in a document", () => {
     expect(value(window, "code")).toBe("123");
     // A value already in an input is replaced.
     expect(value(window, "name")).toBe("TARO YAMADA");
+  });
+
+  it("names how the page marked a filled value invalid, and the input", async () => {
+    // Rakuten's number frame (2026-12-24) filled but marked something; the line now says
+    // what, never the value.
+    document.body.innerHTML = `<form>
+      <label>Card number <input id="number" type="tel"></label>
+      <label>Security code <input id="code" type="text" maxlength="4"></label></form>`;
+    const number = document.getElementById("number")!;
+    // The page checks the number once the form's last input changed, a moment later.
+    document
+      .getElementById("code")!
+      .addEventListener("change", () =>
+        setTimeout(() => number.setAttribute("aria-invalid", "true"), 100),
+      );
+    const { result } = await install(window, TOP).fill([
+      { field: "card-number", target: byId("number") },
+      { field: "card-code", target: byId("code") },
+    ]);
+    expect(result).toEqual({ ok: true, rejected: "aria-invalid", rejectedInput: "card-number" });
   });
 
   it("takes the values back when a cover is drawn over an input while it is typed", async () => {

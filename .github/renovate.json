@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["github>risu729/renovate-config#3.26.0"],
+  "extends": ["github>risu729/renovate-config#3.26.2"],
   "packageRules": [
     {
       "description": "Keep the cf build and Workers test runtimes together, including prereleases.",
@@ -9,11 +9,9 @@
       "ignoreUnstable": false
     },
     {
-      "description": "Select ordered Vite plugin release candidates so the shared release-age filter can choose a mature release even when the rc tag is newer. Review other release series manually.",
+      "description": "The Vite plugin is stable since 2.0.0 and cf 1.2.0 requires ^2.0.0: take its stable releases only, not the group's prereleases.",
       "matchPackageNames": ["@cloudflare/vite-plugin"],
-      "ignoreUnstable": false,
-      "respectLatest": false,
-      "allowedVersions": "/^2\\.0\\.0-rc\\.[0-9]+$/"
+      "ignoreUnstable": true
     },
     {
       "description": "ai and the @ai-sdk packages each pin one exact @ai-sdk/provider-utils; updated apart, ai and @ai-sdk/valibot can resolve different copies whose Schema types differ, and inference fails typecheck.",
@@ -29,6 +27,11 @@
       "description": "Review compiler upgrades alongside the shared preset's peer requirements.",
       "matchPackageNames": ["typescript", "npm:typescript", "@risu729/tsconfigs", "@types/**"],
       "groupName": "typescript"
+    },
+    {
+      "description": "Recludat releases the shared provider and managed client together. Source checks require matching versions.",
+      "matchPackageNames": ["@risu729/recludat-client", "@risu729/recludat-provider"],
+      "groupName": "recludat"
     }
   ]
 }

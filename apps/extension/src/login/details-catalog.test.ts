@@ -1,4 +1,4 @@
-import type { LocalVaultMetadata } from "@pateat/bitwarden";
+import type { LocalVaultMetadata } from "@risu729/recludat-provider";
 import type { LocalSettings, VaultCatalog } from "@pateat/contracts";
 import { describe, expect, it } from "vitest";
 import { catalogEntry } from "../connections/catalog";

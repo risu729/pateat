@@ -1,0 +1,357 @@
+import {
+  equalBytes,
+  fromBase64Url,
+  sha256,
+  toBase64Url,
+  type BridgedGetRequest,
+} from "@risu729/recludat-provider/webauthn";
+import {
+  accountPolicy,
+  getItemEligibility,
+  LOGIN_OPERATION_MS,
+  type LocalSettings,
+  type SettingsSnapshot,
+  type VaultCatalog,
+} from "@pateat/contracts";
+import { reviewBlockedItems } from "../connections/policy";
+import { createRegexRunner, type RegexRunner } from "../crypto/regex";
+import { matchLoginUris } from "../crypto/uri-candidates";
+import {
+  RemoteReadError,
+  type LoginFieldPage,
+  type LoginFieldRequest,
+  type LoginFieldScope,
+  type LoginFieldSource,
+  type PageUsernameSource,
+} from "../login/vault";
+import type { PasskeyPageRequest } from "../passkeys/runtime";
+import type { PasskeyVault } from "../passkeys/vault";
+import type { MetadataProvider } from "../settings";
+import { serialRegexRunner } from "./recludat";
+import type { AdmittedCatalog } from "./recludat-catalog";
+import {
+  createRecludatConnectionSet,
+  type RecludatRegistration,
+  type RecludatSetContext,
+} from "./recludat-connections";
+import { passkeyMatches } from "./recludat-passkeys";
+import type { RecludatHost } from "./recludat-session";
+import type { LiveUriMatcher } from "./site-candidates";
+
+type CatalogConnection = VaultCatalog["connections"][number];
+
+export type RecludatLaunch = {
+  /** False while locked, signed out or waiting for the first settings sync. */
+  ready: boolean;
+  /** Every registered connection of the launch, also one the settings turn off. */
+  connections: readonly RecludatRegistration[];
+};
+
+/** Runs `read` for at most as long as a login's operation is valid, then cancels it. */
+async function limited<T>(read: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const limit = new AbortController();
+  const expired = Promise.withResolvers<never>();
+  const timer = setTimeout(() => {
+    expired.reject(new RemoteReadError(true));
+    limit.abort();
+  }, LOGIN_OPERATION_MS);
+  try {
+    return await Promise.race([expired.promise, read(limit.signal)]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Callers that arrive before a read starts share it. Nobody is given a read that had
+ * started before they asked, as a connection may have been revoked since. */
+function shareNext<T>(read: () => Promise<T>) {
+  let last: Promise<unknown> = Promise.resolve();
+  let next: Promise<T> | undefined;
+  return () => {
+    if (next) return next;
+    const turn = last.then(() => {
+      next = undefined;
+      return read();
+    });
+    next = turn;
+    last = turn.catch(() => undefined);
+    return turn;
+  };
+}
+
+/**
+ * What the ordinary login runtime needs from the managed vault: the settings store's
+ * `catalog`, the page matcher `uris`, the value source `fields`, `usernames` for the
+ * accounts compared with a page, and `passkeys` for the passkey runtime. The runtimes then
+ * choose the account by the same rules and saved site defaults as with a local vault,
+ * and stop when they do not name one. Every registered connection takes part, so one
+ * that cannot be read stops the choice instead of leaving a false sole match.
+ *
+ * The host supplies authenticated connections. Nothing here decides how it
+ * authenticates. Only the managed build creates this source.
+ */
+export function createRecludatLogin({
+  hosts,
+  launch,
+  settings,
+  regex = createRegexRunner(),
+  nowMs,
+}: {
+  hosts: readonly RecludatHost[];
+  launch(): Promise<RecludatLaunch>;
+  /** The stored settings, read without this source's catalog. */
+  settings(): Promise<LocalSettings>;
+  regex?: RegexRunner;
+  nowMs?: () => number;
+}) {
+  const set = createRecludatConnectionSet(hosts);
+  const runner = serialRegexRunner(regex);
+  /** The metadata the last `catalog` answer was made from. */
+  const held = new Map<string, AdmittedCatalog>();
+  /** The items that answer held back for a review, by connection. */
+  const blocked = new Map<string, readonly string[]>();
+  const reads = new Map(
+    hosts.map(({ connectionId }) => [
+      connectionId,
+      shareNext(async () => {
+        try {
+          const source = await limited(async (signal) => {
+            const { ready, connections } = await launch();
+            if (!ready) throw new Error("unavailable");
+            return set.metadata(connections, connectionId, signal);
+          });
+          held.set(connectionId, source);
+          return source;
+        } catch (error) {
+          held.delete(connectionId);
+          throw error;
+        }
+      }),
+    ]),
+  );
+
+  async function entry(
+    snapshot: SettingsSnapshot,
+    { connectionId, server, userId }: RecludatHost,
+  ): Promise<CatalogConnection> {
+    // The account stays named, so a failed read counts against the choice of an account.
+    const closed: CatalogConnection = {
+      id: connectionId,
+      label: connectionId,
+      provider: "bitwarden",
+      server,
+      lockedUserId: userId,
+      state: "unavailable",
+      groups: [],
+      items: [],
+    };
+    const use = accountPolicy(snapshot.settings, { provider: "bitwarden", server, userId });
+    if (!use.ok || !use.policy?.enabled) return closed;
+    try {
+      const { catalog } = await reads.get(connectionId)!();
+      const connection = catalog.connections[0]!;
+      const review = reviewBlockedItems(snapshot, connection);
+      blocked.set(connectionId, review.blocked);
+      return {
+        ...connection,
+        quarantinedItemIds: review.blocked,
+        ...(review.stale.length ? { staleItemIds: review.stale } : {}),
+        state: review.blocked.length ? "review-required" : "ready",
+      };
+    } catch {
+      return closed;
+    }
+  }
+
+  const catalog = async (snapshot: SettingsSnapshot): Promise<VaultCatalog> => ({
+    connections: await Promise.all(hosts.map((host) => entry(snapshot, host))),
+  });
+
+  const uris: LiveUriMatcher = async (connectionId, targetUrl) => {
+    const source = held.get(connectionId);
+    if (!source) return undefined;
+    const { logins, uriContext, snapshot } = source;
+    const rules = new Map(logins.map((item) => [item.id, item.uris]));
+    return matchLoginUris(snapshot, targetUrl, uriContext, rules, runner);
+  };
+
+  /** Checks every read against the live launch, settings and page. */
+  function pageBackend<Page extends Omit<LoginFieldPage, "attemptId">>(
+    scope: { page(): Page | undefined },
+    read: readonly Pick<CatalogConnection, "id" | "quarantinedItemIds">[],
+    attemptOf: (page: Page) => RecludatSetContext["attempt"],
+  ) {
+    const quarantined = new Map(
+      read.map(({ id, quarantinedItemIds = [] }) => [id, quarantinedItemIds]),
+    );
+    return set.backend({
+      regex: runner,
+      ...(nowMs ? { nowMs } : {}),
+      async current() {
+        const [{ ready, connections }, live] = await Promise.all([launch(), settings()]);
+        // Read the page last, so nothing awaited can outdate it.
+        const page = scope.page();
+        if (!page) throw new Error("unavailable");
+        return {
+          ready,
+          incognito: page.incognito,
+          attempt: attemptOf(page),
+          tabId: page.document.tabId,
+          frameId: page.document.frameId,
+          documentId: page.document.documentId,
+          topDocumentId: page.topDocumentId,
+          url: page.url,
+          topUrl: page.topUrl,
+          destination: page.document.origin,
+          settings: live,
+          // A login has its account already, a comparison of usernames chooses none here, and
+          // the passkey runtime hands on a request of such a site before it asks for one.
+          askEveryTime: false,
+          connections: connections.map((registered) => ({
+            ...registered,
+            quarantinedItemIds: [...(quarantined.get(registered.connectionId) ?? [])],
+          })),
+        };
+      },
+    });
+  }
+
+  // A read outside a running login's step has no live page to check, so it gets nothing.
+  async function readField(
+    request: LoginFieldRequest,
+    scope: LoginFieldScope | undefined,
+    signal: AbortSignal,
+  ): Promise<string | undefined> {
+    const { account, connection } = request;
+    const { snapshotId } = connection;
+    if (!scope || !snapshotId) throw new Error("unavailable");
+    // An item without this value, or whose settings exclude it, has none to give. That is
+    // an answer, as with the local vault, and not a read that failed.
+    const own = { connections: [connection] };
+    const { connectionId, itemId } = account;
+    const use = getItemEligibility(await settings(), own, connectionId, itemId);
+    if (!use.eligible) throw new Error("unavailable");
+    const field = use.item.fields.find(({ id }) => id === request.fieldId);
+    const target = use.item.fields.find(({ id }) => id === field?.linkedFieldId) ?? field;
+    if (!field || !target || target.empty) return undefined;
+    if (![field, target].every(({ id }) => use.fieldIds.includes(id))) return undefined;
+    const backend = pageBackend(scope, [connection], (page) => ({
+      id: page.attemptId,
+      connectionId,
+      itemId,
+      snapshotId,
+    }));
+    const value = await backend.loginField(request, { ...scope, signal });
+    if (value === undefined) throw new Error("unavailable");
+    return value;
+  }
+
+  // Every failure is a `RemoteReadError`, also one of the settings. The runtime takes any
+  // other error for the local vault's and goes on without comparing the username.
+  async function remote<T>(
+    read: (signal: AbortSignal) => Promise<T>,
+    cancel?: AbortSignal,
+  ): Promise<T> {
+    try {
+      return await limited((limit) => read(cancel ? AbortSignal.any([limit, cancel]) : limit));
+    } catch (error) {
+      throw error instanceof RemoteReadError ? error : new RemoteReadError(false);
+    }
+  }
+  const fields: LoginFieldSource = (request, scope) =>
+    remote((signal) => readField(request, scope, signal));
+  const usernames: PageUsernameSource = (accounts, scope) =>
+    remote((signal) => {
+      const read = accounts.map(({ connection }) => connection);
+      return pageBackend(scope, read, () => null).pageUsernames(accounts, signal);
+    });
+
+  /** The page of a passkey request, which is always a tab's top document, until it ends. */
+  const requestScope = (page: PasskeyPageRequest, signal: AbortSignal) => ({
+    page: () =>
+      signal.aborted
+        ? undefined
+        : {
+            document: { ...page.document, frameId: 0 },
+            topDocumentId: page.document.documentId,
+            url: page.url,
+            topUrl: page.url,
+            incognito: page.incognito,
+          },
+  });
+  const passkeys = {
+    remote: true,
+    async find(connectionId, rpId) {
+      const source = held.get(connectionId);
+      return source && passkeyMatches(source, rpId);
+    },
+    async rpIds({ connectionId, itemId }) {
+      const item = held.get(connectionId)?.logins.find(({ id }) => id === itemId);
+      return item && [...new Set(item.credentials.map(({ rpId }) => rpId))];
+    },
+    usernames: (connection, itemIds, cancel, page) =>
+      remote(async (signal) => {
+        const asked = itemIds.map((itemId) => ({ connection, itemId }));
+        const backend = pageBackend(requestScope(page, signal), [connection], () => null);
+        const names = await backend.pageUsernames(asked, signal, page.rpId);
+        return Object.fromEntries(itemIds.map((id, index) => [id, names[index] ?? null]));
+      }, cancel),
+    /**
+     * Recludat signs for the request itself, after the same choice. Its reply is used only
+     * for the very data the passkey runtime asked to sign.
+     */
+    sign: (candidate, authenticatorData, clientDataHash, cancel, page) =>
+      remote(async (signal) => {
+        const { connectionId, itemId, snapshotId, credentialId } = candidate;
+        const { documentId } = page.document;
+        // Without a login the backend also holds the choice to the saved site default.
+        const attempt = page.login ? { id: documentId, connectionId, itemId, snapshotId } : null;
+        const read = hosts.map(({ connectionId: id }) => ({
+          id,
+          quarantinedItemIds: [...(blocked.get(id) ?? [])],
+        }));
+        const backend = pageBackend(requestScope(page, signal), read, () => attempt);
+        const found = await backend.candidates(
+          {
+            kind: "assertion",
+            // The backend and Recludat each check it as the page sent it.
+            request: page.request as BridgedGetRequest,
+            userActivation: page.userActivation,
+          },
+          signal,
+        );
+        const choice = found.kind === "ready" ? found.preferred : undefined;
+        if (choice?.connectionId !== connectionId || choice.id !== itemId)
+          throw new Error("unavailable");
+        const reply = await backend.use(choice, signal);
+        if (reply.kind !== "assertion" || reply.credentialId !== credentialId)
+          throw new Error("unavailable");
+        const clientData = fromBase64Url(reply.clientDataJSON);
+        const signature = fromBase64Url(reply.signature);
+        if (
+          !clientData ||
+          !signature ||
+          reply.authenticatorData !== toBase64Url(authenticatorData) ||
+          !equalBytes(await sha256(clientData), clientDataHash)
+        )
+          throw new Error("unavailable");
+        return signature;
+      }, cancel),
+  } satisfies PasskeyVault;
+
+  return {
+    metadata: { catalog } satisfies MetadataProvider,
+    uris,
+    fields,
+    usernames,
+    passkeys,
+    /** Whether the last `catalog` answer was made from this snapshot of the connection. */
+    snapshotCurrent: (connectionId: string, snapshotId: string) =>
+      held.get(connectionId)?.snapshot.snapshotId === snapshotId,
+    close() {
+      held.clear();
+      blocked.clear();
+      set.close();
+    },
+  };
+}

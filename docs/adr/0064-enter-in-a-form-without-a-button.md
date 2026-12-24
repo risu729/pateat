@@ -46,6 +46,7 @@ button it finds in the form, else calls `requestSubmit()` on it
    action equal to a filled field only when it is the last of the plan's fields,
    inside a `<form>` (the observation's `group`) and not a code field; its
    `advance` or `submit` is read from the page as for a button (#834).
+
 2. **Recipe.** Such a plan becomes the usual preparing fill and then a click
    with `press: "enter"` whose target is that field:
 
@@ -63,6 +64,7 @@ button it finds in the form, else calls `requestSubmit()` on it
    budget, a CAPTCHA left to the person, the result checks and retries, a
    fill-only login stopping before it, and a later page on the same path
    continuing it.
+
 3. **Executor.** The field must be the one element the target names, writable
    and filled by this attempt since the last effect, inside a form. The form's
    default button is read then: its first submit button (`<button type=submit>`,

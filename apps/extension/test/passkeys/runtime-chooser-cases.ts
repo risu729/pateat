@@ -57,6 +57,7 @@ export function registerChooserAnswerCases({
       expect.anything(),
       expect.anything(),
       expect.any(AbortSignal),
+      expect.objectContaining({ userActivation: true }),
     );
     expect(report).toHaveBeenCalledWith(expect.objectContaining({ chooser: "chosen" }));
     expect(remember).not.toHaveBeenCalled();
@@ -308,6 +309,7 @@ export function registerUnsetDefaultCases({
       expect.anything(),
       expect.anything(),
       expect.any(AbortSignal),
+      expect.objectContaining({ userActivation: true }),
     );
   });
 
@@ -409,6 +411,7 @@ export function registerChooserLifetimeCases({
       expect.anything(),
       expect.anything(),
       expect.any(AbortSignal),
+      expect.objectContaining({ userActivation: true }),
     );
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(remember).not.toHaveBeenCalled();

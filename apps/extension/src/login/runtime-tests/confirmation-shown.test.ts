@@ -3,6 +3,8 @@
 // accounts, or, amended 2026-12-10, when only one account matches it at all, never for an
 // item that asks for the master password, and nothing is pressed.
 import { describe, expect, it, vi } from "vitest";
+import { SIGN_IN_RECHECK_MS } from "../runtime/constants";
+import { RemoteReadError, type PageUsernameSource } from "../vault";
 const fake = await vi.hoisted(async () => (await import("./browser-fake")).createBrowserFake());
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
 /** Whether the verification's account lookup (`shownConfirmAccount`) is running. */
@@ -142,6 +144,41 @@ describe("a verification page that shows one matching account's username", () =>
     await settled(h);
     expect(confirmations()).toHaveLength(1);
     expect(reports).not.toContainEqual(expect.objectContaining({ detail: "confirm-unsupported" }));
+  });
+
+  it("reads the usernames together from a vault that is not local", async () => {
+    const usernames = vi.fn<PageUsernameSource>(async (reads) =>
+      reads.map(({ itemId: id }) => (id === otherItemId ? "other-user" : "first-user")),
+    );
+    const { h } = page({ first: "x", other: "x", shown: "other-user" }, { usernames });
+    await announceShown(h);
+    await vi.waitFor(() => expect(confirmations()).toHaveLength(1));
+    await settled(h);
+    expect(passwordReads(h)).toEqual([otherItemId]);
+    expect(usernames).toHaveBeenCalledTimes(1);
+    expect(usernames.mock.calls[0]![0].map(({ itemId: id }) => id)).toEqual([itemId, otherItemId]);
+  });
+
+  it.each<[string, PageUsernameSource]>([
+    [
+      "one of the usernames read together is missing",
+      async (reads) =>
+        reads.map(({ itemId: id }) => (id === otherItemId ? "other-user" : undefined)),
+    ],
+    [
+      "that read fails",
+      async () => {
+        throw new RemoteReadError(false);
+      },
+    ],
+  ])("fills nothing when %s", async (_name, answer) => {
+    const usernames = vi.fn(answer);
+    const { h } = page({ first: "x", other: "x", shown: "other-user" }, { usernames });
+    await announceShown(h);
+    await vi.waitFor(() => expect(usernames).toHaveBeenCalled());
+    await settled(h);
+    expect(confirmations()).toEqual([]);
+    expect(passwordReads(h)).toEqual([]);
   });
 
   it("still fills when the page reports its step shown while the vault is read", async () => {
@@ -664,30 +701,28 @@ describe("a verification page with one matching account (amended 2026-12-10)", (
   });
 
   it("reads the tab's next page for E1 when the fill's end finds the page gone", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const { h, reports } = page({ first: "first-user", other: "other-user" }, { uris: only() });
     // The verification shows no signed-in marker, so its signs are read a second apart.
     fake.state.present = new Set(["password", "login"]);
     // Once the fill went in, the next reading of the usernames waits, so the end row's
     // reading of the page starts only after the person left it.
-    let gate: Promise<void> | undefined;
-    let open!: () => void;
+    const reading = Promise.withResolvers<void>();
+    const gate = Promise.withResolvers<void>();
     const read = h.fields.getMockImplementation()!;
     h.fields.mockImplementation(async (...args) => {
-      if (gate && args[0].fieldId === "login.username") await gate;
+      if (args[0].fieldId === "login.username" && confirmations().length > 0) {
+        reading.resolve();
+        await gate.promise;
+      }
       return read(...args);
     });
-    fake.state.onExecute = async () => {
-      gate = new Promise((resolve) => {
-        open = resolve;
-      });
-    };
     await announceShown(h);
-    await vi.waitFor(() => expect(confirmations()).toHaveLength(1));
-    await vi.waitFor(() =>
-      expect(
-        h.fields.mock.calls.filter(([entry]) => entry.fieldId === "login.username").length,
-      ).toBeGreaterThanOrEqual(3),
-    );
+    await reading.promise;
+    expect(confirmations()).toHaveLength(1);
+    expect(
+      h.fields.mock.calls.filter(([entry]) => entry.fieldId === "login.username").length,
+    ).toBeGreaterThanOrEqual(3);
     // The person submits the form; the tab's next page shows the signed-in marker.
     await h.login.handle(
       { version: 1, type: "login.document.person-submitted", token: "synthetic-token" },
@@ -697,12 +732,12 @@ describe("a verification page with one matching account (amended 2026-12-10)", (
     fake.state.observedPath = "/done";
     fake.state.present = new Set(["authenticated"]);
     await h.hello({ documentId: "done" }, false);
-    open();
-    await vi.waitFor(() =>
-      expect(reports.filter((entry) => entry.type === "confirm-left")).toEqual([
-        expect.objectContaining({ personSubmitted: true, nextE1: true }),
-      ]),
-    );
+    gate.resolve();
+    // Let the earlier sign check notice on its next reading that the old document is gone.
+    await vi.advanceTimersByTimeAsync(SIGN_IN_RECHECK_MS);
+    expect(reports.filter((entry) => entry.type === "confirm-left")).toEqual([
+      expect.objectContaining({ personSubmitted: true, nextE1: true }),
+    ]);
     expect(reports).toContainEqual(
       expect.objectContaining({ detail: "confirm-filled", accountSource: "only" }),
     );

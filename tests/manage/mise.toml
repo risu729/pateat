@@ -6,6 +6,6 @@ run = "tsc"
 [tasks.test]
 description = "Exercise the server's management pages with a synthetic client in Chromium."
 depends = ["//apps/extension:build:probe", "//services/api:build"]
-wait_for = ["//tests/options:test", "//apps/extension:test:dom"]
+wait_for = ["//apps/extension:build:managed", "//tests/options:test", "//apps/extension:test:dom"]
 # CI's Verify job sets PATEAT_SKIP_COMPONENTS: its `Orders and components` job runs this suite.
 run = '{% if env.PATEAT_SKIP_COMPONENTS %}node -e "console.log(\"Skipped: CI runs the Chromium component suites in their own job.\")"{% else %}node ../../node_modules/vitest/vitest.mjs run --config vitest.config.ts{% endif %}'

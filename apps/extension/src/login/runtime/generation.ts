@@ -84,7 +84,12 @@ export async function generateFor(
    * page is sent as that branch's first page (ADR 0028).
    */
   otherless?: LoginChooserRecipe,
-  passkeyOnly = false,
+  /**
+   * A passkey-only page (ADR 0053); `heading` for one whose step button only a heading that
+   * names a passkey sign-in makes one, sent for a start page's repair (ADR 0049 amendment of
+   * 2026-12-20).
+   */
+  passkeyOnly: boolean | "heading" = false,
   /**
    * For a stale recipe's page (ADR 0041): the revision it repairs, for a later
    * step's page the layout and the step that did not show, and what to call with the
@@ -145,7 +150,12 @@ export async function generateFor(
                 ...(list.names.length ? { names: list.names } : {}),
                 shown: true,
               }
-            : { type: "login.extract", page: passkeyOnly ? "passkey" : "login", shown: true },
+            : {
+                type: "login.extract",
+                page:
+                  passkeyOnly === "heading" ? "passkey-heading" : passkeyOnly ? "passkey" : "login",
+                shown: true,
+              },
         ),
       );
       if (rt.documents.get(key) !== live) return;

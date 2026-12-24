@@ -371,8 +371,10 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
       release.kind === "release-finished" && release.corrected,
     );
     if (refused) return refused;
+    // Only a login that signed in mails again by itself (ADR 0092 amendment of
+    // 2026-12-20): ADR 0062's limit counts only those.
+    if (ctx.recorded.outcome !== "authenticated") ctx.unconfirmed = true;
     ctx.recorded = undefined;
-    ctx.relogin = true;
   }
 
   if (ctx.recorded && recordStep("stopped").kind === "release-stopped") {

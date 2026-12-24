@@ -1,4 +1,4 @@
-import type { BitwardenProfile } from "@pateat/bitwarden";
+import type { BitwardenProfile } from "@risu729/recludat-provider";
 import * as v from "valibot";
 import { providerPermissionOrigins } from "../connections/permissions";
 import { SETUP_PORT, parseSetupReply, setupRequestSchema } from "../connections/wire";

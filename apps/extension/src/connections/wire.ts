@@ -1,4 +1,4 @@
-import { bitwardenEmail } from "@pateat/bitwarden";
+import { bitwardenEmail } from "@risu729/recludat-provider";
 import * as v from "valibot";
 import type { SetupReply } from "./types";
 

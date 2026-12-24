@@ -1,12 +1,13 @@
 # CI and server delivery
 
 Status: CI and guarded server delivery after main CI are implemented, and the
-service has been released automatically to `pateat.takuk.me` since 2026-10-11. A
-manual workflow packs an extension release as a draft GitHub Release
-([extension releases](#extension-releases)); no extension release has been
-drafted or published yet. Automatic extension releases, Chrome Web Store
-publishing if its policies allow, and a mode without the service are planned for
-[phase 3](plan.md#phase-3-public-release).
+service has been released automatically to `pateat.takuk.me` since 2026-10-11.
+Main pushes update the [extension release PR](#extension-releases). Merging
+that PR triggers tagging, packing and publication. A manual dry run only
+packs the artifacts. Hold the first release until the
+[managed extension](#managed-extension-packaging) is ready. Chrome Web Store
+publishing if its policies allow and a mode without the service are planned
+for [phase 3](plan.md#phase-3-public-release).
 
 ## Current foundation workflows
 
@@ -189,7 +190,9 @@ The owner decided these on 2026-10-11, following the kogane repository:
   the owner sets it to their owner ID with that update command
   (`cf workers secrets update FUMI_OWNER_ID --worker pateat-api ...`); a value
   that names no owner keeps it inert too. It is set in production since
-  2026-12-11 15:34 UTC (owner, 15:33 UTC).
+  2026-12-11 15:34 UTC (owner, 15:33 UTC). `LUSTRET_OWNER_ID` works the same way
+  for [`ManagedBrowser`](../services/api/README.md#managedbrowser). It is not
+  set yet: set it with the same command when Lustret is deployed.
 - Delivery: the `Deploy tested server` job of `ci.yml` releases automatically
   after all three verification suites pass on a main push (the owner chose this
   single workflow on 2026-10-12; it replaced a separate `deploy-server.yml`
@@ -313,24 +316,27 @@ with release-plz (owner, 2026-11-03 03:19 UTC:
    starts. `bun.lock` keeps the old workspace version, which installs accept.
 2. Merging the release PR is the release. On that push the same job tags
    `v<version>` at the merge commit and creates a draft GitHub Release with the
-   changelog section. Only the owner merges a release PR, or an agent on the
-   owner's word; the rule that an agent merges its own green PRs does not cover
-   it.
+   changelog section. The owner authorized an agent to merge the release PR
+   (「release-please PRはエージェントがマージでいいと思う」). Review it under
+   the [merge rules](#merging) and check both builds before merging. Hold
+   the first release until the [managed extension](#managed-extension-packaging)
+   is ready.
 3. The `Pack` job (read-only token) checks out that commit, installs the locked
    tools and dependencies, runs `mise run check:sdk-source` and
    `mise run //apps/extension:zip` with `PATEAT_RELEASE=true`, the release build
    ([ADR 0019](adr/0019-local-diagnostics-and-logs.md#amendment-debug-logging-stays-on-before-publishing)),
-   then `.github/scripts/extension-release.mjs pack`, and checks that the packed
-   tag is the one release-please made.
+   then `.github/scripts/extension-release.mjs pack`, adds the
+   [managed CRX](#managed-extension-packaging), and checks that the packed tag
+   is the one release-please made.
 4. The `Publish release` job, which alone holds `contents: write` and never
    checks out or runs repository code, downloads the packed files, checks
    `SHA256SUMS` and that the release text names this commit and tag, attaches
-   the ZIP and `SHA256SUMS` to the draft, appends the release text to it and
-   publishes it as the latest release. If `Pack` or `Publish release` fails, the
-   release stays a draft with its tag; fix the cause and re-run the failed jobs.
-   Immutable releases are on, so a published release's tag and files can no
-   longer change; the files go onto the draft before it is published, never
-   after.
+   the ZIP, the CRX and `SHA256SUMS` to the draft, appends the release text to
+   it and publishes it as the latest release. If `Pack` or `Publish release`
+   fails, the release stays a draft with its tag; fix the cause and re-run the
+   failed jobs. Immutable releases are on, so a published release's tag and
+   files can no longer change; the files go onto the draft before it is
+   published, never after.
 
 The release PR and the tag are made with the bot GitHub App's token, because a
 PR or tag made with `GITHUB_TOKEN` starts no workflow and the release PR would
@@ -353,7 +359,8 @@ was deleted. Its first run,
 the token and finished the `Release PR` job. To replace the key, generate a new
 one on the App's page, set it with
 `gh secret set BOT_PRIVATE_KEY --env release`, and delete the old key there.
-Nothing uploads to the Chrome Web Store or uses a signing key.
+Nothing uploads to the Chrome Web Store. The only signing key is the one Chrome
+makes for each managed CRX, which the job deletes.
 
 Started by hand with the `dry-run` input, on any branch, the workflow only runs
 `Pack` for that branch and keeps the files as the run's artifact. Use it to
@@ -361,21 +368,73 @@ check a release's files before merging its release PR.
 
 The pack script refuses a dirty checkout, another revision than
 `PATEAT_REVISION`, and a manifest that is not the production build of that
-version (fixed `key`, HTTP(S) host access). It writes to
+version (fixed `key`, HTTP(S) host access, no required or optional
+`nativeMessaging`). It writes to
 `dist/extension-release/`:
 
 - `pateat-<version>-chrome.zip`: the built extension.
-- `SHA256SUMS`: its SHA-256.
+- `pateat-<version>-managed.crx`: the
+  [managed build](#managed-extension-packaging).
+- `SHA256SUMS`: the SHA-256 of both.
 - `notes.md`: the release text, with links to the revision and the run, the
-  tag's "Source code" archives that GitHub attaches to every release, and the
-  Bitwarden SDK source at the commit the bundled package's `VERSION` names.
+  tag's "Source code" archives that GitHub attaches to every release, the
+  matching Recludat provider archive, and the Bitwarden SDK source at the commit
+  the bundled package's `VERSION` names.
 
 The release attaches no source archive of its own: like most GPL projects, its
 source is the repository at the release tag, with `bun.lock` pinning the other
-packages, and the SDK's upstream archive (owner, 2026-11-03 12:45 UTC:
+packages, and the provider and SDK source archives (owner, 2026-11-03 12:45 UTC:
 「一般より手厚くするの不要なため、できるだけ配布物が小さくなるようにして」;
 [release source](sdk-source.md#release-source)). Releases are never deleted
 (owner, 2026-11-03 12:34 UTC, "ずっと残す").
+
+### Managed extension packaging
+
+The
+[managed release decision](adr/0093-recludat-managed-vault.md#amendment-managed-releases-2026-12-20)
+requires the regular ZIP and a separate CRX on the same release. The `Pack` job
+builds both from the same revision. After the ordinary pack it runs
+`mise run //apps/extension:build:managed`, whose output is
+`apps/extension/.output/chrome-mv3-managed/`, and the
+[managed packer](../.github/scripts/managed-release.mjs) with the runner's
+Chrome:
+
+```sh
+mise exec -- node .github/scripts/managed-release.mjs pack /opt/google/chrome/chrome
+```
+
+To pack by hand, use a clean, disposable Linux checkout with
+`PATEAT_RELEASE=true`, an isolated temporary filesystem and the absolute path to
+a trusted Chrome binary. Run the ordinary pack first.
+
+The CLI uses the same checkout and version checks as the ZIP packer. It
+requires the managed MV3 manifest, with no `nativeMessaging`, fixed key or
+update URL. It rejects symbolic links, special files and names
+ending in `.pem`. It stages a private copy and asks Chrome to pack it with
+a fresh key. It removes the temporary copy, key and profile before it adds
+`pateat-<version>-managed.crx` to `dist/extension-release/`, with its line in
+`SHA256SUMS` and its extension ID in `notes.md`. It refuses a release that has a
+managed file already. Never upload the staging area.
+
+In three isolated Linux runs on 2026-12-20, Chrome Stable 159.0.8154.112
+installed a synthetic MV3 extension packaged this way. The installed ID
+matched the packer's prediction each time and differed between runs.
+These runs exercised no real account or managed login.
+
+Some Chrome helpers outlived the packer and recreated an empty profile
+directory after cleanup. Capturing the helper output streams privately
+lets the pack step wait for them to close before removing the work area.
+On 2026-12-21, three more isolated packs with the same Chrome version
+left no profile or key and passed independent CRX signature and ID checks.
+The workflow must still use a disposable filesystem.
+
+A clean checkout cannot establish the source of ignored `.output` files, so the
+job starts from an empty runner without a cache. `Publish release` downloads the
+draft's files again and checks them before it publishes. Before the first
+release, run the dry run, inspect its managed bundle and complete the
+[managed browser checks](plan.md#phase-4-issues-and-work-as-needed). The packer
+checks only the format of its output. Lustret verifies the signature, the ID and
+the digest it pinned.
 
 ## Repository configuration
 
@@ -459,7 +518,7 @@ labels such as `autorelease: pending`.
 | `type: refactor` | Code change with no change in behaviour |
 | `type: docs` | Documentation only |
 | `type: task` | Maintenance or tracking work that is none of the above |
-| `area: extension` | `apps/extension`: content scripts, worker, popup, options |
+| `area: extension` | `apps/extension`, including content scripts, worker, popup, options and provider integration |
 | `area: service` | `services/api`: API, `/manage` and server-side inference |
 | `area: ci` | GitHub Actions, build and release |
 | `area: dependencies` | Dependency management and updates |

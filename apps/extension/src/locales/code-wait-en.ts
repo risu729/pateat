@@ -35,6 +35,8 @@ export const codeWaitEn = {
     "A code arrived by email or SMS but Pateat did not type it: {{why}}.",
   "it was sent to another address than this account's":
     "it was sent to another address than this account's",
+  "Pateat could not read this account's address to compare":
+    "Pateat could not read this account's address to compare",
   "it could not be read as a code for this login": "it could not be read as a code for this login",
   "more than one code arrived for this login": "more than one code arrived for this login",
   "it matched more than one login waiting for a code":

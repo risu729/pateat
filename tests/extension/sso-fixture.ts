@@ -8,7 +8,7 @@ import {
 import {
   syntheticSsoItemIds as items,
   syntheticSsoOrigins as origins,
-} from "../../packages/bitwarden/src/__fixtures__/sso-account";
+} from "../../apps/extension/test/bitwarden/sso-account";
 import { sendToBackground as send } from "./background-message";
 import {
   beginInput,

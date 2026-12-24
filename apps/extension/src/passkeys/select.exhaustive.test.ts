@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { matchingPasskeys, selectPasskey, type PasskeyCandidate } from "./select";
+import { matchingPasskeys } from "@risu729/recludat-provider/webauthn";
+import { selectPasskey, type PasskeyCandidate } from "./select";
 
 // Every vault of up to two passkeys, each varying in every field selection reads, against
 // every request scope, checked against ADR 0007's item selection. The table tests in

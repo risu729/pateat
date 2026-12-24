@@ -263,6 +263,29 @@ describe("card judgement (ADR 0035 amendment of 2026-12-11)", () => {
       [{ candidate: "c1", field: "card-number", part: "1" }, whole[1], whole[2]],
       "parts",
     ],
+    [
+      "an expiry month named twice",
+      [
+        { candidate: "c9", field: "card-expiry", part: "month" },
+        { candidate: "c10", field: "card-expiry", part: "month" },
+      ],
+      "parts",
+    ],
+    [
+      "a lone expiry month in a whole date's input",
+      [{ candidate: "c5", field: "card-expiry", part: "month" }],
+      "parts",
+    ],
+    [
+      "a lone expiry year named by format in a whole date's input",
+      [{ candidate: "c5", field: "card-expiry", format: "yy" }],
+      "parts",
+    ],
+    [
+      "an expiry named whole and as its month",
+      [whole[1], { candidate: "c9", field: "card-expiry", part: "month" }],
+      "duplicate-field",
+    ],
   ])("refuses %s", async (_name, details, reason) => {
     expect(await judge(cardForm(details)).judge(top())).toMatchObject({
       status: "failed",
@@ -294,6 +317,126 @@ describe("card judgement (ADR 0035 amendment of 2026-12-11)", () => {
         frames: [{ frame: "frame:1", role: "payment-provider" }],
       },
     });
+  });
+
+  it("takes an expiry month or year alone, the rest being in another frame", async () => {
+    // A payment service may put the number, the expiry month and the expiry year each in
+    // a frame of its own, as Rakuten's card form does with its month and year selects.
+    const alone = [
+      [{ candidate: "c9", field: "card-expiry", part: "month" }],
+      [{ candidate: "c10", field: "card-expiry", part: "year" }],
+      // A lone select named as a whole expiry date with a part's format is that part.
+      [{ candidate: "c9", field: "card-expiry", format: "mm" }],
+      [{ candidate: "c10", field: "card-expiry", format: "yyyy" }],
+    ];
+    const judged = await Promise.all(
+      alone.map((details) =>
+        judge(cardForm(details)).judge({ document: "frame", observation: paymentPage }),
+      ),
+    );
+    expect(judged).toMatchObject([
+      { status: "ok", value: { details: [{ candidate: "c9", part: "month", format: "mm" }] } },
+      { status: "ok", value: { details: [{ candidate: "c10", part: "year", format: "yyyy" }] } },
+      { status: "ok", value: { details: [{ candidate: "c9", part: "month", format: "mm" }] } },
+      { status: "ok", value: { details: [{ candidate: "c10", part: "year", format: "yyyy" }] } },
+    ]);
+    for (const outcome of judged) {
+      if (outcome.status !== "ok") throw new Error(outcome.status);
+      expect(v.is(cardFormResultSchema, { version: 1, status: "judged", ...outcome.value })).toBe(
+        true,
+      );
+    }
+    expect(cardFormInstructions).toContain("only the expiry month or only the year");
+  });
+
+  it("takes Rakuten's month and year inputs, each alone in a frame", async () => {
+    // Seen on 2026-12-20: static-content.payment.global.rakuten.com puts the month and
+    // the year each in a frame's text input with no maxlength, marked by its own
+    // autocomplete token and an `MM` or `YY` placeholder; the model named no format.
+    const frameOf = (candidate: ObservedCandidate): LoginObservation => ({
+      ...paymentPage,
+      origin: "https://static-content.payment.global.rakuten.com",
+      candidates: [candidate],
+    });
+    const month = input("c1", "text", {
+      placeholder: "MM",
+      autocomplete: "cc-exp-month",
+      inputMode: "numeric",
+    });
+    const year = input("c1", "text", {
+      placeholder: "YY",
+      autocomplete: "cc-exp-year",
+      inputMode: "numeric",
+    });
+    const judged = await Promise.all(
+      (
+        [
+          [month, "month"],
+          [year, "year"],
+        ] as const
+      ).map(([candidate, part]) =>
+        judge(cardForm([{ candidate: "c1", field: "card-expiry", part }])).judge({
+          document: "frame",
+          observation: frameOf(candidate),
+        }),
+      ),
+    );
+    expect(judged).toMatchObject([
+      { status: "ok", value: { details: [{ candidate: "c1", part: "month", format: "mm" }] } },
+      { status: "ok", value: { details: [{ candidate: "c1", part: "year", format: "yy" }] } },
+    ]);
+    // A whole date's input, by its maxlength or placeholder, never takes a lone part,
+    // and a format named against the part's placeholder is refused.
+    const refused = [
+      [{ ...month, placeholder: "MM/YY", maxLength: 5 }, { part: "month" }, "parts"],
+      [{ ...month, maxLength: 7 }, { part: "month" }, "parts"],
+      [{ ...year, placeholder: "MM / YY" }, { part: "year", format: "yy" }, "parts"],
+      [{ ...month, placeholder: "YY" }, { part: "month" }, "parts"],
+      [year, { part: "year", format: "yyyy" }, "format"],
+      [{ ...year, placeholder: "YYYY" }, { part: "year", format: "yy" }, "format"],
+    ] as const;
+    const refusals = await Promise.all(
+      refused.map(([candidate, named]) =>
+        judge(cardForm([{ candidate: "c1", field: "card-expiry", ...named }])).judge({
+          document: "frame",
+          observation: frameOf(candidate),
+        }),
+      ),
+    );
+    expect(refusals).toMatchObject(
+      refused.map(([, , reason]) => ({
+        status: "failed",
+        error: "invalid-output",
+        detail: reason,
+      })),
+    );
+    // A placeholder's format wins over a long maxlength, and `M` names a month without a
+    // leading zero.
+    const formats = await Promise.all(
+      (
+        [
+          [{ ...year, maxLength: 4 }, "year"],
+          [{ ...month, placeholder: "M" }, "month"],
+        ] as const
+      ).map(([candidate, part]) =>
+        judge(cardForm([{ candidate: "c1", field: "card-expiry", part }])).judge({
+          document: "frame",
+          observation: frameOf(candidate),
+        }),
+      ),
+    );
+    expect(formats).toMatchObject([
+      { status: "ok", value: { details: [{ format: "yy" }] } },
+      { status: "ok", value: { details: [{ format: "m" }] } },
+    ]);
+    // Neither the token nor the placeholder: a lone part needs a control holding only it.
+    const bare = input("c1", "text", { label: "Expiry" });
+    expect(
+      await judge(cardForm([{ candidate: "c1", field: "card-expiry", part: "month" }])).judge({
+        document: "frame",
+        observation: frameOf(bare),
+      }),
+    ).toMatchObject({ status: "failed", error: "invalid-output", detail: "parts" });
   });
 
   it("judges a top page with frames and no inputs of its own", async () => {

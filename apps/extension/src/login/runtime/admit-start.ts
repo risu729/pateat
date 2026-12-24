@@ -26,6 +26,7 @@ import { newId } from "@pateat/contracts/ids";
 import { quietly } from "./session-store";
 import type { PickedAccount } from "./session-schemas";
 import { documentKey, codeAwaitsClick, autoSubmitted } from "./steps";
+import { unsentCode } from "./sent-code";
 import { asksEveryTime } from "./entry-press";
 import { probeMode, CHOICE_SAVED, REPROMPT_GRANT_MS, PASSKEY_SIGNED_IN } from "./constants";
 import { pauseOf } from "./pause";
@@ -650,11 +651,11 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
   let resumedPolicy: PolicyChange | undefined;
 
   if (ctx.previous) {
-    let resumed = recoverLoginAttempt(ctx.previous);
-    // The page left the document a TOTP code was filled into before its click,
-    // as a code input that submits on its last digit does: the page submitted the code
-    // itself, and it is never filled again (ADR 0027).
-    // So did a software keyboard's page once a key was pressed (ADR 0067).
+    let resumed = recoverLoginAttempt(unsentCode(rt, ctx.recipe, ctx.previous, ctx.document));
+    // The page left the document a TOTP code was filled into before its click, as a code
+    // input that submits on its last digit does: the page submitted the code itself, and it
+    // is never filled again (ADR 0027). So did a software keyboard's page once a key was
+    // pressed (ADR 0067).
     if (
       !ctx.previous.signInFill &&
       ctx.previous.document.documentId !== ctx.document.documentId &&

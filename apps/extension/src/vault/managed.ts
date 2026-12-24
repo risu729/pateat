@@ -1,0 +1,97 @@
+import { LOGIN_OPERATION_MS, type LocalSettings } from "@pateat/contracts";
+import { createOffscreenRegexRunner } from "../crypto/regex-offscreen";
+import type { RegexRunner } from "../crypto/regex";
+import { RemoteReadError, type LoginFieldSource, type PageUsernameSource } from "../login/vault";
+import type { PasskeyVault } from "../passkeys/vault";
+import type { MetadataProvider } from "../settings";
+import { createRecludatLogin } from "./recludat-login";
+import type { RecludatHost } from "./recludat-session";
+import { connectRecludat } from "./recludat-transport";
+import type { LiveUriMatcher } from "./site-candidates";
+
+/** Budget of a passkey request. Each check asks the browser's host, about ten times in all. */
+export const MANAGED_PASSKEY_MS = 30_000;
+
+async function connectToHost(): Promise<RecludatHost> {
+  const signal = AbortSignal.timeout(LOGIN_OPERATION_MS);
+  // Packed by wxt.config.ts from the pinned @risu729/recludat-client.
+  const module = await WebAssembly.compileStreaming(fetch("/recludat-client.wasm", { signal }));
+  return connectRecludat({ module, signal });
+}
+
+/**
+ * The vault of a managed browser (ADR 0093), in place of the local connections. The browser's
+ * host fixes one account for the whole launch. It is asked for on the first use, and again
+ * while it gives none, so a login that finds no account ends like one without a vault.
+ */
+export function createManagedVault({
+  ready,
+  settings,
+  connect = connectToHost,
+  regex = createOffscreenRegexRunner(),
+}: {
+  /** Whether this browser start has the owner's current settings (ADR 0023). */
+  ready(): Promise<boolean>;
+  /** The stored settings, read without this source's catalog. */
+  settings(): Promise<LocalSettings>;
+  connect?: () => Promise<RecludatHost>;
+  regex?: RegexRunner;
+}) {
+  type Login = ReturnType<typeof createRecludatLogin>;
+  let live: Login | undefined;
+  let opening: Promise<Login> | undefined;
+  async function start(): Promise<Login> {
+    const host = await connect();
+    const { connectionId, server, userId, keyGeneration } = host;
+    const connections = [{ connectionId, server, userId, keyGeneration }];
+    live = createRecludatLogin({
+      hosts: [host],
+      launch: async () => ({ ready: await ready(), connections }),
+      settings,
+      regex,
+    });
+    return live;
+  }
+  function open(): Promise<Login> {
+    opening ??= start().catch((error: unknown) => {
+      opening = undefined;
+      throw error;
+    });
+    return opening;
+  }
+  // No value was read, so the login stops as after any other failed read.
+  const remote = () =>
+    open().catch(() => {
+      throw new RemoteReadError(false);
+    });
+
+  const catalog: Extract<MetadataProvider["catalog"], Function> = (snapshot) =>
+    open().then(
+      ({ metadata }) => metadata.catalog(snapshot),
+      () => ({ connections: [] }),
+    );
+  const uris: LiveUriMatcher = (...args) =>
+    open().then(
+      (login) => login.uris(...args),
+      () => undefined,
+    );
+  const fields: LoginFieldSource = async (...args) => (await remote()).fields(...args);
+  const usernames: PageUsernameSource = async (...args) => (await remote()).usernames(...args);
+  const passkeys: PasskeyVault = {
+    remote: true,
+    find: (...args) => open().then((login) => login.passkeys.find(...args)),
+    rpIds: (...args) => open().then((login) => login.passkeys.rpIds(...args)),
+    usernames: async (...args) => (await remote()).passkeys.usernames(...args),
+    sign: async (...args) => (await remote()).passkeys.sign(...args),
+  };
+  return {
+    catalog,
+    uris,
+    fields,
+    usernames,
+    passkeys,
+    /** Whether `snapshotId` is still what the last read of the vault returned. */
+    snapshotCurrent: (connectionId: string, snapshotId: string) =>
+      live?.snapshotCurrent(connectionId, snapshotId) ?? false,
+  };
+}

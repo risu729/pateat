@@ -1,4 +1,4 @@
-import type { LocalFieldReference, LocalVaultMetadata } from "@pateat/bitwarden";
+import type { LocalFieldReference, LocalVaultMetadata } from "@risu729/recludat-provider";
 import type { PasskeySignRequest } from "../crypto/passkey";
 import { vaultFailure } from "./record";
 import type { VaultSession } from "./manager-session";

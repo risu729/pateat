@@ -5,7 +5,7 @@ import {
   type AuthenticationTokens,
   type BitwardenProfile,
   type PasswordTokenOutcome,
-} from "@pateat/bitwarden";
+} from "@risu729/recludat-provider";
 import { sameVaultEntry, vaultFailure, vaultRecordBytes, type VaultResult } from "../vault/record";
 
 export const MAX_PROVIDER_SESSION_BYTES = 256 * 1024;

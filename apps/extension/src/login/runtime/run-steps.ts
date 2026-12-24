@@ -18,6 +18,7 @@ import {
   splitIdentifier,
   type DatePart,
   validateLoginOperation,
+  type LoginOperation,
 } from "@pateat/contracts";
 import {
   executionResultSchema,
@@ -28,8 +29,9 @@ import {
   characterSecret,
 } from "../wire";
 import { timed, withholdSpans } from "./spans";
+import { readField } from "./field-read";
 import { methodUsed } from "./methods";
-import { loginSecretKind } from "../vault";
+import { loginSecretKind, RemoteReadError } from "../vault";
 import { shownAccountUsername } from "./shown-account";
 import { newId } from "@pateat/contracts/ids";
 import { type Execution } from "./types";
@@ -136,6 +138,32 @@ export async function drive(rt: Runtime, run: Execution): Promise<void> {
     // 2026-11-17).
     else if (current(rt, run)) void watchCode(rt, run).catch(() => undefined);
   }
+}
+
+/**
+ * Ends an operation whose time passed before anything went to the page. A fill is recorded
+ * as one that changed nothing, so it may be tried again.
+ */
+async function expire(rt: Runtime, run: Execution, operation: LoginOperation): Promise<void> {
+  await change(
+    rt,
+    run,
+    {
+      type: "FAILED",
+      reason: "timeout",
+      ...(operation.step.kind === "fill" &&
+      run.metadata.operationId === operation.operationId &&
+      run.metadata.mutationIntent === true
+        ? {
+            mutation: "none" as const,
+            operationId: operation.operationId,
+            document: operation.document,
+          }
+        : {}),
+    },
+    undefined,
+    "operation-invalid",
+  );
 }
 
 /** Runs the attempt's steps until it leaves `ready`; `drive` owns errors and retries. */
@@ -400,25 +428,7 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
     ) {
       // Nothing went to the page, so a fill is tried again, as one the page refused before
       // any input is, rather than observed as one that may have submitted.
-      await change(
-        rt,
-        run,
-        {
-          type: "FAILED",
-          reason: "timeout",
-          ...(operation.step.kind === "fill" &&
-          run.metadata.operationId === operation.operationId &&
-          run.metadata.mutationIntent === true
-            ? {
-                mutation: "none" as const,
-                operationId: operation.operationId,
-                document: operation.document,
-              }
-            : {}),
-        },
-        undefined,
-        "operation-invalid",
-      );
+      await expire(rt, run, operation);
       return;
     }
     const values: {
@@ -523,14 +533,19 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
           let value: string | undefined;
           try {
             value = await timed(rt, run, "vaultMs", () =>
-              rt.fields({
+              readField(rt, run, {
                 account: run.metadata.account,
                 connection: authorized.connection,
                 fieldId: reference.fieldId,
                 ...(code ? { code: true as const } : {}),
               }),
             );
-          } catch {
+          } catch (error) {
+            // Nothing went to the page, so the fill is tried again as an expired one is.
+            if (error instanceof RemoteReadError && error.expired) {
+              if (current(rt, run)) await expire(rt, run, operation);
+              return;
+            }
             // A failed read is not a page mutation; never reclassify it as uncertain.
             value = undefined;
           }
@@ -582,7 +597,17 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       }
       // A fill of a secret without the username, or the press of a login that started at a
       // `passkey` handler, is compared with the account the page shows (`shownAccount`).
-      const username = await shownAccountUsername(rt, run, operation, authorized, values);
+      let username: string | undefined;
+      try {
+        username = await shownAccountUsername(rt, run, operation, authorized, values);
+      } catch (error) {
+        if (!(error instanceof RemoteReadError)) throw error;
+        if (!current(rt, run)) return;
+        // Only a fill can be recorded as one that changed nothing. No other step was sent.
+        if (error.expired && operation.step.kind === "fill") await expire(rt, run, operation);
+        else await change(rt, run, { type: "POLICY_CHANGED" }, { cause: "field-unavailable" });
+        return;
+      }
       if (!current(rt, run)) return;
       if (username) expected = { username };
       // A chooser login's click on its list goes where the list's choice for its account
@@ -595,7 +620,9 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
           await change(rt, run, { type: "POLICY_CHANGED" }, { cause: "field-unavailable" });
           return;
         }
-        const usernames = await listUsernames(rt, snapshot, run.live, run.metadata.account);
+        const usernames = await listUsernames(rt, snapshot, run.live, run.metadata.account, () =>
+          current(rt, run),
+        );
         if (!current(rt, run)) return;
         if (!usernames) {
           await change(rt, run, { type: "POLICY_CHANGED" }, { cause: "field-unavailable" });

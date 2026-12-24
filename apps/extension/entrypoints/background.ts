@@ -18,6 +18,7 @@ import {
 } from "../src/login/vault";
 import { createBrowserCryptoHost } from "../src/crypto/browser";
 import { createCryptoProbe, createCryptoProbeControls } from "../src/crypto/probe";
+import { createManagedVault, MANAGED_PASSKEY_MS } from "../src/vault/managed";
 import { createVaultProbe } from "../src/vault/probe";
 import { createSiteAccountsHandler } from "../src/vault/site-accounts";
 import { actionIconState, createActionIcon } from "../src/connections/action-icon";
@@ -54,6 +55,7 @@ import {
   SITE_COUNT_KEY,
 } from "../src/login/site-count";
 import {
+  createPasskeySource,
   createVaultPasskeyFinder,
   createVaultPasskeySource,
   itemPasskeyFacts,
@@ -78,6 +80,7 @@ import {
 import { createLoginGeneration } from "../src/service/generation";
 import { createLogoutService } from "../src/service/logout";
 import { createLoginRecords } from "../src/service/login-records";
+import { createManagedFetch, createManagedServiceStorage } from "../src/service/managed";
 import { readServiceReports } from "../src/service/reports-setting";
 import { createLoginOutcomes } from "../src/service/outcomes";
 import { createProblemReports } from "../src/service/problems";
@@ -144,9 +147,23 @@ export default defineBackground(() => {
     import.meta.env.MODE === "probe" ? createConnectionProbeTransport() : undefined;
   const vaultSyncRecords = createVaultSyncRecords(createBrowserVaultSyncStorage());
   const ssoNotices = ssoVaultNotices();
+  // ADR 0093: in Lustret's managed browser the vault and the service are reached through the
+  // browser's own host. Everything else is the ordinary runtime.
+  const managed =
+    import.meta.env.MODE === "managed"
+      ? {
+          fetch: createManagedFetch(),
+          vault: createManagedVault({
+            ready: async () =>
+              !(await service.settingsSyncPending()) && !(await service.connection())?.rejected,
+            settings: async () => (await settings.read()).settings,
+          }),
+        }
+      : undefined;
   const connections = createConnectionRuntime(cryptoHost, {
     revisions: vaultSyncRecords,
     ...(catalog ? { baseCatalog: catalog } : {}),
+    ...(managed ? { managedCatalog: managed.vault.catalog } : {}),
     ...(syntheticSetup
       ? {
           transportOptions: syntheticSetup.transportOptions,
@@ -237,8 +254,8 @@ export default defineBackground(() => {
   i18n.on("languageChanged", () => loginBadge.relabel());
   void followLanguagePreference();
   // The popup, logins and the site count match a vault the same way, never opening it.
-  const vaultUris = createVaultUriMatcher(connections);
-  const vaultPasskeyFinder = createVaultPasskeyFinder(connections);
+  const vaultUris = managed?.vault.uris ?? createVaultUriMatcher(connections);
+  const vaultPasskeyFinder = managed?.vault.passkeys.find ?? createVaultPasskeyFinder(connections);
   // ADR 0021: how many vault items match each tab's HTTP(S) site, under the states above.
   // A count reads only vaults already open, through the login runtime's vault path.
   const siteCounter = createSiteCounter({
@@ -275,7 +292,7 @@ export default defineBackground(() => {
     siteCounter.removed(tabId);
   });
   const settings = connections.settings;
-  const serviceTransport = createServiceTransport();
+  const serviceTransport = createServiceTransport(managed ? { fetch: managed.fetch } : {});
   // ADR 0040: the recipes this device holds as its own, used while no service is paired.
   const deviceRecipes = createDeviceRecipes({
     storage: createBrowserDeviceRecipeStorage(),
@@ -285,7 +302,7 @@ export default defineBackground(() => {
     forgotten: (recipes) => entryBlocks.forgotten(recipes),
   });
   const service = createServiceRuntime({
-    storage: createBrowserServiceStorage(),
+    storage: managed ? createManagedServiceStorage() : createBrowserServiceStorage(),
     transport: serviceTransport,
     // Chrome match patterns do not carry ports; site access is granted per host.
     hasSiteAccess: (origin) =>
@@ -444,7 +461,13 @@ export default defineBackground(() => {
     transport: serviceTransport,
     synced: () => recipeSync.entryBlocks(),
   });
-  // Workers stop when idle, so the persisted schedule, not each start, paces syncs.
+  // Workers stop when idle, so the persisted schedule, not each start, paces syncs. A managed
+  // browser may start from an older saved profile, so its pages wait for a first sync, and
+  // each page tries again after a failed one.
+  const firstSync = async () => {
+    if (await service.settingsSyncPending()) await recipeSync.syncFirst().catch(() => undefined);
+  };
+  if (managed) void firstSync();
   recipeSync.refreshIfStale();
   // A saved account choice or passkey default is uploaded at once instead of waiting for
   // the next sync, and the site count badge recounts for it.
@@ -460,23 +483,34 @@ export default defineBackground(() => {
   };
   // ADR 0092: waits for a code or link sent to the person. A stopped worker's waits can no
   // longer be opened, as their keys lived in its memory, so the service is told now.
-  const codeWaits = createCodeWaits({ service, storage: sessionValue(CODE_WAITS_KEY), keepAlive });
+  const codeWaits = createCodeWaits({
+    service,
+    storage: sessionValue(CODE_WAITS_KEY),
+    keepAlive,
+    ...(managed ? { fetch: managed.fetch } : {}),
+  });
   void codeWaits.removeLeftoverCodeWaits();
   const vaultFields = createVaultFieldSource(connections);
   const loginFields = combineFieldSources({
-    bitwarden: vaultFields,
+    bitwarden: managed?.vault.fields ?? vaultFields,
     ...(catalog ? { dummy: dummyFieldSource } : {}),
   });
   // ADR 0028 amendment of 2026-11-17: a page's shown address is compared with usernames.
-  const vaultPasskeys = createVaultPasskeySource(
-    connections,
-    createVaultUsernameSource({
-      ...connections,
-      settingsSyncPending: () => service.settingsSyncPending(),
-    }),
-  );
-  // ADR 0084: RP lists of related origins, shared by logins and passkey requests.
-  const relatedOrigins = createRelatedOrigins();
+  const vaultPasskeys = managed
+    ? createPasskeySource(settings, managed.vault.passkeys)
+    : createVaultPasskeySource(
+        connections,
+        createVaultUsernameSource({
+          ...connections,
+          settingsSyncPending: () => service.settingsSyncPending(),
+        }),
+      );
+  // ADR 0084: RP lists of related origins, shared by logins and passkey requests. Recludat
+  // cannot sign for one, so in a managed browser an item with only such a passkey counts as
+  // not searched: neither a passkey step nor a code sent instead of one is started.
+  const relatedOrigins = managed
+    ? { allows: () => Promise.reject(new Error("unavailable")) }
+    : createRelatedOrigins();
   // Automatic vault sync (ADR 0025): a revision check on page events and every five
   // minutes; the full sync and its replacement wait for logins and passkey requests.
   const vaultSync = createVaultAutoSync({
@@ -532,7 +566,7 @@ export default defineBackground(() => {
     codeWaits,
     bindingScope: async (snapshot) =>
       bindingProfileScope(await settingsBaseStorage.read(), snapshot, await service.connection()),
-    bindingSnapshotCurrent: connections.snapshotCurrent,
+    bindingSnapshotCurrent: managed?.vault.snapshotCurrent ?? connections.snapshotCurrent,
     passkeyActive: (documentId) => passkeyActive?.(documentId) ?? false,
     vault: vaultSync,
     // Wakes a stopped worker to end a login whose wait for the site or watch ran out
@@ -552,6 +586,7 @@ export default defineBackground(() => {
       } else siteWaitAwake ??= setInterval(() => void browser.runtime.getPlatformInfo(), 20_000);
     },
     fields: loginFields,
+    ...(managed ? { usernames: managed.vault.usernames } : {}),
     sites: createLoginSites(settings),
     recipes: recipeSync.recipes,
     uris: vaultUris,
@@ -732,7 +767,8 @@ export default defineBackground(() => {
   const passkeyOptions = {
     extensionId: browser.runtime.id,
     pagePermission: login.passkeyPagePermission,
-    chooser: passkeyChooser,
+    // A managed browser has no person at that window: a request that needs it is handed on.
+    ...(managed ? {} : { chooser: passkeyChooser }),
     // ADR 0007: "Always for this site" hands the hostname's requests to the browser.
     browserSite: passkeyBrowserSite,
     addBrowserSite,
@@ -749,8 +785,9 @@ export default defineBackground(() => {
     // ADR 0063: a site that asks every time opens the chooser with no default; so does a
     // paused site's own request, and one the relogin guard holds (ADR 0062).
     defaultUnset: passkeyDefaultUnset,
-    // ADR 0034: the page's own conditional request waits for the login of its page.
-    conditional: login.conditionalRequest,
+    // ADR 0034: the page's own conditional request waits for the login of its page. Recludat
+    // does not sign for one.
+    ...(managed ? {} : { conditional: login.conditionalRequest }),
     // The open vault is not replaced while a passkey request is looked up or signed.
     hold: () => vaultSync.enter(false),
   };
@@ -765,7 +802,13 @@ export default defineBackground(() => {
         ...passkeyOptions,
         relatedOrigins,
         // ADR 0007: presence and verification as the profile's setting says, read per request.
-        policy: () => readPasskeyPolicy(async () => (await settings.read()).settings),
+        policy: async () => {
+          // As for logins. The request is not admitted yet, so its time starts afterwards and
+          // the first settings do not cancel it, though the page still can.
+          if (managed) await firstSync();
+          return readPasskeyPolicy(async () => (await settings.read()).settings);
+        },
+        ...(managed ? { timeoutMs: () => MANAGED_PASSKEY_MS } : {}),
         // Only the local log keeps it; the page never learns why.
         report: diagnosticsLog.passkey,
         remember: rememberPasskey,
@@ -923,8 +966,13 @@ export default defineBackground(() => {
       request.type === "diagnostics.status" ? diagnostics() : diagnosticsLog.handle(request),
     chooser: (request, sender) =>
       passkeyChooser.handle(request, sender)?.catch(() => ({ ok: false })),
-    login: (request, sender) =>
-      login.handle(request, sender).catch(() => ({ ok: false, reason: "runtime-unavailable" })),
+    login: (request, sender) => {
+      const answer = () =>
+        login
+          .handle(request, sender)
+          .catch(() => ({ ok: false, reason: "runtime-unavailable" }) as const);
+      return managed ? firstSync().then(answer) : answer();
+    },
     card: (request, sender) => cardForms.handle(request, sender),
     passkeyCreate: (request, sender) =>
       passkeyCreate

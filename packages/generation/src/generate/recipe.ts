@@ -1,5 +1,6 @@
 import {
   isGeneratedRecipeId,
+  namesPasskey,
   loginStepEffect,
   parseRecipeBranch,
   runsLogin,
@@ -44,7 +45,13 @@ import {
   type UnitSources,
   type UnsentRequest,
 } from "../backend";
-import { chooserRepairWrite, listPasskeyRoute, repairBase, repairWrite } from "../repair";
+import {
+  chooserRepairWrite,
+  listPasskeyRoute,
+  passkeyHandlerWrite,
+  repairBase,
+  repairWrite,
+} from "../repair";
 import {
   branchUnit,
   handlerUnit,
@@ -577,6 +584,35 @@ export async function generateRecipe(
       ? { version: 1, status: "recipe", change: current }
       : unavailable("recipe-conflict");
   };
+  // A start page's passkey repair adds its button to the recipe's layouts on the path as a
+  // `passkey` handler, which a login then starts at, never as a layout of its own (ADR 0049
+  // amendment of 2026-12-20).
+  // Only a start page's repair takes a button its page's heading names; a page with no
+  // recipe still needs a button whose own words name a passkey (ADR 0053).
+  if (passkeyOnly && !repair && !("accountList" in value)) {
+    const button = observation.candidates.find((candidate) => candidate.id === value.passkeyButton);
+    if (!button || !namesPasskey(button)) return failed("invalid-output");
+  }
+  if (repair && passkeyOnly && !("accountList" in value)) {
+    // A page answered as no sign-in, as a confirmation before an action, never starts a
+    // login, so its button is no handler of one (ADR 0035).
+    if (
+      !repaired ||
+      !isLoginRecipeDocument(repaired) ||
+      !value.passkeyTarget ||
+      value.pageKind !== "sign-in" ||
+      value.irreversible === "yes"
+    )
+      return unchanged();
+    const written = passkeyHandlerWrite(repaired, path, value.passkeyTarget);
+    if (written.kind === "same") return unchanged();
+    const recipe = document(written.recipe);
+    if (!recipe) return failed("recipe-invalid");
+    return save(
+      recipe,
+      written.units.map(({ layout, handler }) => ({ layout, unit: handlerUnit(handler) })),
+    );
+  }
   if ("accountList" in value) {
     // The passkey button beside the list is the layout's passkey route (ADR 0079): a
     // passkey-only recipe whose start page became the list keeps its layout for the same

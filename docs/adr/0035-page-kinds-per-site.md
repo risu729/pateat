@@ -1465,8 +1465,9 @@ top page, and a frame named `same-site` only when it is of the page's site
   `current-password`, `new-password` or `one-time-code`, is `sign-in-field`; an
   expiry date's month or year part may carry its own token or `cc-exp`, and a
   holder name's input `cc-name`, `name`, `cc-given-name` or `cc-family-name`, as
-  checkouts often mark their one name input), a format or part does not fit, the
-  parts make no value, a detail is named twice, the inputs are in more than one
+  checkouts often mark their one name input), a format or part does not fit, a
+  split value names a part twice or its digit groups make no number (`parts`), a
+  detail is named twice, the inputs are in more than one
   form of the document (`several-forms`), or a frame whose origin is not the
   page's and whose registrable domain (tldts, private suffixes included, as
   `registrableSite` reads it) is not the page's is named `same-site`
@@ -1477,7 +1478,28 @@ top page, and a frame named `same-site` only when it is of the page's site
   payment service may split the card over several frames, as Stripe Elements
   puts the number, expiry date and code each in a `js.stripe.com` frame, so a
   rule that each document holds a number with an expiry date or code would
-  refuse every such page.
+  refuse every such page. Likewise a document may name only some parts of a
+  split expiry date, each once (`detailPartsWithin`), as a frame that holds only
+  the month select while the year is in another; an expiry date named whole
+  with a part's format (`mm`, `m`, `yy` or `yyyy`) is taken as that part. A
+  part whose document lacks the rest of the date must be in a control holding
+  only that part, never one marked `cc-exp` (`parts`): a select; an input whose
+  `maxlength` is at most 2 for a month or 4 for a year; else, with no
+  `maxlength`, one whose placeholder is the part's pattern alone (`MM`, `M`,
+  `YY` or `YYYY`), or whose placeholder shows no date pattern and whose
+  `autocomplete` is the part's own (`cc-exp-month`, `cc-exp-year`). So a month
+  alone is never typed into an `MM/YY` input. A placeholder of the part's
+  pattern alone names the part's format: a format named otherwise is refused
+  (`format`), and a part named without one takes it, before a select's `yyyy`
+  or the input's `maxlength` (4 `yyyy`, 2 `yy`); a year with none of these is
+  refused (`format`), and the instructions ask the model to always name it.
+  Rakuten's frames (2026-12-20) hold text inputs with no `maxlength`,
+  `cc-exp-month` and `MM`, `cc-exp-year` and `YY`.
+  A card
+  number's digit groups are all named in one document or not at all, since the
+  fill cuts the number by the maxlengths of its own document's inputs. The
+  instructions tell the model that a document may hold only some parts of a
+  value and to name each such input with its part.
 - Whether the page holds a card (the
   [decision](#amendment-2026-12-11-card-details-on-payment-forms-decisions-so-far)'s
   local rule of an input group with a number and an expiry or code) is judged on
@@ -1486,8 +1508,12 @@ top page, and a frame named `same-site` only when it is of the page's site
   page's, and each frame's with the role the top page's judgement gave it) and
   is true when the top page and the frames whose role is filled (`same-site` or
   `payment-provider`, `cardFrameFillable`) together name a card number with an
-  expiry date or code, and no detail in two of them, which would be two forms. A
-  frame that is not filled counts for nothing. The tab's card state reads it
+  expiry date or code, and no detail in two of them, which would be two forms,
+  except an expiry date whose parts they share out: every document names it as
+  parts only, no part twice, and it counts once the parts together make the date
+  (`detailPartsFit`), so a month alone names no expiry date. A card number's
+  digit groups in two documents are two forms. A frame that is not filled counts
+  for nothing. The tab's card state reads it
   ([third part](#implementation-of-the-triggers-and-the-kept-judgements)).
 - Every call goes to Claude, never Clef
   ([ADR 0083](0083-clef-first-for-sign-in-forms.md) answers sign-in forms only).
@@ -1524,6 +1550,15 @@ The agent's choices, not confirmed by the owner:
   judged over the page's filled documents on the device, not within each
   document, and a detail named in two filled documents makes the page incomplete
   rather than picking one.
+- A split expiry date's month and year may be in different documents (seen on
+  2026-12-20 on Rakuten's card form, which puts the number, the month select and
+  the year select each in a frame of `static-content.payment.global.rakuten.com`
+  and the holder name in the top page; both expiry frames were refused as
+  `invalid-output` before): each document's own fill gives it only its part. The
+  page is complete only when every document names the date as parts, no part
+  twice, and the parts together make it; a card number's digit groups are never
+  shared out over documents, as the fill cuts the number by the inputs of one
+  document.
 
 ### Implementation of the page descriptions
 
@@ -1798,8 +1833,18 @@ the page is. The popup's section and its **Fill** read that state
   started before it, a second at most (`CARD_FORM_WRITE_WAIT_MS`), then reads
   the judgements as they were before a write that did not land. It covers a
   later description only when every input and frame of it is one the judgement
-  described, each named by a key no other input or frame shares; then its
-  details and roles are read in the new description's IDs, and no call is made.
+  described, each input named by a key no other input shares; then its details
+  and roles are read in the new description's IDs, and no call is made. Frames
+  that share a key (one origin, no `id`, `name` or `title` that tells them
+  apart, as the three `static-content.payment.global.rakuten.com` frames of
+  Rakuten's card form, 2026-12-23) cover and keep a role only when the
+  judgement named every one of them with the same role and the description
+  shows as many of them (the tab's state keeps the `count`); then each takes
+  that role. Frames judged unlike, one left unnamed, or a key one of whose
+  frames is `unclear` keep none, and one more or fewer frame of the key takes
+  none, as nothing tells which is which. Before, a later look at such a page
+  (the popup's, or a frame's report) kept the top page's judgement but no frame
+  role, so the page read as incomplete.
   A frame or input it did not describe makes the page not judged, and it is sent
   again; a frame added later never takes a judged frame's role. A frame judged
   `unclear` is not kept, so a page loaded again that shows it is judged again.
@@ -1840,7 +1885,11 @@ the page is. The popup's section and its **Fill** read that state
   next look.
 - Each document judged or not sent, and each look's result, logs a `card.form`
   line ([architecture](../architecture.md#local-log)) with codes and counts
-  only. These lines stay on the device, like passkey reports, even as warnings
+  only. A call `failed` with `invalid-output` logs which check refused the
+  model's answer (`rejection`: the role's own code, as `parts` or `format`,
+  `json`, or `schema:` and the output format's first issue), which the service
+  already answers with the failure. These lines stay on the device, like
+  passkey reports, even as warnings
   ([ADR 0066](0066-problem-lines-sent-to-the-service.md)): their origins name
   the shops the person pays on.
 
@@ -1872,6 +1921,9 @@ The agent's choices, not confirmed by the owner:
   again, or up to eight more for a path.
 - `card.form` lines stay on the device
   ([`LOCAL_ONLY_EVENTS`](../../packages/contracts/src/problems.ts)).
+- A `card.form` line names the check that refused the model's answer
+  (`rejection`), so a refusal seen in a real Chrome shows its cause without the
+  request log.
 
 ### Implementation of the popup's Fill
 

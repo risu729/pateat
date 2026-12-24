@@ -2,7 +2,7 @@ import {
   createBitwardenAccountMapper,
   type PasswordTokenOutcome,
   type BitwardenProfile,
-} from "@pateat/bitwarden";
+} from "@risu729/recludat-provider";
 import type { LocalVaultHandle } from "../vault/manager-types";
 import type { VaultEntry } from "../vault/record";
 import type { VaultApplyHold } from "./auto-sync";

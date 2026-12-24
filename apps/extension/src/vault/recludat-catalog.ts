@@ -5,7 +5,7 @@ import {
   vaultDisplayLabel,
   vaultFieldName,
   type BitwardenUriMatchContext,
-} from "@pateat/bitwarden";
+} from "@risu729/recludat-provider/metadata";
 import {
   customFieldReviewSchema,
   localSettingsSchema,
@@ -30,6 +30,7 @@ export const accountSchema = v.strictObject({
   userId: uuid,
 });
 export type RecludatAccount = v.InferOutput<typeof accountSchema>;
+export const quarantinedItemIdsSchema = v.pipe(v.array(uuid), v.maxLength(10_000));
 
 /** From the managed extension host. It checks the browser's sender and effective origin,
  * policy sync, attempt, lock state and current page before reporting ready. */
@@ -54,7 +55,7 @@ const contextSchema = v.strictObject({
   topUrl: v.pipe(v.string(), v.maxLength(maxTargetUrlLength)),
   destination: v.pipe(v.string(), v.maxLength(8192)),
   settings: localSettingsSchema,
-  quarantinedItemIds: v.pipe(v.array(uuid), v.maxLength(10_000)),
+  quarantinedItemIds: quarantinedItemIdsSchema,
 });
 export type RecludatContext = v.InferOutput<typeof contextSchema>;
 
@@ -101,12 +102,15 @@ const itemSchema = v.strictObject({
   totp: v.boolean(),
   fields: v.pipe(
     v.array(
-      v.strictObject({
-        name: v.nullable(text),
-        type: v.picklist([0, 1, 2, 3]),
-        linkedId: v.nullable(index),
-        code: v.boolean(),
-      }),
+      v.pipe(
+        v.strictObject({
+          name: v.nullable(text),
+          type: v.picklist([0, 1, 2, 3]),
+          linkedId: v.nullable(index),
+          code: v.boolean(),
+        }),
+        v.check(({ code, type }) => !code || type === 0 || type === 1),
+      ),
     ),
     v.maxLength(1000),
   ),
@@ -122,7 +126,7 @@ const itemSchema = v.strictObject({
   credentials: v.pipe(v.array(credentialSchema), v.maxLength(1000)),
 });
 export type RecludatItem = v.InferOutput<typeof itemSchema>;
-const catalogSchema = v.strictObject({
+export const catalogSchema = v.strictObject({
   connectionId: identifier,
   userId: uuid,
   snapshotId: uuid,
@@ -158,7 +162,6 @@ function loginFields(item: RecludatItem, snapshotId: string): Field[] {
   ];
   for (const [ordinal, field] of item.fields.entries()) {
     const kind = (["text", "hidden", "boolean", "linked"] as const)[field.type];
-    if (field.code && kind !== "text" && kind !== "hidden") throw new Error("unavailable");
     const linked =
       field.linkedId === 100
         ? "login.username"
@@ -179,7 +182,11 @@ function loginFields(item: RecludatItem, snapshotId: string): Field[] {
 
 /** No inference of a connection from an email, site or response. The injected client
  * is bound to the configured server by the trusted host before being supplied here. */
-export function admitCatalog(raw: unknown, account: RecludatAccount, ctx: RecludatContext) {
+export function admitCatalog(
+  raw: unknown,
+  account: RecludatAccount,
+  ctx: Pick<RecludatContext, "attempt" | "quarantinedItemIds">,
+) {
   const { items, uriContext, ...snapshot } = v.parse(catalogSchema, raw);
   if (
     snapshot.connectionId !== account.connectionId ||
@@ -219,3 +226,15 @@ export function admitCatalog(raw: unknown, account: RecludatAccount, ctx: Reclud
   return { logins, uriContext, snapshot, catalog };
 }
 export type AdmittedCatalog = ReturnType<typeof admitCatalog>;
+
+/** Resolve account policies and defaults against the entire set, even when
+ * different connections contain the same item ID. */
+export function combineCatalogs(sources: readonly AdmittedCatalog[]) {
+  const catalog: VaultCatalog = {
+    connections: sources.flatMap((entry) => entry.catalog.connections),
+  };
+  const byId = new Map(sources.map((entry) => [entry.snapshot.connectionId, entry]));
+  if (byId.size !== sources.length) throw new Error("unavailable");
+  return { catalog, byId };
+}
+export type AdmittedCatalogs = ReturnType<typeof combineCatalogs>;

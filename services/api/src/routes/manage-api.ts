@@ -40,6 +40,7 @@ import {
 } from "../db/schema";
 import { apiError } from "../http";
 import { readLoginHistory } from "../login-history";
+import { managedDeviceId } from "../lustret/device-id";
 import { findOwner, readPreferences, savePreferences } from "../owners";
 import {
   readChange,
@@ -166,7 +167,11 @@ export const manageApiRoutes = new Hono<ApiEnv>()
           .where(eq(devices.ownerId, ownerId))
           .orderBy(desc(devices.createdAt))
       : [];
-    return c.json({ version: 1, devices: rows } satisfies ManageDevices);
+    const managed = ownerId && managedDeviceId(ownerId);
+    return c.json({
+      version: 1,
+      devices: rows.map((row) => ({ ...row, expires: row.id !== managed })),
+    } satisfies ManageDevices);
   })
   .post(
     "/devices/:deviceId/revoke",

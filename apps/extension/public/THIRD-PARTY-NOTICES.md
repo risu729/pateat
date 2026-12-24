@@ -1,5 +1,14 @@
 # Third-party notices
 
+## Recludat provider
+
+The local extension uses
+`@risu729/recludat-provider@__PATEAT_RECLUDAT_PROVIDER_VERSION__` under
+GPL-3.0-only. Copyright (c) 2026 Pateat and Recludat contributors.
+
+- [Matching Recludat source and build files](https://github.com/risu729/recludat/archive/refs/tags/v__PATEAT_RECLUDAT_PROVIDER_VERSION__.tar.gz)
+- [GPLv3 license text](LICENSE-GPL-3.0.txt)
+
 ## Official Bitwarden OSS SDK
 
 The local cryptographic host and synthetic probe bundle the unmodified GPL
@@ -7,7 +16,7 @@ edition of `@bitwarden/sdk-internal@__PATEAT_BITWARDEN_SDK_VERSION__`, source
 revision `__PATEAT_BITWARDEN_SDK_REVISION__`, by the Bitwarden SDK contributors.
 Public synthetic vectors copied from upstream revision
 `7de8f13a14b56068167160f88d55231f916cf16a` retain their source attribution in
-`packages/bitwarden/src/__fixtures__/crypto.ts`.
+`apps/extension/test/bitwarden/crypto.ts`.
 
 Pateat's local wrapper and integration were added on 2026-10-10. Upstream does
 not provide support for this internal package or endorse this integration.
@@ -53,8 +62,8 @@ SOFTWARE.
 
 ## OTPAuth
 
-Local TOTP support uses OTPAuth 9.5.2.
-[Pinned source](https://github.com/hectorm/otpauth/tree/v9.5.2).
+Local TOTP support uses OTPAuth 9.6.0.
+[Pinned source](https://github.com/hectorm/otpauth/tree/v9.6.0).
 
 The MIT License (MIT)
 
@@ -80,9 +89,10 @@ SOFTWARE.
 
 ## Noble hashes
 
-OTPAuth includes @noble/hashes 2.4.0 for its hash operations, and the Noble
-curves `DER` helper uses its byte utilities.
-[Pinned source](https://github.com/paulmillr/noble-hashes/tree/2.4.0).
+OTPAuth uses
+[@noble/hashes 2.4.0](https://github.com/paulmillr/noble-hashes/tree/2.4.0). The
+Noble curves `DER` helper uses the byte utilities from
+[@noble/hashes 2.5.1](https://github.com/paulmillr/noble-hashes/tree/2.5.1).
 
 The MIT License (MIT)
 
@@ -108,9 +118,9 @@ THE SOFTWARE.
 
 ## Noble curves
 
-Passkey assertion signatures use the DER helper of @noble/curves 2.4.0 to wrap
+Passkey assertion signatures use the DER helper of @noble/curves 2.5.1 to wrap
 WebCrypto ECDSA output.
-[Pinned source](https://github.com/paulmillr/noble-curves/tree/2.4.0).
+[Pinned source](https://github.com/paulmillr/noble-curves/tree/2.5.1).
 
 The MIT License (MIT)
 
@@ -136,9 +146,9 @@ THE SOFTWARE.
 
 ## tldts and tldts-core
 
-URI matching uses tldts 7.4.18 and tldts-core 7.4.18.
+URI matching uses tldts 7.6.10 and tldts-core 7.6.10.
 Both packages use the following MIT license.
-[Pinned source](https://github.com/remusao/tldts/tree/v7.4.18).
+[Pinned source](https://github.com/remusao/tldts/tree/v7.6.10).
 
 Copyright (c) 2017 Thomas Parisot, 2018 Rémi Berson
 
@@ -161,10 +171,10 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ## cbor2 and @cto.af/wtf8
 
-Reading the verified Bitwarden security-state version uses cbor2 2.4.0, which
-includes @cto.af/wtf8 0.0.6.
-[cbor2 pinned source](https://github.com/hildjj/cbor2/tree/v2.4.0) and
-[@cto.af/wtf8 pinned source](https://github.com/cto-af/wtf8/tree/v0.0.6).
+Reading the verified Bitwarden security-state version uses cbor2 2.4.2, which
+includes @cto.af/wtf8 1.0.1.
+[cbor2 pinned source](https://github.com/hildjj/cbor2/tree/v2.4.2) and
+[@cto.af/wtf8 pinned source](https://github.com/cto-af/wtf8/tree/v1.0.1).
 
 cbor2:
 
@@ -213,8 +223,8 @@ SOFTWARE.
 
 ## Lucide icons
 
-Extension pages use icons from lucide-react 1.55.0.
-[Pinned source](https://github.com/lucide-icons/lucide/tree/1.55.0).
+Extension pages use icons from lucide-react 1.94.0.
+[Pinned source](https://github.com/lucide-icons/lucide/tree/1.94.0).
 
 ISC License
 
@@ -352,9 +362,9 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ## @webext-core/messaging and zero-serialize-error
 
-Messages to the background use @webext-core/messaging 4.0.0 and its dependency
+Messages to the background use @webext-core/messaging 4.0.2 and its dependency
 @aklinker1/zero-serialize-error 1.0.2.
-[Pinned source](https://github.com/aklinker1/webext-core/tree/messaging-v4.0.0)
+[Pinned source](https://github.com/aklinker1/webext-core/tree/messaging-v4.0.2)
 and
 [pinned source](https://github.com/aklinker1/zero-serialize-error/tree/v1.0.2).
 Both packages use the following MIT license.

@@ -4,5 +4,5 @@
 run = "tsc"
 
 [tasks.test]
-description = "Seed a synthetic Vaultwarden server in Docker and read it back with the Bitwarden package."
+description = "Seed a synthetic Vaultwarden server in Docker and read it back with the Recludat provider."
 run = "node ../../node_modules/vitest/vitest.mjs run --config vitest.config.ts"

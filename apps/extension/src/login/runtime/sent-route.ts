@@ -9,9 +9,11 @@ import type { AdmitStartContext } from "./admit-context";
 /**
  * Whether a new login on this page may take the `sent` route: each press makes the site
  * send a mail, so only a new login in the tab's top document does, in any tab, shown or
- * not (ADR 0092 amendment of 2026-12-18), never a resumed login, an automatic re-login
- * after a logout (ADR 0062 A), a paused site, a later step's start (ADR 0049) or an
- * account chooser's login (ADR 0028); `planFor` also keeps it from a login that only fills.
+ * not (ADR 0092 amendment of 2026-12-18), an automatic re-login after a logout included
+ * (ADR 0062 A; amendment of 2026-12-20) after a login that signed in, never after one
+ * that did not, a resumed login, a paused site, a later step's start (ADR 0049) or an
+ * account chooser's login (ADR 0028); `planFor` also keeps it from a login that only
+ * fills.
  */
 export function sentRouteAllowed(ctx: AdmitStartContext): boolean {
   return sentRouteMiss(ctx) === undefined;
@@ -20,7 +22,7 @@ export function sentRouteAllowed(ctx: AdmitStartContext): boolean {
 /** Why `sentRouteAllowed` refuses this login, for the log, or undefined when it allows it. */
 export function sentRouteMiss(ctx: AdmitStartContext): string | undefined {
   if (ctx.document.frameId !== 0) return "frame";
-  if (ctx.relogin === true) return "relogin";
+  if (ctx.unconfirmed === true) return "relogin-unconfirmed";
   if (ctx.previous !== undefined) return "resumed";
   if (ctx.paused) return "paused";
   if (ctx.later !== undefined) return "later-start";

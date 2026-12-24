@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { bitwardenTotpSecret } from "../../packages/bitwarden/src/__fixtures__/totp";
+import { bitwardenTotpSecret } from "../../apps/extension/test/bitwarden/totp";
 import { html } from "./login-html";
 
 /**

@@ -1,4 +1,4 @@
-import { matchBitwardenLoginUris } from "../../../../packages/bitwarden/src/uri";
+import { matchBitwardenLoginUris } from "@risu729/recludat-provider";
 
 /** The first input was decrypted by the local SDK boundary. */
 export function localUriVectors(uris: unknown) {

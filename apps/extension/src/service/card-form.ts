@@ -3,6 +3,7 @@ import {
   type CardFormAbstention,
   type CardFormRequest,
   type CardFormResult,
+  type GenerationOutputRejection,
   type GenerationUnavailableReason,
 } from "@pateat/contracts";
 import type { ServiceConnection } from "./runtime";
@@ -24,9 +25,23 @@ export type CardFormOutcome =
         | TransportFailure
         | "timeout"
         | "device-rejected";
+      /**
+       * For `invalid-output`, which check refused the model's answer, as a code: the
+       * card judgement's own (`parts`, `format`…), `json`, or `schema:` and the first
+       * issue of the output format.
+       */
+      rejection?: string;
     }
   /** No paired service, and no key of this device's own to judge with (ADR 0040). */
   | { outcome: "skipped"; reason: "not-connected" };
+
+/** Which check refused the model's answer, as the `card.form` line's code. */
+const rejectionCode = (rejection: GenerationOutputRejection) =>
+  rejection.check === "plan"
+    ? rejection.reason
+    : rejection.check === "json"
+      ? "json"
+      : `schema:${rejection.issue}`;
 
 /**
  * The extension side of `POST /v1/card-forms` (ADR 0035 amendment of 2026-12-11): one
@@ -65,7 +80,12 @@ export function createCardFormService(options: {
         };
       }
       if (result.status === "abstained") return { outcome: "abstained", reason: result.reason };
-      if (result.status === "failed") return { outcome: "failed", reason: result.error };
+      if (result.status === "failed")
+        return {
+          outcome: "failed",
+          reason: result.error,
+          ...(result.rejection ? { rejection: rejectionCode(result.rejection) } : {}),
+        };
       // A model call reaches here only when the transport makes no device calls.
       if (result.status === "model-call")
         return { outcome: "failed", reason: "unexpected-response" };

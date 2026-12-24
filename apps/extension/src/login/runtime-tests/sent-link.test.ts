@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseLoginRecipe } from "@pateat/contracts";
 import type { CodeWaitHandle, CodeWaitResult, CodeWaits } from "../../service/code-waits";
 import type { LoginReport } from "../runtime/report";
+import { RemoteReadError } from "../vault";
 const fake = await vi.hoisted(async () => (await import("./browser-fake")).createBrowserFake());
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
 vi.stubEnv("MODE", "production");
@@ -175,7 +176,7 @@ describe("signing in with a link sent by email (ADR 0092, delivery 8)", () => {
       expect(logged).not.toContain(secret);
   }, 10_000);
 
-  it("never takes it again in an automatic login after a logout (ADR 0062)", async () => {
+  it("takes it again in the automatic login after a logout (ADR 0062; owner, 2026-12-20)", async () => {
     pressSends();
     const waits = codeWaits();
     const { h } = signIn(waits);
@@ -191,17 +192,40 @@ describe("signing in with a link sent by email (ADR 0092, delivery 8)", () => {
       timeout: 6_000,
     });
     await vi.waitFor(async () => expect(await h.login.active()).toBe(false));
-    // After a logout the email-only page shows again: the login is not started again.
+    // After a logout the email-only page shows again in that tab: it logs in again, as a
+    // password site does, and the site sends a new link.
     fake.state.observedPath = "/signin";
     fake.state.pageUrl = `${origin}/signin`;
     fake.state.present = new Set(["email", "continue"]);
     const pressed = presses();
-    expect(await h.hello({ documentId: "logged-out-document" })).toMatchObject({
-      ok: false,
-      reason: "no-route",
+    expect(await h.hello({ documentId: "logged-out-document" })).toEqual({ ok: true });
+    await vi.waitFor(() => expect(fake.state.tabUpdates).toHaveLength(2), { timeout: 6_000 });
+    expect(presses()).toBe(pressed + 1);
+    expect(waits.registerCodeWait).toHaveBeenCalledTimes(2);
+    expect(waits.pressedAtRegister).toEqual([0, 1]);
+    expect(status()).toMatchObject([
+      { route: "sent", document: { documentId: "logged-out-document" } },
+    ]);
+    // It signs in again and the site logs out at once: ADR 0062's limit of two counted
+    // logins in 10 minutes makes the tab ask, and no third mail is sent.
+    fake.state.tabUrls = {};
+    fake.state.observedPath = "/home";
+    fake.state.pageUrl = `${origin}/home`;
+    fake.state.present = new Set(["logout"]);
+    await h.hello({ documentId: "signed-in-again", url: `${origin}/home` }, false);
+    await vi.waitFor(() => expect(status()).toMatchObject([{ state: "authenticated" }]), {
+      timeout: 6_000,
     });
-    expect(presses()).toBe(pressed);
-    expect(waits.registerCodeWait).toHaveBeenCalledTimes(1);
+    await vi.waitFor(async () => expect(await h.login.active()).toBe(false));
+    fake.state.observedPath = "/signin";
+    fake.state.pageUrl = `${origin}/signin`;
+    fake.state.present = new Set(["email", "continue"]);
+    expect(await h.hello({ documentId: "logged-out-again" })).toMatchObject({
+      ok: false,
+      reason: "relogin-limit",
+    });
+    expect(presses()).toBe(pressed + 1);
+    expect(waits.registerCodeWait).toHaveBeenCalledTimes(2);
   }, 10_000);
 
   it.each<[string, () => void, Partial<Extract<CodeWaitResult, { kind: "link" }>>, string]>([
@@ -245,6 +269,37 @@ describe("signing in with a link sent by email (ADR 0092, delivery 8)", () => {
       });
       expect(fake.state.tabUpdates).toEqual([]);
       expect(JSON.stringify(report.mock.calls)).not.toContain("magic");
+    },
+    10_000,
+  );
+
+  it.each([
+    ["never opens it when a remote vault does not give", new RemoteReadError(true), 0],
+    ["still opens it when the local vault cannot read", new Error("synthetic failure"), 1],
+  ])(
+    "%s the username to compare",
+    async (_name, failure, opened) => {
+      pressSends();
+      const arrived = Promise.withResolvers<void>();
+      const waits = codeWaits(async () => {
+        await arrived.promise;
+        return linked({ recipient: "someone@example.com" });
+      });
+      const { h, report } = signIn(waits);
+      expect(await h.hello()).toEqual({ ok: true });
+      await vi.waitFor(() => expect(status()).toMatchObject([{ state: "watching" }]), {
+        timeout: 6_000,
+      });
+      h.fields.mockRejectedValue(failure);
+      arrived.resolve();
+      await vi.waitFor(
+        () =>
+          expect(waitReports(report).at(-1)).toEqual(
+            opened ? ["opened", "via-site"] : ["ended", "recipient-unread"],
+          ),
+        { timeout: 6_000 },
+      );
+      expect(fake.state.tabUpdates).toHaveLength(opened);
     },
     10_000,
   );

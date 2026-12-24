@@ -1,20 +1,38 @@
-import { namesPasskey, registersPasskey } from "@pateat/contracts";
-import { readingPage } from "../page/shadow";
+import {
+  headingNamesPasskey,
+  headingPasskeyButton,
+  namesPasskey,
+  registersPasskey,
+} from "@pateat/contracts";
+import { queryAll, readingPage } from "../page/shadow";
 import { redactsPath } from "./path";
 import type { ObservationResult, Chosen } from "./extract-types";
 import { maxCandidates, fillTypes, enabled } from "./extract-controls";
 import { locatorIndex, locate } from "./extract-locators";
 import { describeAll } from "./extract-candidates";
 import { observe } from "./extract-observe";
+import { visibleText } from "./extract-text";
+
+/** The headings the observation carries at most. */
+const MAX_HEADINGS = 8;
+/** The page's header, navigation and footer, whose headings and buttons are no step of it. */
+const pageChrome =
+  "header, nav, footer, [role~='banner' i], [role~='navigation' i], [role~='contentinfo' i]";
 
 /** A button-only passkey start, using the same bounded, value-free observation as login. */
 export function extractPasskeyObservation(
   document: Document = globalThis.document,
+  /**
+   * Also a step button ("Continue", "Verify") when a heading names a passkey sign-in and no
+   * button names a passkey itself, for a recipe's start-page repair (ADR 0049 amendment of
+   * 2026-12-20). The service checks the answered button against the sent headings again.
+   */
+  options: { heading?: boolean } = {},
 ): ObservationResult {
-  return readingPage(() => readPasskey(document));
+  return readingPage(() => readPasskey(document, options.heading === true));
 }
 
-function readPasskey(document: Document): ObservationResult {
+function readPasskey(document: Document, heading: boolean): ObservationResult {
   if (!document.location) return { ok: false, reason: "unsupported-page" };
   const found = describeAll(document);
   // Any fillable or unsupported field, shadow trees' included, prevents a button-only start.
@@ -24,10 +42,22 @@ function readPasskey(document: Document): ObservationResult {
     )
   )
     return { ok: false, reason: "no-candidates" };
-  const buttons = passkeyButtons(document, found);
+  const named = passkeyButtons(document, found);
+  const buttons = named.length || !heading ? named : headingPasskeyButtons(document, found);
   if (!buttons.length || buttons.length > maxCandidates)
     return { ok: false, reason: "no-candidates" };
-  return observe(document, buttons, true);
+  const result = observe(document, buttons, true);
+  // The service checks a heading's button against the headings sent, which count the
+  // header's and navigation's too, hidden as sent: a page they would refuse is not sent.
+  if (
+    result.ok &&
+    !named.length &&
+    !result.observation.candidates.every((button) =>
+      headingPasskeyButton(button, result.observation.headings),
+    )
+  )
+    return { ok: false, reason: "no-candidates" };
+  return result;
 }
 
 /**
@@ -54,6 +84,41 @@ export function passkeyButtons(
     if (!target) return [];
     const button = { target, label: entry.draft.label };
     if (!namesPasskey(button) || registersPasskey(button)) return [];
+    return [{ form: entry.form, draft: entry.draft, target }];
+  });
+}
+
+/**
+ * The enabled buttons among `found` that only take a sign-in a step on ("Continue",
+ * "Verify"), outside the page's header, navigation and footer, on a page whose first `h1`
+ * to `h3` headings outside them name a passkey sign-in and no registration, offer or
+ * failure (`headingPasskeyButton`, ADR 0049 amendment of 2026-12-20). Read the same way
+ * the observation reads its headings, before any text is hidden.
+ */
+function headingPasskeyButtons(
+  document: Document,
+  found: readonly ReturnType<typeof describeAll>[number][],
+): Chosen[] {
+  const headings = queryAll(document, "h1, h2, h3")
+    .filter((element) => !element.closest(pageChrome))
+    .flatMap((element) => {
+      const text = visibleText(element);
+      return text ? [text] : [];
+    })
+    .slice(0, MAX_HEADINGS);
+  if (!headingNamesPasskey(headings)) return [];
+  const tokens = redactsPath(document.location.pathname);
+  const index = locatorIndex(document);
+  return found.flatMap((entry) => {
+    if (
+      entry.kind !== "candidate" ||
+      entry.draft.role !== "button" ||
+      !enabled(entry.draft.element) ||
+      entry.draft.element.closest(pageChrome)
+    )
+      return [];
+    const target = locate(entry.draft.element, index, { tokens, lasting: true, roles: true });
+    if (!target || !headingPasskeyButton({ target, label: entry.draft.label }, headings)) return [];
     return [{ form: entry.form, draft: entry.draft, target }];
   });
 }

@@ -136,6 +136,35 @@ export function detailPartsFit(
   );
 }
 /**
+ * Whether `parts` are some of the parts of one split date of `detail`, each once with a
+ * format of its own and no length, as a payment form's document that holds only a card
+ * expiry date's month, its year being in another frame (ADR 0035 amendment of
+ * 2026-12-11). Whether the parts together make the value is {@link detailPartsFit}'s
+ * question; a card number's or PIN's digit groups are never some of a value here.
+ */
+export function detailPartsWithin(
+  detail: LoginDetail,
+  parts: readonly {
+    part: DatePart | number;
+    format?: DetailPartFormat | undefined;
+    length?: number | undefined;
+  }[],
+): boolean {
+  const sets = datePartSets[detail];
+  if (!sets || !parts.length) return false;
+  const names = parts.map((entry) => entry.part);
+  return (
+    parts.every(
+      (entry) =>
+        typeof entry.part === "string" &&
+        entry.length === undefined &&
+        detailPartFormatFits(detail, entry.part, entry.format),
+    ) &&
+    unique(names.map(String)) &&
+    sets.some((set) => names.every((name) => set.includes(name as DatePart)))
+  );
+}
+/**
  * Several inputs ask for one value split over them (ADR 0061), such as a birth date's
  * year, month and day selects or a card number's four boxes; a login fills them together.
  */

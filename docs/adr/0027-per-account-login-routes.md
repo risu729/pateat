@@ -333,8 +333,10 @@ UTC).
    typing the password. The `passkey` route that answers the page's own request
    on a recipe without a passkey button is the exception
    ([ADR 0034](0034-answer-page-passkey-requests.md)).
+
 2. **The start is detected** by watching the first element of every route,
    without reading the vault, as today for one first step.
+
 3. **After each effect step** the executor checks, in order: the completion, the
    rejection, the route's next step, then a handler whose path matches and whose
    first element is present.
@@ -347,6 +349,7 @@ UTC).
    - After a click (a handler's or the `passkey` route's), the page is not
      judged while the clicked button is still there. This waits out a slow
      WebAuthn exchange or a chooser the person is answering.
+
 4. **Passkeys during a login.** For a passkey request from the tab and origin of
    a login that has not ended, the bridge uses that login's own vault item
    instead of the site default or the ADR 0021 chooser. That includes pages that
@@ -354,6 +357,7 @@ UTC).
    another origin and ended records do not count. A request this item cannot
    answer is passed to the browser or Bitwarden as today, so Pateat never signs
    in as another account.
+
 5. **Bindings** cover the recorded route's slots, not every recipe slot.
    `resolveBindingFields`, `resolveLoginPlan` and `allowed()` change from
    "exactly `recipe.slots`" to that, so the `passkey` and `sso` routes need no
@@ -1542,10 +1546,12 @@ where it says such a binding ends `challenge`, this section applies instead.
   from the built-in TOTP field or as an `otpauth://` URI, and a custom field
   holding it bare is filled by name as text, as before. The exact rule is the
   agent's, not confirmed by the owner.
+
 - **The catalog flag.** When the Worker lists an item's fields, a Text or Hidden
   custom field whose value has the key shape gets `totpSeed: true` in the field
   metadata and the settings catalog. It is a flag only: neither the value nor
   its format is carried.
+
 - **Never as text.** Generation never offers such a field as a custom-field slot
   (`customFieldOffers`). A binding that binds a slot other than `totp` to it, as
   a binding saved earlier may, is refused when the login resolves its binding,
@@ -1554,6 +1560,7 @@ where it says such a binding ends `challenge`, this section applies instead.
   next template. So is a binding of the `totp` slot to a custom field without
   the flag, which holds no key to make a code from. Behind that, the Worker
   refuses to return a flagged field's value as text (`unsupported-field`).
+
 - **The default `totp` field** (`totpFieldReference` in `packages/contracts`).
   Wherever no saved entry names a field for `totp` (the automatic binding, a
   binding built from templates and the gaps of a saved binding), the `totp` slot
@@ -1564,6 +1571,7 @@ where it says such a binding ends `challenge`, this section applies instead.
   code field generated for any matching item is filled from the flagged field of
   an item that keeps its key there. After `authenticated`, the saved or widened
   binding records the reference like any other.
+
 - **The code from a custom field.** The `totp` handler, and any fill of the
   `totp` slot bound to a custom field, makes the code from that field in the
   crypto Worker. The generator gets the trimmed value; the field's raw value
@@ -1571,17 +1579,20 @@ where it says such a binding ends `challenge`, this section applies instead.
   (`invalid-totp`) and an empty field is refused (`field-missing`). The login
   then stops as a policy change (`field-unavailable`) without typing anything
   into the page.
+
 - **Which custom fields** (Q1, owner 2026-10-23). Only a flagged Text or Hidden
   custom field holds a key. A `totp` binding that names a Boolean or Linked
   custom field, an unflagged Text or Hidden field, or the item's username or
   password still ends `challenge` (`missing-fact`) without reading it. So does a
   reference that resolves to no field or to several. The item's built-in TOTP
   field is never read instead.
+
 - **The `totp` fact.** When the `totp` field is a custom field, from the saved
   binding or by default, the fact recorded when the login starts says whether
   the account allows that field (not excluded). The built-in TOTP field does not
   count then, nor does it for a binding whose `totp` reference is refused as
   above.
+
 - **Every `totp` fill asks for a code** (Q2, owner 2026-10-23). A fill of the
   `totp` slot always asks the Worker for a code and fills it under the TOTP fill
   rule. That holds for a route step's fill as well as a handler's, so a binding
@@ -1591,6 +1602,7 @@ where it says such a binding ends `challenge`, this section applies instead.
   or the password) stops as a policy change (`field-unavailable`) instead of
   typing that value. A fill of any other slot is unchanged, apart from the
   refusal above.
+
 - "One code per login", "Code fill rule" and the rest of "Which TOTP field"
   still hold: the field is added to the plan for that login only, and a field
   excluded or removed after the handler was entered stops the login as a policy

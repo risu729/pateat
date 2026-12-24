@@ -94,6 +94,10 @@ export const cardDocumentStateSchema = v.strictObject({
         v.strictObject({
           key: v.pipe(v.string(), v.minLength(1), v.maxLength(4096)),
           role: cardFrameRoleSchema,
+          /** How many frames of the description share the key; one when left out. */
+          count: v.optional(
+            v.pipe(v.number(), v.integer(), v.minValue(2), v.maxValue(MAX_CARD_FRAMES)),
+          ),
         }),
       ),
       v.maxLength(MAX_CARD_FRAMES),

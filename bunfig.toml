@@ -5,4 +5,4 @@ exact = true
 # keep installing as locked.
 minimumReleaseAge = "1d"
 # The shared Renovate preset updates @risu729/** packages right after their release.
-minimumReleaseAgeExcludes = ["@risu729/tsconfigs"]
+minimumReleaseAgeExcludes = ["@risu729/recludat-client", "@risu729/recludat-provider", "@risu729/tsconfigs"]

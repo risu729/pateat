@@ -1,10 +1,11 @@
-/** Secret-free candidate metadata from a vault item. */
-export interface PasskeyCandidate {
-  readonly credentialId: string;
-  readonly rpId: string;
-  readonly userHandle: string | null;
-  readonly discoverable: boolean;
-  readonly counter: number;
+import {
+  matchingPasskeys,
+  type PasskeyCandidate as CredentialMetadata,
+  type PasskeyRequestScope,
+} from "@risu729/recludat-provider/webauthn";
+
+/** Pateat augments provider metadata with local policy and chooser details. */
+export interface PasskeyCandidate extends CredentialMetadata {
   /** The item is the page origin's entry in `siteDefaults`. */
   readonly preferred?: boolean;
   /**
@@ -46,26 +47,6 @@ export type Selection<TCandidate extends PasskeyCandidate> =
         | "vault-incomplete"
         | "unsupported-counter";
     };
-
-export interface PasskeyRequestScope {
-  readonly rpId: string;
-  readonly allowCredentialIds: readonly string[];
-}
-
-/** Candidates the request accepts: listed IDs, or discoverable credentials when none are listed. */
-export function matchingPasskeys<TCandidate extends PasskeyCandidate>(
-  request: PasskeyRequestScope,
-  candidates: readonly TCandidate[],
-): TCandidate[] {
-  const allowed = new Set(request.allowCredentialIds);
-  return candidates.filter(
-    (candidate) =>
-      candidate.rpId === request.rpId &&
-      (allowed.size > 0
-        ? allowed.has(candidate.credentialId)
-        : candidate.discoverable && candidate.userHandle !== null),
-  );
-}
 
 /**
  * ADR 0007 item selection. Of the credentials the request accepts, use the site default's if

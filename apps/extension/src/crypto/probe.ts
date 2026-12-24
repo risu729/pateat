@@ -1,15 +1,18 @@
 import * as v from "valibot";
-import { createBitwardenAccountMapper, type PreparedBitwardenAccount } from "@pateat/bitwarden";
-import { parsePasswordTokenOutcome } from "../../../../packages/bitwarden/src/auth-models";
+import {
+  createBitwardenAccountMapper,
+  type PreparedBitwardenAccount,
+  parsePasswordTokenOutcome,
+} from "@risu729/recludat-provider";
 import {
   accountNow,
   accountProfile,
   rawV1Account,
   rawV2Account,
   rawOrganizationAccount,
-} from "../../../../packages/bitwarden/src/__fixtures__/account";
-import { v1Email, v1Password } from "../../../../packages/bitwarden/src/__fixtures__/crypto";
-import { authPassword, pbkdf2Auth } from "../../../../packages/bitwarden/src/__fixtures__/auth";
+} from "../../test/bitwarden/account";
+import { v1Email, v1Password } from "../../test/bitwarden/crypto";
+import { authPassword, pbkdf2Auth } from "../../test/bitwarden/auth";
 import type { CryptoHost } from "./host";
 
 const schema = v.variant("action", [

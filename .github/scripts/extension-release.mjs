@@ -7,7 +7,7 @@ import { readBitwardenSdkSource } from "../../apps/extension/sdk-source.ts";
 
 const extensionPath = "apps/extension";
 const outputPath = `${extensionPath}/.output`;
-const releasePath = "dist/extension-release";
+export const releasePath = "dist/extension-release";
 const sdkRepository = "https://github.com/bitwarden/sdk-internal";
 const defaultRepository = "risu729/pateat";
 
@@ -18,13 +18,15 @@ export function releaseTag(version) {
 }
 
 /**
- * Only the production build is released: it has the fixed key and the HTTP(S) host access of
- * ADR 0050, not the probe build's local fixture host.
+ * The ordinary ZIP requires the fixed key and HTTP(S) host access from ADR 0050.
+ * No build may request native messaging (ADR 0093).
  */
 export function verifyManifest(manifest, version) {
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.version, version, "The built manifest has another version");
   assert.equal(typeof manifest.key, "string", "Release only the production build");
+  for (const grants of [manifest.permissions, manifest.optional_permissions])
+    assert(!grants?.includes("nativeMessaging"), "No build may use native messaging");
   assert.deepEqual(
     manifest.host_permissions,
     ["https://*/*", "http://*/*"],
@@ -37,11 +39,20 @@ export function sha256(contents) {
 }
 
 /**
- * The release text after release-please's changelog. The source is the tag's own GitHub
- * archive ("Source code" on the release page) and the SDK's upstream archive at the
- * commit the bundled package names (docs/sdk-source.md#release-source).
+ * The release text after release-please's changelog. Link the matching provider
+ * release and SDK source commit alongside the tag's own GitHub archive
+ * ("Source code" on the release page, docs/sdk-source.md#release-source).
  */
-export function releaseNotes({ version, revision, tag, repository, run, sdk, zip }) {
+export function releaseNotes({
+  version,
+  revision,
+  tag,
+  repository,
+  run,
+  sdk,
+  providerVersion,
+  zip,
+}) {
   const repo = `https://github.com/${repository}`;
   return `Pateat ${version} for Chrome, built from [\`${revision.slice(0, 12)}\`](${repo}/commit/${revision}) by [workflow run ${run.id}](${run.url}).
 
@@ -49,6 +60,8 @@ export function releaseNotes({ version, revision, tag, repository, run, sdk, zip
   \`chrome://extensions\` in developer mode.
 - Source: "Source code" below is the repository at \`${tag}\`, with its lockfiles and
   [build instructions](${repo}/blob/${revision}/docs/sdk-source.md#build-and-installation).
+  The [Recludat provider source for v${providerVersion}](https://github.com/risu729/recludat/archive/refs/tags/v${providerVersion}.tar.gz)
+  includes the shared WebAuthn and provider implementation.
   The bundled \`${sdk.package}@${sdk.version}\` is built from
   [bitwarden/sdk-internal at \`${sdk.revision.slice(0, 12)}\`](${sdkRepository}/tree/${sdk.revision})
   ([archive](${sdkRepository}/archive/${sdk.revision}.tar.gz)); the other packages are
@@ -69,13 +82,18 @@ function git(args) {
   return execFileSync("git", args, { encoding: "utf8" }).trim();
 }
 
-/** Pack the built extension ZIP, its digest and the release text. */
-export async function pack({ env = process.env } = {}) {
+/** Both extension artifacts must use one clean checkout and one release version. */
+export async function releaseInputs(env) {
   const revision = git(["rev-parse", "HEAD"]);
   if (env.PATEAT_REVISION) assert.equal(env.PATEAT_REVISION, revision, "Build another revision");
   assert.equal(git(["status", "--porcelain"]), "", "The checkout must be clean");
   const { version } = JSON.parse(await readFile(`${extensionPath}/package.json`, "utf8"));
-  const tag = releaseTag(version);
+  return { revision, version, tag: releaseTag(version) };
+}
+
+/** Pack the built extension ZIP, its digest and the release text. */
+export async function pack({ env = process.env } = {}) {
+  const { revision, version, tag } = await releaseInputs(env);
   const manifestPath = `${outputPath}/chrome-mv3/manifest.json`;
   verifyManifest(JSON.parse(await readFile(manifestPath, "utf8")), version);
   const zipName = `pateat-${version}-chrome.zip`;
@@ -84,7 +102,7 @@ export async function pack({ env = process.env } = {}) {
     (await stat(zipPath)).mtimeMs >= (await stat(manifestPath)).mtimeMs,
     `${zipPath} is older than the build; run mise run //apps/extension:zip`,
   );
-  const { version: sdkVersion, revision: sdkRevision } = readBitwardenSdkSource();
+  const { version: sdkVersion, revision: sdkRevision, providerVersion } = readBitwardenSdkSource();
   const sdk = { package: "@bitwarden/sdk-internal", version: sdkVersion, revision: sdkRevision };
 
   // Never merge an earlier release into this one.
@@ -105,7 +123,7 @@ export async function pack({ env = process.env } = {}) {
   await writeFile(`${releasePath}/SHA256SUMS`, `${zip.sha256}  ${zip.name}\n`);
   await writeFile(
     `${releasePath}/notes.md`,
-    releaseNotes({ version, revision, tag, repository, run, sdk, zip }),
+    releaseNotes({ version, revision, tag, repository, run, sdk, providerVersion, zip }),
   );
   if (env.GITHUB_OUTPUT)
     await appendFile(env.GITHUB_OUTPUT, `version=${version}\ntag=${tag}\n`, "utf8");

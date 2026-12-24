@@ -195,6 +195,8 @@ export function createRuntimeTestHarness(fake: ReturnType<typeof createBrowserFa
       bindingSnapshotCurrent?: Parameters<typeof createLoginRuntime>[1]["bindingSnapshotCurrent"];
       /** Automatic vault sync (ADR 0025). */
       vault?: Parameters<typeof createLoginRuntime>[1]["vault"];
+      /** Reads the usernames compared with a page together, as a vault that is not local. */
+      usernames?: Parameters<typeof createLoginRuntime>[1]["usernames"];
       /** Receives the runtime's reports for the local log, without page URLs unless `urls`. */
       report?: (report: LoginReport) => void;
       urls?: boolean;
@@ -478,6 +480,7 @@ export function createRuntimeTestHarness(fake: ReturnType<typeof createBrowserFa
       sites: createLoginSites(store),
       recipes,
       ...(live.uris ? { uris: live.uris } : {}),
+      ...(live.usernames ? { usernames: live.usernames } : {}),
       ...(live.generation ? { generation: live.generation } : {}),
       ...(live.repairs ? { repairs: live.repairs } : {}),
       ...(live.passkeys ? { passkeys: live.passkeys } : {}),

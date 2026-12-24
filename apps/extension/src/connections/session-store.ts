@@ -1,4 +1,4 @@
-import { normalizeBitwardenProfile, type BitwardenProfile } from "@pateat/bitwarden";
+import { normalizeBitwardenProfile, type BitwardenProfile } from "@risu729/recludat-provider";
 import {
   createVaultDatabase,
   PROVIDER_SESSIONS_STORE,

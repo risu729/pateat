@@ -45,7 +45,7 @@ import type { PersonStep } from "./types";
 import type { SentCodeWait } from "./sent-code";
 
 export function createRuntimeState(settings: SettingsRuntime, options: LoginRuntimeOptions) {
-  const { fields, sites, recipes = noLoginRecipes, uris, generation, repairs } = options;
+  const { fields, usernames, sites, recipes = noLoginRecipes, uris, generation, repairs } = options;
 
   /** Account switches' and the browser session's picks (ADR 0063). */
   const accountPicks = createAccountPicks();
@@ -551,6 +551,7 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
     settings,
     options,
     fields,
+    usernames,
     sites,
     recipes,
     uris,

@@ -4,7 +4,8 @@ import { defineExtensionMessaging } from "@webext-core/messaging";
  * Messages to the background service worker, carried by `@webext-core/messaging`. A key
  * names the area that answers; its data is that area's own request, whose `type` still
  * picks the operation. The map types neither end: the background checks the sender and
- * parses each request with Valibot, and each sender parses the answer.
+ * parses each request with Valibot, and each sender parses the answer. `regex` alone goes
+ * the other way, from the managed build's background to its offscreen document.
  *
  * The background's sends to a tab stay raw, since they address one document by
  * `documentId` and the library's tab send takes only a tab and frame. So do the Ports and
@@ -25,6 +26,8 @@ export interface BackgroundProtocol {
   card(request: unknown): unknown;
   /** `passkey.*`, from the passkey relay and the probe build's controls. */
   passkey(request: unknown): unknown;
+  /** Managed build only, from the background to `regex-offscreen.html`. */
+  regex(request: unknown): unknown;
   /** Probe build only, from the crypto probe page. */
   "setup.probe"(request: unknown): unknown;
   /** Probe build only, from the crypto probe page. */

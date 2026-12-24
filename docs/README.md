@@ -145,6 +145,7 @@ reason when the amendment changes a recorded owner instruction.
 - [0091: Chosen characters of a secret](adr/0091-chosen-characters-of-a-secret.md)
 - [0092: Codes and sign-in links sent to the person, through fumi](adr/0092-codes-and-links-sent-to-the-person.md)
 - [0093: Use Recludat in a managed browser](adr/0093-recludat-managed-vault.md)
+- [0094: Share the provider and managed client through Recludat packages](adr/0094-recludat-packages.md)
 
 This layout follows the useful separation in
 [Kogane ADR 0041](https://github.com/risu729/kogane/blob/main/docs/adr/0041-documentation-scope.md),

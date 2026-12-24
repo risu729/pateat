@@ -1,7 +1,8 @@
 # Third-party notices
 
 The extension includes the selected shadcn/ui Base UI Button adaptation. Its
-local cryptographic host and synthetic compatibility probes use the official
+local cryptographic host and synthetic compatibility probes use the Recludat
+provider, the official
 Bitwarden OSS SDK, OTPAuth, Noble hashes, Noble curves, tldts and tldts-core,
 cbor2 and @cto.af/wtf8, its IndexedDB access uses idb, its IDs use uuid, its
 popup decodes domain names with punycode.js, and its messages to the background

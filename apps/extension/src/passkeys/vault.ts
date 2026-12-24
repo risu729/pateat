@@ -1,3 +1,4 @@
+import { fromBase64Url, toBase64Url } from "@risu729/recludat-provider/webauthn";
 import {
   connectionUse,
   getItemEligibility,
@@ -13,13 +14,12 @@ import {
   type LocalSettings,
 } from "@pateat/contracts";
 import type { ConnectionRuntime } from "../connections/runtime";
-import type { LoginUsernameSource } from "../login/vault";
+import { RemoteReadError, type LoginUsernameSource } from "../login/vault";
 import type { PasskeyMatches } from "../crypto/passkey";
 import type { VaultResult } from "../vault/record";
-import { fromBase64Url, toBase64Url } from "./encoding";
 import { needsRelatedOrigins, type RelatedOrigins } from "./related-origins";
 import { rpIdsFor } from "./rp-id";
-import type { PasskeyItem, PasskeySource } from "./runtime";
+import type { PasskeyItem, PasskeyPageRequest, PasskeySource } from "./runtime";
 import type { PasskeyCandidate, PasskeyCandidates } from "./select";
 
 /** A stored vault passkey, bound to the snapshot and settings revision it was found in. */
@@ -284,22 +284,96 @@ export function createVaultPasskeyFinder(
   };
 }
 
-/**
- * Vault-backed passkey source. Signing happens in the crypto Worker and only while the settings
- * revision, snapshot and item eligibility that produced the candidate still hold. With
- * `readUsernames`, it also reads the login usernames of candidates' items that a page's
- * shown address is compared with (ADR 0028 amendment of 2026-11-17).
- */
+/** Where passkeys are found and signed: this device's open vaults, or a managed browser's. */
+export interface PasskeyVault extends Pick<
+  PasskeySource<VaultPasskeyCandidate>,
+  "rpIds" | "verifyMasterPassword" | "sign"
+> {
+  find: PasskeyFinder;
+  /** Its reads can fail: then nothing is known, where a local vault has no value to give. */
+  remote?: true;
+  /** The login usernames of items of one connection, for a page's shown address. */
+  usernames?(
+    ...request: [...Parameters<LoginUsernameSource>, AbortSignal, PasskeyPageRequest]
+  ): ReturnType<LoginUsernameSource>;
+}
+
+/** This device's vaults. Signing happens in the crypto Worker. */
+function localPasskeyVault(
+  connections: Pick<ConnectionRuntime, "registry" | "vaultFor">,
+  usernames?: LoginUsernameSource,
+): PasskeyVault {
+  const managerFor = vaultManagerFor(connections);
+  return {
+    find: createVaultPasskeyFinder(connections),
+    ...(usernames ? { usernames: (connection, ids) => usernames(connection, ids) } : {}),
+    async rpIds(item) {
+      const vault = await managerFor(item.connectionId);
+      const listed = await vault?.manager.passkeyRpIds(vault.handle, item.itemId);
+      return listed?.ok && listed.data.connectionId === item.connectionId
+        ? listed.data.rpIds
+        : undefined;
+    },
+    async verifyMasterPassword(candidate, password) {
+      const vault = await managerFor(candidate.connectionId);
+      // The account the candidate was found in must still be the open one.
+      if (
+        !vault ||
+        vault.handle.snapshotId !== candidate.snapshotId ||
+        vault.handle.userId !== candidate.userId
+      )
+        throw new Error("passkey-unavailable");
+      const checked = await vault.manager.verifyMasterPassword(vault.handle, password);
+      if (!checked.ok) throw new Error("passkey-unavailable");
+      return checked.data.matches;
+    },
+    async sign(candidate, authenticatorData, clientDataHash) {
+      const vault = await managerFor(candidate.connectionId);
+      if (!vault) throw new Error("passkey-unavailable");
+      const signed = await vault.manager.signPasskey(vault.handle, {
+        itemId: candidate.itemId,
+        credentialId: candidate.credentialId,
+        rpId: candidate.rpId,
+        authenticatorData: toBase64Url(authenticatorData),
+        clientDataHash: toBase64Url(clientDataHash),
+      });
+      if (
+        !signed.ok ||
+        signed.data.connectionId !== candidate.connectionId ||
+        signed.data.userId !== candidate.userId ||
+        signed.data.snapshotId !== candidate.snapshotId ||
+        signed.data.itemId !== candidate.itemId
+      )
+        throw new Error("passkey-unavailable");
+      const signature = fromBase64Url(signed.data.signature);
+      if (!signature) throw new Error("passkey-unavailable");
+      return signature;
+    },
+  };
+}
+
+/** The passkeys of this device's vaults; `usernames` reads their items' login usernames. */
 export function createVaultPasskeySource(
   connections: Pick<ConnectionRuntime, "settings" | "registry" | "vaultFor">,
-  readUsernames?: LoginUsernameSource,
+  usernames?: LoginUsernameSource,
+): PasskeySource<VaultPasskeyCandidate> {
+  return createPasskeySource(connections.settings, localPasskeyVault(connections, usernames));
+}
+
+/**
+ * Vault-backed passkey source. It signs only while the settings revision, snapshot and item
+ * eligibility that produced the candidate still hold. It also reads the login usernames of
+ * candidates' items that a page's shown address is compared with, where the vault gives
+ * them (ADR 0028 amendment of 2026-11-17).
+ */
+export function createPasskeySource(
+  settings: Pick<ConnectionRuntime["settings"], "read" | "handle">,
+  vault: PasskeyVault,
 ): PasskeySource<VaultPasskeyCandidate> {
   const read = async () => {
-    const saved = await connections.settings.handle({ version: 1, type: "settings.get" });
+    const saved = await settings.handle({ version: 1, type: "settings.get" });
     return saved.ok ? saved : undefined;
   };
-  const managerFor = vaultManagerFor(connections);
-  const find = createVaultPasskeyFinder(connections);
   const current = (saved: Settings | undefined, candidate: VaultPasskeyCandidate) => {
     const connection = saved?.catalog.connections.find(
       (entry) => entry.id === candidate.connectionId,
@@ -322,7 +396,7 @@ export function createVaultPasskeySource(
       // Every HTTPS page can ask. Reading the catalog restores each registered vault, so an
       // unsupported hostname, or settings with no enabled connection, stop at the metadata
       // read.
-      const metadata = await connections.settings.read().catch(() => undefined);
+      const metadata = await settings.read().catch(() => undefined);
       if (!metadata || !isSupportedSite(origin)) return undefined;
       if (!metadata.settings.accountPolicies.some((entry) => entry.enabled))
         return { candidates: [], complete: true };
@@ -332,22 +406,25 @@ export function createVaultPasskeySource(
         saved,
         origin,
         rpId,
-        find,
+        find: vault.find,
         ...(only ? { only } : {}),
       });
     },
-    async loginUsernames(candidates) {
+    async loginUsernames(candidates, signal, page) {
       const names: (string | undefined)[] = candidates.map(() => undefined);
-      const saved = readUsernames ? await read() : undefined;
-      if (!readUsernames || !saved) return names;
-      const { settings } = saved.snapshot;
+      if (!vault.usernames) return names;
+      const saved = await read();
+      if (vault.remote && !candidates.every((candidate) => current(saved, candidate)))
+        throw new RemoteReadError(false);
+      if (!saved) return names;
+      const live = saved.snapshot.settings;
       const { catalog } = saved;
       // Read as a fill would be (ADR 0080): under the settings the candidate was found in,
       // for an eligible item whose login username is an allowed field.
       const wanted = new Map<string, number[]>();
       for (const [index, candidate] of candidates.entries()) {
         const eligibility = getItemEligibility(
-          settings,
+          live,
           catalog,
           candidate.connectionId,
           candidate.itemId,
@@ -356,13 +433,7 @@ export function createVaultPasskeySource(
           !current(saved, candidate) ||
           !eligibility.eligible ||
           !eligibility.fieldIds.includes("login.username") ||
-          isFieldExcluded(
-            settings,
-            catalog,
-            candidate.connectionId,
-            candidate.itemId,
-            "login.username",
-          )
+          isFieldExcluded(live, catalog, candidate.connectionId, candidate.itemId, "login.username")
         )
           continue;
         wanted.getOrInsertComputed(candidate.connectionId, () => []).push(index);
@@ -372,7 +443,12 @@ export function createVaultPasskeySource(
         if (!connection) continue;
         const itemIds = [...new Set(indexes.map((index) => candidates[index]!.itemId))];
         // oxlint-disable-next-line no-await-in-loop -- a vault's Worker takes one job at a time
-        const usernames = await readUsernames(connection, itemIds).catch(() => undefined);
+        const usernames = await vault
+          .usernames(connection, itemIds, signal, page)
+          .catch((error: unknown) => {
+            if (error instanceof RemoteReadError) throw error;
+            return undefined;
+          });
         for (const index of indexes) {
           const name = usernames?.[candidates[index]!.itemId];
           if (name) names[index] = name;
@@ -380,48 +456,18 @@ export function createVaultPasskeySource(
       }
       return names;
     },
-    async rpIds(item) {
-      const vault = await managerFor(item.connectionId);
-      const listed = await vault?.manager.passkeyRpIds(vault.handle, item.itemId);
-      return listed?.ok && listed.data.connectionId === item.connectionId
-        ? listed.data.rpIds
-        : undefined;
-    },
-    async verifyMasterPassword(candidate, password) {
-      const vault = await managerFor(candidate.connectionId);
-      // The account the candidate was found in must still be the open one.
-      if (
-        !vault ||
-        vault.handle.snapshotId !== candidate.snapshotId ||
-        vault.handle.userId !== candidate.userId
-      )
-        throw new Error("passkey-unavailable");
-      const checked = await vault.manager.verifyMasterPassword(vault.handle, password);
-      if (!checked.ok) throw new Error("passkey-unavailable");
-      return checked.data.matches;
-    },
-    async sign(candidate, authenticatorData, clientDataHash) {
+    ...(vault.rpIds ? { rpIds: vault.rpIds } : {}),
+    ...(vault.verifyMasterPassword ? { verifyMasterPassword: vault.verifyMasterPassword } : {}),
+    async sign(candidate, authenticatorData, clientDataHash, signal, page) {
       if (!current(await read(), candidate)) throw new Error("passkey-stale");
-      const vault = await managerFor(candidate.connectionId);
-      if (!vault) throw new Error("passkey-unavailable");
-      const signed = await vault.manager.signPasskey(vault.handle, {
-        itemId: candidate.itemId,
-        credentialId: candidate.credentialId,
-        rpId: candidate.rpId,
-        authenticatorData: toBase64Url(authenticatorData),
-        clientDataHash: toBase64Url(clientDataHash),
-      });
-      if (
-        !signed.ok ||
-        signed.data.connectionId !== candidate.connectionId ||
-        signed.data.userId !== candidate.userId ||
-        signed.data.snapshotId !== candidate.snapshotId ||
-        signed.data.itemId !== candidate.itemId ||
-        !current(await read(), candidate)
-      )
-        throw new Error("passkey-unavailable");
-      const signature = fromBase64Url(signed.data.signature);
-      if (!signature) throw new Error("passkey-unavailable");
+      const signature = await vault.sign(
+        candidate,
+        authenticatorData,
+        clientDataHash,
+        signal,
+        page,
+      );
+      if (!current(await read(), candidate)) throw new Error("passkey-unavailable");
       return signature;
     },
   };

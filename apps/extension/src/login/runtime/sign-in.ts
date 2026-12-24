@@ -38,6 +38,7 @@ import { allowed } from "./plan-2";
 import { learn } from "./judge";
 import { watchedCode } from "./watched-code";
 import { sentCodeLeft } from "./sent-code";
+import { readField } from "./field-read";
 import type { Runtime } from "./state";
 
 /**
@@ -297,7 +298,7 @@ export async function readSignInState(
       ({ username } = kept);
     else {
       try {
-        username = await rt.fields({
+        username = await readField(rt, run, {
           account: metadata.account,
           connection: authorized.connection,
           fieldId: usernameField,

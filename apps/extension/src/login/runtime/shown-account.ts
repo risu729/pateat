@@ -1,5 +1,6 @@
 import type { LoginOperation } from "@pateat/contracts";
-import { loginFillsUsername, loginUsernameFieldId } from "../vault";
+import { loginFillsUsername, loginUsernameFieldId, RemoteReadError } from "../vault";
+import { readField } from "./field-read";
 import { timed } from "./spans";
 import type { Authorized, Execution } from "./types";
 import type { Runtime } from "./state";
@@ -10,7 +11,8 @@ import type { Runtime } from "./state";
  * not compared). A step that fills a secret but not the username, such as a password page
  * for a remembered account, must not show another account (owner decision, 2026-10-11);
  * nor must the page of the press a login that started at a `passkey` handler makes there
- * (ADR 0049 amendment of 2026-12-19).
+ * (ADR 0049 amendment of 2026-12-19). Throws `RemoteReadError` when a remote source did
+ * not give it, as such a source fails more often: the step must not go on uncompared.
  */
 export async function shownAccountUsername(
   rt: Runtime,
@@ -38,9 +40,10 @@ export async function shownAccountUsername(
   if (!fieldId) return undefined;
   try {
     return await timed(rt, run, "vaultMs", () =>
-      rt.fields({ account: run.metadata.account, connection, fieldId }),
+      readField(rt, run, { account: run.metadata.account, connection, fieldId }),
     );
-  } catch {
+  } catch (error) {
+    if (error instanceof RemoteReadError) throw error;
     return undefined;
   }
 }

@@ -231,6 +231,159 @@ export function registerRepairCases({
     ).toEqual({ version: 1, status: "recipe", change });
   });
 
+  it("adds the step button under a heading that names a passkey as a passkey handler (ADR 0049 amendment of 2026-12-20)", async () => {
+    const device = await owner();
+    const { change, layout } = await storedRecipe(device);
+    // Rakuten's /session/upgrade, 2026-12-20: a remembered account's passkey page, whose
+    // heading names the passkey and whose button reads only "Continue".
+    const passkeyPage = {
+      ...observation("/login", [
+        element("continue", "button", "Continue"),
+        element("language", "button", "Language"),
+      ]),
+      headings: ['Continue with "Passkey"'],
+    };
+    const send = (button: string) => {
+      state.replies.push({
+        text: JSON.stringify({
+          result: {
+            decision: "plan",
+            pageKind: "sign-in",
+            irreversible: "no",
+            fields: [],
+            action: { candidate: button, purpose: "submit" },
+            passkeyButton: button,
+          },
+        }),
+      });
+      return post(device, "/v1/recipes/generate", {
+        version: 1,
+        observation: passkeyPage,
+        slots: [],
+        passkeyOnly: true,
+        signedIn: false,
+        repair: { recipeId: change.recipeId, revision: 2 },
+      });
+    };
+    const answered = (await (await send("continue")).json()) as RecipeGenerationResult;
+    const layouts = layoutsOf(answered);
+    // The layout keeps its steps and gains the handler; no layout is added.
+    expect(layouts.map((entry) => [entry.key, entry.steps.length, entry.handlers])).toEqual([
+      [layout, 4, [{ kind: "passkey", path: "/login", target: { by: "id", value: "continue" } }]],
+    ]);
+    expect(answered).toMatchObject({ change: { revision: 3 } });
+    expect((await logRows(device.ownerId)).at(-1)).toMatchObject({
+      recipe_id: change.recipeId,
+      base_revision: 2,
+      revision: 3,
+    });
+    // Another device's answer that names "Language" is refused, and writes nothing.
+    const otherId = `device-${crypto.randomUUID()}`;
+    const otherToken = createDeviceToken();
+    await env.DB.prepare(
+      "INSERT INTO devices (id, owner_id, profile_id, token_hash, created_at, last_used_at) VALUES (?, ?, ?, ?, ?, ?)",
+    )
+      .bind(
+        otherId,
+        device.ownerId,
+        device.ownerId,
+        await hashDeviceToken(otherToken),
+        Date.now(),
+        Date.now(),
+      )
+      .run();
+    state.replies.push({
+      text: JSON.stringify({
+        result: {
+          decision: "plan",
+          pageKind: "sign-in",
+          irreversible: "no",
+          fields: [],
+          action: { candidate: "language", purpose: "submit" },
+          passkeyButton: "language",
+        },
+      }),
+    });
+    const refused = await post(
+      { ...device, deviceId: otherId, token: otherToken },
+      "/v1/recipes/generate",
+      {
+        version: 1,
+        observation: passkeyPage,
+        slots: [],
+        passkeyOnly: true,
+        signedIn: false,
+        repair: { recipeId: change.recipeId, revision: 3 },
+      },
+    );
+    expect(await refused.json()).toMatchObject({ status: "failed", error: "invalid-output" });
+    expect(
+      await rows(
+        "SELECT revision FROM recipe_heads WHERE owner_id = ? AND recipe_id = ?",
+        device.ownerId,
+        change.recipeId,
+      ),
+    ).toEqual([{ revision: 3 }]);
+  });
+
+  it("adds no passkey handler for a page answered as no sign-in, nor beside one the layout has", async () => {
+    const device = await owner();
+    const { change } = await storedRecipe(device);
+    const passkeyPage = {
+      ...observation("/login", [element("continue", "button", "Continue")]),
+      headings: ['Continue with "Passkey"'],
+    };
+    // A step-up before an action, answered as a confirmation: nothing is written.
+    state.replies.push({
+      text: JSON.stringify({
+        result: {
+          decision: "plan",
+          pageKind: "confirm",
+          irreversible: "no",
+          fields: [],
+          action: { candidate: "continue", purpose: "submit" },
+          passkeyButton: "continue",
+        },
+      }),
+    });
+    const response = await post(device, "/v1/recipes/generate", {
+      version: 1,
+      observation: passkeyPage,
+      slots: [],
+      passkeyOnly: true,
+      signedIn: false,
+      repair: { recipeId: change.recipeId, revision: 2 },
+    });
+    expect(await response.json()).toEqual({ version: 1, status: "recipe", change });
+  });
+
+  it("refuses a heading's step button on a page without a recipe (ADR 0053)", async () => {
+    const device = await owner();
+    state.replies.push({
+      text: JSON.stringify({
+        result: {
+          decision: "plan",
+          pageKind: "sign-in",
+          irreversible: "no",
+          fields: [],
+          action: { candidate: "continue", purpose: "submit" },
+          passkeyButton: "continue",
+        },
+      }),
+    });
+    const response = await post(device, "/v1/recipes/generate", {
+      version: 1,
+      observation: {
+        ...observation("/passkey-start", [element("continue", "button", "Continue")]),
+        headings: ['Continue with "Passkey"'],
+      },
+      slots: [],
+      passkeyOnly: true,
+      signedIn: false,
+    });
+    expect(await response.json()).toMatchObject({ status: "failed", error: "invalid-output" });
+  });
+
   it("adds a layout that continues a later step's page from the step before it", async () => {
     const device = await owner();
     const { change, layout } = await storedRecipe(device);

@@ -1,5 +1,8 @@
 import * as v from "valibot";
-import { admitPreparedBitwardenAccount, type PreparedBitwardenAccount } from "@pateat/bitwarden";
+import {
+  admitPreparedBitwardenAccount,
+  type PreparedBitwardenAccount,
+} from "@risu729/recludat-provider";
 import type { OpenedHostSession } from "../crypto/host";
 import type { HostUnlock } from "../crypto/wire";
 import {

@@ -7,7 +7,7 @@ import {
   type LocalCryptoSession,
   type PreparedBitwardenAccount,
   type LocalVaultMetadata,
-} from "@pateat/bitwarden";
+} from "@risu729/recludat-provider";
 import {
   ARGON2ID_JOB_BUDGET_MS,
   boundedMessage,

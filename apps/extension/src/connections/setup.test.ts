@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, vi } from "vitest";
-import { createBitwardenTransport, type BitwardenProfile } from "@pateat/bitwarden";
+import { createBitwardenTransport, type BitwardenProfile } from "@risu729/recludat-provider";
 import { createVaultSyncRecords, type VaultApplyHold } from "./auto-sync";
 import { createConnectionSetupService } from "./setup";
 import type {
@@ -7,13 +7,9 @@ import type {
   ConnectionSetupDependencies,
   SetupBegin,
 } from "./types";
-import {
-  accountNow,
-  accountProfile,
-  accountUserId,
-} from "../../../../packages/bitwarden/src/__fixtures__/account";
-import { rawCustomAccount } from "../../../../packages/bitwarden/src/__fixtures__/connection";
-import { v1Email, v1Password } from "../../../../packages/bitwarden/src/__fixtures__/crypto";
+import { accountNow, accountProfile, accountUserId } from "../../test/bitwarden/account";
+import { rawCustomAccount } from "../../test/bitwarden/connection";
+import { v1Email, v1Password } from "../../test/bitwarden/crypto";
 import { activeEntry, lockedEntry } from "../vault/__fixtures__/vault";
 import type { VaultEntry } from "../vault/record";
 import { createProviderSessions } from "./sessions";

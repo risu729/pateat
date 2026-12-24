@@ -14,20 +14,20 @@ config_roots = [
 ]
 
 [tools]
-aube = "v2.12.1"
+aube = "2.13.0"
 # Writes bun.lock (ADR 0032) and runs the inference benchmark and the Formasaurus import.
 bun = "1.5.0"
 node = "26.15.1"
 hk = "2.18.0"
-"npm:oxlint" = "1.98.0"
+"npm:oxlint" = "1.99.0"
 "npm:typescript" = "7.1.2"
-"aqua:oxc-project/oxc/oxfmt" = "0.83.0"
+"aqua:oxc-project/oxc/oxfmt" = "0.84.0"
 arbitre = "v3.1.0"
 shellcheck = "0.12.0"
 shfmt = "3.15.0"
 gh-actions-lock = "0.5.1"
-tombi = "1.12.1"
-rumdl = "v0.3.4"
+tombi = "1.12.2"
+rumdl = "0.4.3"
 "aqua:owenlamont/ryl" = "0.30.1"
 pkl = "0.33.2"
 betterleaks = "v2.0.3"
@@ -78,7 +78,7 @@ depends = [
 run = "node scripts/check-docs.mjs"
 
 [tasks."check:sdk-source"]
-description = "Validate installed SDK metadata and render exact source notices."
+description = "Validate provider and SDK notices and check the managed client bundle."
 run = "node scripts/check-sdk-source.mjs"
 
 [tasks."test:tools"]

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { domainKey } from "@pateat/bitwarden";
+import { domainKey } from "@risu729/recludat-provider";
 import { linkRefusal, namedHosts, namesReturnPath, type OnSite } from "./entry";
 
 // Synthetic sites only. The worker compares registrable domains; here the site is every

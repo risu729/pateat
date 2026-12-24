@@ -6,6 +6,7 @@ import {
   type LoginStep,
 } from "@pateat/contracts";
 import type { LoginReport } from "../runtime/report";
+import { RemoteReadError } from "../vault";
 import { handlerReadiness, loginReadiness } from "../wire";
 const fake = await vi.hoisted(async () => (await import("./browser-fake")).createBrowserFake());
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
@@ -189,6 +190,20 @@ describe("a login that starts at a passkey handler its page shows alone (ADR 004
     });
     expect(seen).toEqual(["me@example.com"]);
   }, 20_000);
+  it.each([true, false])(
+    "ends without a press when a remote vault gives no username (expired: %s)",
+    async (expired) => {
+      shows(["Verify"]);
+      const { h, handlerHello } = start([remembered()]);
+      h.fields.mockRejectedValue(new RemoteReadError(expired));
+      expect(await handlerHello()).toEqual({ ok: true });
+      await vi.waitFor(() => expect(status()).toMatchObject([{ outcome: "policy-changed" }]), {
+        timeout: 10_000,
+      });
+      expect(executed()).toEqual([]);
+    },
+    20_000,
+  );
   it("ends as wrong-account without a press when the page shows another account", async () => {
     shows(["Verify"]);
     fake.state.executeReply = { ok: false, reason: "wrong-account" };

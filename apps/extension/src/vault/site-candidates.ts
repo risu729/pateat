@@ -1,4 +1,4 @@
-import { maxTargetUrlLength } from "@pateat/bitwarden";
+import { maxTargetUrlLength } from "@risu729/recludat-provider/metadata";
 import {
   connectionUse,
   getItemEligibility,

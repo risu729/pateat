@@ -1,4 +1,4 @@
-import type { BitwardenProfile } from "@pateat/bitwarden";
+import type { BitwardenProfile } from "@risu729/recludat-provider";
 import {
   customFieldReviewFor,
   customFieldReviewState,
@@ -15,8 +15,8 @@ import {
 } from "@pateat/contracts";
 import type { VaultEntry } from "../vault/record";
 import type { ConnectionPolicy } from "./types";
-import { cipherFieldEvidence, type ItemEvidence } from "./field-evidence";
-export type { ItemEvidence } from "./field-evidence";
+import { cipherFieldEvidence, type ItemEvidence } from "@risu729/recludat-provider/field-evidence";
+export type { ItemEvidence } from "@risu729/recludat-provider/field-evidence";
 
 type CatalogConnection = VaultCatalog["connections"][number];
 

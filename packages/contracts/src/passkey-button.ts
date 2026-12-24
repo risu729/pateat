@@ -62,3 +62,57 @@ export const namesPasskey = (button: Pick<ObservedCandidate, "label" | "target">
   passkeyWording.test(
     button.target.by === "text" ? labelWords(button.target.value) : words(button.target.value),
   );
+
+/**
+ * Words of a heading that names a passkey but asks for no sign-in with one now: an offer
+ * to create one or switch to one ("Sign in faster with a passkey", "Use a passkey next
+ * time?", "Go passwordless", "Introducing passkeys", "次回からパスキーでログイン"), one
+ * just made ("Passkey created", "Passkey saved"), or a sign-in with one that failed or
+ * cannot run ("Couldn't verify your passkey", "Passkey not supported on this device",
+ * "パスキーの認証に失敗しました"). Latin words match whole words, Japanese ones anywhere.
+ */
+const headingRefusal =
+  /\b(?:faster|quicker|easier|simpler|next\s+time|from\s+now\s+on|save[ds]?|created|introducing|try|switch|upgrade|passwordless|couldn\s?t|could\s+not|didn\s?t|did\s+not|failed|error|not\s+recogni[sz]ed|unavailable|not\s+available|unsupported|not\s+supported)\b|次回|次から|今後|簡単|すばやく|素早く|切り替え|失敗|エラー|利用できません|対応していません|作成しました/iu;
+/**
+ * The whole text of a button that only takes the sign-in a step on, naming no method,
+ * account or other place: "Continue", "Next", "Verify", "Sign in", "続ける", "次へ",
+ * "確認", "ログイン".
+ */
+const stepWording =
+  /^(?:continue|next|verify|sign\s*in|log\s*in|proceed|ok(?:ay)?|submit|confirm|go|start|続ける|続行|次へ|進む|確認|確認する|認証|認証する|ログイン|ログインする|サインイン|サインインする|開始|はい)$/iu;
+
+/**
+ * Whether one of a page's headings (its first `h1` to `h3`) names a passkey or security key
+ * sign-in and none that does reads as its registration, an offer to switch to one or a
+ * failed one (ADR 0049 amendment of 2026-12-20): Rakuten's
+ * `Continue with "Passkey"` above a plain "Continue" button.
+ */
+export const headingNamesPasskey = (headings: readonly string[] | undefined) => {
+  const naming = (headings ?? []).filter((heading) => passkeyWording.test(labelWords(heading)));
+  return (
+    naming.length > 0 &&
+    !naming.some((heading) => {
+      const read = labelWords(heading);
+      return registration.test(read) || headingRefusal.test(read);
+    })
+  );
+};
+
+/**
+ * Whether a button that does not name a passkey itself is the passkey sign-in a heading
+ * names (ADR 0049 amendment of 2026-12-20): `headingNamesPasskey` holds for the page, and
+ * the button's label, and its text when located by text, read only as a step word such as
+ * "Continue" or "Verify", so a "Use password instead", "Sign in with a different
+ * account" or "Language" button beside it never is. A button located otherwise needs its
+ * label.
+ */
+export const headingPasskeyButton = (
+  button: Pick<ObservedCandidate, "label" | "target">,
+  headings: readonly string[] | undefined,
+) => {
+  if (!headingNamesPasskey(headings) || registersPasskey(button)) return false;
+  const texts = [button.label, button.target.by === "text" ? button.target.value : undefined]
+    .filter((text): text is string => text !== undefined)
+    .map((text) => labelWords(text).trim().replaceAll(/\s+/gu, " "));
+  return texts.length > 0 && texts.every((text) => stepWording.test(text));
+};

@@ -1,5 +1,5 @@
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
-import { accountProfile } from "../../../../packages/bitwarden/src/__fixtures__/account";
+import { accountProfile } from "../../test/bitwarden/account";
 import { activeEntry, disabledEntry } from "./__fixtures__/vault";
 import { createIndexedDbVaultStore, type DurableVaultStore } from "./storage";
 
