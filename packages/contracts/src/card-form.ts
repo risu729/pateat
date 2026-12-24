@@ -218,7 +218,8 @@ export const cardFormRequestSchema = v.pipe(
           candidate.split === undefined &&
           candidate.characters === undefined &&
           candidate.keypad === undefined &&
-          candidate.overlaid === undefined,
+          candidate.overlaid === undefined &&
+          candidate.digits === undefined,
       ),
     "A payment page's inputs carry no login page's split, chosen characters, keypad or click layer",
   ),

@@ -225,6 +225,24 @@ describe("the fill of a sent code with letters (ADR 0092)", () => {
     expect(typed.map((input) => input.value).join("")).toBe("ABCD1E");
   });
 
+  it("types a code of four into four inputs, the last two sharing an ID", async () => {
+    // APA Hotel's SMS code (#2062, ADR 0027 amendment of 2026-12-24).
+    const box = (name: string) =>
+      `<input id="${name}" name="auth_code" maxlength="1" inputmode="numeric" pattern="[0-9]*" aria-describedby="hint">`;
+    const boxes = [box("code"), box("code-2"), box("code-3"), box("code-3")].join("");
+    await install(boxes);
+    const values = () =>
+      [...document.querySelectorAll<HTMLInputElement>("input[maxlength='1']")].map(
+        (input) => input.value,
+      );
+    expect(await watch()).toEqual({ ok: true });
+    // A code of another length never goes into them.
+    expect(await fillCode("482913")).toMatchObject({ ok: false, reason: "value-mismatch" });
+    expect(values()).toEqual(["", "", "", ""]);
+    expect(await fillCode("4829")).toEqual({ ok: true, mutation: "possible" });
+    expect(values()).toEqual(["4", "8", "2", "9"]);
+  });
+
   it("refuses it for a split code of digits-only inputs", async () => {
     await install(split(`inputmode="numeric"`));
     expect(await watch()).toEqual({ ok: true });

@@ -294,13 +294,20 @@ describe("splitCodeInputs (ADR 0027, owner decision 2026-10-12)", () => {
 
   it.each([
     ["a code of another length", boxes(6), 7],
-    ["five inputs", boxes(5), 5],
+    ["three inputs", boxes(3), 3],
+    ["four inputs for a code of six", boxes(4), 6],
     ["nine inputs", boxes(9), 9],
     ["inputs that take two characters", boxes(6, 'inputmode="numeric" maxlength="2"'), 6],
     ["inputs the TOTP fill rule refuses", boxes(6, 'maxlength="1"'), 6],
   ])("refuses %s", (_label, html, length) => {
     document.body.innerHTML = `<form>${html}</form>`;
     expect(splitCodeInputs(first(), length, usable)).toBeUndefined();
+  });
+
+  it.each([4, 5])("takes the %i inputs of a shorter sent code", (count) => {
+    document.body.innerHTML = `<form>${boxes(count)}</form>`;
+    expect(splitCodeInputs(first(), count, usable)).toHaveLength(count);
+    expect(splitCodeOf(first(), usable)).toHaveLength(count);
   });
 
   it("refuses a first input that is not the first usable one", () => {

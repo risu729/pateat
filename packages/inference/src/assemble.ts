@@ -556,7 +556,8 @@ export function addHandler(
     if (!field) return { ok: false, reason: "not-on-page" };
     // The judge's own checks, again: the executor fills a TOTP code only into such a field
     // (ADR 0013), and one per form with its button, or in a form that shows none.
-    if (!isTotpCode(page, field, button)) return { ok: false, reason: "not-code-field" };
+    if (!isTotpCode(page, field, button, { sent: handler.kind === "sent-code" }))
+      return { ok: false, reason: "not-code-field" };
     const fills = routeFillTargets(base, "password");
     // A split code's other inputs are filled too.
     const filled = (splitCodeInputs(page, field) ?? [field]).map((input) => input.target);

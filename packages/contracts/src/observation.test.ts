@@ -198,6 +198,18 @@ describe("observation contract", () => {
     expect(parse({ ...base, headerText: "a\nb" })).toBe(false);
   });
 
+  it("counts a split code's inputs only on a one-character input (ADR 0027)", () => {
+    const box = { id: "d1", role: "text", target: { by: "id", value: "d1" }, maxLength: 1 };
+    const counted = (extra: Record<string, unknown>) =>
+      parse({ ...base, candidates: [{ ...box, inputMode: "numeric", ...extra }] });
+    for (const digits of [4, 6, 8]) expect(counted({ digits })).toBe(true);
+    for (const digits of [0, 3, 9, 4.5]) expect(counted({ digits })).toBe(false);
+    expect(counted({ digits: 4, maxLength: 4 })).toBe(false);
+    expect(counted({ digits: 4, maxLength: undefined })).toBe(false);
+    expect(counted({ digits: 4, role: "button" })).toBe(false);
+    expect(counted({ digits: 4, keypad: { by: "id", value: "keys" } })).toBe(false);
+  });
+
   it("takes up to three texts near a code field, only on a page with one (ADR 0027)", () => {
     const code = {
       ...base,

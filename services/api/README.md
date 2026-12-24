@@ -554,27 +554,30 @@ with the plan check's code (such as `incompatible-role`).
   a code the page does not say was sent to the person or comes from another
   source (from an authenticator app, or with no source said; ADR 0027,
   2026-10-13), in the only input of its form the TOTP fill rule accepts (not
-  limited below 6 characters) with a button of that form, passes `addHandler`
-  too (a field and button of the page, the field not one a route fills or
-  another handler's, the button not a field the route fills, the `passkey`
-  route's button, a switch, rejection, completion or other handler target) and
-  is stored as a `totp` handler; a code sent to the person or from another
-  source stores nothing. Both handlers of one page land in the same next
-  revision, and the answer carries it as `change`. The kept and dropped handler
-  kinds, with the reason a handler was dropped, are logged without elements or
-  values. A code the model named but the judge's own checks refused (its source
-  or the TOTP fill rule, before `addHandler`) is logged the same way, and its
-  request log's result carries why as `totpDropped`: its source when the page
-  says it was sent to the person or names another source (`source-sms`,
-  `source-email`, `source-other`), `unknown-field` or `unknown-submit` for an ID
-  that is no element of the page, or `not-input`, `text-locator`,
-  `not-code-field`, `code-too-short`, `several-code-fields`,
-  `submit-not-button`, `submit-other-form` or `href-locator` (an element located
-  by a link's path, which only a marker may be). A `signed-in` answer on a page
-  that still shows the login's elements (an element a step or handler uses on
-  that path, such as a `totp` handler's code field or button, a field any step
-  fills, or the rejection) fails `addCompletion` as `login-page`, whatever the
-  marker: the call answers `invalid-output` and the path keeps `challenge`.
+  limited below 6 characters) or the first of 6 to 8 one-digit inputs, with a
+  button of that form or in a form that shows none, passes `addHandler` too (a
+  field and button of the page, the field not one a route fills or another
+  handler's, the button not a field the route fills, the `passkey` route's
+  button, a switch, rejection, completion or other handler target) and is stored
+  as a `totp` handler; a code sent to the person by email or SMS is stored as a
+  `sent-code` handler (ADR 0092) under the same checks, but from 4 one-digit
+  inputs on, and one from another source stores nothing. Both handlers of one
+  page land in the same next revision, and the answer carries it as `change`.
+  The kept and dropped handler kinds, with the reason a handler was dropped, are
+  logged without elements or values. A code the model named but the judge's own
+  checks refused (its source or the TOTP fill rule, before `addHandler`) is
+  logged the same way, and its request log's result carries why as
+  `totpDropped`, or as `sentCodeDropped` for one sent to the person: its source
+  when the page names another one (`source-other`),
+  `unknown-field` or `unknown-submit` for an ID that is no element of the page,
+  or `not-input`, `text-locator`, `not-code-field`, `code-too-short`,
+  `several-code-fields`, `submit-not-button`, `submit-other-form` or
+  `href-locator` (an element located by a link's path, which only a marker may
+  be). A `signed-in` answer on a page that still shows the login's elements (an
+  element a step or handler uses on that path, such as a `totp` handler's code
+  field or button, a field any step fills, or the rejection) fails
+  `addCompletion` as `login-page`, whatever the marker: the call answers
+  `invalid-output` and the path keeps `challenge`.
 - `stop: true` (only with the `password` route and a `branch` that names no
   chooser branch) marks the page of a `password` login's stop before its item's
   missing password
@@ -892,7 +895,8 @@ and its box is offset by that frame's roughly
 ([ADR 0035](../../docs/adr/0035-page-kinds-per-site.md#amendment-2026-12-18-card-frames-inside-a-frame-of-the-pages-site)).
 A `top` document that lists frames may have no candidates, as a page whose card
 inputs are all in frames; any other document needs at least one, and no
-candidate carries a login page's `split`, `characters`, `keypad` or `overlaid`.
+candidate carries a login page's `split`, `characters`, `keypad` or `overlaid`,
+or a judged page's `digits`.
 No text of the description, a frame's included and the value of a `text`,
 `label`, `accessible-name` or `password-form-text` locator, may hold a number
 (`\p{Number}`): the device hides each as `[number]`, as on a signed-in page. Any

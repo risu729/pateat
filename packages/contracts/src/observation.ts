@@ -1,3 +1,4 @@
+import { observedAutocompleteTokens, observedInputModes } from "./login/autocomplete-tokens";
 import { CHARACTER_MEMBERS } from "./login/characters";
 import { detailLength } from "./login/details";
 import { SPLIT_PART_LENGTH, SPLIT_PARTS } from "./login/split";
@@ -86,89 +87,14 @@ export const candidateRoleSchema = v.picklist([
   "radio-group",
 ]);
 
-const textLength = v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(1024));
+/**
+ * How many inputs a code split into one input per digit has: 6 to 8 for an authenticator
+ * app's code (ADR 0027), and from 4 for one sent to the person, as APA Hotel's SMS code of
+ * 4 (ADR 0027 amendment of 2026-12-24).
+ */
+export const SPLIT_CODE_LENGTH = { sent: 4, totp: 6, max: 8 } as const;
 
-/**
- * Autofill field names (WHATWG HTML) for personal details: names, organization, postal
- * address, birthday, sex and telephone parts. A sign-up form asks for them and a sign-in
- * form rarely does, so the plan check reads one in a form as a sign-up signal (ADR 0018).
- * A sign-in by phone number marked `tel` is therefore refused a lone `new-password`
- * field, a conservative choice.
- */
-export const personalDataAutocompleteTokens = [
-  "name",
-  "honorific-prefix",
-  "given-name",
-  "additional-name",
-  "family-name",
-  "honorific-suffix",
-  "nickname",
-  "organization-title",
-  "organization",
-  "street-address",
-  "address-line1",
-  "address-line2",
-  "address-line3",
-  "address-level4",
-  "address-level3",
-  "address-level2",
-  "address-level1",
-  "country",
-  "country-name",
-  "postal-code",
-  "bday",
-  "bday-day",
-  "bday-month",
-  "bday-year",
-  "sex",
-  "tel",
-  "tel-country-code",
-  "tel-national",
-  "tel-area-code",
-  "tel-local",
-  "tel-local-prefix",
-  "tel-local-suffix",
-  "tel-extension",
-] as const;
-/** The `inputmode` values an observation carries; it leaves out any other. */
-export const observedInputModes = [
-  "none",
-  "text",
-  "decimal",
-  "numeric",
-  "tel",
-  "search",
-  "email",
-  "url",
-] as const;
-/**
- * Autofill field names (WHATWG HTML) for a payment card's details: its holder's name and
- * its parts, number, expiry date and its parts, security code and brand. A payment page's
- * card judgement checks the inputs the model names against them (ADR 0035 amendment of
- * 2026-12-11).
- */
-export const cardAutocompleteTokens = [
-  "cc-name",
-  "cc-given-name",
-  "cc-additional-name",
-  "cc-family-name",
-  "cc-number",
-  "cc-exp",
-  "cc-exp-month",
-  "cc-exp-year",
-  "cc-csc",
-  "cc-type",
-] as const;
-/** The autofill field names an observation carries, besides `off`. */
-export const observedAutocompleteTokens = [
-  "username",
-  "email",
-  "current-password",
-  "new-password",
-  "one-time-code",
-  ...personalDataAutocompleteTokens,
-  ...cardAutocompleteTokens,
-] as const;
+const textLength = v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(1024));
 
 /** One allowlisted, value-free page element. The ID is local to this observation. */
 export const observedCandidateSchema = v.pipe(
@@ -216,6 +142,18 @@ export const observedCandidateSchema = v.pipe(
         ),
       }),
     ),
+    // How many inputs the code has that is split into one input per digit from this one on
+    // (ADR 0027 amendment of 2026-12-24), on a judged page's description only and only when
+    // nothing names some of the others alone, which are then left out: the code goes into
+    // them by their place in the form.
+    digits: v.optional(
+      v.pipe(
+        v.number(),
+        v.integer(),
+        v.minValue(SPLIT_CODE_LENGTH.sent),
+        v.maxValue(SPLIT_CODE_LENGTH.max),
+      ),
+    ),
     // One input or select of a secret's chosen characters (ADR 0091), on a login page's
     // description only: the group, this input's place in it from 1 and how many inputs it
     // has. The position the page names next to it is never sent: it changes on every
@@ -261,6 +199,16 @@ export const observedCandidateSchema = v.pipe(
         candidate.maxLength >= SPLIT_PART_LENGTH.min &&
         candidate.maxLength <= SPLIT_PART_LENGTH.max),
     "A split part is a text or tel field of 2 to 8 characters",
+  ),
+  v.check(
+    (candidate) =>
+      candidate.digits === undefined ||
+      ((fillRoles as readonly string[]).includes(candidate.role) &&
+        candidate.maxLength === 1 &&
+        candidate.keypad === undefined &&
+        candidate.split === undefined &&
+        candidate.characters === undefined),
+    "The first input of a split code takes one character",
   ),
   v.check(
     (candidate) =>
@@ -646,10 +594,11 @@ export function isCodeField(candidate: ObservedCandidate): boolean {
 
 /**
  * The inputs of a code split into one input per digit that `field` is one of (ADR 0027,
- * owner decision 2026-10-12 19:21 UTC), in page order, when there are 6 to 8 and each has
- * an attribute or visible-name locator: every fill-role input of its form that
- * {@link isCodeField} accepts, when each takes one character (`maxlength` 1); or every
- * fill-role input of its form, when the first declares no `maxlength` and each is an
+ * owner decision 2026-10-12 19:21 UTC), in page order, when each has an attribute or
+ * visible-name locator: every fill-role input of its form that {@link isCodeField} accepts,
+ * when each takes one character (`maxlength` 1) and there are 4 to 8, counting those the
+ * first says the description leaves out (`digits`; {@link splitCodeLength}); or every
+ * fill-role input of its form, 6 to 8, when the first declares no `maxlength` and each is an
  * `unmarkedDigit` (ADR 0027 amendment of 2026-11-07, as Epic Games' six inputs are, and
  * Notion's of 2026-11-04; amendment of 2026-12-11: the first need not be marked
  * `one-time-code`, as on SNAR, where none is). Undefined for any other field.
@@ -658,9 +607,9 @@ export function splitCodeInputs(
   page: Pick<LoginObservation, "candidates">,
   field: ObservedCandidate,
 ): ObservedCandidate[] | undefined {
-  const located = (inputs: ObservedCandidate[]) =>
-    inputs.length >= 6 &&
-    inputs.length <= 8 &&
+  const located = (inputs: ObservedCandidate[], min: number) =>
+    splitCodeLength(inputs) >= min &&
+    splitCodeLength(inputs) <= SPLIT_CODE_LENGTH.max &&
     inputs.includes(field) &&
     inputs.every((input) => input.target.by !== "text");
   // An input of a secret's chosen characters is no digit of a code (ADR 0091).
@@ -671,7 +620,11 @@ export function splitCodeInputs(
       candidate.characters === undefined,
   );
   const inputs = typed.filter((candidate) => isCodeField(candidate));
-  if (located(inputs) && inputs.every((input) => input.maxLength === 1)) return inputs;
+  if (
+    located(inputs, SPLIT_CODE_LENGTH.sent) &&
+    inputs.every((input, at) => input.maxLength === 1 && (at === 0 || input.digits === undefined))
+  )
+    return inputs;
   // A code split into inputs that declare no `maxlength`, as the extension's
   // `splitCodeInputs` reads it (ADR 0027 amendments of 2026-11-04, 2026-11-07 and
   // 2026-12-11): every fill-role input of the form, the first without a `maxlength`,
@@ -679,11 +632,18 @@ export function splitCodeInputs(
   const first = typed[0];
   return first !== undefined &&
     first.maxLength === undefined &&
-    located(typed) &&
+    located(typed, SPLIT_CODE_LENGTH.totp) &&
     typed.every(unmarkedDigit)
     ? typed
     : undefined;
 }
+
+/**
+ * How many inputs a split code has, from those of it the page describes in page order: as
+ * many, or as many as its first says when nothing names some of them alone (`digits`).
+ */
+export const splitCodeLength = (inputs: readonly ObservedCandidate[]): number =>
+  Math.max(inputs.length, inputs[0]?.digits ?? 0);
 
 /**
  * The page's first code field: the first input {@link isCodeField} accepts, or else the
@@ -757,35 +717,39 @@ export function judgedCodeInput(candidate: ObservedCandidate): boolean {
  * Whether `field` and `button` of this page may be a `totp` handler's code field and the
  * button that submits it (ADR 0027): a fill-role input located by an attribute or its
  * visible name (ADR 0037) that
- * {@link isCodeField} or {@link judgedCodeInput} accepts, either with at least 6 characters when it limits them and
- * the only such input in its form, or the first of a code split into one input per digit
- * ({@link splitCodeInputs}), which the executor fills one digit per input; and a button
- * of that form, or no button on a page that submits the code once it is in (ADR 0027
- * amendment of 2026-10-23). The judge and the recipe assembly both check this.
+ * {@link isCodeField} or {@link judgedCodeInput} accepts, either with at least 6 characters
+ * when it limits them and the only such input in its form, or the first of a code split
+ * into one input per digit ({@link splitCodeInputs}), at least 6, or 4 for a `sent-code`
+ * handler (`sent`, ADR 0027 amendment of 2026-12-24), which the executor fills one digit
+ * per input; and a button of that form, or no button on a page that submits the code once
+ * it is in (ADR 0027 amendment of 2026-10-23). The judge and the recipe assembly both check
+ * this.
  */
 export function isTotpCode(
   page: Pick<LoginObservation, "candidates">,
   field: ObservedCandidate,
   button: ObservedCandidate | undefined,
+  options?: { sent?: boolean },
 ): boolean {
-  return totpCodeRefusal(page, field, button) === undefined;
+  return totpCodeRefusal(page, field, button, options) === undefined;
 }
 
 /**
  * Why {@link isTotpCode} refuses `field` and `button`, for the log, or undefined when it
  * accepts them: the field is no fill-role input (`not-input`), is located by its text
  * (`text-locator`), is no code input (`not-code-field`), limits the code below 6
- * characters (`code-too-short`), is one of several code inputs of its form that are no
- * split code, or not the first of one (`several-code-fields`), or the button is no button
- * (`submit-not-button`) or not of the field's form (`submit-other-form`). Without a button,
- * the field's form must show none (`submit-unnamed`): a form with a button is taken to
- * submit the code with it, so a code typed there without its click would wait for the
- * person.
+ * characters, or splits one below 6 without `sent` (`code-too-short`), is one of several
+ * code inputs of its form that are no split code, or not the first of one
+ * (`several-code-fields`), or the button is no button (`submit-not-button`) or not of the
+ * field's form (`submit-other-form`). Without a button, the field's form must show none
+ * (`submit-unnamed`): a form with a button is taken to submit the code with it, so a code
+ * typed there without its click would wait for the person.
  */
 export function totpCodeRefusal(
   page: Pick<LoginObservation, "candidates">,
   field: ObservedCandidate,
   button: ObservedCandidate | undefined,
+  { sent = false }: { sent?: boolean } = {},
 ): string | undefined {
   if (!(fillRoles as readonly string[]).includes(field.role)) return "not-input";
   if (field.target.by === "text") return "text-locator";
@@ -793,6 +757,7 @@ export function totpCodeRefusal(
   const split = splitCodeInputs(page, field);
   if (split) {
     if (split[0] !== field) return "several-code-fields";
+    if (!sent && splitCodeLength(split) < SPLIT_CODE_LENGTH.totp) return "code-too-short";
   } else {
     if (field.maxLength !== undefined && field.maxLength < 6) return "code-too-short";
     // A field taken only as the judge named it counts the inputs taken so as code inputs
