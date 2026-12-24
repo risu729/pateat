@@ -5,7 +5,7 @@ import { unmarkedDigit } from "../page/code-submission";
 import { inputValueMismatch } from "../page/fill-checks";
 import { typeValue } from "../page/enter-value";
 import { nextFrame } from "../page/frames";
-import { untouched } from "./sign-in-fill-page";
+import { confirmOperation, untouched } from "./sign-in-fill-page";
 import { sendMessage } from "../messaging/protocol";
 import { acceptsSecret } from "./inputs";
 import { typeSplit } from "./content-split-identifier";
@@ -201,8 +201,19 @@ export async function typeField(
     ? typeSplit(own, value.value, setter, typing, (part) => writable(part) && formOf(part) === form)
     : group
       ? typeCharacters(group, characters.get(input)!, setter, typing, context.chosen)
-      : enter(input, value, setter, typing, (option) =>
-          context.chosen.push([input as HTMLSelectElement, option]),
+      : enter(
+          input,
+          value,
+          setter,
+          {
+            ...typing,
+            // Only a login's own whole password or Hidden value may be one the page encodes
+            // as its field is left (ADR 0010 amendment of 2026-12-24).
+            mayEncodeOnLeave:
+              (value.secret === "password" || value.secret === "hidden") &&
+              !confirmOperation(operation),
+          },
+          (option) => context.chosen.push([input as HTMLSelectElement, option]),
         ));
   characters.get(input)?.fill("");
   if (stopped && code?.submitted()) return fail("submitted");
