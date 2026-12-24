@@ -45,7 +45,7 @@ export type LoginFieldSource = (
   scope?: LoginFieldScope,
 ) => Promise<string | undefined>;
 
-/** One account whose login username is compared with what a page shows. */
+/** One account whose login username is compared with what a page shows, or hidden from it. */
 export type PageUsernameRead = { connection: VaultConnectionMetadata; itemId: string };
 /**
  * The login usernames of several accounts that match one page, read together, in the order

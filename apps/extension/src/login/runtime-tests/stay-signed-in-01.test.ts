@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseLoginRecipe, type LoginStep } from "@pateat/contracts";
 import type { LoginGeneration } from "../runtime/deps";
 import type { LoginReport } from "../runtime/report";
+import type { PageUsernameSource } from "../vault";
 import type { ConditionalDecision } from "../../passkeys/runtime";
 const fake = await vi.hoisted(async () => (await import("./browser-fake")).createBrowserFake());
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
@@ -150,7 +151,10 @@ describe("a stay-signed-in question after a native login's submit", () => {
       string,
       unknown
     >[];
-  function start(verdicts: Awaited<ReturnType<LoginGeneration["judge"]>>["verdict"][]) {
+  function start(
+    verdicts: Awaited<ReturnType<LoginGeneration["judge"]>>["verdict"][],
+    usernames?: PageUsernameSource,
+  ) {
     const judge = vi.fn<LoginGeneration["judge"]>(async (...args) => {
       args[4]?.();
       return { verdict: verdicts.shift() ?? "unclear" };
@@ -161,6 +165,7 @@ describe("a stay-signed-in question after a native login's submit", () => {
       {
         username: true,
         report,
+        ...(usernames ? { usernames } : {}),
         passkeys: vi.fn(async () => ({ passkey: true, discoverable: false })),
         generation: {
           available: vi.fn<LoginGeneration["available"]>(async () => true),
@@ -207,6 +212,25 @@ describe("a stay-signed-in question after a native login's submit", () => {
     // Only the page after the question went to the judge.
     expect(judged()).toEqual(["/home"]);
     expect(notSent()).toEqual(["stay-signed-in"]);
+  });
+
+  it("presses Yes with the username of a vault that is not local, read for that page", async () => {
+    vi.useFakeTimers();
+    const usernames = vi.fn<PageUsernameSource>(async (reads, scope) => {
+      expect(scope.page()).toMatchObject({ document: { origin } });
+      return reads.map(() => "synthetic user");
+    });
+    const { h } = start(["signed-in"], usernames);
+    fake.state.stay = answers("stay-signed-in", () => {
+      fake.state.observedPath = "/home";
+      fake.state.extracted = { "signed-in": page("/home", "Sign out") };
+    });
+    expect(await h.hello()).toEqual({ ok: true });
+    await until(() => status()?.[0]?.["state"] === "authenticated");
+    expect(sent("login.stay.prepare")).toEqual([
+      expect.objectContaining({ username: "synthetic user" }),
+    ]);
+    expect(sent("login.stay.commit")).toHaveLength(1);
   });
 
   it("judges the question as before when the document reads no stay-signed-in step", async () => {

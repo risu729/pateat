@@ -49,7 +49,7 @@ export async function pressStaySignedIn(rt: Runtime, run: Execution): Promise<bo
     return false;
   const scoped = () => current(rt, run) && run.live === live && run.metadata.id === metadata.id;
   if (!(await allowed(rt, run)) || !scoped()) return false;
-  let username = await moveUsername(rt, metadata);
+  let username = await moveUsername(rt, metadata, live);
   if (!username || !scoped()) return false;
   const operationId = newId();
   const command = { attemptId: metadata.id, operationId };

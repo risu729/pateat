@@ -320,7 +320,7 @@ async function signedInOnMovedPage(
   since: number,
 ): Promise<boolean> {
   const stillLive = () => rt.documents.get(frameKey(live.document)) === live;
-  const username = await moveUsername(rt, record);
+  const username = await moveUsername(rt, record, live);
   if (!stillLive()) return false;
   if (!username) {
     live.moveMiss = "no-username";

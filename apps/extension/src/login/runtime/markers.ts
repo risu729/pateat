@@ -35,7 +35,7 @@ import {
   type ConfirmVisit,
   type Execution,
 } from "./types";
-import { usernameReads, routesOf, generationSlotsFor } from "./generation-scope";
+import { hiddenReads, usernameReads, routesOf, generationSlotsFor } from "./generation-scope";
 import { siteCandidates } from "./choice-save";
 import { markerProof, frameKey, rawPath, siteOf } from "./steps";
 import { send, report } from "./attempt";
@@ -48,12 +48,13 @@ import type { Runtime } from "./state";
  * text equals it, ignoring case and a leading `@` (ADR 0028, owner 2026-10-12 08:36
  * UTC); and whether the page's path holds a matching item's username, as a signed-in
  * page under the account's own name does, where the list is not read (owner
- * 2026-10-12 19:45 UTC). Usernames are read one at a time here and never kept or sent
- * to the page.
+ * 2026-10-12 19:45 UTC). Usernames are read as `pageUsernames` reads them and never kept
+ * or sent to the page. One that cannot be read names nothing, and neither does any once a
+ * vault that is not local failed.
  */
 export async function listedNames(
   rt: Runtime,
-  pageOrigin: string,
+  live: LiveDocument,
   scope: GenerationScope,
   texts: readonly string[],
   path: string,
@@ -61,25 +62,17 @@ export async function listedNames(
   const found = new Set<string>();
   let inPath = false;
   let email = false;
-  for (const { connection, itemId, fieldId } of usernameReads(rt, scope)) {
-    let value: string | undefined;
-    try {
-      // Serial reads through the shared vault host, as for a fill.
-      // eslint-disable-next-line no-await-in-loop
-      value = await rt.fields({
-        account: { origin: pageOrigin, connectionId: connection.id, itemId },
-        connection,
-        fieldId,
-      });
-    } catch {
-      value = undefined;
+  try {
+    for await (let value of pageUsernames(rt, live, usernameReads(rt, scope))) {
+      if (value) {
+        for (const text of texts) if (namesUsername(text, value)) found.add(text);
+        if (pathShowsUsername(path, [value])) inPath = true;
+        if (emailUsername(value)) email = true;
+      }
+      value = "";
     }
-    if (value) {
-      for (const text of texts) if (namesUsername(text, value)) found.add(text);
-      if (pathShowsUsername(path, [value])) inPath = true;
-      if (emailUsername(value)) email = true;
-    }
-    value = "";
+  } catch {
+    return { names: [], inPath: false, email: false };
   }
   return { names: [...found], inPath, email };
 }
@@ -448,8 +441,7 @@ export async function confirmSigns(
 ): Promise<{ e1?: boolean; e2?: boolean; previousUrl?: string }> {
   const proofs = await markerProofs(rt, live.document.origin, live.document.origin);
   const scope = await generationSlotsFor(rt, live).catch(() => undefined);
-  const usernames =
-    scope && (await readUsernames(rt, live.document.origin, usernameReads(rt, scope)));
+  const usernames = scope && (await readUsernames(rt, live, usernameReads(rt, scope)));
   // Unset until the page is read: one gone before its first reading shows neither.
   let e1: boolean | undefined;
   let e2: boolean | undefined;
@@ -651,36 +643,40 @@ export function usernameShape(
 }
 
 /**
- * Reads the given usernames one at a time, for the username's shape and for hiding them
- * from the page sent to the service, and never for anything else: they are never sent
- * or logged. An empty username does not count. `undefined` when one cannot be read, so
- * the page is not sent: a username that was not read cannot be hidden.
+ * Reads the given usernames of the items that match `live`'s page, for the username's shape
+ * and for hiding them from the page sent to the service, and never for anything else: they
+ * are never sent or logged. An empty username does not count. `undefined` when one cannot
+ * be read, so the page is not sent: a username that was not read cannot be hidden.
  */
 export async function readUsernames(
   rt: Runtime,
-  pageOrigin: string,
-  reads: ReturnType<typeof usernameReads>,
+  live: LiveDocument,
+  reads: ReturnType<typeof hiddenReads>,
 ): Promise<string[] | undefined> {
+  return (await alignedUsernames(rt, live, reads))?.filter((value) => value !== "");
+}
+
+/** What {@link readUsernames} reads, one value for each of `reads`: `""` for an empty one. */
+export async function alignedUsernames(
+  rt: Runtime,
+  live: LiveDocument,
+  reads: ReturnType<typeof hiddenReads>,
+): Promise<string[] | undefined> {
+  if (!reads) return undefined;
   const usernames: string[] = [];
-  for (const { connection, itemId, fieldId } of reads) {
-    let value: string | undefined;
-    try {
-      // Serial reads through the shared vault host, as for a fill.
-      // eslint-disable-next-line no-await-in-loop
-      value = await rt.fields({
-        account: { origin: pageOrigin, connectionId: connection.id, itemId },
-        connection,
-        fieldId,
-      });
-    } catch {
-      value = undefined;
+  try {
+    for await (let value of pageUsernames(rt, live, reads)) {
+      if (value === undefined) {
+        usernames.fill("");
+        return undefined;
+      }
+      usernames.push(value);
+      value = "";
     }
-    if (value === undefined) {
-      usernames.fill("");
-      return undefined;
-    }
-    if (value) usernames.push(value);
-    value = "";
+  } catch {
+    // A vault that is not local failed, or the page changed.
+    usernames.fill("");
+    return undefined;
   }
   return usernames;
 }

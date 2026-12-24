@@ -25,7 +25,6 @@ import { type GenerationHold } from "./report";
 import { catalogItems, generationSlots, offersGenerationField, logCode } from "./steps";
 import { listedBrowserSite, pauseOf } from "./pause";
 import { skipGeneration } from "./generation";
-import { readUsernames, usernameShape } from "./markers";
 import { manualPending } from "./manual-scope";
 import { confirmPickFor } from "./confirm-pick-scope";
 import { handoffOn } from "./sso/handoff";
@@ -199,6 +198,7 @@ export async function generationSlotsFor(
   }
   let { candidates } = scope;
   let topComplete = true;
+  let unavailable = scope.unavailableConnections.length > 0;
   let leftOut = scope.leftOutItems > 0;
   // A frame's item must match the URL the tab shows now as well, as for every fill
   // (ADR 0017, ADR 0086), so a page of another site that embeds the frame gets nothing.
@@ -218,6 +218,7 @@ export async function generationSlotsFor(
     }
     const tabOrigin = new URL(tabUrl!).origin;
     topComplete = !top.unavailableConnections.length && !top.incompleteItems.length;
+    unavailable ||= top.unavailableConnections.length > 0;
     leftOut ||= top.leftOutItems > 0;
     candidates = candidates.filter(
       (candidate) =>
@@ -231,8 +232,8 @@ export async function generationSlotsFor(
           ?.allowedOrigins.includes(tabOrigin),
     );
     if (!candidates.length) {
-      const unavailable = top.unavailableConnections[0]?.reason;
-      if (unavailable) miss("vault-unavailable", logCode(unavailable));
+      const reason = top.unavailableConnections[0]?.reason;
+      if (reason) miss("vault-unavailable", logCode(reason));
       else miss("no-vault-match", "frame-top-mismatch");
       return undefined;
     }
@@ -284,12 +285,12 @@ export async function generationSlotsFor(
     const enabled = snapshot.catalog.connections.some((connection) =>
       connectionEnabled(snapshot.snapshot.settings, snapshot.catalog, connection.id),
     );
-    const unavailable = scope.unavailableConnections[0]?.reason;
+    const reason = scope.unavailableConnections[0]?.reason;
     if (items.length) miss("no-vault-match", "no-slots");
     // A device without any vault connection is not a problem to log at info level.
     else if (!snapshot.catalog.connections.length) miss("no-vault-match", "no-connection");
     else if (!enabled) miss("connection-disabled");
-    else if (unavailable) miss("vault-unavailable", logCode(unavailable));
+    else if (reason) miss("vault-unavailable", logCode(reason));
     // An item whose URIs could not all be checked may still belong to the page.
     else if (scope.incompleteItems.length) miss("no-vault-match", "incomplete-item");
     else miss("no-vault-match", "no-item");
@@ -325,6 +326,7 @@ export async function generationSlotsFor(
     catalog: snapshot.catalog,
     // An item that could not be checked might have another username.
     complete: topComplete && !scope.unavailableConnections.length && !scope.incompleteItems.length,
+    ...(unavailable ? { unavailable: true as const } : {}),
     ...(leftOut ? { leftOut: true as const } : {}),
   };
 }
@@ -427,6 +429,37 @@ export function usernameReads(
 }
 
 /**
+ * The usernames to hide in a page sent to the service. `undefined`, so the page is not
+ * sent, when a connection of a vault that is not local did not answer: it may answer the
+ * read again, and an account it holds would show in the page.
+ */
+export function hiddenReads(
+  rt: Runtime,
+  scope: Parameters<typeof usernameReads>[1] & Pick<GenerationScope, "unavailable">,
+) {
+  return rt.usernames && scope.unavailable ? undefined : usernameReads(rt, scope);
+}
+
+/**
+ * What a judged page hides ({@link hiddenReads}): the usernames of the items that match it
+ * now, with their scope; none where nothing matches.
+ */
+export async function judgedReads(
+  rt: Runtime,
+  live: LiveDocument,
+): Promise<
+  { scope: GenerationScope | undefined; reads: ReturnType<typeof usernameReads> } | undefined
+> {
+  let unavailable = false;
+  const scope = await generationSlotsFor(rt, live, (reason) => {
+    unavailable = reason === "vault-unavailable";
+  }).catch(() => undefined);
+  if (!scope) return rt.usernames && unavailable ? undefined : { scope, reads: [] };
+  const reads = hiddenReads(rt, scope);
+  return reads && { scope, reads };
+}
+
+/**
  * The custom-field slots with the shapes their fields share (ADR 0027): only for Text
  * fields and Linked fields that read the username or a Text field, never for Hidden
  * fields or the password, and within a bound on the values read per request.
@@ -493,14 +526,14 @@ export async function pausedMeanwhile(
  * 0010, ADR 0027). Never a value, an item name or a binding. `offers` names each custom
  * slot's field. None while the item cannot be read or may not be used. On the `passkey`
  * route, which reads no vault value (ADR 0027), the slots carry no shapes (`route`).
- * `known` gives the username's shape from a read the caller already made.
+ * `known` gives the username's shape, from the read that hid the username in the page.
  */
 export async function judgeSlots(
   rt: Runtime,
   pageOrigin: string,
   login: Pick<LoginAccount, "connectionId" | "itemId">,
   route: LoginRoute | undefined,
-  known?: { usernameShape: ValueShape | undefined },
+  known: { usernameShape: ValueShape | undefined },
 ): Promise<{ slots: SemanticSlot[]; offers: CustomFieldOffer[] }> {
   const none = { slots: [], offers: [] };
   const snapshot = await rt.settings
@@ -536,14 +569,7 @@ export async function judgeSlots(
   };
   const plain = () => scope.offers.map((offer) => offer.slot);
   if (route === "passkey") return { slots: [...scope.slots, ...plain()], offers: scope.offers };
-  let shape = known?.usernameShape;
-  if (!known) {
-    const usernames = await readUsernames(rt, pageOrigin, usernameReads(rt, scope)).catch(
-      () => undefined,
-    );
-    shape = usernames && usernameShape(rt, scope, usernames);
-    usernames?.fill("");
-  }
+  const shape = known.usernameShape;
   const custom = await customSlots(rt, pageOrigin, scope).catch(plain);
   return {
     slots: [
