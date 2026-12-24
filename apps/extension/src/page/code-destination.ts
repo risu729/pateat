@@ -174,7 +174,10 @@ export function sendConfirmation(
     showsAnyAmount(question)
   )
     return undefined;
-  const text = renderedText(question, questionLimit, { leave: new Set([agree, ...declines]) });
+  const text = renderedText(question, questionLimit, {
+    leave: new Set([agree, ...declines]),
+    separator: "\n",
+  });
   return text !== undefined && text.length <= questionLimit && asksToSendCode(text)
     ? agree
     : undefined;

@@ -1498,9 +1498,9 @@ control that agrees only when all of this holds:
 - that part's text, without its answers, asks only that (`asksToSendCode`): one
   sentence says a one-time code is sent, one asks that or a bare
   「よろしいですか」, and every sentence is made of words Pateat knows for it or
-  is a note such as 「届かない場合は…ください」. An unknown word leaves the
-  question to the person, because a list of refused words always misses one
-  (skipping the code, trusting the device);
+  is a whole note it knows, such as what to do when no mail comes. An unknown
+  word leaves the question to the person, because a list of refused words always
+  misses one (skipping the code, trusting the device);
 - the page did not only draw its own button again;
 - a form that control submits goes where ADR 0051 allows, as for any click.
 

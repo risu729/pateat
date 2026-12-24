@@ -1,4 +1,4 @@
-import { codeWords, otherPurposeWords } from "./code-step";
+import { codeWords } from "./code-step";
 
 // Whether a question a page asks is only whether to send a one-time code (ADR 0092 amendment
 // of 2026-12-24). Every word of it must be one of those below: what a question may ask besides
@@ -8,7 +8,7 @@ import { codeWords, otherPurposeWords } from "./code-step";
 /** That the code is sent, now: never a past, a negation, a stop or a skip. */
 const sends = [
   String.raw`(?:送信|送付|お送り)(?:を)?(?:し|いたし|致し|させていただき)ます`,
-  String.raw`(?:送信|送付)を(?:行い|おこない|開始し)ます`,
+  String.raw`(?:送信|送付)を(?:行い|おこない)ます`,
   "お?送ります",
   String.raw`(?:送信|送付|お送り)して(?:も)?(?=よろしい)`,
   String.raw`\b(?:send|sending)\b`,
@@ -30,7 +30,7 @@ const named = [
   "(?:携帯)?電話(?:番号)?|携帯(?:番号)?|ショートメッセージ|桁",
   "宛て?|あて|にて|[のにへをでは]",
   String.raw`\b(?:we|you|us|your|it|the|an?|this|that|to|at|by|via|in|on|for|of|is|are|will|ll|re|going|do|want|would|like|should|shall|now)\b`,
-  String.raw`\b(?:one|time|single|use|verification|authentication|security|sign|log|login|codes?|passcode|password|pin|otp|digits?)\b`,
+  String.raw`\b(?:one|time|verification|authentication|security|sign|log|login|codes?|passcode|password|pin|otp|digits?)\b`,
   String.raw`\b(?:e|e?mail|address|(?:mobile|cell|tele)?phone|mobile|number|text|message|sms|below|following|selected|registered|ending)\b`,
   // A number, or the masked part of one.
   String.raw`\d+|\bx+\b`,
@@ -43,21 +43,38 @@ const addressPattern = /[\w.*•●…%+-]+@[\w.*•●…-]+/gu;
 const headingPattern =
   /(?<=^|\s)(?:ご?確認|送信確認|お知らせ|confirm|confirmation|notice)(?=\s|$)/giu;
 
+/** What a note may be about: the code or the message that brings it. */
+const codeNoun = "(?:ワンタイム(?:パスワード|パスコード|コード)|(?:認証|確認|検証)コード|認証番号)";
+const noteNoun = `(?:${codeNoun}(?:の)?(?:メール)?|(?:電子)?メール|sms|ショートメッセージ)`;
+const remedy =
+  "(?:しばらく(?:お待ち|経ってから)|迷惑メール(?:フォルダー?|設定)?|受信(?:拒否)?設定|設定|フォルダー?|別の(?:メール)?アドレス|(?:等|など)?[をもに]|ご?確認(?:し|のうえ)?|お使い|(?:もう一度|再度)?お試し|(?:最初から)?(?:お)?やり直し|いいえを(?:押し|選択し|クリックし)|(?:コールセンター|お客(?:さま|様)センター|ヘルプデスク)(?:まで|へ)|お問い?合わせ|て)";
+const enCode =
+  "(?:it|(?:the|this|your|a) (?:(?:one-time|verification|security) )?(?:code|passcode|email|message|text))";
 /**
- * Notes beside the question that ask the person for nothing it would answer: what to do when
- * no code comes, not to share it, how long it lasts, what a message costs.
+ * Notes beside the question that say nothing of what agreeing does, each matched whole: what
+ * to do when no code comes or the address is another, how long it takes and lasts, not to
+ * share it, what a message costs.
  */
-const notePattern =
-  /(?:ください|下さい|(?:場合|こと)が(?:あり|ござい)ます)$|^有効期限は.*\d+(?:分|時間)(?:間)?です$|^(?:please )?(?:do not|don't|never) share\b|^if you (?:do not|don't|did not|didn't|have not|haven't) (?:receive|get|see)\b|\brates may apply$|^(?:it|(?:the|this|your) code) (?:will )?expires? in \d+ minutes?$/iu;
-/** Words by which a note says what agreeing would mean. */
-const agreeingWords =
-  /はい|同意|承諾|了承|承認|許可|\b(?:ok|okay|yes|agree\w*|accept\w*|continu\w*)\b/iu;
-/** A note about another purpose is harmless only when it is about declining. */
-const decliningWords = /いいえ|キャンセル|\b(?:no|cancel)\b/iu;
-const isNote = (sentence: string) =>
-  notePattern.test(sentence) &&
-  !agreeingWords.test(sentence) &&
-  (!otherPurposeWords.test(sentence) || decliningWords.test(sentence));
+const notes = [
+  `${noteNoun}[がを](?:届かない|届いていない|受信できない|受け取れない)(?:場合|とき)(?:に)?は${remedy}{1,8}(?:ください|下さい)`,
+  `(?:メール)?アドレス[がを](?:変更する|異なる|違う)場合は(?:いいえ|キャンセル|戻る)を(?:押し|選択し|クリックし)て(?:ください|下さい)`,
+  `${noteNoun}(?:は|を)?(?:絶対に|決して)?(?:他人|第三者|他の人)(?:に|へ)(?:は)?(?:絶対に|決して)?(?:教え|伝え|知らせ)ないで(?:ください|下さい)`,
+  `(?:${noteNoun}が)?(?:届く|到着する?)までに?(?:お?時間|数分)(?:ほど|程度)?(?:が)?かかる(?:場合|こと)が(?:あり|ござい)ます`,
+  `(?:${codeNoun}の)?有効期限は(?:(?:送信|発行|受信)(?:後|から)?)?\\d+(?:分|時間)(?:間)?です`,
+  `(?:please )?(?:do not|don't|never) share ${enCode} with (?:anyone|others)(?: else)?`,
+  `if you (?:do not|don't) (?:receive|get|see) ${enCode} (?:please )?(?:check your (?:spam|junk)(?: or (?:spam|junk))?(?: folder)?|wait a (?:moment|few minutes)|try again)`,
+  `(?:standard )?(?:message|msg|text)(?: and |&| & )data rates may apply`,
+  `${enCode} (?:will )?expires? in \\d+ minutes?`,
+];
+const notePattern = new RegExp(`^(?:${notes.join("|")})$`, "iu");
+
+/** `text` in one line, without the spaces that only end a line or a part of Japanese text. */
+const joined = (text: string) =>
+  text
+    .replaceAll(/\s+/gu, " ")
+    .replaceAll(/(?<=[^ -~]) | (?=[^ -~])/gu, "")
+    .trim();
+const isNote = (text: string) => notePattern.test(joined(text.replaceAll(/[、,「」『』"]/gu, "")));
 
 /**
  * Whether a question's text, without the controls that answer it, asks whether to send a
@@ -65,23 +82,20 @@ const isNote = (sentence: string) =>
  * 「以下のメールアドレスにワンタイムパスワードをお送りします。よろしいですか？」 does (ADR 0092
  * amendment of 2026-12-24): one of its sentences says that a one-time code is sent, one asks,
  * each that asks asks only that or whether it is all right, and every sentence is made of the
- * words above, or is a note. Any other text is the person's to answer.
+ * words above, or is a note. Any other text is the person's to answer. A line break parts a
+ * note from the text around it, and may otherwise fall inside a sentence.
  */
 export function asksToSendCode(text: string): boolean {
   let asked = false;
   let sent = false;
-  const sentences = text
-    .normalize("NFKC")
-    .replaceAll("'", "'")
-    .replaceAll(addressPattern, " ")
-    .matchAll(/([^。.?!※]+)([。.?!※]|$)/gu);
-  for (const [, words, end] of sentences) {
-    const sentence = words!.replaceAll(headingPattern, " ").replaceAll(/\s+/gu, " ").trim();
-    if (end !== "?" && isNote(sentence)) continue;
+  const folded = text.normalize("NFKC").replaceAll("'", "'").replaceAll(addressPattern, " ");
+  const question = [...folded.matchAll(/([^。.?!※\n]*)([。.?!※\n]|$)/gu)]
+    .map(([part, words, end]) => (end !== "?" && isNote(words!) ? "。" : part))
+    .join("");
+  for (const [, words, end] of question.matchAll(/([^。.?!※]+)([。.?!※]|$)/gu)) {
+    const sentence = words!.replaceAll(headingPattern, " ");
     const found = { sends: false, agrees: false };
-    const rest = sentence
-      // Japanese puts no space between words, so one is only where a line or a part ends.
-      .replaceAll(/(?<=[^ -~]) | (?=[^ -~])/gu, "")
+    const rest = joined(sentence)
       .replaceAll(/[^\p{L}\p{N}\s]+/gu, (mark) => (/^[-']/u.test(mark) ? " " : ""))
       .replaceAll(known, (_, send?: string, agree?: string) => {
         if (send) found.sends = true;

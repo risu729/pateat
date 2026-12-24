@@ -184,6 +184,14 @@ describe("the press that makes a site send a sign-in's code (ADR 0092)", () => {
     expect(pressed).toEqual(["go", "yes"]);
   });
 
+  it("agrees to the question with a note beside it", async () => {
+    const pressed = await page({
+      dialog: `<h2>確認</h2><p>以下のメールアドレスに<br>ワンタイムパスワードをお送りします。<br>よろしいですか？</p><p>person1@example.com</p><ul><li>※メールが届かない場合は、迷惑メール設定をご確認ください</li></ul><p><a href="#" id="no">いいえ</a> <a href="#" id="yes">はい</a></p>`,
+    });
+    expect(await press()).toEqual(done);
+    expect(pressed).toEqual(["go", "yes"]);
+  });
+
   it("waits for a button that is disabled until an address is chosen", async () => {
     const pressed = await page({
       go: `<button type="button" id="go" disabled>次へ</button>`,
@@ -248,6 +256,10 @@ describe("the press that makes a site send a sign-in's code (ADR 0092)", () => {
     [
       "with another choice",
       `<p>${question}</p><label><input type="checkbox">この端末を記憶する</label>${answers}`,
+    ],
+    [
+      "that also trusts the device",
+      `<p>${question}</p><ul><li>この端末は信頼できる端末として登録されます</li><li>メールが届かない場合は設定をご確認ください</li></ul>${answers}`,
     ],
     ["that only informs", `<p>ワンタイムパスワードを送信しました。</p>${answers}`],
   ])("leaves a question %s to the person", async (_, dialog) => {

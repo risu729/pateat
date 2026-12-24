@@ -18,6 +18,9 @@ describe("a question whether to send a one-time code", () => {
     `${bank} メールアドレスを変更する場合は「いいえ」を押してください。`,
     `${bank} 有効期限は送信から10分間です。`,
     "以下のメールアドレスにワンタイムパスワードをお送りします。 メールアドレス：person1@example.com よろしいですか？",
+    `${bank}\n※メールが届かない場合は、迷惑メール設定をご確認ください\n※届くまでに数分かかる場合があります`,
+    "確認\n以下のメールアドレスに\nワンタイムパスワードを\nお送りします。\nよろしいですか？",
+    "Send a one-time code to your email? If you don't get the code, check your spam folder.",
     "以下のメールアドレスに ワンタイムパスワードを お送りします。 よろしければ「はい」を押してください。",
     "ワンタイムパスワードを送信しますか?",
     "ワンタイムパスワードを送信してもよろしいですか？",
@@ -63,6 +66,17 @@ describe("a question whether to send a one-time code", () => {
     "ワンタイムパスワードをお送りします。ログアウトしますか？",
     "ワンタイムパスワードをお送りします。規約に同意しますか？",
     `${bank} ※端末を登録する場合は「はい」を押してください。`,
+    // A note says what agreeing does.
+    `${bank}\n※送信すると、他の端末からはログアウトされますのでご注意ください。`,
+    `${bank}\nこの端末は信頼できる端末として登録されます\nメールが届かない場合は設定をご確認ください`,
+    `${bank}\n※この端末を登録する場合は「送信する」を押してください。`,
+    `${bank}\n※振込を中止する場合は「いいえ」を押してください。`,
+    `${bank}\n※ワンタイムパスワードアプリは利用できなくなりますのでご注意ください。`,
+    `${bank}\n※トークンが無効になる場合があります。`,
+    "Send a verification code? You'll get recurring marketing texts, and message and data rates may apply.",
+    "Send a verification code? If you don't get the code, we'll remove this number from your account.",
+    "We'll send a verification code. Continue to use this number for login?",
+    "ワンタイムパスワードのメール送付を開始します。よろしいですか？",
     `${bank} ※振込を続ける場合は、確認画面をご覧ください。`,
     "振込を実行します。ワンタイムパスワードを送信しますか？",
     "taro@example.jpへの振込手続きです。 ワンタイムパスワードをお送りします。よろしいですか？",
@@ -74,9 +88,13 @@ describe("a question whether to send a one-time code", () => {
     "ワンタイムパスワード送付用メールアドレス選択",
   ])("is not asked in %j", (text) => expect(asksToSendCode(text)).toBe(false));
 
-  it("reads a long text of repeated words at once", () => {
+  it.each([
+    `${"メールアドレス".repeat(5000)}ん`,
+    `メールが届かない場合は${"設定を確認し".repeat(5000)}`,
+    " \n".repeat(20_000),
+  ])("reads a long text at once", (text) => {
     const started = Date.now();
-    expect(asksToSendCode(`${"メールアドレス".repeat(5000)}ん`)).toBe(false);
+    expect(asksToSendCode(text)).toBe(false);
     expect(Date.now() - started).toBeLessThan(500);
   });
 });

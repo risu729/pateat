@@ -45,7 +45,7 @@ export function codeHeading(text: string): "enter" | "destination" | undefined {
 }
 
 /** Words of a page or question about a payment, an order or the account, not a sign-in. */
-export const otherPurposeWords =
+const otherPurposeWords =
   /振り?込|送金|出金|入金|決済|支払|購入|注文|取引|解約|退会|申し?込|変更|\b(?:transfers?|payments?|pay|purchases?|orders?|withdraw\w*|transactions?|checkout|chang(?:e|ing)|updat(?:e|ing))\b/iu;
 
 /**
