@@ -128,11 +128,14 @@ test("a new enrollment of the vault gives no login before the next launch", asyn
     await isRefused(context, worker);
     // It stays closed, also for a new service worker, which asks the host for its account again.
     const page = await context.newPage();
+    const refusals = async () => (await logs(worker, "login.refused")).length;
+    const before = await refusals();
     await withStoppedLoginWorker(context, worker, page, async (expectRestarted) => {
       await page.goto(`${site}/login`);
       await expectRestarted();
     });
-    await isRefused(context, worker);
+    await expect.poll(refusals).toBe(before + 1);
+    await expect(page.locator("#password")).toHaveValue("");
     expect(submitted).toEqual([first]);
 
     const next = await relaunch();
