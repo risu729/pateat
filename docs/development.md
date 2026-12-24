@@ -409,9 +409,9 @@ when no short name installs it: `npm:typescript` has none, and the registry's
 `oxlint` (the aqua backend) expects `apps_v` release tags, which oxc stopped
 using after 1.84.0, so `npm:oxlint` stays.
 
-`hk.pkl` imports [risu729/hk-config](https://github.com/risu729/hk-config) at a
-pinned release tag. hk provides the single complete check entrypoint, delegating
-work to mise. Avoid recursion between hk check and mise checks.
+`hk.pkl` imports [risu729/repo-checks](https://github.com/risu729/repo-checks)
+at a pinned release tag. hk provides the single complete check entrypoint,
+delegating work to mise. Avoid recursion between hk check and mise checks.
 
 The automatic custom `aube_workspace` mise deps rule prepares the existing
 frozen aube installation before tasks and `mise exec` when an input changes or
@@ -1917,10 +1917,11 @@ an update with a pending stability check when every candidate is too young;
 automerge waits for that check. A change to the shared filter is separate from
 this repository's Vite plugin rule.
 
-Renovate tracks the release-tagged hk-config imports through the shared preset.
-The typed Cloudflare compatibility date remains reviewed manually: the shared
-preset's date managers cover Wrangler TOML/JSON, not this typed configuration.
-Regenerate and commit the mise lockfiles whenever tool pins change.
+Renovate tracks the release-tagged repo-checks imports through the shared
+preset. The typed Cloudflare compatibility date remains reviewed manually: the
+shared preset's date managers cover Wrangler TOML/JSON, not this typed
+configuration. Regenerate and commit the mise lockfiles whenever tool pins
+change.
 
 Optimize for reliable behavior and maintainability, not a low dependency count.
 An early implementation is not a reason to rebuild established infrastructure.
