@@ -1292,8 +1292,8 @@ Once the fixes have settled:
   is live at [pateat.takuk.me/docs](https://pateat.takuk.me/docs/): every main
   push has released its tested build since 2026-11-08
   ([delivery](delivery.md#docs-website-delivery)), and the installation page
-  names the files of the releases on GitHub. Per-PR previews await a separate
-  credential/trust decision.
+  names the files of the releases on GitHub. Pull requests get
+  [no hosted preview](delivery.md#docs-previews).
   The [operations runbook](operations.md) holds M6's operational docs: the
   current retry/revert procedures and the unverified D1 restore and
   rollback-automation boundaries. No gap in it is known as of 2026-11-06. This
@@ -4186,12 +4186,11 @@ planned for [phase 3](#phase-3-public-release), with the Chrome Web Store if its
 policies allow; public recipe sharing and hosted browser installation are
 outside the plan. A simple docs website comes in phase 3 and is not a phase 1
 gate. The owner chose VitePress for it on 2026-10-11, as risu729/biwa uses, so
-biwa's Bun and mise build, assets-only Cloudflare Worker and per-PR previews can
-be reused. The owner chose VitePress 2 even before its stable release (on
-2026-10-11 the npm `next` tag was 2.0.0-alpha.20, as biwa uses), and nothing was
-installed before the site was built; `apps/docs` pins 2.0.0-alpha.20, still the
-`next` tag on 2026-10-15. Starlight and Docusaurus were the alternatives. The
-docs/ pages are written for development, so user-facing pages (installation,
-setup, permissions) are written for the site in `apps/docs/src`. Extension build
-and automated tests remain in CI scope. Native helpers are not required by the
-product.
+biwa's Bun and mise build and assets-only Cloudflare Worker can be reused. The
+owner chose VitePress 2 even before its stable release (on 2026-10-11 the npm
+`next` tag was 2.0.0-alpha.20, as biwa uses), and nothing was installed before
+the site was built; `apps/docs` pins 2.0.0-alpha.20, still the `next` tag on
+2026-10-15. Starlight and Docusaurus were the alternatives. The docs/ pages are
+written for development, so user-facing pages (installation, setup, permissions)
+are written for the site in `apps/docs/src`. Extension build and automated tests
+remain in CI scope. Native helpers are not required by the product.

@@ -770,13 +770,12 @@ credential separate from the API credential.
 
 ### Docs previews
 
-Per-PR docs previews are not built; they wait for an owner decision. A
-same-repository PR build can still execute attacker-controlled dependencies or
-build code, so giving it even a docs-only token changes the delivery trust
-model. This implementation has no privileged `pull_request_target` path, no fork
-previews and no automatic upload of PR code. After an owner decision, a separate
-preview workflow can use isolated docs-only credentials and preview hosting
-without changing the production routes.
+Pull requests get no hosted preview (owner, 2026-12-24 14:17 UTC, replacing the
+request of 2026-10-23 for one per pull request). Agents review this repository's
+pull requests and can serve the built site locally with
+`mise run //apps/docs:preview`. A hosted preview needs a Cloudflare token in a
+workflow that a pull request triggers. On `pull_request`, the workflow file
+itself comes from the pull request, so an edit to it could read the token.
 
 ## Routine trigger delivery
 
