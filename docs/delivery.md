@@ -301,7 +301,7 @@ ID and requires the name `pateat`; afterwards no migration may remain unapplied.
 A failed migration stops the release before activation. Before the first public
 release, migrations need not be additive and the previously serving Worker need
 not keep running on the new schema
-([compatibility before release](development.md#compatibility-before-release));
+([compatibility before 1.0](development.md#compatibility-before-10));
 cf compares applied migrations by name only, so an applied migration file is
 never edited. `cf d1 migrations` is a preview command of the pinned beta cf;
 recheck this step when cf is updated. Only the activation is retried
@@ -612,11 +612,11 @@ for the typed-config/test-harness compatibility gate.
    form; vault credentials and decryption keys remain local.
 3. Apply D1 migrations using the caller's task and the production token above.
    cf migrations take a database ID and default to remote execution; use
-   explicit local mode in tests. Verify target identity before execution. After
-   the first public release, migrations must be additive and
+   explicit local mode in tests. Verify target identity before execution. From
+   version 1.0 on, migrations must be additive and
    backward-compatible, and the previous Worker must still run against the new
    schema; before it, neither is required
-   ([compatibility before release](development.md#compatibility-before-release)).
+   ([compatibility before 1.0](development.md#compatibility-before-10)).
 4. Use the owner's deployment action, at a reviewed release tag locked in
    `.github/workflows/actions.lock`, with prebuilt output, matching production
    build/mode, exact Worker/account identity, and the normal versions strategy.

@@ -2283,7 +2283,7 @@ Bitwarden Cloud US account in their Chrome
   is checked in the same form, so the only URI match of an account connected
   twice also refuses as `account-ambiguous`. The device-local form with a
   `connectionId` was removed before release
-  ([compatibility before release](development.md#compatibility-before-release)).
+  ([compatibility before 1.0](development.md#compatibility-before-10)).
 - The settings page lists, as the default account for an origin, only the items
   its unsaved draft allows that could serve it: a provider URI match for
   `origin/`, a static `allowedOrigins` entry, or a stored passkey whose RP ID is
@@ -2382,7 +2382,7 @@ Implemented as [ADR 0008](adr/0008-durable-provider-sessions.md) describes. The
 native IndexedDB database at version 2 holds a `records` store and a
 `providerSessions` store; vault records still never contain tokens. A version 1
 database from an earlier build fails to open until the extension is reinstalled
-([compatibility before release](development.md#compatibility-before-release)). A
+([compatibility before 1.0](development.md#compatibility-before-10)). A
 refresh claim holding only the refresh token commits by compare-and-swap before
 HTTP, a network failure, timeout, 429 or 5xx restores the previous session so a
 later sync retries it, a claim left by a stopped worker is resumed by the next

@@ -31,10 +31,10 @@
 - While a design is still being discussed with the owner, write no ADR, code or
   PR for it until the owner explicitly approves the decisions. Work on decisions
   already approved continues.
-- Pateat is unreleased: keep no backward compatibility with older extension
+- Until version 1.0, keep no backward compatibility with older extension
   storage, service versions, API shapes or D1 data, and remove code that exists
   only for it; Bitwarden and other provider version handling stays
-  ([compatibility before release](docs/development.md#compatibility-before-release)).
+  ([compatibility before 1.0](docs/development.md#compatibility-before-10)).
 - Use WXT, TypeScript, and Valibot. Prefer maintained, established dependencies;
   do not copy feature code from small similar projects.
 - The owner chooses major libraries, frameworks and providers. Present the

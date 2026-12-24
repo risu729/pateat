@@ -240,7 +240,7 @@ Added on 2026-11-04 (owner, 11:30 UTC, after
 ### Existing recipes
 
 Existing recipes are discarded, not converted. The rule of
-[Compatibility before release](../development.md#compatibility-before-release)
+[Compatibility before 1.0](../development.md#compatibility-before-10)
 forbids a migration whose only purpose is older data, and wrapping each recipe
 as `layouts: [body]` would be one. Migration 0029 deletes every recipe revision
 and head, and every judged page, generation attempt and first-login result,
@@ -355,7 +355,7 @@ schema may change again, and allowed opening them again where it is not. So:
 
 - A change that needs no new model output, such as renaming or moving a member,
   rewrites the stored recipes in a migration, as migration 0013 did
-  ([development](../development.md#compatibility-before-release)). Unit IDs are
+  ([development](../development.md#compatibility-before-10)). Unit IDs are
   positions, so `recipe_unit_sources` keeps its rows; digests of changed units
   are recomputed by a Worker step, since D1 has no SHA-256.
 - A change that needs new model output, as `pageKind` did, is rebuilt by a
