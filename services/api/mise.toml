@@ -10,7 +10,8 @@ run = ["tsc", "tsc -p web/tsconfig.json"]
 
 [tasks.test]
 description = "Run Worker tests against local Miniflare D1 with committed migrations."
-run = "node ../../node_modules/vitest/vitest.mjs run --config vitest.config.ts"
+# CI's Verify job sets PATEAT_SKIP_SERVICE: its `Suites` jobs run this suite.
+run = '{% if env.PATEAT_SKIP_SERVICE %}node -e "console.log(\"Skipped: CI runs the service tests in their own job.\")"{% else %}node ../../node_modules/vitest/vitest.mjs run --config vitest.config.ts{% endif %}'
 
 [tasks."generate:migrations"]
 description = "Generate D1 migrations from the Drizzle schema without contacting a database."

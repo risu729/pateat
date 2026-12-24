@@ -12,6 +12,7 @@ import {
   type LoginRecipe,
   type LoginRecipeDocument,
 } from "../../packages/contracts/src/index";
+import { logs } from "./login-fixture";
 import { startSyncService, type SyncService } from "./sync-service";
 
 // The managed build (ADR 0093) in Chromium, with synthetic stand-ins for the browser's host
@@ -318,6 +319,10 @@ test("the managed build logs in with the browser host's vault and service", asyn
     await expect
       .poll(() => host.seen.map(({ path }) => path))
       .toContain(`/v1/recipes/${recipe.id}/logins`);
+
+    // The login became the site's default. The synced copy of that change ends a passkey
+    // request under way, so wait until it is back.
+    await expect.poll(async () => (await logs(worker!, "settings.changed")).length).toBe(2);
 
     // Recludat's passkey answers the page's own request.
     await page.goto(`${site}/passkey`);
