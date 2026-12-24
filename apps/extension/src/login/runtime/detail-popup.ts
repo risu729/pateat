@@ -513,7 +513,9 @@ export async function popupDetail(rt: Runtime, tabId: number): Promise<DetailRes
       : [],
   );
   const logged = JSON.stringify(offered);
-  if (offered.length && rt.cardListLogs.get(tabId) !== logged) {
+  // A tab whose card lists went away logs them again when they come back.
+  if (!offered.length) rt.cardListLogs.delete(tabId);
+  else if (rt.cardListLogs.get(tabId) !== logged) {
     rt.cardListLogs.set(tabId, logged);
     for (const entry of offered)
       report(rt, { frameId: 0 }, { type: "detail-offer", tabId, origin: pageOrigin, ...entry });

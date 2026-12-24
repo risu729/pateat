@@ -332,7 +332,7 @@ export function registerPopupDetailCases({
     };
     await mount(
       client,
-      "https://card.example/login",
+      "https://bank.example/login",
       noChoice(),
       false,
       undefined,
@@ -357,7 +357,7 @@ export function registerPopupDetailCases({
     };
     await mount(
       client,
-      "https://card.example/login",
+      "https://bank.example/login",
       noChoice(),
       false,
       undefined,

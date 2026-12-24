@@ -899,10 +899,12 @@ card once, under the first of these reasons that fits:
 6. `more`: the card is past the list's first 20.
 
 A card in the trash, archived or quarantined is the person's own choice and is
-not counted. Neither is a card whose account cannot be told. A login item whose
-vault is locked gives no list, so no line either. The worker logs the same
-counts, value-free, as `login.detail-offer`, each time they change for the tab.
-That line stays in the device's log and is never sent to the service.
+not counted. Neither is a card whose account cannot be told, nor one of the
+login item's own account connected a second time, whose cards the list already
+has. A login item whose vault is locked gives no list, so no line either. The
+worker logs the same counts, value-free, as `login.detail-offer`, each time they
+change for the tab. That line stays in the device's log and is never sent to the
+service.
 
 The card stays in the login item's vault account, as
 [The link to the value](#the-link-to-the-value) says. Whether a card from

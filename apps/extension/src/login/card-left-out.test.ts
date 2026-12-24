@@ -136,6 +136,15 @@ describe("the cards a card detail's list leaves out", () => {
     expect(leftOutCards(settings, catalog, personal, "phone-last-4", 30)).toEqual({});
   });
 
+  it("counts no card of the login's own account connected twice, nor of an unusable vault", () => {
+    const twice = { ...family, id: "family-twice" };
+    const both: VaultCatalog = { connections: [family, twice] };
+    const shared = settingsFor([[family, {}]]);
+    expect(leftOutCards(shared, both, family, "card-code", 1)).toEqual({ "no-value": 1 });
+    const off = settingsFor([[family, { enabled: false }]]);
+    expect(leftOutCards(off, { connections: [family] }, family, "card-code", 0)).toEqual({});
+  });
+
   it("tells a review from a vault older than the review", () => {
     const reviewed = card("reviewed", {
       evidence: evidence("b"),

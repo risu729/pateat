@@ -25,6 +25,14 @@ import type { LeftOutCards, LeftOutReason } from "./detail-wire";
  * of an account this device does not use, or whose account cannot be told. Only card
  * details count; another detail gives `{}`.
  */
+/** Reasons that refuse every item of a connection, not one card. */
+const vaultWide = new Set<string>([
+  "connection-missing",
+  "connection-disabled",
+  "vault-unavailable",
+  "account-ambiguous",
+]);
+
 export function leftOutCards(
   settings: LocalSettings,
   catalog: VaultCatalog,
@@ -40,8 +48,20 @@ export function leftOutCards(
   const source = builtinSources[detail][0];
   if (source === undefined) return left;
   const fieldIds = detailFieldIds(detail, source);
+  const resolved = connectionAccount(settings, catalog, connection.id);
+  // The same account connected twice lists its cards from the login item's connection.
+  const sameAccount = (id: string) => {
+    const other = connectionAccount(settings, catalog, id);
+    return (
+      resolved.ok &&
+      other.ok &&
+      other.account.provider === resolved.account.provider &&
+      other.account.server === resolved.account.server &&
+      other.account.userId === resolved.account.userId
+    );
+  };
   for (const other of catalog.connections) {
-    if (other.id === connection.id) continue;
+    if (other.id === connection.id || sameAccount(other.id)) continue;
     for (const item of other.items) {
       if (item.inactive || other.quarantinedItemIds?.includes(item.id) || !isCard(item)) continue;
       // Counted only when its own account's settings would list it.
@@ -50,17 +70,18 @@ export function leftOutCards(
         add("other-account");
     }
   }
-  const resolved = connectionAccount(settings, catalog, connection.id);
   for (const item of connection.items) {
     if (item.inactive || connection.quarantinedItemIds?.includes(item.id) || !isCard(item))
       continue;
     const fields = fieldIds.map((id) => item.fields.find((entry) => entry.id === id));
     if (fields.some((field) => field === undefined)) continue;
+    const eligibility = getItemEligibility(settings, catalog, connection.id, item.id);
+    // A vault whose settings cannot be told leaves out every card for no card's reason.
+    if (!eligibility.eligible && vaultWide.has(eligibility.reason)) continue;
     if (fields.some((field) => field?.empty === true)) {
       add("no-value");
       continue;
     }
-    const eligibility = getItemEligibility(settings, catalog, connection.id, item.id);
     if (eligibility.eligible) {
       // A card listed, or one whose field for the detail is excluded.
       if (!fieldIds.every((id) => eligibility.fieldIds.includes(id))) add("not-used");
