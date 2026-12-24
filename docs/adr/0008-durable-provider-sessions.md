@@ -5,7 +5,7 @@ acceptance uses synthetic providers; real-account refresh and host-access
 revocation were confirmed in installed Chrome on 2026-10-11 (see the
 [plan](../plan.md#provider-session-progress)). Amended on 2026-10-11 by the
 owner's
-[compatibility before release](../development.md#compatibility-before-release)
+[compatibility before 1.0](../development.md#compatibility-before-10)
 decision: the version 1 database is no longer upgraded in place. Amended again
 on 2026-10-11 by the owner's decision to restore the session after a refresh
 that got no rejection, made together with the approval of automatic vault sync,

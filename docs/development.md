@@ -1754,11 +1754,10 @@ the device. Without a Bitwarden setup (the demo preview) the vaults are listed
 in their own Demo vaults panel. Custom-field reviews are not folded; they stay
 expanded under the connection rows because they block the item until saved.
 
-## Compatibility before release
+## Compatibility before 1.0
 
-Pateat has not been released. Until the first public release, the owner decided
-on 2026-10-11 that no change keeps backward compatibility with anything an
-earlier build wrote or served:
+Until version 1.0, no change keeps backward compatibility with anything an
+earlier build wrote or served, released 0.x versions included:
 
 - extension storage: `chrome.storage` keys and record shapes, IndexedDB versions
   and cached vault, session, recipe and settings records;
@@ -1779,8 +1778,13 @@ together, and stored data from an older build may be discarded, so a reinstall,
 a new vault connection or a new pairing is acceptable after an update. Committed
 D1 migration files are still never edited after they could have been applied,
 because cf tracks them by name
-([delivery](delivery.md#current-foundation-workflows)). The first public release
-ends this rule; compatibility from then on needs its own decision.
+([delivery](delivery.md#current-foundation-workflows)).
+
+The owner set the rule on 2026-10-11 until the first public release, and
+extended it to 1.0 on 2026-12-24 at 23:27 UTC, after 0.1.0 was published: the
+formats still change in 0.x, and keeping each one would add code that only reads
+old data. Version 1.0 ends the rule; compatibility from then on needs its own
+decision.
 
 One exception, chosen by the owner on 2026-10-12 at 18:07 UTC: D1 migration 0013
 rewrites each stored recipe's `completion` into the list of signed-in markers of

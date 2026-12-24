@@ -80,7 +80,7 @@ extension can access (`host_permissions: ["https://*/*"]`,
    application.
 
 Under the owner's pre-release rule
-([compatibility before release](../development.md#compatibility-before-release)),
+([compatibility before 1.0](../development.md#compatibility-before-10)),
 the typed-code flow is removed, not kept beside the new one. That covers
 `/enroll`, `POST /redeem`, the verifier, challenge and code contracts, the
 `enrollments` table (dropped by a new D1 migration), `REDEEM_LIMITER`, and

@@ -16,7 +16,7 @@ chose to register the bridge in the production build on every top-level HTTPS
 page and to sign wherever the item selection allows on sites that are not
 excluded, rather than only on sites with a synced recipe. Amended on 2026-10-11
 by the owner's
-[compatibility before release](../development.md#compatibility-before-release)
+[compatibility before 1.0](../development.md#compatibility-before-10)
 decision: settings holding a site default saved with a `connectionId` are
 rejected as invalid. Amended on 2026-10-11 by
 [ADR 0021](0021-account-choice-outside-settings.md): several matches with no
@@ -527,7 +527,7 @@ browser be remembered; it must be undoable; it is shared across the account
   profile it syncs to every paired device.
 - Settings stored before the list existed read it as empty, in the service and
   in the extension (an exception to
-  [compatibility before release](../development.md#compatibility-before-release),
+  [compatibility before 1.0](../development.md#compatibility-before-10),
   chosen by the owner on 2026-10-23 at 21:13 UTC).
 
 Differences from Bitwarden are listed in

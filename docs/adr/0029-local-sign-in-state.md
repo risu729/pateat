@@ -1719,7 +1719,7 @@ login is left watched, or unsettled. An older service refuses a request with an
 unknown field (its schema is strict) with a 400, which the extension reads as
 `unclear` (`unexpected-response`), which completes nothing either: a build ahead
 of the service only misses the fix, and the service deploys from `main` with it
-([compatibility before release](../development.md#compatibility-before-release)).
+([compatibility before 1.0](../development.md#compatibility-before-10)).
 
 ## Amendment: a challenge is judged again for other labels (2026-12-11)
 
@@ -2094,7 +2094,7 @@ the same document routed in place to a path that is no sign-in path of the
 route, goes without the flag.
 
 Compatibility: as
-[before the release](../development.md#compatibility-before-release), an
+[before 1.0](../development.md#compatibility-before-10), an
 extension and a service of different builds need not work together. A service
 without the flag refuses the request whole (400, as with `rejudge`), so nothing
 wrong is kept: the login gets `unclear` (`unexpected-response`), completes
