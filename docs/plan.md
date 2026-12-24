@@ -1368,8 +1368,9 @@ Once the fixes have settled:
   `admit-recipe.ts` (done in
   [#2236](https://github.com/risu729/pateat/pull/2236)) and `admit.ts` (done in
   [#2237](https://github.com/risu729/pateat/pull/2237)) in
-  `apps/extension/src/login/runtime/`, then `login/content-execute.ts`, whose
-  decisions read the page and stay with its browser tests.
+  `apps/extension/src/login/runtime/`, and `login/content-execute.ts` (done in
+  [#2238](https://github.com/risu729/pateat/pull/2238)), whose decisions read
+  the page and stay with its browser tests.
 - Before Pateat is public: settings for the two protections Pateat does not
   honour today (owner, 2026-10-13 21:57 UTC). Passkey user presence and user
   verification: Pateat sets UP and UV on every assertion it claims without a
