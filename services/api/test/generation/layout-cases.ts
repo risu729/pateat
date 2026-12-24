@@ -369,6 +369,173 @@ export function registerLayoutCases({
     ]);
   });
 
+  // muse.ai on 2026-12-12 (#2048): another tab's page added a layout at revision 3 two
+  // seconds before the code page of the login that ran the first layout at revision 2.
+  it("judges a login's page after a write of another layout, and writes over one", async () => {
+    const device = await owner();
+    const { recipeId, document, email, together } = await twoLayouts(device);
+    const marker = [{ target: { by: "id" as const, value: "logout" } }];
+    const put = async (expectedRevision: number, layouts: unknown[]) => {
+      const response = await post(
+        device,
+        `/v1/recipes/${recipeId}`,
+        {
+          version: 1,
+          expectedRevision,
+          state: "active",
+          recipe: { ...document, revision: expectedRevision + 1, layouts },
+        },
+        "PUT",
+      );
+      expect(response.status).toBe(200);
+    };
+    const codePage = {
+      ...homePage,
+      path: "/code",
+      title: "Two-factor authentication",
+      headings: ["Enter the code from your authenticator app"],
+      candidates: [
+        {
+          id: "code",
+          role: "text",
+          target: { by: "id", value: "code" },
+          autocomplete: "one-time-code",
+          group: "form",
+        },
+        {
+          id: "verify",
+          role: "button",
+          target: { by: "id", value: "verify" },
+          label: "Continue",
+          group: "form",
+        },
+      ],
+    };
+    const judge = (branch: string, revision: number) =>
+      post(device, `/v1/recipes/${recipeId}/completion`, {
+        version: 1,
+        revision,
+        route: "password",
+        branch,
+        observation: codePage,
+        slots: [],
+      }).then(async (response) => (await response.json()) as RecipeCompletionResult);
+    const code = judgeReply({
+      decision: "challenge",
+      code: { field: "code", submit: "verify", source: "authenticator-app" },
+    });
+    const totp = {
+      kind: "totp",
+      path: "/code",
+      field: { by: "id", value: "code" },
+      target: { by: "id", value: "verify" },
+    };
+    await put(1, [{ ...email, completion: marker }, together]);
+    // Another write of the first layout lands during the call, on revision 3.
+    state.during = () => put(2, [email, together]);
+    state.replies.push(code);
+    expect(await judge("2000", 1)).toMatchObject({ status: "challenge", change: { revision: 4 } });
+    expect(await storedHead(device.ownerId, recipeId)).toEqual({
+      ...document,
+      revision: 4,
+      layouts: [email, { ...together, handlers: [totp] }],
+    });
+    state.during = undefined;
+    // A login of the layout from before that handler is answered with it.
+    state.replies.push(code);
+    expect(await judge("2000", 1)).toMatchObject({ status: "challenge", change: { revision: 4 } });
+    // A login that ran the head's own revision has the handler already.
+    await put(4, [email, { ...together, handlers: [totp] }]);
+    state.replies.push(code);
+    expect(await judge("2000", 5)).toEqual({ version: 1, status: "challenge" });
+    // A handler another login of the same layout learned during the call stays, and this
+    // answer writes nothing over it.
+    const passkey = {
+      kind: "passkey" as const,
+      path: "/mfa",
+      target: { by: "id" as const, value: "key" },
+    };
+    await put(5, [email, together]);
+    state.during = () => put(6, [email, { ...together, handlers: [passkey] }]);
+    state.replies.push(code);
+    expect(await judge("2000", 6)).toEqual({ version: 1, status: "challenge" });
+    expect(await storedHead(device.ownerId, recipeId)).toEqual({
+      ...document,
+      revision: 7,
+      layouts: [email, { ...together, handlers: [passkey] }],
+    });
+    state.during = undefined;
+    // A handler of another kind on the page's path does not stop its code's being learned.
+    const sent = { ...totp, kind: "sent-code" as const, channel: "email" as const };
+    await put(7, [email, { ...together, handlers: [sent] }]);
+    state.replies.push(code);
+    expect(await judge("2000", 6)).toMatchObject({ status: "challenge", change: { revision: 9 } });
+    expect(await storedHead(device.ownerId, recipeId)).toEqual({
+      ...document,
+      revision: 9,
+      layouts: [email, { ...together, handlers: [sent, totp] }],
+    });
+    // A page the judge names no handler for brings no newer revision, though it has one.
+    await put(9, [email, { ...together, handlers: [sent, totp] }]);
+    state.replies.push(judgeReply({ decision: "challenge" }));
+    expect(await judge("2000", 9)).toEqual({ version: 1, status: "challenge" });
+    // The layout's own steps changed since the login ran them: nothing is judged.
+    const changed = {
+      ...together,
+      steps: together.steps.map((step) =>
+        step.kind === "click" ? { ...step, target: { by: "id" as const, value: "other" } } : step,
+      ),
+    };
+    await put(10, [email, changed]);
+    expect(await judge("2000", 1)).toEqual({
+      version: 1,
+      status: "unavailable",
+      reason: "recipe-conflict",
+    });
+    expect(state.sent).toHaveLength(6);
+  });
+
+  it("learns a marker into a layout another write moved to a newer revision", async () => {
+    const device = await owner();
+    const { recipeId, document, email, together } = await twoLayouts(device);
+    const completion = [{ target: { by: "id" as const, value: "logout" } }];
+    const response = await post(
+      device,
+      `/v1/recipes/${recipeId}`,
+      {
+        version: 1,
+        expectedRevision: 1,
+        state: "active",
+        recipe: { ...document, revision: 2, layouts: [{ ...email, completion }, together] },
+      },
+      "PUT",
+    );
+    expect(response.status).toBe(200);
+    state.replies.push(judgeReply({ decision: "signed-in", marker: "logout" }));
+    const judged = await post(device, `/v1/recipes/${recipeId}/completion`, {
+      version: 1,
+      revision: 1,
+      route: "password",
+      branch: "2000",
+      observation: homePage,
+      slots: [],
+    });
+    expect(await judged.json()).toMatchObject({ status: "signed-in", change: { revision: 3 } });
+    expect(await storedHead(device.ownerId, recipeId)).toEqual({
+      ...document,
+      revision: 3,
+      layouts: [
+        { ...email, completion },
+        { ...together, completion },
+      ],
+    });
+    const [log] = await rows(
+      "SELECT base_revision FROM inference_log WHERE owner_id = ? AND role = 'judge'",
+      device.ownerId,
+    );
+    expect(log).toEqual({ base_revision: 2 });
+  });
+
   it("builds a layout from the model's answer without writing it", async () => {
     state.replies.push({ text: plan([["email", "email"]], "next", "advance") });
     const device = await owner();
