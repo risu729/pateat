@@ -68,7 +68,13 @@ export type TargetState = v.InferOutput<typeof targetStateSchema>;
  * authenticator app as where its code comes from (`codeSourceOf` is `authenticator`): a
  * `totp` handler's code field entered while the login is watched, so a page the person
  * may still be typing a code into, or one that does not say, is left to them (same
- * amendment).
+ * amendment). `sent-code` takes an empty writable input whose page's words say its code was
+ * sent, and `chosen-code` one whose page names no authenticator app, in a login that chose
+ * on the page before where its code goes (`choseDestination`, ADR 0092 and its amendment of
+ * 2026-12-24). `code-destination` takes the button or link that goes on from a page that asks
+ * where to send a code and offers one address or number, enabled or not
+ * (`codeDestination`, same amendment), and `shown-control` any shown element, a link too, as
+ * that button shows again.
  */
 export const targetRequirementSchema = v.picklist([
   "writable",
@@ -87,6 +93,9 @@ export const targetRequirementSchema = v.picklist([
   "totp-code",
   "watched-totp-code",
   "sent-code",
+  "chosen-code",
+  "code-destination",
+  "shown-control",
 ]);
 export type TargetRequirement = v.InferOutput<typeof targetRequirementSchema>;
 /**
@@ -103,8 +112,10 @@ export type TargetRequirement = v.InferOutput<typeof targetRequirementSchema>;
  * or, with `watched-totp-code`, a writable input whose page does not name an authenticator
  * app (`code-sent` when it says the code was sent, `code-unnamed` otherwise) or that holds
  * a value (`code-typed`); or, with `sent-code`, a writable input whose page does not say
- * its code was sent (`code-not-sent`) or that holds a value (`code-typed`); `unusable` for
- * another requirement.
+ * its code was sent (`code-not-sent`) or that holds a value (`code-typed`), and so with
+ * `chosen-code`; or, with `code-destination`, a page that asks for something else
+ * (`code-task`), shows something else to fill or an amount (`code-beside`) or does not offer
+ * exactly one address or number (`code-destinations`); `unusable` for another requirement.
  */
 export const targetCheckSchema = v.picklist([
   "ok",
@@ -129,6 +140,9 @@ export const targetCheckSchema = v.picklist([
   "code-unnamed",
   "code-typed",
   "code-not-sent",
+  "code-task",
+  "code-beside",
+  "code-destinations",
   "unusable",
 ]);
 export type TargetCheck = v.InferOutput<typeof targetCheckSchema>;

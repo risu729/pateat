@@ -565,7 +565,8 @@ export function handoffStopOrMiss(
 /**
  * The steps a handler runs: a `passkey` handler's click, a `password` handler's click that
  * advances to the password page (ADR 0048), an `authenticator` handler's click that
- * advances to the code page (ADR 0081), a `totp` or `sent-code` handler's fill of the code
+ * advances to the code page (ADR 0081), as a `code-destination` handler's does once the
+ * code's one destination is chosen (ADR 0092), a `totp` or `sent-code` handler's fill of the code
  * into its field (ADR 0092), or a `detail` handler's fill of its field at `field`, every
  * input of a split value at once (ADR 0061), followed by the click on its submit button.
  * A code handler without a button runs one fill that submits through the code's own input
@@ -592,7 +593,13 @@ export function handlerSteps(handler: LoginHandler, field = 0): LoginStep[] {
     kind: "click",
     path: handler.path,
     target: handler.target,
-    purpose: handler.kind === "password" || handler.kind === "authenticator" ? "advance" : "submit",
+    purpose:
+      handler.kind === "password" ||
+      handler.kind === "authenticator" ||
+      handler.kind === "code-destination"
+        ? "advance"
+        : "submit",
+    ...(handler.kind === "code-destination" ? { sendsCode: true as const } : {}),
   };
   if (handler.kind !== "detail") return [click];
   // A value split over several inputs fills them all in one step (ADR 0061).
@@ -620,7 +627,8 @@ export type LoginItemFacts = v.InferOutput<typeof loginItemFactsSchema>;
 /**
  * The fact each handler kind requires. A `detail` handler requires none of the item's
  * own: it needs a linked value for one of its inputs, checked when it is entered (ADR
- * 0061). Nor does a `sent-code` handler, whose code comes from the login's wait (ADR 0092).
+ * 0061). Nor does a `sent-code` handler, whose code comes from the login's wait (ADR 0092),
+ * or a `code-destination` handler, which leads to one.
  */
 export const handlerFact = {
   passkey: "passkey",
@@ -630,6 +638,7 @@ export const handlerFact = {
   authenticator: "totp",
   // The code comes from the login's wait (ADR 0092), not from the item.
   "sent-code": undefined,
+  "code-destination": undefined,
   // The link comes from the login's wait too, and no step opens it (ADR 0092).
   link: undefined,
   detail: undefined,

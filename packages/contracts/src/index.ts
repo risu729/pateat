@@ -138,6 +138,7 @@ export * from "./problems";
 export * from "./password-choice";
 export * from "./authenticator-choice";
 export * from "./code-step";
+export * from "./send-question";
 export * from "./recipes";
 export * from "./service-connection";
 export * from "./sync";

@@ -650,6 +650,52 @@ export function registerJudgementQuotaHandlerCases({
       expect(kept).toEqual([{ code_source: "sent", verdict: "challenge" }]);
     });
 
+    // ゆうちょダイレクト (#2256, ADR 0092 amendment of 2026-12-24): the page after the choice
+    // asks for the code and does not say it was sent.
+    it.each(["email", "unknown"])(
+      "learns where a code goes, then takes the next page's code as sent, from a source judged %s",
+      async (source) => {
+        const device = await owner();
+        const change = await twoPageRecipe(device);
+        const codePage = {
+          ...observation("/login/verify", [appCode, verify]),
+          headings: ["Enter your one-time password"],
+        };
+        const asks = {
+          ...observation("/login/address", [element("go", "link", "Next")]),
+          headings: ["Choose the email address to send your one-time password to"],
+        };
+        const destination = { codeDestination: { button: "go", channel: "email" } };
+        state.replies.push(judgeReply({ decision: "challenge", ...destination }));
+        const first = await complete(device, change.recipeId, 2, asks);
+        expect(first.body).toMatchObject({
+          status: "challenge",
+          change: {
+            revision: 3,
+            recipe: {
+              handlers: [
+                {
+                  kind: "code-destination",
+                  path: "/login/address",
+                  target: { by: "id", value: "go" },
+                  channel: "email",
+                },
+              ],
+            },
+          },
+        });
+        state.replies.push(judgeReply({ decision: "challenge", code: code(source) }));
+        const second = await complete(device, change.recipeId, 3, codePage);
+        if (!("change" in second.body) || !second.body.change) throw new Error("no change");
+        expect(route(second.body.change.recipe).handlers?.map((handler) => handler.kind)).toEqual([
+          "code-destination",
+          "sent-code",
+          // Whether an app or the mail gives a code of an unknown source is told at the login.
+          ...(source === "unknown" ? ["totp"] : []),
+        ]);
+      },
+    );
+
     it("keeps a TOTP and a sent-code handler on one path and input, as Luma shows", async () => {
       const device = await owner();
       const change = await twoPageRecipe(device);

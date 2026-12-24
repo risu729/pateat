@@ -422,8 +422,8 @@ export function sampleSignedIn(
  * Whether this attempt has sent the account's credential (ADR 0065): its latest effect
  * step submitted, after a route step that typed the password or a second factor's
  * handler (a handler missing from the recipe does not count). The page after an
- * identifier's Next, or after a `password` or `authenticator` handler's button (ADR 0048,
- * ADR 0081), is no page after the sign-in. A passkey step, the route's own or a `passkey`
+ * identifier's Next, or after a `password`, `authenticator` or `code-destination` handler's
+ * button (ADR 0048, ADR 0081, ADR 0092), is no page after the sign-in. A passkey step, the route's own or a `passkey`
  * handler's click, counts only once Pateat's answer went back (`passkeyStepAnswered`), as
  * only the bridge knows it did.
  */
@@ -436,7 +436,7 @@ export function credentialSent(_rt: Runtime, run: Execution): boolean {
     .some((entry) =>
       entry.handler === undefined
         ? entry.step.kind === "fill" && entry.step.fields.some((field) => field.slot === "password")
-        : ![undefined, "password", "authenticator", "passkey"].includes(
+        : ![undefined, "password", "authenticator", "code-destination", "passkey"].includes(
             recipe.handlers?.[entry.handler]?.kind,
           ),
     );

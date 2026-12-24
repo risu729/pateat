@@ -1,14 +1,23 @@
 import { isButton, modalOf, openModals } from "../page/text";
 import { pressElement } from "../page/script-url-click";
-import { closestAcross, formOf, inputsOf, queryAll } from "../page/shadow";
+import { closestAcross, formOf, inputsOf, queryAll, readingPage } from "../page/shadow";
 import { keyable, passwordChoice, pressable, targetCheck, writable } from "../page/target-state";
+import {
+  answersShown,
+  chooseDestination,
+  codeDestination,
+  sendConfirmation,
+  showsField,
+  takesClick,
+} from "../page/code-destination";
+import { pageChange } from "../page/page-change";
 import { authenticatorChoice } from "../page/authenticator-choice";
 import { unreadyForm } from "../page/fill-checks";
 import { clickDestinations } from "../page/form-destination";
 import { listChoice } from "../page/account-list";
 import { passedCaptcha, showsCaptcha, submittedPage } from "../page/sign-in-state";
 import { codePageMiss, pagePath, matches } from "./content-dom";
-import type { LoginStep } from "@pateat/contracts";
+import type { LoginStep, LoginTarget } from "@pateat/contracts";
 import type { NativeStep } from "./content-native-step";
 
 /** Presses a click step's element, once every check of the page around it passed. */
@@ -27,6 +36,13 @@ export async function clickStep(native: NativeStep, step: Extract<LoginStep, { k
     command.list.others.fill("");
     element = choice.click === command.list.click ? choice.element : undefined;
     if (!element) return fail("structural-mismatch", "target-missing");
+  } else if (step.sendsCode) {
+    // The page asks where to send a code and offers one address or number (ADR 0092
+    // amendment of 2026-12-24), as `code-destination` readiness took it; its button may still
+    // wait for that choice.
+    const page = codeDestination(document, step.target);
+    if (!page || "miss" in page) return fail("structural-mismatch", "target-missing");
+    element = page.control;
   } else {
     // A control named by its accessible name may be a link to a fragment of the page
     // only as a `password` handler's button (ADR 0048 amendment of 2026-10-19), and a
@@ -139,6 +155,16 @@ export async function clickStep(native: NativeStep, step: Extract<LoginStep, { k
   // answered as made; one the moving events already stopped clicked nothing.
   const pressing = () =>
     !nativeCancelled() && pagePath() === step.path && Date.now() < operation.expiresAt;
+  if (step.sendsCode) {
+    await sendCode(step.target, pressing, {
+      expiresAt: operation.expiresAt,
+      stop: context.waits.signal,
+      // The dialog's own form, too, is sent only where the background allows (ADR 0051).
+      refused: async (button) =>
+        (await destinationRefusal(() => clickDestinations(button))) !== undefined,
+    });
+    return { ok: true, mutation: "possible" };
+  }
   if ((await pressElement(element, pressing)) === "missed")
     return nativeCancelled()
       ? fail("cancelled", "document-cancelled")
@@ -148,6 +174,71 @@ export async function clickStep(native: NativeStep, step: Extract<LoginStep, { k
           ? fail("cancelled", "operation-expired")
           : fail("structural-mismatch", "target-missing");
   return { ok: true, mutation: "possible" };
+}
+
+/** What is left of an operation's time once its last press is made, for its answer. */
+const ANSWER_MS = 1_000;
+
+/**
+ * Makes the site send a sign-in's one-time code (ADR 0092 amendment of 2026-12-24): chooses
+ * the page's one address or number, presses its button once that takes a click, and agrees to
+ * the question the page then asks when its words say only that the code is sent there
+ * (`sendConfirmation`). The page is read again at each of its changes (ADR 0082), until it
+ * leaves its path, shows an input to fill, as the code's, or the operation's time ends; a
+ * button that goes or turns busy says nothing, as the question may still open. Whatever the page did not
+ * allow is left to the person, who finds the page as it is: the login holds the click as any
+ * handler's and reads what follows.
+ */
+async function sendCode(
+  target: LoginTarget,
+  pressing: () => boolean,
+  {
+    expiresAt,
+    stop,
+    refused,
+  }: {
+    expiresAt: number;
+    stop: AbortSignal;
+    refused: (button: HTMLElement) => Promise<boolean>;
+  },
+): Promise<void> {
+  const until = expiresAt - ANSWER_MS;
+  const going = () => pressing() && Date.now() < until;
+  const read = () => {
+    const page = codeDestination(document, target);
+    return page && !("miss" in page) ? page : undefined;
+  };
+  let page = read();
+  while (page && chooseDestination(page.radio)) {
+    // The page may have changed under the choice's own handlers.
+    page = read();
+    if (page?.radio.checked && takesClick(page.control)) break;
+    // oxlint-disable-next-line no-await-in-loop -- each wait ends at the page's next change
+    await pageChange(document, until, stop);
+    if (!going()) return;
+    page = read();
+  }
+  if (!page?.radio.checked || !takesClick(page.control)) return;
+  const { control } = page;
+  const before = answersShown(document);
+  if ((await pressElement(control, going)) !== "clicked") return;
+  while (going()) {
+    const question = () =>
+      readingPage(() => sendConfirmation(document, { control, target }, before));
+    const agree = question();
+    if (agree) {
+      // oxlint-disable-next-line no-await-in-loop -- one question to the background a dialog
+      if ((await refused(agree)) || !going()) return;
+      // The page may have drawn its question again meanwhile.
+      if (question() !== agree) continue;
+      // oxlint-disable-next-line no-await-in-loop -- the one press that ends the loop
+      await pressElement(agree, () => going() && question() === agree);
+      return;
+    }
+    if (showsField(document)) return;
+    // oxlint-disable-next-line no-await-in-loop -- each wait ends at the page's next change
+    await pageChange(document, until, stop);
+  }
 }
 
 /**

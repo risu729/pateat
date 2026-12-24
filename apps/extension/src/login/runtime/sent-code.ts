@@ -168,13 +168,13 @@ export function reportWait(
 }
 
 /**
- * The channel a login's wait asks for: the one every `sent-code` handler of the recipe
- * names, else `any`; undefined for a recipe without one.
+ * The channel a login's wait asks for: the one every `sent-code` and `code-destination`
+ * handler of the recipe names, else `any`; undefined for a recipe without one.
  */
 export function sentCodeChannel(recipe: LoginRecipe): "email" | "sms" | "any" | undefined {
   const channels = new Set(
     (recipe.handlers ?? []).flatMap((handler) =>
-      handler.kind === "sent-code" ? [handler.channel] : [],
+      handler.kind === "sent-code" || handler.kind === "code-destination" ? [handler.channel] : [],
     ),
   );
   if (!channels.size) return undefined;
@@ -189,7 +189,7 @@ export function sentCodeChannel(recipe: LoginRecipe): "email" | "sms" | "any" | 
  * page. A link comes only by email, so an `any` wait is on `email` only when every code
  * page names email too, and otherwise on `any` channel, so a link page beside an SMS code
  * page still gets its link. On another route, a code of the `sent-code` handlers' channel.
- * Undefined for a login on another route whose recipe has no `sent-code` handler.
+ * Undefined for a login on another route whose recipe has no such handler.
  */
 export function sentWaitOf(
   run: Pick<Execution, "recipe" | "metadata">,
@@ -309,6 +309,35 @@ export async function registerSentCode(
   showSentCode(rt, wait);
   reportWait(rt, run, "registered", { channel });
   return wait;
+}
+
+/**
+ * Whether this login entered a `code-destination` handler, which has the site send its code
+ * (ADR 0092 amendment of 2026-12-24).
+ */
+export function choseDestination(run: Pick<Execution, "recipe" | "metadata">): boolean {
+  return run.metadata.handlers.some(
+    (entered) => run.recipe.handlers?.[entered.index]?.kind === "code-destination",
+  );
+}
+
+/**
+ * Whether the login has a wait that can bring the code a `code-destination` handler has the
+ * site send by `channel` (ADR 0092 amendment of 2026-12-24): its own, or a new one in place of
+ * one for the other channel, registered before the judge learned the handler. None once the
+ * person stopped it.
+ */
+export async function destinationWait(
+  rt: Runtime,
+  run: Execution,
+  channel: "email" | "sms",
+): Promise<boolean> {
+  const brings = (wait: SentCodeWait | undefined) =>
+    wait !== undefined && !wait.stopped && (wait.channel === "any" || wait.channel === channel);
+  const wait = await registerSentCode(rt, run);
+  if (!wait || wait.stopped || brings(wait)) return brings(wait);
+  forgetSentCode(rt, run.metadata.id);
+  return brings(await registerSentCode(rt, run));
 }
 
 /**

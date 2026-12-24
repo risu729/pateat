@@ -12,12 +12,13 @@ import { path } from "./primitives";
 /**
  * Elements a step needs before it can run: each target matches exactly one element that
  * is a writable input (`fill`; a writable input or a select for a `detail` handler's fill,
- * ADR 0061, or a secret's chosen characters, ADR 0091), an enabled visible button (`click`) or simply present. No targets means the
- * path alone is enough.
+ * ADR 0061, or a secret's chosen characters, ADR 0091), an enabled visible button (`click`;
+ * for a `code-destination` handler's, the button of a page that offers one address or number,
+ * ADR 0092) or simply present. No targets means the path alone is enough.
  */
 export const loginReadinessSchema = v.strictObject({
   path,
-  require: v.picklist(["writable", "settable", "clickable", "present"]),
+  require: v.picklist(["writable", "settable", "clickable", "present", "code-destination"]),
   targets: v.pipe(v.array(loginTargetSchema), v.maxLength(20)),
   /**
    * Those of a `fill` step's `targets` that are entered on the page's software keyboard
@@ -120,7 +121,9 @@ export function loginReadiness(step: LoginStep): LoginReadiness {
         : step.kind === "click" && step.press === "enter"
           ? "writable"
           : step.kind === "click"
-            ? "clickable"
+            ? step.sendsCode
+              ? "code-destination"
+              : "clickable"
             : "present",
     targets,
     ...(keypad.length ? { keypad } : {}),

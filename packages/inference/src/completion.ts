@@ -1,4 +1,5 @@
 import {
+  codeDestinationRefusal,
   detailFormatFits,
   detailFormatSchema,
   detailInputRefusal,
@@ -71,6 +72,14 @@ export const judgedPageSchema = v.strictObject({
       passkeyButton: v.optional(reference),
       passwordButton: v.optional(reference),
       authenticatorButton: v.optional(reference),
+      codeDestination: v.optional(
+        described(
+          v.strictObject({ button: reference, channel: v.picklist(["email", "sms"]) }),
+          "When the page asks where to send a one-time code: the button or link that goes on " +
+            "once an address or number is chosen (button), and whether the page offers email " +
+            "addresses or phone numbers for text messages (channel).",
+        ),
+      ),
       code: v.optional(
         described(
           v.strictObject({
@@ -190,6 +199,14 @@ export const completionInstructions = [
   "code, a push notification or approval, a passkey, security key or FIDO or built-in",
   "authenticator (passkeyButton), sets up, adds or changes an authenticator, tries",
   "another way or cancels, and never a link, radio button or option of a list.",
+  "codeDestination is for a page of the sign-in that asks which email address or phone",
+  "number to send a one-time code to, and takes no code itself. The addresses or numbers",
+  "are often not among the candidates. button is the button or link that goes on or sends",
+  "the code, such as Next, Continue or Send code in any language; never one that goes",
+  "back, cancels, signs out, opens help, changes, adds or registers an address or number, or tries",
+  "another way. channel is email when the page offers email addresses, sms when it offers",
+  "phone numbers for text messages. Leave codeDestination out when the page offers both,",
+  "calls the person, or names a payment, transfer, order or change to the account.",
   "A button by accessible-name may show only neutral text, such as Select; judge it by",
   "that name.",
   "A page shown after the sign-in whose content is only an offer or reminder the person",
@@ -325,6 +342,12 @@ export type SignInJudgement =
       passkey?: LoginTarget;
       password?: LoginTarget;
       authenticator?: LoginTarget;
+      /**
+       * The button or link that goes on from a page that asks where to send a one-time code,
+       * and the channel of the addresses or numbers it offers (ADR 0092 amendment of
+       * 2026-12-24).
+       */
+      codeDestination?: { target: LoginTarget; channel: "email" | "sms" };
       /** Without `target` on a page that shows no button for the code. */
       totp?: { field: LoginFieldTarget; target?: LoginTarget };
       /**
@@ -638,8 +661,16 @@ function loggedAnswer(
   if (result.decision === "signed-in")
     return { decision: result.decision, marker: candidate(result.marker) };
   if (result.decision !== "challenge") return { decision: result.decision };
-  const { passkeyButton, passwordButton, authenticatorButton, code, details, detailSubmit, link } =
-    result;
+  const {
+    passkeyButton,
+    passwordButton,
+    authenticatorButton,
+    codeDestination,
+    code,
+    details,
+    detailSubmit,
+    link,
+  } = result;
   return {
     decision: result.decision,
     ...(link === undefined ? {} : { link }),
@@ -663,6 +694,14 @@ function loggedAnswer(
     ...(authenticatorButton === undefined
       ? {}
       : { authenticatorButton: candidate(authenticatorButton) }),
+    ...(codeDestination === undefined
+      ? {}
+      : {
+          codeDestination: {
+            button: candidate(codeDestination.button),
+            channel: codeDestination.channel,
+          },
+        }),
     ...(code === undefined
       ? {}
       : {
@@ -840,6 +879,19 @@ export function createCompletionJudge(config: StructuredRoleConfig) {
             authenticatorTarget && isStepTarget(authenticatorTarget)
               ? authenticatorTarget
               : undefined;
+          // A page that asks where to send a code may go on with a link (ゆうちょダイレクト, ADR
+          // 0092 amendment of 2026-12-24).
+          const destination = draft.codeDestination;
+          const goesOn =
+            destination &&
+            page.candidates.find(
+              (candidate) =>
+                candidate.id === destination.button && !codeDestinationRefusal(page, candidate),
+            )?.target;
+          const codeDestination =
+            destination && goesOn && isStepTarget(goesOn)
+              ? { target: goesOn, channel: destination.channel }
+              : undefined;
           const totp = totpCode(page, draft.code);
           const detail = detailInputs(
             page,
@@ -872,6 +924,7 @@ export function createCompletionJudge(config: StructuredRoleConfig) {
               ...(passkey ? { passkey } : {}),
               ...(password ? { password } : {}),
               ...(authenticator ? { authenticator } : {}),
+              ...(codeDestination ? { codeDestination } : {}),
               ...totp,
               ...detail,
               ...(link ? { link: true as const } : {}),

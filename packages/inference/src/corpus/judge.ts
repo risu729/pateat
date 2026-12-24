@@ -17,6 +17,7 @@ import {
   withObservedIds,
   type JudgeCase,
 } from "./judge-builders";
+import { codeDestinationCases } from "./judge-code-destination";
 
 export type { JudgeCase, JudgeExpected } from "./judge-builders";
 
@@ -393,6 +394,7 @@ const cases: JudgeCase[] = [
       code: null,
     },
   },
+  ...codeDestinationCases,
   {
     id: "en-incorrect-password",
     summary: "Login form shown again with an error",

@@ -204,6 +204,8 @@ export function readinessMiss(readiness: LoginReadiness): AwaitMiss | undefined 
  */
 export function stepMiss(readiness: LoginReadiness): LaterMiss | undefined {
   const usable = readiness.targets.every((target) => {
+    if (readiness.require === "code-destination")
+      return targetState(document, target, "code-destination") === "unique";
     const found = matches(target);
     if (found.length !== 1) return false;
     // A field entered on the page's keypad may be read-only (ADR 0067).
