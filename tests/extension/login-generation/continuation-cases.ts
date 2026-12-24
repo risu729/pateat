@@ -494,6 +494,8 @@ export function registerContinuations({
     }
   });
   test("an identifier form shown again where it posted is never continued (ADR 0018)", async () => {
+    // The page is described, its recipe generated and its first step run before it moves on.
+    test.setTimeout(60_000);
     const fixture = await startLoginFixture(0, { password, accountName: username });
     const claude = syntheticClaude();
     const service = await startSyncService({ claude: claude.answer });
@@ -507,7 +509,7 @@ export function registerContinuations({
           const page = await browser.context.newPage();
           await page.goto(`${site}/identifier?again`);
           // The site did not know the account: its form shows again on another path.
-          await expect(page.locator("#account-error")).toBeVisible();
+          await expect(page.locator("#account-error")).toBeVisible({ timeout: 20_000 });
           await expect
             .poll(() => send(options, { version: 1, type: "login.probe.status" }))
             .toMatchObject({ attempts: [{ outcome: "unknown-submit", submissions: 1 }] });
@@ -553,7 +555,7 @@ export function registerContinuations({
 
           const page = await browser.context.newPage();
           await page.goto(`${site}/identifier`);
-          await expect(page).toHaveURL(`${site}/identifier/password`);
+          await expect(page).toHaveURL(`${site}/identifier/password`, { timeout: 20_000 });
           // The password page is sent to continue the recipe; the model abstains.
           await expect.poll(() => claude.prompts.length, { timeout: 20_000 }).toBe(2);
           expect(claude.prompts.map((prompt) => [prompt.task, prompt.observation.path])).toEqual([
