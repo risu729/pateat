@@ -96,7 +96,7 @@ export async function typeKeypad(
   { context, operation, step, effects, nativeCancelled, fail }: NativeStep,
   { form, keypadOf }: Pick<FillForm, "form" | "keypadOf">,
   { field, index, input, value }: FieldTyping,
-  { exact = false }: { exact?: boolean } = {},
+  { typedFirst = false }: { typedFirst?: boolean } = {},
 ) {
   // One press per character on the page's keypad (ADR 0067); a stop is
   // never followed by another press. A keypad field passed `keyable`, so it is
@@ -105,7 +105,8 @@ export async function typeKeypad(
   context.filled.add(keyed);
   let pressed = false;
   const stopped = await typeOnKeypad(keyed, value.value, () => keypadOf(index), {
-    exact,
+    // A person may type in such an input too, so it shows what its keys typed.
+    exact: typedFirst,
     stop: context.waits.signal,
     // The background learns of the presses before the first one, so only a
     // page replaced after it may count as the page's own submission.
@@ -139,7 +140,10 @@ export async function typeKeypad(
   // The field was pressed to open its keypad before a key was missing, so even
   // without a key press the page may have changed (`mutated`).
   if (stopped === "key-missing" || stopped === "keypad-closed")
-    return fail("structural-mismatch", "keypad-key-missing");
+    // An input the page typed nothing into is refused as one that takes no keyboard, not as
+    // a page its recipe does not match, since the recipe names no keypad there.
+    if (typedFirst && !pressed) return fail("fill-rejected", "keypad-key-missing", index);
+    else return fail("structural-mismatch", "keypad-key-missing");
   // A page that moved, or took the field out of the document, after a press may
   // have taken the characters so far as the whole value and submitted them, as
   // a PIN pad that submits at its last digit: never a cancellation that could
@@ -233,11 +237,18 @@ export async function typeField(
   characters.get(input)?.fill("");
   // A page that keeps every key of the keyboard out of its password input takes the value
   // from the keys it draws, when it shows them (ADR 0067 amendment of 2026-12-24).
-  if (stopped === "refused" && keysCancelled && command.pressKeys && masked) {
+  if (
+    stopped === "refused" &&
+    keysCancelled &&
+    command.pressKeys &&
+    masked &&
+    // The page may submit at its last key, before the click that would compare the account.
+    !context.deferredAccount
+  ) {
     const keypadOf = () => fieldKeypad(input);
     const keypad = keypadOf();
     if (keypad && keypadOpen(keypad))
-      return typeKeypad(native, { form, keypadOf }, fieldTyping, { exact: true });
+      return typeKeypad(native, { form, keypadOf }, fieldTyping, { typedFirst: true });
   }
   if (stopped && code?.submitted()) return fail("submitted");
   // A value the page kept a character of out is never submitted.

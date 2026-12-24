@@ -345,18 +345,22 @@ in any input, and goes on to the keys only when all of this holds:
   (`findKeypad`, `besideKeypad`).
 
 A fill-only login, a sign-in fill, a confirmation fill, a code and a login whose
-account is compared only at the click press no key, as before. The command says
-whether a fill may (`pressKeys`), and the worker checks the same rule when the
-page tells it of the first press.
+page showed no account to compare yet, so that it is compared only at the click
+([ADR 0049](0049-start-at-a-later-step.md)), press no key, as before. The
+command says whether a fill may (`pressKeys`), and the worker checks the same
+again when the page tells it of the first press. Only the page knows whether the
+account waits for the click, so the page alone checks that.
 
 **Switching.** For a character that no key shows, the control that shows its
 kind is pressed (`keypadSwitch`), on any keypad: the one control whose whole
-label names that kind, 「数字」, 「大文字」, 「小文字」, 「記号」 or its English
-words, in the smallest box around the keypad that has one and holds no input. A
+label names that kind, 「数字」, 「大文字」, 「小文字」 or its English words, in
+the smallest box that has one and holds no input, from the keypad's own out. A
 control that toggles, as Shift, is not pressed, since what it does depends on
 what shows. Before the first key, each kind the value needs is shown once, so a
 character without a single key stops the fill while the input is still empty
-(`keypad-key-missing`).
+(`keypad-key-missing`). For an input whose recipe names no keypad this is a
+`fill-rejected`, as when the page takes no keyboard and shows no keys: the page
+matched its recipe.
 
 **Checks.** The rules above for one press per character hold. The input must
 also hold exactly the characters pressed so far, not only as many: a page that
@@ -368,10 +372,15 @@ recipe names.
 **Known limits.**
 
 - A keypad that is not shown once the input has focus is left to the person.
+- Symbols that show apart are not reached: a part with symbols alone has neither
+  ten digits nor 26 letters, so it is no keypad. A `123` switch drawn among the
+  keys reads as a calendar's or a page's number, and leaves no keypad either.
+- The operation's time is checked before the first field and before the click,
+  not between presses, as a stop in the middle would leave part of the password.
 - While the fill runs, the login does not yet hold the site in other tabs as a
   recipe's keypad fill does when its tab leaves the page
-  ([ADR 0022](0022-login-attempts-per-tab-and-origin.md)), as the worker cannot
-  know before the first press that the page needs its keys.
+  ([ADR 0022](0022-login-attempts-per-tab-and-origin.md)): that hold is recorded
+  before the fill is sent, when nothing tells that the page needs its keys.
 
 **Checked.** Unit, runtime and browser tests with synthetic pages. On the bank's
 public login page, in a cloud browser on 2026-12-24, the same functions typed

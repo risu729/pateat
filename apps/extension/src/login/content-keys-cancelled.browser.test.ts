@@ -101,8 +101,9 @@ async function bank({
   cancels = () => true,
   shows = true,
   type = "password",
-}: { cancels?: () => boolean; shows?: boolean; type?: string } = {}) {
-  await install(`<form><label for="pw">ログインパスワード</label>
+  shown = "",
+}: { cancels?: () => boolean; shows?: boolean; type?: string; shown?: string } = {}) {
+  await install(`<form><p>${shown}</p><label for="pw">ログインパスワード</label>
     <input type="checkbox" id="check" checked><input id="pw" type="${type}" maxlength="12">
     <div id="outer" style="display:none"><ul>${Object.keys(kinds)
       .map((kind) => `<li><input type="button" value="${kind}"></li>`)
@@ -162,6 +163,20 @@ describe("a password input whose page cancels every key (ADR 0067)", () => {
     expect([input.value, pressed, told()]).toEqual(["", [], 0]);
   });
 
+  it("presses nothing while the account is still to be compared at the click", async () => {
+    const { input, pressed } = await bank();
+    const waits = { account: { username: "me@example.com" }, accountAtPress: true };
+    expect(await answer(fill("aB3x", { ...pressKeys, ...waits }))).toMatchObject(refused);
+    expect([input.value, pressed, told()]).toEqual(["", [], 0]);
+  });
+
+  it("presses the keys once the page showed the login's account", async () => {
+    const { input } = await bank({ shown: "me@example.com" });
+    const waits = { account: { username: "me@example.com" }, accountAtPress: true };
+    expect(await answer(fill("aB3x", { ...pressKeys, ...waits }))).toMatchObject({ ok: true });
+    expect([input.value, told()]).toEqual(["aB3x", 1]);
+  });
+
   it("presses nothing when the page kept only some keys out", async () => {
     let keys = 0;
     const { input, pressed } = await bank({ cancels: () => ++keys > 1 });
@@ -179,7 +194,7 @@ describe("a password input whose page cancels every key (ADR 0067)", () => {
     const { input } = await bank();
     expect(await answer(fill("aB_x", pressKeys))).toMatchObject({
       ok: false,
-      reason: "structural-mismatch",
+      reason: "fill-rejected",
       detail: "keypad-key-missing",
     });
     expect([input.value, told()]).toEqual(["", 0]);

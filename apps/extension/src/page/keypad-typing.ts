@@ -38,7 +38,7 @@ const valueProperty = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype
  * field is focused first, and pressed when the keypad shows no key, as one that opens on
  * focus or click; its keys must show within {@link KEYPAD_OPEN_MS}. Before the first
  * press, every character must have exactly one key a person can press (`keysFor`), else
- * nothing is typed. On a keypad that shows its digits, capitals, small letters or symbols
+ * nothing is typed. On a keypad that shows its digits, capitals and small letters
  * apart, the control that shows a character's kind is pressed for it (`keypadSwitch`); each
  * kind the value needs is shown once before the first key is pressed, so a character no part
  * has stops the typing while the field is still empty. The keypad and each key are looked up again just before its press,

@@ -135,7 +135,7 @@ export function keypadCovers(container: Element, value: string): boolean {
 }
 
 /** The characters a keypad may show apart from others, behind a control that switches to them. */
-type KeypadMode = "digits" | "upper" | "lower" | "symbols";
+type KeypadMode = "digits" | "upper" | "lower";
 const modeOf = (character: string): KeypadMode | undefined =>
   /^[0-9]$/u.test(character)
     ? "digits"
@@ -143,33 +143,31 @@ const modeOf = (character: string): KeypadMode | undefined =>
       ? "upper"
       : /^[a-z]$/u.test(character)
         ? "lower"
-        : /^[!-/:-@[-`{-~]$/u.test(character)
-          ? "symbols"
-          : undefined;
+        : undefined;
 /**
  * The whole label of a control that shows one kind of keys, as 「大文字」, 「数字」 and `abc` do,
  * never one that toggles, as Shift, whose effect depends on what shows. A language is added
- * here, never a site.
+ * here, never a site. Symbols have none: a part that shows them alone is no keypad
+ * (`enoughKeys`), so its keys would not be found.
  */
 const switchLabels: Record<KeypadMode, RegExp> = {
   digits: /^(?:数字|123|0-9|[Nn]umbers?|[Nn]umeric|[Dd]igits?)$/u,
   upper: /^(?:(?:英字?)?大文字|ABC|A-Z|[Uu]pper ?case)$/u,
   lower: /^(?:(?:英字?)?小文字|abc|a-z|[Ll]ower ?case)$/u,
-  symbols: /^(?:記号|[Ss]ymbols?)$/u,
 };
 
 /**
  * The control that shows the keys of `character` on the keypad in `container`, when no key
  * shows it now: the one a person can press whose whole label names that kind of keys, in the
- * smallest box around the keypad that has one and holds no input. None when a key shows the
- * character, or when several controls would do.
+ * smallest box that has one and holds no input, from the keypad's own out. None when a key
+ * shows the character, or when several controls would do.
  */
 export function keypadSwitch(container: Element, character: string): HTMLElement | undefined {
   const mode = modeOf(character);
   if (!mode || keysFor(container, character).length > 0) return undefined;
   const { body, documentElement } = container.ownerDocument;
   for (
-    let box = container.parentElement;
+    let box: Element | null = container;
     box && box !== body && box !== documentElement && box.querySelector(entryInputs) === null;
     box = box.parentElement
   ) {

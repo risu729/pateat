@@ -573,6 +573,29 @@ describe("a keypad that shows one kind of keys at a time (ADR 0067 amendment of 
     );
   });
 
+  it("finds the switches among the keys, in a box beside the input", async () => {
+    document.body.innerHTML = '<form><input id="pw" type="password"><div id="box"></div></form>';
+    const input = document.querySelector<HTMLInputElement>("#pw")!;
+    const box = document.querySelector("#box")!;
+    const draw = (kind: string) => {
+      box.innerHTML = [...kinds[kind]!, ...Object.keys(kinds)]
+        .map((label) => `<button type="button">${label}</button>`)
+        .join("");
+    };
+    draw("数字");
+    box.addEventListener("click", (event) => {
+      const label = (event.target as Element).textContent!;
+      if (kinds[label]) draw(label);
+      else input.value += label;
+    });
+    const keypad = () => findKeypad(document, input);
+    expect(keypad()).toBe(box);
+    await expect(
+      typeOnKeypad(input, "a1B", keypad, { exact: true, openMs: 300 }),
+    ).resolves.toBeUndefined();
+    expect(input.value).toBe("a1B");
+  });
+
   it("switches nothing for a value whose keys all show", async () => {
     const { input, keypad, pressed } = bank();
     await expect(typeOnKeypad(input, "407", keypad, { exact: true })).resolves.toBeUndefined();

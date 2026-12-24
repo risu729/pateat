@@ -211,8 +211,8 @@ export const commandSchema = v.variant("type", [
     /**
      * With a login's own preparing fill: a password input whose page cancels every key may
      * take its value from the software keyboard the page shows for it (ADR 0067 amendment of
-     * 2026-12-24). Never with a fill-only login, a fill the person asked for, or one whose
-     * account is compared only at the click.
+     * 2026-12-24). Never with a fill-only login or a fill the person asked for. The page
+     * presses none while the account is still to be compared at the click.
      */
     pressKeys: v.optional(v.literal(true)),
     /**
