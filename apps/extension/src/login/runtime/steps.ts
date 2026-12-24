@@ -112,6 +112,14 @@ export const clipCodes = <T extends Record<string, string | undefined>>(fields: 
     Object.entries(fields).map(([key, value]) => [key, value?.slice(0, 200)]),
   ) as T;
 
+/**
+ * Why a vault connection could not be searched, as the log detail of a `vault-unavailable`
+ * refusal: its state or the vault's error code, or `account-unknown` for a connection whose
+ * account is not known yet.
+ */
+export const unsearchedCode = (reason: string) =>
+  reason === "vault-unavailable" ? "account-unknown" : logCode(reason);
+
 /** A provider's or vault's reason as a log code, within the log's 64 characters. */
 export const logCode = (reason: string) =>
   reason

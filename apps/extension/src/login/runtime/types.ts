@@ -594,8 +594,8 @@ type Refusal = {
   paused?: true;
   noUriMatch?: true;
   /**
-   * For `vault-unavailable`, a value-free code for why, for the log: the state of the
-   * connection that could not be searched, or `site-default-account-unknown`.
+   * For `vault-unavailable`, a value-free code for why, for the log (`unsearchedCode`), or
+   * `site-default-account-unknown`.
    */
   detail?: string;
 };

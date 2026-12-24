@@ -38,7 +38,13 @@ import { grantProbeOrigin, probeBinding } from "../dummy";
 import { findLiveSiteCandidates } from "../../vault/site-candidates";
 import { passkeyScriptsRun } from "../../passkeys/rp-id";
 import { type LiveDocument, type Choice, type UnsavedChoice } from "./types";
-import { withItemOrigin, accountTargetsOn, codeFieldOf, passwordMiss } from "./steps";
+import {
+  withItemOrigin,
+  accountTargetsOn,
+  codeFieldOf,
+  passwordMiss,
+  unsearchedCode,
+} from "./steps";
 import { probeMode } from "./constants";
 import { choose } from "./choice-save";
 import { recordFor } from "./hold";
@@ -63,7 +69,7 @@ export async function liveScope(
   selected: { connectionId: string; itemId: string },
 ): Promise<
   | { catalog: VaultCatalog }
-  | { reason: "vault-unavailable" | "item-uri-unevaluated" | "url-too-long" }
+  | { reason: "vault-unavailable" | "item-uri-unevaluated" | "url-too-long"; detail?: string }
 > {
   const { catalog } = snapshot;
   const connection = catalog.connections.find((entry) => entry.id === selected.connectionId);
@@ -72,7 +78,8 @@ export async function liveScope(
     return { catalog };
   if (!item || item.allowedOrigins.includes(live.document.origin)) return { catalog };
   // An item awaiting field review is unavailable; do not report it as a URI mismatch.
-  if (connection.quarantinedItemIds?.includes(item.id)) return { reason: "vault-unavailable" };
+  if (connection.quarantinedItemIds?.includes(item.id))
+    return { reason: "vault-unavailable", detail: "item-in-review" };
   const cached = live.uriMatch;
   if (
     !cached ||
@@ -93,7 +100,11 @@ export async function liveScope(
     );
     if (!matched) {
       // Unevaluated rules may still cover this page; never treat them as a mismatch.
-      if (scope.unavailableConnections.length > 0) return { reason: "vault-unavailable" };
+      if (scope.unavailableConnections.length > 0)
+        return {
+          reason: "vault-unavailable",
+          detail: unsearchedCode(scope.unavailableConnections[0]!.reason),
+        };
       return scope.incompleteItems.some((entry) => entry.itemId === selected.itemId)
         ? { reason: "item-uri-unevaluated" }
         : { catalog };
@@ -119,7 +130,7 @@ export async function itemMatchesUrl(
   selected: { connectionId: string; itemId: string },
   url: string,
   granted: VaultCatalog,
-): Promise<{ snapshotId?: string } | { reason: string }> {
+): Promise<{ snapshotId?: string } | { reason: string; detail?: string }> {
   const item = granted.connections
     .find((entry) => entry.id === selected.connectionId)
     ?.items.find((entry) => entry.id === selected.itemId);
@@ -142,7 +153,11 @@ export async function itemMatchesUrl(
     )
   )
     return { snapshotId: connection.snapshotId };
-  if (scope.unavailableConnections.length > 0) return { reason: "vault-unavailable" };
+  if (scope.unavailableConnections.length > 0)
+    return {
+      reason: "vault-unavailable",
+      detail: unsearchedCode(scope.unavailableConnections[0]!.reason),
+    };
   if (scope.incompleteItems.some((entry) => entry.itemId === selected.itemId))
     return { reason: "item-uri-unevaluated" };
   return { reason: "mismatch" };
@@ -160,7 +175,7 @@ export async function topScope(
   live: LiveDocument,
   selected: { connectionId: string; itemId: string },
   granted: VaultCatalog,
-): Promise<{ reason: string } | undefined> {
+): Promise<{ reason: string; detail?: string } | undefined> {
   if (!live.topUrl) return undefined;
   const connection = snapshot.catalog.connections.find(
     (entry) => entry.id === selected.connectionId,
@@ -175,7 +190,10 @@ export async function topScope(
   delete live.topMatch;
   const matched = await itemMatchesUrl(rt, snapshot, selected, live.topUrl, granted);
   if ("reason" in matched)
-    return { reason: matched.reason === "mismatch" ? "frame-top-mismatch" : matched.reason };
+    return {
+      reason: matched.reason === "mismatch" ? "frame-top-mismatch" : matched.reason,
+      ...("detail" in matched && matched.detail ? { detail: matched.detail } : {}),
+    };
   if (matched.snapshotId)
     live.topMatch = {
       connectionId: selected.connectionId,
@@ -385,7 +403,7 @@ export async function planFor(
       return { ok: false as const, reason: request.asking, ask: true as const };
     catalog = grantProbeOrigin(snapshot.catalog, rt.vars.origin, rt.vars.account);
     const top = await topScope(rt, snapshot, live, rt.vars.account, catalog);
-    if (top) return { ok: false as const, reason: top.reason };
+    if (top) return { ok: false as const, ...top };
   } else {
     const found = await choose(
       rt,
@@ -421,9 +439,9 @@ export async function planFor(
     chosen = found;
     savedDefault = found.saved;
     const scope = await liveScope(rt, snapshot, live, found);
-    if ("reason" in scope) return { ok: false as const, reason: scope.reason };
+    if ("reason" in scope) return { ok: false as const, ...scope };
     const top = await topScope(rt, snapshot, live, found, snapshot.catalog);
-    if (top) return { ok: false as const, reason: top.reason };
+    if (top) return { ok: false as const, ...top };
     catalog = scope.catalog;
   }
   const signInFill =

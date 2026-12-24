@@ -30,7 +30,7 @@ import {
 } from "./types";
 import { type LoginReport } from "./report";
 import { report, loginElsewhere, saveSession, send } from "./attempt";
-import { withChoice, siteOf, choiceKey, frameKey, logCode } from "./steps";
+import { withChoice, siteOf, choiceKey, frameKey, unsearchedCode } from "./steps";
 import { choiceDefaults } from "./messages";
 import { type PendingChoice, type PickedAccount } from "./session-schemas";
 import { quietly } from "./session-store";
@@ -144,7 +144,7 @@ export async function siteCandidates(
   // Why a connection could not be searched, for the log: its matches may be missing.
   const unavailable = (connections: readonly { reason: string }[]) => ({
     reason: "vault-unavailable",
-    detail: logCode(connections[0]!.reason),
+    detail: unsearchedCode(connections[0]!.reason),
   });
   const scope = await find(live.url);
   if (!scope.ok) return { reason: scope.reason };
