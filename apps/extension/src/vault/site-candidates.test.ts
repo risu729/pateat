@@ -210,6 +210,26 @@ describe("live provider URI candidates", () => {
     expect(match).not.toHaveBeenCalled();
   });
 
+  // The owner on 2026-12-24: a connection nobody is signed in to, as a test Vaultwarden
+  // left signed out, no longer holds back another connection's login (ADR 0023).
+  it("skips a signed-out connection instead of reporting it unavailable", async () => {
+    const match = matcher({ ok: true, data: candidates() });
+    const locked = catalog("unavailable");
+    const signedOut = {
+      ...locked,
+      connections: locked.connections.map((entry) => ({ ...entry, signedOut: true as const })),
+    };
+    expect(
+      await findLiveSiteCandidates({
+        settings: settings(signedOut),
+        catalog: signedOut,
+        url,
+        match,
+      }),
+    ).toMatchObject({ ok: true, candidates: [], unavailableConnections: [] });
+    expect(match).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["dropped context", vaultFailure("uri-context-unavailable"), "uri-context-unavailable"],
     ["stale handle", vaultFailure("stale-vault-handle"), "stale-vault-handle"],

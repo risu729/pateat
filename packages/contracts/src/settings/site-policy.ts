@@ -124,8 +124,8 @@ export type SiteDefaultConnection =
  * The local connection a saved site default names: the one catalog connection of that
  * provider account. An account connected twice is ambiguous, and so is one whose user ID
  * is connected here only on another server (ADR 0023). With no match while a connection of
- * that provider cannot name its account (locked or unavailable), the vault is unavailable
- * rather than the account missing.
+ * that provider cannot name its account (locked or unavailable) while someone is signed in
+ * to it here, the vault is unavailable rather than the account missing.
  */
 export function siteDefaultConnection(
   entry: Pick<SiteDefault, "provider" | "server" | "userId">,
@@ -139,7 +139,8 @@ export function siteDefaultConnection(
   if (matches.length > 1 || (!matches.length && sameUser.length))
     return { ok: false, reason: "account-ambiguous" };
   if (matches[0]) return { ok: true, connectionId: matches[0].id };
-  return sameProvider.some((connection) => connection.userId === undefined)
+  // A signed-out connection is not this account's (ADR 0023, amendment of 2026-12-24).
+  return sameProvider.some((connection) => connection.userId === undefined && !connection.signedOut)
     ? { ok: false, reason: "vault-unavailable" }
     : { ok: false, reason: "connection-missing" };
 }

@@ -254,6 +254,10 @@ export function createConnectionRuntime(
       } catch (error) {
         // eslint-disable-next-line no-await-in-loop
         const known = await account(configuration.profile.connectionId).catch(() => undefined);
+        // A connection nobody is signed in to here holds back no other login (ADR 0023).
+        const signedOut =
+          // eslint-disable-next-line no-await-in-loop
+          (await sessions.status(configuration.profile).catch(() => "unavailable")) === "none";
         connections.push({
           id: configuration.profile.connectionId,
           label: configuration.label,
@@ -264,6 +268,7 @@ export function createConnectionRuntime(
           items: [],
           state:
             error instanceof Error && error.message === "vault-locked" ? "locked" : "unavailable",
+          ...(signedOut ? { signedOut: true as const } : {}),
         });
       }
     }

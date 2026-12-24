@@ -135,6 +135,12 @@ export const vaultCatalogSchema = v.strictObject({
        */
       staleItemIds: v.optional(identifiers),
       state: v.optional(v.picklist(["ready", "locked", "unavailable", "review-required"])),
+      /**
+       * A locked or unavailable connection with no provider session on this device: never
+       * signed in here, or signed out. Its items are not looked for, so it holds back no
+       * login of another connection's items (ADR 0023, amendment of 2026-12-24).
+       */
+      signedOut: v.optional(v.literal(true)),
       groups: v.array(
         v.strictObject({
           id: identifier,

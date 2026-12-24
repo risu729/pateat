@@ -104,7 +104,8 @@ export async function findVaultPasskeys(input: {
       continue;
     }
     const use = connectionUse(settings, catalog, connection.id);
-    if (use === "disabled") continue;
+    // Nor is one nobody is signed in to here (ADR 0023, amendment of 2026-12-24).
+    if (use === "disabled" || connection.signedOut) continue;
     // Its synced exclusions may be meant for this account, or its account is unknown.
     if (use === "account-ambiguous" || use === "vault-unavailable") {
       complete = false;

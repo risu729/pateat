@@ -357,3 +357,27 @@ paths. The profile identity follows the settings-sync base's `localWrite` only
 when the local change history proves that exact `service-sync` revision landed.
 An uncertain profile identity refuses repair. Installed-Chrome and real-account
 checks remain separate gates.
+
+## Amendment: a connection nobody is signed in to (2026-12-24)
+
+The owner's Chrome on release build `9e7bc41`, 2026-12-24 03:53:04 UTC: on
+Resend, which has no saved default account, Pateat refused with
+`vault-unavailable` although the Bitwarden Cloud connection was ready and
+synced. The device's second connection, the synthetic Vaultwarden at
+`127.0.0.1:8080`, had no provider session (`providerSession: none` in
+`vault.state`) and its server was not running. Any connection that cannot be
+searched made Pateat refuse rather than log in with another connection's
+matches, because the unsearched one might hold another account of the site.
+
+Decision (the owner's choice on a decision card, 13:15:28 UTC:
+「サインアウト中の 接続は飛ばす」):
+
+- A connection that is locked or unavailable and has no provider session on this
+  device (never signed in here, or signed out) is `signedOut: true` in the vault
+  catalog. Its items are not looked for: the site's matches, a page's passkeys
+  and an SSO page's accounts come from the other connections alone, and it does
+  not make a saved default of another account `vault-unavailable`.
+- A connection that is signed in but locked, or otherwise unavailable, still
+  holds back the login as before (`vault-unavailable`, with its `detail`).
+- The cost the owner accepted: an account of the site kept only in a signed-out
+  connection is not seen, so Pateat may log in with the one account it does see.

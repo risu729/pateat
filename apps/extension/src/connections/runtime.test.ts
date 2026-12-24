@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { BitwardenTransportOptions } from "@risu729/recludat-provider";
 import type { CryptoHost } from "../crypto/host";
 import type { HostSessionRef } from "../crypto/wire";
@@ -69,10 +69,17 @@ vi.mock("../vault/session-key", async (importOriginal) => ({
     },
   }),
 }));
-// Sync sign-ins, which a log out forgets; none is saved here.
+// Sync sign-ins, which a log out forgets; none is saved here unless a test names its
+// connection signed in.
+const sessionHeld = vi.hoisted(() => new Set<string>());
 vi.mock("./session-store", () => ({
-  createIndexedDbProviderSessionStore: () => ({
-    read: async () => ({ ok: true, data: null }),
+  createIndexedDbProviderSessionStore: ({ profile }: { profile: { connectionId: string } }) => ({
+    read: async () => ({
+      ok: true,
+      data: sessionHeld.has(profile.connectionId)
+        ? { state: "refreshing", refreshToken: "synthetic-refresh-token" }
+        : null,
+    }),
     compareAndSwap: async () => ({ ok: true, data: { revision: null } }),
     close: () => undefined,
   }),
@@ -264,10 +271,18 @@ describe("vault timeout and lock (ADR 0075)", () => {
           groups: [],
           items: [],
           state: "locked",
+          // Nobody is signed in to it here (ADR 0023, amendment of 2026-12-24).
+          signedOut: true,
         },
       ],
     });
     expect(await runtime.vaultStates()).toEqual(["locked"]);
+    // Signed in, it is only locked, and still holds back the other connections' logins.
+    sessionHeld.add(id);
+    onTestFinished(() => {
+      sessionHeld.delete(id);
+    });
+    expect((await settingsRuntime.catalog!({})).connections[0]).not.toHaveProperty("signedOut");
   });
   it("a locked vault unlocked in this browser session opens with its key", async () => {
     stored.entry = lockedEntry();
@@ -948,6 +963,7 @@ describe("vault catalog", () => {
           groups: [],
           items: [],
           state: "unavailable",
+          signedOut: true,
         },
       ],
     });

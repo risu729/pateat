@@ -106,6 +106,9 @@ export async function findLiveSiteCandidates(input: {
     }
     const use = connectionUse(settings, catalog, connection.id);
     if (use === "disabled") continue;
+    // Nobody is signed in to it here: its items are not looked for, and the other
+    // connections' matches are used alone (owner, 2026-12-24, ADR 0023).
+    if (connection.signedOut) continue;
     // Its synced exclusions may be meant for this account; it is not searched without them.
     if (use === "account-ambiguous") {
       unavailableConnections.push({ connectionId: connection.id, reason: use });
