@@ -441,9 +441,13 @@ export function registerLayoutCases({
       layouts: [email, { ...together, handlers: [totp] }],
     });
     state.during = undefined;
-    // A login of the layout from before that handler gets it without a model call.
+    // A login of the layout from before that handler is answered with it.
+    state.replies.push(code);
     expect(await judge("2000", 1)).toMatchObject({ status: "challenge", change: { revision: 4 } });
-    expect(state.sent).toHaveLength(1);
+    // A login that ran the head's own revision has the handler already.
+    await put(4, [email, { ...together, handlers: [totp] }]);
+    state.replies.push(code);
+    expect(await judge("2000", 5)).toEqual({ version: 1, status: "challenge" });
     // A handler another login of the same layout learned during the call stays, and this
     // answer writes nothing over it.
     const passkey = {
@@ -451,16 +455,26 @@ export function registerLayoutCases({
       path: "/mfa",
       target: { by: "id" as const, value: "key" },
     };
-    await put(4, [email, together]);
-    state.during = () => put(5, [email, { ...together, handlers: [passkey] }]);
+    await put(5, [email, together]);
+    state.during = () => put(6, [email, { ...together, handlers: [passkey] }]);
     state.replies.push(code);
-    expect(await judge("2000", 5)).toEqual({ version: 1, status: "challenge" });
+    expect(await judge("2000", 6)).toEqual({ version: 1, status: "challenge" });
     expect(await storedHead(device.ownerId, recipeId)).toEqual({
       ...document,
-      revision: 6,
+      revision: 7,
       layouts: [email, { ...together, handlers: [passkey] }],
     });
     state.during = undefined;
+    // A handler of another kind on the page's path does not stop its code's being learned.
+    const sent = { ...totp, kind: "sent-code" as const, channel: "email" as const };
+    await put(7, [email, { ...together, handlers: [sent] }]);
+    state.replies.push(code);
+    expect(await judge("2000", 6)).toMatchObject({ status: "challenge", change: { revision: 9 } });
+    expect(await storedHead(device.ownerId, recipeId)).toEqual({
+      ...document,
+      revision: 9,
+      layouts: [email, { ...together, handlers: [sent, totp] }],
+    });
     // The layout's own steps changed since the login ran them: nothing is judged.
     const changed = {
       ...together,
@@ -468,13 +482,13 @@ export function registerLayoutCases({
         step.kind === "click" ? { ...step, target: { by: "id" as const, value: "other" } } : step,
       ),
     };
-    await put(6, [email, changed]);
+    await put(9, [email, changed]);
     expect(await judge("2000", 1)).toEqual({
       version: 1,
       status: "unavailable",
       reason: "recipe-conflict",
     });
-    expect(state.sent).toHaveLength(2);
+    expect(state.sent).toHaveLength(5);
   });
 
   it("learns a marker into a layout another write moved to a newer revision", async () => {

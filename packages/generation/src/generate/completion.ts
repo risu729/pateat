@@ -1,6 +1,5 @@
 import { judgeSsoCompletion } from "./sso-completion";
 import {
-  handlerTargets,
   parseRecipeBranch,
   recipeHasRoute,
   routeFillTargets,
@@ -58,7 +57,7 @@ import {
   answerable,
 } from "./responses";
 import { JUDGEMENTS_PER_RECIPE_DAY, judgementsToday, utcDayStart, staleHead } from "./policy";
-import { ranRoute, routeOf, stored, markWritten, writeJudged } from "./layout";
+import { routeOf, runsBranch, stored, markWritten, writeJudged } from "./layout";
 import { onStartPath } from "./start-alias";
 
 /**
@@ -198,7 +197,7 @@ export async function judgeCompletion(
     answerUnsent(backend, logged(loginPaths), answer);
   if (head.state === "revoked") return unsent(unavailable("recipe-revoked"));
   // Only a page of the route that ran, on a route the stored recipe has, is judged, also
-  // after a write of the recipe's other layouts (`ranRoute`, ADR 0060): the
+  // after a write of the recipe's other layouts (`runsBranch`, ADR 0060): the
   // recipe's own, or for a chooser (ADR 0028) the route of the branch the login took. An
   // entry recipe (ADR 0031) has no route.
   const recipe = routeOf(head.recipe, branch);
@@ -209,8 +208,11 @@ export async function judgeCompletion(
   // markers there carry that origin.
   const moved = observation.origin !== head.recipe.origin;
   if (moved && !loginMoveFits(head.recipe.origin, observation.origin, true)) return null;
-  const ran = await ranRoute(backend, head, branch, request.revision);
-  if (!recipe || !ran || !recipeHasRoute(recipe, route))
+  if (
+    !recipe ||
+    !recipeHasRoute(recipe, route) ||
+    !(await runsBranch(backend, head, branch, request.revision))
+  )
     return unsent(unavailable("recipe-conflict"));
   const loginPaths = judgedLoginPaths(head.recipe, recipe, route);
   if (!observation.complete) return unsent(failed("incomplete-observation"), loginPaths);
@@ -271,21 +273,6 @@ export async function judgeCompletion(
             shown(routeSignInTargets(recipe, route)))
   )
     return unsent(unavailable("not-judgeable"), loginPaths);
-
-  // Another login of the same layout learned this page's handler since this one started:
-  // its answer is that revision, without a model call (ADR 0060 amendment of 2026-12-24).
-  if (!stop && !beside && !rejudge && !moved) {
-    const learnedSince = (recipe.handlers ?? [])
-      .slice(ran.handlers?.length ?? 0)
-      .some(
-        (handler) =>
-          handler.path === observation.path &&
-          handler.kind !== "link" &&
-          handlerTargets(handler).every((target) => shown([target])),
-      );
-    const change = learnedSince ? answerable(head) : undefined;
-    if (change) return { version: 1, status: "challenge", change };
-  }
 
   const judgedPage: JudgementKey = {
     recipeId,
@@ -597,7 +584,14 @@ export async function judgeCompletion(
       await keepVerdict(withHandlers ? "challenge" : "unclear");
       if (!withHandlers) return { version: 1, status: "unclear" };
     }
-    if (!changed || !withHandlers) return { version: 1, status: "challenge", ...questions };
+    if (!changed || !withHandlers) {
+      // Another login of the layout learned the page's handler since this one's revision:
+      // that revision is the answer (ADR 0060 amendment of 2026-12-24).
+      const known =
+        head.revision !== request.revision && handlers.some(({ reason }) => reason === "duplicate");
+      const change = known ? answerable(head) : undefined;
+      return { version: 1, status: "challenge", ...(change ? { change } : {}), ...questions };
+    }
     // Handlers are only appended, so the ones after the judged route's are this call's.
     const before = recipe.handlers?.length ?? 0;
     const added = (changed.handlers ?? []).slice(before).map((_, index) => before + index);

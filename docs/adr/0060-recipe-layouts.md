@@ -730,14 +730,14 @@ stayed the person's.
 **Decision** (by an agent, not confirmed by the owner): the service compares the
 judged layout or chooser branch, not the document's revision. A page is judged
 when the route the login ran at its revision is the head's, or the head's only
-adds handlers or markers to it (`ranRoute`), the rule by which a running login
+adds handlers or markers to it (`runsBranch`), the rule by which a running login
 takes over a newer revision. The page is then judged as one of the head's
 revision, and the extension takes over the revision the answer brings as before.
-When the head already has a handler for the page that the login's revision
-lacked, as another login of the layout learned it meanwhile, that revision is
-the answer, without a model call. A judgement whose own write loses to a write
-of another layout is written once more onto that newer revision while the judged
-route is unchanged there (`writeJudged`), as a continuation is.
+When the judge names a handler the head already has for the page, as another
+login of the layout learned it meanwhile, the head's revision is the answer.
+A judgement whose own write loses to a write of another layout is written once
+more onto that newer revision while the judged route is unchanged there
+(`writeJudged`), as a continuation is.
 
 **Consequences.**
 

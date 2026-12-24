@@ -536,7 +536,8 @@ with the plan check's code (such as `incompatible-role`).
   ([ADR 0029](../../docs/adr/0029-local-sign-in-state.md)). A revision whose
   judged layout or branch has changed since other than by added handlers or
   markers, one no longer kept, or a route the stored recipe lacks, answers
-  `recipe-conflict`; a write of another layout does not
+  `recipe-conflict`; a write of another layout does not, and a `challenge`
+  whose handler another login learned since brings the head's revision
   ([ADR 0060](../../docs/adr/0060-recipe-layouts.md#amendment-2026-12-24-a-page-is-judged-after-a-write-of-another-layout)).
   The request never names a `password` variant. On the `passkey` route, a page
   that shows a fill field of any `password` variant on any path, or its button
