@@ -440,21 +440,82 @@ export function registerLayoutCases({
       revision: 4,
       layouts: [email, { ...together, handlers: [totp] }],
     });
-    // The layout's own steps changed since the login ran them: nothing is judged.
     state.during = undefined;
+    // A login of the layout from before that handler gets it without a model call.
+    expect(await judge("2000", 1)).toMatchObject({ status: "challenge", change: { revision: 4 } });
+    expect(state.sent).toHaveLength(1);
+    // A handler another login of the same layout learned during the call stays, and this
+    // answer writes nothing over it.
+    const passkey = {
+      kind: "passkey" as const,
+      path: "/mfa",
+      target: { by: "id" as const, value: "key" },
+    };
+    await put(4, [email, together]);
+    state.during = () => put(5, [email, { ...together, handlers: [passkey] }]);
+    state.replies.push(code);
+    expect(await judge("2000", 5)).toEqual({ version: 1, status: "challenge" });
+    expect(await storedHead(device.ownerId, recipeId)).toEqual({
+      ...document,
+      revision: 6,
+      layouts: [email, { ...together, handlers: [passkey] }],
+    });
+    state.during = undefined;
+    // The layout's own steps changed since the login ran them: nothing is judged.
     const changed = {
       ...together,
       steps: together.steps.map((step) =>
         step.kind === "click" ? { ...step, target: { by: "id" as const, value: "other" } } : step,
       ),
     };
-    await put(4, [email, changed]);
+    await put(6, [email, changed]);
     expect(await judge("2000", 1)).toEqual({
       version: 1,
       status: "unavailable",
       reason: "recipe-conflict",
     });
-    expect(state.sent).toHaveLength(1);
+    expect(state.sent).toHaveLength(2);
+  });
+
+  it("learns a marker into a layout another write moved to a newer revision", async () => {
+    const device = await owner();
+    const { recipeId, document, email, together } = await twoLayouts(device);
+    const completion = [{ target: { by: "id" as const, value: "logout" } }];
+    const response = await post(
+      device,
+      `/v1/recipes/${recipeId}`,
+      {
+        version: 1,
+        expectedRevision: 1,
+        state: "active",
+        recipe: { ...document, revision: 2, layouts: [{ ...email, completion }, together] },
+      },
+      "PUT",
+    );
+    expect(response.status).toBe(200);
+    state.replies.push(judgeReply({ decision: "signed-in", marker: "logout" }));
+    const judged = await post(device, `/v1/recipes/${recipeId}/completion`, {
+      version: 1,
+      revision: 1,
+      route: "password",
+      branch: "2000",
+      observation: homePage,
+      slots: [],
+    });
+    expect(await judged.json()).toMatchObject({ status: "signed-in", change: { revision: 3 } });
+    expect(await storedHead(device.ownerId, recipeId)).toEqual({
+      ...document,
+      revision: 3,
+      layouts: [
+        { ...email, completion },
+        { ...together, completion },
+      ],
+    });
+    const [log] = await rows(
+      "SELECT base_revision FROM inference_log WHERE owner_id = ? AND role = 'judge'",
+      device.ownerId,
+    );
+    expect(log).toEqual({ base_revision: 2 });
   });
 
   it("builds a layout from the model's answer without writing it", async () => {

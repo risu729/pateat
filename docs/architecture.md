@@ -5675,7 +5675,8 @@ service is offered to other people.
   never revoked this way.
 - Recipe history. Each recipe keeps its newest 10 revisions; a winning write
   deletes older ones in the same D1 batch, and a revocation keeps only the
-  tombstone. Nothing reads older revisions. At the 128 KiB body limit this
+  tombstone. Only a page sample and a judgement of a login that ran an older
+  revision (ADR 0060) read one. At the 128 KiB body limit this
   bounds an owner's active recipes to about 1.2 GiB; generated recipes are a few
   KiB each. Tombstones are not counted: each is two small rows and one
   change-feed entry.

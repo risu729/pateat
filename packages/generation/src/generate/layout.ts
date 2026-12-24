@@ -67,22 +67,23 @@ export function stored(
 /** A recipe's head that is no tombstone. */
 type ActiveHead = Extract<SyncRecipeChange, { state: "active" }>;
 /**
- * Whether the route `branch` names is, on `head`, the one a login ran at `revision`, or
- * that one with handlers or markers added since: a write of another layout, as another
+ * The route a login ran at `revision`, when the route `branch` names on `head` is that one
+ * or that one with handlers or markers added since: a write of another layout, as another
  * tab's page causes, changes the document's revision and not this layout, and does not
- * stop a running login either (ADR 0060). A revision no longer kept is not.
+ * stop a running login either (ADR 0060). `undefined` when the route changed otherwise or
+ * the revision is no longer kept.
  */
-export async function runsBranch(
+export async function ranRoute(
   backend: GenerationBackend,
   head: ActiveHead,
   branch: string,
   revision: number,
-): Promise<boolean> {
-  if (head.revision === revision) return true;
+): Promise<LoginRecipe | undefined> {
+  const now = routeOf(head.recipe, branch);
+  if (head.revision === revision) return now;
   const ran = await backend.readRevision(head.recipeId, revision);
   const before = ran?.state === "active" ? routeOf(ran.recipe, branch) : undefined;
-  const now = routeOf(head.recipe, branch);
-  return before !== undefined && now !== undefined && extendsRecipe(before, now);
+  return before && now && extendsRecipe(before, now) ? before : undefined;
 }
 /**
  * Writes `next`, the route of `branch` with what a judgement added to it on `head`, at

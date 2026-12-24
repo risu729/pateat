@@ -730,18 +730,24 @@ stayed the person's.
 **Decision** (by an agent, not confirmed by the owner): the service compares the
 judged layout or chooser branch, not the document's revision. A page is judged
 when the route the login ran at its revision is the head's, or the head's only
-adds handlers or markers to it (`runsBranch`), the rule by which a running login
+adds handlers or markers to it (`ranRoute`), the rule by which a running login
 takes over a newer revision. The page is then judged as one of the head's
 revision, and the extension takes over the revision the answer brings as before.
-A judgement whose own write loses to a write of another layout is written once
-more onto that newer revision while the judged route is unchanged there
-(`writeJudged`), as a continuation is.
+When the head already has a handler for the page that the login's revision
+lacked, as another login of the layout learned it meanwhile, that revision is
+the answer, without a model call. A judgement whose own write loses to a write
+of another layout is written once more onto that newer revision while the judged
+route is unchanged there (`writeJudged`), as a continuation is.
 
 **Consequences.**
 
 - Two tabs of one site no longer cost each other a learned handler or marker.
 - A revision the service no longer keeps (the newest ten are) or whose layout
   changed or is gone answers `recipe-conflict` as before.
+- A judgement whose write loses to one of its own layout during the model call,
+  or that finds the document changed between its checks and the call, still
+  leaves the page to the person; the next login is judged afresh or has the
+  handler.
 - Recipes generated on the device keep only their head, so a judgement there
   still needs the head's revision. So does a return from an identity provider
   ([ADR 0026](0026-sign-in-through-identity-providers.md)).
