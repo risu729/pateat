@@ -705,13 +705,13 @@ took no other type than `text`:
 ```
 
 Decision: the page's only text-like input counts when it is of type `number` or
-`tel` too, both of which sites use to show a numeric keyboard, but only when its
-label (as the page's observation reads it) or placeholder, or its name or id
-when it has neither, names the number of a customer or member: `番号` right
-after お客様, お得意様, 会員, 顧客, 契約者, 加入者, 利用者, ユーザー, 社員,
-職員, 従業員 or 学籍 (様 or さま may stand between), or `number` right after
-customer, client, member, membership, subscriber, user, student, employee or
-flyer. This is stricter than
+`tel` too, both of which sites use to show a numeric keyboard, but only when it
+names the number of a customer or member: its label or placeholder does, else
+the text that labels it by layout, else its name or id when it has neither a
+label nor a placeholder. That is `番号` right after お客様, お得意様, 会員,
+顧客, 契約, 契約者, 加入者, 利用者, ユーザー, 社員, 職員, 従業員 or 学籍 (様 or
+さま may stand between), or `number` right after customer, client, member,
+membership, subscriber, user, student, employee or flyer. This is stricter than
 [the 2026-11-09 amendment](#amendment-2026-11-09-an-identifier-inputs-label-by-layout-and-customer-numbers)
 is for `text`, where any `番号` or `number` it does not exclude counts, and an
 identifier word alone, such as `ログイン`, does too: these types also take

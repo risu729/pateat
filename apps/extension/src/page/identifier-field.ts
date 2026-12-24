@@ -62,7 +62,7 @@ const holderWords: ReadonlySet<string> = new Set([
   "flyer",
 ]);
 const holderPhrase =
-  /(?:客(?:様|さま)|得意(?:様|さま)|会員|顧客|契約者|加入者|利用者|ユーザー|社員|職員|従業員|学籍)(?:様|さま)?番号/u;
+  /(?:客(?:様|さま)|得意(?:様|さま)|会員|顧客|契約者?|加入者|利用者|ユーザー|社員|職員|従業員|学籍)(?:様|さま)?番号/u;
 /** Words of a field that is not a sign-in identifier, such as a search or newsletter box. */
 const otherWords = new Set([
   "search",
@@ -198,19 +198,22 @@ function namesHolderNumber(texts: readonly string[]): boolean {
 /**
  * Whether the page's only text input, a `number` or `tel` one, asks for the number a
  * customer or member is known by (ADR 0016 amendment of 2026-12-24), as JAL Pay's
- * `<input type="number" name="jmbNumber">` labelled `JMBお得意様番号` (#2261): by the label
- * the page's observation gives it or its placeholder, or by its name or id when it has
- * neither. Unlike a text input's, its words must say whose number it is, since these types
- * also take quantities, phone numbers, bank accounts and codes; and an input whose page
- * says where its code comes from, or asks for one, never counts.
+ * `<input type="number" name="jmbNumber">` labelled `JMBお得意様番号` (#2261): by its label
+ * or placeholder, else by the text that labels it by layout, else, when it has no text of
+ * its own that says otherwise, by its name or id. Unlike a text input's, its words must say
+ * whose number it is, since these types also take quantities, phone numbers, bank accounts
+ * and codes; and an input whose page says where its code comes from, or asks for one,
+ * never counts.
  */
 function holderNumberNamed(input: HTMLInputElement): boolean {
-  const own = [input.name, input.id];
-  if (own.some((text) => holds(text, numberOthers, numberOtherParts))) return false;
-  const shown = [fieldLabel(input) ?? "", input.placeholder].filter((text) => text.trim());
-  if (shown.some((text) => holds(text, otherWords, otherParts))) return false;
-  if (!namesHolderNumber(shown.length ? shown : own)) return false;
-  return codeFieldSource(input) === undefined && !pageAsksForCode(input.ownerDocument);
+  const [name = "", id = "", ...own] = descriptions(input);
+  if ([name, id].some((text) => holds(text, numberOthers, numberOtherParts))) return false;
+  const label = fieldLabel(input) ?? "";
+  const named =
+    namesHolderNumber(own) ||
+    (!holds(label, otherWords, otherParts) && namesHolderNumber([...own, label])) ||
+    (own.every((text) => !text.trim()) && namesHolderNumber([label, name, id]));
+  return named && codeFieldSource(input) === undefined && !pageAsksForCode(input.ownerDocument);
 }
 
 /**

@@ -82,8 +82,26 @@ describe("identifierInput", () => {
     expect(asks('<h2>お客さま番号</h2><div><input type="tel" id="txb1"></div>')).toBe("sole");
     expect(asks('<input type="number" aria-label="Customer number">')).toBe("sole");
     expect(asks('<input type="tel" name="memberNumber">')).toBe("sole");
-    for (const label of ["お客様番号", "ご契約者様番号", "従業員番号", "Frequent flyer number"])
+    for (const label of [
+      "お客様番号",
+      "ご契約者様番号",
+      "ご契約番号",
+      "従業員番号",
+      "Frequent flyer number",
+    ])
       expect(asks(`<label>${label}<input type="tel" name="f"></label>`)).toBe("sole");
+    // A heading's words neither exclude an input that names the number nor hide its name.
+    expect(
+      asks(
+        '<form><h2>Sign in to see your order history</h2><div><input type="tel" placeholder="Customer number"></div></form>',
+      ),
+    ).toBe("sole");
+    expect(
+      asks('<form><h2>ログイン</h2><div><input type="tel" name="memberNumber"></div></form>'),
+    ).toBe("sole");
+    expect(asks('<h2>お客様番号</h2><div><input type="tel" placeholder="例：1234567"></div>')).toBe(
+      "sole",
+    );
   });
 
   it.each(["number", "tel"])("leaves out a %s input that asks for anything else", (type) => {
@@ -108,6 +126,9 @@ describe("identifierInput", () => {
       expect(
         asks(`<label>${label}<input type="${type}" name="memberNumber"></label>`),
       ).toBeUndefined();
+    expect(
+      asks(`<h2>電話番号</h2><div><input type="${type}" name="memberNumber"></div>`),
+    ).toBeUndefined();
     // A phone or code word in the name leaves it out whatever the label says.
     expect(asks(`<label>会員番号<input type="${type}" name="tel"></label>`)).toBeUndefined();
     // A login word alone may name a code, and does not name a number.
