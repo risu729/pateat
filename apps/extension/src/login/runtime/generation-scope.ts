@@ -198,6 +198,7 @@ export async function generationSlotsFor(
   }
   let { candidates } = scope;
   let topComplete = true;
+  let unavailable = scope.unavailableConnections.length > 0;
   let leftOut = scope.leftOutItems > 0;
   // A frame's item must match the URL the tab shows now as well, as for every fill
   // (ADR 0017, ADR 0086), so a page of another site that embeds the frame gets nothing.
@@ -217,6 +218,7 @@ export async function generationSlotsFor(
     }
     const tabOrigin = new URL(tabUrl!).origin;
     topComplete = !top.unavailableConnections.length && !top.incompleteItems.length;
+    unavailable ||= top.unavailableConnections.length > 0;
     leftOut ||= top.leftOutItems > 0;
     candidates = candidates.filter(
       (candidate) =>
@@ -230,8 +232,8 @@ export async function generationSlotsFor(
           ?.allowedOrigins.includes(tabOrigin),
     );
     if (!candidates.length) {
-      const unavailable = top.unavailableConnections[0]?.reason;
-      if (unavailable) miss("vault-unavailable", logCode(unavailable));
+      const reason = top.unavailableConnections[0]?.reason;
+      if (reason) miss("vault-unavailable", logCode(reason));
       else miss("no-vault-match", "frame-top-mismatch");
       return undefined;
     }
@@ -283,12 +285,12 @@ export async function generationSlotsFor(
     const enabled = snapshot.catalog.connections.some((connection) =>
       connectionEnabled(snapshot.snapshot.settings, snapshot.catalog, connection.id),
     );
-    const unavailable = scope.unavailableConnections[0]?.reason;
+    const reason = scope.unavailableConnections[0]?.reason;
     if (items.length) miss("no-vault-match", "no-slots");
     // A device without any vault connection is not a problem to log at info level.
     else if (!snapshot.catalog.connections.length) miss("no-vault-match", "no-connection");
     else if (!enabled) miss("connection-disabled");
-    else if (unavailable) miss("vault-unavailable", logCode(unavailable));
+    else if (reason) miss("vault-unavailable", logCode(reason));
     // An item whose URIs could not all be checked may still belong to the page.
     else if (scope.incompleteItems.length) miss("no-vault-match", "incomplete-item");
     else miss("no-vault-match", "no-item");
@@ -324,6 +326,7 @@ export async function generationSlotsFor(
     catalog: snapshot.catalog,
     // An item that could not be checked might have another username.
     complete: topComplete && !scope.unavailableConnections.length && !scope.incompleteItems.length,
+    ...(unavailable ? { unavailable: true as const } : {}),
     ...(leftOut ? { leftOut: true as const } : {}),
   };
 }
@@ -423,6 +426,37 @@ export function usernameReads(
           },
         ];
   });
+}
+
+/**
+ * The usernames to hide in a page sent to the service. `undefined`, so the page is not
+ * sent, when a connection of a vault that is not local did not answer: it may answer the
+ * read again, and an account it holds would show in the page.
+ */
+export function hiddenReads(
+  rt: Runtime,
+  scope: Parameters<typeof usernameReads>[1] & Pick<GenerationScope, "unavailable">,
+) {
+  return rt.usernames && scope.unavailable ? undefined : usernameReads(rt, scope);
+}
+
+/**
+ * What a judged page hides ({@link hiddenReads}): the usernames of the items that match it
+ * now, with their scope; none where nothing matches.
+ */
+export async function judgedReads(
+  rt: Runtime,
+  live: LiveDocument,
+): Promise<
+  { scope: GenerationScope | undefined; reads: ReturnType<typeof usernameReads> } | undefined
+> {
+  let unavailable = false;
+  const scope = await generationSlotsFor(rt, live, (reason) => {
+    unavailable = reason === "vault-unavailable";
+  }).catch(() => undefined);
+  if (!scope) return rt.usernames && unavailable ? undefined : { scope, reads: [] };
+  const reads = hiddenReads(rt, scope);
+  return reads && { scope, reads };
 }
 
 /**

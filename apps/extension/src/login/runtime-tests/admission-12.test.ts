@@ -505,7 +505,8 @@ describe("production login document admission", () => {
         expect(await h.hello()).toEqual({ ok: true });
         await vi.waitFor(() => expect(service.judge).toHaveBeenCalledOnce(), { timeout: 6_000 });
         expect(service.judge.mock.calls[0]![3].headings).toEqual(["Hi [account]"]);
-        expect(usernamesOf.mock.calls.map(([reads]) => reads.length)).toEqual([2]);
+        // The login's own for a question to stay signed in, then both to hide them.
+        expect(usernamesOf.mock.calls.map(([reads]) => reads.length)).toEqual([1, 2]);
       }, 10_000);
       it("judges no page whose usernames cannot be read", async () => {
         let signedIn = false;

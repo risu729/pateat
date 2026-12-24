@@ -35,7 +35,7 @@ import {
   type ConfirmVisit,
   type Execution,
 } from "./types";
-import { usernameReads, routesOf, generationSlotsFor } from "./generation-scope";
+import { hiddenReads, usernameReads, routesOf, generationSlotsFor } from "./generation-scope";
 import { siteCandidates } from "./choice-save";
 import { markerProof, frameKey, rawPath, siteOf } from "./steps";
 import { send, report } from "./attempt";
@@ -651,7 +651,7 @@ export function usernameShape(
 export async function readUsernames(
   rt: Runtime,
   live: LiveDocument,
-  reads: ReturnType<typeof usernameReads>,
+  reads: ReturnType<typeof hiddenReads>,
 ): Promise<string[] | undefined> {
   return (await alignedUsernames(rt, live, reads))?.filter((value) => value !== "");
 }
@@ -660,8 +660,9 @@ export async function readUsernames(
 export async function alignedUsernames(
   rt: Runtime,
   live: LiveDocument,
-  reads: ReturnType<typeof usernameReads>,
+  reads: ReturnType<typeof hiddenReads>,
 ): Promise<string[] | undefined> {
+  if (!reads) return undefined;
   const usernames: string[] = [];
   try {
     for await (let value of pageUsernames(rt, live, reads)) {

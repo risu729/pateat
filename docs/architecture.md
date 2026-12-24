@@ -709,8 +709,9 @@ set to the ordinary login runtime. It supplies what the local vault does:
   also before a login starts. The runtime uses it where it chooses an account by
   what the page shows: a value the page set in its username input, a chooser's
   list and a verification page. It also hides them from a page that it sends for
-  a recipe or a judgement. When one of them cannot be read, the page is not
-  sent. One connection answers up to 32 in one exchange with
+  a recipe or a judgement. When one of them cannot be read, or a connection did
+  not answer when the matching items were looked for, the page is not sent. One
+  connection answers up to 32 in one exchange with
   [two provider syncs](https://github.com/risu729/recludat/blob/main/docs/research/managed-comparison.md),
   where single reads took two each. The page, settings and every enabled
   connection are checked again before any username is compared. If one

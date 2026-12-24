@@ -39,7 +39,7 @@ import { type EntryBlockReason, type LiveDocument, type VaultMatch } from "./typ
 import { ENTRY_NEXT_PAGE_MS, ENTRY_PRESS_MS } from "./constants";
 import { report, saveSession, send, spinning, spendBefore } from "./attempt";
 import { quietly } from "./session-store";
-import { startsFor, usernameReads, pausedMeanwhile } from "./generation-scope";
+import { startsFor, hiddenReads, pausedMeanwhile } from "./generation-scope";
 import { type EntryGenerationOutcome } from "./report";
 import { skipGeneration } from "./generation";
 import { readUsernames, hideUsernames } from "./markers";
@@ -306,6 +306,7 @@ export async function vaultMatches(
     items: scope.ok ? catalogItems(snapshot.catalog, scope.candidates) : [],
     settings: snapshot.snapshot.settings,
     catalog: snapshot.catalog,
+    ...(scope.ok && scope.unavailableConnections.length ? { unavailable: true as const } : {}),
   };
 }
 
@@ -425,7 +426,7 @@ export async function generateEntryFor(
     }
     // The matching items' usernames never reach the service, as on every page sent: a
     // signed-out page may still greet a remembered account (owner 2026-10-23 11:48 UTC).
-    const usernames = await readUsernames(rt, live, usernameReads(rt, matched));
+    const usernames = await readUsernames(rt, live, hiddenReads(rt, matched));
     const hidden = hideUsernames(rt, accepted.observation, usernames, live);
     if (rt.documents.get(key) !== live) return;
     if ("reason" in hidden) {

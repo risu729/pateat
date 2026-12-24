@@ -11,7 +11,7 @@ import { change, current, report, send, spinning, spend } from "./attempt";
 
 import { logCode, acceptedObservation, branchField, outcomeFields } from "./steps";
 
-import { generationSlotsFor, usernameReads, customSlots } from "./generation-scope";
+import { generationSlotsFor, hiddenReads, customSlots } from "./generation-scope";
 import { readUsernames, usernameShape, hideUsernames } from "./markers";
 import { type GenerationOutcome } from "./report";
 import type { Runtime } from "./state";
@@ -177,7 +177,7 @@ export async function askContinuation(
           field.count === offer.reference.count,
       ),
   );
-  const usernames = await readUsernames(rt, run.live, usernameReads(rt, scope));
+  const usernames = await readUsernames(rt, run.live, hiddenReads(rt, scope));
   const shape = usernames && usernameShape(rt, scope, usernames);
   // The page after an `advance` step can show the identifier just entered.
   const hidden = hideUsernames(rt, observation, usernames, run.live, aside);

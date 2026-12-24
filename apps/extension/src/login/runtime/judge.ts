@@ -28,7 +28,7 @@ import {
 } from "../completion-policy";
 import { type Execution, type SignInReading } from "./types";
 import { report, send, current, change, spinning, spend } from "./attempt";
-import { generationSlotsFor, usernameReads, judgeSlots } from "./generation-scope";
+import { judgedReads, usernameReads, judgeSlots } from "./generation-scope";
 import { alignedUsernames, usernameShape, hideUsernames } from "./markers";
 import { branchOf, pairedQuestions } from "./steps";
 import { type LoginReport } from "./report";
@@ -87,8 +87,10 @@ export async function judgedUsernames(
   run: Execution,
 ): Promise<{ usernames: string[]; shape: ValueShape | undefined } | undefined> {
   const { connectionId, itemId } = run.metadata.account;
-  const scope = await generationSlotsFor(rt, run.live).catch(() => undefined);
-  let reads = scope ? usernameReads(rt, scope) : [];
+  const matching = await judgedReads(rt, run.live);
+  if (!matching) return undefined;
+  const { scope } = matching;
+  let { reads } = matching;
   if (
     !scope?.items.some(
       ({ connection, item }) => connection.id === connectionId && item.id === itemId,
