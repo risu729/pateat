@@ -7,7 +7,7 @@
 // value is typed as a keyboard would type it. Its characters are one task apart, as fast
 // as the page's handlers allow (owner decision, 2026-10-13).
 
-import { blurElement, focusElement, focusedElement } from "./focus";
+import { blurElement, focusElement, focusedElement, followFocus } from "./focus";
 import { nextTask } from "./frames";
 import { widthFolded } from "./text";
 
@@ -175,8 +175,9 @@ function rewrittenInPlace(held: string, value: string): boolean {
  * calls `between`, which stops the typing with its cause when the page is no longer the
  * one to type into. A stopped typing leaves the characters typed so far in the field.
  * `beforeInput` runs once the last character is in, just before its `input` event. A
- * page that moved focus elsewhere meanwhile keeps it: `blur` only leaves the input when
- * it still has focus. A field that already holds `value`, as a password field the page or
+ * page that moved focus elsewhere meanwhile keeps it, and gets the events Chrome did not
+ * send for that move (see {@link followFocus}): `blur` only leaves the input when it still
+ * has focus. A field that already holds `value`, as a password field the page or
  * an earlier fill filled does behind its mask, is left as it is: no focus, no key and no
  * event, and `beforeInput` runs at once (owner decision, 2026-10-18). Resolves to the
  * cause when the typing stopped, else `undefined`.
@@ -200,14 +201,17 @@ export async function typeValue<Cause extends string>(
   }
   let refused = false;
   focusElement(input);
+  let follow = followFocus();
   if (current() !== "") {
     const clear = { bubbles: true, composed: true, inputType: "deleteContentBackward" };
     if (input.dispatchEvent(new InputEvent("beforeinput", { ...clear, cancelable: true }))) {
       setter.call(input, "");
       input.dispatchEvent(new InputEvent("input", clear));
+      follow();
     } else {
       // The page may clear the field itself, as a framework does once its handlers ran.
       await gap();
+      follow();
       const cause = between?.();
       if (cause) return cause;
       if (current() !== "") return "refused";
@@ -219,6 +223,7 @@ export async function typeValue<Cause extends string>(
     if (index > 0) {
       // eslint-disable-next-line no-await-in-loop
       await nextTask();
+      follow();
       const cause = between?.();
       if (cause) return cause;
     }
@@ -258,16 +263,19 @@ export async function typeValue<Cause extends string>(
           data: character,
         }),
       );
+      follow();
     } else {
       refused = true;
       if (last) beforeInput?.();
     }
     input.dispatchEvent(new KeyboardEvent("keyup", key));
+    follow();
   }
   // A page that types a cancelled key itself, as a framework does, may write it only once
   // its handlers' microtasks and short timers ran, and one that strips a character it does
   // not allow from the field cancels nothing.
   await gap();
+  follow();
   const settled = (cancelledKey: boolean, cleared: boolean) => {
     const cause = between?.();
     if (cause) return cause;
@@ -288,10 +296,15 @@ export async function typeValue<Cause extends string>(
   const entered = settled(refused, false);
   if (entered) return entered;
   input.dispatchEvent(new Event("change", { bubbles: true }));
-  if (focusedElement() === input) blurElement(input);
+  follow();
+  if (focusedElement() === input) {
+    blurElement(input);
+    follow = followFocus();
+  }
   // A page's change or blur handler may rewrite the value it holds, as a framework that
   // sets the state it last rendered does. One that empties the field, as a form switching
   // to another set of fields does, is left to the checks before the click.
   await gap();
+  follow();
   return settled(false, true);
 }

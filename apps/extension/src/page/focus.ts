@@ -20,16 +20,13 @@ export function focusedElement(): Element | null {
 type Focusable = HTMLElement | SVGElement;
 
 /**
- * Runs `move`, which moves focus, and, when the page does not have focus, sends the events
- * of the move Chrome did not: `blur` and `focusout` on the element that lost focus, then
+ * Sends the events of a focus move from `before` to `after` that Chrome did not send because
+ * the page does not have focus: `blur` and `focusout` on the element that lost focus, then
  * `focus` and `focusin` on the one that took it, each naming the other as `relatedTarget`.
  * A page that has focus, as a frame does once the move focused an element in it, got
- * Chrome's own.
+ * Chrome's own. One that lost it by the move did too: see {@link followFocus}.
  */
-function moveFocus(move: () => void): void {
-  const before = focusedElement();
-  move();
-  const after = focusedElement();
+function sendMove(before: Element | null, after: Element | null): void {
   if (document.hasFocus() || after === before) return;
   const lost = before instanceof HTMLElement || before instanceof SVGElement ? before : null;
   const took =
@@ -45,6 +42,39 @@ function moveFocus(move: () => void): void {
     took.dispatchEvent(new FocusEvent("focus", { ...init, relatedTarget: lost }));
     took.dispatchEvent(new FocusEvent("focusin", { ...init, bubbles: true, relatedTarget: lost }));
   }
+}
+
+/** Runs `move`, which moves focus, and sends the events Chrome did not (see {@link sendMove}). */
+function moveFocus(move: () => void): void {
+  const before = focusedElement();
+  move();
+  sendMove(before, focusedElement());
+}
+
+/**
+ * Follows the focus moves the page makes itself, as one that goes to the next field once a
+ * field is full does. Each call of the returned function sends the events of a move made
+ * since the last call, when Chrome did not (see {@link sendMove}). Without them, a page that
+ * rewrites a value as its field is left, as a bank that encodes what was typed does, would
+ * keep the value as it was typed and submit that. A move Pateat makes meanwhile, by
+ * {@link focusElement} or {@link blurElement}, has had its events: start a new one after it.
+ *
+ * Chrome sent the events of a move into another frame when this page had focus before it:
+ * the page then has none, and no focused element either, unlike one whose window lost focus,
+ * which keeps its element. When a page's handler for a sent event moves focus on, the element
+ * it left never got `focus`, so the next call sends it no `blur`.
+ */
+export function followFocus(): () => void {
+  let last = focusedElement();
+  let hadFocus = document.hasFocus();
+  return () => {
+    const before = last;
+    const after = focusedElement();
+    const intoAnotherFrame = hadFocus && !document.hasFocus() && after === document.body;
+    hadFocus = document.hasFocus();
+    if (!intoAnotherFrame) sendMove(before, after);
+    last = focusedElement() === after ? after : null;
+  };
 }
 
 /**

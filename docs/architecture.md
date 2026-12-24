@@ -1712,12 +1712,19 @@ still sees the value (`src/page/focus.ts`, owner, 2026-10-17 04:41 UTC), and so
 does a press's focus. Those events are a known limit too: the element that had
 focus already got Chrome's `blur` when the page lost focus, so it gets a second
 one, and the element left focused gets Chrome's `focus` again when the person
-returns; a focus move the page's own handler for one of them makes gets no
-events. Key events carry Shift for the characters a US layout types with it. A
-page that cancels a character's `keydown`, `keypress` or `beforeinput` keeps it
-out, as a browser does. One more wait follows the last character, 25 ms on a
-shown page and one task on a hidden one (a framework writes a key it cancelled
-only once its handlers ran; a set time still to be replaced,
+returns; a focus move the page's own handler makes for one Pateat's own move
+sent gets no events. While a fill types, a focus move the page makes itself, as
+one that goes to the next field once a field is full, gets its events the same
+way right after the event or the wait it was made in, except one into another
+frame from a page that had focus, whose events Chrome sent: without them a bank
+that encodes each field as it is left kept the typed value, which Pateat then
+submitted (found while tracing
+[#1325](https://github.com/risu729/pateat/issues/1325)). Key events carry Shift
+for the characters a US layout types with it. A page that cancels a character's
+`keydown`, `keypress` or `beforeinput` keeps it out, as a browser does. One more
+wait follows the last character, 25 ms on a shown page and one task on a hidden
+one (a framework writes a key it cancelled only once its handlers ran; a set
+time still to be replaced,
 [ADR 0082](adr/0082-waits-on-signals.md#still-to-replace)); then the fill stops
 as `fill-rejected` without `change`, blur or a click, so a value the page
 changed is never submitted, when the input does not hold the value after a
