@@ -16,7 +16,7 @@ import {
   showCardControl,
 } from "../page/card-shown";
 import { typeValue } from "../page/enter-value";
-import { emptiedFill, fillBaseline, inputValueMismatch, rejectsFill } from "../page/fill-checks";
+import { emptiedFill, fillBaseline, fillRejection, inputValueMismatch } from "../page/fill-checks";
 import {
   formDestinations,
   passiveDestinations,
@@ -26,7 +26,7 @@ import {
 import { frameAreaOf, showTogether, type FrameArea } from "../page/frame-covered";
 import { watchFrameShown, type FrameShown } from "../page/frame-shown";
 import { nextFrame } from "../page/frames";
-import { pageChange } from "../page/page-change";
+import { pageChange, settledBy } from "../page/page-change";
 import { chooseOption, optionFor } from "../page/select-option";
 import { composedParent, formOf, readingPage, shadowRootOf, shadowRoots } from "../page/shadow";
 import { choosable, writable } from "../page/target-state";
@@ -612,22 +612,6 @@ async function checkAndFill(
   }
 }
 
-/**
- * Settles once `promise` does, or at `until` (ms since the epoch): a bound (ADR 0082).
- * Whether `promise` settled first.
- */
-async function settledBy(promise: Promise<void>, until: number): Promise<boolean> {
-  let bound: ReturnType<typeof setTimeout> | undefined;
-  const settled = await Promise.race([
-    promise.then(() => true),
-    new Promise<boolean>((resolve) => {
-      bound = setTimeout(() => resolve(false), Math.max(0, until - Date.now()));
-    }),
-  ]);
-  clearTimeout(bound);
-  return settled;
-}
-
 /** A document's cause of failure at `stage`, by the check and input `miss` names. */
 function causeOf(
   command: CardFillCommand,
@@ -887,12 +871,21 @@ async function enterValues(
     if (differed && differed !== "gone") return stopped("form-changed", differed, "after");
     if (emptiedFill(inputs, baseline, (input) => writable(input)))
       return stopped("form-changed", "emptied", "after");
-    const rejected = rejectsFill(inputs, baseline);
+    const rejection = fillRejection(inputs, baseline);
+    // The input the page marked, by its detail, for the log; none for an alert or status.
+    const at = controls.findIndex(
+      (control) => control.element === inputs[rejection?.fieldIndex ?? -1],
+    );
     watchFilled(view, command, controls, fills, { clear, unlisten, changed, settled });
     // The worker has the documents around a frame read its inputs once more, and takes the
     // values back (`card.fill.clear`) when they no longer show it.
     const area = checks.area?.();
-    return { ok: true, ...(rejected && { rejected: true }), ...(area && { area }) };
+    const marked = at < 0 ? {} : { rejectedInput: inputName(command.inputs[at]!) };
+    return {
+      ok: true,
+      ...(rejection && { rejected: rejection.detail, ...marked }),
+      ...(area && { area }),
+    };
   } catch {
     // A page's handler or a broken element threw while Pateat filled: nothing stays.
     return stopped("field-changed", "threw", current === undefined ? "after" : "enter");

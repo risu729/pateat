@@ -97,7 +97,7 @@ export function* drawnThrough(element: Element, view: Window) {
 }
 
 /** The product of the `opacity()` functions of a computed `filter`. */
-function filterOpacity(filter: string): number {
+export function filterOpacity(filter: string): number {
   let amount = 1;
   for (const [, argument = ""] of filter.matchAll(/opacity\(([^)]*)\)/gu)) {
     const text = argument.trim();
@@ -117,7 +117,7 @@ const maskImages = ["mask-image", "-webkit-mask-image", "-webkit-mask-box-image-
  * whose result cannot be read: an SVG filter (`url()` in its `filter`) or a mask image,
  * either of which can make it fully transparent.
  */
-function unreadableEffect(style: CSSStyleDeclaration): boolean {
+export function unreadableEffect(style: CSSStyleDeclaration): boolean {
   return (
     style.filter.includes("url(") ||
     maskImages.some((property) => {

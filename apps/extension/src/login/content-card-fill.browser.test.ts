@@ -207,6 +207,26 @@ describe("the popup's card Fill in a document", () => {
     expect(value(window, "name")).toBe("TARO YAMADA");
   });
 
+  it("names how the page marked a filled value invalid, and the input", async () => {
+    // Rakuten's number frame (2026-12-24) filled but marked something; the line now says
+    // what, never the value.
+    document.body.innerHTML = `<form>
+      <label>Card number <input id="number" type="tel"></label>
+      <label>Security code <input id="code" type="text" maxlength="4"></label></form>`;
+    const number = document.getElementById("number")!;
+    // The page checks the number once the form's last input changed, a moment later.
+    document
+      .getElementById("code")!
+      .addEventListener("change", () =>
+        setTimeout(() => number.setAttribute("aria-invalid", "true"), 100),
+      );
+    const { result } = await install(window, TOP).fill([
+      { field: "card-number", target: byId("number") },
+      { field: "card-code", target: byId("code") },
+    ]);
+    expect(result).toEqual({ ok: true, rejected: "aria-invalid", rejectedInput: "card-number" });
+  });
+
   it("takes the values back when a cover is drawn over an input while it is typed", async () => {
     // A cover that lets clicks through is read by the whole check once the input is typed.
     for (const events of ["auto", "none"]) {
