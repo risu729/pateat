@@ -56,7 +56,7 @@ import {
   modelCall,
   answerable,
 } from "./responses";
-import { JUDGEMENTS_PER_RECIPE_DAY, judgementsToday, utcDayStart, staleHead } from "./policy";
+import { judgementQuota, utcDayStart, staleHead } from "./policy";
 import { routeOf, stored, markWritten } from "./layout";
 import { onStartPath } from "./start-alias";
 
@@ -150,11 +150,8 @@ export async function judgeCompletion(
   // recipe's judgements of the UTC day leave room; once they are spent, it is answered as
   // without the flag. Never for a stop's page or one beside the sign-in form, judged for a
   // handler.
-  const rejudge =
-    request.rejudge === true &&
-    !stop &&
-    !beside &&
-    (await judgementsToday(backend, recipeId, Date.now())) < JUDGEMENTS_PER_RECIPE_DAY;
+  const quota = judgementQuota(backend, recipeId, request.deviceModel);
+  const rejudge = request.rejudge === true && !stop && !beside && (await quota.hasRoom(Date.now()));
   // Each layout (ADR 0060), and each branch of a chooser layout, is judged on its own; its
   // limit per day is the recipe's.
   const judgedBranch = branch;
@@ -342,13 +339,24 @@ export async function judgeCompletion(
   const keepRetaken = async () => {
     if (retaken) await keepVerdict(retaken, kept?.inputs ?? null);
   };
+  /**
+   * The answer once the recipe's judgements of the day are spent. A page to judge afresh
+   * whose day filled since the request began is answered as without the flag: a marker
+   * shown stops it, then its kept row answers.
+   */
+  const spent = async (): Promise<GenerationUnavailableReason> => {
+    if (!rejudge) return "judgement-limit";
+    if (shown(markers)) return "not-judgeable";
+    kept = await backend.judgement(judgedPage);
+    return judgedAnswer(kept) ?? "judgement-limit";
+  };
   const judging = backend.call({
     ...logged(loginPaths),
     device: request.deviceModel,
     // Each revision, origin, path and code source is judged once per judge prompt version,
-    // and a recipe 20 times a UTC day (ADR 0027), counting a stop's pages and those beside
-    // the sign-in form and the pages judged afresh (`rejudge`), which read no kept
-    // judgement (ADR 0029 amendment of 2026-12-10).
+    // and a recipe 20 times a UTC day (ADR 0027), counting every request sent to a model: a
+    // page judged again, a stop's page, one beside the sign-in form and one judged afresh
+    // (`rejudge`), which reads no kept judgement (ADR 0029 amendment of 2026-12-10).
     gate: async (now) => {
       const stale = staleHead(await backend.readHead(recipeId), head.revision);
       if (stale) return stale;
@@ -357,28 +365,21 @@ export async function judgeCompletion(
         const judged = judgedAnswer(kept);
         if (judged) return judged;
       }
-      if ((await judgementsToday(backend, recipeId, now)) < JUDGEMENTS_PER_RECIPE_DAY)
-        return undefined;
-      if (!rejudge) return "judgement-limit";
-      // A page to judge afresh whose day filled since the request began is answered as
-      // without the flag: a marker shown stops it, then its kept row answers.
-      if (shown(markers)) return "not-judgeable";
-      kept = await backend.judgement(judgedPage);
-      return judgedAnswer(kept) ?? "judgement-limit";
+      return (await quota.hasRoom(now)) ? undefined : spent();
     },
-    // A request the role refuses before sending gives the slot back, as a generation
-    // attempt does (ADR 0027); a `partial` or `optional` row judged again, or a
-    // `challenge` or `unclear` one of other inputs, takes today's slot and waits for its
-    // new verdict.
+    beforeDeviceCall: async (now) => ((await quota.reserveDeviceCall(now)) ? undefined : spent()),
+    // A request the role refuses before sending counts nothing and takes no row, as a
+    // generation attempt does (ADR 0027). The request is counted first: one that then finds
+    // the page's row taken stays counted, so the day never holds more than its limit. A
+    // `partial` or `optional` row judged again, or a `challenge` or `unclear` one of other
+    // inputs, waits for its new verdict.
     // Rows of older revisions or judges go once their day is over. A row another request
     // wrote since the gate stops this one unsent, so a page is never judged twice at once
     // (ADR 0018): it answers as that row does. A page judged afresh (`rejudge`)
-    // takes no row, and only counts toward the day's judgements.
+    // takes no row.
     beforeSend: async (now) => {
-      if (rejudge) {
-        await backend.recordRejudge(recipeId, now);
-        return undefined;
-      }
+      if (!(await quota.reserveSend(now))) return spent();
+      if (rejudge) return undefined;
       if (
         await backend.recordJudgement(
           judgedPage,

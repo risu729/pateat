@@ -2985,16 +2985,20 @@ whose kept judgement the service keys by that source. The service judges such a
 page afresh for that login only: no kept row answers it and its markers do not
 stop it, and nothing of it is kept (no `page_judgements` row, handler, marker or
 revision), since the path shows both the confirmation and the signed-in page. It
-counts toward the recipe's 20 judgements a UTC day, which now add the pages
-judged so (the service's request log rows with `rejudge`, or a device's own
-record); once those are spent, the request is answered as without the flag. The
-count is of model calls, written once a call ended, so concurrent requests can
-overshoot it by the owner's call slots, and deleting the request log resets it;
-the spend stops still apply. A login sends at most 2 such requests after each
+counts toward the recipe's 20 judgements a UTC day; once those are spent, the
+request is answered as without the flag. That limit counts every request sent to
+the judge once, whatever its verdict and fallbacks: a page judged again, a
+stop's page and an SSO return page included. The entry is written in one step
+with the check, just before the request's first model call (before a paired
+device with its own key is handed that call), in `judgement_requests` on the
+service and in `pateat.device-generation.v1` on an unpaired device, so
+concurrent requests never pass the limit together; deleting the request log does
+not reset it
+([ADR 0027 amendment of 2026-12-24](adr/0027-per-account-login-routes.md#amendment-2026-12-24-every-judge-request-counts-toward-the-days-20)).
+A login sends at most 2 such requests after each
 effect step, counting its taken-over handlers' steps, and 2 in its watch, so 4
 with one submit step and no handler; a request may make more than one model call
-(another model, or the standard speed after a fast call), each counting toward
-the recipe's 20 a day, which bounds them apart from the overshoot above
+(another model, or the standard speed after a fast call)
 ([ADR 0029 amendment of 2026-12-10](adr/0029-local-sign-in-state.md#amendment-a-closed-sign-in-dialog-2026-12-10)).
 Leaving the origin without a confirmed sign-in ends it the same way where it
 stopped, not `left-origin`, so its first step showing again later in the tab is

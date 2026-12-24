@@ -33,6 +33,7 @@ export const OWNER_TABLES = [
   "recipe_repairs",
   "settings",
   "generation_attempts",
+  "judgement_requests",
   "page_judgements",
   "card_form_judgements",
   "inference_locks",

@@ -31,7 +31,7 @@ import {
   roleConfig,
   unavailable,
 } from "./responses";
-import { JUDGEMENTS_PER_RECIPE_DAY, judgementsToday, staleHead, utcDayStart } from "./policy";
+import { judgementQuota, staleHead, utcDayStart } from "./policy";
 import { markWritten } from "./layout";
 import { onStartPath } from "./start-alias";
 import { ssoMarkerUnit } from "../units";
@@ -133,8 +133,8 @@ export async function judgeSsoCompletion(
   // `signed-in` verdict and the marker it taught. One kept `unclear` is judged again once
   // its description offers other candidates, as the native judge does for other inputs
   // (`judgedInputs`), at most once a UTC day: a page whose links name a project or a
-  // count offers other candidates on most visits, and a retaken row adds no judgement to
-  // the recipe's daily count. A row kept before the digest was recorded holds none, and
+  // count offers other candidates on most visits, which would spend the recipe's
+  // judgements of the day. A row kept before the digest was recorded holds none, and
   // its page is judged again at once.
   const inputs = await judgedMarkers(observation);
   const judgedAnswer = (
@@ -184,6 +184,7 @@ export async function judgeSsoCompletion(
     await completionStopPromptVersion(),
     await completionBesidePromptVersion(),
   ];
+  const quota = judgementQuota(backend, recipeId, request.deviceModel);
   const judging = backend.call({
     ...logged,
     device: request.deviceModel,
@@ -193,12 +194,14 @@ export async function judgeSsoCompletion(
       kept = await backend.judgement(judgedPage);
       const judged = judgedAnswer(kept, now);
       if (judged) return judged;
-      return (await judgementsToday(backend, recipeId, now)) >= JUDGEMENTS_PER_RECIPE_DAY
-        ? "judgement-limit"
-        : undefined;
+      return (await quota.hasRoom(now)) ? undefined : "judgement-limit";
     },
-    // A row another request wrote since the gate stops this one unsent (ADR 0018).
+    beforeDeviceCall: async (now) =>
+      (await quota.reserveDeviceCall(now)) ? undefined : "judgement-limit",
+    // A row another request wrote since the gate stops this one unsent (ADR 0018); it stays
+    // counted.
     beforeSend: async (now) => {
+      if (!(await quota.reserveSend(now))) return "judgement-limit";
       if (
         await backend.recordJudgement(
           judgedPage,

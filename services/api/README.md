@@ -606,10 +606,20 @@ row's `verdict`, ADR 0029). Of two requests for the same page that pass the gate
 at once, only the one that writes the row is sent; the other answers as the row
 does, or `judgement-unanswered`. An abstention on a `partial` request is kept as
 `partial`: another `partial` request for the path answers `already-judged`, and
-one without it is judged again on the same row, which counts in the day it was
-first taken; that adds at most one model call per path, as the new verdict is
-never `partial`. A recipe judged 20 times since the start of the UTC day answers
-`judgement-limit`. A row of another judge prompt version does not answer a
+one without it is judged again on the same row; that adds at most one model call
+per path, as the new verdict is never `partial`.
+
+A recipe has 20 judge requests a UTC day; the next one answers
+`judgement-limit`. Each request sent to a model adds one row to
+`judgement_requests`, however many model calls its fallbacks make and whatever
+`page_judgements` row its verdict overwrites. One statement checks the limit and
+writes the row just before the first model call, so requests running at once
+never pass it together. For a paired device's own key that is before the device
+is handed its first call; its later passes are not counted or refused again.
+Earlier days' rows are deleted with the next one written
+([ADR 0027 amendment of 2026-12-24](../../docs/adr/0027-per-account-login-routes.md#amendment-2026-12-24-every-judge-request-counts-toward-the-days-20)).
+
+A row of another judge prompt version does not answer a
 repeat, so a changed prompt judges the page again, as one that can now name a
 handler an earlier prompt could not. A change to the local checks that keep a
 handler alone does not; it needs a prompt change to reach pages already judged.
@@ -758,7 +768,9 @@ Rows older than one year are deleted whenever a request is logged and on every
 `GET /v1/recipes`, because routine releases do not apply cron triggers.
 `DELETE /manage/api/request-log` deletes all of the owner's rows, and the
 owner's `card_form_judgements` rows, so the day's count of card judgements
-starts again ([card judgement](#card-judgement)), and clears `device_id` and
+starts again ([card judgement](#card-judgement)), but not the day's
+`judgement_requests` rows, so no recipe gets another 20 judgements; it also
+clears `device_id` and
 `log_id` of the owner's `recipe_unit_sources` rows, which keep the model, prompt
 version, build, revision, digest and time; a call still running then logs its
 row afterwards.

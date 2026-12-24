@@ -6,6 +6,7 @@ import {
   type LoginObservation,
   type LogoutGenerationResult,
   type ObservedCandidate,
+  type RecipeCompletionResult,
   type RecipeGenerationResult,
   type SemanticSlot,
 } from "@pateat/contracts";
@@ -15,6 +16,7 @@ import { createDeviceToken, hashDeviceToken } from "../src/auth";
 import { saveWifCredential } from "../src/claude/credentials";
 import { CLAUDE_CALL_LIMITS } from "../src/claude/calls";
 import { saveModelConfig } from "../src/claude/models";
+import { countedJudgements, spendJudgements } from "./judgement-count";
 
 // A paired device that makes the model calls with its own key (ADR 0040). Synthetic owners,
 // devices and pages only; any request to Anthropic fails the test, since the service must
@@ -149,7 +151,9 @@ async function logout(device: Device, responses: DeviceModelResponse[]) {
 }
 
 /** The model call a `model-call` answer names, which the test then answers. */
-function modelCall(answer: RecipeGenerationResult | LogoutGenerationResult) {
+function modelCall(
+  answer: RecipeGenerationResult | LogoutGenerationResult | RecipeCompletionResult,
+) {
   if (answer.status !== "model-call")
     throw new Error(`Expected a model call, got ${answer.status}`);
   // Every call the routes hand over is one a device sends with its key.
@@ -484,5 +488,136 @@ describe("Clef calls a paired device makes with its Cloudflare token (ADR 0083)"
     const call = modelCall(await generate(device, []));
     expect(call.index).toBe(0);
     expect(call.provider).toBeUndefined();
+  });
+});
+
+describe("the recipe's judge requests of a day, made with the device's key (ADR 0027)", () => {
+  const LIMIT = 20;
+  const limited = { version: 1, status: "unavailable", reason: "judgement-limit" };
+  const verdict = (decision: string) => ({ text: JSON.stringify({ result: { decision } }) });
+  const homePage: LoginObservation = {
+    ...loginPage,
+    path: "/home",
+    candidates: [element("later", "button", "Remind me later")],
+  };
+  /** A device with a recipe its key made, and one request to judge a page of its login. */
+  async function judged() {
+    const device = await owner();
+    const call = modelCall(await generate(device, []));
+    const answer = await generate(device, [await answered(call.body, { text: plan })]);
+    if (answer.status !== "recipe" || !("layouts" in answer.change.recipe))
+      throw new Error("Expected a login recipe");
+    const { recipeId, recipe } = answer.change;
+    const branch = recipe.layouts![0]!.key;
+    const judge = async (responses: DeviceModelResponse[], extra: Record<string, unknown> = {}) => {
+      const response = await exports.default.fetch(
+        `https://pateat.invalid/v1/recipes/${recipeId}/completion`,
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${device.token}`, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            version: 1,
+            slots: [],
+            revision: 1,
+            route: "password",
+            branch,
+            observation: homePage,
+            deviceModel: { responses },
+            ...extra,
+          }),
+        },
+      );
+      expect(response.status).toBe(200);
+      return (await response.json()) as RecipeCompletionResult;
+    };
+    return {
+      device,
+      judge,
+      spend: (count: number) => spendJudgements(device.ownerId, recipeId, count),
+      counted: () => countedJudgements(device.ownerId, recipeId),
+    };
+  }
+
+  it.each([
+    ["a page", {}],
+    ["a page judged afresh", { rejudge: true }],
+  ])(
+    "counts %s once, before its first call, and answers its later passes though the day filled",
+    async (_label, extra) => {
+      const { judge, spend, counted } = await judged();
+      const first = modelCall(await judge([], extra));
+      expect(first.index).toBe(0);
+      expect(await counted()).toBe(1);
+      // Other requests of the recipe take the rest of the day meanwhile.
+      await spend(LIMIT - 1);
+      const refused = await answered(first.body, { refusal: "cyber" });
+      const second = modelCall(await judge([refused], extra));
+      expect(second.index).toBe(1);
+      const responses = [refused, await answered(second.body, verdict("optional"))];
+      expect(await judge(responses, extra)).toEqual({ version: 1, status: "optional" });
+      // The same responses sent again, as after a lost answer, cost and count nothing more.
+      expect(await judge(responses, extra)).toEqual({ version: 1, status: "optional" });
+      expect(await counted()).toBe(LIMIT);
+      expect(await judge([], extra)).toEqual(limited);
+      expect(await counted()).toBe(LIMIT);
+      expect(outbound).toBe(0);
+    },
+  );
+
+  it("hands out no call once the day is full, and one of the day's last to requests at once", async () => {
+    const { device, judge, spend, counted } = await judged();
+    await spend(LIMIT - 1);
+    const answers = await Promise.all(
+      Array.from({ length: 4 }, (_, index) =>
+        judge([], { observation: { ...homePage, path: `/home-${index}` } }),
+      ),
+    );
+    expect(answers.filter(({ status }) => status === "model-call")).toHaveLength(1);
+    expect(answers.filter(({ status }) => status !== "model-call")).toEqual([
+      limited,
+      limited,
+      limited,
+    ]);
+    expect(await judge([])).toEqual(limited);
+    expect(await counted()).toBe(LIMIT);
+    // No page is held by a request whose call the device did not make.
+    expect(await rows("SELECT * FROM page_judgements WHERE owner_id = ?", device.ownerId)).toEqual(
+      [],
+    );
+  });
+
+  it("counts nothing for a page answered from its kept row", async () => {
+    const { judge, counted } = await judged();
+    const call = modelCall(await judge([]));
+    const responses = [await answered(call.body, verdict("rejected"))];
+    expect(await judge(responses)).toEqual({ version: 1, status: "rejected" });
+    const kept = { version: 1, status: "unavailable", reason: "judged-rejected" };
+    expect(await judge([])).toEqual(kept);
+    expect(await judge(responses)).toEqual(kept);
+    expect(await counted()).toBe(1);
+  });
+
+  it("counts nothing for a page too large to hand out", async () => {
+    const { judge, counted } = await judged();
+    const wide = "\u3042".repeat(120);
+    const observation: LoginObservation = {
+      ...homePage,
+      candidates: Array.from({ length: 48 }, (_, index) => ({
+        id: `${"b".repeat(60)}${String(index).padStart(4, "0")}`,
+        role: "button" as const,
+        target: { by: "text" as const, value: `${"\u3044".repeat(116)}${index}` },
+        label: wide,
+        placeholder: wide,
+        group: "g".repeat(64),
+      })),
+      title: wide,
+      headings: Array.from({ length: 8 }, () => wide),
+    };
+    expect(await judge([], { observation })).toEqual({
+      version: 1,
+      status: "failed",
+      error: "input-too-large",
+    });
+    expect(await counted()).toBe(0);
   });
 });

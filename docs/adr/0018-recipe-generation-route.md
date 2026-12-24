@@ -566,7 +566,10 @@ as before, without excluding each other, and the owner accepted that:
   away by the head check after the first one's write: both are charged, and one
   write is kept;
 - the ADR 0027 limit of 20 judgements a recipe a day counts across its pages:
-  five pages of one recipe judged at once at 19 all pass, ending at 24;
+  five pages of one recipe judged at once at 19 all pass, ending at 24 (no
+  longer: since the
+  [ADR 0027 amendment of 2026-12-24](0027-per-account-login-routes.md#amendment-2026-12-24-every-judge-request-counts-toward-the-days-20)
+  one of them is sent);
 - at 999 active recipes, five new recipes generated at once all pass the recipe
   room check and are charged, and four end `recipe-limit` at the write.
 

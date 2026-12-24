@@ -1,7 +1,7 @@
 import { newId } from "@pateat/contracts/ids";
 import type { GenerationBackend } from "@pateat/generation";
 import type { WorkersAiBinding } from "@pateat/inference";
-import { and, count, eq, gt, gte, inArray, isNotNull, lt, notInArray, or, sql } from "drizzle-orm";
+import { and, count, eq, gt, gte, inArray, lt, notInArray, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import type { DeviceScope } from "../auth";
 import {
@@ -14,7 +14,7 @@ import {
 import {
   cardFormJudgements,
   generationAttempts,
-  inferenceLog,
+  judgementRequests,
   pageJudgements,
   recipeRepairs,
 } from "../db/schema";
@@ -167,35 +167,31 @@ export function d1Backend(
     judgementsSince: async (recipeId, since) => {
       const [judged] = await db
         .select({ value: count() })
-        .from(pageJudgements)
+        .from(judgementRequests)
         .where(
           and(
-            eq(pageJudgements.ownerId, ownerId),
-            eq(pageJudgements.recipeId, recipeId),
-            gte(pageJudgements.judgedAt, since),
+            eq(judgementRequests.ownerId, ownerId),
+            eq(judgementRequests.recipeId, recipeId),
+            gte(judgementRequests.judgedAt, since),
           ),
         );
       return judged?.value ?? 0;
     },
-    // A page judged afresh (`rejudge`) keeps no row of its own (ADR 0029 amendment of
-    // 2026-12-10): its model call's request log row, which carries `rejudge`, counts it.
-    rejudgesSince: async (recipeId, since) => {
-      const [rejudged] = await db
-        .select({ value: count() })
-        .from(inferenceLog)
-        .where(
-          and(
-            eq(inferenceLog.ownerId, ownerId),
-            eq(inferenceLog.recipeId, recipeId),
-            eq(inferenceLog.role, "judge"),
-            gte(inferenceLog.createdAt, since),
-            isNotNull(inferenceLog.modelId),
-            sql`json_extract(${inferenceLog.request}, '$.rejudge') = 1`,
-          ),
-        );
-      return rejudged?.value ?? 0;
+    reserveJudgement: async (recipeId, now, { since, limit }) => {
+      const [reserved] = await env.DB.batch([
+        // D1 runs one write at a time, so the count and the row are one step.
+        env.DB.prepare(
+          `INSERT INTO judgement_requests (id, owner_id, recipe_id, judged_at)
+          SELECT ?, ?, ?, ? WHERE (SELECT count(*) FROM judgement_requests
+            WHERE owner_id = ? AND recipe_id = ? AND judged_at >= ?) < ?`,
+        ).bind(newId(), ownerId, recipeId, now, ownerId, recipeId, since, limit),
+        env.DB.prepare("DELETE FROM judgement_requests WHERE owner_id = ? AND judged_at < ?").bind(
+          ownerId,
+          since,
+        ),
+      ]);
+      return reserved?.meta.changes === 1;
     },
-    recordRejudge: async () => {},
     // A card judgement request keeps one row of its own (ADR 0035 amendment of 2026-12-11),
     // written before its first model call, the device's own key's included: its request log
     // rows, one per model call, would count a fallback twice.

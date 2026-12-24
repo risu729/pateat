@@ -751,9 +751,32 @@ export const recipeEntryBlocks = sqliteTable(
 );
 
 /**
- * Pages sent to the judge per recipe revision, origin, path and code source (ADR 0027): each
- * is judged at most once across devices and Worker restarts, and a recipe at most 20 times a
- * UTC day.
+ * The owner's judge requests of the current UTC day (ADR 0027 amendment of 2026-12-24), one
+ * row each, written just before its first model call, whatever its verdict, its fallbacks or
+ * whose key pays them; `JUDGEMENTS_PER_RECIPE_DAY` of a recipe's answer its next request
+ * `judgement-limit`. `pageJudgements` cannot count them: a page judged again overwrites its
+ * row. Earlier days' rows go with the next one written. Deleting the owner's request log
+ * keeps these, so it does not give a recipe another day's judgements.
+ */
+export const judgementRequests = sqliteTable(
+  "judgement_requests",
+  {
+    id: text("id").primaryKey(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => owners.id),
+    recipeId: text("recipe_id").notNull(),
+    judgedAt: integer("judged_at").notNull(),
+  },
+  (table) => [
+    index("judgement_requests_owner_recipe").on(table.ownerId, table.recipeId, table.judgedAt),
+  ],
+);
+
+/**
+ * Pages sent to the judge per recipe revision, origin, path and code source (ADR 0027), with
+ * what the judge answered: each is judged once across devices and Worker restarts, except
+ * where its verdict lets it be judged again. `judgementRequests` counts the day's requests.
  */
 export const pageJudgements = sqliteTable(
   "page_judgements",
@@ -814,7 +837,6 @@ export const pageJudgements = sqliteTable(
         table.codeSource,
       ],
     }),
-    index("page_judgements_day").on(table.ownerId, table.recipeId, table.judgedAt),
   ],
 );
 

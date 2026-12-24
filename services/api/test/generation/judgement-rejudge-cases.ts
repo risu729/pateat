@@ -2,6 +2,7 @@ import { completionPromptVersion } from "@pateat/inference";
 import { env } from "cloudflare:workers";
 import { expect, it, vi } from "vitest";
 import { judgedInputs } from "@pateat/generation";
+import { countedJudgements, spendJudgements } from "../judgement-count";
 import type { PageJudgementContext, Device } from "./context";
 
 // ANA (#1674, ADR 0029 amendment of 2026-12-10): the confirmation of the sign-in is judged
@@ -81,13 +82,14 @@ export function registerJudgementRejudgeCases({
     expect(state.sent).toHaveLength(calls + 1);
     expect(await kept(device)).toEqual(before);
     expect(await head(device, change.recipeId)).toBe(2);
-    // The request log keeps the call with its flag, which the day's count reads.
+    // The request log keeps the call with its flag.
     expect(
       await rows(
         "SELECT outcome FROM inference_log WHERE owner_id = ? AND role = 'judge' AND json_extract(request, '$.rejudge') = 1",
         device.ownerId,
       ),
     ).toEqual([{ outcome: "ok" }]);
+    expect(await countedJudgements(device.ownerId, change.recipeId)).toBe(2);
     // The next login's confirmation on the path is still answered from the kept row.
     expect((await complete(device, change.recipeId, 2)).body).toEqual({
       version: 1,
@@ -181,11 +183,9 @@ export function registerJudgementRejudgeCases({
     const device = await owner();
     const change = await twoPageRecipe(device);
     await keptChallenge(device, change.recipeId);
-    for (let index = 0; index < 18; index++)
-      // oxlint-disable-next-line no-await-in-loop -- Synthetic rows, inserted in order.
-      await seed(device, change.recipeId, 2, `/p${index}`, dayStart() + index);
+    await spendJudgements(device.ownerId, change.recipeId, 19);
     const calls = state.sent.length;
-    // 19 kept: the page is judged again, and that judgement is the day's 20th.
+    // 19 counted: the page is judged again, and that judgement is the day's 20th.
     state.replies.push(judgeReply({ decision: "unclear" }));
     expect((await rejudged(device, change.recipeId)).body).toEqual({
       version: 1,
@@ -207,20 +207,15 @@ export function registerJudgementRejudgeCases({
   });
 
   /**
-   * Fills the recipe's day with `count` more kept rows once the request's first room check
-   * read its pages judged afresh, so its gate finds the day spent.
+   * Fills the recipe's day right after the request's `checks`th read of its count, so its
+   * next check finds the day spent.
    */
-  function fillAfterFirstCheck(device: Device, recipeId: string, count: number) {
+  function fillAfterCheck(device: Device, recipeId: string, checks: number) {
     const prepare = env.DB.prepare.bind(env.DB);
-    let filled = false;
-    const fill = async () => {
-      for (let index = 0; index < count; index++)
-        // oxlint-disable-next-line no-await-in-loop -- Synthetic rows, inserted in order.
-        await seed(device, recipeId, 2, `/p${index}`, dayStart() + index);
-    };
+    let read = 0;
     return vi.spyOn(env.DB, "prepare").mockImplementation((query) => {
       const statement = prepare(query);
-      if (filled || !query.includes("'$.rejudge'")) return statement;
+      if (!/^select count\(\*\) from "judgement_requests"/iu.test(query)) return statement;
       const bind = statement.bind.bind(statement);
       statement.bind = (...values: unknown[]) => {
         const bound = bind(...values);
@@ -228,10 +223,13 @@ export function registerJudgementRejudgeCases({
           const run = (bound[method] as (...args: unknown[]) => Promise<unknown>).bind(bound);
           (bound as unknown as Record<string, unknown>)[method] = async (...args: unknown[]) => {
             const result = await run(...args);
-            if (!filled) {
-              filled = true;
-              await fill();
-            }
+            read += 1;
+            if (read === checks)
+              await spendJudgements(
+                device.ownerId,
+                recipeId,
+                20 - (await countedJudgements(device.ownerId, recipeId)),
+              );
             return result;
           };
         }
@@ -241,13 +239,21 @@ export function registerJudgementRejudgeCases({
     });
   }
 
-  it.each([
-    ["`not-judgeable` while a marker shows", "marker", "not-judgeable"],
-    ["from its kept row", "kept", "judged-challenge"],
-    ["`judgement-limit` without one", "none", "judgement-limit"],
-  ] as const)(
-    "answers a request whose day filled after its first room check as without the flag: %s",
-    async (_label, page, reason) => {
+  // The first check decides whether the page is judged afresh, the second is the gate's;
+  // after both, only counting the request finds the day spent.
+  it.each(
+    [1, 2].flatMap((checks) =>
+      (
+        [
+          ["`not-judgeable` while a marker shows", "marker", "not-judgeable"],
+          ["from its kept row", "kept", "judged-challenge"],
+          ["`judgement-limit` without one", "none", "judgement-limit"],
+        ] as const
+      ).map(([label, page, reason]) => ({ checks, label, page, reason })),
+    ),
+  )(
+    "answers a request whose day filled after its room check $checks as without the flag: $label",
+    async ({ checks, page, reason }) => {
       const device = await owner();
       const change = await twoPageRecipe(device);
       let revision = 2;
@@ -261,8 +267,7 @@ export function registerJudgementRejudgeCases({
       }
       if (page === "kept") await keptChallenge(device, change.recipeId);
       const calls = state.sent.length;
-      // The day's 20, with the row a marker's or a kept challenge's judgement left.
-      const spy = fillAfterFirstCheck(device, change.recipeId, page === "none" ? 20 : 19);
+      const spy = fillAfterCheck(device, change.recipeId, checks);
       try {
         expect((await rejudged(device, change.recipeId, revision)).body).toEqual({
           version: 1,
@@ -273,6 +278,7 @@ export function registerJudgementRejudgeCases({
         spy.mockRestore();
       }
       expect(state.sent).toHaveLength(calls);
+      expect(await countedJudgements(device.ownerId, change.recipeId)).toBe(20);
     },
   );
 }

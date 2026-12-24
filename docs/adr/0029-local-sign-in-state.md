@@ -1609,7 +1609,12 @@ decision):
   never completes a page whose form a closed dialog hides. A marker learned
   there would list the path's sign-in inputs as `absent`, which the closed
   dialog keeps, so it would never prove the sign-in either.
-- It is bounded with the recipe's 20 judgements a UTC day
+- (How these requests are counted, in this bullet and the next, is replaced by
+  the
+  [ADR 0027 amendment of 2026-12-24](0027-per-account-login-routes.md#amendment-2026-12-24-every-judge-request-counts-toward-the-days-20):
+  each request counts once, in a table of its own, and requests running at once
+  no longer pass the limit together.) It is bounded with the recipe's 20
+  judgements a UTC day
   (`JUDGEMENTS_PER_RECIPE_DAY`): the day's count is now the rows judged and kept
   (`judgementsSince`) and the pages judged afresh (`rejudgesSince`), read by
   every judge gate, the SSO judge's too (`judgementsToday` in
@@ -1667,7 +1672,8 @@ verdict of a page judged afresh on the path's row, which made the next login's
 confirmation `judged-signed-in`, as above; keying such a verdict apart, which
 needs something that tells the two pages apart, and their inputs do not; a table
 or column of its own for the day's count, which needs a migration and its own
-purge where the request log already keeps each call with its flag; leaving pages
+purge where the request log already keeps each call with its flag (chosen on
+2026-12-24, by the ADR 0027 amendment named above); leaving pages
 judged afresh out of the day's count, which would let a recipe's logins call the
 model without a daily bound; and letting the marker check pass a closed dialog's
 hidden inputs as gone, which would complete the login on the marker alone,
@@ -1732,9 +1738,12 @@ other inputs.
   or a sum to solve, and a login page's description redacts only runs of four or
   more digits. A row judged again the same day takes no further slot of the
   recipe's 20 judgements a day, so a label that changed on each load would have
-  been judged on every login.
+  been judged on every login. (Since the
+  [ADR 0027 amendment of 2026-12-24](0027-per-account-login-routes.md#amendment-2026-12-24-every-judge-request-counts-toward-the-days-20)
+  it does take one.)
 - A label whose words change on each load is still judged again on each such
-  login, and only the recipe's other paths' judgements bound it that day.
+  login, and only the recipe's other paths' judgements bound it that day (since
+  2026-12-24, the recipe's 20 bound it too).
 - Every kept `challenge` and `unclear` row whose description had an input gets a
   new digest once, so each such path is judged again on its next login. A row
   whose description had none, as EPOS Net's puzzle page, keeps its digest.
