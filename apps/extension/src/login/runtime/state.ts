@@ -521,6 +521,8 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
 
   /** By tab: the popup's last logged answer, so an open popup asking each second logs once. */
   const popupAnswers = new Map<number, string>();
+  /** By tab: the popup's last logged card lists of a `detail` handler (`detail-offer`). */
+  const cardListLogs = new Map<number, string>();
 
   /** Reasons a password variant does not fit the item; any other refusal stops the plan. */
   const variantRefusals = new Set([
@@ -635,6 +637,7 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
     reviving,
     reconnects,
     popupAnswers,
+    cardListLogs,
     variantRefusals,
     startTries,
     vars: {

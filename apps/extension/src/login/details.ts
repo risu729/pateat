@@ -29,7 +29,7 @@ import type { LoginSecretKind } from "./wire";
 export type { DetailOwner } from "@pateat/contracts";
 
 /** The built-in fields each detail may be read from; custom fields are checked by kind. */
-const builtinSources: Readonly<Record<LoginDetail, readonly string[]>> = {
+export const builtinSources: Readonly<Record<LoginDetail, readonly string[]>> = {
   "birth-date": [],
   "phone-last-4": ["identity.phone"],
   "card-last-4": ["card.number"],
@@ -90,7 +90,7 @@ export const personalDetails: readonly LoginDetail[] = ["phone-last-4", "birth-d
 export const isPersonalDetail = (detail: LoginDetail) => personalDetails.includes(detail);
 
 /** Whether an item is a card: it has a card's built-in fields. */
-const isCard = (item: Pick<VaultItemMetadata, "fields">) =>
+export const isCard = (item: Pick<VaultItemMetadata, "fields">) =>
   item.fields.some((field) => field.id.startsWith("card."));
 /** Whether an item is a Bitwarden identity, the person's own details. */
 const isIdentity = (item: Pick<VaultItemMetadata, "fields">) =>
@@ -446,7 +446,7 @@ export function linkedField(
  * Whether every field a detail's value is made from is in the item, allowed and holds a
  * value: an identity without a phone number, or a card without a code, gives none.
  */
-function readable(
+export function readable(
   detail: LoginDetail,
   fieldId: string,
   item: VaultItemMetadata,

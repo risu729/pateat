@@ -39,6 +39,7 @@ import {
   type CardFacts,
   waitsForMasterPassword,
 } from "../details";
+import { leftOutCards } from "../card-left-out";
 import { cardBrandOf, cardBrands, MAX_CARD_LAST_4 } from "../../page/card-hints";
 import {
   detailFillRequestSchema,
@@ -62,7 +63,7 @@ import {
   writeDetailLinks,
 } from "./detail-fill";
 import { detailSite, askDetailPassword } from "./master-password";
-import { send, saveSession } from "./attempt";
+import { report, send, saveSession } from "./attempt";
 import { quietly } from "./session-store";
 import type { Runtime } from "./state";
 
@@ -484,21 +485,40 @@ export async function popupDetail(rt: Runtime, tabId: number): Promise<DetailRes
         catalog,
         candidates,
       );
+    // The cards the list leaves out, counted by why, so the person can tell why a card is
+    // missing (ADR 0061 amendment of 2026-12-24).
+    const left = leftOutCards(policy, catalog, found.connection, field.detail, candidates.length);
+    const leaves = Object.keys(left).length > 0;
     candidates = candidates.slice(0, MAX_DETAIL_CANDIDATES);
     // A split birth date is named as the one input it reads as (ADR 0061).
     const format = detailFieldFormat(field);
     // A birth date or phone number no field gives is listed still, so the popup says
-    // where to save it.
-    if (candidates.length || isPersonalDetail(field.detail))
+    // where to save it; a card detail whose cards were all left out says why.
+    if (candidates.length || isPersonalDetail(field.detail) || leaves)
       details.push({
         detail: field.detail,
         ...(format ? { format } : {}),
         candidates,
+        ...(leaves ? { left } : {}),
         // A member ID's fields' names say little, and two cards may show the same last
         // digits, so none is chosen for the owner.
         ...(preselect ? {} : { preselect: false as const }),
         ...(question ? { question } : {}),
       });
+  }
+  // What the card lists showed and left out, logged when it changes for the tab.
+  const offered = details.flatMap((entry) =>
+    isCardDetail(entry.detail)
+      ? [{ detail: entry.detail, listed: entry.candidates.length, left: entry.left ?? {} }]
+      : [],
+  );
+  const logged = JSON.stringify(offered);
+  // A tab whose card lists went away logs them again when they come back.
+  if (!offered.length) rt.cardListLogs.delete(tabId);
+  else if (rt.cardListLogs.get(tabId) !== logged) {
+    rt.cardListLogs.set(tabId, logged);
+    for (const entry of offered)
+      report(rt, { frameId: 0 }, { type: "detail-offer", tabId, origin: pageOrigin, ...entry });
   }
   const kept = rt.pendingDetails.get(tabId) ?? [];
   const label = (detail: SignInDetail, itemId: string, field: DetailLink["source"]["field"]) => {

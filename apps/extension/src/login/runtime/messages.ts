@@ -789,6 +789,7 @@ export function forgetTab(rt: Runtime, tabId: number, closed = false): void {
   rt.stayPresses.delete(tabId);
   rt.choicePasskeys.delete(tabId);
   rt.popupAnswers.delete(tabId);
+  rt.cardListLogs.delete(tabId);
   clearTimeout(rt.entryTimers.get(tabId));
   rt.entryTimers.delete(tabId);
   for (const key of rt.entryRefused) if (key.startsWith(`${tabId} `)) rt.entryRefused.delete(key);

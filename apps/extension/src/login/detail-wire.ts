@@ -8,6 +8,33 @@ import type { TFunction } from "i18next";
 import * as v from "valibot";
 
 const id = v.pipe(v.string(), v.minLength(1), v.maxLength(120));
+const count = v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100_000)));
+
+/**
+ * Why a card item is not in the popup's list for a card detail (ADR 0061 amendment of
+ * 2026-12-24), in the order a card that fits several is counted under: in another vault
+ * account than the login item's; its field for the detail empty; not used by Pateat's
+ * settings (not selected, excluded, or that field excluded); waiting for its custom fields'
+ * review; changed since the device's copy of the vault, which a sync brings up to date; or
+ * past the list's first 20. Each counts the cards it left out; one that left out none is
+ * absent.
+ */
+const leftOutEntries = {
+  "other-account": count,
+  "no-value": count,
+  "not-used": count,
+  review: count,
+  "vault-stale": count,
+  more: count,
+};
+const leftOutSchema = v.pipe(
+  v.strictObject(leftOutEntries),
+  v.check((left) => Object.keys(left).length > 0),
+);
+export type LeftOutCards = v.InferOutput<typeof leftOutSchema>;
+export type LeftOutReason = keyof LeftOutCards;
+/** The reasons in the order a card that fits several is counted under. */
+export const leftOutReasons = Object.keys(leftOutEntries) as LeftOutReason[];
 const tabId = v.pipe(v.number(), v.integer(), v.minValue(0));
 /** A vault item's or field's label from the device's catalog, for display only. */
 const label = v.pipe(v.string(), v.minLength(1), v.maxLength(200));
@@ -53,8 +80,16 @@ export const detailResponseSchema = v.variant("ok", [
             v.strictObject({
               detail: signInDetailSchema,
               format: v.optional(detailFormatSchema),
-              /** Empty only for a birth date or phone number no field gives. */
+              /**
+               * Empty only for a birth date or phone number no field gives, or a card
+               * detail whose cards were all left out (`left`).
+               */
               candidates: v.pipe(v.array(sourceSchema), v.maxLength(20)),
+              /**
+               * For a card detail: how many cards the list leaves out, by why (ADR 0061
+               * amendment of 2026-12-24), read from the device's catalog only.
+               */
+              left: v.optional(leftOutSchema),
               /**
                * The first candidate is no guess and is not selected, as for a member ID,
                * whose fields' names say little.
@@ -170,6 +205,40 @@ export function detailName(detail: LoginDetail, t: TFunction, format?: string): 
     "card-name": () => t("the name on your card"),
     "card-brand": () => t("your card's brand"),
   }[detail]();
+}
+
+/**
+ * The popup's line under a card detail's list (ADR 0061 amendment of 2026-12-24): how many
+ * cards it leaves out, by why, in the order of `leftOutReasons`; undefined when it leaves
+ * out none. It names no card.
+ */
+export function leftOutText(
+  detail: LoginDetail,
+  left: LeftOutCards | undefined,
+  t: TFunction,
+): string | undefined {
+  if (!left) return undefined;
+  const empty =
+    detail === "card-code"
+      ? (n: number) => t("{{n}} with no security code saved", { n })
+      : detail === "card-expiry"
+        ? (n: number) => t("{{n}} with no expiry date saved", { n })
+        : (n: number) => t("{{n}} with no card number saved", { n });
+  const text: Record<LeftOutReason, (n: number) => string> = {
+    "other-account": (n) => t("{{n}} in another Bitwarden account", { n }),
+    "no-value": empty,
+    "not-used": (n) => t("{{n}} not used in Pateat's settings", { n }),
+    review: (n) => t("{{n}} waiting for a review of their custom fields in settings", { n }),
+    "vault-stale": (n) => t("{{n}} changed since this device read the vault; sync it", { n }),
+    more: (n) => t("{{n}} more after the first 20", { n }),
+  };
+  const reasons = leftOutReasons.flatMap((reason) => {
+    const n = left[reason];
+    return n ? [text[reason](n)] : [];
+  });
+  return reasons.length
+    ? t("Cards not listed: {{reasons}}.", { reasons: reasons.join(t("leftOutSeparator")) })
+    : undefined;
 }
 
 /** The popup's message for a **Fill** that filled nothing. */

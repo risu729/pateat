@@ -8,6 +8,7 @@ import {
   type LoginRoute,
   type LoginEntryRecipe,
   type LogoutPurpose,
+  type LoginDetail,
 } from "@pateat/contracts";
 import type { AttemptSpans } from "./spans";
 import type { AttemptMethods } from "./methods";
@@ -19,6 +20,7 @@ import { type PauseLength } from "../pause";
 import { decideSignInState, type ReshownMiss, type SignInSigns } from "../sign-in-state";
 import type { AlertMiss } from "../../page/sign-in-state";
 import { type LogoutSource } from "../switch";
+import type { LeftOutCards } from "../detail-wire";
 
 /**
  * Why a login's move to another origin did not complete it (ADR 0022): no step or second
@@ -496,6 +498,19 @@ export type LoginReport = (
       recordState?: string;
       recordOutcome?: string;
       pageReason?: string;
+    }
+  | {
+      /**
+       * The popup's list for a card detail a `detail` handler asks for, logged when it
+       * changes for the tab (ADR 0061 amendment of 2026-12-24): how many cards it lists and
+       * how many it leaves out, by why, counted from the device's catalog. Kept local.
+       */
+      type: "detail-offer";
+      tabId: number;
+      origin: string;
+      detail: LoginDetail;
+      listed: number;
+      left: LeftOutCards;
     }
   | {
       /** An exception stopped a login; only its class name and message are passed on. */
