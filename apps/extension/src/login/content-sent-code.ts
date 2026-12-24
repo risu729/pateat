@@ -17,11 +17,16 @@ type Watch = Extract<Command, { type: "login.sent-code.watch" }>;
  * after its listeners stopped, so a fill of the code that the worker sent before it heard
  * of the typing is refused here (`sentCodeRefusal`). Never a value.
  */
-type SentCodeWatch = { listening: AbortController; typed: boolean };
+type SentCodeWatch = { listening: AbortController; typed: boolean; anyInput: boolean };
 const watches = new WeakMap<ContentSession, SentCodeWatch>();
 
-/** Ends the document's watch of a sent code's input, and forgets it: the login ended. */
-export function stopSentCodeWatch(context: ContentSession): void {
+/**
+ * Ends the document's watch of a sent code's input, and forgets it: the login ended, or left
+ * the page to the person (`left`), which a watch of any input outlasts: it runs in a page
+ * that is theirs.
+ */
+export function stopSentCodeWatch(context: ContentSession, left = false): void {
+  if (left && watches.get(context)?.anyInput) return;
   watches.get(context)?.listening.abort();
   watches.delete(context);
 }
@@ -32,18 +37,26 @@ export function stopSentCodeWatch(context: ContentSession): void {
  * of its form or, for a code split over inputs outside any form, into another of them: a
  * trusted `beforeinput`, `input` or `paste` event, read where it began, inside a shadow
  * root too, with the input found again at each event, as a page may render it anew.
- * Pateat's own typing sends no trusted event. Answers `ok: false` when the page is no
+ * Pateat's own typing sends no trusted event. Without a target it watches every text input
+ * of the document, wherever it goes: the page after the person chose where the code goes,
+ * whose input may not be known yet (ADR 0092 amendment of 2026-12-24). Answers `ok: false` when the page is no
  * longer on `path` or the input is not there alone.
  */
 export function watchSentCode(context: ContentSession, command: Watch, respond: Respond): void {
   stopSentCodeWatch(context);
-  const found = context.cancelled || pagePath() !== command.path ? [] : matches(command.target);
+  const { target } = command;
+  const here = !context.cancelled && pagePath() === command.path;
+  const found = here && target ? matches(target) : [];
   const field = found.length === 1 ? found[0] : undefined;
-  if (!(field instanceof HTMLInputElement)) {
+  if (!here || (target && !(field instanceof HTMLInputElement))) {
     respond({ ok: false });
     return;
   }
-  const watch: SentCodeWatch = { listening: new AbortController(), typed: false };
+  const watch: SentCodeWatch = {
+    listening: new AbortController(),
+    typed: false,
+    anyInput: target === undefined,
+  };
   watches.set(context, watch);
   const { signal } = watch.listening;
   const observer = new MutationObserver(() => attach());
@@ -54,12 +67,14 @@ export function watchSentCode(context: ContentSession, command: Watch, respond: 
   };
   const timer = setTimeout(stop, command.timeoutMs);
   const codeInput = () => {
-    const now = matches(command.target);
-    return now.length === 1 && now[0] instanceof HTMLInputElement ? now[0] : field;
+    const now = target ? matches(target) : [];
+    const [input] = now.length === 1 ? now : [field];
+    return input instanceof HTMLInputElement ? input : undefined;
   };
   const ownInput = (origin: EventTarget | undefined) => {
     if (!(origin instanceof HTMLInputElement) || !textInput(origin)) return false;
     const code = codeInput();
+    if (!code) return true;
     if (origin === code || origin === field) return true;
     const form = formOf(code);
     if (form) return formOf(origin) === form;

@@ -7,7 +7,7 @@ const fake = await vi.hoisted(async () => (await import("./browser-fake")).creat
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
 vi.stubEnv("MODE", "production");
 const { createRuntimeTestHarness } = await import("./harness");
-const { target, recipe, harness } = createRuntimeTestHarness(fake);
+const { target, recipe, harness, sender } = createRuntimeTestHarness(fake);
 
 // The page that asks where to send a one-time code (ADR 0092 amendment of 2026-12-24), as
 // ゆうちょダイレクト shows it after the password (issue #2256): the login chooses its one
@@ -122,16 +122,25 @@ describe("choosing where a sign-in's code goes (ADR 0092)", () => {
     /** The item also holds an authenticator app's key. */
     totp?: boolean;
     judge?: LoginGeneration["judge"];
+    /** The person stops the wait in the popup before the page after the password is read. */
+    early?: true;
   }
+  const popup = {
+    id: "synthetic-extension",
+    url: "chrome-extension://synthetic-extension/popup.html",
+  };
+  const stop = { version: 1, type: "login.code-wait.stop", tabId: 1 };
   /** Runs the login until it is in `state`, with the pages its clicks lead to. */
   async function begin(
     state: string,
-    { waits, after = pages, learned = bank, totp = false, judge }: Options = {},
+    { waits, after = pages, learned = bank, totp = false, judge, early }: Options = {},
   ) {
     const report = vi.fn<(report: LoginReport) => void>();
     fake.state.onExecute = async (message) => {
       const { step } = message["operation"] as { step: Step };
-      if (step.kind === "click") show(after[step.target!.value]);
+      if (step.kind !== "click") return;
+      show(after[step.target!.value]);
+      if (early) expect(await h.login.handle(stop, popup)).toEqual({ ok: true });
     };
     const h = harness(
       {},
@@ -421,18 +430,16 @@ describe("choosing where a sign-in's code goes (ADR 0092)", () => {
     });
 
     // Without a judge the result settles as unknown rather than watched.
-    it.each([
-      ["watching", challenge],
-      ["reconciling", undefined],
-    ] as const)("registers no other wait once the person stopped it (%s)", async (state, judge) => {
+    it.each<["watching" | "reconciling", Options]>([
+      ["watching", { judge: challenge }],
+      ["reconciling", {}],
+      ["watching", { judge: challenge, early: true }],
+      ["reconciling", { early: true }],
+    ])("registers no other wait once the person stopped it (%s, %o)", async (state, options) => {
+      const { early } = options;
       const waits = codeWaits();
-      const { h } = await begin(state, { waits, ...(judge ? { judge } : {}) });
-      const popup = {
-        id: "synthetic-extension",
-        url: "chrome-extension://synthetic-extension/popup.html",
-      };
-      const stop = { version: 1, type: "login.code-wait.stop", tabId: 1 };
-      expect(await h.login.handle(stop, popup)).toEqual({ ok: true });
+      const { h } = await begin(state, { waits, ...options });
+      if (!early) expect(await h.login.handle(stop, popup)).toEqual({ ok: true });
       await h.hello({ documentId: "address-again" }, false);
       await vi.advanceTimersByTimeAsync(130_000);
       fake.state.codeSent = new Set(["code"]);
@@ -441,6 +448,25 @@ describe("choosing where a sign-in's code goes (ADR 0092)", () => {
       expect(clicks()).toEqual(["login"]);
       expect(waits.registerCodeWait).toHaveBeenCalledOnce();
       expect(waits.removeCodeWait).toHaveBeenCalledOnce();
+    });
+
+    it("types nothing after a code the person sent before the page was read", async () => {
+      // A watched page is read only once it settled; a settled login enters it at once.
+      const waits = codeWaits();
+      const { h } = await begin("watching", { waits, judge: challenge });
+      await personChooses(h);
+      await vi.advanceTimersByTimeAsync(500);
+      const watch = fake.state.messages.find((entry) => entry.type === "login.sent-code.watch");
+      expect(watch).toMatchObject({ path: "/verify" });
+      expect(watch).not.toHaveProperty("target");
+      const typed = { version: 1, type: "login.document.code-typed", token: "synthetic-token" };
+      await h.login.handle(typed, sender({ documentId: "verify" }));
+      expect(waits.removeCodeWait).toHaveBeenCalledOnce();
+      // The site refused it, and asks again in a new document.
+      await h.hello({ documentId: "verify-again" }, false);
+      await vi.advanceTimersByTimeAsync(130_000);
+      expect(clicks()).toEqual(["login"]);
+      expect(waits.registerCodeWait).toHaveBeenCalledOnce();
     });
 
     it("types the code of a login whose result settled as unknown", async () => {

@@ -38,8 +38,13 @@ afterEach(() => {
 const id = (value: string) => ({ by: "id" as const, value });
 const $ = <T extends Element = HTMLInputElement>(selector: string) =>
   document.querySelector<T>(selector)!;
-/** Starts a watch of `#code` on a fresh page and returns its answer. */
-function watch(html: string, path = observedPath(location.pathname), timeoutMs = 60_000) {
+/** Starts a watch of `#code`, or of `any` input, on a fresh page and returns its answer. */
+function watch(
+  html: string,
+  path = observedPath(location.pathname),
+  timeoutMs = 60_000,
+  any = false,
+) {
   document.body.innerHTML = html;
   const waits = new AbortController();
   context = { cancelled: false, token: "synthetic-token", waits } as unknown as ContentSession;
@@ -51,7 +56,7 @@ function watch(html: string, path = observedPath(location.pathname), timeoutMs =
       type: "login.sent-code.watch",
       token: "synthetic-token",
       path,
-      target: id("code"),
+      ...(any ? {} : { target: id("code") }),
       timeoutMs,
     },
     (value) => {
@@ -175,6 +180,18 @@ describe("the watch of a sent code's input (ADR 0092)", () => {
     expect($("#remember").checked).toBe(true);
     expect(typed()).toEqual([]);
     await userEvent.type($("#other"), "1");
+    await vi.waitFor(() => expect(typed()).toHaveLength(1));
+  });
+
+  it("takes typing into any text input when it names none (ADR 0092 of 2026-12-24)", async () => {
+    // The page after the person chose where the code goes: its input may not be known yet.
+    const { answer } = watch(form, undefined, undefined, true);
+    expect(answer).toEqual({ ok: true });
+    // The login that leaves the page to the person does not end it.
+    stopSentCodeWatch(context!, true);
+    await userEvent.click($("#go"));
+    expect(typed()).toEqual([]);
+    await userEvent.type($("#search"), "1");
     await vi.waitFor(() => expect(typed()).toHaveLength(1));
   });
 

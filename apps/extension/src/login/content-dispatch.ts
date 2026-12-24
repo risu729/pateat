@@ -397,7 +397,7 @@ export function createContentListener(context: ContentSession) {
       // A new login in this document, as after a pick, watches for its own end.
       if (command.state === "executing") context.ended = false;
       // A login that left the page to the person types no sent code into it (ADR 0092).
-      if (command.state === "watching") stopSentCodeWatch(context);
+      if (command.state === "watching") stopSentCodeWatch(context, true);
       if (!context.ended && (command.state === "authenticated" || command.state === "blocked")) {
         context.ended = true;
         // An ended login reads no page again here (ADR 0027 amendment of 2026-11-04).

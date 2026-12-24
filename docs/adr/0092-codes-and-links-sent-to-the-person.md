@@ -1526,9 +1526,13 @@ before the code goes in and again before its button is pressed.
 
 The wait ends with the login, or once the code's page was entered and left to
 the person for any reason, or when that page already holds a typed code or names
-an authenticator app. After that, and after the popup's Stop, the login
-registers no other wait. A page left to the person for any other reason ends the
-wait as before. While the person chooses, the badge and the popup show the wait.
+an authenticator app. It ends too when the person types into any text input of a
+page after the choice: that page is watched for typing from its first
+announcement (`login.sent-code.watch` without a target), since the login reads
+it only once it settled, and a code they sent meanwhile must not be followed by
+another. After that, and after the popup's Stop, the login registers no other
+wait. A page left to the person for any other reason ends the wait as before.
+While the person chooses, the badge and the popup show the wait.
 
 **The code page after it.** The page before it already said where the code went,
 so this page need not. In a recipe with this handler, the service keeps the code

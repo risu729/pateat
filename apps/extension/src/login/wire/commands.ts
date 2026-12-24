@@ -435,7 +435,8 @@ export const commandSchema = v.variant("type", [
    * While the login waits for a code sent to the person (ADR 0092): reports once, with
    * `login.document.code-typed`, when the person types into the code input `target` on
    * `path`, or into another of the code's text inputs, by a trusted event, for up to
-   * `timeoutMs`. It never reads a value. A later watch, or the login's end or watch, stops
+   * `timeoutMs`; without `target`, into any text input of the page the person's choice of the
+   * code's address led to (ADR 0092 amendment of 2026-12-24). It never reads a value. A later watch, or the login's end or watch, stops
    * it; the document keeps whether the person typed, and refuses the code's fill if so.
    */
   v.strictObject({
@@ -443,7 +444,7 @@ export const commandSchema = v.variant("type", [
     type: v.literal("login.sent-code.watch"),
     token: id,
     path,
-    target: loginFieldTargetSchema,
+    target: v.optional(loginFieldTargetSchema),
     timeoutMs: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(SENT_CODE_WATCH_MAX_MS)),
   }),
   /** The document's title, which a wait for a code sent to the person sends (ADR 0092). */
