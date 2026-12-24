@@ -23,7 +23,7 @@ import type { AlertMiss } from "../../page/sign-in-state";
 import { loginUsernameFieldId } from "../vault";
 import { type Execution, type SignInReading } from "./types";
 import { type AdvanceMiss } from "./report";
-import { formAgain, sameMarkers, markerProof, stepTargets } from "./steps";
+import { formAgain, onlyForm, sameMarkers, markerProof, stepTargets } from "./steps";
 import {
   ADVANCE_LOG_TARGETS,
   SIGN_IN_LOAD_WAIT_MS,
@@ -71,6 +71,7 @@ export async function signInState(
     confirmed: reading.loaded && acts(reading),
     ...(reading.signs.reshown ? { reshown: true as const } : {}),
     ...(formAgain(reading.signs) ? { formAgain: true as const } : {}),
+    ...(reading.formShown ? { formShown: true as const } : {}),
     ...(reading.signs.s2 && !reading.signs.s4 ? { asksPassword: true as const } : {}),
     ...(reading.signs.s3 && !reading.signs.s4 ? { asksCode: true as const } : {}),
   };
@@ -239,6 +240,11 @@ export async function readSignInState(
       signs: SignInSigns;
       decision: SignInDecision;
       loaded: boolean;
+      /**
+       * The page shows a sign-in input and no other sign (`onlyForm`). A code input (S3)
+       * that is itself one of the login's sign-in inputs is no other sign.
+       */
+      formShown: boolean;
       /** The path the reading was taken on. */
       path: string;
       /** Why S1 is not read as the form shown again, or F2 not on it, for the log. */
@@ -344,6 +350,7 @@ export async function readSignInState(
       type: "login.state",
       ...(username ? { account: { username } } : {}),
       ...(reshown ? { fields: fills } : {}),
+      ...(s1 ? { own: fills } : {}),
       ...(loadWithinMs === undefined ? {} : { loadWithinMs }),
     });
   } catch {
@@ -396,6 +403,7 @@ export async function readSignInState(
     signs,
     decision: decideSignInState(signs),
     loaded: parsed.output.loaded,
+    formShown: onlyForm(parsed.output.ownCode ? { ...signs, s3: false } : signs),
     path: observed.path,
     misses,
     captchaUnsolved: page.captchaUnsolved === true,

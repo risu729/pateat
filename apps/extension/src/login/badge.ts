@@ -8,9 +8,16 @@ import * as v from "valibot";
 import { browser } from "wxt/browser";
 import { localClock } from "../time";
 import { pauseSite, type PauseState } from "./pause";
+import {
+  FAILED_REFUSALS,
+  nextPageStatus,
+  pageStatusSchema,
+  withFormShown,
+  type PageStatus,
+} from "./badge-status";
 import { i18n } from "../i18n";
 import type { AskReason } from "./choice-wire";
-import type { LoginReport, UsernameTooLong } from "./runtime/report";
+import type { LoginReport } from "./runtime/report";
 import type { SiteCount, SiteCountState, UncheckedReason } from "./site-count";
 
 export const LOGIN_BADGE_KEY = "session:pateat.login-badge.v1";
@@ -37,22 +44,6 @@ const FAILED = new Set([
   "fill-rejected",
   "wrong-account",
   "account-not-listed",
-]);
-/**
- * Refusals that stop a page's login before it starts: the vault item cannot be used with
- * the recipe (`no-route`, `field-unavailable`), or Pateat cannot keep the login's state
- * (`storage-unavailable`, `attempt-limit`). The owner asked
- * on 2026-10-13 at 20:42 UTC for a failure badge when a login fails after the AI was
- * asked, as on a site whose only item has neither a password nor a passkey.
- */
-const FAILED_REFUSALS = new Set([
-  "field-missing",
-  "field-ambiguous",
-  "field-count-changed",
-  "no-route",
-  "field-unavailable",
-  "storage-unavailable",
-  "attempt-limit",
 ]);
 /** Outcomes that ended a login without a known result: shown briefly, as a warning. */
 const UNSETTLED = new Set([
@@ -82,44 +73,6 @@ export type BadgeDetails = {
   color?: string;
   textColor?: string;
   title?: string;
-};
-
-/**
- * A tab's last login and last model request, as the log names them, for the popup's page
- * section (ADR 0038). They go with the badge's result: a top page of another origin, or
- * the tab's closing, drops them.
- */
-export type PageStatus = {
-  /** The tab's top page origin when they were recorded, else the reporting document's. */
-  origin: string;
-  /**
-   * `started` until the login's first state change, then its state and outcome. `fillOnly`
-   * for a login that only fills the form while its tab asks for an account and never
-   * presses anything (ADR 0021 D).
-   */
-  login?: {
-    state: string;
-    outcome?: string;
-    cause?: string;
-    unconfirmed?: true;
-    fillOnly?: true;
-    signInFill?: true;
-    fillExpired?: true;
-    fillDone?: true;
-  };
-  /** A refusal that shows a failure badge, until a login of the tab moves on. */
-  refused?: { reason: string; detail?: string };
-  /**
-   * `sent` while a page is out, then what came back; `page` tells a list of accounts, a
-   * sign-in entry or a continuation from a plain sign-in page, and `usernameTooLong` a
-   * page whose account fields do not take the saved username's length.
-   */
-  generation?: {
-    outcome: string;
-    reason?: string;
-    page?: "accounts" | "entry" | "continuation" | "repair";
-    usernameTooLong?: UsernameTooLong;
-  };
 };
 
 /**
@@ -553,59 +506,9 @@ export function createLoginBadge(deps: {
    * that changed, for the caller to save.
    */
   function record(report: LoginReport): boolean {
-    let change: Partial<Omit<PageStatus, "origin">> | undefined;
-    if (report.type === "start")
-      change = {
-        login: {
-          state: "started",
-          ...(report.fillMode === "sign-in-fill" ? { signInFill: true as const } : {}),
-        },
-      };
-    else if (
-      report.type === "refused" &&
-      !report.repeat &&
-      !report.unrelated &&
-      FAILED_REFUSALS.has(report.reason)
-    )
-      change = {
-        refused: { reason: report.reason, ...(report.detail ? { detail: report.detail } : {}) },
-      };
-    else if (report.type === "attempt" && !report.repeat)
-      change = {
-        login: {
-          state: report.state,
-          ...(report.outcome ? { outcome: report.outcome } : {}),
-          ...(report.cause ? { cause: report.cause } : {}),
-          ...(report.unconfirmed ? { unconfirmed: true as const } : {}),
-          ...(report.reason === "fill-only" ? { fillOnly: true as const } : {}),
-          ...(report.fillMode === "sign-in-fill" ? { signInFill: true as const } : {}),
-          ...(report.fillExpired ? { fillExpired: true as const } : {}),
-          ...(report.fillDone ? { fillDone: true as const } : {}),
-        },
-      };
-    else if (report.type === "generation" && report.outcome !== "skipped") {
-      // A chooser's `other` branch page goes on from its list, as a continuation does.
-      const page =
-        report.page === "other"
-          ? "continuation"
-          : (report.page ?? (report.recipeId ? "continuation" : undefined));
-      change = {
-        generation: {
-          outcome: report.outcome,
-          ...(report.reason ? { reason: report.reason } : {}),
-          ...(page ? { page } : {}),
-          ...(report.usernameTooLong ? { usernameTooLong: report.usernameTooLong } : {}),
-        },
-      };
-    }
-    if (!change) return false;
-    const origin = tops.get(report.tabId) ?? report.origin;
     const before = statuses.get(report.tabId);
-    // A status of the page before this one does not carry over.
-    const next: PageStatus = { ...(before?.origin === origin ? before : {}), ...change, origin };
-    // A login that starts or moves on replaces the refusal before it. The badge keeps its
-    // `!` until that login ends, while the popup already says the login runs.
-    if (report.type === "start" || report.type === "attempt") delete next.refused;
+    const next = nextPageStatus(before, report, tops.get(report.tabId) ?? report.origin);
+    if (!next) return false;
     recorded.add(report.tabId);
     if (JSON.stringify(next) === JSON.stringify(before)) return false;
     statuses.set(report.tabId, next);
@@ -863,6 +766,14 @@ export function createLoginBadge(deps: {
     status(tabId: number): PageStatus | undefined {
       return statuses.get(tabId);
     },
+    /** Whether the page the tab's last login was read on shows only its sign-in form. */
+    formShown(tabId: number, formShown: boolean): void {
+      const status = statuses.get(tabId);
+      if (!status?.login || (status.login.formShown ?? false) === formShown) return;
+      statuses.set(tabId, withFormShown(status, status.login, formShown));
+      recorded.add(tabId);
+      save();
+    },
     /** Whether a model request for the tab's page is in flight, as its spin shows. */
     asking(tabId: number): boolean {
       return spinning(tabId);
@@ -950,39 +861,7 @@ const storedSchema = v.object({
     ]),
   ),
   busy: v.array(v.pipe(v.number(), v.integer())),
-  statuses: v.array(
-    v.tuple([
-      v.pipe(v.number(), v.integer()),
-      v.object({
-        origin: v.string(),
-        login: v.exactOptional(
-          v.object({
-            state: v.string(),
-            outcome: v.exactOptional(v.string()),
-            cause: v.exactOptional(v.string()),
-            unconfirmed: v.exactOptional(v.literal(true)),
-            fillOnly: v.exactOptional(v.literal(true)),
-            signInFill: v.exactOptional(v.literal(true)),
-            fillExpired: v.exactOptional(v.literal(true)),
-            fillDone: v.exactOptional(v.literal(true)),
-          }),
-        ),
-        refused: v.exactOptional(
-          v.object({ reason: v.string(), detail: v.exactOptional(v.string()) }),
-        ),
-        generation: v.exactOptional(
-          v.object({
-            outcome: v.string(),
-            reason: v.exactOptional(v.string()),
-            page: v.exactOptional(v.picklist(["accounts", "entry", "continuation", "repair"])),
-            usernameTooLong: v.exactOptional(
-              v.object({ length: v.number(), maxLength: v.number() }),
-            ),
-          }),
-        ),
-      }),
-    ]),
-  ),
+  statuses: v.array(v.tuple([v.pipe(v.number(), v.integer()), pageStatusSchema])),
 });
 
 function parseStored(value: unknown): Stored | undefined {

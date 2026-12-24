@@ -384,6 +384,8 @@ export const stateResultSchema = v.variant("ok", [
       alertMiss: v.optional(v.picklist(alertMisses)),
       username: v.optional(v.boolean()),
     }),
+    /** With `own` asked: `code` holds only because of the login's own sign-in inputs. */
+    ownCode: v.optional(v.literal(true)),
     /** Whether the document has finished loading; the login completes only then. */
     loaded: v.boolean(),
   }),

@@ -50,6 +50,11 @@ type SignInReading = {
    */
   formAgain?: true;
   /**
+   * The page shows a sign-in input of the recipe and no other sign (`onlyForm`), which the
+   * popup tells the person (ADR 0029 amendment of 2026-12-24).
+   */
+  formShown?: true;
+  /**
    * The page shows a password input (S2) and no CAPTCHA (S4): after an `advance` whose next
    * step never showed, the page a repair continues (ADR 0041 section 4).
    */

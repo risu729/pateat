@@ -362,13 +362,16 @@ export const statusResponseSchema = v.variant("ok", [
      * The tab's last login on this origin's page: `started`, then its state and outcome;
      * `settled` while it is `reconciling` with a result that settled as unknown, which is
      * watched from the next page on (ADR 0027); `fillOnly` for a login that only fills the
-     * form while the tab asks for an account and never presses anything (ADR 0021 D).
+     * form while the tab asks for an account and never presses anything (ADR 0021 D);
+     * `formShown` when the page after a password login's submission still showed its
+     * sign-in form (ADR 0029).
      */
     login: v.optional(
       v.strictObject({
         state: code,
         outcome: v.optional(code),
         cause: v.optional(code),
+        formShown: v.optional(v.literal(true)),
         unconfirmed: v.optional(v.literal(true)),
         fillOnly: v.optional(v.literal(true)),
         signInFill: v.optional(v.literal(true)),

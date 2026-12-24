@@ -387,6 +387,40 @@ describe("page status", () => {
     });
   });
 
+  it("keeps that the sign-in form still showed until the login's result changes", async () => {
+    const h = harness();
+    const settled = { state: "reconciling", outcome: "unknown-submit" } as const;
+    // Nothing to note without a login.
+    h.badge.formShown(tabId, true);
+    expect(h.badge.status(tabId)).toBeUndefined();
+    h.badge.observe(attempt({ ...settled, settled: true }));
+    h.badge.formShown(tabId, true);
+    const status = { origin, login: { ...settled, formShown: true } };
+    expect(h.badge.status(tabId)).toEqual(status);
+    await h.flush();
+    expect(await h.storage.getValue()).toMatchObject({ statuses: [[tabId, status]] });
+    // A later page of the login that shows something else takes it back.
+    h.badge.formShown(tabId, false);
+    expect(h.badge.status(tabId)).toEqual({ origin, login: settled });
+    // It survives a restart of the service worker, and the end of the watch.
+    const later = harness({ stored: { results: [], busy: [], statuses: [[tabId, status]] } });
+    await later.badge.restore();
+    later.badge.observe(attempt({ outcome: "unknown-submit" }));
+    expect(later.badge.status(tabId)).toEqual({
+      origin,
+      login: { state: "blocked", outcome: "unknown-submit", formShown: true },
+    });
+    // Another result replaces it, and another login starts without it.
+    h.badge.observe(attempt({ state: "authenticated" }));
+    expect(h.badge.status(tabId)).toEqual({ origin, login: { state: "authenticated" } });
+    later.badge.observe(start());
+    later.badge.observe(attempt({ outcome: "unknown-submit" }));
+    expect(later.badge.status(tabId)).toEqual({
+      origin,
+      login: { state: "blocked", outcome: "unknown-submit" },
+    });
+  });
+
   it("drops a refusal once a login of the tab moves on, but not on a repeat attempt", () => {
     const h = harness();
     h.badge.observe(attempt({ state: "executing" }));

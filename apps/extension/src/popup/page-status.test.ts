@@ -264,6 +264,27 @@ describe("pageStatusLines", () => {
     ]);
   });
 
+  it.each([
+    { state: "reconciling", settled: true as const },
+    // Released for an account choice, so it has no record that settled any more.
+    { state: "reconciling" },
+    { state: "blocked" },
+  ])("says that the sign-in form still showed after submitting ($state)", (login) => {
+    expect(
+      lines({ login: { ...login, outcome: "unknown-submit", formShown: true } }).slice(1),
+    ).toEqual([
+      [
+        "login",
+        "warn",
+        "The login could not be confirmed: the sign-in form still showed after submitting. Check the username and password saved in the vault item.",
+      ],
+    ]);
+    // A later result of the login replaces it.
+    expect(lines({ login: { state: "authenticated", formShown: true } })[1]?.[2]).toBe(
+      "Logged in.",
+    );
+  });
+
   it.each(["structural-mismatch", "timeout", "retry-limit"])(
     "adds that a recipe failing with %s is not made again automatically",
     (outcome) => {
