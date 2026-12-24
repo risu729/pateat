@@ -739,8 +739,8 @@ exceptions of a held site.
 step means, from the answer and the step it ran. A refused sent code and a code
 the page submitted by itself may turn out not to apply once handled; the caller
 then asks again with that outcome as `declined`, reading the step afresh.
-`step-reply-policy.exhaustive.test.ts` walks every answer the reply schema
-allows over every step.
+`step-reply-policy.exhaustive.test.ts` walks every reason, mutation and account
+switch an answer can hold over every kind of step.
 
 `login/runtime/relogin-policy.ts` decides which automatic completions count and
 returns a new, insertion-ordered history map for the ten-minute guard. It

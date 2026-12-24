@@ -1362,7 +1362,8 @@ Once the fixes have settled:
   grew back to it around one long function each. The owner chose to split all
   five after the first release (2026-12-24 04:14 UTC), one PR per file, with a
   walk over every case of each decision taken out
-  ([#1277](https://github.com/risu729/pateat/issues/1277)): `run-steps.ts`,
+  ([#1277](https://github.com/risu729/pateat/issues/1277)): `run-steps.ts`
+  (done in [#2233](https://github.com/risu729/pateat/pull/2233)),
   `admit-start.ts`, `admit-recipe.ts` and `admit.ts` in
   `apps/extension/src/login/runtime/`, then `login/content-execute.ts`, whose
   decisions read the page and stay with its browser tests.
