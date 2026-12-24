@@ -69,7 +69,9 @@ const both = [firstStep, handler("sent-code"), handler("totp")];
 
 const mailed = "We emailed a verification code to you.";
 const app = "Enter the code from your authenticator app.";
-const codeInput = '<input id="code" autocomplete="one-time-code" inputmode="numeric">';
+const codeInputWith = (attributes: string) =>
+  `<input id="code" autocomplete="one-time-code" inputmode="numeric" ${attributes}>`;
+const codeInput = codeInputWith("");
 /** A code's six one-digit inputs, the one at `filled` holding a digit. */
 const split = (filled?: number) =>
   Array.from(
@@ -77,7 +79,9 @@ const split = (filled?: number) =>
     (_, index) =>
       `<input id="${index ? `digit${index}` : "code"}" maxlength="1" inputmode="numeric"${index === filled ? ' value="4"' : ""}>`,
   ).join("");
-const button = '<button id="go" type="button">Verify</button>';
+const buttonWith = (attributes: string) =>
+  `<button id="go" type="button" ${attributes}>Verify</button>`;
+const button = buttonWith("");
 const codePage = ({ words = mailed, input = codeInput, press = button, extra = "" } = {}) =>
   `<main><form><p>${words}</p>${input}${press}</form>${extra}</main>`;
 
@@ -209,10 +213,10 @@ describe("a page that shows a code handler alone (ADR 0049 amendment of 2026-12-
 describe("a code page that announces no start (ADR 0049 amendment of 2026-12-24)", () => {
   it.each<[string, Parameters<typeof codePage>[0]]>([
     ["says nothing of where the code comes from", { words: "Enter the code." }],
-    ["holds a code already", { input: codeInput.replace(">", ' value="482913">') }],
+    ["holds a code already", { input: codeInputWith('value="482913"') }],
     ["holds a digit in the first box of a split code", { input: split(0) }],
     ["holds a digit in the last box of a split code", { input: split(5) }],
-    ["has a field that takes no typing", { input: codeInput.replace(">", " readonly>") }],
+    ["has a field that takes no typing", { input: codeInputWith("readonly") }],
     ["shows a text input beside a split code", { input: split(), extra: '<input type="text">' }],
     ["shows a search box", { extra: '<input type="search" aria-label="Search">' }],
     ["shows another text input in its form", { press: `<input type="text">${button}` }],
@@ -246,7 +250,7 @@ describe("a code page that announces no start (ADR 0049 amendment of 2026-12-24)
     ],
     ["has a button that places an order", { press: button.replace("Verify", "注文を確定") }],
     ["shows no button", { press: "" }],
-    ["hides its button", { press: button.replace(">", ' style="display:none">') }],
+    ["hides its button", { press: buttonWith('style="display:none"') }],
   ])("while it %s", async (_, parts) => {
     expect(await show(codePage(parts))).toEqual([]);
   });

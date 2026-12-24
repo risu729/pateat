@@ -366,7 +366,7 @@ describe("generation on a device without a pairing (ADR 0040)", () => {
         repairs: [],
         judgements: [],
         layoutUses: [],
-        rejudges: [],
+        judgementRequests: [],
         cardForms: [
           ...Array.from({ length: CARD_FORM_JUDGEMENTS_PER_DAY }, () => ({ at: today - 60_000 })),
           // One short of the day's count.
@@ -493,16 +493,18 @@ describe("generation on a device without a pairing (ADR 0040)", () => {
       verdict: null,
       inputs,
     });
-    expect(await backend.judgementsSince(key.recipeId, 1_000)).toBe(2);
+    // The kept rows count nothing toward the day's judgements (ADR 0027 amendment of
+    // 2026-12-24): `reserveJudgement` does (`device-judgements.test.ts`).
+    expect(await backend.judgementsSince(key.recipeId, 0)).toBe(0);
 
-    // A kept verdict stays; a `partial` one takes the slot again.
+    // A kept verdict stays; a `partial` one is judged again.
     await backend.keepVerdict(key, "signed-in");
     expect(await backend.recordJudgement(key, 3_000, stale, "b2")).toBe(false);
     expect(await backend.judgement(key)).toMatchObject({ verdict: "signed-in", inputs });
     await backend.keepVerdict(key, "partial");
     expect(await backend.recordJudgement(key, 3_000, stale, inputs)).toBe(true);
     expect(await backend.judgement(key)).toMatchObject({ verdict: null, inputs });
-    // A `challenge` stays for the same inputs and takes the slot again for others (ADR
+    // A `challenge` stays for the same inputs and is judged again for others (ADR
     // 0029 amendment of 2026-11-06).
     await backend.keepVerdict(key, "challenge");
     expect(await backend.recordJudgement(key, 3_500, stale, inputs)).toBe(false);
@@ -548,7 +550,7 @@ describe("generation on a device without a pairing (ADR 0040)", () => {
           },
         ],
         layoutUses: [],
-        rejudges: [],
+        judgementRequests: [],
         cardForms: [],
       },
     });
@@ -609,7 +611,7 @@ describe("generation on a device without a pairing (ADR 0040)", () => {
         repairs: [{ recipeId: "gen_synthetic", revision: 1, at: 1_000 }],
         judgements: [],
         layoutUses: [],
-        rejudges: [],
+        judgementRequests: [],
         cardForms: [],
       },
     });
@@ -620,31 +622,9 @@ describe("generation on a device without a pairing (ADR 0040)", () => {
     expect(await backend.attemptedSince(key, 999)).toBe(true);
   });
 
-  it("counts the pages judged again for a watched login, which keep no judgement", async () => {
-    // ADR 0029 amendment of 2026-12-10.
+  it("counts the payment pages judged in a UTC day", async () => {
     const day = 24 * 60 * 60 * 1000;
     const { backend } = setup();
-    const key: JudgementKey = {
-      recipeId: "gen_synthetic",
-      branch: "",
-      revision: 2,
-      origin: page.origin,
-      path: "/home",
-      promptVersion: "v2",
-      codeSource: "",
-    };
-    await backend.recordJudgement(key, day, { expired: 0, versions: ["v2"] }, "a1");
-    expect(await backend.rejudgesSince("gen_synthetic", 0)).toBe(0);
-    await backend.recordRejudge("gen_synthetic", day + 1_000);
-    await backend.recordRejudge("gen_synthetic", day + 2_000);
-    await backend.recordRejudge("gen_other", day + 2_000);
-    expect(await backend.rejudgesSince("gen_synthetic", day)).toBe(2);
-    expect(await backend.rejudgesSince("gen_synthetic", day + 1_500)).toBe(1);
-    expect(await backend.judgementsSince("gen_synthetic", day)).toBe(1);
-    // Entries a day old go with the next one.
-    await backend.recordRejudge("gen_synthetic", 3 * day);
-    expect(await backend.rejudgesSince("gen_synthetic", 0)).toBe(1);
-    expect(await backend.rejudgesSince("gen_other", 0)).toBe(0);
     // A payment page's card judgements (ADR 0035 amendment of 2026-12-11) count for their
     // UTC day: earlier days' go with the next one.
     await backend.recordCardForm(day + 1_000, day);

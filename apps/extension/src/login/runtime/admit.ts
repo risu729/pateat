@@ -36,6 +36,7 @@ import { manualAuthorizationCurrent } from "./manual-scope";
 import { passkeySignInLeft, personStepNext } from "./passkey-named";
 
 import { answerConfirming } from "./admit-confirming";
+import { linkOfferMoved } from "./link-offer";
 import { settleFrames } from "./admit-frames";
 import { nextLive } from "./admit-live";
 import { endLeftLogin, endMovedLogin } from "./admit-move";
@@ -257,6 +258,9 @@ export async function admit(
   if (oldLive && (!sameDocument || oldLive.path !== path))
     rt.ssoChoices?.documentChanged(document, "page-changed");
   rt.documents.set(key, live);
+  // A link the person is asked about goes with the page it was asked on (ADR 0092).
+  if (document.frameId === 0)
+    linkOfferMoved(rt, document.tabId, { documentId: document.documentId, url });
 
   // The tab's documents of a page it left need no confirmation claim any more, and this
   // announcement takes its document's master password grant, if any (ADR 0035).

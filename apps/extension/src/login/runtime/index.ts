@@ -62,6 +62,7 @@ import { BINDING_REVIEWS_KEY, bindingReviewStateSchema } from "./binding-review-
 import { revive } from "./choice";
 import { type Sender } from "./types";
 import { endManual } from "./manual-scope";
+import { linkOfferMoved } from "./link-offer";
 import { reloginLimited } from "./relogin";
 import {
   passkeyReverification,
@@ -492,6 +493,8 @@ function startRuntime(rt: Runtime) {
     const request = rt.manualStarts.get(tabId);
     if (request?.pick && change.url !== undefined && change.url !== request.topUrl)
       endManual(rt, tabId, "page-changed", request);
+    // So does the offer of a sign-in link from another domain (ADR 0092).
+    if (change.url !== undefined) linkOfferMoved(rt, tabId, { url: change.url });
   });
 
   browser.windows?.onRemoved?.addListener(() => void incognitoClosed(rt));
@@ -515,6 +518,7 @@ function startRuntime(rt: Runtime) {
       rt.switchTabs.set(added, driven);
     }
     if (rt.switchesRunning.delete(removed)) rt.switchesRunning.add(added);
+    linkOfferMoved(rt, removed);
     // A login's wait for a sent code goes with its tab, so its badge is cleared there
     // (ADR 0092), also once its login no longer runs in it.
     for (const wait of rt.sentCodes.values()) if (wait.tabId === removed) wait.tabId = added;

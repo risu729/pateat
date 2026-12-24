@@ -38,7 +38,7 @@ import {
 import { manualPending, manualGenerating, endManual } from "./manual-scope";
 import { EXTRACT_READS, EXTRACT_RETRY_MS, probeMode, CHOICE_SAVED } from "./constants";
 import { readUsernames, usernameShape, signedInHint, hideUsernames } from "./markers";
-import { usernameReads, customSlots, pausedMeanwhile } from "./generation-scope";
+import { hiddenReads, customSlots, pausedMeanwhile } from "./generation-scope";
 import { tabAttempt } from "./hold";
 import { DocumentGone } from "./document-gone";
 import { quietly } from "./session-store";
@@ -256,7 +256,7 @@ export async function generateFor(
       skipGeneration(rt, live, "no-account-field", "other");
       return;
     }
-    const usernames = await readUsernames(rt, live.document.origin, usernameReads(rt, scope));
+    const usernames = await readUsernames(rt, live, hiddenReads(rt, scope));
     const shape = usernames && usernameShape(rt, scope, usernames);
     // A recipe's first page carries whether it shows the person signed in, read before
     // the usernames are dropped; a list, a chooser's branch and a later step's repair carry

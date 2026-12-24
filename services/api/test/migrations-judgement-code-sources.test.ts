@@ -22,7 +22,8 @@ it("keeps a page judged before 0041 with no code source, beside one of the path'
     db.prepare("INSERT INTO owners (id, created_at) VALUES (?, 1)").bind(owner),
     db.prepare(judged).bind(owner),
   ]);
-  await applyD1Migrations(db, migrations.slice(codeSources));
+  // 0044 drops the index 0041 keeps, so only 0041 is applied (`migrations-judgement-requests`).
+  await applyD1Migrations(db, migrations.slice(codeSources, codeSources + 1));
   await db
     .prepare(
       "INSERT INTO page_judgements (owner_id, recipe_id, branch, revision, origin, path, prompt_version, code_source, judged_at, verdict, inputs) VALUES (?, 'recipe', '', 2, 'https://example.com', '/signin', 'v1', 'authenticator', 10, 'challenge', 'digest')",

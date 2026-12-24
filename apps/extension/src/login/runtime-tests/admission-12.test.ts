@@ -4,6 +4,7 @@ import { vaultFailure } from "../../vault/record";
 import type { LiveUriMatcher } from "../../vault/site-candidates";
 import type { LoginGeneration } from "../runtime/deps";
 import type { LoginReport } from "../runtime/report";
+import { RemoteReadError, type PageUsernameSource } from "../vault";
 const fake = await vi.hoisted(async () => (await import("./browser-fake")).createBrowserFake());
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
 vi.stubEnv("MODE", "production");
@@ -365,6 +366,49 @@ describe("production login document admission", () => {
         expect(service.generate).not.toHaveBeenCalled();
         expect(JSON.stringify(report.mock.calls).toLowerCase()).not.toContain("taro");
       });
+      it.each([
+        ["hides the usernames read from a vault that is not local", "hanako"],
+        ["sends no page when such a vault lacks one", undefined],
+        ["sends no page when such a vault cannot be read", new RemoteReadError(false)],
+      ])("%s", async (_label, other) => {
+        fake.state.extracted = {
+          login: withHeadings(shownPage("/signin"), ["Hi taro.yamada", "Not hanako?"]),
+        };
+        const service = generation();
+        const usernamesOf = vi.fn<PageUsernameSource>(async (reads, scope) => {
+          expect(scope.page()).toMatchObject({ document: { origin } });
+          if (other instanceof Error) throw other;
+          return reads.map((read) => (read.itemId === itemId ? "taro.yamada" : other));
+        });
+        const report = vi.fn<(report: LoginReport) => void>();
+        const h = harness(unsaved, {
+          allowedOrigins: [],
+          uris: both,
+          username: true,
+          otherUsername: true,
+          custom: [],
+          generation: service,
+          usernames: usernamesOf,
+          report,
+        });
+        h.recipes.recipe.mockResolvedValue(undefined);
+        h.recipes.starts.mockResolvedValue(startsOf([]));
+        expect(await h.signIn()).toEqual({ ok: false, reason: "generating" });
+        const skipped = expect.objectContaining({ type: "generation", reason: "username-unread" });
+        if (typeof other === "string") {
+          await vi.waitFor(() => expect(service.generate).toHaveBeenCalled());
+          expect(service.generate.mock.calls[0]![0].observation.headings).toEqual([
+            "Hi [account]",
+            "Not [account]?",
+          ]);
+          expect(report).not.toHaveBeenCalledWith(skipped);
+        } else {
+          await vi.waitFor(() => expect(report).toHaveBeenCalledWith(skipped));
+          expect(service.generate).not.toHaveBeenCalled();
+        }
+        // Such a vault gives no single value outside a running login.
+        expect(h.fields).not.toHaveBeenCalled();
+      });
       it("reads no username of an item that holds none, and still sends the page", async () => {
         fake.state.extracted = { login: withHeadings(shownPage("/signin"), ["Hi taro.yamada"]) };
         const service = generation();
@@ -432,6 +476,37 @@ describe("production login document admission", () => {
         ]);
         expect(JSON.stringify(service.judge.mock.calls).toLowerCase()).not.toContain("taro");
         expect(JSON.stringify(report.mock.calls).toLowerCase()).not.toContain("taro");
+      }, 10_000);
+      it("hides them from the judged page after one read of a vault that is not local", async () => {
+        let signedIn = false;
+        fake.state.extracted = { "signed-in": withHeadings(homePage, ["Hi hanako"]) };
+        const service = generation({ judge: async () => ({ verdict: "signed-in" }) });
+        const usernamesOf = vi.fn<PageUsernameSource>(async (reads) =>
+          reads.map((read) => (read.itemId === itemId ? "taro.yamada" : "hanako")),
+        );
+        const h = harness(unsaved, {
+          allowedOrigins: [],
+          uris: async () => (signedIn ? both() : uris()),
+          username: true,
+          otherUsername: true,
+          generation: service,
+          usernames: usernamesOf,
+        });
+        h.recipes.recipe.mockResolvedValue(generated);
+        h.recipes.starts.mockResolvedValue(startsOf([generated.steps[0]!]));
+        fake.state.present = new Set(["user", "password", "login"]);
+        fake.state.onExecute = async (message) => {
+          if ((message["operation"] as { step: { kind: string } }).step.kind !== "click") return;
+          signedIn = true;
+          usernamesOf.mockClear();
+          fake.state.present = new Set(["logout"]);
+          fake.state.observedPath = "/home";
+        };
+        expect(await h.hello()).toEqual({ ok: true });
+        await vi.waitFor(() => expect(service.judge).toHaveBeenCalledOnce(), { timeout: 6_000 });
+        expect(service.judge.mock.calls[0]![3].headings).toEqual(["Hi [account]"]);
+        // The login's own for a question to stay signed in, then both to hide them.
+        expect(usernamesOf.mock.calls.map(([reads]) => reads.length)).toEqual([1, 2]);
       }, 10_000);
       it("judges no page whose usernames cannot be read", async () => {
         let signedIn = false;

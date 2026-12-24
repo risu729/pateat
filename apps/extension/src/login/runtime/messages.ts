@@ -68,7 +68,8 @@ import { type Sender, type Execution } from "./types";
 import { change, send, current, saveSession, report, inProgress, unsubmitted } from "./attempt";
 import { forgetSentCode, sentCodeTyped, sweepSentCodes } from "./sent-code";
 import { stopSentCode } from "./sent-code-shown";
-import { codeWaitStopRequestSchema } from "../code-wait-wire";
+import { openLinkOffer } from "./link-offer";
+import { codeWaitStopRequestSchema, linkOfferOpenRequestSchema } from "../code-wait-wire";
 import { popupChoice, popupStatus, pickFor, clearChoice, defaultChosenFor } from "./choice";
 import {
   pauseFor,
@@ -262,6 +263,8 @@ export async function handle(rt: Runtime, message: unknown, sender: Sender): Pro
     if (asked.success) return popupStatus(rt, asked.output.tabId, asked.output.pageOrigin);
     const stopWait = v.safeParse(codeWaitStopRequestSchema, message);
     if (stopWait.success) return stopSentCode(rt, stopWait.output.tabId);
+    const openLink = v.safeParse(linkOfferOpenRequestSchema, message);
+    if (openLink.success) return openLinkOffer(rt, openLink.output);
     const pick = v.safeParse(pickRequestSchema, message);
     if (pick.success) return pickFor(rt, pick.output);
     const switched = v.safeParse(switchRequestSchema, message);

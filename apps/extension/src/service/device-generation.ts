@@ -66,8 +66,6 @@ export const DEVICE_GENERATION_KEY = "pateat.device-generation.v1";
 export const DEVICE_GENERATION_ORIGIN = "pateat-device:";
 /** Entries of each list the record keeps at once; the oldest go first. */
 export const MAX_DEVICE_GENERATION_ENTRIES = 2_000;
-/** How long a page judged again for a watched login is counted: a day. */
-const REJUDGES_KEPT_MS = 24 * 60 * 60 * 1000;
 
 const textSchema = v.pipe(v.string(), v.maxLength(2048));
 const revisionSchema = v.pipe(v.number(), v.integer(), v.minValue(0));
@@ -121,9 +119,9 @@ const recordSchema = v.strictObject({
   layoutUses: v.array(
     v.strictObject({ recipeId: syncRecipeIdSchema, layout: textSchema, at: timeSchema }),
   ),
-  // The pages judged afresh (`rejudge`), which keep no judgement (ADR 0029 amendment of
-  // 2026-12-10).
-  rejudges: v.array(v.strictObject({ recipeId: syncRecipeIdSchema, at: timeSchema })),
+  // The judge requests sent to a model, each counted once whatever its verdict (ADR 0027
+  // amendment of 2026-12-24): a page judged again overwrites its judgement above.
+  judgementRequests: v.array(v.strictObject({ recipeId: syncRecipeIdSchema, at: timeSchema })),
   // The payment pages sent for the card judgement, which keep no judgement here (ADR 0035
   // amendment of 2026-12-11): the worker keeps the answers.
   cardForms: v.array(v.strictObject({ at: timeSchema })),
@@ -142,7 +140,7 @@ const empty = (): DeviceGenerationRecord => ({
   repairs: [],
   judgements: [],
   layoutUses: [],
-  rejudges: [],
+  judgementRequests: [],
   cardForms: [],
 });
 const sameJudgement = (key: JudgementKey) => (entry: JudgementKey) =>
@@ -218,7 +216,7 @@ export function createDeviceGenerationBackend(options: {
         repairs: last(changed.repairs),
         judgements: last(changed.judgements),
         layoutUses: last(changed.layoutUses),
-        rejudges: last(changed.rejudges),
+        judgementRequests: last(changed.judgementRequests),
         cardForms: last(changed.cardForms),
       });
       return true;
@@ -493,24 +491,22 @@ export function createDeviceGenerationBackend(options: {
       return entry && { verdict: entry.verdict, inputs: entry.inputs, judgedAt: entry.at };
     },
     async judgementsSince(recipeId, since) {
-      return (await current()).judgements.filter(
+      return (await current()).judgementRequests.filter(
         (entry) => entry.recipeId === recipeId && entry.at >= since,
       ).length;
     },
-    async rejudgesSince(recipeId, since) {
-      return (await current()).rejudges.filter(
-        (entry) => entry.recipeId === recipeId && entry.at >= since,
-      ).length;
-    },
-    recordRejudge(recipeId, at) {
-      // Only the UTC day's count is read, so entries a day old go.
-      return change((record) => ({
-        ...record,
-        rejudges: [
-          ...record.rejudges.filter((entry) => entry.at > at - REJUDGES_KEPT_MS),
-          { recipeId, at },
-        ],
-      }));
+    async reserveJudgement(recipeId, at, { since, limit }) {
+      let counted = false;
+      // Changes run one at a time, so the count and the entry are one step.
+      await change((record) => {
+        const today = record.judgementRequests.filter((entry) => entry.at >= since);
+        counted = today.filter((entry) => entry.recipeId === recipeId).length < limit;
+        return {
+          ...record,
+          judgementRequests: counted ? [...today, { recipeId, at }] : today,
+        };
+      });
+      return counted;
     },
     async cardFormsSince(since) {
       return (await current()).cardForms.filter((entry) => entry.at >= since).length;
@@ -527,8 +523,8 @@ export function createDeviceGenerationBackend(options: {
       let taken = false;
       await change((record) => {
         const held = record.judgements.find(sameJudgement(judged));
-        // A `partial` or `optional` verdict, or `challenge` or `unclear` for other inputs,
-        // takes today's slot again; any other stays.
+        // A `partial` or `optional` verdict, or `challenge` or `unclear` for other inputs, is
+        // judged again; any other stays.
         taken =
           !held ||
           held.verdict === "partial" ||

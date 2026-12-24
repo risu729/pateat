@@ -504,6 +504,8 @@ export const PROBLEM_INFO_LINES = {
     "recipient-differs",
     "typed",
     "not-learned",
+    "not-offered",
+    "sender-not-saved",
   ],
   "recipe.generate": ["skipped", "abstained", "unavailable"],
 } as const satisfies Partial<Record<ProblemEventName, "any" | readonly string[]>>;

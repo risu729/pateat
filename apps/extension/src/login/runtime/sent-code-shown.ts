@@ -13,7 +13,8 @@ import type { Runtime } from "./state";
 // What the person sees of a login's wait for a code sent to them (ADR 0092, delivery 7):
 // the tab's badge and the popup's page section while it waits, the popup's stop of it, and
 // a notice, once, of a code the service gave the wait that was not typed. Nothing here
-// holds the code, its sender or its recipient.
+// holds the code, its sender or its recipient; a sign-in link the person is asked about shows
+// its sender's domain, its host and the site (ADR 0092 amendment of 2026-12-24).
 
 /**
  * Whether the wait still waits for its code: none came yet (`arrived`, which also covers a
@@ -21,6 +22,31 @@ import type { Runtime } from "./state";
  */
 function waiting(wait: SentCodeWait): boolean {
   return !wait.ended && !wait.arrived && !wait.delivered && !wait.stopped && !wait.typed;
+}
+
+/** Whether the wait still waits, and neither its end nor the clock slack after it passed. */
+export const sentCodeWaits = (wait: SentCodeWait): boolean =>
+  waiting(wait) && Date.now() <= wait.handle.expires + CODE_WAIT_CLOCK_SLACK_MS;
+
+/**
+ * Forgets the link of another domain the wait holds, offered or not (ADR 0092 amendment of
+ * 2026-12-24): it is blanked, and nothing can open it any more.
+ */
+export function dropLinkOffer(wait: SentCodeWait): void {
+  const { foreign } = wait;
+  delete wait.offer;
+  delete wait.foreign;
+  if (!foreign) return;
+  foreign.url = "";
+  foreign.recipient = "";
+}
+
+/** The link the person is asked about, as the popup and the badge name it, never the link. */
+function offerOf(wait: SentCodeWait): Pick<CodeWaitShown, "offer"> {
+  if (!wait.offer) return {};
+  const { id, candidate, scope } = wait.offer;
+  const host = URL.parse(candidate.url)?.hostname;
+  return host ? { offer: { id, host, site: scope.site, sender: candidate.domain } } : {};
 }
 
 /**
@@ -50,10 +76,15 @@ const shownOf = (wait: SentCodeWait): CodeWaitShown => ({
   channel: wait.channel,
   ...shownKind(wait),
   expires: wait.handle.expires,
+  ...offerOf(wait),
 });
 
-/** Shows the wait on its tab's badge while it waits, or takes it off (`shown` false). */
+/**
+ * Shows the wait on its tab's badge while it waits, or takes it off (`shown` false), with any
+ * link the person was asked about: a wait that no longer waits asks nothing.
+ */
 export function showSentCode(rt: Runtime, wait: SentCodeWait, shown = true): void {
+  if (!shown) dropLinkOffer(wait);
   rt.badge.codeWait?.(tabOf(rt, wait), shown && waiting(wait) ? shownOf(wait) : undefined);
 }
 
@@ -143,9 +174,7 @@ export function noticeSentCode(
 export function sentCodeShown(rt: Runtime, tabId: number): CodeWaitShown | undefined {
   const run = rt.attempts.get(tabId);
   const wait = run && rt.sentCodes.get(run.metadata.id);
-  return wait && waiting(wait) && Date.now() <= wait.handle.expires + CODE_WAIT_CLOCK_SLACK_MS
-    ? shownOf(wait)
-    : undefined;
+  return wait && sentCodeWaits(wait) ? shownOf(wait) : undefined;
 }
 
 /**

@@ -3,6 +3,7 @@ import type { LocalSettings, SettingsResponse } from "@pateat/contracts";
 import { login as managedItem } from "../../vault/__fixtures__/recludat";
 import type { RecludatCatalog, RecludatClient, RecludatItem } from "../../vault/recludat";
 import type { RecludatHost } from "../../vault/recludat-session";
+import type { LoginGeneration } from "../runtime/deps";
 import type { LoginReport } from "../runtime/report";
 import { parseLoginRecipe } from "@pateat/contracts";
 const fake = await vi.hoisted(async () => (await import("./browser-fake")).createBrowserFake());
@@ -26,7 +27,7 @@ const {
 const attempts = "pateat.login-attempts.v5";
 const keyGeneration = "33333333-3333-4333-8333-333333333333";
 const other = { connectionId: "other-connection", userId: "70000000-0000-4000-8000-000000000003" };
-const generation = (index: number) => `22222222-2222-4222-8222-${String(index).padStart(12, "0")}`;
+const snapshotOf = (index: number) => `22222222-2222-4222-8222-${String(index).padStart(12, "0")}`;
 const loginItem = (changes: Partial<RecludatItem> = {}) =>
   managedItem({
     id: itemId,
@@ -42,11 +43,11 @@ function registered(account: { connectionId: string; userId: string }, first: Re
   let index = 1;
   const revision = () => ({
     keyGeneration,
-    snapshotId: generation(index),
+    snapshotId: snapshotOf(index),
     content: String(index).repeat(64),
   });
   const scan = vi.fn<RecludatHost["scan"]>(async (previous) =>
-    previous?.snapshotId === generation(index)
+    previous?.snapshotId === snapshotOf(index)
       ? { kind: "unchanged", revision: revision() }
       : {
           kind: "catalog",
@@ -54,7 +55,7 @@ function registered(account: { connectionId: string; userId: string }, first: Re
           catalog: {
             ...account,
             keyGeneration,
-            snapshotId: generation(index),
+            snapshotId: snapshotOf(index),
             items: structuredClone(items),
             uriContext: { defaultMatch: 0, equivalentDomains: [] },
           } satisfies RecludatCatalog,
@@ -89,6 +90,7 @@ function registered(account: { connectionId: string; userId: string }, first: Re
 function fixture(
   overrides: Partial<LocalSettings> = {},
   [left, right]: [RecludatItem[], RecludatItem[]] = [[loginItem()], [loginItem()]],
+  generation?: LoginGeneration,
 ) {
   const mine = registered({ connectionId, userId }, left);
   const theirs = registered(other, right);
@@ -111,6 +113,7 @@ function fixture(
       report,
       uris: (...args) => managed.uris(...args),
       usernames: (...args) => managed.usernames(...args),
+      ...(generation ? { generation } : {}),
     },
   );
   const settings = vi.fn(async () => structuredClone(h.settings.settings));
@@ -538,7 +541,7 @@ describe("the account a page names among managed accounts", () => {
     expect(h.mine.usernames.mock.calls.map(([, ids]) => ids.length)).toEqual([32, 1]);
     // An older snapshot, another account and an item that does not match get nothing.
     for (const connection of [
-      { ...connections[0]!, snapshotId: generation(9) },
+      { ...connections[0]!, snapshotId: snapshotOf(9) },
       { ...connections[0]!, userId: other.userId },
     ])
       // eslint-disable-next-line no-await-in-loop
@@ -654,11 +657,72 @@ describe("the managed catalog for the settings", () => {
   it("stays closed once the launch reports another enrollment", async () => {
     const h = fixture();
     const [registration] = h.launch.connections;
-    h.launch.connections[0] = { ...registration!, keyGeneration: generation(9) };
+    h.launch.connections[0] = { ...registration!, keyGeneration: snapshotOf(9) };
     const states = async () =>
       (await h.managed.metadata.catalog(h.settings)).connections.map(({ state }) => state);
     expect(await states()).toEqual(["unavailable", "unavailable"]);
     h.launch.connections[0] = registration!;
     expect(await states()).toEqual(["unavailable", "unavailable"]);
+  });
+});
+
+describe("a page of a new site sent from a managed browser", () => {
+  beforeEach(reset);
+  afterEach(closeTab);
+
+  it.each([
+    ["is sent with the usernames of every connection hidden", false],
+    ["is not sent when a connection answers only once its items were looked for", true],
+  ])("%s", async (_label, late) => {
+    const generate = vi.fn<LoginGeneration["generate"]>(async () => ({ ok: false }) as never);
+    const h = fixture({ siteDefaults: [], bindings: [] }, undefined, {
+      available: async () => true,
+      generate,
+      generateEntry: vi.fn<LoginGeneration["generateEntry"]>(),
+      judge: vi.fn<LoginGeneration["judge"]>(),
+      slotFields: async () => undefined,
+    });
+    h.recipes.recipe.mockResolvedValue(undefined);
+    h.recipes.starts.mockResolvedValue([]);
+    const names = [connectionId, other.connectionId].map((id) => `synthetic ${id} ${itemId}`);
+    fake.state.extracted = {
+      login: {
+        ok: true,
+        observation: {
+          version: 1,
+          origin,
+          path: "/signin",
+          language: "en",
+          complete: true,
+          headings: names.map((name) => `Not ${name}?`),
+          candidates: [
+            { id: "c1", role: "email", target: target("user"), autocomplete: "username" },
+            { id: "c2", role: "password", target: target("password") },
+            { id: "c3", role: "button", target: target("login"), label: "Sign in" },
+          ],
+        },
+      },
+    };
+    const scan = h.theirs.scan.getMockImplementation()!;
+    h.theirs.scan.mockImplementation(async (...args) => {
+      if (late && !fake.state.messages.some((sent) => sent.type === "login.extract"))
+        throw new Error("synthetic outage");
+      return scan(...args);
+    });
+    expect(await h.signIn()).toEqual({ ok: false, reason: "generating" });
+    if (late) {
+      await vi.waitFor(() =>
+        expect(h.report).toHaveBeenCalledWith(
+          expect.objectContaining({ type: "generation", reason: "username-unread" }),
+        ),
+      );
+      expect(generate).not.toHaveBeenCalled();
+      return;
+    }
+    await vi.waitFor(() => expect(generate).toHaveBeenCalledOnce());
+    expect(generate.mock.calls[0]![0].observation.headings).toEqual([
+      "Not [account]?",
+      "Not [account]?",
+    ]);
   });
 });

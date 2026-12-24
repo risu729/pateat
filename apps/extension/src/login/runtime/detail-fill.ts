@@ -24,6 +24,7 @@ import {
   type VaultItemMetadata,
 } from "@pateat/contracts";
 import { type LoginSecretKind, type AskedQuestion } from "../wire";
+import { RemoteReadError, type LoginFieldSource } from "../vault";
 import {
   detailCandidates,
   detailFieldIds,
@@ -50,6 +51,7 @@ import { report, current, send, saveSession, loginElsewhere } from "./attempt";
 import { allowed } from "./plan-2";
 import { detailSite } from "./master-password";
 import { observe } from "./reconcile";
+import { readField } from "./field-read";
 import { quietly } from "./session-store";
 import type { Runtime } from "./state";
 
@@ -674,11 +676,12 @@ export async function settleDetails(
 }
 
 /**
- * The vault values a detail's value is made from (`detailFieldIds`), read one after
- * another from `itemId`; undefined when any read fails.
+ * The vault values a detail's value is made from (`detailFieldIds`), read with `fields` one
+ * after another from `itemId`; undefined when any read fails. An expired one is thrown:
+ * nothing went to the page yet, so the caller may try the fill again.
  */
 export async function readDetail(
-  rt: Runtime,
+  fields: LoginFieldSource,
   login: LoginAccount,
   connection: VaultConnectionMetadata,
   detail: SignInDetail,
@@ -690,8 +693,12 @@ export async function readDetail(
     let value: string | undefined;
     try {
       // eslint-disable-next-line no-await-in-loop
-      value = await rt.fields({ account: { ...login, itemId }, connection, fieldId: id });
-    } catch {
+      value = await fields({ account: { ...login, itemId }, connection, fieldId: id });
+    } catch (error) {
+      if (error instanceof RemoteReadError && error.expired) {
+        read.fill("");
+        throw error;
+      }
       value = undefined;
     }
     if (value === undefined) {
@@ -765,7 +772,7 @@ export async function detailFill(
   )
     return "unavailable";
   const read = await readDetail(
-    rt,
+    (request) => readField(rt, run, request),
     run.metadata.account,
     authorized.connection,
     field.detail,

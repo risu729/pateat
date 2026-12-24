@@ -18,6 +18,7 @@ import {
 import { pagePermissionDefaultsSchema, sitePagePermissionsSchema } from "./page-permissions";
 import { ssoMappingsSchema } from "./sso-mappings";
 import { codeSendersSchema } from "./code-senders";
+import { linkSendersSchema } from "./link-senders";
 import { cardItemReferenceSchema, cardSiteDefaultsSchema } from "./card-defaults";
 
 export const localSettingsSchema = v.pipe(
@@ -181,6 +182,11 @@ export const localSettingsSchema = v.pipe(
      * them.
      */
     codeSenders: v.optional(codeSendersSchema),
+    /**
+     * Synced mail senders whose sign-in links the person chose to always open for a site
+     * (ADR 0092 amendment of 2026-12-24), listed and removed on the settings page.
+     */
+    linkSenders: v.optional(linkSendersSchema),
     /**
      * The default cards the person set (ADR 0035 amendment of 2026-12-11): one per site,
      * the top page's registrable domain, and one for all sites, each only the card item's

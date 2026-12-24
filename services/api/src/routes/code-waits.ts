@@ -1,4 +1,5 @@
 import {
+  codeWaitHoldQuerySchema,
   codeWaitRequestSchema,
   type CodeWaitRemoved,
   type CodeWaitStatus,
@@ -38,6 +39,11 @@ const waitParam = validate("param", v.strictObject({ id: v.pipe(v.string(), v.uu
   error: "not_found",
 });
 
+const holdQuery = validate("query", codeWaitHoldQuerySchema, {
+  status: 400,
+  error: "bad_request",
+});
+
 /**
  * Waits for a code or sign-in link sent to the person (ADR 0092). Only the page's site
  * and title, the site's learned senders from the owner's synced settings and the wait's
@@ -58,15 +64,18 @@ export const codeWaitRoutes = new Hono<ApiEnv>()
   /**
    * Held until the wait has something to report, or 25 seconds as the bound. A hold the
    * runtime cut short (the object restarted, was evicted or is overloaded) answers
-   * `waiting`, as the bound would, and the extension asks again.
+   * `waiting`, as the bound would, and the extension asks again. `seen` names the last change
+   * of the wait's candidate the device was given (ADR 0092 amendment of 2026-12-24).
    */
-  .get("/:id", waitParam, async (c) => {
+  .get("/:id", waitParam, holdQuery, async (c) => {
     const { ownerId, deviceId } = c.get("scope");
     let status: CodeWaitStatus | null;
     try {
       status = await codeWaitsOf(codeWaitsNamespace(c.executionCtx), ownerId).hold(
         deviceId,
         c.req.valid("param").id,
+        undefined,
+        c.req.valid("query").seen,
       );
     } catch (error) {
       if (!holdCutShort(error)) throw error;

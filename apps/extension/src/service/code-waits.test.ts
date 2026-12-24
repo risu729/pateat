@@ -2,6 +2,7 @@ import {
   createDefaultSettings,
   localSettingsSchema,
   type CodeSender,
+  type CodeWaitCandidate,
   type CodeWaitPlainValue,
 } from "@pateat/contracts";
 import * as v from "valibot";
@@ -12,6 +13,7 @@ import {
   CODE_WAIT_CLOCK_SLACK_MS,
   CODE_WAIT_HOLD_TIMEOUT_MS,
   MAX_CODE_WAIT_FAILURES,
+  chosenLinkDomains,
   createCodeWaits,
   learnedCodeWaitSenders,
   recipientFits,
@@ -168,7 +170,7 @@ function setup(
         heldArrived = resolve;
       }),
     release: (answer: Answer) => releaseHeld?.(answer),
-    seal: (value: CodeWaitPlainValue) => sealValue(publicKey!, WAIT_ID, value),
+    seal: (value: CodeWaitPlainValue | CodeWaitCandidate) => sealValue(publicKey!, WAIT_ID, value),
     gets: () => requests.filter((request) => request.method === "GET"),
   };
 }
@@ -876,6 +878,13 @@ describe("recipientFits", () => {
     ["person@example.com", "person@example.com", "fits"],
     [" Person@Example.com ", "person@example.COM", "fits"],
     ["other@example.com", "person@example.com", "differs"],
+    // A `To` header with a display name; one of several addresses is not compared.
+    ["Person Name <Person@example.com>", "person@example.com", "fits"],
+    ['"Name, Person" <person@example.com>', "person@example.com", "fits"],
+    ["<person@example.com>", "person@example.com", "fits"],
+    ["Person <other@example.com>", "person@example.com", "differs"],
+    ["other@example.com, Person <person@example.com>", "person@example.com", "unknown"],
+    ["person@example.com, other@example.com", "person@example.com", "unknown"],
     // A username that is not an email address, such as a handle or a number.
     ["person@example.com", "person", "unknown"],
     ["person@example.com", "+819012345678", "unknown"],
@@ -887,5 +896,105 @@ describe("recipientFits", () => {
     ["  ", " ", "unknown"],
   ] as const)("%j against %j: %s", (recipient, username, fits) => {
     expect(recipientFits(recipient, username)).toBe(fits);
+  });
+});
+
+// A link to the site from mail of another domain (ADR 0092 amendment of 2026-12-24).
+describe("a wait's candidate", () => {
+  const candidate: CodeWaitCandidate = {
+    kind: "candidate",
+    url: "https://luma.com/magic-link#synthetic-token",
+    recipient: "person@example.com",
+    domain: "mail.sender.example",
+  };
+  const waiting = (seq: number, value: unknown) =>
+    ({ status: 200, body: { status: "waiting", candidate: { seq, value } } }) as const;
+
+  it("is told as it changes, while the wait goes on for its own link", async () => {
+    const fixture = setup();
+    const handle = await registered(fixture, { kind: "link" });
+    const own = {
+      kind: "link",
+      url: "https://luma.com/own",
+      recipient: null,
+      sender: "luma.com",
+      channel: "email",
+      via: "site",
+    } as const;
+    fixture.answer(waiting(1, await fixture.seal(candidate)), HELD_WAITING, waiting(2, null), {
+      status: 200,
+      body: { status: "ready", value: await fixture.seal(own) },
+    });
+    const seen: (CodeWaitCandidate | undefined)[] = [];
+    const result = await fixture.waits.awaitCodeWait(handle, {
+      onCandidate: (value) => seen.push(value && { ...value }),
+    });
+    expect(seen).toEqual([candidate, undefined]);
+    expect(result).toEqual(own);
+    // Each request says which change it saw last, so the service holds it for the next.
+    expect(fixture.gets().map((request) => new URL(request.url).search)).toEqual([
+      "",
+      "?seen=1",
+      "?seen=1",
+      "?seen=2",
+    ]);
+  });
+
+  it("leaves requests for the wait's whole time however often the service may change it", async () => {
+    const fixture = setup({ start: EXPIRES - 600_000 });
+    const handle = await registered(fixture, { kind: "link" });
+    // `MAX_CANDIDATE_CHANGES` of the service, one withdrawal past it and the last one, each
+    // answered at once, then holds of 25 seconds until the wait's expiry.
+    const value = await fixture.seal(candidate);
+    const changes = Array.from({ length: 12 }, (_, index) => waiting(index + 1, value));
+    const holds = Array.from({ length: 24 }, () => HELD_WAITING);
+    fixture.answer(...changes, ...holds, { status: 200, body: { status: "expired" } });
+    const onCandidate = vi.fn();
+    const result = await fixture.waits.awaitCodeWait(handle, { onCandidate });
+    expect(result).toEqual({ status: "expired" });
+    expect(onCandidate).toHaveBeenCalledTimes(12);
+    expect(fixture.gets()).toHaveLength(37);
+  });
+
+  it("is never read as the wait's link, nor a link as a candidate", async () => {
+    const fixture = setup();
+    const handle = await registered(fixture, { kind: "link" });
+    const link = {
+      kind: "link",
+      url: "https://luma.com/own",
+      recipient: null,
+      sender: "luma.com",
+      channel: "email",
+      via: "site",
+    } as const;
+    fixture.answer(waiting(1, await fixture.seal(link)), {
+      status: 200,
+      body: { status: "ready", value: await fixture.seal(candidate) },
+    });
+    const onCandidate = vi.fn();
+    expect(await fixture.waits.awaitCodeWait(handle, { onCandidate })).toEqual({
+      status: "failed",
+      error: "unreadable",
+    });
+    expect(onCandidate.mock.calls).toEqual([[undefined]]);
+  });
+
+  it("names the site's newest always-open domains alone", () => {
+    const entry = (site: string, domain: string, minute: number) => ({
+      site,
+      domain,
+      addedAt: new Date(Date.UTC(2026, 11, 24, 6, minute)).toISOString(),
+    });
+    const many = Array.from({ length: 25 }, (_, index) =>
+      entry("luma.com", `s${index}.example`, index),
+    );
+    const domains = chosenLinkDomains(
+      [entry("other.example", "x.example", 59), ...many],
+      "luma.com",
+    );
+    expect(domains).toHaveLength(20);
+    expect(domains[0]).toBe("s24.example");
+    expect(domains).not.toContain("x.example");
+    expect(chosenLinkDomains(undefined, "luma.com")).toEqual([]);
   });
 });

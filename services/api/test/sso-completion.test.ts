@@ -15,6 +15,7 @@ import {
 import { textModel, textResult } from "../../../packages/inference/src/testing/fake-models";
 import { d1Backend } from "../src/recipes/backend";
 import { createDeviceToken, hashDeviceToken } from "../src/auth";
+import { countedJudgements, spendJudgements } from "./judgement-count";
 
 const origin = "https://rp.example.test";
 const modelBody = JSON.stringify({
@@ -77,16 +78,20 @@ async function setup() {
     },
   };
   let modelCalls = 0;
+  /** What the model answers; a test may change it. */
+  const reply: { result: unknown } = { result: { decision: "signed-in", marker: "logout" } };
   const model = textModel(async () => {
     modelCalls++;
-    return textResult(JSON.stringify({ result: { decision: "signed-in", marker: "logout" } }));
+    return textResult(JSON.stringify(reply));
   });
   const call: GenerationBackend["call"] = async <T>(
     input: GenerationCall<T>,
   ): Promise<GenerationCallResult<T>> => {
     const blocked = await input.gate?.(Date.now());
     if (blocked) return { status: "unavailable", reason: blocked };
-    if (input.device && input.device.responses.length === 0)
+    if (input.device && input.device.responses.length === 0) {
+      const uncounted = await input.beforeDeviceCall?.(Date.now());
+      if (uncounted) return { status: "unavailable", reason: uncounted };
       return {
         status: "device-call",
         call: {
@@ -95,6 +100,7 @@ async function setup() {
           body: modelBody,
         },
       };
+    }
     const refused = await input.beforeSend?.(Date.now());
     if (refused) return { status: "unavailable", reason: refused };
     return {
@@ -118,6 +124,9 @@ async function setup() {
     backend,
     generationBackend,
     judgements,
+    reply,
+    counted: () => countedJudgements(ownerId, recipeId),
+    spend: (count: number, at?: number) => spendJudgements(ownerId, recipeId, count, at),
     calls: () => modelCalls,
   };
 }
@@ -143,6 +152,7 @@ describe("dedicated SSO completion uses real local D1 persistence", () => {
     );
     // The page's one judgement of the day, kept with its verdict.
     expect(await h.judgements()).toEqual(["signed-in"]);
+    expect(await h.counted()).toBe(1);
     expect(h.calls()).toBe(1);
   });
   it("relays the call to the device and judges the page once, without replay", async () => {
@@ -152,8 +162,12 @@ describe("dedicated SSO completion uses real local D1 persistence", () => {
       deviceModel: { responses: [] },
     });
     expect(first).toMatchObject({ status: "model-call", call: { index: 0, body: modelBody } });
-    // The device has not called the model yet: nothing is judged or counted.
+    // The device has not called the model yet: nothing is judged. The request is counted
+    // before the device makes its call, and its later pass is answered though the day is
+    // full by then (ADR 0027 amendment of 2026-12-24).
     expect(await h.judgements()).toEqual([]);
+    expect(await h.counted()).toBe(1);
+    await h.spend(19);
     expect(h.calls()).toBe(0);
     const complete: SsoCompletionRequest = {
       ...h.request,
@@ -181,5 +195,120 @@ describe("dedicated SSO completion uses real local D1 persistence", () => {
     });
     expect(await h.judgements()).toEqual(["signed-in"]);
     expect(h.calls()).toBe(1);
+    expect(await h.counted()).toBe(20);
+  });
+  it("hands the device no call once the recipe's judgements of the day are spent", async () => {
+    const h = await setup();
+    await h.spend(20);
+    // Through the service's own calls: it never asks a model for a device's request.
+    for (const backend of [h.backend, h.generationBackend])
+      expect(
+        // oxlint-disable-next-line no-await-in-loop -- One request after another.
+        await judgeCompletion(backend, h.recipeId, {
+          ...h.request,
+          deviceModel: { responses: [] },
+        }),
+      ).toMatchObject({ status: "unavailable", reason: "judgement-limit" });
+    expect(await h.counted()).toBe(20);
+    expect(await h.judgements()).toEqual([]);
+  });
+  it("counts each return page and an `unclear` one judged again, up to the day's 20", async () => {
+    const h = await setup();
+    h.reply.result = { decision: "unclear" };
+    const judge = (observation: Partial<SsoCompletionRequest["observation"]> = {}) =>
+      judgeCompletion(h.generationBackend, h.recipeId, {
+        ...h.request,
+        observation: { ...h.request.observation, ...observation },
+      });
+    const other = {
+      candidates: [
+        ...h.request.observation.candidates,
+        {
+          id: "project",
+          role: "link" as const,
+          target: { by: "text" as const, value: "Project" },
+          label: "Project",
+        },
+      ],
+    };
+    /** Leaves the kept row as one judged on the UTC day before, as only then it is retaken. */
+    const yesterday = () =>
+      env.DB.prepare(
+        "UPDATE page_judgements SET judged_at = judged_at - 86400000 WHERE owner_id = ?",
+      )
+        .bind(h.ownerId)
+        .run();
+    expect(await judge()).toMatchObject({ status: "unclear" });
+    await yesterday();
+    expect(await judge(other)).toMatchObject({ status: "unclear" });
+    expect(h.calls()).toBe(2);
+    expect(await h.counted()).toBe(2);
+    await h.spend(17);
+    expect(await judge({ path: "/orders" })).toMatchObject({ status: "unclear" });
+    expect(await h.counted()).toBe(20);
+    // Full: neither another page nor the retaken one is sent, and the row keeps its verdict.
+    await yesterday();
+    for (const observation of [{ path: "/help" }, {}])
+      // oxlint-disable-next-line no-await-in-loop -- One request after another.
+      expect(await judge(observation)).toMatchObject({
+        status: "unavailable",
+        reason: "judgement-limit",
+      });
+    // The kept answer of the same page needs no judgement of the day.
+    expect(await judge(other)).toMatchObject({ status: "unavailable", reason: "already-judged" });
+    expect(h.calls()).toBe(3);
+    expect(await h.counted()).toBe(20);
+    expect(await h.judgements()).toEqual(["unclear", "unclear"]);
+    // The next day's count starts anew.
+    await env.DB.prepare(
+      "UPDATE judgement_requests SET judged_at = judged_at - 86400000 WHERE owner_id = ?",
+    )
+      .bind(h.ownerId)
+      .run();
+    expect(await judge()).toMatchObject({ status: "unclear" });
+    expect(await h.counted()).toBe(1);
+  });
+  it("lets one of the returns past the gate together take the day's last judgement", async () => {
+    const h = await setup();
+    h.reply.result = { decision: "unclear" };
+    await h.spend(19);
+    // Every request passes its gate before any goes on.
+    const requests = 4;
+    let arrived = 0;
+    let allGated!: () => void;
+    const gated = new Promise<void>((resolve) => {
+      allGated = resolve;
+    });
+    const backend: GenerationBackend = {
+      ...h.generationBackend,
+      call: (call) =>
+        h.generationBackend.call({
+          ...call,
+          gate: async (now) => {
+            const blocked = await call.gate?.(now);
+            if (++arrived === requests) allGated();
+            await gated;
+            return blocked;
+          },
+        }),
+    };
+    const answers = await Promise.all(
+      Array.from({ length: requests }, (_, index) =>
+        judgeCompletion(backend, h.recipeId, {
+          ...h.request,
+          observation: { ...h.request.observation, path: `/home-${index}` },
+        }),
+      ),
+    );
+    expect(answers.filter((answer) => answer?.status === "unclear")).toHaveLength(1);
+    expect(
+      answers.filter(
+        (answer) => answer?.status === "unavailable" && answer.reason === "judgement-limit",
+      ),
+    ).toHaveLength(requests - 1);
+    expect(h.calls()).toBe(1);
+    expect(await h.counted()).toBe(20);
+    // A return refused at its count takes no page's row.
+    expect(await h.judgements()).toEqual(["unclear"]);
   });
 });

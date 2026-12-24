@@ -155,8 +155,13 @@ describe("a verification page that shows one matching account's username", () =>
     await vi.waitFor(() => expect(confirmations()).toHaveLength(1));
     await settled(h);
     expect(passwordReads(h)).toEqual([otherItemId]);
-    expect(usernames).toHaveBeenCalledTimes(1);
-    expect(usernames.mock.calls[0]![0].map(({ itemId: id }) => id)).toEqual([itemId, otherItemId]);
+    // To choose the account and for the page's signs in the log, always both in one read.
+    const pair = [itemId, otherItemId];
+    expect(usernames.mock.calls.map(([reads]) => reads.map(({ itemId: id }) => id))).toEqual([
+      pair,
+      pair,
+      pair,
+    ]);
   });
 
   it.each<[string, PageUsernameSource]>([

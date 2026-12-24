@@ -1,4 +1,5 @@
 import {
+  type DeviceModel,
   type GenerationUnavailableReason,
   type LoginRecipe,
   type SyncRecipeChange,
@@ -10,20 +11,42 @@ export const ATTEMPT_WINDOW_MS = 10 * 60 * 1000;
 /** Room required before paying for a new page's recipe generation. */
 export const MIN_GENERATION_RECIPE_ROOM_BYTES = 32 * 1024;
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** Judgements per recipe per UTC day, whatever the path (owner, ADR 0027). */
+/**
+ * Judge requests per recipe per UTC day, whatever the path and the verdict (owner, ADR
+ * 0027); each counts once, however many model calls its fallbacks make.
+ */
 export const JUDGEMENTS_PER_RECIPE_DAY = 20;
 export const utcDayStart = (now: number) => now - (now % DAY_MS);
 /**
- * The recipe's judgements of the UTC day of `now`: the pages judged and kept, and those
- * judged afresh (`rejudge`), which nothing keeps (ADR 0029 amendment of 2026-12-10).
+ * One judge request's place in the recipe's judgements of the UTC day (ADR 0027 amendment
+ * of 2026-12-24). A request is counted just before its first model call: where the model is
+ * asked here, in `beforeSend`; for a device's own key, before the device is handed its
+ * first call, since `beforeSend` runs only once it has made them all. A device's later
+ * passes carry its responses: that request is counted already, so the limit no longer
+ * stops it and its paid calls are used.
  */
-export async function judgementsToday(backend: GenerationBackend, recipeId: string, now: number) {
-  const since = utcDayStart(now);
-  const [judged, rejudged] = await Promise.all([
-    backend.judgementsSince(recipeId, since),
-    backend.rejudgesSince(recipeId, since),
-  ]);
-  return judged + rejudged;
+export function judgementQuota(
+  backend: GenerationBackend,
+  recipeId: string,
+  device: DeviceModel | undefined,
+) {
+  const counted = device !== undefined && device.responses.length > 0;
+  /** Counts the request unless the day is full; whether it was counted. */
+  const reserve = (now: number) =>
+    backend.reserveJudgement(recipeId, now, {
+      since: utcDayStart(now),
+      limit: JUDGEMENTS_PER_RECIPE_DAY,
+    });
+  return {
+    /** Whether the day still has room for this request, or already counts it. */
+    hasRoom: async (now: number) =>
+      counted ||
+      (await backend.judgementsSince(recipeId, utcDayStart(now))) < JUDGEMENTS_PER_RECIPE_DAY,
+    /** For `beforeSend`: a device's request was counted when it was handed its first call. */
+    reserveSend: async (now: number) => device !== undefined || (await reserve(now)),
+    /** For `beforeDeviceCall`. */
+    reserveDeviceCall: reserve,
+  };
 }
 
 /**

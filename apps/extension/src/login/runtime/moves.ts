@@ -23,7 +23,8 @@ import { type LoginReport } from "./report";
 import { report, send, spinning, spend, reportAttempt } from "./attempt";
 import { frameKey, markerProof, branchOf } from "./steps";
 import { usernameShape, readUsernames, hideUsernames } from "./markers";
-import { generationSlotsFor, usernameReads, judgeSlots } from "./generation-scope";
+import { judgedReads, judgeSlots } from "./generation-scope";
+import { pageUsernames } from "./field-read";
 import { SITE_MOVE_READINGS, SIGN_IN_RECHECK_MS, SITE_MOVE_MS } from "./constants";
 import { tabAttempt } from "./hold";
 import { siteWaitOver, terminal, watchOver } from "./attempt-state";
@@ -175,16 +176,14 @@ export async function judgeMove(
   // The login's own username's shape, for the judge's slots, from the value already read.
   const shape = usernameShape(rt, { complete: true }, username ? [username] : []);
   // The usernames of the items that match the page are hidden too, as for any judged page.
-  const scope = await generationSlotsFor(rt, live).catch(() => undefined);
+  const matching = await judgedReads(rt, live);
   const others = await readUsernames(
     rt,
-    document.origin,
-    scope
-      ? usernameReads(rt, scope).filter(
-          ({ connection, itemId }) =>
-            connection.id !== record.account.connectionId || itemId !== record.account.itemId,
-        )
-      : [],
+    live,
+    matching?.reads.filter(
+      ({ connection, itemId }) =>
+        connection.id !== record.account.connectionId || itemId !== record.account.itemId,
+    ),
   );
   const hidden = hideUsernames(rt, observation, others && [username, ...others], live);
   if (stale()) return false;
@@ -706,13 +705,15 @@ export async function frameLeftInPlace(rt: Runtime, tab: { id?: number | undefin
 }
 
 /**
- * The username of a login's own account, for the E2 comparison on the page its tab moved
- * to (ADR 0022), read with the settings the login was authorized with. `undefined` when
- * the settings changed since, or the item has no username or it cannot be read.
+ * The username of a login's own account, for the E2 comparison on `live`, the page its tab
+ * moved to (ADR 0022), read with the settings the login was authorized with. `undefined`
+ * when the settings changed since, or the item has no username or it cannot be read; a
+ * vault that is not local reads it only while the item matches that page.
  */
 export async function moveUsername(
   rt: Runtime,
   record: LoginAttemptMetadata,
+  live: LiveDocument,
 ): Promise<string | undefined> {
   const snapshot = await rt.settings.handle({ version: 1, type: "settings.get" });
   if (!snapshot.ok || !onlyChoicesSince(snapshot.snapshot, record.policyRevision)) return undefined;
@@ -721,6 +722,10 @@ export async function moveUsername(
   const fieldId = connection && loginUsernameFieldId(connection, itemId);
   if (!connection || !fieldId) return undefined;
   try {
+    if (rt.usernames) {
+      const [username] = await Array.fromAsync(pageUsernames(rt, live, [{ connection, itemId }]));
+      return username || undefined;
+    }
     return (await rt.fields({ account: record.account, connection, fieldId })) || undefined;
   } catch {
     return undefined;

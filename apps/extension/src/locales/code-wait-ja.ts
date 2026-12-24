@@ -67,4 +67,26 @@ export const codeWaitJa = {
   "Pateat had already left the page to you": "Pateat はこのページをすでに手動に任せていました",
   "the login had ended before Pateat could open it":
     "Pateat が開く前に、このログインは終わっていました",
+  "Pateat: a sign-in link for {{host}} arrived from {{sender}}. Click to choose whether to open it.":
+    "Pateat：{{sender}} から {{host}} のログイン用リンクが届きました。クリックすると、開くかどうかを選べます。",
+  "A sign-in link for {{host}} arrived from {{sender}}. Pateat opens it only if you say so.":
+    "{{sender}} から {{host}} のログイン用リンクが届きました。ボタンを押すまで Pateat は開きません。",
+  "Open the sign-in link": "ログイン用リンクを開く",
+  "Always open from this sender": "この差出人からのリンクはいつも開く",
+  "With Always open, Pateat opens sign-in links for {{site}} from {{sender}} without asking, on all your devices. It opens a link from anyone who can send mail from this domain. You can undo this in Settings.":
+    "「いつも開く」を選ぶと、{{sender}} から届く {{site}} のログイン用リンクを、すべての端末で確認なしに開きます。このドメインからメールを送れる人なら、誰のリンクでも開きます。設定で取り消せます。",
+  "Opening the sign-in link…": "ログイン用リンクを開いています…",
+  "Pateat opened the sign-in link.": "ログイン用リンクを開きました。",
+  "Pateat opened the sign-in link and will open those from {{sender}} without asking.":
+    "ログイン用リンクを開きました。次からは、{{sender}} から届くものを確認なしに開きます。",
+  "Pateat opened the sign-in link but could not save your choice. It will ask again next time.":
+    "ログイン用リンクは開きましたが、「いつも開く」は保存できませんでした。次もまた確認します。",
+  "This sign-in link can no longer be opened here. Pateat opened nothing.":
+    "このログイン用リンクは、もうここでは開けません。何も開きませんでした。",
+  "Pateat could not say whether the sign-in link opened. Check the page.":
+    "ログイン用リンクを開けたかどうか確認できませんでした。ページを確かめてください。",
+  "Pateat could not tell whether it was sent to this account's address":
+    "このアカウントのアドレスに送られたものか確認できませんでした",
+  "its sender is no longer one whose links always open":
+    "その差出人は「いつも開く」から外されていました",
 } satisfies Record<keyof typeof codeWaitEn, string>;

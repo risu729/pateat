@@ -4,6 +4,7 @@ export * from "./settings/detail-link-identity";
 export * from "./settings/card-defaults";
 export * from "./settings/sso-mappings";
 export * from "./settings/code-senders";
+export * from "./settings/link-senders";
 export * from "./settings/vault-policy";
 export * from "./settings/site-policy";
 export * from "./settings/page-permissions";

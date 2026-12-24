@@ -6,7 +6,7 @@ import {
   type LoginObservation,
   type LoginTarget,
 } from "@pateat/contracts";
-import type { ValidatedPagePlan } from "./plan";
+import type { ValidatedPagePlan } from "./plan/types";
 
 /**
  * The button a generated start-page plan named as sending a sign-in code or link to the

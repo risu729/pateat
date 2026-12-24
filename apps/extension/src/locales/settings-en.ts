@@ -36,6 +36,8 @@ export const settingsEn = {
     "a provider mapping for an SSO method was saved or removed",
   "a sender of sign-in codes was learned for a site":
     "a sender of sign-in codes was learned for a site",
+  "a sender was allowed to open sign-in links for a site":
+    "a sender was allowed to open sign-in links for a site",
   "a default card was set or cleared in the toolbar popup":
     "a default card was set or cleared in the toolbar popup",
   "a site was set to hand its passkey requests to the browser":
@@ -375,4 +377,14 @@ export const settingsEn = {
     "Fill only leaves buttons, verification codes and software keyboards to you. A popup account choice still logs in with presses. Verification pages use the account Pateat confirmed in this tab, or the one you choose with Fill; Off leaves them alone. Card forms fill only when you press Fill in this popup.",
   "Edit profile defaults and site rules": "Edit profile defaults and site rules",
   "Page behavior saved.": "Page behavior saved.",
+  "Sign-in links": "Sign-in links",
+  "A sign-in link that a site sends from another domain opens only after you say so in the popup. Pateat opens links from the senders below without asking, only for the site shown. Applies on all your devices.":
+    "A sign-in link that a site sends from another domain opens only after you say so in the popup. Pateat opens links from the senders below without asking, only for the site shown. Applies on all your devices.",
+  "Senders whose links always open ({{count}} of {{max}})":
+    "Senders whose links always open ({{count}} of {{max}})",
+  "Links from {{sender}}": "Links from {{sender}}",
+  "Stop always opening links for {{site}} from {{sender}}":
+    "Stop always opening links for {{site}} from {{sender}}",
+  'None. Add one with "Always open from this sender" in the popup when a sign-in link arrives.':
+    'None. Add one with "Always open from this sender" in the popup when a sign-in link arrives.',
 } as const;

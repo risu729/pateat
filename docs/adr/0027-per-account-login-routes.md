@@ -15,7 +15,10 @@ separate declarative entry generation are implemented in the
 Its item fact, route order, custom-field offers and model input are amended on
 2026-11-07 by
 [ADR 0085](0085-one-item-for-native-and-sso-login.md)
-([amendment](#amendment-2026-11-07-one-item-for-password-and-sso)). Amends
+([amendment](#amendment-2026-11-07-one-item-for-password-and-sso)). How the 20
+judgements a recipe has a UTC day are counted is amended on 2026-12-24
+([amendment](#amendment-2026-12-24-every-judge-request-counts-toward-the-days-20)).
+Amends
 [ADR 0007](0007-existing-passkey-assertions.md) and
 [ADR 0021](0021-account-choice-outside-settings.md) (which item answers a
 passkey request during a login), [ADR 0010](0010-inference-field-hints.md) and
@@ -443,7 +446,9 @@ These rules work from any account, in any order.
 - **Limits:** each recipe revision and page path is judged at most once per
   judge prompt version (its instructions and output schema, not the local checks
   that keep a handler); at most 20 judgements per recipe per day (UTC), whatever
-  the path (owner, 13:45 UTC); and the existing $5 a day and $100 a month.
+  the path (owner, 13:45 UTC; counted as the
+  [amendment of 2026-12-24](#amendment-2026-12-24-every-judge-request-counts-toward-the-days-20)
+  says); and the existing $5 a day and $100 a month.
   Judging again after the judge changes was added on 2026-10-12, after Resend's
   code page, judged `challenge`, kept answering `judged-challenge` on the same
   revision and never got its `totp` handler. (That note first said Resend splits
@@ -1940,13 +1945,13 @@ for the person:
 Decision:
 
 - The service's split code (`splitCodeInputs` in
-  `packages/contracts/src/observation.ts`) also takes the extension's shape of
-  2026-11-04: every fill-role input of the form, 6 to 8, none located by its
-  text, the first marked `one-time-code` without a `maxlength`, each a text
-  input with `inputmode="numeric"`, or a `tel` or `number` input, without a
-  `maxlength` or with 1, and with no `autocomplete` but `off` or
-  `one-time-code`. The handler names the first; the login types one digit per
-  input as before.
+  `packages/contracts/src/observation/code-fields.ts`) also takes the
+  extension's shape of 2026-11-04: every fill-role input of the form, 6 to 8,
+  none located by its text, the first marked `one-time-code` without a
+  `maxlength`, each a text input with `inputmode="numeric"`, or a `tel` or
+  `number` input, without a `maxlength` or with 1, and with no `autocomplete`
+  but `off` or `one-time-code`. The handler names the first; the login types one
+  digit per input as before.
 - The service sees the inputs only as the page's description shows them, so the
   extension's split rule now reads them the same way: a `maxlength` of 0 or past
   1024, or any on a number input, counts as none; an input's `autocomplete` is
@@ -2064,14 +2069,14 @@ the service dropped the code (`totpDropped: "not-code-field"`), since
 
 Decision:
 
-- `judgedCodeInput` (`packages/contracts/src/observation.ts`) also takes a text
-  input whose description shows no `inputmode` or `text`, under the same other
-  rules: no `maxlength` shown, no `autocomplete` but `off`. `inputmode` values
-  that name another kind of value (`tel`, `email`, `url`, `search`, `decimal`)
-  or no keyboard (`none`) still refuse it. The extension's TOTP fill rule
-  (`acceptsSecret` for `otp`, its `unlimitedTextInput`) takes the same input,
-  reading `inputmode` as the description does: a value it does not describe
-  counts as none.
+- `judgedCodeInput` (`packages/contracts/src/observation/code-fields.ts`) also
+  takes a text input whose description shows no `inputmode` or `text`, under the
+  same other rules: no `maxlength` shown, no `autocomplete` but `off`.
+  `inputmode` values that name another kind of value (`tel`, `email`, `url`,
+  `search`, `decimal`) or no keyboard (`none`) still refuse it. The extension's
+  TOTP fill rule (`acceptsSecret` for `otp`, its `unlimitedTextInput`) takes the
+  same input, reading `inputmode` as the description does: a value it does not
+  describe counts as none.
 - Nothing else of the amendment of 2026-11-07 changes: such an input is a code
   field only when the judge names it on a page it judges `challenge`, and
   `isCodeField` is unchanged, so it makes no page a code page and the service
@@ -2472,17 +2477,17 @@ typed the code.
 
 Decision:
 
-- `judgedCodeInput` (`packages/contracts/src/observation.ts`) also takes such a
-  text input whose described `maxlength` is 6 to 10, under the same other rules:
-  no `inputmode` but `text` or `numeric`, no `autocomplete` but `off`. 6 is the
-  shortest code `totpCodeRefusal` keeps (`code-too-short`) and 10 the longest
-  `maxlength` of a short numeric code input (`isCodeField`); a plain text input
-  limited to fewer characters takes no code, and one limited to more, such as a
-  name or a username field's 64, is limited past a code. The extension's TOTP
-  fill rule (`acceptsSecret` for `otp`, its `judgedTextInput`, renamed from
-  `unlimitedTextInput`) takes the same input, and the fill still checks that the
-  `maxlength` holds the code, so an item's 8-digit code is refused in a field of
-  6.
+- `judgedCodeInput` (`packages/contracts/src/observation/code-fields.ts`) also
+  takes such a text input whose described `maxlength` is 6 to 10, under the same
+  other rules: no `inputmode` but `text` or `numeric`, no `autocomplete` but
+  `off`. 6 is the shortest code `totpCodeRefusal` keeps (`code-too-short`) and
+  10 the longest `maxlength` of a short numeric code input (`isCodeField`); a
+  plain text input limited to fewer characters takes no code, and one limited to
+  more, such as a name or a username field's 64, is limited past a code. The
+  extension's TOTP fill rule (`acceptsSecret` for `otp`, its `judgedTextInput`,
+  renamed from `unlimitedTextInput`) takes the same input, and the fill still
+  checks that the `maxlength` holds the code, so an item's 8-digit code is
+  refused in a field of 6.
 - A plain text input without a `maxlength` already took the judge's code, and
   one whose `maxlength` fits a code is no less likely to be the code field; the
   judge's answer, from the page's headings and labels, is what names either a
@@ -2809,6 +2814,67 @@ Decision (the owner's choice; the details are an agent's):
 - A login watched after a result read as unknown (`watch-abandoned`), one that
   stopped after a submission for another reason, a rejected one, a fill-only
   login and a login in a frame still make the tab ask, as before.
+
+## Amendment 2026-12-24: every judge request counts toward the day's 20
+
+The day's count was the number of the recipe's `page_judgements` rows taken that
+day, plus the request log's `rejudge` calls. A page judged again overwrites its
+row, so ten requests for one `optional` page counted as one, and a site whose
+pages are often `optional`, `partial` or `challenge` could send far more than 20
+requests a day ([issue #1460](https://github.com/risu729/pateat/issues/1460)).
+Requests that ran at once each found the same room and passed the limit
+together. For a device's own key, which makes its model calls before the service
+writes anything, nothing bounded how many it was handed.
+
+The owner decided (decision card, 2026-12-24 14:16 UTC) to fix the count now, in
+a change of its own. The limit stays 20 a recipe a UTC day. The details are an
+agent's:
+
+- **One row per request.** `judgement_requests` holds the owner, the recipe and
+  the time of each request sent to the judge, whatever its verdict and whichever
+  row that verdict overwrites. A device without a pairing keeps the same entries
+  as `judgementRequests` in `pateat.device-generation.v1`. Earlier days' entries
+  go when the next one is written.
+- **Checked and written in one step** (`reserveJudgement`), just before the
+  request's first model call. Of the requests that pass the gate together at 19,
+  one is sent and the others answer `judgement-limit`, so a day never holds more
+  than 20.
+- **A request counts once**, however many model calls it makes: another model
+  after a refusal, or the standard speed after a fast call. It stays counted
+  when its call fails, and when another request took the page's row meanwhile. A
+  request the role refuses before sending (`input-too-large`), or one answered
+  from a kept row, counts nothing.
+- **A paired device's own key**
+  ([ADR 0040](0040-running-without-the-service.md)) is counted before it is
+  handed the request's first call (`beforeDeviceCall`). Its later passes carry
+  the responses it already paid for, so they are neither counted again nor
+  refused for the limit. The service cannot see whether the device makes the
+  call, so a request it was handed counts even when the device's own spend limit
+  then stops it.
+- **Return pages and stops count too**, as before: the SSO judge
+  ([ADR 0026](0026-sign-in-through-identity-providers.md)), a stop's page and a
+  page judged afresh with `rejudge`
+  ([ADR 0029](0029-local-sign-in-state.md#amendment-a-closed-sign-in-dialog-2026-12-10))
+  draw from the same 20. Once they are spent, a request with `rejudge` is still
+  answered as without the flag.
+- **Deleting the request log keeps the count.** It used to give back the day's
+  `rejudge` calls. The rows hold no page data, only the recipe's ID and a time,
+  and go with the next day's first request. A device without a pairing keeps its
+  count with its record of generated recipes, so deleting its kept recipes, or
+  keeping the synced ones on unpairing, still clears it
+  ([ADR 0040](0040-running-without-the-service.md)).
+
+A site that shows many pages which are judged again now reaches 20 sooner. For
+the rest of that UTC day its undecided pages answer `judgement-limit`, which
+completes a login unconfirmed or leaves the page to the person, as
+[ADR 0029](0029-local-sign-in-state.md) says; kept verdicts and learned markers
+still answer without a judgement. The day of the deployment starts from zero,
+since the old rows cannot say how many requests they stand for.
+
+Not chosen: a counter on each `page_judgements` row, since rows of older
+revisions are deleted, a `rejudge` keeps none, and each row's day would need its
+own reset; counting the request log's rows, which are one per model call, are
+written after the call, and are the owner's to delete.
 
 ## Amendment 2026-12-24: a sent code of four or five inputs, some without a name
 

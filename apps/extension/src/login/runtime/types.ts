@@ -560,6 +560,8 @@ type GenerationScope = {
   catalog: VaultCatalog;
   /** Every enabled connection answered and every item's URI rules were evaluated. */
   complete: boolean;
+  /** An enabled connection did not answer, so an account it holds may match too. */
+  unavailable?: true;
   /**
    * An item that matches the page (or may) was left out as one this device may not use
    * (`findLiveSiteCandidates`). A connection this device does not use is never searched.
@@ -568,7 +570,7 @@ type GenerationScope = {
 };
 
 export /** The items that matched a page and the settings they were matched under. */
-type VaultMatch = Pick<GenerationScope, "items" | "settings" | "catalog">;
+type VaultMatch = Pick<GenerationScope, "items" | "settings" | "catalog" | "unavailable">;
 
 export type Choice = {
   connectionId: string;

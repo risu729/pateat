@@ -2,6 +2,7 @@ import { completionPromptVersion } from "@pateat/inference";
 import { builtInLoginSlots } from "@pateat/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { judgedInputs } from "@pateat/generation";
+import { countedJudgements, spendJudgements } from "../judgement-count";
 import type { PageJudgementContext, Device } from "./context";
 
 export function registerJudgementQuotaHandlerCases({
@@ -106,35 +107,39 @@ export function registerJudgementQuotaHandlerCases({
     expect((await complete(device, change.recipeId, 2, big)).body).toEqual(refused);
     expect(state.sent).toHaveLength(calls);
     expect(await judgements(device)).toEqual([]);
+    expect(await countedJudgements(device.ownerId, change.recipeId)).toBe(0);
   });
 
   it("judges a recipe at most 20 times a UTC day, whatever the path", async () => {
     const device = await owner();
     const change = await twoPageRecipe(device);
+    // The day's first requests, so that only its last ones go through the model.
+    await spendJudgements(device.ownerId, change.recipeId, 16);
     const calls = state.sent.length;
-    for (let index = 0; index < 20; index++)
-      // oxlint-disable-next-line no-await-in-loop -- Synthetic rows, inserted in order.
-      await seed(device, change.recipeId, 1, `/p${index}`, dayStart() + index);
+    for (let index = 0; index < 4; index++) {
+      state.replies.push(judgeReply({ decision: "rejected" }));
+      expect(
+        // oxlint-disable-next-line no-await-in-loop -- Each page is judged on its own.
+        (await complete(device, change.recipeId, 2, { ...homePage, path: `/p${index}` })).body,
+      ).toEqual({ version: 1, status: "rejected" });
+    }
     expect((await complete(device, change.recipeId, 2)).body).toEqual({
       version: 1,
       status: "unavailable",
       reason: "judgement-limit",
     });
-    expect(state.sent).toHaveLength(calls);
+    expect(state.sent).toHaveLength(calls + 4);
   });
 
-  it("counts only this recipe's judgements of the current UTC day", async () => {
+  it("counts only this owner's judgements of this recipe in the current UTC day", async () => {
     const device = await owner();
+    const other = await owner();
     const change = await twoPageRecipe(device);
-    for (let index = 0; index < 19; index++)
-      // oxlint-disable-next-line no-await-in-loop -- Synthetic rows, inserted in order.
-      await seed(device, change.recipeId, 2, `/today-${index}`, dayStart() + index);
-    for (let index = 0; index < 5; index++) {
-      // oxlint-disable-next-line no-await-in-loop -- Synthetic rows, inserted in order.
-      await seed(device, change.recipeId, 2, `/yesterday-${index}`, dayStart() - 1 - index);
-      // oxlint-disable-next-line no-await-in-loop -- Synthetic rows, inserted in order.
-      await seed(device, "gen-other", 1, `/other-${index}`, dayStart() + index);
-    }
+    await spendJudgements(device.ownerId, change.recipeId, 19, dayStart());
+    await spendJudgements(device.ownerId, change.recipeId, 20, dayStart() - 1);
+    await spendJudgements(device.ownerId, "gen-other", 20, dayStart());
+    // Two owners' recipes of one page have one ID.
+    await spendJudgements(other.ownerId, change.recipeId, 20, dayStart());
     state.replies.push(judgeReply({ decision: "rejected" }));
     expect((await complete(device, change.recipeId, 2)).body).toEqual({
       version: 1,
@@ -144,6 +149,10 @@ export function registerJudgementQuotaHandlerCases({
     expect(
       (await complete(device, change.recipeId, 2, { ...homePage, path: "/welcome" })).body,
     ).toMatchObject({ reason: "judgement-limit" });
+    // Yesterday's counts went with that 20th; the others stay.
+    expect(await countedJudgements(device.ownerId, change.recipeId)).toBe(20);
+    expect(await countedJudgements(device.ownerId, "gen-other")).toBe(20);
+    expect(await countedJudgements(other.ownerId, change.recipeId)).toBe(20);
   });
 
   it("purges older revisions' and judges' judgements once their day is over", async () => {

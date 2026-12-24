@@ -41,11 +41,11 @@ export function readField(
 
 /**
  * The login usernames of accounts that match `live`'s page, for a comparison with what the
- * page shows, in the order of `reads`; `undefined` for one that cannot be read. The local
- * vault's are read one at a time, each only once the caller asks for it. A remote source
- * reads all of them together while `wanted`. When that read fails, or the caller still
- * compares once a login's operation would have expired, this throws a `RemoteReadError`:
- * a connection may have been revoked, so the caller compares nothing more.
+ * page shows or for hiding them from it, in the order of `reads`; `undefined` for one that
+ * cannot be read. The local vault's are read one at a time, each only once the caller asks for
+ * it. A remote source reads all of them together while `wanted`. When that read fails, or the
+ * caller still compares once a login's operation would have expired, this throws a
+ * `RemoteReadError`: a connection may have been revoked, so the caller compares nothing more.
  */
 export async function* pageUsernames(
   rt: Runtime,

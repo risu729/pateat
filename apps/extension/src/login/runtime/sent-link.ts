@@ -1,15 +1,9 @@
+import { opensLinksFrom } from "@pateat/contracts";
 import { registrableSite } from "@pateat/contracts/site";
 import { browser } from "wxt/browser";
-import {
-  learnedCodeWaitSenders,
-  recipientFits,
-  type CodeWaitResult,
-} from "../../service/code-waits";
-import { observedPath } from "../../observation/path";
-import { loginUsernameFieldId, RemoteReadError } from "../vault";
-import { readField } from "./field-read";
-import { terminal } from "./attempt-state";
-import { allowed } from "./plan-2";
+import { learnedCodeWaitSenders, type CodeWaitResult } from "../../service/code-waits";
+import { holdSentCode, offerLink } from "./link-offer";
+import { linkFits, recipientOf, scopedRun, tabOnPage, type SentLinkScope } from "./link-scope";
 import { forgetResult, registerSentCode, reportWait, type SentCodeWait } from "./sent-code";
 import { noticeSentCode, showSentCode, unusedNotice } from "./sent-code-shown";
 import type { CodeNoticeReason } from "../code-wait-wire";
@@ -22,77 +16,26 @@ import type { Runtime } from "./state";
 // opened in the login's own tab, with `chrome.tabs.update`, and only while that tab still
 // shows the same document of the link's page on the same site; nothing is pressed on the
 // page it opens, which the watched login reads as after any move (ADR 0029). The link is
-// never logged, never opened in another tab, opened at most once and blanked after use.
-
-/** Where the link may be opened: the login, its tab and the link page's document. */
-export type SentLinkScope = {
-  attemptId: string;
-  tabId: number;
-  documentId: string;
-  origin: string;
-  path: string;
-  site: string;
-};
+// never logged, never opened in another tab, opened at most once and blanked after use. A
+// link from another domain's mail is `link-offer.ts`'s.
 
 /** Why a link that came was not opened, as the popup's notice names it. */
 type Refusal = Extract<
   CodeNoticeReason,
-  "recipient-differs" | "recipient-unread" | "unreadable" | "unwatched" | "ended"
+  | "recipient-differs"
+  | "recipient-unread"
+  | "recipient-unknown"
+  | "sender-removed"
+  | "unreadable"
+  | "unwatched"
+  | "ended"
 >;
-
-/**
- * The login, still the same one in the scope's tab, still watched on the link page's own
- * document, or undefined.
- */
-function scopedRun(rt: Runtime, scope: SentLinkScope): Execution | undefined {
-  const run = rt.attempts.get(scope.tabId);
-  if (!run || run.metadata.id !== scope.attemptId || terminal(run.metadata)) return undefined;
-  if (run.metadata.state !== "watching") return undefined;
-  const { document } = run.live;
-  return document.documentId === scope.documentId &&
-    document.frameId === 0 &&
-    document.tabId === scope.tabId &&
-    document.origin === scope.origin
-    ? run
-    : undefined;
-}
-
-/** Whether the scope's tab still shows the link page's origin and path. */
-async function tabOnPage(scope: SentLinkScope): Promise<boolean> {
-  const tab = await browser.tabs.get(scope.tabId).catch(() => undefined);
-  const shown = tab?.url === undefined ? undefined : URL.parse(tab.url);
-  return (
-    shown !== undefined &&
-    shown !== null &&
-    shown.origin === scope.origin &&
-    // The scope's path is the handler's, as observed (ADR 0039): a token segment of the
-    // page's own path, as `/login/check-email/<uuid>`, reads as one there.
-    observedPath(shown.pathname) === scope.path &&
-    registrableSite(shown.origin) === scope.site
-  );
-}
-
-/**
- * Whether the link may sign in to the scope's site: an https URL without user info whose
- * host has the site, or a learned email sender itself, as its registrable domain, as the
- * service matched it (ADR 0092, Matching). Checked again here, as the service is not the
- * only safeguard.
- */
-export function linkFits(url: string, site: string, learned: readonly string[]): boolean {
-  const parsed = URL.parse(url);
-  if (!parsed || parsed.protocol !== "https:" || parsed.username !== "" || parsed.password !== "")
-    return false;
-  const found = registrableSite(parsed.origin);
-  if (!found) return false;
-  return (
-    found === site || learned.some((sender) => sender.toLowerCase().replace(/\.$/u, "") === found)
-  );
-}
 
 /**
  * Why the link may not be opened now, or undefined when it may: the login ended or left the
  * link page, the link is not of the site, or it was sent to another address than the item's
- * username. The username is read from the vault only now, and dropped at once.
+ * username. A link of a sender the person chose to always open (`chosen`) is checked as
+ * strictly as one they are asked about: a host of the site itself, and that username.
  */
 async function refusal(
   rt: Runtime,
@@ -104,33 +47,26 @@ async function refusal(
   if (!run) return "unwatched";
   // Only a link of mail the service matched by its site or a learned sender is opened: the
   // model check gives a code alone, so a link through it is refused as not the site's.
-  if (result.via === "model") return "unreadable";
+  // A link of a sender the person chose to always open is its own step's, whatever the code
+  // beside it met (ADR 0092 amendment of 2026-12-24).
+  const chosen = result.kind !== "code" && result.chosen === true;
+  if (result.via === "model" && !chosen) return "unreadable";
   const settings = await rt.settings
     .handle({ version: 1, type: "settings.get" })
     .catch(() => undefined);
-  const learned = settings?.ok
-    ? learnedCodeWaitSenders(settings.snapshot.settings.codeSenders, scope.site).email
-    : [];
+  const senders = settings?.ok ? settings.snapshot.settings : undefined;
+  // The choice is read again: a sender taken off the list meanwhile opens nothing.
+  if (chosen && !opensLinksFrom(senders?.linkSenders, scope.site, result.sender ?? null))
+    return "sender-removed";
+  const learned = chosen ? [] : learnedCodeWaitSenders(senders?.codeSenders, scope.site).email;
   if (!linkFits(url, scope.site, learned)) return "unreadable";
-  const authorized = await allowed(rt, run);
-  if (!authorized || scopedRun(rt, scope) !== run) return "ended";
-  const fieldId = loginUsernameFieldId(authorized.connection, run.metadata.account.itemId);
-  let unread = false;
-  let username = fieldId
-    ? await readField(rt, run, {
-        account: run.metadata.account,
-        connection: authorized.connection,
-        fieldId,
-      }).catch((error: unknown) => {
-        unread = error instanceof RemoteReadError;
-        return undefined;
-      })
-    : undefined;
+  const recipient = await recipientOf(rt, scope, result.recipient);
+  if (recipient === "ended") return "ended";
   // An address that a remote vault did not give leaves the link closed.
-  if (unread) return "recipient-unread";
-  const fits = username ? recipientFits(result.recipient, username) : "unknown";
-  username = "";
-  if (fits === "differs") return "recipient-differs";
+  if (recipient === "unread") return "recipient-unread";
+  if (recipient === "differs") return "recipient-differs";
+  // A link that no one was asked about is opened only when it was surely sent to the account.
+  if (chosen && recipient !== "fits") return "recipient-unknown";
   if (scopedRun(rt, scope) !== run || !(await tabOnPage(scope))) return "unwatched";
   return scopedRun(rt, scope) === run ? undefined : "unwatched";
 }
@@ -146,13 +82,17 @@ const holding = new WeakSet<SentCodeWait>();
 async function holdSentLink(rt: Runtime, wait: SentCodeWait, scope: SentLinkScope) {
   if (!rt.codeWaits || wait.ended || wait.delivered || holding.has(wait)) return;
   holding.add(wait);
-  const held =
-    wait.result ?? rt.codeWaits.awaitCodeWait(wait.handle, { signal: wait.controller.signal });
+  wait.scope = scope;
+  // One that came before the login reached this page is offered now.
+  void offerLink(rt, wait);
+  const held = wait.result ?? holdSentCode(rt, wait);
   wait.result = held;
   const result = await held;
   if (wait.result === held) delete wait.result;
   wait.arrived = true;
   showSentCode(rt, wait, false);
+  // The person opened the link they were asked about, and the wait ended with that.
+  if (wait.removed && "status" in result) return;
   const waitedMs = Math.max(0, Date.now() - wait.registeredAt);
   const log = (outcome: "opened" | "ended", reason?: string) =>
     reportLink(rt, scope, outcome, { waitedMs, ...(reason ? { reason } : {}) });
@@ -190,9 +130,10 @@ async function holdSentLink(rt: Runtime, wait: SentCodeWait, scope: SentLinkScop
     .update(scope.tabId, { url })
     .then(() => true)
     .catch(() => false);
+  const via = result.kind !== "code" && result.chosen ? "chosen" : result.via;
   forgetResult(result);
   if (!opened) noticeSentCode(rt, wait, unusedNotice(wait, result, "unwatched"));
-  log(opened ? "opened" : "ended", opened ? `via-${result.via}` : "update-failed");
+  log(opened ? "opened" : "ended", opened ? `via-${via}` : "update-failed");
 }
 
 /** A `login.code-wait` line about the link, with codes and times only. */

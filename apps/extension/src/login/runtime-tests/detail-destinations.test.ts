@@ -4,6 +4,7 @@ import { parseLoginRecipe, type DetailLink, type LoginFieldTarget } from "@patea
 import type { LoginGeneration } from "../runtime/deps";
 import type { LoginReport } from "../runtime/report";
 import { LOGIN_STEP_WAIT_MS } from "../wire";
+import { RemoteReadError } from "../vault";
 const fake = await vi.hoisted(async () => (await import("./browser-fake")).createBrowserFake());
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
 vi.stubEnv("MODE", "production");
@@ -543,10 +544,22 @@ describe("personal-detail popup fills (ADR 0061)", () => {
         },
       );
       again.recipes.recipe.mockResolvedValue(asked);
+      // A vault that is not local gives a value only for the page the login is on now.
+      const answerPages: unknown[] = [];
+      again.fields.mockImplementation(async ({ fieldId }, scope) => {
+        // One read takes too long, so the fill is tried once more.
+        if (fieldId === answerField && answerPages.push(scope?.page()) === 1)
+          throw new RemoteReadError(true);
+        return "synthetic-secret";
+      });
       expect(await again.hello({ documentId: "second-login" })).toEqual({ ok: true });
       await until(settled("authenticated"), 60_000);
       expect(service.judge).toHaveBeenCalledTimes(1);
-      expect(again.fields.mock.calls.map(([request]) => request.fieldId)).toContain(answerField);
+      const question = expect.objectContaining({
+        url: `${origin}/question`,
+        document: expect.objectContaining({ documentId: "second-question" }),
+      });
+      expect(answerPages).toEqual([question, question]);
       const typed = fake.state.messages.find(
         (entry) =>
           entry.type === "login.execute" && entry.values?.some((value) => value.slot === "detail"),

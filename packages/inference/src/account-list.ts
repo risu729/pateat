@@ -7,7 +7,8 @@ import {
   type LoginObservation,
   type LoginTarget,
 } from "@pateat/contracts";
-import { accountText, isActionRole } from "./plan";
+import { accountText } from "./plan/entry";
+import { isActionRole } from "./plan/fit";
 
 // The generation role's answer for a page that lists accounts (ADR 0028), and the passkey
 // button beside the list (ADR 0079).
