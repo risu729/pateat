@@ -727,8 +727,9 @@ record, page and already-read inputs. Admission performs the selected reads and
 writes, checks for a stale document, and supplies fresh page and popup-pick
 values to the following phase. Eligibility and rejection decisions made before a
 read stay latched across that read; skipped reads retain their stale-document
-checks. The policy tests cover phase ordering, and caller tests exercise
-deferred reads.
+checks. The policy tests cover phase ordering, caller tests exercise deferred
+reads, and `admit-record-policy.exhaustive.test.ts` runs the phases in
+admission's order over every record state and outcome.
 
 `login/runtime/relogin-policy.ts` decides which automatic completions count and
 returns a new, insertion-ordered history map for the ten-minute guard. It
