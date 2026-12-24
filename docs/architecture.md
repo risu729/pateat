@@ -773,7 +773,21 @@ cryptography host, and no fixed extension ID. Its Content Security Policy allows
 
 A [browser test](../tests/extension/managed.spec.ts) loads the build in Chromium
 at synthetic pages. One is filled, and one signs in with a passkey, from a
-synthetic vault and the built API Worker. These cases are not done yet:
+synthetic vault and the built API Worker.
+[Further tests](../tests/extension/managed-vault.spec.ts) change that vault
+between and during logins:
+
+- While Recludat refuses, or a changed vault is not read to its end, nothing is
+  filled, also not from the catalog read before. The next page after it answers
+  again signs in with the current password.
+- An answer for another enrollment closes the vault until the next launch. The
+  host keeps naming the enrollment of the launch, so a restarted service worker
+  does not open it either.
+- A password that arrives after its page was replaced is not typed. The login
+  ends as one whose result is unknown, as with a local vault.
+- A stopped service worker starts again with the next page and signs in.
+
+These cases are not done yet:
 
 - Recludat signs neither a `conditional` request, as of a passkey autofill, nor
   one for another site's RP ID
