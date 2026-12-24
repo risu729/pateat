@@ -917,6 +917,10 @@ describe("production login document admission", () => {
           const h = matched(report);
           await filledOnly(h, { documentId: "signed-out" });
           expect(steps().map((step) => step.kind)).toEqual(["fill"]);
+          // Nor may it press a key of a keypad the page turns out to need (ADR 0067).
+          expect(
+            fake.state.messages.filter((entry) => entry.type === "login.execute").at(-1),
+          ).not.toHaveProperty("pressKeys");
           expect(attempts()).toEqual([]);
           expect(fake.state.session["pateat.login-ask-fills.v1"]).toEqual(["1 signed-out /signin"]);
           expect(fake.state.badges[1]).toEqual({

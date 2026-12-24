@@ -1645,9 +1645,11 @@ still open on 2026-10-11.
   are kept out by structural guards. Only a read-only password input, or one
   marked for a current password or a one-time code, takes a keypad; a fill-only
   login after a logout presses no key; and a keypad whose page submits by itself
-  is taken as a code that does. A PIN or card code asked in an ordinary input is
-  the [phase 2](#phase-2-use-it-and-fix-what-comes-up) item on personal details
-  asked during a login.
+  is taken as a code that does. Since 2026-12-24 (owner), a password input whose
+  page cancels every key is entered on its keypad too, and a keypad that shows
+  digits, capitals and small letters apart is switched. A PIN or card code asked
+  in an ordinary input is the [phase 2](#phase-2-use-it-and-fix-what-comes-up)
+  item on personal details asked during a login.
 - Done (local tests and a judge benchmark only, not checked on a real site):
   optional confirmation pages after a login, such as GitHub's "Verify your
   two-factor authentication (2FA) settings" or an "Add a passkey?" offer, which

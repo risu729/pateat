@@ -13,7 +13,7 @@ import { methodUsed } from "./methods";
 import { type Execution } from "./types";
 import { send } from "./attempt";
 import { choseDestination } from "./sent-code";
-import { codeStep, selfSubmitStep } from "./steps";
+import { codeStep, mayPressKeys, selfSubmitStep } from "./steps";
 import type { StepSecrets } from "./step-values";
 import type { Runtime } from "./state";
 
@@ -180,6 +180,9 @@ export function deliverStep(
       operation.step.fields.some((field) => field.slot === SENT_CODE_HANDLER_SLOT) &&
       choseDestination(run)
         ? { codeChosen: true as const }
+        : {}),
+      ...(!accountAtPress && mayPressKeys(run.recipe, run.metadata, operation)
+        ? { pressKeys: true as const }
         : {}),
       // A `detail` handler's input is filled after its choosing radio (ADR 0061).
       ...(!run.metadata.signInFill &&

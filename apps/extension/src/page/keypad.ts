@@ -134,6 +134,74 @@ export function keypadCovers(container: Element, value: string): boolean {
   return [...value].every((character) => keysFor(container, character).length === 1);
 }
 
+/** The characters a keypad may show apart from others, behind a control that switches to them. */
+type KeypadMode = "digits" | "upper" | "lower" | "symbols";
+const modeOf = (character: string): KeypadMode | undefined =>
+  /^[0-9]$/u.test(character)
+    ? "digits"
+    : /^[A-Z]$/u.test(character)
+      ? "upper"
+      : /^[a-z]$/u.test(character)
+        ? "lower"
+        : /^[!-/:-@[-`{-~]$/u.test(character)
+          ? "symbols"
+          : undefined;
+/**
+ * The whole label of a control that shows one kind of keys, as 「大文字」, 「数字」 and `abc` do,
+ * never one that toggles, as Shift, whose effect depends on what shows. A language is added
+ * here, never a site.
+ */
+const switchLabels: Record<KeypadMode, RegExp> = {
+  digits: /^(?:数字|123|0-9|[Nn]umbers?|[Nn]umeric|[Dd]igits?)$/u,
+  upper: /^(?:(?:英字?)?大文字|ABC|A-Z|[Uu]pper ?case)$/u,
+  lower: /^(?:(?:英字?)?小文字|abc|a-z|[Ll]ower ?case)$/u,
+  symbols: /^(?:記号|[Ss]ymbols?)$/u,
+};
+
+/**
+ * The control that shows the keys of `character` on the keypad in `container`, when no key
+ * shows it now: the one a person can press whose whole label names that kind of keys, in the
+ * smallest box around the keypad that has one and holds no input. None when a key shows the
+ * character, or when several controls would do.
+ */
+export function keypadSwitch(container: Element, character: string): HTMLElement | undefined {
+  const mode = modeOf(character);
+  if (!mode || keysFor(container, character).length > 0) return undefined;
+  const { body, documentElement } = container.ownerDocument;
+  for (
+    let box = container.parentElement;
+    box && box !== body && box !== documentElement && box.querySelector(entryInputs) === null;
+    box = box.parentElement
+  ) {
+    const found = innermost(
+      [...box.querySelectorAll(keySelector)].filter(
+        (element): element is HTMLElement =>
+          keyControl(element) && switchLabels[mode].test(controlLabel(element)),
+      ),
+    ).filter(pressable);
+    if (found.length) return found.length === 1 ? found[0] : undefined;
+  }
+  return undefined;
+}
+
+/** What a control shows, or its `aria-label`, with full-width forms folded. */
+const controlLabel = (element: HTMLElement): string =>
+  widthFolded(
+    collapseText(
+      element instanceof HTMLInputElement ? element.value : (renderedText(element, 32) ?? ""),
+    ) || collapseText(element.getAttribute("aria-label") ?? ""),
+  );
+
+/**
+ * Whether every character of `value` has exactly one key in `container` a person can press
+ * now, or none and a control that may show it ({@link keypadSwitch}).
+ */
+export function keypadReaches(container: Element, value: string): boolean {
+  return [...value].every(
+    (character) => keysFor(container, character).length === 1 || keypadSwitch(container, character),
+  );
+}
+
 const keypadDigits = [..."0123456789"];
 
 /**
@@ -308,8 +376,8 @@ function keypadOf(keys: readonly HTMLElement[], all: readonly HTMLElement[]): El
  * jump links or pagination, are not keys, and an element that shows what a date picker or
  * pagination shows (`datesOrPages`), or whose box holds such a control, is no keypad.
  * These guards read the page's structure, never a site (ADR 0033). A keypad that switches
- * between letters and digits, whose other half is not on the page, is not supported: it
- * is no keypad, or its missing half has no keys (`key-missing`).
+ * between letters and digits is the part that shows; `keypadSwitch` names the control that
+ * shows another.
  */
 export function findKeypad(
   document: Document,

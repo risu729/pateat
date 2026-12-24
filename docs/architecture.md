@@ -1974,6 +1974,11 @@ ordinal, or a numbered character, letter or digit such as
 placeholder or description that names one. A fill-only login, a sign-in fill, a
 confirmation fill and the popup's **Fill** never fill such a field.
 
+A password input whose page cancels the `keydown` of every character takes its
+value from the software keyboard the page then shows for it, one press per
+character, when the command carries `pressKeys`
+([ADR 0067](adr/0067-software-keyboard-entry.md#amendment-2026-12-24-a-password-input-whose-page-cancels-every-key)).
+
 Native inputs and buttons must not match the browser's `:disabled` pseudo-class
 before being filled, entered through a software keypad or clicked. A disabled
 fieldset disables its descendants too, except controls inside its first legend,

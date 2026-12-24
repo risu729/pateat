@@ -220,7 +220,12 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       // left to do (ADR 0027, ADR 0067).
       const afterCode =
         upcoming.kind === "click" &&
-        selfSubmitStep(run.recipe, run.metadata, run.metadata.stepIndex) === "click";
+        selfSubmitStep(
+          run.recipe,
+          run.metadata,
+          run.metadata.stepIndex,
+          rt.keypadPresses.get(run.metadata.id),
+        ) === "click";
       if (afterCode && (await submittedByPage(rt, run, upcoming))) {
         if (!current(rt, run) || run.metadata.state !== "ready") return;
         if (await codeSubmitted(rt, run)) continue;

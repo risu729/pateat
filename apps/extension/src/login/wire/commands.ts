@@ -209,6 +209,13 @@ export const commandSchema = v.variant("type", [
      */
     codeChosen: v.optional(v.literal(true)),
     /**
+     * With a login's own preparing fill: a password input whose page cancels every key may
+     * take its value from the software keyboard the page shows for it (ADR 0067 amendment of
+     * 2026-12-24). Never with a fill-only login, a fill the person asked for, or one whose
+     * account is compared only at the click.
+     */
+    pressKeys: v.optional(v.literal(true)),
+    /**
      * With an advance whose next step is on its own path (ADR 0013): that step's elements,
      * measured in the same task as the click or the fill's first input, just before it. The
      * answer reports them as `before`.

@@ -197,9 +197,10 @@ image's `alt`, or only as an image.
   as its group nearest the field alone, so a value that needs the other group is
   refused before the first press.
 - A keypad that switches between letters and digits, showing one half at a time,
-  is not supported: the half not shown has no keys, so a value that needs it is
-  refused before the first press, or, when the shown half lacks every digit and
-  26 letters, the page has no keypad.
+  is typed on only when a control names the half not shown, since the
+  [2026-12-24 amendment](#amendment-2026-12-24-a-password-input-whose-page-cancels-every-key).
+  Without one, a value that needs that half is refused before the first press.
+  When the shown half lacks every digit and 26 letters, the page has no keypad.
 - After a logout, a keypad login is left to the person, as the fill-only login
   ends before the keypad.
 - An advance whose next step on the same path is a keypad field is not confirmed
@@ -311,3 +312,69 @@ description (it has a keypad beside it), so the form stays incomplete
 Known risk: a read-only field a script sets without being marked as a picker, as
 a date picker with a default date and no ARIA, is left out too, so a recipe
 generated for its form fills nothing there and the page keeps that default.
+
+## Amendment 2026-12-24: a password input whose page cancels every key
+
+**Problem** ([#2257](https://github.com/risu729/pateat/issues/2257)). The login
+page 京都銀行 uses (`www.parasol.anser.ne.jp`, a system other banks share) has a
+password input that is not read-only, below a checkbox for its software
+keyboard that is on when the page loads. While it is on, the page cancels the
+`keydown` of every key but Tab, so the fill typed nothing and stopped as
+`typed-refused`. The page's keys append their character to the same input. They
+show digits, in an order that changes, capitals or small letters, one kind at a
+time, behind the buttons 「数字」, 「大文字」 and 「小文字」.
+
+**Decision** (owner, 2026-12-24 18:02 UTC, on a card: "Press the on-screen
+keys"). The other options were to set the input's value at once and to leave the
+page to the person. Setting the value worked on this page, but the rule would
+hold for every page of the same shape, and one that keeps what its keys typed
+elsewhere would be sent a value it never saw typed. The owner had raised that
+doubt (17:23 UTC). Pressing the keys is what the page asks of a person, and the
+check after each press shows whether the page took it. Pateat does not clear the
+checkbox: it is the bank's advice to the person.
+
+**When the keys are pressed.** The recipe names no keypad for such an input,
+since its attributes do not tell. A login's own preparing fill types first, as
+in any input, and goes on to the keys only when all of this holds:
+
+- the value is a password or a Bitwarden Hidden field's, whole, for an input of
+  type `password`;
+- the page cancelled the `keydown` of every character, and the input is still
+  empty after the pause that follows them;
+- the page then shows a keypad for that input, found as for a read-only one
+  (`findKeypad`, `besideKeypad`).
+
+A fill-only login, a sign-in fill, a confirmation fill, a code and a login whose
+account is compared only at the click press no key, as before. The command says
+whether a fill may (`pressKeys`), and the worker checks the same rule when the
+page tells it of the first press.
+
+**Switching.** For a character that no key shows, the control that shows its
+kind is pressed (`keypadSwitch`), on any keypad: the one control whose whole
+label names that kind, 「数字」, 「大文字」, 「小文字」, 「記号」 or its English
+words, in the smallest box around the keypad that has one and holds no input. A
+control that toggles, as Shift, is not pressed, since what it does depends on
+what shows. Before the first key, each kind the value needs is shown once, so a
+character without a single key stops the fill while the input is still empty
+(`keypad-key-missing`).
+
+**Checks.** The rules above for one press per character hold. The input must
+also hold exactly the characters pressed so far, not only as many: a page that
+lets a person type there shows them to its own script. Any other content stops
+the fill without submitting, and the popup tells the person to reload. A page
+replaced after the first press counts as its own submission, as for a keypad the
+recipe names.
+
+**Known limits.**
+
+- A keypad that is not shown once the input has focus is left to the person.
+- While the fill runs, the login does not yet hold the site in other tabs as a
+  recipe's keypad fill does when its tab leaves the page
+  ([ADR 0022](0022-login-attempts-per-tab-and-origin.md)), as the worker cannot
+  know before the first press that the page needs its keys.
+
+**Checked.** Unit, runtime and browser tests with synthetic pages. On the bank's
+public login page, in a cloud browser on 2026-12-24, the same functions typed
+invented values of capitals, small letters and digits exactly, with the checkbox
+left on, and pressed no key for a value with `_`. Nothing was submitted. The
+check in an installed Chrome with a real account is still to be done.

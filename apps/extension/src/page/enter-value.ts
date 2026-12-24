@@ -186,6 +186,12 @@ interface TypingOptions<Cause extends string> {
    * 2026-12-24).
    */
   mayEncodeOnLeave?: boolean | undefined;
+  /**
+   * Called before the typing stops as `refused` when the page cancelled the `keydown` of
+   * every character and the input stayed empty, as one that takes its characters only from
+   * the page's software keyboard does (ADR 0067 amendment of 2026-12-24).
+   */
+  keysCancelled?: (() => void) | undefined;
 }
 
 /**
@@ -266,7 +272,7 @@ async function typeWatched<Cause extends string>(
   input: HTMLInputElement,
   value: string,
   setter: (this: HTMLInputElement, value: string) => void,
-  { beforeInput, between }: TypingOptions<Cause>,
+  { beforeInput, between, keysCancelled }: TypingOptions<Cause>,
   current: () => string,
   leaving: ReturnType<typeof watchLeaving> | undefined,
 ): Promise<Cause | "refused" | undefined> {
@@ -363,6 +369,8 @@ async function typeWatched<Cause extends string>(
   }
   const characters = [...value];
   let typed = "";
+  /** How many characters' `keydown` the page cancelled. */
+  let cancelled = 0;
   for (const [index, character] of characters.entries()) {
     if (index > 0) {
       // eslint-disable-next-line no-await-in-loop
@@ -375,8 +383,10 @@ async function typeWatched<Cause extends string>(
     const key = keyOf(character);
     const codePoint = character.codePointAt(0)!;
     const control = codePoint < 0x20 || codePoint === 0x7f;
+    const down = input.dispatchEvent(new KeyboardEvent("keydown", key));
+    if (!down) cancelled++;
     const inserted =
-      input.dispatchEvent(new KeyboardEvent("keydown", key)) &&
+      down &&
       (control ||
         input.dispatchEvent(
           new KeyboardEvent("keypress", {
@@ -424,6 +434,8 @@ async function typeWatched<Cause extends string>(
   await gap();
   follow();
   const stopped = settled(refused, false);
+  if (stopped === "refused" && cancelled === characters.length && current() === "")
+    keysCancelled?.();
   if (stopped) return stopped;
   input.dispatchEvent(new Event("change", { bubbles: true }));
   follow();

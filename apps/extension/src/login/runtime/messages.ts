@@ -86,7 +86,8 @@ import { popupDetail, popupDetailFill, popupDetailRemove, detailFillCurrent } fr
 import { repromptFor, dropReprompt } from "./master-password";
 import { routedHere, describedHere, changedHere, terminal, idle } from "./attempt-state";
 import { drive } from "./run-steps";
-import { frameKey, choiceKey } from "./steps";
+import { withholdSpans } from "./spans";
+import { frameKey, choiceKey, mayPressKeys } from "./steps";
 import { ready } from "./generation";
 import { destinationRefusal, accountDestinationRefusal } from "./step-destination";
 import { allowed } from "./plan-2";
@@ -496,7 +497,10 @@ export async function handle(rt: Runtime, message: unknown, sender: Sender): Pro
     const found = await operationRun(rt, keypadPress.output, sender);
     if (
       !found ||
-      !keypadStep(found.operation.step) ||
+      !(
+        keypadStep(found.operation.step) ||
+        mayPressKeys(found.run.recipe, found.run.metadata, found.operation)
+      ) ||
       !validateLoginOperation(
         found.operation,
         found.run.metadata,
@@ -505,6 +509,8 @@ export async function handle(rt: Runtime, message: unknown, sender: Sender): Pro
       )
     )
       return false;
+    // How long the presses take would tell the value's length (ADR 0067).
+    withholdSpans(rt, found.run.metadata.id);
     rt.keypadPresses.set(found.run.metadata.id, {
       operationId: found.operation.operationId,
       stepIndex: found.operation.stepIndex,

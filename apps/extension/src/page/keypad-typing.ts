@@ -4,7 +4,7 @@
 import { gap } from "./enter-value";
 import { focusElement } from "./focus";
 import { nextFrame } from "./frames";
-import { keyLabel, keypadCovers, keypadOpen, keysFor, pressable } from "./keypad";
+import { keyLabel, keypadOpen, keypadReaches, keypadSwitch, keysFor, pressable } from "./keypad";
 import { pageChange } from "./page-change";
 import { pressElement } from "./script-url-click";
 
@@ -38,7 +38,10 @@ const valueProperty = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype
  * field is focused first, and pressed when the keypad shows no key, as one that opens on
  * focus or click; its keys must show within {@link KEYPAD_OPEN_MS}. Before the first
  * press, every character must have exactly one key a person can press (`keysFor`), else
- * nothing is pressed. The keypad and each key are looked up again just before its press,
+ * nothing is typed. On a keypad that shows its digits, capitals, small letters or symbols
+ * apart, the control that shows a character's kind is pressed for it (`keypadSwitch`); each
+ * kind the value needs is shown once before the first key is pressed, so a character no part
+ * has stops the typing while the field is still empty. The keypad and each key are looked up again just before its press,
  * since some keypads shuffle or redraw their keys after each one, and the typing stops at
  * the first character without exactly one key. After each press, the field must come to
  * hold one more character, masked or not, within {@link KEYPAD_PRESS_MS}, read after the
@@ -46,7 +49,8 @@ const valueProperty = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype
  * `refused`: a keypad
  * that ignored the press, as one that checks `isTrusted` would, or that keeps the value
  * elsewhere, is never submitted with a value Pateat cannot see. Nothing is ever pressed
- * again after a stop. Each press stops before its click when the key no longer shows its
+ * again after a stop. With `exact`, for a field a person could also type in, it must hold
+ * just the characters pressed so far. Each press stops before its click when the key no longer shows its
  * character or cannot be pressed, as a keypad that relabels its keys on `pointerdown`.
  * `between` runs after each wait, as `typeValue`'s does, `beforePress` once just before
  * the first key press, which a cause it gives prevents, and `onPress` after each press
@@ -63,6 +67,7 @@ export async function typeOnKeypad<Cause extends string>(
     onPress,
     openMs = KEYPAD_OPEN_MS,
     pressMs = KEYPAD_PRESS_MS,
+    exact = false,
     stop,
   }: {
     between?: (() => Cause | undefined) | undefined;
@@ -70,6 +75,7 @@ export async function typeOnKeypad<Cause extends string>(
     onPress?: () => void;
     openMs?: number;
     pressMs?: number;
+    exact?: boolean | undefined;
     /** Ends a wait for the page at once, so `between` can say why. */
     stop?: AbortSignal;
   } = {},
@@ -96,18 +102,59 @@ export async function typeOnKeypad<Cause extends string>(
     }
     if (!open()) return "keypad-closed";
   }
+  /** The keypad's one key for `character`, once the control that shows its kind is pressed. */
+  const keyFor = async (character: string): Promise<HTMLElement | Cause | "key-missing"> => {
+    const only = () => {
+      const container = keypad();
+      const keys = container ? keysFor(container, character) : [];
+      return keys.length === 1 ? keys[0] : undefined;
+    };
+    const key = only();
+    if (key) return key;
+    const container = keypad();
+    const control = container && keypadSwitch(container, character);
+    if (!control) return "key-missing";
+    const pressed = await pressElement(
+      control,
+      () => between?.() === undefined && pressable(control),
+    );
+    const cause = between?.();
+    if (cause) return cause;
+    if (pressed !== "clicked") return "key-missing";
+    const until = Date.now() + openMs;
+    for (;;) {
+      const found = only();
+      if (found) return found;
+      if (Date.now() >= until) return "key-missing";
+      // eslint-disable-next-line no-await-in-loop
+      await pageChange(input.ownerDocument, until, stop);
+      const stopped = between?.();
+      if (stopped) return stopped;
+    }
+  };
   const shown = keypad();
-  if (!shown || !keypadCovers(shown, value)) return "key-missing";
+  if (!shown || !keypadReaches(shown, value)) return "key-missing";
+  // One character of each kind the keypad does not show now brings its part out.
+  const checked = new Set(characters.filter((character) => keysFor(shown, character).length === 1));
+  for (const character of characters) {
+    if (checked.has(character)) continue;
+    // eslint-disable-next-line no-await-in-loop
+    const key = await keyFor(character);
+    if (typeof key === "string") return key;
+    const part = keypad();
+    for (const other of characters)
+      if (part && keysFor(part, other).length === 1) checked.add(other);
+    if (!checked.has(character) || current() !== "") return "key-missing";
+  }
   // The caller may still refuse, as when the background no longer holds the operation.
   const refused = await beforePress?.();
   if (refused) return refused;
   const settled = between?.();
   if (settled) return settled;
   for (const [index, character] of characters.entries()) {
-    const container = keypad();
-    const keys = container ? keysFor(container, character) : [];
-    if (keys.length !== 1) return "key-missing";
-    const key = keys[0]!;
+    // eslint-disable-next-line no-await-in-loop
+    const key = await keyFor(character);
+    if (typeof key === "string") return key;
     // eslint-disable-next-line no-await-in-loop
     const pressed = await pressElement(
       key,
@@ -130,7 +177,9 @@ export async function typeOnKeypad<Cause extends string>(
           : nextFrame());
       const stopped = between?.();
       if (stopped) return stopped;
-      const length = [...current()].length;
+      const held = [...current()];
+      const { length } = held;
+      if (exact && held.some((entry, at) => entry !== characters[at])) return "refused";
       if (length === index + 1) break;
       if (length > index + 1 || Date.now() >= until) return "refused";
     }
