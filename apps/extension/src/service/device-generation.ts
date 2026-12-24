@@ -573,7 +573,8 @@ export function createDeviceGenerationBackend(options: {
   };
 }
 
-type Requests = SsoTransport &
+/** The generation requests this device's own routes answer. */
+export type DeviceGenerationRequests = SsoTransport &
   Pick<
     ServiceTransport,
     "generateRecipe" | "generateEntry" | "generateLogout" | "judgeCompletion" | "judgeCardForm"
@@ -583,7 +584,7 @@ type Requests = SsoTransport &
  * The generation routes' answers for this device's own requests, as the transport gives
  * the service's: a request the routes refuse, or an error, as an unexpected response.
  */
-export function createDeviceGeneration(backend: GenerationBackend): Requests {
+export function createDeviceGeneration(backend: GenerationBackend): DeviceGenerationRequests {
   async function run<T>(work: () => Promise<T | undefined | null>): Promise<InferenceResult<T>> {
     const sent = Date.now();
     const timing = () => ({ timing: { roundTripMs: Date.now() - sent } });
