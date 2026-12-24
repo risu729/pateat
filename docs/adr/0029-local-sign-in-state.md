@@ -170,6 +170,15 @@ see [the amendment below](#amendment-say-that-the-form-still-shows-2026-12-24).
 This also amends [ADR 0038](0038-login-status-badge.md) (the popup's login
 line).
 
+Amended on 2026-12-24 (owner, 14:37 UTC,
+[#2049](https://github.com/risu729/pateat/issues/2049)): in the document of the
+`sent` route's press a route's sign-in input that is only hidden no longer
+counts for the judge gate, and nothing completes the login on such a page, since
+only the address was submitted, nor does the service keep a marker or a
+`signed-in` verdict of it; see
+[the amendment below](#amendment-an-email-form-hidden-by-the-sent-routes-press-2026-12-24).
+This narrows the owner's rule of 2026-11-21 for that route only.
+
 Date: 2026-10-12
 
 ## Context
@@ -1939,3 +1948,164 @@ an agent compared; the details of when it shows are an agent's):
   or the watch ended, a new tab may submit the saved password again. Remembering
   a refused password on the device until its vault item changes was offered and
   not chosen.
+
+## Amendment: a marker on a page that asks for a one-time code (2026-12-24)
+
+Context: ゆうちょダイレクト
+([#2256](https://github.com/risu729/pateat/issues/2256)). After the password it
+asks where to send a one-time code (`/tp1web/pc/U990102SCR.do`, headed
+「ワンタイムパスワード送付用メールアドレス選択」, with one radio button and
+「次へ」) and then for the code (`U990202SCR.do`, heading
+「ワンタイムパスワードの入力」, a text input of 6 characters). Both pages show
+the 「ログアウト」 link of the signed-in pages, which the recipe on
+`direct3.jp-bank.japanpost.jp` had learned as its signed-in marker. In the
+owner's Chrome on 2026-12-24 at 14:08:01 UTC the login therefore ended
+`authenticated` on the first page, without a judge request, and the code page
+was never read. On `direct2`, whose recipe has no marker, the same page was
+judged `challenge` and watched. Of the 136 stored recipes with a marker, this
+was the only one found whose marker was among the elements of a page judged
+`challenge` for it (51 have such a page in the request log).
+
+Decision (the owner asked for ゆうちょ's login to be fixed; the details are an
+agent's):
+
+- A page asks for a one-time code when a shown `h1` to `h3` heading names one
+  and asks to choose where or how it is sent, or asks to enter it while an input
+  it may go in shows (`codeHeading`, `mayHoldCode` and `asksForCode` in
+  `packages/contracts/src/code-step.ts`). The words are per language, never per
+  site. A heading about another task, such as changing or setting up the
+  destination, does not count, nor do "security code" and "confirmation code",
+  which a card and an order have too. The page's title does not count: a
+  single-page app may keep the code page's title once signed in. The input may
+  be a plain text or masked one, which the amendment of 2026-11-22 to ADR 0027
+  keeps out of S3 as it is a search box on many pages; here the heading narrows
+  it.
+- While a login runs, a signed-in marker shown on such a page proves nothing:
+  the document answers it `unusable` (`signingIn` on `login.observe`). That
+  covers the completion check after a step, E1 and a watched login's pages.
+  Where no login runs, as at a page's start (ADR 0049) or for the `signedIn`
+  hint (ADR 0035), markers are read as before.
+- Such a page shows S3, so a page on another origin the tab moved to (ADR 0022)
+  and an SSO return page (ADR 0085) that ask for a code are read as any page
+  with a code input there. Without another sign it now reads `continuing`
+  instead of `judge`, so an undecided answer leaves it to the person rather than
+  completing the login unconfirmed.
+- The service judges such a page though a marker of the recipe is on it, and
+  keeps its verdict and handlers as usual (`observationAsksForCode` in
+  `judgeCompletion`).
+- The marker stays in the recipe: it is right on the signed-in pages, and a
+  later login still completes there without a model call.
+
+Not chosen:
+
+- Removing the marker once the page is judged `challenge`: a running login takes
+  over only a revision that extends its own (ADR 0027), and the judge would name
+  the same link again on the next signed-in page.
+- Refusing sign-out links as markers: they are the best evidence on most sites.
+- Letting any S2 to S5 sign refuse a marker: a signed-in page may hold a short
+  numeric input or a password form of its own.
+
+Known limits:
+
+- A signed-in landing page with such a heading and input, as one that asks to
+  verify a phone number, no longer completes on its marker. A login not watched
+  yet has it judged once, and later logins that land there end `challenge`,
+  watched; a watched login does not judge a page with S3 and stays watched until
+  another page completes it or its watch ends.
+- A page that asks for the code only outside its headings, or in words not
+  listed, is still taken as signed in when it shows a marker. So is a page that
+  draws its sign-out link before its heading.
+
+## Amendment: an email form hidden by the `sent` route's press (2026-12-24)
+
+Context: on `platform.claude.com`
+([#2049](https://github.com/risu729/pateat/issues/2049), the owner's Chrome,
+2026-12-23 20:30 UTC) a login on the `sent` route
+([ADR 0092](0092-codes-and-links-sent-to-the-person.md#the-sent-route)) typed
+the address and pressed "Continue with email". The site keeps the URL and the
+document, hides the container of its email form (`display: none` and `inert`,
+with `#email` still inside) and shows "To continue, click the link sent to …".
+The judge gate counts a route's sign-in input even hidden in the step's own
+document (amendment of 2026-11-21), so the page was not sent (`recipe.judge`
+`not-sent` `sign-in-shown`), its `link` handler was never learned, and the login
+opened no link.
+
+Decision (owner, 14:37 UTC, on a written proposal; the parts marked as the
+agent's are its design within that decision):
+
+- In the document of the `sent` route's own press, a route's sign-in input
+  counts for the judge gate only when shown (`shown-input`); one that shows,
+  disabled or not, still keeps the page the sign-in page. The document is the
+  press's own only while no handler of the login ran, as one that types the sent
+  code submits more than the address (`onSentPage` in
+  `apps/extension/src/login/runtime/sent-route.ts`). It holds for a watched
+  login too, and not once the press is forgotten, as after a worker restart
+  (the agent's).
+- Nothing completes the login on such a page, since only the address was
+  submitted: not an undecided or `optional` answer, as on every page whose form
+  is kept hidden, and not the judge's own `signed-in` either, which counts as
+  undecided there (`addressOnly` in
+  `apps/extension/src/login/completion-policy.ts`, logged as `recipe.judge`
+  `notCompleted` `hidden-field`). The other answers keep their meaning:
+  `challenge` leaves the page to the person or takes over the handler learned,
+  and `rejected` ends the login.
+- (The agent's.) The judge request says so with `addressOnly`, only for such a
+  page (the route's sign-in input hidden, or not readable, in the press's own
+  document) and only on the `sent` route, and `recipe.judge` logs the flag on
+  the device. Without it the service kept a wrong `signed-in`: its marker then
+  showed beside the hidden input on each later login, which held the page back
+  as `marker-shown`, so the `link` handler was never learned. Of such a page the
+  service (`judgeCompletion`) keeps:
+  - a `challenge` with its handlers (`link`, `sent-code` and the others), as
+    without the flag;
+  - no marker, and of any other answer (`signed-in`, `rejected`, `optional` or
+    an abstention) no verdict: the row is left `unclear` without inputs, or as
+    the `challenge` it was, so that answer never stands for a later page and the
+    next login's is judged again. The login still gets the answer.
+- (The agent's.) The page's judgement has a row of its own (the judge's prompt
+  version with `-address-only`), as a stop's page has. A verdict kept for
+  another page of the path, such as a password login's or a page that took its
+  form out, never answers it, whatever it is, nor does its own answer theirs.
+  Only a `challenge` kept for such a page with the same inputs answers it
+  (`judged-challenge`), which leaves the login to the person. Each login whose
+  page stays undecided costs a judgement, within the recipe's 20 a UTC day. A
+  request that failed leaves its row unanswered, as on every page.
+- (The agent's.) A form hidden in a closed dialog on a page with no sign gets
+  both `rejudge` and `addressOnly`, and `rejudge` decides: the page is judged
+  afresh with nothing kept (amendment of 2026-12-10), so such a site's link page
+  is not learned. Once the day's judgements are spent, it is answered as one
+  with `addressOnly` alone.
+- (The agent's.) A marker the recipe already has, learned on another page, that
+  shows on such a page still keeps it from the judge (`marker-shown`).
+- (The agent's.) In that document, on a sign-in path of the route, the username
+  in the header or navigation (E2) is no evidence and is not read, whether the
+  form is hidden or gone: such a page names the address to say where the link or
+  code went. A login that stops before its missing password leaves it out for
+  the same reason ([ADR 0036](0036-passkey-after-the-identifier.md)). A marker
+  the recipe learned (E1) still counts, with its `absent` inputs counted even
+  hidden there.
+
+Unchanged: every other route, so a password form that hides itself in the step's
+own document is still the sign-in page; a new document after the press
+(amendment of 2026-11-21); and a page that took its form out instead of hiding
+it, which went to the judge before and completes on the judge's own `signed-in`.
+A login held on the page completes as before on a later page: a new document, or
+the same document routed in place to a path that is no sign-in path of the
+route, goes without the flag.
+
+Compatibility: as
+[before the release](../development.md#compatibility-before-release), an
+extension and a service of different builds need not work together. A service
+without the flag refuses the request whole (400, as with `rejudge`), so nothing
+wrong is kept: the login gets `unclear` (`unexpected-response`), completes
+nothing, and learns no link page until the service is updated. An extension
+without the flag never sent such a page (`sign-in-shown`).
+
+Not chosen (the agent's): reading the rule for every route, as a password form
+that hides itself after a failure would then go to the judge, which the owner's
+decision of 2026-11-21 keeps out; keeping a wrong `signed-in` as `unclear` with
+the page's inputs, which would answer `already-judged` for the revision and
+block the `link` handler as the marker did; letting `rejudge` keep the handlers
+of a page with both flags, as a `link` handler has no element and would hold the
+signed-in page that such a path also shows; and refusing `signed-in` on a page
+that took the form out too, which would change pages the decision does not name.

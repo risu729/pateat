@@ -109,7 +109,7 @@ export function createBrowserFake() {
     unusable: new Set<string>(),
     /**
      * Present elements that still show but are disabled or busy: unusable for every
-     * requirement but `present` and `shown`, as a "Verifying" button is.
+     * requirement but `present`, `shown` and `shown-input`, as a "Verifying" button is.
      */
     disabled: new Set<string>(),
     /**
@@ -131,6 +131,12 @@ export function createBrowserFake() {
      * 2026-12-10). `modal` implies a closed dialog too.
      */
     closedDialog: false,
+    /**
+     * Whether the page asks for a one-time code or where to send it: a signed-in marker (a
+     * target with `links`) that shows is then unusable to a running login (`signingIn`, ADR
+     * 0029 amendment of 2026-12-24).
+     */
+    asksForCode: false,
     /**
      * Present elements that a step's wait counts as usable but the page's description does
      * not see: hidden from assistive technology, transparent, tiny or off-screen, as a
@@ -307,7 +313,7 @@ export function createBrowserFake() {
             : state.ambiguous.has(value)
               ? "ambiguous"
               : ([undefined, "present"].includes(require) === false && state.unusable.has(value)) ||
-                  ([undefined, "present", "shown"].includes(require) === false &&
+                  ([undefined, "present", "shown", "shown-input"].includes(require) === false &&
                     state.disabled.has(value)) ||
                   ([undefined, "present", "input"].includes(require) === false &&
                     (require !== "input-unless-modal" || state.modal) &&
@@ -366,9 +372,18 @@ export function createBrowserFake() {
               : {}),
             path: state.observedPath,
             targets: state.present
-              ? (message["targets"] as { value: string }[]).map((entry, index) =>
-                  stateOf(entry.value, (message["require"] as string[] | undefined)?.[index]),
-                )
+              ? (message["targets"] as { value: string }[]).map((entry, index) => {
+                  const found = stateOf(
+                    entry.value,
+                    (message["require"] as string[] | undefined)?.[index],
+                  );
+                  return state.asksForCode &&
+                    message["signingIn"] === true &&
+                    (message["links"] as boolean[] | undefined)?.[index] === true &&
+                    found !== "missing"
+                    ? "unusable"
+                    : found;
+                })
               : [...state.observed],
             ...(message["signIn"]
               ? {

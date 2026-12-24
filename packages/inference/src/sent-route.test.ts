@@ -224,4 +224,105 @@ describe("the judge's link answer (ADR 0092, delivery 8)", () => {
     });
     expect(outcome.status === "ok" && "link" in outcome.value).toBe(false);
   });
+
+  // platform.claude.com (#2049): seconds after "To continue, click the link sent to …" the
+  // page also shows an input for a code the opened link may show instead of signing in.
+  describe("beside a code input (amendment of 2026-12-24)", () => {
+    const code = element("code", "text", "Verification code", { group: "form-1" });
+    const verify = element("verify", "button", "Verify email address", { group: "form-1" });
+    const words = [
+      "If the link shows a verification code instead of signing you in, enter it here.",
+    ];
+    const openLink = {
+      ...page("/login", [code, verify]),
+      headings: ["To continue, click the link sent to your email"],
+    };
+    // A plain text input is no code field by its marks, so its words come near the button.
+    const answer = (
+      candidates: Candidate[],
+      result: Record<string, unknown>,
+      near: "nearButtons" | "nearCode" = "nearButtons",
+    ) =>
+      judge({ decision: "challenge", link: true, ...result })({
+        observation: { ...openLink, candidates, [near]: words },
+        loginPaths: ["/login"],
+      });
+    const opened = { field: "code", submit: "verify", source: "opened-link" };
+
+    it("keeps link, and never the code, when the opened link shows it", async () => {
+      expect(await answer([code, verify], { code: opened })).toEqual(
+        expect.objectContaining({
+          status: "ok",
+          value: { decision: "challenge", totpDropped: "source-opened-link", link: true },
+        }),
+      );
+    });
+
+    it("keeps link beside such a code split into one input per digit, whichever is named", async () => {
+      const boxes = [1, 2, 3, 4, 5, 6].map((digit) =>
+        element(`box-${digit}`, "text", `Digit ${digit}`, {
+          maxLength: 1,
+          inputMode: "numeric",
+          group: "form-1",
+        }),
+      );
+      for (const field of ["box-1", "box-4"])
+        expect(
+          // oxlint-disable-next-line no-await-in-loop -- Each answer is judged on its own.
+          await answer([...boxes, verify], { code: { ...opened, field } }, "nearCode"),
+        ).toMatchObject({ status: "ok", value: { link: true } });
+    });
+
+    it.each(["email", "sms"])(
+      "keeps a code the page says was sent by %s, beside a link, and drops link",
+      async (source) => {
+        expect(await answer([code, verify], { code: { ...opened, source } })).toEqual(
+          expect.objectContaining({
+            status: "ok",
+            value: {
+              decision: "challenge",
+              sentCode: {
+                field: { by: "id", value: "code" },
+                target: { by: "id", value: "verify" },
+                channel: source,
+              },
+              linkDropped: "code",
+            },
+          }),
+        );
+      },
+    );
+
+    it.each(["unknown", "authenticator-app", "other"])(
+      "drops link beside a code whose source is %s",
+      async (source) => {
+        const outcome = await answer([code, verify], { code: { ...opened, source } });
+        expect(outcome).toMatchObject({ status: "ok", value: { linkDropped: "code" } });
+        expect(outcome.status === "ok" && "link" in outcome.value).toBe(false);
+      },
+    );
+
+    it.each<[string, Candidate[], Record<string, unknown>]>([
+      ["the code input is not named", [code, verify], {}],
+      [
+        "the named input takes no code",
+        [element("email", "email", "Email"), verify],
+        { code: { ...opened, field: "email" } },
+      ],
+      [
+        "the named element is not on the page",
+        [code, verify],
+        { code: { ...opened, field: "missing" } },
+      ],
+      [
+        "another input shows beside the code's",
+        [element("email", "email", "Email"), code, verify],
+        { code: opened },
+      ],
+    ])("drops link when %s", async (_, candidates, result) => {
+      const outcome = await answer(candidates, result);
+      expect(outcome).toMatchObject({ status: "ok", value: { linkDropped: "input" } });
+      expect(outcome.status === "ok" && "link" in outcome.value).toBe(false);
+    });
+  });
 });

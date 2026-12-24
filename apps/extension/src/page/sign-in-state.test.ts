@@ -95,6 +95,18 @@ describe("pageSigns", () => {
     expect(pageSigns(document)).toEqual({ ...none, code: true });
   });
 
+  it("reads a page whose heading asks for a one-time code or where to send it", () => {
+    document.body.innerHTML = "<h2>Choose where to get your verification code</h2>";
+    expect(pageSigns(document)).toEqual({ ...none, code: true });
+    // A plain text input is a code input only where the page asks for the code.
+    document.body.innerHTML = '<h2>Enter your verification code</h2><input maxlength="6">';
+    expect(pageSigns(document)).toEqual({ ...none, code: true });
+    document.body.innerHTML = '<h2>Welcome back</h2><input maxlength="6">';
+    expect(pageSigns(document)).toEqual(none);
+    document.body.innerHTML = "<h2>Enter your verification code</h2>";
+    expect(pageSigns(document)).toEqual(none);
+  });
+
   it("reads no code or password input whose maxlength of 0 takes no character", () => {
     // As the page's description, which leaves such an input out (ADR 0027 amendment of
     // 2026-11-22); a number input's `maxlength`, which the browser ignores, still counts.

@@ -10,6 +10,7 @@ import {
   isChooserDocument,
   isCodeField,
   judgedCodeSource,
+  observationAsksForCode,
   judgedCodeInput,
   fillRoles,
   splitCodeInputs,
@@ -56,7 +57,7 @@ import {
   modelCall,
   answerable,
 } from "./responses";
-import { judgementQuota, utcDayStart, staleHead } from "./policy";
+import { addressOnlyVersion, judgementQuota, utcDayStart, staleHead } from "./policy";
 import { routeOf, runsBranch, stored, markWritten, writeJudged } from "./layout";
 import { onStartPath } from "./start-alias";
 
@@ -152,6 +153,11 @@ export async function judgeCompletion(
   // handler.
   const quota = judgementQuota(backend, recipeId, request.deviceModel);
   const rejudge = request.rejudge === true && !stop && !beside && (await quota.hasRoom(Date.now()));
+  // The document of the `sent` route's press, which submitted the address alone and keeps
+  // its form hidden (ADR 0029 amendment of 2026-12-24): it is judged for its handlers, and
+  // no `signed-in` answer is right there. A page judged afresh keeps nothing, so `rejudge`
+  // decides where both apply.
+  const addressOnly = request.addressOnly === true;
   // Each layout (ADR 0060), and each branch of a chooser layout, is judged on its own; its
   // limit per day is the recipe's.
   const judgedBranch = branch;
@@ -187,6 +193,7 @@ export async function judgeCompletion(
         ...(stop ? { stop } : {}),
         ...(beside ? { beside } : {}),
         ...(rejudge ? { rejudge } : {}),
+        ...(addressOnly ? { addressOnly } : {}),
       },
       recipe: { recipeId, branch: judgedBranch, baseRevision: head.revision },
     }) satisfies UnsentRequest;
@@ -225,20 +232,24 @@ export async function judgeCompletion(
   // The checks use the stored recipe, never the request: a page that still shows one of
   // the password route's fill fields, of any variant and on any path, or a signed-in
   // marker is not judged; a page judged afresh (`rejudge`) is judged with a marker shown,
-  // which there did not prove the sign-in (ADR 0029 amendment of 2026-12-10). The
+  // which there did not prove the sign-in (ADR 0029 amendment of 2026-12-10), and so is a
+  // page that asks for a one-time code or where to send it, where a marker proves nothing
+  // (`observationAsksForCode`, ADR 0029 amendment of 2026-12-24). The
   // request never names the variant the login ran. The passkey route starts beside that
   // form, so the form counts for it too; and a page on its sign-in paths that still shows
   // its button is not judged either: its passkey exchange may still be running, as the
   // extension holds it.
-  const markers = (recipe.completion ?? [])
-    .filter((marker) => (marker.origin ?? head.recipe.origin) === observation.origin)
-    .map((marker) => marker.target);
+  const markers = observationAsksForCode(observation)
+    ? []
+    : (recipe.completion ?? [])
+        .filter((marker) => (marker.origin ?? head.recipe.origin) === observation.origin)
+        .map((marker) => marker.target);
   const shown = (targets: readonly LoginMarkerTarget[]) =>
     observation.candidates.some((candidate) =>
       targets.some((target) => sameLoginTarget(target, candidate.target)),
     );
   // A stop's page is the sign-in page by design: it must show one of the route's fill
-  // fields as a password input, and never a signed-in marker.
+  // fields as a password input, and never a signed-in marker that counts.
   const stopPage = observation.candidates.some(
     (candidate) =>
       candidate.role === "password" &&
@@ -277,7 +288,7 @@ export async function judgeCompletion(
     revision: head.revision,
     origin: observation.origin,
     path: observation.path,
-    promptVersion,
+    promptVersion: addressOnly ? addressOnlyVersion(usualVersion) : promptVersion,
     codeSource: judgedCodeSource(observation),
   };
   /**
@@ -297,7 +308,8 @@ export async function judgeCompletion(
    * 2026-11-06). So is a page judged `unclear`: another page of the same path may ask for a
    * step with an input, as EPOS Net's puzzle and its card security code page share one
    * path (ADR 0029 amendment of 2026-11-11). A page judged afresh (`rejudge`) is answered
-   * by no kept judgement (ADR 0029 amendment of 2026-12-10).
+   * by no kept judgement (ADR 0029 amendment of 2026-12-10), and one of `addressOnly` only
+   * by a `challenge` kept for such a page (amendment of 2026-12-24).
    */
   const inputs = await judgedInputs(observation);
   const judgedAnswer = (
@@ -389,7 +401,10 @@ export async function judgeCompletion(
         await backend.recordJudgement(
           judgedPage,
           now,
-          { expired: utcDayStart(now), versions: [usualVersion, stopVersion, besideVersion] },
+          {
+            expired: utcDayStart(now),
+            versions: [usualVersion, stopVersion, besideVersion, addressOnlyVersion(usualVersion)],
+          },
           inputs,
         )
       ) {
@@ -454,6 +469,18 @@ export async function judgeCompletion(
     return marker.ok || (marker.reason !== "login-page" && marker.reason !== "sign-in-choice")
       ? { version: 1, status: "signed-in" }
       : failed("invalid-output");
+  }
+  // Where only the address was submitted, an answer but `challenge` keeps nothing that would
+  // answer the next such page: a wrong one, as `signed-in` is there, must not keep the page's
+  // `link` handler from being learned. The row waits undecided, or as it was, without the
+  // page's inputs, so the page is judged again, and no marker is added (ADR 0029 amendment of
+  // 2026-12-24).
+  if (addressOnly && (outcome.status === "abstained" || outcome.value.decision !== "challenge")) {
+    await keepVerdict(retaken ?? "unclear", kept?.inputs ?? null);
+    return {
+      version: 1,
+      status: outcome.status === "abstained" ? "unclear" : outcome.value.decision,
+    };
   }
   if (outcome.status === "abstained") {
     // Undecided on a description that left a disabled field out: not kept as `unclear`,
@@ -552,7 +579,7 @@ export async function judgeCompletion(
     else if (judgement.sentCode) keep({ kind: "sent-code", ...judgement.sentCode });
     if (judgement.sentCodeDropped && !stop && !beside)
       handlers.push({ kind: "sent-code", kept: false, reason: judgement.sentCodeDropped });
-    // A page that only says a sign-in link was sent (ADR 0092, delivery 8) follows the
+    // A page that says a sign-in link was sent (ADR 0092, delivery 8) follows the
     // `sent` route's press, so only a `sent` login's page keeps one; never a stop's page
     // or one beside the sign-in form.
     if (judgement.link && (stop || beside))

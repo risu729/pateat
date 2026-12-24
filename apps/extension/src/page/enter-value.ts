@@ -141,6 +141,54 @@ function rewrittenInPlace(held: string, value: string): boolean {
 }
 
 /**
+ * Watches whether `input` still held exactly `value` when it was first left after
+ * `arm`, which each call starts anew: the page's own handlers may rewrite it from then on.
+ * A capture listener on the window reads it, before the page's own `blur` and `focusout`
+ * handlers (but not those the page put on the window's capture phase first, whose rewrite
+ * then counts as made before the input was left), for Chrome's events and for those
+ * `focus.ts` sends. An event that stays inside a shadow root, as when focus goes to another
+ * element of it, does not reach the window, and one from a closed root names only its host
+ * there, so the input's own shadow root is listened to as well. A `blur` a page's script
+ * sends to an input that keeps focus leaves nothing; Chrome's own, as its window loses
+ * focus, does.
+ */
+function watchLeaving(input: HTMLInputElement, value: string, current: () => string) {
+  let exact: boolean | undefined;
+  let armed = false;
+  const left = (event: Event) => {
+    if (!armed || exact !== undefined || event.composedPath()[0] !== input) return;
+    if (!event.isTrusted && focusedElement() === input) return;
+    exact = current() === value;
+  };
+  const root = input.getRootNode();
+  const targets = root instanceof ShadowRoot ? [window, root] : [window];
+  for (const target of targets) target.addEventListener("blur", left, true);
+  return {
+    arm: () => {
+      armed = true;
+      exact = undefined;
+    },
+    /** Whether the input was left since `arm`, holding exactly `value`. */
+    leftExact: () => exact === true,
+    stop: () => {
+      for (const target of targets) target.removeEventListener("blur", left, true);
+    },
+  };
+}
+
+/** What a caller of {@link typeValue} may add to it. */
+interface TypingOptions<Cause extends string> {
+  beforeInput?: (() => void) | undefined;
+  between?: (() => Cause | undefined) | undefined;
+  /**
+   * The page may replace the value by another of the same length once its password input is
+   * left: only for a login's whole password or Hidden value (ADR 0010 amendment of
+   * 2026-12-24).
+   */
+  mayEncodeOnLeave?: boolean | undefined;
+}
+
+/**
  * Types `value` into `input` as a person would: focus (which blurs the field focused
  * before) without scrolling; a field that already holds text is cleared first, as by
  * selecting it all and deleting; then each character as a keyboard sends it, `keydown`,
@@ -179,29 +227,125 @@ function rewrittenInPlace(held: string, value: string): boolean {
  * send for that move (see {@link followFocus}): `blur` only leaves the input when it still
  * has focus. A field that already holds `value`, as a password field the page or
  * an earlier fill filled does behind its mask, is left as it is: no focus, no key and no
- * event, and `beforeInput` runs at once (owner decision, 2026-10-18). Resolves to the
- * cause when the typing stopped, else `undefined`.
+ * event, and `beforeInput` runs at once (owner decision, 2026-10-18).
+ *
+ * With `mayEncodeOnLeave`, an input of type `password` may also hold any other value of
+ * the same number of code points, as a bank's page that encodes a password as its field is
+ * left leaves it (owner decision, 2026-12-24 14:37 UTC, issue 1325): only when no key was
+ * cancelled and the input held exactly `value` as it was first left after the last
+ * character, by the page or by Pateat (see {@link watchLeaving}). Both checks take it, as
+ * a page may leave the field in its last `keyup`; one that changes the value again after
+ * the first is refused. A rewrite before the field is left stays refused. Such an input
+ * that already holds `value` is not left as it is, since the page may not have encoded it:
+ * it gets focus, then blur, and the last check, and `beforeInput` runs just before the
+ * blur; when the focus made the page change the value, or leaving it made the page empty the
+ * field, it is typed as any other.
+ *
+ * Resolves to the cause when the typing stopped, else `undefined`.
  */
 export async function typeValue<Cause extends string>(
   input: HTMLInputElement,
   value: string,
   setter: (this: HTMLInputElement, value: string) => void,
-  {
-    beforeInput,
-    between,
-  }: {
-    beforeInput?: (() => void) | undefined;
-    between?: (() => Cause | undefined) | undefined;
-  } = {},
+  options: TypingOptions<Cause> = {},
 ): Promise<Cause | "refused" | undefined> {
   const current = () => (valueProperty?.get ? valueProperty.get.call(input) : input.value);
-  if (current() === value) {
-    beforeInput?.();
+  const leaving =
+    options.mayEncodeOnLeave && input.type === "password"
+      ? watchLeaving(input, value, current)
+      : undefined;
+  try {
+    return await typeWatched(input, value, setter, options, current, leaving);
+  } finally {
+    leaving?.stop();
+  }
+}
+
+/** Types as {@link typeValue} says, while it watches the input being left (`leaving`). */
+async function typeWatched<Cause extends string>(
+  input: HTMLInputElement,
+  value: string,
+  setter: (this: HTMLInputElement, value: string) => void,
+  { beforeInput, between }: TypingOptions<Cause>,
+  current: () => string,
+  leaving: ReturnType<typeof watchLeaving> | undefined,
+): Promise<Cause | "refused" | undefined> {
+  const prefilled = current() === value;
+  /** Runs `beforeInput` once, also when a value kept at first has to be typed after all. */
+  let pending = beforeInput;
+  const announce = () => {
+    const run = pending;
+    pending = undefined;
+    run?.();
+  };
+  if (prefilled && !leaving) {
+    announce();
     return undefined;
   }
   let refused = false;
+  /** What the input held at the check after its last character. */
+  let entered: string | undefined;
+  const kept = (held: string, cancelledKey: boolean) =>
+    widthFolded(held) === widthFolded(value) ||
+    // A number input holds no grouping, so a hyphen there only changes the number, as
+    // `1e5` to `1e-5`.
+    (input.type !== "number" && withInsertedSeparators(held, value)) ||
+    (!cancelledKey && rewrittenInPlace(held, value));
+  const encoded = (held: string) =>
+    leaving?.leftExact() === true &&
+    input.type === "password" &&
+    !refused &&
+    [...held].length === [...value].length;
+  const settled = (cancelledKey: boolean, cleared: boolean) => {
+    const cause = between?.();
+    if (cause) return cause;
+    const held = current();
+    // A rewrite that made the value longer than the field allows is one a person's typing
+    // could not have left in it.
+    if (input.type !== "number" && input.maxLength >= 0 && held.length > input.maxLength)
+      return "refused";
+    if (cleared && held === "") return undefined;
+    const before = entered ?? held;
+    entered = held;
+    // A value the page encoded is taken once: any change after it is refused.
+    return (kept(held, cancelledKey) && (before === held || kept(before, false))) ||
+      (encoded(held) && (before === held || before === value))
+      ? undefined
+      : "refused";
+  };
+  /** Leaves the input, unless the page moved focus on, and checks what it then holds. */
+  const leave = async () => {
+    if (focusedElement() === input) {
+      blurElement(input);
+      follow = followFocus();
+    }
+    // A page's change or blur handler may rewrite the value it holds, as a framework that
+    // sets the state it last rendered does. One that empties the field, as a form switching
+    // to another set of fields does, is left to the checks before the click.
+    await gap();
+    follow();
+    return settled(false, true);
+  };
+  if (prefilled) leaving?.arm();
   focusElement(input);
   let follow = followFocus();
+  if (prefilled) {
+    // The page may clear the field once focus reaches it, in its handlers or just after.
+    await gap();
+    follow();
+    const cause = between?.();
+    if (cause) return cause;
+    if (current() === value || leaving?.leftExact()) {
+      announce();
+      const left = await leave();
+      if (left || current() !== "") return left;
+      // The page emptied it as it was left, as a framework whose state never got a value the
+      // browser restored does: typed as any other then.
+      entered = undefined;
+      focusElement(input);
+      follow = followFocus();
+    }
+  }
   if (current() !== "") {
     const clear = { bubbles: true, composed: true, inputType: "deleteContentBackward" };
     if (input.dispatchEvent(new InputEvent("beforeinput", { ...clear, cancelable: true }))) {
@@ -254,7 +398,10 @@ export async function typeValue<Cause extends string>(
     if (inserted) {
       typed += character;
       setter.call(input, input.type === "number" ? typed : current() + character);
-      if (last) beforeInput?.();
+      if (last) {
+        leaving?.arm();
+        announce();
+      }
       input.dispatchEvent(
         new InputEvent("input", {
           bubbles: true,
@@ -266,7 +413,7 @@ export async function typeValue<Cause extends string>(
       follow();
     } else {
       refused = true;
-      if (last) beforeInput?.();
+      if (last) announce();
     }
     input.dispatchEvent(new KeyboardEvent("keyup", key));
     follow();
@@ -276,35 +423,9 @@ export async function typeValue<Cause extends string>(
   // not allow from the field cancels nothing.
   await gap();
   follow();
-  const settled = (cancelledKey: boolean, cleared: boolean) => {
-    const cause = between?.();
-    if (cause) return cause;
-    const held = current();
-    // A rewrite that made the value longer than the field allows is one a person's typing
-    // could not have left in it.
-    if (input.type !== "number" && input.maxLength >= 0 && held.length > input.maxLength)
-      return "refused";
-    // A number input holds no grouping, so a hyphen there only changes the number, as
-    // `1e5` to `1e-5`.
-    return widthFolded(held) !== widthFolded(value) &&
-      (input.type === "number" || !withInsertedSeparators(held, value)) &&
-      (cancelledKey || !rewrittenInPlace(held, value)) &&
-      !(cleared && held === "")
-      ? "refused"
-      : undefined;
-  };
-  const entered = settled(refused, false);
-  if (entered) return entered;
+  const stopped = settled(refused, false);
+  if (stopped) return stopped;
   input.dispatchEvent(new Event("change", { bubbles: true }));
   follow();
-  if (focusedElement() === input) {
-    blurElement(input);
-    follow = followFocus();
-  }
-  // A page's change or blur handler may rewrite the value it holds, as a framework that
-  // sets the state it last rendered does. One that empties the field, as a form switching
-  // to another set of fields does, is left to the checks before the click.
-  await gap();
-  follow();
-  return settled(false, true);
+  return leave();
 }

@@ -31,7 +31,7 @@ import {
   roleConfig,
   unavailable,
 } from "./responses";
-import { judgementQuota, staleHead, utcDayStart } from "./policy";
+import { addressOnlyVersion, judgementQuota, staleHead, utcDayStart } from "./policy";
 import { markWritten } from "./layout";
 import { onStartPath } from "./start-alias";
 import { ssoMarkerUnit } from "../units";
@@ -183,6 +183,7 @@ export async function judgeSsoCompletion(
     promptVersion,
     await completionStopPromptVersion(),
     await completionBesidePromptVersion(),
+    addressOnlyVersion(promptVersion),
   ];
   const quota = judgementQuota(backend, recipeId, request.deviceModel);
   const judging = backend.call({

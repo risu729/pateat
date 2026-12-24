@@ -72,7 +72,10 @@ export type SsoMethod = v.InferOutput<typeof ssoMethodSchema>;
 export const ssoMethodsSchema = v.strictObject({
   itemId: uuid,
   snapshotId: uuid,
-  /** SHA-256 of the encrypted source; equality is safe to retain locally. */
+  /**
+   * SHA-256 of the encrypted source, or in a managed browser of its metadata with Recludat's
+   * digest of the custom fields; equality is safe to retain locally.
+   */
   sourceEvidence: digest,
   result: v.variant("status", [
     v.strictObject({

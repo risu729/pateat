@@ -469,7 +469,7 @@ export function addHandler(
       : handlerElements(base, page.path)),
   ];
   if (handler.kind === "link") {
-    // A page that only says a link was sent follows the `sent` route's press alone (ADR
+    // A page that says a link was sent follows the `sent` route's press alone (ADR
     // 0092, delivery 8), and names no element.
     if (!recipeHasRoute(base, "sent")) return { ok: false, reason: "no-sent-route" };
   } else if (handler.kind === "detail") {

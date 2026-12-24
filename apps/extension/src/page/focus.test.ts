@@ -187,6 +187,76 @@ describe("focusElement and blurElement", () => {
     expect(a.value).toBe("8317");
   });
 
+  /** A page that encodes `input` once, as it is left. */
+  function encodes(input: HTMLInputElement): void {
+    input.addEventListener("focusout", () => setter.call(input, "8317"), { once: true });
+  }
+
+  it.each([
+    ["window", false],
+    ["window without focus", true],
+  ])("keeps a password the page encodes as its field is left in a %s", async (_name, unfocused) => {
+    for (const moves of [false, true]) {
+      document.body.innerHTML = `<input id="a" type="password"><input id="b">`;
+      const [a, b] = [...document.querySelectorAll("input")] as [
+        HTMLInputElement,
+        HTMLInputElement,
+      ];
+      if (unfocused && !moves) unfocusedWindow();
+      if (moves)
+        a.addEventListener("keyup", () => {
+          if (a.value.length === 4) b.focus();
+        });
+      encodes(a);
+      const events = record(a);
+      // eslint-disable-next-line no-await-in-loop
+      expect(await typeValue(a, "1234", setter, { mayEncodeOnLeave: true })).toBeUndefined();
+      expect(a.value).toBe("8317");
+      expect(events).toEqual(["focus@a", "focusin@a", "blur@a", "focusout@a"]);
+      expect(document.activeElement).toBe(moves ? b : document.body);
+    }
+  });
+
+  it("has a password already in its field encoded in a window without focus", async () => {
+    document.body.innerHTML = `<input id="a" type="password" value="1234">`;
+    const a = document.getElementById("a") as HTMLInputElement;
+    encodes(a);
+    unfocusedWindow();
+    const events = record(a);
+    expect(await typeValue(a, "1234", setter, { mayEncodeOnLeave: true })).toBeUndefined();
+    expect(a.value).toBe("8317");
+    expect(events).toEqual(["focus@a", "focusin@a", "blur@a", "focusout@a"]);
+  });
+
+  it.each([
+    ["open", "window", false],
+    ["open", "window without focus", true],
+    ["closed", "window", false],
+    ["closed", "window without focus", true],
+  ] as const)(
+    "keeps a password encoded in the field of a shadow root (%s) in a %s",
+    async (mode, _name, unfocused) => {
+      if (unfocused) unfocusedWindow();
+      // Left by Pateat, for another field of the same root, and for one outside it.
+      for (const to of [undefined, "inside", "outside"]) {
+        document.body.innerHTML = `<form><x-field id="host"></x-field><input id="outside"></form>`;
+        const host = document.getElementById("host")!;
+        const root = host.attachShadow({ mode });
+        closedRoots.set(host, root);
+        root.innerHTML = `<input id="field" type="password"><input id="inside">`;
+        const field = root.getElementById("field") as HTMLInputElement;
+        const next = to && (root.getElementById(to) ?? document.getElementById(to));
+        field.addEventListener("keyup", () => {
+          if (field.value.length === 4 && next) next.focus();
+        });
+        encodes(field);
+        // eslint-disable-next-line no-await-in-loop
+        expect(await typeValue(field, "1234", setter, { mayEncodeOnLeave: true })).toBeUndefined();
+        expect(field.value).toBe("8317");
+      }
+    },
+  );
+
   it("sends them in place, before the next key", async () => {
     document.body.innerHTML = `<input id="a"><input id="b">`;
     const [a, b] = [...document.querySelectorAll("input")] as [HTMLInputElement, HTMLInputElement];

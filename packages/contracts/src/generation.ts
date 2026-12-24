@@ -584,6 +584,15 @@ export const recipeCompletionRequestSchema = v.pipe(
      * or `beside`, which it leaves without effect.
      */
     rejudge: v.optional(v.literal(true)),
+    /**
+     * The page is the document of the `sent` route's own press, which submitted the address
+     * alone and keeps the route's sign-in input hidden (ADR 0029 amendment of 2026-12-24):
+     * nothing signs the person in there, so of its answers the service keeps only a
+     * `challenge` and its handlers, never a marker or another verdict, and no judgement
+     * kept for the path's other pages answers it. Only with the `sent` route. With
+     * `rejudge` too, that decides and nothing is kept.
+     */
+    addressOnly: v.optional(v.literal(true)),
     /** The device makes the model calls with its own key (ADR 0040). */
     deviceModel: v.optional(deviceModelSchema),
   }),
@@ -600,6 +609,10 @@ export const recipeCompletionRequestSchema = v.pipe(
         request.route === "password" &&
         parseRecipeBranch(request.branch)?.branch === undefined),
     "A page beside the sign-in form is a password login's without a chooser or a stop",
+  ),
+  v.check(
+    (request) => request.addressOnly !== true || request.route === "sent",
+    "A page after the address alone was submitted is a sent login's",
   ),
 );
 

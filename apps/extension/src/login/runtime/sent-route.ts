@@ -1,6 +1,9 @@
 import { loginFieldSource, type VaultConnectionMetadata } from "@pateat/contracts";
 import { loginUsernameFieldId } from "../vault";
 import type { AdmitStartContext } from "./admit-context";
+import { inOwnStepDocument } from "./sign-in";
+import type { Runtime } from "./state";
+import type { Execution } from "./types";
 
 // The `sent` route (ADR 0092, delivery 8): an item with a username and neither a password
 // nor a passkey types its username on the start page and presses the button that makes
@@ -17,6 +20,22 @@ import type { AdmitStartContext } from "./admit-context";
  */
 export function sentRouteAllowed(ctx: AdmitStartContext): boolean {
   return sentRouteMiss(ctx) === undefined;
+}
+
+/**
+ * Whether the login, watched or not, reads the document its `sent` route's press ran in,
+ * with only the address submitted: no handler of it ran yet, as one that types the sent
+ * code would (ADR 0029 amendment of 2026-12-24). Without the press in memory, as after a
+ * worker restart, it does not.
+ */
+export function onSentPage(rt: Runtime, run: Execution): boolean {
+  const { route, operationEffect, handlers } = run.metadata;
+  return (
+    route === "sent" &&
+    operationEffect === "submit" &&
+    handlers.length === 0 &&
+    inOwnStepDocument(rt, run)
+  );
 }
 
 /** Why `sentRouteAllowed` refuses this login, for the log, or undefined when it allows it. */

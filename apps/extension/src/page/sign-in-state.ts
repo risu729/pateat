@@ -1,4 +1,5 @@
 import { latinWord } from "./account-list";
+import { pageAsksForCode } from "./code-step";
 import { visible } from "./code-submission";
 import { findKeypad, keypadField } from "./keypad";
 import { characterMember } from "./chosen-characters";
@@ -37,7 +38,10 @@ export interface SubmittedPage {
 export interface PageSigns {
   /** S2: a shown password input that is not for a new password. */
   readonly password: boolean;
-  /** S3: a shown input a one-time code goes in. */
+  /**
+   * S3: a shown input a one-time code goes in, or a page whose headings ask for the
+   * code or where to send it (`pageAsksForCode`).
+   */
   readonly code: boolean;
   /** S4: a shown CAPTCHA widget. */
   readonly captcha: boolean;
@@ -534,7 +538,7 @@ export function pageSigns(
   const captcha = showsCaptcha(document);
   return {
     password: showsPassword(document),
-    code: showsCode(document),
+    code: showsCode(document) || pageAsksForCode(document),
     captcha,
     ...(captcha && !passedCaptcha(document) ? { captchaUnsolved: true as const } : {}),
     invalid,

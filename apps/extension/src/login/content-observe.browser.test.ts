@@ -78,6 +78,63 @@ describe("login.observe's hidden flags (ADR 0037 amendment of 2026-10-22)", () =
   });
 });
 
+describe("login.observe's markers while a login runs (ADR 0029 amendment of 2026-12-24)", () => {
+  const logout = { by: "text", value: "ログアウト" };
+  const command = { targets: [logout], require: ["shown"], links: [true], hidden: [true] };
+  const header = '<header><a href="#out">ログアウト</a></header>';
+  const read = async (html: string) => {
+    document.body.innerHTML = header + html;
+    uninstall ??= installLoginContent();
+    await vi.advanceTimersByTimeAsync(200);
+    return (await observe({ ...command, signingIn: true })).targets;
+  };
+
+  it("counts no marker on a page that asks where to send a one-time code", async () => {
+    const page =
+      "<h2>ワンタイムパスワード送付用メールアドレス選択</h2><input type=radio name=mail><a href=#>次へ</a>";
+    expect(await read(page)).toEqual(["unusable"]);
+    // Without a running login, as at a page's start, the marker shows as before.
+    expect((await observe(command)).targets).toEqual(["unique"]);
+    // Only a marker is refused, not another element read with it.
+    const button = { by: "id", value: "contact" };
+    document.querySelector("header")!.insertAdjacentHTML("beforeend", "<button id=contact>?");
+    expect(
+      (
+        await observe({
+          targets: [logout, button],
+          require: ["shown", "shown"],
+          links: [true, false],
+          hidden: [true, true],
+          signingIn: true,
+        })
+      ).targets,
+    ).toEqual(["unusable", "unique"]);
+  });
+
+  it("counts no marker on a page that asks to enter the code, only with an input for it", async () => {
+    const heading = "<h2>ワンタイムパスワードの入力</h2>";
+    expect(await read(`${heading}<input id="form01" maxlength="6">`)).toEqual(["unusable"]);
+    expect(await read(`${heading}<input type="password" maxlength="6">`)).toEqual(["unusable"]);
+    expect(await read(`${heading}<input type="number">`)).toEqual(["unusable"]);
+    expect(await read(heading + '<input maxlength="1">'.repeat(6))).toEqual(["unusable"]);
+    expect(await read(heading)).toEqual(["unique"]);
+    expect(await read(`${heading}<input autocomplete="username">`)).toEqual(["unique"]);
+    expect(await read(`${heading}<input maxlength="6" hidden>`)).toEqual(["unique"]);
+    expect(await read(`${heading}<input maxlength="6" disabled>`)).toEqual(["unique"]);
+    expect(await read(`${heading}<input maxlength="6" readonly>`)).toEqual(["unique"]);
+  });
+
+  it("counts the marker on any other page", async () => {
+    expect(await read("<h1>お客さまトップ</h1><input maxlength=6>")).toEqual(["unique"]);
+    expect(await read("<h2>ワンタイムパスワードの送付先変更</h2>")).toEqual(["unique"]);
+    // A single-page app may keep the code page's title once signed in.
+    document.title = "ワンタイムパスワードの入力";
+    expect(await read("<h1>お客さまトップ</h1><input>")).toEqual(["unique"]);
+    document.title = "";
+    expect(await read("<h2 hidden>確認コードの送信先を選択</h2>")).toEqual(["unique"]);
+  });
+});
+
 describe("login.observe's sign-in inputs after an advance (ADR 0018)", () => {
   const field = { by: "data-test", value: "input__inner" };
   it("leaves out the recipe's own field the target finds alone", async () => {

@@ -554,6 +554,9 @@ export const LOG_EVENTS = {
       // A page judged afresh for this login, keeping nothing (ADR 0029, amended 2026-12-10).
       // Kept on the device: the problems contract leaves it out.
       rejudge: "flag",
+      // The page the `sent` route's press hid its form on (ADR 0029, amended 2026-12-24),
+      // kept on the device too.
+      addressOnly: "flag",
       completed: "flag",
       disabledLeftOut: "flag",
       notCompleted: "code",

@@ -157,7 +157,9 @@ export function settleCompletion({
    * A route's sign-in input is kept hidden on the page, in a new document after the
    * login's own step (ADR 0029 amendment of 2026-11-21), on a page that asks for a code
    * (amendment of 2026-11-22), or in a closed dialog on a page with no sign (amendments
-   * of 2026-12-09 and 2026-12-10): only the judge's `signed-in` completes it.
+   * of 2026-12-09 and 2026-12-10): only the judge's `signed-in` completes it, and not even
+   * that where the `sent` route's press hid its form (`addressOnly` of
+   * {@link judgedCompletionResult}, amendment of 2026-12-24).
    */
   hiddenField?: boolean;
   /**
@@ -205,6 +207,7 @@ export function judgedCompletionResult({
   stopAt,
   sent = false,
   afterAnswer = false,
+  addressOnly = false,
 }: {
   verdict: JudgeVerdict;
   reason?: string | undefined;
@@ -216,11 +219,17 @@ export function judgedCompletionResult({
   sent?: boolean;
   /** On the `passkey` route, the page is a new document after Pateat's answer. */
   afterAnswer?: boolean;
+  /**
+   * The page is the document of the `sent` route's press, which submitted the address alone
+   * and keeps its form hidden (ADR 0029 amendment of 2026-12-24): even the judge's
+   * `signed-in` completes nothing there and counts as undecided.
+   */
+  addressOnly?: boolean;
 }): {
   result: "authenticated" | "credential-rejected" | "challenge" | "unknown";
   confirmed: boolean;
 } {
-  if (verdict === "signed-in" || completes)
+  if (!addressOnly && (verdict === "signed-in" || completes))
     return {
       result: "authenticated",
       confirmed:
@@ -228,13 +237,15 @@ export function judgedCompletionResult({
         verdict === "optional" ||
         (verdict === "unclear" && reason === "judged-signed-in"),
     };
+  // Only an `addressOnly` page's `signed-in` gets here.
+  const undecided = verdict === "unclear" || verdict === "signed-in";
   const result =
     verdict === "rejected"
       ? "credential-rejected"
       : verdict === "challenge" ||
           (verdict === "optional" && sent) ||
           reason === "judged-challenge" ||
-          (verdict === "unclear" && continuing(reading)) ||
+          (undecided && continuing(reading)) ||
           stopHeld
         ? "challenge"
         : "unknown";

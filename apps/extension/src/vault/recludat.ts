@@ -72,7 +72,7 @@ type Options = RecludatAccount & RecludatAttemptOptions & { client: RecludatClie
 type Intent = FieldIntent | AssertionIntent;
 const usernameIntent: FieldIntent = { kind: "field", slot: "login.username", code: false };
 /** How many usernames one exchange answers. */
-const USERNAMES_PER_EXCHANGE = 32;
+export const USERNAMES_PER_EXCHANGE = 32;
 type Listing = Awaited<ReturnType<typeof fieldChoices | typeof assertionChoices>>;
 type Grant = Listing["entries"][number]["grant"];
 

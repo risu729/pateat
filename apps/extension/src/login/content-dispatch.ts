@@ -33,6 +33,7 @@ import {
 import { listChoice } from "../page/account-list";
 import { listedAccounts, listsAccounts, logOnly } from "./no-input-offer";
 import { entryElementRefusal, entryHosts, showsSignUp } from "../page/entry";
+import { pageAsksForCode } from "../page/code-step";
 import { pageSigns, showsOnlyOwnCode } from "../page/sign-in-state";
 import { sendMessage } from "../messaging/protocol";
 import { acceptsSecret, maskedSecret } from "./inputs";
@@ -789,14 +790,28 @@ export function createContentListener(context: ContentSession) {
         links: command.links?.[index] === true,
         hidden: command.hidden?.[index] === true,
       });
+      // Read at most once, and only for a marker that shows.
+      let asksForCode: boolean | undefined;
+      /** A marker shown while a login runs proves nothing on a page that asks for a code. */
+      const contradicted = (state: string, index: number) =>
+        command.signingIn === true &&
+        command.links?.[index] === true &&
+        (state === "unique" || state === "ambiguous") &&
+        (asksForCode ??= pageAsksForCode(document));
       // One read of the page: each element's closed root and each shadow tree's hosts are
       // looked up once (ADR 0070).
       respond(
         readingPage(() => ({
           path: pagePath(),
-          targets: command.targets.map((target, index) =>
-            targetState(document, target, command.require?.[index], observeOptions(index)),
-          ),
+          targets: command.targets.map((target, index) => {
+            const state = targetState(
+              document,
+              target,
+              command.require?.[index],
+              observeOptions(index),
+            );
+            return contradicted(state, index) ? "unusable" : state;
+          }),
           ...(command.signIn
             ? {
                 signIn: {
