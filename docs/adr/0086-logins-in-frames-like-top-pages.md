@@ -208,7 +208,10 @@ How delivery 3 is implemented (chosen by an agent):
 - A watched login in a frame reads only new documents of its frame and the tab's
   new page: a change in place inside the frame's document, as Apple's code page,
   is not read again, so its result comes from the page that replaces the frame's
-  page.
+  page. The route's first step shown in place in a later document of the frame
+  still ends the watch, and a document that switched accounts in place
+  ([ADR 0078](0078-the-pages-own-account-switch.md)) starts again, as in the
+  tab's page; until 2026-12-24 both were refused as repeats.
 - A worker restart forgets the step's time, so after a restart within 30 seconds
   of the step the tab's new page is refused as busy until the login's site wait
   settles it; it is then watched, and the page's next announcement is read for

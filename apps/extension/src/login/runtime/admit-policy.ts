@@ -33,8 +33,9 @@ export const heldByOtherFrame = (
  * is admitted. A document may announce again when its form appears or its URL changes in
  * place, but never while it already carries a login, unless the login finished and the
  * tab's page now watches for its first step again (ADR 0062), the login is watched and its
- * first step shows in the page (ADR 0027), or the login switched accounts and the page,
- * changed in place, announces itself as a new page (ADR 0078).
+ * first step shows in a later document (ADR 0027), or the login switched accounts and the
+ * document, changed in place, announces itself as a new page (ADR 0078). The last two hold
+ * in a frame as in the tab's page (ADR 0086).
  */
 export function repeatsAnnouncement(
   announcement: {
@@ -55,9 +56,8 @@ export function repeatsAnnouncement(
 ): boolean {
   if (announcement.otherToken) return true;
   if (!carried || announcement.refreshingSso) return false;
-  if (!announcement.top) return true;
   const again =
-    finishedLogin(carried) ||
+    (announcement.top && finishedLogin(carried)) ||
     (announcement.switchedInPlace &&
       carried.state === "blocked" &&
       carried.outcome === "account-switched") ||
