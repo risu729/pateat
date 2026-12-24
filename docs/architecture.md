@@ -1435,6 +1435,13 @@ mutable `AdmitContext` retains local values shared across those phases,
 preserving the existing persistence effects and the document checks that follow
 them.
 
+One step of a login is run by `run-steps.ts`, which owns the order of its waits,
+checks and records. `step-values.ts` reads a fill's vault values into an object
+that `run-steps.ts` creates and clears in one `finally`. `step-delivery.ts`
+sends the operation without waiting for anything first, so the checks just
+before it still hold. `step-reply.ts` acts on the page's answer, as
+`step-reply-policy.ts` reads it.
+
 Address tabs explicitly by `tabId`, frames by `frameId`, and documents by
 `documentId`. Never select the target by whichever tab happens to be active. Use
 declarative content scripts/host permissions and browser events, not a popup or

@@ -1,37 +1,17 @@
-import * as v from "valibot";
 import {
   attemptPlan,
   fillOnlyStops,
-  keypadStep,
   nextLoginOperation,
-  deliverLoginOperation,
   loginStepEffect,
   parseAttemptMetadata,
   passkeyAnswersRequest,
   recoverLoginAttempt,
-  awaitPerson,
-  TOTP_HANDLER_SLOT,
-  SENT_CODE_HANDLER_SLOT,
   WATCH_PATH_MAX,
-  detailSlot,
-  isDetailSlot,
-  splitIdentifier,
-  type DatePart,
   validateLoginOperation,
-  type LoginOperation,
 } from "@pateat/contracts";
-import {
-  executionResultSchema,
-  loginReadiness,
-  type AwaitMiss,
-  type LoginSecretKind,
-  type AskedQuestion,
-  characterSecret,
-} from "../wire";
-import { timed, withholdSpans } from "./spans";
-import { readField } from "./field-read";
-import { methodUsed } from "./methods";
-import { loginSecretKind, RemoteReadError } from "../vault";
+import { loginReadiness, type AwaitMiss } from "../wire";
+import { timed } from "./spans";
+import { RemoteReadError } from "../vault";
 import { shownAccountUsername } from "./shown-account";
 import { newId } from "@pateat/contracts/ids";
 import { type Execution } from "./types";
@@ -44,7 +24,6 @@ import {
   save,
   publish,
   endFillOnly,
-  send,
 } from "./attempt";
 import { codeStep, pathNow, selfSubmitStep, inPlaceNext } from "./steps";
 import {
@@ -65,21 +44,15 @@ import { submittedByPage, codeSubmitted } from "./handlers";
 import { listOf, listReadiness, listUsernames, listButtons } from "./markers";
 import { waitFor } from "./reconcile";
 import { switchLayout, siblingsAt } from "./continuation";
-import { identifierSecret, typeIdentifierFirst } from "./identifier-first";
+import { typeIdentifierFirst } from "./identifier-first";
 import { continueBefore, replaceableClick } from "./continue-before";
-import { detailFill, reportDetail } from "./detail-fill";
 import { pause } from "./session-store";
 import { manualExecutionConflict } from "./hold";
 import { fillBaseline, fillBoundary, isFillAction } from "./sign-in-fill";
-import {
-  leadsToSentCode,
-  registerSentCode,
-  sentCodeLeft,
-  sentCodeRefused,
-  sentCodeSubmitted,
-  sentCodeValue,
-} from "./sent-code";
-import { wrongAccount } from "./wrong-account";
+import { leadsToSentCode, registerSentCode } from "./sent-code";
+import { expire, readStepValues, type StepSecrets } from "./step-values";
+import { deliverStep, type MeasuredNext } from "./step-delivery";
+import { applyReply, matchReply, recordReply } from "./step-reply";
 import type { Runtime } from "./state";
 
 /* eslint-disable no-await-in-loop */
@@ -138,32 +111,6 @@ export async function drive(rt: Runtime, run: Execution): Promise<void> {
     // 2026-11-17).
     else if (current(rt, run)) void watchCode(rt, run).catch(() => undefined);
   }
-}
-
-/**
- * Ends an operation whose time passed before anything went to the page. A fill is recorded
- * as one that changed nothing, so it may be tried again.
- */
-async function expire(rt: Runtime, run: Execution, operation: LoginOperation): Promise<void> {
-  await change(
-    rt,
-    run,
-    {
-      type: "FAILED",
-      reason: "timeout",
-      ...(operation.step.kind === "fill" &&
-      run.metadata.operationId === operation.operationId &&
-      run.metadata.mutationIntent === true
-        ? {
-            mutation: "none" as const,
-            operationId: operation.operationId,
-            document: operation.document,
-          }
-        : {}),
-    },
-    undefined,
-    "operation-invalid",
-  );
 }
 
 /** Runs the attempt's steps until it leaves `ready`; `drive` owns errors and retries. */
@@ -378,7 +325,7 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
     // only if they were not usable just before it (ADR 0013).
     const inPlace = inPlaceNext(run.recipe, run.metadata, operation.stepIndex);
     // So is a switch to another layout whose next step is on its path (ADR 0060).
-    const siblingsNext =
+    const siblings =
       loginStepEffect(operation.step) === "advance"
         ? (await siblingsAt(rt, run, operation.stepIndex + 1))
             .flatMap((sibling) => {
@@ -394,6 +341,7 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       await registerSentCode(rt, run);
       if (!current(rt, run) || run.metadata.state !== "ready") return;
     }
+    const measured: MeasuredNext = { inPlace, siblings };
     delete run.inPlace;
     delete run.siblingsInPlace;
     // Known before its intent is recorded, so a stop in between takes the intent back.
@@ -431,175 +379,19 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       await expire(rt, run, operation);
       return;
     }
-    const values: {
-      slot: string;
-      value: string;
-      secret?: LoginSecretKind;
-      question?: AskedQuestion;
-      group?: number;
-      part?: DatePart;
-      shortYear?: true;
-    }[] = [];
-    // The secrets of chosen characters fields (ADR 0091), which the page gets only the
-    // characters of, at the positions it names (`login.characters`).
-    const chosen = new Map<string, string>();
-    let expected: { username: string } | undefined;
-    let list: ({ username: string; others: string[] } & Record<string, unknown>) | undefined;
+    const secrets: StepSecrets = { values: [], chosen: new Map() };
     let response: unknown;
     try {
-      if (operation.step.kind === "fill") {
-        for (const field of operation.step.fields) {
-          // A `sent-code` handler's code comes from the login's wait (ADR 0092).
-          if (field.slot === SENT_CODE_HANDLER_SLOT) {
-            const code = await sentCodeValue(rt, run, operation, authorized);
-            if (code === undefined) return;
-            values.push({ slot: field.slot, value: code, secret: "otp" });
-            continue;
-          }
-          // A `detail` handler's input reads the vault field linked to the login item,
-          // not one of its own slots (ADR 0061).
-          const own = attemptPlan(run.recipe, run.metadata)?.[operation.stepIndex]?.handler;
-          if (
-            isDetailSlot(field.slot) &&
-            own !== undefined &&
-            run.recipe.handlers?.[own]?.kind === "detail"
-          ) {
-            // Every part of a split value is made at once, after one read (ADR 0061).
-            if (values.some((entry) => isDetailSlot(entry.slot))) continue;
-            const made = await detailFill(rt, run, authorized, operation.stepIndex);
-            if (!current(rt, run)) return;
-            const handler = attemptPlan(run.recipe, run.metadata)?.[operation.stepIndex]?.handler;
-            // A card number or PIN whose digits its groups cannot take is left to the
-            // person, as a split value no input takes is (ADR 0061).
-            if (made === "unfit") {
-              if (handler !== undefined)
-                reportDetail(rt, run.live.document, run.recipe, handler, "detail-unfit");
-              await change(rt, run, {
-                type: "VALUE_REJECTED",
-                operationId: operation.operationId,
-                document: run.live.document,
-                stage: "before-fill",
-                challenge: true,
-              });
-              return;
-            }
-            if (typeof made === "string") {
-              if (handler !== undefined)
-                reportDetail(rt, run.live.document, run.recipe, handler, `detail-${made}`);
-              await change(
-                rt,
-                run,
-                { type: "POLICY_CHANGED" },
-                { cause: "field-unavailable", reason: `detail-${made}` },
-              );
-              return;
-            }
-            const slots = operation.step.fields.filter((entry) => isDetailSlot(entry.slot));
-            if (made.length !== slots.length) {
-              for (const entry of made) entry.value = "";
-              await change(
-                rt,
-                run,
-                { type: "FAILED", reason: "structural-mismatch" },
-                undefined,
-                "unexpected-values",
-              );
-              return;
-            }
-            for (const [at, entry] of made.entries())
-              values.push({ slot: detailSlot(at), ...entry });
-            continue;
-          }
-          const reference = authorized.binding.slots.find((entry) => entry.slot === field.slot);
-          if (!reference) {
-            await change(
-              rt,
-              run,
-              { type: "FAILED", reason: "structural-mismatch" },
-              undefined,
-              "slot-unbound",
-            );
-            return;
-          }
-          // An identifier typed before a passkey button never reads a secret (ADR 0027
-          // amendment of 2026-12-11), whatever the policy check missed.
-          if (
-            await identifierSecret(rt, run, authorized.connection, operation.stepIndex, reference)
-          )
-            return;
-          // Vault reads are serial so a denial stops before any later field is released.
-          // The `totp` slot always fills a code made from its field, never the raw value.
-          const code = field.slot === TOTP_HANDLER_SLOT;
-          let value: string | undefined;
-          try {
-            value = await timed(rt, run, "vaultMs", () =>
-              readField(rt, run, {
-                account: run.metadata.account,
-                connection: authorized.connection,
-                fieldId: reference.fieldId,
-                ...(code ? { code: true as const } : {}),
-              }),
-            );
-          } catch (error) {
-            // Nothing went to the page, so the fill is tried again as an expired one is.
-            if (error instanceof RemoteReadError && error.expired) {
-              if (current(rt, run)) await expire(rt, run, operation);
-              return;
-            }
-            // A failed read is not a page mutation; never reclassify it as uncertain.
-            value = undefined;
-          }
-          if (!current(rt, run)) return;
-          // Locked, resynchronized or newly denied vault access withdraws this grant.
-          if (value === undefined) {
-            await change(rt, run, { type: "POLICY_CHANGED" }, { cause: "field-unavailable" });
-            return;
-          }
-          // An identifier its split inputs cannot take is left to the person, as a
-          // personal detail no input takes is (ADR 0089); the value is never logged.
-          if (field.split && !splitIdentifier(value, field.split)) {
-            await change(
-              rt,
-              run,
-              {
-                type: "VALUE_REJECTED",
-                operationId: operation.operationId,
-                document: run.live.document,
-                stage: "before-fill",
-                challenge: true,
-              },
-              undefined,
-              "identifier-unfit",
-            );
-            return;
-          }
-          // A code, as any `totp` handler's fill, fills only a code input.
-          const secret: LoginSecretKind | undefined =
-            code ||
-            (codeStep(run.recipe, run.metadata, operation.stepIndex) === "fill" &&
-              attemptPlan(run.recipe, run.metadata)?.[operation.stepIndex]?.handler !== undefined)
-              ? "otp"
-              : loginSecretKind(
-                  authorized.connection,
-                  run.metadata.account.itemId,
-                  reference.fieldId,
-                );
-          // Only a password's or a Hidden field's characters are ever given (ADR 0091); the
-          // page's request for another value's is refused, as none is held for it.
-          if (field.characters !== undefined && characterSecret(secret))
-            chosen.set(field.slot, value);
-          values.push({
-            slot: field.slot,
-            value: field.characters === undefined ? value : "",
-            ...(secret ? { secret } : {}),
-          });
-        }
-      }
+      if (
+        operation.step.kind === "fill" &&
+        !(await readStepValues(rt, run, operation, authorized, secrets))
+      )
+        return;
       // A fill of a secret without the username, or the press of a login that started at a
       // `passkey` handler, is compared with the account the page shows (`shownAccount`).
       let username: string | undefined;
       try {
-        username = await shownAccountUsername(rt, run, operation, authorized, values);
+        username = await shownAccountUsername(rt, run, operation, authorized, secrets.values);
       } catch (error) {
         if (!(error instanceof RemoteReadError)) throw error;
         if (!current(rt, run)) return;
@@ -609,7 +401,7 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
         return;
       }
       if (!current(rt, run)) return;
-      if (username) expected = { username };
+      if (username) secrets.expected = { username };
       // A chooser login's click on its list goes where the list's choice for its account
       // is now (ADR 0028), read just before the click as a fill's values are.
       const onList = operation.stepIndex === 0 ? listOf(rt, run) : undefined;
@@ -628,7 +420,7 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
           await change(rt, run, { type: "POLICY_CHANGED" }, { cause: "field-unavailable" });
           return;
         }
-        list = { ...usernames, ...listButtons(rt, onList.chooser), click: onList.click };
+        secrets.list = { ...usernames, ...listButtons(rt, onList.chooser), click: onList.click };
       }
       if (operation.step.kind === "fill" || operation.step.kind === "click")
         await pause(rt, "before-delivery");
@@ -640,159 +432,9 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
         await change(rt, run, { type: "POLICY_CHANGED" }, { cause: "vault-replaced" });
         return;
       }
-      const after = attemptPlan(run.recipe, run.metadata)?.[operation.stepIndex + 1]?.step;
-      const codeSubmit =
-        codeStep(run.recipe, run.metadata, operation.stepIndex) === "fill" &&
-        codeStep(run.recipe, run.metadata, operation.stepIndex + 1) === "click" &&
-        after?.kind === "click"
-          ? after.target
-          : undefined;
-      const ownHandler = attemptPlan(run.recipe, run.metadata)?.[operation.stepIndex]?.handler;
-      // A `password` handler's button is pressed only while its rendered text, read in the
-      // same task as the press, still names the password choice (ADR 0048).
-      const passwordChoice =
-        operation.step.kind === "click" &&
-        ownHandler !== undefined &&
-        run.recipe.handlers?.[ownHandler]?.kind === "password";
-      // So is an `authenticator` handler's, while its text names an authenticator app's code
-      // (ADR 0081).
-      const authenticatorChoice =
-        operation.step.kind === "click" &&
-        ownHandler !== undefined &&
-        run.recipe.handlers?.[ownHandler]?.kind === "authenticator";
-      run.delivered = true;
-      const { tabId } = run.live.document;
-      if (
-        values.some((entry) => entry.secret === "password") &&
-        rt.passwordFills.get(tabId)?.attemptId !== run.metadata.id
-      )
-        rt.passwordFills.set(tabId, { attemptId: run.metadata.id, submitted: false });
-      if (
-        operation.step.kind === "click" ||
-        (operation.step.kind === "fill" && operation.step.effect !== "prepare")
-      ) {
-        const at = Date.now();
-        const request =
-          (run.metadata.route === "passkey" && ownHandler === undefined) ||
-          (ownHandler !== undefined && run.recipe.handlers?.[ownHandler]?.kind === "passkey");
-        const before = rt.effects.get(tabId);
-        // Only a handler's later steps keep the request of the step before them: a route
-        // change, as a fall-back to the password after a passkey answer the site refused,
-        // starts without one.
-        const requestAt = request
-          ? at
-          : ownHandler !== undefined && before?.attemptId === run.metadata.id
-            ? before.requestAt
-            : undefined;
-        rt.effects.set(tabId, {
-          attemptId: run.metadata.id,
-          at,
-          document: run.live.document,
-          submits: loginStepEffect(operation.step) === "submit",
-          passkey:
-            run.metadata.route === "passkey" ||
-            (ownHandler !== undefined && run.recipe.handlers?.[ownHandler]?.kind === "passkey"),
-          request,
-          ...(requestAt === undefined ? {} : { requestAt }),
-          ...(codeStep(run.recipe, run.metadata, operation.stepIndex) ? { code: at } : {}),
-        });
-        // A passkey handler's click asks for the passkey; it does not submit the password.
-        const fill = rt.passwordFills.get(tabId);
-        if (
-          fill?.attemptId === run.metadata.id &&
-          loginStepEffect(operation.step) === "submit" &&
-          !rt.effects.get(tabId)?.passkey
-        ) {
-          fill.submitted = true;
-          fill.at = at;
-          methodUsed(rt, run.metadata.id, "password");
-        }
-      } else if (codeSubmit) {
-        // The page may submit the code by itself once it is in (ADR 0027), and leave
-        // before it answers, so the code counts from its delivery; the page the tab moves
-        // to must still show the sign-in (ADR 0022).
-        const effect = rt.effects.get(tabId);
-        if (effect?.attemptId === run.metadata.id) effect.code = Date.now();
-      }
-      if (operation.step.kind === "fill" && rt.signInUrls.get(tabId)?.attemptId !== run.metadata.id)
-        rt.signInUrls.set(tabId, { attemptId: run.metadata.id, url: run.live.url });
-      // The comparison with the shown account may wait for the click that follows the fill
-      // on its path, unless the page may submit without it (ADR 0049 amendment of
-      // 2026-11-03).
-      const following = attemptPlan(run.recipe, run.metadata)?.[operation.stepIndex + 1]?.step;
-      const accountAtPress =
-        expected !== undefined &&
-        !run.metadata.fillOnly &&
-        !run.metadata.signInFill &&
-        operation.step.kind === "fill" &&
-        loginStepEffect(operation.step) === "prepare" &&
-        !keypadStep(operation.step) &&
-        !codeSubmit &&
-        codeStep(run.recipe, run.metadata, operation.stepIndex) === undefined &&
-        selfSubmitStep(run.recipe, run.metadata, operation.stepIndex) === undefined &&
-        following?.kind === "click" &&
-        following.path === operation.step.path;
-      // The operation's time counts again from its delivery, so the checks and vault reads
-      // above, which an SSO hop's login repeats for its flow's scope, leave the page its
-      // whole time to authorize and run the step (ADR 0026, amendment of 2026-11-21).
-      const delivered = deliverLoginOperation(operation);
-      run.operation = delivered;
-      if (chosen.size)
-        rt.chosenSecrets.set(run.metadata.id, {
-          operationId: delivered.operationId,
-          values: chosen,
-        });
-      const execute = () =>
-        send(rt, run.live, {
-          type: "login.execute",
-          operation: delivered,
-          values,
-          ...(expected ? { account: expected } : {}),
-          ...(accountAtPress ? { accountAtPress: true as const } : {}),
-          ...(list ? { list } : {}),
-          // One switch per tab: an attempt that follows a switch never clicks another.
-          // A fill-only login never clicks, not even a switch (ADR 0021 D), nor does one
-          // that started at a `passkey` handler: another account ends it (ADR 0049).
-          ...(expected &&
-          run.metadata.startHandler === undefined &&
-          !run.metadata.accountSwitched &&
-          !run.metadata.fillOnly &&
-          !run.metadata.signInFill
-            ? run.recipe.accountSwitch
-              ? { accountSwitch: run.recipe.accountSwitch }
-              : { otherSwitch: true as const }
-            : {}),
-          // A `totp` handler's code fill watches for the page submitting the code itself; a
-          // handler's without a button types the code as its submission (ADR 0027).
-          ...(codeSubmit
-            ? { code: { submit: codeSubmit } }
-            : operation.step.kind === "fill" &&
-                operation.step.effect === "submit" &&
-                codeStep(run.recipe, run.metadata, operation.stepIndex) === "fill"
-              ? { code: {} }
-              : {}),
-          ...(passwordChoice ? { passwordChoice: true as const } : {}),
-          ...(authenticatorChoice ? { authenticatorChoice: true as const } : {}),
-          // A `detail` handler's input is filled after its choosing radio (ADR 0061).
-          ...(!run.metadata.signInFill &&
-          operation.step.kind === "fill" &&
-          operation.step.fields.some((field) => isDetailSlot(field.slot))
-            ? { choose: true as const }
-            : {}),
-          // An advance whose next step is on its path has the document measure that step
-          // just before its effect, in the same task (ADR 0013).
-          ...(inPlace ? { next: inPlace } : {}),
-          ...(siblingsNext.length ? { siblings: siblingsNext.map(({ next }) => next) } : {}),
-        });
-      // How long a fill took is never recorded: it would tell a value's length (ADR 0012).
-      // A software keyboard's presses take long enough that what is left of the login's
-      // own time would tell it, so such a login logs no parts at all (ADR 0067).
-      if (keypadStep(operation.step)) withholdSpans(rt, run.metadata.id);
-      response =
-        operation.step.kind === "fill"
-          ? await execute()
-          : await timed(rt, run, "commandMs", execute);
+      response = await deliverStep(rt, run, operation, secrets, measured);
     } finally {
+      const { values, chosen, expected, list } = secrets;
       for (const entry of values) entry.value = "";
       if (rt.chosenSecrets.get(run.metadata.id)?.values === chosen)
         rt.chosenSecrets.delete(run.metadata.id);
@@ -808,188 +450,9 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       await pause(rt, "before-ack");
     if (!current(rt, run)) return;
     delete run.operation;
-    const result = v.safeParse(executionResultSchema, response);
-    const matchedResult =
-      result.success &&
-      result.output.operationId === operation.operationId &&
-      result.output.documentId === run.live.document.documentId;
-    // A keypad fill's key press counts toward the page's own submission while the fill
-    // runs, and once it went in until its click is prepared; an answered stop ends it, as
-    // does the next operation's answer (ADR 0067). A fill left unanswered, as by a page
-    // that went away during it, keeps it for the page that follows.
-    const press = rt.keypadPresses.get(run.metadata.id);
-    if (press?.operationId === operation.operationId && matchedResult && result.output.ok)
-      press.filled = true;
-    else if (press && (press.operationId !== operation.operationId || matchedResult))
-      rt.keypadPresses.delete(run.metadata.id);
-    // A click left to the person under a CAPTCHA is then observed as Pateat's own click.
-    const leftToPerson =
-      matchedResult &&
-      !result.output.ok &&
-      result.output.reason === "captcha" &&
-      operation.step.kind === "click";
-    // Without the measurement the advance can only be confirmed on another path.
-    if (
-      matchedResult &&
-      (result.output.ok || leftToPerson) &&
-      inPlace &&
-      result.output.before?.length === inPlace.targets.length
-    )
-      run.inPlace = { operationId: operation.operationId, before: result.output.before };
-    if (matchedResult && (result.output.ok || leftToPerson)) {
-      const siblings = siblingsNext.flatMap(({ layout, next }, index) => {
-        const before = result.output.siblingsBefore?.[index];
-        return before?.length === next.targets.length ? [{ layout, before }] : [];
-      });
-      if (siblings.length) run.siblingsInPlace = { operationId: operation.operationId, siblings };
-    }
-    // A sent code the document would not type leaves the page to the person (ADR 0092).
-    if (
-      matchedResult &&
-      !result.output.ok &&
-      operation.step.kind === "fill" &&
-      (await sentCodeRefused(rt, run, operation, result.output))
-    )
-      return;
-    if (
-      matchedResult &&
-      !result.output.ok &&
-      result.output.reason === "wrong-account" &&
-      result.output.mutation === "none"
-    ) {
-      await wrongAccount(rt, run, operation, result.output.switchable === true);
-      return;
-    }
-    // The page would not accept the values; the same values would fail again. A code
-    // typed as its own submission whose character the page kept out never went in whole.
-    const codeRefused =
-      operation.step.kind === "fill" &&
-      operation.step.effect === "submit" &&
-      codeStep(run.recipe, run.metadata, operation.stepIndex) === "fill";
-    if (
-      matchedResult &&
-      !result.output.ok &&
-      operation.step.kind === "fill" &&
-      ((result.output.reason === "value-mismatch" && result.output.mutation === "none") ||
-        (result.output.reason === "fill-rejected" &&
-          (operation.step.effect === "prepare" || codeRefused)))
-    ) {
-      // A `detail` handler's value split over several inputs that fits none of them, as
-      // when no option of a select matches its part, fills nothing and leaves the page
-      // to the person (ADR 0061).
-      const own = attemptPlan(run.recipe, run.metadata)?.[operation.stepIndex]?.handler;
-      const unfit =
-        result.output.reason === "value-mismatch" &&
-        own !== undefined &&
-        run.recipe.handlers?.[own]?.kind === "detail" &&
-        operation.step.fields.filter((field) => isDetailSlot(field.slot)).length > 1;
-      if (unfit) reportDetail(rt, run.live.document, run.recipe, own, "detail-unfit");
-      // The page's detail goes to the log and the popup, as `keypad-pressed` after a key
-      // press on its keypad (ADR 0067).
-      await change(
-        rt,
-        run,
-        {
-          type: "VALUE_REJECTED",
-          operationId: operation.operationId,
-          document: run.live.document,
-          stage:
-            result.output.reason === "value-mismatch"
-              ? "before-fill"
-              : codeRefused
-                ? "code-refused"
-                : "after-fill",
-          ...(unfit ? { challenge: true as const } : {}),
-        },
-        undefined,
-        result.output.detail,
-        undefined,
-        undefined,
-        result.output.fieldIndex,
-      );
-      return;
-    }
-    // The code page showed that it submits the code by itself, or replaced its form
-    // once the code was in. A code typed as its own submission is settled as one below.
-    // A software keyboard's page moved or took its field away once a key was pressed,
-    // as a PIN pad that submits at its last digit (ADR 0067); a keypad step's other
-    // failures, as a missing key, are no submission.
-    if (
-      matchedResult &&
-      !result.output.ok &&
-      result.output.mutation === "possible" &&
-      operation.step.kind === "fill" &&
-      operation.step.effect === "prepare" &&
-      (result.output.reason === "submitted"
-        ? selfSubmitStep(run.recipe, run.metadata, operation.stepIndex) === "fill"
-        : result.output.reason === "structural-mismatch" &&
-          codeStep(run.recipe, run.metadata, operation.stepIndex) === "fill") &&
-      (await codeSubmitted(rt, run))
-    )
-      continue;
-    if (leftToPerson) {
-      // The person's own click, while the button is held, is their time (ADR 0019).
-      run.metadata = awaitPerson(run.metadata);
-      sentCodeLeft(rt, run);
-      await change(
-        rt,
-        run,
-        { type: "SUBMITTED", operationId: operation.operationId },
-        undefined,
-        "captcha-shown",
-      );
-      // Its button is held until the person presses it or the hold ends (ADR 0029, S4),
-      // and a rejection the page already showed is not taken as the person's.
-      run.heldClick = operation.stepIndex;
-      run.heldForCaptcha = true;
-      run.staleRejection = true;
-      await reconcileBounded(rt, run);
-      if (run.metadata.state !== "ready") return;
-      continue;
-    }
-    if (!matchedResult || !result.output.ok) {
-      await change(
-        rt,
-        run,
-        matchedResult && result.output.reason === "cancelled"
-          ? { type: "CANCEL" }
-          : {
-              type: "FAILED",
-              reason:
-                matchedResult && result.output.reason === "timeout"
-                  ? "timeout"
-                  : "structural-mismatch",
-              mutation: matchedResult ? result.output.mutation : "possible",
-              operationId: operation.operationId,
-              document: run.live.document,
-            },
-        undefined,
-        !matchedResult
-          ? "no-answer"
-          : result.output.reason === "submitted"
-            ? "page-submitted"
-            : result.output.detail,
-      );
-      return;
-    }
-    if (
-      operation.step.kind !== "click" &&
-      !(operation.step.kind === "fill" && operation.step.effect !== "prepare")
-    ) {
-      await change(rt, run, { type: "OPERATION_OK", operationId: operation.operationId });
-      continue;
-    }
-    await change(rt, run, { type: "SUBMITTED", operationId: operation.operationId });
-    sentCodeSubmitted(rt, run, operation.stepIndex);
-    // A handler's click and the passkey route's click are held (ADR 0027).
-    const done = attemptPlan(run.recipe, run.metadata)?.[operation.stepIndex];
-    if (done && (done.handler !== undefined || run.metadata.route === "passkey")) {
-      run.heldClick = operation.stepIndex;
-      delete run.heldForCaptcha;
-    }
-    // DOM navigation can replace this document. A same-page result is observed with a finite budget.
-    await reconcileBounded(rt, run);
-    if (run.metadata.state !== "ready") return;
+    const reply = matchReply(run, operation, response);
+    recordReply(rt, run, operation, reply, measured);
+    if (!(await applyReply(rt, run, operation, reply))) return;
   }
 }
 /* eslint-enable no-await-in-loop */
