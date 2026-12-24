@@ -1435,6 +1435,13 @@ mutable `AdmitContext` retains local values shared across those phases,
 preserving the existing persistence effects and the document checks that follow
 them.
 
+`admit-start.ts` owns the order of the start's checks. `admit-plan.ts` plans the
+account over the recipe's layouts and buttons, `admit-unfit.ts` refuses a login
+or sends its page for repair, `admit-list.ts` chooses the click on a chooser's
+list, and `admit-ready.ts` reads the start path and asks for a re-prompt's
+master password. `admit-attempt.ts` makes the login's record and waits for
+nothing, so the last checks still hold when `admit-start.ts` registers it.
+
 One step of a login is run by `run-steps.ts`, which owns the order of its waits,
 checks and records. `step-values.ts` reads a fill's vault values into an object
 that `run-steps.ts` creates and clears in one `finally`. `step-delivery.ts`

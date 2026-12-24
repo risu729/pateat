@@ -140,7 +140,7 @@ In two PRs:
    tests only.
 2. The extension: the list observation carries the passkey buttons, the page is
    sent as a list (`no-input-offer.ts`, `runtime/admit-recipe.ts`), the route
-   choice on the list (`runtime/admit-start.ts`), and the repair of a
+   choice on the list (`runtime/admit-plan.ts`), and the repair of a
    passkey-only recipe's page as a list (`runtime/repair-run.ts`). Local tests
    only; a real site in the owner's Chrome is unchecked.
 
