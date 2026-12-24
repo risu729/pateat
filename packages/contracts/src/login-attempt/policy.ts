@@ -152,5 +152,4 @@ export const valueRejected = (context: LoginAttemptMetadata, event: LoginAttempt
   (event.stage === "before-fill" ||
     (event.stage === "after-fill"
       ? context.operationEffect === "prepare"
-      : context.operationEffect === "submit")) &&
-  !(event.challenge === true && event.stage !== "before-fill");
+      : context.operationEffect === "submit"));

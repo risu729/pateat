@@ -484,7 +484,13 @@ export async function sentCodeRefused(
       type: "VALUE_REJECTED",
       operationId: operation.operationId,
       document: run.live.document,
-      stage: output.mutation === "none" ? "before-fill" : "after-fill",
+      // The person may type between two characters of the code: part of it is in then.
+      stage:
+        output.mutation === "none"
+          ? "before-fill"
+          : loginStepEffect(operation.step) === "submit"
+            ? "code-refused"
+            : "after-fill",
       challenge: true,
     },
     undefined,
