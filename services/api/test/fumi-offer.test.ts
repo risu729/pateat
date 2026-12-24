@@ -658,9 +658,9 @@ describe("FumiOffer: the model check", () => {
   it("gives the code to the one wait of two that the model said yes for", async () => {
     const device = await fumiOwner();
     const claudeAi = await claudeWait(device);
-    const other = await register(device, { site: "example.org", title: "Example" });
+    const other = await register(device, { site: "example.org", title: "Bookshop" });
     // Clef gives the other wait a low probability, and Claude, which then decides, says no.
-    const ofOther = (asked: string) => asked.includes("example.org");
+    const ofOther = (asked: string) => asked.includes("Bookshop");
     fakes.clef = async ({ state }) => ({
       model: "clef",
       answers: { source: { type: "noul", noul: ofOther(JSON.stringify(state)) ? 0.05 : 0.95 } },
