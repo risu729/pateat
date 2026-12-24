@@ -1,5 +1,7 @@
 import { observedAutocompleteTokens } from "@pateat/contracts";
 import { fieldLabel, groupLabel } from "../observation/extract-labels";
+import { codeFieldSource } from "./code-source";
+import { pageAsksForCode } from "./code-step";
 import { visible } from "./code-submission";
 import { autocompleteTokens } from "./targets";
 import { closestAcross, formOf, inputsOf, queryAll } from "./shadow";
@@ -44,6 +46,23 @@ const numberOthers: ReadonlySet<string> = new Set([
 ]);
 const numberOtherParts = ["電話", "携帯", "カード", "暗証", "認証", "確認"];
 const numberOtherPhrase = new RegExp(`(?:${numberOtherParts.join("|")})番号`, "u");
+/**
+ * The words that name whose number it is, right before `number` or `番号`, which a `number`
+ * or `tel` input needs (`holderNumberNamed`): "Customer number", `お得意様番号`.
+ */
+const holderWords: ReadonlySet<string> = new Set([
+  "customer",
+  "client",
+  "member",
+  "membership",
+  "subscriber",
+  "user",
+  "student",
+  "employee",
+  "flyer",
+]);
+const holderPhrase =
+  /(?:客(?:様|さま)|得意(?:様|さま)|会員|顧客|契約者?|加入者|利用者|ユーザー|社員|職員|従業員|学籍)(?:様|さま)?番号/u;
 /** Words of a field that is not a sign-in identifier, such as a search or newsletter box. */
 const otherWords = new Set([
   "search",
@@ -160,6 +179,50 @@ function identifierNamed(input: HTMLInputElement): boolean {
 }
 
 /**
+ * Whether `texts` name the number of a customer or member (`holderWords`, `holderPhrase`),
+ * and none a phone, card, PIN or verification number.
+ */
+function namesHolderNumber(texts: readonly string[]): boolean {
+  return (
+    namesNumber(texts) &&
+    texts.some(
+      (text) =>
+        holderPhrase.test(text.normalize("NFKC")) ||
+        words(text).some(
+          (word, at, all) => word === "number" && holderWords.has(all[at - 1] ?? ""),
+        ),
+    )
+  );
+}
+
+/** A label that only heads a sign-in form, as the heading `ログイン` right above its input does. */
+const signInHeading = /^(?:会員)?(?:ログイン|サインイン|log[\s-]?in|sign[\s-]?in)$/iu;
+
+/**
+ * Whether the page's only text input, a `number` or `tel` one, asks for the number a
+ * customer or member is known by (ADR 0016 amendment of 2026-12-24), as JAL Pay's
+ * `<input type="number" name="jmbNumber">` labelled `JMBお得意様番号` (#2261): by its label
+ * or placeholder, else by the text that labels it by layout, else, when no text says what it
+ * asks for (at most a `signInHeading`), by its name or id. Unlike a text input's, its words
+ * must say whose number it is, since these types also take quantities, phone numbers, bank
+ * accounts and codes; and an input whose page says where its code comes from, or asks for
+ * one, never counts.
+ */
+function holderNumberNamed(input: HTMLInputElement): boolean {
+  const [name = "", id = "", ...own] = descriptions(input);
+  if ([name, id].some((text) => holds(text, numberOthers, numberOtherParts))) return false;
+  const label = (fieldLabel(input) ?? "").trim();
+  const unsaid =
+    own.every((text) => !text.trim() || text.trim() === label) &&
+    (!label || signInHeading.test(label.normalize("NFKC")));
+  const named = unsaid
+    ? namesHolderNumber([name, id])
+    : namesHolderNumber([...own, label]) &&
+      (namesHolderNumber(own) || !holds(label, otherWords, otherParts));
+  return named && codeFieldSource(input) === undefined && !pageAsksForCode(input.ownerDocument);
+}
+
+/**
  * Whether an identifier split over several inputs (ADR 0089) names an identifier, as
  * `identifierNamed` reads one input: by its parts' own texts and their shared name or id
  * without the numbers (`groupStem`), as `tel` of `tel1` to `tel3`, or else by the text that
@@ -228,7 +291,8 @@ function signUpForm(input: HTMLInputElement): boolean {
  * input with no autofill field name among its `autocomplete` tokens (so `off`, or a
  * value Chrome ignores such as `chrome-off`, still counts) and a word of its name, id,
  * placeholder, `aria-label` or label, or else of the text that labels it by layout, that
- * names an identifier or a number an account is known by. A search box, or an
+ * names an identifier or a number an account is known by; a `number` or `tel` input counts
+ * for a customer or member number alone (`holderNumberNamed`). A search box, or an
  * input with a word of a coupon, order, tracking, postal or newsletter field, neither
  * counts nor is counted beside one, and an input in a sign-up form never counts. Only
  * the page's own markup is read, never a value. An identifier split over several inputs
@@ -258,9 +322,12 @@ export function identifierInput(document: Document): "sole" | "email" | undefine
   const group = groups.find((entry) => entry[0] === input);
   if (group)
     return group.every(unmarked) && !signUpForm(input) && groupNamed(group) ? "sole" : undefined;
-  return input.type === "text" && unmarked(input) && !signUpForm(input) && identifierNamed(input)
-    ? "sole"
-    : undefined;
+  if (!unmarked(input) || signUpForm(input)) return undefined;
+  const named =
+    input.type === "text"
+      ? identifierNamed(input)
+      : (input.type === "number" || input.type === "tel") && holderNumberNamed(input);
+  return named ? "sole" : undefined;
 }
 
 /**

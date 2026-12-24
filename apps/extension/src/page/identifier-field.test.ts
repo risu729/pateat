@@ -64,6 +64,137 @@ describe("identifierInput", () => {
     expect(asks('<label>ログインIDまたは電話番号<input id="f"></label>')).toBe("sole");
   });
 
+  it("takes a lone number or tel input that asks for a customer or member number", () => {
+    // JAL Pay's first page (#2261), 2026-12-24.
+    expect(
+      asks(
+        `<h1>ログイン</h1><p>JMBお得意様番号を入力してください。</p>
+        <form action="/memberweb/login/LoginInput2.action" method="post" novalidate>
+          <label for="inputJmbNumber">JMBお得意様番号</label>
+          <input id="inputJmbNumber" name="jmbNumber" type="number" maxlength="100" value="" required>
+          <button type="submit" disabled>次へ</button><button type="button" tabindex="-1"></button>
+          <p>【JALマイレージバンクアプリでJAL Payをご利用の方へ】</p>
+          <p>JMBお得意様番号とJMBログインパスワードでご利用いただけます。</p>
+        </form>`,
+      ),
+    ).toBe("sole");
+    expect(asks('<label>会員番号<input type="tel" name="no"></label>')).toBe("sole");
+    expect(asks('<h2>お客さま番号</h2><div><input type="tel" id="txb1"></div>')).toBe("sole");
+    expect(asks('<input type="number" aria-label="Customer number">')).toBe("sole");
+    expect(asks('<input type="tel" name="memberNumber">')).toBe("sole");
+    for (const label of [
+      "お客様番号",
+      "ご契約者様番号",
+      "ご契約番号",
+      "従業員番号",
+      "Frequent flyer number",
+    ])
+      expect(asks(`<label>${label}<input type="tel" name="f"></label>`)).toBe("sole");
+    // A heading's words neither exclude an input that names the number nor hide its name.
+    expect(
+      asks(
+        '<form><h2>Sign in to see your order history</h2><div><input type="tel" placeholder="Customer number"></div></form>',
+      ),
+    ).toBe("sole");
+    expect(
+      asks('<form><h2>ログイン</h2><div><input type="tel" name="memberNumber"></div></form>'),
+    ).toBe("sole");
+    expect(asks('<h2>お客様番号</h2><div><input type="tel" placeholder="例：1234567"></div>')).toBe(
+      "sole",
+    );
+  });
+
+  it.each(["number", "tel"])("leaves out a %s input that asks for anything else", (type) => {
+    for (const label of ["電話番号", "カード番号", "暗証番号", "認証番号", "郵便番号", "金額"])
+      expect(asks(`<label>${label}<input type="${type}" name="f"></label>`)).toBeUndefined();
+    expect(asks(`<label>番号<input type="${type}" name="tel"></label>`)).toBeUndefined();
+    expect(asks(`<label>会員番号<input type="${type}" name="order"></label>`)).toBeUndefined();
+    // A quantity, a bank account and a phone number.
+    for (const label of [
+      "Number of guests",
+      "Account number",
+      "Contact number",
+      "振込先口座番号",
+      "FAX番号",
+      "携帯電話の番号",
+      "番号",
+    ])
+      expect(asks(`<label>${label}<input type="${type}" name="f"></label>`)).toBeUndefined();
+    expect(asks(`<label>Quantity<input type="${type}" name="number"></label>`)).toBeUndefined();
+    // What the page shows goes before the name, which says a member's number.
+    for (const label of ["人数", "Phone", "認証コード"])
+      expect(
+        asks(`<label>${label}<input type="${type}" name="memberNumber"></label>`),
+      ).toBeUndefined();
+    for (const label of [
+      "電話番号",
+      "Phone",
+      "人数",
+      "PIN",
+      "認証コード",
+      "振込先口座番号",
+      "郵便番号",
+      "Enter your member number to subscribe to the newsletter",
+    ])
+      expect(
+        asks(`<h2>${label}</h2><div><input type="${type}" name="memberNumber"></div>`),
+      ).toBeUndefined();
+    expect(
+      asks(
+        `<span id="l">Phone</span><div><input type="${type}" aria-labelledby="l" name="memberNumber"></div>`,
+      ),
+    ).toBeUndefined();
+    expect(
+      asks(
+        `<span id="l">電話番号</span><div><input type="${type}" aria-labelledby="l" placeholder="会員番号"></div>`,
+      ),
+    ).toBeUndefined();
+    // A phone or code word in the name leaves it out whatever the label says.
+    expect(asks(`<label>会員番号<input type="${type}" name="tel"></label>`)).toBeUndefined();
+    // A login word alone may name a code, and does not name a number.
+    expect(asks(`<label>Login code<input type="${type}" name="f"></label>`)).toBeUndefined();
+    expect(asks(`<label>ログイン<input type="${type}" name="f"></label>`)).toBeUndefined();
+    // Two text-like inputs, and a sign-up form.
+    expect(
+      asks(`<label>会員番号<input type="${type}"></label><input name="company">`),
+    ).toBeUndefined();
+    expect(
+      asks(
+        `<form><label>会員番号<input type="${type}"></label><input type="password" autocomplete="new-password"></form>`,
+      ),
+    ).toBeUndefined();
+  });
+
+  it.each(["number", "tel"])("leaves out a %s input for a one-time code", (type) => {
+    expect(
+      asks(
+        `<form><p>SMSでお送りした番号を入力してください。</p><label>6桁の番号<input type="${type}" name="f"></label></form>`,
+      ),
+    ).toBeUndefined();
+    expect(
+      asks(
+        `<h1>認証コードの入力</h1><form><label>番号<input type="${type}" name="f"></label></form>`,
+      ),
+    ).toBeUndefined();
+    expect(
+      asks(`<label>会員番号<input type="${type}" autocomplete="one-time-code"></label>`),
+    ).toBeUndefined();
+    // The page asks for a code, or says it was sent, beside a member's number.
+    expect(
+      asks(`<h1>認証コードの入力</h1><label>会員番号<input type="${type}" name="f"></label>`),
+    ).toBeUndefined();
+    expect(
+      asks(
+        `<form><p>認証コードをSMSでお送りしました。</p><label>会員番号<input type="${type}" name="f"></label></form>`,
+      ),
+    ).toBeUndefined();
+    // Pages whose words do not say where the code comes from.
+    for (const label of ["6桁の番号", "SMSに記載の番号", "ワンタイムパスワード", "OTP"])
+      expect(
+        asks(`<h1>二段階認証</h1><label>${label}<input type="${type}" name="number"></label>`),
+      ).toBeUndefined();
+  });
+
   it("reads the layout text only for the identifier, not for the excluded words", () => {
     // The heading's "order" does not exclude the email input it heads.
     expect(
