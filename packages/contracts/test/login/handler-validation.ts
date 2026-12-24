@@ -377,6 +377,44 @@ export function registerTotpHandler({
     });
   });
 
+  describe("the code-destination handler (ADR 0092 amendment of 2026-12-24)", () => {
+    const next = { by: "text" as const, value: "次へ" };
+    const destination = (change: Record<string, unknown> = {}) => ({
+      kind: "code-destination" as const,
+      path: "/two-factor",
+      target: next,
+      channel: "email" as const,
+      ...change,
+    });
+    const parses = (handlers: unknown[], base?: Record<string, unknown>) =>
+      v.safeParse(loginRecipeSchema, { ...withHandlers(handlers), ...base }).success;
+
+    it("accepts a button and a channel, one per path, and presses once to go on", () => {
+      const handlers = [destination(), destination({ path: "/other", channel: "sms" })];
+      expect(parseLoginRecipe(withHandlers(handlers)).handlers).toEqual(handlers);
+      expect(handlerTargets(destination())).toEqual([next]);
+      expect(handlerSteps(destination())).toEqual([
+        { kind: "click", path: "/two-factor", target: next, purpose: "advance", sendsCode: true },
+      ]);
+      expect(handlerFact["code-destination"]).toBeUndefined();
+      expect(parses([destination(), destination({ target: { by: "id", value: "go" } })])).toBe(
+        false,
+      );
+      expect(parses([destination({ channel: "any" })])).toBe(false);
+      expect(parses([destination({ channel: undefined })])).toBe(false);
+    });
+
+    it("refuses a route step's button, and a route step that sends a code", () => {
+      const base = withHandlers([]) as { steps: Record<string, unknown>[] };
+      const click = base.steps.find((step) => step["kind"] === "click")!;
+      expect(parses([destination({ path: click["path"], target: click["target"] })])).toBe(false);
+      const sends = base.steps.map((step) =>
+        step === click ? { ...step, sendsCode: true } : step,
+      );
+      expect(parses([], { steps: sends })).toBe(false);
+    });
+  });
+
   describe("the sent-code handler (ADR 0092)", () => {
     const sent = (change: Record<string, unknown> = {}) => ({
       kind: "sent-code" as const,

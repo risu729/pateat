@@ -107,17 +107,21 @@ export const sentCodeTyped = (context: ContentSession) => watches.get(context)?.
  * that types it: no watch of the person's typing ran in this document (`code-unwatched`),
  * the person typed during it or the input holds a value (`code-typed`), or the page's words
  * no longer say a code was sent, as after the person switched it to an authenticator app's
- * code in place (`code-not-sent`). Undefined when it may go in. Never keeps a value.
+ * code in place (`code-not-sent`); with `chosen`, only words that name an authenticator app
+ * refuse it (ADR 0092 amendment of 2026-12-24). Undefined when it may go in. Never keeps a value.
  */
 export function sentCodeRefusal(
   context: ContentSession,
   input: Element,
+  /** The recipe chooses on the page before where its code goes ({@link codeWasSent}). */
+  chosen: boolean,
 ): "code-unwatched" | "code-typed" | "code-not-sent" | undefined {
   const watch = watches.get(context);
   if (!watch) return "code-unwatched";
   if (watch.typed) return "code-typed";
-  if (!(input instanceof HTMLInputElement) || codeFieldSource(input) !== "sent")
-    return "code-not-sent";
+  if (!(input instanceof HTMLInputElement)) return "code-not-sent";
+  const source = codeFieldSource(input);
+  if (chosen ? source === "authenticator" : source !== "sent") return "code-not-sent";
   return input.value === "" ? undefined : "code-typed";
 }
 

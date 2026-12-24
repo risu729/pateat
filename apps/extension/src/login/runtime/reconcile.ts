@@ -380,7 +380,12 @@ export async function reconcile(
         rt,
         run,
         clickTargets,
-        clickTargets.map(() => "shown" as const),
+        // A code destination's button may be a link (ADR 0092 amendment of 2026-12-24).
+        clickTargets.map(() =>
+          inFlight.step.kind === "click" && inFlight.step.sendsCode
+            ? ("shown-control" as const)
+            : ("shown" as const),
+        ),
       );
       if (!clicked) return undefined;
       if (clicked.targets.some((state) => state !== "missing" && state !== "unusable")) {

@@ -338,6 +338,12 @@ export const loginStepSchema = v.variant("kind", [
        * it must still show when clicked.
        */
       shows: v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(120))),
+      /**
+       * A `code-destination` handler's press (ADR 0092 amendment of 2026-12-24): the page's
+       * one address or number for the code is chosen just before it, and the page's question
+       * whether to send the code there is answered after it. Never a route step's.
+       */
+      sendsCode: v.optional(v.literal(true)),
     }),
     v.check(
       (step) =>
@@ -350,6 +356,11 @@ export const loginStepSchema = v.variant("kind", [
     v.check(
       (step) => step.press === undefined || step.shows === undefined,
       "Enter is never pressed in a click layer",
+    ),
+    v.check(
+      (step) =>
+        step.sendsCode === undefined || (step.press === undefined && step.shows === undefined),
+      "A code is sent by pressing a button",
     ),
   ),
   v.strictObject({

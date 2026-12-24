@@ -168,13 +168,13 @@ export function reportWait(
 }
 
 /**
- * The channel a login's wait asks for: the one every `sent-code` handler of the recipe
- * names, else `any`; undefined for a recipe without one.
+ * The channel a login's wait asks for: the one every `sent-code` and `code-destination`
+ * handler of the recipe names, else `any`; undefined for a recipe without one.
  */
 export function sentCodeChannel(recipe: LoginRecipe): "email" | "sms" | "any" | undefined {
   const channels = new Set(
     (recipe.handlers ?? []).flatMap((handler) =>
-      handler.kind === "sent-code" ? [handler.channel] : [],
+      handler.kind === "sent-code" || handler.kind === "code-destination" ? [handler.channel] : [],
     ),
   );
   if (!channels.size) return undefined;
@@ -189,7 +189,7 @@ export function sentCodeChannel(recipe: LoginRecipe): "email" | "sms" | "any" | 
  * page. A link comes only by email, so an `any` wait is on `email` only when every code
  * page names email too, and otherwise on `any` channel, so a link page beside an SMS code
  * page still gets its link. On another route, a code of the `sent-code` handlers' channel.
- * Undefined for a login on another route whose recipe has no `sent-code` handler.
+ * Undefined for a login on another route whose recipe has no such handler.
  */
 export function sentWaitOf(
   run: Pick<Execution, "recipe" | "metadata">,

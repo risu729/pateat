@@ -1429,3 +1429,91 @@ it starts a login at the recipe's `sent-code` handler
 owner, 14:59 UTC (23:59 JST)). No click leads to that page, so the wait is
 registered just before the code's fill, and its `since` is that moment: a mail
 the service was offered before is not taken.
+
+## Amendment 2026-12-24: choosing the one address a code goes to
+
+**Problem.** After the password, ゆうちょダイレクト
+([#2256](https://github.com/risu729/pateat/issues/2256)) shows two pages of its
+own. The first asks which email address gets the one-time password: its heading
+is 「ワンタイムパスワード送付用メールアドレス選択」, it lists the registered
+addresses as radio buttons, and it goes on with 「次へ」, a link. A dialog then
+asks
+「以下のメールアドレスにワンタイムパスワードをお送りします。よろしいですか？」
+with 「はい」 and 「いいえ」. The second asks for the code and does not say it
+was sent. No handler fitted either page, so every login was left to the person.
+
+**Decision** (owner, 2026-12-24 17:22 UTC, on a card: "Choose, send, and enter
+the code too"). When the page offers one address, Pateat chooses it, presses
+「次へ」 and 「はい」, then types and submits the code that arrives. The card
+said that each time the page shows, one mail is sent. With two addresses or
+more, the choice is the person's.
+
+**The recipe.** The judge names the button and the channel (`codeDestination`),
+and the recipe gets a handler:
+
+```json
+{ "kind": "code-destination", "path": "/tp1web/pc/U990102SCR.do",
+  "target": { "by": "text", "value": "次へ" }, "channel": "email" }
+```
+
+It is one click with the purpose `advance`, marked `sendsCode`, which no route
+step may carry. The button may be a link, unlike any other handler's. The
+service keeps it only when a heading asks where to send a one-time code
+(`asksForCodeDestination`), no heading or title names a payment, an order or a
+change to the account, the button's label and text only go on (`goesOnToCode`:
+「次へ」, "Continue", "Send code"), and the page has no field or select
+(`not-code-destination` otherwise).
+
+**When it is entered.** By a login that typed its password already, is not
+fill-only, a sign-in fill, watched or at a stop, in the tab's own page on the
+recipe's origin, while no fill field of the route shows. It needs the login's
+wait for the code, so the site sends no code Pateat could not type
+(`no-code-wait`), also when the person stopped that wait. One login enters one
+such handler: a second page that asks where is the person's (`code-used`), and
+so is the same page shown again (`shown-again`). The handler's channel counts
+for the wait like a `sent-code` handler's, so the wait is registered before the
+password is sent.
+
+**What the page must be** (`codeDestination`, read when the handler is entered,
+again before the click and again after the radio button is chosen):
+
+- the heading, title and button as above (`code-task` otherwise);
+- no shown field, select or text area, no amount in the button's form, and no
+  open dialog in front of the button (`code-beside`);
+- exactly one shown radio button, enabled (`code-destinations`). Its text is
+  never read or sent.
+
+**The press.** The radio button is clicked, and the button pressed once it takes
+a click. The document then waits, on the page's own changes and within the
+operation's 15 seconds, for a question. It presses the control that agrees only
+when all of this holds:
+
+- it is the only such control (はい, OK, Yes, Send) that did not show before;
+- its open dialog, or without one the largest part of the page around it that
+  does not hold 「次へ」, also got a control that declines, and holds no field
+  and no amount;
+- that part's text asks (a question mark or よろしい), one of its sentences says
+  a one-time code is sent, and nothing in it names a failure, a payment, an
+  order or a change (`asksToSendCode`).
+
+Any other question stays open for the person, and the login holds its click as
+any handler's.
+
+**The code page after it.** In a recipe with this handler, a `sent-code` handler
+is learned, entered and filled unless the page's words name an authenticator app
+(`codeWasSent`): the page before it already said where the code went. In every
+other recipe the page must still say so itself.
+
+**Known limits.**
+
+- Addresses drawn without radio buttons, or listed in a select, are left to the
+  person.
+- After the person chose among several addresses the login is only watched, and
+  the code stays theirs to type.
+- A page that sends the code by a plain link to another page is pressed only
+  when the link stays on the page's origin.
+
+The bank refuses connections from the cloud and was not opened for this change.
+The pages were rebuilt from their descriptions in the judge's log and from the
+issue; their markup is inferred. Tested with synthetic pages, unit and browser
+tests only.

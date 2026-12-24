@@ -150,6 +150,11 @@ export function createBrowserFake() {
      */
     codeSent: new Set<string>(),
     /**
+     * Buttons of a page that asks where to send a code and offers one address or number: the
+     * only ones usable for `code-destination` (ADR 0092 amendment of 2026-12-24).
+     */
+    destinations: new Set<string>(),
+    /**
      * Empty code fields whose page names an authenticator app: the only ones usable for
      * `watched-totp-code` (ADR 0027 amendment of 2026-11-17).
      */
@@ -313,7 +318,9 @@ export function createBrowserFake() {
             : state.ambiguous.has(value)
               ? "ambiguous"
               : ([undefined, "present"].includes(require) === false && state.unusable.has(value)) ||
-                  ([undefined, "present", "shown", "shown-input"].includes(require) === false &&
+                  ([undefined, "present", "shown", "shown-input", "shown-control"].includes(
+                    require,
+                  ) === false &&
                     state.disabled.has(value)) ||
                   ([undefined, "present", "input"].includes(require) === false &&
                     (require !== "input-unless-modal" || state.modal) &&
@@ -324,6 +331,8 @@ export function createBrowserFake() {
                   (require?.startsWith("described-") === true && state.faint.has(value)) ||
                   (require === "totp-code" && state.codeSent.has(value)) ||
                   (require === "sent-code" && !state.codeSent.has(value)) ||
+                  (require === "chosen-code" && state.appCode.has(value)) ||
+                  (require === "code-destination" && !state.destinations.has(value)) ||
                   (require === "watched-totp-code" && !state.appCode.has(value))
                 ? "unusable"
                 : "unique";
@@ -342,7 +351,8 @@ export function createBrowserFake() {
             return state.unusable.has(value) || state.disabled.has(value)
               ? "not-writable"
               : "code-sent";
-          if (require === "sent-code")
+          if (require === "code-destination") return "code-destinations";
+          if (require === "sent-code" || require === "chosen-code")
             return state.unusable.has(value) || state.disabled.has(value)
               ? "not-writable"
               : "code-not-sent";

@@ -205,7 +205,9 @@ export async function fillStep(native: NativeStep, step: FillStep) {
       // says it was sent, while the person typed nothing there, read in the task that
       // types it (ADR 0092).
       const sentCode = field.slot === SENT_CODE_HANDLER_SLOT;
-      const refused = sentCode ? sentCodeRefusal(context, input) : undefined;
+      const refused = sentCode
+        ? sentCodeRefusal(context, input, command.codeChosen === true)
+        : undefined;
       if (refused) return fail("value-mismatch", refused);
       // A login that started at this page types only what it could start for now: the page
       // may have changed while the code was awaited (ADR 0049 amendment of 2026-12-24).

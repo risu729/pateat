@@ -1,6 +1,7 @@
 import {
   attemptPlan,
   attemptUsesCode,
+  choosesCodeDestination,
   handlerFact,
   handlerSteps,
   handlerTargets,
@@ -49,7 +50,10 @@ import type { Runtime } from "./state";
  * While watched, only a `totp` handler not entered yet is, its code field empty on a page
  * that names an authenticator app (`watched-totp-code`, ADR 0027 amendment of 2026-11-17).
  * A `sent-code` handler is entered only on a page whose words around its empty code field
- * say the code was sent (`sent-code`), and with the login's wait for the code (ADR 0092).
+ * say the code was sent (`sent-code`), and with the login's wait for the code (ADR 0092). A
+ * `code-destination` handler, which makes the site send that code, needs the same wait, a
+ * page that offers one address or number, and a login that filled its password in the tab's
+ * own page; one login enters one such handler (ADR 0092 amendment of 2026-12-24).
  */
 export async function enterHandler(
   rt: Runtime,
@@ -134,6 +138,19 @@ export async function enterHandler(
       passkeyStepAnswered(rt, run)) &&
     run.metadata.fillOnly !== true &&
     run.live.document.origin === run.recipe.origin;
+  // A `code-destination` handler's button makes the site send a code (ADR 0092 amendment of
+  // 2026-12-24): only a login that filled its password already, in the tab's own page,
+  // presses it, never one that only fills.
+  const choosesDestination =
+    plan.some(
+      (entry, index) =>
+        index < unrun &&
+        entry.step.kind === "fill" &&
+        entry.step.fields.some((field) => field.slot === "password"),
+    ) &&
+    run.metadata.fillOnly !== true &&
+    run.live.document.origin === run.recipe.origin &&
+    run.live.document.frameId === 0;
   // The handler whose click this document performed and holds: its button the page only
   // hid is gone, as for the hold, not shown again (ADR 0027).
   const held =
@@ -157,12 +174,13 @@ export async function enterHandler(
       (handler.kind === "link" && run.metadata.route !== "sent") ||
       (passwordAhead && handler.kind === "passkey") ||
       (!choosesPassword && handler.kind === "password") ||
-      (!choosesAuthenticator && handler.kind === "authenticator")
+      (!choosesAuthenticator && handler.kind === "authenticator") ||
+      (!choosesDestination && handler.kind === "code-destination")
     )
       return [];
     const ran = run.metadata.handlers.some((entered) => entered.index === index);
-    // A `password` or `authenticator` handler is pressed only while none of the route's
-    // fill fields shows on its path: a page that shows one gets it filled instead.
+    // A `password`, `authenticator` or `code-destination` handler is pressed only while none
+    // of the route's fill fields shows on its path: a page that shows one gets it filled instead.
     const sameForm =
       !ran &&
       (((handler.kind === "totp" || handler.kind === "sent-code") &&
@@ -174,7 +192,11 @@ export async function enterHandler(
         // hidden (`shown-input` below).
         handler.kind === "link" ||
         handler.kind === "password" ||
-        handler.kind === "authenticator");
+        handler.kind === "authenticator" ||
+        handler.kind === "code-destination");
+    // As one that ran shows again: a code destination's button may be a link.
+    const shownAgain =
+      handler.kind === "code-destination" ? ("shown-control" as const) : ("shown" as const);
     const targets = handlerTargets(handler);
     // A handler that ran is read twice, then beside the route's fill fields: its elements
     // there at all, and shown as it shows when entered, so a page that only keeps them
@@ -193,7 +215,11 @@ export async function enterHandler(
         targets: [...targets, ...(sameForm ? routeFields : []), ...again],
         require: [
           ...(ran
-            ? targets.map(() => (index === held ? ("shown" as const) : ("present" as const)))
+            ? targets.map(() =>
+                index === held || handler.kind === "code-destination"
+                  ? shownAgain
+                  : ("present" as const),
+              )
             : handler.kind === "totp"
               ? // Its code field writable on a page whose words do not say the code was
                 // sent, so an emailed code's page on the same path never takes the TOTP
@@ -207,8 +233,17 @@ export async function enterHandler(
               : handler.kind === "sent-code"
                 ? // Its code field empty and writable on a page whose words say the code was
                   // sent, so an authenticator app's page on the same path and input never
-                  // waits for a mail (ADR 0092), and its button shown.
-                  (["sent-code", "shown"] as const).slice(0, targets.length)
+                  // waits for a mail (ADR 0092), and its button shown. In a recipe that
+                  // chooses where its code goes, the words need only name no authenticator
+                  // app (amendment of 2026-12-24).
+                  (
+                    [
+                      run.metadata.startHandler === undefined && choosesCodeDestination(run.recipe)
+                        ? "chosen-code"
+                        : "sent-code",
+                      "shown",
+                    ] as const
+                  ).slice(0, targets.length)
                 : handler.kind === "detail"
                   ? // Its inputs present, as a choice page may disable all but one, and its
                     // button shown (ADR 0061).
@@ -219,11 +254,15 @@ export async function enterHandler(
                     : handler.kind === "authenticator"
                       ? // Shown, and its text names an authenticator app's code (ADR 0081).
                         (["authenticator-choice"] as const)
-                      : handler.kind === "link"
-                        ? // No element of its own, so nothing here: one more would read each
-                          // target after it by the requirement of the one before.
-                          []
-                        : (["shown"] as const)),
+                      : handler.kind === "code-destination"
+                        ? // On a page that asks where to send a code and offers one address
+                          // or number (ADR 0092 amendment of 2026-12-24).
+                          (["code-destination"] as const)
+                        : handler.kind === "link"
+                          ? // No element of its own, so nothing here: one more would read each
+                            // target after it by the requirement of the one before.
+                            []
+                          : (["shown"] as const)),
           // A link page needs the route's inputs hidden or gone: one that still shows, only
           // disabled while the site answers the press, is the sign-in page (ADR 0092
           // amendment of 2026-12-24).
@@ -238,7 +277,7 @@ export async function enterHandler(
             ? targets.map((_, at) =>
                 handler.kind === "detail" && at < targets.length - 1
                   ? ("present" as const)
-                  : ("shown" as const),
+                  : shownAgain,
               )
             : []),
           ...(again.length ? routeFields.map(() => "writable" as const) : []),
@@ -389,6 +428,14 @@ export async function enterHandler(
     }
     // A sent code or link comes from the login's wait, not the item (ADR 0092).
     if (handler.kind === "sent-code" || handler.kind === "link") return undefined;
+    // One login makes the site send one code: a second page that asks where is the
+    // person's (ADR 0092 amendment of 2026-12-24).
+    if (handler.kind === "code-destination")
+      return run.metadata.handlers.some(
+        (entered) => run.recipe.handlers?.[entered.index]?.kind === "code-destination",
+      )
+        ? ("code-used" as const)
+        : undefined;
     const fact = handlerFact[handler.kind];
     if (!run.metadata.facts[fact]) return "missing-fact" as const;
     // A login that already typed or means to type a code never goes on to another one,
@@ -492,8 +539,17 @@ export async function enterHandler(
   }
   // A sent code needs the login's wait (ADR 0092): one registered before the click that led
   // here, or now, on the login's first such page, once the judge named it. Without one the
-  // code is the person's.
-  if (fresh.handler.kind === "sent-code" && !(await registerSentCode(rt, run))) {
+  // code is the person's, and so is the choice of where it goes: Pateat makes the site send
+  // no code it could not type (amendment of 2026-12-24).
+  const codeWait =
+    fresh.handler.kind === "sent-code" || fresh.handler.kind === "code-destination"
+      ? await registerSentCode(rt, run)
+      : undefined;
+  if (
+    (fresh.handler.kind === "sent-code" && !codeWait) ||
+    // Nor does it send one whose wait the person stopped.
+    (fresh.handler.kind === "code-destination" && (!codeWait || codeWait.stopped))
+  ) {
     if (!current(rt, run)) return true;
     reportHandler(fresh, "no-code-wait");
     await challenge();

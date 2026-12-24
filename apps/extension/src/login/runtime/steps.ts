@@ -667,9 +667,12 @@ export const handlerOrder = {
   "sent-code": 3,
   // After a code field already shown, and after a passkey button beside it (ADR 0081).
   authenticator: 4,
-  detail: 5,
+  // Its page has no code field, and offers nothing else to press (ADR 0092 amendment of
+  // 2026-12-24).
+  "code-destination": 5,
+  detail: 6,
   // A page that says a sign-in link was sent has no element (ADR 0092).
-  link: 6,
+  link: 7,
 } as const satisfies Record<LoginHandler["kind"], number>;
 
 /**

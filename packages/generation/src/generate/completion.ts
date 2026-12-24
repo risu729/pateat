@@ -1,5 +1,6 @@
 import { judgeSsoCompletion } from "./sso-completion";
 import {
+  codeWasSent,
   parseRecipeBranch,
   recipeHasRoute,
   routeFillTargets,
@@ -534,7 +535,7 @@ export async function judgeCompletion(
     let changed: LoginRecipe | undefined;
     // Kinds and refusal reasons only: never an element, label or value.
     const handlers: {
-      kind: "passkey" | "password" | "authenticator" | "totp" | "sent-code" | "link" | "detail";
+      kind: Parameters<typeof addHandler>[2]["kind"];
       kept: boolean;
       reason?: string;
     }[] = [];
@@ -562,6 +563,11 @@ export async function judgeCompletion(
       handlers.push({ kind: "authenticator", kept: false, reason: stop ? "stop" : "beside" });
     else if (judgement.authenticator)
       keep({ kind: "authenticator", target: judgement.authenticator });
+    // Nor a page that asks where to send a code (ADR 0092 amendment of 2026-12-24).
+    if (judgement.codeDestination && (stop || beside))
+      handlers.push({ kind: "code-destination", kept: false, reason: stop ? "stop" : "beside" });
+    else if (judgement.codeDestination)
+      keep({ kind: "code-destination", ...judgement.codeDestination });
     // A code on a stop's page is never learned (ADR 0036), nor beside the sign-in form.
     if (judgement.totp && (stop || beside))
       handlers.push({ kind: "totp", kept: false, reason: stop ? "stop" : "beside" });
@@ -570,11 +576,13 @@ export async function judgeCompletion(
     if (judgement.totpDropped && !stop && !beside)
       handlers.push({ kind: "totp", kept: false, reason: judgement.totpDropped });
     // A code sent by email or SMS (ADR 0092), kept under the judgement's `sent` code
-    // source: only on a page whose own words say the code was sent, since the extension
-    // enters the handler only there, and never on a stop's page or beside the sign-in form.
+    // source: only on a page whose own words say the code was sent, or that names no
+    // authenticator app in a recipe that chooses where its code goes (`codeWasSent`), since
+    // the extension enters the handler only there, and never on a stop's page or beside the
+    // sign-in form.
     if (judgement.sentCode && (stop || beside))
       handlers.push({ kind: "sent-code", kept: false, reason: stop ? "stop" : "beside" });
-    else if (judgement.sentCode && judgedPage.codeSource !== "sent")
+    else if (judgement.sentCode && !codeWasSent(recipe, judgedPage.codeSource))
       handlers.push({ kind: "sent-code", kept: false, reason: "words-unsent" });
     else if (judgement.sentCode) keep({ kind: "sent-code", ...judgement.sentCode });
     if (judgement.sentCodeDropped && !stop && !beside)

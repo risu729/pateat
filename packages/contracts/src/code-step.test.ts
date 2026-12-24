@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { asksForCode, codeHeading, mayHoldCode, observationAsksForCode } from "./code-step";
+import {
+  agreesToSend,
+  asksForCode,
+  asksForCodeDestination,
+  asksToSendCode,
+  codeDestinationRefusal,
+  codeHeading,
+  codeWasSent,
+  declinesToSend,
+  goesOnToCode,
+  mayHoldCode,
+  observationAsksForCode,
+} from "./code-step";
+import type { LoginRecipe } from "./login/route-schema";
 import type { LoginObservation } from "./observation";
 
 describe("a heading that asks for a one-time code (ADR 0029 amendment of 2026-12-24)", () => {
@@ -126,5 +139,80 @@ describe("a page that asks for a one-time code", () => {
       }),
     ).toBe(true);
     expect(observationAsksForCode({ ...page, title: "確認コードの送信先を選択" })).toBe(false);
+  });
+});
+
+describe("a page that asks where to send a sign-in's code (ADR 0092 amendment of 2026-12-24)", () => {
+  const heading = "ワンタイムパスワード送付用メールアドレス選択";
+  it("asks by a heading, with no heading or title of a payment or change", () => {
+    expect(asksForCodeDestination([heading], "ゆうちょダイレクト")).toBe(true);
+    expect(asksForCodeDestination(["Choose where to get your verification code"])).toBe(true);
+    expect(asksForCodeDestination(["ワンタイムパスワードの入力"])).toBe(false);
+    expect(asksForCodeDestination([heading, "振込先の確認"])).toBe(false);
+    expect(asksForCodeDestination([heading], "Confirm your payment")).toBe(false);
+  });
+
+  it.each(["次へ", "次へ進む", "次へ ＞", "送信する", "認証コードを送信", "Next", "Send code"])(
+    "goes on with %s",
+    (text) => expect(goesOnToCode(text)).toBe(true),
+  );
+  it.each(["戻る", "ログアウト", "アドレスを登録", "次回から表示しない", "Try another way", ""])(
+    "does not go on with %j",
+    (text) => expect(goesOnToCode(text)).toBe(false),
+  );
+  it("tells the answers of a question apart", () => {
+    for (const text of ["はい", "OK", "Yes", "送信する"]) expect(agreesToSend(text)).toBe(true);
+    for (const text of ["いいえ", "キャンセル", "No", "Cancel"]) {
+      expect(declinesToSend(text)).toBe(true);
+      expect(agreesToSend(text)).toBe(false);
+    }
+  });
+
+  it.each([
+    "以下のメールアドレスにワンタイムパスワードをお送りします。よろしいですか？ a@example.com はい いいえ",
+    "ワンタイムパスワードを送信しますか?",
+    "We'll send a verification code to p***@transfer.example. Is that OK? Yes No",
+  ])("asks whether to send the code in %s", (text) => expect(asksToSendCode(text)).toBe(true));
+  it.each([
+    "ワンタイムパスワードを送信しました。",
+    "ワンタイムパスワードを送信できませんでした。再度送信しますか？",
+    "ワンタイムパスワードの送付先を変更します。よろしいですか？",
+    "振込を実行します。ワンタイムパスワードを送信しますか？",
+    "メールマガジンをお送りします。よろしいですか？",
+    "ログアウトします。よろしいですか？",
+    "",
+  ])("does not ask it in %j", (text) => expect(asksToSendCode(text)).toBe(false));
+
+  const next = {
+    id: "c5",
+    role: "link" as const,
+    target: { by: "text" as const, value: "次へ" },
+    label: "次へ",
+  };
+  it("refuses a page with a field or another heading, and a button that does not only go on", () => {
+    const page = { candidates: [next], headings: [heading] };
+    expect(codeDestinationRefusal(page, next)).toBe(false);
+    expect(codeDestinationRefusal(page, { ...next, role: "button" })).toBe(false);
+    expect(codeDestinationRefusal({ ...page, headings: ["端末情報の登録"] }, next)).toBe(true);
+    const named = { ...next, target: { by: "id" as const, value: "next" } };
+    expect(codeDestinationRefusal(page, named)).toBe(false);
+    expect(codeDestinationRefusal(page, { ...named, label: "アドレスを変更" })).toBe(true);
+    const { label: _label, ...unnamed } = named;
+    expect(codeDestinationRefusal(page, unnamed)).toBe(true);
+    expect(codeDestinationRefusal(page, { ...next, role: "checkbox" })).toBe(true);
+    const field = { id: "c6", role: "tel" as const, target: { by: "id" as const, value: "tel" } };
+    expect(codeDestinationRefusal({ ...page, candidates: [next, field] }, next)).toBe(true);
+  });
+
+  it("takes a code as sent by its page's words, or after the recipe chose where it goes", () => {
+    const base = { handlers: [] } as unknown as LoginRecipe;
+    const chosen = {
+      handlers: [{ kind: "code-destination", path: "/a", target: next.target, channel: "email" }],
+    } as unknown as LoginRecipe;
+    expect(codeWasSent(base, "sent")).toBe(true);
+    expect(codeWasSent(base, "")).toBe(false);
+    expect(codeWasSent(chosen, "")).toBe(true);
+    expect(codeWasSent(chosen, undefined)).toBe(true);
+    expect(codeWasSent(chosen, "authenticator")).toBe(false);
   });
 });

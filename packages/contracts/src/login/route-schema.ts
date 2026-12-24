@@ -29,6 +29,9 @@ import { detailFieldSchema, detailFieldInputs } from "./details";
  * button such as "Use code from authenticator" on such a page, which goes on to the page
  * that asks for the authenticator app's code (ADR 0081); `sent-code` fills the code sent to
  * the person by email or SMS into `field` and clicks `target`, as `totp` does (ADR 0092);
+ * `code-destination` presses the button of a page that asks where to send such a code, which
+ * goes on to the page that asks for it, once the page's one address or number is chosen
+ * (ADR 0092 amendment of 2026-12-24);
  * `detail` fills one of its inputs with a personal detail of a linked item and clicks
  * `target` (ADR 0061); `link` is a page that says a sign-in link was sent by email, after
  * the `sent` route's press, also one that takes a code the opened link shows: it has no
@@ -68,6 +71,17 @@ export const loginHandlerSchema = v.variant("kind", [
       "The code field cannot be its submit button",
     ),
   ),
+  /**
+   * A page that asks where to send a one-time code (ADR 0092 amendment of 2026-12-24): the
+   * button that goes on, a link named by its text included, and the channel of the page's
+   * addresses or numbers. The extension counts them, and presses only with one.
+   */
+  v.strictObject({
+    kind: v.literal("code-destination"),
+    path,
+    target: loginTargetSchema,
+    channel: v.picklist(["email", "sms"]),
+  }),
   /**
    * A page that says a sign-in link was sent by email (ADR 0092, delivery 8), judged `link`
    * after the `sent` route's press, also one with an input for a code the opened link shows
@@ -600,13 +614,15 @@ const routeRules: readonly (readonly [(recipe: RouteBody) => boolean, string])[]
     "The code field or a detail handler's element is a route step target, or a route slot is named as a detail handler's",
   ],
   // A `password` handler's button leads to the password a route step types, and an
-  // `authenticator` handler's to the code page after the sign-in form: neither is a route
-  // step's own element on its path (ADR 0048, ADR 0081).
+  // `authenticator` or `code-destination` handler's to the code page after the sign-in form:
+  // none is a route step's own element on its path (ADR 0048, ADR 0081, ADR 0092).
   [
     (recipe) =>
       !(recipe.handlers ?? []).some(
         (handler) =>
-          (handler.kind === "password" || handler.kind === "authenticator") &&
+          (handler.kind === "password" ||
+            handler.kind === "authenticator" ||
+            handler.kind === "code-destination") &&
           variantsOf(recipe).some((variant) =>
             variant.steps.some(
               (step) =>
@@ -617,7 +633,15 @@ const routeRules: readonly (readonly [(recipe: RouteBody) => boolean, string])[]
             ),
           ),
       ),
-    "A password or authenticator handler's button is a route step target",
+    "A password, authenticator or code destination handler's button is a route step target",
+  ],
+  // Only a `code-destination` handler's press sends a code (ADR 0092).
+  [
+    (recipe) =>
+      !variantsOf(recipe).some((variant) =>
+        variant.steps.some((step) => step.kind === "click" && step.sendsCode !== undefined),
+      ),
+    "A route step sends no code",
   ],
   // A control named by its accessible name is only ever a `password` handler's button
   // (ADR 0048 amendment of 2026-10-19) or a route step's click (ADR 0048 amendment of

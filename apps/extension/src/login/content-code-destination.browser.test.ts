@@ -1,0 +1,256 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { observedPath } from "../observation/path";
+import { installLoginContent } from "./content";
+
+// The press that makes a site send a sign-in's one-time code (ADR 0092 amendment of
+// 2026-12-24), as the document runs it: on a page that offers one address, it chooses the
+// address, presses the button that goes on, and agrees to the question whether to send the
+// code there. Modelled on ゆうちょダイレクト's page as its description and issue #2256 give it;
+// synthetic addresses only.
+type Listener = (
+  message: unknown,
+  sender: { id: string },
+  respond: (value: unknown) => void,
+) => boolean | undefined;
+const { sent, listeners } = vi.hoisted(() => ({
+  sent: [] as Record<string, unknown>[],
+  listeners: [] as Listener[],
+}));
+vi.mock("wxt/browser", () => ({
+  browser: {
+    runtime: {
+      id: "synthetic-extension",
+      onMessage: {
+        addListener: (listener: Listener) => listeners.push(listener),
+        removeListener: () => undefined,
+      },
+    },
+  },
+}));
+vi.mock("../messaging/protocol", () => ({
+  sendMessage: async (_channel: string, message: Record<string, unknown>) => {
+    sent.push(message);
+    if (message["type"] === "login.operation.authorize") return true;
+    if (message["type"] === "login.destination.check") return { ok: true };
+    return { ok: false, reason: "stale-document" };
+  },
+}));
+
+let uninstall: (() => void) | undefined;
+const originalTitle = document.title;
+afterEach(() => {
+  uninstall?.();
+  uninstall = undefined;
+  listeners.length = 0;
+  sent.length = 0;
+  document.body.innerHTML = "";
+  document.title = originalTitle;
+});
+
+const next = { by: "text" as const, value: "次へ" };
+const path = () => observedPath(location.pathname);
+/** Sends `message` to the content script and waits for its answer. */
+async function ask(message: Record<string, unknown>) {
+  const token = sent.find((entry) => typeof entry["token"] === "string")?.["token"];
+  const answer: { value?: unknown } = {};
+  for (const listener of listeners)
+    listener({ version: 1, token, ...message }, { id: "synthetic-extension" }, (value) => {
+      answer.value = value;
+    });
+  await vi.waitFor(() => expect(answer.value).toBeDefined(), { timeout: 9_000 });
+  return answer.value as Record<string, unknown>;
+}
+let operations = 0;
+async function press(target: { by: "text" | "id"; value: string } = next, time = 8_000) {
+  operations += 1;
+  const {
+    operationId: _operation,
+    documentId: _document,
+    ...rest
+  } = await ask({
+    type: "login.execute",
+    operation: {
+      version: 1,
+      attemptId: "attempt-destination",
+      operationId: `operation-${operations}`,
+      policyRevision: 1,
+      expiresAt: Date.now() + time,
+      document: { origin: self.origin, tabId: 1, frameId: 0, documentId: "document-destination" },
+      stepIndex: 2,
+      step: { kind: "click", path: path(), target, purpose: "advance", sendsCode: true },
+    },
+    values: [],
+  });
+  return rest;
+}
+const check = async (target: { by: "text" | "id"; value: string } = next) =>
+  (
+    (await ask({
+      type: "login.observe",
+      path: path(),
+      targets: [target],
+      require: ["code-destination"],
+      explain: true,
+    })) as { checks: string[] }
+  ).checks[0];
+
+const address = (at: number, more = "") =>
+  `<li><input type="radio" name="mail" id="mail${at}" value="${at}" ${more}><label for="mail${at}">p***${at}@example.com</label></li>`;
+const question =
+  "以下のメールアドレスにワンタイムパスワードをお送りします。よろしいですか？ person1@example.com";
+type Page = {
+  heading?: string;
+  addresses?: string;
+  go?: string;
+  form?: string;
+  dialog?: string;
+  title?: string;
+};
+/** The page, whose 「次へ」 opens the question once an address is chosen. */
+async function page({
+  heading = "ワンタイムパスワード送付用メールアドレス選択",
+  addresses = address(1),
+  go = `<a href="#dialog" id="go">次へ</a>`,
+  form = "",
+  dialog = `<p>${question}</p><p><a href="#" id="no">いいえ</a> <a href="#" id="yes">はい</a></p>`,
+  title = "ダイレクト",
+}: Page = {}) {
+  document.title = title;
+  document.body.innerHTML = `<header><a href="#" id="out">ログアウト</a></header>
+    <h1>${heading}</h1>
+    <form id="f"><ul>${addresses}</ul>${form}${go}</form>
+    <div id="layer" style="display:none">${dialog}</div>
+    <footer>送金・お支払いのご案内</footer>`;
+  const pressed: string[] = [];
+  let opening: ReturnType<typeof setTimeout> | undefined;
+  document.addEventListener("click", record);
+  function record(event: Event) {
+    const control = (event.target as Element).closest("a, button");
+    if (!control) return;
+    pressed.push(control.id);
+    event.preventDefault();
+    if (control.id === "go")
+      opening = setTimeout(() => {
+        const chosen = document.querySelector<HTMLInputElement>("input[type=radio]:checked");
+        if (chosen) document.querySelector<HTMLElement>("#layer")!.style.display = "block";
+      }, 50);
+    if (control.id === "yes")
+      document.body.innerHTML = "<h1>ワンタイムパスワードの入力</h1><input>";
+  }
+  const installed = installLoginContent();
+  uninstall = () => {
+    clearTimeout(opening);
+    document.removeEventListener("click", record);
+    installed();
+  };
+  await vi.waitFor(() =>
+    expect(sent.some((entry) => typeof entry["token"] === "string")).toBe(true),
+  );
+  return pressed;
+}
+const done = { ok: true, mutation: "possible" };
+const refused = {
+  ok: false,
+  reason: "structural-mismatch",
+  detail: "target-missing",
+  mutation: "none",
+};
+
+describe("the press that makes a site send a sign-in's code (ADR 0092)", () => {
+  it("chooses the one address, presses the link that goes on and agrees to the question", async () => {
+    const pressed = await page();
+    expect(await check()).toBe("ok");
+    expect(await press()).toEqual(done);
+    expect(pressed).toEqual(["go", "yes"]);
+  });
+
+  it("agrees in a dialog element the page opens", async () => {
+    const pressed = await page({
+      go: `<button type="button" id="go">次へ</button>
+        <dialog id="modal"><p>${question}</p><button id="no">キャンセル</button><button id="yes">OK</button></dialog>`,
+      dialog: "",
+    });
+    document
+      .querySelector("#go")!
+      .addEventListener("click", () =>
+        document.querySelector<HTMLDialogElement>("#modal")!.showModal(),
+      );
+    expect(await press()).toEqual(done);
+    expect(pressed).toEqual(["go", "yes"]);
+  });
+
+  it("waits for a button that is disabled until an address is chosen", async () => {
+    const pressed = await page({
+      go: `<button type="button" id="go" disabled>次へ</button>`,
+    });
+    document.querySelector("#mail1")!.addEventListener("change", () =>
+      setTimeout(() => {
+        document.querySelector<HTMLButtonElement>("#go")!.disabled = false;
+      }, 100),
+    );
+    expect(await check()).toBe("ok");
+    expect(await press()).toEqual(done);
+    expect(pressed).toEqual(["go", "yes"]);
+  });
+
+  it("presses only the button on a page that asks nothing more", async () => {
+    const pressed = await page({ dialog: "" });
+    document.querySelector("#go")!.addEventListener("click", () => {
+      document.body.innerHTML = "<h1>ワンタイムパスワードの入力</h1><input>";
+    });
+    expect(await press()).toEqual(done);
+    expect(pressed).toEqual(["go"]);
+  });
+
+  it.each<[string, string, Page]>([
+    ["two addresses", "code-destinations", { addresses: address(1) + address(2) }],
+    ["no address to choose", "code-destinations", { addresses: "<li>p***@example.com</li>" }],
+    ["its one address disabled", "code-destinations", { addresses: address(1, "disabled") }],
+    [
+      "another task's heading",
+      "code-task",
+      { heading: "ワンタイムパスワードの送付先メールアドレス変更" },
+    ],
+    ["a transfer's title", "code-task", { title: "振込内容の確認" }],
+    ["a button that does something else", "code-task", { go: `<a href="#" id="go">次へ</a>` }],
+    ["an input to fill", "code-beside", { form: `<input type="text" name="memo">` }],
+    ["an amount", "code-beside", { form: "<p>10,000円</p>" }],
+  ])("presses nothing on a page with %s", async (name, miss, change) => {
+    const pressed = await page(change);
+    const other = name.startsWith("a button that");
+    if (other) document.querySelector("#go")!.textContent = "アドレスを登録";
+    const target = other ? { by: "id" as const, value: "go" } : next;
+    expect(await check(target)).toBe(miss);
+    expect(await press(target)).toEqual(refused);
+    expect(pressed).toEqual([]);
+    expect(document.querySelector("input[type=radio]:checked")).toBeNull();
+  });
+
+  const answers = `<a href="#" id="no">いいえ</a> <a href="#" id="yes">はい</a>`;
+  it.each([
+    ["of another task", `<p>メールアドレスを変更します。よろしいですか？</p>${answers}`],
+    ["with an amount", `<p>${question}</p><p>手数料 110円</p>${answers}`],
+    [
+      "that says the code could not be sent",
+      `<p>ワンタイムパスワードを送信できませんでした。再度送信しますか？</p>${answers}`,
+    ],
+    ["without a way to decline", `<p>${question}</p><a href="#" id="yes">はい</a>`],
+    ["that takes a value", `<p>${question}</p><input type="text">${answers}`],
+    ["that only informs", `<p>ワンタイムパスワードを送信しました。</p>${answers}`],
+  ])("leaves a question %s to the person", async (_, dialog) => {
+    const pressed = await page({ dialog });
+    // The rest of the operation's time is the question's, which nothing answers.
+    expect(await press(next, 2_500)).toEqual(done);
+    expect(pressed).toEqual(["go"]);
+    expect(document.querySelector<HTMLElement>("#layer")!.style.display).toBe("block");
+  });
+
+  it("never agrees with a control that showed before the press", async () => {
+    const pressed = await page({
+      dialog: "",
+      form: `<p>${question}</p>${answers}`,
+    });
+    expect(await press(next, 2_500)).toEqual(done);
+    expect(pressed).toEqual(["go"]);
+  });
+});

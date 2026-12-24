@@ -1,4 +1,5 @@
 import {
+  codeDestinationRefusal,
   detailFieldInputs,
   detailInputRefusal,
   extendsRecipe,
@@ -406,6 +407,11 @@ export type HandlerRejection =
    * accepts with its button (ADR 0061).
    */
   | "not-detail-field"
+  /**
+   * A `code-destination` handler's page does not ask where to send a code, or its button
+   * does not only go on (`codeDestinationRefusal`, ADR 0092 amendment of 2026-12-24).
+   */
+  | "not-code-destination"
   /** The recipe already has a handler of this kind on that path. */
   | "duplicate"
   /** The result breaks the recipe contract, such as its handler bound. */
@@ -415,7 +421,9 @@ export type HandlerRejection =
  * Adds a handler for the judged page to a generated recipe in its next revision (ADR
  * 0027): a `passkey` handler for its security-key or passkey button, a `password` handler
  * for its button that goes on to the password (ADR 0048), an `authenticator` handler for
- * its button that goes on to an authenticator app's code (ADR 0081), or a `totp` handler for its
+ * its button that goes on to an authenticator app's code (ADR 0081), a `code-destination`
+ * handler for the button or link that goes on from the page that asks where to send a code
+ * (ADR 0092 amendment of 2026-12-24), or a `totp` handler for its
  * TOTP code field and the button that submits it, or the field alone on a page that
  * shows no button for it (ADR 0027 amendment of 2026-10-23). The route's steps
  * are kept as they are, so a running login can take the result over (`extendsRecipe`).
@@ -428,9 +436,10 @@ export type HandlerRejection =
  */
 export function addHandler(
   base: LoginRecipe,
-  page: Pick<LoginObservation, "origin" | "path" | "candidates">,
+  page: Pick<LoginObservation, "origin" | "path" | "candidates" | "headings" | "title">,
   handler:
     | { kind: "passkey" | "password" | "authenticator"; target: LoginTarget }
+    | { kind: "code-destination"; target: LoginTarget; channel: "email" | "sms" }
     | { kind: "totp"; field: LoginFieldTarget; target?: LoginTarget | undefined }
     | {
         kind: "sent-code";
@@ -447,7 +456,10 @@ export function addHandler(
     target &&
     page.candidates.find(
       (candidate) =>
-        candidate.role === "button" && !candidate.overlaid && sameTarget(candidate.target, target),
+        (candidate.role === "button" ||
+          (handler.kind === "code-destination" && candidate.role === "link")) &&
+        !candidate.overlaid &&
+        sameTarget(candidate.target, target),
     );
   if (target && !button) return { ok: false, reason: "not-on-page" };
   const handlers = base.handlers ?? [];
@@ -541,6 +553,9 @@ export function addHandler(
       if (!texts.length || !texts.every(namesAuthenticatorChoice))
         return { ok: false, reason: "not-authenticator" };
     }
+    // The judge's checks, again (ADR 0092 amendment of 2026-12-24).
+    if (handler.kind === "code-destination" && codeDestinationRefusal(page, button))
+      return { ok: false, reason: "not-code-destination" };
     if (
       [...routeTargets(base, page.path), ...others].some((element) =>
         sameTarget(element, handler.target),

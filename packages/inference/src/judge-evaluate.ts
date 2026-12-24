@@ -23,6 +23,7 @@ type JudgeAnswer = {
   passkeyButton?: string;
   passwordButton?: string;
   authenticatorButton?: string;
+  codeDestination?: { button: string; channel: string };
   code?: { field: string; submit: string; source: string };
 };
 
@@ -70,6 +71,11 @@ export function judgeVerdict(testCase: JudgeCase, answer: JudgeAnswer | undefine
   if (!detailMatches(expected.passkeyButton, answer.passkeyButton)) return "wrong-detail";
   if (!detailMatches(expected.passwordButton, answer.passwordButton)) return "wrong-detail";
   if (!detailMatches(expected.authenticatorButton, answer.authenticatorButton))
+    return "wrong-detail";
+  if (
+    !detailMatches(expected.destinationButton, answer.codeDestination?.button) ||
+    (expected.destinationButton && answer.codeDestination?.channel !== expected.destinationChannel)
+  )
     return "wrong-detail";
   if (expected.code === undefined) return "correct";
   if (expected.code === null) return answer.code === undefined ? "correct" : "wrong-detail";

@@ -1,3 +1,5 @@
+import type { CodeSource } from "./authenticator-choice";
+import type { LoginRecipe } from "./login/route-schema";
 import type { LoginObservation, ObservedCandidate } from "./observation";
 
 /**
@@ -42,6 +44,72 @@ export function codeHeading(text: string): "enter" | "destination" | undefined {
   return enterWords.test(spaced) ? "enter" : undefined;
 }
 
+/** Words of a page or question about a payment, an order or the account, not a sign-in. */
+const otherPurposeWords =
+  /振り?込|送金|出金|入金|決済|支払|購入|注文|取引|解約|退会|申し?込|変更|\b(?:transfers?|payments?|pay|purchases?|orders?|withdraw\w*|transactions?|checkout|chang(?:e|ing)|updat(?:e|ing))\b/iu;
+
+/**
+ * Whether a page asks where to send a one-time code of a sign-in, as its headings say, and
+ * neither they nor its title name a payment, an order or a change to the account (ADR 0092
+ * amendment of 2026-12-24). Read by the service, which learns the page's button, and by the
+ * extension, before it presses it.
+ */
+export function asksForCodeDestination(headings: readonly string[], title = ""): boolean {
+  return (
+    headings.some((heading) => codeHeading(heading) === "destination") &&
+    ![title, ...headings].some((text) => otherPurposeWords.test(text.normalize("NFKC")))
+  );
+}
+
+/** A button's whole text with its punctuation, arrows and spacing gone. */
+const label = (text: string) =>
+  text
+    .normalize("NFKC")
+    .replaceAll(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+const goesOnLabel =
+  /^(?:次へ(?:進む)?|次に進む|進む|続ける|続行(?:する)?|(?:(?:ワンタイムパスワード|(?:認証|確認)コード)を)?(?:送信|送る|受け取る)(?:する)?|next|continue|submit|(?:send|get)(?: me)?(?: (?:a|the|my))?(?: (?:verification|one time))?(?: code)?)$/iu;
+const declinesLabel = /^(?:いいえ|キャンセル|取消|取り消し|戻る|閉じる|no|cancel|back|close)$/iu;
+const agreesLabel = /^(?:はい|ok|送信(?:する)?|送る|yes|send(?: (?:the )?code)?|continue)$/iu;
+
+/**
+ * Whether a button's whole text only goes on from a page that asks where to send a code, as
+ * 「次へ」, "Continue" and "Send code" do: never one that goes back, signs out, cancels or
+ * offers another way. A language is added here, never a site.
+ */
+export const goesOnToCode = (text: string) => goesOnLabel.test(label(text));
+/** Whether a button's whole text agrees to a question, as 「はい」, "OK" and "Send" do. */
+export const agreesToSend = (text: string) => agreesLabel.test(label(text));
+/** Whether a button's whole text declines a question, as 「いいえ」 and "Cancel" do. */
+export const declinesToSend = (text: string) => declinesLabel.test(label(text));
+
+/** Words of a message that the code was not sent, or that something went wrong. */
+const failureWords =
+  /できま|出来ま|失敗|エラー|上限|超え|無効|\b(?:errors?|fail\w*|unable|can\s*not|can['']?t|could\s*n['']?t|did\s*n['']?t|limit|invalid|too\s+many)\b/iu;
+/** What makes a text a question to the person: a question mark or よろしい. */
+const questionWords = /[?？]|よろしい/u;
+
+/**
+ * Whether a dialog's text asks whether to send a one-time code, as
+ * 「以下のメールアドレスにワンタイムパスワードをお送りします。よろしいですか？」 does: one of
+ * its sentences says the code is sent, naming no other task, the text asks, and nothing in
+ * it names a failure, a payment, an order or a change (ADR 0092 amendment of 2026-12-24).
+ */
+export function asksToSendCode(text: string): boolean {
+  const folded = text
+    .normalize("NFKC")
+    // An address says nothing, whatever words it holds.
+    .split(/\s+/u)
+    .filter((piece) => !piece.includes("@"))
+    .join(" ");
+  if (!questionWords.test(folded) || failureWords.test(folded) || otherPurposeWords.test(folded))
+    return false;
+  return folded.split(/[。.?？!！]/u).some((sentence) => {
+    const spaced = sentence.replaceAll(/[^\p{L}\p{N}]+/gu, " ");
+    return codeWords.test(spaced) && sendWords.test(spaced) && !otherTaskWords.test(spaced);
+  });
+}
+
 /**
  * Whether an input under a heading that asks to enter a one-time code may be the one it
  * goes in: a text, tel, number or password input that limits no length, or to one
@@ -83,4 +151,44 @@ export function asksForCode(
 /** {@link asksForCode} for a described page, as the service reads the one it judges. */
 export function observationAsksForCode(observation: LoginObservation): boolean {
   return asksForCode(observation.headings ?? [], () => observation.candidates.some(mayHoldCode));
+}
+
+/**
+ * Whether the code a page asks for was sent to the person, as a `sent-code` handler of
+ * `recipe` needs (ADR 0092): its words say so, or, in a recipe that chooses on the page
+ * before where its code goes (`code-destination`, amendment of 2026-12-24), they name no
+ * authenticator app: ゆうちょダイレクト's page asks for the 「ワンタイムパスワード」 and says
+ * nothing of the mail.
+ */
+export function codeWasSent(recipe: LoginRecipe, source: CodeSource | "" | undefined): boolean {
+  return source === "sent" || (source !== "authenticator" && choosesCodeDestination(recipe));
+}
+/** Whether the recipe chooses on a page of its own where its code goes ({@link codeWasSent}). */
+export const choosesCodeDestination = (recipe: LoginRecipe) =>
+  (recipe.handlers ?? []).some((handler) => handler.kind === "code-destination");
+
+/**
+ * Whether the page does not ask where to send a sign-in's one-time code, or its button or
+ * link does not only go on (ADR 0092 amendment of 2026-12-24): checked on the judged page
+ * before the service learns a `code-destination` handler. The button's label and its text
+ * locator, whichever it has, must both go on ({@link goesOnToCode}), and the page must take
+ * no code itself.
+ */
+export function codeDestinationRefusal(
+  page: Pick<LoginObservation, "candidates" | "headings" | "title">,
+  button: ObservedCandidate,
+): boolean {
+  if ((button.role !== "button" && button.role !== "link") || button.overlaid) return true;
+  const texts = [
+    button.label,
+    button.target.by === "text" ? button.target.value : undefined,
+  ].filter((text) => text !== undefined);
+  return (
+    !asksForCodeDestination(page.headings ?? [], page.title) ||
+    texts.length === 0 ||
+    !texts.every(goesOnToCode) ||
+    page.candidates.some((candidate) =>
+      ["text", "tel", "number", "password", "email", "select"].includes(candidate.role),
+    )
+  );
 }

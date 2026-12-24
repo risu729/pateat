@@ -1,9 +1,11 @@
 import {
   attemptPlan,
+  choosesCodeDestination,
   keypadStep,
   deliverLoginOperation,
   loginStepEffect,
   isDetailSlot,
+  SENT_CODE_HANDLER_SLOT,
   type LoginOperation,
 } from "@pateat/contracts";
 import { type InPlaceNext } from "../wire";
@@ -174,6 +176,12 @@ export function deliverStep(
           : {}),
       ...(passwordChoice ? { passwordChoice: true as const } : {}),
       ...(authenticatorChoice ? { authenticatorChoice: true as const } : {}),
+      ...(operation.step.kind === "fill" &&
+      operation.step.fields.some((field) => field.slot === SENT_CODE_HANDLER_SLOT) &&
+      run.metadata.startHandler === undefined &&
+      choosesCodeDestination(run.recipe)
+        ? { codeChosen: true as const }
+        : {}),
       // A `detail` handler's input is filled after its choosing radio (ADR 0061).
       ...(!run.metadata.signInFill &&
       operation.step.kind === "fill" &&
