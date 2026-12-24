@@ -1944,13 +1944,13 @@ for the person:
 Decision:
 
 - The service's split code (`splitCodeInputs` in
-  `packages/contracts/src/observation.ts`) also takes the extension's shape of
-  2026-11-04: every fill-role input of the form, 6 to 8, none located by its
-  text, the first marked `one-time-code` without a `maxlength`, each a text
-  input with `inputmode="numeric"`, or a `tel` or `number` input, without a
-  `maxlength` or with 1, and with no `autocomplete` but `off` or
-  `one-time-code`. The handler names the first; the login types one digit per
-  input as before.
+  `packages/contracts/src/observation/code-fields.ts`) also takes the
+  extension's shape of 2026-11-04: every fill-role input of the form, 6 to 8,
+  none located by its text, the first marked `one-time-code` without a
+  `maxlength`, each a text input with `inputmode="numeric"`, or a `tel` or
+  `number` input, without a `maxlength` or with 1, and with no `autocomplete`
+  but `off` or `one-time-code`. The handler names the first; the login types one
+  digit per input as before.
 - The service sees the inputs only as the page's description shows them, so the
   extension's split rule now reads them the same way: a `maxlength` of 0 or past
   1024, or any on a number input, counts as none; an input's `autocomplete` is
@@ -2068,14 +2068,14 @@ the service dropped the code (`totpDropped: "not-code-field"`), since
 
 Decision:
 
-- `judgedCodeInput` (`packages/contracts/src/observation.ts`) also takes a text
-  input whose description shows no `inputmode` or `text`, under the same other
-  rules: no `maxlength` shown, no `autocomplete` but `off`. `inputmode` values
-  that name another kind of value (`tel`, `email`, `url`, `search`, `decimal`)
-  or no keyboard (`none`) still refuse it. The extension's TOTP fill rule
-  (`acceptsSecret` for `otp`, its `unlimitedTextInput`) takes the same input,
-  reading `inputmode` as the description does: a value it does not describe
-  counts as none.
+- `judgedCodeInput` (`packages/contracts/src/observation/code-fields.ts`) also
+  takes a text input whose description shows no `inputmode` or `text`, under the
+  same other rules: no `maxlength` shown, no `autocomplete` but `off`.
+  `inputmode` values that name another kind of value (`tel`, `email`, `url`,
+  `search`, `decimal`) or no keyboard (`none`) still refuse it. The extension's
+  TOTP fill rule (`acceptsSecret` for `otp`, its `unlimitedTextInput`) takes the
+  same input, reading `inputmode` as the description does: a value it does not
+  describe counts as none.
 - Nothing else of the amendment of 2026-11-07 changes: such an input is a code
   field only when the judge names it on a page it judges `challenge`, and
   `isCodeField` is unchanged, so it makes no page a code page and the service
@@ -2476,17 +2476,17 @@ typed the code.
 
 Decision:
 
-- `judgedCodeInput` (`packages/contracts/src/observation.ts`) also takes such a
-  text input whose described `maxlength` is 6 to 10, under the same other rules:
-  no `inputmode` but `text` or `numeric`, no `autocomplete` but `off`. 6 is the
-  shortest code `totpCodeRefusal` keeps (`code-too-short`) and 10 the longest
-  `maxlength` of a short numeric code input (`isCodeField`); a plain text input
-  limited to fewer characters takes no code, and one limited to more, such as a
-  name or a username field's 64, is limited past a code. The extension's TOTP
-  fill rule (`acceptsSecret` for `otp`, its `judgedTextInput`, renamed from
-  `unlimitedTextInput`) takes the same input, and the fill still checks that the
-  `maxlength` holds the code, so an item's 8-digit code is refused in a field of
-  6.
+- `judgedCodeInput` (`packages/contracts/src/observation/code-fields.ts`) also
+  takes such a text input whose described `maxlength` is 6 to 10, under the same
+  other rules: no `inputmode` but `text` or `numeric`, no `autocomplete` but
+  `off`. 6 is the shortest code `totpCodeRefusal` keeps (`code-too-short`) and
+  10 the longest `maxlength` of a short numeric code input (`isCodeField`); a
+  plain text input limited to fewer characters takes no code, and one limited to
+  more, such as a name or a username field's 64, is limited past a code. The
+  extension's TOTP fill rule (`acceptsSecret` for `otp`, its `judgedTextInput`,
+  renamed from `unlimitedTextInput`) takes the same input, and the fill still
+  checks that the `maxlength` holds the code, so an item's 8-digit code is
+  refused in a field of 6.
 - A plain text input without a `maxlength` already took the judge's code, and
   one whose `maxlength` fits a code is no less likely to be the code field; the
   judge's answer, from the page's headings and labels, is what names either a
