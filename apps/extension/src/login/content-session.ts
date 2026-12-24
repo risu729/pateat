@@ -2,9 +2,8 @@ import * as v from "valibot";
 import { createSsoBridge } from "./content-sso-bridge";
 import type { LoginTarget } from "@pateat/contracts";
 import { autocompleteTokens } from "../page/targets";
-import { closestAcross, formOf, inputsOf, readingPage, shadowRoots } from "../page/shadow";
+import { inputsOf, readingPage, shadowRoots } from "../page/shadow";
 import { answerInput, identifierInput } from "../page/identifier-field";
-import { showsAmount } from "../page/amount";
 import { askDefinitions, ELEMENT_DEFINED } from "../page/element-definitions";
 import { nextFrame } from "../page/frames";
 import { watchFrameShown } from "../page/frame-shown";
@@ -22,6 +21,7 @@ import { LOGIN_STEP_WAIT_MS, readySchema, START_TRIES, type LoginReadiness } fro
 import { newId } from "@pateat/contracts/ids";
 import { laterReport, startMiss } from "./start-report";
 import type { LoginContentOptions } from "./content";
+import { createConfirmPage } from "./content-confirm-page";
 import {
   pagePath,
   type Control,
@@ -32,7 +32,6 @@ import {
   showsSignIn,
   shownStart,
   ready,
-  matches,
   lookOnChange,
 } from "./content-dom";
 
@@ -156,14 +155,10 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
   let entryWanted = false;
   let entryOffered = false;
   // Paths where a sign-in input stayed shown without a ready first step, reported once
-  // each so the background can log a login that did not start.
+  // each so the background can log a login that did not start; and the paths of a page
+  // Pateat does not fill whose first step was reported (`content-confirm-page.ts`).
   const shown = new Set<string>();
   let shownTimer: ReturnType<typeof setTimeout> | undefined;
-  // A recipe generated as `confirm` or `unclear` starts on this path, so the page only
-  // watches (ADR 0035): its first step is reported with `shown` as soon as it shows, and
-  // the person's own submission of its form once per path.
-  let confirmPage: LoginReadiness | undefined;
-  const personSubmits = new Set<string>();
   // Whether this document shows in the tab's page: a frame's page is offered for
   // generation only once it does (ADR 0086), and the looks waiting for it look again then.
   const frameLooks = new Set<() => void>();
@@ -196,6 +191,13 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
   let checking = false;
   let checkedAt = Number.NEGATIVE_INFINITY;
   const navigation = (globalThis as unknown as { navigation?: EventTarget }).navigation;
+  const confirmPage = createConfirmPage({
+    token,
+    cancelled: () => cancelled,
+    navigation,
+    shown,
+    announce: () => announce(false),
+  });
   // Checks at the page's next frame after a change, however many changes come before it
   // (ADR 0082), and at most once per `checkGapMs`, so a page that changes every frame, as
   // a spinner does, is not checked every frame while it is watched. A pending retry
@@ -342,8 +344,7 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
       offerWindow = setTimeout(endOffer, LOGIN_STEP_WAIT_MS);
     }
     // A page Pateat does not fill keeps watching until its first step is reported (ADR 0035).
-    const confirmWaiting = confirmPage !== undefined && !shown.has(confirmPage.path);
-    if ((!starts.length && !generate && !confirmWaiting) || cancelled) {
+    if ((!starts.length && !generate && !confirmPage.waiting()) || cancelled) {
       unwatch();
       return;
     }
@@ -404,7 +405,8 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
     checkedAt = Date.now();
     if (!observer) return;
     watchShadowRoots();
-    noteConfirm();
+    // Nothing else to watch: only the path is followed, for a return to the page.
+    if (confirmPage.noteConfirm() && !starts.length && !generate) unwatch();
     const startable = starts.some(ready);
     // A step that shows on another path of the same document is a new appearance too, as
     // the password step a single-page app renders in place of its email step (ADR 0049), and
@@ -491,83 +493,13 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
         type: "login.document.ready",
         token,
         shown: {
-          ...shownReport(path),
+          ...confirmPage.shownReport(path),
           ...(miss ? { miss } : {}),
           ...(later ? { later } : {}),
           ...(asks ? {} : { accounts: true as const }),
         },
       }).catch(() => undefined);
     }, LOGIN_STEP_WAIT_MS);
-  }
-  /**
-   * Reports, for the log only, the first step of a page Pateat does not fill as soon as it
-   * shows, once per path (ADR 0035).
-   */
-  function noteConfirm(): void {
-    const path = pagePath();
-    if (!confirmPage || cancelled || shown.has(path) || !ready(confirmPage)) return;
-    shown.add(path);
-    void sendMessage("login", {
-      version: 1,
-      type: "login.document.ready",
-      token,
-      shown: shownReport(path),
-    }).catch(() => undefined);
-    // Nothing else to watch: only the path is followed, for a return to the page.
-    if (!starts.length && !generate) unwatch();
-  }
-  /**
-   * Follows the path of a page Pateat does not fill (ADR 0035), `followed`, from `at`, the
-   * path last seen. Left in place, the page announces its new path, so the worker logs the
-   * visit as left with that page next; back on it, the page announces again, and the
-   * worker's answer names its first step, which with the person's submit is reported again
-   * as a new visit.
-   */
-  let followed: string | undefined;
-  let at: string | undefined;
-  const confirmPathChanged = () => {
-    const path = pagePath();
-    if (!followed || cancelled || path === at) return;
-    const leaving = at === followed;
-    at = path;
-    if (leaving) {
-      shown.delete(followed);
-      personSubmits.delete(followed);
-    }
-    if (leaving || path === followed) void announce(false).catch(() => undefined);
-  };
-  function followConfirmPath(path: string | undefined): void {
-    removeEventListener("popstate", confirmPathChanged);
-    navigation?.removeEventListener("currententrychange", confirmPathChanged);
-    followed = path;
-    at = pagePath();
-    if (!path) return;
-    addEventListener("popstate", confirmPathChanged);
-    navigation?.addEventListener("currententrychange", confirmPathChanged);
-  }
-  /**
-   * A `shown` report of `path`: on a page Pateat does not fill, with whether an amount shows
-   * in the form of its first step, never the amount; nothing when that step is in no form
-   * (ADR 0035).
-   */
-  function shownReport(path: string): { path: string; amount?: boolean } {
-    const forms = confirmForms();
-    return forms.length ? { path, amount: forms.some((form) => showsAmount(form)) } : { path };
-  }
-  /** The forms that hold the first step's elements of a page Pateat does not fill (ADR 0035). */
-  function confirmForms(): HTMLFormElement[] {
-    if (!confirmPage || pagePath() !== confirmPage.path) return [];
-    const forms = confirmPage.targets
-      .flatMap((target) => matches(target))
-      .flatMap((element) => {
-        // `formOf` also follows a control's `form` attribute and a component's host.
-        const form =
-          element instanceof HTMLInputElement || element instanceof HTMLButtonElement
-            ? formOf(element)
-            : (closestAcross(element, "form") as HTMLFormElement | null);
-        return form ? [form] : [];
-      });
-    return [...new Set(forms)];
   }
   /** Whether this path is the one this document showed next after a submitted sign-in form. */
   function afterSubmitted(): boolean {
@@ -624,14 +556,7 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
     else if (!parsed.success || parsed.output.ok || parsed.output.reason === "generating")
       mayOffer = false;
     if (mayOffer && offerWindow === undefined) watchLate();
-    if (parsed.success) {
-      // A page Pateat does not fill stays one until an answer on another path (ADR 0035).
-      if (parsed.output.confirm) confirmPage = parsed.output.confirm;
-      else if (confirmPage?.path !== announcedPath) confirmPage = undefined;
-      // Its path stays followed after the page moves on, for a return in place.
-      if (cancelled) followConfirmPath(undefined);
-      else if (confirmPage && followed !== confirmPage.path) followConfirmPath(confirmPage.path);
-    }
+    if (parsed.success) confirmPage.answered(parsed.output.confirm, announcedPath);
     if (parsed.success && parsed.output.ok && parsed.output.starts) {
       // A page of a watched login: its recipe's first step showing releases the login
       // (ADR 0027).
@@ -676,22 +601,7 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
   const onSubmit = (event: Event) => {
     const form = event.target;
     if (!(form instanceof HTMLFormElement)) return;
-    // The person submitted the form of a page Pateat does not fill: only the fact, once per
-    // path, before the page leaves (ADR 0035).
-    const path = pagePath();
-    if (
-      event.isTrusted &&
-      !cancelled &&
-      !personSubmits.has(path) &&
-      confirmForms().includes(form)
-    ) {
-      personSubmits.add(path);
-      void sendMessage("login", {
-        version: 1,
-        type: "login.document.person-submitted",
-        token,
-      }).catch(() => undefined);
-    }
+    confirmPage.noteSubmit(event, form);
     // A code counts only when the page marks its field so: a short numeric field alone may
     // be a postcode or a quantity.
     if (
@@ -920,7 +830,7 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
     set retries(value: typeof retries) {
       retries = value;
     },
-    followConfirmPath,
+    followConfirmPath: confirmPage.followConfirmPath,
     announce,
     onSubmit,
     get urlWatch() {
