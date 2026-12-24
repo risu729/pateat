@@ -1517,10 +1517,18 @@ handler, also while watched, or has the judge learn it, and types and submits
 the code. The bounds of a watched `totp` hold
 ([ADR 0027](0027-per-account-login-routes.md)): the tab's own page on the
 recipe's origin, not fill-only, not a sign-in fill. Everything a code's fill
-checks holds too: the input is empty, the person typed nothing there, and the
-popup's Stop ends the wait. The wait ends with the login, once its code was
-typed, or when it expires. A page left to the person for any other reason ends
-the wait as before.
+checks holds too: the input is empty, and the person typed nothing there. The
+person's own steps may have led elsewhere, as to a change of the address, so the
+page must also be a sign-in's code page as at a start
+([ADR 0049](0049-start-at-a-later-step.md#amendment-2026-12-24-a-start-at-a-code-handler)):
+no other text input, no words of a transfer or a change, and no amount, read
+before the code goes in and again before its button is pressed.
+
+The wait ends with the login, or once the code's page was entered and left to
+the person for any reason, or when that page already holds a typed code or names
+an authenticator app. After that, and after the popup's Stop, the login
+registers no other wait. A page left to the person for any other reason ends the
+wait as before. While the person chooses, the badge and the popup show the wait.
 
 **The code page after it.** The page before it already said where the code went,
 so this page need not. In a recipe with this handler, the service keeps the code
