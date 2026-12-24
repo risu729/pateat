@@ -700,8 +700,11 @@ set to the ordinary login runtime. It supplies what the local vault does:
 - `fields` reads one value for a step of a running login. The runtime passes
   the login's page with the request, and the source checks it again before and
   after the exchange. Requests from anywhere else get no value yet. Examples are
-  a fill of personal details or a card, the popup's **Fill**, sign-in through an
-  identity provider and a page description that hides usernames.
+  a fill of personal details or a card, the popup's **Fill** and a page
+  description that hides usernames.
+- [`sso`](../apps/extension/src/vault/recludat-sso.ts) reads the `SSO` fields
+  and usernames that a sign-in through an identity provider compares. These
+  reads have no page to check.
 - `usernames` reads the usernames of the accounts that match a page together,
   also before a login starts. The runtime uses it where it chooses an account by
   what the page shows: a value the page set in its username input, a chooser's
@@ -764,6 +767,11 @@ these parts:
   that cannot be read, or a changed setting, also signs nothing. One that the
   settings exclude is not compared, as in the ordinary extension. The request
   waits for the first settings sync before its 30 seconds start.
+- Sign-ins through an identity provider. The ordinary flow asks Recludat for the
+  text of the item's `SSO` fields and for the
+  [usernames it compares](../apps/extension/src/vault/recludat-sso.ts). There is
+  no popup, so a method that needs a person's choice, as a label without a saved
+  provider account, waits up to ten minutes and signs in nowhere.
 - Regex URIs. A service worker cannot start the Worker that runs them, so one
   [offscreen document](../apps/extension/src/crypto/regex-offscreen.ts) does.
 
@@ -787,6 +795,10 @@ between and during logins:
   ends as one whose result is unknown, as with a local vault.
 - A stopped service worker starts again with the next page and signs in.
 
+[Another test](../tests/extension/managed-sso.spec.ts) signs in through a
+synthetic identity provider, once from a URL and once from a label with a saved
+provider account.
+
 These cases are not done yet:
 
 - Recludat signs neither a `conditional` request, as of a passkey autofill, nor
@@ -797,8 +809,14 @@ These cases are not done yet:
   [code or link sent to the person](adr/0084-passkeys-of-related-origins.md)
   instead of a passkey.
 - The vault timeout setting has no effect. The browser's host ends the launch.
-- A login with an identity provider, a card fill and a fill of personal details
-  get no value from the managed vault.
+- A card fill and a fill of personal details get no value from the managed
+  vault.
+- Recludat refuses to read a custom field whose value is missing, not only
+  empty. An item with such an `SSO` field cannot sign in through a provider or
+  be the provider's account.
+- No login recipe is generated for a new site. The reads of the usernames to
+  hide in its page name no page to check, so they are refused and the page is
+  not sent.
 - No automatic test runs the build in Lustret's container. In a local trial on
   2026-12-23, the CRX of a
   [release dry run](https://github.com/risu729/pateat/actions/runs/51458888275)

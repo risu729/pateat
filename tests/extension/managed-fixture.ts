@@ -20,13 +20,16 @@ export const site = "https://synthetic.example.test";
 const userId = "11111111-1111-4111-8111-111111111111";
 const itemId = "44444444-4444-4444-8444-444444444444";
 
+/** An item as Recludat's metadata names it, with the values it gives by slot. */
+export type HeldItem = { metadata: Record<string, unknown>; values: Record<string, string> };
 /** What Recludat holds: the connection's key and data generations and the item's password. */
 const firstVault = {
   keyGeneration: "33333333-3333-4333-8333-333333333333",
   snapshotId: "22222222-2222-4222-8222-222222222222",
   password: "synthetic password",
 };
-type Vault = typeof firstVault;
+/** With `items`, it holds these instead of the one item. */
+type Vault = typeof firstVault & { items?: HeldItem[] };
 
 const target = (value: string) => ({ by: "id" as const, value });
 const route: LoginRecipe = {
@@ -59,7 +62,7 @@ export const recipe: LoginRecipeDocument = {
   origin: site,
   layouts: [toLoginLayout(route, { key: newLayoutKey(createdAt, []), createdAt })],
 };
-const account = { provider: "bitwarden", server: "cloud-us", userId };
+export const account = { provider: "bitwarden", server: "cloud-us", userId };
 
 export const base64Url = (value: string | Buffer) => Buffer.from(value).toString("base64url");
 export const passkey = generateKeyPairSync("ec", { namedCurve: "P-256" });
@@ -99,13 +102,10 @@ function assertion(raw: string) {
 function vault(body: Record<string, any>, held: Vault, enrolled: string): unknown {
   const { keyGeneration, snapshotId } = held;
   const revision = { snapshotId, keyGeneration, content: "a".repeat(64) };
-  const values: Record<string, string> = {
-    "login.username": "synthetic user",
-    "login.password": held.password,
-  };
+  const values = { "login.username": "synthetic user", "login.password": held.password };
   const answer = (raw: string) => {
     const { v, id, action } = JSON.parse(raw);
-    const item = {
+    const metadata = {
       id: itemId,
       name: "Synthetic",
       type: 1,
@@ -133,20 +133,21 @@ function vault(body: Record<string, any>, held: Vault, enrolled: string): unknow
         },
       ],
     };
+    const items: HeldItem[] = held.items ?? [{ metadata, values }];
     const result =
       action.op === "catalog"
         ? {
             kind: "page",
-            total: 1,
+            total: items.length,
             offset: 0,
-            items: [item],
+            items: items.map((item) => item.metadata),
             uriContext: { defaultMatch: 0, equivalentDomains: [] },
           }
         : action.op === "assertion"
           ? assertion(body["assertion"])
           : {
               kind: "text",
-              value: values[action.slot],
+              value: items.find((item) => item.metadata["id"] === action.item)?.values[action.slot],
             };
     const stamp = { snapshotId, keyGeneration };
     return JSON.stringify({ v, id, connectionId: "primary", userId, stamp, result });

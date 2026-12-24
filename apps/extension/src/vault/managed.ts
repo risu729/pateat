@@ -2,6 +2,7 @@ import { LOGIN_OPERATION_MS, type LocalSettings } from "@pateat/contracts";
 import { createOffscreenRegexRunner } from "../crypto/regex-offscreen";
 import type { RegexRunner } from "../crypto/regex";
 import { RemoteReadError, type LoginFieldSource, type PageUsernameSource } from "../login/vault";
+import type { SsoVaults } from "../login/sso-vault";
 import type { PasskeyVault } from "../passkeys/vault";
 import type { MetadataProvider } from "../settings";
 import { createRecludatLogin } from "./recludat-login";
@@ -84,14 +85,13 @@ export function createManagedVault({
     usernames: async (...args) => (await remote()).passkeys.usernames(...args),
     sign: async (...args) => (await remote()).passkeys.sign(...args),
   };
-  return {
-    catalog,
-    uris,
-    fields,
-    usernames,
-    passkeys,
-    /** Whether `snapshotId` is still what the last read of the vault returned. */
-    snapshotCurrent: (connectionId: string, snapshotId: string) =>
-      live?.snapshotCurrent(connectionId, snapshotId) ?? false,
+  /** Whether `snapshotId` is still what the last read of the vault returned. */
+  const snapshotCurrent = (connectionId: string, snapshotId: string) =>
+    live?.snapshotCurrent(connectionId, snapshotId) ?? false;
+  const sso: SsoVaults = {
+    open: async (...args) => (await open()).sso.open(...args),
+    username: async (...args) => (await open()).sso.username(...args),
+    snapshotCurrent,
   };
+  return { catalog, uris, fields, usernames, passkeys, sso, snapshotCurrent };
 }

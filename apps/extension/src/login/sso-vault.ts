@@ -8,9 +8,12 @@ import {
 import type { ConnectionRuntime } from "../connections/runtime";
 import {
   SSO_CANDIDATE_LIMIT,
+  type SsoCandidateInput,
+  type SsoCandidates,
   type SsoMethod,
   type SsoMethodRef,
   type SsoMethods,
+  type SsoSourceInput,
 } from "../crypto/sso-wire";
 
 type AccountRef = { connectionId: string; itemId: string };
@@ -34,31 +37,63 @@ const refused = (reason: string, field?: string): SsoDiscovery<never> => ({
 });
 type Connections = Pick<ConnectionRuntime, "registry" | "vaultFor" | "current" | "snapshotCurrent">;
 
-/** Local discovery only. It checks the vault timeout without recording credential use. */
+type SsoRead<T> = Promise<{ ok: true; data: T } | { ok: false; error: { code: string } }>;
+/** One open vault. The caller has checked that the settings allow each item it asks about. */
+export type SsoVault = {
+  methods(input: SsoSourceInput, signal?: AbortSignal): SsoRead<SsoMethods>;
+  /** `origin` is the only one the answer is used for, or `undefined` to list them all. */
+  candidates(
+    input: SsoCandidateInput,
+    origin: string | undefined,
+    signal?: AbortSignal,
+  ): SsoRead<SsoCandidates>;
+};
+export type SsoVaults = {
+  /** `undefined` unless the vault is open and still at the snapshot of `connection`. */
+  open(connection: VaultConnectionMetadata): Promise<SsoVault | undefined>;
+  snapshotCurrent(connectionId: string, snapshotId: string): boolean;
+  /**
+   * The username of one of a running flow's two accounts, to compare with its page. The flow
+   * has checked its scope and that the settings allow the field, and checks both again after
+   * the read. Absent for a local vault, whose field source needs no page.
+   */
+  username?(connection: VaultConnectionMetadata, itemId: string): Promise<string | undefined>;
+};
+
+/** The local vaults. It checks the vault timeout without recording credential use. */
+export function localSsoVaults(connections: Connections): SsoVaults {
+  return {
+    async open(connection) {
+      if (connection.provider !== "bitwarden" || !connection.snapshotId) return undefined;
+      // current(false) checks timeouts and durable state, but never unlocks or calls used().
+      const current = await connections.current(connection.id, false).catch(() => undefined);
+      if (!current || current.catalog.snapshotId !== connection.snapshotId) return undefined;
+      const config = await connections.registry.get(connection.id);
+      if (!config) return undefined;
+      const manager = connections.vaultFor(config.profile).manager;
+      const handle = manager.status().handle;
+      if (
+        !handle ||
+        handle.snapshotId !== connection.snapshotId ||
+        handle.userId !== connection.userId
+      )
+        return undefined;
+      return {
+        methods: (input, signal) => manager.ssoMethods(handle, input, signal),
+        candidates: (input, _origin, signal) => manager.ssoCandidates(handle, input, signal),
+      };
+    },
+    snapshotCurrent: (...args) => connections.snapshotCurrent(...args),
+  };
+}
+
 export function createVaultSsoSource(
-  connections: Connections,
+  vaults: SsoVaults,
   readSettings: () => Promise<SettingsResponse>,
 ) {
   async function snapshot(): Promise<Snapshot | undefined> {
     const value = await readSettings().catch(() => undefined);
     return value?.ok && !value.catalog.settingsSyncPending ? value : undefined;
-  }
-  async function managerFor(connection: VaultConnectionMetadata) {
-    if (connection.provider !== "bitwarden" || !connection.snapshotId) return;
-    // current(false) checks timeouts and durable state, but never unlocks or calls used().
-    const current = await connections.current(connection.id, false).catch(() => undefined);
-    if (!current || current.catalog.snapshotId !== connection.snapshotId) return;
-    const config = await connections.registry.get(connection.id);
-    if (!config) return;
-    const manager = connections.vaultFor(config.profile).manager;
-    const handle = manager.status().handle;
-    if (
-      !handle ||
-      handle.snapshotId !== connection.snapshotId ||
-      handle.userId !== connection.userId
-    )
-      return;
-    return { manager, handle };
   }
   function eligible(saved: Snapshot, account: AccountRef) {
     const connection = saved.catalog.connections.find((entry) => entry.id === account.connectionId);
@@ -93,7 +128,7 @@ export function createVaultSsoSource(
   ) {
     for (const connection of touched) {
       // oxlint-disable-next-line no-await-in-loop -- check expiry without resetting the timeout
-      if (!(await managerFor(connection))) return false;
+      if (!(await vaults.open(connection))) return false;
     }
     // This is the final awaited read. Eligibility cannot change unnoticed during the
     // timeout/durable checks above; the remaining snapshot fences are synchronous.
@@ -108,7 +143,7 @@ export function createVaultSsoSource(
       touched.every(
         (connection) =>
           connection.snapshotId !== undefined &&
-          connections.snapshotCurrent(connection.id, connection.snapshotId) &&
+          vaults.snapshotCurrent(connection.id, connection.snapshotId) &&
           same(connection),
       ) &&
       considered.every(same) &&
@@ -124,10 +159,9 @@ export function createVaultSsoSource(
   ): Promise<SsoDiscovery<SsoMethods>> {
     const use = eligible(saved, account);
     if (!use.ok) return refused(use.reason);
-    const vault = await managerFor(use.connection);
+    const vault = await vaults.open(use.connection);
     if (!vault) return refused("vault-unavailable");
-    const result = await vault.manager.ssoMethods(
-      vault.handle,
+    const result = await vault.methods(
       { itemId: account.itemId, allowedFieldIds: use.fieldIds },
       signal,
     );
@@ -192,18 +226,18 @@ export function createVaultSsoSource(
       }
       if (!inputs.length) continue;
       // oxlint-disable-next-line no-await-in-loop -- each vault has a bounded native lane
-      const vault = await managerFor(connection);
+      const vault = await vaults.open(connection);
       if (!vault) return refused("vault-unavailable");
       touched.push(connection);
       for (let start = 0; start < inputs.length; start += SSO_CANDIDATE_LIMIT) {
         if (signal?.aborted) return refused("cancelled");
         // oxlint-disable-next-line no-await-in-loop -- never run a second job on the same vault
-        const matched = await vault.manager.ssoCandidates(
-          vault.handle,
+        const matched = await vault.candidates(
           {
             usernameProof: method.usernameProof,
             candidates: inputs.slice(start, start + SSO_CANDIDATE_LIMIT),
           },
+          selected?.origin ?? method.origin,
           signal,
         );
         if (!matched.ok) return refused(matched.error.code);
@@ -248,6 +282,7 @@ export function createVaultSsoSource(
     };
   }
   return {
+    ...(vaults.username ? { username: vaults.username } : {}),
     async describe(
       account: AccountRef,
       signal?: AbortSignal,

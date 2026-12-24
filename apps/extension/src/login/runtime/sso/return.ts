@@ -54,7 +54,10 @@ export async function username(rt: Runtime, work: SsoWork, live: LiveDocument, i
     !(await ssoScope(rt, work, live))
   )
     return undefined;
-  const value = await rt.fields({ connection, account, fieldId }).catch(() => undefined);
+  const read = rt.options.sso?.username;
+  const value = await (
+    read ? read(connection, account.itemId) : rt.fields({ connection, account, fieldId })
+  ).catch(() => undefined);
   return (await ssoScope(rt, work, live))?.() ? value : undefined;
 }
 /**

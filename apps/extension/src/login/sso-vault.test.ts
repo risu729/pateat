@@ -4,7 +4,7 @@ import {
   type SettingsResponse,
   type VaultConnectionMetadata,
 } from "@pateat/contracts";
-import { createVaultSsoSource, type SsoSourceRef } from "./sso-vault";
+import { createVaultSsoSource, localSsoVaults, type SsoSourceRef } from "./sso-vault";
 import {
   excludeField,
   excludeItem,
@@ -133,7 +133,7 @@ function harness() {
   };
   const readSettings = vi.fn(async () => structuredClone(saved));
   const api = createVaultSsoSource(
-    connections as unknown as Parameters<typeof createVaultSsoSource>[0],
+    localSsoVaults(connections as unknown as Parameters<typeof localSsoVaults>[0]),
     readSettings,
   );
   return {
