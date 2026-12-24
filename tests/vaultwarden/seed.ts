@@ -1,34 +1,50 @@
 // Seeds a running synthetic Vaultwarden server through its client API, encrypting like an
 // official client with the pinned SDK. Synthetic accounts and items only.
-// Request shapes follow Vaultwarden 1.37.5 (6ed6921cc2b0e03b4d74189574d2a5e71c512e97):
+// Request shapes follow Vaultwarden 1.38.0 (d9c15a57f626348db121e48341e2a4c6b56b5547):
 // src/api/identity.rs and core/accounts.rs (registration), core/ciphers.rs (items) and
 // core/two_factor/authenticator.rs and email.rs (two-step methods).
-import { createHash, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
+import {
+  createHash,
+  generateKeyPairSync,
+  randomBytes,
+  randomUUID,
+  type KeyObject,
+} from "node:crypto";
 import * as v from "valibot";
 
 import { derivePasswordAuthentication, generateLocalTotp } from "@risu729/recludat-provider";
 import { nodeSdk } from "../../apps/extension/test/bitwarden/node-sdk";
 import { readTwoStepCode } from "./mailpit";
 
-const { PureCrypto, PublicKeyEncryptionAlgorithm } = nodeSdk;
+const { ManagedSettingsClient, PasswordManagerClient, PublicKeyEncryptionAlgorithm, PureCrypto } =
+  nodeSdk;
+
+/**
+ * The client version the seeder announces. Vaultwarden 1.38.0 refuses every sign-in without one
+ * and a V2 account's below 2026.10.1, as the official server does.
+ */
+const clientVersion = "2026.10.1";
+/** The SDK's own registration uses these PBKDF2 iterations, so the V1 one does too. */
+const kdfIterations = 600_000;
 
 export interface SeededAccount {
   readonly baseUrl: string;
   readonly email: string;
   readonly password: string;
-  readonly kdfIterations: number;
   readonly userId: string;
   /** The server-authorization hash Vaultwarden checks for protected actions. */
   readonly masterPasswordHash: string;
   /** The seeder's own bearer token, from a sign-in made before any two-step method. */
   readonly accessToken: string;
-  /** The account's AES-256-CBC-HMAC user key, which encrypts every seeded item. */
+  /** The account's user key, which encrypts every seeded item. */
   readonly userKey: Uint8Array;
 }
 
 export interface SyntheticPasskey {
   readonly rpId: string;
   readonly userName: string;
+  /** The P-256 key it signs with, for a test that checks the signature; a new one otherwise. */
+  readonly privateKey?: KeyObject;
   /**
    * Keys added to the stored credential as they are. Vaultwarden returns them unchanged; the
    * official CLI 2026.10.0's `bw import` stores `response: null` (ADR 0059).
@@ -79,6 +95,7 @@ async function call(
     method: request.method,
     headers: {
       Accept: "application/json",
+      "Bitwarden-Client-Version": clientVersion,
       "Content-Type": request.form ? "application/x-www-form-urlencoded" : "application/json",
       ...(request.token ? { Authorization: `Bearer ${request.token}` } : {}),
     },
@@ -90,7 +107,7 @@ async function call(
   return text ? (JSON.parse(text) as unknown) : null;
 }
 
-async function masterPasswordHash(email: string, password: string, iterations: number) {
+async function masterPasswordHash(email: string, password: string) {
   const result = await derivePasswordAuthentication(
     {
       connectionId: "vaultwarden-seed",
@@ -98,7 +115,7 @@ async function masterPasswordHash(email: string, password: string, iterations: n
       password,
       prelogin: {
         mode: "legacy",
-        response: { kdf: 0, kdfIterations: iterations, kdfMemory: null, kdfParallelism: null },
+        response: { kdf: 0, kdfIterations, kdfMemory: null, kdfParallelism: null },
       },
     },
     nodeSdk,
@@ -107,25 +124,21 @@ async function masterPasswordHash(email: string, password: string, iterations: n
   return result.data.masterPasswordHash;
 }
 
+/** An account's registration, once the server has given its verification token. */
+interface Registration {
+  readonly baseUrl: string;
+  readonly email: string;
+  readonly password: string;
+  readonly verification: string;
+}
+
 /**
- * Registers a synthetic V1 account (PBKDF2, an AES-256-CBC-HMAC user key and an RSA key pair)
- * as the web vault's registration does, and signs in once for the seeder's own token.
+ * Registers a V1 account (an AES-256-CBC-HMAC user key and an RSA key pair), as every account
+ * made on Vaultwarden before 1.38.0 is, and answers its user key.
  */
-export async function registerAccount(
-  baseUrl: string,
-  input: { email: string; password: string; kdfIterations?: number },
-): Promise<SeededAccount> {
-  const email = input.email.trim().toLowerCase();
-  const { password } = input;
-  const kdfIterations = input.kdfIterations ?? 600_000;
-  const hash = await masterPasswordHash(email, password, kdfIterations);
+async function registerV1(input: Registration) {
+  const { baseUrl, email, password, verification } = input;
   const userKey = PureCrypto.make_user_key_aes256_cbc_hmac();
-  const wrappedUserKey = PureCrypto.encrypt_user_key_with_master_password(
-    userKey,
-    password,
-    email,
-    { pBKDF2: { iterations: kdfIterations } },
-  );
   const privateKey = PureCrypto.make_public_key_encryption_private_key(
     PublicKeyEncryptionAlgorithm.RsaOaepSha1,
   );
@@ -135,7 +148,70 @@ export async function registerAccount(
     userKey,
   );
   privateKey.fill(0);
+  const kdf = { kdfType: 0, iterations: kdfIterations };
+  await call(baseUrl, "/identity/accounts/register/finish", {
+    method: "POST",
+    json: {
+      email,
+      emailVerificationToken: verification,
+      masterPasswordAuthentication: {
+        kdf,
+        salt: email,
+        masterPasswordAuthenticationHash: await masterPasswordHash(email, password),
+      },
+      masterPasswordUnlock: {
+        kdf,
+        salt: email,
+        masterKeyWrappedUserKey: PureCrypto.encrypt_user_key_with_master_password(
+          userKey,
+          password,
+          email,
+          { pBKDF2: { iterations: kdfIterations } },
+        ),
+      },
+      userAsymmetricKeys: { publicKey, encryptedPrivateKey },
+    },
+  });
+  return userKey;
+}
 
+/**
+ * Registers a V2 account (an XAES-256-GCM user key, a signature key pair and a signed
+ * security state) with the SDK's own registration, which makes the keys and posts them, and
+ * answers its user key.
+ */
+async function registerV2(input: Registration) {
+  const { baseUrl, email, password, verification } = input;
+  using client = new PasswordManagerClient(
+    { get_access_token: async () => undefined },
+    {
+      identityUrl: `${baseUrl}/identity`,
+      apiUrl: `${baseUrl}/api`,
+      deviceType: "ChromeBrowser",
+      deviceIdentifier: randomUUID(),
+      bitwardenClientVersion: clientVersion,
+    },
+    new ManagedSettingsClient(),
+  );
+  const registered = await client.auth().registration().post_keys_for_user_password_registration({
+    email,
+    salt: email,
+    master_password: password,
+    email_verification_token: verification,
+  });
+  return Uint8Array.fromBase64(registered.user_key);
+}
+
+/**
+ * Registers a synthetic account and signs in once for the seeder's own token. It is a V2 account
+ * unless `accountVersion` says otherwise, as the web vault of Vaultwarden 1.38.0 makes them.
+ */
+export async function registerAccount(
+  baseUrl: string,
+  input: { email: string; password: string; accountVersion?: "v1" | "v2" },
+): Promise<SeededAccount> {
+  const email = input.email.trim().toLowerCase();
+  const { password } = input;
   // With SIGNUPS_VERIFY off the server answers with the verification token instead of mailing it.
   const verification = v.parse(
     v.string(),
@@ -144,21 +220,9 @@ export async function registerAccount(
       json: { email, name: "Synthetic Vaultwarden user" },
     }),
   );
-  const kdfData = { kdfType: 0, iterations: kdfIterations };
-  await call(baseUrl, "/identity/accounts/register/finish", {
-    method: "POST",
-    json: {
-      email,
-      emailVerificationToken: verification,
-      masterPasswordAuthentication: {
-        kdf: kdfData,
-        salt: email,
-        masterPasswordAuthenticationHash: hash,
-      },
-      masterPasswordUnlock: { kdf: kdfData, salt: email, masterKeyWrappedUserKey: wrappedUserKey },
-      userAsymmetricKeys: { publicKey, encryptedPrivateKey },
-    },
-  });
+  const register = input.accountVersion === "v1" ? registerV1 : registerV2;
+  const userKey = await register({ baseUrl, email, password, verification });
+  const hash = await masterPasswordHash(email, password);
 
   const token = v.parse(
     tokenSchema,
@@ -185,7 +249,6 @@ export async function registerAccount(
     baseUrl,
     email,
     password,
-    kdfIterations,
     userId: claims.sub,
     masterPasswordHash: hash,
     accessToken: token.access_token,
@@ -198,7 +261,8 @@ function encrypt(account: SeededAccount, value: string) {
 }
 
 function passkeyCredential(account: SeededAccount, passkey: SyntheticPasskey) {
-  const { privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const privateKey =
+    passkey.privateKey ?? generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey;
   const keyValue = privateKey.export({ format: "der", type: "pkcs8" }).toString("base64url");
   const text = {
     credentialId: randomUUID(),
@@ -223,8 +287,8 @@ function passkeyCredential(account: SeededAccount, passkey: SyntheticPasskey) {
   };
 }
 
-/** Stores a personal login item and answers its ID. */
-export async function addLogin(account: SeededAccount, item: SyntheticLogin): Promise<string> {
+/** The encrypted personal login item an official client sends. */
+function encryptedLogin(account: SeededAccount, item: SyntheticLogin) {
   const optional = (value: string | undefined) =>
     value === undefined ? null : encrypt(account, value);
   const login = {
@@ -242,25 +306,39 @@ export async function addLogin(account: SeededAccount, item: SyntheticLogin): Pr
     autofillOnPageLoad: null,
     fido2Credentials: item.passkey ? [passkeyCredential(account, item.passkey)] : null,
   };
+  return {
+    type: 1,
+    name: encrypt(account, item.name),
+    notes: null,
+    folderId: null,
+    organizationId: null,
+    key: null,
+    encryptedFor: account.userId,
+    favorite: false,
+    reprompt: 0,
+    fields: null,
+    passwordHistory: null,
+    login,
+  };
+}
+
+/** Stores a personal login item and answers its ID. */
+export async function addLogin(account: SeededAccount, item: SyntheticLogin): Promise<string> {
   const created = await call(account.baseUrl, "/api/ciphers", {
     method: "POST",
     token: account.accessToken,
-    json: {
-      type: 1,
-      name: encrypt(account, item.name),
-      notes: null,
-      folderId: null,
-      organizationId: null,
-      key: null,
-      encryptedFor: account.userId,
-      favorite: false,
-      reprompt: 0,
-      fields: null,
-      passwordHistory: null,
-      login,
-    },
+    json: encryptedLogin(account, item),
   });
   return v.parse(idSchema, created).id;
+}
+
+/** Replaces a stored login item, as another device's edit does. */
+export async function replaceLogin(account: SeededAccount, id: string, item: SyntheticLogin) {
+  await call(account.baseUrl, `/api/ciphers/${id}`, {
+    method: "PUT",
+    token: account.accessToken,
+    json: encryptedLogin(account, item),
+  });
 }
 
 /**

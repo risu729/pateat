@@ -533,16 +533,19 @@ with `docker compose -p <unique project> up -d`, publishes plain HTTP on random
 `127.0.0.1` ports, waits on `GET /alive` (the image's own healthcheck runs once
 a minute) and on Mailpit's `/readyz`, and its `stop()` runs `down -v`. Each call
 starts with an empty database, so Playwright global setup or a single spec can
-use it. `seed.ts` registers synthetic PBKDF2 accounts and encrypts login items
-with the pinned SDK's `PureCrypto`, can turn on authenticator and email
-two-step, and adds the item `bw import` makes from a passkey export (its
-credential holds `"response": null`). `mailpit.ts` reads two-step codes by
-recipient. The `test` task reads the seeded vault back with the Bitwarden
-package; `tests/extension/vaultwarden.spec.ts` signs in to it with the
-production build through the settings page over `http://localhost`, including
-authenticator and email two-step, and signs in to a synthetic site with the one
-of two matching accounts chosen in the popup. Both need Docker with the compose
-plugin, so `check:runtime`, a local `mise run check` and
+use it. `seed.ts` registers synthetic PBKDF2 accounts, V2 ones with the pinned
+SDK's own registration unless a test asks for V1, encrypts login items with its
+`PureCrypto`, can replace a stored item as another device would, can turn on
+authenticator and email two-step, and adds the item `bw import` makes from a
+passkey export (its credential holds `"response": null`). `mailpit.ts` reads
+two-step codes by recipient. The `test` task reads the seeded vault back with
+the Bitwarden package; `tests/extension/vaultwarden.spec.ts` signs in to it with
+the production build through the settings page over `http://localhost`,
+including authenticator and email two-step, and signs in to a synthetic site
+with the one of two matching accounts chosen in the popup. For a V1 and a V2
+account it also syncs an item changed on the server and signs in to a site with
+its new password, authenticator code and passkey. Both need Docker with the
+compose plugin, so `check:runtime`, a local `mise run check` and
 `//tests/extension:test` do too. A failed test gets both containers' logs
 (`vaultwarden.log` in the Playwright test's output folder, printed by the
 self-check). A run killed before `stop()` leaves its project behind:

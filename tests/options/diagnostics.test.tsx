@@ -22,7 +22,7 @@ function status(overrides: Partial<DiagnosticsStatus> = {}): DiagnosticsStatus {
       revision: "786d218aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       mode: "production",
       bitwardenSdk: "0.2.0-main.1100",
-      bitwardenProtocol: "client 2026.2.0, Device-Type 2",
+      bitwardenProtocol: "client 2026.10.1, Device-Type 2",
     },
     platform: { os: "win", arch: "x86-64" },
     permissions: {

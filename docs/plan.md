@@ -46,7 +46,9 @@ shown as such; `http://` server roots are accepted for `localhost` and
 CI signs in to the pinned latest Vaultwarden release
 (`tests/vaultwarden/compose.yaml`) through the settings page (password, wrong
 password, authenticator and email codes through Mailpit, an imported passkey
-item) over `http://localhost`.
+item) over `http://localhost`. Since 2026-12-24 that is Vaultwarden 1.38.0 with
+V2 accounts, and a V1 and a V2 account each sync an edited item and sign in to a
+synthetic site with its password, authenticator code and passkey.
 
 The owner chose to merge six pull requests built ahead of their phases now
 instead of at their phase (2026-10-19 13:36 UTC, 「今入れる」, over keeping them
@@ -4090,8 +4092,8 @@ periods and clock boundaries. Do not imply HOTP support from URI parsing alone.
 Vaultwarden is supported in its latest release only (1.37.4 on 2026-10-19);
 older releases are not supported
 ([ADR 0059](adr/0059-latest-vaultwarden-server.md), owner, 2026-10-19 22:14 UTC,
-replacing "later work" of 2026-10-11). The official-shape fixtures stay, and V2
-accounts and new-device OTP are tested only with them.
+replacing "later work" of 2026-10-11). The official-shape fixtures stay, and
+new-device OTP is tested only with them.
 
 ## Mandatory acceptance matrix
 

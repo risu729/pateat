@@ -1,5 +1,10 @@
 import { chromium, expect, test, type Page } from "@playwright/test";
-import { randomUUID } from "node:crypto";
+import {
+  createHash,
+  generateKeyPairSync,
+  randomUUID,
+  verify as verifySignature,
+} from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
@@ -18,6 +23,7 @@ import {
   enableAuthenticator,
   enableEmailTwoStep,
   registerAccount,
+  replaceLogin,
   type SeededAccount,
 } from "../vaultwarden/seed";
 import { startVaultwarden, type VaultwardenServer } from "../vaultwarden/server";
@@ -53,8 +59,13 @@ const password = `synthetic-${randomUUID()}`;
 const sitePassword = `synthetic-site-${randomUUID()}`;
 const passkeyPassword = `synthetic-passkey-${randomUUID()}`;
 
-function seedAccount() {
-  return registerAccount(server.baseUrl, { email: `${randomUUID()}@example.test`, password });
+/** A V2 account, as the web vault of Vaultwarden 1.38.0 makes them, unless V1 is asked for. */
+function seedAccount(accountVersion: "v1" | "v2" = "v2") {
+  return registerAccount(server.baseUrl, {
+    email: `${randomUUID()}@example.test`,
+    password,
+    accountVersion,
+  });
 }
 
 async function withOptions(run: (options: Page) => Promise<void>) {
@@ -99,6 +110,63 @@ async function verify(options: Page, code: string) {
 }
 
 const ready = "Vault verified, unlocked and copied to this device.";
+
+/** Maps every item of the connected vault to the recipe's site, for the recipe's slots. */
+async function bindItems(options: Page, recipe: LoginRecipe) {
+  const { catalog, snapshot } = await settingsRequest(options);
+  const connection = catalog.connections[0]!;
+  await settingsRequest(options, {
+    version: 1,
+    type: "settings.save",
+    expectedRevision: snapshot.revision,
+    settings: {
+      ...snapshot.settings,
+      bindings: connection.items.map((item) => ({
+        origin: recipe.origin,
+        recipeId: recipe.id,
+        ...catalogAccount(catalog, connection.id),
+        itemId: item.id,
+        itemName: item.label,
+        slots: [
+          { slot: "account", field: "username" },
+          { slot: "password", field: "password" },
+        ],
+      })),
+    },
+  });
+}
+
+async function saveRecipe(options: Page, recipe: LoginRecipe) {
+  const { id, origin } = recipe;
+  const createdAt = Date.now();
+  const layouts = [toLoginLayout(recipe, { key: newLayoutKey(createdAt, []), createdAt })];
+  await options.evaluate(
+    async (record) => {
+      const { chrome } = globalThis as unknown as {
+        chrome: { storage: { local: { set(value: unknown): Promise<void> } } };
+      };
+      await chrome.storage.local.set({ "pateat.device-recipes.v1": record });
+    },
+    { version: 1, recipes: [{ version: 1, id, revision: 1, origin, layouts }] },
+  );
+}
+
+/** A synthetic site: a password form, then an authenticator code, and a passkey button. */
+const siteHtml = {
+  "/login":
+    '<form method="post" action="/code"><input id="account" name="account" autocomplete="username"><input id="password" name="password" type="password"><button id="login">Log in</button></form>',
+  "/code":
+    '<h1>Two-factor authentication</h1><p>Enter the code from your authenticator app.</p><form method="post" action="/home"><label>Authentication code<input id="code" name="code" autocomplete="one-time-code" inputmode="numeric" maxlength="6"></label><button id="verify">Verify</button></form>',
+  "/home": '<h1 id="authenticated">Signed in</h1>',
+  "/passkey": `<button id="passkey">Sign in with a passkey</button><output id="answer"></output><script>
+document.querySelector("#passkey").onclick = async () => {
+  const publicKey = { challenge: new Uint8Array(32).fill(7), rpId: location.hostname };
+  document.querySelector("#answer").textContent = await navigator.credentials
+    .get({ publicKey })
+    .then((found) => JSON.stringify(found.toJSON()), (error) => error.name);
+};
+</script>`,
+} as const;
 
 test("signs in over http://localhost and lists every item, an imported passkey's included", async () => {
   const account = await seedAccount();
@@ -287,38 +355,8 @@ test("the popup signs in with the account chosen among two that match the site",
       }
       await route.fulfill({ contentType: "text/html", body: `<!doctype html>${body}` });
     });
-    const { catalog, snapshot } = await settingsRequest(options);
-    const connection = catalog.connections[0]!;
-    await settingsRequest(options, {
-      version: 1,
-      type: "settings.save",
-      expectedRevision: snapshot.revision,
-      settings: {
-        ...snapshot.settings,
-        bindings: connection.items.map((item) => ({
-          origin: site,
-          recipeId: recipe.id,
-          ...catalogAccount(catalog, connection.id),
-          itemId: item.id,
-          itemName: item.label,
-          slots: [
-            { slot: "account", field: "username" },
-            { slot: "password", field: "password" },
-          ],
-        })),
-      },
-    });
-    const createdAt = Date.now();
-    const layouts = [toLoginLayout(recipe, { key: newLayoutKey(createdAt, []), createdAt })];
-    await options.evaluate(
-      async (record) => {
-        const { chrome } = globalThis as unknown as {
-          chrome: { storage: { local: { set(value: unknown): Promise<void> } } };
-        };
-        await chrome.storage.local.set({ "pateat.device-recipes.v1": record });
-      },
-      { version: 1, recipes: [{ version: 1, id: recipe.id, revision: 1, origin: site, layouts }] },
-    );
+    await bindItems(options, recipe);
+    await saveRecipe(options, recipe);
 
     const page = await context.newPage();
     await page.goto(`${site}/login`);
@@ -343,3 +381,106 @@ test("the popup signs in with the account chosen among two that match the site",
     expect(sent).toEqual([[other.username, other.password]]);
   });
 });
+
+for (const accountVersion of ["v1", "v2"] as const)
+  test(`a ${accountVersion} account's synced edit, authenticator code and passkey sign in to a site`, async () => {
+    const site = "https://synced.example.test";
+    const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+    const item = {
+      name: "Synthetic synced site",
+      username: "synced-user",
+      password: `before-${randomUUID()}`,
+      uris: [{ uri: `${site}/login` }],
+      totp: "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP",
+      passkey: { rpId: "synced.example.test", userName: "synced-user", privateKey },
+    };
+    const account = await seedAccount(accountVersion);
+    const itemId = await addLogin(account, item);
+    const recipe: LoginRecipe = {
+      version: 1,
+      id: "synthetic-synced",
+      revision: 1,
+      origin: site,
+      pageKind: "sign-in",
+      slots: ["account", "password"],
+      steps: [
+        {
+          kind: "fill",
+          path: "/login",
+          effect: "prepare",
+          fields: [
+            { slot: "account", target: { by: "id", value: "account" } },
+            { slot: "password", target: { by: "id", value: "password" } },
+          ],
+        },
+        { kind: "click", path: "/login", target: { by: "id", value: "login" }, purpose: "submit" },
+      ],
+      handlers: [
+        {
+          kind: "totp",
+          path: "/code",
+          field: { by: "id", value: "code" },
+          target: { by: "id", value: "verify" },
+        },
+      ],
+      completion: [{ target: { by: "id", value: "authenticated" } }],
+      maxSubmissions: 1,
+    };
+    await withOptions(async (options) => {
+      await connect(options, account);
+      await expect(options.getByText(ready, { exact: true })).toBeVisible({ timeout: 60_000 });
+
+      // Another device changes the password and the name; Sync brings both here.
+      const changed = {
+        ...item,
+        name: "Synthetic renamed site",
+        password: `after-${randomUUID()}`,
+      };
+      await replaceLogin(account, itemId, changed);
+      await options
+        .getByRole("button", { name: "Synthetic Vaultwarden: Sync", exact: true })
+        .click();
+      await expect
+        .poll(async () => (await settingsRequest(options)).catalog.connections[0]!.items, {
+          timeout: 30_000,
+        })
+        .toMatchObject([{ id: itemId, label: changed.name }]);
+
+      await bindItems(options, recipe);
+      await saveRecipe(options, recipe);
+      const context = options.context();
+      const sent: Record<string, string>[] = [];
+      await context.route(`${site}/**`, async (route) => {
+        const request = route.request();
+        if (request.method() === "POST")
+          sent.push(Object.fromEntries(new URLSearchParams(request.postData() ?? "")));
+        const body = siteHtml[new URL(request.url()).pathname as keyof typeof siteHtml] ?? "";
+        await route.fulfill({ contentType: "text/html", body: `<!doctype html>${body}` });
+      });
+      const page = await context.newPage();
+      const startedAt = Date.now();
+      await page.goto(`${site}/login`);
+      await expect(page.locator("#authenticated")).toBeVisible({ timeout: 20_000 });
+      const codes = [startedAt, Date.now()].map((at) => authenticatorCode(item.totp, at));
+      expect(sent).toEqual([
+        { account: changed.username, password: changed.password },
+        { code: expect.stringMatching(new RegExp(`^(?:${codes.join("|")})$`, "u")) },
+      ]);
+
+      await page.goto(`${site}/passkey`);
+      await page.locator("#passkey").click();
+      await expect(page.locator("#answer")).toContainText("authenticatorData");
+      const { response } = JSON.parse((await page.locator("#answer").textContent()) ?? "");
+      const bytes = (name: string) => Buffer.from(response[name], "base64url");
+      expect(JSON.parse(bytes("clientDataJSON").toString())).toMatchObject({
+        type: "webauthn.get",
+        challenge: Buffer.alloc(32, 7).toString("base64url"),
+        origin: site,
+      });
+      const signed = Buffer.concat([
+        bytes("authenticatorData"),
+        createHash("sha256").update(bytes("clientDataJSON")).digest(),
+      ]);
+      expect(verifySignature("sha256", signed, publicKey, bytes("signature"))).toBe(true);
+    });
+  });
