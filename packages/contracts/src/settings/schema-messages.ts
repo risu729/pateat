@@ -42,6 +42,11 @@ export const SETTINGS_CHANGE_CAUSES = [
   /** A sender of codes learned for a site from a code that worked (ADR 0092). */
   "code-sender",
   /**
+   * A mail sender whose sign-in links the person chose in the popup to always open for a
+   * site (ADR 0092 amendment of 2026-12-24).
+   */
+  "link-sender",
+  /**
    * A default card set or cleared from the toolbar popup, a site's or the one for all sites
    * (ADR 0035 amendment of 2026-12-11).
    */

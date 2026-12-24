@@ -2,12 +2,13 @@ import {
   cardSiteDefaultsWithin,
   codeSenderKey,
   detailLinkKey,
-  detailQuestionKey,
   deviceIdSchema,
   getPagePermissionDefaults,
+  linkSenderKey,
   localSettingsSchema,
   MAX_SETTINGS_DOCUMENT_BYTES,
   newestCodeSenders,
+  newestLinkSenders,
   pagePermissionDocument,
   popupPageSectionShown,
   profileIdSchema,
@@ -20,6 +21,7 @@ import {
   type CardItemReference,
   type CardSiteDefault,
   type LearnedCodeEntry,
+  type LinkSender,
   type LocalSettings,
   type PagePermissionDefaults,
   type PagePermissionKind,
@@ -33,6 +35,7 @@ import {
 import { newId } from "@pateat/contracts/ids";
 import * as v from "valibot";
 import type { ServiceConnection } from "./runtime";
+import { mergeDetailLinks, mergeEntries, mergeValue, same } from "./settings-merge";
 import type { ServiceTiming, ServiceTransport, TransportFailure } from "./transport";
 
 /** Conflicting writes are retried this many times in one sync before giving up. */
@@ -57,11 +60,11 @@ type DetailLink = NonNullable<LocalSettings["detailLinks"]>[number];
  * exclusions, defaults and bindings, each provider account's vault policy and
  * custom-field reviews (ADR 0023), the links to the vault fields that hold a login's
  * personal details (ADR 0061), the identity provider account and origin each SSO method
- * uses (ADR 0085), the senders learned for a site's codes (ADR 0092) and the default cards
- * (ADR 0035 amendment of 2026-12-11). Bindings, detail
- * links, SSO mappings and code senders belong to the owner; the rest to a profile (ADR
- * 0076). Vault connections stay on this device, and so does the
- * policy of the unsynced demo provider.
+ * uses (ADR 0085), the senders learned for a site's codes and the domains whose sign-in
+ * links open without asking (ADR 0092) and the default cards (ADR 0035 amendment of
+ * 2026-12-11). Bindings, detail links, SSO mappings, code senders and link senders belong
+ * to the owner; the rest to a profile (ADR 0076). Vault connections stay on this device,
+ * and so does the policy of the unsynced demo provider.
  */
 export type SyncedSettings = {
   accountPolicies: AccountPolicy[];
@@ -102,6 +105,8 @@ export type SyncedSettings = {
   ssoMappings: SsoMapping[];
   /** Owner's senders learned for a site's codes (ADR 0092). */
   codeSenders: LearnedCodeEntry[];
+  /** Owner's sites and domains whose sign-in links open without asking (ADR 0092). */
+  linkSenders: LinkSender[];
   popupPageSection: boolean;
 };
 
@@ -136,6 +141,7 @@ export function syncedSettings(settings: LocalSettings): SyncedSettings {
     detailLinks: settings.detailLinks ?? [],
     ssoMappings: settings.ssoMappings ?? [],
     codeSenders: settings.codeSenders ?? [],
+    linkSenders: settings.linkSenders ?? [],
     popupPageSection: popupPageSectionShown(settings),
   };
 }
@@ -155,6 +161,7 @@ const emptySynced: SyncedSettings = {
   detailLinks: [],
   ssoMappings: [],
   codeSenders: [],
+  linkSenders: [],
   popupPageSection: true,
 };
 
@@ -262,79 +269,9 @@ const accountKey = (entry: AccountPolicy) =>
   JSON.stringify([entry.provider, entry.server, entry.userId]);
 const itemKey = (entry: ItemPolicy | CustomFieldReview) =>
   JSON.stringify([entry.provider, entry.server, entry.userId, entry.itemId]);
-const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
 
 /** What each side last agreed to: the service's copy and the local copy it accounts for. */
 export type SyncBase = { service: SyncedSettings; local: SyncedSettings };
-
-/**
- * One value merged as an entry is: the service's copy wins when it changed since the
- * base, else a local change, else the service's copy.
- */
-function mergeValue<T>(base: { service: T; local: T }, local: T, service: T): T {
-  return same(service, base.service) && !same(local, base.local) ? local : service;
-}
-
-/**
- * Per entry, the service's copy wins when it changed since the base, because the service
- * is the source of truth (ADR 0013); otherwise a local change wins; otherwise the
- * service's copy stands, which also applies a merge not yet written locally. Removing
- * an entry is a change.
- */
-function mergeEntries<T>(
-  base: { service: T[]; local: T[] },
-  local: T[],
-  service: T[],
-  key: (entry: T) => string,
-): T[] {
-  const index = (entries: T[]) => new Map(entries.map((entry) => [key(entry), entry]));
-  const [bs, bl, l, s] = [index(base.service), index(base.local), index(local), index(service)];
-  const merged: T[] = [];
-  for (const id of new Set([...s.keys(), ...l.keys(), ...bs.keys(), ...bl.keys()])) {
-    const entry =
-      same(s.get(id), bs.get(id)) && !same(l.get(id), bl.get(id)) ? l.get(id) : s.get(id);
-    if (entry !== undefined) merged.push(entry);
-  }
-  return merged;
-}
-
-/**
- * Detail links merge per link like bindings. Two answers of one login item may also not
- * store the same question; when a local link takes a question the service's copy already
- * gives another field, the service's link stands, and that local link falls back to the
- * service's copy of it, or is left out when the service has none.
- */
-function mergeDetailLinks(
-  base: { service: DetailLink[]; local: DetailLink[] },
-  local: DetailLink[],
-  service: DetailLink[],
-): DetailLink[] {
-  const merged = mergeEntries(base, local, service, detailLinkKey);
-  const serviceLinks = new Map(service.map((link) => [detailLinkKey(link), link]));
-  const fromService = (link: DetailLink) => same(link, serviceLinks.get(detailLinkKey(link)));
-  const claimed = new Set<string>();
-  /** Claims the link's question; false when another link already holds it. */
-  const claim = (link: DetailLink) => {
-    const question = detailQuestionKey(link);
-    if (question === undefined) return true;
-    if (claimed.has(question)) return false;
-    claimed.add(question);
-    return true;
-  };
-  // The service's links are valid together, so they claim their questions first.
-  for (const link of merged.filter(fromService)) claim(link);
-  const settled = new Map<DetailLink, DetailLink | undefined>();
-  for (const link of merged.filter((entry) => !fromService(entry))) {
-    if (claim(link)) continue;
-    const fallback = serviceLinks.get(detailLinkKey(link));
-    settled.set(link, fallback && claim(fallback) ? fallback : undefined);
-  }
-  return merged.flatMap((link) => {
-    if (!settled.has(link)) return [link];
-    const fallback = settled.get(link);
-    return fallback ? [fallback] : [];
-  });
-}
 
 /**
  * An item's policy and its custom-field review merged as one entry: a review changes
@@ -501,6 +438,13 @@ export function mergeSyncedSettings(
     codeSenders: newestCodeSenders(
       mergeEntries(part("codeSenders"), local.codeSenders, service.codeSenders, codeSenderKey),
     ),
+    // The domains whose links the person chose to always open merge the same way. They are
+    // apart from the learned senders, whose mail gives codes, and whose links open too and may
+    // lead to the sender's own domain; a chosen domain gives links to the site itself alone,
+    // and no code (ADR 0092, amendment of 2026-12-24).
+    linkSenders: newestLinkSenders(
+      mergeEntries(part("linkSenders"), local.linkSenders, service.linkSenders, linkSenderKey),
+    ),
     popupPageSection: mergeValue(
       part("popupPageSection"),
       local.popupPageSection,
@@ -583,6 +527,7 @@ function equalSynced(left: SyncedSettings, right: SyncedSettings): boolean {
     same(sorted(left.detailLinks, detailLinkKey), sorted(right.detailLinks, detailLinkKey)) &&
     same(sorted(left.ssoMappings, ssoMappingKey), sorted(right.ssoMappings, ssoMappingKey)) &&
     same(sorted(left.codeSenders, codeSenderKey), sorted(right.codeSenders, codeSenderKey)) &&
+    same(sorted(left.linkSenders, linkSenderKey), sorted(right.linkSenders, linkSenderKey)) &&
     left.popupPageSection === right.popupPageSection
   );
 }
@@ -593,11 +538,13 @@ function equalSynced(left: SyncedSettings, right: SyncedSettings): boolean {
  * a setting turned off is the absent field, so the local copy's field goes as well.
  */
 function applySynced(settings: LocalSettings, merged: SyncedSettings): LocalSettings {
-  const { popupPageSection, ssoMappings, codeSenders, cardSiteDefaults, ...lists } = merged;
+  const { popupPageSection, ssoMappings, codeSenders, linkSenders, cardSiteDefaults, ...lists } =
+    merged;
   const {
     popupPageSection: _replaced,
     ssoMappings: _mappings,
     codeSenders: _senders,
+    linkSenders: _linkSenders,
     cardSiteDefaults: _cardSites,
     cardDefault: _card,
     pagePermissionDefaults: _pageDefaults,
@@ -619,6 +566,7 @@ function applySynced(settings: LocalSettings, merged: SyncedSettings): LocalSett
     customFieldReviews: [...merged.customFieldReviews, ...localOnly(settings.customFieldReviews)],
     ...(ssoMappings.length ? { ssoMappings } : {}),
     ...(codeSenders.length ? { codeSenders } : {}),
+    ...(linkSenders.length ? { linkSenders } : {}),
     ...(cardSiteDefaults.length ? { cardSiteDefaults } : {}),
     ...(popupPageSection ? {} : { popupPageSection: false }),
   };
@@ -629,6 +577,7 @@ const serviceDocument = ({
   popupPageSection,
   ssoMappings,
   codeSenders,
+  linkSenders,
   cardSiteDefaults,
   ...lists
 }: SyncedSettings): LocalSettings => ({
@@ -637,6 +586,7 @@ const serviceDocument = ({
   // Left out while empty: an optional list that is absent holds none.
   ...(ssoMappings.length ? { ssoMappings } : {}),
   ...(codeSenders.length ? { codeSenders } : {}),
+  ...(linkSenders.length ? { linkSenders } : {}),
   ...(cardSiteDefaults.length ? { cardSiteDefaults } : {}),
   ...(popupPageSection ? {} : { popupPageSection: false }),
 });
@@ -835,6 +785,7 @@ export function createSettingsSync(options: {
         detailLinks: ownerParts.detailLinks,
         ssoMappings: ownerParts.ssoMappings,
         codeSenders: ownerParts.codeSenders,
+        linkSenders: ownerParts.linkSenders,
       };
       // Named after the merge, so the names are uploaded and written like any change.
       if (unnamed(mergedEntries)) catalog ??= options.catalog?.().catch(() => undefined);

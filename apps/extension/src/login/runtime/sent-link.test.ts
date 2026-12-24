@@ -41,7 +41,8 @@ vi.mock("./plan-2", () => ({
     },
   }),
 }));
-const { awaitSentLink, linkFits } = await import("./sent-link");
+const { awaitSentLink } = await import("./sent-link");
+const { linkFits } = await import("./link-scope");
 const { defaultUsernameHeld, sentRouteAllowed, usernameHeld } = await import("./sent-route");
 const { passwordHeld } = await import("./item-facts");
 const { sentWaitOf } = await import("./sent-code");

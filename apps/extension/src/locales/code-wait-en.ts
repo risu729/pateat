@@ -68,4 +68,26 @@ export const codeWaitEn = {
   "Pateat had already left the page to you": "Pateat had already left the page to you",
   "the login had ended before Pateat could open it":
     "the login had ended before Pateat could open it",
+  "Pateat: a sign-in link for {{host}} arrived from {{sender}}. Click to choose whether to open it.":
+    "Pateat: a sign-in link for {{host}} arrived from {{sender}}. Click to choose whether to open it.",
+  "A sign-in link for {{host}} arrived from {{sender}}. Pateat opens it only if you say so.":
+    "A sign-in link for {{host}} arrived from {{sender}}. Pateat opens it only if you say so.",
+  "Open the sign-in link": "Open the sign-in link",
+  "Always open from this sender": "Always open from this sender",
+  "With Always open, Pateat opens sign-in links for {{site}} from {{sender}} without asking, on all your devices. It opens a link from anyone who can send mail from this domain. You can undo this in Settings.":
+    "With Always open, Pateat opens sign-in links for {{site}} from {{sender}} without asking, on all your devices. It opens a link from anyone who can send mail from this domain. You can undo this in Settings.",
+  "Opening the sign-in link…": "Opening the sign-in link…",
+  "Pateat opened the sign-in link.": "Pateat opened the sign-in link.",
+  "Pateat opened the sign-in link and will open those from {{sender}} without asking.":
+    "Pateat opened the sign-in link and will open those from {{sender}} without asking.",
+  "Pateat opened the sign-in link but could not save your choice. It will ask again next time.":
+    "Pateat opened the sign-in link but could not save your choice. It will ask again next time.",
+  "This sign-in link can no longer be opened here. Pateat opened nothing.":
+    "This sign-in link can no longer be opened here. Pateat opened nothing.",
+  "Pateat could not say whether the sign-in link opened. Check the page.":
+    "Pateat could not say whether the sign-in link opened. Check the page.",
+  "Pateat could not tell whether it was sent to this account's address":
+    "Pateat could not tell whether it was sent to this account's address",
+  "its sender is no longer one whose links always open":
+    "its sender is no longer one whose links always open",
 } as const;

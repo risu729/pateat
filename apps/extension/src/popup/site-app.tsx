@@ -165,6 +165,7 @@ export function SiteApp({
     removeDetail,
     askAgain,
     stopCodeWait,
+    openLinkOffer,
   } = createSiteActions({
     saved,
     busy,
@@ -600,6 +601,7 @@ export function SiteApp({
             inPrivate={inPrivate}
             onOpenDiagnostics={pageSectionShown ? () => host.openDiagnostics() : undefined}
             onStopCodeWait={() => void stopCodeWait()}
+            onOpenLinkOffer={(offer, always) => void openLinkOffer(offer, always)}
             busy={busy}
           >
             {detailSection}

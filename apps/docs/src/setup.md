@@ -272,6 +272,26 @@ off, a login page in a private window lists its matching accounts in the toolbar
 popup, and an account you pick there still logs in. The choice is part of the
 settings profile.
 
+### Sign-in links
+
+When a site sends you a sign-in link by email and your Pateat service receives
+your mail, Pateat opens a link from the site's own domain by itself. For a link
+from another domain, the toolbar icon shows **✉?** and the popup asks first: it
+names the domain the mail came from. Check that domain before you press **Open
+the sign-in link**; a link somebody else had sent to you could sign you in to
+their account.
+
+**Always open from this sender** opens the link and, from then on, links for
+that site from that exact domain without asking, on all your devices.
+**Sign-in links** on the settings page lists these senders; **Remove** makes
+Pateat ask again.
+
+Pateat then opens a link from anyone who can send mail from that domain. Do not
+choose this for a domain that many people send mail from, such as a mail
+provider's or one that a mail delivery service shares between its customers:
+somebody else there could sign you in to their account without you pressing
+anything.
+
 ### AI key
 
 Under **AI key**, you can save an **Anthropic API key** from the Claude Console.

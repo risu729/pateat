@@ -94,6 +94,7 @@ function noChoice() {
     reprompt: vi.fn<ChoiceClient["reprompt"]>(),
     defaultChosen: vi.fn<ChoiceClient["defaultChosen"]>().mockResolvedValue({ ok: true }),
     stopCodeWait: vi.fn<ChoiceClient["stopCodeWait"]>().mockResolvedValue({ ok: true }),
+    openLinkOffer: vi.fn<ChoiceClient["openLinkOffer"]>().mockResolvedValue({ ok: true }),
   };
 }
 

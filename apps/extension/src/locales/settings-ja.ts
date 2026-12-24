@@ -36,6 +36,8 @@ export const settingsJa = {
   "a provider mapping for an SSO method was saved or removed":
     "SSO のログイン方法の ID プロバイダーの対応付けの変更",
   "a sender of sign-in codes was learned for a site": "サイトのコードの送信元の学習",
+  "a sender was allowed to open sign-in links for a site":
+    "サイトのログイン用リンクをいつも開く差出人の追加",
   "a default card was set or cleared in the toolbar popup": "ポップアップでの既定のカードの変更",
   "a site was set to hand its passkey requests to the browser":
     "サイトのパスキーのリクエストをブラウザーに任せる設定",
@@ -385,4 +387,14 @@ export const settingsJa = {
     "「入力のみ」では、ボタンの操作、認証コードの入力、ソフトウェアキーボードの操作は自分で行います。ポップアップでアカウントを選んだ場合は、ボタンを押してログインします。ログイン後の本人確認には、このタブで Pateat がログインを確認したアカウントか、「入力」で選んだアカウントで入力し、「オフ」なら何もしません。カードフォームには、このポップアップの「入力」を押したときにだけ入力します。",
   "Edit profile defaults and site rules": "既定値とサイトのルールを編集",
   "Page behavior saved.": "ページでの動作を保存しました。",
+  "Sign-in links": "ログイン用リンク",
+  "A sign-in link that a site sends from another domain opens only after you say so in the popup. Pateat opens links from the senders below without asking, only for the site shown. Applies on all your devices.":
+    "サイトとは別のドメインから届いたログイン用リンクは、ポップアップで選んだときだけ開きます。下の差出人から届くリンクは、表示されているサイトのものに限り、確認なしに開きます。すべての端末に適用されます。",
+  "Senders whose links always open ({{count}} of {{max}})":
+    "リンクをいつも開く差出人（{{count}} / {{max}} 件）",
+  "Links from {{sender}}": "{{sender}} から届くリンク",
+  "Stop always opening links for {{site}} from {{sender}}":
+    "{{sender}} から届く {{site}} のリンクを「いつも開く」から外す",
+  'None. Add one with "Always open from this sender" in the popup when a sign-in link arrives.':
+    "ありません。ログイン用リンクが届いたときに、ポップアップの「この差出人からのリンクはいつも開く」で追加できます。",
 } satisfies Record<keyof typeof settingsEn, string>;

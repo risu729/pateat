@@ -46,7 +46,7 @@ Contracts live in `packages/contracts/src/sync.ts`, `pairing.ts`, `manage.ts`,
 | `DELETE /v1/device` | Revoke the calling device's own credential |
 | `POST /v1/device/problems` | Keep the calling device's `warn` and `error` local log lines, and `info` lines that say why Pateat did nothing, as it lets them leave (ADR 0066), each line checked on its own; 204, or 429 past the owner's 2,000 lines in 24 hours |
 | `POST /v1/code-waits` | Register a wait for a code or link sent to the person ([codes and links](#codes-and-links-sent-to-the-person)); 201 with `id` and `expires`, or 429 `code_wait_limit` past 8 live waits |
-| `GET /v1/code-waits/:id` | Held until the calling device's wait has a code or link, is ambiguous, spoiled or expired, or 25 seconds pass (`waiting`); 404 for another device's wait |
+| `GET /v1/code-waits/:id` | Held until the calling device's wait has a code or link, is ambiguous, spoiled or expired, or 25 seconds pass (`waiting`), or at once as `waiting` with a `candidate` that changed since `?seen=`; 404 for another device's wait |
 | `POST /v1/code-waits/:id/ack` | The device received the value; the wait and its value are deleted; 204, or 404 |
 | `DELETE /v1/code-waits/:id` | The login ended; the wait is deleted; 200 with `given`, whether it held a code or link the service had given it, or 404 |
 | `POST /pair` | Create a device for the signed-in owner from an allowed extension; 201 with the credential, once. An owner's later device names `profileId` or a `newProfile` name; otherwise 409 `profile_required` with the profiles |
@@ -112,27 +112,32 @@ A profile's default cards (ADR 0035's amendment of 2026-12-11) are
 while none is set.
 
 Settings PUTs replace the selected profile's settings and the owner's shared
-bindings, personal-detail links, SSO mappings and learned code senders at the
-expected owner revision. An SSO mapping names a site item's method, its identity
-provider's item and that provider's sign-in origin (ADR 0085); the management
-Vaults page lists them and removes one, as nothing prunes a mapping whose
-account no device has any more. A learned code sender (`codeSenders`, ADR 0092)
-names a registrable domain as `site`, a `channel` (`email` or `sms`), the
-`sender` (a lowercase domain, or a trimmed SMS sender of at most 32 characters)
-and `learnedAt`, an ISO 8601 instant; a learned keyword (delivery 9 of ADR 0092)
-has a `keyword` in place of `sender`, checked by its shape alone
-(`codeKeywordShaped`: NFKC, 2 to 40 characters, a letter, no control character,
-no `[code]` or `[link]`), so a word that the rule of what is learned
-(`codeKeywordAllowed`) no longer takes still parses and is only not sent with a
-wait. At most 300 entries of both, one per site, channel and sender ignoring
-case, and one per site, channel and keyword after NFKC ignoring case. No page
-shows them. An omitted optional field is absent from the replacement too:
-omitting `detailLinks`, `ssoMappings` or `codeSenders` removes the stored
-entries, as an empty list does. Callers that change another setting must include
-the entries they keep. The extension's device sync, extension profile editor and
-management editor send their full edited document. This replacement rule does
-not enforce the combined size of shared settings with every other profile; that
-remains a separate limit check.
+bindings, personal-detail links, SSO mappings, learned code senders and the
+senders whose sign-in links always open at the expected owner revision. An SSO
+mapping names a site item's method, its identity provider's item and that
+provider's sign-in origin (ADR 0085); the management Vaults page lists them and
+removes one, as nothing prunes a mapping whose account no device has any more. A
+learned code sender (`codeSenders`, ADR 0092) names a registrable domain as
+`site`, a `channel` (`email` or `sms`), the `sender` (a lowercase domain, or a
+trimmed SMS sender of at most 32 characters) and `learnedAt`, an ISO 8601
+instant; a learned keyword (delivery 9 of ADR 0092) has a `keyword` in place of
+`sender`, checked by its shape alone (`codeKeywordShaped`: NFKC, 2 to 40
+characters, a letter, no control character, no `[code]` or `[link]`), so a word
+that the rule of what is learned (`codeKeywordAllowed`) no longer takes still
+parses and is only not sent with a wait. At most 300 entries of both, one per
+site, channel and sender ignoring case, and one per site, channel and keyword
+after NFKC ignoring case. No page shows them. A sender whose sign-in links
+always open (`linkSenders`, ADR 0092 amendment of 2026-12-24) has a registrable
+domain as `site`, the mail's lowercase authenticated `domain` and `addedAt`, an
+ISO 8601 instant; at most 100, one per site and domain, and 16 KiB of JSON. The
+extension's settings page lists and removes them. An omitted optional field is
+absent from the replacement too: omitting `detailLinks`, `ssoMappings`,
+`codeSenders` or `linkSenders` removes the stored entries, as an empty list
+does. Callers that change another setting must include the entries they keep.
+The extension's device sync, extension profile editor and management editor send
+their full edited document. This replacement rule does not enforce the combined
+size of shared settings with every other profile; that remains a separate limit
+check.
 
 One Cloudflare Access application covers the whole host, and a more specific
 Bypass application exempts `/v1/*`, `/health`,
@@ -978,7 +983,8 @@ IP address), its title (at most 300 characters), `email`, `sms` or `any`, `code`
 or `link`, the code's length (4 to 10, code waits only), the public P-256 ECDH
 JWK the extension made for this wait, and the site's learned senders and
 keywords from the owner's synced `codeSenders` as
-`{ email, sms, keywords?: { email, sms } }`, at most 20 of each: lowercase
+`{ email, sms, keywords?: { email, sms }, links? }`, at most 20 of each (`links`
+are the mail domains of the owner's `linkSenders` for the site): lowercase
 domain names without a trailing dot, never an IP address or a bare public
 suffix, trimmed SMS senders of 1 to 32 characters without control characters,
 and keywords of a keyword's shape (`codeKeywordShaped`). Absent `senders` or
@@ -1030,8 +1036,15 @@ and that has no user name or password, and it is given that normalized URL. An
 ([ADR 0092, delivery 8](../../docs/adr/0092-codes-and-links-sent-to-the-person.md#delivery-8-the-sent-route-and-the-link-page)),
 takes both by those rules, a link only from mail that passed step 1 or 2, and
 matches when it gets at least one; the model check is asked about it only for
-its code. Exactly one matching wait is given the value (`handled`); two or more
-become `ambiguous` (`not_applicable`); a matching wait that already holds a
+its code. A link or `any` wait also takes, from mail whose authenticated domain
+is exactly one of its `links`, the one link whose host's registrable domain is
+the site itself, never the sender's and never a code
+([ADR 0092 amendment of 2026-12-24](../../docs/adr/0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-24-a-sign-in-link-from-another-domain)),
+and only when the mail fits no other live wait, as a match or a candidate:
+otherwise that link is left out (`withoutChosenLink`), what else matched is
+given as below, and with nothing left the mail is the person's and the waits
+stay `waiting`. Exactly one matching wait is given the value (`handled`); two or
+more become `ambiguous` (`not_applicable`); a matching wait that already holds a
 value becomes `spoiled` (`handled`), and one already ambiguous or spoiled stays
 the person's (`not_applicable`), so fumi still tells the person. Each result is
 kept by `operationId` with its `requestSha256` for seven days: the same pair
@@ -1045,6 +1058,27 @@ again. Offers run one at a time (`blockConcurrencyWhile`). If sealing the value
 fails, the wait is spoiled and the source answers `not_applicable`, as nothing
 of it was stored; the failure is caught so the object is never reset.
 
+Mail that matched no wait may still be a waiting wait's **candidate**, for the
+person to say whether its link is opened (`linkCandidate`, the same amendment):
+the wait takes a link, the mail was received inside it, its authenticated domain
+is neither the site's, a learned sender nor one of `links`, and it holds exactly
+one `https` link, without user name or password, whose host's registrable domain
+is the site itself. The offer answers `not_applicable` all the same, so fumi
+still tells the person. The newest mail of one domain, by its receive time,
+replaces the candidate; mail of a second domain withdraws it and the wait takes
+none any more, and so does the newer mail after ten changes of the candidate
+(`MAX_CANDIDATE_CHANGES`), as each change costs the device one of the requests
+it may send for the wait; mail that fits two waits, one that always opens its
+domain's links included, is no wait's and withdraws what they hold. The wait
+stays `waiting`, and `GET` answers at once
+`{ status: "waiting", candidate: { seq, value } }` when the candidate's number
+`seq` is above the query's `seen` (absent for none): `value` is sealed like a
+value below, over `{ kind: "candidate", url, recipient, domain }`, or `null`
+once withdrawn. Beside the sealed candidate the object stores the mail's domain
+and receive time in the clear, only to compare the next mail with; all of it
+goes when the wait gets a value, is ambiguous or spoiled, is removed, or
+expires, so after ten minutes at most, and none of it is logged.
+
 The value is stored only sealed to the wait's key: an ephemeral P-256 ECDH key,
 HKDF-SHA-256 with the wait ID as salt and `pateat code-wait v1` as info, and
 AES-256-GCM over `{ kind: "code", value }`, `{ kind: "link", url }` or, for an
@@ -1052,11 +1086,12 @@ AES-256-GCM over `{ kind: "code", value }`, `{ kind: "link", url }` or, for an
 none) with the source's `recipient`, `sender` and `channel` (`email` or `sms`)
 and the matching step that let it through (`via`: `site` for the site's own mail
 or an SMS that names it, WebOTP included, `learned` for a learned sender or
-keyword, `model` for the model check, from which the extension learns the sender
-once its login completes) and, with `model`, the `keywords` the model named the
-site by that the rule of what is learned takes (`codeKeywordAllowed`;
-`modelKeywords`, at most three), which the extension learns with the sender,
-none of which is stored in the clear; `GET` answers
+keyword or for a link alone from one of `links`, `model` for the model check,
+from which the extension learns the sender once its login completes) and, with
+`model`, the `keywords` the model named the site by that the rule of what is
+learned takes (`codeKeywordAllowed`; `modelKeywords`, at most three), which the
+extension learns with the sender. A link from one of `links` is also marked
+`chosen: true`. None of it is stored in the clear; `GET` answers
 `{ status: "ready", value: { epk, iv, ciphertext } }`. Neither the text nor a
 code, link, recipient or sender is logged. A held `GET` is woken by any change
 to its wait (a value, ambiguity, spoiling, removal); 25 seconds, or the wait's

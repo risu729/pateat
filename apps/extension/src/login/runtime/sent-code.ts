@@ -9,7 +9,9 @@ import {
   loginStepEffect,
   MAX_SETTINGS_DOCUMENT_BYTES,
   settingsDocumentBytes,
+  type CodeWaitCandidate,
   type LearnedCodeEntry,
+  type LocalSettings,
   transitionLoginAttempt,
   type LoginAttemptMetadata,
   type LoginDocument,
@@ -18,6 +20,7 @@ import {
 } from "@pateat/contracts";
 import { registrableSite } from "@pateat/contracts/site";
 import {
+  chosenLinkDomains,
   CODE_WAIT_CLOCK_SLACK_MS,
   learnedCodeWaitSenders,
   recipientFits,
@@ -36,7 +39,15 @@ import type { LoginReport } from "./report";
 import type { Authorized, Execution } from "./types";
 import type { Runtime } from "./state";
 import type { CodeWaitChannel } from "../code-wait-wire";
-import { givenNotice, noticeSentCode, showSentCode, unusedNotice } from "./sent-code-shown";
+import { holdSentCode, type LinkOffer, type LinkOpening } from "./link-offer";
+import type { SentLinkScope } from "./link-scope";
+import {
+  dropLinkOffer,
+  givenNotice,
+  noticeSentCode,
+  showSentCode,
+  unusedNotice,
+} from "./sent-code-shown";
 
 // A login's wait for a code sent to the person by email or SMS (ADR 0092, delivery 6): it
 // is registered just before the click that leads to a `sent-code` handler's page, or on
@@ -72,6 +83,18 @@ export type SentCodeWait = {
    * (`sent-link.ts`).
    */
   link?: true;
+  /** The page that says a link was sent, on which alone a link of the wait is opened. */
+  scope?: SentLinkScope;
+  /**
+   * The link to the site in mail of another domain that the service last gave the wait, its
+   * offer to the person once it passed the checks, and the press that opens it (ADR 0092
+   * amendment of 2026-12-24, `link-offer.ts`).
+   */
+  foreign?: CodeWaitCandidate;
+  offer?: LinkOffer;
+  opening?: LinkOpening;
+  /** The person's press opened that link, and the wait was removed on the service. */
+  removed?: true;
   /** The tab the wait was registered in, whose badge shows it (ADR 0092). */
   tabId: number;
   /** Ends the held request: the login ended, or the person typed into the code input. */
@@ -201,8 +224,21 @@ export function leadsToSentCode(run: Execution, index: number): boolean {
 }
 
 /**
+ * What the synced settings say of the site's senders: those learned for its codes, and for a
+ * wait that takes a link the domains whose links the person chose to always open (ADR 0092
+ * amendment of 2026-12-24).
+ */
+function waitSenders(settings: LocalSettings, site: string, kind: CodeWaitKind) {
+  const links = kind === "code" ? [] : chosenLinkDomains(settings.linkSenders, site);
+  return {
+    ...learnedCodeWaitSenders(settings.codeSenders, site),
+    ...(links.length ? { links } : {}),
+  };
+}
+
+/**
  * The login's wait, registered now when it has none: with the page's title, the recipe's
- * site and channel and the site's learned senders from the synced settings (ADR 0092).
+ * site and channel and the site's senders from the synced settings (ADR 0092).
  * Undefined, after a log line, when no wait can be registered: no code waits, no paired
  * service, no registrable site, or a refusal.
  */
@@ -231,7 +267,7 @@ export async function registerSentCode(
     channel,
     kind,
     ...(site && settings?.ok
-      ? { senders: learnedCodeWaitSenders(settings.snapshot.settings.codeSenders, site) }
+      ? { senders: waitSenders(settings.snapshot.settings, site, kind) }
       : {}),
   });
   if (registration.kind !== "registered") {
@@ -330,7 +366,7 @@ export async function sentCodeValue(
     wait.watched = run.live.document.documentId;
   }
   if (!wait.result) {
-    const held = rt.codeWaits.awaitCodeWait(wait.handle, { signal: wait.controller.signal });
+    const held = holdSentCode(rt, wait);
     wait.result = held;
     // An answer nothing reads, as when the tab closes meanwhile, is still told once. Once
     // it came the wait no longer waits: a Stop then answers `no-wait`.
@@ -584,6 +620,11 @@ export async function sentCodeChanged(rt: Runtime, run: Execution): Promise<void
   const { state } = run.metadata;
   if (wait.learn && (!toResult.has(state) || idle(run.metadata))) delete wait.learn;
   if (wait.candidate && (!toSubmission.has(state) || idle(run.metadata))) delete wait.candidate;
+  // A link the person is asked about opens only while the login is watched on its page.
+  if (wait.offer && state !== "watching") {
+    dropLinkOffer(wait);
+    showSentCode(rt, wait);
+  }
   // A wait that brings a sign-in link stays while its login is watched on the link's page,
   // which the person cannot fill (ADR 0092, delivery 8); it ends with the login.
   const linkWatched = wait.link === true && !terminal(run.metadata) && state === "watching";
@@ -625,6 +666,7 @@ export function forgetSentCode(rt: Runtime, attemptId: string, closed = false): 
   delete wait.learn;
   if (wait.ended) return;
   wait.ended = true;
+  if (wait.removed) return;
   wait.controller.abort();
   if (wait.opened) {
     void rt.codeWaits?.ackCodeWait(wait.handle);
