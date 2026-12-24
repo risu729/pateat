@@ -38,7 +38,7 @@ const amountPatterns = [
   new RegExp(String.raw`\b${currencyCode}\s?\d|\d\s?${currencyCode}\b`, "u"),
   /\d\s?(?:(?:us|australian|canadian|new zealand|hong kong|singapore)\s)?(?:yen|dollars?|euros?|pounds?|francs?|yuan|won|baht|rupees?|usd|eur|gbp|jpy|btc|eth|kr|zł|kč)(?!\p{L})/iu,
   /\d\s?[十百千万億兆]{0,3}\s?(?:円|(?:米|豪|加|香港|台湾)?ドル|ユーロ|(?:英)?ポンド|ウォン|人民元)/u,
-  new RegExp(String.raw`\b(?:${[...wordCodes].join("|")})\s?\d+[.,]\d{2}`, "u"),
+  new RegExp(String.raw`\b(?:${[...wordCodes].join("|")})\s?\d[\d\s]*[.,]\d{2}`, "u"),
   /(?:\b(?:amount|total|subtotal)(?:\s(?:amount|due|payable|to pay|price|cost))*\b|金額|合計|料金|手数料|(?:請求|支払)額)\s?(?:\([^)]{0,10}\))?[^\d\p{L}]{0,10}\d/iu,
 ];
 const amountIn = (text: string) => {

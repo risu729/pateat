@@ -634,6 +634,9 @@ Consequences:
   its sign-in's code page for something else without saying so there gets the
   code.
 - Known limit: a refused code whose page asks again with another field, beside a
-  signed-in marker, ends the login `authenticated`.
+  signed-in marker, ends the login `authenticated` where no heading asks for the
+  code ([ADR 0029](0029-local-sign-in-state.md)).
+- Known limit: a login the person starts in the popup on another origin of the
+  site takes over the hold, so the end of the login before it renews nothing.
 - A code page a single-page app shows in the document a login just ended in does
   not start one.

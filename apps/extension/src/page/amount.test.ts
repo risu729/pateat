@@ -62,6 +62,7 @@ describe("pageShowsAmount (ADR 0049 amendment of 2026-12-24)", () => {
     "Amount to pay 500",
     "Total: TRY 500.00",
     "COP 50.000",
+    "TRY 1 500,00",
   ])("finds the amount %s", (text) => {
     expect(page(`<p>${text}</p>`)).toBe(true);
   });
