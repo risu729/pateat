@@ -26,7 +26,14 @@ import {
 import { report, send, spinning, spendBefore, saveSession } from "./attempt";
 import { terminal } from "./attempt-state";
 import { type GenerationOutcome } from "./report";
-import { frameKey, logCode, acceptedObservation, asksAccount, outcomeFields } from "./steps";
+import {
+  frameKey,
+  logCode,
+  acceptedObservation,
+  asksAccount,
+  outcomeFields,
+  usernameTooLong,
+} from "./steps";
 import { manualPending, manualGenerating, endManual } from "./manual-scope";
 import { EXTRACT_READS, EXTRACT_RETRY_MS, probeMode, CHOICE_SAVED } from "./constants";
 import { readUsernames, usernameShape, signedInHint, hideUsernames } from "./markers";
@@ -277,6 +284,14 @@ export async function generateFor(
     if (rt.documents.get(key) !== live) return;
     if (await pausedMeanwhile(rt, live, otherless ? "other" : undefined)) return;
     if (confirmation && !(await confirmation.current())) return;
+    const slots = slotless
+      ? []
+      : [
+          ...scope.slots.map((slot) =>
+            slot.id === "username" && shape ? { ...slot, valueShape: shape } : slot,
+          ),
+          ...custom,
+        ];
     const spin = spinning(rt, live.document.tabId);
     const asked = Date.now();
     const result = await rt.generation
@@ -287,14 +302,7 @@ export async function generateFor(
           ...(manualPending(rt, live) && !base && !repair ? { manual: true as const } : {}),
           ...(passkeyOnly ? { passkeyOnly: true } : {}),
           ...(signedIn === undefined ? {} : { signedIn }),
-          slots: slotless
-            ? []
-            : [
-                ...scope.slots.map((slot) =>
-                  slot.id === "username" && shape ? { ...slot, valueShape: shape } : slot,
-                ),
-                ...custom,
-              ],
+          slots,
           ...(base && otherBranch ? { base, branch: otherBranch } : {}),
           ...(repair
             ? {
@@ -322,11 +330,20 @@ export async function generateFor(
     // A page not sent waited for no service.
     if (result.outcome !== "skipped") spendBefore(rt, live, Date.now() - asked, result.timing);
     sent = true;
+    // Only a first page, which the popup's **Log in now** sends again at once (ADR 0088).
+    const tooLong =
+      !base &&
+      !repair &&
+      result.outcome === "abstained" &&
+      result.reason === "insufficient-evidence"
+        ? usernameTooLong(observation, slots)
+        : undefined;
     report(rt, live.document, {
       type: "generation",
       tabId: live.document.tabId,
       origin: live.document.origin,
       ...outcomeFields(result),
+      ...(tooLong ? { usernameTooLong: tooLong } : {}),
       ...page,
       ...(signedIn === undefined ? {} : { signedIn }),
     });

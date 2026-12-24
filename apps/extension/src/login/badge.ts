@@ -10,7 +10,7 @@ import { localClock } from "../time";
 import { pauseSite, type PauseState } from "./pause";
 import { i18n } from "../i18n";
 import type { AskReason } from "./choice-wire";
-import type { LoginReport } from "./runtime/report";
+import type { LoginReport, UsernameTooLong } from "./runtime/report";
 import type { SiteCount, SiteCountState, UncheckedReason } from "./site-count";
 
 export const LOGIN_BADGE_KEY = "session:pateat.login-badge.v1";
@@ -111,12 +111,14 @@ export type PageStatus = {
   refused?: { reason: string; detail?: string };
   /**
    * `sent` while a page is out, then what came back; `page` tells a list of accounts, a
-   * sign-in entry or a continuation from a plain sign-in page.
+   * sign-in entry or a continuation from a plain sign-in page, and `usernameTooLong` a
+   * page whose account fields do not take the saved username's length.
    */
   generation?: {
     outcome: string;
     reason?: string;
     page?: "accounts" | "entry" | "continuation" | "repair";
+    usernameTooLong?: UsernameTooLong;
   };
 };
 
@@ -592,6 +594,7 @@ export function createLoginBadge(deps: {
           outcome: report.outcome,
           ...(report.reason ? { reason: report.reason } : {}),
           ...(page ? { page } : {}),
+          ...(report.usernameTooLong ? { usernameTooLong: report.usernameTooLong } : {}),
         },
       };
     }
@@ -972,6 +975,9 @@ const storedSchema = v.object({
             outcome: v.string(),
             reason: v.exactOptional(v.string()),
             page: v.exactOptional(v.picklist(["accounts", "entry", "continuation", "repair"])),
+            usernameTooLong: v.exactOptional(
+              v.object({ length: v.number(), maxLength: v.number() }),
+            ),
           }),
         ),
       }),

@@ -311,7 +311,17 @@ export async function popupStatus(
     ...(known?.refused ? { refused: clipCodes(known.refused) } : {}),
     ...(pausedTill === undefined ? {} : { pause: { until: pausedTill } }),
     ...(mismatched ? { mismatchedFrame: { origin: mismatched.document.origin } } : {}),
-    ...(known?.generation ? { generation: clipCodes(known.generation) } : {}),
+    ...(known?.generation
+      ? {
+          generation: {
+            ...clipCodes({ outcome: known.generation.outcome, reason: known.generation.reason }),
+            ...(known.generation.page ? { page: known.generation.page } : {}),
+            ...(known.generation.usernameTooLong
+              ? { usernameTooLong: known.generation.usernameTooLong }
+              : {}),
+          },
+        }
+      : {}),
     ...(codeWait ? { codeWait } : {}),
     ...(codeNotice ? { codeNotice } : {}),
     ...usedAndSwitch(rt, tabId, pageOrigin),

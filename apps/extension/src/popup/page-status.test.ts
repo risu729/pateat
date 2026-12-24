@@ -193,6 +193,27 @@ describe("pageStatusLines", () => {
     );
   });
 
+  it("says that the saved username was too long for the page's field", () => {
+    const generation = {
+      outcome: "abstained",
+      reason: "insufficient-evidence",
+      usernameTooLong: { length: 14, maxLength: 8 },
+    };
+    expect(lines({ generation })).toEqual([
+      ["recipe", "idle", "This site has no recipe yet."],
+      [
+        "generation",
+        "warn",
+        "The AI chose not to make a recipe for the site's sign-in page (insufficient-evidence).",
+      ],
+      [
+        "username-too-long",
+        "warn",
+        "The saved username (14 characters) did not fit the sign-in page's field (at most 8 characters). Correct it in the vault, sync, then press Log in now.",
+      ],
+    ]);
+  });
+
   it("shows a failed request with its reason", () => {
     expect(
       lines({ generation: { outcome: "failed", reason: "invalid-output", page: "accounts" } }),

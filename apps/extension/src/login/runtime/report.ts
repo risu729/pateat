@@ -108,6 +108,9 @@ export type EntryGenerationOutcome =
   | ({ outcome: "recipe"; recipe: LoginEntryRecipe } & ServiceTimed)
   | Exclude<GenerationOutcome, { outcome: "recipe" }>;
 
+/** A saved username's length and the most a page's account fields take, in UTF-16 units. */
+export type UsernameTooLong = { length: number; maxLength: number };
+
 /** How long a request that reached the service took, for the local log (ADR 0019). */
 export type ServiceTimed = { timing?: ServiceTiming };
 
@@ -555,6 +558,11 @@ export type LoginReport = (
       pageKind?: PageKind;
       /** The `signedIn` hint the request carried (ADR 0035). */
       signedIn?: boolean;
+      /**
+       * For a page the model abstained on for want of evidence: the saved username is too
+       * long for its account fields. For the popup only; the log leaves it out.
+       */
+      usernameTooLong?: UsernameTooLong;
       /** How long the request took, once it was answered or failed (ADR 0019). */
       timing?: ServiceTiming;
     }

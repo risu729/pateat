@@ -540,6 +540,51 @@ describe("production login document admission", () => {
       expect(after).not.toHaveProperty("asking");
       expect(tabBadge.asking(1)).toBe(false);
     });
+    it("tells the popup that the saved username is too long for the page's field", async () => {
+      realTime();
+      const long = page("/signin", [
+        { id: "c1", role: "text", target: target("user"), label: "ID", maxLength: 8 },
+        { id: "c2", role: "password", target: target("password") },
+        { id: "c3", role: "button", target: target("login"), label: "Sign in" },
+      ]);
+      fake.state.extracted = { login: long };
+      const service = generation({
+        generate: async () => ({ outcome: "abstained", reason: "insufficient-evidence" }),
+      });
+      const tabBadge = createLoginBadge({
+        setBadge: vi.fn(async () => undefined),
+        storage: memoryBadgeStorage(),
+      });
+      const h = harness(unsaved, {
+        allowedOrigins: [],
+        uris,
+        username: true,
+        custom: [],
+        generation: service,
+        badge: tabBadge,
+        report: (entry) => tabBadge.observe(entry),
+      });
+      h.fields.mockResolvedValue("user@mail.test");
+      h.recipes.recipe.mockResolvedValue(undefined);
+      h.recipes.starts.mockResolvedValue(startsOf([]));
+      const popup = {
+        id: "synthetic-extension",
+        url: "chrome-extension://synthetic-extension/popup.html",
+      } as never;
+      expect(await h.hello({}, false)).toMatchObject({ generate: true });
+      expect(await h.signIn()).toEqual({ ok: false, reason: "generating" });
+      await vi.waitFor(async () =>
+        expect(
+          await h.login.handle({ version: 1, type: "login.status.get", tabId: 1 }, popup),
+        ).toMatchObject({
+          generation: {
+            outcome: "abstained",
+            reason: "insufficient-evidence",
+            usernameTooLong: { length: 14, maxLength: 8 },
+          },
+        }),
+      );
+    });
     it("logs why a page was described without a field", async () => {
       vi.useFakeTimers({ toFake: ["setTimeout"], shouldAdvanceTime: true });
       onTestFinished(() => void vi.useRealTimers());
