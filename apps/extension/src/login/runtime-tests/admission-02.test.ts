@@ -671,6 +671,30 @@ describe("production login document admission", () => {
       // The fill's 300 ms is in no part.
       expect(parts).toBeLessThanOrEqual(times!.otherMs - 300);
     });
+    it("logs no part of a login that pressed a software keyboard's keys (ADR 0067)", async () => {
+      // How long the presses took would tell the value's length.
+      const report = vi.fn<(report: LoginReport) => void>();
+      const h = harness({}, { report });
+      const answers: unknown[] = [];
+      fake.state.onExecute = async (message) => {
+        const operation = message["operation"] as {
+          attemptId: string;
+          operationId: string;
+          step: LoginStep;
+        };
+        if (operation.step.kind !== "fill") return;
+        const { attemptId, operationId } = operation;
+        const type = "login.keypad.press";
+        const press = { version: 1, type, token: "synthetic-token", attemptId, operationId };
+        answers.push(await h.login.handle(press, sender()));
+      };
+      expect(await h.hello()).toEqual({ ok: true });
+      await vi.waitFor(() =>
+        expect(attemptReports(report).map((entry) => entry.state)).toContain("authenticated"),
+      );
+      expect(answers).toEqual([true]);
+      expect(attemptReports(report).filter((entry) => entry.spans)).toEqual([]);
+    });
     it("counts the wait for the site's answer to a click apart from Pateat's own time", async () => {
       // The site shows the signed-in page 400 ms after the click.
       fake.state.present = new Set(["password", "login"]);

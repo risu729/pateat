@@ -561,8 +561,9 @@ Accepted by the owner on 2026-10-23
   and has no rule for a page's own keys. Pateat types a read-only field whose
   recipe names the page's keypad by pressing the key that shows each character,
   and stops without submitting when a character has no single key or the field
-  does not take a press. Such pages would otherwise always be left to the
-  person.
+  does not take a press. It does the same in a password input that is not
+  read-only when the page cancelled every key typed into it (owner, 2026-12-24).
+  Such pages would otherwise always be left to the person.
 
 ## Chosen characters of a secret
 

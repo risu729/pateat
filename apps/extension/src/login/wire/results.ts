@@ -110,11 +110,12 @@ export const executionResultSchema = v.strictObject({
    * `value-mismatch`: a value does not fit its input, or a keypad that already shows its
    * keys has no single key for a character of its value; nothing was filled or pressed
    * (`mutation` `none`). A keypad that shows its keys only once its field is pressed, and
-   * then lacks one, ends as `structural-mismatch` with `keypad-key-missing`, as that press
-   * may have changed the page.
+   * then lacks one, or whose switched part lacks one, ends as `structural-mismatch` with
+   * `keypad-key-missing`, as that press may have changed the page.
    * `keypad-missing`: a keypad field's keypad is not on the page or not beside the field;
    * `keypad-key-missing`: it showed no key, or a character of the value had no key or
-   * several, so no further key was pressed; `keypad-pressed`: the step stopped for any
+   * several, so no further key was pressed, with `fill-rejected` when the recipe names no
+   * keypad and the page cancelled the keyboard; `keypad-pressed`: the step stopped for any
    * reason but `submitted` after a key press, so the field holds characters the person
    * clears by reloading the page (ADR 0067).
    * `fill-rejected`: after a preparing fill the page marked a filled input invalid or

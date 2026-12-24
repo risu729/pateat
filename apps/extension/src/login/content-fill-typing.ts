@@ -1,5 +1,6 @@
 import { formOf } from "../page/shadow";
 import { keyable, writable } from "../page/target-state";
+import { besideKeypad, findKeypad, keypadOpen } from "../page/keypad";
 import { typeOnKeypad } from "../page/keypad-typing";
 import { unmarkedDigit } from "../page/code-submission";
 import { inputValueMismatch } from "../page/fill-checks";
@@ -30,6 +31,13 @@ export interface FieldTyping {
   taken: (input: Control, stopped: string) => boolean;
   /** A code field's watch, whether the page submitted the code. */
   code: { submitted: () => boolean } | undefined;
+}
+
+/** The software keyboard the page draws for a password input a person may also type in. */
+function fieldKeypad(input: Control): Element | undefined {
+  if (!(input instanceof HTMLInputElement) || input.type !== "password") return undefined;
+  const keypad = findKeypad(document, input);
+  return keypad && besideKeypad(keypad, input) ? keypad : undefined;
 }
 
 type Setter = (this: HTMLInputElement, value: string) => void;
@@ -86,8 +94,9 @@ export async function typeSplitCode(
 /** Enters a value on the page's keypad (ADR 0067), and answers its failure, if any. */
 export async function typeKeypad(
   { context, operation, step, effects, nativeCancelled, fail }: NativeStep,
-  { form, keypadOf }: FillForm,
+  { form, keypadOf }: Pick<FillForm, "form" | "keypadOf">,
   { field, index, input, value }: FieldTyping,
+  { typedFirst = false }: { typedFirst?: boolean } = {},
 ) {
   // One press per character on the page's keypad (ADR 0067); a stop is
   // never followed by another press. A keypad field passed `keyable`, so it is
@@ -96,6 +105,8 @@ export async function typeKeypad(
   context.filled.add(keyed);
   let pressed = false;
   const stopped = await typeOnKeypad(keyed, value.value, () => keypadOf(index), {
+    // A person may type in such an input too, so it shows what its keys typed.
+    exact: typedFirst,
     stop: context.waits.signal,
     // The background learns of the presses before the first one, so only a
     // page replaced after it may count as the page's own submission.
@@ -129,7 +140,10 @@ export async function typeKeypad(
   // The field was pressed to open its keypad before a key was missing, so even
   // without a key press the page may have changed (`mutated`).
   if (stopped === "key-missing" || stopped === "keypad-closed")
-    return fail("structural-mismatch", "keypad-key-missing");
+    // An input the page typed nothing into is refused as one that takes no keyboard, not as
+    // a page its recipe does not match, since the recipe names no keypad there.
+    if (typedFirst && !pressed) return fail("fill-rejected", "keypad-key-missing", index);
+    else return fail("structural-mismatch", "keypad-key-missing");
   // A page that moved, or took the field out of the document, after a press may
   // have taken the characters so far as the whole value and submitted them, as
   // a PIN pad that submits at its last digit: never a cancellation that could
@@ -146,14 +160,16 @@ export async function typeKeypad(
  * characters' inputs, or chooses a select's option, and answers its failure, if any.
  */
 export async function typeField(
-  { context, command, operation, step, nativeCancelled, fail }: NativeStep,
+  native: NativeStep,
   { form, parts, groups, usable, accepts }: FillForm,
   { fits }: FillShape,
-  { field, index, input, value, sentCode, typed, taken, code }: FieldTyping,
+  fieldTyping: FieldTyping,
   characters: ReadonlyMap<Element, string[]>,
   passiveCurrent: () => boolean,
   setter: Setter,
 ) {
+  const { context, command, operation, step, nativeCancelled, fail } = native;
+  const { field, index, input, value, sentCode, typed, taken, code } = fieldTyping;
   const own = parts.get(input);
   const group = groups.get(input);
   const all = own ?? group?.members ?? [input];
@@ -197,6 +213,8 @@ export async function typeField(
         : undefined;
     },
   };
+  const masked = value.secret === "password" || value.secret === "hidden";
+  let keysCancelled = false;
   const stopped = await (own
     ? typeSplit(own, value.value, setter, typing, (part) => writable(part) && formOf(part) === form)
     : group
@@ -209,13 +227,29 @@ export async function typeField(
             ...typing,
             // Only a login's own whole password or Hidden value may be one the page encodes
             // as its field is left (ADR 0010 amendment of 2026-12-24).
-            mayEncodeOnLeave:
-              (value.secret === "password" || value.secret === "hidden") &&
-              !confirmOperation(operation),
+            mayEncodeOnLeave: masked && !confirmOperation(operation),
+            keysCancelled: () => {
+              keysCancelled = true;
+            },
           },
           (option) => context.chosen.push([input as HTMLSelectElement, option]),
         ));
   characters.get(input)?.fill("");
+  // A page that keeps every key of the keyboard out of its password input takes the value
+  // from the keys it draws, when it shows them (ADR 0067 amendment of 2026-12-24).
+  if (
+    stopped === "refused" &&
+    keysCancelled &&
+    command.pressKeys &&
+    masked &&
+    // The page may submit at its last key, before the click that would compare the account.
+    !context.deferredAccount
+  ) {
+    const keypadOf = () => fieldKeypad(input);
+    const keypad = keypadOf();
+    if (keypad && keypadOpen(keypad))
+      return typeKeypad(native, { form, keypadOf }, fieldTyping, { typedFirst: true });
+  }
   if (stopped && code?.submitted()) return fail("submitted");
   // A value the page kept a character of out is never submitted.
   if (stopped && !taken(input, stopped)) {

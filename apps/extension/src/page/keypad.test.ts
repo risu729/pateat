@@ -521,3 +521,116 @@ describe("typeOnKeypad", () => {
     expect(presses).toBe(1);
   });
 });
+
+describe("a keypad that shows one kind of keys at a time (ADR 0067 amendment of 2026-12-24)", () => {
+  const kinds: Record<string, string> = {
+    大文字: "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+    小文字: "abcdefghijklmnopqrstuvwxyz",
+    数字: "0123456789",
+  };
+  /**
+   * The keypad of 京都銀行's login page as seen on 2026-12-24 (issue #2257): input buttons
+   * drawn anew for each kind, digits in another order each time, beside controls that switch
+   * the kind, clear and close. Each key appends its character to the field.
+   */
+  function bank({ shows = "数字", labels = Object.keys(kinds) } = {}) {
+    document.body.innerHTML = `<form><div><input id="pw" type="password" maxlength="12"></div>
+      <div id="outer"><ul id="kinds">${labels.map((label) => `<li><input type="button" value="${label}"></li>`).join("")}</ul>
+      <div id="keys"></div>
+      <ul><li><input type="button" value="1文字クリア"></li><li><input type="button" value="閉じる"></li></ul></div>
+      <input type="submit" value="ログイン"></form>`;
+    const input = document.querySelector<HTMLInputElement>("#pw")!;
+    const pressed: string[] = [];
+    let turn = 0;
+    const draw = (kind: string) => {
+      turn += 3;
+      const all = [...kinds[kind]!];
+      const order = kind === "数字" ? [...all.slice(turn % 10), ...all.slice(0, turn % 10)] : all;
+      document.querySelector("#keys")!.innerHTML =
+        `<ul>${order.map((key) => `<li><input type="button" class="key" value="${key}"></li>`).join("")}</ul>`;
+    };
+    draw(shows);
+    document.querySelector("#outer")!.addEventListener("click", (event) => {
+      const control = event.target as HTMLInputElement;
+      if (control.type !== "button") return;
+      pressed.push(control.value);
+      if (control.className === "key") input.value += control.value;
+      else if (kinds[control.value]) draw(control.value);
+    });
+    const keypad = () => findKeypad(document, input);
+    return { input, keypad, pressed };
+  }
+
+  it("shows each kind the value needs, then types it", async () => {
+    const { input, keypad, pressed } = bank();
+    await expect(
+      typeOnKeypad(input, "aB3xy7", keypad, { exact: true, openMs: 300 }),
+    ).resolves.toBeUndefined();
+    expect(input.value).toBe("aB3xy7");
+    // Only keys and the controls that switch: never the one that clears or closes.
+    expect(new Set(pressed)).toEqual(
+      new Set(["大文字", "小文字", "数字", "a", "B", "3", "x", "y", "7"]),
+    );
+  });
+
+  it("finds the switches among the keys, in a box beside the input", async () => {
+    document.body.innerHTML = '<form><input id="pw" type="password"><div id="box"></div></form>';
+    const input = document.querySelector<HTMLInputElement>("#pw")!;
+    const box = document.querySelector("#box")!;
+    const draw = (kind: string) => {
+      box.innerHTML = [...kinds[kind]!, ...Object.keys(kinds)]
+        .map((label) => `<button type="button">${label}</button>`)
+        .join("");
+    };
+    draw("数字");
+    box.addEventListener("click", (event) => {
+      const label = (event.target as Element).textContent!;
+      if (kinds[label]) draw(label);
+      else input.value += label;
+    });
+    const keypad = () => findKeypad(document, input);
+    expect(keypad()).toBe(box);
+    await expect(
+      typeOnKeypad(input, "a1B", keypad, { exact: true, openMs: 300 }),
+    ).resolves.toBeUndefined();
+    expect(input.value).toBe("a1B");
+  });
+
+  it("switches nothing for a value whose keys all show", async () => {
+    const { input, keypad, pressed } = bank();
+    await expect(typeOnKeypad(input, "407", keypad, { exact: true })).resolves.toBeUndefined();
+    expect(pressed).toEqual(["4", "0", "7"]);
+  });
+
+  it.each([
+    ["a character no part has", "a_1", {}],
+    ["no control for a kind", "a1", { labels: ["大文字", "数字"] }],
+    ["two controls for a kind", "a1", { labels: ["小文字", "小文字", "数字"] }],
+    ["a control that toggles", "A1", { labels: ["Shift"] }],
+  ])("types nothing with %s", async (_, value, options) => {
+    const { input, keypad, pressed } = bank(options);
+    await expect(typeOnKeypad(input, value, keypad, { openMs: 100 })).resolves.toBe("key-missing");
+    expect(input.value).toBe("");
+    expect(pressed).toEqual([]);
+  });
+
+  it("types nothing when a part lacks its character once it shows", async () => {
+    const { input, keypad } = bank();
+    kinds["小文字"] = "abcdefghijklmnopqrstuvwxyé";
+    try {
+      await expect(typeOnKeypad(input, "1z", keypad, { openMs: 100 })).resolves.toBe("key-missing");
+    } finally {
+      kinds["小文字"] = "abcdefghijklmnopqrstuvwxyz";
+    }
+    expect(input.value).toBe("");
+  });
+
+  it("stops at once when the field shows another character than the one pressed", async () => {
+    const { input, keypad, pressed } = bank();
+    input.closest("form")!.addEventListener("click", () => {
+      input.value = input.value.replace("3", "8");
+    });
+    await expect(typeOnKeypad(input, "437", keypad, { exact: true })).resolves.toBe("refused");
+    expect(pressed).toEqual(["4", "3"]);
+  });
+});

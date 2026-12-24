@@ -59,11 +59,21 @@ export function recordReply(
 }
 
 /** The operation's step as the login stands now. */
-const repliedStep = (run: Execution, { step, stepIndex }: LoginOperation): RepliedStep => ({
+const repliedStep = (
+  run: Execution,
+  { step, stepIndex }: LoginOperation,
+  reply: StepReply | undefined,
+): RepliedStep => ({
   kind: step.kind,
   ...(step.kind === "fill" ? { effect: step.effect } : {}),
   code: codeStep(run.recipe, run.metadata, stepIndex),
-  selfSubmit: selfSubmitStep(run.recipe, run.metadata, stepIndex),
+  selfSubmit: selfSubmitStep(
+    run.recipe,
+    run.metadata,
+    stepIndex,
+    // Only a fill that pressed keys, or a code's, answers so (ADR 0067).
+    reply?.ok === false && reply.reason === "submitted" ? { stepIndex } : undefined,
+  ),
 });
 
 /**
@@ -77,14 +87,14 @@ export async function applyReply(
   reply: StepReply | undefined,
 ): Promise<boolean> {
   const { operationId } = operation;
-  let outcome = replyOutcome(reply, repliedStep(run, operation));
+  let outcome = replyOutcome(reply, repliedStep(run, operation, reply));
   if (outcome.kind === "sent-code-refused") {
     if (await sentCodeRefused(rt, run, operation, outcome.reply)) return false;
-    outcome = replyOutcome(reply, repliedStep(run, operation), "sent-code-refused");
+    outcome = replyOutcome(reply, repliedStep(run, operation, reply), "sent-code-refused");
   }
   if (outcome.kind === "code-submitted") {
     if (await codeSubmitted(rt, run)) return true;
-    outcome = replyOutcome(reply, repliedStep(run, operation), "code-submitted");
+    outcome = replyOutcome(reply, repliedStep(run, operation, reply), "code-submitted");
   }
   switch (outcome.kind) {
     case "wrong-account":

@@ -303,16 +303,19 @@ describe("production login document admission", () => {
     expect(executes()[1]!.otherSwitch).toBeUndefined();
     expect(types().filter((type) => type === "login.switch")).toHaveLength(1);
   });
-  describe("a software keyboard that submits by itself (ADR 0067)", () => {
+  // The second kind is one the page only turned out to need: it cancelled every key typed
+  // into its field (amendment of 2026-12-24).
+  describe.each([
+    ["its recipe names", { by: "id", value: "keys" }],
+    ["its page needs", undefined],
+  ])("a software keyboard %s that submits by itself (ADR 0067)", (_, keypad) => {
     const keypadRecipe = parseLoginRecipe({
       ...recipe,
       steps: [
         {
           kind: "fill",
           path: "/signin",
-          fields: [
-            { slot: "password", target: target("password"), keypad: { by: "id", value: "keys" } },
-          ],
+          fields: [{ slot: "password", target: target("password"), ...(keypad ? { keypad } : {}) }],
         },
         recipe.steps[1],
       ],
@@ -458,11 +461,19 @@ describe("production login document admission", () => {
       expect(attempts()).toMatchObject([{ submissions: 0 }]);
       expect(executed().map((step) => step.kind)).toEqual(["fill"]);
     });
-    it("refuses a key press notice for a step that is no keypad fill", async () => {
+    it("refuses a key press notice for a step that is no fill", async () => {
       const h = harness();
       const answers: unknown[] = [];
       fake.state.onExecute = async (message) => {
-        const operation = message["operation"] as { attemptId: string; operationId: string };
+        const operation = message["operation"] as {
+          attemptId: string;
+          operationId: string;
+          step: LoginStep;
+        };
+        if (operation.step.kind === "fill") {
+          expect(message["pressKeys"]).toBe(true);
+          return;
+        }
         answers.push(
           await h.login.handle(
             {

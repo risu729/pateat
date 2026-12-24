@@ -2,7 +2,7 @@ import { SENT_CODE_HANDLER_SLOT } from "@pateat/contracts";
 import { comparableAccounts, fillShowsOther, formAccounts, pageShowsOther } from "../page/accounts";
 import { formOf, queryAll } from "../page/shadow";
 import { writable } from "../page/target-state";
-import { keypadCovers, keypadOpen } from "../page/keypad";
+import { keypadOpen, keypadReaches } from "../page/keypad";
 import { visible, watchCodeSubmission } from "../page/code-submission";
 import { fillBaseline } from "../page/fill-checks";
 import { formDestinations, passiveDestinations } from "../page/form-destination";
@@ -137,7 +137,7 @@ export async function fillStep(native: NativeStep, step: FillStep) {
     step.fields.some((field, index) => {
       const keypad = keypads[index];
       const value = command.values.find((entry) => entry.slot === field.slot)!.value;
-      return keypad && keypadOpen(keypad) && !keypadCovers(keypad, value);
+      return keypad && keypadOpen(keypad) && !keypadReaches(keypad, value);
     })
   )
     return fail("value-mismatch", "keypad-key-missing");
