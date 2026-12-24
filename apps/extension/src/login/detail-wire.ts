@@ -27,7 +27,7 @@ const leftOutEntries = {
   "vault-stale": count,
   more: count,
 };
-const leftOutSchema = v.pipe(
+export const leftOutSchema = v.pipe(
   v.strictObject(leftOutEntries),
   v.check((left) => Object.keys(left).length > 0),
 );

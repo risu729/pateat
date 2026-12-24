@@ -5,7 +5,7 @@ import type {
   VaultConnectionMetadata,
   VaultItemMetadata,
 } from "@pateat/contracts";
-import { leftOutCards } from "./card-left-out";
+import { leftOutCards, leftOutPaymentCards } from "./card-left-out";
 import { leftOutText } from "./detail-wire";
 import { connectionPolicy } from "../connections/__fixtures__/policy";
 
@@ -166,6 +166,22 @@ describe("the cards a card detail's list leaves out", () => {
       review: 1,
       "vault-stale": 1,
     });
+  });
+
+  it("counts a payment form's cards of every open vault, and none of a locked one", () => {
+    const noNumber = card("no-number");
+    noNumber.fields = noNumber.fields.map((field) =>
+      field.id === "card.number" ? { ...field, empty: true as const } : field,
+    );
+    const open = vault("open", "synthetic-open", [login, card("shown"), noNumber, card("hidden")]);
+    const locked = { ...vault("locked", "synthetic-locked", [noNumber]), state: "locked" as const };
+    const both = settingsFor([
+      [open, { selectedItemIds: ["login", "shown", "no-number"] }],
+      [locked, {}],
+    ]);
+    const vaults: VaultCatalog = { connections: [open, locked] };
+    expect(leftOutPaymentCards(both, vaults, 1, 100)).toEqual({ "no-value": 1, "not-used": 1 });
+    expect(leftOutPaymentCards(both, vaults, 103, 100).more).toBe(3);
   });
 
   it("says why in one line that names no card", () => {

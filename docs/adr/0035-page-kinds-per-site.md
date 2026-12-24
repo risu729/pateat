@@ -2844,3 +2844,29 @@ The agent's choices, not confirmed by the owner:
 - A frame the browser reads as visible sends no area, and the documents around
   it read only what they did before, as the owner's decision leaves that case
   unchanged.
+
+## Amendment 2026-12-24: the cards the card section leaves out
+
+The owner decided this on 2026-12-24 at 14:16 UTC, while looking into
+[#2085](https://github.com/risu729/pateat/issues/2085). Without knowing which of
+the popup's lists left out cards on EPOS Net, the owner chose one line under
+each list, so this one gets it as well as the card detail list of
+[ADR 0061](0061-personal-details-during-a-login.md#amendment-2026-12-24-the-cards-a-card-details-list-leaves-out).
+Under its cards, the popup's card section counts the card items it leaves out,
+by reason, as that ADR's amendment does. The line names no card and reads no
+value. Example: "Cards not listed: 2 with no card number saved."
+
+The section lists the cards of every open vault, so it has no
+`other-account` count. Its reasons are:
+
+- `no-value`: the card number is empty.
+- `not-used`: Pateat's settings do not use the card.
+- `review`: the card waits for a review.
+- `vault-stale`: the card changed after the device read the vault.
+- `more`: the card is past the section's first 100.
+
+The section does not count:
+
+- a card in the trash, archived or quarantined;
+- a card of a vault whose settings cannot be told;
+- a locked vault's cards, which `vault-locked` already covers.

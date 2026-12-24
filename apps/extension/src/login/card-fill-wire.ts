@@ -13,6 +13,7 @@ import * as v from "valibot";
 import { cardBrands } from "../page/card-hints";
 import type { FillRejectionDetail } from "../page/fill-checks";
 import { cardFrameNonceSchema } from "./card-form-wire";
+import { leftOutSchema } from "./detail-wire";
 
 // The popup's card section and its **Fill** (ADR 0035 amendment of 2026-12-11), and the
 // messages between the worker and each document it fills. Card values cross only the
@@ -68,6 +69,9 @@ export type CardReason = v.InferOutput<typeof cardReasonSchema>;
  * when the page shows no card form Pateat knows of, or on a site the exclusions or the
  * allowed sites leave out (ADR 0077).
  */
+/** The most card items the popup's card section lists. */
+export const MAX_SECTION_CARDS = 100;
+
 export const cardSectionSchema = v.strictObject({
   /** The top document the section is for; **Fill** names it. */
   documentId: v.optional(id),
@@ -107,7 +111,7 @@ export const cardSectionSchema = v.strictObject({
         noDefault: v.optional(v.literal(true)),
       }),
     ),
-    v.maxLength(100),
+    v.maxLength(MAX_SECTION_CARDS),
   ),
   /**
    * The card chosen for the person and why (`chooseCard`): the only one, the site's
@@ -137,6 +141,11 @@ export const cardSectionSchema = v.strictObject({
     v.array(v.strictObject({ code: cardReasonSchema, host: v.optional(host) })),
     v.maxLength(8),
   ),
+  /**
+   * How many card items `cards` leaves out, by why (ADR 0035, amendment of 2026-12-24),
+   * from the device's catalog only.
+   */
+  left: v.optional(leftOutSchema),
 });
 export type CardSection = v.InferOutput<typeof cardSectionSchema>;
 

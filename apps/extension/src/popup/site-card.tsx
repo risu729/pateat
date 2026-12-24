@@ -4,6 +4,7 @@ import { CreditCard, Globe, Star } from "lucide-react";
 import { useState } from "react";
 import { Button } from "../options/button";
 import { cardDestinationText } from "../login/card-destination";
+import { leftOutText } from "../login/detail-wire";
 import {
   cardDefaultFailureText,
   cardFillFailureText,
@@ -123,6 +124,7 @@ export function CardFillSection({
   refetch: () => Promise<unknown>;
 }) {
   const [picked, setPicked] = useState("");
+  const leftOut = leftOutText("card-number", section.left, t);
   const site = section.site.registrable ?? section.site.host;
   const readable = unicodeHost(site);
   const checked = section.cards.some((card) => cardValue(card) === picked)
@@ -280,6 +282,13 @@ export function CardFillSection({
             })}
           </div>
         </fieldset>
+      )}
+      {leftOut && (
+        // Why cards the person may look for are not listed, by count only (ADR 0035,
+        // amendment of 2026-12-24).
+        <p id="popup-card-left" className="popup-choice-sub">
+          {leftOut}
+        </p>
       )}
       {(section.reasons.length > 0 || noAccount || section.conflict) && (
         <ul id="popup-card-reasons" className="popup-lines" aria-live="polite">
