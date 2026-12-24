@@ -1288,11 +1288,12 @@ Once the fixes have settled:
   Japanese pages ([ADR 0047](adr/0047-japanese-user-docs-locales.md)) for
   installation, setup, permissions and a draft privacy policy with the Chrome
   Web Store Limited Use statement. The owner authorized deployment in
-  [issue 1322](https://github.com/risu729/pateat/issues/1322) on 2026-11-06. The
-  main-only assets deployment at `/docs/` is implemented with same-run tested
-  artifacts; its [bootstrap](delivery.md#docs-bootstrap) and a verified hosted
-  release remain pending. Per-PR previews await a separate credential/trust
-  decision, and the installation page still needs updating once releases exist.
+  [issue 1322](https://github.com/risu729/pateat/issues/1322) on 2026-11-06. It
+  is live at [pateat.takuk.me/docs](https://pateat.takuk.me/docs/): every main
+  push has released its tested build since 2026-11-08
+  ([delivery](delivery.md#docs-website-delivery)), and the installation page
+  names the files of the releases on GitHub. Per-PR previews await a separate
+  credential/trust decision.
   The [operations runbook](operations.md) holds M6's operational docs: the
   current retry/revert procedures and the unverified D1 restore and
   rollback-automation boundaries. No gap in it is known as of 2026-11-06. This
@@ -1392,10 +1393,12 @@ Once the fixes have settled:
   ([extension releases](delivery.md#extension-releases); owner, 2026-11-03 03:19
   UTC). The bot App `risu729-pateat-bot` (named `pateat-release-bot` until
   2026-12-18) is set up (2026-11-03). The source is the tag's own archive plus
-  the SDK's upstream link ([release source](sdk-source.md#release-source)). Hold
-  `v0.1.0` until the ordinary ZIP and the
-  [managed CRX](delivery.md#managed-extension-packaging) are built and verified
-  together. The [managed build](architecture.md#the-managed-build) signs in on
+  the SDK's upstream link ([release source](sdk-source.md#release-source)). The
+  first release,
+  [v0.1.0](https://github.com/risu729/pateat/releases/tag/v0.1.0), was published
+  on 2026-12-24 at 04:46 UTC with the ordinary ZIP and the
+  [managed CRX](delivery.md#managed-extension-packaging). The
+  [managed build](architecture.md#the-managed-build) signs in on
   synthetic pages with a password or a passkey. The release workflow attaches
   both with their checksums. Its
   [dry run](https://github.com/risu729/pateat/actions/runs/51458888275) on

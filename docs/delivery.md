@@ -4,8 +4,10 @@ Status: CI and guarded server delivery after main CI are implemented, and the
 service has been released automatically to `pateat.takuk.me` since 2026-10-11.
 Main pushes update the [extension release PR](#extension-releases). Merging
 that PR triggers tagging, packing and publication. A manual dry run only
-packs the artifacts. Hold the first release until the
-[managed extension](#managed-extension-packaging) is ready. Chrome Web Store
+packs the artifacts. The first release,
+[v0.1.0](https://github.com/risu729/pateat/releases/tag/v0.1.0), was published
+on 2026-12-24 with the ZIP and the
+[managed extension](#managed-extension-packaging). Chrome Web Store
 publishing if its policies allow and a mode without the service are planned
 for [phase 3](plan.md#phase-3-public-release).
 
@@ -332,9 +334,7 @@ with release-plz (owner, 2026-11-03 03:19 UTC:
    `v<version>` at the merge commit and creates a draft GitHub Release with the
    changelog section. The owner authorized an agent to merge the release PR
    ("I think an agent may merge the release-please PR"). Review it under
-   the [merge rules](#merging) and check both builds before merging. Hold
-   the first release until the [managed extension](#managed-extension-packaging)
-   is ready.
+   the [merge rules](#merging) and check both builds before merging.
 3. The `Pack` job (read-only token) checks out that commit, installs the locked
    tools and dependencies, runs `mise run check:sdk-source` and
    `mise run //apps/extension:zip` with `PATEAT_RELEASE=true`, the release build
@@ -709,15 +709,20 @@ it into the host-wide application later that day (see
 [Production settings](#production-settings)). A cookie-free check at 03:44 UTC
 found `/docs`, `/docs/` and `/docs/guide` reaching the API's JSON 404 without an
 Access page, `/manage` still returning Access 403, and `/health` returning 200.
-The docs routes are not deployed by that Access change.
+That Access change deployed no docs routes; the
+[bootstrap](#docs-bootstrap) did.
 
 ### Docs bootstrap
 
 The owner authorized deployment in
-[issue 1322](https://github.com/risu729/pateat/issues/1322). Until the new
-`docs` environment has its credential, the deploy job fails at its first step
-without checking out code or changing Cloudflare. It uses no enable switch and
-leaves the API Worker's separate production job and token unchanged.
+[issue 1322](https://github.com/risu729/pateat/issues/1322), and the bootstrap
+is done: the first release through CI passed on 2026-11-08 at 04:39 UTC
+([run 42446736217](https://github.com/risu729/pateat/actions/runs/42446736217)),
+and every main push since releases its docs. The steps below stay for setting it
+up again. Without its credential in the `docs` environment, the deploy job fails
+at its first step without checking out code or changing Cloudflare. It uses no
+enable switch and leaves the API Worker's separate production job and token
+unchanged.
 
 The Worker must exist before its token is created: the Account API token form
 only lists existing Workers under Specified Workers (checked by the owner's
@@ -761,9 +766,7 @@ Only then, in the owner's Chrome:
 
 Later main pushes deploy through CI with `deploy-triggers: true`, reconciling
 the exact `/docs` and `/docs/*` routes from the tested build. Keep the docs
-credential separate from the API credential. The first authorized release
-verifies its effective route permissions through the actual production
-credential.
+credential separate from the API credential.
 
 ### Docs previews
 

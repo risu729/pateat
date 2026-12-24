@@ -30,15 +30,16 @@ boundaries.
 
 The name comes from Latin _pateat_: "let it be open."
 
-**Status: in development, not released.** A Bitwarden connection syncs the
-vault, on request and every five minutes, decrypts it locally with the official
-OSS SDK and keeps an encrypted cache with optional automatic unlock across
-browser restarts. It has connected one real Bitwarden Cloud US account (V1 keys,
-PBKDF2, a new-device code); other KDFs, V2 keys and two-step methods are
-unverified on a real account. CI signs in to the latest Vaultwarden release, the
-only one supported, with authenticator and email codes
-([ADR 0059](docs/adr/0059-latest-vaultwarden-server.md)). On HTTPS sites, and on
-`http:` pages for items saved with an `http://` URI
+**Status: in development.** Versions are on
+[GitHub Releases](https://github.com/risu729/pateat/releases) since 2026-12-24.
+A Bitwarden connection syncs the vault, on request and every five minutes,
+decrypts it locally with the official OSS SDK and keeps an encrypted cache with
+optional automatic unlock across browser restarts. It has connected one real
+Bitwarden Cloud US account (V1 keys, PBKDF2, a new-device code); other KDFs, V2
+keys and two-step methods are unverified on a real account. CI signs in to the
+latest Vaultwarden release, the only one supported, with authenticator and email
+codes ([ADR 0059](docs/adr/0059-latest-vaultwarden-server.md)). On HTTPS sites,
+and on `http:` pages for items saved with an `http://` URI
 ([ADR 0050](docs/adr/0050-http-pages-for-http-items.md)), the extension runs
 login recipes from the service and asks the service to generate one with Claude
 for a login page that has a vault match but no recipe. It signs with passkeys
