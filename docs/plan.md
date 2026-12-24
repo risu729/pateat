@@ -1354,7 +1354,11 @@ Once the fixes have settled:
   order of a login's events took in all 30 event types and sixteen logins
   instead of 14 types and two recipes, and the three cases it found are fixed. A
   fourth, a login switching route without end before a submission, now switches
-  once each way (owner, 2026-11-04 14:52 UTC; ADR 0034 amendment).
+  once each way (owner, 2026-11-04 14:52 UTC; ADR 0034 amendment). On 2026-12-24
+  walks were added for which vault items and fields the synced policy lets a
+  device use ([ADR 0023](adr/0023-synced-vault-policy.md)) and for what
+  admission does with a tab's earlier login record, except an autofill record's;
+  they found no defect.
 - Before Pateat is public: settings for the two protections Pateat does not
   honour today (owner, 2026-10-13 21:57 UTC). Passkey user presence and user
   verification: Pateat sets UP and UV on every assertion it claims without a
