@@ -810,7 +810,8 @@ the split between what is learned and what is read come from it:
   site and channel have a keyword; a `no` Clef was sure of does not wait for it,
   and its call still ends, charged and logged. Since the
   [amendment of 2026-12-24](#amendment-2026-12-24-only-clefs-yes-decides)
-  Clef gives no `no`: Claude decides whenever Clef does not answer `yes`.
+  Clef gives no `no`: Claude decides when Clef was asked and did not answer
+  `yes`, and is asked once more when its call beside Clef found no free slot.
 - **What is learned and what is read**: the stored list, a wait's keywords and a
   sealed value check a keyword's shape only (`codeKeywordShaped`: NFKC, 2 to 40
   characters, a letter, no control character, no `[code]` or `[link]`). The rule
