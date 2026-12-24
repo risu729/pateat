@@ -700,7 +700,7 @@ export async function popupDetailFill(
   const own = username ? { username } : undefined;
   username = "";
   const read = await readDetail(
-    rt,
+    rt.fields,
     offer.account,
     found.connection,
     field.detail,

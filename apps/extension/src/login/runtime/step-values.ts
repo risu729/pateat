@@ -106,7 +106,15 @@ export async function readStepValues(
     ) {
       // Every part of a split value is made at once, after one read (ADR 0061).
       if (values.some((entry) => isDetailSlot(entry.slot))) continue;
-      const made = await detailFill(rt, run, authorized, operation.stepIndex);
+      let made: Awaited<ReturnType<typeof detailFill>>;
+      try {
+        made = await detailFill(rt, run, authorized, operation.stepIndex);
+      } catch (error) {
+        // As for every other slot: nothing went to the page yet.
+        if (!(error instanceof RemoteReadError)) throw error;
+        if (current(rt, run)) await expire(rt, run, operation);
+        return false;
+      }
       if (!current(rt, run)) return false;
       const handler = attemptPlan(run.recipe, run.metadata)?.[operation.stepIndex]?.handler;
       // A card number or PIN whose digits its groups cannot take is left to the

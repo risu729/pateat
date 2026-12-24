@@ -700,7 +700,7 @@ set to the ordinary login runtime. It supplies what the local vault does:
 - `fields` reads one value for a step of a running login. The runtime passes
   the login's page with the request, and the source checks it again before and
   after the exchange. Requests from anywhere else get no value yet. Examples are
-  a fill of personal details or a card, the popup's **Fill** and the shape of a
+  the popup's fills, which the managed build does not have, and the shape of a
   custom field that is offered for a new recipe.
 - [`sso`](../apps/extension/src/vault/recludat-sso.ts) reads the `SSO` fields
   and usernames that a sign-in through an identity provider compares. These
@@ -815,8 +815,10 @@ These cases are not done yet:
   [code or link sent to the person](adr/0084-passkeys-of-related-origins.md)
   instead of a passkey.
 - The vault timeout setting has no effect. The browser's host ends the launch.
-- A card fill and a fill of personal details get no value from the managed
-  vault.
+- The managed vault holds only logins. A login step that asks for a personal
+  detail gets it from the login item's own custom fields, such as the answer to
+  a secret question, but never from an identity, a card or a secure note. A card
+  fill finds no card.
 - Recludat refuses to read a custom field whose value is missing, not only
   empty. An item with such an `SSO` field cannot sign in through a provider or
   be the provider's account.
