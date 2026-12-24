@@ -567,8 +567,8 @@ with the plan check's code (such as `incompatible-role`).
   logged without elements or values. A code the model named but the judge's own
   checks refused (its source or the TOTP fill rule, before `addHandler`) is
   logged the same way, and its request log's result carries why as
-  `totpDropped`: its source when the page says it was sent to the person or
-  names another source (`source-sms`, `source-email`, `source-other`),
+  `totpDropped`, or as `sentCodeDropped` for one sent to the person: its source
+  when the page names another one (`source-other`),
   `unknown-field` or `unknown-submit` for an ID that is no element of the page,
   or `not-input`, `text-locator`, `not-code-field`, `code-too-short`,
   `several-code-fields`, `submit-not-button`, `submit-other-form` or
