@@ -856,7 +856,14 @@ test("a synced confirmation recipe fills the authenticated encrypted-vault accou
         const before = (await send(options, { version: 1, type: "login.probe.status" })) as {
           attempts: unknown[];
         };
-        const settings = await settingsRequest(options);
+        // The login saves its account as the site's default just after it completed.
+        let settings = await settingsRequest(options);
+        await expect
+          .poll(async () => {
+            settings = await settingsRequest(options);
+            return settings.snapshot.settings.siteDefaults;
+          })
+          .toHaveLength(1);
         await page.goto(`${site}/confirm-access`);
         await expect(page.locator("#verification-password")).toHaveValue("test_password");
         expect(
