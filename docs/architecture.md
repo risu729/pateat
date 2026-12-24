@@ -637,7 +637,7 @@ certificate. The managed build's Content Security Policy must allow the name.
 
 | Body | Answer |
 | --- | --- |
-| `{"op":"session"}` | `connectionId`, `userId`, `keyGeneration` and `region` of the launch |
+| `{"op":"session"}` | `connectionId`, `userId`, `keyGeneration` and either `region` (`us` or `eu`) or `server` (a Vaultwarden server's HTTPS origin) of the launch |
 | `{"op":"scan","previous":null}` | `{"kind":"scan","scan":"<id>"}`, or `unchanged` with the revision |
 | `{"op":"page","scan":"<id>","raw":"…"}` | `{"reply":"…"}` |
 | `{"op":"finish","scan":"<id>"}` | `{"revision":{…}}` of the complete scan |
