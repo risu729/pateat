@@ -1520,12 +1520,7 @@ still open on 2026-10-11.
   provider and the separate managed client. The
   [adapter](architecture.md#managed-browser-backend) accepts an injected
   transport through the managed client factory and has
-  [synthetic tests](../apps/extension/src/vault/recludat.test.ts). Before
-  enabling it, connect a separately packaged managed extension to an
-  authenticated host, inspect its dependency graph, permissions and logs,
-  and verify the full login and passkey bridges in a browser with the same
-  synthetic vault as the local extension. Include cancellation, page
-  replacement, restart, interrupted sync, key rotation and revocation.
+  [synthetic tests](../apps/extension/src/vault/recludat.test.ts).
   [Session tests](../apps/extension/src/vault/recludat-session.test.ts)
   cover catalog reuse on one injected connection. The
   [connection set](architecture.md#managed-catalog-sessions) and its
@@ -1534,13 +1529,17 @@ still open on 2026-10-11.
   [login source](../apps/extension/src/vault/recludat-login.ts) runs the
   ordinary login runtime on them with
   [synthetic hosts](../apps/extension/src/login/runtime-tests/managed-vault.test.ts).
-  For the first
-  managed version the owner chose the ordinary selection rules and saved
-  site defaults on 2026-12-21. Stop when they cannot identify one account.
+  For the first managed version the owner chose the ordinary selection rules and
+  saved site defaults on 2026-12-21. Stop when they cannot identify one account.
   [Issue 2190](https://github.com/risu729/pateat/issues/2190) tracks possible
   future delegation of that choice. The
-  [managed build](architecture.md#the-managed-build) fills a synthetic page in
-  Chromium. No result with a real account or in Lustret's container is claimed.
+  [managed build](architecture.md#the-managed-build) signs in on synthetic pages
+  in Chromium, also after a revoked vault, an interrupted sync, a new
+  enrollment, a replaced page and a stopped service worker. What it does not do
+  yet is listed there. Before it is used with a real account, inspect its
+  dependency graph, permissions and logs, and check in a browser that a
+  cancelled request ends its read and that passkeys act the same under those
+  conditions.
 - From the [external review](research/2026-10-13-external-review.md): a
   scheduled purge of the inference log, which since 2026-10-18 keeps every row
   one year (a trigger is a deployment change the owner approves); and syncing
