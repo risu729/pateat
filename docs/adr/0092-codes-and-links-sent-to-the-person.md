@@ -1420,3 +1420,12 @@ Tested with synthetic offers and pages, unit tests, component tests and a fake
 service only. The Claude Console mail of 2026-12-23 was read with the owner's
 permission (2026-12-24 15:23 UTC) to confirm its authenticated domain and that
 its link leads to the site with the token in the fragment; no link was opened.
+
+## Amendment 2026-12-24: a login that starts at the code page
+
+A mailed or texted code's page that opens without a login step of Pateat before
+it starts a login at the recipe's `sent-code` handler
+([ADR 0049](0049-start-at-a-later-step.md#amendment-2026-12-24-a-start-at-a-code-handler),
+owner, 14:59 UTC (23:59 JST)). No click leads to that page, so the wait is
+registered just before the code's fill, and its `since` is that moment: a mail
+the service was offered before is not taken.

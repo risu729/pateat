@@ -3,6 +3,7 @@ import {
   type LoginDocument,
   type LoginChooserRecipe,
   type LoginRecipe,
+  type StartHandlerKind,
 } from "@pateat/contracts";
 import {
   type Shown,
@@ -59,11 +60,11 @@ export type AdmitContext = {
   revised: boolean;
   start: { path: string } | undefined;
   /**
-   * The page shows only a recipe's `passkey` handler a login may start at (ADR 0049
-   * amendment of 2026-12-19): no first step, so `start` is unset. Once such a start is
-   * admitted, `start` is its path and `handler` the handler's index in `recipe`.
+   * The page shows only a recipe's handler a login may start at, of this kind (ADR 0049
+   * amendments of 2026-12-19 and 2026-12-24): no first step, so `start` is unset. Once such
+   * a start is admitted, `start` is its path and `handler` the handler's index in `recipe`.
    */
-  handlerStart?: { path: string };
+  handlerStart?: { path: string; kind: StartHandlerKind };
   handler?: number;
   signIn: { path: string; identifier?: true | undefined; passkey?: true | undefined } | undefined;
   shown: Shown | undefined;

@@ -20,6 +20,7 @@ import { probeRecipe } from "../dummy";
 import { explicitlyPicked, pagePermission } from "./page-permission";
 import { terminal } from "./attempt-state";
 import { codeUnsent, forgetSentCode } from "./sent-code";
+import { dropCodeStart } from "./code-start";
 import { admitConfirm, offersConfirmGeneration } from "./confirm-admit";
 import { admitRecipe } from "./admit-recipe";
 import type { AdmitContext } from "./admit-context";
@@ -114,6 +115,21 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
       : pageOff(rt, ctx.live, confirm, permission.source, ctx.shown?.amount);
   };
 
+  /**
+   * Whether the handler the page shows alone counts as a first step after a finished login
+   * (ADR 0062 A): a `passkey` one as a logout; a code one only on another document than the
+   * one a login ended signed in on, so a code refused, or asked for beside the page that
+   * login read, is never answered again by itself (ADR 0049 amendment of 2026-12-24).
+   */
+  const handlerReleases = (at: AdmitContext["handlerStart"], ended = ctx.recorded) =>
+    at !== undefined &&
+    (at.kind === "passkey" ||
+      (ended?.state === "authenticated" &&
+        !ended.unconfirmed &&
+        ended.document.documentId !== ctx.document.documentId))
+      ? at
+      : undefined;
+
   // Each decision sees the current context and picks after the preceding awaited effect.
   const recordStep = (phase: RecordPhase, seen: Omit<RecordSeen, "phase"> = {}, now = 0) =>
     nextRecordStep(
@@ -121,11 +137,13 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
       {
         frameId: ctx.document.frameId,
         documentId: ctx.document.documentId,
-        // A `passkey` handler shown alone counts only as a logout after a finished login
-        // (ADR 0062 A); it never ends a watched or stopped one (ADR 0049, 2026-12-19).
+        // A handler shown alone counts only as a logout after a finished login (ADR 0062
+        // A); it never ends a watched or stopped one (ADR 0049, 2026-12-19).
         showsFirstStep:
-          (ctx.start ?? (phase.startsWith("finished") ? ctx.handlerStart : undefined))?.path ===
-          ctx.live.path,
+          (
+            ctx.start ??
+            (phase.startsWith("finished") ? handlerReleases(ctx.handlerStart) : undefined)
+          )?.path === ctx.live.path,
         hasTopUrl: Boolean(ctx.live.topUrl),
         paused: ctx.paused,
         probe: probeMode && ctx.document.origin === rt.vars.origin,
@@ -227,6 +245,7 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
     const key = recordKey(tabId, ctx.document.origin);
     rt.attempts.delete(tabId);
     forgetSentCode(rt, login.id);
+    dropCodeStart(rt, login);
     const pick = rt.picked.get(tabId);
     const unpicked = pick?.attemptId === login.id && rt.picked.delete(tabId);
     const marks = startsAgain(login, unpicked, true) ? rt.restarts : rt.stoppedAsks;

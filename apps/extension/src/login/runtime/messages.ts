@@ -733,11 +733,12 @@ export async function incognitoClosed(rt: Runtime): Promise<void> {
   rt.sso.pauseIntents.clearPrivate();
   await rt.vars.sessionLoaded;
   let changed = false;
-  for (const [key, entry] of rt.relogins)
-    if (entry.incognito) {
-      rt.relogins.delete(key);
-      changed = true;
-    }
+  for (const kept of [rt.relogins, rt.codeStarts])
+    for (const [key, entry] of kept)
+      if (entry.incognito) {
+        kept.delete(key);
+        changed = true;
+      }
   if (changed) void quietly(rt, () => saveSession(rt));
   await Promise.all([
     rt.pauses.clearIncognito().catch(() => undefined),

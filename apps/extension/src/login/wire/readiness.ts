@@ -1,7 +1,9 @@
 import * as v from "valibot";
 import {
+  START_HANDLER_KINDS,
   isDetailSlot,
   loginTargetSchema,
+  type HandlerStart,
   type LoginStep,
   type LoginTarget,
 } from "@pateat/contracts";
@@ -33,11 +35,16 @@ export const loginReadinessSchema = v.strictObject({
    */
   later: v.optional(v.literal(true)),
   /**
-   * A recipe's `passkey` handler a new login may start at (ADR 0049 amendment of
-   * 2026-12-19): ready only while the page shows no visible writable text input, so a code
-   * page with its own Verify button never starts one.
+   * The kind of a recipe's handler a new login may start at (ADR 0049). A `passkey` one
+   * (amendment of 2026-12-19) is ready only while the page shows no visible writable text
+   * input, so a code page with its own Verify button never starts one. A `totp` or
+   * `sent-code` one (amendment of 2026-12-24) is ready only while its field, every input of
+   * a split one, is empty, the page's words name that code's source, `button` shows, no
+   * other text input shows and the page shows no amount.
    */
-  handler: v.optional(v.literal(true)),
+  handler: v.optional(v.picklist(START_HANDLER_KINDS)),
+  /** A code handler's button, shown but maybe disabled until the code is in. */
+  button: v.optional(loginTargetSchema),
   /**
    * The targets a later step started with its password alone drops (ADR 0049): ready only
    * while none of them shows writable, no other text input shares the password's form and
@@ -72,9 +79,13 @@ export function laterReadiness(entry: {
     ...(entry.absent?.length ? { absent: entry.absent } : {}),
   };
 }
-/** What a `passkey` handler a new login may start at waits for (ADR 0049 amendment of 2026-12-19). */
-export function handlerReadiness(step: LoginStep): LoginReadiness {
-  return { ...loginReadiness(step), handler: true };
+/** What a handler a new login may start at waits for (ADR 0049 amendments of 2026-12-19 and 2026-12-24). */
+export function handlerReadiness({
+  kind,
+  step,
+  button,
+}: Pick<HandlerStart, "kind" | "step" | "button">): LoginReadiness {
+  return { ...loginReadiness(step), handler: kind, ...(button ? { button } : {}) };
 }
 /**
  * Whether a fill of `slot` types the account's sign-in itself, its username or password,
@@ -123,9 +134,12 @@ export function loginReadiness(step: LoginStep): LoginReadiness {
  * password target matches an input marked `one-time-code` (issue #1413); `identifier`, the page shows
  * another identifier input; for a step started with its password alone, `absent`, a target
  * it drops shows writable, `form-input`, another text input shares the password's form,
- * or `new-password`, the form is marked for a new password; for a `passkey` handler a login
- * may start at, `text-input`, the page shows a writable text input (ADR 0049 amendment of
- * 2026-12-19).
+ * or `new-password`, the form is marked for a new password; for a handler a login may start
+ * at, `text-input`, the page shows a writable text input other than the handler's own (ADR
+ * 0049 amendment of 2026-12-19); for a code handler, `code`, its field is not empty or the
+ * page's words do not name the code's source, `approval`, they say the code approves
+ * something other than a sign-in, and `amount`, the page shows an amount (its amendment of
+ * 2026-12-24).
  */
 export const LATER_MISSES = [
   "target",
@@ -135,6 +149,9 @@ export const LATER_MISSES = [
   "form-input",
   "new-password",
   "text-input",
+  "code",
+  "approval",
+  "amount",
 ] as const;
 export type LaterMiss = (typeof LATER_MISSES)[number];
 export const shownLaterSchema = v.strictObject({

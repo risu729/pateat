@@ -1,5 +1,6 @@
 import * as v from "valibot";
 import {
+  SENT_CODE_HANDLER_SLOT,
   attemptPlan,
   codeKeywordAllowed,
   codeKeywordEntrySchema,
@@ -206,8 +207,9 @@ export function sentWaitOf(
  * Whether the plan step at `index` is the click that leads to a `sent-code` handler's page
  * (ADR 0092, "When it is registered"): the route's last step that submits, as a password
  * page's submit, in a login that may enter the handler after it, or the `sent` route's
- * press, which makes the site send its mail (delivery 8). A fill-only login, a sign-in
- * fill and a hand-off never reach it.
+ * press, which makes the site send its mail (delivery 8). A login that starts at the
+ * handler itself (ADR 0049 amendment of 2026-12-24) registers before its first step, the
+ * code's fill. A fill-only login, a sign-in fill and a hand-off never reach it.
  */
 export function leadsToSentCode(run: Execution, index: number): boolean {
   if (
@@ -217,6 +219,13 @@ export function leadsToSentCode(run: Execution, index: number): boolean {
     run.metadata.ssoHandoff === true
   )
     return false;
+  const { startHandler, startStep } = run.metadata;
+  if (
+    startHandler !== undefined &&
+    index === startStep &&
+    run.recipe.handlers?.[startHandler]?.kind === "sent-code"
+  )
+    return true;
   const plan = attemptPlan(run.recipe, run.metadata) ?? [];
   const submits = (entry: (typeof plan)[number] | undefined) =>
     entry !== undefined && entry.handler === undefined && loginStepEffect(entry.step) === "submit";
@@ -473,11 +482,14 @@ export async function sentCodeValue(
 }
 
 /**
- * The document refused to type the sent code (ADR 0092): the person typed into its inputs,
+ * The document refused to type the sent code (ADR 0092), or an authenticator app's code
+ * of a login that started at its page (ADR 0049): the person typed into its inputs,
  * no watch of their typing ran there, the page no longer says a code was sent, as after
- * the person switched it to an authenticator app's code, or the code holds a letter and
- * its input takes digits only (`code-letters`). The page is left to them as `challenge`,
- * and the code teaches nothing. False for another failure.
+ * the person switched it to an authenticator app's code, the code holds a letter and
+ * its input takes digits only (`code-letters`), or the page of a login that started there
+ * now asks for more than a sign-in's code (`code-page`) or names no authenticator app any
+ * more (`code-unnamed`). The page is left to them as `challenge`, and the code teaches
+ * nothing. False for another failure.
  */
 export async function sentCodeRefused(
   rt: Runtime,
@@ -490,7 +502,9 @@ export async function sentCodeRefused(
     detail !== "code-typed" &&
     detail !== "code-not-sent" &&
     detail !== "code-unwatched" &&
-    detail !== "code-letters"
+    detail !== "code-letters" &&
+    detail !== "code-page" &&
+    detail !== "code-unnamed"
   )
     return false;
   const wait = rt.sentCodes.get(run.metadata.id);
@@ -508,11 +522,17 @@ export async function sentCodeRefused(
               ? "not-sent"
               : detail === "code-letters"
                 ? "letters"
-                : "unwatched",
+                : detail === "code-page"
+                  ? "page"
+                  : "unwatched",
       });
   }
-  if (detail === "code-typed") reportWait(rt, run, "typed");
-  else reportWait(rt, run, "ended", { reason: detail.slice("code-".length) });
+  // An authenticator app's code waited for nothing: its login's own report says why.
+  const awaited =
+    operation.step.kind === "fill" &&
+    operation.step.fields.some((field) => field.slot === SENT_CODE_HANDLER_SLOT);
+  if (awaited && detail === "code-typed") reportWait(rt, run, "typed");
+  else if (awaited) reportWait(rt, run, "ended", { reason: detail.slice("code-".length) });
   await change(
     rt,
     run,

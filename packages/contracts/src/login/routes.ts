@@ -186,20 +186,36 @@ export function laterStartSteps(recipe: LoginRecipe): {
     }),
   );
 }
+/** The handler kinds a login may start at (`handlerStartSteps`). */
+export const START_HANDLER_KINDS = ["passkey", "totp", "sent-code"] as const;
+export type StartHandlerKind = (typeof START_HANDLER_KINDS)[number];
+/** Whether a login may start at a handler of this kind. */
+export const startsLogin = (kind: LoginHandler["kind"]): kind is StartHandlerKind =>
+  (START_HANDLER_KINDS as readonly string[]).includes(kind);
+/** A handler a login may start at: its index in the recipe's handlers and its elements. */
+export type HandlerStart = {
+  handler: number;
+  kind: StartHandlerKind;
+  /** Its first step: a `passkey` handler's click, or the fill of a code. */
+  step: LoginStep;
+  /** A code handler's button, clicked after the fill. */
+  button?: LoginTarget;
+};
 /**
  * The handlers a new login may start at when the page shows one of them and none of the
- * origin's recipes' first or later steps (ADR 0049 amendment of 2026-12-19): only
- * `passkey` handlers, each with its index in the recipe's handlers and its one click,
- * and only on a recipe with a `password` route, whose plan the login records. A `totp`,
- * `sent-code`, `authenticator` or `password` handler never starts one.
+ * origin's recipes' first or later steps: `passkey` handlers (ADR 0049 amendment of
+ * 2026-12-19) and the code handlers `totp` and `sent-code` (its amendment of 2026-12-24),
+ * only on a recipe with a `password` route, whose plan the login records. An
+ * `authenticator`, `password`, `detail` or `link` handler never starts one.
  */
-export function handlerStartSteps(
-  recipe: LoginRecipe,
-): { handler: number; step: Extract<LoginStep, { kind: "click" }> }[] {
+export function handlerStartSteps(recipe: LoginRecipe): HandlerStart[] {
   if (!passwordVariants(recipe).length) return [];
-  return (recipe.handlers ?? []).flatMap((handler, index) => {
+  return (recipe.handlers ?? []).flatMap((handler, index): HandlerStart[] => {
     const [step] = handlerSteps(handler);
-    return handler.kind === "passkey" && step?.kind === "click" ? [{ handler: index, step }] : [];
+    if (!step || !startsLogin(handler.kind)) return [];
+    const button =
+      handler.kind === "totp" || handler.kind === "sent-code" ? handler.target : undefined;
+    return [{ handler: index, kind: handler.kind, step, ...(button ? { button } : {}) }];
   });
 }
 /**

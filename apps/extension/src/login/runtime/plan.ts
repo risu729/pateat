@@ -374,7 +374,7 @@ export async function planFor(
      */
     later?: boolean;
     /**
-     * The login starts at a `passkey` handler its page shows alone (ADR 0049 amendment of
+     * The login starts at a handler its page shows alone (ADR 0049 amendment of
      * 2026-12-19): the first page's passkey button is not there either, and the variant's
      * steps never run, so the variant needs none of the values it fills.
      */

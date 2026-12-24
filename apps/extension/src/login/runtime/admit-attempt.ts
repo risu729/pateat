@@ -12,6 +12,7 @@ import type { ListMissReport } from "../wire";
 import { newId } from "@pateat/contracts/ids";
 import { fenceHandoff } from "./sso/handoff";
 import { handlerPlanMiss } from "./handler-start";
+import { askedByPerson, codeStartsHeld, holdCodeStarts } from "./code-start";
 import { quietly } from "./session-store";
 import { codeAwaitsClick, autoSubmitted } from "./steps";
 import { unsentCode } from "./sent-code";
@@ -106,8 +107,22 @@ export function startAttempt(
 ): { refused: Promise<Readiness> } | { metadata: LoginAttemptMetadata; policy?: undefined } {
   // A new login's plan carries the facts it chose its route with.
   if (!("facts" in plan)) return { refused: ctx.refuse("no-route") };
-  const handlerMiss = ctx.handler === undefined ? undefined : handlerPlanMiss(plan);
+  const startKind =
+    ctx.handler === undefined ? undefined : ctx.recipe.handlers?.[ctx.handler]?.kind;
+  const handlerMiss =
+    ctx.handler === undefined
+      ? undefined
+      : handlerPlanMiss(plan, startKind, { waits: rt.codeWaits !== undefined });
   if (handlerMiss) return { refused: ctx.refuse("no-route", `handler-start:${handlerMiss}`) };
+  // Another tab may have started one since this page was read; nothing waits from here to
+  // `holdCodeStarts` below (ADR 0049 amendment of 2026-12-24).
+  const codeStart = startKind === "totp" || startKind === "sent-code";
+  if (
+    codeStart &&
+    !askedByPerson(rt, ctx.document.tabId, ctx.manual !== undefined) &&
+    codeStartsHeld(rt, ctx.document.origin, ctx.incognito === true)
+  )
+    return { refused: ctx.refuse("not-started", "handler-held") };
   // A login that starts past the first page's passkey button (ADR 0049), for its record.
   const pastButton = !!ctx.later && !ctx.later.button && ctx.recipe.passkey !== undefined;
   // An account whose route is the passkey button that shows beside the later step
@@ -206,6 +221,9 @@ export function startAttempt(
     rt.begunIn.delete(old);
   }
   if (typedFor !== undefined) holdPassword(rt, metadata.id, typedFor);
+  // For a while no other login starts by itself at a code page of the site (ADR 0049
+  // amendment of 2026-12-24).
+  if (codeStart) holdCodeStarts(rt, metadata, ctx.incognito === true);
   // No listed account fits, and the list has no button for another one (ADR 0028).
   if (click === "none") metadata = transitionLoginAttempt(metadata, { type: "NOT_LISTED" });
   return { metadata };

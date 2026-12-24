@@ -8,7 +8,7 @@ import { parseLoginRecipe } from "./login/account";
 
 // Logins that start apart from a plain one: on a chooser's list (ADR 0028), only filling
 // while the tab asks for an account (ADR 0021 D), in a frame (ADR 0022), and after an
-// account switch, and at a passkey handler its page shows alone (ADR 0049).
+// account switch, and at a passkey or code handler its page shows alone (ADR 0049).
 
 const recipe = {
   id: "synthetic-starts",
@@ -71,8 +71,10 @@ describe("a login that starts at a passkey handler (ADR 0049 amendment of 2026-1
       pageKind: "sign-in",
       ...handled,
     });
-    // Only `passkey` handlers start a login; a code handler never does.
-    expect(handlerStartSteps(parsed).map(({ handler }) => handler)).toEqual([1]);
+    expect(handlerStartSteps(parsed).map(({ handler, kind }) => [handler, kind])).toEqual([
+      [0, "totp"],
+      [1, "passkey"],
+    ]);
     const metadata = createAttemptMetadata({
       timing: { since: 0, serviceMs: 0, networkMs: 0, personMs: 0, pageMs: 0 },
       id: "attempt-one",
@@ -100,7 +102,7 @@ describe("a login that starts at a passkey handler (ADR 0049 amendment of 2026-1
     expect(() => parseAttemptMetadata({ ...metadata, startHandler: 0 })).toThrow(
       "one at a handler enters it there",
     );
-    // Never a login that stops early or switches route.
+    // Never a login that stops early.
     expect(() =>
       createAttemptMetadata({
         timing: { since: 0, serviceMs: 0, networkMs: 0, personMs: 0, pageMs: 0 },
@@ -111,8 +113,139 @@ describe("a login that starts at a passkey handler (ADR 0049 amendment of 2026-1
         choice: { route: "password", variant: 0 },
         facts,
         document: { origin: parsed.origin, tabId: 1, frameId: 0, documentId: "document-one" },
-        startHandler: 0,
+        startHandler: 1,
+        stopAt: 2,
       }),
-    ).toThrow();
+    ).toThrow("Only a password login without a stop starts at a handler");
+  });
+});
+
+describe("a login that starts at a code handler (ADR 0049 amendment of 2026-12-24)", () => {
+  const id = (value: string) => ({ by: "id" as const, value });
+  const code = { kind: "totp" as const, path: "/login", field: id("code") };
+  const facts = { password: true, totp: true, passkey: false, discoverablePasskey: false };
+  const parse = (handlers: unknown[], parts: Record<string, unknown> = {}) =>
+    parseLoginRecipe({
+      version: 1,
+      revision: 1,
+      origin: "https://login.example",
+      pageKind: "sign-in",
+      ...recipe,
+      ...parts,
+      handlers,
+    });
+  const attempt = (parsed: ReturnType<typeof parse>, startHandler: number) =>
+    createAttemptMetadata({
+      timing: { since: 0, serviceMs: 0, networkMs: 0, personMs: 0, pageMs: 0 },
+      id: "attempt-one",
+      recipe: parsed,
+      policyRevision: 1,
+      account: { origin: parsed.origin, connectionId: "connection-one", itemId: "item-one" },
+      choice: { route: "password", variant: 0 },
+      facts,
+      document: { origin: parsed.origin, tabId: 1, frameId: 0, documentId: "document-one" },
+      startHandler,
+    });
+
+  it.each([
+    ["with its button", { ...code, target: id("go") }],
+    ["whose fill submits", code],
+  ])(
+    "keeps an attempt's limits in every order of events, at a totp handler %s",
+    { timeout: 120_000 },
+    (_, handler) => {
+      const { states, types, failures } = walk(
+        { ...recipe, handlers: [handler] },
+        { facts, startHandler: 0, focused: true },
+      );
+      expect(failures).toEqual([]);
+      expect(states).toBeGreaterThan(1900);
+      for (const type of ["MUTATION_INTENT", "VALUE_REJECTED", "WRONG_ACCOUNT"])
+        expect(types).toContain(type);
+    },
+  );
+
+  it("offers passkey, totp and sent-code handlers with their first step and button", () => {
+    const starts = handlerStartSteps(
+      parse(
+        [
+          { kind: "authenticator", path: "/login", target: id("use-app") },
+          { ...code, target: id("go") },
+          { kind: "password", path: "/login", target: id("use-password") },
+          { kind: "passkey", path: "/login", target: id("verify") },
+          { kind: "sent-code", path: "/sent", field: id("mailed"), channel: "email" },
+          {
+            kind: "detail",
+            path: "/detail",
+            fields: [{ detail: "member-id", target: id("member") }],
+            target: id("go"),
+          },
+          { kind: "link", path: "/link" },
+        ],
+        { sent: { path: "/login", target: id("next") } },
+      ),
+    );
+    expect(starts).toMatchObject([
+      {
+        handler: 1,
+        kind: "totp",
+        step: { kind: "fill", path: "/login", fields: [{ target: id("code") }] },
+        button: id("go"),
+      },
+      { handler: 3, kind: "passkey", step: { kind: "click", target: id("verify") } },
+      {
+        handler: 4,
+        kind: "sent-code",
+        step: { kind: "fill", path: "/sent", fields: [{ slot: "sent-code" }] },
+      },
+    ]);
+    // Only a code handler that names one has a button beside its first step.
+    expect(starts.map((start) => "button" in start)).toEqual([true, false, false]);
+  });
+
+  it("offers none for a recipe without a password route", () => {
+    // The start records the password route's plan, which such a recipe lacks.
+    const button = id("use-passkey");
+    const passkeyOnly = parse([{ ...code, target: id("go") }], {
+      slots: [],
+      steps: [{ kind: "click", path: "/login", target: button, purpose: "submit" }],
+      maxSubmissions: 1,
+      passkeyOnly: true,
+      passkey: { path: "/login", target: button },
+    });
+    expect(handlerStartSteps(passkeyOnly)).toEqual([]);
+  });
+
+  it("plans the code's fill and its button after the variant's steps it never runs", () => {
+    const parsed = parse([{ ...code, target: id("go") }]);
+    const metadata = attempt(parsed, 0);
+    expect(metadata).toMatchObject({
+      handlers: [{ index: 0, start: 4 }],
+      startStep: 4,
+      startHandler: 0,
+      stepIndex: 4,
+      stepCount: 6,
+    });
+    expect(attemptPlan(parsed, metadata)?.slice(4)).toMatchObject([
+      { handler: 0, step: { kind: "fill", effect: "prepare", fields: [{ target: id("code") }] } },
+      { handler: 0, step: { kind: "click", purpose: "submit", target: id("go") } },
+    ]);
+    expect(parseAttemptMetadata(metadata)).toEqual(metadata);
+  });
+
+  it("plans one fill that submits for a handler without a button", () => {
+    const parsed = parse([code]);
+    const metadata = attempt(parsed, 0);
+    expect(metadata).toMatchObject({ startStep: 4, startHandler: 0, stepIndex: 4, stepCount: 5 });
+    expect(attemptPlan(parsed, metadata)?.slice(4)).toMatchObject([
+      { handler: 0, step: { kind: "fill", effect: "submit", fields: [{ target: id("code") }] } },
+    ]);
+  });
+
+  it("refuses an authenticator handler, which only leads to a code", () => {
+    const parsed = parse([{ kind: "authenticator", path: "/login", target: id("use-app") }]);
+    expect(() => attempt(parsed, 0)).toThrow(
+      "Only a password login without a stop starts at a handler",
+    );
   });
 });

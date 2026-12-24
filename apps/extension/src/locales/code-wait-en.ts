@@ -47,6 +47,7 @@ export const codeWaitEn = {
   "the page changed before Pateat could type it": "the page changed before Pateat could type it",
   "it has letters but the page's code field takes digits only":
     "it has letters but the page's code field takes digits only",
+  "its page asked for more than a sign-in code": "its page asked for more than a sign-in code",
   "you stopped waiting for it": "you stopped waiting for it",
   "its tab was closed before Pateat could type it":
     "its tab was closed before Pateat could type it",

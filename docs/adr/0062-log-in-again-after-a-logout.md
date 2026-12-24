@@ -73,7 +73,10 @@ Amended on 2026-12-19 by
 (owner, 16:00 UTC, decision card "A: start from the passkey branch"): a recipe's
 `passkey` handler shown alone, which may start a login, counts in A as a first
 step shown again after a finished login. It never ends a watched login or
-releases a stopped one.
+releases a stopped one. Amended on 2026-12-24 by
+[ADR 0049](0049-start-at-a-later-step.md#amendment-2026-12-24-a-start-at-a-code-handler)
+(owner, 14:59 UTC): so does a `sent-code` or `totp` handler shown alone, but
+only after a login that ended `authenticated`, confirmed, in another document.
 
 Date: 2026-10-23
 

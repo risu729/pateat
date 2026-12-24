@@ -1,5 +1,5 @@
 import { SENT_CODE_HANDLER_SLOT } from "@pateat/contracts";
-import { comparableAccounts, fillShowsOther, formAccounts } from "../page/accounts";
+import { comparableAccounts, fillShowsOther, formAccounts, pageShowsOther } from "../page/accounts";
 import { formOf, queryAll } from "../page/shadow";
 import { writable } from "../page/target-state";
 import { keypadCovers, keypadOpen } from "../page/keypad";
@@ -21,6 +21,7 @@ import { maskedSecret } from "./inputs";
 import { askCharacters } from "./content-characters";
 import { sentCodeRefusal } from "./content-sent-code";
 import {
+  codeFillMiss,
   pagePath,
   accountWaitMs,
   accountReserveMs,
@@ -115,7 +116,9 @@ export async function fillStep(native: NativeStep, step: FillStep) {
       command.account.username = "";
     } else {
       const fill = { form, inputs: checked.inputs, username: command.account.username, masked };
-      const other = fillShowsOther(document, fill);
+      const other =
+        fillShowsOther(document, fill) ||
+        (command.codeStart !== undefined && pageShowsOther(document, fill.username, { masked }));
       command.account.username = fill.username = "";
       if (other) return checks.otherAccount(command);
     }
@@ -204,6 +207,13 @@ export async function fillStep(native: NativeStep, step: FillStep) {
       const sentCode = field.slot === SENT_CODE_HANDLER_SLOT;
       const refused = sentCode ? sentCodeRefusal(context, input) : undefined;
       if (refused) return fail("value-mismatch", refused);
+      // A login that started at this page types only what it could start for now: the page
+      // may have changed while the code was awaited (ADR 0049 amendment of 2026-12-24).
+      const startMiss =
+        command.codeStart && input instanceof HTMLInputElement
+          ? codeFillMiss(input, command.codeStart, command.code?.submit)
+          : undefined;
+      if (startMiss) return fail("value-mismatch", startMiss);
       const own = parts.get(input);
       const group = groups.get(input);
       const all = own ?? group?.members ?? [input];

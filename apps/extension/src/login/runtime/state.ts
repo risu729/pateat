@@ -27,6 +27,7 @@ import { type GenerationOutcome } from "./report";
 import {
   type PickedAccount,
   type PendingChoice,
+  type CodeStart,
   type Relogins,
   type EntryPress,
   type EntryBlock,
@@ -390,6 +391,12 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
    */
   const relogins = new Map<string, Relogins>();
 
+  /**
+   * By `reloginKey`: the site's last login that started at a code page,
+   * the oldest first (ADR 0049 amendment of 2026-12-24).
+   */
+  const codeStarts = new Map<string, CodeStart>();
+
   /** By tab: its sign-in entry press, kept until the tab closes (ADR 0031). */
   const entryPresses = new Map<number, EntryPress>();
 
@@ -608,6 +615,7 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
     ssoCancels,
     ssoHandoffs,
     relogins,
+    codeStarts,
     entryPresses,
     pressing,
     entryChecks,

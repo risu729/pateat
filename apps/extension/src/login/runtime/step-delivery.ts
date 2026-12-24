@@ -135,6 +135,13 @@ export function deliverStep(
       operationId: delivered.operationId,
       values: chosen,
     });
+  // The code's fill and press of a login that started at its handler (ADR 0049 amendment of
+  // 2026-12-24), not those of a handler it entered later.
+  const startKind =
+    ownHandler !== undefined && ownHandler === run.metadata.startHandler
+      ? run.recipe.handlers?.[ownHandler]?.kind
+      : undefined;
+  const codeStart = startKind === "sent-code" || startKind === "totp" ? startKind : undefined;
   const execute = () =>
     send(rt, run.live, {
       type: "login.execute",
@@ -142,10 +149,11 @@ export function deliverStep(
       values,
       ...(expected ? { account: expected } : {}),
       ...(accountAtPress ? { accountAtPress: true as const } : {}),
+      ...(codeStart ? { codeStart } : {}),
       ...(list ? { list } : {}),
       // One switch per tab: an attempt that follows a switch never clicks another.
       // A fill-only login never clicks, not even a switch (ADR 0021 D), nor does one
-      // that started at a `passkey` handler: another account ends it (ADR 0049).
+      // that started at a handler: another account ends it (ADR 0049).
       ...(expected &&
       run.metadata.startHandler === undefined &&
       !run.metadata.accountSwitched &&

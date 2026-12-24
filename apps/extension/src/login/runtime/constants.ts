@@ -9,6 +9,13 @@ export const RELOGIN_LIMIT = 2;
 export const RELOGIN_WINDOW_MS = 10 * 60_000;
 
 /**
+ * How long no other login starts by itself at a code page of a site after such a login
+ * started or ended (ADR 0049 amendment of 2026-12-24; for one that
+ * failed, owner 14:59 UTC).
+ */
+export const CODE_START_HOLD_MS = 10 * 60_000;
+
+/**
  * How long another tab's login that has not succeeded holds its origin after its record
  * last changed (ADR 0022, owner's choice on 2026-10-12).
  */

@@ -5,6 +5,8 @@ import {
   nearCodeHeadings,
   nearCodeTexts,
 } from "../observation/extract-near-text";
+import { queryAll } from "./shadow";
+import { buttonText, controlText, renderedText } from "./text";
 
 /**
  * Where the code `field` takes comes from, as its page's words say (`codeSourceOf`, ADR
@@ -18,16 +20,70 @@ import {
  * function: the texts are never sent or logged.
  */
 export function codeFieldSource(field: HTMLElement): CodeSource | undefined {
+  return codeSourceOf(codeFieldTexts(field));
+}
+
+/** The texts {@link codeFieldSource} reads. */
+function codeFieldTexts(field: HTMLElement): string[] {
   const description = nearCodeDescription(field);
   const input =
     field instanceof HTMLInputElement || field instanceof HTMLSelectElement ? field : undefined;
   const label = input && fieldLabel(input);
   const placeholder = field instanceof HTMLInputElement ? field.placeholder : "";
-  return codeSourceOf([
+  return [
     ...nearCodeTexts(field, (text) => text),
     ...(description ? [description] : []),
     ...nearCodeHeadings(field),
     ...(label ? [label] : []),
     ...(placeholder ? [placeholder] : []),
-  ]);
+  ];
+}
+
+/**
+ * Words, per language, that say a code approves something other than a sign-in: a transfer,
+ * payment, order or withdrawal, or a change to the account. In a sentence an English verb of
+ * a change counts only before a determiner, and "close" only with an account, so "the app
+ * you set up", "in order to" and "do not close this window" say nothing; a heading, title or
+ * button is short and names what the page is for, so there such a word counts alone
+ * (`purposeActions`). A language is added here, never a site.
+ */
+const otherActions =
+  /\b(?:transfer(?:s|ring)?|remit\w*|payments?|pay|payees?|beneficiar\w+|purchases?|withdraw\w*|transactions?|checkout|(?:send|sending)\s+(?:money|funds)|redeem\w*|(?<!\bin )orders?)\b|\b(?:(?:chang|updat|delet|remov|deactivat|disabl|enabl)(?:e|ing)|reset(?:ting)?|add(?:ing)?|turn(?:ing)?\s+o(?:n|ff))\s+(?:your|the|this|a|an|new|my)\b|\bclos(?:e|ing|ure)\s+(?:of\s+)?(?:(?:your|the|this|my)\s+)?account\b|\baccount\s+(?:deletion|closure|changes?)\b|\bapprov(?:e|ing)\s+(?:your|the|this|a|an)\s+(?!sign|log)|\bnew\s+(?:e-?mail|phone|mobile|password|address)\b|振り?込|送金|出金|決済|支払|購入|注文|取引|退会|解約|変更|再設定|削除|解除|無効化|発注|売却|申し?込|チャージ|引き?出し|(?<!(?:ログイン|サインイン)を?)承認(?!コード|番号)/iu;
+const purposeActions =
+  /\b(?:chang(?:e|ing)|updat(?:e|ing)|delet(?:e|ing|ion)|remov(?:e|ing|al)|clos(?:e|ing|ure)|deactivat(?:e|ion|ing)|disabl(?:e|ing)|enabl(?:e|ing)|reset(?:ting)?|add(?:ing)?|cancel(?:lation)?|recover(?:y|ing)?)\b/iu;
+/**
+ * Advice for a code the person did not ask for, as "If this wasn't you, change your
+ * password": what follows its clause says nothing of what the code is for
+ * (`notYou`), nor does advice on mail filters for a code that does not arrive
+ * (`mailSettings`).
+ */
+const mailSettings =
+  /(?:迷惑メール(?:設定|フィルタ|対策|防止)?|受信(?:設定|拒否|制限)|ドメイン指定(?:受信)?)[ー」』]*[のをご\s]*(?:設定[」』のをご\s]*)?(?:解除|変更)/gu;
+const notYou =
+  /(\bif\b[^.]{0,60}\b(?:wasn['']?t you|was not you|(?:didn['']?t|did not) (?:request|ask|try|sign|make))\b[^.]{0,80})\b(?:chang|updat|reset)\w*\s+your\s+password\b/giu;
+
+/**
+ * Whether the page of a code `field` says its code approves something other than a sign-in,
+ * for a login that starts there (ADR 0049 amendment of 2026-12-24): read from the page's
+ * title and first-level headings, the headings of the field's part of the page, the text of
+ * the code's `button`, and the texts {@link codeFieldSource} reads. Only this flag leaves
+ * the function.
+ */
+export function codeApprovesOther(field: HTMLElement, button?: Element): boolean {
+  const page = field.ownerDocument;
+  const folded = (text: string) => text.normalize("NFKC");
+  const purpose = [
+    page.title,
+    ...queryAll(page, "h1, [role~='heading' i][aria-level='1']").map(
+      (heading) => renderedText(heading, 300) ?? "",
+    ),
+    ...nearCodeHeadings(field),
+    (button && (buttonText(button) ?? controlText(button))) ?? "",
+  ].map(folded);
+  return (
+    purpose.some((text) => purposeActions.test(text) || otherActions.test(text)) ||
+    codeFieldTexts(field).some((text) =>
+      otherActions.test(folded(text).replace(notYou, "$1").replace(mailSettings, " ")),
+    )
+  );
 }

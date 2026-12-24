@@ -1,4 +1,14 @@
-import { sameLoginTarget, type LoginMarkerTarget, type LoginTarget } from "@pateat/contracts";
+import {
+  sameLoginTarget,
+  type LoginMarkerTarget,
+  type LoginTarget,
+  type StartHandlerKind,
+} from "@pateat/contracts";
+import { acceptsSecret } from "./inputs";
+import { identifierInput } from "../page/identifier-field";
+import { pageShowsAmount } from "../page/amount";
+import { codeApprovesOther, codeFieldSource } from "../page/code-source";
+import { splitCodeOf } from "../page/code-submission";
 import { autocompleteTokens, findTargets } from "../page/targets";
 import { closestAcross, formOf, queryAll, readingPage, shadowRoots } from "../page/shadow";
 import { openModals, readOwnInert } from "../page/text";
@@ -8,6 +18,7 @@ import {
   codeMarked,
   keyable,
   targetCheck,
+  targetState,
   writable,
 } from "../page/target-state";
 import { chooseOption, optionFor, type WantedOption } from "../page/select-option";
@@ -214,8 +225,82 @@ export function stepMiss(readiness: LoginReadiness): LaterMiss | undefined {
   if (readiness.later && credentialInputs(readiness.targets).identifier) return "identifier";
   // A `passkey` handler starts no login while the page shows a field to type text in, as
   // a code page beside its Verify button does (ADR 0049 amendment of 2026-12-19).
-  if (readiness.handler && typesText()) return "text-input";
+  if (readiness.handler === "passkey") return typesText() ? "text-input" : undefined;
+  if (readiness.handler) return codeStartMiss(readiness, readiness.handler);
   return readiness.absent ? passwordAloneMiss(readiness.targets, readiness.absent) : undefined;
+}
+/**
+ * Why no login starts at a code handler whose field is usable (ADR 0049 amendment of
+ * 2026-12-24): `code`, an input of the field holds something, as a code the person types, or
+ * the page's words do not say where this handler's code comes from; `target`, its button
+ * does not show; and what {@link codePageMiss} says of the page around the field.
+ */
+function codeStartMiss(
+  { targets, button }: LoginReadiness,
+  kind: Exclude<StartHandlerKind, "passkey">,
+): "code" | "target" | CodePageMiss | undefined {
+  const field = targets[0] && matches(targets[0])[0];
+  if (!(field instanceof HTMLInputElement)) return "target";
+  // A field the code's fill would refuse starts nothing.
+  if (!acceptsSecret(field, "otp")) return "code";
+  const inputs = splitCodeOf(field, writable) ?? [field];
+  if (inputs.some((input) => input.value !== "")) return "code";
+  if (codeFieldSource(field) !== (kind === "totp" ? "authenticator" : "sent")) return "code";
+  if (button && targetState(document, button, "shown") !== "unique") return "target";
+  return codePageMiss(field, button && matches(button)[0]);
+}
+/** Why the code of a login that started at `field` must not go in now, as a fixed code. */
+export function codeFillMiss(
+  field: HTMLInputElement,
+  kind: Exclude<StartHandlerKind, "passkey">,
+  button?: LoginTarget,
+): "code-typed" | "code-not-sent" | "code-unnamed" | "code-page" | undefined {
+  const inputs = splitCodeOf(field, writable) ?? [field];
+  if (inputs.some((input) => input.value !== "")) return "code-typed";
+  if (codeFieldSource(field) !== (kind === "totp" ? "authenticator" : "sent"))
+    return kind === "totp" ? "code-unnamed" : "code-not-sent";
+  return codePageMiss(field, button && matches(button)[0]) ? "code-page" : undefined;
+}
+export type CodePageMiss = "text-input" | "approval" | "amount";
+/**
+ * What makes the page of a code `field` more than a sign-in's, so that a login that starts
+ * there types and presses nothing (ADR 0049 amendment of 2026-12-24): `text-input`, it asks
+ * for something else too; `approval`, its words say the code approves something else, as a
+ * transfer or a changed address; `amount`, it shows an amount, as a payment to confirm.
+ * Read again just before the code goes in and before its button is pressed, since the code
+ * may come minutes after the start.
+ */
+export function codePageMiss(field: HTMLInputElement, button?: Element): CodePageMiss | undefined {
+  if (typesText(splitCodeOf(field, writable) ?? [field])) return "text-input";
+  if (codeApprovesOther(field, button)) return "approval";
+  return pageShowsAmount(document) ? "amount" : undefined;
+}
+/**
+ * What a login could start at on the page now: `step`, a first or later step or a list, or
+ * the kind of the handler that shows alone (ADR 0049). A step that names an element of a
+ * code handler that shows does not count: the page's words say the input takes a code, so
+ * another layout's step on the same input is not what it asks for, as on JAL, where one
+ * layout has a `totp` step on the mailed code's input (#2063).
+ */
+export function shownStart(
+  starts: readonly LoginReadiness[],
+): "step" | StartHandlerKind | undefined {
+  const shown = starts.filter(ready);
+  const code = shown.find((entry) => entry.handler && entry.handler !== "passkey");
+  // An email-first page may use the same locators and say it will send a code: it asks for
+  // the account.
+  const own =
+    code && !identifierInput(document)
+      ? [...code.targets, ...(code.button ? [code.button] : [])].flatMap((target) =>
+          matches(target),
+        )
+      : [];
+  const step = shown.some(
+    (entry) =>
+      !entry.handler &&
+      !entry.targets.some((target) => matches(target).some((element) => own.includes(element))),
+  );
+  return step ? "step" : (code ?? shown[0])?.handler;
 }
 /**
  * Whether a recipe's final `advance` click waits on a button the page keeps from clicks
@@ -321,14 +406,15 @@ const untyped: ReadonlySet<string> = new Set([
   "hidden",
 ]);
 /**
- * Whether the page shows a visible input to type text in, password and code inputs
- * included, or a visible textarea, either writable now.
+ * Whether the page shows a visible input to type text in other than `own`, password and
+ * code inputs included, or a visible textarea, either writable now.
  */
-function typesText(): boolean {
+function typesText(own: readonly HTMLInputElement[] = []): boolean {
   const shown = (element: HTMLElement) => presence(element) === "visible";
   return (
     queryAll<HTMLInputElement>(document, "input").some(
-      (input) => !untyped.has(input.type) && writable(input) && shown(input),
+      (input) =>
+        !own.includes(input) && !untyped.has(input.type) && writable(input) && shown(input),
     ) ||
     queryAll<HTMLTextAreaElement>(document, "textarea").some(
       (area) => !area.readOnly && !area.matches(":disabled") && shown(area),

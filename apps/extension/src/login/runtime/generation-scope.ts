@@ -61,7 +61,7 @@ export async function startsFor(rt: Runtime, documentOrigin: string): Promise<Lo
   // Later steps come after every first step, so the bound for the wire drops them first
   // (ADR 0049); a path several recipes start on keeps them, as another recipe may own them.
   const later = all.flatMap((start) => start.later ?? []);
-  // A `passkey` handler a login may start at comes last (ADR 0049 amendment of 2026-12-19).
+  // A handler a login may start at comes last (ADR 0049 amendment of 2026-12-19).
   const handlers = all.flatMap((start) => start.handlers ?? []);
   const unique = new Map(
     [...readiness, ...later, ...handlers].map((entry) => [JSON.stringify(entry), entry]),
