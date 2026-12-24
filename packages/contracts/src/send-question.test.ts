@@ -20,14 +20,14 @@ describe("a question whether to send a one-time code", () => {
     "以下のメールアドレスにワンタイムパスワードをお送りします。 メールアドレス：person1@example.com よろしいですか？",
     `${bank}\n※メールが届かない場合は、迷惑メール設定をご確認ください\n※届くまでに数分かかる場合があります`,
     "確認\n以下のメールアドレスに\nワンタイムパスワードを\nお送りします。\nよろしいですか？",
-    "Send a one-time code to your email? If you don't get the code, check your spam folder.",
+    "Send a one-time code to your email? If you don\u2019t get the code, check your spam folder.",
     "以下のメールアドレスに ワンタイムパスワードを お送りします。 よろしければ「はい」を押してください。",
     "ワンタイムパスワードを送信しますか?",
     "ワンタイムパスワードを送信してもよろしいですか？",
     "ご登録のメールアドレスに確認コードを送信します。\nよろしいでしょうか？",
     "選択された電話番号にSMSで認証コードを送信します。よろしいですか？ 090-****-1234",
     "We'll send a verification code to p***@transfer.example. Is that OK?",
-    "We'll send a one-time code to your phone number ending in 1234. Continue?",
+    "We\u2019ll send a one-time code to your phone number ending in 1234. Continue?",
     "Do you want us to send a verification code to this email address?",
     "Send a one-time passcode to ***-***-1234? Message and data rates may apply.",
     "We'll send a verification code by text message. Never share it with anyone. Is this correct?",
@@ -46,8 +46,8 @@ describe("a question whether to send a one-time code", () => {
     "ワンタイムパスワードを送信できませんでした。再度送信しますか？",
     "ワンタイムパスワードは送信されませんでした。もう一度送信しますか？",
     "We couldn't send your verification code. Send it again?",
-    "We can't send a verification code. Continue?",
-    "We don't send a verification code. Is that OK?",
+    "We can\u2019t send a verification code. Continue?",
+    "We don\u2019t send a verification code. Is that OK?",
     // The opposite.
     "ワンタイムパスワードの送信を中止します。よろしいですか？",
     "ワンタイムパスワードの送信をスキップします。よろしいですか？",
@@ -92,6 +92,7 @@ describe("a question whether to send a one-time code", () => {
     `${"メールアドレス".repeat(5000)}ん`,
     `メールが届かない場合は${"設定を確認し".repeat(5000)}`,
     " \n".repeat(20_000),
+    "%".repeat(50_000),
   ])("reads a long text at once", (text) => {
     const started = Date.now();
     expect(asksToSendCode(text)).toBe(false);
