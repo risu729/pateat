@@ -1,4 +1,5 @@
 import {
+  extendsRecipe,
   findChooserLayout,
   newLayoutKey,
   parseRecipeBranch,
@@ -20,10 +21,11 @@ import {
   type RecipeGenerationRequest,
   type RecipeGenerationResult,
   type StoredLoginRecipe,
+  type SyncRecipeChange,
 } from "@pateat/contracts";
 import { appendPageSteps, customSlotNames, type ValidatedGeneratedPage } from "@pateat/inference";
 import * as v from "valibot";
-import { type GenerationBackend } from "../backend";
+import { type GenerationBackend, type UnitSources } from "../backend";
 import { unavailable, failed } from "./responses";
 
 /** The route a branch name runs on a stored head: a layout's, or a chooser layout's branch's. */
@@ -61,6 +63,65 @@ export function stored(
       };
   }
   return written && v.is(storedLoginRecipeSchema, written) ? written : undefined;
+}
+/** A recipe's head that is no tombstone. */
+type ActiveHead = Extract<SyncRecipeChange, { state: "active" }>;
+/**
+ * Whether the route `branch` names is, on `head`, the one a login ran at `revision`, or
+ * that one with handlers or markers added since: a write of another layout, as another
+ * tab's page causes, changes the document's revision and not this layout, and does not
+ * stop a running login either (ADR 0060). A revision no longer kept is not.
+ */
+export async function runsBranch(
+  backend: GenerationBackend,
+  head: ActiveHead,
+  branch: string,
+  revision: number,
+): Promise<boolean> {
+  if (head.revision === revision) return true;
+  const ran = await backend.readRevision(head.recipeId, revision);
+  const before = ran?.state === "active" ? routeOf(ran.recipe, branch) : undefined;
+  const now = routeOf(head.recipe, branch);
+  return before !== undefined && now !== undefined && extendsRecipe(before, now);
+}
+/**
+ * Writes `next`, the route of `branch` with what a judgement added to it on `head`, at
+ * `head`'s next revision. A write that loses to one of another layout is made once more
+ * onto that newer revision while the judged route itself is unchanged there, as a
+ * continuation's is (ADR 0060), so the paid answer is kept. `undefined` when the recipe it
+ * makes is not valid.
+ */
+export async function writeJudged(
+  backend: GenerationBackend,
+  head: ActiveHead,
+  branch: string,
+  next: LoginRecipe,
+  sources: UnitSources,
+): Promise<Awaited<ReturnType<GenerationBackend["writeRecipe"]>> | undefined> {
+  const write = async (onto: ActiveHead) => {
+    const recipe = stored(onto.recipe, branch, { ...next, revision: onto.revision + 1 });
+    return (
+      recipe &&
+      (await backend.writeRecipe(
+        head.recipeId,
+        { version: 1, state: "active", expectedRevision: onto.revision, recipe },
+        { sources },
+      ))
+    );
+  };
+  const written = await write(head);
+  if (!written || written.ok || written.limited) return written;
+  const latest = await backend.readHead(head.recipeId);
+  if (latest?.state !== "active") return written;
+  const judged = routeOf(head.recipe, branch);
+  const now = routeOf(latest.recipe, branch);
+  const unchanged =
+    judged !== undefined &&
+    now !== undefined &&
+    extendsRecipe(judged, now) &&
+    now.handlers?.length === judged.handlers?.length &&
+    now.completion?.length === judged.completion?.length;
+  return unchanged ? ((await write(latest)) ?? written) : written;
 }
 /**
  * The key, language and creation time of a layout created now (ADR 0060): a language the

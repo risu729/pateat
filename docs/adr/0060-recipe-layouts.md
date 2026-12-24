@@ -48,6 +48,10 @@ recipe" for such a page. See
 [the amendment](#amendment-2026-11-18-the-same-form-on-another-path-starts-the-recipe-there).
 Amends [ADR 0013](0013-service-held-recipes-and-settings.md#recipe-lookup) and
 [ADR 0016](0016-recipe-generation-trigger.md#pages-where-no-recipe-starts).
+Amended on 2026-12-24 (by an agent, not confirmed by the owner;
+[#2048](https://github.com/risu729/pateat/issues/2048)): a page is judged after
+a write of another layout of its recipe. See
+[the amendment](#amendment-2026-12-24-a-page-is-judged-after-a-write-of-another-layout).
 
 Date: 2026-10-23
 
@@ -167,7 +171,9 @@ Added on 2026-11-04 (owner, 11:30 UTC, after
 - The attempt records the layout's key, and a resumed login loads the same
   layout. A newer revision whose projection of that layout is unchanged, or only
   adds handlers or markers, is taken over as before, so adding or removing
-  another layout does not stop a running login.
+  another layout does not stop a running login. Since 2026-12-24 it does not
+  stop the judgement of that login's page either
+  ([amendment](#amendment-2026-12-24-a-page-is-judged-after-a-write-of-another-layout)).
 - A login that starts at a later step
   ([ADR 0049](0049-start-at-a-later-step.md)) chooses among the layouts of the
   recipe that owns the step by how many of their later steps show, then the
@@ -708,3 +714,44 @@ still a new recipe" above records that.
   USI's. Not chosen by the owner's coordinator on 2026-11-19.
 - Copying the origin's other recipes' handlers into a newly generated recipe:
   fixes the code page only and still pays for a generation. Not chosen.
+
+## Amendment 2026-12-24: a page is judged after a write of another layout
+
+**Problem.** On 2026-12-12 in the owner's Chrome, a login on `https://muse.ai`
+([#2048](https://github.com/risu729/pateat/issues/2048)) ran the recipe's first
+layout, which its second page had just completed at revision 2 (17:48:43 UTC).
+Another page added a second layout, for the password form alone, at revision 3
+(17:48:49 UTC). Two seconds later the login's page after the password, Meta's
+authenticator app code page, was sent to the judge with revision 2, and the
+service answered `recipe-conflict`, since the head was at revision 3. The first
+layout was the same in both, but no `totp` handler was learned and the code
+stayed the person's.
+
+**Decision** (by an agent, not confirmed by the owner): the service compares the
+judged layout or chooser branch, not the document's revision. A page is judged
+when the route the login ran at its revision is the head's, or the head's only
+adds handlers or markers to it (`runsBranch`), the rule by which a running login
+takes over a newer revision. The page is then judged as one of the head's
+revision, and the extension takes over the revision the answer brings as before.
+When the judge names a handler the head already has for the page, as another
+login of the layout learned it meanwhile, the head's revision is the answer.
+A judgement whose own write loses to a write of another layout is written once
+more onto that newer revision while the judged route is unchanged there
+(`writeJudged`), as a continuation is.
+
+**Consequences.**
+
+- Two tabs of one site no longer cost each other a learned handler or marker.
+- A revision the service no longer keeps (the newest ten are) or whose layout
+  changed or is gone answers `recipe-conflict` as before.
+- A judgement whose write loses to one of its own layout during the model call,
+  or that finds the document changed between its checks and the call, still
+  leaves the page to the person; the next login is judged afresh or has the
+  handler.
+- Only the first login of an older revision per page and head is answered with
+  the head's handler. A later one is answered from the kept verdict, without a
+  revision, and leaves the code to the person; a login that starts then has the
+  handler.
+- Recipes generated on the device keep only their head, so a judgement there
+  still needs the head's revision. So does a return from an identity provider
+  ([ADR 0026](0026-sign-in-through-identity-providers.md)).

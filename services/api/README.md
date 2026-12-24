@@ -533,26 +533,30 @@ with the plan check's code (such as `incompatible-role`).
   when it cannot be learned, the answer is still `signed-in`), and a `challenge`
   adds no handler. `partial: true` says the description left out a disabled
   field that may not be a sign-in field
-  ([ADR 0029](../../docs/adr/0029-local-sign-in-state.md)). Another revision, or
-  a route the stored recipe lacks, answers `recipe-conflict`. The request never
-  names a `password` variant. On the `passkey` route, a page that shows a fill
-  field of any `password` variant on any path, or its button on its path or a
-  `password` route path, answers `not-judgeable`, and its path and every
-  `password` route path are login paths. A page that shows one of the route's
-  fill fields, of any variant (on any path), or the completion marker answers
-  `not-judgeable` before any model call. The login paths are the step paths of
-  every variant of the route and the recipe's handler paths, from the stored
-  recipe. The judge is told which candidates the recipe's own elements are
-  (`stepElements`). A `signed-in` marker passes `addCompletion` and is stored as
-  `completion` in the next revision; one it refuses only for the marker (such as
-  one of the recipe's own elements, a fifth marker or one it has) answers
-  `signed-in` without a change. A `challenge` verdict that names a security-key
-  or passkey button passes `addHandler` (a button of the page, not one that
-  registers, adds, sets up, turns on or manages a passkey, not a step, switch,
-  rejection or completion target, one handler per kind and path) and is stored
-  as a `passkey` handler in the next revision. A `challenge` verdict that names
-  a code the page does not say was sent to the person or comes from another
-  source (from an authenticator app, or with no source said; ADR 0027,
+  ([ADR 0029](../../docs/adr/0029-local-sign-in-state.md)). A revision whose
+  judged layout or branch has changed since other than by added handlers or
+  markers, one no longer kept, or a route the stored recipe lacks, answers
+  `recipe-conflict`; a write of another layout does not, and a `challenge`
+  that names a handler a newer head already has brings that revision
+  ([ADR 0060](../../docs/adr/0060-recipe-layouts.md#amendment-2026-12-24-a-page-is-judged-after-a-write-of-another-layout)).
+  The request never names a `password` variant. On the `passkey` route, a page
+  that shows a fill field of any `password` variant on any path, or its button
+  on its path or a `password` route path, answers `not-judgeable`, and its path
+  and every `password` route path are login paths. A page that shows one of the
+  route's fill fields, of any variant (on any path), or the completion marker
+  answers `not-judgeable` before any model call. The login paths are the step
+  paths of every variant of the route and the recipe's handler paths, from the
+  stored recipe. The judge is told which candidates the recipe's own elements
+  are (`stepElements`). A `signed-in` marker passes `addCompletion` and is
+  stored as `completion` in the next revision; one it refuses only for the
+  marker (such as one of the recipe's own elements, a fifth marker or one it
+  has) answers `signed-in` without a change. A `challenge` verdict that names a
+  security-key or passkey button passes `addHandler` (a button of the page, not
+  one that registers, adds, sets up, turns on or manages a passkey, not a step,
+  switch, rejection or completion target, one handler per kind and path) and is
+  stored as a `passkey` handler in the next revision. A `challenge` verdict that
+  names a code the page does not say was sent to the person or comes from
+  another source (from an authenticator app, or with no source said; ADR 0027,
   2026-10-13), in the only input of its form the TOTP fill rule accepts (not
   limited below 6 characters) or the first of 6 to 8 one-digit inputs, with a
   button of that form or in a form that shows none, passes `addHandler` too (a

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseLoginRecipe, type LoginStep } from "@pateat/contracts";
+import { createLoginBadge, memoryBadgeStorage, type LoginBadge } from "../badge";
 import type { LoginReport } from "../runtime/report";
 import { RESULT_CORRECTION_MS } from "../runtime/constants";
 const fake = await vi.hoisted(async () => (await import("./browser-fake")).createBrowserFake());
@@ -450,13 +451,14 @@ describe("production login document admission", () => {
             document: { tabId: number; documentId: string };
           }[];
         const relogins = () => fake.state.session["pateat.login-relogins.v1"];
-        const matched = (report?: (entry: LoginReport) => void) =>
+        const matched = (report?: (entry: LoginReport) => void, badge?: LoginBadge) =>
           harness(
             {},
             {
               allowedOrigins: [],
               uris: async () => ({ ok: true, data: both }),
               ...(report ? { report } : {}),
+              ...(badge ? { badge } : {}),
             },
           );
         const signedIn = async (
@@ -523,7 +525,14 @@ describe("production login document admission", () => {
           // showing again in the document the login completed in, soon after, means the
           // login did not sign in. The tab asks instead of logging in again.
           const report = vi.fn<(entry: LoginReport) => void>();
-          const h = matched(report);
+          const formShown = vi.fn();
+          const h = matched(report, {
+            ...createLoginBadge({
+              setBadge: async () => undefined,
+              storage: memoryBadgeStorage(),
+            }),
+            formShown,
+          });
           await signedIn(h);
           const before = steps().length;
           vi.setSystemTime(Date.now() + RESULT_CORRECTION_MS - 1_000);
@@ -539,6 +548,8 @@ describe("production login document admission", () => {
             reason: "sign-in-shown",
             corrected: true,
           });
+          // The popup says that the form still showed.
+          expect(formShown).toHaveBeenCalledExactlyOnceWith(1, true);
           // Its times went with the completion, and are not sent again.
           expect(attemptsLogged.at(-1)).not.toHaveProperty("times");
           expect(attemptsLogged.filter((entry) => entry.times !== undefined)).toHaveLength(1);
