@@ -9,8 +9,9 @@ export const RELOGIN_LIMIT = 2;
 export const RELOGIN_WINDOW_MS = 10 * 60_000;
 
 /**
- * How long no other login starts by itself at a code page of a site whose last such login
- * did not sign in (ADR 0049 amendment of 2026-12-24, owner 14:59 UTC).
+ * How long no other login starts by itself at a code page of a site after such a login
+ * started, or ended without signing in (ADR 0049 amendment of 2026-12-24; for one that
+ * failed, owner 14:59 UTC).
  */
 export const CODE_START_HOLD_MS = 10 * 60_000;
 

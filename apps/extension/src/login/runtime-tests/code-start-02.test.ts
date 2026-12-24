@@ -97,6 +97,20 @@ describe("a code the site refuses at a login's start (ADR 0049 amendment of 2026
       expect(status()).toMatchObject([{ state: "watching", outcome: "challenge" }]);
     }, 20_000);
 
+    it("does not end signed in while a loader shows in place of the code page", async () => {
+      vi.useFakeTimers();
+      // The press hides the form for a while, and the marker shows alone in the loaded page.
+      shows("/verify", marked, { confirm: { path: "/verify", shown: ["authenticated"] } });
+      await begin();
+      await until(() => executes().length === 2);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(["awaiting-result", "reconciling"]).toContain(status()[0]?.["state"]);
+      fake.state.present = new Set(marked);
+      await until(() => status()[0]?.["state"] === "watching");
+      expect(status()).toMatchObject([{ outcome: "challenge", submissions: 1 }]);
+      expect(executes()).toHaveLength(2);
+    }, 20_000);
+
     it("does not answer the refused code again on the tab's next page", async () => {
       vi.useFakeTimers();
       refuses(marked);
@@ -166,7 +180,7 @@ describe("a code the site refuses at a login's start (ADR 0049 amendment of 2026
         await until(() => status()[0]?.["state"] !== "reconciling");
         expect(status()).toMatchObject([{ state: "authenticated" }]);
         expect(status()[0]).not.toHaveProperty("unconfirmed");
-        expect(holds()).toEqual([]);
+        expect(holds()).toHaveLength(1);
       }, 20_000);
 
       it("is left to the person once it loaded with the code's field", async () => {
@@ -191,7 +205,7 @@ describe("a code the site refuses at a login's start (ADR 0049 amendment of 2026
         expect(status()).toMatchObject([{ state: "watching", document: { documentId: "next" } }]);
         fake.state.loaded = true;
         await until(() => status()[0]?.["state"] === "authenticated");
-        expect(holds()).toEqual([]);
+        expect(holds()).toHaveLength(1);
       }, 20_000);
     });
 

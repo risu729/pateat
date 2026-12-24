@@ -109,8 +109,9 @@ export async function waitFor(
 /**
  * The field of the code page a login started at (ADR 0049 amendment of 2026-12-24). A site
  * may ask a signed-in person for a code, so its signed-in marker shows before the code went
- * in and proves nothing by itself: such a login is signed in only by the whole sign-in
- * state of a loaded page (`signInState`), which reads `asksCodeAgain`.
+ * in and proves nothing by itself: such a login is signed in only by the sign-in state of
+ * its settled page (`signInState`), which reads `asksCodeAgain`, never at once, as a loader
+ * may show for a while in place of the code page that comes back.
  */
 export function startCodeField(run: Execution): LoginMarkerTarget | undefined {
   const { startHandler } = run.metadata;
@@ -442,6 +443,7 @@ export async function reconcile(
       continued !== "qualified" &&
       !answering &&
       !advancingToStop(run.metadata) &&
+      !startCodeField(run) &&
       (await signedInAtOnce(rt, run))
     )
       await change(rt, run, {

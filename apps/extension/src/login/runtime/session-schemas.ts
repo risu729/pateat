@@ -59,8 +59,7 @@ export const ASK_FILLS_KEY = "session:pateat.login-ask-fills.v1";
 export const RELOGINS_KEY = "session:pateat.login-relogins.v1";
 
 /**
- * Sites where a login started at a code page and did not sign in yet, by site and
- * incognito, so no other starts there by itself for a while (ADR 0049 amendment of
+ * Sites where a login started at a code page a short time ago, by site and incognito, so no other starts there by itself for a while (ADR 0049 amendment of
  * 2026-12-24).
  */
 export const CODE_STARTS_KEY = "session:pateat.login-code-starts.v1";

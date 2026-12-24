@@ -284,7 +284,14 @@ describe("a code that approves something other than a sign-in (ADR 0049 amendmen
   it.each([
     ["Please do not close this window.", false],
     ["If this wasn't you, change your password.", false],
+    ["If this wasn't you or you did not make this request, change your password.", false],
     ["承認コードを入力してください", false],
+    ["ログインを承認するため、コードを入力してください", false],
+    ["届かない場合は、迷惑メール設定を解除してください", false],
+    ["受信設定を変更してください", false],
+    ["Enter it to approve this request.", true],
+    ["Enter it to confirm your new email address.", true],
+    ["売却の確認のため、コードを入力してください", true],
     ["If you did not request this transfer, call us.", true],
     ["If you did not request this transfer, change your password.", true],
   ])("reads a sentence at the field by what it says of the code: %s", (sentence, other) => {

@@ -9,12 +9,12 @@ import type { Runtime } from "./state";
 // A login that starts at a code page (ADR 0049 amendment of 2026-12-24) has no step before
 // it that a site's own limits or the re-login guard (ADR 0062) would count, so a refused
 // code whose page shows again, or opens in another tab, could be answered over and over.
-// The site is held from the moment such a login starts until one signs in.
+// The site is held for a time from the moment such a login starts.
 
 const keyOf = (origin: string, incognito: boolean) =>
   reloginKey(siteOf(origin) ?? origin, incognito);
 
-/** Whether another login started at a code page of the origin's site and did not sign in. */
+/** Whether another login started at a code page of the origin's site a short time ago. */
 export function codeStartsHeld(rt: Runtime, origin: string, incognito: boolean): boolean {
   const held = rt.codeStarts.get(keyOf(origin, incognito));
   const age = held ? Date.now() - held.at : -1;
@@ -50,20 +50,20 @@ export function holdCodeStarts(
 }
 
 /**
- * Ends the hold of a login that signed in, confirmed, and starts its time again, once, for
- * one that left its page to the person and for one that ended otherwise. Called with every
- * report of a login, so with each way it ends.
+ * Starts a hold's time again, once, for a login that left its page to the person and for one
+ * that ended without signing in, confirmed. One that signed in keeps the hold of its start: a
+ * site that asks a signed-in person for a code looks signed in all the while, so a refused
+ * code could read as a sign-in and be submitted again. Called with every report of a login,
+ * so with each way it ends.
  */
 export function codeStartEnded(rt: Runtime, login: LoginAttemptMetadata): void {
   if (login.startHandler === undefined) return;
   const [key, held] = holdOf(rt, login.id) ?? [];
   if (key === undefined || !held) return;
-  if (login.state === "authenticated" && !login.unconfirmed) rt.codeStarts.delete(key);
-  else {
-    const left = terminal(login) ? "ended" : login.watch ? "watched" : undefined;
-    if (!left || held.left === "ended" || held.left === left) return;
-    rt.codeStarts.set(key, { ...held, left, at: Date.now() });
-  }
+  if (login.state === "authenticated" && !login.unconfirmed) return;
+  const left = terminal(login) ? "ended" : login.watch ? "watched" : undefined;
+  if (!left || held.left === "ended" || held.left === left) return;
+  rt.codeStarts.set(key, { ...held, left, at: Date.now() });
   void quietly(rt, () => saveSession(rt));
 }
 

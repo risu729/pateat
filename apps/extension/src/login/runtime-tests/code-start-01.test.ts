@@ -273,13 +273,17 @@ describe("the site's hold after a login that started at a code page (ADR 0049 of
     20_000,
   );
 
-  it("ends once the login signed in", async () => {
+  it("lasts 10 minutes from the start of a login that signed in", async () => {
     const run = start([used]);
     expect(await run.handlerHello("sent-code", inTab(1, "first"))).toEqual({ ok: true });
     await settled({ state: "authenticated" });
-    expect(fake.state.session["pateat.login-code-starts.v1"]).toEqual([]);
     shows("/verify", codePage);
-    expect(await run.handlerHello("sent-code", inTab(2, "second"))).toEqual({ ok: true });
+    pass(9);
+    await run.handlerHello("sent-code", inTab(2, "second"));
+    expect(refusals(run.reports)).toContain("not-started handler-held");
+    expect(executed()).toHaveLength(2);
+    pass(2);
+    expect(await run.handlerHello("sent-code", inTab(2, "third"))).toEqual({ ok: true });
     await vi.waitFor(() => expect(executed()).toHaveLength(4));
   }, 20_000);
 

@@ -567,11 +567,11 @@ the 2026-12-19 amendment hold, with these differences:
 4. **Signed-in markers.** They keep a `totp` handler from starting, as a
    `passkey` one, but not a `sent-code` one, since a site may ask a signed-in
    member for a mailed code. Nor does a marker alone end such a login
-   `authenticated`: only the sign-in state of a loaded page does ([ADR
-   0029](0029-local-sign-in-state.md)), in which the code field the login
-   started at, shown on whatever path, counts as a code page still asking. So a
-   refused code whose page asks again with that field ends no login
-   `authenticated`.
+   `authenticated`: only the sign-in state of its settled page does
+   ([ADR 0029](0029-local-sign-in-state.md)), never at once, in which the code
+   field the login started at, shown on whatever path, counts as a code page
+   still asking. So a refused code whose page asks again with that field ends no
+   login `authenticated`.
 5. **The account.** It is the one a new login would use, never a choice among
    several. For `totp` the item must make a code. For `sent-code` a paired
    service must be there to bring it. Before the code goes in, the item's
@@ -579,14 +579,17 @@ the 2026-12-19 amendment hold, with these differences:
    first headings and its header and navigation; another account ends the login
    `wrong-account` with nothing typed and no switch pressed. The address the
    code was mailed to is compared as well, as for any sent code (ADR 0092).
-6. **After a failure.** From the start of such a login until one signs in,
-   confirmed, no other starts by itself at a code page of the registrable site,
-   in any tab of the same normal or incognito session, for 10 minutes; a login
-   that ended otherwise, or left its page to the person, starts the 10 minutes
-   again. One that ended while it still waited for its first code, as after a
-   reload, submitted nothing and holds nothing: the page starts again once (ADR
-   0092 amendment of 2026-12-24). The hold is read again as the login starts, so
-   of two tabs opened together one starts. The hold outlives a stopped worker. A
+6. **After a start.** For 10 minutes from the start of such a login no other
+   starts by itself at a code page of the registrable site, in any tab of the
+   same normal or incognito session; a login that ended without signing in,
+   confirmed, or left its page to the person, starts the 10 minutes again. One
+   that signed in keeps the 10 minutes of its start, stricter than the card
+   said: a site that asks a signed-in member for a code looks signed in all the
+   while, so a refused code could be read as a sign-in and be submitted again.
+   One that ended while it still waited for its first code, as after a reload,
+   submitted nothing and holds nothing: the page starts again once (ADR 0092
+   amendment of 2026-12-24). The hold is read again as the login starts, so of
+   two tabs opened together one starts. The hold outlives a stopped worker. A
    login the person asks for in the popup is not held, and neither is one that
    starts at a first step or a `passkey` handler.
 7. **After a finished login.** In the tab of a finished login a code page counts

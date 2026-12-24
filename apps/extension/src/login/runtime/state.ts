@@ -392,7 +392,7 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
   const relogins = new Map<string, Relogins>();
 
   /**
-   * By `reloginKey`: the site's last login that started at a code page and did not sign in,
+   * By `reloginKey`: the site's last login that started at a code page,
    * the oldest first (ADR 0049 amendment of 2026-12-24).
    */
   const codeStarts = new Map<string, CodeStart>();

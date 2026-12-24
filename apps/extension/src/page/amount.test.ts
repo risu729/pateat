@@ -57,6 +57,7 @@ describe("pageShowsAmount (ADR 0049 amendment of 2026-12-24)", () => {
     "1,000 PLN",
     "100 kr",
     "合計 500",
+    "ご請求額：500",
   ])("finds the amount %s", (text) => {
     expect(page(`<p>${text}</p>`)).toBe(true);
   });
@@ -70,6 +71,9 @@ describe("pageShowsAmount (ADR 0049 amendment of 2026-12-24)", () => {
     "Call 0120-000-000, 24 hours",
     "3 poundings, 5 eurostars",
     "Windows 11 CADence",
+    "© 2026 ALL RIGHTS RESERVED",
+    "a total of 5 attempts",
+    "通信料金がかかる場合があります。コードは10分間有効です。",
     "10万人が利用",
   ])("finds none in: %s", (text) => {
     expect(page(`<p>${text}</p>`)).toBe(false);

@@ -22,7 +22,7 @@ import type { Runtime } from "./state";
  * handlers of one recipe alone show, and no signed-in marker of the origin's recipes shows,
  * which a site that mails a code to a signed-in person may show beside it. A code handler
  * also starts nothing on a path a `confirm` recipe starts on (ADR 0035), nor while an
- * earlier code start of the site that did not sign in holds it (`codeStartsHeld`), unless
+ * earlier code start of the site holds it (`codeStartsHeld`), unless
  * the person asked for this login. Then `recipe`, `handler`, `start` and, when several
  * layouts' handlers show, `layoutChoices` are set, and the login is planned as any new one
  * (`handlerPlanMiss`). Otherwise the page is not started, and why is logged as

@@ -693,7 +693,7 @@ export async function watchPage(rt: Runtime, run: Execution, routed = false): Pr
         return;
       }
     }
-    const signedIn = await signedInAtOnce(rt, run);
+    const signedIn = !startCodeField(run) && (await signedInAtOnce(rt, run));
     if (!watching()) return;
     if (signedIn) {
       await authenticated();
