@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { typeValue } from "./enter-value";
-import { blurElement, focusElement } from "./focus";
+import { blurElement, focusElement, followFocus } from "./focus";
 import { pressElement } from "./script-url-click";
 
 /** Closed shadow roots, which a content script reaches through `dom.openOrClosedShadowRoot`. */
@@ -116,6 +116,200 @@ describe("focusElement and blurElement", () => {
     unfocusedWindow();
     expect(await typeValue(shown, "me@example.com", setter)).toBeUndefined();
     expect(sent.value).toBe("me@example.com");
+  });
+
+  it("sends the events of a focus move the page makes when a field is full", async () => {
+    document.body.innerHTML = `<input id="a" maxlength="2"><input id="b">`;
+    const [a, b] = [...document.querySelectorAll("input")] as [HTMLInputElement, HTMLInputElement];
+    a.addEventListener("keyup", () => {
+      if (a.value.length === 2) b.focus();
+    });
+    unfocusedWindow();
+    const events = record(a, b);
+    expect(await typeValue(a, "12", setter)).toBeUndefined();
+    expect(events).toEqual([
+      "focus@a",
+      "focusin@a",
+      "blur@a",
+      "focusout@a",
+      "focus@b",
+      "focusin@b",
+    ]);
+    expect(document.activeElement).toBe(b);
+  });
+
+  it("sends the events of a focus move the page makes in a timer", async () => {
+    document.body.innerHTML = `<input id="a"><input id="b">`;
+    const [a, b] = [...document.querySelectorAll("input")] as [HTMLInputElement, HTMLInputElement];
+    a.addEventListener("keyup", () => {
+      if (a.value.length === 2) setTimeout(() => b.focus(), 0);
+    });
+    unfocusedWindow();
+    const events = record(a, b);
+    expect(await typeValue(a, "12", setter)).toBeUndefined();
+    expect(events.filter((event) => event.endsWith("@a"))).toEqual([
+      "focus@a",
+      "focusin@a",
+      "blur@a",
+      "focusout@a",
+    ]);
+  });
+
+  it("sends no second event for a page's focus move while Chrome sends them", async () => {
+    document.body.innerHTML = `<input id="a"><input id="b">`;
+    const [a, b] = [...document.querySelectorAll("input")] as [HTMLInputElement, HTMLInputElement];
+    a.addEventListener("input", () => {
+      if (a.value.length === 2) b.focus();
+    });
+    const events = record(a, b);
+    expect(await typeValue(a, "12", setter)).toBeUndefined();
+    expect(events).toEqual([
+      "focus@a",
+      "focusin@a",
+      "blur@a",
+      "focusout@a",
+      "focus@b",
+      "focusin@b",
+    ]);
+  });
+
+  it("does not keep a typed value a page encodes as its field is left", async () => {
+    document.body.innerHTML = `<input id="a" maxlength="4"><input id="b">`;
+    const [a, b] = [...document.querySelectorAll("input")] as [HTMLInputElement, HTMLInputElement];
+    a.addEventListener("keyup", () => {
+      if (a.value.length === 4) b.focus();
+    });
+    a.addEventListener("focusout", () => {
+      setter.call(a, "8317");
+    });
+    unfocusedWindow();
+    expect(await typeValue(a, "1234", setter)).toBe("refused");
+    expect(a.value).toBe("8317");
+  });
+
+  it("sends them in place, before the next key", async () => {
+    document.body.innerHTML = `<input id="a"><input id="b">`;
+    const [a, b] = [...document.querySelectorAll("input")] as [HTMLInputElement, HTMLInputElement];
+    unfocusedWindow();
+    const events = record(a, b);
+    a.addEventListener("keydown", () => events.push("keydown@a"));
+    a.addEventListener("keyup", () => events.push("keyup@a"));
+    a.addEventListener("input", () => {
+      if (a.value.length === 1) b.focus();
+    });
+    expect(await typeValue(a, "12", setter)).toBeUndefined();
+    expect(events).toEqual([
+      "focus@a",
+      "focusin@a",
+      "keydown@a",
+      "blur@a",
+      "focusout@a",
+      "focus@b",
+      "focusin@b",
+      "keyup@a",
+      "keydown@a",
+      "keyup@a",
+    ]);
+  });
+
+  it.each([
+    ["at once", (move: () => void) => move()],
+    ["in a timer", (move: () => void) => setTimeout(move, 0)],
+  ])("sends them for a move the page's change handler makes %s", async (_when, run) => {
+    document.body.innerHTML = `<input id="a"><input id="b">`;
+    const [a, b] = [...document.querySelectorAll("input")] as [HTMLInputElement, HTMLInputElement];
+    a.addEventListener("change", () => run(() => b.focus()));
+    unfocusedWindow();
+    const events = record(a, b);
+    expect(await typeValue(a, "12", setter)).toBeUndefined();
+    expect(events).toEqual([
+      "focus@a",
+      "focusin@a",
+      "blur@a",
+      "focusout@a",
+      "focus@b",
+      "focusin@b",
+    ]);
+  });
+
+  it("sends them for a move the page makes as the old text is cleared", async () => {
+    document.body.innerHTML = `<input id="a" value="old"><input id="b">`;
+    const [a, b] = [...document.querySelectorAll("input")] as [HTMLInputElement, HTMLInputElement];
+    a.addEventListener("input", () => {
+      if (a.value === "") b.focus();
+    });
+    unfocusedWindow();
+    const events = record(a, b);
+    expect(await typeValue(a, "12", setter)).toBeUndefined();
+    expect(events).toEqual([
+      "focus@a",
+      "focusin@a",
+      "blur@a",
+      "focusout@a",
+      "focus@b",
+      "focusin@b",
+    ]);
+  });
+
+  it("sends no blur to a field the page's own handler kept from taking focus", async () => {
+    document.body.innerHTML = `<input id="a"><input id="b"><input id="c">`;
+    const [a, b, c] = [...document.querySelectorAll("input")] as [
+      HTMLInputElement,
+      HTMLInputElement,
+      HTMLInputElement,
+    ];
+    a.addEventListener("keyup", () => {
+      if (a.value.length === 2) b.focus();
+    });
+    a.addEventListener("focusout", () => c.focus());
+    unfocusedWindow();
+    const events = record(a, b, c);
+    expect(await typeValue(a, "12", setter)).toBeUndefined();
+    expect(events).toEqual([
+      "focus@a",
+      "focusin@a",
+      "blur@a",
+      "focusout@a",
+      "focus@c",
+      "focusin@c",
+    ]);
+  });
+
+  it("sends a blur to a field whose own focus handler moves focus on", async () => {
+    document.body.innerHTML = `<input id="a"><input id="b"><input id="c">`;
+    const [a, b, c] = [...document.querySelectorAll("input")] as [
+      HTMLInputElement,
+      HTMLInputElement,
+      HTMLInputElement,
+    ];
+    a.addEventListener("keyup", () => {
+      if (a.value.length === 2) b.focus();
+    });
+    b.addEventListener("focusin", () => c.focus());
+    unfocusedWindow();
+    const events = record(a, b, c);
+    expect(await typeValue(a, "12", setter)).toBeUndefined();
+    expect(events).toEqual(
+      ["a", "b", "c"].flatMap((id) =>
+        ["focus", "focusin", "blur", "focusout"]
+          .map((type) => `${type}@${id}`)
+          .slice(0, id === "c" ? 2 : 4),
+      ),
+    );
+  });
+
+  it("sends nothing for a move into another frame that took this page's focus", () => {
+    document.body.innerHTML = `<input id="a">`;
+    const a = document.getElementById("a") as HTMLInputElement;
+    a.focus();
+    const events = record(a);
+    const hasFocus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    const follow = followFocus();
+    a.blur();
+    hasFocus.mockReturnValue(false);
+    follow();
+    follow();
+    expect(events).toEqual(["blur@a", "focusout@a"]);
   });
 
   it("blurs a field inside a shadow root", async () => {
