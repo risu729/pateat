@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { startLoginFixture } from "../login-server";
+import { startRedirectHops } from "../sso-redirect-server";
 import { startSyncService } from "../sync-service";
 import { withVaultProfile } from "../vault-fixture";
 import { sendToBackground as send } from "../background-message";
@@ -27,6 +28,14 @@ export function registerRecipeLearning({
       const fixture = await startLoginFixture(0, { password });
       const claude = syntheticClaude();
       const service = await startSyncService({ claude: claude.answer });
+      // `script-url` and `script-form` post to a redirect, whose follow-up `serveSite` cannot
+      // route; without a server it waits on a DNS lookup of the synthetic host and fails.
+      const hops = await startRedirectHops([new URL(site).hostname]);
+      hops.serve(async (url) => {
+        if (url.pathname !== "/account") return { status: 404, body: "Unexpected destination" };
+        const response = await fetch(`${fixture.origin}${url.pathname}${url.search}`);
+        return { status: response.status, body: await response.text() };
+      });
       try {
         await withVaultProfile(
           async (open, externalRequests) => {
@@ -97,12 +106,13 @@ export function registerRecipeLearning({
                 attempts: [{ state: "authenticated", outcome: "authenticated", submissions: 1 }],
               });
             expect(claude.prompts).toHaveLength(2);
-            // Only the routed site and the loopback service were contacted by the browser.
+            // Only the synthetic site, served locally, and the loopback service were contacted.
             expect([...new Set(externalRequests)].sort()).toEqual(["https://127.0.0.1", site]);
           },
-          { args: ["--ignore-certificate-errors"] },
+          { args: hops.args },
         );
       } finally {
+        await hops.close();
         await service.close();
         await fixture.close();
       }

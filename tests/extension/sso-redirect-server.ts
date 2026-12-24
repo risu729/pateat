@@ -12,7 +12,7 @@ export type RedirectHops = {
   /** Browser arguments that send the synthetic sites' network requests to this server. */
   args: string[];
   /** Answers the requests that reach the network, as the follow-up of a redirect does. */
-  serve(answer: (url: URL) => HopAnswer): void;
+  serve(answer: (url: URL) => HopAnswer | Promise<HopAnswer>): void;
   close(): Promise<void>;
 };
 
@@ -42,15 +42,21 @@ export async function startRedirectHops(hosts: readonly string[]): Promise<Redir
       "-out",
       join(directory, "cert.pem"),
     ]);
-    let answer: ((url: URL) => HopAnswer) | undefined;
+    let answer: ((url: URL) => HopAnswer | Promise<HopAnswer>) | undefined;
     const server = createServer(
       {
         key: await readFile(join(directory, "key.pem")),
         cert: await readFile(join(directory, "cert.pem")),
       },
-      (request, response) => {
+      async (request, response) => {
         const url = new URL(request.url ?? "/", "https://" + request.headers.host);
-        const reply = answer?.(url) ?? { status: 404, body: "<h1>Unexpected destination</h1>" };
+        let reply: HopAnswer | undefined;
+        try {
+          reply = await answer?.(url);
+        } catch (error) {
+          reply = { status: 500, body: `<h1>Synthetic site failed</h1><p>${String(error)}</p>` };
+        }
+        reply ??= { status: 404, body: "<h1>Unexpected destination</h1>" };
         response.writeHead(reply.status, {
           "content-type": "text/html; charset=utf-8",
           ...(reply.location ? { location: reply.location } : {}),
