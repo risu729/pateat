@@ -1,0 +1,199 @@
+import { fillRoles, SPLIT_CODE_LENGTH, type ObservedCandidate, isCodeField } from "./candidate";
+
+/**
+ * The inputs of a code split into one input per digit that `field` is one of (ADR 0027,
+ * owner decision 2026-10-12 19:21 UTC), in page order, when each has an attribute or
+ * visible-name locator: every fill-role input of its form that {@link isCodeField} accepts,
+ * when each takes one character (`maxlength` 1) and there are 4 to 8, counting those the
+ * first says the description leaves out (`digits`; {@link splitCodeLength}); or every
+ * fill-role input of its form, 6 to 8, when the first declares no `maxlength` and each is an
+ * `unmarkedDigit` (ADR 0027 amendment of 2026-11-07, as Epic Games' six inputs are, and
+ * Notion's of 2026-11-04; amendment of 2026-12-11: the first need not be marked
+ * `one-time-code`, as on SNAR, where none is). Undefined for any other field.
+ */
+export function splitCodeInputs(
+  page: { candidates: ObservedCandidate[] },
+  field: ObservedCandidate,
+): ObservedCandidate[] | undefined {
+  const located = (inputs: ObservedCandidate[], min: number) =>
+    splitCodeLength(inputs) >= min &&
+    splitCodeLength(inputs) <= SPLIT_CODE_LENGTH.max &&
+    inputs.includes(field) &&
+    inputs.every((input) => input.target.by !== "text");
+  // An input of a secret's chosen characters is no digit of a code (ADR 0091).
+  const typed = page.candidates.filter(
+    (candidate) =>
+      candidate.group === field.group &&
+      (fillRoles as readonly string[]).includes(candidate.role) &&
+      candidate.characters === undefined,
+  );
+  const inputs = typed.filter((candidate) => isCodeField(candidate));
+  if (
+    located(inputs, SPLIT_CODE_LENGTH.sent) &&
+    inputs.every((input, at) => input.maxLength === 1 && (at === 0 || input.digits === undefined))
+  )
+    return inputs;
+  // A code split into inputs that declare no `maxlength`, as the extension's
+  // `splitCodeInputs` reads it (ADR 0027 amendments of 2026-11-04, 2026-11-07 and
+  // 2026-12-11): every fill-role input of the form, the first without a `maxlength`,
+  // whether or not it is marked `one-time-code`.
+  const first = typed[0];
+  return first !== undefined &&
+    first.maxLength === undefined &&
+    located(typed, SPLIT_CODE_LENGTH.totp) &&
+    typed.every(unmarkedDigit)
+    ? typed
+    : undefined;
+}
+
+/**
+ * How many inputs a split code has, from those of it the page describes in page order: as
+ * many, or as many as its first says when nothing names some of them alone (`digits`).
+ */
+export const splitCodeLength = (inputs: readonly ObservedCandidate[]): number =>
+  Math.max(inputs.length, inputs[0]?.digits ?? 0);
+
+/**
+ * The page's first code field: the first input {@link isCodeField} accepts, or else the
+ * first input of a code split into one input per digit ({@link splitCodeInputs}), as
+ * SNAR's six `inputmode="numeric"` inputs without `maxlength` or `autocomplete` are (ADR
+ * 0027 amendment of 2026-12-11): its texts tell where the code comes from, as a single
+ * code field's do. Else the page's only tel input the judge may name a code field
+ * ({@link judgedCodeInput}), whatever text inputs it shows, as Zenn's
+ * `<input type="tel" placeholder="1234-5678">` (ADR 0092 amendment of 2026-12-18): its
+ * texts are carried too, while a text input's are not, as a page's only text input is as
+ * often a search box. Undefined on a page with none of these.
+ */
+export function firstCodeField(page: {
+  candidates: ObservedCandidate[];
+}): ObservedCandidate | undefined {
+  const tels = page.candidates.filter(
+    (candidate) => candidate.role === "tel" && judgedCodeInput(candidate),
+  );
+  return (
+    page.candidates.find(isCodeField) ??
+    page.candidates.find((candidate) => splitCodeInputs(page, candidate)?.[0] === candidate) ??
+    (tels.length === 1 ? tels[0] : undefined)
+  );
+}
+
+/**
+ * A digit input of a code split into inputs that may declare no `maxlength`, as the
+ * extension's `unmarkedDigit` reads one (ADR 0027 amendment of 2026-11-04): a text input
+ * with `inputmode="numeric"`, or a tel or number input, that declares no `maxlength` or 1
+ * and whose `autocomplete` names nothing but `off` or `one-time-code`.
+ */
+function unmarkedDigit(candidate: ObservedCandidate): boolean {
+  return (
+    (candidate.maxLength === undefined || candidate.maxLength === 1) &&
+    (candidate.autocomplete === undefined ||
+      candidate.autocomplete === "off" ||
+      candidate.autocomplete === "one-time-code") &&
+    (candidate.role === "tel" ||
+      candidate.role === "number" ||
+      (candidate.role === "text" && candidate.inputMode === "numeric"))
+  );
+}
+
+/**
+ * A text input with no `inputmode` or one of `text` or `numeric`, that declares no
+ * `maxlength` or one of 6 to 10, and whose `autocomplete` names nothing or only `off` (ADR
+ * 0027 amendments of 2026-11-07, 2026-11-08 and 2026-11-21), as HCP Cloud's "Enter your
+ * one-time code", Supabase's "Authentication code" and ImmiAccount's
+ * `<input id="authenticationCode" maxlength="6">` are, or a tel input that declares no
+ * `maxlength`, as Zenn's sent code's `<input type="tel" placeholder="1234-5678">` (ADR 0092
+ * amendment of 2026-12-18): a `totp` or `sent-code` handler's code field when
+ * the judge names it, though {@link isCodeField} does not count it as a code input
+ * anywhere else. The extension's TOTP fill rule takes it the same way (`acceptsSecret`).
+ */
+export function judgedCodeInput(candidate: ObservedCandidate): boolean {
+  if (candidate.autocomplete !== undefined && candidate.autocomplete !== "off") return false;
+  // A tel input with no `maxlength`, as Zenn's code field (ADR 0092 amendment of
+  // 2026-12-18); one with a `maxlength` of 1 to 10 is a code field anywhere (`isCodeField`).
+  if (candidate.role === "tel")
+    return candidate.maxLength === undefined && candidate.characters === undefined;
+  return (
+    candidate.role === "text" &&
+    (candidate.inputMode === undefined ||
+      candidate.inputMode === "text" ||
+      candidate.inputMode === "numeric") &&
+    (candidate.maxLength === undefined || (candidate.maxLength >= 6 && candidate.maxLength <= 10))
+  );
+}
+
+/**
+ * Whether `field` and `button` of this page may be a `totp` handler's code field and the
+ * button that submits it (ADR 0027): a fill-role input located by an attribute or its
+ * visible name (ADR 0037) that
+ * {@link isCodeField} or {@link judgedCodeInput} accepts, either with at least 6 characters
+ * when it limits them and the only such input in its form, or the first of a code split
+ * into one input per digit ({@link splitCodeInputs}), at least 6, or 4 for a `sent-code`
+ * handler (`sent`, ADR 0027 amendment of 2026-12-24), which the executor fills one digit
+ * per input; and a button of that form, or no button on a page that submits the code once
+ * it is in (ADR 0027 amendment of 2026-10-23). The judge and the recipe assembly both check
+ * this.
+ */
+export function isTotpCode(
+  page: { candidates: ObservedCandidate[] },
+  field: ObservedCandidate,
+  button: ObservedCandidate | undefined,
+  options?: { sent?: boolean },
+): boolean {
+  return totpCodeRefusal(page, field, button, options) === undefined;
+}
+
+/**
+ * Why {@link isTotpCode} refuses `field` and `button`, for the log, or undefined when it
+ * accepts them: the field is no fill-role input (`not-input`), is located by its text
+ * (`text-locator`), is no code input (`not-code-field`), limits the code below 6
+ * characters, or splits one below 6 without `sent` (`code-too-short`), is one of several
+ * code inputs of its form that are no split code, or not the first of one
+ * (`several-code-fields`), or the button is no button (`submit-not-button`) or not of the
+ * field's form (`submit-other-form`). Without a button, the field's form must show none
+ * (`submit-unnamed`): a form with a button is taken to submit the code with it, so a code
+ * typed there without its click would wait for the person.
+ */
+export function totpCodeRefusal(
+  page: { candidates: ObservedCandidate[] },
+  field: ObservedCandidate,
+  button: ObservedCandidate | undefined,
+  { sent = false }: { sent?: boolean } = {},
+): string | undefined {
+  if (!(fillRoles as readonly string[]).includes(field.role)) return "not-input";
+  if (field.target.by === "text") return "text-locator";
+  if (!isCodeField(field) && !judgedCodeInput(field)) return "not-code-field";
+  const split = splitCodeInputs(page, field);
+  if (split) {
+    if (split[0] !== field) return "several-code-fields";
+    if (!sent && splitCodeLength(split) < SPLIT_CODE_LENGTH.totp) return "code-too-short";
+  } else {
+    if (field.maxLength !== undefined && field.maxLength < 6) return "code-too-short";
+    // A field taken only as the judge named it counts the inputs taken so as code inputs
+    // too.
+    const judged = !isCodeField(field);
+    if (
+      page.candidates.some(
+        (other) =>
+          other !== field &&
+          other.group === field.group &&
+          (isCodeField(other) || (judged && judgedCodeInput(other))),
+      )
+    )
+      return "several-code-fields";
+  }
+  if (!button)
+    return field.group !== undefined &&
+      page.candidates.some(
+        (candidate) => candidate.role === "button" && candidate.group === field.group,
+      )
+      ? "submit-unnamed"
+      : undefined;
+  if (button.role !== "button") return "submit-not-button";
+  if (button.group !== field.group) return "submit-other-form";
+  return undefined;
+}
+
+/** Whether the page shows an input the executor would fill a TOTP code into. */
+export function showsCodeField(observation: { candidates: ObservedCandidate[] }): boolean {
+  return observation.candidates.some(isCodeField);
+}
