@@ -49,18 +49,19 @@ async function byDeadline<T>(running: Promise<T>, deadline: AbortSignal): Promis
 /**
  * Asks whether a mail's or SMS's sender is the waiting page's site (ADR 0092, Matching,
  * step 4), through the service's model path: Clef first, Claude when Clef does not answer
- * (ADR 0083), with the owner's credential, call slots, spend stops and the judge's model
- * choices. The request holds only masked text (`maskSource`). Claude's `yes` comes with the
- * words that name the site (`codeSourceKeywords`), Clef's with none.
+ * `yes` (ADR 0083; ADR 0092, amendment of 2026-12-24), with the owner's credential, call
+ * slots, spend stops and the judge's model choices. The request holds only masked text
+ * (`maskSource`). Claude's `yes` comes with the words that name the site
+ * (`codeSourceKeywords`), Clef's with none.
  *
  * With `learnKeywords`, for a wait whose site has no learned keyword on the source's
  * channel, and while the service can ask Clef through its binding, Claude is asked beside
  * Clef (ADR 0092, Learned senders and keywords), once Clef's request holds a call slot, so
  * that the extra call never takes the last slot from the one that decides; in the same
  * budget, under the same credential, slot and spend rules, and logged as its own row. Clef's
- * sure answer still decides, and its `yes` takes Claude's keywords only when Claude also
- * answered `yes` before `deadline`; otherwise it comes with none. When Clef does not answer,
- * Claude's answer decides, as it would after Clef.
+ * `yes` decides, and takes Claude's keywords only when Claude also answered `yes` before
+ * `deadline`; otherwise it comes with none. Without Clef's `yes`, Claude's answer decides,
+ * as it would after Clef; a Claude call that found no free slot is asked again then.
  *
  * Each request log row keeps the site, the title, the channel, the answer and how many
  * keywords came, never the sender, subject, text or the keywords themselves. Answers
@@ -143,11 +144,13 @@ export async function askCodeSource(
   void decided.then(() => settleClaude(undefined));
   const sure = answerOf(await byDeadline(decided, deadline));
   if (deadline.aborted) return undefined;
-  if (sure?.answer === "yes") {
-    const named = answerOf(await byDeadline(claude, deadline));
+  const beside = await byDeadline(claude, deadline);
+  const named = answerOf(beside);
+  if (sure?.answer === "yes")
     return { answer: "yes", keywords: named?.answer === "yes" ? named.keywords : [] };
-  }
-  if (sure) return sure;
-  // Clef did not answer: Claude, already asked, decides, as it would after Clef.
-  return answerOf(await byDeadline(claude, deadline));
+  // Without Clef's `yes`, Claude, already asked, decides, as it would after Clef. When the
+  // owner's other calls left it no slot, it is asked again now that Clef's is free.
+  if (beside?.status === "unavailable" && beside.reason === "busy")
+    return answerOf(await byDeadline(ask(call), deadline));
+  return named;
 }

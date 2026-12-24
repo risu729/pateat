@@ -226,14 +226,15 @@ time.
      site: the site, the title, the sender and the text with every code and link
      replaced by `[code]` and `[link]`; the answer is `yes`, `no` or `unclear`,
      and only `yes` matches. Clef answers first and Claude when Clef does not
-     ([ADR 0083](0083-clef-first-for-sign-in-forms.md)). With `yes` Claude also
-     quotes up to three words of what it read that name the site, which the
-     extension learns as keywords; Clef's yes-or-no answer names none. So while
-     the wait's site has no learned keyword on the source's channel, Claude is
-     asked beside Clef, at the same time and in the same budget: Clef's sure
-     answer still decides, and its `yes` takes Claude's keywords only when
-     Claude also answered `yes` in time; when Clef abstains or fails, that
-     Claude call decides, with no second one. Once the site has a keyword on the
+     answer `yes` ([ADR 0083](0083-clef-first-for-sign-in-forms.md);
+     [amendment of 2026-12-24](#amendment-2026-12-24-only-clefs-yes-decides)).
+     With `yes` Claude also quotes up to three words of what it read that name
+     the site, which the extension learns as keywords; Clef's yes-or-no answer
+     names none. So while the wait's site has no learned keyword on the source's
+     channel, Claude is asked beside Clef, at the same time and in the same
+     budget: Clef's `yes` decides, and takes Claude's keywords only when Claude
+     also answered `yes` in time; without it that Claude call decides, with no
+     second one unless it found no free slot. Once the site has a keyword on the
      channel, Clef is asked alone first, as before. fumi waits at most 5,000 ms
      for an offer, so the models get at most 3,500 ms; past that the source does
      not match. The inference log keeps each call's answer and how many keywords
@@ -447,10 +448,12 @@ fumi's docs are silent; not confirmed by the owner:
   pass, from naming another recipient. The owner accepted this weaker check over
   a flag or a fumi change (2026-12-12 09:53 UTC).
 - **The model check runs under the judge role**: the judge's model choices,
-  Clef's threshold of 0.7 for yes (0.3 or less is no, between asks Claude), and
-  a log row with role `judge` and an empty recipe, rather than a third role in
-  the model configuration and its settings page. The row keeps the site, the
-  title and the channel besides the answer; never the sender, subject or text.
+  Clef's threshold of 0.7 for yes (0.3 or less was no until the
+  [amendment of 2026-12-24](#amendment-2026-12-24-only-clefs-yes-decides);
+  anything less than 0.7 now asks Claude), and a log row with role `judge` and
+  an empty recipe, rather than a third role in the model configuration and its
+  settings page. The row keeps the site, the title and the channel besides the
+  answer; never the sender, subject or text.
 - **Masking**: the sender, subject and text are NFKC-normalized first, as fumi's
   extractor reads them, so a code in full-width digits is masked too. Every URL
   in the text, not only fumi's links (also HTML-escaped or percent-coded
@@ -805,7 +808,10 @@ the split between what is learned and what is read come from it:
   the Workers AI binding asks Claude alone, whose answer has its keywords
   anyway. The cost is one Claude call per source the check asks about, until the
   site and channel have a keyword; a `no` Clef was sure of does not wait for it,
-  and its call still ends, charged and logged.
+  and its call still ends, charged and logged. Since the
+  [amendment of 2026-12-24](#amendment-2026-12-24-only-clefs-yes-decides)
+  Clef gives no `no`: Claude decides when Clef was asked and did not answer
+  `yes`, and is asked once more when its call beside Clef found no free slot.
 - **What is learned and what is read**: the stored list, a wait's keywords and a
   sealed value check a keyword's shape only (`codeKeywordShaped`: NFKC, 2 to 40
   characters, a letter, no control character, no `[code]` or `[link]`). The rule
@@ -1158,3 +1164,35 @@ a new login from the first step once, as after a challenge (ADR 0027, amended
 restart, or that used an account the person picked or switched to, asks and
 fills only instead. The worker that restarted and the code the person typed keep
 the reading of the amendment of 2026-12-20, as does a code page in a frame.
+
+## Amendment 2026-12-24: only Clef's yes decides
+
+**Problem.** On 2026-12-15 at 20:11:40 UTC in the owner's Chrome, a JAL login
+([#2063](https://github.com/risu729/pateat/issues/2063)) waited for its mailed
+code on `jal.co.jp`, and a source that neither the site's domain nor anything
+learned tied to the site went to the model check. Clef put the sender being the
+site at 0.0952, a `no`, while Claude, asked beside it for keywords, answered
+`yes` with one keyword. Clef's sure answer decided, so the code did not match,
+and the log shows the person typing one.
+
+**Decision** (by an agent, not confirmed by the owner): only Clef's `yes` (0.7
+or more) answers the check. Below that Claude decides, the `no` range (0.3 or
+less) included. While the site has no learned keyword on the channel, that is
+the Claude call already running beside Clef, made again when the owner's other
+calls left it no slot; afterwards Claude is asked once Clef has answered. Both
+stay within the same 3,500 ms. The request log still keeps Clef's
+probability; the row's outcome is now `abstained` for a low one.
+
+**Why.** A wrong `no` leaves the person to type the code and teaches neither the
+sender nor a keyword, so it repeats at each login. Claude already decided every
+source Clef was unsure of, so a code given to the wrong site needs no new kind
+of error, only one of Claude's. In a paid run on 2026-12-24 (about
+$0.04, under the owner's standing approval of small benchmark runs) of ten
+synthetic masked messages, `claude-opus-5-5` at low effort answered `yes` for
+five of the six meant to come from the site, two shaped as JAL's among them, and
+for none of the four from another company or an unnamed sender. Clef was not
+measured in that run, for want of a valid token.
+
+**Consequences.** A source Clef gives a low probability costs one Claude call
+once the site has a keyword; before that the call was made anyway. An offer that
+does not match is answered up to one Claude call later, within the budget.

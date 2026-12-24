@@ -1129,8 +1129,8 @@ run of whitespace, hyphens or dashes, dots or middle dots (`482 913`,
 service's model path under the judge role, with the owner's call slots, spend
 stops and Claude credential (an owner without one gets no call): Clef first
 through the Workers AI binding with one yes-or-no question (yes at a probability
-of 0.7 or more, no at 0.3 or less, Claude in between), then Claude with the
-judge's model choices, answering `yes`, `no` or `unclear` and, with `yes`, up to
+of 0.7 or more; below that Claude answers), then Claude with the judge's
+model choices, answering `yes`, `no` or `unclear` and, with `yes`, up to
 three `keywords` that name the site, copied from the masked sender or subject of
 a mail or the masked sender or first line of an SMS (`createCodeSourceDecider`
 and `createCodeSourceJudge` in `packages/inference/src/code-source.ts`).
@@ -1142,14 +1142,14 @@ than Latin; no `[code]` or `[link]`; not a generic word of its stop list). Clef
 gives none, so while the wait's site has no learned keyword on the source's
 channel (`learnKeywords` of `modelQuestions`), Claude is asked beside Clef in
 the same budget, once Clef's request holds a call slot, under the same
-credential, slot and spend rules and logged as its own row: Clef's sure answer
-still decides, and its `yes` takes Claude's keywords only when Claude also
-answered `yes` in the budget; when Clef abstains or fails, that Claude call
-decides, with no second one. Only `yes` matches. An answer after the budget, a
-failure or an unavailable call does not, and a call still running then goes on
-in `waitUntil`, so it is charged and logged. Its request log row has the role
-`judge`, the check's own prompt versions, the origin `https://<site>`, an empty
-path and recipe, and as its request only the instructions and
+credential, slot and spend rules and logged as its own row: Clef's `yes`
+decides, and takes Claude's keywords only when Claude also answered `yes` in the
+budget; without it that Claude call decides, with no second one unless it found
+no free slot. Only `yes` matches. An answer after the budget, a failure or an
+unavailable call does not, and a call still running then goes on in `waitUntil`,
+so it is charged and logged. Its request log row has the role `judge`, the
+check's own prompt versions, the origin `https://<site>`, an empty path and
+recipe, and as its request only the instructions and
 `{ check: "code-source", site, title, channel }`: the result and the answer are
 kept, with how many keywords came, never the sender, subject, text, a keyword or
 a code. Two waits the model answers `yes` for are both made ambiguous, and so

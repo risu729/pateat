@@ -169,8 +169,9 @@ type Run = { model: string; input: { state: unknown; questions: Record<string, u
 export const fakes = {
   runs: [] as Run[],
   /** Clef's yes probability, or what its binding does instead. */
-  clef: 0.95 as number | "fail" | (() => Promise<unknown>),
-  claude: "yes",
+  clef: 0.95 as number | "fail" | ((input: Run["input"]) => Promise<unknown>),
+  /** Claude's answer, or what gives it for a request's body. */
+  claude: "yes" as string | ((body: string) => string),
   /** The keywords Claude names the site by with its answer, if any. */
   claudeKeywords: undefined as string[] | undefined,
   /** What Claude's answer waits for, if anything. */
@@ -181,7 +182,7 @@ const ai = {
   run: async (model: string, input: unknown) => {
     fakes.runs.push({ model, input: input as Run["input"] });
     const { clef } = fakes;
-    if (typeof clef === "function") return clef();
+    if (typeof clef === "function") return clef(input as Run["input"]);
     if (clef === "fail") throw new Error("synthetic Workers AI failure");
     return {
       model: "clef",
@@ -218,7 +219,7 @@ export function useFakeModels() {
             {
               type: "text",
               text: JSON.stringify({
-                answer: fakes.claude,
+                answer: typeof fakes.claude === "function" ? fakes.claude(body) : fakes.claude,
                 ...(fakes.claudeKeywords ? { keywords: fakes.claudeKeywords } : {}),
               }),
             },
