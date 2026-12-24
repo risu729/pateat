@@ -38,7 +38,7 @@ const named = [
 const known = new RegExp(`(${sends.join("|")})|(${agrees.join("|")})|${named.join("|")}`, "giu");
 
 /** An email address, masked or not, whatever words it is made of. */
-const addressPattern = /[\w.*•●…%+-]+@[\w.*•●…-]+/gu;
+const addressPattern = /[\w.*•●…%+-]{1,64}@[\w.*•●…-]{1,255}/gu;
 /** A word of its own that only heads the question. */
 const headingPattern =
   /(?<=^|\s)(?:ご?確認|送信確認|お知らせ|confirm|confirmation|notice)(?=\s|$)/giu;
@@ -88,7 +88,7 @@ const isNote = (text: string) => notePattern.test(joined(text.replaceAll(/[、,�
 export function asksToSendCode(text: string): boolean {
   let asked = false;
   let sent = false;
-  const folded = text.normalize("NFKC").replaceAll("'", "'").replaceAll(addressPattern, " ");
+  const folded = text.normalize("NFKC").replaceAll("\u2019", "'").replaceAll(addressPattern, " ");
   const question = [...folded.matchAll(/([^。.?!※\n]*)([。.?!※\n]|$)/gu)]
     .map(([part, words, end]) => (end !== "?" && isNote(words!) ? "。" : part))
     .join("");
