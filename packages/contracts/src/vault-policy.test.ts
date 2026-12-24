@@ -796,6 +796,38 @@ describe("site defaults by provider account", () => {
     ).toEqual({ ok: false, reason: "connection-missing" });
   });
 
+  // The owner on 2026-12-24 (ADR 0023): a connection nobody is signed in to is not another
+  // account's, but a saved default of its own account still cannot be used.
+  it("reads a signed-out connection as missing another account, not as unavailable", () => {
+    const signedOut = (lockedUserId?: string): VaultCatalog => ({
+      connections: [
+        {
+          id: "test-vault",
+          label: "Test",
+          provider: account.provider,
+          server: account.server,
+          ...(lockedUserId ? { lockedUserId } : {}),
+          groups: [],
+          items: [],
+          state: "unavailable",
+          signedOut: true,
+        },
+      ],
+    });
+    expect(siteDefaultConnection(siteDefault(account.server), signedOut())).toEqual({
+      ok: false,
+      reason: "connection-missing",
+    });
+    expect(siteDefaultConnection(siteDefault(account.server), signedOut(account.userId))).toEqual({
+      ok: false,
+      reason: "vault-unavailable",
+    });
+    const { signedOut: _out, ...signedIn } = signedOut().connections[0]!;
+    expect(siteDefaultConnection(siteDefault(account.server), { connections: [signedIn] })).toEqual(
+      { ok: false, reason: "vault-unavailable" },
+    );
+  });
+
   it("refuses a user ID connected here only on another server as ambiguous", () => {
     expect(siteDefaultConnection(siteDefault("cloud-eu"), catalog())).toEqual({
       ok: false,

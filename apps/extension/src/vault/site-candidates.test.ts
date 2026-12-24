@@ -210,6 +210,51 @@ describe("live provider URI candidates", () => {
     expect(match).not.toHaveBeenCalled();
   });
 
+  // The owner on 2026-12-24: a connection nobody is signed in to, as a test Vaultwarden
+  // left signed out, no longer holds back another connection's login (ADR 0023).
+  it("skips a signed-out connection instead of reporting it unavailable", async () => {
+    const match = matcher({ ok: true, data: candidates() });
+    const locked = catalog("unavailable");
+    const signedOut = {
+      ...locked,
+      connections: locked.connections.map((entry) => ({ ...entry, signedOut: true as const })),
+    };
+    expect(
+      await findLiveSiteCandidates({
+        settings: settings(signedOut),
+        catalog: signedOut,
+        url,
+        match,
+      }),
+    ).toMatchObject({ ok: true, candidates: [], unavailableConnections: [] });
+    expect(match).not.toHaveBeenCalled();
+    // Beside a ready connection, as on the owner's device, that one's matches are used.
+    const ready = catalog();
+    const both: VaultCatalog = {
+      connections: [
+        ...ready.connections,
+        {
+          id: "test-vault",
+          label: "Test",
+          provider: "bitwarden",
+          server: "cloud-us",
+          groups: [],
+          items: [],
+          state: "unavailable",
+          signedOut: true,
+        },
+      ],
+    };
+    expect(
+      await findLiveSiteCandidates({ settings: settings(both), catalog: both, url, match }),
+    ).toMatchObject({
+      ok: true,
+      candidates: [{ connectionId: "live", itemId: loginId }],
+      unavailableConnections: [],
+    });
+    expect(match).toHaveBeenCalledOnce();
+  });
+
   it.each([
     ["dropped context", vaultFailure("uri-context-unavailable"), "uri-context-unavailable"],
     ["stale handle", vaultFailure("stale-vault-handle"), "stale-vault-handle"],

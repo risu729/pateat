@@ -169,7 +169,8 @@ export function createVaultSsoSource(
     for (const connection of saved.catalog.connections) {
       if (selected && selected.account.connectionId !== connection.id) continue;
       const use = connectionUse(saved.snapshot.settings, saved.catalog, connection.id);
-      if (use === "disabled") continue;
+      // Nor is one nobody is signed in to here (ADR 0023, amendment of 2026-12-24).
+      if (use === "disabled" || connection.signedOut) continue;
       if (use !== "enabled") return refused(use);
       considered.push(connection);
       const inputs = [];
