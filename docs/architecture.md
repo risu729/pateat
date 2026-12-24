@@ -1027,7 +1027,9 @@ characters) did not fit the sign-in page's field (at most 8 characters)", which
 the local log leaves out), or why the page was not sent; and the tab's last
 login on the site (logging in, logged in, waiting on a second step, a result not
 known yet whose next pages are checked, for a watched login or one whose result
-settled as unknown, an ended sign-in that could not be confirmed, or why it did
+settled as unknown, or that the sign-in form still showed after submitting, so
+the saved username and password should be checked (ADR 0029 amendment of
+2026-12-24), an ended sign-in that could not be confirmed, or why it did
 not start, stopped or did not succeed, with a note that a broken recipe is not
 made again automatically), and a refusal the badge shows, such as "the vault
 item has neither a password nor a passkey". While the tab's login waits for a

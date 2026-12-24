@@ -34,7 +34,7 @@ import { listChoice } from "../page/account-list";
 import { listedAccounts, listsAccounts, logOnly } from "./no-input-offer";
 import { entryElementRefusal, entryHosts, showsSignUp } from "../page/entry";
 import { pageAsksForCode } from "../page/code-step";
-import { pageSigns } from "../page/sign-in-state";
+import { pageSigns, showsOnlyOwnCode } from "../page/sign-in-state";
 import { sendMessage } from "../messaging/protocol";
 import { acceptsSecret, maskedSecret } from "./inputs";
 import { chooseFor } from "../page/choice-radio";
@@ -761,6 +761,13 @@ export function createContentListener(context: ContentSession) {
                 : {}),
             ...(username === undefined ? {} : { username, masked }),
           }),
+          ...(command.own &&
+          showsOnlyOwnCode(
+            document,
+            command.own.flatMap((target) => matches(target)),
+          )
+            ? { ownCode: true as const }
+            : {}),
           loaded: document.readyState === "complete",
         };
       };

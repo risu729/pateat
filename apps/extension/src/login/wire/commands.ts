@@ -518,6 +518,8 @@ export const commandSchema = v.variant("type", [
       }),
     ),
     fields: v.optional(v.pipe(v.array(loginTargetSchema), v.maxLength(24))),
+    /** The login's sign-in inputs, which are not a code step's though one may look like it. */
+    own: v.optional(v.pipe(v.array(loginTargetSchema), v.maxLength(24))),
     /**
      * Reads the page once its document has loaded, waiting for its `load` event at most
      * this many milliseconds (ADR 0029, amended 2026-11-03; ADR 0082).

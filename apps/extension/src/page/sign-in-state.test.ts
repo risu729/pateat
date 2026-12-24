@@ -1,11 +1,31 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { pageSigns, passedCaptcha, showsMaskedNumber, submittedPage } from "./sign-in-state";
+import {
+  pageSigns,
+  passedCaptcha,
+  showsMaskedNumber,
+  showsOnlyOwnCode,
+  submittedPage,
+} from "./sign-in-state";
 
 afterEach(() => {
   document.body.innerHTML = "";
 });
 
 const none = { password: false, code: false, captcha: false, invalid: false, alert: false };
+
+describe("showsOnlyOwnCode", () => {
+  it("tells the login's own numeric input from an input for a code", () => {
+    document.body.innerHTML = '<input id="account" inputmode="numeric" maxlength="8">';
+    const account = document.querySelector("#account")!;
+    expect(pageSigns(document).code).toBe(true);
+    expect(showsOnlyOwnCode(document, [account])).toBe(true);
+    expect(showsOnlyOwnCode(document, [])).toBe(false);
+    document.body.insertAdjacentHTML("beforeend", '<input autocomplete="one-time-code">');
+    expect(showsOnlyOwnCode(document, [account])).toBe(false);
+    document.body.innerHTML = '<input id="account">';
+    expect(showsOnlyOwnCode(document, [document.querySelector("#account")!])).toBe(false);
+  });
+});
 
 describe("pageSigns", () => {
   it.each(["input", "form"])("ignores a named region after its %s was detached", (selector) => {

@@ -360,6 +360,15 @@ function showsCode(document: Document): boolean {
   return shownCodeInputs(document).length > 0;
 }
 
+/**
+ * Whether every such input is one of `own`, the login's sign-in inputs: a numeric member
+ * number of ten digits or fewer looks like a code input.
+ */
+export function showsOnlyOwnCode(document: Document, own: readonly Element[]): boolean {
+  const codes = shownCodeInputs(document);
+  return codes.length > 0 && codes.every((input) => own.includes(input));
+}
+
 /** The fields the CAPTCHA services fill with their token once the challenge is passed. */
 const captchaTokens = ["g-recaptcha-response", "h-captcha-response", "cf-turnstile-response"];
 

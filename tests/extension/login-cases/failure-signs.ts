@@ -137,7 +137,8 @@ export function registerFailureSigns({
               };
             }, page.url());
           await expect.poll(presentation).toMatchObject({
-            login: { outcome },
+            // The popup says at once that the form still showed, also where the tab asks (ADR 0029).
+            login: { outcome, ...(variant.rejected ? {} : { formShown: true }) },
             result: { kind: variant.rejected ? "failed" : "unsettled", reason: outcome },
           });
           const count = () =>

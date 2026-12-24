@@ -427,6 +427,18 @@ function attemptLines(status: Status, t: TFunction): StatusLine[] {
       ...confirmLines(status, t),
     ];
   const outcome = login.outcome ?? "";
+  // Said at once, and kept after the login's watch ends (ADR 0029). A refused password is
+  // the usual reason, but the site did not say so.
+  if (login.formShown && outcome === "unknown-submit")
+    return [
+      {
+        id: "login",
+        tone: "warn",
+        text: t(
+          "The login could not be confirmed: the sign-in form still showed after submitting. Check the username and password saved in the vault item.",
+        ),
+      },
+    ];
   // A result that settled as unknown is watched as after a `challenge` (ADR 0027).
   if (login.state === "watching" || (login.state === "reconciling" && login.settled))
     return [

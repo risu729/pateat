@@ -60,14 +60,19 @@ import {
  * the password submission, with no sign of another step or of a sign-in (ADR 0021 D).
  */
 export const formAgain = (signs: SignInSigns) =>
-  signs.reshown === true &&
-  signs.s2 &&
-  !signs.s3 &&
-  !signs.s4 &&
-  !signs.s5 &&
-  !signs.e1 &&
-  !signs.e2 &&
-  !signs.e3;
+  signs.reshown === true && signs.s2 && noOtherSign(signs);
+
+/**
+ * A sign-in input shown with no sign of a failure, of another step or of a sign-in, in any
+ * document (ADR 0029 amendment of 2026-12-24).
+ */
+export const onlyForm = (signs: SignInSigns) =>
+  signs.s1 && !signs.f1 && !signs.f2 && noOtherSign(signs);
+
+/** No sign of a step after the sign-in form, nor of a sign-in. */
+function noOtherSign({ s3, s4, s5, e1, e2, e3 }: SignInSigns): boolean {
+  return !(s3 || s4 || s5 || e1 || e2 || e3);
+}
 
 /** The registrable domain of an origin or URL, as Bitwarden's Domain match compares it. */
 export function siteOf(value: string | URL): string | undefined {

@@ -347,6 +347,8 @@ export const ja = {
     "確認コードなど、サイトの追加操作の完了を待っています。",
   "The result is not known yet; the next pages are checked for it.":
     "結果はまだ不明です。次のページで結果を確認します。",
+  "The login could not be confirmed: the sign-in form still showed after submitting. Check the username and password saved in the vault item.":
+    "ログインを確認できません。送信後もログインフォームが表示されていました。保管庫のアイテムのユーザー名とパスワードを確認してください。",
   "Logging in…": "ログイン中…",
   "no reason was recorded": "理由が記録されていません",
   "The login stopped: {{why}}.": "ログインが中断されました：{{why}}。",

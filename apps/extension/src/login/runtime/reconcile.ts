@@ -504,6 +504,7 @@ export async function reconcile(
     undefined,
     result === "unknown" && signInShown ? "sign-in-shown" : undefined,
   );
+  noteFormShown(rt, run, state);
   if (stale !== undefined) void repairLaterStep(rt, run, stale).catch(() => undefined);
   // The sign-in form shown again in the first new page after the password submission,
   // with nothing else on it, means the login did not go through: the tab asks at once.
@@ -543,6 +544,21 @@ export async function toStop(rt: Runtime, run: Execution): Promise<boolean> {
   if (!advancingToStop(run.metadata) || !canReachStop(rt, run)) return false;
   await change(rt, run, { type: "OBSERVED", result: "continue", document: run.live.document });
   return true;
+}
+
+/**
+ * Tells the popup whether the page a password login's result settled on, or a later one it
+ * was read on, still shows the sign-in form and nothing else (ADR 0029 amendment of
+ * 2026-12-24). It changes only what the person reads: the login is watched, or its tab
+ * asks, as before.
+ */
+export function noteFormShown(
+  rt: Runtime,
+  run: Execution,
+  state: Awaited<ReturnType<typeof signInState>>,
+): void {
+  if (!state || run.metadata.route !== "password" || !current(rt, run)) return;
+  rt.badge.formShown?.(run.live.document.tabId, state.formShown === true);
 }
 
 /**

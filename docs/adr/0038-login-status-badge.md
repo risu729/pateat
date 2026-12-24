@@ -20,6 +20,11 @@ Amended on 2026-10-14 by
 only confirmed completion counts as a successful sign-in (implemented); see the
 dated amendment below.
 
+Amended on 2026-12-24 by
+[ADR 0029](0029-local-sign-in-state.md#amendment-say-that-the-form-still-shows-2026-12-24):
+the popup says that the sign-in form still showed after a password was submitted
+(implemented).
+
 Date: 2026-10-13
 
 ## Context
