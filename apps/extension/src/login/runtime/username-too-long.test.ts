@@ -75,6 +75,8 @@ describe("a saved username too long for the page", () => {
   it("gives nothing on a page with only a code or chosen characters beside the password", () => {
     const code = candidate("code", { label: "認証コード", inputMode: "numeric", maxLength: 6 });
     expect(usernameTooLong(observation(code, password), email)).toBeUndefined();
+    const captcha = candidate("captcha", { maxLength: 6 });
+    expect(usernameTooLong(observation(password, captcha), email)).toBeUndefined();
     const member = (n: number) =>
       candidate(`member${n}`, {
         role: "tel",

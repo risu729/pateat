@@ -276,21 +276,21 @@ export const asksAccount = (observation: LoginObservation) => accountFields(obse
  * The saved username's length and the most a login form's account fields take, when
  * neither it nor another identifier the request's slots offer fits any of them, as an
  * email address saved for a site that asks for an eight-character ID. The popup says so
- * when the model abstained. Only a form with a password field and no code field counts,
- * since a short text field may ask for a code, and a field without a declared limit or one
- * part of a split identifier (ADR 0089) may fit.
+ * when the model abstained. Only fields before the form's password field count, on a form
+ * without a code field, since a short text field may ask for a code or a CAPTCHA. A field
+ * without a declared limit or one part of a split identifier (ADR 0089) may fit.
  */
 export function usernameTooLong(
   observation: LoginObservation,
   slots: readonly SemanticSlot[],
 ): UsernameTooLong | undefined {
-  if (
-    !observation.candidates.some((candidate) => candidate.role === "password") ||
-    showsCodeField(observation)
-  )
-    return undefined;
+  const { candidates } = observation;
+  const password = candidates.findIndex((candidate) => candidate.role === "password");
+  if (password === -1 || showsCodeField(observation)) return undefined;
   // A chosen character's input (ADR 0091) is never the account's.
-  const fields = accountFields(observation).filter((field) => !field.characters);
+  const fields = accountFields(observation).filter(
+    (field) => !field.characters && candidates.indexOf(field) < password,
+  );
   const limits = fields.flatMap(({ split, maxLength }) =>
     split || maxLength === undefined ? [] : [maxLength],
   );
