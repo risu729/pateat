@@ -14,6 +14,7 @@ import {
   totpCodeRefusal,
   loginObservationSchema,
   splitCodeInputs,
+  splitCodeLength,
   loginPathSchema,
   QUESTION_MAX_LENGTH,
   semanticSlotsSchema,
@@ -390,16 +391,17 @@ function totpCode(
   const sent = code.source === "email" || code.source === "sms" ? code.source : undefined;
   if (!sent && code.source !== "authenticator-app" && code.source !== "unknown")
     return { totpDropped: `source-${code.source}` };
-  const kept = codeTargets(page, code);
+  const kept = codeTargets(page, code, sent !== undefined);
   if ("dropped" in kept)
     return sent ? { sentCodeDropped: kept.dropped } : { totpDropped: kept.dropped };
   return sent ? { sentCode: { ...kept.code, channel: sent } } : { totp: kept.code };
 }
 
-/** The checks `totpCode` makes of the code's field and button, whatever its source. */
+/** The checks `totpCode` makes of the code's field and button; `sent` for a sent code's. */
 function codeTargets(
   page: LoginObservation,
   code: { field: string; submit?: string | undefined },
+  sent: boolean,
 ): { code: { field: LoginFieldTarget; target?: LoginTarget } } | { dropped: string } {
   const named = page.candidates.find((candidate) => candidate.id === code.field);
   const field = named && (splitCodeInputs(page, named)?.[0] ?? named);
@@ -411,7 +413,7 @@ function codeTargets(
   if (code.submit !== undefined && !submit) return { dropped: "unknown-submit" };
   // Only a plan's action may be a click layer (ADR 0090).
   if (submit?.overlaid) return { dropped: "click-layer" };
-  const refusal = totpCodeRefusal(page, field, submit);
+  const refusal = totpCodeRefusal(page, field, submit, { sent });
   if (refusal || field.target.by === "text") return { dropped: refusal ?? "text-locator" };
   // A link named by its path is only ever a signed-in marker (ADR 0029), and a button named
   // by its accessible name only a `password` handler's (ADR 0048 amendment of 2026-10-19)
@@ -526,6 +528,10 @@ function detailInputs(
     if (!formatFits) return "format";
     if (seen.has(field.id)) return "duplicate";
     if (codeFields.has(field.id)) return "code-field";
+    // Digit inputs of which the description leaves some out hold no whole value (ADR 0027
+    // amendment of 2026-12-24).
+    const digits = typeof part === "number" ? splitCodeInputs(page, field) : undefined;
+    if (digits && splitCodeLength(digits) > digits.length) return "parts";
     const refusal = detailInputRefusal({ detail: entry.value, format, part }, field, submit);
     if (refusal) return refusal;
     if (!target || !isStepTarget(field.target)) return "step-locator";

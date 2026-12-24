@@ -468,6 +468,27 @@ describe("judged totp handler (ADR 0027)", () => {
     });
   });
 
+  it("accepts a sent code of four inputs of which two have no locator, never a TOTP", () => {
+    // APA Hotel's SMS code page (#2062, ADR 0027 amendment of 2026-12-24).
+    const smsPage = {
+      origin,
+      path: "/two-factor",
+      candidates: [
+        codeInput("otp-1", { maxLength: 1, digits: 4 }),
+        codeInput("otp-2", { maxLength: 1 }),
+        candidate("verify", verify),
+      ],
+    };
+    const sent = { ...totp(target("otp-1")), kind: "sent-code" as const, channel: "sms" as const };
+    const added = addHandler(recipe, smsPage, sent);
+    if (!added.ok) throw new Error(added.reason);
+    expect(added.recipe.handlers).toEqual([{ ...sent, path: "/two-factor" }]);
+    expect(addHandler(recipe, smsPage, totp(target("otp-1")))).toEqual({
+      ok: false,
+      reason: "not-code-field",
+    });
+  });
+
   it("accepts the first input of a code split into one input per digit, and no other", () => {
     const boxes = Array.from({ length: 6 }, (_, index) =>
       codeInput(`otp-${index + 1}`, { maxLength: 1 }),

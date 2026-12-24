@@ -1,4 +1,4 @@
-import { observedAutocompleteTokens, type LoginTarget } from "@pateat/contracts";
+import { observedAutocompleteTokens, SPLIT_CODE_LENGTH, type LoginTarget } from "@pateat/contracts";
 import { acceptsSecret } from "../login/inputs";
 import { characterMember } from "./chosen-characters";
 import { observedPath } from "../observation/path";
@@ -48,12 +48,13 @@ export const unmarkedDigit = (input: HTMLInputElement) =>
 
 /**
  * The inputs of a code split into one input per digit that starts at `first` (ADR 0027,
- * owner decision 2026-10-12 19:21 UTC), in page order, when there are `length` of them, 6
- * to 8, and `first` is the first:
+ * owner decision 2026-10-12 19:21 UTC), in page order, when there are `length` of them and
+ * `first` is the first:
  *
- * - the inputs of its form, or of no form when it has none, that `usable` accepts, the
- *   TOTP fill rule accepts and that take one character (`maxlength` 1); or
- * - when `first` shows no `maxlength` (ADR 0027 amendment of 2026-11-04, Notion's six
+ * - 4 to 8 (`SPLIT_CODE_LENGTH`): the inputs of its form, or of no form when it has none,
+ *   that `usable` accepts, the TOTP fill rule accepts and that take one character
+ *   (`maxlength` 1); or
+ * - 6 to 8, when `first` shows no `maxlength` (ADR 0027 amendment of 2026-11-04, Notion's six
  *   inputs): every input of its form that the page's description shows as a fill field
  *   and that `usable` accepts, when each of them is an `unmarkedDigit` (ADR 0027
  *   amendment of 2026-11-07: a search, date or other input the description leaves out
@@ -62,14 +63,14 @@ export const unmarkedDigit = (input: HTMLInputElement) =>
  *   inputs, none marked). Such a digit takes a code's digit only as one of these inputs,
  *   never on its own.
  *
- * A `totp` handler's code goes into them one digit per input.
+ * A `totp` or `sent-code` handler's code goes into them one digit per input.
  */
 export function splitCodeInputs(
   first: HTMLInputElement,
   length: number,
   usable: (input: HTMLInputElement) => boolean,
 ): HTMLInputElement[] | undefined {
-  if (length < 6 || length > 8) return undefined;
+  if (length < SPLIT_CODE_LENGTH.sent || length > SPLIT_CODE_LENGTH.max) return undefined;
   // An input of a secret's chosen characters is no digit of a code (ADR 0091).
   const inputs = inputsOf(formOf(first), first.ownerDocument).filter(
     (input) => !characterMember(input),
@@ -80,7 +81,7 @@ export function splitCodeInputs(
     );
     if (digits[0] === first && digits.length === length) return digits;
   }
-  if (!noDescribedLimit(first)) return undefined;
+  if (!noDescribedLimit(first) || length < SPLIT_CODE_LENGTH.totp) return undefined;
   const typed = inputs.filter((input) => describedField(input) && usable(input));
   return typed[0] === first && typed.length === length && typed.every(unmarkedDigit)
     ? typed
