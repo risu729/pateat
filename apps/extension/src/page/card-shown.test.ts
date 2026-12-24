@@ -112,6 +112,29 @@ describe("whether a card input shows", () => {
     expect(showCardControl(input())).toBe(true);
   });
 
+  it("takes text a transparent colour leaves drawn by its fill, stroke or shadow", () => {
+    // Oracle's CyberSource card number input (2026-12-24) has a transparent `color`.
+    for (const style of [
+      "color: transparent; -webkit-text-fill-color: rgb(0, 0, 0)",
+      "color: transparent; text-shadow: 0 0 0 rgb(0, 0, 0)",
+      "color: transparent; text-shadow: 1px 1px 0 #333, 0 0 8px transparent",
+      "-webkit-text-fill-color: transparent; -webkit-text-stroke: 1px rgb(0, 0, 0)",
+    ]) {
+      document.body.innerHTML = `<input id="number" type="tel" style="${style}">`;
+      expect(showCardControl(input()), style).toBe(true);
+    }
+    // A shadow too blurred, too far, too faint, or a stroke of no width draws no glyph.
+    for (const style of [
+      "color: transparent; text-shadow: 0 0 4px rgb(0, 0, 0)",
+      "color: transparent; text-shadow: 20px 0 0 rgb(0, 0, 0)",
+      "color: transparent; text-shadow: 0 0 0 rgb(0 0 0 / 20%)",
+      "color: transparent; -webkit-text-stroke: 0 rgb(0, 0, 0)",
+    ]) {
+      document.body.innerHTML = `<input id="number" type="tel" style="${style}">`;
+      expect(cardControlRendered(input()), style).toBe(false);
+    }
+  });
+
   it("reads the input's own clip-path and clip", () => {
     const cases: [string, boolean][] = [
       [`<input id="number" type="tel" style="clip-path: inset(50%)">`, false],
