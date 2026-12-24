@@ -113,6 +113,8 @@ export async function enter<Cause extends string>(
 /**
  * How a page's control for another account is found: the recipe's account switch alone,
  * when it can be clicked (`switchable`), else with `otherSwitch` the page's own (ADR 0078).
+ * A text names a link, or only without one a `role="button"` element or pointer tab stop,
+ * which the description names by its text too.
  */
 export function switchFinder(switches: {
   accountSwitch?: LoginTarget | undefined;
@@ -121,7 +123,8 @@ export function switchFinder(switches: {
   const target = switches.accountSwitch;
   if (target)
     return () => {
-      const named = findTargets(document, target, { links: true });
+      const links = findTargets(document, target, { links: true });
+      const named = links.length ? links : findTargets(document, target);
       return named.length === 1 && switchable(named[0]) ? named : [];
     };
   return switches.otherSwitch ? () => accountSwitchControls(document) : undefined;

@@ -215,6 +215,34 @@ describe("a broker page's first visit starts SSO by itself (#1687)", () => {
   });
 
   it.each([
+    [["c5"], 1],
+    [[], 0],
+  ])(
+    "leaves a script button that names the username out of the page, when it may be: %j (#2215)",
+    async (aside, presses) => {
+      const s = setup({
+        entries: [
+          ...buttons,
+          { id: "c5", role: "button", target: { by: "text", value: "Taro" }, label: "Taro" },
+          { id: "c6", role: "password", target: button("password"), label: "Password" },
+        ],
+      });
+      Object.assign(fake.state.extracted["login"] as object, { aside });
+      s.h.fields.mockImplementation(async ({ fieldId }) =>
+        fieldId === "login.username" ? "taro" : "synthetic-secret",
+      );
+      const signedIn = s.h.signIn();
+      if (presses) await vi.waitFor(() => pressedIbm(presses));
+      else {
+        await signedIn;
+        await vi.advanceTimersByTimeAsync(2_000);
+        expect(prepared()).toEqual([]);
+      }
+      expect(JSON.stringify(s.generateSso.mock.calls).toLowerCase()).not.toContain("taro");
+    },
+  );
+
+  it.each([
     ["an email field labelled", "Email or IBMid", "email"],
     ["a checkbox labelled", "Remember my IBMid", "checkbox"],
   ])("still presses it beside %s %s", async (_, label, role) => {

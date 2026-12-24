@@ -297,6 +297,31 @@ describe("production login document admission", () => {
           "login.username",
         ]);
       });
+      it("leaves out a script button that names one and sends the page (#2215)", async () => {
+        const shown = page("/signin", [
+          { id: "c1", role: "button", target: { by: "text", value: "Taro.Yamada" } },
+          { id: "c2", role: "password", target: target("password") },
+          { id: "c3", role: "button", target: { by: "text", value: "Log in" } },
+        ]);
+        fake.state.extracted = { login: { ...shown, aside: ["c1", "c3"] } };
+        const service = generation();
+        const h = harness(unsaved, {
+          allowedOrigins: [],
+          uris: both,
+          username: true,
+          otherUsername: true,
+          custom: [],
+          generation: service,
+        });
+        usernames(h);
+        h.recipes.recipe.mockResolvedValue(undefined);
+        h.recipes.starts.mockResolvedValue(startsOf([]));
+        expect(await h.signIn()).toEqual({ ok: false, reason: "generating" });
+        await vi.waitFor(() => expect(service.generate).toHaveBeenCalled());
+        const sent = service.generate.mock.calls[0]![0];
+        expect(sent.observation.candidates.map(({ id }) => id)).toEqual(["c2", "c3"]);
+        expect(JSON.stringify(sent)).not.toContain("aside");
+      });
       it.each([
         ["a username that cannot be read", "username-unread", new Error("locked")],
         ["a submit button that names a username", "username-shown", "hanako"],

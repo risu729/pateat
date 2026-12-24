@@ -391,9 +391,10 @@ export async function returned(
   const idp = await username(rt, work, live, true);
   const hidden = hideUsernames(
     rt,
-    page,
+    page.observation,
     rp !== undefined && idp !== undefined ? [rp, idp] : undefined,
     live,
+    page.aside,
   );
   if ("reason" in hidden) return unconfirmed();
   if (!(await ssoScope(rt, work, live))) return "unscoped";

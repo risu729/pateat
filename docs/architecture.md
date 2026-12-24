@@ -4369,8 +4369,10 @@ text. A recipe that names a script link by text clicks a native button instead
 if the page later adds one with the same text. Other script buttons, such as a
 `<div role="button">`, are often widgets such as menus and toggles, so their
 `id`, `name` or `data-testid` names them, and their rendered text only inside a
-login `<form>` or beside a password or account form, on a judged page when it
-names the authenticator app's code
+login `<form>`, beside a password or account form, or beside the fields of a
+sign-in without a `<form>`
+([ADR 0018](adr/0018-recipe-generation-route.md#amendment-2026-12-24-a-sign-in-button-without-a-form)),
+on a judged page when it names the authenticator app's code
 ([ADR 0081](adr/0081-authenticator-method-button.md#amendment-a-role-button-that-chooses-the-authenticator-app)),
 or when it names a passkey on a passkey-only start page
 ([ADR 0053](adr/0053-passkey-only-generation.md)) or beside an account list
@@ -4434,28 +4436,28 @@ nor a control that is or sits inside an `inert` element; the extractor still
 describes a control `inert` itself, as a disabled button, since a page may lift
 it once its fields are filled, as ANA's login modal does, #853), never links,
 except a recipe's `accountSwitch`, which may be an `<a href>` link (a script
-link with `href` included) named by its rendered text; no other script button is
-clicked as a switch. A switch's text locator names another link only when no
-shown button or script link has that text (a hidden native button holds back
-only script links), so a switch recipe that names a link clicks a button instead
-if the page later shows one with the same text. A link's text is its rendered
-text or, for an image-only link such as a header icon, its shown images' `alt`.
-The extractor gives a link a text locator only when no other link and no button
-shows that text, and only on a login page (for an account switch) or the
-signed-in page (for a completion marker). On the signed-in page a link to the
-page's own origin is located by its path first
-(`{ "by": "href", "value": "/my" }`), when no other link goes there and the path
-has only letters, `-`, `.`, `_`, `~` and `/`, no token segment and no segment
-that repeats the link's text or one or two words of the page's header (a handle
-or name the page shows); the executor finds it as the one non-script `<a href>`
-to that path on the page's origin, whatever its query or fragment, never one
-with an empty or fragment-only `href` (`#top`). Only completion markers take
-such a locator ([ADR 0029](adr/0029-local-sign-in-state.md)), so an account link
-whose text is the person's nickname can still give a marker. A click is not tied
-to the form the previous fill used: a page that shows a second, previously
-hidden button with the same text stops the attempt as ambiguous, but if the
-observed button is removed and another button with the same text remains, that
-one is clicked.
+link with `href` included) named by its rendered text, or, when its text names
+no link, any other script button it names, such as a `<div role="button">`. A
+switch's text locator names another link only when no shown button or script
+link has that text (a hidden native button holds back only script links), so a
+switch recipe that names a link clicks a button instead if the page later shows
+one with the same text. A link's text is its rendered text or, for an image-only
+link such as a header icon, its shown images' `alt`. The extractor gives a link
+a text locator only when no other link and no button shows that text, and only
+on a login page (for an account switch) or the signed-in page (for a completion
+marker). On the signed-in page a link to the page's own origin is located by its
+path first (`{ "by": "href", "value": "/my" }`), when no other link goes there
+and the path has only letters, `-`, `.`, `_`, `~` and `/`, no token segment and
+no segment that repeats the link's text or one or two words of the page's header
+(a handle or name the page shows); the executor finds it as the one non-script
+`<a href>` to that path on the page's origin, whatever its query or fragment,
+never one with an empty or fragment-only `href` (`#top`). Only completion
+markers take such a locator ([ADR 0029](adr/0029-local-sign-in-state.md)), so an
+account link whose text is the person's nickname can still give a marker. A
+click is not tied to the form the previous fill used: a page that shows a
+second, previously hidden button with the same text stops the attempt as
+ambiguous, but if the observed button is removed and another button with the
+same text remains, that one is clicked.
 
 The extractor gives no `id` that React's `useId` generated (`:r1:`, `«r1»`,
 `_r_1_`, a hydrated `:R1aH1:`, also after a prefix such as `radix-`): it counts
@@ -5020,7 +5022,9 @@ element as it is: a button, link or checkbox whose locator (text, `id`, `name`
 or `data-testid`) holds a username is left out. The page is not sent
 (`username-shown`) when that control would leave it incomplete: a field, a
 button or link of a field's form, or a button outside every form beside a field
-outside every form; nor when a segment of its path holds a username under the
+outside every form (but for a script button there while another button stays,
+[ADR 0018](adr/0018-recipe-generation-route.md#amendment-2026-12-24-a-sign-in-button-without-a-form));
+nor when a segment of its path holds a username under the
 same rule. A username read that fails also keeps the page from being sent
 (`username-unread`); an item without a username, with an empty one (the
 catalog's `empty` flag) or whose username the user excluded is not read and does

@@ -94,6 +94,11 @@ local tests only): the description leaves out an input that an element of no
 size around it cuts off
 ([below](#amendment-2026-12-24-an-input-its-page-cuts-off)).
 
+Amended on 2026-12-24 (agent change, not confirmed by the owner; implemented,
+read on the live page without signing in): the description names a script
+button of a sign-in without a `<form>` by its text
+([below](#amendment-2026-12-24-a-sign-in-button-without-a-form)).
+
 Date: 2026-10-11
 
 ## Context
@@ -659,3 +664,50 @@ refused `password-empty:no-password-step`, and the repair's model answered
 - A stored recipe changes only when its page is generated or repaired again. The
   repair adds the new layout beside the old one, and a login takes the layout
   its item can run ([ADR 0060](0060-recipe-layouts.md)).
+
+## Amendment 2026-12-24: a sign-in button without a form
+
+An agent change, as a general page rule
+([ADR 0033](0033-no-site-specific-features.md)), not confirmed by the owner.
+
+Logi ID's sign-in page (`https://id.logi.com/index.html`,
+[#2215](https://github.com/risu729/pateat/issues/2215)) has no `<form>`. Its
+button is `<div class="button" tabindex="0"><p>ログイン</p></div>`, a script
+button ([Architecture](../architecture.md#declarative-recipes-and-ai)) with no
+attribute to name it. The text of such a button was a locator only inside a
+login form or beside one, so the description held both fields, five other
+buttons and not ログイン. On 2026-12-23 at 20:12 UTC the first model named the
+password field as the action, which only a field inside a form can be, and the
+second answered `insufficient-evidence`: the page got no recipe, and Pateat
+filled nothing.
+
+- The description also names a `role="button"` element or pointer tab stop by
+  its text when it is outside every form, the fields outside every form are
+  themselves a sign-in (one is a password or account field), and the element is
+  in their area: their nearest common ancestor and up to four levels above it,
+  or the whole page when that reaches the body, as already decides which
+  controls count there. A site search box no longer widens that area, and a
+  select for a secret's chosen characters
+  ([ADR 0091](0091-chosen-characters-of-a-secret.md)) now does. An element in a
+  header, navigation or footer is named only within two levels of such a field,
+  as in a dialog's own footer. A text of one character, or a number with at most
+  five letters after it (`7 PQRS`), names none, since it may be a key of a
+  software keyboard Pateat did not recognize
+  ([ADR 0067](0067-software-keyboard-entry.md)). The text must still name no
+  other button, script link or such element.
+- When the page holds more controls than a description may (48), these elements
+  are the first left out, those farthest from the sign-in's fields before
+  others.
+- This holds with a native button on the page too, as it does inside a login
+  form. Until now the native button alone was described there.
+- Such an element whose text holds the account's username, as a chip with the
+  account's name above the password, is left out while another button outside
+  every form stays, instead of keeping the page from being sent
+  (`username-shown`): it was not described before this change either. As the
+  only button outside every form it may be the submit, so the page is not sent;
+  before this change it was sent with no button to press.
+- A recipe's account switch named by its text is also found when it is such an
+  element. Until now only a button or link was looked up, inside a login form
+  too, so a switch described there could never be pressed.
+- A page whose fields outside every form are neither a password nor an account
+  field, as a search box, names none, as before.

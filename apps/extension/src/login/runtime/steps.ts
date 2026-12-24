@@ -226,16 +226,18 @@ export function outcomeFields(answer: GenerationOutcome | EntryGenerationOutcome
  * and its `gapDetail` when it has one (`unlocated-button:required.shared`), and for a
  * complete one `origin-changed` or `path-changed` when it describes another origin or path
  * than expected, or `list-mismatch` when `list` is given and the description lists
- * accounts on a page not announced as a list, or none on one that was.
+ * accounts on a page not announced as a list, or none on one that was. `aside` is passed on
+ * for `hideUsernames`.
  */
 export function acceptedObservation(
   described: {
     readonly observation: unknown;
     readonly gap?: string | undefined;
     readonly gapDetail?: string | undefined;
+    readonly aside?: readonly string[] | undefined;
   },
   expected: { readonly origin: string; readonly path: string; readonly list?: boolean },
-): { observation: LoginObservation } | { detail: string } {
+): { observation: LoginObservation; aside: readonly string[] } | { detail: string } {
   const parsed = v.safeParse(loginObservationSchema, described.observation);
   if (!parsed.success) return { detail: "invalid-observation" };
   const observation = parsed.output;
@@ -250,7 +252,7 @@ export function acceptedObservation(
   if (observation.path !== expected.path) return { detail: "path-changed" };
   if (expected.list !== undefined && (observation.accounts !== undefined) !== expected.list)
     return { detail: "list-mismatch" };
-  return { observation };
+  return { observation, aside: described.aside ?? [] };
 }
 
 /** Roles of a field that can take an account's email address, username or ID. */

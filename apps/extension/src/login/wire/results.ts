@@ -276,6 +276,8 @@ export const extractResultSchema = v.variant("ok", [
      * characters.
      */
     gapDetail: v.optional(v.pipe(v.string(), v.regex(/^[a-z0-9][a-z0-9.-]{0,46}$/u))),
+    /** The candidates that are script buttons outside every form (`ObservationResult`). */
+    aside: v.optional(v.pipe(v.array(v.pipe(v.string(), v.regex(/^c\d{1,2}$/u))), v.maxLength(48))),
     /**
      * A signed-in page's description left out a disabled field that may not be a sign-in
      * field: only `signed-in` completes the page (ADR 0029).

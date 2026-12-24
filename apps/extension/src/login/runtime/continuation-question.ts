@@ -68,6 +68,7 @@ export async function askContinuation(
     .flatMap((step) => (step.kind === "fill" ? step.fields.map((field) => field.target) : []))
     .slice(0, 24);
   let observation: LoginObservation | undefined;
+  let aside: readonly string[] = [];
   let missing = "extract-failed";
   // Why a described page is not sent, for the log (ADR 0019).
   let detail: string | undefined;
@@ -91,7 +92,7 @@ export async function askContinuation(
         origin: run.live.document.origin,
         path,
       });
-      if ("observation" in accepted) observation = accepted.observation;
+      if ("observation" in accepted) ({ observation, aside } = accepted);
       else {
         missing = "incomplete-observation";
         detail = accepted.detail;
@@ -179,7 +180,7 @@ export async function askContinuation(
   const usernames = await readUsernames(rt, pageOrigin, usernameReads(rt, scope));
   const shape = usernames && usernameShape(rt, scope, usernames);
   // The page after an `advance` step can show the identifier just entered.
-  const hidden = hideUsernames(rt, observation, usernames, run.live);
+  const hidden = hideUsernames(rt, observation, usernames, run.live, aside);
   if (!current(rt, run)) return "moved";
   // A username that could not be read now may be read on a later round; one that shows
   // where it cannot be hidden shows again.

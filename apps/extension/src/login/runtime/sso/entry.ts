@@ -51,7 +51,7 @@ function rememberCancel(rt: Runtime, key: string) {
 export async function ssoObservation(
   rt: Runtime,
   live: LiveDocument,
-): Promise<LoginObservation | undefined> {
+): Promise<{ observation: LoginObservation; aside: readonly string[] } | undefined> {
   for (const page of ["login", "signed-in", "entry"] as const) {
     const parsed = v.safeParse(
       extractResultSchema,
@@ -64,7 +64,7 @@ export async function ssoObservation(
       origin: live.document.origin,
       path: live.path,
     });
-    if (!("detail" in accepted) && accepted.observation.complete) return accepted.observation;
+    if (!("detail" in accepted) && accepted.observation.complete) return accepted;
   }
   return undefined;
 }
@@ -190,7 +190,7 @@ export async function offerSso(rt: Runtime, ctx: AdmitContext) {
   // The page showed nothing to read yet, as a single-page app's sign-in before it renders.
   let unrendered = false;
   if (described.data.methods.some((method) => method.form === "url")) {
-    const observation = await ssoObservation(rt, ctx.live);
+    const observation = (await ssoObservation(rt, ctx.live))?.observation;
     unrendered = !observation?.candidates.length;
     handoff = handoffMiss(
       rt,
