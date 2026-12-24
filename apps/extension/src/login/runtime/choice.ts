@@ -299,6 +299,7 @@ export async function popupStatus(
               outcome: known.login.outcome,
               cause: known.login.cause,
             }),
+            ...(known.login.formShown ? { formShown: true as const } : {}),
             ...(known.login.unconfirmed ? { unconfirmed: true as const } : {}),
             ...(known.login.fillOnly ? { fillOnly: true as const } : {}),
             ...(known.login.signInFill ? { signInFill: true as const } : {}),

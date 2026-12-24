@@ -347,6 +347,8 @@ export const en = {
     "Waiting for you to finish the site's other step, such as a code.",
   "The result is not known yet; the next pages are checked for it.":
     "The result is not known yet; the next pages are checked for it.",
+  "The login could not be confirmed: the sign-in form still showed after submitting. Check the username and password saved in the vault item.":
+    "The login could not be confirmed: the sign-in form still showed after submitting. Check the username and password saved in the vault item.",
   "Logging in…": "Logging in…",
   "no reason was recorded": "no reason was recorded",
   "The login stopped: {{why}}.": "The login stopped: {{why}}.",

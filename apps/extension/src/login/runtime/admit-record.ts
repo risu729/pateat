@@ -199,7 +199,7 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
     if (rt.attempts.get(tabId)?.metadata.id === released.id) rt.attempts.delete(tabId);
     // The completion becomes an unknown result with the sign-in form shown, as for a form
     // shown again before the login settled; its times went with the completion.
-    if (corrected)
+    if (corrected) {
       reportAttempt(
         rt,
         { ...released, state: "blocked", outcome: "unknown-submit" },
@@ -207,6 +207,8 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
         undefined,
         { corrected: true, reason: "sign-in-shown" },
       );
+      if (released.route === "password") rt.badge.formShown?.(tabId, true);
+    }
     if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
     return undefined;
   };

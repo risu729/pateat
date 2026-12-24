@@ -163,6 +163,13 @@ label, so a kept `challenge` or `unclear` row answers only a description whose
 inputs have the same labels; see
 [the amendment below](#amendment-a-challenge-is-judged-again-for-other-labels-2026-12-11).
 
+Amended on 2026-12-24 (owner, 14:17 and 14:18 UTC, options of two decision
+cards; implemented): while a password login's result is unknown and only its
+sign-in form shows, the popup says so and names the saved username and password;
+see [the amendment below](#amendment-say-that-the-form-still-shows-2026-12-24).
+This also amends [ADR 0038](0038-login-status-badge.md) (the popup's login
+line).
+
 Date: 2026-10-12
 
 ## Context
@@ -1885,3 +1892,41 @@ Decision (the owner's ask; the details are an agent's):
   press in the short time between that last reading and Pateat's own click, a
   press of a control that is not the form's submit button, and one on a form
   without such an input.
+
+## Amendment: say that the form still shows (2026-12-24)
+
+On 2026-11-06 the vault held a wrong password for `id.obc.jp`
+([#1319](https://github.com/risu729/pateat/issues/1319)). The site answered with
+its sign-in form and an error Pateat does not recognise, as text without
+`role="alert"`, `aria-live` or `aria-invalid`. The page stayed `unknown`, the
+login was watched for ten minutes, and all that time the popup said only that
+the result was not known.
+
+Decision (the owner's choices on 2026-12-24, 14:17 and 14:18 UTC, from options
+an agent compared; the details of when it shows are an agent's):
+
+- Only what the person reads changes. When a login on the `password` route
+  settles as `unknown-submit` on a page that shows a sign-in field (S1) and no
+  other sign (none of F1, F2, S3, S4, S5 or E1 to E3; a numeric account field
+  that looks like a code input is no S3 here), the popup says at once: "The
+  login could not be confirmed: the sign-in form still showed after submitting.
+  Check the username and password saved in the vault item." So does a completion
+  corrected by the form showing again
+  ([amendment of 2026-11-03](#amendment-read-the-result-at-once-and-correct-it-2026-11-03)).
+  It stays where the tab asks for an account and after the watch ends, until a
+  later page of the login reads otherwise, the login gets another result or
+  another one starts (`formShown` in `apps/extension/src/login/badge.ts`).
+- The login itself goes on as before: it is watched for ten minutes, so one that
+  succeeds late still completes, or its tab asks at once when a new document
+  shows only the form again. Ending it as `credential-rejected` on any new text
+  beside the form was not chosen: "Signing in…" or a maintenance notice would
+  end a login that is still going on, and stop the code step after it.
+- A page that only keeps the form hidden is not described this way, though the
+  log names the same cause (`sign-in-shown`). Nor is a passkey, an SSO or a
+  sent-link login, which typed no saved password.
+- When Pateat submits again does not change. The tab and the site's other tabs
+  ask or wait as before ([ADR 0021](0021-account-choice-outside-settings.md) D,
+  [ADR 0062](0062-log-in-again-after-a-logout.md)), and once the tab is closed
+  or the watch ended, a new tab may submit the saved password again. Remembering
+  a refused password on the device until its vault item changes was offered and
+  not chosen.
