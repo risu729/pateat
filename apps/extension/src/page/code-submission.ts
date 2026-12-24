@@ -19,7 +19,7 @@ const describedTypes = new Set(["text", "email", "tel", "number", "password"]);
 const describedField = (input: HTMLInputElement) =>
   describedTypes.has(input.type) && (input.maxLength !== 0 || input.type === "number");
 /** The input's `autocomplete` as the page's description shows it (`autocomplete`). */
-const describedAutocomplete = (input: HTMLInputElement) => {
+export const describedAutocomplete = (input: HTMLInputElement) => {
   const tokens = autocompleteTokens(input);
   if (tokens.length === 1 && tokens[0] === "off") return "off";
   return observedAutocompleteTokens.find((token) => tokens.includes(token));

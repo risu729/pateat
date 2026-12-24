@@ -9,7 +9,7 @@ export interface SignInSigns {
   readonly s1: boolean;
   /** S2: a shown password input that is not for a new password. */
   readonly s2: boolean;
-  /** S3: a shown input for a one-time code. */
+  /** S3: a shown input for a one-time code, or a page that asks for one or where to send it. */
   readonly s3: boolean;
   /** S4: a shown CAPTCHA widget. */
   readonly s4: boolean;
