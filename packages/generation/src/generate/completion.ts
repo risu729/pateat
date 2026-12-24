@@ -569,8 +569,7 @@ export async function judgeCompletion(
     else if (judgement.codeDestination)
       keep({ kind: "code-destination", ...judgement.codeDestination });
     // The page after one that sends a code (ADR 0092 amendment of 2026-12-24) asks for that
-    // code, also when its words name no source and the judge thus takes it for an
-    // authenticator app's.
+    // code, also when its words name no source, which the judge's answer then does not.
     const chosen = new Set(
       (recipe.handlers ?? []).flatMap((handler) =>
         handler.kind === "code-destination" ? [handler.channel] : [],
@@ -584,8 +583,10 @@ export async function judgeCompletion(
       !beside
     )
       keep({ kind: "sent-code", ...judgement.totp, channel: [...chosen][0]! });
-    // A code on a stop's page is never learned (ADR 0036), nor beside the sign-in form.
-    else if (judgement.totp && (stop || beside))
+    // Kept beside it, as another account's login that chose nothing may ask for an
+    // authenticator app's code there; a login that chose takes only the sent one. A code on a
+    // stop's page is never learned (ADR 0036), nor beside the sign-in form.
+    if (judgement.totp && (stop || beside))
       handlers.push({ kind: "totp", kept: false, reason: stop ? "stop" : "beside" });
     else if (judgement.totp) keep({ kind: "totp", ...judgement.totp });
     // A code the judge named but its local checks refused is logged with why (ADR 0027).

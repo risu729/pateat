@@ -223,13 +223,16 @@ async function sendCode(
   const before = answersShown(document);
   if ((await pressElement(control, going)) !== "clicked") return;
   while (going()) {
-    const question = () => readingPage(() => sendConfirmation(document, control, before));
+    const question = () =>
+      readingPage(() => sendConfirmation(document, { control, target }, before));
     const agree = question();
     if (agree) {
+      // oxlint-disable-next-line no-await-in-loop -- one question to the background a dialog
+      if ((await refused(agree)) || !going()) return;
+      // The page may have drawn its question again meanwhile.
+      if (question() !== agree) continue;
       // oxlint-disable-next-line no-await-in-loop -- the one press that ends the loop
-      if (!(await refused(agree)) && going() && question() === agree)
-        // oxlint-disable-next-line no-await-in-loop -- as above
-        await pressElement(agree, () => going() && question() === agree);
+      await pressElement(agree, () => going() && question() === agree);
       return;
     }
     if (showsField(document)) return;

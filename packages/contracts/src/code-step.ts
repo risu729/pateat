@@ -11,7 +11,7 @@ import type { LoginObservation, ObservedCandidate } from "./observation";
  * コード」, which a card has too, and "confirmation code", which an order has too, say
  * nothing. A language is added here, never a site.
  */
-const codeWords =
+export const codeWords =
   /ワンタイム\s*(?:パスワード|パスコード|コード)|(?:認証|確認|検証)\s*コード|認証\s*番号|\b(?:one\s*time\s+(?:(?:security|verification|login)\s+)?(?:codes?|passwords?|passcodes?|pins?)|(?:verification|authentication|sign\s*in|log\s*in)\s+codes?|otps?)\b/iu;
 /** Words that ask to type it in: 入力; `enter`, `type` or `input`. */
 const enterWords = /入力|\b(?:enter|type|input)\b/iu;
@@ -45,7 +45,7 @@ export function codeHeading(text: string): "enter" | "destination" | undefined {
 }
 
 /** Words of a page or question about a payment, an order or the account, not a sign-in. */
-const otherPurposeWords =
+export const otherPurposeWords =
   /振り?込|送金|出金|入金|決済|支払|購入|注文|取引|解約|退会|申し?込|変更|\b(?:transfers?|payments?|pay|purchases?|orders?|withdraw\w*|transactions?|checkout|chang(?:e|ing)|updat(?:e|ing))\b/iu;
 
 /**
@@ -86,46 +86,6 @@ export const goesOnToCode = (text: string) => goesOnLabel.test(label(text));
 export const agreesToSend = (text: string) => agreesLabel.test(label(text));
 /** Whether a button's whole text declines a question, as 「いいえ」 and "Cancel" do. */
 export const declinesToSend = (text: string) => declinesLabel.test(label(text));
-
-/** Words of a failure, or of another thing to agree to than sending a code. */
-const otherQuestionWords =
-  /失敗|エラー|上限|超え|無効|中止|中断|取り?消|削除|ログアウト|サインアウト|ログオフ|登録(?!の|済|され|してい|いただ|メール|アドレス|電話)|\b(?:errors?|fail\w*|unable|limit|invalid|too\s+many|stop\w*|delet\w*|remov\w*|regist(?:er|ration)|(?:log|sign)\s*(?:out|off))\b/iu;
-/** Words that make a sentence say a code was not sent, or was sent already. */
-const notNowWords =
-  /ません|ない|なかっ|しました|されました|ました|\bnot\b|\bcannot\b|n['']t\b|\b(?:was|were|been|have|has|already|again)\b|再度|もう一度/iu;
-/** A question that only asks to agree to what the sentences before it say. */
-const bareQuestion =
-  /^(?:(?:これ|以上|上記)で)?よろしい(?:でしょうか|ですか)$|^(?:is (?:that|this) (?:ok|okay|correct)|ok|okay|continue|proceed|do you want to continue|would you like to continue)$/iu;
-/** An email address, masked or not, whatever words it is made of. */
-const addressPattern = /[\w.*•●…%+-]+@[\w.*•●…-]+/gu;
-
-/**
- * Whether a dialog's text asks whether to send a one-time code, and nothing else, as
- * 「以下のメールアドレスにワンタイムパスワードをお送りします。よろしいですか？」 does (ADR 0092
- * amendment of 2026-12-24): one of its sentences says the code is sent, now and not
- * already, naming no other task; each question in it is such a sentence or only asks
- * whether that is all right; and nothing in it names a failure, a payment, an order, a
- * change, a deletion or a sign-out. A text it does not know is not one: the person answers.
- */
-export function asksToSendCode(text: string): boolean {
-  const folded = text.normalize("NFKC").replaceAll(addressPattern, " ");
-  if (otherQuestionWords.test(folded) || otherPurposeWords.test(folded)) return false;
-  const sentences = [...folded.matchAll(/([^。.?!\n]+)([。.?!\n]|$)/gu)].map(([, words, end]) => {
-    const spaced = words!.replaceAll(/[^\p{L}\p{N}'']+/gu, " ").trim();
-    const aboutCode = codeWords.test(spaced);
-    return {
-      asks: end === "?" || /よろしい/u.test(spaced),
-      bare: bareQuestion.test(spaced),
-      sends: aboutCode && sendWords.test(spaced) && !otherTaskWords.test(spaced),
-      notNow: (aboutCode || sendWords.test(spaced)) && notNowWords.test(spaced),
-    };
-  });
-  return (
-    sentences.some(({ sends }) => sends) &&
-    sentences.some(({ asks }) => asks) &&
-    sentences.every(({ asks, bare, sends, notNow }) => !notNow && (!asks || bare || sends))
-  );
-}
 
 /**
  * Whether an input under a heading that asks to enter a one-time code may be the one it

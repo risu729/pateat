@@ -1495,10 +1495,13 @@ control that agrees only when all of this holds:
 - its open dialog, or without one the largest part of the page around it that
   does not hold 「次へ」, also got a control that declines, and holds no field
   and no amount;
-- one sentence of that part's text says a one-time code is sent, now and not
-  already; each question in it is that sentence or a bare 「よろしいですか」;
-  and nothing in it names a failure, a payment, an order, a change, a deletion,
-  a registration or a sign-out (`asksToSendCode`);
+- that part's text, without its answers, asks only that (`asksToSendCode`): one
+  sentence says a one-time code is sent, one asks that or a bare
+  「よろしいですか」, and every sentence is made of words Pateat knows for it or
+  is a note such as 「届かない場合は…ください」. An unknown word leaves the
+  question to the person, because a list of refused words always misses one
+  (skipping the code, trusting the device);
+- the page did not only draw its own button again;
 - a form that control submits goes where ADR 0051 allows, as for any click.
 
 Any other question stays open for the person, and the login holds its click as
@@ -1507,7 +1510,9 @@ any handler's.
 **The code page after it.** The page before it already said where the code went,
 so this page need not. In a recipe with this handler, the service keeps the code
 page's `sent-code` handler unless its words name an authenticator app
-(`codeWasSent`), also when the judge found no source for the code. A login that
+(`codeWasSent`). When the judge found no source for the code, the service keeps
+both that handler, if the recipe's addresses share one channel, and a `totp`
+one, as another account may use an app on that page. A login that
 entered this handler enters and fills `sent-code` under the same rule, and a
 `totp` handler only when the page names an authenticator app. A login that
 reached the code page without the choice follows the usual rules of both.

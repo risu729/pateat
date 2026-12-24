@@ -13,7 +13,7 @@ type Listener = (
   respond: (value: unknown) => void,
 ) => boolean | undefined;
 const { sent, listeners, destinations } = vi.hoisted(() => ({
-  destinations: { allowed: true },
+  destinations: { allowed: true } as { allowed: boolean; onCheck?: (() => void) | undefined },
   sent: [] as Record<string, unknown>[],
   listeners: [] as Listener[],
 }));
@@ -32,6 +32,7 @@ vi.mock("../messaging/protocol", () => ({
   sendMessage: async (_channel: string, message: Record<string, unknown>) => {
     sent.push(message);
     if (message["type"] === "login.operation.authorize") return true;
+    if (message["type"] === "login.destination.check") destinations.onCheck?.();
     if (message["type"] === "login.destination.check")
       return destinations.allowed ? { ok: true } : { ok: false, reason: "form-off-origin" };
     return { ok: false, reason: "stale-document" };
@@ -44,6 +45,7 @@ afterEach(() => {
   uninstall?.();
   uninstall = undefined;
   destinations.allowed = true;
+  destinations.onCheck = undefined;
   listeners.length = 0;
   sent.length = 0;
   document.body.innerHTML = "";
@@ -239,6 +241,14 @@ describe("the press that makes a site send a sign-in's code (ADR 0092)", () => {
     ],
     ["without a way to decline", `<p>${question}</p><a href="#" id="yes">はい</a>`],
     ["that takes a value", `<p>${question}</p><input type="text">${answers}`],
+    [
+      "to skip the code",
+      `<p>ワンタイムパスワードの送信をスキップします。よろしいですか？</p>${answers}`,
+    ],
+    [
+      "with another choice",
+      `<p>${question}</p><label><input type="checkbox">この端末を記憶する</label>${answers}`,
+    ],
     ["that only informs", `<p>ワンタイムパスワードを送信しました。</p>${answers}`],
   ])("leaves a question %s to the person", async (_, dialog) => {
     const pressed = await page({ dialog });
@@ -256,6 +266,36 @@ describe("the press that makes a site send a sign-in's code (ADR 0092)", () => {
     const pressed = await page();
     const go = document.querySelector<HTMLElement>("#go")!;
     go.addEventListener("click", () => change(document.querySelector<HTMLElement>("#f")!, go));
+    expect(await press()).toEqual(done);
+    expect(pressed).toEqual(["go", "yes"]);
+  });
+
+  it("presses no second time a page that draws itself again", async () => {
+    const heading = "Where should we send your verification code?";
+    const pressed = await page({
+      heading,
+      go: `<a href="#" id="go">Send code</a>`,
+      dialog: "",
+      form: `<p>確認コードを送信します。よろしいですか？</p>`,
+    });
+    const main = document.querySelector<HTMLElement>("#f")!;
+    document.querySelector("#go")!.addEventListener("click", () => {
+      const drawn = main.innerHTML;
+      main.innerHTML = `${drawn}<a href="#" id="back">Cancel</a>`;
+    });
+    expect(await press({ by: "text", value: "Send code" }, 2_500)).toEqual(done);
+    expect(pressed).toEqual(["go"]);
+  });
+
+  it("agrees to a question drawn again while its form's destination is checked", async () => {
+    const pressed = await page({
+      dialog: `<form action="https://other.example/send"><p>${question}</p><button type="button" id="no">いいえ</button><button id="yes">はい</button></form>`,
+    });
+    destinations.onCheck = () => {
+      destinations.onCheck = undefined;
+      const layer = document.querySelector("#layer")!;
+      layer.innerHTML = `<div>${layer.innerHTML}</div>`;
+    };
     expect(await press()).toEqual(done);
     expect(pressed).toEqual(["go", "yes"]);
   });

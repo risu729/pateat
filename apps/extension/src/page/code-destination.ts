@@ -145,40 +145,49 @@ const questionLimit = 1000;
  * the only such control that did not show before it (`before`), in a part of the page that
  * opened with a control that declines, holds no input to fill, shows no amount and asks only
  * whether to send the code (`asksToSendCode`). The part is the open modal dialog around it, or
- * else the largest part of the page around it that does not hold `pressed`. Undefined for any
- * other question, which is the person's to answer.
+ * else the largest part of the page around it that does not hold the pressed control. One the
+ * page drew anew stands for it, and is never the answer: pressed, it would send another code.
+ * Undefined for any other question, which is the person's to answer.
  */
 export function sendConfirmation(
   document: Document,
-  pressed: Element,
+  { control: clicked, target }: { control: Element; target: LoginTarget },
   before: ReadonlySet<Element>,
 ): HTMLElement | undefined {
+  const again = clicked.isConnected ? [] : findTargets(document, target, { links: true });
+  const pressed = [clicked, ...again];
   const fresh = (test: (text: string) => boolean) =>
-    controlsThat(document, test).filter((element) => element !== pressed && !before.has(element));
+    controlsThat(document, test).filter((element) => !before.has(element));
   const [agree, other] = fresh(agreesToSend);
-  if (!agree || other || !takesClick(agree)) return undefined;
+  if (!agree || other || pressed.includes(agree) || !takesClick(agree)) return undefined;
   const question = modalOf(agree) ?? partWithout(agree, pressed);
-  if (!question || flatContains(question, pressed)) return undefined;
-  if (!fresh(declinesToSend).some((element) => flatContains(question, element))) return undefined;
+  if (!question || pressed.some((element) => flatContains(question, element))) return undefined;
+  const declines = fresh(declinesToSend).filter((element) => flatContains(question, element));
+  if (!declines.length) return undefined;
   if (
     queryAll(document, "input, select, textarea").some(
-      (element) => flatContains(question, element) && asksForValue(element),
+      (element) =>
+        flatContains(question, element) &&
+        (asksForValue(element) ||
+          element.matches("input[type='radio' i], input[type='checkbox' i]")),
     ) ||
     showsAnyAmount(question)
   )
     return undefined;
-  const text = renderedText(question, questionLimit);
+  const text = renderedText(question, questionLimit, { leave: new Set([agree, ...declines]) });
   return text !== undefined && text.length <= questionLimit && asksToSendCode(text)
     ? agree
     : undefined;
 }
 
-/** The largest element around `element`, below the page's body, that does not hold `pressed`. */
-function partWithout(element: Element, pressed: Element): Element | undefined {
+/** The largest element around `element`, below the page's body, that holds none of `pressed`. */
+function partWithout(element: Element, pressed: readonly Element[]): Element | undefined {
   let part: Element | undefined;
   for (
     let node: Element | null = element;
-    node && node !== node.ownerDocument.body && !flatContains(node, pressed);
+    node &&
+    node !== node.ownerDocument.body &&
+    !pressed.some((other) => flatContains(node!, other));
     node = around(node)
   )
     part = node;

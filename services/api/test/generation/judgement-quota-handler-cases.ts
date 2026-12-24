@@ -690,6 +690,8 @@ export function registerJudgementQuotaHandlerCases({
         expect(route(second.body.change.recipe).handlers?.map((handler) => handler.kind)).toEqual([
           "code-destination",
           "sent-code",
+          // Whether an app or the mail gives a code of an unknown source is told at the login.
+          ...(source === "unknown" ? ["totp"] : []),
         ]);
       },
     );
