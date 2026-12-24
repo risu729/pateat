@@ -62,6 +62,7 @@ export async function watchedCode(
     await enterHandler(rt, run, path);
     return !current(rt, run) || run.metadata.state !== "watching";
   }
-  if (reading.decision === "judge") return false;
+  // Another page of the person's choice, as the one that asks where, is not judged for it.
+  if (reading.decision === "judge" || (!kinds.has("totp") && !reading.asksCode)) return false;
   return learn(rt, run, reading, { code: true });
 }

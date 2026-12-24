@@ -113,7 +113,7 @@ export const sentCodeTyped = (context: ContentSession) => watches.get(context)?.
 export function sentCodeRefusal(
   context: ContentSession,
   input: Element,
-  /** The login chose on the page before where its code goes (`choseDestination`). */
+  /** Where its code goes was chosen on the page before (`destinationChosen`). */
   chosen: boolean,
 ): "code-unwatched" | "code-typed" | "code-not-sent" | undefined {
   const watch = watches.get(context);

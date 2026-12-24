@@ -203,11 +203,13 @@ export const commandSchema = v.variant("type", [
      */
     authenticatorChoice: v.optional(v.literal(true)),
     /**
-     * With a `sent-code` handler's fill in a login that chose on the page before where its
-     * code goes (ADR 0092 amendment of 2026-12-24): the page's words need not say the code was
-     * sent, only name no authenticator app.
+     * With a `sent-code` handler's fill, and the click after it, once the login, or the person
+     * it left the choice to, chose on the page before where its code goes (ADR 0092 amendment
+     * of 2026-12-24): the page's words need not say the code was sent, only name no
+     * authenticator app. After the person's own steps the page must also be a sign-in's code
+     * page, as at a start (`codePageMiss`), before the fill and before the click.
      */
-    codeChosen: v.optional(v.literal(true)),
+    codeChosen: v.optional(v.picklist(["login", "person"])),
     /**
      * With a login's own preparing fill: a password input whose page cancels every key may
      * take its value from the software keyboard the page shows for it (ADR 0067 amendment of

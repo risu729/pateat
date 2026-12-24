@@ -440,6 +440,65 @@ describe("a code page that changed since its login started (ADR 0049 of 2026-12-
   );
 });
 
+describe("a code page the person's choice of its address led to (ADR 0092 of 2026-12-24)", () => {
+  // It need not say that a code was sent, but it asks for nothing more than a sign-in's code.
+  const field = () => document.querySelector<HTMLInputElement>("#code")!;
+  const words = "ワンタイムパスワードを入力してください。";
+  const chosen = (by: "login" | "person") => ({ codeChosen: by });
+  const fill = (by: "login" | "person") =>
+    execute(
+      { kind: "fill", effect: "prepare", fields: [{ slot: "sent-code", target: id("code") }] },
+      {
+        values: [{ slot: "sent-code", value: "482913", secret: "otp" }],
+        code: { submit: id("go") },
+        ...chosen(by),
+      },
+    );
+  const press = (by: "login" | "person") =>
+    execute({ kind: "click", target: id("go"), purpose: "submit" }, { values: [], ...chosen(by) });
+  async function open(page: Parameters<typeof codePage>[0] = {}) {
+    await show(codePage({ words, ...page }));
+    expect(await watchCode()).toEqual({ ok: true });
+    const pressed = vi.fn();
+    document.querySelector("#go")!.addEventListener("click", pressed);
+    return pressed;
+  }
+
+  it("gets the code and its button pressed", async () => {
+    const pressed = await open();
+    expect(await fill("person")).toMatchObject({ ok: true });
+    expect(field().value).toBe("482913");
+    expect(await press("person")).toMatchObject({ ok: true });
+    expect(pressed).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    [
+      "changes the address",
+      { words: "メールアドレスの変更のため、確認コードを入力してください。" },
+    ],
+    ["shows an amount", { extra: "<p>¥1,000</p>" }],
+    ["asks for something else too", { extra: '<input type="text">' }],
+  ])("gets no code where the page %s", async (_, page) => {
+    await open(page);
+    expect(await fill("person")).toMatchObject({
+      ok: false,
+      reason: "value-mismatch",
+      detail: "code-page",
+      mutation: "none",
+    });
+    expect(field().value).toBe("");
+  });
+
+  it("gets no press once the page shows an amount", async () => {
+    const pressed = await open();
+    expect(await fill("person")).toMatchObject({ ok: true });
+    document.querySelector("main")!.insertAdjacentHTML("beforeend", "<p>¥1,000</p>");
+    expect(await press("person")).toMatchObject({ ok: false, detail: "code-page" });
+    expect(pressed).not.toHaveBeenCalled();
+  });
+});
+
 describe("a code page and a sign-in form swapped in place (ADR 0049 of 2026-12-24)", () => {
   const signIn = '<main><form><input id="username"></form></main>';
   const starts = [{ ...firstStep, path }, handler("sent-code")];

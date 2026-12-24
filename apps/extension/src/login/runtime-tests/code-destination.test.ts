@@ -32,6 +32,7 @@ describe("choosing where a sign-in's code goes (ADR 0092)", () => {
     fake.state.observedPath = "/signin";
     fake.state.present = new Set(["password", "login"]);
     fake.state.unusable = new Set();
+    fake.state.typedCode = new Set();
     fake.state.codeSent = new Set();
     fake.state.appCode = new Set();
     fake.state.destinations = new Set(["next"]);
@@ -65,7 +66,10 @@ describe("choosing where a sign-in's code goes (ADR 0092)", () => {
   const executed = () =>
     fake.state.messages
       .filter((entry) => entry.type === "login.execute")
-      .map((entry) => entry as unknown as { operation: { step: Step }; codeChosen?: true });
+      .map(
+        (entry) =>
+          entry as unknown as { operation: { step: Step }; codeChosen?: "login" | "person" },
+      );
   const clicks = () =>
     executed().flatMap(({ operation: { step } }) =>
       step.kind === "click" ? [step.target!.value] : [],
@@ -199,7 +203,7 @@ describe("choosing where a sign-in's code goes (ADR 0092)", () => {
     const steps = executed();
     expect(steps.filter(({ operation: { step } }) => step.sendsCode).length).toBe(1);
     // The page after it need not say the code was sent.
-    expect(steps.filter((entry) => entry.codeChosen).length).toBe(1);
+    expect(steps.flatMap((entry) => entry.codeChosen ?? [])).toEqual(["login", "login"]);
   });
 
   // One input takes an authenticator app's code on some logins and a sent one on others.
@@ -299,10 +303,10 @@ describe("choosing where a sign-in's code goes (ADR 0092)", () => {
       fake.state.pageUrl = `https://login.example${path}`;
     };
     /** The person pressed the page's own buttons: the code's page, in a new document. */
-    const personChooses = async (h: Awaited<ReturnType<typeof begin>>["h"]) => {
-      show(pages["next"]);
-      describePage("/verify", {
-        ...observation("/verify", ["ワンタイムパスワード入力"], "確認", "confirm"),
+    const personChooses = async (h: Awaited<ReturnType<typeof begin>>["h"], path = "/verify") => {
+      show({ path, present: ["code", "confirm"] });
+      describePage(path, {
+        ...observation(path, ["ワンタイムパスワード入力"], "確認", "confirm"),
         candidates: [
           {
             id: "c1",
@@ -343,7 +347,7 @@ describe("choosing where a sign-in's code goes (ADR 0092)", () => {
         ["code-destination", "not-shown"],
         ["sent-code", "entered"],
       ]);
-      expect(executed().filter((entry) => entry.codeChosen).length).toBe(1);
+      expect(executed().flatMap((entry) => entry.codeChosen ?? [])).toEqual(["person", "person"]);
       expect(waits.registerCodeWait).toHaveBeenCalledOnce();
       expect(waits.ackCodeWait).toHaveBeenCalledOnce();
     });
@@ -376,6 +380,104 @@ describe("choosing where a sign-in's code goes (ADR 0092)", () => {
       await vi.advanceTimersByTimeAsync(130_000);
       expect(clicks()).toEqual(["login"]);
       expect(waits.awaitCodeWait).not.toHaveBeenCalled();
+      expect(waits.removeCodeWait).toHaveBeenCalledOnce();
+    });
+
+    // Whatever leaves the code's page to the person, the wait ends on the service, so it
+    // claims no later code of theirs.
+    it.each<[string, Awaited<ReturnType<CodeWaits["awaitCodeWait"]>>]>([
+      ["the wait expired", { status: "expired" }],
+      ["the wait failed", { status: "failed", error: "too-many-requests" }],
+    ])("ends the wait once the code's page was entered and %s", async (_, answer) => {
+      const waits = codeWaits();
+      waits.awaitCodeWait.mockResolvedValue(answer);
+      const { h, handlers } = await begin("watching", { waits, judge: challenge });
+      await personChooses(h);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(handlers()).toContainEqual(["sent-code", "entered"]);
+      expect(waits.removeCodeWait).toHaveBeenCalledOnce();
+      await h.hello({ documentId: "verify-again" }, false);
+      await vi.advanceTimersByTimeAsync(130_000);
+      expect(clicks()).toEqual(["login"]);
+      expect(waits.registerCodeWait).toHaveBeenCalledOnce();
+    });
+
+    it("types nothing after the person typed a code there", async () => {
+      const waits = codeWaits();
+      const { h } = await begin("watching", { waits, judge: challenge });
+      // Typed while the page settled, so the code's input is not empty.
+      fake.state.unusable = new Set(["code"]);
+      fake.state.typedCode = new Set(["code"]);
+      await personChooses(h);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(waits.removeCodeWait).toHaveBeenCalledOnce();
+      // The site refused it and asks again.
+      fake.state.unusable = new Set();
+      fake.state.typedCode = new Set();
+      await h.hello({ documentId: "verify-again" }, false);
+      await vi.advanceTimersByTimeAsync(130_000);
+      expect(clicks()).toEqual(["login"]);
+      expect(waits.registerCodeWait).toHaveBeenCalledOnce();
+    });
+
+    // Without a judge the result settles as unknown rather than watched.
+    it.each([
+      ["watching", challenge],
+      ["reconciling", undefined],
+    ] as const)("registers no other wait once the person stopped it (%s)", async (state, judge) => {
+      const waits = codeWaits();
+      const { h } = await begin(state, { waits, ...(judge ? { judge } : {}) });
+      const popup = {
+        id: "synthetic-extension",
+        url: "chrome-extension://synthetic-extension/popup.html",
+      };
+      const stop = { version: 1, type: "login.code-wait.stop", tabId: 1 };
+      expect(await h.login.handle(stop, popup)).toEqual({ ok: true });
+      await h.hello({ documentId: "address-again" }, false);
+      await vi.advanceTimersByTimeAsync(130_000);
+      fake.state.codeSent = new Set(["code"]);
+      await personChooses(h);
+      await vi.advanceTimersByTimeAsync(130_000);
+      expect(clicks()).toEqual(["login"]);
+      expect(waits.registerCodeWait).toHaveBeenCalledOnce();
+      expect(waits.removeCodeWait).toHaveBeenCalledOnce();
+    });
+
+    it("types the code of a login whose result settled as unknown", async () => {
+      const { h, reach } = await begin("reconciling", { waits: codeWaits() });
+      await personChooses(h);
+      await reach("authenticated");
+      expect(clicks()).toEqual(["login", "confirm"]);
+    });
+
+    it("types it after the page that asks where was loaded again", async () => {
+      const { h, reach } = await begin("watching", { waits: codeWaits(), judge: challenge });
+      await h.hello({ documentId: "address-again" }, false);
+      await vi.advanceTimersByTimeAsync(30_000);
+      await personChooses(h);
+      await reach("authenticated");
+      expect(clicks()).toEqual(["login", "confirm"]);
+    });
+
+    it("types it where both pages share a path", async () => {
+      const waits = codeWaits();
+      const learned = parseLoginRecipe({
+        ...bank,
+        handlers: [destination, { ...sentCode, path: "/address" }],
+      });
+      const { h, reach } = await begin("watching", { waits, judge: challenge, learned });
+      expect(waits.removeCodeWait).not.toHaveBeenCalled();
+      await personChooses(h, "/address");
+      await reach("authenticated");
+      expect(clicks()).toEqual(["login", "confirm"]);
+    });
+
+    it("ends the wait with the tab", async () => {
+      const waits = codeWaits();
+      await begin("watching", { waits, judge: challenge });
+      for (const listener of fake.state.removed) listener(1);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(waits.removeCodeWait).toHaveBeenCalledOnce();
     });
 
     it("leaves the code to the person without a wait for it", async () => {

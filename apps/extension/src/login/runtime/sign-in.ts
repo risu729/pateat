@@ -662,8 +662,9 @@ export async function reconcileBounded(rt: Runtime, run: Execution): Promise<voi
 /**
  * Checks a new page of the tab while the login is watched after a `challenge` (ADR 0027),
  * reading only: it never fills or clicks, but for the TOTP of a page that asks for an
- * authenticator app's code (`watchedCode`, ADR 0027 amendment of 2026-11-17). The login completes on a signed-in marker or on
- * a `signed-in` reading of the loaded document, each as soon as the page shows it (ADR
+ * authenticator app's code, and the code sent where the person chose (`watchedCode`, ADR
+ * 0027 amendment of 2026-11-17, ADR 0092 amendment of 2026-12-24). The login completes on a
+ * signed-in marker or on a `signed-in` reading of the loaded document, each as soon as the page shows it (ADR
  * 0029 amendment of 2026-11-03), and once `WATCH_SETTLE_MS` ran out without either, on a
  * confirmed sign-in state (ADR 0029: E1 to E3). A page with no sign of a sign-in going on
  * and no evidence is judged, from the watch's own pages: `signed-in` completes and

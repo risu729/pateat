@@ -4,7 +4,6 @@ import {
   deliverLoginOperation,
   loginStepEffect,
   isDetailSlot,
-  SENT_CODE_HANDLER_SLOT,
   type LoginOperation,
 } from "@pateat/contracts";
 import { type InPlaceNext } from "../wire";
@@ -131,6 +130,12 @@ export function deliverStep(
   // above, which an SSO hop's login repeats for its flow's scope, leave the page its
   // whole time to authorize and run the step (ADR 0026, amendment of 2026-11-21).
   const delivered = deliverLoginOperation(operation);
+  // With each step of a `sent-code` handler: who chose where its code went.
+  const own = attemptPlan(run.recipe, run.metadata)?.[operation.stepIndex]?.handler;
+  const codeChosen =
+    own !== undefined && run.recipe.handlers?.[own]?.kind === "sent-code"
+      ? destinationChosen(rt, run)
+      : undefined;
   run.operation = delivered;
   if (chosen.size)
     rt.chosenSecrets.set(run.metadata.id, {
@@ -176,11 +181,7 @@ export function deliverStep(
           : {}),
       ...(passwordChoice ? { passwordChoice: true as const } : {}),
       ...(authenticatorChoice ? { authenticatorChoice: true as const } : {}),
-      ...(operation.step.kind === "fill" &&
-      operation.step.fields.some((field) => field.slot === SENT_CODE_HANDLER_SLOT) &&
-      destinationChosen(rt, run)
-        ? { codeChosen: true as const }
-        : {}),
+      ...(codeChosen ? { codeChosen } : {}),
       ...(mayPressKeys(run.recipe, run.metadata, operation) ? { pressKeys: true as const } : {}),
       // A `detail` handler's input is filled after its choosing radio (ADR 0061).
       ...(!run.metadata.signInFill &&

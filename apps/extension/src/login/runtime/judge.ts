@@ -37,7 +37,7 @@ import { effectful, settledHere, terminal } from "./attempt-state";
 import { failureRejects, observe, passkeyStepAnswered, toStop } from "./reconcile";
 import { afterOwnStep, inOwnStepDocument, passkeyButton, readSignInState } from "./sign-in";
 import { onLoginStart, routeOf, takeOver } from "./continuation";
-import { personChose } from "./sent-code";
+import { endPersonsWait, personChose } from "./sent-code";
 import { onSentPage } from "./sent-route";
 import { DESCRIBED_WATCHES, WATCH_MS } from "./constants";
 import type { Runtime } from "./state";
@@ -486,8 +486,9 @@ export async function learn(
   reading?: SignInReading,
   /**
    * `code`: a watched login's page that asks for another sign-in step, sent only when its
-   * words name an authenticator app as where its code comes from (`judgedCodeSource`), and
-   * whose `totp` handler the judge learns is taken over and entered (ADR 0027 amendment of
+   * words name an authenticator app as where its code comes from (`judgedCodeSource`), or do
+   * not once the person chose where a code goes (`watchedCodeKinds`), and whose `totp` or
+   * `sent-code` handler the judge learns is taken over and entered (ADR 0027 amendment of
    * 2026-11-17).
    */
   options: { code?: true } = {},
@@ -692,7 +693,9 @@ export async function learn(
   // Once the person was left to choose where the code goes, the page is of that code unless
   // it names an authenticator app (ADR 0092 amendment of 2026-12-24).
   const codeKind = codeSource === "authenticator" ? "totp" : "sent-code";
-  const codePage = watchedCodeKinds(rt, run).has(codeKind);
+  const kinds = watchedCodeKinds(rt, run);
+  const codePage = kinds.has(codeKind);
+  if (codeKind === "totp") endPersonsWait(rt, run);
   if (options.code && !codePage) return notSent("code-unnamed");
   // The sign-in form beside another form with a text-like input and its own button, on a
   // path without a `detail` handler, as the service checks (ADR 0061); otherwise the page

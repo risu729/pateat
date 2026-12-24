@@ -149,6 +149,8 @@ export function createBrowserFake() {
      * amendment of 2026-11-17, ADR 0092).
      */
     codeSent: new Set<string>(),
+    /** Code inputs that hold a value, which `unusable` keeps from a code. */
+    typedCode: new Set<string>(),
     /**
      * Buttons of a page that asks where to send a code and offers one address or number: the
      * only ones usable for `code-destination` (ADR 0092 amendment of 2026-12-24).
@@ -352,6 +354,7 @@ export function createBrowserFake() {
               ? "not-writable"
               : "code-sent";
           if (require === "code-destination") return "code-destinations";
+          if (require === "chosen-code" && state.typedCode.has(value)) return "code-typed";
           if (require === "sent-code" || require === "chosen-code")
             return state.unusable.has(value) || state.disabled.has(value)
               ? "not-writable"
