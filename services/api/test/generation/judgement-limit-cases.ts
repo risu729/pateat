@@ -214,6 +214,13 @@ export function registerJudgementLimitCases({
       expect(await since(other, "gen-synthetic")).toBe(4);
       expect(await backendOf(device).judgementsSince("gen-synthetic", midnight)).toBe(1);
       expect(await backendOf(device).judgementsSince("gen-synthetic", midnight + 1)).toBe(0);
+      // The day's first instant counts toward its limit.
+      expect(
+        await backendOf(device).reserveJudgement("gen-synthetic", midnight, {
+          since: midnight,
+          limit: 1,
+        }),
+      ).toBe(false);
     });
 
     it("keeps the day's count when a judgement writes a new revision", async () => {

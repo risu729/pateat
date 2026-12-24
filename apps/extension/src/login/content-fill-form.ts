@@ -146,7 +146,7 @@ export function fillShape(
   if (
     codeStep &&
     !split &&
-    [6, 7, 8].some((length) =>
+    [4, 5, 6, 7, 8].some((length) =>
       splitCodeInputs(
         writableInputs[0] as HTMLInputElement,
         length,

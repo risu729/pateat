@@ -346,6 +346,40 @@ export function registerSplitCodeCases({
     expect(hasTotp(await judged([...candidates, submit()], answer({ field: "d1" })))).toBe(false);
   });
 
+  it.each([4, 5])("keeps a sent code of %i one-digit inputs, never a TOTP", async (count) => {
+    // An authenticator app's code has at least six (ADR 0027 amendment of 2026-12-24).
+    const page = [...boxes(count), submit()];
+    expect(await judged(page, answer({ field: "d2", source: "sms" }))).toMatchObject({
+      status: "ok",
+      value: { decision: "challenge", sentCode: { ...first, channel: "sms" } },
+    });
+    expect(await judged(page, answer({ field: "d2" }))).toMatchObject({
+      value: { totpDropped: "code-too-short" },
+    });
+  });
+
+  // APA Hotel's SMS code (#2062): four inputs, the last two with one ID.
+  const [, second] = boxes(2);
+  const counting = (digits?: number) => boxes(1, digits === undefined ? {} : { digits });
+  it.each(["d1", "d2"])(
+    "keeps a sent code named by %s when its first input counts those left out",
+    async (named) => {
+      const page = [...counting(4), second!, submit()];
+      expect(await judged(page, answer({ field: named, source: "sms" }))).toMatchObject({
+        value: { sentCode: { ...first, channel: "sms" } },
+      });
+    },
+  );
+
+  it("counts the inputs left out for a TOTP too, and needs the count", async () => {
+    expect(await judged([...counting(6), submit()], answer({ field: "d1" }))).toMatchObject({
+      value: { totp: first },
+    });
+    expect(
+      await judged([...counting(), second!, submit()], answer({ field: "d1", source: "sms" })),
+    ).toMatchObject({ value: { sentCodeDropped: "code-too-short" } });
+  });
+
   it("keeps a split code outside any form with a button outside any form", async () => {
     const loose = boxes(6, { group: undefined });
     expect(

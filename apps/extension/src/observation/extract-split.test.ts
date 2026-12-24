@@ -1,4 +1,4 @@
-import type { LoginObservation } from "@pateat/contracts";
+import { judgedCodeSource, totpCodeRefusal, type LoginObservation } from "@pateat/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 import { extractLoginObservation, extractSignedInObservation } from "./extract";
 
@@ -107,5 +107,64 @@ describe("a split identifier on a login page", () => {
     expect(
       signedIn.ok && signedIn.observation.candidates.some((candidate) => candidate.split),
     ).toBe(false);
+  });
+});
+
+describe("a sent code's one-digit inputs that share an ID (ADR 0027 amendment of 2026-12-24)", () => {
+  // APA Hotel's SMS code page as read in the owner's Chrome on 2026-12-24 (#2062), without
+  // its values: four inputs of one name, the last two with one ID.
+  const box = (id: number, place: number) =>
+    `<input type="text" id="login-smsno-${id}" name="auth_code" pattern="[0-9]*" maxlength="1" inputmode="numeric" autocomplete="${place === 1 ? "one-time-code" : "on"}" tabindex="${place}" required>`;
+  const page = (boxes: string) =>
+    `<form id="js-siteSearchForm"><input type="text" name="sitesearch" id="js-siteSearch" placeholder="質問を入力してください"></form><h1>二段階認証</h1><h2>SMS認証</h2><form><p>SMSで届いたコードを入力してください。</p><div class="fi-input sms">${boxes}</div><div class="form-submit"><input type="submit" value="認証" name="" tabindex="5"></div></form>`;
+  const describePage = (boxes: string) => {
+    document.body.innerHTML = page(boxes);
+    const result = extractSignedInObservation(document);
+    if (!result.ok) throw new Error(result.reason);
+    return result;
+  };
+  const inForm = ({ observation }: ReturnType<typeof describePage>) =>
+    observation.candidates.filter((candidate) => candidate.group === "f2");
+
+  it("describes those it can name and counts all four on the first", () => {
+    const result = describePage([box(1, 1), box(2, 2), box(3, 3), box(3, 4)].join(""));
+    expect(result.gap).toBeUndefined();
+    expect(result.observation.complete).toBe(true);
+    const [first, second, button, ...rest] = inForm(result);
+    expect(first).toMatchObject({
+      target: { by: "autocomplete", value: "one-time-code" },
+      digits: 4,
+    });
+    expect(second).toMatchObject({ target: { by: "id", value: "login-smsno-2" }, maxLength: 1 });
+    expect(second).not.toHaveProperty("digits");
+    expect(button).toMatchObject({ role: "button", target: { by: "text", value: "認証" } });
+    expect(rest).toEqual([]);
+    expect(judgedCodeSource(result.observation)).toBe("sent");
+    expect(totpCodeRefusal(result.observation, first!, button, { sent: true })).toBeUndefined();
+  });
+
+  it("leaves out of the count an input the description never shows, as a trap for bots", () => {
+    const trap = `<input name="auth_code" maxlength="1" inputmode="numeric" aria-hidden="true">`;
+    const four = [box(1, 1), box(2, 2), box(3, 3), box(3, 4)].join("");
+    expect(inForm(describePage(four + trap))[0]).toMatchObject({ digits: 4 });
+    const three = describePage([box(1, 1), box(2, 2), box(3, 3)].join("") + trap);
+    expect(three.observation.candidates.some(({ digits }) => digits !== undefined)).toBe(false);
+  });
+
+  it("counts none when each input has a name of its own", () => {
+    const result = describePage([1, 2, 3, 4].map((place) => box(place, place)).join(""));
+    expect(result.observation.complete).toBe(true);
+    expect(inForm(result)).toHaveLength(5);
+    expect(result.observation.candidates.some(({ digits }) => digits !== undefined)).toBe(false);
+  });
+
+  it.each([
+    ["the first input has no name of its own", [box(1, 1), box(1, 2), box(3, 3), box(4, 4)]],
+    ["there are too few for a code", [box(1, 1), box(3, 2), box(3, 3)]],
+  ])("stays incomplete when %s", (_label, boxes) => {
+    // Without its one-time-code token, which would name the first input alone.
+    const result = describePage(boxes.join("").replace("one-time-code", "on"));
+    expect(result.gap).toBe("unlocated-field");
+    expect(result.observation.complete).toBe(false);
   });
 });

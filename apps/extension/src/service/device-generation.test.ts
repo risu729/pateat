@@ -497,14 +497,14 @@ describe("generation on a device without a pairing (ADR 0040)", () => {
     // 2026-12-24): `reserveJudgement` does (`device-judgements.test.ts`).
     expect(await backend.judgementsSince(key.recipeId, 0)).toBe(0);
 
-    // A kept verdict stays; a `partial` one takes the slot again.
+    // A kept verdict stays; a `partial` one is judged again.
     await backend.keepVerdict(key, "signed-in");
     expect(await backend.recordJudgement(key, 3_000, stale, "b2")).toBe(false);
     expect(await backend.judgement(key)).toMatchObject({ verdict: "signed-in", inputs });
     await backend.keepVerdict(key, "partial");
     expect(await backend.recordJudgement(key, 3_000, stale, inputs)).toBe(true);
     expect(await backend.judgement(key)).toMatchObject({ verdict: null, inputs });
-    // A `challenge` stays for the same inputs and takes the slot again for others (ADR
+    // A `challenge` stays for the same inputs and is judged again for others (ADR
     // 0029 amendment of 2026-11-06).
     await backend.keepVerdict(key, "challenge");
     expect(await backend.recordJudgement(key, 3_500, stale, inputs)).toBe(false);

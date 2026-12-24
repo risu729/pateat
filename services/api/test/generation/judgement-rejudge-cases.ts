@@ -1,8 +1,7 @@
 import { completionPromptVersion } from "@pateat/inference";
-import { env } from "cloudflare:workers";
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { judgedInputs } from "@pateat/generation";
-import { countedJudgements, spendJudgements } from "../judgement-count";
+import { countedJudgements, spendAfterCheck, spendJudgements } from "../judgement-count";
 import type { PageJudgementContext, Device } from "./context";
 
 // ANA (#1674, ADR 0029 amendment of 2026-12-10): the confirmation of the sign-in is judged
@@ -206,39 +205,6 @@ export function registerJudgementRejudgeCases({
     expect(state.sent).toHaveLength(calls + 1);
   });
 
-  /**
-   * Fills the recipe's day right after the request's `checks`th read of its count, so its
-   * next check finds the day spent.
-   */
-  function fillAfterCheck(device: Device, recipeId: string, checks: number) {
-    const prepare = env.DB.prepare.bind(env.DB);
-    let read = 0;
-    return vi.spyOn(env.DB, "prepare").mockImplementation((query) => {
-      const statement = prepare(query);
-      if (!/^select count\(\*\) from "judgement_requests"/iu.test(query)) return statement;
-      const bind = statement.bind.bind(statement);
-      statement.bind = (...values: unknown[]) => {
-        const bound = bind(...values);
-        for (const method of ["all", "raw", "first"] as const) {
-          const run = (bound[method] as (...args: unknown[]) => Promise<unknown>).bind(bound);
-          (bound as unknown as Record<string, unknown>)[method] = async (...args: unknown[]) => {
-            const result = await run(...args);
-            read += 1;
-            if (read === checks)
-              await spendJudgements(
-                device.ownerId,
-                recipeId,
-                20 - (await countedJudgements(device.ownerId, recipeId)),
-              );
-            return result;
-          };
-        }
-        return bound;
-      };
-      return statement;
-    });
-  }
-
   // The first check decides whether the page is judged afresh, the second is the gate's;
   // after both, only counting the request finds the day spent.
   it.each(
@@ -267,7 +233,7 @@ export function registerJudgementRejudgeCases({
       }
       if (page === "kept") await keptChallenge(device, change.recipeId);
       const calls = state.sent.length;
-      const spy = fillAfterCheck(device, change.recipeId, checks);
+      const spy = spendAfterCheck(device.ownerId, change.recipeId, checks);
       try {
         expect((await rejudged(device, change.recipeId, revision)).body).toEqual({
           version: 1,

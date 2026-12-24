@@ -15,13 +15,13 @@ import {
   type CardFrameRole,
   type JudgedCardDocument,
 } from "./card-form";
+import { observedAutocompleteTokens } from "./login/autocomplete-tokens";
 import { detailFieldSchema } from "./login/details";
 import { loginHandlerSchema } from "./login/route-schema";
 import {
   detailFieldRefusal,
   detailInputRefusal,
   loginObservationSchema,
-  observedAutocompleteTokens,
   observedCandidateSchema,
   type ObservedCandidate,
 } from "./observation";
@@ -134,6 +134,10 @@ describe("the card judgement's request (ADR 0035 amendment of 2026-12-11)", () =
       })),
     ],
     ["a software keypad", [{ ...field, keypad: { by: "id", value: "keys" } }]],
+    [
+      "a split code's count",
+      [{ ...field, autocomplete: "one-time-code", maxLength: 1, digits: 4 }],
+    ],
     ["a click layer", [{ ...field, role: "button", label: "Pay", overlaid: true }]],
   ] as const)("refuses a login page's own description of inputs: %s", (_name, inputs) => {
     const observation = {

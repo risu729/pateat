@@ -1,5 +1,6 @@
 import { codeInput, judgedTelInput, shortNumericInput } from "../login/inputs";
 import { authenticatorChoice } from "../page/authenticator-choice";
+import { splitCodeOf } from "../page/code-submission";
 import { autocompleteTokens } from "../page/targets";
 import { closestAcross, composedOrder, queryAll, readingPage } from "../page/shadow";
 import { observedPath } from "./path";
@@ -53,9 +54,9 @@ function mayBeSignIn(input: HTMLInputElement): boolean {
  *
  * The judge refuses a page that still shows a sign-in field, so every field that may be
  * one must be described: more fields than the limit mark the observation incomplete,
- * and so does a field that may be a sign-in field
- * (`mayBeSignIn`) but cannot be located or filled. A field that may not, such as a search
- * box with no ID, a password change form's field or a hotel search's read-only date
+ * and so does a field that may be a sign-in field (`mayBeSignIn`) but cannot be located or
+ * filled, except an input of a split code whose first input is located (`digits`). A field
+ * that may not, such as a search box with no ID, a password change form's field or a hotel search's read-only date
  * picker, is left out (owner, 2026-10-12, ADR 0029), and so is a read-only field that
  * holds a value the page put there, whatever it may be (`shownValue`). A disabled one is
  * left out too, but the result says so (`disabledLeftOut`): it may be a code field
@@ -176,7 +177,27 @@ function describeSignedIn(document: Document): ObservationResult {
         ? [{ ...entry, target }]
         : [];
     });
-  const fieldsFound = located(fieldEntries);
+  const fieldsLocated = located(fieldEntries);
+  // The inputs of a code split into one input per digit that nothing names alone are left
+  // out when its first input is located, which then says how many there are (`digits`; ADR
+  // 0027 amendment of 2026-12-24), as the last two of APA Hotel's four boxes share one ID:
+  // a recipe names the first alone, and the code goes into the others by their place.
+  // Only described inputs count, as the fill finds only those.
+  const described = new Set<Element>(fieldEntries.map(({ draft }) => draft.element));
+  const placed = new Set<Element>();
+  const fieldsFound = fieldsLocated.map((entry) => {
+    const { element, maxLength } = entry.draft;
+    const split =
+      element instanceof HTMLInputElement && maxLength === 1
+        ? splitCodeOf(element, (input) => described.has(input))
+        : undefined;
+    if (split?.[0] !== element) return entry;
+    const unnamed = split.filter((input) =>
+      fieldsLocated.every((kept) => kept.draft.element !== input),
+    );
+    for (const input of unnamed) placed.add(input);
+    return unnamed.length ? { ...entry, draft: { ...entry.draft, digits: split.length } } : entry;
+  });
   // A select is no sign-in field: one without a lasting locator, or past the limit, is
   // left out (ADR 0061).
   const selectsFound = located(describeSelects(document)).slice(0, maxSelects);
@@ -199,6 +220,7 @@ function describeSignedIn(document: Document): ObservationResult {
                 other.draft.element.type === "password",
             ).length >= 2)
         ) &&
+        !placed.has(element) &&
         !fieldsFound.some((kept) => kept.draft.element === element),
     )
   )

@@ -600,6 +600,30 @@ export function registerSplitPersonalDetailCases({
     );
   });
 
+  it("drops a PIN in digit boxes of which the page leaves some out", async () => {
+    // Six boxes, the last two without a locator: four parts would hold no whole PIN.
+    const pinBoxes = [1, 2, 3, 4].map((at) => ({
+      ...box(`p${at}`, 1),
+      inputMode: "numeric",
+      ...(at === 1 ? { digits: 6 } : {}),
+    }));
+    const outcome = await judged(
+      [...pinBoxes, next],
+      answer(
+        pinBoxes.map((_entry, at) => ({
+          field: `p${at + 1}`,
+          value: "pin",
+          part: String(at + 1),
+        })),
+      ),
+    );
+    expect(outcome).toMatchObject({
+      status: "ok",
+      value: { decision: "challenge", detailsDropped: ["parts", "parts", "parts", "parts"] },
+    });
+    expect(outcome.status === "ok" && "detail" in outcome.value).toBe(false);
+  });
+
   it("keeps a card expiry date in month and year selects and a PIN in four boxes of one digit", async () => {
     const pinBoxes = [1, 2, 3, 4].map((at) => box(`p${at}`, 1));
     const outcome = await judged(

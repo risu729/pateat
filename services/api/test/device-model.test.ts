@@ -16,7 +16,7 @@ import { createDeviceToken, hashDeviceToken } from "../src/auth";
 import { saveWifCredential } from "../src/claude/credentials";
 import { CLAUDE_CALL_LIMITS } from "../src/claude/calls";
 import { saveModelConfig } from "../src/claude/models";
-import { countedJudgements, spendJudgements } from "./judgement-count";
+import { countedJudgements, spendAfterCheck, spendJudgements } from "./judgement-count";
 
 // A paired device that makes the model calls with its own key (ADR 0040). Synthetic owners,
 // devices and pages only; any request to Anthropic fails the test, since the service must
@@ -532,6 +532,7 @@ describe("the recipe's judge requests of a day, made with the device's key (ADR 
     };
     return {
       device,
+      recipeId,
       judge,
       spend: (count: number) => spendJudgements(device.ownerId, recipeId, count),
       counted: () => countedJudgements(device.ownerId, recipeId),
@@ -595,6 +596,25 @@ describe("the recipe's judge requests of a day, made with the device's key (ADR 
     expect(await judge([])).toEqual(kept);
     expect(await judge(responses)).toEqual(kept);
     expect(await counted()).toBe(1);
+  });
+
+  it("answers a page to judge afresh from its kept row when the day fills after the gate", async () => {
+    const { device, recipeId, judge, counted } = await judged();
+    const call = modelCall(await judge([]));
+    const responses = [await answered(call.body, verdict("challenge"))];
+    expect(await judge(responses)).toEqual({ version: 1, status: "challenge" });
+    // The first check decides that the page is judged afresh, the second is the gate's.
+    const spy = spendAfterCheck(device.ownerId, recipeId, 2);
+    try {
+      expect(await judge([], { rejudge: true })).toEqual({
+        version: 1,
+        status: "unavailable",
+        reason: "judged-challenge",
+      });
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await counted()).toBe(LIMIT);
   });
 
   it("counts nothing for a page too large to hand out", async () => {

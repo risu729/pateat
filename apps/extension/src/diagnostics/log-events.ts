@@ -473,6 +473,22 @@ export const LOG_EVENTS = {
       url: "url",
     },
   },
+  // The popup's list for a card detail and the cards it leaves out, by why (ADR 0061
+  // amendment of 2026-12-24); counts only, kept local.
+  "login.detail-offer": {
+    level: "info",
+    fields: {
+      origin: "origin",
+      detail: "code",
+      listed: "count",
+      otherAccount: "count",
+      noValue: "count",
+      notUsed: "count",
+      review: "count",
+      vaultStale: "count",
+      more: "count",
+    },
+  },
   "login.exception": {
     level: "warn",
     fields: {

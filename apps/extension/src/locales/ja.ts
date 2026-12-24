@@ -537,6 +537,18 @@ export const ja = {
   "This page shows another account, so nothing was filled.":
     "このページには別のアカウントが表示されているため、何も入力しませんでした。",
   "ID {{id}}": "ID {{id}}",
+  "{{n}} with no security code saved": "セキュリティコードが空 {{n}} 枚",
+  "{{n}} with no expiry date saved": "有効期限が空 {{n}} 枚",
+  "{{n}} with no card number saved": "カード番号が空 {{n}} 枚",
+  "{{n}} in another Bitwarden account": "別の Bitwarden アカウント {{n}} 枚",
+  "{{n}} not used in Pateat's settings": "Pateat の設定で使わない {{n}} 枚",
+  "{{n}} waiting for a review of their custom fields in settings":
+    "設定でカスタムフィールドの確認待ち {{n}} 枚",
+  "{{n}} changed since this device read the vault; sync it":
+    "この端末が保管庫を読んだあとに変わった {{n}} 枚（保管庫を同期してください）",
+  "{{n}} more after the first {{cap}}": "{{next}} 枚目以降 {{n}} 枚",
+  "Cards not listed: {{reasons}}.": "表示していないカード：{{reasons}}",
+  leftOutSeparator: "、",
   "Save your phone number in a Bitwarden identity, and Pateat fills it from there.":
     "Bitwarden の ID に電話番号を保存すると、Pateat がそこから入力します。",
   "Add a custom field named \u201Cbirth date\u201D to a Bitwarden identity or secure note, and Pateat fills it from there.":

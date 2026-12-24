@@ -379,7 +379,7 @@ export interface GenerationBackend {
    * `since`, and drops the owner's counts before `since`, which decide nothing any more.
    * Returns whether it was counted. The check and the write are one step, so requests
    * running at once never pass the limit together. A count is kept apart from the page's
-   * kept judgement, which a repeated judgement overwrites, and is never taken back.
+   * kept judgement, which a repeated judgement overwrites, and no request gives it back.
    */
   reserveJudgement(
     recipeId: string,

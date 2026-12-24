@@ -179,6 +179,15 @@ describe("the popup's card section", () => {
     });
   });
 
+  it("counts the cards it leaves out by why, naming none", async () => {
+    const run = setup({
+      catalog: catalog([...CARDS, { id: "empty", label: "No number", number: false }]),
+    });
+    const section = await run.section(7, state(), true);
+    expect(section?.cards).toHaveLength(3);
+    expect(section?.left).toEqual({ "no-value": 1 });
+  });
+
   it("chooses the one card the page's last four digits name", async () => {
     const run = setup({ hints: { ok: true, last4: ["1881"], brands: [] } });
     const section = await run.section(7, state(), true);

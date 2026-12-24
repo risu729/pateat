@@ -238,6 +238,12 @@ login with a handler entered. Only `passkey` handlers start a login this way;
 `totp`, `sent-code`, `authenticator`, `password` and `detail` handlers are still
 entered only after an effect step.
 
+Amended on 2026-12-24 (agent, for the owner's issue
+[#2062](https://github.com/risu729/pateat/issues/2062);
+[below](#amendment-2026-12-24-a-sent-code-of-four-or-five-inputs-some-without-a-name)):
+a sent code may be split over 4 or 5 inputs, and a split code's inputs that no
+locator names alone no longer keep the page from the judge.
+
 Date: 2026-10-11
 
 ## Context
@@ -2841,7 +2847,9 @@ agent's:
   ([ADR 0040](0040-running-without-the-service.md)) is counted before it is
   handed the request's first call (`beforeDeviceCall`). Its later passes carry
   the responses it already paid for, so they are neither counted again nor
-  refused for the limit.
+  refused for the limit. The service cannot see whether the device makes the
+  call, so a request it was handed counts even when the device's own spend limit
+  then stops it.
 - **Return pages and stops count too**, as before: the SSO judge
   ([ADR 0026](0026-sign-in-through-identity-providers.md)), a stop's page and a
   page judged afresh with `rejudge`
@@ -2850,7 +2858,10 @@ agent's:
   answered as without the flag.
 - **Deleting the request log keeps the count.** It used to give back the day's
   `rejudge` calls. The rows hold no page data, only the recipe's ID and a time,
-  and go with the next day's first request.
+  and go with the next day's first request. A device without a pairing keeps its
+  count with its record of generated recipes, so deleting its kept recipes, or
+  keeping the synced ones on unpairing, still clears it
+  ([ADR 0040](0040-running-without-the-service.md)).
 
 A site that shows many pages which are judged again now reaches 20 sooner. For
 the rest of that UTC day its undecided pages answer `judgement-limit`, which
@@ -2863,3 +2874,44 @@ Not chosen: a counter on each `page_judgements` row, since rows of older
 revisions are deleted, a `rejudge` keeps none, and each row's day would need its
 own reset; counting the request log's rows, which are one per model call, are
 written after the call, and are the owner's to delete.
+
+## Amendment 2026-12-24: a sent code of four or five inputs, some without a name
+
+**Problem.** APA Hotel's SMS code page
+([#2062](https://github.com/risu729/pateat/issues/2062)) asks for four digits in
+four inputs. In the owner's Chrome each login since 2026-12-15 ended there (five
+of five, `recipe.judge` `not-sent`, `unlocated-field`), so the page never
+reached the judge and no `sent-code` handler was learned. The page as read there
+on 2026-12-24 at about 14:18 UTC, without its values:
+
+```html
+<input id="login-smsno-1" name="auth_code" maxlength="1" inputmode="numeric" autocomplete="one-time-code">
+<input id="login-smsno-2" name="auth_code" maxlength="1" inputmode="numeric" autocomplete="on">
+<input id="login-smsno-3" name="auth_code" maxlength="1" inputmode="numeric" autocomplete="on">
+<input id="login-smsno-3" name="auth_code" maxlength="1" inputmode="numeric" autocomplete="on">
+```
+
+The last two share an ID, so no locator names either alone, and a split code had
+to have 6 to 8 inputs.
+
+**Decision** (by an agent):
+
+- A judged page's description leaves out the inputs of a split code that nothing
+  names alone, when the code's first input has a locator. That input then says
+  how many inputs the code has (`digits`: 4 on APA), and the page counts as
+  complete. The recipe names only the first input anyway, and the fill finds the
+  others by their place in the form.
+- A split code whose inputs each have `maxlength` 1 may have 4 to 8 inputs
+  (`SPLIT_CODE_LENGTH`). With 4 or 5 it is only ever a `sent-code` handler's: an
+  authenticator app's code has at least 6 digits, so a `totp` handler is still
+  refused there (`code-too-short`).
+- Unchanged: inputs without `maxlength` are a split code only from 6 on, since a
+  form of four numeric inputs may ask for a date or a phone number; and one
+  input of 4 or 5 characters is no code field, as it may ask for the last digits
+  of a phone number.
+- A name that numbers an input's place in a split code
+  ([ADR 0037](0037-fields-by-visible-name.md#amendment-2026-10-22-places-of-a-split-code))
+  may now do so among 4 or 5 such inputs too, on a login page as well.
+- A detail split over one-digit inputs, such as a PIN, is not kept from a page
+  whose description leaves some of them out (`parts`).
+- The code goes in only when it has as many characters as the inputs, as before.

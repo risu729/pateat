@@ -15,7 +15,9 @@ Amended on 2026-10-19 by [ADR 0048](0048-password-method-button.md)'s amendment
 ([amendment](#amendment-controls-named-by-their-accessible-names)).
 Amended on 2026-10-22 by the owner (11:36 UTC, #850): a split code input's name
 may number its place
-([amendment](#amendment-2026-10-22-places-of-a-split-code)).
+([amendment](#amendment-2026-10-22-places-of-a-split-code)); since 2026-12-24
+also one of 4 or 5 inputs
+([ADR 0027](0027-per-account-login-routes.md#amendment-2026-12-24-a-sent-code-of-four-or-five-inputs-some-without-a-name)).
 
 Date: 2026-10-13
 

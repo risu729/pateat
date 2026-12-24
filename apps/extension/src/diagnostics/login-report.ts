@@ -181,6 +181,22 @@ export function createLoginReporter(logger: Pick<ReturnType<typeof createLogger>
               : {}),
           },
         );
+      else if (report.type === "detail-offer")
+        void logger.log(
+          "login.detail-offer",
+          {
+            origin: report.origin,
+            detail: report.detail,
+            listed: report.listed,
+            otherAccount: report.left["other-account"],
+            noValue: report.left["no-value"],
+            notUsed: report.left["not-used"],
+            review: report.left.review,
+            vaultStale: report.left["vault-stale"],
+            more: report.left.more,
+          },
+          { source },
+        );
       else if (report.type === "route")
         void logger.log(
           "login.route",

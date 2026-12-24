@@ -308,5 +308,7 @@ describe("dedicated SSO completion uses real local D1 persistence", () => {
     ).toHaveLength(requests - 1);
     expect(h.calls()).toBe(1);
     expect(await h.counted()).toBe(20);
+    // A return refused at its count takes no page's row.
+    expect(await h.judgements()).toEqual(["unclear"]);
   });
 });
