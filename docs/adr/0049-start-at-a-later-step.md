@@ -547,7 +547,9 @@ the 2026-12-19 amendment hold, with these differences:
    input shows, a search box included.
 2. **Pages that ask for more than a sign-in.** The page shows no amount anywhere
    (`pageShowsAmount`: a digit beside a currency's sign, code or name, or soon
-   after a word for an amount, in its text or in a shown control's value), not
+   after a word for an amount, in its text or in a shown control's value; a
+   code that is an English word too, as `TRY`, `ALL` or `TOP`, counts only
+   before a number with decimals or groups of digits), not
    only in the code's form, since a payment's amount may stand above the form
    that takes its code. Nor do its title, headings, the texts at the code field
    or the button say that the code approves something other than a sign-in
@@ -570,8 +572,9 @@ the 2026-12-19 amendment hold, with these differences:
    `authenticated`: only the sign-in state of its settled page does
    ([ADR 0029](0029-local-sign-in-state.md)), never at once, in which the code
    field the login started at, shown on whatever path, counts as a code page
-   still asking. So a refused code whose page asks again with that field ends no
-   login `authenticated`.
+   still asking. So a refused code whose page asks again with that field within
+   the step's wait ends no login `authenticated`; one that asks later may, which
+   rule 6 keeps from being answered again.
 5. **The account.** It is the one a new login would use, never a choice among
    several. For `totp` the item must make a code. For `sent-code` a paired
    service must be there to bring it. Before the code goes in, the item's
@@ -581,14 +584,15 @@ the 2026-12-19 amendment hold, with these differences:
    code was mailed to is compared as well, as for any sent code (ADR 0092).
 6. **After a start.** For 10 minutes from the start of such a login no other
    starts by itself at a code page of the registrable site, in any tab of the
-   same normal or incognito session; a login that ended without signing in,
-   confirmed, or left its page to the person, starts the 10 minutes again. One
-   that signed in keeps the 10 minutes of its start, stricter than the card
-   said: a site that asks a signed-in member for a code looks signed in all the
-   while, so a refused code could be read as a sign-in and be submitted again.
+   same normal or incognito session; a login that ended or left its page to the
+   person starts the 10 minutes again. That holds for one that signed in too,
+   stricter than the card said: a site that asks a signed-in member for a code
+   looks signed in all the while, so a refused code could be read as a sign-in
+   and be submitted again.
    One that ended while it still waited for its first code, as after a reload,
-   submitted nothing and holds nothing: the page starts again once (ADR 0092
-   amendment of 2026-12-24). The hold is read again as the login starts, so of
+   submitted nothing and holds nothing, unless the person had started it while
+   the site was held: the page starts again once (ADR 0092 amendment of
+   2026-12-24). The hold is read again as the login starts, so of
    two tabs opened together one starts. The hold outlives a stopped worker. A
    login the person asks for in the popup is not held, and neither is one that
    starts at a first step or a `passkey` handler.

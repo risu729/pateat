@@ -289,6 +289,8 @@ describe("a code that approves something other than a sign-in (ADR 0049 amendmen
     ["ログインを承認するため、コードを入力してください", false],
     ["届かない場合は、迷惑メール設定を解除してください", false],
     ["受信設定を変更してください", false],
+    ["受信したコードを入力すると、二段階認証の設定が解除されます", true],
+    ["受信した認証コードを入力し、パスワード設定を変更してください", true],
     ["Enter it to approve this request.", true],
     ["Enter it to confirm your new email address.", true],
     ["売却の確認のため、コードを入力してください", true],

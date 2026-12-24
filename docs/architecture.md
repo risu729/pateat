@@ -1723,8 +1723,8 @@ marker alone end the login: the settled page's sign-in state does, in which the
 code field it started at, while it shows, counts as a code page
 (`asksCodeAgain`). The first fill also compares the page's header and
 navigation, and reads the page again as at the start, as the press after it does
-(`codeStart`; `code-page`, `code-unnamed`). For 10 minutes from its start, or
-from its end without a confirmed sign-in, no other login starts by itself at a
+(`codeStart`; `code-page`, `code-unnamed`). For 10 minutes from its start, and
+again from its end, no other login starts by itself at a
 code page of the site (`code-start.ts`, session storage)
 ([ADR 0049 amendment of 2026-12-24](adr/0049-start-at-a-later-step.md#amendment-2026-12-24-a-start-at-a-code-handler)).
 The browser-provided `sender.url` keeps a document's load URL, so the executor

@@ -58,6 +58,10 @@ describe("pageShowsAmount (ADR 0049 amendment of 2026-12-24)", () => {
     "100 kr",
     "合計 500",
     "ご請求額：500",
+    "Total amount due: 500",
+    "Amount to pay 500",
+    "Total: TRY 500.00",
+    "COP 50.000",
   ])("finds the amount %s", (text) => {
     expect(page(`<p>${text}</p>`)).toBe(true);
   });
@@ -72,6 +76,7 @@ describe("pageShowsAmount (ADR 0049 amendment of 2026-12-24)", () => {
     "3 poundings, 5 eurostars",
     "Windows 11 CADence",
     "© 2026 ALL RIGHTS RESERVED",
+    "See the TOP 10 list",
     "a total of 5 attempts",
     "通信料金がかかる場合があります。コードは10分間有効です。",
     "10万人が利用",

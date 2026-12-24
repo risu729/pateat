@@ -58,7 +58,7 @@ const purposeActions =
  * (`mailSettings`).
  */
 const mailSettings =
-  /(?:迷惑メール|受信|ドメイン)[^。]{0,20}(?:設定|指定|拒否)[^。]{0,10}(?:解除|変更)/gu;
+  /(?:迷惑メール(?:設定|フィルタ|対策)?|受信(?:設定|拒否|制限)|ドメイン(?:指定|設定)(?:受信)?)ー?[のをご\s]*(?:設定[のをご\s]*)?(?:解除|変更)/gu;
 const notYou =
   /(\bif\b[^.]{0,60}\b(?:wasn['']?t you|was not you|(?:didn['']?t|did not) (?:request|ask|try|sign|make))\b[^.]{0,80})\b(?:chang|updat|reset)\w*\s+your\s+password\b/giu;
 

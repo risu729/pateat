@@ -273,10 +273,17 @@ describe("the site's hold after a login that started at a code page (ADR 0049 of
     20_000,
   );
 
-  it("lasts 10 minutes from the start of a login that signed in", async () => {
+  it("lasts 10 minutes from the end of a login that signed in", async () => {
     const run = start([used]);
+    const brings = run.waits.awaitCodeWait.getMockImplementation()!;
+    // The code comes 8 minutes after the start.
+    run.waits.awaitCodeWait.mockImplementation(async (...args) => {
+      pass(8);
+      return await brings(...args);
+    });
     expect(await run.handlerHello("sent-code", inTab(1, "first"))).toEqual({ ok: true });
     await settled({ state: "authenticated" });
+    run.waits.awaitCodeWait.mockImplementation(brings);
     shows("/verify", codePage);
     pass(9);
     await run.handlerHello("sent-code", inTab(2, "second"));
@@ -305,7 +312,8 @@ describe("the site's hold after a login that started at a code page (ADR 0049 of
     );
   }, 20_000);
 
-  it("stops no login the person asked for in the popup", async () => {
+  /** The person starts a login in the popup at tab 2's code page while the site is held. */
+  async function askedWhileHeld() {
     const run = start([used], {
       uris: vi.fn(async (_connection: unknown, url: string) => ({
         ok: true as const,
@@ -313,31 +321,51 @@ describe("the site's hold after a login that started at a code page (ADR 0049 of
       })) as never,
     });
     await failedStart(run);
-    // The same page is refused by itself first, and then asked for.
-    await run.handlerHello("sent-code", inTab(2, "second"));
-    expect(refusals(run.reports)).toContain("not-started handler-held");
-    const offered = v.parse(
-      manualOfferResponseSchema,
-      await run.h.login.handle({ version: 1, type: "login.manual.get", tabId: 2 }, popup),
-    );
-    if (!offered.ok) throw new Error("No page");
-    const [page] = offered.targets;
-    fake.state.onReconnect = () => run.handlerHello("sent-code", inTab(2, "second"));
-    expect(
-      await run.h.login.handle(
-        {
-          version: 1,
-          type: "login.manual.start",
-          requestId: "manual-request",
-          document: page!.document,
-          scope: page!.scope,
-          connectionId,
-          itemId,
-        },
-        popup,
-      ),
-    ).toMatchObject({ ok: true });
+    const ask = async () => {
+      // The same page is refused by itself first, and then asked for.
+      await run.handlerHello("sent-code", inTab(2, "second"));
+      expect(refusals(run.reports)).toContain("not-started handler-held");
+      const offered = v.parse(
+        manualOfferResponseSchema,
+        await run.h.login.handle({ version: 1, type: "login.manual.get", tabId: 2 }, popup),
+      );
+      if (!offered.ok) throw new Error("No page");
+      const [page] = offered.targets;
+      fake.state.onReconnect = () => run.handlerHello("sent-code", inTab(2, "second"));
+      expect(
+        await run.h.login.handle(
+          {
+            version: 1,
+            type: "login.manual.start",
+            requestId: "manual-request",
+            document: page!.document,
+            scope: page!.scope,
+            connectionId,
+            itemId,
+          },
+          popup,
+        ),
+      ).toMatchObject({ ok: true });
+    };
+    return { run, ask };
+  }
+
+  it("stops no login the person asked for in the popup", async () => {
+    const { ask } = await askedWhileHeld();
+    await ask();
     await vi.waitFor(() => expect(executed()).toEqual(["sent-code:482913", "click:confirm"]));
+  }, 20_000);
+
+  it("stays once a login the person asked for meanwhile ends before its code came", async () => {
+    const { run, ask } = await askedWhileHeld();
+    run.waits.awaitCodeWait.mockClear();
+    run.waits.awaitCodeWait.mockImplementation(() => new Promise(() => undefined));
+    await ask();
+    await vi.waitFor(() => expect(run.waits.awaitCodeWait).toHaveBeenCalledOnce());
+    await run.handlerHello("sent-code", inTab(2, "reloaded"));
+    await run.handlerHello("sent-code", inTab(3, "third"));
+    expect(run.waits.awaitCodeWait).toHaveBeenCalledOnce();
+    expect(executes()).toEqual([]);
   }, 20_000);
 });
 

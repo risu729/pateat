@@ -169,8 +169,10 @@ export const codeStartSchema = v.strictObject({
   incognito: v.boolean(),
   attemptId: v.string(),
   at: v.pipe(v.number(), v.integer(), v.minValue(0)),
-  /** The login left its page to the person, or ended without signing in, at `at`. */
+  /** The login left its page to the person, or ended, at `at`. */
   left: v.optional(v.picklist(["watched", "ended"])),
+  /** The person started it while an earlier login still held the site. */
+  again: v.optional(v.literal(true)),
 });
 
 export type CodeStart = v.InferOutput<typeof codeStartSchema>;

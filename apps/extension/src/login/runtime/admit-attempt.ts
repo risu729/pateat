@@ -221,7 +221,7 @@ export function startAttempt(
     rt.begunIn.delete(old);
   }
   if (typedFor !== undefined) holdPassword(rt, metadata.id, typedFor);
-  // A code page starts no other login of the site until this one signs in (ADR 0049
+  // For a while no other login starts by itself at a code page of the site (ADR 0049
   // amendment of 2026-12-24).
   if (codeStart) holdCodeStarts(rt, metadata, ctx.incognito === true);
   // No listed account fits, and the list has no button for another one (ADR 0028).

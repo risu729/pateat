@@ -35,12 +35,14 @@ export function holdCodeStarts(
   incognito: boolean,
 ): void {
   const key = keyOf(account.origin, incognito);
+  const again = codeStartsHeld(rt, account.origin, incognito);
   rt.codeStarts.delete(key);
   rt.codeStarts.set(key, {
     site: siteOf(account.origin) ?? account.origin,
     incognito,
     attemptId: id,
     at: Date.now(),
+    ...(again ? { again: true as const } : {}),
   });
   for (const oldest of rt.codeStarts.keys()) {
     if (rt.codeStarts.size <= 256) break;
@@ -51,16 +53,14 @@ export function holdCodeStarts(
 
 /**
  * Starts a hold's time again, once, for a login that left its page to the person and for one
- * that ended without signing in, confirmed. One that signed in keeps the hold of its start: a
- * site that asks a signed-in person for a code looks signed in all the while, so a refused
- * code could read as a sign-in and be submitted again. Called with every report of a login,
- * so with each way it ends.
+ * that ended, signed in included: a site that asks a signed-in person for a code looks
+ * signed in all the while, so a refused code could read as a sign-in and be submitted again.
+ * Called with every report of a login, so with each way it ends.
  */
 export function codeStartEnded(rt: Runtime, login: LoginAttemptMetadata): void {
   if (login.startHandler === undefined) return;
   const [key, held] = holdOf(rt, login.id) ?? [];
   if (key === undefined || !held) return;
-  if (login.state === "authenticated" && !login.unconfirmed) return;
   const left = terminal(login) ? "ended" : login.watch ? "watched" : undefined;
   if (!left || held.left === "ended" || held.left === left) return;
   rt.codeStarts.set(key, { ...held, left, at: Date.now() });
@@ -71,15 +71,16 @@ export function codeStartEnded(rt: Runtime, login: LoginAttemptMetadata): void {
  * Drops the hold of a login that ended while it still waited for its first code: nothing
  * was submitted, so no code was refused, and the tab's next page may start again as after
  * any such login (ADR 0092 amendment of 2026-12-24). A login that submitted another code
- * before keeps it. The caller saves the session.
+ * before keeps it, and so does one the person asked for while the site was held. The caller
+ * saves the session.
  */
 export function dropCodeStart(
   rt: Runtime,
   { id, submissions }: Pick<LoginAttemptMetadata, "id" | "submissions">,
 ): void {
   if (submissions > 0) return;
-  const [key] = holdOf(rt, id) ?? [];
-  if (key !== undefined) rt.codeStarts.delete(key);
+  const [key, held] = holdOf(rt, id) ?? [];
+  if (key !== undefined && !held?.again) rt.codeStarts.delete(key);
 }
 
 const holdOf = (rt: Runtime, attemptId: string) =>
