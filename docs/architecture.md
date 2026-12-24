@@ -3357,7 +3357,7 @@ and `*-ja.ts`) follow the same rules, with full-width punctuation (。、：),
   which one it was (`choiceReason` in `apps/extension/src/login/choice-wire.ts`,
   which says "The site did not accept a login in another tab." with the choice's
   `rejectedElsewhere`). The icon's title (`choiceTitle` in
-  `apps/extension/src/login/badge.ts`) repeats that line in its own
+  `apps/extension/src/login/badge-text.ts`) repeats that line in its own
   whole-sentence catalog keys but never knows which one it was, so it keeps the
   sentence that covers both. A login whose result is unknown is not called a
   failure.
