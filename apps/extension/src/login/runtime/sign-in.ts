@@ -1,5 +1,4 @@
 import * as v from "valibot";
-import { browser } from "wxt/browser";
 import {
   attemptPlan,
   awaitPerson,
@@ -424,31 +423,17 @@ async function stateSigns(rt: Runtime, run: Execution) {
 }
 
 /**
- * Whether the login's tab is out of the person's sight: not its window's shown tab, or in
- * a minimized window. Unknown counts as shown.
- */
-async function tabHidden(run: Execution): Promise<boolean> {
-  const tab = await browser.tabs.get(run.live.document.tabId).catch(() => undefined);
-  if (!tab) return false;
-  if (!tab.active) return true;
-  const window = await browser.windows.get(tab.windowId).catch(() => undefined);
-  return window?.state === "minimized";
-}
-
-/**
- * A click left to the person under a CAPTCHA whose CAPTCHA passed by itself, as Cloudflare
- * Turnstile does in a background tab, while its button shows pressable on the step's path:
- * the login goes back to that click, which its steps then press as their own, once per
- * login (ADR 0029, S4, owner 2026-12-19). Only a CAPTCHA this wait read unsolved in a
- * hidden tab, and that passed with the tab still hidden, counts as passing by itself: one
- * passed where the person can see the tab is theirs to press. `seen` keeps, across the
- * wait's rounds, whether its last unsolved reading was in a hidden tab. Returns whether
- * the login went back.
+ * A click left to the person under a CAPTCHA whose CAPTCHA passed, by itself as Cloudflare
+ * Turnstile does in a background tab or solved by the person, while its button shows
+ * pressable on the step's path: the login goes back to that click, which its steps then
+ * press as their own, once per login (ADR 0029, S4, owner 2026-12-19 and 2026-12-24).
+ * Only a CAPTCHA this wait read unsolved counts as passed. `seen` keeps, across the wait's
+ * rounds, whether it did. Returns whether the login went back.
  */
 async function pressAfterCaptcha(
   rt: Runtime,
   run: Execution,
-  seen: { hiddenUnsolved: boolean },
+  seen: { unsolved: boolean },
 ): Promise<boolean> {
   const { stepIndex } = run.metadata;
   const step = attemptPlan(run.recipe, run.metadata)?.[stepIndex]?.step;
@@ -461,16 +446,14 @@ async function pressAfterCaptcha(
     return false;
   const signs = await stateSigns(rt, run);
   if (!signs || !current(rt, run)) return false;
-  const hidden = await tabHidden(run);
   if (signs.captchaUnsolved === true) {
-    seen.hiddenUnsolved = hidden;
+    seen.unsolved = true;
     return false;
   }
-  if (!seen.hiddenUnsolved || !hidden) return false;
+  if (!seen.unsolved) return false;
   const observed = await observe(rt, run, stepTargets(step), ["clickable"]);
   if (!observed || observed.path !== step.path || observed.targets[0] !== "unique") return false;
-  if (!current(rt, run) || run.metadata.stepIndex !== stepIndex || !(await tabHidden(run)))
-    return false;
+  if (!current(rt, run) || run.metadata.stepIndex !== stepIndex) return false;
   const event = { type: "CAPTCHA_PASSED" as const, document: run.live.document };
   // A login the machine would not take back, as one whose budget is spent, keeps waiting
   // for the person.
@@ -534,7 +517,7 @@ export async function reconcileBounded(rt: Runtime, run: Execution): Promise<voi
   // document of the login reads its own result in its own call.
   let captcha: { wait?: "unsolved" | "after"; until: number } | undefined;
   // Whether a click held under a CAPTCHA last read it unsolved in a hidden tab.
-  const seen = { hiddenUnsolved: false };
+  const seen = { unsolved: false };
   // An SSO hop's document the tab has left is read no more: the tab's next page resumes the
   // login (ADR 0026, amendment of 2026-11-20).
   const observing = () =>

@@ -1824,7 +1824,8 @@ Decision (the owner's choice; the details are an agent's):
   hidden tab and it reads passed (`login.state` reads no unsolved CAPTCHA: a
   token is there, or the widget went away) with the tab still hidden: one passed
   where the person can see the tab, as a checkbox they tick, is theirs to press,
-  and so is one whose tab was hidden only after it passed. Then, once the
+  and so is one whose tab was hidden only after it passed (the amendment of
+  2026-12-24 drops this hidden-tab reading). Then, once the
   click's target shows on the step's path as one pressable element
   (`clickable`), the login goes back to that click with `CAPTCHA_PASSED`, and
   its steps press it as any click: readiness, settings, the form's destination
@@ -1845,3 +1846,32 @@ Decision (the owner's choice; the details are an agent's):
   the click already ran.
 - The exhaustive walks of the attempt's events send `CAPTCHA_PASSED` in one walk
   of its own (a fill, then a click), so the other walks keep their size.
+
+## Amendment: a CAPTCHA the person solved (2026-12-24)
+
+The owner's Chrome on release build `9e7bc41`, 2026-12-24: a Zenn login after a
+sign-out pressed 「確認コードを送信」 at 03:52:50 UTC, and the button was left
+to the person beside an unsolved Turnstile (`captcha-shown`). The owner ticked
+the checkbox with the tab in front and it showed Success, but Pateat did not
+press the button: the amendment of 2026-12-19 left a CAPTCHA passed in a shown
+tab to the person. The code was sent only at 03:59:30, after the person had
+waited. The owner (03:54:49 UTC): 「zennは押したけど確認コードの送信は自動で
+やってくれなかったよ」, read with their words of 2026-12-19 (「通らなくても
+エラーにならずに人の介入？を待つようにしてねってことね。で、その後も続くように」):
+the login should go on by itself once the CAPTCHA passed, whoever passed it.
+
+Decision (the owner's ask; the details are an agent's):
+
+- A CAPTCHA passed counts the same whether it passed by itself or the person
+  solved it, and whether the tab was hidden or shown: once the held wait read it
+  unsolved and then reads it passed, and the click's target shows on the step's
+  path as one pressable element, the login goes back to that click with
+  `CAPTCHA_PASSED` as the amendment of 2026-12-19 describes. The hidden-tab
+  reading is gone.
+- Everything else of the amendment of 2026-12-19 holds: once per login
+  (`captchaPressed`), one more submission in the budget, a CAPTCHA that comes
+  back or never passes left to the person for up to ten minutes, and a login at
+  its budget's cap left waiting.
+- A person who presses the button themselves before Pateat reads the pass is
+  read as before (ADR 0019): the button gone or the page moved ends the held
+  wait as the person's press, and Pateat does not press again.
