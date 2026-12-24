@@ -1478,9 +1478,9 @@ Once the fixes have settled:
 At the start of this phase, every task still open in this plan and in the ADRs
 becomes a GitHub issue: later work, deferred and not-handled items, open checks
 and proposals, not only the items listed below. Each is then built when it is
-needed. Issues get their own priority and area labels, and GitHub's default
-labels may be removed. No issues are created before this phase, except where the
-owner asks for them: the findings of the
+needed. Classify them using the [issue labels](delivery.md#issue-labels).
+Create issues before this phase only when the owner asks for them. The
+findings of the
 [external review](research/2026-10-13-external-review.md) became issues
 [#541](https://github.com/risu729/pateat/issues/541) to
 [#547](https://github.com/risu729/pateat/issues/547) so that they can be handled
