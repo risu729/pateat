@@ -644,4 +644,6 @@ type Shown = {
   miss?: StartMiss | undefined;
   later?: ShownLater | undefined;
   accounts?: true | undefined;
+  /** The short texts that may name one, beside a control for another account. */
+  names?: string[] | undefined;
 };

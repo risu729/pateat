@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { listedAccounts, noInputOffer } from "./no-input-offer";
+import { listedAccounts, namedAccountsHere, noInputOffer } from "./no-input-offer";
 
 afterEach(() => {
   document.body.innerHTML = "";
@@ -64,5 +64,26 @@ describe("what a page without a sign-in input is offered as (ADR 0053)", () => {
   ])("offers nothing for a registration, hidden or other button: %s", (html) => {
     page(html);
     expect(noInputOffer(document, false)?.kind).not.toBe("passkey");
+  });
+});
+
+describe("a remembered account's card where a form is expected (ADR 0028, 2026-12-24)", () => {
+  const card = (more: string) => `<main><section><span>Taro Yamada</span><button>Log in</button>
+    <button>Use another account</button></section>${more}</main>`;
+
+  it("is its short texts beside the control for another account", () => {
+    page(card(""));
+    expect(namedAccountsHere(document)).toEqual(["Taro Yamada"]);
+  });
+
+  it.each([
+    ["asks for an identifier", '<input type="email" name="email">'],
+    [
+      "asks a secret answer",
+      '<label>Secret answer <input type="text" name="secretAnswer"></label>',
+    ],
+  ])("is none on a page that %s", (_, more) => {
+    page(card(more));
+    expect(namedAccountsHere(document)).toBeUndefined();
   });
 });

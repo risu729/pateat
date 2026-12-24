@@ -42,6 +42,13 @@ Amended on 2026-11-07 by [ADR 0086](0086-logins-in-frames-like-top-pages.md)
 chooser list and later step are repaired in a frame of the tab's page too; an
 entry recipe's page still only in the tab's page.
 
+Amended on 2026-12-24 by
+[ADR 0028](0028-account-chooser-login-pages.md#amendment-2026-12-24-a-remembered-accounts-card-in-place-of-a-stored-form)
+(owner, 18:02 UTC): a start page that shows an account by name beside a control
+for another account, not only one that lists accounts by email, is sent as a
+list (sections 1 and 6), unless the site is paused or another tab signed in to
+it within the hour.
+
 Related on 2026-11-21:
 [ADR 0089](0089-identifiers-split-over-several-inputs.md)'s fill field for an
 identifier split over several inputs names the first part, which repair reads as

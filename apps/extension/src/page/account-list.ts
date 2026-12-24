@@ -7,6 +7,8 @@ import {
   containsAcross,
   formOf,
   queryAll,
+  readingPage,
+  readOnce,
   textWalker,
 } from "./shadow";
 import { collapseText, isButton, isScriptButton, renderedText, shown } from "./text";
@@ -89,7 +91,50 @@ export function entryLike(element: Element): element is HTMLElement {
   return setsPointer(element);
 }
 
-const isEntry = (element: Element): boolean => entryLike(element);
+const isEntry = (element: Element): boolean => entryLike(element) && !holdsControls(element);
+
+/**
+ * Whether an element that only `tabindex` or its cursor makes clickable is a part of the
+ * page rather than one entry: it holds more than three innermost clickable elements with
+ * words, as no text beside so many is a shown account ({@link besideAccounts}). muse.ai's
+ * sign-in page as a whole was read as one listed account (ADR 0028 amendment of
+ * 2026-12-24).
+ */
+const holdsControls = (element: HTMLElement): boolean =>
+  !control(element) &&
+  (readOnce(element.ownerDocument, wordedHeld).get(element) ?? 0) > maxBesideButtons;
+
+/** How many innermost clickable elements with words each element of the page holds. */
+const wordedHeld = (document: Document): Map<Element, number> =>
+  heldCounts(
+    innermost(
+      queryAll(document, "*")
+        .slice(0, scanLimit)
+        .filter((element) => entryLike(element) && namedByText(element)),
+    ),
+  );
+
+/** How many of `items` each element around them holds, counted up to one past the limit. */
+function heldCounts(items: readonly Element[]): Map<Element, number> {
+  const held = new Map<Element, number>();
+  for (const item of items)
+    for (let parent = composedParent(item); parent; parent = composedParent(parent))
+      held.set(parent, Math.min((held.get(parent) ?? 0) + 1, maxBesideButtons + 1));
+  return held;
+}
+
+/** The `items` that hold no other one; marking ancestors once keeps this linear. */
+function innermost<Item extends Element>(items: readonly Item[]): Item[] {
+  const outer = new Set<Element>();
+  for (const item of items) {
+    let parent = composedParent(item);
+    while (parent && !outer.has(parent)) {
+      outer.add(parent);
+      parent = composedParent(parent);
+    }
+  }
+  return items.filter((item) => !outer.has(item));
+}
 
 /**
  * The innermost {@link entryLike} element around `element`, or `null` when a link, button
@@ -119,7 +164,10 @@ export interface AccountEntry {
  * (`<header>`, `<nav>` and their roles) are left out, and an entry holding another entry
  * counts as the inner one (ADR 0028).
  */
-export function accountEntries(root: Document | Element): AccountEntry[] {
+export const accountEntries = (root: Document | Element): AccountEntry[] =>
+  readingPage(() => readEntries(root));
+
+function readEntries(root: Document | Element): AccountEntry[] {
   const start = root instanceof Document ? root.body : root;
   if (!start) return [];
   const walker = textWalker(start, (node) => node.data.includes("@") || node.data.includes("＠"));
@@ -161,7 +209,10 @@ export type EntryMiss = (typeof entryMisses)[number];
  * across elements. `undefined` when no text holds an `@`. Only the reason leaves the
  * page, never the text.
  */
-export function accountEntryMiss(root: Document): EntryMiss | undefined {
+export const accountEntryMiss = (root: Document): EntryMiss | undefined =>
+  readingPage(() => readEntryMiss(root));
+
+function readEntryMiss(root: Document): EntryMiss | undefined {
   if (!root.body) return undefined;
   const walker = textWalker(root.body, (node) => /[@＠]/u.test(node.data));
   let split = false;
@@ -282,10 +333,12 @@ export interface BesideAccount {
  * The innermost entry-like elements of `root`, outside page chrome ({@link inPageChrome})
  * unless `chrome` is set, at most a scan of 4000 elements.
  */
-export function entryControls(
+export const entryControls = (
   root: Document | Element,
   { chrome = false }: { chrome?: boolean } = {},
-): HTMLElement[] {
+): HTMLElement[] => readingPage(() => readControls(root, chrome));
+
+function readControls(root: Document | Element, chrome: boolean): HTMLElement[] {
   const start = root instanceof Document ? root.body : root;
   if (!start) return [];
   const controls = queryAll(start, "*")
@@ -296,16 +349,7 @@ export function entryControls(
         entryAround(element) === element &&
         (chrome || !inPageChrome(element)),
     );
-  // A control holding another one is not innermost; marking ancestors keeps this linear.
-  const outer = new Set<Element>();
-  for (const item of controls) {
-    let parent = composedParent(item);
-    while (parent && !outer.has(parent)) {
-      outer.add(parent);
-      parent = composedParent(parent);
-    }
-  }
-  return controls.filter((item) => !outer.has(item));
+  return innermost(controls);
 }
 
 /** Elements whose text is never shown. */
@@ -323,17 +367,15 @@ const besideScan = { shown: 400, walked: 5000 };
  * saved profile (2026-10-13), is neither counted nor sought. The buttons returned are
  * every entry-like element in that ancestor outside page chrome.
  */
-export function besideAccounts(root: Document | Element): BesideAccount[] {
+export const besideAccounts = (root: Document | Element): BesideAccount[] =>
+  readingPage(() => (root instanceof Document ? readOnce(root, readBeside) : readBeside(root)));
+
+function readBeside(root: Document | Element): BesideAccount[] {
   const start = root instanceof Document ? root.body : root;
   if (!start) return [];
   const controls = entryControls(root, { chrome: true });
   if (controls.length === 0) return [];
-  // How many controls with text each ancestor holds, counted up to one past the limit.
-  const held = new Map<Element, number>();
-  const worded = controls.filter(namedByText);
-  for (const item of worded)
-    for (let parent = composedParent(item); parent; parent = composedParent(parent))
-      held.set(parent, Math.min((held.get(parent) ?? 0) + 1, maxBesideButtons + 1));
+  const held = heldCounts(controls.filter(namedByText));
   const walker = textWalker(
     start,
     (node) => node.data.trim() !== "" && !unshownText.has(composedParent(node)?.tagName ?? ""),
@@ -386,8 +428,18 @@ export function namesUsername(text: string, username: string): boolean {
   return name.length > 0 && !/[*●•]/u.test(shownName) && !name.includes("@") && shownName === name;
 }
 
-/** The {@link besideAccounts} that show an email address, masked or not. */
+/** Whether a text node under `root`, shadow trees' included, is one `matches` takes. */
+const holdsText = (root: Document | Element, matches: (text: string) => boolean): boolean => {
+  const start = root instanceof Document ? root.body : root;
+  return !!start && textWalker(start, (node) => matches(node.data)).nextNode() !== null;
+};
+
+/**
+ * The {@link besideAccounts} that show an email address, masked or not: none on a page
+ * without an `@` in its text, which is not searched for controls then.
+ */
 export function besideEmails(root: Document | Element): BesideAccount[] {
+  if (!readingPage(() => holdsText(root, (text) => /[@＠﹫]/u.test(text)))) return [];
   return besideAccounts(root).filter((account) =>
     shownAccounts(account.text).some((shownAccount) => shownAccount.includes("@")),
   );
@@ -520,6 +572,18 @@ function namesOtherAccount(text: string): boolean {
   return other && account;
 }
 
+/**
+ * Whether the page's text holds one of each words {@link namesOtherAccount} asks for,
+ * anywhere and also inside longer words: without, no control counts as one for another
+ * account. Far cheaper than searching the page for its controls.
+ */
+export function mayNameOtherAccount(document: Document): boolean {
+  return [
+    /another|other|different|switch|別の|他の|ほかの|切り替え|切替/iu,
+    /account|profile|user|アカウント|プロフィール|ユーザー/iu,
+  ].every((words) => holdsText(document, (text) => words.test(text.normalize("NFKC"))));
+}
+
 /** Whether an element's short `aria-label` names another account. */
 function labelNamesOtherAccount(element: Element): boolean {
   const label = (element.getAttribute("aria-label") ?? "").normalize("NFKC").trim();
@@ -549,26 +613,8 @@ export function otherAccountMiss(
   document: Document,
   names: readonly string[] = [],
 ): OtherMiss | "no-other" | undefined {
-  const source = namePattern(names);
-  const holds = source ? new RegExp(source, "iu") : undefined;
-  let miss: OtherMiss | undefined;
-  for (const element of entryControls(document)) {
-    const text = listControlText(element).normalize("NFKC");
-    if (!text || !namesOtherAccount(text)) {
-      if (labelNamesOtherAccount(element)) miss ??= "other-label-only";
-      continue;
-    }
-    if (text.length > otherTextLimit) {
-      miss ??= "other-text-long";
-      continue;
-    }
-    const label = (element.getAttribute("aria-label") ?? "").normalize("NFKC");
-    if (holds && (holds.test(text) || holds.test(label))) miss = "other-holds-name";
-    else if (!clickableSwitch(element)) {
-      if (miss !== "other-holds-name") miss = "other-not-clickable";
-    } else return undefined;
-  }
-  if (miss) return miss;
+  const found = otherAccountControl(document, names);
+  if (found) return found === "shown" ? undefined : found;
   // The words elsewhere on the page: an element whose whole short text, or whose label,
   // names another account.
   const start = document.body;
@@ -594,6 +640,36 @@ export function otherAccountMiss(
     return entry ? "other-not-control" : "other-not-entry";
   }
   return labelled ? "other-label-only" : "no-other";
+}
+
+/**
+ * Among the page's controls alone: `shown` when one signs in with another account as
+ * {@link otherAccountMiss} counts it, else why one with the words does not count.
+ */
+export function otherAccountControl(
+  document: Document,
+  names: readonly string[],
+): OtherMiss | "shown" | undefined {
+  const source = namePattern(names);
+  const holds = source ? new RegExp(source, "iu") : undefined;
+  let miss: OtherMiss | undefined;
+  for (const element of entryControls(document)) {
+    const text = listControlText(element).normalize("NFKC");
+    if (!text || !namesOtherAccount(text)) {
+      if (labelNamesOtherAccount(element)) miss ??= "other-label-only";
+      continue;
+    }
+    if (text.length > otherTextLimit) {
+      miss ??= "other-text-long";
+      continue;
+    }
+    const label = (element.getAttribute("aria-label") ?? "").normalize("NFKC");
+    if (holds && (holds.test(text) || holds.test(label))) miss = "other-holds-name";
+    else if (!clickableSwitch(element)) {
+      if (miss !== "other-holds-name") miss = "other-not-clickable";
+    } else return "shown";
+  }
+  return miss;
 }
 
 /**

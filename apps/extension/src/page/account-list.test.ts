@@ -118,6 +118,33 @@ describe("accountEntries", () => {
     expect(entries).toEqual([]);
   });
 
+  // muse.ai's sign-in page on 2026-12-24 (#2048), made up from what its description and the
+  // owner's Chrome showed: the whole page took the focus and held an address in its text.
+  const page = (attributes: string) => `<div ${attributes}>
+      <div><p>Download apps</p><button>Download</button><button>Close</button></div>
+      <main><h1>Muse, AI that gets it done for you</h1>
+        <p>Write to your-agent@example.com and it answers every mail you send there.</p>
+        <section><h2>Log into Muse</h2><img alt=""><span>Taro Yamada</span>
+          <button id="login">Log in</button><button id="other">Use another account</button>
+        </section></main></div>`;
+
+  it.each(['tabindex="0"', 'style="cursor: pointer"'])(
+    "takes no part of the page with several controls as an entry: %s",
+    (attributes) => {
+      expect(list(page(attributes))).toEqual([]);
+      expect(accountEntryMiss(document)).toBe("no-entry");
+      // The remembered account's name and the control for another one are read instead.
+      expect(accountNames(document)).toContain("Taro Yamada");
+      expect(otherAccountMiss(document)).toBeUndefined();
+    },
+  );
+
+  it("still takes an entry with up to three controls of its own", () => {
+    const entries = list(`<ul><li tabindex="0">a@example.com
+      <button>Edit</button><button>Pin</button><a href="/forget">Forget</a></li></ul>`);
+    expect(entries.map((entry) => entry.accounts)).toEqual([["a@example.com"]]);
+  });
+
   it("counts nested entries as the inner one", () => {
     const entries = list(`
       <div role="button" id="row">a@example.com <button id="inner">a@example.com</button></div>

@@ -79,11 +79,15 @@ export function shadowRootOf(element: Element): ShadowRoot | null {
   return root;
 }
 
-/** Each element's closed root and each tree's shadow hosts, while {@link readingPage} runs. */
+/**
+ * Each element's closed root, each tree's shadow hosts and what {@link readOnce} read,
+ * while {@link readingPage} runs.
+ */
 let reading:
   | {
       roots: WeakMap<Element, ShadowRoot | null>;
       hosts: WeakMap<Document | ShadowRoot, Element[]>;
+      read: Map<(document: Document) => unknown, WeakMap<Document, unknown>>;
     }
   | undefined;
 
@@ -95,12 +99,19 @@ let reading:
  */
 export function readingPage<Result>(read: () => Result): Result {
   if (reading) return read();
-  reading = { roots: new WeakMap(), hosts: new WeakMap() };
+  reading = { roots: new WeakMap(), hosts: new WeakMap(), read: new Map() };
   try {
     return read();
   } finally {
     reading = undefined;
   }
+}
+
+/** What `read` answers for `document`, read once while {@link readingPage} runs. */
+export function readOnce<Result>(document: Document, read: (document: Document) => Result): Result {
+  if (!reading) return read(document);
+  const known = reading.read.getOrInsertComputed(read, () => new WeakMap());
+  return known.getOrInsertComputed(document, () => read(document)) as Result;
 }
 
 const isHost = (element: Element) => shadowRootOf(element) !== null;

@@ -19,6 +19,12 @@ export const unofferedReasons = [
   "text-answer",
 ] as const;
 
+/** The short texts of a page that may name an account, compared in the background (ADR 0028). */
+const accountNamesSchema = v.pipe(
+  v.array(v.pipe(v.string(), v.minLength(1), v.maxLength(64))),
+  v.maxLength(32),
+);
+
 export const helloSchema = v.strictObject({
   version: v.literal(1),
   type: v.literal("login.document.ready"),
@@ -64,7 +70,9 @@ export const helloSchema = v.strictObject({
    * (ADR 0035). On a path where a first step is watched, the page may instead ask for an
    * identifier alone (ADR 0016), and `miss` says what the first steps there missed, for a
    * stale recipe's repair (ADR 0041). There, `accounts` says the page lists accounts by
-   * email instead (ADR 0028), as a start page that became a list of accounts.
+   * email instead (ADR 0028), as a start page that became a list of accounts; with
+   * `names`, that it lists none by email but shows these short texts, which may name one,
+   * beside a control to sign in with another account (ADR 0028 amendment of 2026-12-24).
    */
   shown: v.optional(
     v.strictObject({
@@ -74,6 +82,7 @@ export const helloSchema = v.strictObject({
       /** The later steps on this path, for the log (`ShownLater`, ADR 0049). */
       later: v.optional(shownLaterSchema),
       accounts: v.optional(v.literal(true)),
+      names: v.optional(accountNamesSchema),
     }),
   ),
   /**
@@ -90,9 +99,7 @@ export const helloSchema = v.strictObject({
   list: v.optional(
     v.strictObject({
       path,
-      names: v.optional(
-        v.pipe(v.array(v.pipe(v.string(), v.minLength(1), v.maxLength(64))), v.maxLength(32)),
-      ),
+      names: v.optional(accountNamesSchema),
       other: v.optional(v.literal(true)),
       otherMiss: v.optional(v.picklist(otherMisses)),
       missed: v.optional(v.picklist(entryMisses)),
