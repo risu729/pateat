@@ -1873,12 +1873,16 @@ Decision (the owner's ask; the details are an agent's):
   back or never passes left to the person for up to ten minutes, and a login at
   its budget's cap left waiting.
 - The person may press the button themselves as soon as they solved the
-  CAPTCHA, now that the tab may be in front of them. Pateat does not press when,
-  since the held wait began, the person pressed the form's submit button or
-  pressed Enter in it in the login's document (the trusted step of the
-  amendment of 2026-11-17 to ADR 0034, top document only), read both before it
-  looks at the button and again just before it goes back to the click. A press
-  that hides the button, disables it, moves the page or resets the CAPTCHA ends
-  or keeps the wait as before (ADR 0019). A press the person makes in the short
-  time between that last reading and Pateat's own click, or on a button outside
-  the form, is not seen.
+  CAPTCHA, now that the tab may be in front of them. Pateat does not press, for
+  the rest of the wait, once the person pressed the form's submit button or
+  pressed Enter in it in the login's document after the wait last read the
+  CAPTCHA unsolved: the trusted step of the amendment of 2026-11-17 to ADR 0034,
+  read only in the top document and only on a form holding a shown identifier
+  or password input that is not empty. A press made while the CAPTCHA was still
+  unsolved sent nothing the site took and does not count. The step is read
+  before Pateat looks at the button and again just before the login goes back
+  to the click. A press that hides the button, disables it, moves the page or
+  resets the CAPTCHA ends or keeps the wait as before (ADR 0019). Not seen: a
+  press in the short time between that last reading and Pateat's own click, a
+  press of a control that is not the form's submit button, and one on a form
+  without such an input.

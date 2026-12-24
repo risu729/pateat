@@ -405,6 +405,58 @@ describe("a click under a CAPTCHA (ADR 0029, S4)", () => {
       expect(status()![0]).toMatchObject({ state: "awaiting-result" });
       expect(status()![0]!["captchaPressed"]).toBeUndefined();
     });
+    it("presses once the CAPTCHA passed although the person tried the button while unsolved", async () => {
+      vi.useFakeTimers();
+      captchaOnLogin();
+      disabledLogin();
+      const unsolved = {
+        password: true,
+        code: false,
+        captcha: true,
+        captchaUnsolved: true as const,
+        invalid: false,
+        alert: false,
+      };
+      const { captchaUnsolved: _solved, ...passed } = unsolved;
+      fake.state.signs = unsolved;
+      const h = harness({}, { generation: generation(async () => ({ verdict: "signed-in" })) });
+      h.recipes.recipe.mockResolvedValue(plain);
+      expect(await h.hello()).toEqual({ ok: true });
+      await until(() => clicks("login") === 1);
+      await vi.advanceTimersByTimeAsync(60_000);
+      // The person presses Enter before solving it: the site takes nothing.
+      await h.login.handle(
+        {
+          version: 1,
+          type: "login.document.person-step",
+          token: "synthetic-token",
+          path: "/signin",
+        },
+        {
+          id: "synthetic-extension",
+          tab: { id: 1, incognito: false },
+          frameId: 0,
+          documentId: "synthetic-document",
+          origin: new URL(fake.state.pageUrl).origin,
+          url: fake.state.pageUrl,
+        } as never,
+      );
+      await vi.advanceTimersByTimeAsync(10_000);
+      fake.state.signs = passed;
+      fake.state.disabled = new Set();
+      fake.state.onExecute = async (message) => {
+        const step = (
+          message["operation"] as { step: { kind: string; target?: { value: string } } }
+        ).step;
+        if (step.kind !== "click" || step.target?.value !== "login") return;
+        fake.state.signs = undefined;
+        fake.state.observedPath = "/home";
+        fake.state.present = new Set(["logout"]);
+        fake.state.extracted = { "signed-in": homePage };
+      };
+      await until(settled("authenticated"));
+      expect(clicks("login")).toBe(2);
+    });
     it("fails the step as before when the disabled button has no CAPTCHA beside it", async () => {
       vi.useFakeTimers();
       captchaOnLogin();
