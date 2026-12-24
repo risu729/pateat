@@ -7,6 +7,7 @@ import {
 } from "@pateat/contracts";
 import {
   judgeCompletion,
+  JUDGEMENTS_PER_RECIPE_DAY,
   generatedRecipeId,
   type GenerationBackend,
   type GenerationCall,
@@ -167,7 +168,7 @@ describe("dedicated SSO completion uses real local D1 persistence", () => {
     // full by then (ADR 0027 amendment of 2026-12-24).
     expect(await h.judgements()).toEqual([]);
     expect(await h.counted()).toBe(1);
-    await h.spend(19);
+    await h.spend(JUDGEMENTS_PER_RECIPE_DAY - 1);
     expect(h.calls()).toBe(0);
     const complete: SsoCompletionRequest = {
       ...h.request,
@@ -195,11 +196,11 @@ describe("dedicated SSO completion uses real local D1 persistence", () => {
     });
     expect(await h.judgements()).toEqual(["signed-in"]);
     expect(h.calls()).toBe(1);
-    expect(await h.counted()).toBe(20);
+    expect(await h.counted()).toBe(JUDGEMENTS_PER_RECIPE_DAY);
   });
   it("hands the device no call once the recipe's judgements of the day are spent", async () => {
     const h = await setup();
-    await h.spend(20);
+    await h.spend(JUDGEMENTS_PER_RECIPE_DAY);
     // Through the service's own calls: it never asks a model for a device's request.
     for (const backend of [h.backend, h.generationBackend])
       expect(
@@ -209,10 +210,10 @@ describe("dedicated SSO completion uses real local D1 persistence", () => {
           deviceModel: { responses: [] },
         }),
       ).toMatchObject({ status: "unavailable", reason: "judgement-limit" });
-    expect(await h.counted()).toBe(20);
+    expect(await h.counted()).toBe(JUDGEMENTS_PER_RECIPE_DAY);
     expect(await h.judgements()).toEqual([]);
   });
-  it("counts each return page and an `unclear` one judged again, up to the day's 20", async () => {
+  it("counts each return page and an `unclear` one judged again, up to the day's limit", async () => {
     const h = await setup();
     h.reply.result = { decision: "unclear" };
     const judge = (observation: Partial<SsoCompletionRequest["observation"]> = {}) =>
@@ -243,9 +244,9 @@ describe("dedicated SSO completion uses real local D1 persistence", () => {
     expect(await judge(other)).toMatchObject({ status: "unclear" });
     expect(h.calls()).toBe(2);
     expect(await h.counted()).toBe(2);
-    await h.spend(17);
+    await h.spend(JUDGEMENTS_PER_RECIPE_DAY - 3);
     expect(await judge({ path: "/orders" })).toMatchObject({ status: "unclear" });
-    expect(await h.counted()).toBe(20);
+    expect(await h.counted()).toBe(JUDGEMENTS_PER_RECIPE_DAY);
     // Full: neither another page nor the retaken one is sent, and the row keeps its verdict.
     await yesterday();
     for (const observation of [{ path: "/help" }, {}])
@@ -257,7 +258,7 @@ describe("dedicated SSO completion uses real local D1 persistence", () => {
     // The kept answer of the same page needs no judgement of the day.
     expect(await judge(other)).toMatchObject({ status: "unavailable", reason: "already-judged" });
     expect(h.calls()).toBe(3);
-    expect(await h.counted()).toBe(20);
+    expect(await h.counted()).toBe(JUDGEMENTS_PER_RECIPE_DAY);
     expect(await h.judgements()).toEqual(["unclear", "unclear"]);
     // The next day's count starts anew.
     await env.DB.prepare(
@@ -271,7 +272,7 @@ describe("dedicated SSO completion uses real local D1 persistence", () => {
   it("lets one of the returns past the gate together take the day's last judgement", async () => {
     const h = await setup();
     h.reply.result = { decision: "unclear" };
-    await h.spend(19);
+    await h.spend(JUDGEMENTS_PER_RECIPE_DAY - 1);
     // Every request passes its gate before any goes on.
     const requests = 4;
     let arrived = 0;
@@ -307,7 +308,7 @@ describe("dedicated SSO completion uses real local D1 persistence", () => {
       ),
     ).toHaveLength(requests - 1);
     expect(h.calls()).toBe(1);
-    expect(await h.counted()).toBe(20);
+    expect(await h.counted()).toBe(JUDGEMENTS_PER_RECIPE_DAY);
     // A return refused at its count takes no page's row.
     expect(await h.judgements()).toEqual(["unclear"]);
   });

@@ -10,6 +10,7 @@ import {
   type RecipeGenerationResult,
   type SemanticSlot,
 } from "@pateat/contracts";
+import { JUDGEMENTS_PER_RECIPE_DAY } from "@pateat/generation";
 import { env, exports } from "cloudflare:workers";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDeviceToken, hashDeviceToken } from "../src/auth";
@@ -492,7 +493,7 @@ describe("Clef calls a paired device makes with its Cloudflare token (ADR 0083)"
 });
 
 describe("the recipe's judge requests of a day, made with the device's key (ADR 0027)", () => {
-  const LIMIT = 20;
+  const LIMIT = JUDGEMENTS_PER_RECIPE_DAY;
   const limited = { version: 1, status: "unavailable", reason: "judgement-limit" };
   const verdict = (decision: string) => ({ text: JSON.stringify({ result: { decision } }) });
   const homePage: LoginObservation = {

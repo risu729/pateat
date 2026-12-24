@@ -1527,12 +1527,14 @@ top page, and a frame named `same-site` only when it is of the page's site
 
 The daily count is the owner's, set on 2026-12-11 (15:44 UTC) in place of the
 agent's first choice of 50: 100 card judgements per owner per UTC day
-(`CARD_FORM_JUDGEMENTS_PER_DAY`), counted wherever the page was judged and
-answered `unavailable` `card-form-limit` past it. It counts requests, each once
-just before its first model call, however many calls a refusal's fallback or
-fast mode's retry at the standard speed made: the service keeps a row per
-request in `card_form_judgements`, the owner's earlier days' rows going with the
-next one written, and an unpaired device keeps the times in
+(`CARD_FORM_JUDGEMENTS_PER_DAY`; 1,000 since
+[2026-12-24](0018-recipe-generation-route.md#amendment-2026-12-24-ten-times-the-daily-limits)),
+counted wherever the page was judged and answered `unavailable`
+`card-form-limit` past it. It counts requests, each once just before its first
+model call, however many calls a refusal's fallback or fast mode's retry at the
+standard speed made: the service keeps a row per request in
+`card_form_judgements`, the owner's earlier days' rows going with the next one
+written, and an unpaired device keeps the times in
 `pateat.device-generation.v1`. Deleting the owner's request log deletes the rows
 too, so the day's count starts again. A paired device's own key sends its
 request again with each call's response: only the first pass, with no response

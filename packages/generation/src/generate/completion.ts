@@ -373,9 +373,10 @@ export async function judgeCompletion(
     ...logged(loginPaths),
     device: request.deviceModel,
     // Each revision, origin, path and code source is judged once per judge prompt version,
-    // and a recipe 20 times a UTC day (ADR 0027), counting every request sent to a model: a
-    // page judged again, a stop's page, one beside the sign-in form and one judged afresh
-    // (`rejudge`), which reads no kept judgement (ADR 0029 amendment of 2026-12-10).
+    // and a recipe `JUDGEMENTS_PER_RECIPE_DAY` times a UTC day (ADR 0027), counting every
+    // request sent to a model: a page judged again, a stop's page, one beside the sign-in
+    // form and one judged afresh (`rejudge`), which reads no kept judgement (ADR 0029
+    // amendment of 2026-12-10).
     gate: async (now) => {
       const stale = staleHead(await backend.readHead(recipeId), head.revision);
       if (stale) return stale;

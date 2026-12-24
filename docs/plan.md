@@ -2756,7 +2756,7 @@ Worker, extension and web UI tests cover it.
   row without a model call (owner, 2026-10-18 08:05 UTC,
   [ADR 0029](adr/0029-local-sign-in-state.md#amendment-signed-in-page-samples-2026-10-18)).
 - Done: the generation routes stop at
-  $100 of estimated Claude spend per owner a month and $5 a day
+  $100 of estimated Claude spend per owner a month and $50 a day
   (`CLAUDE_CALL_LIMITS` in `services/api/src/claude/calls.ts`,
   [ADR 0014](adr/0014-claude-generation-provider.md)). The inference route
   authenticates to Claude per owner through Workload Identity Federation
@@ -4144,8 +4144,9 @@ support for every site or vault format. Keep observed limitations explicit.
   (ADR 0014's $4 and $20 per million tokens) and the spending limits are
   settled: the owner confirmed
   $200 of monthly Claude API credit, ADR 0014 sets the monthly limit to $100,
-  and the service also stops at $5 a day. Up to five requests per owner make
-  calls at a time
+  and the service also stops at $50 a day
+  ([ADR 0018](adr/0018-recipe-generation-route.md#amendment-2026-12-24-ten-times-the-daily-limits)).
+  Up to five requests per owner make calls at a time
   ([ADR 0018](adr/0018-recipe-generation-route.md#five-calls-at-a-time)), and
   each call is charged from its usage once it returns
   (`services/api/src/claude/calls.ts`), so a limit is passed by at most the

@@ -3121,7 +3121,7 @@ whose kept judgement the service keys by that source. The service judges such a
 page afresh for that login only: no kept row answers it and its markers do not
 stop it, and nothing of it is kept (no `page_judgements` row, handler, marker or
 revision), since the path shows both the confirmation and the signed-in page. It
-counts toward the recipe's 20 judgements a UTC day; once those are spent, the
+counts toward the recipe's 200 judgements a UTC day; once those are spent, the
 request is answered as without the flag. That limit counts every request sent to
 the judge once, whatever its verdict and fallbacks: a page judged again, a
 stop's page and an SSO return page included. The entry is written in one step
@@ -5890,7 +5890,7 @@ service is offered to other people.
   `codeSenders` or `linkSenders` clears them rather than retaining earlier
   entries.
 - The inference request log, login result codes and login records are kept one
-  year (owner, 2026-10-18). The log's calls are bounded by the $5 daily spend
+  year (owner, 2026-10-18). The log's calls are bounded by the $50 daily spend
   limit; requests answered without a call are logged too (owner, 08:04 UTC)
   within the request limit above, the same request answered the same way once in
   10 minutes and at most 500 such rows per owner a UTC day; a repeat login's

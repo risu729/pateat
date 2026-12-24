@@ -1,3 +1,4 @@
+import { JUDGEMENTS_PER_RECIPE_DAY } from "@pateat/generation";
 import { env } from "cloudflare:workers";
 import { vi } from "vitest";
 
@@ -49,7 +50,7 @@ export function spendAfterCheck(ownerId: string, recipeId: string, checks: numbe
             await spendJudgements(
               ownerId,
               recipeId,
-              20 - (await countedJudgements(ownerId, recipeId)),
+              JUDGEMENTS_PER_RECIPE_DAY - (await countedJudgements(ownerId, recipeId)),
             );
           return result;
         };

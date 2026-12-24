@@ -255,7 +255,7 @@ export function syntheticDashboard(now: number): ManageDashboard {
       spend: {
         dayMicroUsd: 420_000,
         monthMicroUsd: 7_350_000,
-        dailyLimitMicroUsd: 5_000_000,
+        dailyLimitMicroUsd: 50_000_000,
         monthlyLimitMicroUsd: 100_000_000,
       },
       activeRecipes: 17,

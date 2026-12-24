@@ -11,8 +11,11 @@ import type { Db } from "./call-types";
 export const CLAUDE_CALL_LIMITS = {
   /** $100 a month (ADR 0014), estimated from returned usage. */
   monthlyMicroUsd: 100_000_000,
-  /** $5 a day (UTC), counting generation and judgement alike (owner decision, 2026-10-11). */
-  dailyMicroUsd: 5_000_000,
+  /**
+   * $50 a day (UTC), counting generation and judgement alike; $5 until the owner asked for
+   * much looser daily limits (2026-12-24, ADR 0018).
+   */
+  dailyMicroUsd: 50_000_000,
   /**
    * Requests of one owner whose calls run at once, against abuse; more answer `busy`. Five
    * stays acceptable once Pateat is public (owner decision, 2026-10-23 22:05-22:06 UTC).

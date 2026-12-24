@@ -2,6 +2,7 @@ import type { LoginObservation, RecipeGenerationResult, SemanticSlot } from "@pa
 import { env, exports } from "cloudflare:workers";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDeviceToken, hashDeviceToken } from "../src/auth";
+import { CLAUDE_CALL_LIMITS } from "../src/claude/calls";
 import { saveWifCredential } from "../src/claude/credentials";
 
 // Explicit first-page retries from the popup (ADR 0088). Synthetic owners, devices and pages
@@ -146,7 +147,7 @@ describe("explicit first-page retries from the popup", () => {
       .bind(
         device.ownerId,
         period === "monthly" ? now.slice(0, 7) : now.slice(0, 10),
-        period === "monthly" ? 100_000_000 : 5_000_000,
+        period === "monthly" ? 100_000_000 : CLAUDE_CALL_LIMITS.dailyMicroUsd,
       )
       .run();
     expect(await generate(device, true)).toMatchObject({

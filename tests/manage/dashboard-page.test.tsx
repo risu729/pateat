@@ -165,7 +165,7 @@ test("is the first section and shows speed, stats and failures for 7 days", asyn
   const slowest = page.getByRole("table", { name: "The 10 requests with the longest server time" });
   await expect.element(slowest.getByRole("row").nth(1)).toMatchTextContent("15.0 s");
 
-  await expect.element(page.getByText("$0.42 of $5.00")).toBeVisible();
+  await expect.element(page.getByText("$0.42 of $50.00")).toBeVisible();
   await expect.element(page.getByText("$7.35 of $100.00")).toBeVisible();
   await expect.element(page.getByText("280,920 / 24,630")).toBeVisible();
   // Every login counts in the stats; the first logins are counted apart.

@@ -308,17 +308,18 @@ describe("card judgement of a payment page (ADR 0035 amendment of 2026-12-11)", 
         // Yesterday's requests, and the other owner's of today, count for nothing.
         ...counted(device.ownerId, CARD_FORM_JUDGEMENTS_PER_DAY, today - 60_000),
         ...counted(other.ownerId, CARD_FORM_JUDGEMENTS_PER_DAY, now),
-        // Nor do request log rows, sent or not: the count is of requests.
+        // Nor do request log rows, sent or not: the count is of requests. A quarter are
+        // unsent, below the day's cap of such rows.
         ...Array.from({ length: CARD_FORM_JUDGEMENTS_PER_DAY }, (_entry, index) =>
           env.DB.prepare(
             "INSERT INTO inference_log (id, owner_id, role, provider, model_id, origin, path, request, outcome, cost_micro_usd, created_at) VALUES (?, ?, 'card-form', ?, ?, ?, '/checkout', '{}', ?, 0, ?)",
           ).bind(
             `card-${device.ownerId}-${index}`,
             device.ownerId,
-            index % 2 ? "anthropic" : null,
-            index % 2 ? "claude-opus-5-5" : null,
+            index % 4 ? "anthropic" : null,
+            index % 4 ? "claude-opus-5-5" : null,
             ORIGIN,
-            index % 2 ? "ok" : "busy",
+            index % 4 ? "ok" : "busy",
             now - 1 - index,
           ),
         ),

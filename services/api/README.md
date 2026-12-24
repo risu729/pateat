@@ -635,7 +635,7 @@ does, or `judgement-unanswered`. An abstention on a `partial` request is kept as
 one without it is judged again on the same row; that adds at most one model call
 per path, as the new verdict is never `partial`.
 
-A recipe has 20 judge requests a UTC day; the next one answers
+A recipe has 200 judge requests a UTC day; the next one answers
 `judgement-limit`. Each request sent to a model adds one row to
 `judgement_requests`, however many model calls its fallbacks make and whatever
 `page_judgements` row its verdict overwrites. One statement checks the limit and
@@ -646,17 +646,17 @@ passes are not counted or refused again.
 Earlier days' rows are deleted with the next one written
 ([ADR 0027 amendment of 2026-12-24](../../docs/adr/0027-per-account-login-routes.md#amendment-2026-12-24-every-judge-request-counts-toward-the-days-20)).
 
-A row of another judge prompt version does not answer a
-repeat, so a changed prompt judges the page again, as one that can now name a
-handler an earlier prompt could not. A change to the local checks that keep a
-handler alone does not; it needs a prompt change to reach pages already judged.
-The row is written just before the first model request, so a request the role
-refuses locally (`input-too-large`) gives the page back
+A row of another judge prompt version does not answer a repeat, so a changed
+prompt judges the page again, as one that can now name a handler an earlier
+prompt could not. A change to the local checks that keep a handler alone does
+not; it needs a prompt change to reach pages already judged. The row is written
+just before the first model request, so a request the role refuses locally
+(`input-too-large`) gives the page back
 ([ADR 0027](../../docs/adr/0027-per-account-login-routes.md)). A stop's row is
 kept as `challenge` or undecided, so it answers only later stops' pages, and a
-stop's judgement counts toward the 20 a day. A page with `addressOnly` keeps its
-row under the usual prompt version with `-address-only`, which answers only a
-later such page with the same inputs, and only as `judged-challenge`. Rows of
+stop's judgement counts toward the 200 a day. A page with `addressOnly` keeps
+its row under the usual prompt version with `-address-only`, which answers only
+a later such page with the same inputs, and only as `judged-challenge`. Rows of
 older revisions or of judge prompt versions other than the current ones are
 deleted once their UTC day is over.
 
@@ -664,7 +664,7 @@ deleted once their UTC day is over.
 call slots (`inference_locks`, freed after 90 seconds if never released; `busy`
 when all are held,
 [ADR 0018](../../docs/adr/0018-recipe-generation-route.md#five-calls-at-a-time)),
-refuses past $100 of estimated spend a month or $5 a day (UTC, both roles
+refuses past $100 of estimated spend a month or $50 a day (UTC, both roles
 counted), and only then resolves credentials: missing, refused or failed
 credentials answer `credentials-not-configured`, `credentials-rejected`,
 `issuer-unavailable` or `token-exchange-failed`. Generation also re-reads the
@@ -798,7 +798,7 @@ Rows older than one year are deleted whenever a request is logged and on every
 `DELETE /manage/api/request-log` deletes all of the owner's rows, and the
 owner's `card_form_judgements` rows, so the day's count of card judgements
 starts again ([card judgement](#card-judgement)), but not the day's
-`judgement_requests` rows, so no recipe gets another 20 judgements; it also
+`judgement_requests` rows, so no recipe gets another 200 judgements; it also
 clears `device_id` and
 `log_id` of the owner's `recipe_unit_sources` rows, which keep the model, prompt
 version, build, revision, digest and time; a call still running then logs its
@@ -972,7 +972,7 @@ card judgement requests are counted per UTC day in `card_form_judgements`, one
 row each written just before its first model call, the device's own key's
 included, however many calls a refusal's fallback or fast mode's retry made; a
 request answered without a call writes none, and the owner's earlier days' rows
-go with the next one written. Past `CARD_FORM_JUDGEMENTS_PER_DAY` (100) a
+go with the next one written. Past `CARD_FORM_JUDGEMENTS_PER_DAY` (1,000) a
 request answers `unavailable` `card-form-limit` without a call. A device's own
 key is checked against the count on the request's first pass only
 (`deviceModel.responses` empty): once the device has paid for a call, its

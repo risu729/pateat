@@ -8,6 +8,7 @@ import {
 import { generatedRecipeId, MIN_GENERATION_RECIPE_ROOM_BYTES } from "@pateat/generation";
 import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
+import { CLAUDE_CALL_LIMITS } from "../src/claude/calls";
 import { readFirstPageSources, revokeUnusedRecipes, writeRecipe } from "../src/recipe-store";
 import { seedRecipeBytes, storedRecipeBytes } from "./recipe-byte-helpers";
 import {
@@ -570,7 +571,7 @@ describe("label-only declarative SSO generation", () => {
     await env.DB.prepare(
       "INSERT INTO inference_spend (owner_id, period, calls, cost_micro_usd) VALUES (?, ?, 1, ?)",
     )
-      .bind(daily.ownerId, day(), 5_000_000)
+      .bind(daily.ownerId, day(), CLAUDE_CALL_LIMITS.dailyMicroUsd)
       .run();
     expect(await sso(daily)).toMatchObject({ status: "unavailable", reason: "daily-limit" });
     expect(sent).toHaveLength(0);

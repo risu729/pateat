@@ -1,12 +1,16 @@
 import { completionPromptVersion } from "@pateat/inference";
 import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
-import { judgedInputs, type GenerationBackend } from "@pateat/generation";
+import {
+  judgedInputs,
+  JUDGEMENTS_PER_RECIPE_DAY,
+  type GenerationBackend,
+} from "@pateat/generation";
 import { d1Backend } from "../../src/recipes/backend";
 import { countedJudgements, spendJudgements } from "../judgement-count";
 import type { PageJudgementContext, Device } from "./context";
 
-// The recipe's 20 judge requests of a UTC day (ADR 0027 amendment of 2026-12-24, #1460):
+// The recipe's judge requests of a UTC day (ADR 0027 amendment of 2026-12-24, #1460):
 // each request sent to the model counts once, whatever row its verdict overwrites.
 export function registerJudgementLimitCases({
   DAY_MS,
@@ -42,7 +46,7 @@ export function registerJudgementLimitCases({
   | "head"
   | "state"
 >) {
-  const LIMIT = 20;
+  const LIMIT = JUDGEMENTS_PER_RECIPE_DAY;
   const unavailable = (reason: string) => ({ version: 1, status: "unavailable", reason });
   const checkupPage = observation("/checkup", [element("later", "button", "Remind me later")]);
   const rejudged = async (device: Device, recipeId: string, page = homePage) => {
@@ -110,7 +114,7 @@ export function registerJudgementLimitCases({
         spent: "judged-challenge",
       },
     ])(
-      "sends a page $label up to the day's 20, then no more",
+      "sends a page $label up to the day's limit, then no more",
       async ({ decision, kept, ask, spent }) => {
         const device = await owner();
         const { recipeId } = await twoPageRecipe(device);

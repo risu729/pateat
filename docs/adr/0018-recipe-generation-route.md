@@ -99,6 +99,10 @@ read on the live page without signing in): the description names a script
 button of a sign-in without a `<form>` by its text
 ([below](#amendment-2026-12-24-a-sign-in-button-without-a-form)).
 
+Amended on 2026-12-24 (owner, 23:28 UTC; implemented): the daily limits on model
+calls are ten times what they were, $50 a day in place of $5
+([below](#amendment-2026-12-24-ten-times-the-daily-limits)).
+
 Date: 2026-10-11
 
 ## Context
@@ -200,7 +204,8 @@ The route follows from these and from ADRs 0013 to 0016:
   [2026-10-23](#five-calls-at-a-time)), and the ADR 0016 retry window per origin
   and path (24 hours until 2026-10-12, now 10 minutes), enforced again on the
   service. The owner replaced the first limit of 50 calls a day with the daily
-  amount on 2026-10-11.
+  amount on 2026-10-11 ($50 since
+  [2026-12-24](#amendment-2026-12-24-ten-times-the-daily-limits)).
 
 Failed recipes are not repaired by this route; repair is a later design.
 
@@ -715,3 +720,32 @@ filled nothing.
   too, so a switch described there could never be pressed.
 - A page whose fields outside every form are neither a password nor an account
   field, as a search box, names none, as before.
+
+## Amendment 2026-12-24: ten times the daily limits
+
+The owner asked at 23:28 UTC to loosen the daily limits on model calls
+substantially, since use through MCP will raise the number of calls. No limit
+had been reached: the highest day was 2026-11-12 with 425 calls and $3.33. In
+the request log, one recipe had at most 7 judgements in a day, and one day at
+most 26 card judgements. The amounts are an agent's choice:
+
+| Limit | Before | Now |
+| --- | --- | --- |
+| Estimated spend per owner and UTC day (`CLAUDE_CALL_LIMITS.dailyMicroUsd`) | $5 | $50 |
+| Judge requests per recipe and UTC day (`JUDGEMENTS_PER_RECIPE_DAY`, [ADR 0027](0027-per-account-login-routes.md)) | 20 | 200 |
+| Card judgements per owner and UTC day (`CARD_FORM_JUDGEMENTS_PER_DAY`, [ADR 0035](0035-page-kinds-per-site.md)) | 100 | 1,000 |
+
+- Older text in the ADRs that names $5 a day, 20 judgements a recipe a day or
+  100 card judgements a day means these limits, at their amounts of now. At a
+  typical $0.007 a call, $50 is about 7,000 calls.
+- What stays: $100 a month
+  ([ADR 0014](0014-claude-generation-provider.md)), which two days at the new
+  daily limit use up; five calls at a time; the ten-minute retry window; and one
+  repair per recipe, device and UTC day
+  ([ADR 0041](0041-repair-stale-recipes.md)), which keeps a page that no answer
+  repairs from being paid for on every load.
+- The two count limits also apply on a device that runs without the service,
+  which keeps its own counts. The spend limits of any device's own key still
+  start at $5 a day and $100 a month
+  ([ADR 0040](0040-running-without-the-service.md)), since they guard the key of
+  any person who installs Pateat, who can change them on the settings page.

@@ -2,7 +2,8 @@ import { type SemanticSlot } from "@pateat/contracts";
 import { env } from "cloudflare:workers";
 import { completionInstructions, generationInstructions } from "@pateat/inference";
 import { expect, it, vi } from "vitest";
-import { generatedRecipeId } from "@pateat/generation";
+import { generatedRecipeId, JUDGEMENTS_PER_RECIPE_DAY } from "@pateat/generation";
+import { CLAUDE_CALL_LIMITS } from "../../src/claude/calls";
 import { spendJudgements } from "../judgement-count";
 import type { GenerationContext, Device } from "./context";
 
@@ -71,7 +72,7 @@ export function registerWithoutModelCases({
     await env.DB.prepare(
       "INSERT INTO inference_spend (owner_id, period, calls, cost_micro_usd) VALUES (?, ?, 1, ?)",
     )
-      .bind(device.ownerId, day(), 5_000_000)
+      .bind(device.ownerId, day(), CLAUDE_CALL_LIMITS.dailyMicroUsd)
       .run();
     expect(await generate(device, emailPage)).toEqual({
       version: 1,
@@ -108,7 +109,7 @@ export function registerWithoutModelCases({
         "SELECT period, calls, cost_micro_usd FROM inference_spend WHERE owner_id = ?",
         device.ownerId,
       ),
-    ).toEqual([{ period: day(), calls: 1, cost_micro_usd: 5_000_000 }]);
+    ).toEqual([{ period: day(), calls: 1, cost_micro_usd: CLAUDE_CALL_LIMITS.dailyMicroUsd }]);
   });
 
   it("logs a busy refusal once per page in ten minutes", async () => {
@@ -370,7 +371,7 @@ export function registerWithoutModelCases({
       role: "judge",
       ask: async (device: Device) => {
         const change = await twoPageRecipe(device);
-        await spendJudgements(device.ownerId, change.recipeId, 20);
+        await spendJudgements(device.ownerId, change.recipeId, JUDGEMENTS_PER_RECIPE_DAY);
         return (await complete(device, change.recipeId, 2)).body;
       },
     },

@@ -116,7 +116,7 @@ export const generationUnavailableReasonSchema = v.picklist([
    * judged (ADR 0029).
    */
   "judgement-unanswered",
-  /** The recipe's 20 judge requests of this UTC day are spent (ADR 0027). */
+  /** The recipe's judge requests of this UTC day are spent (ADR 0027). */
   "judgement-limit",
   /**
    * The page still shows the route's fill fields, its passkey button on its path, or a

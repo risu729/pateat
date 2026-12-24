@@ -1,6 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import { generationInstructions, generationPromptVersion } from "@pateat/inference";
 import { expect, it, vi } from "vitest";
+import { CLAUDE_CALL_LIMITS } from "../../src/claude/calls";
 import { saveModelConfig } from "../../src/claude/models";
 import { generatedRecipeId } from "@pateat/generation";
 import type { RecipeChoiceContext } from "./context";
@@ -152,7 +153,7 @@ export function registerGenerationChoiceCases({
     await env.DB.prepare(
       "INSERT INTO inference_spend (owner_id, period, calls, cost_micro_usd) VALUES (?, ?, 0, ?)",
     )
-      .bind(device.ownerId, day(), 4_500_000)
+      .bind(device.ownerId, day(), CLAUDE_CALL_LIMITS.dailyMicroUsd - 500_000)
       .run();
     state.replies.push(429);
     expect(await generate(device, emailPage)).toMatchObject({ error: "rate-limited" });

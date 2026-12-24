@@ -2,6 +2,7 @@ import { type RecipeGenerationResult } from "@pateat/contracts";
 import { env, exports } from "cloudflare:workers";
 import { expect, it, vi } from "vitest";
 import { ATTEMPT_WINDOW_MS, generatedRecipeId } from "@pateat/generation";
+import { CLAUDE_CALL_LIMITS } from "../../src/claude/calls";
 import type { GenerationContext } from "./context";
 
 export function registerGenerationCallCases({
@@ -254,7 +255,7 @@ export function registerGenerationCallCases({
     await env.DB.prepare(
       "INSERT INTO inference_spend (owner_id, period, calls, cost_micro_usd) VALUES (?, ?, 1, ?)",
     )
-      .bind(daily.ownerId, day(), 5_000_000)
+      .bind(daily.ownerId, day(), CLAUDE_CALL_LIMITS.dailyMicroUsd)
       .run();
     expect(await generate(daily, emailPage)).toMatchObject({ reason: "daily-limit" });
     expect(state.sent).toEqual([]);
@@ -264,7 +265,7 @@ export function registerGenerationCallCases({
     await env.DB.prepare(
       "INSERT INTO inference_spend (owner_id, period, calls, cost_micro_usd) VALUES (?, ?, 500, ?)",
     )
-      .bind(many.ownerId, day(), 4_999_999)
+      .bind(many.ownerId, day(), CLAUDE_CALL_LIMITS.dailyMicroUsd - 1)
       .run();
     state.replies.push({ text: plan([["email", "email"]], "next", "advance") });
     expect(await generate(many, emailPage)).toMatchObject({ status: "recipe" });
@@ -433,7 +434,7 @@ export function registerGenerationCallCases({
     await env.DB.prepare(
       "INSERT INTO inference_spend (owner_id, period, calls, cost_micro_usd) VALUES (?, ?, 0, ?)",
     )
-      .bind(device.ownerId, day(), 4_995_000)
+      .bind(device.ownerId, day(), CLAUDE_CALL_LIMITS.dailyMicroUsd - 5_000)
       .run();
     state.replies.push({ refusal: "cyber", usage: { input_tokens: 3_000, output_tokens: 0 } });
     expect(await generate(device, emailPage)).toMatchObject({ error: "refused" });

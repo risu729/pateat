@@ -4,6 +4,7 @@ import {
   type LoginObservation,
   type StoredLoginRecipe,
 } from "@pateat/contracts";
+import { JUDGEMENTS_PER_RECIPE_DAY } from "@pateat/generation";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import {
   createDeviceGeneration,
@@ -12,10 +13,10 @@ import {
 } from "./device-generation";
 import { createDeviceRecipes } from "./device-recipes";
 
-// The recipe's 20 judge requests of a UTC day on a device without a pairing (ADR 0027
+// The recipe's judge requests of a UTC day on a device without a pairing (ADR 0027
 // amendment of 2026-12-24, #1460). Synthetic pages, key and answers; nothing leaves the test.
 
-const LIMIT = 20;
+const LIMIT = JUDGEMENTS_PER_RECIPE_DAY;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MIDNIGHT = Date.UTC(2026, 11, 24);
 const day = { since: MIDNIGHT, limit: LIMIT };
@@ -171,28 +172,36 @@ describe("a device's judge requests of a UTC day", () => {
       }),
     },
     { label: "judged afresh", reply: "unclear", request: () => ({ rejudge: true }) },
-  ])("sends a page $label 20 times, also over a restart", async ({ reply, request }) => {
-    const { start, send } = await setup();
-    let device = start();
-    const answers: unknown[] = [];
-    for (let index = 0; index <= LIMIT; index++) {
-      // The worker stops and starts again halfway, and once the day is full.
-      if (index === LIMIT / 2 || index === LIMIT) device = start();
-      // oxlint-disable-next-line no-await-in-loop -- One request after another.
-      answers.push(await device.judge(reply, request(index)));
-    }
-    const judged = { version: 1, status: reply };
-    expect(answers).toEqual([
-      ...Array.from({ length: LIMIT }, () => judged),
-      { version: 1, status: "unavailable", reason: "judgement-limit" },
-    ]);
-    expect(send).toHaveBeenCalledTimes(LIMIT);
-    expect(await device.backend.judgementsSince(recipe.id, MIDNIGHT)).toBe(LIMIT);
-    // The next UTC day judges it again, and forgets the counts of the last one.
-    clock.mockReturnValue(MIDNIGHT + DAY_MS);
-    expect(await device.judge(reply, request(LIMIT))).toEqual(judged);
-    expect(await device.backend.judgementsSince(recipe.id, MIDNIGHT)).toBe(1);
-  });
+  ])(
+    "sends a page $label up to the day's limit, also over a restart",
+    async ({ reply, request }) => {
+      const { start, send } = await setup();
+      let device = start();
+      // The day's first requests, so that only its last ones go through the model.
+      const left = 4;
+      for (let index = left; index < LIMIT; index++)
+        // oxlint-disable-next-line no-await-in-loop -- One count after another.
+        expect(await device.backend.reserveJudgement(recipe.id, Date.now(), day)).toBe(true);
+      const answers: unknown[] = [];
+      for (let index = 0; index <= left; index++) {
+        // The worker stops and starts again halfway, and once the day is full.
+        if (index === left / 2 || index === left) device = start();
+        // oxlint-disable-next-line no-await-in-loop -- One request after another.
+        answers.push(await device.judge(reply, request(index)));
+      }
+      const judged = { version: 1, status: reply };
+      expect(answers).toEqual([
+        ...Array.from({ length: left }, () => judged),
+        { version: 1, status: "unavailable", reason: "judgement-limit" },
+      ]);
+      expect(send).toHaveBeenCalledTimes(left);
+      expect(await device.backend.judgementsSince(recipe.id, MIDNIGHT)).toBe(LIMIT);
+      // The next UTC day judges it again, and forgets the counts of the last one.
+      clock.mockReturnValue(MIDNIGHT + DAY_MS);
+      expect(await device.judge(reply, request(left + 1))).toEqual(judged);
+      expect(await device.backend.judgementsSince(recipe.id, MIDNIGHT)).toBe(1);
+    },
+  );
 
   it("counts a request once whatever its model calls, and none for a kept answer", async () => {
     const { start, send } = await setup();
