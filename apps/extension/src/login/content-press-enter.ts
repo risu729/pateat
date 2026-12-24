@@ -6,7 +6,7 @@ import { unreadyForm } from "../page/fill-checks";
 import { clickDestinations, formDestinations } from "../page/form-destination";
 import { nodeProperty } from "../page/form-native";
 import { passedCaptcha, showsCaptcha, submittedPage } from "../page/sign-in-state";
-import { pagePath, matches, submitButton } from "./content-dom";
+import { pagePath, matches, shownSubmit, submitButton } from "./content-dom";
 import type { NativeStep } from "./content-native-step";
 
 /**
@@ -16,14 +16,17 @@ import type { NativeStep } from "./content-native-step";
  * auto-submit falls back to. Enter on a disabled default button submits nothing, and
  * a default button that showed when a fill began (`submitsBefore`), which the
  * generation could have named, or one only associated with the form from outside it,
- * is never pressed. The
- * page's own validation must pass, and the checks of a click run first: the
- * destination (ADR 0051), the form still holding its fills, and a CAPTCHA left to the
- * person, who then presses Enter or the button.
+ * is never pressed; one that was transparent then, or while the page still loaded, is
+ * pressed only while it does not show, as SmartEX's under the drawing its script lays
+ * over it (#2039). A page still loading is waited for first (`deferredLoad`), since a
+ * form whose button it does not show may take a submit only once its scripts ran at
+ * `load`, as SmartEX's does. The page's own validation must pass, and the checks of a
+ * click run first: the destination (ADR 0051), the form still holding its fills, and a
+ * CAPTCHA left to the person, who then presses Enter or the button.
  */
 export async function pressEnter(native: NativeStep, target: LoginTarget, submit: boolean) {
   const { context, step, effects, fail, checks, destinationRefusal, measureNext } = native;
-  const waited = await checks.deferredLoad();
+  const waited = await checks.deferredLoad(true);
   if (waited) return waited;
   const found = matches(target);
   const field = found.length === 1 ? found[0] : undefined;
@@ -41,7 +44,8 @@ export async function pressEnter(native: NativeStep, target: LoginTarget, submit
   if (
     button &&
     (button.matches(":disabled") ||
-      context.submitsBefore.has(button) ||
+      context.submitsBefore.get(button) ||
+      (context.submitsBefore.has(button) && shownSubmit(button)) ||
       !containsAcross(form, button))
   )
     return fail("structural-mismatch", "target-missing");

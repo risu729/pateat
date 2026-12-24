@@ -57,11 +57,13 @@ export function accountChecks<Failure extends object>(
    * Before a click or Enter's own checks: while a fill left its account check to it
    * (`deferredAccount`) and the page still shows no identifier and has not loaded, waits
    * for `load`, at most `accountWaitMs` and until `accountReserveMs` before the operation
-   * expires (ADR 0082), or the document's cancel. A wait that ran out goes on.
+   * expires (ADR 0082), or the document's cancel. With `always`, as for Enter (ADR 0064
+   * amendment of 2026-12-24), any page that has not loaded is waited for. A wait that ran
+   * out goes on.
    */
-  const deferredLoad = async () => {
+  const deferredLoad = async (always = false) => {
     const deferred = context.deferredAccount;
-    if (!deferred || document.readyState === "complete" || !nothingShown(deferred))
+    if (document.readyState === "complete" || !(always || (deferred && nothingShown(deferred))))
       return undefined;
     await loadOrLimit(
       context.waits.signal,

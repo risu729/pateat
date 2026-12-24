@@ -2019,9 +2019,11 @@ input's value; and with the page's header, navigation and first headings
 (`pressShowsOther`). While the page shows no identifier to compare with, a
 `prepare` fill followed on its path by a click fills at once and the comparison
 runs just before that click or Enter instead, after waiting for the document's
-`load` (at most 5 seconds) if the page still shows none, because a page can show
-the remembered account after its password field (Duolingo, 2026-10-23); on
-another account the typed values are cleared and nothing is pressed
+`load` (at most 5 seconds) if the page still shows none (Enter always waits so,
+[ADR 0064](adr/0064-enter-in-a-form-without-a-button.md#amendment-2026-12-24-a-transparent-default-button)),
+because a page can show the remembered account after its password field
+(Duolingo, 2026-10-23); on another account the typed values are cleared and
+nothing is pressed
 ([ADR 0049](adr/0049-start-at-a-later-step.md#amendment-2026-11-03-the-shown-account-checked-at-the-click)).
 A fill-only login's, a software keyboard's or a code's fill, or one that may
 submit by itself, first waits until the document has loaded and its DOM has not
@@ -3883,13 +3885,15 @@ A generated page plan fills its fields and clicks the one button that advances
 or submits. When the form shows no such button, as x.com's sign-in before a
 username is typed, the plan's action is its last field, and the click step
 carries `press: "enter"` with that field as its target: the executor then
-submits the field's form as Enter does, through the form's default button or
-`requestSubmit()`, never through a default button that showed when the fill
-began, is disabled or sits outside the form
-([ADR 0064](adr/0064-enter-in-a-form-without-a-button.md)).
-Beside fields outside every form with no button near them, the action may be a
-click layer: an empty element with a negative `tabindex` that sets the pointer
-cursor itself, named by the text laid over it in sibling layers, such as UNSW
+submits the field's form as Enter does, once the page has loaded (at most 5
+seconds), through the form's default button or `requestSubmit()`, never through
+a default button that showed when the fill began, is disabled or sits outside
+the form ([ADR 0064](adr/0064-enter-in-a-form-without-a-button.md)). One that
+was transparent when the fill began, as SmartEX's under a drawing of it, or that
+showed only while the page loaded, is pressed while it does not show. Beside
+fields outside every form with no button near them, the action may be a click
+layer: an empty element with a negative `tabindex` that sets the pointer cursor
+itself, named by the text laid over it in sibling layers, such as UNSW
 Endeavour's "log on" (`<div id="274:areaElement" tabindex="-1">` under a sibling
 `<div>` with the text). Its click step carries that text as `shows`, and the
 executor presses the layer only while it still shows that text

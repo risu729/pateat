@@ -1,7 +1,7 @@
 import { sameLoginTarget, type LoginMarkerTarget, type LoginTarget } from "@pateat/contracts";
 import { autocompleteTokens, findTargets } from "../page/targets";
 import { closestAcross, formOf, queryAll, readingPage, shadowRoots } from "../page/shadow";
-import { openModals } from "../page/text";
+import { openModals, readOwnInert } from "../page/text";
 import {
   choosable,
   clickable,
@@ -47,6 +47,13 @@ export function submitButton(element: Element): element is HTMLButtonElement | H
     (element instanceof HTMLInputElement && (element.type === "submit" || element.type === "image"))
   );
 }
+/**
+ * Whether the page shows a submit button as the description reads one for the generation
+ * (`describe`): not transparent, tiny or hidden from assistive technology, while one the
+ * page keeps `inert` itself counts (#853).
+ */
+export const shownSubmit = (button: HTMLElement) =>
+  readOwnInert(button, () => presence(button)) === "visible";
 /**
  * Whether `input` still asks the secret question the fill names, when it names one (ADR
  * 0061): its field's name, or the question the owner confirmed for that field as one whole
