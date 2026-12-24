@@ -1435,6 +1435,12 @@ mutable `AdmitContext` retains local values shared across those phases,
 preserving the existing persistence effects and the document checks that follow
 them.
 
+`admit-recipe.ts` owns the order in which a page's recipe is found.
+`admit-layouts.ts` chooses between a recipe's layouts and its list of accounts,
+and `admit-later.ts` a later step the page shows alone. A page that shows no
+first step goes to `admit-watch.ts`, which presses a sign-in entry, fills a
+verification or watches, and `admit-offer.ts` sends it for generation.
+
 `admit-start.ts` owns the order of the start's checks. `admit-plan.ts` plans the
 account over the recipe's layouts and buttons, `admit-unfit.ts` refuses a login
 or sends its page for repair, `admit-list.ts` chooses the click on a chooser's
