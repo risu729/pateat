@@ -24,8 +24,9 @@ import { startVaultwarden, type VaultwardenServer } from "../vaultwarden/server"
 import { catalogAccount, settingsRequest } from "./connection-fixture";
 
 // The production build signs in to the latest Vaultwarden release (ADR 0059) in Docker over
-// `http://localhost`, through the settings page as a person would. Synthetic accounts and
-// items only; this proves bundled Chromium and Vaultwarden, not the official server.
+// `http://localhost`, through the settings page as a person would, and then to a site with
+// one of its items through the popup. Synthetic accounts and items only; this proves bundled
+// Chromium and Vaultwarden, not the official server.
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const extensionDirectory = resolve(repository, "apps/extension/.output/chrome-mv3");
@@ -333,6 +334,7 @@ test("the popup signs in with the account chosen among two that match the site",
     await expect(choice.getByRole("radio")).toHaveCount(2);
     // Nothing is sent before the choice. Take the account that is not preselected.
     expect(sent).toEqual([]);
+    await expect(choice.getByRole("radio", { checked: true })).toHaveCount(1);
     const other =
       people[(await choice.getByRole("radio", { name: /^first-/u }).isChecked()) ? 1 : 0]!;
     await choice.getByRole("radio", { name: new RegExp(`^${other.username}`, "u") }).check();
