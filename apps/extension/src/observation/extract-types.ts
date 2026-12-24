@@ -47,6 +47,13 @@ export type ObservationResult =
        */
       readonly gapDetail?: string;
       /**
+       * The candidates of a login page that are script buttons outside every form, named by
+       * a text the page's native buttons and script links do not have (`formlessControl` in
+       * `extract-login.ts`): one that shows a username is left out rather than keeping the
+       * page from being sent (`withoutUsernames`). Never sent to the service.
+       */
+      readonly aside?: readonly string[];
+      /**
        * A signed-in page's description leaves out a disabled field that may not be a
        * sign-in field. The page is judged, but completes only on `signed-in` (owner,
        * 2026-10-12, ADR 0029). Never sent to the service.

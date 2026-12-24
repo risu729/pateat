@@ -233,9 +233,10 @@ export async function beginSso(
       const idp = await username(rt, work, ctx.live, true);
       const hidden = hideUsernames(
         rt,
-        page,
+        page.observation,
         rp !== undefined && idp !== undefined ? [rp, idp] : undefined,
         ctx.live,
+        page.aside,
       );
       if ("reason" in hidden || !(await ssoScope(rt, work)))
         throw new Error("sso-observation-private");
@@ -291,9 +292,10 @@ export async function beginSso(
         const idp = await username(rt, work, ctx.live, true);
         const hidden = hideUsernames(
           rt,
-          page,
+          page.observation,
           rp !== undefined && idp !== undefined ? [rp, idp] : undefined,
           ctx.live,
+          page.aside,
         );
         if ("reason" in hidden) throw new Error("sso-observation-private");
         privatePage = hidden.observation;

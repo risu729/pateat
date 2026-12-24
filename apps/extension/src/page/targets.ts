@@ -95,7 +95,8 @@ const shownAmong = (found: Element[], hidden: boolean) =>
  * compares other `role="button"` elements ({@link isRoleButton}), such as a login form's
  * `<div>` submit, and one with `links` compares other links' {@link linkText} instead (an
  * account switch or a completion marker is often a link), so a widget elsewhere on the
- * page never stands in for a link. A `label` locator matches the shown fillable inputs
+ * page never stands in for a link; only an account switch that names no link is looked up
+ * without `links` too (`switchFinder`). A `label` locator matches the shown fillable inputs
  * whose {@link fieldName} equals the value (ADR 0037); a hidden input never does. An
  * `accessible-name` locator matches the shown controls, buttons, script buttons and links
  * to a fragment of their own document, whose {@link controlName} equals the value (ADR

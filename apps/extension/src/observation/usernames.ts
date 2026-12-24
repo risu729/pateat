@@ -110,7 +110,10 @@ export function pathShowsUsername(path: string, usernames: readonly string[]): b
  * control that names one. The page is refused instead when that would leave it
  * incomplete: for a field, and for a button or link of a field's form (its `group`), or a
  * button outside every form beside a field outside every form, which may be the
- * submit. A page with a path segment that holds a username is refused too, read in
+ * submit. One of `aside`, the script buttons outside every form that the extractor
+ * describes only as named by their text, is left out while another button outside every
+ * form stays: such a control, as a chip with the account's name above the password, was
+ * not described before either. A page with a path segment that holds a username is refused too, read in
  * `rawPath`, the page's path before its token-like segments were replaced (ADR 0039), as
  * well as in the observation's own path.
  */
@@ -118,6 +121,7 @@ export function withoutUsernames(
   observation: LoginObservation,
   usernames: readonly string[],
   rawPath: string = observation.path,
+  aside: readonly string[] = [],
 ): HiddenUsernames {
   const forms = usernames.filter(lookedFor).flatMap(shownForms);
   const source = namePattern(forms);
@@ -142,21 +146,27 @@ export function withoutUsernames(
       .filter((candidate) => isField(candidate.role))
       .map((candidate) => candidate.group),
   );
+  const locatorShows = ({ target }: LoginObservation["candidates"][number]) =>
+    (target.by !== "autocomplete" && shows(target.value)) ||
+    // A host a locator looks inside (ADR 0070) may carry the username as well.
+    ("within" in target ? (target.within ?? []) : []).some((host) => shows(host.value));
+  const formlessButtons = observation.candidates.filter(
+    (candidate) => candidate.role === "button" && candidate.group === undefined,
+  );
+  const besideAside = formlessButtons.some((candidate) => !locatorShows(candidate));
   const candidates: LoginObservation["candidates"] = [];
   for (const candidate of observation.candidates) {
-    const { target, label, placeholder, description } = candidate;
-    // A host a locator looks inside (ADR 0070) may carry the username as well.
-    const hosts = "within" in target ? (target.within ?? []) : [];
-    if (
-      (target.by !== "autocomplete" && shows(target.value)) ||
-      hosts.some((host) => shows(host.value))
-    ) {
+    const { label, placeholder, description } = candidate;
+    if (locatorShows(candidate)) {
       if (
         isField(candidate.role) ||
         ((candidate.role === "button" || candidate.role === "link") &&
           candidate.group !== undefined &&
           fieldGroups.has(candidate.group)) ||
-        (candidate.role === "button" && candidate.group === undefined && fieldGroups.has(undefined))
+        (candidate.role === "button" &&
+          candidate.group === undefined &&
+          fieldGroups.has(undefined) &&
+          !(besideAside && aside.includes(candidate.id)))
       )
         return refused;
       continue;

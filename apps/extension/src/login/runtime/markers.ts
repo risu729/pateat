@@ -689,16 +689,18 @@ export async function readUsernames(
  * The page with the account's usernames hidden (`withoutUsernames`), or why it is not
  * sent: `username-unread` when one could not be read, `username-shown` when one shows
  * where it cannot be hidden, including in a segment of `live`'s raw path that the
- * observation carries as `[id]` (ADR 0039). The usernames are dropped once it is built.
+ * observation carries as `[id]` (ADR 0039). `aside` names the buttons the extractor lets it
+ * leave out (`ObservationResult`). The usernames are dropped once it is built.
  */
 export function hideUsernames(
   _rt: Runtime,
   observation: LoginObservation,
   usernames: string[] | undefined,
   live: LiveDocument,
+  aside: readonly string[] = [],
 ): { observation: LoginObservation } | { reason: string } {
   if (!usernames) return { reason: "username-unread" };
-  const hidden = withoutUsernames(observation, usernames, rawPath(live));
+  const hidden = withoutUsernames(observation, usernames, rawPath(live), aside);
   usernames.fill("");
   return hidden.ok ? { observation: hidden.observation } : { reason: hidden.reason };
 }

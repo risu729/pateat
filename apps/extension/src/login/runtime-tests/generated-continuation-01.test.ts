@@ -318,6 +318,30 @@ describe("continuing a generated recipe after its final advance (ADR 0018)", () 
     expect(sent.toLowerCase()).not.toContain("taro");
     expect(sent).not.toContain("ｔａｒｏ");
   });
+  it("leaves out a script button that names the username from a continuation page (#2215)", async () => {
+    inPlace(() => {
+      fake.state.extracted = {
+        login: {
+          ...describedPage("/signin", [
+            { id: "c1", role: "button", target: { by: "text", value: "Taro" } },
+            { id: "c2", role: "password", target: target("password"), label: "Password" },
+            { id: "c3", role: "button", target: target("login"), label: "Log in" },
+          ]),
+          aside: ["c1"],
+        },
+      };
+    });
+    let h!: ReturnType<typeof harness>;
+    const service = generation(answering(() => h, continuedOn("/signin")));
+    h = start(service);
+    h.fields.mockImplementation(async ({ fieldId }) =>
+      fieldId === "login.username" ? "taro" : "synthetic-secret",
+    );
+    expect(await h.hello()).toEqual({ ok: true });
+    await until(settled("authenticated"));
+    const { candidates } = service.generate.mock.calls[0]![0].observation;
+    expect(candidates.map(({ id }) => id)).toEqual(["c2", "c3"]);
+  });
   it.each([
     ["a username that cannot be read", "username-unread"],
     ["a field locator that holds the username", "username-shown"],

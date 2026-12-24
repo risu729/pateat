@@ -725,7 +725,8 @@ export function isScriptButton(element: Element): boolean {
  * A script button that text locators name right after native buttons: any `<a>` that
  * {@link isScriptButton} accepts. Other `role="button"` elements are often widgets such
  * as menus and toggles, so a text locator names one only when no button or script link
- * has its text, and the extractor gives one a text locator only inside a login form.
+ * has its text, and the extractor gives one a text locator only among the controls of a
+ * sign-in (`readLogin`).
  */
 export function isScriptLink(element: Element): element is HTMLAnchorElement {
   return isHtmlElement(element, "a") && isScriptButton(element);

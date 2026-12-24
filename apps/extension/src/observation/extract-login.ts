@@ -9,6 +9,7 @@ import {
   hostOf,
   readingPage,
 } from "../page/shadow";
+import { inPageChrome } from "../page/account-list";
 import { clickLayers } from "../page/overlaid-control";
 import { redactsPath } from "./path";
 import {
@@ -17,6 +18,7 @@ import {
   fieldName,
   isButton,
   isScriptButton,
+  isScriptLink,
   modalOf,
   openModals,
 } from "../page/text";
@@ -55,10 +57,18 @@ type LoginGap = (typeof loginGaps)[number];
 const besideDepth = 2;
 
 /**
- * How far above the fields outside every form a control the executor cannot act on still
- * counts as theirs (`formlessFieldsArea`); a footer's language picker is farther away.
+ * How far above the fields outside every form a control the executor cannot act on, or a
+ * script button named by its text (`formlessControl`), still counts as theirs
+ * (`formlessFieldsArea`); a footer's language picker is farther away.
  */
 const formlessDepth = 4;
+
+/**
+ * Whether a control's text reads like a key's: one character, or a number with at most
+ * five letters after it, as a phone's `7 PQRS`.
+ */
+const keyLike = (text: string) =>
+  [...text].length === 1 || /^\p{Number}+[^\p{Letter}\p{Number}]*\p{Letter}{0,5}$/u.test(text);
 
 const maxBeside = 4;
 
@@ -300,9 +310,9 @@ function readLogin(document: Document, known: readonly LoginTarget[]): Observati
 
   const required: { form: HTMLFormElement | null; draft: Draft }[] = [];
   // Script buttons are often widgets (menus, toggles), and text locators name only the
-  // `<a>` ones and, in a login form or beside a password or account form, the
-  // `role="button"` ones and pointer tab stops, so one without a locator is left out rather
-  // than marking the page incomplete.
+  // `<a>` ones and, in a login form, beside a password or account form or in the area of a
+  // sign-in without a form (`formlessControl`), the `role="button"` ones and pointer tab
+  // stops, so one without a locator is left out rather than marking the page incomplete.
   const scripted: typeof required = [];
   // Icon buttons follow the same rule, but only in a form that has another button to
   // submit with: an icon-only button may itself be the form's script submit.
@@ -371,6 +381,29 @@ function readLogin(document: Document, known: readonly LoginTarget[]): Observati
     return area && area !== document.body && area !== document.documentElement ? [area] : [];
   });
   const formlessArea = loginForms.has(null) ? formlessFieldsArea(found, document) : undefined;
+  // Whether a `role="button"` element or pointer tab stop outside every form is one of a
+  // sign-in without a `<form>`: in the area of the fields there, one of them a password or
+  // account field, and in a header, footer or navigation only near such a field (`areaOf`),
+  // as in a dialog's own footer. Logi ID's ログイン is `<div class="button" tabindex="0">`
+  // beside such fields (2026-12-24, #2215). One that reads like a key (`keyLike`) is none:
+  // it may be on a software keyboard that `findKeypad` did not recognise, whose order is
+  // never described (ADR 0067).
+  const formlessSignIn = loginForms.has(null)
+    ? formless.filter(
+        (field) =>
+          field instanceof HTMLInputElement && (field.type === "password" || accountField(field)),
+      )
+    : [];
+  const formlessControl = ({ form, draft: { element } }: (typeof required)[number]) =>
+    form === null &&
+    formlessSignIn.length > 0 &&
+    (formlessArea === undefined || containsAcross(formlessArea, element)) &&
+    !keyLike(buttonText(element) ?? "") &&
+    (!inPageChrome(element) ||
+      formlessSignIn.some((field) => {
+        const area = areaOf(field);
+        return area !== undefined && containsAcross(area, element);
+      }));
   for (const entry of found) {
     const around =
       entry.kind === "candidate" &&
@@ -427,10 +460,11 @@ function readLogin(document: Document, known: readonly LoginTarget[]): Observati
 
   // Links and script buttons without a locator are left out without flawing their form.
   // A `role="button"` element or pointer tab stop is named by its text only inside a login
-  // form or beside a password or account form, where it is the form's own control rather
-  // than a widget elsewhere; a search form beside the login form names none. A link never
-  // takes the text of such an element, whatever its form, since one observation's
-  // candidates need distinct targets and the login's own control needs that text more.
+  // form, beside a password or account form or among the fields of a sign-in without a form
+  // (`formlessControl`), where it is the sign-in's own control rather than a widget
+  // elsewhere; a search form beside the login form names none. A link never takes the text
+  // of such an element, whatever its form, since one observation's candidates need distinct
+  // targets and the login's own control needs that text more.
   let unlocated = false;
   // The first login-form button without a locator found, for the log
   // (`unlocatedButton`): required buttons first, then plain, then icon ones, each kind in
@@ -456,7 +490,8 @@ function readLogin(document: Document, known: readonly LoginTarget[]): Observati
         roles:
           near ||
           entry.draft.role === "link" ||
-          (entry.form !== null && loginForms.has(entry.form)),
+          (entry.form !== null && loginForms.has(entry.form)) ||
+          formlessControl(entry),
         names: names && entry.draft.role === "button" && loginForms.has(entry.form),
         formText: formText && entry.draft.role === "button" && loginForms.has(entry.form),
       });
@@ -517,6 +552,30 @@ function readLogin(document: Document, known: readonly LoginTarget[]): Observati
       missButton(entry, "plain");
     }
   const iconsFound = located(icons, { optional: true });
+  // The script buttons that only `formlessControl` names come after every other control,
+  // those nearest a sign-in field first, so a page full of widgets costs the description
+  // neither the sign-in's own button nor a control it held without them.
+  const scriptedFound = kept(scripted, { optional: true });
+  const named = scriptedFound.filter(
+    (entry) =>
+      !entry.draft.overlaid &&
+      entry.target.by === "text" &&
+      !isScriptLink(entry.draft.element) &&
+      formlessControl(entry),
+  );
+  const levelsAway = (element: Element) =>
+    Math.min(
+      ...formlessSignIn.map((field) => {
+        let levels = 0;
+        for (let area: Element | null = field; area && !containsAcross(area, element); levels++)
+          area = composedParent(area);
+        return levels;
+      }),
+    );
+  const nearestNamed = named
+    .map((entry) => ({ entry, levels: levelsAway(entry.draft.element) }))
+    .sort((left, right) => left.levels - right.levels)
+    .map(({ entry }) => entry);
   const submitting = new Set(
     [...requiredFound, ...plainButtonsFound]
       .filter((entry) => entry.draft.role === "button")
@@ -535,39 +594,49 @@ function readLogin(document: Document, known: readonly LoginTarget[]): Observati
   const buttons = [
     ...described,
     ...kept(checks, { optional: true }),
-    ...kept(scripted, { optional: true }),
     ...keep(iconsFound),
+    ...scriptedFound.filter((entry) => !named.includes(entry)),
     // More than a few beside one form is page content around it, not its alternatives.
     ...located([...beside.values()].filter((entries) => entries.length <= maxBeside).flat(), {
       optional: true,
       near: true,
     }),
   ].slice(0, maxCandidates);
-  const chosen = [
-    ...buttons,
-    ...kept(links, { optional: true }).slice(0, Math.max(0, maxCandidates - buttons.length)),
-  ];
+  const chosen = [...buttons, ...kept(links, { optional: true }), ...nearestNamed].slice(
+    0,
+    maxCandidates,
+  );
   if (chosen.length === 0) return { ok: false, reason: unlocated ? "no-locator" : "no-candidates" };
   // A chosen characters group of selects the description cannot mark leaves its selects
   // out, as controls the executor cannot act on (ADR 0091).
   const characters = withCharacterMembers(document, withSplitParts(document, chosen));
   const finalGap = characters.unmarked.size > 0 ? (gap ?? "unsupported-control") : gap;
-  const result = withGap(observe(document, characters.chosen, finalGap === undefined), finalGap);
+  const observed = withGap(observe(document, characters.chosen, finalGap === undefined), finalGap);
+  // `observe` sorted the chosen elements and numbered them in that order.
+  const asides = new Set(named.map((entry) => entry.draft.element));
+  const aside = characters.chosen.flatMap((entry, at) =>
+    asides.has(entry.draft.element) ? [`c${at + 1}`] : [],
+  );
+  const result = observed.ok && aside.length ? { ...observed, aside } : observed;
   return result.ok && finalGap === "unlocated-button" && buttonMiss
     ? { ...result, gapDetail: buttonMiss }
     : result;
 }
 
 /**
- * Where the fillable fields outside every form sit: their nearest common ancestor (a
- * lone field itself) and up to `formlessDepth` levels above it, or `undefined` when that
- * reaches the body or the root element, so the whole page counts. With no `<form>` to
- * start from, this reaches a little further than `besideDepth` does above a form, so a
- * row of fields beside a row with a select still holds both.
+ * Where the fields outside every form that a recipe can fill sit, site search boxes aside
+ * (`siteSearch`): their nearest common ancestor (a lone field itself) and up to
+ * `formlessDepth` levels above it, or `undefined` when that reaches the body or the root
+ * element, so the whole page counts. With no `<form>` to start from, this reaches a little
+ * further than `besideDepth` does above a form, so a row of fields beside a row with a
+ * select still holds both.
  */
 function formlessFieldsArea(found: readonly Found[], document: Document): Element | undefined {
   const inputs = found.flatMap((entry) =>
-    entry.kind === "candidate" && entry.form === null && fillTypes[entry.draft.role]
+    entry.kind === "candidate" &&
+    entry.form === null &&
+    (fillTypes[entry.draft.role] || entry.draft.role === "select") &&
+    !siteSearch(entry.draft.element)
       ? [entry.draft.element]
       : [],
   );

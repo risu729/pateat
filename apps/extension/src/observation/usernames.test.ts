@@ -411,6 +411,21 @@ describe("withoutUsernames", () => {
     expect(link.ok && link.observation.candidates.map((candidate) => candidate.id)).toEqual(["c1"]);
   });
 
+  it("leaves out a script button outside every form that names a username, while another stays (#2215)", () => {
+    const chip = { id: "c1", role: "button", target: { by: "text", value: "Taro" } } as const;
+    const field = { id: "c2", role: "password", target: { by: "id", value: "password" } } as const;
+    const signIn = { id: "c3", role: "button", target: { by: "text", value: "Log in" } } as const;
+    const left = (candidates: LoginObservation["candidates"], aside: string[]) => {
+      const result = withoutUsernames(observation({ candidates }), ["taro"], undefined, aside);
+      return result.ok ? result.observation.candidates.map(({ id }) => id) : result.reason;
+    };
+    expect(left([chip, field, signIn], ["c1", "c3"])).toEqual(["c2", "c3"]);
+    // Not one the extractor does not name, nor the only button, which may be the submit.
+    expect(left([chip, field, signIn], ["c3"])).toBe("username-shown");
+    expect(left([chip, field], ["c1"])).toBe("username-shown");
+    expect(left([chip, field, { ...signIn, group: "f1" }], ["c1"])).toBe("username-shown");
+  });
+
   it("leaves out a button whose accessible-name locator holds a username (ADR 0048 amendment of 2026-10-19)", () => {
     const named = observation({
       candidates: [

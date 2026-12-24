@@ -1,3 +1,4 @@
+import type { LoginTarget } from "@pateat/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { observedPath } from "../observation/path";
 import { installLoginContent } from "./content";
@@ -49,7 +50,13 @@ afterEach(() => {
 
 const password = { by: "id" as const, value: "password" };
 const signIn = { by: "password-form-text" as const, value: "Sign in" };
-async function execute(kind: "fill" | "click") {
+async function execute(
+  kind: "fill" | "click",
+  {
+    target = signIn as LoginTarget,
+    fields = [{ slot: "password", target: password as LoginTarget, value: "synthetic-secret" }],
+  } = {},
+) {
   const token = sent.find((message) => typeof message["token"] === "string")?.["token"];
   const path = observedPath(location.pathname);
   const operationId = `operation-form-text-${++operations}`;
@@ -67,10 +74,15 @@ async function execute(kind: "fill" | "click") {
       stepIndex: kind === "fill" ? 0 : 1,
       step:
         kind === "fill"
-          ? { kind, effect: "prepare", path, fields: [{ slot: "password", target: password }] }
-          : { kind, path, target: signIn, purpose: "submit" },
+          ? {
+              kind,
+              effect: "prepare",
+              path,
+              fields: fields.map(({ slot, target: field }) => ({ slot, target: field })),
+            }
+          : { kind, path, target, purpose: "submit" },
     },
-    values: kind === "fill" ? [{ slot: "password", value: "synthetic-secret" }] : [],
+    values: kind === "fill" ? fields.map(({ slot, value }) => ({ slot, value })) : [],
   };
   const answer: { value?: unknown } = {};
   for (const listener of listeners)
@@ -183,5 +195,31 @@ describe("a click on a button named by its text within a modal that asks for a p
       mutation: "none",
     });
     expect(clicked).toEqual([]);
+  });
+});
+
+describe("a click on a tab stop named by its text in a sign-in without a form (#2215)", () => {
+  it("presses it once, after both fields are filled", async () => {
+    // Logi ID's sign-in page (2026-12-24), reduced: its button is no native button.
+    document.body.innerHTML = `<div><input id="email" type="email"><input id="password" type="password">
+      <a id="forgot" tabindex="0" style="cursor:pointer">パスワードを忘れた場合</a>
+      <div><div id="go" tabindex="0" style="cursor:pointer"><p>ログイン</p></div></div></div>`;
+    const values = () => [...document.querySelectorAll("input")].map((input) => input.value);
+    const clicked: [string, string[]][] = [];
+    for (const control of document.querySelectorAll("[tabindex]"))
+      control.addEventListener("click", () => clicked.push([control.id, values()]));
+    uninstall = installLoginContent();
+    await vi.advanceTimersByTimeAsync(200);
+    const filled = ["user@example.com", "synthetic-secret"];
+    const fields = [
+      { slot: "username", target: { by: "id" as const, value: "email" }, value: filled[0]! },
+      { slot: "password", target: password, value: filled[1]! },
+    ];
+    expect(await execute("fill", { fields })).toMatchObject({ ok: true, mutation: "possible" });
+    expect(values()).toEqual(filled);
+    expect(clicked).toEqual([]);
+    const target = { by: "text" as const, value: "ログイン" };
+    expect(await execute("click", { target })).toMatchObject({ ok: true, mutation: "possible" });
+    expect(clicked).toEqual([["go", filled]]);
   });
 });

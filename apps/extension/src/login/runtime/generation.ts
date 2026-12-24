@@ -140,6 +140,7 @@ export async function generateFor(
   let sent = false;
   try {
     let observation: LoginObservation | undefined;
+    let aside: readonly string[] = [];
     // A page that renders its form in steps or fades it in may offer itself before the
     // form is whole or opaque, so a page that cannot be described yet is read again
     // (Vpass, 2026-10-12; Microsoft Entra, 2026-10-17).
@@ -184,7 +185,7 @@ export async function generateFor(
           list: list !== undefined,
         });
         if ("observation" in accepted) {
-          observation = accepted.observation;
+          ({ observation, aside } = accepted);
           break;
         }
         unsent = "incomplete-observation";
@@ -221,7 +222,7 @@ export async function generateFor(
               })
             : undefined;
         if (accepted && "observation" in accepted) {
-          observation = accepted.observation;
+          ({ observation, aside } = accepted);
           list = undefined;
           passkeyOnly = false;
           break;
@@ -269,7 +270,7 @@ export async function generateFor(
             ? await signedInHint(rt, live, usernames)
             : undefined;
     // The account's own usernames never reach the service.
-    const hidden = hideUsernames(rt, observation, usernames, live);
+    const hidden = hideUsernames(rt, observation, usernames, live, aside);
     if (rt.documents.get(key) !== live) return;
     if ("reason" in hidden) {
       skipGeneration(rt, live, hidden.reason, skipPage);

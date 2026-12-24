@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { findTargets } from "../../src/page/targets";
 import { extractLoginObservation } from "../../src/observation/extract";
 import type { ObservationTestContext } from "./context";
@@ -455,7 +455,7 @@ export function registerLoginLocators({
     ]);
   });
 
-  it("names a role=button control in a login form by its text, but not one outside", () => {
+  it("names a role=button control of a sign-in, in a form or not, by its text, but not one elsewhere", () => {
     // Instagram's login form on 2026-10-13, reduced: its Log in control is a div with
     // role=button and no id, disabled until the fields are filled, beside an empty 0×0
     // submit input.
@@ -475,14 +475,18 @@ export function registerLoginLocators({
     // The native button keeps its text, so the Help widget gets none; Menu is outside.
     expect(texts.toSorted()).toEqual(["Forgot password?", "Help", "Log in"]);
     expect(findTargets(document, { by: "text", value: "Log in" })).toHaveLength(1);
-    // Fields outside any form leave the page's role=button widgets without a text locator.
+    // Beside sign-in fields outside any form it is named too, also with a native button there
+    // (ADR 0018 amendment of 2026-12-24).
     page(
       `<input name="email"><input name="pass" type="password">
       <div role="button" tabindex="0">Log in</div><button id="go">Go</button>`,
     );
-    expect(
-      summary(observe()).some(({ target }) => target.by === "text" && target.value === "Log in"),
-    ).toBe(false);
+    expect(observe().candidates.map(({ target }) => target)).toEqual([
+      { by: "name", value: "email" },
+      { by: "name", value: "pass" },
+      { by: "text", value: "Log in" },
+      { by: "id", value: "go" },
+    ]);
     // A form that is no login form, such as a search form beside one, names none either.
     page(
       `<form role="search"><input name="q"><div role="button" tabindex="0">Search</div></form>
@@ -492,6 +496,140 @@ export function registerLoginLocators({
     expect(
       summary(observe()).some(({ target }) => target.by === "text" && target.value === "Search"),
     ).toBe(false);
+  });
+
+  it("describes a pointer tab stop as the button of a sign-in without a form (Logi ID, #2215)", () => {
+    // Logi ID's sign-in page (2026-12-24), reduced.
+    page(
+      `<style>.button, .phone_link, .forgot_link, .nav_button_text, .show_hide { cursor: pointer }
+        .show_hide { width: 20px; height: 20px }</style>
+      <div class="form_container"><div><div class="field">
+          <input id="電子メールアドレス" type="email" placeholder=" ">
+          <label for="電子メールアドレス">電子メールアドレス</label></div>
+          <div>または<a class="phone_link" tabindex="0">電話を使用</a></div></div>
+        <div class="password_container"><div class="password_field">
+          <input id="パスワード" type="password" placeholder=" ">
+          <label for="パスワード">パスワード</label></div>
+          <div class="show_hide" tabindex="0"></div></div>
+        <a class="forgot_link" tabindex="0">パスワードを忘れた場合</a>
+        <div class="submit"><div class="button" tabindex="0"><p>ログイン</p></div></div>
+        <div role="button"><a class="nav_button_text" tabindex="0">🔑 パスキーを使用してログイン</a></div>
+      </div>`,
+    );
+    const observation = observe();
+    expect(observation.complete).toBe(true);
+    expect(summary(observation).map(({ role, target }) => [role, target])).toEqual([
+      ["email", { by: "label", value: "電子メールアドレス" }],
+      ["button", { by: "text", value: "電話を使用" }],
+      ["password", { by: "label", value: "パスワード" }],
+      ["button", { by: "text", value: "パスワードを忘れた場合" }],
+      ["button", { by: "text", value: "ログイン" }],
+      ["button", { by: "text", value: "🔑 パスキーを使用してログイン" }],
+    ]);
+    expect(findTargets(document, { by: "text", value: "ログイン" })).toEqual([
+      document.querySelector(".button"),
+    ]);
+  });
+
+  describe("a role=button or pointer tab stop outside every form", () => {
+    const texts = (html: string) => {
+      page(html);
+      return observe().candidates.flatMap(({ target }) =>
+        target.by === "text" ? [target.value] : [],
+      );
+    };
+    const fields = `<input id="u" type="email"><input id="p" type="password">`;
+    const menu = `<div role="button" tabindex="0">Menu</div>`;
+    const next = `<div tabindex="0" style="cursor:pointer">Next</div>`;
+
+    it("is named beside an account field alone, but not beside a plain text input", () => {
+      expect(texts(`<div><input id="u" type="email">${next}</div>`)).toEqual(["Next"]);
+      expect(texts(`<div><input id="u" autocomplete="username">${next}</div>`)).toEqual(["Next"]);
+      expect(texts(`<div><input id="u">${next}${menu}</div>`)).toEqual([]);
+    });
+
+    it.each(["header", "nav", "footer"])("is not named in the page's %s", (chrome) => {
+      // The fields' area reaches the body, so only the landmark leaves the menu out.
+      expect(texts(`<${chrome}>${menu}</${chrome}><div>${fields}${next}</div>`)).toEqual(["Next"]);
+    });
+
+    it("is named up to four levels above the fields' common ancestor, not farther", () => {
+      const nested = (levels: number) =>
+        `<div>${menu}${"<div>".repeat(levels)}${fields}${next}${"</div>".repeat(levels)}</div>`;
+      // A wrapper around it all keeps the fields' area below the body.
+      expect(texts(`<div>${nested(4)}</div>`).toSorted()).toEqual(["Menu", "Next"]);
+      expect(texts(`<div>${nested(5)}</div>`)).toEqual(["Next"]);
+    });
+
+    it("is named in a header whose sign-in it is", () => {
+      expect(texts(`<header><div role="dialog">${fields}${next}</div></header>`)).toEqual(["Next"]);
+    });
+
+    it("is named in a dialog's own footer beside the fields, but not in the page's", () => {
+      const dialog = `<div role="dialog">${fields}<footer>${next}</footer></div>`;
+      expect(texts(`<div>${dialog}</div><footer>${menu}</footer>`)).toEqual(["Next"]);
+      // Nor is another control of the header that holds the sign-in.
+      expect(
+        texts(`<header><div><nav>${menu}</nav></div><div><div>${dialog}</div></div></header>`),
+      ).toEqual(["Next"]);
+    });
+
+    it.each([
+      [["3", "1", "2"]],
+      [["7 PQRS", "2 ABC", "0", "4GHI"]],
+      [["0 +", "10", "q", "あ", "*"]],
+    ])("is not named by %j, which may be a software keyboard's keys (ADR 0067)", (labels) => {
+      const keys = labels.map((key) => next.replace("Next", key)).join("");
+      expect(texts(`<div>${fields}${keys}${next}</div>`)).toEqual(["Next"]);
+    });
+
+    it("stays beside the fields on a page with more such elements than are described", () => {
+      const tiles = Array.from({ length: 60 }, (_, at) => menu.replace("Menu", `Tile ${at}`));
+      page(`${tiles.join("")}<div>${fields}<div><div>${next}</div></div></div>
+        <form><input type="password" id="old"><a href="/forgot">Forgot</a></form>`);
+      const { candidates, complete } = observe();
+      expect(complete).toBe(true);
+      expect(candidates).toHaveLength(48);
+      const named = candidates.flatMap(({ target }) => (target.by === "text" ? target.value : []));
+      expect(named).toEqual(expect.arrayContaining(["Next", "Forgot", "Tile 0"]));
+      expect(named).not.toContain("Tile 59");
+    });
+
+    it("goes to the worker as one that may be left out, unlike other buttons", () => {
+      page(`<div>${next}${fields}<button>Go</button><a style="cursor:pointer">Help</a>
+        <div id="chip" role="button" tabindex="0">Taro</div></div>`);
+      const result = extractLoginObservation();
+      expect(result.ok && [result.observation.candidates[0]!.target, result.aside]).toEqual([
+        { by: "text", value: "Next" },
+        ["c1"],
+      ]);
+      page(`<form>${fields}${next}</form>`);
+      expect(extractLoginObservation()).not.toHaveProperty("aside");
+    });
+
+    it("never pushes a located icon button out of a long description", () => {
+      const many = Array.from({ length: 60 }, (_, at) => next.replace("Next", `Item ${at} x`));
+      page(`<div>${fields}${many.join("")}<button id="eye" type="button"></button></div>`);
+      const { candidates } = observe();
+      expect(candidates).toHaveLength(48);
+      expect(candidates.map(({ target }) => target)).toContainEqual({ by: "id", value: "eye" });
+    });
+
+    it("is not named beside a site search box far from the sign-in's fields", () => {
+      const search = `<div><input id="q" placeholder="Search">${menu}</div>`;
+      const signIn = `${"<div>".repeat(5)}${fields}${next}${"</div>".repeat(5)}`;
+      expect(texts(`<div>${search}${signIn}</div>`)).toEqual(["Next"]);
+    });
+
+    it.each([`<button>Next</button>`, `<a style="cursor:pointer">Next</a>`])(
+      "leaves its text to %s",
+      (other) => {
+        expect(texts(`<div>${fields}${next}${other}</div>`)).toEqual(["Next"]);
+        expect(findTargets(document, { by: "text", value: "Next" })).toEqual([
+          document.querySelector("button, a"),
+        ]);
+      },
+    );
   });
 
   it("observes links that run a script as buttons, such as MyJCB's and SMBC Direct's", () => {
