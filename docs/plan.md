@@ -1358,7 +1358,15 @@ Once the fixes have settled:
   walks were added for which vault items and fields the synced policy lets a
   device use ([ADR 0023](adr/0023-synced-vault-policy.md)) and for what
   admission does with a tab's earlier login record, except an autofill record's;
-  they found no defect.
+  they found no defect. No file is over the 1,000-line limit any more, but five
+  grew back to it around one long function each. The owner chose to split all
+  five after the first release (2026-12-24 04:14 UTC), one PR per file, with a
+  walk over every case of each decision taken out
+  ([#1277](https://github.com/risu729/pateat/issues/1277)): `run-steps.ts`
+  (done in [#2233](https://github.com/risu729/pateat/pull/2233)),
+  `admit-start.ts`, `admit-recipe.ts` and `admit.ts` in
+  `apps/extension/src/login/runtime/`, then `login/content-execute.ts`, whose
+  decisions read the page and stay with its browser tests.
 - Before Pateat is public: settings for the two protections Pateat does not
   honour today (owner, 2026-10-13 21:57 UTC). Passkey user presence and user
   verification: Pateat sets UP and UV on every assertion it claims without a

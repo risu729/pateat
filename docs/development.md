@@ -735,6 +735,13 @@ admission's order over the record states and outcomes the schema allows, with a
 stand-in for the caller's reads. It leaves out autofill records and the finer
 exceptions of a held site.
 
+`login/runtime/step-reply-policy.ts` decides what a page's answer to one login
+step means, from the answer and the step it ran. A refused sent code and a code
+the page submitted by itself may turn out not to apply once handled; the caller
+then asks again with that outcome as `declined`, reading the step afresh.
+`step-reply-policy.exhaustive.test.ts` walks every reason, mutation and account
+switch an answer can hold over every kind of step.
+
 `login/runtime/relogin-policy.ts` decides which automatic completions count and
 returns a new, insertion-ordered history map for the ten-minute guard. It
 receives time explicitly and leaves the input map and records unchanged. The

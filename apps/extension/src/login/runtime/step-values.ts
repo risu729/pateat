@@ -1,0 +1,231 @@
+import {
+  attemptPlan,
+  TOTP_HANDLER_SLOT,
+  SENT_CODE_HANDLER_SLOT,
+  detailSlot,
+  isDetailSlot,
+  splitIdentifier,
+  type DatePart,
+  type LoginOperation,
+} from "@pateat/contracts";
+import { type LoginSecretKind, type AskedQuestion, characterSecret } from "../wire";
+import { loginSecretKind, RemoteReadError } from "../vault";
+import { timed } from "./spans";
+import { readField } from "./field-read";
+import { type Authorized, type Execution } from "./types";
+import { current, change } from "./attempt";
+import { codeStep } from "./steps";
+import { identifierSecret } from "./identifier-first";
+import { detailFill, reportDetail } from "./detail-fill";
+import { sentCodeValue } from "./sent-code";
+import type { Runtime } from "./state";
+
+/**
+ * The vault values one operation takes to its page. `runSteps` creates it and clears it in
+ * its own `finally`, whatever happens in between; the functions here only fill it.
+ */
+export interface StepSecrets {
+  readonly values: {
+    slot: string;
+    value: string;
+    secret?: LoginSecretKind;
+    question?: AskedQuestion;
+    group?: number;
+    part?: DatePart;
+    shortYear?: true;
+  }[];
+  /**
+   * The secrets of chosen characters fields (ADR 0091), which the page gets only the
+   * characters of, at the positions it names (`login.characters`).
+   */
+  readonly chosen: Map<string, string>;
+  expected?: { username: string };
+  list?: { username: string; others: string[] } & Record<string, unknown>;
+}
+
+/**
+ * Ends an operation whose time passed before anything went to the page. A fill is recorded
+ * as one that changed nothing, so it may be tried again.
+ */
+export async function expire(
+  rt: Runtime,
+  run: Execution,
+  operation: LoginOperation,
+): Promise<void> {
+  await change(
+    rt,
+    run,
+    {
+      type: "FAILED",
+      reason: "timeout",
+      ...(operation.step.kind === "fill" &&
+      run.metadata.operationId === operation.operationId &&
+      run.metadata.mutationIntent === true
+        ? {
+            mutation: "none" as const,
+            operationId: operation.operationId,
+            document: operation.document,
+          }
+        : {}),
+    },
+    undefined,
+    "operation-invalid",
+  );
+}
+
+/**
+ * Reads the values of a fill into `secrets`. False when the login ended, went away or waits
+ * for another try instead, which is already recorded.
+ */
+/* eslint-disable no-await-in-loop */
+export async function readStepValues(
+  rt: Runtime,
+  run: Execution,
+  operation: LoginOperation,
+  authorized: Authorized,
+  secrets: StepSecrets,
+): Promise<boolean> {
+  const { step } = operation;
+  if (step.kind !== "fill") return true;
+  const { values, chosen } = secrets;
+  for (const field of step.fields) {
+    // A `sent-code` handler's code comes from the login's wait (ADR 0092).
+    if (field.slot === SENT_CODE_HANDLER_SLOT) {
+      const code = await sentCodeValue(rt, run, operation, authorized);
+      if (code === undefined) return false;
+      values.push({ slot: field.slot, value: code, secret: "otp" });
+      continue;
+    }
+    // A `detail` handler's input reads the vault field linked to the login item,
+    // not one of its own slots (ADR 0061).
+    const own = attemptPlan(run.recipe, run.metadata)?.[operation.stepIndex]?.handler;
+    if (
+      isDetailSlot(field.slot) &&
+      own !== undefined &&
+      run.recipe.handlers?.[own]?.kind === "detail"
+    ) {
+      // Every part of a split value is made at once, after one read (ADR 0061).
+      if (values.some((entry) => isDetailSlot(entry.slot))) continue;
+      const made = await detailFill(rt, run, authorized, operation.stepIndex);
+      if (!current(rt, run)) return false;
+      const handler = attemptPlan(run.recipe, run.metadata)?.[operation.stepIndex]?.handler;
+      // A card number or PIN whose digits its groups cannot take is left to the
+      // person, as a split value no input takes is (ADR 0061).
+      if (made === "unfit") {
+        if (handler !== undefined)
+          reportDetail(rt, run.live.document, run.recipe, handler, "detail-unfit");
+        await change(rt, run, {
+          type: "VALUE_REJECTED",
+          operationId: operation.operationId,
+          document: run.live.document,
+          stage: "before-fill",
+          challenge: true,
+        });
+        return false;
+      }
+      if (typeof made === "string") {
+        if (handler !== undefined)
+          reportDetail(rt, run.live.document, run.recipe, handler, `detail-${made}`);
+        await change(
+          rt,
+          run,
+          { type: "POLICY_CHANGED" },
+          { cause: "field-unavailable", reason: `detail-${made}` },
+        );
+        return false;
+      }
+      const slots = step.fields.filter((entry) => isDetailSlot(entry.slot));
+      if (made.length !== slots.length) {
+        for (const entry of made) entry.value = "";
+        await change(
+          rt,
+          run,
+          { type: "FAILED", reason: "structural-mismatch" },
+          undefined,
+          "unexpected-values",
+        );
+        return false;
+      }
+      for (const [at, entry] of made.entries()) values.push({ slot: detailSlot(at), ...entry });
+      continue;
+    }
+    const reference = authorized.binding.slots.find((entry) => entry.slot === field.slot);
+    if (!reference) {
+      await change(
+        rt,
+        run,
+        { type: "FAILED", reason: "structural-mismatch" },
+        undefined,
+        "slot-unbound",
+      );
+      return false;
+    }
+    // An identifier typed before a passkey button never reads a secret (ADR 0027
+    // amendment of 2026-12-11), whatever the policy check missed.
+    if (await identifierSecret(rt, run, authorized.connection, operation.stepIndex, reference))
+      return false;
+    // Vault reads are serial so a denial stops before any later field is released.
+    // The `totp` slot always fills a code made from its field, never the raw value.
+    const code = field.slot === TOTP_HANDLER_SLOT;
+    let value: string | undefined;
+    try {
+      value = await timed(rt, run, "vaultMs", () =>
+        readField(rt, run, {
+          account: run.metadata.account,
+          connection: authorized.connection,
+          fieldId: reference.fieldId,
+          ...(code ? { code: true as const } : {}),
+        }),
+      );
+    } catch (error) {
+      // Nothing went to the page, so the fill is tried again as an expired one is.
+      if (error instanceof RemoteReadError && error.expired) {
+        if (current(rt, run)) await expire(rt, run, operation);
+        return false;
+      }
+      // A failed read is not a page mutation; never reclassify it as uncertain.
+      value = undefined;
+    }
+    if (!current(rt, run)) return false;
+    // Locked, resynchronized or newly denied vault access withdraws this grant.
+    if (value === undefined) {
+      await change(rt, run, { type: "POLICY_CHANGED" }, { cause: "field-unavailable" });
+      return false;
+    }
+    // An identifier its split inputs cannot take is left to the person, as a
+    // personal detail no input takes is (ADR 0089); the value is never logged.
+    if (field.split && !splitIdentifier(value, field.split)) {
+      await change(
+        rt,
+        run,
+        {
+          type: "VALUE_REJECTED",
+          operationId: operation.operationId,
+          document: run.live.document,
+          stage: "before-fill",
+          challenge: true,
+        },
+        undefined,
+        "identifier-unfit",
+      );
+      return false;
+    }
+    // A code, as any `totp` handler's fill, fills only a code input.
+    const secret: LoginSecretKind | undefined =
+      code ||
+      (codeStep(run.recipe, run.metadata, operation.stepIndex) === "fill" &&
+        attemptPlan(run.recipe, run.metadata)?.[operation.stepIndex]?.handler !== undefined)
+        ? "otp"
+        : loginSecretKind(authorized.connection, run.metadata.account.itemId, reference.fieldId);
+    // Only a password's or a Hidden field's characters are ever given (ADR 0091); the
+    // page's request for another value's is refused, as none is held for it.
+    if (field.characters !== undefined && characterSecret(secret)) chosen.set(field.slot, value);
+    values.push({
+      slot: field.slot,
+      value: field.characters === undefined ? value : "",
+      ...(secret ? { secret } : {}),
+    });
+  }
+  return true;
+}
+/* eslint-enable no-await-in-loop */
