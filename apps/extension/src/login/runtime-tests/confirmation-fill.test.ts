@@ -256,7 +256,10 @@ describe("confirmed-session confirmation filling", () => {
     if (change === "settings-revision") h.settings.revision += 1;
     if (change === "profile") scope = "profile-b";
     if (change === "snapshot") h.snapshot.current = "60000000-0000-4000-8000-000000000002";
-    if (change === "recipe") h.recipes.recipe.mockResolvedValue(undefined);
+    if (change === "recipe") {
+      h.recipes.recipe.mockResolvedValue(undefined);
+      h.recipes.routes.mockResolvedValue([]);
+    }
     if (change === "vault-lock" || change === "excluded-field") {
       const originalHandle = h.store.handle.getMockImplementation()!;
       h.store.handle.mockImplementation(async () => {
@@ -305,30 +308,121 @@ describe("confirmed-session confirmation filling", () => {
     },
   );
 
-  it("fences a recipe mutation in the last awaited scope check before delivery", async () => {
-    let epoch = 0;
-    let reads = 0;
-    let mutate = false;
-    const { h } = await authenticated({
-      bindingScope: async () => {
-        if (mutate && ++reads === 2) epoch += 1;
-        return "profile-a";
-      },
-    });
+  it.each(["the same", "another", "no"] as const)(
+    "reads the recipes again when they are written in the last scope check before delivery, with %s recipe after",
+    async (after) => {
+      let epoch = 0;
+      let reads = 0;
+      let mutate = false;
+      const { h, original } = await authenticated({
+        bindingScope: async () => {
+          if (mutate && ++reads === 2) {
+            epoch += 1;
+            if (after === "another")
+              h.recipes.routes.mockResolvedValue([{ ...cached(), revision: 2 }]);
+            if (after === "no") h.recipes.routes.mockResolvedValue([]);
+          }
+          return "profile-a";
+        },
+      });
+      configure(h);
+      h.recipes.fence.mockImplementation(async () => {
+        const captured = epoch;
+        return () => epoch === captured;
+      });
+      h.fields.mockImplementation(async () => {
+        mutate = true;
+        return "synthetic-confirm-secret";
+      });
+      await announce(h);
+      await settled(h);
+      expect(epoch).toBe(1);
+      expect(confirmations()).toHaveLength(after === "the same" ? 1 : 0);
+      expect(h.fields).toHaveBeenCalledTimes(1);
+      expect(stored()).toEqual(original);
+    },
+  );
+
+  it.each([
+    ["ends", 1],
+    ["never ends", 0],
+  ] as const)(
+    "waits for a sync that writes the recipes as the page announces, and one that %s fills %i times",
+    async (sync, fills) => {
+      const { h } = await authenticated();
+      configure(h);
+      let writing = true;
+      h.recipes.fence.mockImplementation(async () => (writing ? undefined : () => !writing));
+      h.recipes.withdrawn.mockImplementation(async () => {
+        if (sync === "ends") writing = false;
+        return false;
+      });
+      await announce(h);
+      await settled(h);
+      expect(confirmations()).toHaveLength(fills);
+      expect(h.fields).toHaveBeenCalledTimes(fills);
+      if (sync === "never ends") expect(h.recipes.fence).toHaveBeenCalledTimes(3);
+    },
+  );
+
+  it.each(["navigation", "policy", "profile", "snapshot", "recipe"] as const)(
+    "stops when the %s changes while it waits for a sync",
+    async (change) => {
+      let scope = "profile-a";
+      const { h } = await authenticated({ bindingScope: async () => scope });
+      configure(h);
+      const ended = Promise.withResolvers<boolean>();
+      h.recipes.fence.mockResolvedValueOnce(undefined);
+      let waiting = false;
+      h.recipes.withdrawn.mockImplementationOnce(() => {
+        waiting = true;
+        return ended.promise;
+      });
+      await announce(h);
+      await vi.waitFor(() => expect(waiting).toBe(true));
+      if (change === "navigation") {
+        fake.state.pageUrl = `${origin}/other`;
+        fake.state.observedPath = "/other";
+        await announce(h, { documentId: "replacement-document", url: `${origin}/other` });
+      }
+      if (change === "policy") h.settings.revision += 1;
+      if (change === "profile") scope = "profile-b";
+      if (change === "snapshot") h.snapshot.current = "60000000-0000-4000-8000-000000000002";
+      if (change === "recipe") h.recipes.routes.mockResolvedValue([{ ...cached(), revision: 2 }]);
+      ended.resolve(false);
+      await settled(h);
+      expect(confirmations()).toEqual([]);
+      expect(h.fields).not.toHaveBeenCalled();
+    },
+  );
+
+  it("authorizes a delivery that a sync of the same recipes interrupts", async () => {
+    const { h } = await authenticated();
     configure(h);
-    h.recipes.fence.mockImplementation(async () => {
-      const captured = epoch;
-      return () => epoch === captured;
-    });
-    h.fields.mockImplementation(async () => {
-      mutate = true;
-      return "synthetic-confirm-secret";
-    });
+    const held = Promise.withResolvers<void>();
+    fake.state.onExecute = async () => held.promise;
     await announce(h);
+    await vi.waitFor(() => expect(confirmations()).toHaveLength(1));
+    const { operation } = confirmations()[0]!;
+    const authorize = () =>
+      h.login.handle(
+        {
+          version: 1,
+          type: "login.operation.authorize",
+          token: "synthetic-token",
+          attemptId: operation.attemptId,
+          operationId: operation.operationId,
+        },
+        sender({ documentId: "confirmation-document" }),
+      );
+    h.recipes.fence.mockResolvedValueOnce(undefined);
+    expect(await authorize()).toBe(true);
+    // Gone once the sync ended: refused.
+    h.recipes.fence.mockResolvedValueOnce(undefined);
+    h.recipes.withdrawn.mockResolvedValueOnce(true);
+    expect(await authorize()).toBe(false);
+    held.resolve();
     await settled(h);
-    expect(reads).toBe(2);
-    expect(epoch).toBe(1);
-    expect(confirmations()).toEqual([]);
   });
 
   it("authorizes only its current exact operation, document and destination while awaiting acknowledgement", async () => {
