@@ -4,7 +4,12 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PATEAT_EXTENSION_ID } from "../../packages/contracts/src/index";
+import {
+  newLayoutKey,
+  PATEAT_EXTENSION_ID,
+  toLoginLayout,
+  type LoginRecipe,
+} from "../../packages/contracts/src/index";
 import { readTwoStepCode } from "../vaultwarden/mailpit";
 import {
   addImportedPasskeyLogin,
@@ -16,7 +21,7 @@ import {
   type SeededAccount,
 } from "../vaultwarden/seed";
 import { startVaultwarden, type VaultwardenServer } from "../vaultwarden/server";
-import { settingsRequest } from "./connection-fixture";
+import { catalogAccount, settingsRequest } from "./connection-fixture";
 
 // The production build signs in to the latest Vaultwarden release (ADR 0059) in Docker over
 // `http://localhost`, through the settings page as a person would. Synthetic accounts and
@@ -229,5 +234,110 @@ test("says by the master password that a sign-in waiting for its code ended", as
     ).toBeVisible();
     await expect(options.getByLabel("Verification code", { exact: true })).toHaveCount(0);
     await expect(options.getByLabel("Master password", { exact: true })).toBeVisible();
+  });
+});
+
+test("the popup signs in with the account chosen among two that match the site", async () => {
+  const site = "https://two-accounts.example.test";
+  const people = ["first", "second"].map((name) => ({
+    name: `Synthetic ${name}`,
+    username: `${name}-user`,
+    password: `${name}-${randomUUID()}`,
+  }));
+  const account = await seedAccount();
+  await Promise.all(
+    people.map((person) => addLogin(account, { ...person, uris: [{ uri: `${site}/login` }] })),
+  );
+  const recipe: LoginRecipe = {
+    version: 1,
+    id: "synthetic-two-accounts",
+    revision: 1,
+    origin: site,
+    pageKind: "sign-in",
+    slots: ["account", "password"],
+    steps: [
+      {
+        kind: "fill",
+        path: "/login",
+        effect: "prepare",
+        fields: [
+          { slot: "account", target: { by: "id", value: "account" } },
+          { slot: "password", target: { by: "id", value: "password" } },
+        ],
+      },
+      { kind: "click", path: "/login", target: { by: "id", value: "login" }, purpose: "submit" },
+    ],
+    completion: [{ target: { by: "id", value: "authenticated" } }],
+    rejection: { by: "id", value: "rejected" },
+    maxSubmissions: 1,
+  };
+  await withOptions(async (options) => {
+    await connect(options, account);
+    await expect(options.getByText(ready, { exact: true })).toBeVisible({ timeout: 60_000 });
+    const context = options.context();
+    const sent: (string | null)[][] = [];
+    await context.route(`${site}/**`, async (route) => {
+      let body =
+        '<form method="post"><input id="account" name="account" autocomplete="username"><input id="password" name="password" type="password"><button id="login">Log in</button></form>';
+      if (route.request().method() === "POST") {
+        const form = new URLSearchParams(route.request().postData() ?? "");
+        sent.push([form.get("account"), form.get("password")]);
+        body = '<h1 id="authenticated">Signed in</h1>';
+      }
+      await route.fulfill({ contentType: "text/html", body: `<!doctype html>${body}` });
+    });
+    const { catalog, snapshot } = await settingsRequest(options);
+    const connection = catalog.connections[0]!;
+    await settingsRequest(options, {
+      version: 1,
+      type: "settings.save",
+      expectedRevision: snapshot.revision,
+      settings: {
+        ...snapshot.settings,
+        bindings: connection.items.map((item) => ({
+          origin: site,
+          recipeId: recipe.id,
+          ...catalogAccount(catalog, connection.id),
+          itemId: item.id,
+          itemName: item.label,
+          slots: [
+            { slot: "account", field: "username" },
+            { slot: "password", field: "password" },
+          ],
+        })),
+      },
+    });
+    const createdAt = Date.now();
+    const layouts = [toLoginLayout(recipe, { key: newLayoutKey(createdAt, []), createdAt })];
+    await options.evaluate(
+      async (record) => {
+        const { chrome } = globalThis as unknown as {
+          chrome: { storage: { local: { set(value: unknown): Promise<void> } } };
+        };
+        await chrome.storage.local.set({ "pateat.device-recipes.v1": record });
+      },
+      { version: 1, recipes: [{ version: 1, id: recipe.id, revision: 1, origin: site, layouts }] },
+    );
+
+    const page = await context.newPage();
+    await page.goto(`${site}/login`);
+    const opened = context.waitForEvent("page");
+    await options.evaluate(async (url) => {
+      const { chrome } = globalThis as unknown as {
+        chrome: { tabs: { create(options: { url: string; active: boolean }): Promise<unknown> } };
+      };
+      await chrome.tabs.create({ url, active: false });
+    }, `chrome-extension://${PATEAT_EXTENSION_ID}/popup.html`);
+    const popup = await opened;
+    const choice = popup.getByRole("group", { name: "Account to log in with", exact: true });
+    await expect(choice.getByRole("radio")).toHaveCount(2);
+    // Nothing is sent before the choice. Take the account that is not preselected.
+    expect(sent).toEqual([]);
+    const other =
+      people[(await choice.getByRole("radio", { name: /^first-/u }).isChecked()) ? 1 : 0]!;
+    await choice.getByRole("radio", { name: new RegExp(`^${other.username}`, "u") }).check();
+    await popup.getByRole("button", { name: "Log in", exact: true }).click();
+    await expect(page.locator("#authenticated")).toBeVisible({ timeout: 20_000 });
+    expect(sent).toEqual([[other.username, other.password]]);
   });
 });
