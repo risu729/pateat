@@ -171,15 +171,45 @@ export async function confirmAccount(rt: Runtime, work: ConfirmWork) {
   return { snapshot, catalog: scoped.catalog, connection, item, eligible, scope };
 }
 
-/** Fresh recipe head, policy, vault snapshot and field bindings authorize each delivery. */
+/** How often one check reads its authority while the recipe cache keeps being written. */
+const PLAN_READS = 3;
+
+/**
+ * Fresh recipe head, policy, vault snapshot and field bindings authorize each delivery. A
+ * sync writes the recipe cache or the pairing record even when it brings nothing new, as
+ * the one a login's saved account starts does. A check it interrupts is made again from the
+ * start once that sync ended, so only a recipe that changed or is gone stops the fill.
+ */
 export async function confirmPlan(
   rt: Runtime,
   work: ConfirmWork,
   recipe: LoginRecipe,
   slots: readonly string[],
 ) {
+  // Each read must end before the next may start.
+  /* eslint-disable no-await-in-loop */
+  for (let read = 1; read <= PLAN_READS; read += 1) {
+    const plan = await planOnce(rt, work, recipe, slots);
+    if (plan !== "recipes-written") return plan;
+    if (read === PLAN_READS) return;
+    // This also waits, for a few seconds at most, for the running sync to end.
+    if (await rt.recipes.withdrawn?.(recipe.origin, recipe.id, recipe.layout).catch(() => true))
+      return;
+    if (!confirmCurrent(rt, work)) return;
+  }
+  /* eslint-enable no-await-in-loop */
+  return;
+}
+
+/** One read of the authority: undefined when it refuses, or the recipes were being written. */
+async function planOnce(
+  rt: Runtime,
+  work: ConfirmWork,
+  recipe: LoginRecipe,
+  slots: readonly string[],
+) {
   const recipeCurrent = await rt.recipes.fence?.(recipe).catch(() => undefined);
-  if (!recipeCurrent) return;
+  if (!recipeCurrent) return "recipes-written" as const;
   const found = await confirmAccount(rt, work);
   if (!found) return;
   const snapshotCurrent = () =>
@@ -187,7 +217,8 @@ export async function confirmPlan(
     (found.connection.snapshotId !== undefined &&
       rt.options.bindingSnapshotCurrent?.(found.connection.id, found.connection.snapshotId) ===
         true);
-  if (!recipeCurrent() || !snapshotCurrent()) return;
+  if (!snapshotCurrent()) return;
+  if (!recipeCurrent()) return "recipes-written" as const;
   const routes = await routesOf(rt, work.live.document.origin);
   const current = routes?.find((entry) => entry.id === recipe.id && entry.layout === recipe.layout);
   if (!current || runsLogin(current) || JSON.stringify(current) !== JSON.stringify(recipe)) return;
@@ -211,14 +242,9 @@ export async function confirmPlan(
   )
     return;
   const latest = await confirmAccount(rt, work);
-  if (
-    !latest ||
-    !sameAuthority(found, latest) ||
-    !confirmCurrent(rt, work) ||
-    !recipeCurrent() ||
-    !snapshotCurrent()
-  )
+  if (!latest || !sameAuthority(found, latest) || !confirmCurrent(rt, work) || !snapshotCurrent())
     return;
+  if (!recipeCurrent()) return "recipes-written" as const;
   const fence = () => confirmCurrent(rt, work) && recipeCurrent() && snapshotCurrent();
   return {
     ...found,

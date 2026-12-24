@@ -231,8 +231,10 @@ export async function fillConfirmation(
         if (value) account = { username: value };
       }
       const latest = await confirmPlan(rt, work, recipe, slots);
-      if (!latest || !sameAuthority(plan, latest) || !latest.fence() || !plan.fence())
-        return stop("changed");
+      // The later plan read everything again, so a sync since the earlier one is no change.
+      if (!latest || !sameAuthority(plan, latest) || !latest.fence()) return stop("changed");
+      // Its checks may have waited for a sync: a value the page would refuse is never sent.
+      if (Date.now() >= operation.expiresAt) return stop("changed");
       work.operation = operation;
       const response = v.safeParse(
         executionResultSchema,

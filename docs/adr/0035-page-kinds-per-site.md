@@ -629,10 +629,14 @@ decisions:
   top-page identity, site access, pause/private-window policy, account and field
   eligibility, URI matching, master-password requirements, settings/profile
   scope, recipe mutation fence and the already-open vault snapshot. Unavailable
-  authority refuses the fill. A frame also needs that account to match its
-  current top page. A single-page site's route to a verification is authorized
-  by the document, token and operation, as for a login: the browser keeps a
-  document's load URL as its sender URL.
+  authority refuses the fill. A check whose fence fails is made again from the
+  start, at most twice, once the running sync ended (2026-12-24, an agent's
+  detail): a sync writes the cache and the pairing record even when it brings
+  nothing new, and the login's own saved account starts one, so the fill of a
+  page opened just then stopped although the recipe was unchanged. A frame also
+  needs that account to match its current top page. A single-page site's route
+  to a verification is authorized by the document, token and operation, as for a
+  login: the browser keeps a document's load URL as its sender URL.
 - In-flight confirmation work holds off manual login, account switching and
   vault replacement. Changed policy cancels it. Repeat announcements of the same
   document retain its operation identity; navigation cancels that work. A cancel
