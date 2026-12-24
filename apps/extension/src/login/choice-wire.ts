@@ -38,7 +38,7 @@ export const askReasonSchema = v.picklist([
 export type AskReason = v.InferOutput<typeof askReasonSchema>;
 /**
  * The toolbar popup's line saying why it asks for an account (ADR 0021), in its language;
- * the icon's title says the same (`choiceTitle` in `badge.ts`). A paused site, or a private
+ * the icon's title says the same (`choiceTitle` in `badge-text.ts`). A paused site, or a private
  * window while automatic login is off there (`private`), says so instead (ADR 0062).
  */
 export function choiceReason(
