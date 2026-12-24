@@ -136,6 +136,7 @@ export function useSiteQueries({
         entry.snapshotId ?? null,
         entry.state ?? null,
         entry.quarantinedItemIds ?? [],
+        entry.signedOut ?? false,
       ]),
     ],
     queryFn: async () => {

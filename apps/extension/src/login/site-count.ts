@@ -145,6 +145,8 @@ function eligibilityOnly(data: LocalVaultMetadata): LocalVaultMetadata {
  */
 export function createCountScope(
   connections: Pick<ConnectionRuntime, "registry" | "vaultFor"> & {
+    /** Whether nobody is signed in to a connection here: it is left out (ADR 0023). */
+    signedOut?: ConnectionRuntime["signedOut"];
     settings: { read(): Promise<SettingsSnapshot> };
     /** Whether a paired device still waits for its first settings sync (ADR 0023). */
     settingsSyncPending?: () => Promise<boolean>;
@@ -195,6 +197,9 @@ export function createCountScope(
         connectionId,
       );
       if (use === "disabled") continue;
+      // Nor is one nobody is signed in to here, as logins leave it out (ADR 0023).
+      // oxlint-disable-next-line no-await-in-loop -- one record read per connection
+      if (await connections.signedOut?.(configuration.profile).catch(() => false)) continue;
       // Its items are refused, as the popup reports its vault unavailable.
       if (use === "account-ambiguous") {
         unchecked ??= "account-ambiguous";

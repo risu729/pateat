@@ -139,8 +139,13 @@ export function siteDefaultConnection(
   if (matches.length > 1 || (!matches.length && sameUser.length))
     return { ok: false, reason: "account-ambiguous" };
   if (matches[0]) return { ok: true, connectionId: matches[0].id };
-  // A signed-out connection is not this account's (ADR 0023, amendment of 2026-12-24).
-  return sameProvider.some((connection) => connection.userId === undefined && !connection.signedOut)
+  // A signed-out connection is not another account's (ADR 0023, amendment of 2026-12-24);
+  // it may still be this one's, which cannot be used while it is.
+  return sameProvider.some(
+    (connection) =>
+      connection.userId === undefined &&
+      (!connection.signedOut || connection.lockedUserId === entry.userId),
+  )
     ? { ok: false, reason: "vault-unavailable" }
     : { ok: false, reason: "connection-missing" };
 }

@@ -228,6 +228,31 @@ describe("live provider URI candidates", () => {
       }),
     ).toMatchObject({ ok: true, candidates: [], unavailableConnections: [] });
     expect(match).not.toHaveBeenCalled();
+    // Beside a ready connection, as on the owner's device, that one's matches are used.
+    const ready = catalog();
+    const both: VaultCatalog = {
+      connections: [
+        ...ready.connections,
+        {
+          id: "test-vault",
+          label: "Test",
+          provider: "bitwarden",
+          server: "cloud-us",
+          groups: [],
+          items: [],
+          state: "unavailable",
+          signedOut: true,
+        },
+      ],
+    };
+    expect(
+      await findLiveSiteCandidates({ settings: settings(both), catalog: both, url, match }),
+    ).toMatchObject({
+      ok: true,
+      candidates: [{ connectionId: "live", itemId: loginId }],
+      unavailableConnections: [],
+    });
+    expect(match).toHaveBeenCalledOnce();
   });
 
   it.each([

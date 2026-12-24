@@ -369,15 +369,20 @@ synced. The device's second connection, the synthetic Vaultwarden at
 searched made Pateat refuse rather than log in with another connection's
 matches, because the unsearched one might hold another account of the site.
 
-Decision (the owner's choice on a decision card, 13:15:28 UTC:
-「サインアウト中の 接続は飛ばす」):
+Decision (the owner's choice on a decision card at 13:15:28 UTC, worded
+「サインアウト中の接続は飛ばす」):
 
-- A connection that is locked or unavailable and has no provider session on this
-  device (never signed in here, or signed out) is `signedOut: true` in the vault
-  catalog. Its items are not looked for: the site's matches, a page's passkeys
-  and an SSO page's accounts come from the other connections alone, and it does
-  not make a saved default of another account `vault-unavailable`.
-- A connection that is signed in but locked, or otherwise unavailable, still
-  holds back the login as before (`vault-unavailable`, with its `detail`).
+- A connection nobody is signed in to on this device is `signedOut: true` in the
+  vault catalog: it has no provider session, and no vault it could unlock
+  offline, as one never synced here or logged out (a `disabled` record,
+  [ADR 0075](0075-vault-lock-and-timeout.md)). Its items are not looked for: the
+  site's matches, a page's passkeys, an SSO page's accounts and the toolbar
+  count come from the other connections alone, and it does not make a saved
+  default of another account `vault-unavailable`; a saved default of its own
+  account still is.
+- A connection that is signed in but locked, a locked vault whose sync sign-in
+  was forgotten (it still unlocks with its master password), and one whose
+  record or session cannot be read still hold back the login as before
+  (`vault-unavailable`, with its `detail`).
 - The cost the owner accepted: an account of the site kept only in a signed-out
   connection is not seen, so Pateat may log in with the one account it does see.

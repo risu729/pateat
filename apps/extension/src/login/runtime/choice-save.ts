@@ -350,7 +350,12 @@ export async function choose(
   if (!rt.uris) return { reason: "default-not-set" };
   // Any sync replaces a snapshot ID, so a new match from a later sync is still noticed.
   const snapshots = JSON.stringify(
-    snapshot.catalog.connections.map((entry) => [entry.id, entry.snapshotId, entry.state]),
+    snapshot.catalog.connections.map((entry) => [
+      entry.id,
+      entry.snapshotId,
+      entry.state,
+      entry.signedOut,
+    ]),
   );
   const cached = live.autoChoice;
   if (cached?.snapshots === snapshots)

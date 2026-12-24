@@ -271,18 +271,10 @@ describe("vault timeout and lock (ADR 0075)", () => {
           groups: [],
           items: [],
           state: "locked",
-          // Nobody is signed in to it here (ADR 0023, amendment of 2026-12-24).
-          signedOut: true,
         },
       ],
     });
     expect(await runtime.vaultStates()).toEqual(["locked"]);
-    // Signed in, it is only locked, and still holds back the other connections' logins.
-    sessionHeld.add(id);
-    onTestFinished(() => {
-      sessionHeld.delete(id);
-    });
-    expect((await settingsRuntime.catalog!({})).connections[0]).not.toHaveProperty("signedOut");
   });
   it("a locked vault unlocked in this browser session opens with its key", async () => {
     stored.entry = lockedEntry();
@@ -966,6 +958,22 @@ describe("vault catalog", () => {
           signedOut: true,
         },
       ],
+    });
+    // Logged out with no sync sign-in, nobody is signed in to it here (ADR 0023, amendment
+    // of 2026-12-24); with one, it holds back the other connections' logins as before.
+    sessionHeld.add(accountProfile.connectionId);
+    onTestFinished(() => {
+      sessionHeld.delete(accountProfile.connectionId);
+    });
+    expect((await catalogOf({ registry: registry() })).connections[0]).not.toHaveProperty(
+      "signedOut",
+    );
+    sessionHeld.delete(accountProfile.connectionId);
+    // Never synced here, it is not signed in either.
+    stored.entry = null;
+    expect((await catalogOf({ registry: registry() })).connections[0]).toMatchObject({
+      state: "unavailable",
+      signedOut: true,
     });
     // A connection that never accepted a snapshot cannot name its account.
     stored.entry = disabledEntry(false);

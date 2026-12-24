@@ -218,6 +218,20 @@ export function createConnectionRuntime(
       ),
     };
   }
+  /**
+   * Whether nobody is signed in to a connection on this device (ADR 0023, amendment of
+   * 2026-12-24): no provider session, and no vault it could unlock offline, as one never
+   * synced here or logged out (a `disabled` record, ADR 0075). A locked vault whose sync
+   * sign-in was forgotten still unlocks with its master password, so it is not one; nor is
+   * a record or session that cannot be read.
+   */
+  async function signedOut(profile: BitwardenProfile): Promise<boolean> {
+    if ((await sessions.status(profile).catch(() => "unavailable")) !== "none") return false;
+    const record = await vaultFor(profile)
+      .store.read()
+      .catch(() => undefined);
+    return record?.ok === true && (!record.data || record.data.state === "disabled");
+  }
   /** The provider account of a connection's accepted snapshot, read without unlocking it. */
   async function account(connectionId: string): Promise<VaultAccount | undefined> {
     const configuration = await registry.get(connectionId);
@@ -255,9 +269,8 @@ export function createConnectionRuntime(
         // eslint-disable-next-line no-await-in-loop
         const known = await account(configuration.profile.connectionId).catch(() => undefined);
         // A connection nobody is signed in to here holds back no other login (ADR 0023).
-        const signedOut =
-          // eslint-disable-next-line no-await-in-loop
-          (await sessions.status(configuration.profile).catch(() => "unavailable")) === "none";
+        // eslint-disable-next-line no-await-in-loop
+        const out = await signedOut(configuration.profile);
         connections.push({
           id: configuration.profile.connectionId,
           label: configuration.label,
@@ -268,7 +281,7 @@ export function createConnectionRuntime(
           items: [],
           state:
             error instanceof Error && error.message === "vault-locked" ? "locked" : "unavailable",
-          ...(signedOut ? { signedOut: true as const } : {}),
+          ...(out ? { signedOut: true as const } : {}),
         });
       }
     }
@@ -574,6 +587,7 @@ export function createConnectionRuntime(
     service,
     registry,
     vaultFor,
+    signedOut,
     vaultStates,
     vaultStatesById,
     current,
