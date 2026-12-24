@@ -88,6 +88,18 @@ export async function runCall<T>(
       (await call.gate?.(start)) ?? (device ? undefined : await limitReached(db, ownerId, start));
     if (blocked) return { status: "unavailable", reason: blocked };
 
+    /**
+     * Hands the device the request's next model call. The first one is counted before the
+     * device makes it (`beforeDeviceCall`): the passes that carry its responses follow it.
+     */
+    const handOut = async (next: DeviceModelCall["call"]): Promise<GenerationCallResult<T>> => {
+      const refused = device?.responses.length
+        ? undefined
+        : await call.beforeDeviceCall?.(Date.now());
+      return refused
+        ? { status: "unavailable", reason: refused }
+        : { status: "device-call", call: next };
+    };
     const reservation = reserveOnce(async () => {
       const refused = await call.beforeSend?.(Date.now());
       if (refused) throw new Unsent(refused);
@@ -155,7 +167,7 @@ export async function runCall<T>(
         probe = { status: "failed", error: "provider-error", calls: 1, usage: unknownUsage };
       }
       const next = relay.next();
-      if (next) return { status: "device-call", call: next };
+      if (next) return await handOut(next);
       claudeIndex = relay.used();
       clefToLog = true;
       if (probe.status === "ok") {
@@ -251,7 +263,7 @@ export async function runCall<T>(
     // so a request it answers in several runs reserves its attempt and logs its calls once.
     if (device) {
       const probe = await run(true);
-      if (probe.status === "device-call") return probe;
+      if (probe.status === "device-call") return await handOut(probe.call);
     }
     try {
       // Clef's calls the device made are logged once, as Claude's are, before Claude's.

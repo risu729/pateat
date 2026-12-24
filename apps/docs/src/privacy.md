@@ -230,9 +230,10 @@ recipe writing, and to find and fix Pateat's failures. These are kept for one
 year. There is no scheduled removal: older entries are removed when a later page
 description, login record, problem report or recipe sync reaches the service. It
 also keeps, for each page Claude judged, the site, the page's path, when and
-with what result, until the site's recipe changes; and, for ten minutes, the
-site and path of each recipe it was asked to write, to avoid writing the same
-one twice.
+with what result, until the site's recipe changes; the time of each request to
+judge a page of a recipe, until the next such request on a later day (UTC); and,
+for ten minutes, the site and path of each recipe it was asked to write, to
+avoid writing the same one twice.
 
 The developer may publish reviewed page descriptions from the developer's own
 service, which holds only the developer's own logins, as evaluation data, with
@@ -307,10 +308,10 @@ policies; Pateat cannot delete it there.
   settings, default accounts and item and field limits; the profile's name stays
   for the devices that used it. Disconnecting or revoking a device stops it from
   syncing but keeps its record. These have no delete control: personal-detail
-  links, device records, deleted profiles' names, the records of judged pages
-  and recipe repairs, the record of which model wrote each recipe part, and the
-  record of spending on Claude. The service's owner can delete them from its
-  database.
+  links, device records, deleted profiles' names, the records of judged pages,
+  judge requests and recipe repairs, the record of which model wrote each recipe
+  part, and the record of spending on Claude. The service's owner can delete
+  them from its database.
 - **Your Anthropic API key**: **Remove key** on the settings page deletes the
   key from your device; its spend count stays until you remove the extension.
 - **On a lost device**: revoking it on the service stops it from reaching the

@@ -3,6 +3,7 @@ import { env } from "cloudflare:workers";
 import { completionInstructions, generationInstructions } from "@pateat/inference";
 import { expect, it, vi } from "vitest";
 import { generatedRecipeId } from "@pateat/generation";
+import { spendJudgements } from "../judgement-count";
 import type { GenerationContext, Device } from "./context";
 
 export function registerWithoutModelCases({
@@ -369,15 +370,7 @@ export function registerWithoutModelCases({
       role: "judge",
       ask: async (device: Device) => {
         const change = await twoPageRecipe(device);
-        const now = Date.now();
-        const dayStart = now - (now % DAY_MS);
-        await env.DB.batch(
-          Array.from({ length: 20 }, (_, index) =>
-            env.DB.prepare(
-              "INSERT INTO page_judgements (owner_id, recipe_id, revision, origin, path, prompt_version, judged_at) VALUES (?, ?, 1, ?, ?, '', ?)",
-            ).bind(device.ownerId, change.recipeId, ORIGIN, `/p${index}`, dayStart + index),
-          ),
-        );
+        await spendJudgements(device.ownerId, change.recipeId, 20);
         return (await complete(device, change.recipeId, 2)).body;
       },
     },

@@ -157,6 +157,13 @@ export type GenerationCallBody<T> = {
    * at the same time, took what `gate` found free (ADR 0018).
    */
   beforeSend?: (now: number) => Promise<GenerationUnavailableReason | void>;
+  /**
+   * Written just before a device with its own key is handed the request's first model call,
+   * which it makes before `beforeSend` runs on the request's last pass (ADR 0040). A reason
+   * stops the request there, before the device sends anything. Later passes, which carry
+   * the device's responses, do not run it again.
+   */
+  beforeDeviceCall?: (now: number) => Promise<GenerationUnavailableReason | void>;
   invoke: (model: ClaudeModel) => Promise<InferenceOutcome<T>>;
   /**
    * Asked before `invoke` where the backend can call Clef (ADR 0083): an `ok` outcome
@@ -362,20 +369,23 @@ export interface GenerationBackend {
    * of the inputs its description showed (null on a row kept without one).
    */
   judgement(key: JudgementKey): Promise<KeptJudgement | undefined>;
-  /** How many of the recipe's pages were judged since `since`. */
+  /**
+   * How many judge requests for the recipe were counted since `since`
+   * ({@link reserveJudgement}).
+   */
   judgementsSince(recipeId: string, since: number): Promise<number>;
   /**
-   * How many of the recipe's pages were judged afresh (`rejudge`, ADR 0029 amendment of
-   * 2026-12-10) since `since`: judgements nothing keeps, which count
-   * toward the recipe's judgements of the day.
+   * Counts a judge request for the recipe at `now`, unless `limit` were counted since
+   * `since`, and drops the owner's counts before `since`, which decide nothing any more.
+   * Returns whether it was counted. The check and the write are one step, so requests
+   * running at once never pass the limit together. A count is kept apart from the page's
+   * kept judgement, which a repeated judgement overwrites, and no request gives it back.
    */
-  rejudgesSince(recipeId: string, since: number): Promise<number>;
-  /**
-   * Counts a page judged afresh (`rejudge`) at `now`, before its model call. The
-   * service counts the call's request log row instead, so writes nothing here; a device,
-   * which keeps no log, keeps the time.
-   */
-  recordRejudge(recipeId: string, now: number): Promise<void>;
+  reserveJudgement(
+    recipeId: string,
+    now: number,
+    day: { since: number; limit: number },
+  ): Promise<boolean>;
   /**
    * How many card judgement requests of the owner's were sent to a model since `since` (ADR
    * 0035 amendment of 2026-12-11): each request once, however many model calls its
@@ -390,8 +400,8 @@ export interface GenerationBackend {
   /**
    * Records a page's judgement at `now`, unanswered, with the digest of the inputs its
    * description shows: a new row, one whose verdict was `partial` or `optional`, or one
-   * kept `challenge` or `unclear` for a description with other inputs (or none recorded),
-   * which takes today's slot again. With it, forgets the recipe's rows judged before `expired` whose
+   * kept `challenge` or `unclear` for a description with other inputs (or none recorded).
+   * With it, forgets the recipe's rows judged before `expired` whose
    * revision is below `revision` or whose prompt version is none of `versions`. Both
    * happen in one write; a row with any other verdict, or an unanswered one, is left as
    * it is. Returns whether this request took the row: false when another request's row

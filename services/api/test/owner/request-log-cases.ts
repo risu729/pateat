@@ -17,6 +17,7 @@ import {
   request,
   type Owner,
 } from "../access-helpers";
+import { countedJudgements, spendJudgements } from "../judgement-count";
 import type { OwnerTestHelpers } from "../owner.test";
 
 export function registerOwnerRequestLogCases({ manageApi, pairDevice }: OwnerTestHelpers) {
@@ -153,6 +154,8 @@ export function registerOwnerRequestLogCases({ manageApi, pairDevice }: OwnerTes
       insertCardForm(mine!),
       insertCardForm(theirs!),
     ]);
+    // The day's judge requests of the recipe (ADR 0027 amendment of 2026-12-24).
+    await spendJudgements(mine!, "gen-synthetic", 20);
     // The owner's first profile has the owner's ID.
     const settings = await request(`/manage/api/profiles/${mine}/settings`, {
       method: "PUT",
@@ -229,6 +232,8 @@ export function registerOwnerRequestLogCases({ manageApi, pairDevice }: OwnerTes
       [{ revision: 1 }],
       [{ state: "active" }],
     ]);
+    // So do the day's counted judge requests: the recipe gets no further ones today.
+    expect(await countedJudgements(mine!, "gen-synthetic")).toBe(20);
     // Deleting an empty log is harmless.
     expect(
       await (await manageApi("/manage/api/request-log", first.token, "DELETE")).json(),

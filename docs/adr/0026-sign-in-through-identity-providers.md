@@ -1091,7 +1091,10 @@ fix to the description could not reach the page.
   2026-11-06 and 2026-11-11).
 - **At most once a UTC day per page.** A return page whose links name a project,
   a count or a date offers other candidates on most visits. A retaken row also
-  adds no judgement to the recipe's daily count, which counts rows. So a row
+  adds no judgement to the recipe's daily count, which counts rows (it does
+  since the
+  [ADR 0027 amendment of 2026-12-24](0027-per-account-login-routes.md#amendment-2026-12-24-every-judge-request-counts-toward-the-days-20);
+  the rule here stays, so one such page does not spend the day's 20). So a row
   taken today is not retaken until the next UTC day. A row kept before the
   digest was recorded holds an empty one, and its page is judged again at once.
 - **A retaken row whose request fails is put back.** It keeps `unclear` with its

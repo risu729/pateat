@@ -25,6 +25,7 @@ import { registerJudgementRouteCases } from "./generation/judgement-route-cases"
 import { registerJudgementQuotaHandlerCases } from "./generation/judgement-quota-handler-cases";
 import { registerJudgementDetailCases } from "./generation/judgement-detail-cases";
 import { registerJudgementBesideFormCases } from "./generation/judgement-beside-form-cases";
+import { registerJudgementLimitCases } from "./generation/judgement-limit-cases";
 import { registerJudgementAddressOnlyCases } from "./generation/judgement-address-only-cases";
 import { registerJudgementRejudgeCases } from "./generation/judgement-rejudge-cases";
 import { registerPasswordVariantCases } from "./generation/password-variant-cases";
@@ -663,6 +664,7 @@ describe("page judgement (ADR 0027)", () => {
 
   registerJudgementRejudgeCases(judgementContext);
 
+  registerJudgementLimitCases(judgementContext);
   registerJudgementAddressOnlyCases(judgementContext);
 });
 

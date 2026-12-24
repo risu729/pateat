@@ -3,6 +3,7 @@ import { exports } from "cloudflare:workers";
 import { completionPromptVersion, completionStopPromptVersion } from "@pateat/inference";
 import { describe, expect, it, vi } from "vitest";
 import { judgedInputs, staleHead } from "@pateat/generation";
+import { spendJudgements } from "../judgement-count";
 import type { PageJudgementContext, Device } from "./context";
 
 export function registerJudgementDetailCases({
@@ -662,9 +663,7 @@ export function registerJudgementDetailCases({
         change: { revision: 3, recipe: { handlers: [{ kind: "totp", path: "/password" }] } },
       });
       // A stop's judgement counts toward the recipe's 20 a day.
-      for (let index = 0; index < 18; index++)
-        // oxlint-disable-next-line no-await-in-loop -- Synthetic rows, inserted in order.
-        await seed(device, change.recipeId, 3, `/p${index}`, dayStart() + index);
+      await spendJudgements(device.ownerId, change.recipeId, 18);
       const calls = state.sent.length;
       expect((await atStop(device, change.recipeId, 3)).body).toEqual({
         version: 1,
