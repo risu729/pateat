@@ -420,6 +420,13 @@ export const statusResponseSchema = v.variant("ok", [
         outcome: code,
         reason: v.optional(code),
         page: v.optional(v.picklist(["accounts", "entry", "continuation", "repair"])),
+        /** The saved username was too long for the page's account fields: lengths only. */
+        usernameTooLong: v.optional(
+          v.strictObject({
+            length: v.pipe(v.number(), v.integer(), v.minValue(1)),
+            maxLength: v.pipe(v.number(), v.integer(), v.minValue(1)),
+          }),
+        ),
       }),
     ),
   }),

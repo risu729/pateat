@@ -13,6 +13,7 @@ import {
   resolveBindingFields,
   sameLoginTarget,
   saveLoginChoice,
+  showsCodeField,
   TOTP_HANDLER_SLOT,
   type LoginFieldTarget,
   questionText,
@@ -48,7 +49,11 @@ import {
   type GenerationScope,
 } from "./types";
 import { type PairedQuestion } from "./session-schemas";
-import { type GenerationOutcome, type EntryGenerationOutcome } from "./report";
+import {
+  type GenerationOutcome,
+  type EntryGenerationOutcome,
+  type UsernameTooLong,
+} from "./report";
 
 /**
  * The sign-in form with its password input shown again in the first new document after
@@ -250,19 +255,54 @@ export const accountRoles = new Set(["text", "email", "tel", "number"]);
 export const accountTokens = new Set([undefined, "off", "username", "email", "tel"]);
 
 /**
- * Whether a page asks for an account (ADR 0028): it holds a field that can take one, in the
- * same form as a password field when it shows one, so a search box or another form's
- * field beside a password-only form does not count.
+ * The page's fields that can take an account, in the same form as a password field when it
+ * shows one, so a search box or another form's field beside a password-only form does not
+ * count.
  */
-export const asksAccount = (observation: LoginObservation) => {
+const accountFields = (observation: LoginObservation) => {
   const passwords = observation.candidates.filter((candidate) => candidate.role === "password");
-  return observation.candidates.some(
+  return observation.candidates.filter(
     (candidate) =>
       accountRoles.has(candidate.role) &&
       accountTokens.has(candidate.autocomplete) &&
       (!passwords.length || passwords.some((password) => password.group === candidate.group)),
   );
 };
+
+/** Whether a page asks for an account (ADR 0028): it holds a field that can take one. */
+export const asksAccount = (observation: LoginObservation) => accountFields(observation).length > 0;
+
+/**
+ * The saved username's length and the most a login form's account fields take, when
+ * neither it nor another identifier the request's slots offer fits any of them, as an
+ * email address saved for a site that asks for an eight-character ID. The popup says so
+ * when the model abstained. Only fields before the form's password field count, on a form
+ * without a code field, since a short text field may ask for a code or a CAPTCHA. A field
+ * without a declared limit or one part of a split identifier (ADR 0089) may fit.
+ */
+export function usernameTooLong(
+  observation: LoginObservation,
+  slots: readonly SemanticSlot[],
+): UsernameTooLong | undefined {
+  const { candidates } = observation;
+  const password = candidates.findIndex((candidate) => candidate.role === "password");
+  if (password === -1 || showsCodeField(observation)) return undefined;
+  // A chosen character's input (ADR 0091) is never the account's.
+  const fields = accountFields(observation).filter(
+    (field) => !field.characters && candidates.indexOf(field) < password,
+  );
+  const limits = fields.flatMap(({ split, maxLength }) =>
+    split || maxLength === undefined ? [] : [maxLength],
+  );
+  if (!limits.length || limits.length < fields.length) return undefined;
+  const maxLength = Math.max(...limits);
+  const identifiers = slots.filter((slot) => slot.kind === "identifier");
+  // A slot without a shape, as when the matching items differ, may fit.
+  if (!identifiers.every(({ valueShape }) => valueShape && valueShape.length > maxLength))
+    return undefined;
+  const length = identifiers.find((slot) => slot.id === "username")?.valueShape?.length;
+  return length === undefined ? undefined : { length, maxLength };
+}
 
 /**
  * Slot meanings sent for generation, each read from the vault item's built-in field of

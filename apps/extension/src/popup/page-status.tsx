@@ -278,6 +278,16 @@ function recipeLines(status: Status, t: TFunction): StatusLine[] {
         reason: [generation.outcome, generation.reason].filter(Boolean).join(": "),
       }),
     });
+  // "Log in now" sends the page again without the 10-minute wait (ADR 0088).
+  if (generation?.outcome === "abstained" && generation.usernameTooLong)
+    lines.push({
+      id: "username-too-long",
+      tone: "warn",
+      text: t(
+        "The saved username ({{length}} characters) did not fit the sign-in page's field (at most {{maxLength}} characters). Correct it in the vault, sync, then press Log in now.",
+        generation.usernameTooLong,
+      ),
+    });
   // Another request, such as the judge's on a login's next page.
   if (status.asking && generation?.outcome !== "sent")
     lines.push({ id: "asking", tone: "busy", text: t("Waiting for an answer from the AI…") });

@@ -331,6 +331,8 @@ export const en = {
   "The AI made a recipe for {{what}}.": "The AI made a recipe for {{what}}.",
   "The AI chose not to make a recipe for {{what}} ({{reason}}).":
     "The AI chose not to make a recipe for {{what}} ({{reason}}).",
+  "The saved username ({{length}} characters) did not fit the sign-in page's field (at most {{maxLength}} characters). Correct it in the vault, sync, then press Log in now.":
+    "The saved username ({{length}} characters) did not fit the sign-in page's field (at most {{maxLength}} characters). Correct it in the vault, sync, then press Log in now.",
   "The AI could not make a recipe for {{what}} ({{reason}}).":
     "The AI could not make a recipe for {{what}} ({{reason}}).",
   "Waiting for an answer from the AI…": "Waiting for an answer from the AI…",

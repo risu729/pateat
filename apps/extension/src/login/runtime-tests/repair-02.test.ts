@@ -200,6 +200,29 @@ describe("repairing a code layout on a password page for an item without its TOT
     expect(generation.claimRepair).toHaveBeenCalledOnce();
   });
 
+  it("reports no username too long for a repair's page, which Log in now does not send again", async () => {
+    const id = { id: "c0", role: "text", target: target("user"), label: "ID", maxLength: 1 };
+    const { observation } = formPage;
+    fake.state.extracted = {
+      login: {
+        ok: true,
+        observation: { ...observation, candidates: [id, ...observation.candidates] },
+      },
+    };
+    const { h, reports, generation } = start();
+    generation.generate.mockResolvedValue({
+      outcome: "abstained",
+      reason: "insufficient-evidence",
+    });
+    expect(await h.hello()).toEqual({ ok: false, reason: "generating" });
+    await vi.waitFor(() =>
+      expect(reports).toContainEqual(
+        expect.objectContaining({ type: "generation", outcome: "abstained", page: "repair" }),
+      ),
+    );
+    expect(reports.some((entry) => "usernameTooLong" in entry)).toBe(false);
+  });
+
   it("claims a code page that shows a password input once, then finds the repair not due", async () => {
     // The code page reuses the password field without marking it `one-time-code`, so it
     // reads as a password page: the first visit spends the recipe's repair, and the

@@ -1002,14 +1002,18 @@ section and the pause row, which then asks for the site's pause alone with
 `login.status.get` and says whether the site has a recipe that starts on the
 page (a later step a login may start at counts, ADR 0049), one on other paths
 only, or none; the AI's last answer for the tab (making a recipe, made one,
-chose not to, could not, or a page sent with no answer recorded), or why the
-page was not sent; and the tab's last login on the site (logging in, logged in,
-waiting on a second step, a result not known yet whose next pages are checked,
-for a watched login or one whose result settled as unknown, an ended sign-in
-that could not be confirmed, or why it did not start, stopped or did not
-succeed, with a note that a broken recipe is not made again automatically), and
-a refusal the badge shows, such as "the vault item has neither a password nor a
-passkey". While the tab's login waits for a code sent to the person
+chose not to, could not, or a page sent with no answer recorded; when it chose
+not to for want of evidence on a first page whose account fields are all too
+short for the saved username, also both lengths, as "The saved username (14
+characters) did not fit the sign-in page's field (at most 8 characters)", which
+the local log leaves out), or why the page was not sent; and the tab's last
+login on the site (logging in, logged in, waiting on a second step, a result not
+known yet whose next pages are checked, for a watched login or one whose result
+settled as unknown, an ended sign-in that could not be confirmed, or why it did
+not start, stopped or did not succeed, with a note that a broken recipe is not
+made again automatically), and a refusal the badge shows, such as "the vault
+item has neither a password nor a passkey". While the tab's login waits for a
+code sent to the person
 ([ADR 0092](adr/0092-codes-and-links-sent-to-the-person.md#delivery-7-the-badge-and-popup),
 `apps/extension/src/popup/code-wait.tsx`), the login's line says what it waits
 for and the minutes left from the wait's `expires`, as "Waiting for the code
