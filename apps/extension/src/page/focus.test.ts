@@ -275,6 +275,29 @@ describe("focusElement and blurElement", () => {
     ]);
   });
 
+  it("sends a blur to a field whose own focus handler moves focus on", async () => {
+    document.body.innerHTML = `<input id="a"><input id="b"><input id="c">`;
+    const [a, b, c] = [...document.querySelectorAll("input")] as [
+      HTMLInputElement,
+      HTMLInputElement,
+      HTMLInputElement,
+    ];
+    a.addEventListener("keyup", () => {
+      if (a.value.length === 2) b.focus();
+    });
+    b.addEventListener("focusin", () => c.focus());
+    unfocusedWindow();
+    const events = record(a, b, c);
+    expect(await typeValue(a, "12", setter)).toBeUndefined();
+    expect(events).toEqual(
+      ["a", "b", "c"].flatMap((id) =>
+        ["focus", "focusin", "blur", "focusout"]
+          .map((type) => `${type}@${id}`)
+          .slice(0, id === "c" ? 2 : 4),
+      ),
+    );
+  });
+
   it("sends nothing for a move into another frame that took this page's focus", () => {
     document.body.innerHTML = `<input id="a">`;
     const a = document.getElementById("a") as HTMLInputElement;
