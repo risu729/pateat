@@ -245,6 +245,12 @@ Amended on 2026-12-24 (agent, for the owner's issue
 a sent code may be split over 4 or 5 inputs, and a split code's inputs that no
 locator names alone no longer keep the page from the judge.
 
+Amended on 2026-12-24 (agent, for the owner's issue
+[#2063](https://github.com/risu729/pateat/issues/2063);
+[below](#amendment-2026-12-24-no-authenticator-code-for-a-sent-code)): a page
+that says its code was sent to the person offers no `totp` slot and keeps no
+`totp` handler.
+
 Date: 2026-10-11
 
 ## Context
@@ -395,7 +401,9 @@ implement this now rather than later.
   never carries the owner's field names.
 - `totp` is offered for the start page only when the page shows a code-like
   field (`autocomplete="one-time-code"` or a short numeric input), so the slots
-  never tell the model whether an account has TOTP (owner, 13:42 UTC).
+  never tell the model whether an account has TOTP (owner, 13:42 UTC). Since
+  2026-12-24 it is not offered where the page says the code was sent
+  ([below](#amendment-2026-12-24-no-authenticator-code-for-a-sent-code)).
   `password` is offered only when a matching item has a non-empty password.
 - The model may also name the start page's passkey sign-in button and SSO
   entries.
@@ -2916,3 +2924,33 @@ to have 6 to 8 inputs.
 - A detail split over one-digit inputs, such as a PIN, is not kept from a page
   whose description leaves some of them out (`parts`).
 - The code goes in only when it has as many characters as the inputs, as before.
+
+## Amendment 2026-12-24: no authenticator code for a sent code
+
+**Problem.** JAL's page for the code it mails
+([#2063](https://github.com/risu729/pateat/issues/2063)) is in JAL's recipe as a
+`totp` step on the mailed code's input too. A generation request offered the
+item's authenticator code for every page with a code field, and the judge's
+`totp` answer was kept without reading the page's words, although the page says
+that the code was sent. The executor refuses a `totp` handler there, but not a
+fill step.
+
+**Decision** (by an agent):
+
+- A page whose own words say that its code was sent to the person offers no
+  one-time-code slot. The description of a sign-in page carries no text near the
+  code, so its content script answers only that the words say so (`codeSent`:
+  one of the inputs that look like a code's reads `sent` by `codeFieldSource`,
+  and none `authenticator`).
+- A description that carries the texts near the code is read by `slotsForPage`
+  itself, at its first code field. Its title and headings alone do not say so,
+  as they cover the whole page, a newsletter's "Get news sent to your inbox"
+  too.
+- The judge's `totp` answer on such a page is dropped and logged (`words-sent`),
+  as its `sent-code` answer is on a page without such words (`words-unsent`).
+- Unchanged: a page whose words name both sources, or neither, offers the slot
+  and keeps the handler. Recipes stored before keep their steps and handlers.
+- Known limit: an authenticator app's page that names no app but offers another
+  way in plain text, as "Can't use your app? We can send you a code by SMS.",
+  reads as sent. A `totp` handler was already refused there; now such a page is
+  offered no authenticator code either, and the person types it.

@@ -670,6 +670,24 @@ export function registerJudgementQuotaHandlerCases({
       ]);
     });
 
+    it("keeps no TOTP handler on a page that says the code was sent", async () => {
+      const device = await owner();
+      const change = await twoPageRecipe(device);
+      const info = vi.spyOn(console, "info");
+      state.replies.push(judgeReply({ decision: "challenge", code: code("authenticator-app") }));
+      const judged = await complete(device, change.recipeId, 2, {
+        ...observation("/login/verify", [appCode, verify]),
+        nearCode: ["We sent a code to your email"],
+      });
+      expect(judged.body).toEqual({ version: 1, status: "challenge" });
+      expect(info).toHaveBeenCalledWith("Judged page handlers", {
+        recipeId: change.recipeId,
+        handlers: [{ kind: "totp", kept: false, reason: "words-sent" }],
+      });
+      expect(await head(device, change.recipeId)).toBe(2);
+      info.mockRestore();
+    });
+
     it("logs the kept handler's locators only, and refuses a page carrying values", async () => {
       const device = await owner();
       const change = await twoPageRecipe(device);

@@ -10,6 +10,7 @@ import {
   isChooserDocument,
   isCodeField,
   judgedCodeSource,
+  saysCodeSent,
   observationAsksForCode,
   judgedCodeInput,
   fillRoles,
@@ -565,6 +566,10 @@ export async function judgeCompletion(
     // A code on a stop's page is never learned (ADR 0036), nor beside the sign-in form.
     if (judgement.totp && (stop || beside))
       handlers.push({ kind: "totp", kept: false, reason: stop ? "stop" : "beside" });
+    // Nor one on a page whose texts at the code say it was sent to the person: an item's
+    // authenticator code is never the one it asks for (ADR 0027 amendment of 2026-12-24).
+    else if (judgement.totp && saysCodeSent(observation))
+      handlers.push({ kind: "totp", kept: false, reason: "words-sent" });
     else if (judgement.totp) keep({ kind: "totp", ...judgement.totp });
     // A code the judge named but its local checks refused is logged with why (ADR 0027).
     if (judgement.totpDropped && !stop && !beside)

@@ -281,6 +281,11 @@ export const extractResultSchema = v.variant("ok", [
      * characters.
      */
     gapDetail: v.optional(v.pipe(v.string(), v.regex(/^[a-z0-9][a-z0-9.-]{0,46}$/u))),
+    /**
+     * A sign-in page's own words say its code was sent to the person (`codeFieldSource`), so
+     * no item's authenticator code is offered for it (ADR 0027 amendment of 2026-12-24).
+     */
+    codeSent: v.optional(v.literal(true)),
     /** The candidates that are script buttons outside every form (`ObservationResult`). */
     aside: v.optional(v.pipe(v.array(v.pipe(v.string(), v.regex(/^c\d{1,2}$/u))), v.maxLength(48))),
     /**

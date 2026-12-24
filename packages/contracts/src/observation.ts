@@ -25,7 +25,6 @@ export {
   type ValueShape,
   builtInLoginSlots,
   customFieldSlotDescriptions,
-  slotsForPage,
 } from "./observation/slots";
 export {
   splitCodeInputs,

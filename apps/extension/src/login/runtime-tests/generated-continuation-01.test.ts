@@ -587,6 +587,40 @@ describe("continuing a generated recipe after its final advance (ADR 0018)", () 
     expect(service.generate).toHaveBeenCalledTimes(1);
     expect(service.generate.mock.calls[0]![0].slots.map((slot) => slot.id)).toEqual(["password"]);
   });
+  it.each([true, undefined])(
+    "offers the authenticator code only where the page does not say it was sent: %s",
+    async (codeSent) => {
+      onClick(() => {
+        fake.state.present = new Set(["email", "next", "password", "code", "login"]);
+        fake.state.signIn = { password: true };
+        const page = describedPage("/signin", [
+          { id: "c1", role: "password", target: target("password"), label: "Password" },
+          { id: "c2", role: "text", target: target("code"), autocomplete: "one-time-code" },
+          { id: "c3", role: "button", target: target("login"), label: "Log in" },
+        ]);
+        fake.state.extracted = { login: { ...page, ...(codeSent ? { codeSent } : {}) } };
+      });
+      const service = generation();
+      const h = start(service);
+      const original = h.store.handle.getMockImplementation()!;
+      h.store.handle.mockImplementation(async () => {
+        const response = await original();
+        if (response.ok)
+          response.catalog.connections[0]!.items[0]!.fields.push({
+            id: "login.totp-code",
+            label: "Verification code",
+            name: null,
+            kind: "otp",
+          });
+        return response;
+      });
+      expect(await h.hello()).toEqual({ ok: true });
+      await until(() => service.generate.mock.calls.length === 1);
+      expect(service.generate.mock.calls[0]![0].slots.map((slot) => slot.id)).toEqual(
+        codeSent ? ["password"] : ["password", "totp"],
+      );
+    },
+  );
   it("sends the page only once it has loaded and shows the password input", async () => {
     let h!: ReturnType<typeof harness>;
     // The email form goes; the password input shows, or the page finishes loading, later.

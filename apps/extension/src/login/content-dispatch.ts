@@ -34,6 +34,7 @@ import { listChoice } from "../page/account-list";
 import { listedAccounts, listsAccounts, logOnly } from "./no-input-offer";
 import { entryElementRefusal, entryHosts, showsSignUp } from "../page/entry";
 import { pageAsksForCode } from "../page/code-step";
+import { saysCodeSent } from "../page/code-page";
 import { pageSigns, showsOnlyOwnCode } from "../page/sign-in-state";
 import { sendMessage } from "../messaging/protocol";
 import { acceptsSecret, maskedSecret } from "./inputs";
@@ -616,6 +617,10 @@ export function createContentListener(context: ContentSession) {
                   : command.page === "logout"
                     ? extractLogoutObservation(document)
                     : extractSignedInObservation();
+        // The description of a sign-in page carries no text near its code field, so whether
+        // the page says the code was sent is read here (ADR 0027 amendment of 2026-12-24).
+        if (command.page === "login" && (result as { ok: boolean }).ok && saysCodeSent(document))
+          result = { ...(result as object), codeSent: true };
         // A page described without a field says why, for the log (ADR 0019).
         if (
           command.page !== "entry" &&

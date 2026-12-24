@@ -355,6 +355,39 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
       },
     );
   });
+  describe("the authenticator code's slot (ADR 0027 amendment of 2026-12-24)", () => {
+    const codePage = observation("/signin", [
+      { id: "c1", role: "text", target: target("code"), autocomplete: "one-time-code" },
+      { id: "c2", role: "button", target: target("go"), label: "Verify" },
+    ]);
+    it.each([
+      ["offered on a page that does not say its code was sent", {}, true],
+      ["not offered on a page that says so", { codeSent: true }, false],
+    ])("is %s", async (_label, page, offered) => {
+      fake.state.extracted = { login: { ...codePage, ...page } };
+      const service = { ...generation(), available: vi.fn(async (): Promise<true> => true) };
+      const h = harness(
+        { siteDefaults: [], bindings: [] },
+        {
+          allowedOrigins: [],
+          uris: async () => ({ ok: true as const, data: uriMatch() }),
+          username: true,
+          custom: [],
+          generation: service,
+        },
+      );
+      editFields(h, (fields) => [
+        ...fields,
+        { id: "login.totp-code", label: "Verification code", name: null, kind: "otp" },
+      ]);
+      h.recipes.recipe.mockResolvedValue(undefined);
+      h.recipes.starts.mockResolvedValue(startsOf([]));
+      expect(await h.signIn()).toEqual({ ok: false, reason: "generating" });
+      await vi.waitFor(() => expect(service.generate).toHaveBeenCalledTimes(1));
+      const kinds = service.generate.mock.calls[0]![0].slots.map((slot) => slot.kind);
+      expect(kinds.includes("one-time-code")).toBe(offered);
+    });
+  });
   describe("passkey-only generation eligibility", () => {
     it("does not run the passkey button as a password fallback for a password-only item", async () => {
       const only = parseLoginRecipe({
