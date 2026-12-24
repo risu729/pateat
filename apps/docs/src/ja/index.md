@@ -28,8 +28,8 @@ features:
     details: Pateat は、パスワード、カスタムフィールド、ワンタイムコード、カード番号などの個人情報を入力し、保管庫に保存したパスキーでサインインします。バックグラウンドのタブでも動きます。
 ---
 
-::: warning まだリリースしていません
-Pateat は開発中です。ダウンロードできるリリースはまだなく、一部は Bitwarden クラウドのアカウント 1 つでしか試していません。何を確認済みかは[実装計画](https://github.com/risu729/pateat/blob/main/docs/plan.md)（英語）にあります。
+::: warning 初期のリリースです
+Pateat は開発中で、一部は Bitwarden クラウドのアカウント 1 つでしか試していません。何を確認済みかは[実装計画](https://github.com/risu729/pateat/blob/main/docs/plan.md)（英語）にあります。
 :::
 
 ## Pateat がすること {#what-pateat-does}

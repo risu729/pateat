@@ -1,8 +1,6 @@
 # インストール
 
-::: warning まだリリースしていません
-Pateat のリリースはまだ公開しておらず、リリースの形式も決まっていません。以下の手順は、[GitHub Releases](https://github.com/risu729/pateat/releases) の ZIP ファイルを、パッケージ化されていない拡張機能として Chrome に読み込むことを前提にしています。それまでは[ソースからビルド](#build-from-source)してください。
-:::
+Pateat は [GitHub Releases](https://github.com/risu729/pateat/releases) で ZIP ファイルとして配布しています。パッケージ化されていない拡張機能として Chrome に読み込みます。[ソースからビルド](#build-from-source)することもできます。
 
 ## 必要なもの {#requirements}
 
@@ -13,7 +11,7 @@ Pateat のリリースはまだ公開しておらず、リリースの形式も�
 
 ## リリースをインストールする {#install-a-release}
 
-1. [GitHub Releases](https://github.com/risu729/pateat/releases) のリリースから Chrome 用の ZIP ファイルをダウンロードします。
+1. [GitHub Releases](https://github.com/risu729/pateat/releases) の最新のリリースから `pateat-<version>-chrome.zip` をダウンロードします。並んでいる `pateat-<version>-managed.crx` は、保管庫をホストから受け取る管理されたブラウザー専用で、自分の Chrome には使いません。
 2. 残しておくフォルダーに展開します。Chrome は起動のたびにそのフォルダーから拡張機能を読み込むので、削除や移動はしないでください。
 3. `chrome://extensions` を開き、右上の **デベロッパー モード** をオンにします。
 4. **パッケージ化されていない拡張機能を読み込む** を押し、展開したフォルダー（`manifest.json` があるフォルダー）を選びます。

@@ -1,6 +1,6 @@
 # Contributing
 
-Pateat is in development and not released. This page is for anyone, people or
+Pateat is in development. This page is for anyone, people or
 agents, who reports a problem: check first whether the behaviour is intended,
 then report it in the format below. Code changes follow [AGENTS.md](AGENTS.md)
 and

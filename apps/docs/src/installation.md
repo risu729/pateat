@@ -1,12 +1,9 @@
 # Installation
 
-::: warning Not released yet
-No Pateat release has been published, and how releases are packaged is not
-decided yet. The steps below assume a ZIP file on
-[GitHub Releases](https://github.com/risu729/pateat/releases), loaded into
-Chrome as an unpacked extension. Until then,
+Pateat is released as a ZIP file on
+[GitHub Releases](https://github.com/risu729/pateat/releases) that you load into
+Chrome as an unpacked extension. You can also
 [build it from source](#build-from-source).
-:::
 
 ## Requirements
 
@@ -39,8 +36,10 @@ Chrome as an unpacked extension. Until then,
 
 ## Install a release
 
-1. Download the Chrome ZIP file from the release on
-   [GitHub Releases](https://github.com/risu729/pateat/releases).
+1. Download `pateat-<version>-chrome.zip` from the latest release on
+   [GitHub Releases](https://github.com/risu729/pateat/releases). The
+   `pateat-<version>-managed.crx` file beside it is only for managed browsers
+   that get their vault from a host, not for your own Chrome.
 2. Extract it into a folder that you keep. Chrome loads the extension from that
    folder each time it starts, so do not delete or move it.
 3. Open `chrome://extensions` and turn on **Developer mode** in the top-right

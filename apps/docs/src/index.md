@@ -38,9 +38,9 @@ features:
       background tabs.
 ---
 
-::: warning Not released yet
-Pateat is in development. There is no release to download yet, and some parts
-have only been tested with one Bitwarden Cloud account. The
+::: warning Early release
+Pateat is in development, and some parts have only been tested with one
+Bitwarden Cloud account. The
 [implementation plan](https://github.com/risu729/pateat/blob/main/docs/plan.md)
 lists what has been verified.
 :::
