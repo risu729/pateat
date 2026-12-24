@@ -1,5 +1,7 @@
 import { uncovered } from "./card-covered";
+import { shadowsOf } from "./card-paint";
 import {
+  alphaOf,
   type Box,
   drawnOpacity,
   drawnThrough,
@@ -76,9 +78,40 @@ function faintBy(element: Element, view: Window): CardControlFaint | undefined {
       element.type !== "checkbox");
   if (!text) return undefined;
   const style = view.getComputedStyle(element);
-  if (transparent(style.color)) return "text-color";
-  if (transparent(style.getPropertyValue("-webkit-text-fill-color"))) return "text-fill-color";
-  return undefined;
+  if (textDrawn(style)) return undefined;
+  return transparent(style.color) ? "text-color" : "text-fill-color";
+}
+
+/** The most a text shadow that draws an input's glyphs is blurred, in CSS pixels. */
+const MAX_TEXT_SHADOW_BLUR_PX = 1;
+/** The farthest a text shadow that draws an input's glyphs lies from them, in CSS pixels. */
+const MAX_TEXT_SHADOW_OFFSET_PX = 4;
+
+/**
+ * Whether an input of computed `style` draws the glyphs of its text: filled by its
+ * `-webkit-text-fill-color` (which Chromium computes from `color` when the page sets none,
+ * and which fills the glyphs in its place when the page does, so a transparent `color`
+ * alone hides nothing), outlined by a `-webkit-text-stroke` of at least
+ * {@link MIN_CARD_INPUT_OPACITY}, or drawn by a sharp `text-shadow` that close and that
+ * opaque, as a page that hides the caret with `color: transparent; text-shadow: 0 0 0 #000`
+ * does.
+ */
+function textDrawn(style: CSSStyleDeclaration): boolean {
+  if (!transparent(style.getPropertyValue("-webkit-text-fill-color"))) return true;
+  const stroke = Number.parseFloat(style.getPropertyValue("-webkit-text-stroke-width"));
+  if (
+    stroke > 0 &&
+    alphaOf(style.getPropertyValue("-webkit-text-stroke-color")) >= MIN_CARD_INPUT_OPACITY
+  )
+    return true;
+  return (shadowsOf(style.textShadow) ?? []).some(
+    (shadow) =>
+      !shadow.inset &&
+      shadow.alpha >= MIN_CARD_INPUT_OPACITY &&
+      shadow.blur <= MAX_TEXT_SHADOW_BLUR_PX &&
+      Math.abs(shadow.x) <= MAX_TEXT_SHADOW_OFFSET_PX &&
+      Math.abs(shadow.y) <= MAX_TEXT_SHADOW_OFFSET_PX,
+  );
 }
 
 /**

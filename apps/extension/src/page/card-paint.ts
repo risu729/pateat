@@ -76,7 +76,7 @@ type Shadow = {
  * The shadows of a computed `box-shadow`, as Chromium computes each: its colour, its
  * lengths, then `inset`. `undefined` when one cannot be read.
  */
-function shadowsOf(boxShadow: string): Shadow[] | undefined {
+export function shadowsOf(boxShadow: string): Shadow[] | undefined {
   if (boxShadow === "none" || boxShadow === "") return [];
   const shadows: Shadow[] = [];
   // Commas between shadows, not those inside a colour function.

@@ -2027,8 +2027,16 @@ when the person presses **Fill** there; the
   those of every element around it as the page draws it (the flat tree: across
   shadow roots, and from an element of a host's own tree through the slot that
   shows it to the elements of the shadow tree around that slot) are multiplied,
-  never through an SVG filter (`filter: url()`) or a mask image, its text not
-  fully transparent (`color` or `-webkit-text-fill-color`), at least 8 by 8 CSS
+  never through an SVG filter (`filter: url()`) or a mask image, its text's
+  glyphs drawn: by a `-webkit-text-fill-color` not fully transparent (which
+  Chromium computes from `color` when the page sets none, so a transparent
+  `color` with an opaque fill colour shows its text), by a `-webkit-text-stroke`
+  of some width at an alpha of at least 0.5, or by a `text-shadow` of that alpha
+  blurred at most 1 and offset at most 4 CSS pixels each way, as a page that
+  hides the caret with `color: transparent; text-shadow: 0 0 0 #000` does
+  (Oracle's CyberSource card number input, 2026-12-24, has a transparent
+  `color`; before, a transparent `color` refused it whatever drew the
+  glyphs), at least 8 by 8 CSS
   pixels inside the viewport once its own `clip-path` or `clip` and the elements
   around it clip it (an `inset()` or `rect()` measured, any other shape cutting
   to its element's box), its centre inside the viewport, and clicks at that
