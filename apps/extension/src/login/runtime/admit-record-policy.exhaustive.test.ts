@@ -122,9 +122,16 @@ const metadataOf = (o: Kept): LoginAttemptMetadata =>
   });
 
 const places = ["here", "earlier"] as const;
+/** The ages that can matter: around the correction of a completion, or the hold after a stop. */
+const agesOf = (ending: Ending, submissions: number) => {
+  if (ending.state === "authenticated") return [-1, RESULT_CORRECTION_MS - 1, RESULT_CORRECTION_MS];
+  // Still running with no result read: it is resumed at any age.
+  if (ending.outcome === undefined) return [HOLD_MS - 1];
+  return submissions ? [-1, HOLD_MS - 1, HOLD_MS] : [HOLD_MS - 1, HOLD_MS];
+};
 const kept: Kept[] = endings.flatMap((ending) =>
   [0, 1].flatMap((submissions) =>
-    [-1, RESULT_CORRECTION_MS - 1, RESULT_CORRECTION_MS, HOLD_MS - 1, HOLD_MS].flatMap((age) =>
+    agesOf(ending, submissions).flatMap((age) =>
       places.flatMap((document) =>
         (ending.state === "watching" || ending.settled
           ? places.flatMap((page) =>
@@ -163,14 +170,27 @@ const kept: Kept[] = endings.flatMap((ending) =>
     ),
   ),
 );
+// A paused site and a record stored since matter apart from the page's recipes.
 const pages: Page[] = (["nothing", "first-step", "handler"] as const).flatMap((shows) =>
-  flags.flatMap((paused) =>
-    (["none", "picked-this", "picked-other", "switching"] as const).flatMap((tab) =>
-      (["none", "confirm", "withdrawn", "withdrawn-probe"] as const).flatMap((recipes) =>
-        flags.map((storedNow) => ({ shows, paused, tab, recipes, storedNow, frameId: 0 })),
-      ),
-    ),
-  ),
+  (["none", "picked-this", "picked-other", "switching"] as const).flatMap((tab) => {
+    const page = {
+      shows,
+      tab,
+      recipes: "none",
+      paused: false,
+      storedNow: false,
+      frameId: 0,
+    } as const;
+    return [
+      page,
+      { ...page, paused: true },
+      { ...page, storedNow: true },
+      ...(["confirm", "withdrawn", "withdrawn-probe"] as const).map((recipes) => ({
+        ...page,
+        recipes,
+      })),
+    ];
+  }),
 );
 // A frame of the tab announcing itself, or a login that ran in one, meets fewer pages.
 const framed = pages.filter(

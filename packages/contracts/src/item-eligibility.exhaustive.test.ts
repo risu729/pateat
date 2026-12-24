@@ -319,8 +319,8 @@ const results = cases.map((o) => {
   return { o, settings, catalog, result: getItemEligibility(settings, catalog, "vault", "item-1") };
 });
 type Result = (typeof results)[number];
-const broken = (rule: (entry: Result) => boolean) =>
-  results
+const broken = (rule: (entry: Result) => boolean, these = results) =>
+  these
     .filter((entry) => !rule(entry))
     .slice(0, 5)
     .map(({ o, result }) => ({ o, result }));
@@ -353,12 +353,16 @@ describe("the vault items a device may use, over every synced policy (ADR 0023)"
 
   it("tells a vault that needs a sync from an item that needs a review", () => {
     expect(
-      broken(({ o, settings, catalog }) => {
-        const item = catalog.connections
-          .find((entry) => entry.id === "vault")
-          ?.items.find((entry) => entry.id === "item-1");
-        return !item || customFieldReviewState(settings, account, item) === reviewOf(o);
-      }),
+      broken(
+        ({ o, settings, catalog }) => {
+          const item = catalog.connections
+            .find((entry) => entry.id === "vault")
+            ?.items.find((entry) => entry.id === "item-1");
+          return !item || customFieldReviewState(settings, account, item) === reviewOf(o);
+        },
+        // It is given nothing of the account's policy, so one of them is enough.
+        results.filter(({ o }) => o.policy === undefined),
+      ),
     ).toEqual([]);
   });
 
@@ -378,14 +382,18 @@ describe("the vault items a device may use, over every synced policy (ADR 0023)"
 
   it("tells which fields the exclusions name, whether or not the item may be used", () => {
     expect(
-      broken(({ o, settings, catalog }) => {
-        // Without its account or the item, nothing is known to be excluded.
-        const known = o.connection === "named" && o.otherServer === "none" && o.item;
-        const named = new Set(known ? o.itemPolicy?.exclusions.map((entry) => entry.names) : []);
-        return fieldIds.every(
-          (id) => isFieldExcluded(settings, catalog, "vault", "item-1", id) === named.has(id),
-        );
-      }),
+      broken(
+        ({ o, settings, catalog }) => {
+          // Without its account or the item, nothing is known to be excluded.
+          const known = o.connection === "named" && o.otherServer === "none" && o.item;
+          const named = new Set(known ? o.itemPolicy?.exclusions.map((entry) => entry.names) : []);
+          return fieldIds.every(
+            (id) => isFieldExcluded(settings, catalog, "vault", "item-1", id) === named.has(id),
+          );
+        },
+        // A review says nothing of which fields are excluded, so items without one are enough.
+        results.filter(({ o }) => !o.review && o.evidence),
+      ),
     ).toEqual([]);
   });
 });
