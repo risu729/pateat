@@ -8,12 +8,19 @@ import type { RecludatHost } from "./recludat-session";
 const ENDPOINT = "http://pateat.invalid/vault";
 
 const servers = { us: "cloud-us", eu: "cloud-eu" } as const;
-const sessionSchema = v.strictObject({
+const sessionEntries = {
   connectionId: accountSchema.entries.connectionId,
   userId: accountSchema.entries.userId,
   keyGeneration: v.string(),
-  region: v.picklist(["us", "eu"]),
-});
+};
+/** Recludat names Bitwarden's cloud by its region and a Vaultwarden server by its origin. */
+const sessionSchema = v.union([
+  v.strictObject({ ...sessionEntries, region: v.picklist(["us", "eu"]) }),
+  v.strictObject({
+    ...sessionEntries,
+    server: v.pipe(v.string(), v.startsWith("https://"), accountSchema.entries.server),
+  }),
+]);
 const replySchema = v.strictObject({ reply: v.nullable(v.string()) });
 const repliesSchema = v.strictObject({ replies: v.nullable(v.array(v.string())) });
 const openedSchema = v.variant("kind", [
@@ -71,12 +78,14 @@ export async function connectRecludat({
     }
   }
 
-  const { region, ...account } = await ask(sessionSchema, { op: "session" }, start);
+  const session = await ask(sessionSchema, { op: "session" }, start);
+  const { connectionId, userId, keyGeneration } = session;
+  const account = { connectionId, userId, keyGeneration };
   initSync({ module });
 
   return {
     ...account,
-    server: servers[region],
+    server: "region" in session ? servers[session.region] : session.server,
     async scan(previous, signal) {
       const opened = await ask(openedSchema, { op: "scan", previous }, signal);
       if (opened.kind === "unchanged") return opened;
