@@ -593,6 +593,11 @@ type Refusal = {
   /** Automatic login of the site is paused; the candidates are offered (ADR 0062). */
   paused?: true;
   noUriMatch?: true;
+  /**
+   * For `vault-unavailable`, a value-free code for why, for the log (`unsearchedCode`), or
+   * `site-default-account-unknown`.
+   */
+  detail?: string;
 };
 
 export type Authorized = {

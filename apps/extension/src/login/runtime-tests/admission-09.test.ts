@@ -417,13 +417,23 @@ describe("production login document admission", () => {
       expect(h.fields).not.toHaveBeenCalled();
     });
     it("does not choose while the vault account is unknown", async () => {
+      const report = vi.fn<(report: LoginReport) => void>();
       const h = harness(unsaved, {
         allowedOrigins: [],
         uris: async () => ({ ok: true, data: uriMatch() }),
+        report,
       });
       h.snapshot.userId = undefined;
       expect(await h.hello()).toEqual({ ok: false, reason: "vault-unavailable" });
       expect(h.fields).not.toHaveBeenCalled();
+      // The log says why the connection was not searched (RC 2026-12-24).
+      expect(report).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: "refused",
+          reason: "vault-unavailable",
+          detail: "account-unknown",
+        }),
+      );
     });
   });
   describe("with a saved account choice and a synced binding", () => {

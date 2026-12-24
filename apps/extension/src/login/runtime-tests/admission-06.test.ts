@@ -786,12 +786,19 @@ describe("production login document admission", () => {
         "item-uri-unevaluated",
         {},
       ],
-      ["the vault is locked", vaultFailure("crypto-locked"), "vault-unavailable", {}],
+      // RC 2026-12-24: a refusal on Resend said nothing of which connection or why.
+      [
+        "the vault is locked",
+        vaultFailure("crypto-locked"),
+        "vault-unavailable",
+        { detail: "crypto-locked" },
+      ],
     ])("refuses before any field read when %s", async (_name, answer, reason, logged) => {
       const report = vi.fn<(report: LoginReport) => void>();
       const h = harness(unsaved, { allowedOrigins: [], uris: async () => answer, report });
       expect(await h.hello()).toEqual({ ok: false, reason });
-      // The log says how many accounts could answer, or that no vault item matched.
+      // The log says how many accounts could answer, that no vault item matched, or why a
+      // vault could not be searched.
       expect(report).toHaveBeenCalledWith({ type: "refused", tabId: 1, origin, reason, ...logged });
       expect(h.fields).not.toHaveBeenCalled();
       expect(executes()).toEqual([]);
