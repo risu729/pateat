@@ -214,7 +214,7 @@ export const attemptMetadataSchema = v.pipe(
      */
     stopJudged: v.optional(v.literal(true)),
     /**
-     * The login went back to a click left to the person once its CAPTCHA passed by itself
+     * The login went back to a click left to the person once its CAPTCHA passed
      * (`CAPTCHA_PASSED`, ADR 0029, S4): at most once per attempt.
      */
     captchaPressed: v.optional(v.literal(true)),

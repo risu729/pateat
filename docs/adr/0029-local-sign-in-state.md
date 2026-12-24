@@ -232,8 +232,8 @@ subagent, then answered 04:51 and 04:54 UTC):
     (`g-recaptcha-response`, `h-captcha-response`, `cf-turnstile-response`)
     holds a token yet, the form stays filled and the button is not pressed
     (owner, 20:23 UTC): the person solves the CAPTCHA and presses it (or Pateat
-    presses it once when the CAPTCHA passed by itself, amendment of 2026-12-19
-    below). The login then waits as for a held click
+    presses it once when the CAPTCHA passed, amendments of 2026-12-19 and
+    2026-12-24 below). The login then waits as for a held click
     ([ADR 0027](0027-per-account-login-routes.md)): while the button shows, the
     page is neither judged nor settled for up to ten minutes (`CAPTCHA_WAIT_MS`;
     two minutes before the amendment of 2026-12-19 below), then the login ends
@@ -1824,7 +1824,8 @@ Decision (the owner's choice; the details are an agent's):
   hidden tab and it reads passed (`login.state` reads no unsolved CAPTCHA: a
   token is there, or the widget went away) with the tab still hidden: one passed
   where the person can see the tab, as a checkbox they tick, is theirs to press,
-  and so is one whose tab was hidden only after it passed. Then, once the
+  and so is one whose tab was hidden only after it passed (the amendment of
+  2026-12-24 drops this hidden-tab reading). Then, once the
   click's target shows on the step's path as one pressable element
   (`clickable`), the login goes back to that click with `CAPTCHA_PASSED`, and
   its steps press it as any click: readiness, settings, the form's destination
@@ -1845,3 +1846,43 @@ Decision (the owner's choice; the details are an agent's):
   the click already ran.
 - The exhaustive walks of the attempt's events send `CAPTCHA_PASSED` in one walk
   of its own (a fill, then a click), so the other walks keep their size.
+
+## Amendment: a CAPTCHA the person solved (2026-12-24)
+
+The owner's Chrome on release build `9e7bc41`, 2026-12-24: a Zenn login after a
+sign-out pressed 「確認コードを送信」 at 03:52:50 UTC, and the button was left
+to the person beside an unsolved Turnstile (`captcha-shown`). The owner ticked
+the checkbox with the tab in front and it showed Success, but Pateat did not
+press the button: the amendment of 2026-12-19 left a CAPTCHA passed in a shown
+tab to the person. The code was sent only at 03:59:30, after the person had
+waited. The owner (03:54:49 UTC): 「zennは押したけど確認コードの送信は自動で
+やってくれなかったよ」, read with their words of 2026-12-19 (「通らなくても
+エラーにならずに人の介入？を待つようにしてねってことね。で、その後も続くように」):
+the login should go on by itself once the CAPTCHA passed, whoever passed it.
+
+Decision (the owner's ask; the details are an agent's):
+
+- A CAPTCHA passed counts the same whether it passed by itself or the person
+  solved it, and whether the tab was hidden or shown: once the held wait read it
+  unsolved and then reads it passed, and the click's target shows on the step's
+  path as one pressable element, the login goes back to that click with
+  `CAPTCHA_PASSED` as the amendment of 2026-12-19 describes. The hidden-tab
+  reading is gone.
+- Everything else of the amendment of 2026-12-19 holds: once per login
+  (`captchaPressed`), one more submission in the budget, a CAPTCHA that comes
+  back or never passes left to the person for up to ten minutes, and a login at
+  its budget's cap left waiting.
+- The person may press the button themselves as soon as they solved the
+  CAPTCHA, now that the tab may be in front of them. Pateat does not press, for
+  the rest of the wait, once the person pressed the form's submit button or
+  pressed Enter in it in the login's document after the wait last read the
+  CAPTCHA unsolved: the trusted step of the amendment of 2026-11-17 to ADR 0034,
+  read only in the top document and only on a form holding a shown identifier
+  or password input that is not empty. A press made while the CAPTCHA was still
+  unsolved sent nothing the site took and does not count. The step is read
+  before Pateat looks at the button and again just before the login goes back
+  to the click. A press that hides the button, disables it, moves the page or
+  resets the CAPTCHA ends or keeps the wait as before (ADR 0019). Not seen: a
+  press in the short time between that last reading and Pateat's own click, a
+  press of a control that is not the form's submit button, and one on a form
+  without such an input.
