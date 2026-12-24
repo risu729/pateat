@@ -10,7 +10,9 @@ adds session-only reuse. The
 [launch amendment](#amendment-launch-authorization-without-native-messaging-2026-12-23)
 removes Native Messaging. The
 [service amendment](#amendment-settings-recipes-and-codes-in-a-managed-browser-2026-12-23)
-gives a managed browser the ordinary service. This amends
+gives a managed browser the ordinary service. The
+[identity provider amendment](#amendment-signing-in-through-an-identity-provider-2026-12-24)
+lets it sign in through one. This amends
 [ADR 0001](0001-local-login-boundary.md),
 [ADR 0007](0007-existing-passkey-assertions.md) and
 [ADR 0021](0021-account-choice-outside-settings.md) for the managed backend
@@ -131,6 +133,37 @@ guest. An agent chose these details:
   same as for an ordinary device.
 - The per-minute request limit counts managed browsers apart from the owner's
   other devices. The spend stops of the owner apply to both together.
+
+### Amendment: Signing in through an identity provider (2026-12-24)
+
+The owner's choice above, that Pateat in Lustret's browser does the same as in
+ordinary Chrome, covers signing in through an identity provider
+([ADR 0026](0026-sign-in-through-identity-providers.md),
+[ADR 0085](0085-one-item-for-native-and-sso-login.md)). An agent chose these
+details:
+
+- The extension asks Recludat for the text of the site item's allowed `SSO`
+  fields, and compares usernames itself. The text and the usernames reach
+  neither the service nor a page, except where the ordinary flow already gives
+  the page a username. It never asks for a field the settings exclude.
+- These reads are not tied to a page, unlike every other read. One flow compares
+  both accounts while its tab is at either site, and neither account matches the
+  other's page. Each read still checks for a ready launch, the same registration
+  and the exact catalog it was chosen from. The flow checks its page, settings
+  and both items before and after.
+- A URL names an origin, so besides the site item's own username the extension
+  asks only for those of items that have this origin among their URIs or a URI
+  rule it cannot evaluate, such as a regular expression. A vault with hundreds
+  of such rules can exceed the read's 15 seconds, and then nothing is used.
+- A label names no account. Without a mapping saved in ordinary Chrome, which
+  syncs with the settings, no username is read. The method then waits for a
+  choice nobody makes, for at most ten minutes.
+- An item with the wanted username and origin and an excluded `SSO` field leaves
+  the search without an answer, even beside another match. The field could hold
+  a URL, which rules the account out, and is not read to find out. Ordinary
+  Chrome reads it locally. A saved mapping to another account still works.
+- Recludat's digest of an item's custom fields and the item's revision stand for
+  the encrypted item in the check that a running flow's item has not changed.
 
 ## Consequences
 

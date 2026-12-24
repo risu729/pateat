@@ -1,4 +1,4 @@
-import { createVaultSsoSource } from "../src/login/sso-vault";
+import { createVaultSsoSource, localSsoVaults } from "../src/login/sso-vault";
 import { ssoVaultNotices } from "../src/login/sso-notices";
 import type { SettingsChangeCause } from "@pateat/contracts";
 import { browser } from "wxt/browser";
@@ -546,7 +546,7 @@ export default defineBackground(() => {
     void signIns.add(tabId, { origin, ...(rpId === undefined ? {} : { rpId }) }).catch(() => {});
   let siteWaitAwake: ReturnType<typeof setInterval> | undefined;
   let passkeyActive: ((documentId: string) => boolean) | undefined;
-  const ssoSource = createVaultSsoSource(connections, () =>
+  const ssoSource = createVaultSsoSource(managed?.vault.sso ?? localSsoVaults(connections), () =>
     settings.handle({ version: 1, type: "settings.get" }),
   );
   // Bitwarden's re-prompt on a site that honours it, and for a card fill: the chooser window

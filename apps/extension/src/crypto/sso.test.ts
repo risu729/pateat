@@ -1,11 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  describeSsoMethods,
-  findSsoCandidates,
-  normalizeSsoUsername,
-  ssoUriOrigin,
-  type SsoWorkerState,
-} from "./sso";
+import { describeSsoMethods, findSsoCandidates, type SsoWorkerState } from "./sso";
+import { normalizeSsoUsername, ssoUriOrigin } from "./sso-item";
 import { customFieldsDigest, importDigestKey, withDigestKey } from "./custom-digest";
 import type { SsoMethod } from "./sso-wire";
 import { toBase64Url } from "@risu729/recludat-provider/webauthn";

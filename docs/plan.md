@@ -1537,8 +1537,9 @@ still open on 2026-10-11.
   [Issue 2190](https://github.com/risu729/pateat/issues/2190) tracks possible
   future delegation of that choice. The
   [managed build](architecture.md#the-managed-build) signs in on synthetic pages
-  in Chromium, also after a revoked vault, an interrupted sync, a new
-  enrollment, a replaced page and a stopped service worker. What it does not do
+  in Chromium, through an identity provider too, and also after a revoked vault,
+  an interrupted sync, a new enrollment, a replaced page and a stopped service
+  worker. What it does not do
   yet is listed there. Before it is used with a real account, inspect its
   dependency graph, permissions and logs, and check in a browser that a
   cancelled request ends its read and that passkeys act the same under those

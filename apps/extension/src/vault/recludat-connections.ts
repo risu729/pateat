@@ -143,6 +143,12 @@ export function createRecludatConnectionSet(hosts: readonly RecludatHost[]) {
       const raw = await session.client.catalog(signal);
       return admitCatalog(raw, session.account, { attempt: null, quarantinedItemIds: [] });
     },
+    /** One connection's reader for an SSO sign-in's comparisons, which have no page. Each read
+     * still names the exact catalog it belongs to, which the host checks again. */
+    reader(registered: readonly RecludatRegistration[], connectionId: string) {
+      checkRoster(registered);
+      return sessions.get(connectionId)?.client;
+    },
     backend({ current, ...options }: RecludatAttemptOptions<RecludatSetContext>) {
       return createRecludatAttempt({
         ...options,

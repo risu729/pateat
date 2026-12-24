@@ -36,6 +36,7 @@ import {
 } from "./recludat-connections";
 import { passkeyMatches } from "./recludat-passkeys";
 import type { RecludatHost } from "./recludat-session";
+import { createRecludatSso } from "./recludat-sso";
 import type { LiveUriMatcher } from "./site-candidates";
 
 type CatalogConnection = VaultCatalog["connections"][number];
@@ -47,7 +48,8 @@ export type RecludatLaunch = {
   connections: readonly RecludatRegistration[];
 };
 
-/** Runs `read` for at most as long as a login's operation is valid, then cancels it. */
+/** Runs `read` for at most as long as a login's operation is valid. What it leaves running at
+ * its end is cancelled, so it cannot hold up the reads after it. */
 async function limited<T>(read: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const limit = new AbortController();
   const expired = Promise.withResolvers<never>();
@@ -59,6 +61,7 @@ async function limited<T>(read: (signal: AbortSignal) => Promise<T>): Promise<T>
     return await Promise.race([expired.promise, read(limit.signal)]);
   } finally {
     clearTimeout(timer);
+    limit.abort();
   }
 }
 
@@ -82,7 +85,8 @@ function shareNext<T>(read: () => Promise<T>) {
 /**
  * What the ordinary login runtime needs from the managed vault: the settings store's
  * `catalog`, the page matcher `uris`, the value source `fields`, `usernames` for the
- * accounts compared with a page, and `passkeys` for the passkey runtime. The runtimes then
+ * accounts compared with a page, `passkeys` for the passkey runtime, and `sso` for a sign-in
+ * with an identity provider. The runtimes then
  * choose the account by the same rules and saved site defaults as with a local vault,
  * and stop when they do not name one. Every registered connection takes part, so one
  * that cannot be read stops the choice instead of leaving a false sole match.
@@ -339,12 +343,29 @@ export function createRecludatLogin({
       }, cancel),
   } satisfies PasskeyVault;
 
+  const sso = createRecludatSso({
+    async open({ id, snapshotId, userId }) {
+      const { ready, connections } = await launch();
+      const source = held.get(id);
+      if (
+        !ready ||
+        source?.snapshot.snapshotId !== snapshotId ||
+        source?.snapshot.userId !== userId
+      )
+        return undefined;
+      const client = set.reader(connections, id);
+      return source && client && { source, client };
+    },
+    read: remote,
+  });
+
   return {
     metadata: { catalog } satisfies MetadataProvider,
     uris,
     fields,
     usernames,
     passkeys,
+    sso,
     /** Whether the last `catalog` answer was made from this snapshot of the connection. */
     snapshotCurrent: (connectionId: string, snapshotId: string) =>
       held.get(connectionId)?.snapshot.snapshotId === snapshotId,
