@@ -291,7 +291,10 @@ function reviewOf(o: Case): ReturnType<typeof customFieldReviewState> {
   return o.evidence && o.review?.at === "newer" ? "vault-stale" : "review-required";
 }
 
-/** Why ADR 0023 lets the device use nothing of the item, or undefined when it may use it. */
+/**
+ * Why ADR 0023 lets the device use nothing of the item, or undefined when it may use it. The
+ * ADR gives the reasons, not which is told when several hold; that order is the one kept here.
+ */
 function refusal(o: Case): string | undefined {
   if (o.pending) return "vault-unavailable";
   if (o.connection === "missing") return "connection-missing";
@@ -373,14 +376,14 @@ describe("the vault items a device may use, over every synced policy (ADR 0023)"
     ).toEqual([]);
   });
 
-  it("calls a field of a usable item excluded exactly when it is not given", () => {
+  it("tells which fields the exclusions name, whether or not the item may be used", () => {
     expect(
-      broken(({ settings, catalog, result }) => {
-        if (!result.eligible) return true;
+      broken(({ o, settings, catalog }) => {
+        // Without its account or the item, nothing is known to be excluded.
+        const known = o.connection === "named" && o.otherServer === "none" && o.item;
+        const named = new Set(known ? o.itemPolicy?.exclusions.map((entry) => entry.names) : []);
         return fieldIds.every(
-          (id) =>
-            isFieldExcluded(settings, catalog, "vault", "item-1", id) !==
-            result.fieldIds.includes(id),
+          (id) => isFieldExcluded(settings, catalog, "vault", "item-1", id) === named.has(id),
         );
       }),
     ).toEqual([]);

@@ -48,9 +48,10 @@ type Kept = Ending & {
   /** How long ago it changed: a clock set back, a correction, a hold, and past both. */
   age: number;
   document: "here" | "earlier";
-  watch?: { page: "here" | "earlier"; over: boolean };
-  /** A click is in flight, which the page may have received. */
-  clicking: boolean;
+  /** Its watch goes on, ran out, or began later than the clock now says. */
+  watch?: { page: "here" | "earlier"; time: "live" | "ran-out" | "set-back" };
+  /** An operation is in flight, which the page may have received. */
+  operation: "none" | "click" | "fill";
   fillOnly: boolean;
   /** It was itself a restart after a challenge, or followed an account switch. */
   earlier: "none" | "restarted" | "switched";
@@ -95,11 +96,12 @@ const metadataOf = (o: Kept): LoginAttemptMetadata =>
     maxSubmissions: 1,
     retries: 0,
     maxRetries: 2,
-    ...(o.clicking
+    ...(o.operation !== "none"
       ? {
           operationId: "operation",
-          operationKind: "click",
+          operationKind: o.operation,
           operationEffect: "submit",
+          ...(o.operation === "fill" ? { mutationIntent: true } : {}),
           usedOperationIds: ["operation"],
         }
       : { usedOperationIds: [] }),
@@ -111,7 +113,7 @@ const metadataOf = (o: Kept): LoginAttemptMetadata =>
     ...(o.watch
       ? {
           watch: {
-            since: o.watch.over ? now - WATCH_MS : now,
+            since: { live: now, "ran-out": now - WATCH_MS, "set-back": now + 1 }[o.watch.time],
             documentId: pageId(o.watch.page),
             pages: 0,
           },
@@ -125,30 +127,36 @@ const kept: Kept[] = endings.flatMap((ending) =>
     [-1, RESULT_CORRECTION_MS - 1, RESULT_CORRECTION_MS, HOLD_MS - 1, HOLD_MS].flatMap((age) =>
       places.flatMap((document) =>
         (ending.state === "watching" || ending.settled
-          ? places.flatMap((page) => flags.map((over) => ({ page, over })))
+          ? places.flatMap((page) =>
+              (["live", "ran-out", "set-back"] as const).map((time) => ({ page, time })),
+            )
           : [undefined]
         ).flatMap((watch) =>
-          (ending.state === "blocked" ? flags : [inFlight.includes(ending.state)]).flatMap(
-            (clicking) =>
-              // A fill-only login never submits (ADR 0021 D).
-              (submissions || clicking || watch ? [false] : flags).flatMap((fillOnly) =>
-                (ending.outcome?.startsWith("challenge")
-                  ? (["none", "restarted", "switched"] as const)
-                  : (["none"] as const)
-                ).flatMap((earlier) =>
-                  [0, 1].map((frameId) => ({
-                    ...ending,
-                    submissions,
-                    age,
-                    document,
-                    ...(watch ? { watch } : {}),
-                    clicking,
-                    fillOnly,
-                    earlier,
-                    frameId,
-                  })),
-                ),
+          (ending.state === "blocked"
+            ? (["none", "click", "fill"] as const)
+            : inFlight.includes(ending.state)
+              ? (["click"] as const)
+              : (["none"] as const)
+          ).flatMap((operation) =>
+            // A fill-only login never submits (ADR 0021 D).
+            (submissions || operation !== "none" || watch ? [false] : flags).flatMap((fillOnly) =>
+              (ending.outcome?.startsWith("challenge")
+                ? (["none", "restarted", "switched"] as const)
+                : (["none"] as const)
+              ).flatMap((earlier) =>
+                [0, 1].map((frameId) => ({
+                  ...ending,
+                  submissions,
+                  age,
+                  document,
+                  ...(watch ? { watch } : {}),
+                  operation,
+                  fillOnly,
+                  earlier,
+                  frameId,
+                })),
               ),
+            ),
           ),
         ),
       ),
@@ -285,11 +293,12 @@ const finished = ({ record }: Result) =>
     record.outcome ?? "",
   );
 const topOnly = ({ record, page }: Result) => record.frameId === 0 && page.frameId === 0;
-const ranOut = ({ record }: Result) => record.watch?.over === true;
+/** Its watch ran out; a clock set back ends it too. */
+const ranOut = ({ record }: Result) => record.watch !== undefined && record.watch.time !== "live";
 /** Stopped by Pateat itself with nothing the page may have received (ADR 0022). */
 const byPateat = ({ record }: Result) =>
   record.state === "blocked" &&
-  !record.clicking &&
+  record.operation === "none" &&
   (["policy-changed", "value-mismatch", "retry-limit", "account-not-listed"].includes(
     record.outcome!,
   ) ||
@@ -334,7 +343,7 @@ describe("a tab's recorded login when a page announces itself", () => {
   it("ends a live watch only on a later page of its frame showing the first step (ADR 0027)", () => {
     expect(
       broken(
-        ({ record }) => record.watch?.over === false,
+        ({ record }) => record.watch?.time === "live",
         (entry) => {
           const { record, page } = entry;
           const back =
@@ -386,14 +395,17 @@ describe("a tab's recorded login when a page announces itself", () => {
         (entry) =>
           (ranOut(entry) || (ended(entry) && !finished(entry))) &&
           !entry.record.fillOnly &&
-          topOnly(entry),
+          // One that sent nothing is released in a frame too.
+          (topOnly(entry) || entry.record.submissions === 0),
         (entry) => {
           const { record, page } = entry;
           const later = record.document === "earlier";
           // An account switch's stop goes on with the switch.
           if (record.outcome === "account-switched") return "resume";
           if (record.submissions === 0) return byPateat(entry) && later ? "log-in" : "resume";
-          // Not in the page it stopped in, nor in the one its watch began in.
+          // Not in the page it stopped in, unless a watch that began in another page had
+          // followed it there. Going back from there to the page the watch began in opens
+          // another document than the record's, so it counts as any later page.
           if (!later && record.watch?.page !== "earlier") return "resume";
           // While it holds the site it is resumed; a clock set back ends the hold.
           if (!byPateat(entry) && record.age >= 0 && record.age < HOLD_MS) return "resume";
