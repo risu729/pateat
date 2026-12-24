@@ -700,16 +700,17 @@ set to the ordinary login runtime. It supplies what the local vault does:
 - `fields` reads one value for a step of a running login. The runtime passes
   the login's page with the request, and the source checks it again before and
   after the exchange. Requests from anywhere else get no value yet. Examples are
-  a fill of personal details or a card, the popup's **Fill** and a page
-  description that hides usernames.
+  a fill of personal details or a card, the popup's **Fill** and the shape of a
+  custom field that is offered for a new recipe.
 - [`sso`](../apps/extension/src/vault/recludat-sso.ts) reads the `SSO` fields
   and usernames that a sign-in through an identity provider compares. These
   reads have no page to check.
 - `usernames` reads the usernames of the accounts that match a page together,
   also before a login starts. The runtime uses it where it chooses an account by
   what the page shows: a value the page set in its username input, a chooser's
-  list and a verification page. One connection answers up to 32 in one exchange
-  with
+  list and a verification page. It also hides them from a page that it sends for
+  a recipe or a judgement. When one of them cannot be read, the page is not
+  sent. One connection answers up to 32 in one exchange with
   [two provider syncs](https://github.com/risu729/recludat/blob/main/docs/research/managed-comparison.md),
   where single reads took two each. The page, settings and every enabled
   connection are checked again before any username is compared. If one
@@ -799,6 +800,10 @@ between and during logins:
 synthetic identity provider, once from a URL and once from a label with a saved
 provider account.
 
+[One more test](../tests/extension/managed-generation.spec.ts) has a new site
+analysed by a stand-in for Claude and signs in with the resulting recipe. The
+username is hidden from both pages that are sent.
+
 These cases are not done yet:
 
 - Recludat signs neither a `conditional` request, as of a passkey autofill, nor
@@ -814,9 +819,10 @@ These cases are not done yet:
 - Recludat refuses to read a custom field whose value is missing, not only
   empty. An item with such an `SSO` field cannot sign in through a provider or
   be the provider's account.
-- No login recipe is generated for a new site. The reads of the usernames to
-  hide in its page name no page to check, so they are refused and the page is
-  not sent.
+- A page is sent for neither a recipe nor a judgement while the username of an
+  account that does not match the page's own URL would have to be hidden from
+  it. This happens when an item matches only a frame of the page, or when a
+  login ends on a page that its own item does not match.
 - No automatic test runs the build in Lustret's container. In a local trial on
   2026-12-23, the CRX of a
   [release dry run](https://github.com/risu729/pateat/actions/runs/51458888275)

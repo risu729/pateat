@@ -177,7 +177,7 @@ export async function askContinuation(
           field.count === offer.reference.count,
       ),
   );
-  const usernames = await readUsernames(rt, pageOrigin, usernameReads(rt, scope));
+  const usernames = await readUsernames(rt, run.live, usernameReads(rt, scope));
   const shape = usernames && usernameShape(rt, scope, usernames);
   // The page after an `advance` step can show the identifier just entered.
   const hidden = hideUsernames(rt, observation, usernames, run.live, aside);

@@ -25,7 +25,6 @@ import { type GenerationHold } from "./report";
 import { catalogItems, generationSlots, offersGenerationField, logCode } from "./steps";
 import { listedBrowserSite, pauseOf } from "./pause";
 import { skipGeneration } from "./generation";
-import { readUsernames, usernameShape } from "./markers";
 import { manualPending } from "./manual-scope";
 import { confirmPickFor } from "./confirm-pick-scope";
 import { handoffOn } from "./sso/handoff";
@@ -493,14 +492,14 @@ export async function pausedMeanwhile(
  * 0010, ADR 0027). Never a value, an item name or a binding. `offers` names each custom
  * slot's field. None while the item cannot be read or may not be used. On the `passkey`
  * route, which reads no vault value (ADR 0027), the slots carry no shapes (`route`).
- * `known` gives the username's shape from a read the caller already made.
+ * `known` gives the username's shape, from the read that hid the username in the page.
  */
 export async function judgeSlots(
   rt: Runtime,
   pageOrigin: string,
   login: Pick<LoginAccount, "connectionId" | "itemId">,
   route: LoginRoute | undefined,
-  known?: { usernameShape: ValueShape | undefined },
+  known: { usernameShape: ValueShape | undefined },
 ): Promise<{ slots: SemanticSlot[]; offers: CustomFieldOffer[] }> {
   const none = { slots: [], offers: [] };
   const snapshot = await rt.settings
@@ -536,14 +535,7 @@ export async function judgeSlots(
   };
   const plain = () => scope.offers.map((offer) => offer.slot);
   if (route === "passkey") return { slots: [...scope.slots, ...plain()], offers: scope.offers };
-  let shape = known?.usernameShape;
-  if (!known) {
-    const usernames = await readUsernames(rt, pageOrigin, usernameReads(rt, scope)).catch(
-      () => undefined,
-    );
-    shape = usernames && usernameShape(rt, scope, usernames);
-    usernames?.fill("");
-  }
+  const shape = known.usernameShape;
   const custom = await customSlots(rt, pageOrigin, scope).catch(plain);
   return {
     slots: [

@@ -425,7 +425,7 @@ export async function generateEntryFor(
     }
     // The matching items' usernames never reach the service, as on every page sent: a
     // signed-out page may still greet a remembered account (owner 2026-10-23 11:48 UTC).
-    const usernames = await readUsernames(rt, live.document.origin, usernameReads(rt, matched));
+    const usernames = await readUsernames(rt, live, usernameReads(rt, matched));
     const hidden = hideUsernames(rt, accepted.observation, usernames, live);
     if (rt.documents.get(key) !== live) return;
     if ("reason" in hidden) {

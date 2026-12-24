@@ -518,7 +518,7 @@ export async function sendRepair(
   // matching item's username, or all of them beside a control for another account.
   let hidden: string[] = [];
   if (kind === "list" && page.names?.length) {
-    const listed = await listedNames(rt, live.document.origin, scope!, page.names, rawPath(live));
+    const listed = await listedNames(rt, live, scope!, page.names, rawPath(live));
     if (rt.documents.get(key) !== live) return undefined;
     if (listed.inPath || (!listed.names.length && !page.other)) {
       log("skipped", "no-listed-account");

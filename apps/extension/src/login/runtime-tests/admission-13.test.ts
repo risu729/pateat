@@ -6,6 +6,7 @@ import type { LoginPauses } from "../pause";
 import type { LoginGeneration } from "../runtime/deps";
 import type { LoginReport } from "../runtime/report";
 import type { PasskeyItem } from "../../passkeys/runtime";
+import { RemoteReadError, type PageUsernameSource } from "../vault";
 const fake = await vi.hoisted(async () => (await import("./browser-fake")).createBrowserFake());
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
 vi.stubEnv("MODE", "production");
@@ -222,6 +223,25 @@ describe("production login document admission", () => {
           expect.objectContaining({ reason: "no-listed-account" }),
         );
         expect(JSON.stringify(fake.state.messages)).not.toContain("risu@example.com");
+      });
+      it.each([
+        ["sends a list that names an item of a vault that is not local", "taro.yamada", true],
+        ["sends no such list while that vault cannot be read", undefined, false],
+      ])("%s", async (_label, username, sent) => {
+        const usernames = vi.fn<PageUsernameSource>(async (reads) => {
+          if (username === undefined) throw new RemoteReadError(false);
+          return reads.map(() => username);
+        });
+        const { service, h } = setup({ usernames });
+        expect(await h.hello({}, false)).toMatchObject({ generate: true });
+        expect(await listHello(h, ["taro.yamada", "Help"])).toMatchObject({
+          ok: false,
+          reason: sent ? "generating" : "recipe-not-found",
+        });
+        if (sent) await vi.waitFor(() => expect(service.generate).toHaveBeenCalledOnce());
+        else expect(service.generate).not.toHaveBeenCalled();
+        // Such a vault gives no single value outside a running login.
+        expect(h.fields).not.toHaveBeenCalled();
       });
       it("reads no list on a page whose path holds a matching item's username", async () => {
         const { service, h, generations } = setup();

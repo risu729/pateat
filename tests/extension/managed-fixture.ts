@@ -290,6 +290,23 @@ export async function publish(service: SyncService) {
     body: { version: 1, expectedRevision: 0, state: "active", recipe },
   });
   expect(published.status).toBe(200);
+  await publishSettings(service, [
+    {
+      recipeId: recipe.id,
+      origin: site,
+      ...account,
+      itemId,
+      itemName: "Synthetic",
+      slots: [
+        { slot: "account", field: "username" },
+        { slot: "password", field: "password" },
+      ],
+    },
+  ]);
+}
+
+/** Stores the settings that let Pateat use the synthetic account. */
+export async function publishSettings(service: SyncService, bindings: unknown[] = []) {
   const stored = await service.request("/v1/settings", {
     method: "PUT",
     body: {
@@ -305,19 +322,7 @@ export async function publish(service: SyncService) {
         excludedSites: [],
         passkeyBrowserSites: [],
         siteDefaults: [],
-        bindings: [
-          {
-            recipeId: recipe.id,
-            origin: site,
-            ...account,
-            itemId,
-            itemName: "Synthetic",
-            slots: [
-              { slot: "account", field: "username" },
-              { slot: "password", field: "password" },
-            ],
-          },
-        ],
+        bindings,
       },
     },
   });

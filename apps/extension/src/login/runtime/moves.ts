@@ -178,7 +178,7 @@ export async function judgeMove(
   const scope = await generationSlotsFor(rt, live).catch(() => undefined);
   const others = await readUsernames(
     rt,
-    document.origin,
+    live,
     scope
       ? usernameReads(rt, scope).filter(
           ({ connection, itemId }) =>

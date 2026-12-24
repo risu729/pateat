@@ -29,7 +29,7 @@ import {
 import { type Execution, type SignInReading } from "./types";
 import { report, send, current, change, spinning, spend } from "./attempt";
 import { generationSlotsFor, usernameReads, judgeSlots } from "./generation-scope";
-import { readUsernames, usernameShape, hideUsernames } from "./markers";
+import { alignedUsernames, usernameShape, hideUsernames } from "./markers";
 import { branchOf, pairedQuestions } from "./steps";
 import { type LoginReport } from "./report";
 import { pauseOf } from "./pause";
@@ -78,7 +78,9 @@ export function notJudged(
  * The usernames hidden from a judged page: those of the items that match it, as for a
  * page sent for generation, and the login's own account's even when it does not match
  * the page's URL, with the shape of the login's own (`usernameShape`) for the judge's
- * slots, so it is read once. `undefined` when one cannot be read.
+ * slots, so it is read once. `undefined` when one cannot be read. A remote vault reads no
+ * username of an item that does not match the page, so a login that ends on such a page is
+ * not judged with it.
  */
 export async function judgedUsernames(
   rt: Runtime,
@@ -108,19 +110,17 @@ export async function judgedUsernames(
   }
   const own = (read: (typeof reads)[number]) =>
     read.connection.id === connectionId && read.itemId === itemId;
-  const mine = await readUsernames(rt, run.live.document.origin, reads.filter(own));
-  if (!mine) return undefined;
-  const shape = usernameShape(rt, { complete: true }, mine);
-  const others = await readUsernames(
+  // The login's own first, all in one read.
+  const ordered = [...reads.filter(own), ...reads.filter((read) => !own(read))];
+  const values = await alignedUsernames(rt, run.live, ordered);
+  if (!values) return undefined;
+  const named = (value: string) => value !== "";
+  const shape = usernameShape(
     rt,
-    run.live.document.origin,
-    reads.filter((read) => !own(read)),
+    { complete: true },
+    values.slice(0, ordered.filter(own).length).filter(named),
   );
-  if (!others) {
-    mine.fill("");
-    return undefined;
-  }
-  return { usernames: [...mine, ...others], shape };
+  return { usernames: values.filter(named), shape };
 }
 
 /**

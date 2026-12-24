@@ -250,13 +250,7 @@ async function sendSignInPage(
   if (rt.documents.get(ctx.key) !== ctx.live) return refused("stale-document");
   const listed =
     scope && listing
-      ? await listedNames(
-          rt,
-          ctx.live.document.origin,
-          scope,
-          listing.names ?? [],
-          rawPath(ctx.live),
-        )
+      ? await listedNames(rt, ctx.live, scope, listing.names ?? [], rawPath(ctx.live))
       : undefined;
   if (rt.documents.get(ctx.key) !== ctx.live) return refused("stale-document");
   const sends = sendsPage(scope, listing, listed);

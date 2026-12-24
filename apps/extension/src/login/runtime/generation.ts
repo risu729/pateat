@@ -255,7 +255,7 @@ export async function generateFor(
       skipGeneration(rt, live, "no-account-field", "other");
       return;
     }
-    const usernames = await readUsernames(rt, live.document.origin, usernameReads(rt, scope));
+    const usernames = await readUsernames(rt, live, usernameReads(rt, scope));
     const shape = usernames && usernameShape(rt, scope, usernames);
     // A recipe's first page carries whether it shows the person signed in, read before
     // the usernames are dropped; a list, a chooser's branch and a later step's repair carry
