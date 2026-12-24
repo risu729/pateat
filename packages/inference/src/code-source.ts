@@ -29,9 +29,11 @@ import { createStructuredRole, type StructuredRoleConfig } from "./structured-ro
 // signing in to, when neither the site's domain, a learned sender nor a learned keyword ties
 // them. Clef answers first and Claude when Clef does not (ADR 0083). The caller replaces
 // every code and link of the subject and text with `[code]` and `[link]` before they reach a
-// role. With `yes`, Claude also quotes the words that name the site, which the extension
-// learns once the code signed in (ADR 0092, Learned senders and keywords); Clef gives none,
-// so while the site has no learned keyword the service asks Claude beside Clef.
+// role. Only Clef's `yes` answers the check: its low probability leaves the source to Claude
+// (ADR 0092, amendment of 2026-12-24). With `yes`, Claude also quotes the words that name
+// the site, which the extension learns once the code signed in (ADR 0092, Learned senders
+// and keywords); Clef gives none, so while the site has no learned keyword the service asks
+// Claude beside Clef.
 
 /** The check's verdict: only `yes` lets the source match. */
 export type CodeSourceVerdict = "yes" | "no" | "unclear";
@@ -195,10 +197,11 @@ export const codeSourceDecisionPromptVersion = promptVersionOf(
 
 /**
  * The check with Clef (ADR 0083): one yes-or-no question. Its yes probability at or above
- * `minProbability` answers `yes`, at or below `1 - minProbability` answers `no`, and
- * anything between abstains, so Claude answers instead. Clef answers no keywords, and no
- * second question asks for them: while the site has none learned, the service asks Claude
- * beside Clef for them (ADR 0092, Learned senders and keywords).
+ * `minProbability` answers `yes`, and anything below abstains, so Claude answers instead: a
+ * wrong `no` would leave the person to type the code (ADR 0092, amendment of 2026-12-24).
+ * The request log keeps the probability either way. Clef answers no keywords, and no second
+ * question asks for them: while the site has none learned, the service asks Claude beside
+ * Clef for them (ADR 0092, Learned senders and keywords).
  */
 export function createCodeSourceDecider(config: {
   model: FiniteChoiceModel;
@@ -265,8 +268,6 @@ export function createCodeSourceDecider(config: {
     const answer = { probability };
     if (probability >= minProbability)
       return { status: "ok", value: { answer: "yes", keywords: [] }, calls, usage, answer };
-    if (probability <= 1 - minProbability)
-      return { status: "ok", value: { answer: "no", keywords: [] }, calls, usage, answer };
     return { status: "abstained", reason: "low-confidence", calls, usage, answer };
   };
 }

@@ -24,7 +24,9 @@ function clef(probability: number) {
 describe("code source check", () => {
   it.each([
     [0.95, { status: "ok", value: { answer: "yes", keywords: [] } }],
-    [0.05, { status: "ok", value: { answer: "no", keywords: [] } }],
+    [0.7, { status: "ok", value: { answer: "yes", keywords: [] } }],
+    // Never `no`: Claude answers instead (ADR 0092, amendment of 2026-12-24).
+    [0.05, { status: "abstained", reason: "low-confidence" }],
     [0.5, { status: "abstained", reason: "low-confidence" }],
   ])("reads Clef's yes probability %s", async (probability, expected) => {
     const model = clef(probability);

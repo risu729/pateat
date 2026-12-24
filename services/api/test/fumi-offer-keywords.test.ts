@@ -7,6 +7,7 @@ import {
   logRows,
   offer,
   opened,
+  peek,
   register,
   request,
   result,
@@ -141,6 +142,31 @@ describe("FumiOffer: Claude beside Clef, for the words that name the site", () =
     resolve();
     await Promise.all(kept);
     expect(fakes.messages).toHaveLength(1);
+  });
+
+  it("does not match when Clef gives a low probability and Claude is late", async () => {
+    const device = await fumiOwner();
+    const wait = await claudeWait(device);
+    fakes.clef = 0.05;
+    const { promise: late, resolve } = Promise.withResolvers<void>();
+    fakes.claudeHeld = late;
+    const budget = new AbortController();
+    const kept: Promise<unknown>[] = [];
+    const ctx = {
+      exports,
+      waitUntil: (promise: Promise<unknown>) => {
+        // As above: the first call kept is Clef's.
+        if (!kept.length) void promise.then(() => setTimeout(() => budget.abort()));
+        kept.push(promise);
+      },
+    };
+    const body = await anthropicMail();
+    const clock = { now: () => Date.now(), deadline: () => budget.signal };
+    expect(await takeFumiOffer(env, ctx, body, clock)).toEqual(result(body, "not_applicable"));
+    resolve();
+    await Promise.all(kept);
+    expect(fakes.messages).toHaveLength(1);
+    expect(await peek(device, wait.id)).toEqual({ status: "waiting" });
   });
 
   it("asks no Claude beside Clef once the site has a keyword on the source's channel", async () => {

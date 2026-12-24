@@ -336,7 +336,7 @@ describe("FumiOffer: the model check", () => {
   });
 
   it.each([
-    ["Clef's no, whatever Claude says beside it", 0.05, "yes"],
+    ["Claude's no after Clef's low probability", 0.05, "no"],
     ["Claude's no after Clef abstains", 0.5, "no"],
     ["Claude's unclear after Clef abstains", 0.5, "unclear"],
   ] as const)("does not match on %s", async (_, probability, answer) => {
@@ -347,10 +347,44 @@ describe("FumiOffer: the model check", () => {
     const body = await anthropicMail();
     expect(await offer(body)).toEqual(result(body, "not_applicable"));
     expect(await peek(device, wait.id)).toEqual({ status: "waiting" });
-    // Claude, asked beside Clef, is asked once, and answers for Clef when it abstains;
-    // after Clef's no its call ends on its own, still logged.
+    // Claude, asked beside Clef, is asked once, and answers for Clef when it abstains.
     await vi.waitFor(async () => expect(await logRows(device.ownerId)).toHaveLength(2));
     expect(fakes.messages).toHaveLength(1);
+  });
+
+  it.each([
+    ["beside Clef, while the site has no keyword", []],
+    ["after Clef, once the site has one", ["Mizuho"]],
+  ])("matches on Claude's yes %s, whatever Clef's low probability", async (_, email) => {
+    const device = await fumiOwner();
+    const senders = { email: [], sms: [], keywords: { email, sms: [] } };
+    const wait = await claudeWait(device, { senders });
+    // What Clef gave a source Claude said came from JAL (#2063).
+    fakes.clef = 0.0952;
+    const body = await anthropicMail();
+    expect(await offer(body)).toEqual(result(body, "handled"));
+    expect(await opened(device, wait)).toMatchObject({ value: "482913", via: "model" });
+    expect(fakes.runs).toHaveLength(1);
+    expect(fakes.messages).toHaveLength(1);
+    const [row] = await rowsOf(device.ownerId, "cloudflare");
+    expect(row).toMatchObject({
+      outcome: "abstained",
+      answer: JSON.stringify({ probability: 0.0952 }),
+    });
+  });
+
+  it("asks Claude again when the calls beside Clef left it no slot", async () => {
+    const device = await fumiOwner();
+    // Three waits: their Clef calls and two of the Claude calls take the owner's five slots.
+    const sites = ["first.example", "second.example", "third.example"];
+    const waits = await Promise.all(sites.map((site) => register(device, { site, title: site })));
+    fakes.clef = 0.05;
+    fakes.claude = (asked) => (asked.includes("third.example") ? "yes" : "no");
+    const body = await anthropicMail();
+    expect(await offer(body)).toEqual(result(body, "handled"));
+    expect(await opened(device, waits[2]!)).toMatchObject({ value: "482913", via: "model" });
+    for (const site of sites)
+      expect(fakes.messages.filter((message) => message.includes(site))).toHaveLength(1);
   });
 
   it("asks Claude when Clef abstains or fails, and matches on its yes", async () => {
@@ -625,20 +659,19 @@ describe("FumiOffer: the model check", () => {
     const device = await fumiOwner();
     const claudeAi = await claudeWait(device);
     const other = await register(device, { site: "example.org", title: "Example" });
-    let asked = 0;
-    fakes.clef = async () => ({
+    // Clef gives the other wait a low probability, and Claude, which then decides, says no.
+    const ofOther = (asked: string) => asked.includes("example.org");
+    fakes.clef = async ({ state }) => ({
       model: "clef",
-      // The first question is for the first wait registered.
-      answers: { source: { type: "noul", noul: asked++ === 0 ? 0.95 : 0.05 } },
+      answers: { source: { type: "noul", noul: ofOther(JSON.stringify(state)) ? 0.05 : 0.95 } },
       usage: { input_tokens: 400, output_tokens: 0 },
     });
+    fakes.claude = (asked) => (ofOther(asked) ? "no" : "yes");
     const body = await anthropicMail();
     expect(await offer(body)).toEqual(result(body, "handled"));
-    const states = [await peek(device, claudeAi.id), await peek(device, other.id)].map(
-      (status) => status?.status,
-    );
-    expect(states.toSorted()).toEqual(["ready", "waiting"]);
-    // Claude, asked beside Clef for each, still ends its call after Clef's no.
+    expect(await peek(device, claudeAi.id)).toMatchObject({ status: "ready" });
+    expect(await peek(device, other.id)).toEqual({ status: "waiting" });
+    // Clef and Claude are asked once for each.
     await vi.waitFor(async () => expect(await logRows(device.ownerId)).toHaveLength(4));
   });
 

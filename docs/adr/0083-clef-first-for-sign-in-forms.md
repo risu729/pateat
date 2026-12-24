@@ -23,8 +23,11 @@ Clef's plan follows the same custom-field rule as a generated sign-in. Amended
 on 2026-12-11 by
 [ADR 0092, delivery 9](0092-codes-and-links-sent-to-the-person.md#delivery-9-codes-with-letters-and-learned-keywords):
 the code source check asks Claude beside Clef, not after it, while the site has
-no learned keyword on the source's channel, for the words that name the site;
-Clef's sure answer still decides.
+no learned keyword on the source's channel, for the words that name the site.
+Amended on 2026-12-24 by
+[ADR 0092](0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-24-only-clefs-yes-decides):
+in that check only Clef's `yes` decides, and Claude answers for any lower
+probability.
 
 Date: 2026-11-04
 
