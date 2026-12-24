@@ -235,6 +235,13 @@ export function registerLoginVisibility({
       box("height:0;overflow:hidden", `<div style="position:absolute">${password}</div>`),
     ])
       expect(ids(form(kept)), kept).toEqual(["u", "p", "go"]);
+    // `overflow` does not apply to a table's row.
+    page(`<form id="f"><input id="u" type="email"><table><tr id="box"
+        style="position:relative;height:0;overflow:hidden"><td style="padding:0"><div
+          style="position:absolute">${password}</div></td></tr></table>
+      <button id="go">Sign in</button></form>`);
+    expect(document.querySelector("#box")!.getBoundingClientRect().height).toBeLessThan(2);
+    expect(presence(document.querySelector<HTMLInputElement>("#p")!)).toBe("visible");
     // The body's `overflow` is the viewport's, as while a dialog keeps the page from scrolling.
     document.body.style.cssText = "height:0;overflow:hidden";
     try {
@@ -262,6 +269,30 @@ export function registerLoginVisibility({
     expect(presence(input)).toBe("visible");
     animation.cancel();
     expect(presence(input)).toBe("absent");
+  });
+
+  it("keeps an input in a grid's row that is opening, and reads shadow trees and dialogs", () => {
+    page(`<div id="grid" style="display:grid;grid-template-rows:0fr">
+      <div id="box" style="overflow:hidden;min-height:0"><input id="p" type="password"></div></div>`);
+    const input = () => document.querySelector<HTMLInputElement>("#p")!;
+    expect(presence(input())).toBe("absent");
+    const animation = document
+      .querySelector("#grid")!
+      .animate([{ gridTemplateRows: "0fr" }, { gridTemplateRows: "1fr" }], { duration: 5000 });
+    animation.pause();
+    expect(document.querySelector("#box")!.getBoundingClientRect().height).toBe(0);
+    expect(presence(input())).toBe("visible");
+    animation.cancel();
+    // The slot's box in the shadow tree cuts off what the host holds.
+    page(`<div id="host"><input id="p" type="password"></div>`);
+    shadow("#host", `<div style="height:0;overflow:hidden"><slot></slot></div>`);
+    expect(presence(input())).toBe("absent");
+    // A modal dialog is in the top layer, which the elements around it do not cut.
+    page(
+      `<div style="height:0;overflow:hidden"><dialog><input id="p" type="password"></dialog></div>`,
+    );
+    document.querySelector("dialog")!.showModal();
+    expect(presence(input())).toBe("visible");
   });
 
   it("names the first cause of an incomplete observation, without page text (ADR 0019)", () => {

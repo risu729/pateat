@@ -1,11 +1,36 @@
 import { drawnThrough, holds } from "./card-style";
+import { documentProperty } from "./form-native";
+import { isHtmlElement } from "./node-kind";
+import { flatParent } from "./shadow";
 import { attributeHidden, fieldInputTypes, shown } from "./text";
 
-/** Whether an animation or transition of `element` has not ended, as of a box that opens. */
-const animated = (element: Element) =>
-  Element.prototype.getAnimations
-    .call(element)
-    .some(({ playState }) => playState === "running" || playState === "paused");
+/**
+ * Displays whose boxes `overflow` does not apply to: an inline box, and a table's rows and
+ * columns.
+ */
+const uncut = new Set([
+  "inline",
+  "table-row",
+  "table-row-group",
+  "table-header-group",
+  "table-footer-group",
+  "table-column",
+  "table-column-group",
+]);
+
+/**
+ * Whether an animation or transition of `box` or of the element around it has not ended, as
+ * of a box that opens: by its own height, or as the item of a grid whose row opens
+ * (`grid-template-rows` from `0fr` to `1fr`).
+ */
+const opening = (box: Element) =>
+  [box, flatParent(box)].some(
+    (element) =>
+      element &&
+      Element.prototype.getAnimations
+        .call(element)
+        .some(({ playState }) => playState === "running" || playState === "paused"),
+  );
 
 /**
  * Whether `element` is an input to type in that shows nowhere because an element around it
@@ -13,25 +38,25 @@ const animated = (element: Element) =>
  * 2 pixels wide or high. Money Forward ID keeps its password input for password managers
  * this way on the page that asks for the email alone: 22 by 40 pixels inside a 0 by 0
  * `<div>` with `overflow: hidden` (cloud Chromium, 2026-12-24). An input placed outside that
- * element's box chain is not cut, nor is one whose box is opening ({@link animated}). The
+ * element's box chain is not cut, nor is one whose box is opening ({@link opening}). The
  * root element and `<body>`, whose `overflow` is usually the viewport's, never count.
  * Buttons and other controls are left as they are: a click presses them unseen.
  */
 function clippedAway(element: HTMLElement, view: Window): boolean {
-  if (!(element instanceof HTMLInputElement) || !fieldInputTypes.has(element.type)) return false;
-  const { documentElement: root, body } = element.ownerDocument;
+  if (!isHtmlElement(element, "input") || !fieldInputTypes.has(element.type)) return false;
+  const root = documentProperty(element.ownerDocument, "documentElement");
+  const body = documentProperty(element.ownerDocument, "body");
   let position = "";
   for (const { at, style } of drawnThrough(element, view)) {
     if (at === root || at === body) return false;
     if (at !== element && !holds(position, style, false)) continue;
     ({ position } = style);
-    // An inline box cuts nothing off.
-    if (at === element || style.display === "inline") continue;
+    if (at === element || uncut.has(style.display)) continue;
     const box = at.getBoundingClientRect();
     if (
       ((style.overflowX !== "visible" && box.width < 2) ||
         (style.overflowY !== "visible" && box.height < 2)) &&
-      !animated(at)
+      !opening(at)
     )
       return true;
   }

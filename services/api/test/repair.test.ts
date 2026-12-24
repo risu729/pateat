@@ -73,6 +73,23 @@ describe("what a start page's repair writes", () => {
     expect(written.recipe.layouts[0]!.completion).toEqual([{ target: id("sign-out") }]);
   });
 
+  it("adds a layout whose email button advances beside one where it submitted", () => {
+    // Money Forward ID (2026-12-24): the page's hidden password input is no longer listed.
+    const email = (purpose: "advance" | "submit") => {
+      const [fill, click] = route("Sign in").steps;
+      return route("Sign in", {
+        slots: ["username"],
+        steps: [fill!, { ...click!, purpose } as typeof fill & object],
+        completion: undefined,
+        maxSubmissions: 1,
+      });
+    };
+    const written = repairWrite(recipe([email("submit"), 1000]), email("advance"), {
+      createdAt: 2000,
+    });
+    expect(written).toMatchObject({ kind: "added", layout: "2000" });
+  });
+
   it("writes nothing when a layout already has the answer's start page", () => {
     const stored = recipe([route("次へ"), 1000], [route("Next"), 2000]);
     // A slow page whose elements showed after all: the model gives the same start page,

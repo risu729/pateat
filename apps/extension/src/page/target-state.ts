@@ -214,8 +214,9 @@ export function targetState(
   if (found.length !== 1) return found.length === 0 ? "missing" : "ambiguous";
   const [element] = found;
   const shown = element instanceof HTMLElement && visible(element);
-  // Not hidden from assistive technology, transparent (unless fading in), tiny or moved
-  // before the page's start, as a password input an email form keeps for the browser.
+  // Not hidden from assistive technology, transparent (unless fading in), tiny, moved
+  // before the page's start or cut off by an element of no size around it, as a password
+  // input an email form keeps for the browser.
   const described = () => element instanceof HTMLElement && presence(element) === "visible";
   const fragment = byName(target);
   return (require === "writable" && !writable(element)) ||

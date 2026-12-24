@@ -644,12 +644,15 @@ refused `password-empty:no-password-step`, and the repair's model answered
 - The description leaves out an input to type in that an element around it cuts
   off whole: one whose `overflow` is not `visible` and whose box is under 2
   pixels on that axis (`clipped`, `presenceMiss`), as it leaves out an input
-  moved before the page's start. The email's button then advances, so such an
-  item types its email and goes on to its passkey on the next page
-  ([ADR 0036](0036-passkey-after-the-identifier.md)).
-- A box still opening by an animation or transition cuts nothing off, nor does
-  the root element or `<body>`, whose `overflow` is usually the viewport's. Only
-  an element in the input's chain of containing blocks counts.
+  moved before the page's start. An input that is itself transparent or under 2
+  pixels there still counts as a field that cannot be filled. The email's button
+  then advances, so such an item types its email and goes on to its passkey on
+  the next page ([ADR 0036](0036-passkey-after-the-identifier.md)).
+- A box cuts nothing off while it, or the element around it, runs an animation
+  or transition, as one that opens; a box a script opens step by step does until
+  it has a size. Nor does the root element or `<body>`, whose `overflow` is
+  usually the viewport's. Only an element in the input's chain of containing
+  blocks counts.
 - Buttons and other controls are described as before, since a click presses them
   unseen.
 - A stored recipe changes only when its page is generated or repaired again. The
