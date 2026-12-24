@@ -1435,6 +1435,12 @@ mutable `AdmitContext` retains local values shared across those phases,
 preserving the existing persistence effects and the document checks that follow
 them.
 
+`admit.ts` owns the order of the document's checks. `admit-confirming.ts`
+answers a document whose confirmation is being filled, `admit-frames.ts` settles
+a login in a frame when the tab's page announces itself, `admit-live.ts` makes
+the document's record, and `admit-refuse.ts` refuses it. `admit-move.ts` ends a
+login the tab moved on from.
+
 `admit-recipe.ts` owns the order in which a page's recipe is found.
 `admit-layouts.ts` chooses between a recipe's layouts and its list of accounts,
 and `admit-later.ts` a later step the page shows alone. A page that shows no

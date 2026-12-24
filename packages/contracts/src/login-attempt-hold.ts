@@ -70,7 +70,7 @@ export const holdsOrigin = (entry: LoginAttemptMetadata) =>
  * again as on any visit (ADR 0062), or asks after a rejection. A switch, a stop, or a
  * result still being reconciled does not.
  */
-export const finishedLogin = (metadata: LoginAttemptMetadata) =>
+export const finishedLogin = (metadata: Pick<LoginAttemptMetadata, "state" | "outcome">) =>
   metadata.state === "authenticated" ||
   (metadata.state === "blocked" &&
     ["credential-rejected", "wrong-account", "left-origin", "interrupted"].includes(

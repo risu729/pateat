@@ -1366,7 +1366,8 @@ Once the fixes have settled:
   in [#2233](https://github.com/risu729/pateat/pull/2233)), `admit-start.ts`
   (done in [#2235](https://github.com/risu729/pateat/pull/2235)),
   `admit-recipe.ts` (done in
-  [#2236](https://github.com/risu729/pateat/pull/2236)) and `admit.ts` in
+  [#2236](https://github.com/risu729/pateat/pull/2236)) and `admit.ts` (done in
+  [#2237](https://github.com/risu729/pateat/pull/2237)) in
   `apps/extension/src/login/runtime/`, then `login/content-execute.ts`, whose
   decisions read the page and stay with its browser tests.
 - Before Pateat is public: settings for the two protections Pateat does not
