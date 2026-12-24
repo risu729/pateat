@@ -546,7 +546,7 @@ export const ja = {
     "設定でカスタムフィールドの確認待ち {{n}} 枚",
   "{{n}} changed since this device read the vault; sync it":
     "この端末が保管庫を読んだあとに変わった {{n}} 枚（保管庫を同期してください）",
-  "{{n}} more after the first 20": "21 枚目以降 {{n}} 枚",
+  "{{n}} more after the first {{cap}}": "{{next}} 枚目以降 {{n}} 枚",
   "Cards not listed: {{reasons}}.": "表示していないカード：{{reasons}}",
   leftOutSeparator: "、",
   "Save your phone number in a Bitwarden identity, and Pateat fills it from there.":

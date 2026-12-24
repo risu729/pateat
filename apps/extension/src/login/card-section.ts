@@ -13,7 +13,13 @@ import { registrableSite } from "@pateat/contracts/site";
 import * as v from "valibot";
 import { cardBrandOf, cardBrands, MAX_CARD_LAST_4 } from "../page/card-hints";
 import type { CardDocumentState, CardTabState } from "./card-form-state";
-import { CARD_DETAIL_ORDER, type CardReason, type CardSection } from "./card-fill-wire";
+import {
+  CARD_DETAIL_ORDER,
+  MAX_SECTION_CARDS,
+  type CardReason,
+  type CardSection,
+} from "./card-fill-wire";
+import { leftOutPaymentCards } from "./card-left-out";
 import {
   cardChoices,
   cardDefaults,
@@ -370,7 +376,12 @@ export function createCardSections(options: {
     if (!ready && !state.pending && !reasons.length && (hinted || judgedCard)) add("incomplete");
     if (!ready && !((state.pending && hinted) || (reasons.length && (hinted || judgedCard))))
       return undefined;
-    const listed = orderCards(cards, await options.uses.all().catch(() => new Map())).slice(0, 100);
+    const listed = orderCards(cards, await options.uses.all().catch(() => new Map())).slice(
+      0,
+      MAX_SECTION_CARDS,
+    );
+    // The cards the list leaves out, counted by why (ADR 0035, amendment of 2026-12-24).
+    const left = leftOutPaymentCards(settings, response.catalog, cards.length, MAX_SECTION_CARDS);
     // The person's defaults count only for a card listed here: one that is gone, locked
     // or no longer allowed is ignored.
     const defaults = cardDefaults(settings, response.catalog, listed, registrable);
@@ -408,6 +419,7 @@ export function createCardSections(options: {
           }
         : {}),
       reasons,
+      ...(Object.keys(left).length ? { left } : {}),
     };
   }
 

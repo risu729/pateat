@@ -71,35 +71,73 @@ export function leftOutCards(
     }
   }
   for (const item of connection.items) {
-    if (item.inactive || connection.quarantinedItemIds?.includes(item.id) || !isCard(item))
-      continue;
-    const fields = fieldIds.map((id) => item.fields.find((entry) => entry.id === id));
-    if (fields.some((field) => field === undefined)) continue;
-    const eligibility = getItemEligibility(settings, catalog, connection.id, item.id);
-    // A vault whose settings cannot be told leaves out every card for no card's reason.
-    if (!eligibility.eligible && vaultWide.has(eligibility.reason)) continue;
-    if (fields.some((field) => field?.empty === true)) {
-      add("no-value");
-      continue;
-    }
-    if (eligibility.eligible) {
-      // A card listed, or one whose field for the detail is excluded.
-      if (!fieldIds.every((id) => eligibility.fieldIds.includes(id))) add("not-used");
-      continue;
-    }
-    if (
-      eligibility.reason === "item-not-selected" ||
-      eligibility.reason === "item-excluded" ||
-      eligibility.reason === "fields-excluded"
-    )
-      add("not-used");
-    else if (eligibility.reason === "review-required" && resolved.ok)
-      add(
-        customFieldReviewState(settings, resolved.account, item) === "vault-stale"
-          ? "vault-stale"
-          : "review",
-      );
+    const reason = cardLeftOut(settings, catalog, connection, item, fieldIds);
+    if (reason) add(reason);
   }
   if (listed > MAX_DETAIL_CANDIDATES) add("more", listed - MAX_DETAIL_CANDIDATES);
+  return left;
+}
+
+/**
+ * Why one card item of `connection` is left out of a list of the cards whose `fieldIds`
+ * hold a value: `no-value`, `not-used`, `review` or `vault-stale`; undefined for a card the
+ * list has, and for one not counted: in the trash, archived or quarantined, not a card or
+ * without those fields, or of a vault whose settings cannot be told.
+ */
+function cardLeftOut(
+  settings: LocalSettings,
+  catalog: VaultCatalog,
+  connection: VaultConnectionMetadata,
+  item: VaultConnectionMetadata["items"][number],
+  fieldIds: readonly string[],
+): LeftOutReason | undefined {
+  if (item.inactive || connection.quarantinedItemIds?.includes(item.id) || !isCard(item))
+    return undefined;
+  const fields = fieldIds.map((id) => item.fields.find((entry) => entry.id === id));
+  if (fields.some((field) => field === undefined)) return undefined;
+  const eligibility = getItemEligibility(settings, catalog, connection.id, item.id);
+  // A vault whose settings cannot be told leaves out every card for no card's reason.
+  if (!eligibility.eligible && vaultWide.has(eligibility.reason)) return undefined;
+  if (fields.some((field) => field?.empty === true)) return "no-value";
+  // A card listed, or one whose field for the detail is excluded.
+  if (eligibility.eligible)
+    return fieldIds.every((id) => eligibility.fieldIds.includes(id)) ? undefined : "not-used";
+  if (
+    eligibility.reason === "item-not-selected" ||
+    eligibility.reason === "item-excluded" ||
+    eligibility.reason === "fields-excluded"
+  )
+    return "not-used";
+  if (eligibility.reason !== "review-required") return undefined;
+  const resolved = connectionAccount(settings, catalog, connection.id);
+  if (!resolved.ok) return undefined;
+  return customFieldReviewState(settings, resolved.account, item) === "vault-stale"
+    ? "vault-stale"
+    : "review";
+}
+
+/**
+ * The cards the popup's card section for a payment form leaves out, counted by why (ADR
+ * 0035, amendment of 2026-12-24): of every open vault, as `cardChoices` lists them, those
+ * whose number is empty, that the settings do not use, that wait for a review or changed
+ * since the device read the vault, and past the section's first `max` (`listed` before
+ * the cut). A locked vault's cards are not counted; the section names `vault-locked` when
+ * it lists none.
+ */
+export function leftOutPaymentCards(
+  settings: LocalSettings,
+  catalog: VaultCatalog,
+  listed: number,
+  max: number,
+): LeftOutCards {
+  const left: { -readonly [K in LeftOutReason]?: number } = {};
+  for (const connection of catalog.connections) {
+    if (connection.state === "locked" || connection.state === "unavailable") continue;
+    for (const item of connection.items) {
+      const reason = cardLeftOut(settings, catalog, connection, item, ["card.number"]);
+      if (reason) left[reason] = (left[reason] ?? 0) + 1;
+    }
+  }
+  if (listed > max) left.more = listed - max;
   return left;
 }
