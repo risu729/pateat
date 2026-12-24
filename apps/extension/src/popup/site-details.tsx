@@ -12,7 +12,7 @@ import {
   TextCursorInput,
 } from "lucide-react";
 import { Button } from "../options/button";
-import { detailName, type DetailResponse } from "../login/detail-wire";
+import { detailName, leftOutText, type DetailResponse } from "../login/detail-wire";
 
 type DetailOffer = NonNullable<Extract<DetailResponse, { ok: true }>["offer"]>;
 export type DetailSource = DetailOffer["details"][number]["candidates"][number];
@@ -121,7 +121,8 @@ export function DetailSection({
 }) {
   return (
     <>
-      {offer?.details.map(({ detail, format, candidates, preselect, question }) => {
+      {offer?.details.map(({ detail, format, candidates, preselect, question, left }) => {
+        const leftOut = leftOutText(detail, left, t);
         const picked = picks[detail];
         // A detail whose candidates are no guess starts with none selected.
         const shown =
@@ -143,7 +144,7 @@ export function DetailSection({
                 )}
               </p>
             )}
-            {candidates.length === 0 ? (
+            {candidates.length === 0 && (detail === "phone-last-4" || detail === "birth-date") ? (
               // No field gives a birth date or phone number: the popup says where to save
               // one (ADR 0061, owner 2026-11-21 10:12 UTC).
               <p id={`popup-detail-none-${detail}`} className="popup-choice-sub">
@@ -155,7 +156,7 @@ export function DetailSection({
                       "Add a custom field named \u201Cbirth date\u201D to a Bitwarden identity or secure note, and Pateat fills it from there.",
                     )}
               </p>
-            ) : (
+            ) : candidates.length === 0 ? null : (
               <DetailChoices
                 detail={detail}
                 candidates={candidates}
@@ -163,6 +164,13 @@ export function DetailSection({
                 disabled={busy}
                 onChange={(value) => onPick(detail, value)}
               />
+            )}
+            {leftOut && (
+              // Why cards the person may look for are not listed, by count only (ADR 0061
+              // amendment of 2026-12-24).
+              <p id={`popup-detail-left-${detail}`} className="popup-choice-sub">
+                {leftOut}
+              </p>
             )}
             {candidates.length > 0 && (
               <Button

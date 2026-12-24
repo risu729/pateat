@@ -310,6 +310,67 @@ export function registerPopupDetailCases({
     expect(asks.getByRole("radio").elements()).toHaveLength(0);
     expect(page.getByRole("button", { name: "Fill" }).query()).toBeNull();
   });
+
+  test("a card detail says how many cards it leaves out and why, naming none", async () => {
+    const { client } = store();
+    const source = {
+      connectionId: "personal",
+      itemId: "card",
+      fieldId: "card.code",
+      itemLabel: "Synthetic card",
+      fieldLabel: "Security code",
+    };
+    const offer = {
+      documentId: "detail-document",
+      details: [
+        {
+          detail: "card-code" as const,
+          candidates: [source],
+          left: { "other-account": 1, "no-value": 2 },
+        },
+      ],
+    };
+    await mount(
+      client,
+      "https://card.example/login",
+      noChoice(),
+      false,
+      undefined,
+      withDetails({ offer }),
+    );
+    const asks = page.getByRole("group", { name: "This page asks for your card's security code." });
+    await expect
+      .element(
+        asks.getByText(
+          "Cards not listed: 1 in another Bitwarden account, 2 with no security code saved.",
+        ),
+      )
+      .toBeVisible();
+    await expect.element(asks.getByRole("radio")).toHaveLength(1);
+  });
+
+  test("a card detail whose cards were all left out says why, with nothing to fill", async () => {
+    const { client } = store();
+    const offer = {
+      documentId: "detail-document",
+      details: [{ detail: "card-code" as const, candidates: [], left: { "not-used": 3 } }],
+    };
+    await mount(
+      client,
+      "https://card.example/login",
+      noChoice(),
+      false,
+      undefined,
+      withDetails({ offer }),
+    );
+    const asks = page.getByRole("group", { name: "This page asks for your card's security code." });
+    await expect
+      .element(asks.getByText("Cards not listed: 3 not used in Pateat's settings."))
+      .toBeVisible();
+    // No word on where to save a birth date or phone number.
+    expect(asks.getByText("Bitwarden identity", { exact: false }).query()).toBeNull();
+    expect(page.getByRole("button", { name: "Fill" }).query()).toBeNull();
+  });
 }
 
 export function registerPopupAvailabilityCases({

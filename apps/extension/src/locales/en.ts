@@ -535,6 +535,18 @@ export const en = {
   "This page shows another account, so nothing was filled.":
     "This page shows another account, so nothing was filled.",
   "ID {{id}}": "ID {{id}}",
+  "{{n}} with no security code saved": "{{n}} with no security code saved",
+  "{{n}} with no expiry date saved": "{{n}} with no expiry date saved",
+  "{{n}} with no card number saved": "{{n}} with no card number saved",
+  "{{n}} in another Bitwarden account": "{{n}} in another Bitwarden account",
+  "{{n}} not used in Pateat's settings": "{{n}} not used in Pateat's settings",
+  "{{n}} waiting for a review of their custom fields in settings":
+    "{{n}} waiting for a review of their custom fields in settings",
+  "{{n}} changed since this device read the vault; sync it":
+    "{{n}} changed since this device read the vault; sync it",
+  "{{n}} more after the first 20": "{{n}} more after the first 20",
+  "Cards not listed: {{reasons}}.": "Cards not listed: {{reasons}}.",
+  leftOutSeparator: ", ",
   "Save your phone number in a Bitwarden identity, and Pateat fills it from there.":
     "Save your phone number in a Bitwarden identity, and Pateat fills it from there.",
   "Add a custom field named \u201Cbirth date\u201D to a Bitwarden identity or secure note, and Pateat fills it from there.":

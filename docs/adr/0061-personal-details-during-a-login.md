@@ -869,3 +869,42 @@ does not read, so the judge still names every part of a split value itself. Its
 value is split as a card number's is here, letters allowed, and one that does
 not fit ends the login `challenge` with `identifier-unfit`, as a split value
 that fits none of its inputs does with `detail-unfit`.
+
+## Amendment 2026-12-24: the cards a card detail's list leaves out
+
+Decided by the owner (2026-12-24 14:16 UTC), after
+[#2085](https://github.com/risu729/pateat/issues/2085): on EPOS Net's security
+code page, the popup's list seemed to leave out some saved cards, and nothing
+said why. Step 3 of [Guess, propose, confirm](#guess-propose-confirm) gains one
+line under a card detail's list (`card-last-4`, `card-code`, `card-number`,
+`card-expiry`). The line says how many card items the list leaves out and why,
+for example "Cards not listed: 1 in another Bitwarden account, 2 with no
+security code saved." It names no card and shows no digits. A card detail whose
+cards were all left out still shows its question with this line and no
+**Fill**.
+
+Pateat counts from the device's catalog only and reads no value. It counts each
+card once, under the first of these reasons that fits:
+
+1. `other-account`: the card is in another vault account than the login item's,
+   and that account's own settings would list it. A card from an account this
+   device does not use is not counted.
+2. `no-value`: the card's field for the detail is empty. For `card-expiry` this
+   is its month or year.
+3. `not-used`: Pateat's settings do not use the card. It is not selected or is
+   excluded, or its field for the detail is excluded.
+4. `review`: the card waits for a review of its custom fields.
+5. `vault-stale`: the card changed after this device last read the vault, and a
+   sync brings the device's copy up to date.
+6. `more`: the card is past the list's first 20.
+
+A card in the trash, archived or quarantined is the person's own choice and is
+not counted. Neither is a card whose account cannot be told. A login item whose
+vault is locked gives no list, so no line either. The worker logs the same
+counts, value-free, as `login.detail-offer`, each time they change for the tab.
+That line stays in the device's log and is never sent to the service.
+
+The card stays in the login item's vault account, as
+[The link to the value](#the-link-to-the-value) says. Whether a card from
+another account may be linked is decided after this line shows which reason left
+out the cards on EPOS Net.
