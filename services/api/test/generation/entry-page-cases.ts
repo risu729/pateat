@@ -1,4 +1,5 @@
 import {
+  entryGenerationResultSchema,
   MAX_ACTIVE_RECIPE_BYTES,
   type EntryGenerationResult,
   type LoginObservation,
@@ -10,6 +11,7 @@ import {
   entryInstruction,
   generationPromptVersion,
 } from "@pateat/inference";
+import * as v from "valibot";
 import { expect, it } from "vitest";
 import { writeRecipe } from "../../src/recipe-store";
 import {
@@ -430,6 +432,19 @@ export function registerEntryPageCases({
       status: "recipe",
       change: { recipeId, revision: 3, recipe: { revision: 3 } },
     });
+  });
+
+  it("answers with a blocked entry recipe as the device reads it, without its block", async () => {
+    const device = await owner();
+    const recipeId = await generatedEntryRecipeId(ORIGIN, "/en/");
+    state.replies.push({ text: entryAnswer("c2") });
+    const first = await generateEntry(device, topPage);
+    expect(first).toMatchObject({ status: "recipe" });
+    const report = { version: 1, revision: 1, reason: "no-sign-in" };
+    expect((await post(device, `/v1/recipes/${recipeId}/entry-block`, report)).status).toBe(204);
+    const again = await generateEntry(device, topPage);
+    expect(again).toEqual(first);
+    expect(v.is(entryGenerationResultSchema, again)).toBe(true);
   });
 
   it("answers with the entry recipe another device stored while the call ran", async () => {

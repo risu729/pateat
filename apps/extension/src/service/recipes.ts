@@ -65,7 +65,7 @@ export type RecipeSyncChanges = {
   added: number;
   updated: number;
   removed: number;
-  /** Changes left out because this build cannot read their recipe (#959). */
+  /** Changes left out because this build cannot read them (#959). */
   unreadable?: number;
   /** The run's requests' timing added up; none when it sent none (ADR 0019). */
   timing?: ServiceTiming;
