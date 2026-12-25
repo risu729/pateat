@@ -150,8 +150,6 @@ export function createSsoState() {
    * passkey, whichever document the site shows by then, so a refusal never repeats.
    */
   const passkeyRefused = new Map<number, LoginAccount>();
-  /** Pages sent for classification without their SSO offer (`classifySent`). */
-  const classified = new Set<string>();
   // Immutable run identities outlive parent cancellation until runtime disposal.
   const children = new Map<string, { parentId: string; account: LoginAccount }>();
   const interrupted = new Map<number, SsoJournalRecord>();
@@ -215,7 +213,6 @@ export function createSsoState() {
     flows,
     native,
     passkeyRefused,
-    classified,
     pauseIntents: createSsoPauseIntents(),
     children,
     interrupted,

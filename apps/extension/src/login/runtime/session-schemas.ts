@@ -95,6 +95,13 @@ export const CONFIG_KEY = "pateat.login-probe-origin.v1";
 export const SSO_CANCELS_KEY = "session:pateat.login-sso-cancels.v1";
 
 /**
+ * The pages sent for classification without their SSO offer (ADR 0035 amendment of
+ * 2026-12-25), as `${tabId} ${documentId} ${path}`, so a restarted worker gives them the
+ * offer. The oldest go first.
+ */
+export const SSO_CLASSIFIED_KEY = "session:pateat.login-sso-classified.v1";
+
+/**
  * The pages an SSO item's hand-off typed its Username on (ADR 0085 amendment of
  * 2026-11-28, #1847), as `${tabId} ${origin}${path}`: none of them hands off again by
  * itself, also after a restart, until a login of the tab signs in or the person's own

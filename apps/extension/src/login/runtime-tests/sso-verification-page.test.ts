@@ -221,10 +221,11 @@ describe("a second password's page on an SSO item's site (#2262)", () => {
     expect(await s.announce()).toMatchObject({ ok: false, reason: "generating" });
     await vi.waitFor(() => expect(s.generation.generate).toHaveBeenCalledTimes(1));
     expect(await s.offer()).toBeUndefined();
-    // An announcement meanwhile does not bring the offer either.
+    // An announcement meanwhile, as another tab's or a reload's, waits with the offer: only
+    // a recipe has it announce again.
     s.generation.available.mockResolvedValue("sending");
-    await s.announce();
-    expect(await s.offer()).toBeUndefined();
+    void s.announce();
+    await s.waits();
     // It comes back as a verification, and is filled.
     s.h.recipes.routes.mockResolvedValue([verification()]);
     answer.resolve({ outcome: "recipe", recipe: verification() } as never);
@@ -246,6 +247,18 @@ describe("a second password's page on an SSO item's site (#2262)", () => {
     await s.waits();
     expect(s.generation.generate).toHaveBeenCalledTimes(1);
     expect(executes()).toEqual([]);
+  });
+
+  it("gives the offer after a worker restart, once the page was sent", async () => {
+    const first = setup();
+    await first.announce();
+    await first.waits();
+    fake.state.openTabs = [1];
+    // The restarted worker's reconnect has the page announce, without its input this time.
+    const restarted = setup();
+    void restarted.announce({});
+    await restarted.waits();
+    expect(restarted.generation.generate).not.toHaveBeenCalled();
   });
 
   it("keeps the choice open in a tab whose login has no proof of its sign-in", async () => {

@@ -20,6 +20,7 @@ import {
   STOPPED_ASKS_KEY,
   RESTARTS_KEY,
   SSO_CANCELS_KEY,
+  SSO_CLASSIFIED_KEY,
   SSO_HANDOFFS_KEY,
   REJECTED_ASKS_KEY,
   ASK_FILLS_KEY,
@@ -293,6 +294,7 @@ function startRuntime(rt: Runtime) {
       REJECTED_ASKS_KEY,
       ASK_FILLS_KEY,
       SSO_CANCELS_KEY,
+      SSO_CLASSIFIED_KEY,
       SSO_HANDOFFS_KEY,
       ENTRY_PRESSES_KEY,
       NOTED_KEY,
@@ -341,6 +343,11 @@ function startRuntime(rt: Runtime) {
       stored[SSO_CANCELS_KEY] ?? [],
     );
     if (cancels.success) for (const entry of cancels.output) rt.ssoCancels.add(entry);
+    const classified = v.safeParse(
+      v.pipe(v.array(v.string()), v.maxLength(256)),
+      stored[SSO_CLASSIFIED_KEY] ?? [],
+    );
+    if (classified.success) for (const entry of classified.output) rt.ssoClassified.add(entry);
     const handoffs = v.safeParse(
       v.pipe(
         v.array(v.tuple([v.string(), v.pipe(v.string(), v.maxLength(256))])),

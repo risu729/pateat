@@ -379,6 +379,8 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
   const askFills = new Set<string>();
   /** Documents whose automatic SSO method offer the person cancelled (`SSO_CANCELS_KEY`). */
   const ssoCancels = new Set<string>();
+  /** Pages sent for classification without their SSO offer (`SSO_CLASSIFIED_KEY`). */
+  const ssoClassified = new Set<string>();
   /**
    * The pages a hand-off typed on or was refused on, by tab, origin and path, with why
    * (`fenceHandoff`, `SSO_HANDOFFS_KEY`).
@@ -620,6 +622,7 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
     restarts,
     askFills,
     ssoCancels,
+    ssoClassified,
     ssoHandoffs,
     relogins,
     codeStarts,

@@ -1,6 +1,7 @@
 import { browser } from "wxt/browser";
 import { documentKey, frameKey } from "./steps";
-import { publish } from "./attempt";
+import { publish, saveSession } from "./attempt";
+import { quietly } from "./session-store";
 import {
   confirmRecipeOn,
   offersGeneration,
@@ -172,34 +173,35 @@ export async function verificationClassifies(
   )
     return false;
   if (await confirmRecipeOn(rt, ctx.document.origin, ctx.live.path)) return true;
-  const offered = await offersGeneration(rt, ctx.live);
   return (
-    offered === "sending" || (offered === true && !rt.sso.classified.has(classifiedKey(ctx.live)))
+    (await offersGeneration(rt, ctx.live)) === true &&
+    !rt.ssoClassified.has(classifiedKey(ctx.live))
   );
 }
 
 /**
  * The page goes on without an SSO offer (`verificationClassifies`). Once it announced its
  * password input, which sends it, its next announcement gets the offer again unless a
- * verification's recipe came of it. The 256 newest are kept, in memory only.
+ * verification's recipe came of it. The 256 newest are kept, across a restart, as the page
+ * then tells its input no second time.
  */
 export function classifySent(rt: Runtime, ctx: AdmitContext): void {
   if (ctx.signIn?.path !== ctx.live.path) return;
-  const { classified } = rt.sso;
-  classified.add(classifiedKey(ctx.live));
-  for (const old of classified) {
-    if (classified.size <= 256) break;
-    classified.delete(old);
+  rt.ssoClassified.add(classifiedKey(ctx.live));
+  for (const old of rt.ssoClassified) {
+    if (rt.ssoClassified.size <= 256) break;
+    rt.ssoClassified.delete(old);
   }
+  void quietly(rt, () => saveSession(rt));
 }
 
 /**
  * A page sent without its SSO offer came back without a recipe: it announces again, so the
- * person gets the offer it would have had.
+ * person gets the offer it would have had. One that announced meanwhile has it already.
  */
 export async function offerAfterClassified(rt: Runtime, live: LiveDocument): Promise<void> {
   const here = () => rt.documents.get(frameKey(live.document)) === live;
-  if (!here() || !rt.sso.classified.has(classifiedKey(live))) return;
+  if (!here() || !rt.ssoClassified.has(classifiedKey(live))) return;
   // A recipe that came of it had the page announce already.
   if ((await offersGeneration(rt, live)) === undefined || !here()) return;
   await browser.tabs
