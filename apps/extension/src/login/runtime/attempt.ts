@@ -237,7 +237,7 @@ export function spend(
   rt: Runtime,
   attemptId: string,
   waitedMs: number,
-  timing: ServiceTiming | undefined,
+  timing: Pick<ServiceTiming, "networkMs"> | undefined,
 ): void {
   const add = { serviceMs: waitedMs, networkMs: timing?.networkMs ?? 0 };
   for (const run of rt.attempts.values())

@@ -1,5 +1,6 @@
 import * as v from "valibot";
 import {
+  attemptPlan,
   handlerTargets,
   loginStepEffect,
   recipeHasRoute,
@@ -17,12 +18,13 @@ import {
   extractResultSchema,
   loginReadiness,
   observationSchema,
+  type AwaitMiss,
   type StartMiss,
 } from "../wire";
 import { classifyStartMiss } from "../repair";
 import { type LiveDocument, type Execution, type GenerationMiss } from "./types";
 import { frameKey, rawPath } from "./steps";
-import { report, send, publish } from "./attempt";
+import { current, report, send, spend, publish } from "./attempt";
 import {
   type RecipeRepairClaim,
   type GenerationOutcome,
@@ -32,11 +34,12 @@ import { note, generateFor } from "./generation";
 import { requestCame, restartForRequest } from "./passkey";
 import { endManual, manualPending } from "./manual-scope";
 import { listReadiness, listedNames, showsAnyMarker, shownTargets, showsNow } from "./markers";
-import { generationSlotsFor, pageGenerationScope } from "./generation-scope";
+import { generationSlotsFor, pageGenerationScope, sendingPaused } from "./generation-scope";
 import { vaultMatches, generateEntryFor } from "./entry-press";
 import { signedInElsewhere, tabAttempt } from "./hold";
 import { terminal } from "./attempt-state";
 import { ssoWithoutButton } from "./sso/passkey-refused";
+import { captchaUnsolved, personPressed } from "./sign-in";
 import type { Runtime } from "./state";
 
 /**
@@ -471,7 +474,118 @@ export async function repairLaterStep(rt: Runtime, run: Execution, step: number)
     rt.documents.get(frameKey(live.document)) !== live
   )
     return;
-  await sendRepair(rt, live, recipe, { later: { layout: recipe.layout, step } });
+  await sendRepair(rt, live, recipe, {
+    later: { layout: recipe.layout, step },
+    account: metadata.account,
+  });
+}
+
+/**
+ * Whether a step's wait ended because its element is not on the page, as a button in
+ * another language: none or several match, or the one is not rendered. One that shows and
+ * cannot be used yet, as a disabled button, is not missing.
+ */
+const elementMissing = (miss: AwaitMiss | undefined) =>
+  miss === "missing" || miss === "not-rendered" || miss?.startsWith("matches-") === true;
+
+/**
+ * Sends the page a `password` login is on for repair while it runs, when a step after the
+ * page's first one misses its element, as the button of a start page in another language
+ * whose input has the same ID (ADR 0041 amendment of 2026-12-25): the start page as
+ * `repairStale` sends it, or a page after an `advance` as `repairLaterStep` does, from its
+ * first step. Only while the inputs the login filled on the page still show, no CAPTCHA
+ * waits for the person and they made no step of their own since the first wait for the
+ * element began (`noteStepWait`), on this try or an earlier one. Returns whether the
+ * service answered a recipe, which the recipe cache holds by then, so the login may go on
+ * with its new layout, if the page is still as the login left it (`leftAsFilled`).
+ */
+export async function repairMissingStep(
+  rt: Runtime,
+  run: Execution,
+  miss: AwaitMiss | undefined,
+): Promise<boolean> {
+  const { live, recipe, metadata, stepWait: wait } = run;
+  const at = metadata.stepIndex;
+  const steps = recipe.steps;
+  if (
+    !rt.repairs ||
+    !rt.generation ||
+    !elementMissing(miss) ||
+    wait?.documentId !== live.document.documentId ||
+    wait.stepIndex !== at ||
+    !recipe.id.startsWith("gen-") ||
+    recipe.layout === undefined ||
+    run.chooser ||
+    metadata.route !== "password" ||
+    (metadata.variant ?? 0) !== 0 ||
+    metadata.handlers.length ||
+    metadata.stopAt !== undefined ||
+    metadata.fillOnly ||
+    metadata.signInFill ||
+    // A page's description is taken on the path the document announced.
+    steps[at]?.path !== live.path ||
+    !current(rt, run)
+  )
+    return false;
+  /** Whether the step before `step` ends its page. A submit never goes on on its own path. */
+  const advanced = (step: number) => loginStepEffect(steps[step - 1]!) === "advance";
+  let first = at;
+  while (steps[first - 1]?.path === live.path && !advanced(first)) first -= 1;
+  // A page's own first step is `repairStale`'s or `repairLaterStep`'s, and the service
+  // continues a layout only from the step after an `advance`, without other variants.
+  if (first === at || (first > 0 && (!advanced(first) || recipe.alternatives))) return false;
+  const log = repairLog(rt, live, recipe);
+  // A later try of a step whose page was sent keeps what was read of it then, whichever
+  // layout the login runs by now.
+  if (wait.repair) {
+    log("skipped", "repeat");
+    return false;
+  }
+  // A page that took the login's input and shows something else by now, as after the
+  // person's own press, is not the page these steps were learned on.
+  const filled = (attemptPlan(recipe, metadata) ?? [])
+    .slice(first, at)
+    .flatMap(({ step }) => (step.kind === "fill" ? step.fields.map((field) => field.target) : []));
+  const shown = await shownTargets(rt, live, filled);
+  if (!current(rt, run)) return false;
+  if (!filled.every((target) => shown(target) === true)) {
+    log("skipped", "fields-gone");
+    return false;
+  }
+  if (await captchaUnsolved(rt, run)) {
+    if (current(rt, run)) log("skipped", "captcha");
+    return false;
+  }
+  if (!current(rt, run)) return false;
+  // The layouts the login could take before the repair. One of a newer revision may be the
+  // repair's own, as when a restarted worker finds the page sent already.
+  const layouts = await Promise.resolve(
+    rt.recipes.layoutsOf?.(recipe.origin, recipe.id, metadata.start),
+  ).catch(() => undefined);
+  if (!current(rt, run)) return false;
+  const known = (layouts ?? []).flatMap((other) =>
+    other.layout !== undefined && other.revision <= recipe.revision ? [other.layout] : [],
+  );
+  const repair = { layout: recipe.layout, known: [recipe.layout, ...known], filled };
+  // The site may be about to take the page away.
+  if (personPressed(rt, run, wait)) {
+    log("skipped", "person-step");
+    return false;
+  }
+  const { serviceMs, networkMs } = live.timing;
+  const answer = await sendRepair(rt, live, recipe, {
+    during: true,
+    account: metadata.account,
+    // Kept for the later tries too, which may find the layout in the cache.
+    claimed: () => {
+      wait.repair = repair;
+    },
+    ...(first > 0 ? { later: { layout: recipe.layout, step: first } } : {}),
+  });
+  // The login waited for the service, which its times tell (ADR 0019).
+  const waited = live.timing.serviceMs - serviceMs;
+  if (waited > 0) spend(rt, metadata.id, waited, { networkMs: live.timing.networkMs - networkMs });
+  return answer?.outcome === "recipe";
 }
 
 /**
@@ -532,7 +646,7 @@ export function repairLog(
 /**
  * Sends a stale page of a generated recipe for repair (ADR 0041), once per
  * document, unless the service already answered a repair of the recipe today: the start
- * page, or with `later` the page where a layout's later step did not show. Resolves to the
+ * page, or with `later` the page after an `advance`, from its first step. Resolves to the
  * service's answer, or `undefined` when nothing was sent.
  */
 export async function sendRepair(
@@ -548,8 +662,21 @@ export async function sendRepair(
      * 2026-12-20).
      */
     kind?: "form" | "list" | "entry" | "passkey";
-    /** Sent from a login that keeps running, as on a chooser's list: its status stays. */
+    /**
+     * Sent from a login that keeps running, as on a chooser's list or at a step whose
+     * element is missing: its status stays.
+     */
     during?: boolean;
+    /**
+     * The account of the login whose page it is: its item must match the page, so that its
+     * username, which the page may show, is hidden (as `askContinuation`).
+     */
+    account?: { connectionId: string; itemId: string };
+    /**
+     * Called once the document is claimed for its repair, now or earlier (`repeat`), as
+     * before the worker restarted.
+     */
+    claimed?: () => void;
     /**
      * For a list: the shown texts that may name an account without an email listed, sent
      * hidden when they name a matching item's username, and whether the list shows a control
@@ -560,15 +687,24 @@ export async function sendRepair(
   } = {},
 ): Promise<GenerationOutcome | EntryGenerationOutcome | undefined> {
   if (!rt.repairs) return undefined;
-  const { later, kind = "form", during = false } = page;
+  const { later, kind = "form", during = false, account } = page;
   const key = frameKey(live.document);
   const log = repairLog(rt, live, recipe);
+  // A login the person started by picking its account also runs while its site is paused.
+  // Only a login's own page is checked here: a start page's admission did (ADR 0062).
+  const ofLogin = during || later !== undefined;
+  if (ofLogin && (await sendingPaused(rt, live))) {
+    if (rt.documents.get(key) === live) log("skipped", "paused");
+    return undefined;
+  }
+  if (rt.documents.get(key) !== live) return undefined;
   const claim = await rt.repairs.due({
     recipeId: recipe.id,
     revision: recipe.revision,
     documentId: live.document.documentId,
   });
   if (rt.documents.get(key) !== live) return undefined;
+  if (claim === "due" || claim === "repeat") page.claimed?.();
   if (claim !== "due") {
     log("skipped", claim);
     return undefined;
@@ -588,6 +724,16 @@ export async function sendRepair(
     log("skipped", missed);
     return undefined;
   }
+  if (
+    account &&
+    !matched.items.some(
+      ({ connection, item }) =>
+        connection.id === account.connectionId && item.id === account.itemId,
+    )
+  ) {
+    log("skipped", scope?.complete ? "no-vault-match" : "scope-incomplete");
+    return undefined;
+  }
   // A list by names goes only as the first page's would: hiding the texts that name a
   // matching item's username, or all of them beside a control for another account.
   let hidden: string[] = [];
@@ -603,13 +749,13 @@ export async function sendRepair(
   // A start page whose form showed late may have started the recipe's login meanwhile: no
   // stale page.
   const running = tabAttempt(rt, live.document.tabId);
-  if (!later && !during && running?.recipeId === recipe.id && !terminal(running)) {
+  if (!ofLogin && running?.recipeId === recipe.id && !terminal(running)) {
     log("skipped", "running");
     return undefined;
   }
   log("due");
-  // A later step's page keeps the stopped login's status, and a running login its own.
-  if (!later && !during) {
+  // A later step's page keeps its login's status, and a running login its own.
+  if (!ofLogin) {
     live.state = "generating";
     delete live.reason;
     await publish(rt, live);
@@ -619,6 +765,7 @@ export async function sendRepair(
     recipeId: recipe.id,
     revision: recipe.revision,
     ...(later ? { later } : {}),
+    ofLogin,
     // An answer without a new revision holds the recipe until the next UTC day: the
     // service spent this device's repair of the day on it, or refused for that limit. That
     // includes the current recipe answered back, as when the answer equals a layout the

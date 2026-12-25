@@ -7,6 +7,8 @@ const key = Symbol.for("pateat.fillEdits");
 type State = {
   active: boolean;
   touched: WeakSet<Element>;
+  /** Inputs edited since Pateat last wrote into them, if it ever did. */
+  edited: WeakSet<Element>;
   identities: Set<string>;
   opaque: boolean;
   filled: Set<string>;
@@ -32,6 +34,7 @@ export function recordFillEdits(document: Document, window: Window): () => void 
   const state: State = {
     active: document.readyState === "loading",
     touched: new WeakSet(),
+    edited: new WeakSet(),
     identities: new Set(),
     opaque: false,
     filled: new Set(),
@@ -56,6 +59,7 @@ export function recordFillEdits(document: Document, window: Window): () => void 
       return;
     }
     state.touched.add(input);
+    state.edited.add(input);
     for (const identity of aliases(input)) state.identities.add(identity);
     if (state.identities.size > 1024) state.opaque = true;
   };
@@ -120,15 +124,20 @@ export function claimFill(
 
 /** Records that Pateat is about to write a value into `input`, as any of its fills does. */
 export function noteFillWrite(window: Window, input: Element): void {
-  (window as unknown as Holder)[key]?.wrote.add(input);
+  const state = (window as unknown as Holder)[key];
+  state?.wrote.add(input);
+  state?.edited.delete(input);
 }
 
 /**
  * Whether Pateat wrote into `input` and no trusted input event shows that the person, or
- * another extension, edited it since. It reads no value: a value a page script set without
- * an event is not seen, so it counts as Pateat's own.
+ * another extension, edited it since. Unlike for `fillUntouched`, an edit from before the
+ * write, which replaced it, does not count. It reads no value: a value a page script set
+ * without an event is not seen, so it counts as Pateat's own.
  */
 export function fillWrote(window: Window, input: Element): boolean {
   const state = (window as unknown as Holder)[key];
-  return state?.wrote.has(input) === true && fillUntouched(window, input);
+  return Boolean(
+    state?.active && !state.opaque && state.wrote.has(input) && !state.edited.has(input),
+  );
 }

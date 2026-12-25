@@ -307,8 +307,8 @@ export function chooserRepairWrite(
 }
 
 /**
- * A layout cut before the step that did not show, as the base its page continues (ADR 0041
- * section 4): its steps before that one, without its signed-in markers, so the page after
+ * A layout cut before the first step of the page that no longer matches, as the base that
+ * page continues (ADR 0041 section 4): its steps before that one, without its signed-in markers, so the page after
  * its last `advance` is generated as a continuation (ADR 0018). `undefined` when the step
  * does not follow an `advance`, or the layout has other variants, which a continuation
  * never extends.
