@@ -6,6 +6,7 @@ import { createPasskeyRuntime, type PasskeyItem } from "../passkeys/runtime";
 import { createPasskeySource } from "../passkeys/vault";
 import { excludeField, excludeItem } from "./__fixtures__/policy";
 import { agentPasskeySource } from "./agent-passkeys";
+import { MANAGED_PASSKEY_MS } from "./managed";
 import type { AgentAccounts } from "./managed-accounts";
 import {
   account,
@@ -31,6 +32,7 @@ import type { RecludatClient, RecludatItem } from "./recludat";
 import { createRecludatLogin } from "./recludat-login";
 import type { RecludatHost } from "./recludat-session";
 
+vi.mock("wxt/browser", () => ({ browser: {} }));
 const revision = { snapshotId, keyGeneration, content: "a".repeat(64) };
 const second = login({
   id: secondId,
@@ -40,20 +42,31 @@ const second = login({
 
 /** The ordinary passkey runtime over a synthetic managed vault that holds `items`. */
 function fixture(items: RecludatItem[] = [login()]) {
-  const assertion = vi.fn<RecludatClient["assertion"]>(async () => signed());
+  const assertion = vi.fn<RecludatClient["assertion"]>(async () => {
+    await answers();
+    return signed();
+  });
   const usernames = vi.fn<RecludatClient["usernames"]>(async (_snapshot, ids) =>
     ids.map((id) => ({ kind: "text", value: `${id.slice(0, 4)}@example.test` })),
   );
   /** Whether each next read of the vault fails. */
   const failures: boolean[] = [];
   let scans = 0;
-  const host: RecludatHost = {
+  /** How long the host takes for each request, one after the other. */
+  const host = { ms: 0 };
+  let turn = Promise.resolve();
+  const answers = () => {
+    if (host.ms) turn = turn.then(() => new Promise((resolve) => setTimeout(resolve, host.ms)));
+    return turn;
+  };
+  const recludat: RecludatHost = {
     connectionId,
     server,
     userId,
     keyGeneration,
     scan: async (previous) => {
       scans += 1;
+      await answers();
       if (failures.shift()) throw new Error("synthetic");
       return previous
         ? { kind: "unchanged", revision }
@@ -78,7 +91,7 @@ function fixture(items: RecludatItem[] = [login()]) {
     connections: [{ connectionId, server, userId, keyGeneration }],
   };
   const vault = createRecludatLogin({
-    hosts: [host],
+    hosts: [recludat],
     launch: async () => structuredClone(launch),
     settings: async () => structuredClone(settings),
     regex: { run: async () => new Map() },
@@ -110,6 +123,7 @@ function fixture(items: RecludatItem[] = [login()]) {
     // As in the managed build, which cannot sign for a related origin.
     relatedOrigins: { allows: () => Promise.reject(new Error("unavailable")) },
     policy: () => ({ presence: "activation", verification: state.verification ?? "always" }),
+    timeoutMs: () => MANAGED_PASSKEY_MS,
   });
   const get = (changed: object = {}) =>
     runtime.handle(
@@ -153,6 +167,8 @@ function fixture(items: RecludatItem[] = [login()]) {
     usernames,
     failures,
     scans: () => scans,
+    host,
+    read: handle,
     settings,
     launch,
     state,
@@ -186,6 +202,42 @@ describe("passkeys of the managed vault", () => {
     expect(h.assertion).toHaveBeenCalledTimes(1);
     // The candidates, then the settings before and after the one request to sign.
     expect(h.scans()).toBe(3);
+  });
+
+  it("signs in time while another login keeps reading a slow vault", async () => {
+    const realTimeout = globalThis.setTimeout;
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    // The signature's own hashing takes real time, which the clock here must leave it.
+    const pass = async (ms: number) => {
+      for (let passed = 0; passed < ms; passed += 2_000) {
+        // oxlint-disable-next-line no-await-in-loop -- one step of the clock after the other
+        await vi.advanceTimersByTimeAsync(2_000);
+        // oxlint-disable-next-line no-await-in-loop -- as above
+        await new Promise((resolve) => realTimeout(resolve, 50));
+      }
+    };
+    try {
+      const h = fixture();
+      await h.read();
+      h.host.ms = 2_000;
+      const tab = { busy: true };
+      const reading = (async () => {
+        // oxlint-disable-next-line no-await-in-loop -- as a login that watches its page
+        while (tab.busy) await h.read();
+      })();
+      const answer = h.get();
+      let settled = false;
+      void answer.then(() => (settled = true));
+      // The managed build gives a request 30 seconds.
+      await pass(MANAGED_PASSKEY_MS);
+      expect(settled).toBe(true);
+      expect(await answer).toMatchObject({ kind: "assertion" });
+      tab.busy = false;
+      await pass(6_000);
+      await reading;
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("asks nobody to choose among several, but follows a login or the site's default", async () => {

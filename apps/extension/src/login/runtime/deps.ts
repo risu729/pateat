@@ -345,7 +345,7 @@ export type LoginRuntimeOptions = {
   /**
    * Only in a managed browser, where each read of the vault takes seconds: the settings with
    * the vault metadata of the last read, or `undefined` to read it anew (ADR 0093). A login
-   * uses it only for the checks before a step's intent.
+   * uses it only to read its page and wait there, not for the checks after a step's intent.
    */
   heldSettings?: () => Promise<SettingsResponse | undefined>;
   /** Only in a managed browser: the agent that drives it and may name an account (ADR 0093). */

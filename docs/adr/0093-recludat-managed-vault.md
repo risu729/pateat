@@ -236,13 +236,28 @@ details, which keep the check that a value belongs to the current vault:
   step's values are read and before it goes to the page, still read the vault.
   A sign-in through an identity provider checks its scope with a new read at all
   four, so it saves less.
-- An item that was changed, or an account that was revoked, while a login waits
-  for its page now stops the login at the third check instead of the first or
-  second.
+- A login also checks its settings, page and account each time it reads its
+  page, again and again while it waits. Those checks use the metadata of the
+  last read too. Each used to be a request in the one queue of the connection,
+  so a waiting login delayed every other request, such as a passkey signature in
+  the same tab. In a test with two seconds for each request and another login
+  that keeps reading, the signature ran out of time before this amendment.
+  Asking for it with one request already lets it finish, after 18 seconds, and
+  without the other reads it takes 8. This is the likely cause of a GitHub
+  sign-in that stayed on its page
+  ([issue 2437](https://github.com/risu729/pateat/issues/2437)).
+- The metadata of the last read counts for 30 seconds. Then the next such check
+  reads the vault again, so a login that waits minutes for a person still ends
+  when its item is removed or its account is revoked.
+- An item that was changed, or an account that was revoked, in those 30 seconds
+  now stops the login at the next step's third check instead of the first or
+  second. A login that has no step left may go on for that long. It compares the
+  page with the username that it read before, and it records a sign-in that the
+  page shows. It gets no new value of the changed vault.
 - Lists of accounts to choose from are read again before they are shown, as the
   [catalog amendment](#amendment-catalog-reuse-2026-12-20) requires.
 
-The same login now makes 8 requests. Reusing an answer for a second or two would
+The same login now makes 7 requests. Reusing an answer for a second or two would
 save more. It was rejected, because a login could then use an account that was
 revoked just before.
 
