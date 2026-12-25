@@ -51,6 +51,8 @@ export interface PasskeyCreateReport {
   readonly listed?: boolean;
   /** Whole seconds since Pateat's latest sign-in to this RP ID in the tab. */
   readonly sinceSignIn?: number;
+  /** That sign-in is a credential sent, not yet known to have signed in. */
+  readonly unconfirmed?: true;
 }
 type CreateDetail = {
   -readonly [
@@ -61,10 +63,12 @@ type CreateDetail = {
 /**
  * Background check of bridged `create` requests (ADR 0007). Pateat refuses a registration only
  * when it is `conditional`, Chrome's automatic passkey upgrade, and, within
- * `CREATE_AFTER_SIGN_IN_MS` of its own sign-in to that RP ID in the same tab, the request's
- * `excludeCredentials` lists a passkey Pateat could sign with there: the site already holds it, and the page gets the NotAllowedError a dismissed browser prompt gives. Every other
- * request, any request of a hostname whose passkey requests go to the browser, and any failure,
- * hands it on to the browser and later providers. Nothing is written.
+ * `CREATE_AFTER_SIGN_IN_MS` of its own sign-in to that RP ID in the same tab, or of the
+ * credential it sent for one, the request's `excludeCredentials` lists a passkey Pateat could
+ * sign with there: the site already holds it, and the page gets the NotAllowedError a
+ * dismissed browser prompt gives. Every other request, any request of a hostname whose passkey
+ * requests go to the browser, and any failure, hands it on to the browser and later providers.
+ * Nothing is written.
  */
 export function createPasskeyCreateHandler<TCandidate extends PasskeyCandidate>(
   source: PasskeySource<TCandidate>,
@@ -148,13 +152,16 @@ export function createPasskeyCreateHandler<TCandidate extends PasskeyCandidate>(
     // Only the browser's automatic upgrade is refused; a registration the page starts in a
     // modal prompt, such as a security key added from account settings, goes to the browser.
     if (mediation !== "conditional") return delegate("modal");
-    // A sign-in to this RP ID: a passkey made for it, or a login of an origin it covers.
+    // A sign-in to this RP ID: a passkey made for it, or a login of an origin it covers, which
+    // counts from the credential it sent: Wise registers before its page moves on.
     const signIns = (await options.signIns.list(tabId)).filter(
       (record) => record.rpId === rpId || resolveRpId(record.origin, rpId).ok,
     );
     if (signIns.length === 0) return delegate("not-signed-in");
-    const since = now() - Math.max(...signIns.map((record) => record.at));
+    const latest = signIns.reduce((last, record) => (record.at >= last.at ? record : last));
+    const since = now() - latest.at;
     detail.sinceSignIn = Math.max(0, Math.floor(since / 1000));
+    if (latest.sent) detail.unconfirmed = true;
     if (since > CREATE_AFTER_SIGN_IN_MS) return delegate("expired");
     // Unknown descriptor types are skipped, as the client algorithm requires.
     const excluded = excludeCredentials

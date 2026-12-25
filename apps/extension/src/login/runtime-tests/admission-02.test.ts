@@ -681,7 +681,8 @@ describe("production login document admission", () => {
     it("logs no part of a login that pressed a software keyboard's keys (ADR 0067)", async () => {
       // How long the presses took would tell the value's length.
       const report = vi.fn<(report: LoginReport) => void>();
-      const h = harness({}, { report });
+      const credentialSent = vi.fn<(tabId: number, origin: string) => void>();
+      const h = harness({}, { report, credentialSent });
       const answers: unknown[] = [];
       fake.state.onExecute = async (message) => {
         const operation = message["operation"] as {
@@ -693,7 +694,10 @@ describe("production login document admission", () => {
         const { attemptId, operationId } = operation;
         const type = "login.keypad.press";
         const press = { version: 1, type, token: "synthetic-token", attemptId, operationId };
+        expect(credentialSent).not.toHaveBeenCalled();
         answers.push(await h.login.handle(press, sender()));
+        // The pad may submit at its last key, before the login is confirmed (ADR 0007).
+        expect(credentialSent.mock.calls).toEqual([[1, origin]]);
       };
       expect(await h.hello()).toEqual({ ok: true });
       await vi.waitFor(() =>

@@ -617,6 +617,8 @@ export default defineBackground(() => {
       recipeUse.observe(report);
     },
     signedIn: (tabId, origin) => noteSignIn(tabId, origin),
+    credentialSent: (tabId, origin) =>
+      void signIns.add(tabId, { origin, sent: true }).catch(() => {}),
     badge: loginBadge,
     // Bitwarden's re-prompt on a site that honours it: the chooser window asks first.
     askMasterPassword,
@@ -768,8 +770,9 @@ export default defineBackground(() => {
         remember: rememberPasskey,
       });
   passkeyActive = passkeys.active;
-  // ADR 0007: a registration listing the vault's passkey right after a Pateat sign-in in the
-  // tab is refused; every other one goes to the browser. It only reads the vault.
+  // ADR 0007: an automatic registration listing the vault's passkey right after a Pateat
+  // sign-in in the tab, or the credential it sent for one, is refused; every other one goes
+  // to the browser. It only reads the vault.
   const passkeyCreate = createPasskeyCreateHandler(passkeyProbe?.source ?? vaultPasskeys, {
     extensionId: browser.runtime.id,
     signIns,

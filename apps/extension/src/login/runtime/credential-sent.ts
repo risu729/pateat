@@ -1,0 +1,61 @@
+import { attemptPlan, loginStepEffect, type LoginOperation } from "@pateat/contracts";
+import type { Runtime } from "./state";
+import { selfSubmitStep } from "./steps";
+import type { Execution, KeypadPress } from "./types";
+
+/**
+ * Whether the step, once delivered, may send the site a credential Pateat typed: a submit,
+ * any later step with an effect once this login's password is in, or a fill its page may
+ * submit by itself. Never a step that asks for a passkey, whose answer is recorded when it
+ * is made, the `sent` route's press, which submits the address alone, or a login that only
+ * fills, which the person submits.
+ */
+function sendsCredential(
+  run: Execution,
+  operation: LoginOperation,
+  press: Pick<KeypadPress, "stepIndex"> | undefined,
+): boolean {
+  const { recipe, metadata } = run;
+  if (metadata.fillOnly || metadata.signInFill) return false;
+  const plan = attemptPlan(recipe, metadata);
+  const handler = plan?.[operation.stepIndex]?.handler;
+  if (handler === undefined && metadata.route !== "password") return false;
+  if (handler !== undefined && recipe.handlers?.[handler]?.kind === "passkey") return false;
+  const { step } = operation;
+  if (step.kind === "click" || (step.kind === "fill" && step.effect !== "prepare"))
+    return (
+      loginStepEffect(step) === "submit" ||
+      // From the plan, which a worker restart after the password's fill does not lose.
+      (plan ?? [])
+        .slice(0, operation.stepIndex + 1)
+        .some(
+          (entry) =>
+            entry.step.kind === "fill" &&
+            entry.step.fields.some((field) => field.slot === "password"),
+        )
+    );
+  return selfSubmitStep(recipe, metadata, operation.stepIndex, press) === "fill";
+}
+
+/**
+ * Tells `options.credentialSent` of a step that may sign the tab in, just before it goes to
+ * the page: a site may start the browser's automatic passkey upgrade before it moves on, and
+ * so before the login is known to be signed in (ADR 0007 amendment of 2026-12-25). Told of
+ * the login's origin and, for a frame's login, the top page's, as `noteSignedIn` is. `press`:
+ * the fill is about to press the page's software keyboard, which its recipe need not name.
+ */
+export function noteCredentialSent(
+  rt: Runtime,
+  run: Execution,
+  operation: LoginOperation,
+  press?: Pick<KeypadPress, "stepIndex">,
+): void {
+  if (!rt.options.credentialSent || !sendsCredential(run, operation, press)) return;
+  const { account, pageOrigin } = run.metadata;
+  for (const origin of new Set([account.origin, pageOrigin ?? account.origin]))
+    try {
+      rt.options.credentialSent(run.live.document.tabId, origin);
+    } catch {
+      // Never changes the login.
+    }
+}

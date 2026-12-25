@@ -58,6 +58,18 @@ describe("Pateat's sign-ins per tab (ADR 0007)", () => {
     ]);
   });
 
+  it("keeps a credential sent apart from the sign-in that confirms it", async () => {
+    const backing = memory();
+    const signIns = createSignIns(backing.storage, backing.onTabRemoved, ticking());
+    await signIns.add(7, { origin, sent: true });
+    expect(await signIns.list(7)).toEqual([{ origin, at: 1_001_000, sent: true }]);
+    // The record outlives a restart of the worker.
+    const restarted = createSignIns(backing.storage, backing.onTabRemoved, ticking(2_000_000));
+    expect(await restarted.list(7)).toEqual([{ origin, at: 1_001_000, sent: true }]);
+    await restarted.add(7, { origin });
+    expect(await restarted.list(7)).toEqual([{ origin, at: 2_001_000 }]);
+  });
+
   it("moves a tab's sign-ins to the new ID Chrome gives a discarded tab", async () => {
     const backing = memory();
     const signIns = createSignIns(backing.storage, backing.onTabRemoved, ticking());

@@ -102,6 +102,7 @@ export function registerFieldCases({ NOW, setup }: Pick<LogTestContext, "NOW" | 
       excludeCredentials: 2,
       listed: true,
       sinceSignIn: 42,
+      unconfirmed: true,
       // Not in the allowlist.
       ...({
         credentialId: "AQID",
@@ -141,6 +142,7 @@ export function registerFieldCases({ NOW, setup }: Pick<LogTestContext, "NOW" | 
         excludeCredentials: 2,
         listed: true,
         sinceSignIn: 42,
+        unconfirmed: true,
       },
       {
         origin: expect.stringMatching(/^origin:[0-9a-f]{8}$/u),

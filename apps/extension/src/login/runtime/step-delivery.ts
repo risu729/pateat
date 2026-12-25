@@ -11,6 +11,7 @@ import { type InPlaceNext } from "../wire";
 import { timed, withholdSpans } from "./spans";
 import { passwordSubmitted } from "./failure";
 import { type Execution } from "./types";
+import { noteCredentialSent } from "./credential-sent";
 import { send } from "./attempt";
 import { destinationChosen } from "./sent-code";
 import { codeStep, mayPressKeys, selfSubmitStep } from "./steps";
@@ -119,6 +120,7 @@ export function deliverStep(
   }
   if (operation.step.kind === "fill" && rt.signInUrls.get(tabId)?.attemptId !== run.metadata.id)
     rt.signInUrls.set(tabId, { attemptId: run.metadata.id, url: run.live.url });
+  noteCredentialSent(rt, run, operation);
   // The comparison with the shown account may wait for the click that follows the fill
   // on its path, unless the page may submit without it (ADR 0049 amendment of
   // 2026-11-03).
