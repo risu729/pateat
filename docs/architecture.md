@@ -2630,8 +2630,10 @@ left that page's choice among several addresses to the person and kept its wait
 page that names an authenticator app fails, and a `totp` handler's is
 `watched-totp-code`. A login whose recipe has one, and that is not fill-only, a
 sign-in fill or an SSO hand-off, registers its wait for the code on the paired
-service just before the route's last submitting step
-(`apps/extension/src/login/runtime/sent-code-register.ts`), with the page's
+service just before the route's last submitting step, or, on a `password` route
+without one, before the click that goes on at its end
+([ADR 0092 amendment of 2026-12-25](adr/0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-25-a-code-mailed-by-a-click-that-only-goes-on),
+`apps/extension/src/login/runtime/sent-code-register.ts`), with the page's
 title read then, or when the handler is chosen if none was registered. A
 `password` login whose recipe has neither a `sent-code` nor a `code-destination`
 handler registers one beside that step, which does not wait for it, for a code
@@ -5326,7 +5328,7 @@ texts near the first one, such as a sentence naming an authenticator app outside
 the code form, redacted the same way, with live regions, error messages,
 controls, labels, links and headings left out
 ([ADR 0027](adr/0027-per-account-login-routes.md#implementation-choices);
-a text beside other elements in one parent counts only when it says where the
+a text beside other elements in one parent counts only when it states where the
 code comes from,
 [amendment of 2026-12-25](adr/0027-per-account-login-routes.md#amendment-2026-12-25-a-sentence-beside-other-elements-in-the-same-parent)).
 Without a code field, it carries `nearButtons` instead: up to three such texts

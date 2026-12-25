@@ -2,6 +2,7 @@ import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 import {
   codeSourceOf,
+  statedCodeSource,
   judgedCodeSource,
   namesAuthenticatorChoice,
   namesOtherThanAuthenticator,
@@ -333,5 +334,35 @@ describe("the code source of a judged page (ADR 0029 amendment of 2026-11-17)", 
   it("prefers a code field the rules take on their own", () => {
     const marked = plain("otp", { autocomplete: "one-time-code", label: "Code we sent you" });
     expect(judgedCodeSource(page([plain("search"), marked], ["Verify"]))).toBe("sent");
+  });
+});
+
+describe("statedCodeSource (ADR 0027 amendment of 2026-12-25)", () => {
+  it.each([
+    "To continue, please enter the OTP we've sent you at t***@example.com",
+    "Enter the code sent to your phone.",
+    "Enter the code from your email address at: example.test",
+    "ご登録のメールアドレスに認証コードを送信しました。",
+    "メールに届いた確認コードを入力してください",
+  ])("reads a code that was sent: %s", (text) => {
+    expect(statedCodeSource(text)).toBe("sent");
+  });
+
+  it("reads an authenticator app's code", () => {
+    expect(statedCodeSource("Enter the code from your authenticator app.")).toBe("authenticator");
+  });
+
+  it.each([
+    "We can send a code to your email instead.",
+    "or have a new code sent to your email:",
+    "We'll send you a code",
+    "Send a code by text message:",
+    "You could use your authenticator app instead",
+    "Try another way: a code sent by email",
+    "コードを再送する場合",
+    "代わりにメールで送られたコードを使う",
+    "Enter the code",
+  ])("reads nothing from an offer, a condition or neutral words: %s", (text) => {
+    expect(statedCodeSource(text)).toBeUndefined();
   });
 });

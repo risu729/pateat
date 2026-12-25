@@ -431,7 +431,8 @@ export function registerSignedInReaders({
     );
     const observation = signedIn();
     expect(observation.complete).toBe(true);
-    // The sentence before it, which says the code was sent, is its label.
+    // The sentence before it, which says the code was sent, is its label, so the texts
+    // near it do not repeat it.
     expect(observation.candidates).toContainEqual(
       expect.objectContaining({
         role: "tel",
@@ -441,10 +442,7 @@ export function registerSignedInReaders({
         group: "f1",
       }),
     );
-    // Its words beside the address say so by themselves (ADR 0027 amendment of 2026-12-25).
-    expect(observation.nearCode).toEqual([
-      "に確認コードが送信されました。次のフィールドに入力してください。",
-    ]);
+    expect(observation.nearCode).toBeUndefined();
     expect(JSON.stringify(observation)).not.toMatch(/1234|5678|taro/u);
   });
 

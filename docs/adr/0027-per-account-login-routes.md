@@ -3140,13 +3140,21 @@ would not have entered it either.
 **Decision** (by an agent):
 
 - An element that also holds other elements gives a text it holds directly, when
-  that text by itself says where the code comes from (`codeSourceOf`): the first
-  such text of the element, one run of text nodes with no element between them.
-  The words on two sides of a link never join.
+  that text by itself states where the code comes from (`statedCodeSource`): the
+  first such text of the element, one run of text and inline elements with no
+  other element between them. The words on two sides of a link never join.
+- An offer or a condition states nothing, as "We can send a code to your email
+  instead", nor do words that a code will be sent. Such a text often stands
+  beside a link on an authenticator app's page, whose `totp` handler it would
+  otherwise stop. The texts of elements without other elements are read as
+  before.
 - Any other text of such an element, as the "or" between two links, still gives
   nothing.
 - The elements around the field count too, for a sentence that stands beside the
   input.
+- Nothing is read where the text does not show, as in a closed `<details>`, and
+  nothing from a text that holds only a part of an address whose rest is in the
+  next element, which the redaction could not hide.
 - The rest is unchanged: at most three texts, from the same area, with the same
   elements left out, the same redaction and the same check for keys. An element
   that shows a key anywhere inside gives no such text.

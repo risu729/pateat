@@ -198,11 +198,31 @@ describe("a sent-code handler's code field (ADR 0092)", () => {
     ["is in a link", "<a href='#'>We sent you a code</a>"],
     ["is in a live region", "<div role='status'>We sent you a code<hr></div>"],
     ["is hidden", "<div hidden>We sent you a code<hr></div>"],
+    ["is in a closed details", "<details><summary>Help</summary>We sent you a code</details>"],
+    [
+      "is in skipped content",
+      "<div style='content-visibility:hidden'>We sent you a code<hr></div>",
+    ],
+    ["offers a code", "No access? We can have a code sent to your email. <a href='#'>Go</a>"],
+    ["says one will be sent", "Send a code by text message: <a href='#'>go</a>"],
     ["stands beside a key", "We sent you a code<div>JBSWY3DPEHPK3PXP</div>"],
   ])("refuses it when such a sentence %s", (_, sentence) => {
     document.body.innerHTML = airasia(sentence);
     expect(codeFieldSource(document.querySelector("input")!)).toBeUndefined();
     expect(targetCheck(document, sixBoxes, "sent-code")).toBe("code-not-sent");
+  });
+
+  it("keeps an authenticator app's page whose link offers a sent code", () => {
+    document.body.innerHTML = `<form><p>Enter the code from your authenticator app</p>
+      <input autocomplete="one-time-code">
+      <div>No access to it? We can send a code to your email instead. <a href="#">Do that</a></div></form>`;
+    expect(codeFieldSource(field())).toBe("authenticator");
+  });
+
+  it("reads a sentence whose words stand in inline elements", () => {
+    document.body.innerHTML = `<div>We have <b>sent</b> a code<br>to your phone. <a href="#">Resend</a>
+      <input autocomplete="one-time-code"></div>`;
+    expect(codeFieldSource(field())).toBe("sent");
   });
 
   it("reads a sentence held directly by the element around the field", () => {

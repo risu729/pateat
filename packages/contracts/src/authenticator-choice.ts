@@ -180,6 +180,26 @@ export function codeSourceOf(texts: readonly string[]): CodeSource | undefined {
   return authenticator ? "authenticator" : sent || (asked && !other) ? "sent" : undefined;
 }
 
+/** A code that went out already, of {@link sentWords}, not one the page can or will send. */
+const pastSent =
+  /(?<![\p{L}\p{N}])(?:sent|resent|delivered|e\s*mailed|mailed|texted)(?![\p{L}\p{N}])|(?:送信|送付)(?:しまし|した|され|済)|(?<!見)送(?:りしまし|りまし|られ|った|って)|届[いき]/iu;
+/** Words of an offer or a condition: another way to get a code, not where this one is. */
+const offersCode =
+  /\b(?:can|could|may|might|want|would|prefer|instead|alternatively|(?:an)?other\s+(?:ways?|methods?|options?))\b|^\s*(?:or|have|get|use)\b|でき(?:ます|る|ない|ません)|代わり|かわり|別の|他の|ほかの|場合/iu;
+
+/**
+ * Where a code comes from as `text` alone states it, for a text that stands beside links and
+ * other elements, where a page also offers another way (ADR 0027 amendment of 2026-12-25):
+ * what {@link codeSourceOf} reads, but not from an offer or a condition, as "We can send a
+ * code to your email instead", nor from words that a code will be sent.
+ */
+export function statedCodeSource(text: string): CodeSource | undefined {
+  const folded = text.normalize("NFKC");
+  const source = offersCode.test(words(folded)) ? undefined : codeSourceOf([text]);
+  if (source !== "sent" || pastSent.test(words(folded)) || asksForMailedCode(folded)) return source;
+  return undefined;
+}
+
 /**
  * Where the code of a described page's first code field comes from (`codeSourceOf`, ADR
  * 0029 amendment of 2026-11-17), as the page's title and headings, the texts near the field

@@ -1,6 +1,6 @@
-import { codeSourceOf } from "@pateat/contracts";
+import { statedCodeSource } from "@pateat/contracts";
 import { splitCodeOf } from "../page/code-submission";
-import { nodeProperty } from "../page/form-native";
+import { elementProperty, nodeProperty } from "../page/form-native";
 import { isElement, isHtmlElement, isText } from "../page/node-kind";
 import {
   closestAcross,
@@ -62,7 +62,7 @@ const politeStep = `[aria-live='polite' i]:not(${["alert", "status", "log", "mar
  * `notNear`, those inside one and those the field's `aria-errormessage` names are left
  * out, and a field marked `aria-invalid="true"` gets none, as its description does. An
  * element that holds other elements too gives a text it holds directly only when that text
- * says where the code comes from ({@link ownSourceText}).
+ * states where the code comes from ({@link ownSourceText}).
  */
 export function nearCodeTexts(
   field: HTMLElement,
@@ -239,9 +239,10 @@ const textBlockElements = 20;
  * one, so its parts are read one by one and such a part is left out as before.
  */
 function textBlock(element: Element, excluded: readonly Element[]): boolean {
-  if (element.childElementCount === 0) return false;
+  // Through the prototypes, as a form's named controls hide its own members.
+  if (elementProperty(element, "childElementCount") === 0) return false;
   let count = 0;
-  for (const child of element.querySelectorAll("*")) {
+  for (const child of Element.prototype.querySelectorAll.call(element, "*")) {
     if (
       (count += 1) > textBlockElements ||
       !inlineText.has(child.localName) ||
@@ -254,30 +255,62 @@ function textBlock(element: Element, excluded: readonly Element[]): boolean {
   return !excluded.some((other) => other !== element && containsAcross(element, other));
 }
 
+/** Whether `child` is inline text, as {@link textBlock} reads one, so a sentence runs on in it. */
+const inlineRun = (child: Element, excluded: readonly Element[]) =>
+  [child, ...Element.prototype.querySelectorAll.call(child, "*")].every(
+    (element) =>
+      inlineText.has(elementProperty(element, "localName")) &&
+      !Element.prototype.hasAttribute.call(element, "role") &&
+      !Element.prototype.matches.call(element, notNear) &&
+      !shadowRootOf(element) &&
+      !excluded.includes(element),
+  );
+
 /**
  * The first text `element` holds directly, beside child elements that are not all inline
- * text, that says by itself where a code comes from (`codeSourceOf`), as AirAsia's sentence
- * between a title and the end of their `div` (ADR 0027 amendment of 2026-12-25):
+ * text, that states by itself where a code comes from (`statedCodeSource`), as AirAsia's
+ * sentence between a title and the end of their `div` (ADR 0027 amendment of 2026-12-25):
  * `<div><div><p>Verify your email address</p></div>To continue, please enter the OTP we've
- * sent you at …</div>`. Each run of text nodes with no element between them is read alone,
- * so words on two sides of a link or a control never join. Any other such text, as "or"
- * between two links, gives nothing. Undefined where the whole element shows a key.
+ * sent you at …</div>`. Each run of text nodes and inline elements with no other element
+ * between them is read alone, so words on two sides of a link or a control never join. Any
+ * other such text, as "or" between two links, gives nothing. Undefined where the whole
+ * element shows a key or its own text does not show, as in a closed `<details>`, and for a
+ * run that holds only a part of an address, whose rest is in the next element.
  */
-function ownSourceText(element: Element): string | undefined {
+function ownSourceText(element: Element, excluded: readonly Element[]): string | undefined {
+  if (
+    isHtmlElement(element, "details")
+      ? !Element.prototype.hasAttribute.call(element, "open")
+      : elementProperty(element, "ownerDocument").defaultView?.getComputedStyle(element)
+          .contentVisibility === "hidden"
+  )
+    return undefined;
   let run = "";
-  // Through the prototypes, as a form's named controls hide its own members.
   let node = nodeProperty(element, "firstChild");
   for (; ; node = nodeProperty(node, "nextSibling")) {
-    if (isText(node)) run += node.data;
+    if (isText(node)) run += node.data.replace(/\p{Cf}+/gu, "");
+    else if (isElement(node) && inlineRun(node, excluded))
+      run +=
+        elementProperty(node, "localName") === "br" ? " " : (renderedText(node, rawLimit) ?? "");
     else if (!node || isElement(node)) {
-      if (run.trim() && codeSourceOf([run]) !== undefined) break;
+      if (run.trim() && statedCodeSource(run) !== undefined) break;
       if (!node) return undefined;
       run = "";
     }
   }
   // An element that is not shown gives no text.
   const whole = renderedText(element, keyScanLimit);
-  return whole === undefined || keyLike(whole) ? undefined : run.slice(0, rawLimit);
+  if (whole === undefined || keyLike(whole)) return undefined;
+  const own = run.split(/\s+/u);
+  const parted = [own[0], own.at(-1)].filter(Boolean) as string[];
+  return whole
+    .split(/\s+/u)
+    .some(
+      (word) =>
+        word.includes("@") && !own.includes(word) && parted.some((part) => word.includes(part)),
+    )
+    ? undefined
+    : run;
 }
 
 /**
@@ -329,7 +362,7 @@ function nearTexts(
       for (const element of [...(ownText ? [area] : []), ...queryAll(area, "*")]) {
         if (found.length >= maxNear || (scanned += 1) > nearScanLimit) break;
         const block = textBlock(element, excluded);
-        const parted = element.childElementCount > 0 && !block;
+        const parted = elementProperty(element, "childElementCount") > 0 && !block;
         if (
           (parted && !ownText) ||
           inBlock.has(element) ||
@@ -339,7 +372,9 @@ function nearTexts(
           excluded.some((error) => containsAcross(error, element))
         )
           continue;
-        const rendered = parted ? ownSourceText(element) : renderedText(element, rawLimit);
+        const rendered = parted
+          ? ownSourceText(element, excluded)
+          : renderedText(element, rawLimit);
         if (rendered === undefined) continue;
         // A block read, or left out as a key, gives no text through its parts; one with no
         // text, or whose text `keep` drops, leaves them to be read alone.

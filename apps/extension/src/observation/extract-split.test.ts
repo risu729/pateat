@@ -229,6 +229,24 @@ describe("a sent code's boxes that may hold letters (ADR 0027 amendment of 2026-
     expect(judgedCodeSource(observation)).toBe("sent");
   });
 
+  it.each([
+    ["a line-break opportunity", "We sent a code to taro.yamada<wbr>@example.com."],
+    ["bold text", "We sent a code to taro.<b>yamada</b>@example.com."],
+    ["a link", "We sent a code to taro.yamada<a href='#'>@example.com</a>."],
+    ["long indentation", `${" ".repeat(450)}We sent a code to taro.yamada@example.com.`],
+  ])("never carries a part of an address split by %s", (_, sentence) => {
+    const { observation } = describeHtml(`<div>${sentence} <a href="#">Change</a>
+      <input autocomplete="one-time-code"></div>`);
+    expect(JSON.stringify(observation.nearCode ?? [])).not.toMatch(/taro/u);
+  });
+
+  it("reads a form whose controls take the names of its own members", () => {
+    const { observation } = describeHtml(`<form>Hi<div role="alert">Code ABCDEF is wrong</div>
+      <input type="hidden" name="childElementCount"><input type="hidden" name="querySelectorAll">
+      <input type="hidden" name="firstChild"><input autocomplete="one-time-code"></form>`);
+    expect(observation.nearCode).toBeUndefined();
+  });
+
   it("names the first box by its own locator when it has one, the others left out", () => {
     const named = Array.from({ length: 6 }, (_, at) =>
       letterCodeBox.replace("<input", `<input id="box-${at + 1}"`),

@@ -102,6 +102,12 @@ link in mail of another domain opens without a press when the sign-in page's own
 terms links name that domain as the site's operator; see
 [the amendment below](#amendment-2026-12-25-a-link-from-the-sites-operator).
 
+Amended on 2026-12-25 (chosen by an agent,
+[#2337](https://github.com/risu729/pateat/issues/2337)): a password route
+without a step that submits registers its wait beside the click that ends it;
+see
+[the amendment below](#amendment-2026-12-25-a-code-mailed-by-a-click-that-only-goes-on).
+
 Amends [ADR 0027](0027-per-account-login-routes.md) (a `sent-code` handler
 beside `totp`, and a `sent` route after `password`), its
 [amendment of 2026-11-17](0027-per-account-login-routes.md#amendment-2026-11-17-where-a-code-comes-from)
