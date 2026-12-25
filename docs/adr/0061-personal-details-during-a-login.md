@@ -960,6 +960,15 @@ ADR's check of the question.
   from a note in brackets at its end and the ending 「は」, 「は何ですか」 or
   「は何でしょうか」. The text of a link or button is no question, and a field
   named only 「秘密の質問」 or "Security question" is never sent with its name.
+- Three words count as the same however they are written in such a whole
+  question: 「初めて」, 「始めて」 and 「はじめて」; 「一番」 and 「いちばん」;
+  「子供」, 「子ども」 and 「こども」. moppy asks 「初めて飼ったペットの名前」
+  and the owner's field is named 「はじめて飼ったペットの名前」, so the first
+  version refused it in the owner's Chrome (2026-12-25 14:46 UTC). The name
+  still needs four characters as it is written, and a confirmed question, or a
+  name looked for anywhere in the text, is compared as before, since a part of a
+  longer word or number could then read alike. A general reading of kanji was
+  not added: it needs a dictionary.
 - A Hidden value in a password input or a short numeric input is filled as
   before, whatever the page asks.
 - No link has to be confirmed first. The account is the one that signed in, the

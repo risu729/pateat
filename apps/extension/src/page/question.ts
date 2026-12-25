@@ -88,11 +88,33 @@ const wholeName = (question: string) =>
     "",
   );
 
-/** The region's whole questions as names (`wholeName`), without its links' and buttons' texts. */
+/**
+ * Words of Japanese secret questions that are written in kanji or in kana with the same reading
+ * and meaning, each beside the spelling both are compared in: moppy asks for
+ * 「初めて飼ったペットの名前」, and a field may be named 「はじめて飼ったペットの名前」 (ADR 0061
+ * amendment of 2026-12-25). Only for whole names: a part of a text could then read as another,
+ * as 「一番」 in 「二十一番」.
+ */
+const SPELLINGS: readonly [RegExp, string][] = [
+  [/初めて|始めて/gu, "はじめて"],
+  [/一番/gu, "いちばん"],
+  [/子供|子ども/gu, "こども"],
+];
+
+/** A `wholeName` in the one spelling it is compared in. */
+const spelled = (name: string): string =>
+  SPELLINGS.reduce((folded, [written, kana]) => folded.replaceAll(written, kana), name);
+
+/**
+ * The region's whole questions as names (`wholeName`), one spelling each, without its links'
+ * and buttons' texts.
+ */
 function wholeNames(region: Element): Set<string> {
-  const names = new Set([...wholeQuestions(region)].map(wholeName));
+  const names = new Set(
+    [...wholeQuestions(region)].map((question) => spelled(wholeName(question))),
+  );
   for (const control of queryAll(region, "a, button, [role=button], [role=link]"))
-    names.delete(wholeName(control.textContent ?? ""));
+    names.delete(spelled(wholeName(control.textContent ?? "")));
   return names;
 }
 
@@ -126,15 +148,17 @@ export function askedQuestion(
       "name" in entry
         ? !shown.includes(wanted)
         : "whole" in entry
-          ? !(names ??= wholeNames(region)).has(wanted)
+          ? !(names ??= wholeNames(region)).has(spelled(wanted))
           : !(questions ??= wholeQuestions(region)).has(wanted)
     )
       return;
-    if (wanted.length > bestLength) {
+    // Two fields named after one question in two spellings are a tie too.
+    const { length } = "whole" in entry ? spelled(wanted) : wanted;
+    if (length > bestLength) {
       best = index;
-      bestLength = wanted.length;
+      bestLength = length;
       tie = false;
-    } else if (wanted.length === bestLength) tie = true;
+    } else if (length === bestLength) tie = true;
   });
   return tie ? undefined : best;
 }

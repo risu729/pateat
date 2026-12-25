@@ -110,4 +110,36 @@ describe("askedQuestion", () => {
     expect(askedQuestion(answer, names("好きな色は？"))).toBe(0);
     expect(askedQuestion(answer, [{ question: "母親の旧姓は" }])).toBeUndefined();
   });
+
+  // moppy's page (https://github.com/risu729/pateat/issues/2371) and the field named after it.
+  it.each([
+    ["初めて飼ったペットの名前", "はじめて飼ったペットの名前"],
+    ["一番好きな食べ物は？", "いちばん好きな食べ物"],
+    ["始めて買った車は？", "初めて買った車"],
+    ["子供の頃のあだ名は何ですか？", "子どもの頃のあだ名"],
+  ])("takes %s and %s for the same question", (question, name) => {
+    const answer = input(
+      `<form><dl><dt>秘密の質問</dt><dd>${question}</dd><dt>秘密のこたえ</dt>
+        <dd><input id="answer"></dd></dl></form>`,
+    );
+    expect(askedQuestion(answer, [{ whole: name }])).toBe(0);
+    // Two fields of one question stay a tie.
+    expect(askedQuestion(answer, [{ whole: name }, { whole: question }])).toBeUndefined();
+  });
+
+  it("still tells questions apart that differ in more than the spelling", () => {
+    const answer = input(`<form><p>初めて飼ったペットの名前は？</p><input id="answer"></form>`);
+    for (const whole of ["今飼っているペットの名前", "はじめて飼った犬の名前", "ペットの名前"])
+      expect(askedQuestion(answer, [{ whole }]), whole).toBeUndefined();
+    // A confirmed question, or a name anywhere in the text, is compared as it is written: a part
+    // of a longer word or number could read alike otherwise.
+    expect(askedQuestion(answer, names("はじめて飼ったペットの名前"))).toBeUndefined();
+    expect(askedQuestion(answer, [{ question: "はじめて飼ったペットの名前は" }])).toBeUndefined();
+  });
+
+  it("measures and compares a name as a whole, not a part of a number", () => {
+    const answer = input(`<form><p>二十一番の数字</p><p>一番</p><input id="answer"></form>`);
+    for (const whole of ["一番", "いちばんの数字", "一番の数字"])
+      expect(askedQuestion(answer, [{ whole }]), whole).toBeUndefined();
+  });
 });
