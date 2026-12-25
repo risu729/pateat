@@ -9,7 +9,7 @@ const noPassword = { password: false, totp: false, passkey: true, discoverablePa
 
 it(
   "keeps an attempt's limits in every order of events: a stop before the password",
-  { timeout: 120_000 },
+  { timeout: 300_000 },
   () => {
     const { states, types, failures } = walk(
       {

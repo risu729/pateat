@@ -53,14 +53,14 @@ export async function withStoppedLoginWorker(
   debuggerSession.on("ServiceWorker.workerVersionUpdated", observeVersion);
   try {
     await debuggerSession.send("ServiceWorker.enable");
-    await expect.poll(() => versionId, { timeout: 5000 }).toBeDefined();
+    await expect.poll(() => versionId).toBeDefined();
     // MV3 idle suspension preserves the CDP target and Playwright Worker object.
     // Observe the exact version's stopped -> running events, including rapid restarts.
     stopRequested = true;
     await debuggerSession.send("ServiceWorker.stopWorker", { versionId: versionId! });
-    await expect.poll(() => stopped, { timeout: 5000 }).toBe(true);
+    await expect.poll(() => stopped).toBe(true);
     await run(async () => {
-      await expect.poll(() => restarted, { timeout: 5000 }).toBe(true);
+      await expect.poll(() => restarted).toBe(true);
       // Playwright 1.64 rebinds this handle to the new execution context.
       // A fresh nonce proves that execution globals were discarded despite target reuse.
       const evidence = await withinRestartBudget(

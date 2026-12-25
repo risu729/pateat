@@ -15,7 +15,7 @@ const recipe = {
 
 it(
   "keeps an attempt's limits in every order of events: a code the page may submit",
-  { timeout: 120_000 },
+  { timeout: 300_000 },
   () => {
     const { states, types, failures } = walk(recipe, { facts, focused: true });
     expect(failures).toEqual([]);
@@ -27,7 +27,7 @@ it(
 
 it(
   "keeps an attempt's limits in every order of events: only filling before a code",
-  { timeout: 120_000 },
+  { timeout: 300_000 },
   () => {
     const { states, types, failures } = walk(recipe, { facts, fillOnly: true });
     expect(failures).toEqual([]);

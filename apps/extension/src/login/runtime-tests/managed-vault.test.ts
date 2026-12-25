@@ -595,6 +595,7 @@ describe("the account an agent names", () => {
     );
 
   it("tells the agent which accounts match, once per page", async () => {
+    fake.state.siteAccount = { ok: false, spent: true };
     const h = agentFixture([]);
     expect(await h.hello()).toEqual({ ok: false, reason: "account-ambiguous" });
     const notice = { site, state: "choose_account", accounts: [listed(1), listed(2), listed(3)] };
@@ -603,7 +604,8 @@ describe("the account an agent names", () => {
     await h.hello();
     await vi.advanceTimersByTimeAsync(1_000);
     expect(h.told).toHaveLength(1);
-    expect(h.mine.usernames).toHaveBeenCalledTimes(1);
+    // Once for the account the page may show beside its password, once for the notice.
+    expect(h.mine.usernames).toHaveBeenCalledTimes(2);
     // Nothing of the vault is kept with the choice.
     expect(JSON.stringify([fake.state.storage, fake.state.session])).not.toContain("synthetic 5");
     closeTab();

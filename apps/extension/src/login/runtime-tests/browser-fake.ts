@@ -40,7 +40,9 @@ export function createBrowserFake() {
      * Which username the value the page set in its account input equals (ADR 0028
      * amendment of 2026-10-23).
      */
-    siteAccount: { ok: false } as { ok: boolean; index?: number },
+    siteAccount: { ok: false } as { ok: boolean; index?: number; spent?: true },
+    /** Runs while the document compares it, before `siteAccount` is answered. */
+    onSiteAccount: undefined as undefined | (() => Promise<void>),
     /**
      * What the page shows for a continuation, when an observation asks (ADR 0018): `true`
      * for a loaded page with a password input other than the asked targets, `false` for
@@ -476,7 +478,10 @@ export function createBrowserFake() {
         if (message["type"] === "login.switch") return state.switchReply;
         if (message["type"] === "login.detail.fill") return state.detailFillReply ?? { ok: true };
         if (message["type"] === "login.choose") return state.chosen;
-        if (message["type"] === "login.site.account") return state.siteAccount;
+        if (message["type"] === "login.site.account") {
+          await state.onSiteAccount?.();
+          return state.siteAccount;
+        }
         if (message["type"] === "login.entry.hosts") return state.entry.hosts;
         if (message["type"] === "login.entry.inspect") return state.entry.inspect;
         if (message["type"] === "login.entry.check")

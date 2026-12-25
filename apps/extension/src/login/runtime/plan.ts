@@ -46,6 +46,7 @@ import {
   codeFieldOf,
   passwordMiss,
   unsearchedCode,
+  type AccountPlace,
 } from "./steps";
 import { probeMode } from "./constants";
 import { choose } from "./choice-save";
@@ -387,6 +388,8 @@ export async function planFor(
      * the popup logs in, once, on the password route.
      */
     paused?: boolean;
+    /** The password inputs the page may show its account beside (`passwordStart`). */
+    beside?: AccountPlace["beside"];
     /** The page may take the `sent` route (`sentRouteAllowed`, ADR 0092 delivery 8). */
     sent?: boolean;
     /** Why it may not, for the log (`sentRouteMiss`), when `sent` is unset. */
@@ -415,7 +418,7 @@ export async function planFor(
       request.asking,
       request.paused === true,
       request.fill === true,
-      accountTargetsOn(recipe, live.path),
+      { targets: accountTargetsOn(recipe, live.path), beside: request.beside ?? [] },
       recipe.pageKind === "confirm",
       request.route !== undefined,
     );

@@ -603,6 +603,12 @@ export const offerWaitMs = 5000;
 export const accountQuietMs = 1000;
 export const accountWaitMs = 5000;
 export const accountReserveMs = 2000;
+/**
+ * How long the choice among several accounts waits at most for a page to be quiet when it
+ * shows no address beside its password yet (ADR 0028 amendment of 2026-12-25): less than a
+ * page's own passkey request waits for a login to start (`REQUEST_START_WAIT_MS`).
+ */
+export const siteAccountWaitMs = 2000;
 
 /**
  * Calls `look` at the page's next frame after a DOM change in `document` or in a shadow

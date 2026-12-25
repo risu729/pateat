@@ -7,7 +7,6 @@ import {
   onlyChoicesSince,
   sameLoginDocument,
   siteDefaultConnection,
-  type LoginFieldTarget,
   type LoginDocument,
   type LocalSettings,
   type SettingsResponse,
@@ -30,7 +29,14 @@ import {
 } from "./types";
 import { type LoginReport } from "./report";
 import { report, loginElsewhere, saveSession, send } from "./attempt";
-import { withChoice, siteOf, choiceKey, frameKey, unsearchedCode } from "./steps";
+import {
+  withChoice,
+  siteOf,
+  choiceKey,
+  frameKey,
+  unsearchedCode,
+  type AccountPlace,
+} from "./steps";
 import { choiceDefaults } from "./messages";
 import { type PendingChoice, type PickedAccount } from "./session-schemas";
 import { quietly } from "./session-store";
@@ -214,8 +220,8 @@ export async function choose(
   asking?: "account-asked" | "relogin-limit",
   paused = false,
   fill = false,
-  /** The recipe's inputs for the `username` slot on the document's path. */
-  accountTargets: readonly LoginFieldTarget[] = [],
+  /** Where the document may show the account it remembers. */
+  place: AccountPlace = { targets: [] },
   /** The page confirms a signed-in session rather than signing in (ADR 0035). */
   confirm = false,
   /** A running or resumed login checks its account again. */
@@ -417,15 +423,21 @@ export async function choose(
     : ownLogins(snapshot, found.candidates);
   if (candidates.length > 1) {
     // The account the page itself put into the recipe's account input picks one of them,
-    // for this document and the login it starts only, and is never saved (ADR 0028
-    // amendment of 2026-10-23). It is kept as a pick, which the login's later pages use.
+    // or shows beside the password a login starts at, for this document and the login it
+    // starts only, and is never saved (ADR 0028 amendments of 2026-10-23 and 2026-12-25).
+    // It is kept as a pick, which the login's later pages use.
+    const picked = rt.picked.get(live.document.tabId);
     const shown =
       signInPermission(snapshot.snapshot.settings, live).permission === "auto" &&
-      accountTargets.length > 0 &&
+      place.targets.length + (place.beside?.length ?? 0) > 0 &&
       !live.siteAsked
-        ? await siteAccount(rt, snapshot, live, candidates, accountTargets)
+        ? await siteAccount(rt, snapshot, live, candidates, place)
         : undefined;
-    if (shown) {
+    // An account picked while the page was asked wins, and a document that announced again or
+    // went leaves the choice to its next admission.
+    if (rt.picked.get(live.document.tabId) !== picked)
+      return choose(rt, snapshot, live, asking, paused, fill, place, confirm, resuming);
+    if (shown && rt.documents.get(frameKey(live.document)) === live) {
       const site: PickedAccount = {
         tabId: live.document.tabId,
         origin: live.document.origin,
@@ -528,8 +540,9 @@ export function ownLogins(
 
 /**
  * The one candidate whose username equals the value the page itself set in one of
- * `targets` before anyone typed, as the document's content script compares them (ADR
- * 0028 amendment of 2026-10-23). The usernames are read only for this comparison
+ * `targets` before anyone typed, else the one address it shows beside the password inputs
+ * `beside`, as the document's content script compares them (ADR 0028 amendments of
+ * 2026-10-23 and 2026-12-25). The usernames are read only for this comparison
  * (`pageUsernames`), and never kept, logged or sent; a username that cannot be read, or one
  * the person excluded, compares nothing.
  */
@@ -538,7 +551,7 @@ export async function siteAccount(
   snapshot: Extract<SettingsResponse, { ok: true }>,
   live: LiveDocument,
   candidates: readonly LiveSiteCandidate[],
-  targets: readonly LoginFieldTarget[],
+  { targets, beside }: AccountPlace,
 ): Promise<LiveSiteCandidate | undefined> {
   if (candidates.length > 32) return undefined;
   const settingsValue = snapshot.snapshot.settings;
@@ -566,6 +579,7 @@ export async function siteAccount(
         type: "login.site.account",
         path: live.path,
         targets: targets.slice(0, 8),
+        ...(beside?.length ? { beside: beside.slice(0, 8) } : {}),
         usernames,
       }).catch(() => undefined),
     );

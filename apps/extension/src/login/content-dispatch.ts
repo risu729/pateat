@@ -1,7 +1,7 @@
 import * as v from "valibot";
 import { ssoBridged } from "./content-sso-bridge";
 import { browser } from "wxt/browser";
-import { formAccounts, showsOtherAccount } from "../page/accounts";
+import { formAccounts, showsOtherAccount, shownPasswordAccount } from "../page/accounts";
 import { findLogoutTargets, safeLogoutControl, shownLayers } from "../page/logout-controls";
 import { pressElement } from "../page/script-url-click";
 import { formOf, readingPage } from "../page/shadow";
@@ -43,12 +43,19 @@ import { acceptsSecret, maskedSecret } from "./inputs";
 import { chooseFor } from "../page/choice-radio";
 import { askedQuestion } from "../page/question";
 import { cardHints } from "../page/card-hints";
-import { siteValueChoice, stopSiteValues } from "../page/site-values";
+import {
+  matchingUsername,
+  sharedSiteValue,
+  siteUntouched,
+  siteValue,
+  stopSiteValues,
+} from "../page/site-values";
 import { commandSchema, LOGIN_STEP_WAIT_MS, reconnectSchema } from "./wire";
 import type { ContentSession } from "./content-session";
 import {
   accountQuietMs,
   accountWaitMs,
+  siteAccountWaitMs,
   ready,
   pagePath,
   matches,
@@ -74,6 +81,13 @@ import { executeNative } from "./content-execute";
 import { codePageDigest } from "../page/code-page";
 import { stopSentCodeWatch, watchSentCode } from "./content-sent-code";
 
+/** The input each of `targets` finds, for those that find exactly one. */
+const onlyInputs = (targets: readonly Parameters<typeof matches>[0][]) =>
+  targets.flatMap((target) => {
+    const inputs = matches(target);
+    return inputs.length === 1 ? inputs : [];
+  });
+
 /** Answers the worker's commands for this document. */
 export function createContentListener(context: ContentSession) {
   /**
@@ -94,6 +108,63 @@ export function createContentListener(context: ContentSession) {
     // The new page's window offers its input; a late look would offer it twice.
     context.lateWatch?.();
     void context.announce(false, false, undefined, false, true).catch(() => undefined);
+  }
+  /** The account the page names while it is looked for, which a second ask meanwhile shares. */
+  let naming: Promise<string | undefined> | undefined;
+  type SiteAccountCommand = Extract<
+    v.InferOutput<typeof commandSchema>,
+    { type: "login.site.account" }
+  >;
+  /**
+   * The value the page set in its account inputs (`targets`), else the address it shows beside
+   * its password (ADR 0028 amendments of 2026-10-23 and 2026-12-25). Either may come after the
+   * password, as Duolingo's address does, so a page that names none yet is looked at once more
+   * when it is quiet, within `siteAccountWaitMs` (ADR 0082).
+   */
+  async function siteNames({ path, targets, beside }: SiteAccountCommand) {
+    /** What the page names, or `undefined` while it may still show an address. */
+    const look = (): { named?: string | undefined } | undefined => {
+      if (context.cancelled || pagePath() !== path) return {};
+      const inputs = onlyInputs(targets);
+      // A value the page set decides alone, also where the inputs do not agree on one.
+      if (inputs.some((input) => siteValue(window, input) !== undefined))
+        return inputs.length === targets.length ? { named: sharedSiteValue(window, inputs) } : {};
+      const [password] = onlyInputs(beside ?? []);
+      if (!password || !siteUntouched(window)) return {};
+      const named = shownPasswordAccount(document, password);
+      return named === undefined ? undefined : { named };
+    };
+    const first = look();
+    if (first) return first.named;
+    await settled(document, accountQuietMs, Date.now() + siteAccountWaitMs);
+    return look()?.named;
+  }
+  /**
+   * Which of the usernames is the one the page names. Answered once per document, once its
+   * inputs are there to compare, so a page cannot try one value after another to learn which
+   * accounts the vault holds.
+   */
+  async function siteAccount(
+    command: SiteAccountCommand,
+  ): Promise<{ ok: boolean; index?: number; spent?: true }> {
+    const { path, targets, beside = [], usernames } = command;
+    try {
+      if (!naming) {
+        if (context.siteAccountAsked) return { ok: false, spent: true };
+        if (context.cancelled || pagePath() !== path) return { ok: false };
+        const complete = targets.length > 0 && onlyInputs(targets).length === targets.length;
+        if (!complete && !onlyInputs(beside).length) return { ok: false };
+        context.siteAccountAsked = true;
+        naming = siteNames(command).finally(() => {
+          naming = undefined;
+        });
+      }
+      const named = await naming;
+      const index = named === undefined ? undefined : matchingUsername(usernames, named);
+      return index === undefined ? { ok: false, spent: true } : { ok: true, index };
+    } finally {
+      usernames.fill("");
+    }
   }
   // Whether the page showed an input for an identifier, as a newsletter's, when its entry was
   // pressed: that one does not tell that the press opened a sign-in (ADR 0031).
@@ -319,30 +390,8 @@ export function createContentListener(context: ContentSession) {
       return false;
     }
     if (command.type === "login.site.account") {
-      // Answered once per document, once its inputs are there to compare, so a page
-      // cannot try one value after another to learn which accounts the vault holds (ADR
-      // 0028 amendment of 2026-10-23).
-      const inputs =
-        context.siteAccountAsked || context.cancelled || pagePath() !== command.path
-          ? []
-          : command.targets.map((target) => {
-              const found = matches(target);
-              return found.length === 1 ? found[0]! : undefined;
-            });
-      const compared = inputs.length > 0 && inputs.every(Boolean);
-      const index = compared
-        ? siteValueChoice(window, inputs as Element[], command.usernames)
-        : undefined;
-      if (compared) context.siteAccountAsked = true;
-      command.usernames.fill("");
-      respond(
-        index !== undefined
-          ? { ok: true, index }
-          : context.siteAccountAsked
-            ? { ok: false, spent: true }
-            : { ok: false },
-      );
-      return false;
+      void siteAccount(command).then(respond, () => respond({ ok: false, spent: true }));
+      return true;
     }
     if (command.type === "login.switch") {
       const pending = context.pendingSwitch;

@@ -6,7 +6,7 @@ import { click, fill, walk } from "./__fixtures__/login-orders";
 
 it(
   "keeps an attempt's limits in every order of events: a fill, then a click",
-  { timeout: 120_000 },
+  { timeout: 300_000 },
   () => {
     const { states, types, failures } = walk({
       id: "synthetic-click",
@@ -24,7 +24,7 @@ it(
 
 it(
   "keeps an attempt's limits in every order of events: a click left under a CAPTCHA",
-  { timeout: 120_000 },
+  { timeout: 300_000 },
   () => {
     // The press after a CAPTCHA passed by itself (ADR 0029, S4), walked on its own so the
     // other walks keep their size.

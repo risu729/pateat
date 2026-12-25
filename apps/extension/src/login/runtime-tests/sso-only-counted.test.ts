@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createDefaultSettings,
   type SettingsResponse,
@@ -17,6 +17,7 @@ const io = vi.hoisted(() => ({
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
 vi.mock("wxt/utils/storage", () => ({ storage: io }));
 const { createRuntimeState } = await import("../runtime/state");
+const { frameKey } = await import("../runtime/steps");
 const { choose } = await import("../runtime/choice-save");
 const { createLoginBadge, memoryBadgeStorage } = await import("../badge");
 const origin = "https://rp.example.test";
@@ -135,7 +136,7 @@ describe("an SSO-only item among a page's accounts (ADR 0026)", () => {
           undefined,
           false,
           false,
-          [],
+          undefined,
           page.confirm === true,
         ),
       ).toMatchObject({ connectionId: connection.id, itemId: own, source: "match" });
@@ -154,5 +155,52 @@ describe("an SSO-only item among a page's accounts (ADR 0026)", () => {
     });
     const chosen = { connectionId, itemId: ssoOnly, saved: false, source: "named" };
     expect(await choose(h.rt, h.saved, live)).toEqual(chosen);
+  });
+});
+
+describe("a choice while the page is asked for its account (ADR 0028, 2026-12-25)", () => {
+  const place = { targets: [], beside: [{ by: "id" as const, value: "password" }] };
+  const { id: connectionId } = connection;
+  afterEach(() => {
+    fake.state.siteAccount = { ok: false };
+    fake.state.onSiteAccount = undefined;
+  });
+  function asked(during?: (h: ReturnType<typeof harness>, live: LiveDocument) => void) {
+    const h = harness(true);
+    const live = h.live();
+    h.rt.documents.set(frameKey(live.document), live);
+    fake.state.siteAccount = { ok: true, index: 1 };
+    fake.state.onSiteAccount = async () => during?.(h, live);
+    return { h, chosen: choose(h.rt, h.saved, live, undefined, false, false, place) };
+  }
+
+  it("takes the item the page names", async () => {
+    const { h, chosen } = asked();
+    expect(await chosen).toMatchObject({ itemId: ssoOnly, source: "site-value" });
+    expect(h.rt.picked.get(7)).toMatchObject({ itemId: ssoOnly, site: true });
+  });
+
+  it("keeps the account the person picked meanwhile", async () => {
+    const { h, chosen } = asked(({ rt }, { document }) =>
+      rt.picked.set(7, {
+        tabId: 7,
+        origin,
+        documentId: document.documentId,
+        connectionId,
+        itemId: own,
+        makeDefault: false,
+        waitedMs: 0,
+      }),
+    );
+    expect(await chosen).toMatchObject({ itemId: own, source: "pick" });
+    expect(h.rt.picked.get(7)).toMatchObject({ itemId: own });
+  });
+
+  it("keeps nothing for a document that announced again or went", async () => {
+    const { h, chosen } = asked(({ rt }, live) =>
+      rt.documents.set(frameKey(live.document), { ...live }),
+    );
+    expect(await chosen).toMatchObject({ reason: "account-ambiguous" });
+    expect(h.rt.picked.get(7)).toBeUndefined();
   });
 });

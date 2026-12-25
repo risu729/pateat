@@ -50,6 +50,7 @@ import {
   type LiveDocument,
   type KeypadPress,
   type GenerationScope,
+  type LayoutChoice,
 } from "./types";
 import { type PairedQuestion } from "./session-schemas";
 import {
@@ -762,6 +763,42 @@ export function accountTargetsOn(recipe: LoginRecipe, path: string): LoginFieldT
             !targets.some((target) => sameLoginTarget(target, field.target))
           )
             targets.push(field.target);
+  return targets;
+}
+
+/** Where a page may show the account it remembers, for a choice among several items. */
+export interface AccountPlace {
+  /** The recipe's inputs for the `username` slot on the document's path. */
+  readonly targets: readonly LoginFieldTarget[];
+  /** The password inputs beside which the page shows it as text (`passwordStart`). */
+  readonly beside?: readonly LoginFieldTarget[];
+}
+
+/**
+ * The password inputs a new login starts at on `path`, where it types no identifier, so the
+ * site knows the account and may show it beside them (ADR 0028 amendment of 2026-12-25):
+ * none where any variant starts otherwise, and for a verification page, which has its
+ * own rule (ADR 0035).
+ */
+export function passwordStart(
+  recipe: LoginRecipe,
+  path: string,
+  later: LayoutChoice["later"],
+): LoginFieldTarget[] {
+  if (recipe.pageKind === "confirm") return [];
+  const targets: LoginFieldTarget[] = [];
+  for (const [variant, { steps }] of passwordVariants(recipe).entries()) {
+    const index = later ? later.variants.get(variant)?.[0] : 0;
+    if (index === undefined) continue;
+    const step = steps[index];
+    if (step?.kind !== "fill" || step.path !== path) return [];
+    // A later step may start with its password alone, its identifier input not shown.
+    const alone = later?.partial.has(`${variant}:${index}`) === true;
+    if (!alone && step.fields.some(({ slot }) => slot === "username")) return [];
+    for (const { slot, target } of step.fields)
+      if (slot === "password" && !targets.some((known) => sameLoginTarget(known, target)))
+        targets.push(target);
+  }
   return targets;
 }
 
