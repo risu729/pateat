@@ -34,6 +34,18 @@ export function bindNativeChoice(
     native.attemptId = metadata.id;
 }
 
+/** Whether the SSO method chooser picked the login's passkey by itself (`ssoAfterPasskey`). */
+export function chooserPickedPasskey(rt: Runtime, run: Execution): boolean {
+  const native = rt.sso.native.get(run.live.document.tabId);
+  return (
+    native?.route === "passkey" &&
+    native.attemptId === run.metadata.id &&
+    native.automatic === true &&
+    !ssoChild(rt.sso, run.metadata) &&
+    sameAccount(native.account, run.metadata.account)
+  );
+}
+
 /**
  * A passkey that could not answer its page, so nothing was sent, on a login a native method
  * choice started for an item with an SSO method (ADR 0085, a refused passkey): its item's

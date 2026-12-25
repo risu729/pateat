@@ -19,8 +19,8 @@ export type LoginMethod = (typeof LOGIN_METHODS)[number];
  * - `no-passkey-route`: the recipe has no passkey button and the page asked for no passkey
  *   by itself, or the page offered none and the login took an SSO method.
  * - `request-missing`, `answer-failed`: the login went back from the passkey to the
- *   password (ADR 0034): the page's request went away before the answer, or the item could
- *   not answer it.
+ *   password (ADR 0034): the page's request went away before the answer or its passkey
+ *   button led to none, or the item could not answer it.
  * - `sign-in-rejected`, `sign-in-shown`: the same after the site refused the answer, as
  *   logins before 2026-12-25 did.
  * - `passkey-refused`: the passkey could not answer, and the chooser picked again without

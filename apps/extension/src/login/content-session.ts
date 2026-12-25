@@ -24,6 +24,7 @@ import { newId } from "@pateat/contracts/ids";
 import { typesText } from "../page/target-state";
 import { laterReport, startMiss } from "./start-report";
 import type { LoginContentOptions } from "./content";
+import type { PressResponses } from "./content-responses";
 import { createConfirmPage } from "./content-confirm-page";
 import {
   frameUrl,
@@ -69,6 +70,8 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
   let carrying = false;
   let routePath = pagePath();
   const used = new Set<string>();
+  // What the page's own requests came back with since the passkey button was pressed.
+  let responses: PressResponses | undefined;
   // What this document showed when its last effect step ran (ADR 0029: F1, F2).
   let submitted: SubmittedPage | undefined;
   /**
@@ -794,6 +797,12 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
       carrying = value;
     },
     used,
+    get responses() {
+      return responses;
+    },
+    set responses(value: typeof responses) {
+      responses = value;
+    },
     get submitted() {
       return submitted;
     },

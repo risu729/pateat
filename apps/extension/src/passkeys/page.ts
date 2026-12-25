@@ -106,6 +106,15 @@ function publicKeyOf(
   return { record, pk: publicKey as Record<string, unknown> };
 }
 
+/** Whether a request asks for a passkey, whatever else it names; an unreadable one counts. */
+function namesPublicKey(options: unknown): boolean {
+  try {
+    return (options as { publicKey?: unknown } | null | undefined)?.publicKey !== undefined;
+  } catch {
+    return true;
+  }
+}
+
 const optional = (value: unknown) =>
   value === undefined ? undefined : typeof value === "string" ? value : null;
 
@@ -423,8 +432,11 @@ export function installPasskeyPage(scope: PageScope = window): void {
     }
     const signal = signalOf(options);
     // Anything but a genuine signal gets the browser's own handling, including its TypeError.
-    if (!request || signal === null) return delegate();
-    if (signal?.aborted) return delegate();
+    if (!request || signal === null || signal?.aborted) {
+      // A login that pressed the page's passkey button still learns that it was asked.
+      if (namesPublicKey(options)) post({ channel: PAGE_CHANNEL, type: "asked" });
+      return delegate();
+    }
     // A conditional request may wait for a login of the page for as long as the relay
     // answers (ADR 0034).
     const conditional = request.mediation === "conditional";

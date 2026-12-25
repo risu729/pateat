@@ -665,10 +665,10 @@ export async function planFor(
       // No binding matters on this route, so a password variant that does not fit never
       // refuses such a login.
       if (chooseLoginRoute(routeRecipe, facts, [], pageRequest)?.route === "passkey") {
-        if (!pageRequest) return { ...resolved, facts };
-        // Answering the page's request falls back to the variant that fits (ADR 0034),
-        // never to one that stops before the password the item lacks (ADR 0036).
-        const password = await passwordPlan();
+        // Answering the page's request falls back to the variant that fits (ADR 0034), and so
+        // does a press of its button that led to no request (amendment of 2026-12-25), never
+        // to one that stops before the password the item lacks (ADR 0036).
+        const password = await passwordPlan(buttonless);
         return {
           ...resolved,
           facts,
@@ -741,15 +741,19 @@ export async function planFor(
    * earlier one could be filled; only when none fits are its gaps filled (ADR 0027,
    * amended 2026-10-19).
    */
-  async function passwordPlan() {
+  async function passwordPlan(chosenOn = routeRecipe) {
     let gapped = false;
-    const exact = await variantPlan(false, () => {
+    const exact = await variantPlan(chosenOn, false, () => {
       gapped = true;
     });
-    return exact.ok || !gapped ? exact : variantPlan(true);
+    return exact.ok || !gapped ? exact : variantPlan(chosenOn, true);
   }
-  /** The first password variant that fits, with or without filling a saved binding. */
-  async function variantPlan(fillGaps: boolean, gap?: () => void) {
+  /**
+   * The first password variant that fits, with or without filling a saved binding.
+   * `chosenOn` is the recipe the route is chosen on: without its passkey button for the
+   * variant a `passkey` login keeps to go on with.
+   */
+  async function variantPlan(chosenOn: LoginRecipe, fillGaps: boolean, gap?: () => void) {
     const routes: LoginRouteChoice[] = passwordVariants(recipe).map((_, variant) => ({
       route: "password",
       variant,
@@ -875,7 +879,7 @@ export async function planFor(
         ? known.password
           ? route
           : undefined
-        : chooseLoginRoute(routeRecipe, known, fits);
+        : chooseLoginRoute(chosenOn, known, fits);
       if (taken?.route === "password" && taken.variant === index)
         return { ...resolved, facts: known };
       // The first variant that fits decides; without the item's password none is taken.
