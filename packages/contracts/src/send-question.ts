@@ -135,8 +135,8 @@ const parted = (run: string) =>
   digitsOf(run).length <= 15
     ? [run]
     : run
-        .split(/ +(?=[+(])/u)
-        .flatMap((part) => (digitsOf(part).length <= 15 ? [part] : part.split(/ +/u)));
+        .split(/ (?=[+(])/u)
+        .flatMap((part) => (digitsOf(part).length <= 15 ? [part] : part.split(" ")));
 /**
  * The phone numbers of a run: 7 to 15 digits or marks, or fewer with a mark and two digits at
  * the end, as `•••34`. None for a longer one, as a member's or a card's number is, nor for the
