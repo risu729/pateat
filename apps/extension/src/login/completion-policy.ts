@@ -206,7 +206,7 @@ export function judgedCompletionResult({
   route,
   stopAt,
   sent = false,
-  afterAnswer = false,
+  rejects = route !== "passkey",
   addressOnly = false,
 }: {
   verdict: JudgeVerdict;
@@ -217,8 +217,12 @@ export function judgedCompletionResult({
   route: LoginRoute;
   stopAt?: number | undefined;
   sent?: boolean;
-  /** On the `passkey` route, the page is a new document after Pateat's answer. */
-  afterAnswer?: boolean;
+  /**
+   * Whether a failure rejects the login's credential (`failureRejects`): on the `passkey`
+   * route only in a new document after Pateat's answer, and on the `sent` route not while
+   * only the address was submitted.
+   */
+  rejects?: boolean;
   /**
    * The page is the document of the `sent` route's press, which submitted the address alone
    * and keeps its form hidden (ADR 0029 amendment of 2026-12-24): even the judge's
@@ -249,12 +253,12 @@ export function judgedCompletionResult({
           stopHeld
         ? "challenge"
         : "unknown";
-  // A rejection on the passkey route challenges but in a new document after Pateat's
-  // answer (owner, 2026-11-08), and a missing-password stop challenges an unknown page
+  // A rejection of no credential challenges, as on the passkey route but in a new document
+  // after Pateat's answer (owner, 2026-11-08), and a missing-password stop challenges an unknown page
   // (ADR 0027, ADR 0036), as elsewhere in the runtime.
   return {
     result:
-      (route === "passkey" && !afterAnswer && result === "credential-rejected") ||
+      (!rejects && result === "credential-rejected") ||
       (stopAt !== undefined && result === "unknown")
         ? "challenge"
         : result,

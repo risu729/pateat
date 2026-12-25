@@ -281,6 +281,8 @@ export type Execution = {
   running: boolean;
   /** Parked only on the passive, read-only page-change wait; no work is in flight. */
   fillWaiting?: true;
+  /** The result waits for the person beside the form the `sent` route's press left shown. */
+  addressWaiting?: boolean;
   operation?: LoginOperation;
   /** `operation` was sent to the page, so its effect may have started. */
   delivered?: boolean;

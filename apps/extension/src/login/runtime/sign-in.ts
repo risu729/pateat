@@ -515,25 +515,29 @@ function personPressed(
 }
 
 /**
- * Whether the page a step's result is read on waits for the person over a CAPTCHA (ADR
- * 0029, S4, amendment of 2026-11-07), as a site that asks for one only once its button was
- * pressed does. Only a page that still shows the sign-in form (S1) with no failure next to
- * it (`unknown`) waits: while it shows a CAPTCHA the person has not solved (`unsolved`),
- * or, once one showed while this result was read (`shown`), after it closed (`after`): the
- * site may go on once the person presses its button again. A failure next to the form or
- * a sign-in in the loaded document (`decides`) and any other reading (`undefined`) are read
- * as without a CAPTCHA; a page that could not be read, or one still loading that would
- * decide, is `unread`. On the passkey route a failure next to the form waits as `unknown`
- * does, but in a new document after Pateat's answer (`failureRejects`). Only reads.
+ * Whether the page a step's result is read on waits for the person, as it still shows the
+ * sign-in form (S1): over a CAPTCHA (ADR 0029, S4, amendment of 2026-11-07), as a site that
+ * asks for one only once its button was pressed does, or after the `sent` route's press.
+ * With no failure next to the form (`unknown`) it waits while it shows a CAPTCHA the person
+ * has not solved (`unsolved`), or, once one showed while this result was read (`shown`),
+ * after it closed (`after`): the site may go on once the person presses its button again.
+ * In the document of the `sent` route's press it waits without a CAPTCHA too, and beside a
+ * failure (`address`): the site refused no credential, only an address or the browser, and
+ * the person may press again there (amendment of 2026-12-25). Another failure next to the
+ * form or a sign-in in the loaded document (`decides`) and any other reading (`undefined`)
+ * are read as without a wait; a page that could not be read, or one still loading that
+ * would decide, is `unread`. On the passkey route a failure next to the form waits as
+ * `unknown` does, but in a new document after Pateat's answer (`failureRejects`). Only
+ * reads.
  */
-async function captchaWait(
+async function formWait(
   rt: Runtime,
   run: Execution,
   shown: boolean,
-): Promise<"unsolved" | "after" | "decides" | "unread" | undefined> {
+): Promise<"unsolved" | "after" | "address" | "decides" | "unread" | undefined> {
   const reading = await readSignInState(rt, run);
   if (!reading) return "unread";
-  // A failure that rejects no passkey leaves the form waiting.
+  // A failure that rejects nothing leaves the form waiting.
   const decides =
     reading.decision === "signed-in" ||
     (reading.decision === "rejected" && failureRejects(rt, run));
@@ -541,6 +545,7 @@ async function captchaWait(
   if (decides) return reading.loaded ? "decides" : "unread";
   if (reading.decision !== "unknown" && reading.decision !== "rejected") return undefined;
   if (reading.captchaUnsolved) return "unsolved";
+  if (onSentPage(rt, run)) return "address";
   return shown ? "after" : undefined;
 }
 
@@ -559,10 +564,10 @@ export async function reconcileBounded(rt: Runtime, run: Execution): Promise<voi
   // left to them under a CAPTCHA as long as they may take to solve it (ADR 0029, S4).
   const holdUntil =
     Date.now() + (run.heldForCaptcha === true ? CAPTCHA_WAIT_MS : HELD_CLICK_WAIT_MS);
-  // The CAPTCHA wait of this result, if any: whether a CAPTCHA showed, what the page
-  // waits for now, and until when it may (ADR 0029, S4, amendment of 2026-11-07). A later
+  // The wait for the person of this result, if any: that one began, what the page waits
+  // for now, and until when it may (ADR 0029, S4, amendment of 2026-11-07). A later
   // document of the login reads its own result in its own call.
-  let captcha: { wait?: "unsolved" | "after"; until: number } | undefined;
+  let waiting: { wait?: "unsolved" | "after" | "address"; until: number } | undefined;
   // Whether a click held under a CAPTCHA read it unsolved, when it last did, and whether
   // the person pressed since.
   const seen = { unsolved: false, since: Date.now(), pressed: false };
@@ -576,24 +581,27 @@ export async function reconcileBounded(rt: Runtime, run: Execution): Promise<voi
   const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
   while (current(rt, run) && observing()) {
     let settle = Date.now() >= until;
-    // Once the result would settle, a page that waits for the person over a CAPTCHA is
+    // Once the result would settle, a page that waits for the person (`formWait`) is
     // neither settled nor judged, but still read every round, so a next step or a sign-in
     // that shows meanwhile goes on as usual.
     if (settle) {
-      const read = await captchaWait(rt, run, captcha !== undefined);
+      const read = await formWait(rt, run, waiting !== undefined);
       if (!current(rt, run) || !observing()) return;
       // A page that could not be read this round changes nothing about a running wait.
-      const wait = read === "unread" ? captcha?.wait : read === "decides" ? undefined : read;
+      const wait = read === "unread" ? waiting?.wait : read === "decides" ? undefined : read;
       if (wait) {
-        if (captcha?.wait !== wait) {
+        if (waiting?.wait !== wait) {
           // Logged as the click left to the person under a CAPTCHA is (ADR 0019).
-          if (!captcha?.wait)
+          if (!waiting?.wait)
             reportAttempt(rt, run.metadata, run.recipe, undefined, {
-              stop: "captcha-shown",
+              stop: wait === "address" ? "sign-in-shown" : "captcha-shown",
             });
-          captcha = { wait, until: Date.now() + CAPTCHA_WAIT_MS };
+          // On the page of the `sent` route's press the first bound stays, however often a
+          // CAPTCHA beside its form asks again.
+          const kept = waiting !== undefined && onSentPage(rt, run) ? waiting.until : undefined;
+          waiting = { wait, until: kept ?? Date.now() + CAPTCHA_WAIT_MS };
         }
-        if (Date.now() >= captcha.until) {
+        if (Date.now() >= waiting.until) {
           await change(rt, run, {
             type: "OBSERVED",
             result: "challenge",
@@ -608,12 +616,14 @@ export async function reconcileBounded(rt: Runtime, run: Execution): Promise<voi
           await save(rt, run);
           if (!current(rt, run) || !observing()) return;
         }
+        // Only once the record is saved, so no write of this login follows its replacement.
+        run.addressWaiting = wait === "address";
         settle = false;
-      } else if (captcha?.wait) {
-        delete captcha.wait;
+      } else if (waiting?.wait) {
+        delete waiting.wait;
         run.metadata = followPage(personAnswered(run.metadata));
-        // A failure or a sign-in decides in this round, as without a CAPTCHA. A page that
-        // moved on from the CAPTCHA otherwise gets the step's usual budget for its answer.
+        // A failure or a sign-in decides in this round, as without a wait. A page that
+        // moved on from the form otherwise gets the step's usual budget for its answer.
         if (read === undefined) {
           until = Date.now() + budget();
           settle = false;
@@ -630,7 +640,7 @@ export async function reconcileBounded(rt: Runtime, run: Execution): Promise<voi
       await sleep(interval);
       continue;
     }
-    if (captcha?.wait && !held) {
+    if (waiting?.wait && !held) {
       await sleep(500);
       continue;
     }
@@ -716,9 +726,16 @@ export async function watchPage(rt: Runtime, run: Execution, routed = false): Pr
   }
   // The sign-in form shown again with a failure, in the first new document after the
   // submission, rejects the password even after the watch began (owner, 22:03 UTC). On
-  // the `passkey` route nothing typed was rejected: the watch goes on (ADR 0027).
+  // the `passkey` route nothing typed was rejected, nor on the `sent` route while only the
+  // address was submitted: the watch goes on (ADR 0027).
   const typed = run.metadata.route !== "passkey";
-  if (typed && state?.decision === "rejected" && state.confirmed && state.reshown) {
+  if (
+    typed &&
+    state?.decision === "rejected" &&
+    state.confirmed &&
+    state.reshown &&
+    failureRejects(rt, run)
+  ) {
     await change(rt, run, {
       type: "OBSERVED",
       result: "credential-rejected",

@@ -16,13 +16,15 @@ import { confirmFillPage } from "./confirm-pick";
 import { confirmFieldChoices } from "./confirm-field";
 import { confirmRecipeOn } from "./generation-scope";
 import { announceUnknownPage } from "./confirm-announce";
+import { addressWaiting } from "./sent-route";
 import type { LiveDocument } from "./types";
 import type { Runtime } from "./state";
 
 const preparing = (request: ManualStart | undefined) => request?.pick !== undefined;
 const passiveRetryable = (rt: Runtime, live: LiveDocument, record: LoginAttemptMetadata) =>
   sameLoginDocument(record.document, live.document) &&
-  passiveFillWaiting(record, rt.attempts.get(live.document.tabId)) &&
+  (passiveFillWaiting(record, rt.attempts.get(live.document.tabId)) ||
+    addressWaiting(record, rt.attempts.get(live.document.tabId))) &&
   !rt.continuations.has(record.id) &&
   rt.passkeyPages.get(live.document.tabId)?.attemptId !== record.id &&
   !rt.options.passkeyActive?.(live.document.documentId);

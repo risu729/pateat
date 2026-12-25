@@ -48,6 +48,32 @@ describe("a login's login.attempt line", () => {
     );
   });
 
+  // The form the `sent` route's press left shown waits for the person (ADR 0029 amendment of
+  // 2026-12-25): kept in the log, as a click left to them under a CAPTCHA is.
+  it.each([
+    ["info", { state: "awaiting-result" }],
+    ["warn", { state: "reconciling", outcome: "unknown-submit", settled: true }],
+  ] as const)("logs `sign-in-shown` at %s for %o", (level, result) => {
+    const log = vi.fn(async () => undefined);
+    createLoginReporter({ log })({
+      type: "attempt",
+      tabId: 7,
+      origin: "https://member.example",
+      recipeId: "gen-0123",
+      recipeRevision: 2,
+      route: "sent",
+      stepIndex: 1,
+      stepCount: 2,
+      cause: "sign-in-shown",
+      ...result,
+    } satisfies LoginReport);
+    expect(log).toHaveBeenCalledWith(
+      "login.attempt",
+      expect.objectContaining({ cause: "sign-in-shown" }),
+      expect.objectContaining({ level }),
+    );
+  });
+
   // An ended login's page that a restarted worker admits again, as every few minutes for
   // hours on an ANA tab (2026-12-10): one debug line per document (ADR 0019).
   it("logs a resumed ended login's repeat once per document", () => {

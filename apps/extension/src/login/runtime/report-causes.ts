@@ -100,7 +100,8 @@ export type PolicyChange = { cause: PolicyChangeCause; reason?: string };
  * page after an effect step settled as unknown while it still showed the sign-in form
  * (S1) with no failure that acted, or while the judge gate held it back for a route's
  * sign-in input it found there, even hidden (`sign-in-shown`, ADR 0029 and its amendment
- * of 2026-12-09), the value of an identifier
+ * of 2026-12-09), or while the page waits for the person after the `sent` route's press (its
+ * amendment of 2026-12-25), the value of an identifier
  * split over several inputs did not fit them, so the page was left to the person
  * (`identifier-unfit`, ADR 0089), or the page's own reason
  * (`ExecutionDetail`), including the fixed check that rejected a fill (ADR 0010).

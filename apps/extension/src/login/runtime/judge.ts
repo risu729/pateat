@@ -896,7 +896,7 @@ export async function learn(
     route: run.metadata.route,
     stopAt: run.metadata.stopAt,
     sent,
-    afterAnswer: failureRejects(rt, run),
+    rejects: failureRejects(rt, run),
     addressOnly,
   });
   // The page after the final advance before a stop just past the plan's last step, not

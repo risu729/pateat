@@ -1,4 +1,8 @@
-import { loginFieldSource, type VaultConnectionMetadata } from "@pateat/contracts";
+import {
+  loginFieldSource,
+  type LoginAttemptMetadata,
+  type VaultConnectionMetadata,
+} from "@pateat/contracts";
 import { loginUsernameFieldId } from "../vault";
 import type { AdmitStartContext } from "./admit-context";
 import { inOwnStepDocument } from "./sign-in";
@@ -23,20 +27,38 @@ export function sentRouteAllowed(ctx: AdmitStartContext): boolean {
 }
 
 /**
+ * Whether the login's `sent` route pressed its button and submitted the address alone: no
+ * handler of it ran yet, as one that types the sent code would. A failure the site shows
+ * then, as an unknown address or a browser check that did not pass, refuses no credential
+ * (ADR 0029 amendment of 2026-12-25).
+ */
+export function addressSubmitted(run: Pick<Execution, "metadata">): boolean {
+  const { route, operationEffect, handlers } = run.metadata;
+  return route === "sent" && operationEffect === "submit" && handlers.length === 0;
+}
+
+/**
  * Whether the login, watched or not, reads the document its `sent` route's press ran in,
- * with only the address submitted: no handler of it ran yet, as one that types the sent
- * code would (ADR 0029 amendment of 2026-12-24). Without the press in memory, as after a
- * worker restart, it does not.
+ * with only the address submitted (ADR 0029 amendment of 2026-12-24). Without the press in
+ * memory, as after a worker restart, it does not.
  */
 export function onSentPage(rt: Runtime, run: Execution): boolean {
-  const { route, operationEffect, handlers } = run.metadata;
-  return (
-    route === "sent" &&
-    operationEffect === "submit" &&
-    handlers.length === 0 &&
-    inOwnStepDocument(rt, run)
-  );
+  return addressSubmitted(run) && inOwnStepDocument(rt, run);
 }
+
+/**
+ * Whether the login only waits for the person beside the form its `sent` route's press left
+ * shown (`formWait`): their own start of another login in the tab then replaces it, as for
+ * an address the site does not know (ADR 0029 amendment of 2026-12-25).
+ */
+export const addressWaiting = (
+  record: Pick<LoginAttemptMetadata, "id">,
+  run: Pick<Execution, "metadata" | "addressWaiting"> | undefined,
+): boolean =>
+  run?.metadata.id === record.id &&
+  run.addressWaiting === true &&
+  ["awaiting-result", "reconciling"].includes(run.metadata.state) &&
+  addressSubmitted(run);
 
 /** Why `sentRouteAllowed` refuses this login, for the log, or undefined when it allows it. */
 export function sentRouteMiss(ctx: AdmitStartContext): string | undefined {

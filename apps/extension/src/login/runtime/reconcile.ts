@@ -33,6 +33,7 @@ import { fallBack, parkedFor, bridgeAnswer, reviewRequests } from "./passkey";
 import { switchLayout, continueOn } from "./continuation";
 import { listOf, listReadiness } from "./markers";
 import { enterHandler } from "./handlers";
+import { addressSubmitted } from "./sent-route";
 import { advanceMiss, afterOwnStep, signInState, signedInAtOnce } from "./sign-in";
 import { repairLaterStep } from "./repair-run";
 import { addAskFill } from "./relogin";
@@ -673,9 +674,11 @@ function stepAnswers(rt: Runtime, run: Execution) {
  * answer went to nor the one the step ran in, whose failure beside a password field may
  * be older than the answer. A recipe that answers the page's own request beside its
  * password form keeps its fallback to the password (ADR 0034), so a failure there rejects
- * nothing as before. Every other route rejects one as before.
+ * nothing as before. The `sent` route submitted no credential while only the address went
+ * (`addressSubmitted`), so no failure rejects one there. Every other route rejects one.
  */
 export function failureRejects(rt: Runtime, run: Execution): boolean {
+  if (addressSubmitted(run)) return false;
   if (run.metadata.route !== "passkey") return true;
   if (passkeyAnswersRequest(run.recipe)) return false;
   const { documentId } = run.live.document;
