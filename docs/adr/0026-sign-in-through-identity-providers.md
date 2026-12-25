@@ -51,7 +51,11 @@ login began, a page that shows controls but no sign-in form yet is read again
 for up to 10 seconds before it ends the flow. Amended on 2026-12-25 by an agent
 ([amendment](#amendment-2026-12-25-a-late-announcement-with-the-next-pages-url),
 [#2329](https://github.com/risu729/pateat/issues/2329)): a page announced late,
-with the next page's URL, ends nothing once that next page announced.
+with the next page's URL, ends nothing once that next page announced. Amended on
+2026-12-25 by an agent
+([amendment](#amendment-2026-12-25-a-return-page-that-stays-and-proves-nothing),
+[#2374](https://github.com/risu729/pateat/issues/2374)): an RP page that stays
+after an IdP that showed no page ends the flow as an unconfirmed sign-in.
 Researched from public documentation only; no real site or account has been
 used.
 
@@ -562,17 +566,19 @@ marker, but only as an unconfirmed sign-in: it saves no account choice or
 default, keeps no session pick
 ([ADR 0063](0063-switch-accounts-from-the-popup.md)) and leaves no confirmation
 proof. Without such evidence the flow keeps waiting, as on an RP page on the way
-to the IdP. A page that shows the site's sign-in again (its SSO entry, a
-password form or a rejected sign-in) or another account means the IdP refused at
-once, as a failed silent sign-in or a revoked grant does, and ends the flow.
-Only an entry read as shown counts: a page that cannot be read, as one moving on
-while it is read, keeps the flow waiting. A **Log in now** the person starts on
-the RP also ends it, so an RP page never waits for a flow the person has moved
-past; the page that asked is not cancelled and goes on with that login. The
-popup offers it on the flow's top RP page only while the flow just waits: its
-entry was spent and the tab came back, or its IdP login finished, and no entry,
-step or admission of the page is in flight. While the tab is at the IdP, or
-something is in flight, the request is refused as a running login
+to the IdP (since 2026-12-25 for ten seconds on a page that stays, see
+[the amendment](#amendment-2026-12-25-a-return-page-that-stays-and-proves-nothing)).
+A page that shows the site's sign-in again (its SSO entry, a password form or a
+rejected sign-in) or another account means the IdP refused at once, as a failed
+silent sign-in or a revoked grant does, and ends the flow. Only an entry read as
+shown counts: a page that cannot be read, as one moving on while it is read,
+keeps the flow waiting. A **Log in now** the person starts on the RP also ends
+it, so an RP page never waits for a flow the person has moved past; the page
+that asked is not cancelled and goes on with that login. The popup offers it on
+the flow's top RP page only while the flow just waits: its entry was spent and
+the tab came back, or its IdP login finished, and no entry, step or admission of
+the page is in flight. While the tab is at the IdP, or something is in flight,
+the request is refused as a running login
 ([ADR 0088](0088-popup-manual-login.md)).
 
 ## Review hardening 2026-11-16: settings an SSO flow depends on
@@ -1413,6 +1419,63 @@ is read by that newer announcement, as an IdP page is.
 
 Checked with local runtime tests (`sso-idp-interstitial.test.ts`) and the
 packaged synthetic flow; not on a real site.
+
+## Amendment 2026-12-25: a return page that stays and proves nothing
+
+Chosen by an agent. On Findy
+([#2374](https://github.com/risu729/pateat/issues/2374)) GitHub was already
+signed in and showed no page, and the tab came back signed in on `/home`. That
+page showed neither the item's username nor a marker the recipe knows, so the
+flow waited, as
+[2026-11-16](#review-hardening-2026-11-16-the-rp-return-comes-after-the-idp)
+says, and refused the site as `origin-busy` in other tabs. A vault sync ended it
+after 229 s as `cancelled`; without one it would have waited ten minutes and
+then held the site as a login that did not succeed.
+
+**Decision.** An RP page that proves nothing before the IdP was seen still waits
+at first, as it may be the RP's own page on the way to its IdP. If the tab still
+shows it ten seconds later (`SSO_RETURN_SETTLE_MS`), it is read once more:
+
+| The page then | The flow |
+| --- | --- |
+| shows the selected identity | is signed in |
+| asks for no sign-in and is not empty, whether or not it shows a marker | is signed in, `unconfirmed` |
+| shows a password form, the pressed entry or another account, or came with an HTTP status of 400 or more | ends `sso-return-unconfirmed` |
+| asks for an account identifier, a code or a CAPTCHA | waits as before |
+| is empty | waits, and is read again once it shows something |
+| is still loading or cannot be read | is read again ten seconds later |
+
+The unconfirmed completion is the one of
+[ADR 0029](0029-local-sign-in-state.md#amendment-unconfirmed-completion-2026-10-14),
+though without a judge's answer, which a login without an SSO flow needs. The
+flow lets go of the RP and the IdP in other tabs, counts towards the relogin
+limit ([ADR 0062](0062-log-in-again-after-a-logout.md)), and saves no account
+choice, no session pick and no confirmation proof. It holds for the bracket form
+too, which on a marker alone kept waiting: the account is still not confirmed,
+only the wait ends. The pressed entry is not learned from it.
+
+An entry pressed for its label alone whose IdP was never seen is never recorded
+as signed in, as before: where the table says signed in, its flow ends
+`sso-idp-unseen`.
+
+An RP page that changes its URL in place while the flow waits so is asked to
+announce again, as one after the IdP is, and the ten seconds start again.
+
+**Alternatives.** Asking the RP-return judge about the page would tell a
+signed-in page from one that says the sign-in failed, but sends one more page to
+the service, and for a bracket-form method the result would be the same.
+
+**Costs and limits.**
+
+- A page that says in words that the sign-in failed, or a page on the way to the
+  IdP that waits for the person or takes longer than ten seconds, is recorded as
+  an unconfirmed sign-in. The IdP's page is then no longer the flow's and is
+  handled as any site's, and the site's sign-in page shown again in that tab may
+  start one more automatic login, up to the relogin limit.
+- Other tabs of the site are still held for the ten seconds, and longer where
+  the page asks for something.
+
+Checked with local runtime tests (`sso-return-settle.test.ts`); not on Findy.
 
 ## Known limits 2026-11-16
 

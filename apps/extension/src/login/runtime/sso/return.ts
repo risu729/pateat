@@ -65,9 +65,16 @@ export async function username(rt: Runtime, work: SsoWork, live: LiveDocument, i
  * (`instant`) nothing confirmed which IdP account signed in: a bracket-form method then
  * needs the RP to show the selected identity itself, and a URL-form method completing on
  * a marker alone is recorded as unconfirmed, which saves no account choice, keeps no
- * session pick and leaves no confirmation proof.
+ * session pick and leaves no confirmation proof. So is either on a page that stayed after
+ * such an IdP without asking for a sign-in (`settled`), whatever else it shows.
  */
-async function completeSso(rt: Runtime, work: SsoWork, live: LiveDocument, instant = false) {
+async function completeSso(
+  rt: Runtime,
+  work: SsoWork,
+  live: LiveDocument,
+  instant = false,
+  settled = false,
+) {
   if (!work.parent || !(await ssoScope(rt, work, live))?.()) return false;
   let selected = work.form === "url" ? undefined : await username(rt, work, live, false);
   const identity = v.safeParse(
@@ -103,10 +110,11 @@ async function completeSso(rt: Runtime, work: SsoWork, live: LiveDocument, insta
     if ((await ssoEntryShown(rt, live, entry.target)) !== false) return false;
   }
   const matched = identity.output.identity === "match";
-  if (instant && work.form !== "url" && !matched) return false;
+  if (instant && !settled && work.form !== "url" && !matched) return false;
   const unconfirmed = instant && !matched;
   const positive =
     matched ||
+    settled ||
     (await ssoMarkerShown(rt, work, live)) ||
     (await showsMarkers(
       rt,
@@ -128,6 +136,7 @@ async function completeSso(rt: Runtime, work: SsoWork, live: LiveDocument, insta
   });
   // No awaited work between the last delivery fence and the state transition.
   clearTimeout(work.timer);
+  clearTimeout(work.settling);
   work.parent = ended;
   rt.sso.interrupted.delete(live.document.tabId);
   rt.sso.noteTried(live.document.tabId);
@@ -192,6 +201,12 @@ async function completeSso(rt: Runtime, work: SsoWork, live: LiveDocument, insta
     if (rt.sso.flows.get(live.document.tabId) === work) rt.sso.flows.delete(live.document.tabId);
   }
   await rt.sso.write();
+  // A page read once more after it was told to wait (`settleReturn`) waits no longer.
+  if (live.reason === "sso-in-progress") {
+    delete live.state;
+    delete live.reason;
+    delete live.refusal;
+  }
   await publish(rt, live, ended);
   return true;
 }
@@ -298,6 +313,11 @@ export async function returned(
   instant = false,
   /** Only says whether the RP's own evidence would complete (`evidence`), recording nothing. */
   check = false,
+  /**
+   * With `instant`, the page stayed since it was first read (`settleReturn`): one that asks
+   * for no sign-in then completes the flow as unconfirmed, without evidence.
+   */
+  settled = false,
 ): Promise<"completed" | "evidence" | "refused" | Waiting> {
   if (!(await ssoScope(rt, work, live))) return "unscoped";
   let value = work.form === "url" ? undefined : await username(rt, work, live, false);
@@ -355,6 +375,21 @@ export async function returned(
     // Only an entry read as shown is a refusal; an unread page, often one moving on, waits.
     if (shown !== false) return shown === true ? "refused" : "unread";
   }
+  // A page that stayed after an IdP that showed no page and names no account ends the flow,
+  // with a marker or without, unless it asks for an account, shows nothing yet or is the
+  // site's error page.
+  if (instant && settled && who !== "match") {
+    if (reading.output.errorStatus !== undefined) return "refused";
+    const stayed = await asksSignIn(rt, live);
+    if (!stayed) return "unread";
+    if (stayed.asks) return "no-evidence";
+    if (stayed.blank) {
+      watchReturn(rt, work, live);
+      return "unobserved";
+    }
+    if (check) return "evidence";
+    return (await completeSso(rt, work, live, instant, settled)) ? "completed" : "incomplete";
+  }
   // The RP's own markers, those learned on the page's origin first: a return to another
   // origin shows the ones its native login learned there (ADR 0026, amendment of
   // 2026-11-20; ADR 0085, amendment of 2026-11-29).
@@ -366,7 +401,7 @@ export async function returned(
   if (who === "match" || marker || (await ssoMarkerShown(rt, work, live)))
     return check
       ? "evidence"
-      : (await completeSso(rt, work, live, instant))
+      : (await completeSso(rt, work, live, instant, settled))
         ? "completed"
         : "incomplete";
   // Before the IdP (`instant`), a page without evidence is the RP's own way to its IdP, as
@@ -427,5 +462,16 @@ export async function returned(
 }
 /** The RP page the RP-return judge is asked about once: its document and path. */
 const judgedKey = (live: LiveDocument) => `${live.document.documentId} ${live.path}`;
+/** Runs one reading of an RP page, which a page announcing meanwhile waits for. */
+export async function whileReading<T>(work: SsoWork, read: () => Promise<T>): Promise<T> {
+  const reading = Promise.withResolvers<void>();
+  work.reading = reading.promise;
+  try {
+    return await read();
+  } finally {
+    delete work.reading;
+    reading.resolve();
+  }
+}
 /** Whether the flow completed, read again after an await that may have completed it. */
 export const signedIn = (work: SsoWork) => work.parent?.state === "authenticated";
