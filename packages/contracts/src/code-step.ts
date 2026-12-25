@@ -102,6 +102,38 @@ const agreesLabel = new RegExp(`^(?:はい|ok|yes|continue|${sendsLabel})$`, "iu
  * offers another way. A language is added here, never a site.
  */
 export const goesOnToCode = (text: string) => goesOnLabel.test(label(text));
+/** 「再送信」 and "Resend" as the sending they repeat. */
+const againWords = /もう一度|再度|再(?=送)|\bre\s?(?=send\b)|\bagain\b/giu;
+const onlySendsLabel = new RegExp(`^(?:${sendsLabel})$`, "iu");
+const anyCode = /コード|\bcodes?\b/iu;
+/** Words of a code that did not come, or of how to get one: such a control explains. */
+const notComing = /受け?取れ|ない|ません|\b(?:didn|don|not|never|no|how|why)\b/iu;
+/**
+ * Whether a control's text names a one-time code and sending it, as 「認証コードを送信する」,
+ * 「SMSで認証コードを受け取る」 and "Resend code" do (ADR 0035 amendment of 2026-12-25).
+ * Wider than `goesOnToCode`, which takes whole labels and 「次へ」 alone, as nothing is
+ * pressed by it: Pateat only waits for the code beside the person's own press. Never one
+ * that asks to type the code in, says it did not come, or changes where it goes.
+ */
+export function sendsCodeLabel(text: string): boolean {
+  const said = label(text)
+    .replaceAll(/再送(?![信付るり])/gu, "送信")
+    .replaceAll(againWords, "")
+    .trim();
+  if (otherTaskWords.test(said) || enterWords.test(said) || notComing.test(said)) return false;
+  return (
+    (codeWords.test(said) && sendWords.test(said)) ||
+    (anyCode.test(said) && onlySendsLabel.test(said))
+  );
+}
+/** Words of a code the site is to send, another one or at all: 新しい, 受け取る, "new" or "get". */
+const askedCode = /新しい|別の|受け?取|\b(?:new|another|get|receive)\b/iu;
+/**
+ * Whether such a text asks the site for a code, as 「認証コードを再送する」 and "Send a new
+ * verification code" do: 「認証コードを送信する」 may also send the one that was typed in.
+ */
+export const asksForCodeLabel = (text: string): boolean =>
+  sendsCodeLabel(text) && (askedCode.test(label(text)) || label(text).search(againWords) !== -1);
 /** Whether a button's whole text agrees to a question, as 「はい」, "OK" and "Send" do. */
 export const agreesToSend = (text: string) => agreesLabel.test(label(text));
 /** Whether a button's whole text declines a question, as 「いいえ」 and "Cancel" do. */

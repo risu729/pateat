@@ -1,4 +1,4 @@
-import { codeSourceOf, type CodeSource } from "@pateat/contracts";
+import { codeSourceOf, codeWords, type CodeSource } from "@pateat/contracts";
 import { fieldLabel } from "../observation/extract-labels";
 import {
   nearCodeDescription,
@@ -6,6 +6,7 @@ import {
   nearCodeTexts,
 } from "../observation/extract-near-text";
 import { queryAll } from "./shadow";
+import { autocompleteTokens } from "./targets";
 import { buttonText, controlText, readBehindModal, renderedText } from "./text";
 
 /**
@@ -45,6 +46,13 @@ function codeFieldTexts(field: HTMLElement, options: { statement?: boolean }): s
   return [...nearCodeTexts(field, (text) => text, { ...options, said }), ...said];
 }
 
+/** Whether the texts {@link codeFieldSource} reads name a one-time code ({@link codeWords}). */
+export const namesCodeNear = (field: HTMLElement): boolean =>
+  autocompleteTokens(field).includes("one-time-code") ||
+  codeFieldTexts(field, {}).some((text) =>
+    codeWords.test(text.normalize("NFKC").replaceAll(/[^\p{L}\p{N}]+/gu, " ")),
+  );
+
 /**
  * Words, per language, that say a code was refused, or ask for the right one. A page that says so
  * without them is read as the next one, so they are many and short: a page wrongly read as
@@ -78,15 +86,31 @@ export function codeRefused(field: HTMLInputElement): boolean {
 }
 
 /**
- * Words, per language, that say a code approves something other than a sign-in: a transfer,
- * payment, order or withdrawal, or a change to the account. In a sentence an English verb of
- * a change counts only before a determiner, and "close" only with an account, so "the app
- * you set up", "in order to" and "do not close this window" say nothing; a heading, title or
- * button is short and names what the page is for, so there such a word counts alone
- * (`purposeActions`). A language is added here, never a site.
+ * Words, per language, that say a code, or a card's number, moves money: a transfer, payment,
+ * order, application, withdrawal, incoming payment, refund, direct debit or sale. "In order
+ * to" says nothing, nor does 振替 of a day off, a train or a lesson made up for. A language is added here, never a site.
  */
-const otherActions =
-  /\b(?:transfer(?:s|ring)?|remit\w*|payments?|pay|payees?|beneficiar\w+|purchases?|withdraw\w*|transactions?|checkout|(?:send|sending)\s+(?:money|funds)|redeem\w*|(?<!\bin )orders?)\b|\b(?:(?:chang|updat|delet|remov|deactivat|disabl|enabl)(?:e|ing)|reset(?:ting)?|add(?:ing)?|turn(?:ing)?\s+o(?:n|ff))\s+(?:your|the|this|a|an|new|my)\b|\bclos(?:e|ing|ure)\s+(?:of\s+)?(?:(?:your|the|this|my)\s+)?account\b|\baccount\s+(?:deletion|closure|changes?)\b|\bapprov(?:e|ing)\s+(?:your|the|this|a|an)\s+(?!sign|log)|\bnew\s+(?:e-?mail|phone|mobile|password|address)\b|振り?込|送金|出金|決済|支払|購入|注文|取引|退会|解約|変更|再設定|削除|解除|無効化|発注|売却|申し?込|チャージ|引き?出し|(?<!(?:ログイン|サインイン)を?)承認(?!コード|番号)/iu;
+const moneyActions =
+  /\b(?:transfer(?:s|ring)?|remit\w*|payments?|pay|payees?|beneficiar\w+|purchases?|withdraw\w*|transactions?|checkout|(?:send|sending|wire|wiring)\s+(?:(?:the|your|my)\s+)?(?:money|funds)|redeem\w*|(?<!\bin )orders?)\b|振り?込|振り?替(?!え?(?:休|出勤|輸送|予約|レッスン|授業|受講))|払い?込|払い?戻|送金|出金|入金|買い?付|決済|支払|購入|注文|取引|発注|売却|申し?込|チャージ|引き?出し/iu;
+/**
+ * Words of buying, selling, saving, giving and exchanging, which the sign-in page of a shop, a
+ * broker or a charity says of the site itself: only {@link codeMovesMoney} reads them. An
+ * exchange counts only with what is exchanged, as "Exchange" is also a product's name. 振替予約
+ * is a bank's scheduled transfer as well as a lesson's new date, so it counts here alone.
+ */
+const saleWords =
+  /\b(?:sell(?:ing)?|sales?|buy(?:ing)?|trad(?:es?|ing)|deposit(?:s|ing)?|donat(?:es?|ing|ions?))\b|売[りる買]|買[いう]|積み?立|つみたて|寄[付附]|両替|振り?替え?予約/iu;
+const exchangeWords =
+  /\b(?:currency|foreign|crypto(?:currency)?|money)\s+exchange\b|\bexchang(?:es?|ing)\s+(?:[\w.,]+\s+){0,3}?(?:currenc(?:y|ies)|crypto\w*|bitcoins?|ether(?:eum)?|coins?|money|cash|funds|shares?|stocks?|assets?|dollars?|yen|euros?|pounds?|usd|eur|gbp|jpy|btc|eth|usdt)\b/iu;
+/**
+ * Words, per language, that say a code approves another change than a sign-in, to the
+ * account. In a sentence an English verb of a change counts only before a determiner, and
+ * "close" only with an account, so "the app you set up" and "do not close this window" say
+ * nothing; a heading, title or button is short and names what the page is for, so there such
+ * a word counts alone (`purposeActions`). A language is added here, never a site.
+ */
+const changeActions =
+  /\b(?:(?:chang|updat|delet|remov|deactivat|disabl|enabl)(?:e|ing)|reset(?:ting)?|add(?:ing)?|turn(?:ing)?\s+o(?:n|ff))\s+(?:your|the|this|a|an|new|my)\b|\bclos(?:e|ing|ure)\s+(?:of\s+)?(?:(?:your|the|this|my)\s+)?account\b|\baccount\s+(?:deletion|closure|changes?)\b|\bapprov(?:e|ing)\s+(?:your|the|this|a|an)\s+(?!sign|log)|\bnew\s+(?:e-?mail|phone|mobile|password|address)\b|退会|解約|変更|再設定|削除|解除|無効化|(?<!(?:ログイン|サインイン)を?)承認(?!コード|番号)/iu;
 const purposeActions =
   /\b(?:chang(?:e|ing)|updat(?:e|ing)|delet(?:e|ing|ion)|remov(?:e|ing|al)|clos(?:e|ing|ure)|deactivat(?:e|ion|ing)|disabl(?:e|ing)|enabl(?:e|ing)|reset(?:ting)?|add(?:ing)?|cancel(?:lation)?|recover(?:y|ing)?)\b/iu;
 /**
@@ -100,6 +124,28 @@ const mailSettings =
 const notYou =
   /(\bif\b[^.]{0,60}\b(?:wasn['\u2019]?t you|was not you|(?:didn['\u2019]?t|did not) (?:request|ask|try|sign|make))\b[^.]{0,80})\b(?:chang|updat|reset)\w*\s+your\s+password\b/giu;
 
+const folded = (text: string) => text.normalize("NFKC");
+/**
+ * The texts that say what the page of `field` is for: its title and first-level headings, the
+ * headings of the field's part of the page and the text of its `button`.
+ */
+function purposeTexts(field: HTMLElement, button: Element | undefined): string[] {
+  const page = field.ownerDocument;
+  return [
+    page.title,
+    ...queryAll(page, "h1, [role~='heading' i][aria-level='1']").map(
+      (heading) => renderedText(heading, 300) ?? "",
+    ),
+    ...nearCodeHeadings(field),
+    (button && (buttonText(button) ?? controlText(button))) ?? "",
+  ].map(folded);
+}
+/** The texts near `field` that say what its value is for, without advice of no concern. */
+const statementTexts = (field: HTMLElement): string[] =>
+  codeFieldTexts(field, { statement: false }).map((text) =>
+    folded(text).replace(notYou, "$1").replace(mailSettings, " "),
+  );
+
 /**
  * Whether the page of a code `field` says its code approves something other than a sign-in,
  * for a login that starts there (ADR 0049 amendment of 2026-12-24): read from the page's
@@ -108,20 +154,21 @@ const notYou =
  * the function.
  */
 export function codeApprovesOther(field: HTMLElement, button?: Element): boolean {
-  const page = field.ownerDocument;
-  const folded = (text: string) => text.normalize("NFKC");
-  const purpose = [
-    page.title,
-    ...queryAll(page, "h1, [role~='heading' i][aria-level='1']").map(
-      (heading) => renderedText(heading, 300) ?? "",
-    ),
-    ...nearCodeHeadings(field),
-    (button && (buttonText(button) ?? controlText(button))) ?? "",
-  ].map(folded);
+  const approves = (text: string) => moneyActions.test(text) || changeActions.test(text);
   return (
-    purpose.some((text) => purposeActions.test(text) || otherActions.test(text)) ||
-    codeFieldTexts(field, { statement: false }).some((text) =>
-      otherActions.test(folded(text).replace(notYou, "$1").replace(mailSettings, " ")),
-    )
+    purposeTexts(field, button).some((text) => purposeActions.test(text) || approves(text)) ||
+    statementTexts(field).some(approves)
+  );
+}
+
+/**
+ * Whether the page of `field` names a transfer, a payment, an order, a withdrawal, a deposit,
+ * a sale, a donation or an exchange in the texts {@link codeApprovesOther} reads (ADR 0035 amendment of 2026-12-25). Words of a
+ * change, as 変更, 削除 and "change", do not count. An amount without such words is
+ * `pageShowsAmount`'s. Only this flag leaves the function.
+ */
+export function codeMovesMoney(field: HTMLElement, button?: Element): boolean {
+  return [...purposeTexts(field, button), ...statementTexts(field)].some(
+    (text) => moneyActions.test(text) || saleWords.test(text) || exchangeWords.test(text),
   );
 }

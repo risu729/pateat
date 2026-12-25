@@ -17,6 +17,7 @@ import type { CodeWaitChannel } from "../code-wait-wire";
 import { titleReplySchema } from "../wire";
 import { current, send } from "./attempt";
 import { idle, terminal } from "./attempt-state";
+import { endConfirmCodes, type ConfirmCodeWait } from "./confirm-code-wait";
 import { forgetSentCode, reportWait, sweepSentCodes, type SentCodeWait } from "./sent-code";
 import { givenNotice, noticeSentCode, showSentCode } from "./sent-code-shown";
 import { followsSentLink } from "./sent-route";
@@ -155,33 +156,44 @@ function waitSenders(settings: LocalSettings, site: string, kind: CodeWaitKind) 
   };
 }
 
+/** What a wait is registered with, for a login or for a page after one. */
+export type WaitAsk = {
+  /** The wait's key in `Runtime.sentCodes`. */
+  id: string;
+  origin: string;
+  /** The page's title, or "" for none. */
+  title: string;
+  kind: CodeWaitKind;
+  channel: CodeWaitChannel;
+  codeLength?: number;
+  tabId: number;
+  /** The person does not see it until a page asks for the code. */
+  first?: true;
+  confirm?: ConfirmCodeWait;
+  /** Whether it is still wanted once the service answered. */
+  stands: () => boolean;
+  report: (outcome: "registered" | "unavailable" | "failed", detail: { reason?: string }) => void;
+};
+
 /**
- * Asks the service for the login's wait: with the page's title, the recipe's site and the
- * site's senders from the synced settings (ADR 0092). Undefined, after a log line, when no
- * wait can be registered: no paired service, no registrable site, or a refusal; and when the
- * login ended meanwhile (`stands`), the wait then removed again.
+ * Asks the service for a wait, with the site's senders from the synced settings (ADR 0092).
+ * Undefined, after a log line, when none can be registered: no paired service, no
+ * registrable site, or a refusal; and when nothing wants it any more (`stands`), the wait
+ * then removed again.
  */
-async function register(
-  rt: Runtime,
-  run: Execution,
-  { kind, channel }: { kind: CodeWaitKind; channel: CodeWaitChannel },
-  stands: () => boolean,
-  first?: true,
-): Promise<SentCodeWait | undefined> {
+export async function registerWait(rt: Runtime, ask: WaitAsk): Promise<SentCodeWait | undefined> {
   if (!rt.codeWaits) return undefined;
-  const titled = v.safeParse(
-    titleReplySchema,
-    await send(rt, run.live, { type: "login.title" }).catch(() => undefined),
-  );
+  const { kind, channel, first } = ask;
   const settings = await rt.settings
     .handle({ version: 1, type: "settings.get" })
     .catch(() => undefined);
-  const site = registrableSite(run.recipe.origin);
+  const site = registrableSite(ask.origin);
   const registration = await rt.codeWaits.registerCodeWait({
-    origin: run.recipe.origin,
-    title: titled.success ? titled.output.title : "",
+    origin: ask.origin,
+    title: ask.title,
     channel,
     kind,
+    ...(ask.codeLength === undefined ? {} : { codeLength: ask.codeLength }),
     ...(site && settings?.ok
       ? { senders: waitSenders(settings.snapshot.settings, site, kind) }
       : {}),
@@ -189,8 +201,7 @@ async function register(
   if (registration.kind !== "registered") {
     // Without a paired service every password login would say so.
     if (!first || registration.kind !== "unavailable")
-      reportWait(rt, run, registration.kind === "failed" ? "failed" : "unavailable", {
-        channel,
+      ask.report(registration.kind === "failed" ? "failed" : "unavailable", {
         reason:
           registration.kind === "rejected"
             ? "rejected"
@@ -205,14 +216,15 @@ async function register(
     channel,
     kind,
     ...(first ? { first } : {}),
+    ...(ask.confirm ? { confirm: ask.confirm } : {}),
     ...(site ? { site } : {}),
-    tabId: run.live.document.tabId,
+    tabId: ask.tabId,
     controller: new AbortController(),
     registeredAt: Date.now(),
   };
   // A login that ended meanwhile never uses it; a code that already came is told, as one of
   // a wait that ends is (`forgetSentCode`).
-  if (!stands()) {
+  if (!ask.stands()) {
     void rt.codeWaits
       .removeCodeWait(wait.handle)
       .then((given) => {
@@ -222,10 +234,40 @@ async function register(
       .catch(() => undefined);
     return undefined;
   }
-  rt.sentCodes.set(run.metadata.id, wait);
+  rt.sentCodes.set(ask.id, wait);
   showSentCode(rt, wait);
-  reportWait(rt, run, "registered", { channel, ...(first ? { reason: "first" } : {}) });
+  ask.report("registered", {});
   return wait;
+}
+
+/** The login's own wait (`registerWait`), with its page's title and the recipe's site. */
+async function register(
+  rt: Runtime,
+  run: Execution,
+  { kind, channel }: { kind: CodeWaitKind; channel: CodeWaitChannel },
+  stands: () => boolean,
+  first?: true,
+): Promise<SentCodeWait | undefined> {
+  if (!rt.codeWaits) return undefined;
+  const titled = v.safeParse(
+    titleReplySchema,
+    await send(rt, run.live, { type: "login.title" }).catch(() => undefined),
+  );
+  return registerWait(rt, {
+    id: run.metadata.id,
+    origin: run.recipe.origin,
+    title: titled.success ? titled.output.title : "",
+    kind,
+    channel,
+    tabId: run.live.document.tabId,
+    ...(first ? { first } : {}),
+    stands,
+    report: (outcome, detail) =>
+      reportWait(rt, run, outcome, {
+        channel,
+        ...(outcome === "registered" && first ? { reason: "first" } : detail),
+      }),
+  });
 }
 
 /**
@@ -241,7 +283,7 @@ export async function registerSentCode(
 ): Promise<SentCodeWait | undefined> {
   const pending = rt.firstCodes.get(run.metadata.id);
   if (pending) {
-    await pending;
+    await pending.done;
     if (!current(rt, run)) return undefined;
   }
   sweepSentCodes(rt);
@@ -278,11 +320,13 @@ export async function registerSentCode(
 }
 
 /**
- * Drops the waits of other logins of the site that know no code page yet: a code that fits
- * two waits is given to neither, and this login's page asks for it while theirs only may.
+ * Drops the waits of other logins of the site that know no code page yet, and those of its
+ * pages after a login (`confirm`): a code that fits two waits is given to neither, and this
+ * login's page asks for it while theirs only may.
  */
 function dropFirstCodes(rt: Runtime, run: Execution): void {
   const site = registrableSite(run.recipe.origin);
+  endConfirmCodes(rt, { site }, "login");
   for (const [id, wait] of rt.sentCodes)
     if (wait.first && site !== undefined && wait.site === site) forgetSentCode(rt, id);
 }
@@ -293,6 +337,13 @@ function dropFirstCodes(rt: Runtime, run: Execution): void {
  * together leave room for the waits of known code pages.
  */
 export const MAX_FIRST_CODE_WAITS = 4;
+
+/**
+ * Whether the wait of a login of the site stands. That of a page after a login (`confirm`) is
+ * none: it gives way to one.
+ */
+export const loginCodeWaits = (rt: Runtime, site: string): boolean =>
+  [...rt.sentCodes.values()].some((wait) => !wait.confirm && !wait.ended && wait.site === site);
 
 /**
  * Registers a wait for a code page the recipe does not know yet, beside the click that may
@@ -306,25 +357,31 @@ export function awaitFirstCode(rt: Runtime, run: Execution): void {
   const { id } = run.metadata;
   if (!rt.codeWaits || rt.sentCodes.has(id) || rt.firstCodes.has(id)) return;
   sweepSentCodes(rt);
+  // A page after a login gives way to a login of its site (ADR 0035, 2026-12-25).
+  endConfirmCodes(rt, { site: registrableSite(run.recipe.origin) }, "login");
   const standing = [...rt.sentCodes.values()].filter((wait) => wait.first && !wait.ended).length;
   if (standing + rt.firstCodes.size >= MAX_FIRST_CODE_WAITS) return;
   const site = registrableSite(run.recipe.origin);
-  const taken = () => [...rt.sentCodes.values()].some((wait) => !wait.ended && wait.site === site);
-  if (site === undefined || taken()) return;
+  if (site === undefined || loginCodeWaits(rt, site)) return;
   // The click may bring a new document, on which the login goes on in another run.
   const stands = () => {
-    if (rt.firstCodes.get(id) !== asking || taken()) return false;
+    if (rt.firstCodes.get(id)?.done !== done || loginCodeWaits(rt, site)) return false;
     const now =
       [...rt.attempts.values()].find((other) => other.metadata.id === id)?.metadata ??
       [...rt.persisted.values()].find((metadata) => metadata.id === id);
     return now !== undefined && !terminal(now) && !idle(now);
   };
-  const asking: Promise<unknown> = register(rt, run, { kind: "code", channel: "any" }, stands, true)
+  const done: Promise<unknown> = register(rt, run, { kind: "code", channel: "any" }, stands, true)
+    .then((wait) => {
+      // One that a page after a login started meanwhile.
+      if (wait) endConfirmCodes(rt, { site }, "login");
+      return undefined;
+    })
     .catch(() => undefined)
     .finally(() => {
-      if (rt.firstCodes.get(id) === asking) rt.firstCodes.delete(id);
+      if (rt.firstCodes.get(id)?.done === done) rt.firstCodes.delete(id);
     });
-  rt.firstCodes.set(id, asking);
+  rt.firstCodes.set(id, { site, done });
 }
 
 /**

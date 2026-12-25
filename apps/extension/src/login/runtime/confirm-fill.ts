@@ -32,6 +32,7 @@ import {
   sameAuthority,
 } from "./confirm-scope";
 import { confirmedQuestion, detailOwner } from "./detail-fill";
+import { authorizeConfirmCode } from "./confirm-code-fill";
 import { accountDestinationRefusal } from "./step-destination";
 import {
   CONFIRM_ATTEMPT_PREFIX,
@@ -60,7 +61,10 @@ export function confirmationSteps(
 const slotsOf = (operation: LoginOperation) =>
   operation.step.kind === "fill" ? operation.step.fields.map((field) => field.slot) : [];
 
-/** The document may ask about only the currently delivered confirmation operation. */
+/**
+ * The document may ask about only the currently delivered confirmation operation, or the fill
+ * of a code sent to the person (`authorizeConfirmCode`).
+ */
 export async function authorizeConfirmation(
   rt: Runtime,
   request: { token: string; attemptId: string; operationId: string },
@@ -69,7 +73,8 @@ export async function authorizeConfirmation(
 ): Promise<boolean | undefined> {
   const work = sender.tab?.id === undefined ? undefined : rt.confirmFill.work.get(sender.tab.id);
   const operation = work?.operation;
-  if (!work || !operation || operation.attemptId !== request.attemptId) return undefined;
+  if (!work || !operation || operation.attemptId !== request.attemptId)
+    return authorizeConfirmCode(rt, request, sender, destination);
   if (sender.id !== browser.runtime.id) return false;
   if (
     senderDocumentOrigin(sender) === undefined ||

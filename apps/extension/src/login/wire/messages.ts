@@ -1,5 +1,9 @@
 import * as v from "valibot";
-import { characterPositionsSchema, START_HANDLER_KINDS } from "@pateat/contracts";
+import {
+  characterPositionsSchema,
+  loginFieldTargetSchema,
+  START_HANDLER_KINDS,
+} from "@pateat/contracts";
 import { entryMisses, otherMisses } from "../../page/account-list";
 import { id, path } from "./primitives";
 import { loginReadinessSchema, shownLaterSchema, startMissSchema } from "./readiness";
@@ -180,6 +184,45 @@ export const codeTypedSchema = v.strictObject({
   type: v.literal("login.document.code-typed"),
   token: id,
 });
+/**
+ * The person pressed a button of the tab's top document that may lead to a page asking for a
+ * code sent to them, after the login (ADR 0035 amendment of 2026-12-25): one whose text names
+ * a code and sending it, or, with `known`, the first one on a page that led to a code page
+ * before. The press itself is the person's: Pateat neither holds nor repeats it, and nothing
+ * of the button is sent.
+ */
+export const codePressSchema = v.strictObject({
+  version: v.literal(1),
+  type: v.literal("login.document.code-press"),
+  token: id,
+  path,
+  known: v.optional(v.literal(true)),
+});
+/**
+ * The tab's top document shows a code's empty field, or, without `field`, shows none any more
+ * (ADR 0035 amendment of 2026-12-25). It carries the field's locator, a split code's length,
+ * and flags alone: that the page's words say the code was sent
+ * (`sent`), that the page may move money (`money`), that its words name something else than a
+ * sign-in or an amount (`other`), as a login that starts there refuses them (ADR 0049), and
+ * the path where the person last pressed a button in this document (`from`).
+ */
+export const codeFieldSchema = v.strictObject({
+  version: v.literal(1),
+  type: v.literal("login.document.code-field"),
+  token: id,
+  path,
+  field: v.optional(
+    v.strictObject({
+      target: loginFieldTargetSchema,
+      length: v.optional(v.pipe(v.number(), v.integer(), v.minValue(4), v.maxValue(8))),
+      sent: v.optional(v.literal(true)),
+      money: v.optional(v.literal(true)),
+      other: v.optional(v.literal(true)),
+      from: v.optional(path),
+    }),
+  ),
+});
+export type CodeFieldMessage = v.InferOutput<typeof codeFieldSchema>;
 /** What a document answers to `login.title`: its title, cut to a wait's 300 characters. */
 export const titleReplySchema = v.strictObject({
   ok: v.literal(true),
@@ -242,6 +285,13 @@ export const readySchema = v.strictObject({
    * form's trusted submission it reports with `login.document.person-submitted`.
    */
   confirm: v.optional(loginReadinessSchema),
+  /**
+   * Pateat may type a code sent to the person here, after the login (ADR 0035 amendment of
+   * 2026-12-25): the document says when it shows the code's field, and when the person
+   * presses a button that sends a code or, with `leads`, any button, as this page led to a
+   * code page before.
+   */
+  codes: v.optional(v.strictObject({ leads: v.optional(v.literal(true)) })),
 });
 export const reconnectSchema = v.strictObject({
   version: v.literal(1),

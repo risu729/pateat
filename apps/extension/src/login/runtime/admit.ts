@@ -37,6 +37,7 @@ import { passkeySignInLeft, personStepNext } from "./passkey-named";
 
 import { answerConfirming } from "./admit-confirming";
 import { linkOfferMoved } from "./link-offer";
+import { confirmCodeMoved } from "./confirm-code";
 import { settleFrames } from "./admit-frames";
 import { nextLive } from "./admit-live";
 import { endLeftLogin, endMovedLogin } from "./admit-move";
@@ -271,6 +272,8 @@ export async function admit(
   // A link the person is asked about goes with the page it was asked on (ADR 0092).
   if (document.frameId === 0)
     linkOfferMoved(rt, document.tabId, { documentId: document.documentId, url });
+  // So does a code's wait of a page after a login (ADR 0035, 2026-12-25).
+  if (document.frameId === 0) confirmCodeMoved(rt, live);
 
   // The tab's documents of a page it left need no confirmation claim any more, and this
   // announcement takes its document's master password grant, if any (ADR 0035).

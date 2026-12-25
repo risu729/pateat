@@ -1,9 +1,14 @@
 import type { TFunction } from "i18next";
 import { useEffect, useState } from "react";
-import type { CodeNotice, CodeNoticeReason, CodeWaitShown } from "../login/code-wait-wire";
+import type {
+  CodeFillShown,
+  CodeNotice,
+  CodeNoticeReason,
+  CodeWaitShown,
+} from "../login/code-wait-wire";
 
 // The popup's lines about a code or sign-in link sent to the person (ADR 0092, deliveries 7
-// and 8): what the tab's login waits for and how long it still waits, and, once, that a
+// and 8): what the tab waits for and how long it still waits, and, once, that a
 // code came for the site and was not typed, or a link and was not opened. Neither ever
 // shows the code, its sender or its recipient; the question about a link from another domain
 // does name its sender (`link-offer.tsx`).
@@ -35,6 +40,17 @@ export function codeWaitText(wait: CodeWaitShown, now: number, t: TFunction): st
   });
 }
 
+/**
+ * What the popup says of a page after the login that may move money, whose code Pateat fills in
+ * only on the person's press (ADR 0035 amendment of 2026-12-25), before and after it came.
+ */
+export const codeFillText = (fill: CodeFillShown, t: TFunction): string =>
+  fill.arrived
+    ? t(
+        "The code arrived. This page may move money, so Pateat fills it in only if you press Fill the code.",
+      )
+    : t("This page may move money. Pateat fills in the code only if you press Fill the code.");
+
 /** The notice's sentence, by the code's channel. */
 const NOTICE = {
   email: "A code arrived by email but Pateat did not type it: {{why}}.",
@@ -51,18 +67,19 @@ const NOTICE_REASONS = {
   "recipient-unread": "Pateat could not read this account's address to compare",
   "recipient-unknown": "Pateat could not tell whether it was sent to this account's address",
   "sender-removed": "its sender is no longer one whose links always open",
-  unreadable: "it could not be read as a code for this login",
-  spoiled: "more than one code arrived for this login",
-  ambiguous: "it matched more than one login waiting for a code",
+  unreadable: "it could not be read as a code for this page",
+  spoiled: "more than one code arrived while Pateat waited",
+  ambiguous: "it matched more than one page waiting for a code",
   typed: "you typed in the code field",
   "not-sent": "the page no longer asked for a code sent to you",
   unwatched: "the page changed before Pateat could type it",
   letters: "it has letters but the page's code field takes digits only",
   page: "its page asked for more than a sign-in code",
+  "not-filled": "its page may move money and you did not press Fill the code",
   stopped: "you stopped waiting for it",
   closed: "its tab was closed before Pateat could type it",
   left: "Pateat had already left the code's page to you",
-  ended: "the login had ended before Pateat could type it",
+  ended: "Pateat had stopped waiting before it could type it",
 } as const satisfies Record<CodeNoticeReason, string>;
 
 /**

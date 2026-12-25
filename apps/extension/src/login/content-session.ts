@@ -26,6 +26,7 @@ import { laterReport, startMiss } from "./start-report";
 import type { LoginContentOptions } from "./content";
 import type { PressResponses } from "./content-responses";
 import { createConfirmPage } from "./content-confirm-page";
+import { createConfirmCode } from "./content-confirm-code";
 import { createOpensWatch } from "./content-opens";
 import { createValueWatch } from "./content-value-watch";
 import {
@@ -43,7 +44,7 @@ import {
 } from "./content-dom";
 
 /** One installed document's login state and the watches that keep it, shared with its command handlers. */
-export function createContentSession({ probeStatus = false }: LoginContentOptions = {}) {
+export function createContentSession({ probeStatus = false, top }: LoginContentOptions = {}) {
   const token = newId();
   let cancelled = false;
   const sso = createSsoBridge(
@@ -212,6 +213,16 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
     shown,
     announce: () => announce(false),
   });
+  // A code sent to the person on a page after the login (ADR 0035, 2026-12-25).
+  const confirmCode = createConfirmCode(
+    {
+      token,
+      get cancelled() {
+        return cancelled;
+      },
+    },
+    { top },
+  );
   // Checks at the page's next frame after a change, however many changes come before it
   // (ADR 0082), and at most once per `checkGapMs`, so a page that changes every frame, as
   // a spinner does, is not checked every frame while it is watched. A pending retry
@@ -653,6 +664,7 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
       mayOffer = false;
     if (mayOffer && offerWindow === undefined) watchLate();
     if (parsed.success) confirmPage.answered(parsed.output.confirm, announcedPath);
+    confirmCode.answered(parsed.success ? parsed.output.codes : undefined, announcedPath);
     if (parsed.success && parsed.output.ok && parsed.output.starts) {
       // A page of a watched login: its recipe's first step showing releases the login
       // (ADR 0027).
@@ -929,6 +941,7 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
       retries = value;
     },
     followConfirmPath: confirmPage.followConfirmPath,
+    confirmCode,
     announce,
     onSubmit,
     get urlWatch() {

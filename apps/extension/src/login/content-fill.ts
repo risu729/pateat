@@ -21,6 +21,7 @@ import { declineTrust } from "../page/trust-choice";
 import { maskedSecret } from "./inputs";
 import { askCharacters } from "./content-characters";
 import { sentCodeRefusal } from "./content-sent-code";
+import { confirmCodeMiss } from "./content-confirm-code";
 import {
   codeFillMiss,
   codePageMiss,
@@ -82,10 +83,16 @@ export async function fillStep(native: NativeStep, step: FillStep) {
       command.values.find((entry) => entry.slot === field.slot)!,
     );
   // The form sends its values only to this document's origin, or to a destination
-  // the background allows (ADR 0051); a passive fill's, through any submitter too.
+  // the background allows (ADR 0051); a passive fill's, through any submitter too, and so
+  // a code's after the login, which only the person sends (ADR 0035, 2026-12-25).
+  const passive = operation.signInFill === true || command.confirmCode !== undefined;
   const fillDestinations = () =>
-    operation.signInFill ? passiveDestinations(inputs) : formDestinations(inputs[0]!, "fill");
-  const passiveCurrent = destinationWatch(operation, fillDestinations, checked.inputs);
+    passive ? passiveDestinations(inputs) : formDestinations(inputs[0]!, "fill");
+  const passiveCurrent = destinationWatch(
+    { signInFill: passive },
+    fillDestinations,
+    checked.inputs,
+  );
   const destinationMiss = async () => {
     const refused = await destinationRefusal(fillDestinations);
     if (!refused) return undefined;
@@ -132,7 +139,8 @@ export async function fillStep(native: NativeStep, step: FillStep) {
       const fill = { form, inputs: checked.inputs, username: command.account.username, masked };
       const other =
         fillShowsOther(document, fill) ||
-        (command.codeStart !== undefined && pageShowsOther(document, fill.username, { masked }));
+        ((command.codeStart ?? command.confirmCode) !== undefined &&
+          pageShowsOther(document, fill.username, { masked }));
       command.account.username = fill.username = "";
       if (other) return checks.otherAccount(command);
     }
@@ -188,9 +196,14 @@ export async function fillStep(native: NativeStep, step: FillStep) {
     // types it (ADR 0092).
     const refused =
       field.slot === SENT_CODE_HANDLER_SLOT
-        ? sentCodeRefusal(context, input, command.codeChosen !== undefined)
+        ? sentCodeRefusal(context, input, (command.codeChosen ?? command.confirmCode) !== undefined)
         : undefined;
     if (refused) return fail("value-mismatch", refused);
+    // After the login, the page is read as when its field was found: it still shows this
+    // field alone, and one that may move money by now waits for the person (ADR 0035
+    // amendment of 2026-12-25).
+    const confirmMiss = command.confirmCode && confirmCodeMiss(input, command.confirmCode);
+    if (confirmMiss) return fail("value-mismatch", confirmMiss);
     // A login that started at this page types only what it could start for now: the page
     // may have changed while the code was awaited (ADR 0049 amendment of 2026-12-24).
     const startMiss =
@@ -211,8 +224,9 @@ export async function fillStep(native: NativeStep, step: FillStep) {
   };
   // A code's page may also ask whether to know this browser again: it is answered before the
   // code's watch starts. Once the page took the choice, the form's destination and the field are
-  // checked again (ADR 0092 amendment of 2026-12-25).
-  if (command.code && inputs[0] instanceof HTMLInputElement) {
+  // checked again (ADR 0092 amendment of 2026-12-25). After the login the choice stays the
+  // person's, who sends the form.
+  if (command.code && !command.confirmCode && inputs[0] instanceof HTMLInputElement) {
     const miss = fieldMiss(0);
     if (miss) return miss;
     // The choice puts no value in: a page that then fails a check took no code.
@@ -234,7 +248,8 @@ export async function fillStep(native: NativeStep, step: FillStep) {
           step.path,
         )
       : undefined;
-  if (command.code && !code && !buttonless) return fail("structural-mismatch", "code-watch-failed");
+  if (command.code && !code && !buttonless && !command.confirmCode)
+    return fail("structural-mismatch", "code-watch-failed");
   // Once the code's last character went in, the page has it: a page that then disables,
   // clears or removes the input, or leaves the path, has taken the code. A character the
   // page kept out of an input it still shows as it was refuses the code as before.
@@ -242,15 +257,16 @@ export async function fillStep(native: NativeStep, step: FillStep) {
   const lastIn = () => {
     codeIn = true;
   };
-  const typed = buttonless ? lastIn : code?.typed;
+  const typed = buttonless || command.confirmCode ? lastIn : code?.typed;
   const taken = (input: Control, stopped: string) =>
     codeIn &&
     (stopped !== "refused" || !input.isConnected || !writable(input) || input.value === "");
   try {
-    if (operation.signInFill) {
+    if (passive) {
       const stop = await passiveRecheck(authorize, passiveCurrent);
       if (stop) return fail("cancelled", stop);
-      if (!fillEditsReady(window)) return fail("cancelled", "document-cancelled");
+      if (operation.signInFill && !fillEditsReady(window))
+        return fail("cancelled", "document-cancelled");
     }
     for (const [index, field] of step.fields.entries()) {
       const input = inputs[index]!;
@@ -332,7 +348,9 @@ export async function fillStep(native: NativeStep, step: FillStep) {
     // A fill that submits through its own event ends what the next click checks.
     if (step.effect !== "prepare") context.forgetFills();
     if (code && baseline) return await settleCode(native, found, shape, code, baseline);
-    if (baseline) {
+    // A page after the login that took the code may leave or send its form by itself: that is
+    // no refusal of what was typed (ADR 0035 amendment of 2026-12-25).
+    if (baseline && !(command.confirmCode && codeIn)) {
       const failed = await settleFill(native, found, baseline);
       if (failed) return failed;
     }

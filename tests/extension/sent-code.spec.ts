@@ -1,9 +1,23 @@
 import { expect, test, type Page, type Worker } from "@playwright/test";
-import type { SettingsResponse } from "../../packages/contracts/src/index";
+import {
+  newLayoutKey,
+  toLoginLayout,
+  type LoginRecipe,
+  type LoginRecipeDocument,
+  type SettingsResponse,
+} from "../../packages/contracts/src/index";
 import { sendToBackground as send } from "./background-message";
 import { fakeCodeWaits } from "./code-waits-fixture";
+import {
+  beginInput,
+  settingsRequest,
+  setupProbe,
+  setupRequest,
+  useOnly,
+} from "./connection-fixture";
 import { logs, withLoginExtension } from "./login-fixture";
 import { startSyncService } from "./sync-service";
+import { withVaultProfile } from "./vault-fixture";
 
 // The `sent-code` handler against a fake paired service (ADR 0092, delivery 6): the probe
 // build's `demo-sent-code` recipe signs in with the password, the login registers its wait
@@ -40,9 +54,9 @@ const pages: Record<string, string> = {
  * an aborted service worker `fetch` keeps running, so the wait's held `GET`, stopped in the
  * popup, would hold back the wait's `DELETE` to the same URL.
  */
-async function serveSite(tab: Page) {
-  await tab.route(`${site}/**`, async (route) => {
-    const body = pages[new URL(route.request().url()).pathname];
+async function serveSite(tab: Page, served = pages, at = site) {
+  await tab.route(`${at}/**`, async (route) => {
+    const body = served[new URL(route.request().url()).pathname];
     await route.fulfill(
       body
         ? { status: 200, contentType: "text/html; charset=utf-8", body }
@@ -244,6 +258,168 @@ test("shows the wait in the badge and popup while the service holds it, and the 
           expect.objectContaining({ outcome: "registered", channel: "email" }),
           expect.objectContaining({ outcome: "ended", reason: "stopped" }),
         ]);
+      },
+      { args: ["--ignore-certificate-errors"] },
+    );
+  } finally {
+    await service.close();
+  }
+});
+
+/**
+ * The site the synthetic Bitwarden item's URI names: a page after the login takes a code only
+ * for an item that matches it, which the probe's demo item does not.
+ */
+const vaultSite = "https://synthetic.example.test";
+const target = (value: string) => ({ by: "id" as const, value });
+const signIn: LoginRecipe = {
+  version: 1,
+  id: "synthetic-customer",
+  revision: 1,
+  origin: vaultSite,
+  pageKind: "sign-in",
+  slots: ["password"],
+  steps: [
+    {
+      kind: "fill",
+      path: "/signin",
+      fields: [{ slot: "password", target: target("password") }],
+      effect: "prepare",
+    },
+    { kind: "click", path: "/signin", target: target("login"), purpose: "submit" },
+  ],
+  completion: [{ target: target("authenticated") }],
+  maxSubmissions: 1,
+};
+
+/**
+ * Connects the synthetic Bitwarden account alone, publishes the site's sign-in recipe to
+ * `service` and pairs the device, which then holds the recipe.
+ */
+async function prepareVault(
+  options: Page,
+  worker: Worker,
+  service: Awaited<ReturnType<typeof startSyncService>>,
+) {
+  const accepted = await setupRequest(options, { type: "connection.begin", input: beginInput() });
+  if (!accepted.ok || accepted.kind !== "ready") throw new Error("Synthetic setup failed");
+  const initial = await settingsRequest(options);
+  await settingsRequest(options, {
+    version: 1,
+    type: "settings.save",
+    expectedRevision: initial.snapshot.revision,
+    settings: useOnly(initial.snapshot.settings, initial.catalog, accepted.connectionId),
+  });
+  const createdAt = Date.now();
+  const recipe: LoginRecipeDocument = {
+    version: 1,
+    id: signIn.id,
+    revision: 1,
+    origin: vaultSite,
+    layouts: [toLoginLayout(signIn, { key: newLayoutKey(createdAt, []), createdAt })],
+  };
+  const published = await service.request(`/v1/recipes/${signIn.id}`, {
+    method: "PUT",
+    body: { version: 1, expectedRevision: 0, state: "active", recipe },
+  });
+  expect(published.status).toBe(200);
+  await pair(options, worker, service);
+  await expect
+    .poll(() =>
+      worker.evaluate(async () => {
+        const { chrome } = globalThis as unknown as {
+          chrome: { storage: { local: { get(key: string): Promise<unknown> } } };
+        };
+        return JSON.stringify(await chrome.storage.local.get("pateat.sync-recipes.v1"));
+      }),
+    )
+    .toContain(signIn.id);
+}
+
+/** Every submit of the site's code form, and each click of its button, also after a reload. */
+const countPresses = `for (const [type, target] of [['submit', 'code-form'], ['click', 'verify']])
+  document.getElementById(target).addEventListener(type, () => {
+    sessionStorage.setItem('pressed', String(Number(sessionStorage.getItem('pressed') || 0) + 1));
+  });`;
+/** A sign-in without a code, then a page whose button has the site send one for a device. */
+const customerPages: Record<string, string> = {
+  "/signin": page(
+    '<h1>Synthetic sign-in</h1><main><label>Password<input id="password" type="password"></label><button id="login" type="button">Log in</button></main>',
+    "document.getElementById('login').addEventListener('click', () => { location.href = '/home'; });",
+  ),
+  "/home": page(
+    '<h2 id="authenticated">Authenticated synthetic account</h2><a id="device" href="/device">Register this device</a>',
+  ),
+  "/device": page(
+    '<h1>Register this device</h1><main><p>We email you a verification code to confirm that it is you.</p><button id="send" type="button">Send verification code</button></main>',
+    "document.getElementById('send').addEventListener('click', () => { location.href = '/device-code'; });",
+  ),
+  "/device-code": page(
+    '<h1>Register this device</h1><form id="code-form" action="/device-done"><p>We sent a verification code to your email address. Enter it below.</p><label>Verification code<input id="code" name="code" autocomplete="one-time-code" inputmode="numeric" maxlength="6"></label><label><input id="trust" type="checkbox"> Trust this browser</label><button id="verify">Verify</button></form>',
+    countPresses,
+  ),
+  "/device-done": page("<h1>This device is registered</h1>"),
+};
+
+test("fills the code a page asks for after the login and leaves its button to the person (ADR 0035)", async () => {
+  const waits = fakeCodeWaits({ code });
+  const service = await startSyncService({ codeWaits: waits.handle });
+  try {
+    await withVaultProfile(
+      async (open) => {
+        const { context, background: worker, page: probe, extensionId } = await open();
+        await setupProbe(probe, { action: "configure", variant: "uri" });
+        const options = await context.newPage();
+        await options.goto(`chrome-extension://${extensionId}/options.html`);
+        await prepareVault(options, worker, service);
+        const tab = await context.newPage();
+        await serveSite(tab, customerPages, vaultSite);
+        await tab.goto(`${vaultSite}/signin`);
+        await expect(tab.locator("#authenticated")).toBeVisible({ timeout: 15_000 });
+        await expect
+          .poll(async () =>
+            JSON.stringify(await send(options, { version: 1, type: "login.probe.status" })),
+          )
+          .toContain('"authenticated"');
+        await tab.locator("#device").click();
+        await expect(tab.locator("#send")).toBeVisible();
+        // What the login itself asked the service for, before it knew that no code page came.
+        const before = waits.seen.length;
+        await tab.locator("#send").click();
+        await expect(tab).toHaveURL(`${vaultSite}/device-code`);
+        await expect(tab.locator("#code")).toHaveValue(code, { timeout: 15_000 });
+        await expect
+          .poll(async () => (await logs(worker, "login.code-wait")).at(-1))
+          .toMatchObject({ outcome: "ended", reason: "filled" });
+        // The code is in; sending it, and whether to trust the browser, stay the person's.
+        await expect(tab).toHaveURL(`${vaultSite}/device-code`);
+        expect(await tab.evaluate(() => sessionStorage.getItem("pressed"))).toBeNull();
+        await expect(tab.locator("#trust")).not.toBeChecked();
+        await expect
+          .poll(() =>
+            waits.seen
+              .slice(before)
+              .map(
+                (request) => `${request.method} ${request.path.replace(/[0-9a-f-]{36}/u, ":id")}`,
+              ),
+          )
+          .toEqual([
+            "POST /v1/code-waits",
+            "GET /v1/code-waits/:id",
+            "POST /v1/code-waits/:id/ack",
+          ]);
+        expect(waits.seen[before]).toMatchObject({ site: "example.test", channel: "any" });
+        const logged = await logs(worker, "login.code-wait");
+        expect(logged.slice(-3)).toEqual([
+          expect.objectContaining({ outcome: "registered", reason: "confirm-press" }),
+          expect.objectContaining({ outcome: "arrived", reason: "confirm-press" }),
+          expect.objectContaining({ outcome: "ended", reason: "filled" }),
+        ]);
+        for (const secret of [code, "person@example.com", "mail.example.test"])
+          expect(JSON.stringify(logged)).not.toContain(secret);
+        // The person's own press sends the code Pateat typed.
+        await tab.locator("#verify").click();
+        await expect(tab).toHaveURL(`${vaultSite}/device-done?code=${code}`);
       },
       { args: ["--ignore-certificate-errors"] },
     );

@@ -23,6 +23,7 @@ import { pausedCandidates } from "./choice-save";
 import { offerChoice, clearChoice } from "./choice";
 import { note } from "./generation";
 import { reviewRequests } from "./passkey";
+import { recheckConfirmCodes } from "./confirm-code";
 import { sentCodeShown } from "./sent-code-shown";
 import type { Runtime } from "./state";
 
@@ -332,6 +333,7 @@ export async function pauseFor(
   await showPause(rt, url, incognito);
   const ids = await pausedTabs(rt, url, incognito);
   if (paused) {
+    await recheckConfirmCodes(rt, "paused");
     // Waiting conditional requests of the site's pages go to the browser at once.
     for (const parked of [...rt.parkedRequests])
       if (ids.has(parked.tabId) && pauseSite(parked.origin) === pauseSite(url))

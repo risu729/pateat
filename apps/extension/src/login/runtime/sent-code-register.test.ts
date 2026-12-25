@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { parseLoginRecipe } from "@pateat/contracts";
 vi.mock("wxt/browser", () => ({ browser: {} }));
+const { createConfirmCodeState } = await import("./confirm-code-wait");
 const {
   awaitFirstCode,
   leadsToSentCode,
@@ -107,6 +108,8 @@ describe("a wait for the first code page", () => {
     });
   });
 
+  const registered = (first: Map<string, { done: Promise<unknown> }>) =>
+    Promise.all([...first.values()].map(({ done }) => done));
   const setup = () => {
     let count = 0;
     const registerCodeWait = vi.fn<(request: { origin: string }) => Promise<unknown>>(async () => ({
@@ -120,6 +123,7 @@ describe("a wait for the first code page", () => {
       persisted: new Map(),
       sentCodes: new Map(),
       firstCodes: new Map(),
+      confirmCodes: createConfirmCodeState(),
       codeWaits: { registerCodeWait, removeCodeWait },
       documents: new Map(),
       badge: {},
@@ -142,7 +146,8 @@ describe("a wait for the first code page", () => {
     };
     const waiting = () => [...rt.sentCodes.keys()];
     const removed = () => removeCodeWait.mock.calls.map(([handle]) => handle.id);
-    return { rt: rt as never, first: rt.firstCodes, login, waiting, removed, registerCodeWait };
+    const { firstCodes: first, sentCodes } = rt;
+    return { rt: rt as never, first, sentCodes, login, waiting, removed, registerCodeWait };
   };
 
   it("is not asked for beside another wait of the site", async () => {
@@ -150,17 +155,41 @@ describe("a wait for the first code page", () => {
     awaitFirstCode(rt, login("one", 1));
     awaitFirstCode(rt, login("two", 2));
     awaitFirstCode(rt, login("other", 3, undefined, "other"));
-    await Promise.all(first.values());
+    await registered(first);
     expect(waiting()).toEqual(["one", "other"]);
     expect(removed()).toEqual(["wait-2"]);
     awaitFirstCode(rt, login("three", 4));
     expect(first.size).toBe(0);
   });
 
+  // ADR 0035 amendment of 2026-12-25: a page after a login gives way to a login.
+  it("stands beside the wait of a page after a login, which it ends", async () => {
+    const { rt, first, sentCodes, login, waiting, removed } = setup();
+    awaitFirstCode(rt, login("one", 1));
+    sentCodes.set("confirm:code:synthetic", {
+      handle: { id: "wait-confirm", expires: Date.now() + 600_000 },
+      channel: "any",
+      kind: "code",
+      first: true,
+      site: "login.example",
+      tabId: 2,
+      controller: new AbortController(),
+      registeredAt: Date.now(),
+      confirm: {
+        id: "confirm:code:synthetic",
+        document: { tabId: 2, frameId: 0, documentId: "account", origin: "https://login.example" },
+        pages: [],
+      },
+    });
+    await registered(first);
+    expect(waiting()).toEqual(["one"]);
+    expect(removed()).toEqual(["wait-confirm"]);
+  });
+
   it("gives way to a login of the site whose page asks for a code", async () => {
     const { rt, first, login, waiting, removed } = setup();
     awaitFirstCode(rt, login("one", 1));
-    await Promise.all(first.values());
+    await registered(first);
     await registerSentCode(rt, login("known", 2, [smsPage]));
     expect(waiting()).toEqual(["known"]);
     expect(removed()).toEqual(["wait-1"]);
@@ -173,7 +202,7 @@ describe("a wait for the first code page", () => {
       handle: { id: "expired", expires: Date.now() - 1 },
     });
     awaitFirstCode(rt, login("one", 1));
-    await Promise.all(first.values());
+    await registered(first);
     const wait = await registerSentCode(rt, login("one", 1, [smsPage]));
     expect(wait?.handle.id).toBe("wait-1");
     expect(wait?.channel).toBe("sms");

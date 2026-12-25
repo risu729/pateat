@@ -37,10 +37,11 @@ export const codeWaitEn = {
     "it was sent to another address than this account's",
   "Pateat could not read this account's address to compare":
     "Pateat could not read this account's address to compare",
-  "it could not be read as a code for this login": "it could not be read as a code for this login",
-  "more than one code arrived for this login": "more than one code arrived for this login",
-  "it matched more than one login waiting for a code":
-    "it matched more than one login waiting for a code",
+  "it could not be read as a code for this page": "it could not be read as a code for this page",
+  "more than one code arrived while Pateat waited":
+    "more than one code arrived while Pateat waited",
+  "it matched more than one page waiting for a code":
+    "it matched more than one page waiting for a code",
   "you typed in the code field": "you typed in the code field",
   "the page no longer asked for a code sent to you":
     "the page no longer asked for a code sent to you",
@@ -53,8 +54,8 @@ export const codeWaitEn = {
     "its tab was closed before Pateat could type it",
   "Pateat had already left the code's page to you":
     "Pateat had already left the code's page to you",
-  "the login had ended before Pateat could type it":
-    "the login had ended before Pateat could type it",
+  "Pateat had stopped waiting before it could type it":
+    "Pateat had stopped waiting before it could type it",
   "A sign-in link arrived by email but Pateat did not open it: {{why}}.":
     "A sign-in link arrived by email but Pateat did not open it: {{why}}.",
   "it could not be read as a sign-in link for this site":
@@ -91,4 +92,20 @@ export const codeWaitEn = {
     "Pateat could not tell whether it was sent to this account's address",
   "its sender is no longer one whose links always open":
     "its sender is no longer one whose links always open",
+  "its page may move money and you did not press Fill the code":
+    "its page may move money and you did not press Fill the code",
+  "This page may move money. Pateat fills in the code only if you press Fill the code.":
+    "This page may move money. Pateat fills in the code only if you press Fill the code.",
+  "The code arrived. This page may move money, so Pateat fills it in only if you press Fill the code.":
+    "The code arrived. This page may move money, so Pateat fills it in only if you press Fill the code.",
+  "Fill the code": "Fill the code",
+  "Filling in the code…": "Filling in the code…",
+  "Pateat filled in the code. Check the page, then send it yourself.":
+    "Pateat filled in the code. Check the page, then send it yourself.",
+  "Pateat will fill in the code here once it arrives.":
+    "Pateat will fill in the code here once it arrives.",
+  "Pateat could not fill in the code. Check the page.":
+    "Pateat could not fill in the code. Check the page.",
+  "Pateat: a code arrived for a page that may move money. Click to choose whether to fill it in.":
+    "Pateat: a code arrived for a page that may move money. Click to choose whether to fill it in.",
 } as const;

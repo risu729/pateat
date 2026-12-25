@@ -69,7 +69,19 @@ import { change, send, current, saveSession, report, inProgress, unsubmitted } f
 import { forgetSentCode, sentCodeTyped, sweepSentCodes } from "./sent-code";
 import { stopSentCode } from "./sent-code-shown";
 import { openLinkOffer } from "./link-offer";
-import { codeWaitStopRequestSchema, linkOfferOpenRequestSchema } from "../code-wait-wire";
+import {
+  codeFillRequestSchema,
+  codeWaitStopRequestSchema,
+  linkOfferOpenRequestSchema,
+} from "../code-wait-wire";
+import {
+  approveConfirmCode,
+  confirmCodeMessage,
+  confirmCodesHere,
+  confirmCodeTyped,
+  forgetConfirmCodes,
+  recheckConfirmCodes,
+} from "./confirm-code";
 import { tellAgent } from "./agent-account";
 import { popupChoice, popupStatus, pickFor, clearChoice, defaultChosenFor } from "./choice";
 import {
@@ -282,6 +294,8 @@ export async function handle(rt: Runtime, message: unknown, sender: Sender): Pro
     if (asked.success) return popupStatus(rt, asked.output.tabId, asked.output.pageOrigin);
     const stopWait = v.safeParse(codeWaitStopRequestSchema, message);
     if (stopWait.success) return stopSentCode(rt, stopWait.output.tabId);
+    const fillCode = v.safeParse(codeFillRequestSchema, message);
+    if (fillCode.success) return approveConfirmCode(rt, fillCode.output);
     const openLink = v.safeParse(linkOfferOpenRequestSchema, message);
     if (openLink.success) return openLinkOffer(rt, openLink.output);
     const pick = v.safeParse(pickRequestSchema, message);
@@ -318,6 +332,8 @@ export async function handle(rt: Runtime, message: unknown, sender: Sender): Pro
       visit.submitted = true;
     return undefined;
   }
+  const codes = confirmCodeMessage(rt, message, sender);
+  if (codes) return codes;
   const step = v.safeParse(personStepSchema, message);
   if (step.success) {
     // The person's own sign-in step in the tab's top document (ADR 0034 amendment of
@@ -405,6 +421,7 @@ export async function handle(rt: Runtime, message: unknown, sender: Sender): Pro
       run.live.token === token
     )
       sentCodeTyped(rt, run);
+    if (document) confirmCodeTyped(rt, document, token);
     return undefined;
   }
   if (v.safeParse(submittedSchema, message).success) {
@@ -436,7 +453,10 @@ export async function handle(rt: Runtime, message: unknown, sender: Sender): Pro
       hello.output.entry,
       hello.output.unoffered,
       hello.output.switched,
-    );
+    ).then(async (result) => ({
+      ...result,
+      ...(await confirmCodesHere(rt, sender, hello.output.token).catch(() => undefined)),
+    }));
     const tabId = sender.tab?.id;
     const { announced } = rt.options;
     if (announced && sender.frameId === 0 && tabId !== undefined && sender.url) {
@@ -637,6 +657,7 @@ export function settingsChanged(
   // A confirmation's document asks again before it fills, so stopping the work is enough;
   // its content script keeps reading the page (ADR 0035 delivery 3).
   cancelConfirm(rt);
+  void recheckConfirmCodes(rt, "settings");
   for (const tabId of rt.bindingReviews.keys()) clearBindingReview(rt, tabId);
   const stopped = new Set<number>();
   for (const run of rt.attempts.values()) {
@@ -782,6 +803,7 @@ export function forgetTab(rt: Runtime, tabId: number, closed = false): void {
   if (rt.sso.interrupted.delete(tabId)) void rt.sso.write().catch(() => undefined);
   rt.ssoChoices?.invalidateTab(tabId, "page-changed");
   forgetConfirmTab(rt, tabId);
+  forgetConfirmCodes(rt, tabId, closed);
   clearBindingReview(rt, tabId);
   endManual(rt, tabId, "page-changed");
   rt.manualStarts.delete(tabId);

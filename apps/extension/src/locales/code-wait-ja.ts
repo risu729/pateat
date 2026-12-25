@@ -36,10 +36,10 @@ export const codeWaitJa = {
     "このアカウントとは別の宛先に送られていました",
   "Pateat could not read this account's address to compare":
     "宛先と比べるこのアカウントのアドレスを読み取れませんでした",
-  "it could not be read as a code for this login": "このログインのコードとして読み取れませんでした",
-  "more than one code arrived for this login": "このログインに複数のコードが届きました",
-  "it matched more than one login waiting for a code":
-    "コードを待っている複数のログインに当てはまりました",
+  "it could not be read as a code for this page": "このページのコードとして読み取れませんでした",
+  "more than one code arrived while Pateat waited": "待っている間に複数のコードが届きました",
+  "it matched more than one page waiting for a code":
+    "コードを待っている複数のページに当てはまりました",
   "you typed in the code field": "コードの入力欄に入力がありました",
   "the page no longer asked for a code sent to you":
     "ページが、送られてきたコードを求めなくなっていました",
@@ -52,8 +52,8 @@ export const codeWaitJa = {
   "its tab was closed before Pateat could type it": "Pateat が入力する前にタブが閉じられました",
   "Pateat had already left the code's page to you":
     "Pateat はコードのページの入力をすでに手動に任せていました",
-  "the login had ended before Pateat could type it":
-    "Pateat が入力する前に、このログインは終わっていました",
+  "Pateat had stopped waiting before it could type it":
+    "Pateat が入力する前に、待つのを終えていました",
   "A sign-in link arrived by email but Pateat did not open it: {{why}}.":
     "メールでログイン用リンクが届きましたが、Pateat は開きませんでした：{{why}}。",
   "it could not be read as a sign-in link for this site":
@@ -89,4 +89,19 @@ export const codeWaitJa = {
     "このアカウントのアドレスに送られたものか確認できませんでした",
   "its sender is no longer one whose links always open":
     "その差出人は「いつも開く」から外されていました",
+  "its page may move money and you did not press Fill the code":
+    "ページで送金や注文が行われる可能性があり、「コードを入力」が押されませんでした",
+  "This page may move money. Pateat fills in the code only if you press Fill the code.":
+    "このページでは送金や注文が行われる可能性があります。「コードを入力」を押したときだけ Pateat がコードを入力します。",
+  "The code arrived. This page may move money, so Pateat fills it in only if you press Fill the code.":
+    "コードが届きました。このページでは送金や注文が行われる可能性があるため、「コードを入力」を押したときだけ Pateat が入力します。",
+  "Fill the code": "コードを入力",
+  "Filling in the code…": "コードを入力しています…",
+  "Pateat filled in the code. Check the page, then send it yourself.":
+    "コードを入力しました。ページの内容を確かめてから、ご自身で送信してください。",
+  "Pateat will fill in the code here once it arrives.": "コードが届いたら、ここに入力します。",
+  "Pateat could not fill in the code. Check the page.":
+    "コードを入力できませんでした。ページを確かめてください。",
+  "Pateat: a code arrived for a page that may move money. Click to choose whether to fill it in.":
+    "Pateat：送金や注文が行われる可能性のあるページのコードが届きました。クリックすると、入力するかどうかを選べます。",
 } satisfies Record<keyof typeof codeWaitEn, string>;

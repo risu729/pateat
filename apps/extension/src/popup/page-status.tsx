@@ -14,10 +14,11 @@ import { Button } from "../options/button";
 import type { ReactNode } from "react";
 import { normalizeHostname } from "@pateat/contracts";
 import type { StatusResponse } from "../login/choice-wire";
-import type { CodeWaitShown, LinkOfferShown } from "../login/code-wait-wire";
+import type { CodeFillShown, CodeWaitShown, LinkOfferShown } from "../login/code-wait-wire";
 import { DESCRIBED_WATCH_MAX_MS } from "../login/wire/constants";
 import { LinkOfferActions, linkOfferText } from "./link-offer";
-import { codeNoticeText, codeWaitText, useCodeWaitClock } from "./code-wait";
+import { CodeFillAction } from "./code-fill";
+import { codeFillText, codeNoticeText, codeWaitText, useCodeWaitClock } from "./code-wait";
 
 type Status = Extract<StatusResponse, { ok: true }>;
 export type StatusTone = "idle" | "busy" | "ok" | "warn" | "err";
@@ -347,7 +348,7 @@ function loginLines(status: Status, t: TFunction, now: number): StatusLine[] {
   // A code the login waits for says what it waits for in place of "Logging in…" (ADR
   // 0092); a code that came and was not typed is said once, after the login's own line.
   const waiting: StatusLine[] = status.codeWait
-    ? [codeWaitLine(status.codeWait, now, t)]
+    ? codeWaitLines(status.codeWait, now, t)
     : attemptLines(status, t);
   const notice: StatusLine[] = status.codeNotice
     ? [{ id: "code-notice", tone: "warn", text: codeNoticeText(status.codeNotice, t) }]
@@ -355,11 +356,20 @@ function loginLines(status: Status, t: TFunction, now: number): StatusLine[] {
   return [...waiting, ...notice, ...refusal, ...frame];
 }
 
-/** What the login waits for, or the link of another domain it asks the person about. */
-function codeWaitLine(wait: CodeWaitShown, now: number, t: TFunction): StatusLine {
-  return wait.offer
-    ? { id: "link-offer", tone: "warn", text: linkOfferText(wait.offer, t) }
-    : { id: "code-wait", tone: "busy", text: codeWaitText(wait, now, t) };
+/**
+ * What the tab waits for, or what it asks the person about: a link of another domain, or
+ * whether to fill in the code of a page that may move money.
+ */
+function codeWaitLines(wait: CodeWaitShown, now: number, t: TFunction): StatusLine[] {
+  if (wait.offer) return [{ id: "link-offer", tone: "warn", text: linkOfferText(wait.offer, t) }];
+  return [
+    ...(wait.fill?.arrived
+      ? []
+      : [{ id: "code-wait", tone: "busy", text: codeWaitText(wait, now, t) } as const]),
+    ...(wait.fill
+      ? [{ id: "code-fill", tone: "warn", text: codeFillText(wait.fill, t) } as const]
+      : []),
+  ];
 }
 
 /** An origin's hostname, as the popup names a site. */
@@ -605,6 +615,7 @@ export function PageStatusSection({
   onOpenDiagnostics,
   onStopCodeWait,
   onOpenLinkOffer,
+  onFillCode,
   busy = false,
 }: {
   status: Status | undefined;
@@ -618,6 +629,8 @@ export function PageStatusSection({
   onStopCodeWait?: (() => void) | undefined;
   /** Opens the sign-in link from another domain the person is asked about (ADR 0092). */
   onOpenLinkOffer?: ((offer: LinkOfferShown, always: boolean) => void) | undefined;
+  /** Fills in the code of a page that may move money (ADR 0035 amendment of 2026-12-25). */
+  onFillCode?: ((fill: CodeFillShown) => void) | undefined;
   /** Another change of the popup runs, so its controls wait. */
   busy?: boolean;
   /** The tab is in a private window whose automatic login is off (ADR 0062). */
@@ -632,7 +645,7 @@ export function PageStatusSection({
   const lines: StatusLine[] = status
     ? pageStatusLines(status, t, inPrivate, now)
     : codeWait
-      ? [codeWaitLine(codeWait, now, t)]
+      ? codeWaitLines(codeWait, now, t)
       : [];
   return (
     <section className="popup-section" aria-labelledby="popup-page-heading">
@@ -672,6 +685,9 @@ export function PageStatusSection({
           was: its longer line only moves Stop down. */}
       {codeWait?.offer && onOpenLinkOffer && (
         <LinkOfferActions t={t} offer={codeWait.offer} busy={busy} onOpen={onOpenLinkOffer} />
+      )}
+      {codeWait?.fill && onFillCode && (
+        <CodeFillAction t={t} fill={codeWait.fill} busy={busy} onFill={onFillCode} />
       )}
       {children}
       {onOpenDiagnostics && (

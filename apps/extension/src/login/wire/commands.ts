@@ -183,6 +183,12 @@ export const commandSchema = v.variant("type", [
      */
     code: v.optional(v.strictObject({ submit: v.optional(loginTargetSchema) })),
     /**
+     * With `code`: the code goes into a page after the login and nothing sends it (ADR 0035
+     * amendment of 2026-12-25). `auto` types it only while the page says nothing of moving
+     * money; `person` after their press of **Fill the code** in the popup.
+     */
+    confirmCode: v.optional(v.picklist(["auto", "person"])),
+    /**
      * With a `detail` handler's fill (ADR 0061): the input's choosing radio button is
      * checked first, in the same task as the fill (`chooseFor`).
      */
