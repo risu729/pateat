@@ -231,7 +231,7 @@ describe("the first code page of a site (ADR 0092)", () => {
     // One wait, asked for no later than the click that made the site send the code.
     expect(waits.clicksAtRegister).toEqual([[]]);
     expect(waits.registerCodeWait).toHaveBeenCalledWith(
-      expect.objectContaining({ origin, channel: "any", kind: "code" }),
+      expect.objectContaining({ origin, title: "", channel: "any", kind: "code" }),
     );
     expect(typedCodes()).toEqual(["482913"]);
     expect(clicks()).toEqual(["login", "confirm"]);

@@ -120,8 +120,9 @@ function waitSenders(settings: LocalSettings, site: string, kind: CodeWaitKind) 
 }
 
 /**
- * Asks the service for the login's wait: with the page's title, the recipe's site and the
- * site's senders from the synced settings (ADR 0092). Undefined, after a log line, when no
+ * Asks the service for the login's wait: with the page's title, unless it is for a code page
+ * not known yet (`first`), the recipe's site and the site's senders from the synced settings
+ * (ADR 0092). Undefined, after a log line, when no
  * wait can be registered: no paired service, no registrable site, or a refusal; and when the
  * login ended meanwhile (`stands`), the wait then removed again.
  */
@@ -133,17 +134,20 @@ async function register(
   first?: true,
 ): Promise<SentCodeWait | undefined> {
   if (!rt.codeWaits) return undefined;
-  const titled = v.safeParse(
-    titleReplySchema,
-    await send(rt, run.live, { type: "login.title" }).catch(() => undefined),
-  );
+  // Most logins without a known code page meet none: their page's title is not sent.
+  const titled = first
+    ? undefined
+    : v.safeParse(
+        titleReplySchema,
+        await send(rt, run.live, { type: "login.title" }).catch(() => undefined),
+      );
   const settings = await rt.settings
     .handle({ version: 1, type: "settings.get" })
     .catch(() => undefined);
   const site = registrableSite(run.recipe.origin);
   const registration = await rt.codeWaits.registerCodeWait({
     origin: run.recipe.origin,
-    title: titled.success ? titled.output.title : "",
+    title: titled?.success ? titled.output.title : "",
     channel,
     kind,
     ...(site && settings?.ok
