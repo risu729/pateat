@@ -35,6 +35,9 @@ describe("an item's name as it leaves the device", () => {
     ["私のme@example.testカード", "私の[email]カード"],
     ["user1234@example.test", "[email]"],
     ["odd@host", "[email]"],
+    ["カード@example.test", "[email]"],
+    ["a@example.test,b@example.test", "[email]"],
+    ["Card @ home", "Card [email] home"],
     ["\u{200B}\n", ""],
   ])("hides numbers and addresses in %j", (name, masked) => {
     expect(maskedItemName(name)).toBe(masked);
