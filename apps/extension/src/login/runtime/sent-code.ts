@@ -191,6 +191,15 @@ export function choseDestination(run: Pick<Execution, "recipe" | "metadata">): b
   );
 }
 
+/**
+ * Whether this login chose a mailed code on a page that offers several ways (`email-code`
+ * handler, ADR 0092 amendment of 2026-12-25), which may send it at once.
+ */
+const choseEmail = (run: Pick<Execution, "recipe" | "metadata">): boolean =>
+  run.metadata.handlers.some(
+    (entered) => run.recipe.handlers?.[entered.index]?.kind === "email-code",
+  );
+
 /** Whether this login entered a `sent-code` handler, whose page asks for its code. */
 const enteredSentCode = (run: Pick<Execution, "recipe" | "metadata">): boolean =>
   run.metadata.handlers.some(
@@ -217,7 +226,9 @@ export function destinationChosen(
   run: Pick<Execution, "recipe" | "metadata">,
 ): "login" | "person" | undefined {
   if (choseDestination(run)) return "login";
-  return rt.sentCodes.get(run.metadata.id)?.personChooses ? "person" : undefined;
+  // The person's own choice after a page that chose the mail is still the person's.
+  if (rt.sentCodes.get(run.metadata.id)?.personChooses) return "person";
+  return choseEmail(run) ? "login" : undefined;
 }
 
 /**

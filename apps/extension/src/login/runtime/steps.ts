@@ -740,9 +740,11 @@ export const handlerOrder = {
   // Its page has no code field, and offers nothing else to press (ADR 0092 amendment of
   // 2026-12-24).
   "code-destination": 5,
-  detail: 6,
+  // The page before that one, or before the code's own (amendment of 2026-12-25).
+  "email-code": 6,
+  detail: 7,
   // A page that says a sign-in link was sent has no element (ADR 0092).
-  link: 7,
+  link: 8,
 } as const satisfies Record<LoginHandler["kind"], number>;
 
 /**

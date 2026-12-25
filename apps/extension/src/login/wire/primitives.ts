@@ -58,7 +58,9 @@ export type TargetState = v.InferOutput<typeof targetStateSchema>;
  * (`namesPasswordControl`, its 2026-10-19 amendment). `authenticator-choice` takes a shown
  * button whose text names an authenticator app's code as the way to confirm the sign-in,
  * enabled or not, and none of whose text, hidden text and accessible name included, names
- * another way (`namesAuthenticatorChoice`, ADR 0081). `settable` takes a writable input or
+ * another way (`namesAuthenticatorChoice`, ADR 0081). `email-code-choice` takes the one
+ * shown button that takes a mailed code on a page that asks for nothing else
+ * (`emailCodeButton`, ADR 0092 amendment of 2026-12-25). `settable` takes a writable input or
  * a shown enabled single-choice select, as a `detail` handler's fill of a split date's
  * part may choose an option (ADR 0061). `totp-code` takes a writable input whose page's
  * words around it do not say its code was sent, by email, SMS or otherwise
@@ -96,6 +98,7 @@ export const targetRequirementSchema = v.picklist([
   "input-unless-closed-dialog",
   "password-choice",
   "authenticator-choice",
+  "email-code-choice",
   "totp-code",
   "watched-totp-code",
   "next-app-code",

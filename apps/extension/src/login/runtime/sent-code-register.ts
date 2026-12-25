@@ -4,6 +4,7 @@ import {
   type LocalSettings,
   sameLoginTarget,
   type LoginRecipe,
+  type LoginRoute,
 } from "@pateat/contracts";
 import { registrableSite } from "@pateat/contracts/site";
 import * as v from "valibot";
@@ -27,12 +28,22 @@ import type { Execution } from "./types";
 
 /**
  * The channel a login's wait asks for: the one every `sent-code` and `code-destination`
- * handler of the recipe names, else `any`; undefined for a recipe without one.
+ * handler of the recipe names, email for an `email-code` one on the `sent` route, which alone
+ * enters it, else `any`; undefined for a recipe without one.
  */
-export function sentCodeChannel(recipe: LoginRecipe): "email" | "sms" | "any" | undefined {
+export function sentCodeChannel(
+  recipe: LoginRecipe,
+  route?: LoginRoute,
+): "email" | "sms" | "any" | undefined {
   const channels = new Set(
     (recipe.handlers ?? []).flatMap((handler) =>
-      handler.kind === "sent-code" || handler.kind === "code-destination" ? [handler.channel] : [],
+      handler.kind === "email-code"
+        ? route === "sent"
+          ? ["email" as const]
+          : []
+        : handler.kind === "sent-code" || handler.kind === "code-destination"
+          ? [handler.channel]
+          : [],
     ),
   );
   if (!channels.size) return undefined;
@@ -52,7 +63,7 @@ export function sentCodeChannel(recipe: LoginRecipe): "email" | "sms" | "any" | 
 export function sentWaitOf(
   run: Pick<Execution, "recipe" | "metadata">,
 ): { kind: CodeWaitKind; channel: CodeWaitChannel } | undefined {
-  const codes = sentCodeChannel(run.recipe);
+  const codes = sentCodeChannel(run.recipe, run.metadata.route);
   if (run.metadata.route !== "sent")
     return codes === undefined ? undefined : { kind: "code", channel: codes };
   const links = (run.recipe.handlers ?? []).some((handler) => handler.kind === "link");

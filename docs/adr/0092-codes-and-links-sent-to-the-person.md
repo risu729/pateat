@@ -106,10 +106,11 @@ terms links name that domain as the site's operator; see
 [the amendment below](#amendment-2026-12-25-a-link-from-the-sites-operator).
 
 Amended on 2026-12-25 (approved by the owner, 05:07 UTC, details chosen by an
-agent, part of it implemented): the `sent` route also starts on a first page
-that asks for the username alone and only goes on, whose button is not known to
-send anything; see
-[the amendment below](#amendment-2026-12-25-a-first-page-that-only-goes-on).
+agent): the `sent` route also starts on a first page that asks for the username
+alone and only goes on, whose button is not known to send anything; see
+[the amendment below](#amendment-2026-12-25-a-first-page-that-only-goes-on). The
+pages after it, which choose the mail and send the code, follow in
+[another amendment](#amendment-2026-12-25-a-choice-of-method-and-a-button-that-sends).
 
 Amended on 2026-12-25 (owner, 09:12 UTC, wording and bounds chosen by an agent):
 on a code's page that asks whether the site should know this browser again,
@@ -1849,6 +1850,97 @@ The rest is an agent's choice within the approved proposal:
   no other tab of the site logs in by itself.
 
 Tested with synthetic pages and unit tests only; not yet checked on V Point.
+
+## Amendment 2026-12-25: a choice of method and a button that sends
+
+**Problem.** After V Point's first page (the amendment before this one, checked
+in the owner's Chrome on 2026-12-25 at 09:32 UTC) come two more pages. Neither
+has a heading element or a radio button.
+
+- 「認証方法選択」 has the buttons 「Eメールで認証する」 (under it:
+  「登録されているメールアドレスに認証コードが送信されます」),
+  「電話で認証する」 and 「戻る」. No handler fitted it.
+- 「確認コード送付」 says 「以下のメールアドレスに認証コードが送信されます」
+  over one masked address and has 「認証コードを送信する」 and 「戻る」. The
+  judge named the button (`codeDestination`), and the service refused it: no
+  heading asks where to send the code.
+
+**Decision** (owner, 2026-12-25 05:07:30 UTC, the same card as the amendment
+before: go on automatically up to typing the mailed code). A login without a
+password that Pateat took past its first page chooses the mail, presses the
+button that sends the code, and types the code that arrives. Each such login
+makes the site send one mail.
+
+The rest is an agent's choice within that decision.
+
+**The choice of method** is a handler of its own, a click that advances:
+
+```json
+{ "kind": "email-code", "path": "/tm/pc/login/STKIp0002011.do",
+  "target": { "by": "text", "value": "Eメールで認証する" } }
+```
+
+- The judge names it (`emailCodeButton`). The service keeps it only from a page
+  of a `sent` login, and the extension checks the live page again when it enters
+  the handler and in the task of the press (`email-code-choice`).
+- The button's whole text, hidden text and accessible name included, must be one
+  that takes a mailed code (`namesEmailCode`): 「メールで認証」, "Verify by
+  email", "Email me a code". A bare "Email", a link sent by email, an address to
+  confirm or change, and a button that also names the phone are none.
+- It must be the only such button. The page shows no field, no amount in the
+  button's form and no dialog in front. Its texts must name a one-time code, no
+  payment, order, change, registration or reset, and no code already sent. Its
+  title, headings and short lines must name no other task with the account, such
+  as setting up two-step verification or adding a number. One of them must
+  itself name the confirmation of a sign-in in known words only (「本人認証」,
+  "Verify your identity"), and every heading nothing else: refused words alone
+  would always miss one. Links, header, navigation and footer do not count.
+- Only a login on the `sent` route that pressed the route's button enters it, in
+  the tab's own page on the recipe's origin, once. A login that typed a password
+  leaves the page to the person, as before.
+- The press may itself send the code, so it needs the login's wait
+  (`no-code-wait` otherwise), as a `code-destination` handler does. A code page
+  after it need not say that its code was sent, only name no authenticator app.
+
+**The button that sends** stays a `code-destination` handler, with two changes:
+
+- A page whose headings do not ask where the code goes also counts when one of
+  its sentences says it (`saysWhereCodeGoes`) and the button's own text says
+  that it sends a code (`sendsCode`): 「認証コードを送信する」 or "Send code",
+  never 「次へ」 or 「送信」. Every word of that sentence must be one that
+  `send-question.ts` knows, as for the question after the press, so a condition
+  or another task does not count. The page's other texts are checked as above,
+  none may speak of a call or a voice, and the page shows no amount anywhere.
+- Such a page shows one button that sends, at most one address or phone number,
+  and no radio button, box to tick, list or button with an address on it: it has
+  nothing to choose. Nor may a heading ask where the code goes: without a radio
+  button, how the page lets the person choose is not read. A number of 7 to 15
+  digits or marks counts as a phone number, and so does a shorter one that ends
+  in two digits after a mark (`•••34`); a longer one is a member's or a card's.
+  This replaces the first known limit of the amendment of 2026-12-24 for such
+  pages.
+
+The service learns the page after the choice of the mail as an emailed code's
+from a `sent` login only, so a password login's wait keeps taking any channel.
+
+A login that pressed the `sent` route's button may now enter the handler, not
+only one that typed its password. The second change also holds after a password,
+where the owner had already decided that Pateat sends the code when a page
+offers one address (2026-12-24).
+
+**Known limits.**
+
+- A site that offers only a text message or a call is left to the person.
+- The page is read by its words, in Japanese and English. A page with other
+  words is left to the person.
+- The service reads at most three texts near the buttons, so it learns nothing
+  from a page whose sentence comes after three others.
+- A page is left to the person when no short text of it names the confirmation
+  of a sign-in, or a heading names the site beside it.
+- Whose address or number the page shows is not checked.
+
+Tested with synthetic pages modelled on the two pages as they were read, unit
+and browser tests only. The last page, which takes the code, was not read.
 
 ## Amendment 2026-12-25: a choice to register this browser
 

@@ -17,6 +17,7 @@ function truthAnswer({ expected }: JudgeCase) {
     ...(expected.passkeyButton ? { passkeyButton: expected.passkeyButton } : {}),
     ...(expected.passwordButton ? { passwordButton: expected.passwordButton } : {}),
     ...(expected.authenticatorButton ? { authenticatorButton: expected.authenticatorButton } : {}),
+    ...(expected.emailCodeButton ? { emailCodeButton: expected.emailCodeButton } : {}),
     ...(expected.destinationButton
       ? {
           codeDestination: {

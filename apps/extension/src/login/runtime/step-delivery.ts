@@ -56,6 +56,12 @@ export function deliverStep(
     operation.step.kind === "click" &&
     ownHandler !== undefined &&
     run.recipe.handlers?.[ownHandler]?.kind === "authenticator";
+  // And an `email-code` handler's, while its page offers a mailed code (ADR 0092 amendment of
+  // 2026-12-25).
+  const emailCodeChoice =
+    operation.step.kind === "click" &&
+    ownHandler !== undefined &&
+    run.recipe.handlers?.[ownHandler]?.kind === "email-code";
   run.delivered = true;
   const { tabId } = run.live.document;
   if (values.some((entry) => entry.secret === "password")) {
@@ -187,6 +193,7 @@ export function deliverStep(
           : {}),
       ...(passwordChoice ? { passwordChoice: true as const } : {}),
       ...(authenticatorChoice ? { authenticatorChoice: true as const } : {}),
+      ...(emailCodeChoice ? { emailCodeChoice: true as const } : {}),
       ...(codeChosen ? { codeChosen } : {}),
       // A frame may be taken away once its code is accepted, with no sign before, and its
       // answer must have left by then: only the page itself waits for a dialog.

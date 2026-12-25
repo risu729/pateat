@@ -154,3 +154,106 @@ describe("the code-destination handler of a judged page", () => {
     ).toEqual({ ok: false, reason: "not-on-page" });
   });
 });
+
+// V Point's two pages after its number, as the judge's requests of 2026-12-25 describe them
+// (ADR 0092 amendment of 2026-12-25), on a synthetic origin.
+describe("the pages of a sign-in without a password that send a code by email", () => {
+  const id = (value: string) => ({ by: "id", value }) as const;
+  const start = (steps: LoginStep[]) => {
+    const built = appendPageSteps(undefined, { pageKind: "sign-in", id: "gen-2", origin, steps });
+    if (!built.ok) throw new Error(built.reason);
+    return built.recipe;
+  };
+  const number = start([
+    {
+      kind: "fill",
+      path: "/number",
+      effect: "prepare",
+      fields: [{ slot: "username", target: id("number") }],
+    },
+    { kind: "click", path: "/number", target: id("next"), purpose: "advance" },
+  ]);
+  const { headings: _headings, ...plain } = page();
+  const method: LoginObservation = {
+    ...plain,
+    path: "/method",
+    title: "認証方法選択",
+    nearButtons: ["本人認証", "登録されているメールアドレスに 認証コードが送信されます"],
+    candidates: [
+      control("c1", "button", "Eメールで認証する"),
+      control("c2", "button", "電話で認証する"),
+      control("c3", "button", "戻る"),
+    ],
+  };
+  const send: LoginObservation = {
+    ...plain,
+    path: "/send",
+    title: "確認コード送付",
+    nearButtons: ["本人認証", "会員番号", "以下のメールアドレスに認証コードが送信されます"],
+    candidates: [control("c1", "button", "認証コードを送信する"), control("c2", "button", "戻る")],
+  };
+  const mail = { kind: "email-code", target: text("Eメールで認証する") } as const;
+
+  it("names the button that takes a mailed code, and no other", async () => {
+    expect(await judge(method, { decision: "challenge", emailCodeButton: "c1" })).toMatchObject({
+      status: "ok",
+      value: { decision: "challenge", emailCode: mail.target },
+      answer: { decision: "challenge", emailCodeButton: "c1" },
+    });
+    expect(await judge(method, { decision: "challenge", emailCodeButton: "c2" })).toMatchObject({
+      status: "ok",
+      value: { decision: "challenge" },
+      answer: { decision: "challenge", emailCodeButton: "c2" },
+    });
+    expect(
+      await judge(method, { decision: "challenge", emailCodeButton: "c2" }),
+    ).not.toHaveProperty("value.emailCode");
+  });
+
+  it("names the button that sends the code on a page without a heading", async () => {
+    expect(await judge(send, named("c1"))).toMatchObject({
+      value: { codeDestination: { target: text("認証コードを送信する"), channel: "email" } },
+    });
+    expect(await judge(method, named("c1"))).not.toHaveProperty("value.codeDestination");
+  });
+
+  it("adds a handler for each to a recipe that only types the username", () => {
+    const first = addHandler(number, method, mail);
+    if (!first.ok) throw new Error(first.reason);
+    const second = addHandler(first.recipe, send, {
+      kind: "code-destination",
+      target: text("認証コードを送信する"),
+      channel: "email",
+    });
+    if (!second.ok) throw new Error(second.reason);
+    expect(second.recipe.handlers).toEqual([
+      { ...mail, path: "/method" },
+      {
+        kind: "code-destination",
+        path: "/send",
+        target: text("認証コードを送信する"),
+        channel: "email",
+      },
+    ]);
+    expect(addHandler(number, method, { ...mail, target: text("電話で認証する") })).toEqual({
+      ok: false,
+      reason: "not-email-code",
+    });
+  });
+
+  it("adds none to a recipe that only signs in with a password", () => {
+    const password = start([
+      {
+        kind: "fill",
+        path: "/number",
+        effect: "prepare",
+        fields: [
+          { slot: "username", target: id("number") },
+          { slot: "password", target: id("password") },
+        ],
+      },
+      { kind: "click", path: "/number", target: id("next"), purpose: "submit" },
+    ]);
+    expect(addHandler(password, method, mail)).toEqual({ ok: false, reason: "no-sent-route" });
+  });
+});

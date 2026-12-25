@@ -3,9 +3,14 @@ import {
   asksForCodeDestination,
   asksToSendCode,
   declinesToSend,
+  destinationsIn,
   goesOnToCode,
+  offersToSendCode,
+  sendsCode,
   type LoginTarget,
+  type PageTexts,
 } from "@pateat/contracts";
+import { landmarks } from "../observation/extract-controls";
 import { visibleText } from "../observation/extract-text";
 import { showsAnyAmount } from "./amount";
 import { closestAcross, flatContains, queryAll } from "./shadow";
@@ -32,7 +37,7 @@ import {
  * Why a page is not one whose code Pateat sends: `code-task`, its headings do not ask where
  * to send a code, or its button does not only go on; `code-beside`, it also shows an input to
  * fill, an amount or an open dialog; `code-destinations`, it does not show exactly one
- * address or number to choose.
+ * address or number to choose, nor says where the one button that sends the code sends it.
  */
 export type DestinationMiss = "code-task" | "code-beside" | "code-destinations";
 
@@ -62,13 +67,13 @@ export const takesClick = (element: HTMLElement): boolean =>
   closestAcross(element, "[inert]") === null;
 
 /** The texts a control goes by: what it shows, and its accessible name when it has one. */
-const texts = (element: HTMLElement): string[] =>
+export const controlTexts = (element: HTMLElement): string[] =>
   [controlText(element) ?? linkText(element), controlName(element)].filter(
     (text) => text !== undefined,
   );
 /** Whether a control goes by some text, and `test` holds for each of them. */
 const says = (element: HTMLElement, test: (text: string) => boolean) => {
-  const own = texts(element);
+  const own = controlTexts(element);
   return own.length > 0 && own.every(test);
 };
 
@@ -79,37 +84,102 @@ const asksForValue = (element: Element) =>
   visible(element) &&
   !(element instanceof HTMLInputElement && chosen.has(element.type));
 
-/** A radio button that shows, or one drawn by its label. */
+/** A radio button or box that shows, or one drawn by its label. */
 const offered = (radio: HTMLInputElement) =>
   visible(radio) || [...(radio.labels ?? [])].some((label) => visible(label));
+
+/** How much text around a button is read; a longer one is left to the person. */
+const pageLimit = 8000;
+const shownHeadings = (document: Document) =>
+  queryAll(document, "h1, h2, h3").flatMap((heading) => visibleText(heading) ?? []);
+
+/**
+ * What the page says besides its controls, links, header, navigation and footer: its title,
+ * its headings and its lines, each also with the line after it, as a line break may fall inside
+ * a sentence. Undefined for a longer page. None of it leaves the document.
+ */
+export function pageTexts(
+  document: Document,
+): (PageTexts & { lines: readonly string[] }) | undefined {
+  const text =
+    renderedText(document.body, pageLimit, {
+      leave: new Set(controlsThat(document, () => true)),
+      skip: `${landmarks}, a, aside, footer, [role='complementary' i], [role='contentinfo' i]`,
+      separator: "\n",
+    }) ?? "";
+  if (text.length > pageLimit) return undefined;
+  const lines = text.split("\n").flatMap((line) => line.trim() || []);
+  return {
+    title: document.title,
+    headings: shownHeadings(document),
+    lines,
+    near: lines.flatMap((line, at) => [
+      line,
+      ...(lines[at + 1] === undefined ? [] : [`${line} ${lines[at + 1]}`]),
+    ]),
+  };
+}
+
+/** Whether the page shows no input to fill, no amount and no open dialog but `only`'s own. */
+export const asksNothing = (document: Document, only: HTMLElement): boolean =>
+  !showsField(document) &&
+  !showsAnyAmount(closestAcross(only, "form") ?? document.body) &&
+  !openModals(document).some((modal) => !flatContains(modal, only));
+
+/** What a page draws a choice of addresses with, when it uses no radio button. */
+const listed =
+  "[role='option' i], [role='listbox' i], [role='combobox' i], [role='radio' i], [role='checkbox' i], [role='switch' i]";
+
+/**
+ * Whether the page itself says where its one button that sends a code sends it, as V Point's
+ * 「以下のメールアドレスに認証コードが送信されます」 with 「認証コードを送信する」 (ADR 0092
+ * amendment of 2026-12-25): no second such button, no list or box to tick, no second address or
+ * number, and none that is itself a control or link, as one to choose is.
+ */
+function sendsThere(document: Document, only: HTMLElement): boolean {
+  if (!says(only, sendsCode) || controlsThat(document, sendsCode).length !== 1) return false;
+  const page = pageTexts(document);
+  return (
+    page !== undefined &&
+    offersToSendCode(page) &&
+    destinationsIn(page.lines.join("\n")).size <= 1 &&
+    controlsThat(document, (text) => destinationsIn(text).size > 0).length === 0 &&
+    !queryAll(document, listed).some(
+      (element) => element instanceof HTMLElement && visible(element),
+    ) &&
+    !queryAll<HTMLInputElement>(document, "input[type='checkbox' i]").some(offered)
+  );
+}
 
 /**
  * The page's control that `target` names and its one address or number, when the page asks
  * only where to send a sign-in's one-time code, else why not. The control may still be
- * disabled, as one is until an address is chosen.
+ * disabled, as one is until an address is chosen. Without a radio button the page has nothing
+ * to choose, and counts when it says where the code goes ({@link sendsThere}).
  */
 export function codeDestination(
   document: Document,
   target: LoginTarget,
-): { control: HTMLElement; radio: HTMLInputElement } | { miss: DestinationMiss } | undefined {
+):
+  | { control: HTMLElement; radio: HTMLInputElement | undefined }
+  | { miss: DestinationMiss }
+  | undefined {
   const [only, other] = findTargets(document, target, { links: true });
   if (other !== undefined || !control(only)) return undefined;
-  const headings = queryAll(document, "h1, h2, h3").flatMap(
-    (heading) => visibleText(heading) ?? [],
-  );
-  if (!asksForCodeDestination(headings, document.title) || !says(only, goesOnToCode))
-    return { miss: "code-task" };
-  if (
-    showsField(document) ||
-    showsAnyAmount(closestAcross(only, "form") ?? document.body) ||
-    openModals(document).some((modal) => !flatContains(modal, only))
-  )
+  const choosing = asksForCodeDestination(shownHeadings(document), document.title);
+  const asks = choosing && says(only, goesOnToCode);
+  const sends = sendsThere(document, only);
+  if (!asks && !sends) return { miss: "code-task" };
+  if (!asksNothing(document, only) || (!asks && showsAnyAmount(document.body)))
     return { miss: "code-beside" };
   const radios = queryAll<HTMLInputElement>(document, "input[type='radio' i]").filter(offered);
   const [radio] = radios;
   if (
-    radios.length !== 1 ||
-    radio!.matches(":disabled") ||
+    radios.length > 1 ||
+    // Only a page that asks where the code goes says what its radio button chooses.
+    (radio !== undefined && !asks) ||
+    // Without one, a page that asks has the person choose in a way not read here.
+    (radio === undefined ? !sends || choosing : radio.matches(":disabled")) ||
     // An address drawn as a script's own radio button is chosen by the person.
     queryAll(document, "[role='radio' i]").some(
       (element) =>
@@ -119,7 +189,7 @@ export function codeDestination(
     )
   )
     return { miss: "code-destinations" };
-  return { control: only, radio: radio! };
+  return { control: only, radio };
 }
 
 /** Chooses the page's one address or number with a click, so the page's own handlers run. */
@@ -129,7 +199,7 @@ export function chooseDestination(radio: HTMLInputElement): boolean {
 }
 
 /** The shown controls whose text passes `test`. */
-const controlsThat = (document: Document, test: (text: string) => boolean) =>
+export const controlsThat = (document: Document, test: (text: string) => boolean) =>
   queryAll(document, "button, input, a, [role='button' i], [onclick]").filter(
     (element): element is HTMLElement => control(element) && says(element, test),
   );

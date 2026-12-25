@@ -131,6 +131,11 @@ describe("sentWaitOf", () => {
       }) as unknown as Execution;
     expect(sentWaitOf(password([code]))).toEqual({ kind: "code", channel: "sms" });
     expect(sentWaitOf(password([]))).toBeUndefined();
+    // Only the sent route enters the page that chooses a mailed code.
+    const mail = { kind: "email-code", path: "/method", target: target("mail") };
+    expect(sentWaitOf(password([mail]))).toBeUndefined();
+    expect(sentWaitOf(password([mail, code]))).toEqual({ kind: "code", channel: "sms" });
+    expect(sentWaitOf(run("sent", [mail]))).toEqual({ kind: "code", channel: "email" });
   });
 });
 

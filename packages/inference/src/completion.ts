@@ -1,5 +1,6 @@
 import {
   codeDestinationRefusal,
+  emailCodeRefusal,
   detailFormatFits,
   detailFormatSchema,
   detailInputRefusal,
@@ -72,6 +73,7 @@ export const judgedPageSchema = v.strictObject({
       passkeyButton: v.optional(reference),
       passwordButton: v.optional(reference),
       authenticatorButton: v.optional(reference),
+      emailCodeButton: v.optional(reference),
       codeDestination: v.optional(
         described(
           v.strictObject({ button: reference, channel: v.picklist(["email", "sms"]) }),
@@ -199,8 +201,14 @@ export const completionInstructions = [
   "code, a push notification or approval, a passkey, security key or FIDO or built-in",
   "authenticator (passkeyButton), sets up, adds or changes an authenticator, tries",
   "another way or cancels, and never a link, radio button or option of a list.",
+  "emailCodeButton is the button on such a page that takes a code sent by email, such as",
+  "Verify by email or Email me a code in any language, also when another button takes a",
+  "phone call or text message; never one that sends a link, adds, changes or registers an",
+  "address, tries another way or cancels. A page with a single button that sends the code",
+  "to the address it shows is codeDestination instead.",
   "codeDestination is for a page of the sign-in that asks which email address or phone",
-  "number to send a one-time code to, and takes no code itself. The addresses or numbers",
+  "number to send a one-time code to, or has a button that sends one to the address or number",
+  "it shows, and takes no code itself. The addresses or numbers",
   "are often not among the candidates. button is the button or link that goes on or sends",
   "the code, such as Next, Continue or Send code in any language; never one that goes",
   "back, cancels, signs out, opens help, changes, adds or registers an address or number, or tries",
@@ -345,6 +353,8 @@ export type SignInJudgement =
       passkey?: LoginTarget;
       password?: LoginTarget;
       authenticator?: LoginTarget;
+      /** The button that takes a mailed code (ADR 0092 amendment of 2026-12-25). */
+      emailCode?: LoginTarget;
       /**
        * The button or link that goes on from a page that asks where to send a one-time code,
        * and the channel of the addresses or numbers it offers (ADR 0092 amendment of
@@ -672,6 +682,7 @@ function loggedAnswer(
     passkeyButton,
     passwordButton,
     authenticatorButton,
+    emailCodeButton,
     codeDestination,
     code,
     details,
@@ -701,6 +712,7 @@ function loggedAnswer(
     ...(authenticatorButton === undefined
       ? {}
       : { authenticatorButton: candidate(authenticatorButton) }),
+    ...(emailCodeButton === undefined ? {} : { emailCodeButton: candidate(emailCodeButton) }),
     ...(codeDestination === undefined
       ? {}
       : {
@@ -886,6 +898,11 @@ export function createCompletionJudge(config: StructuredRoleConfig) {
             authenticatorTarget && isStepTarget(authenticatorTarget)
               ? authenticatorTarget
               : undefined;
+          const choice = page.candidates.find(
+            (candidate) =>
+              candidate.id === draft.emailCodeButton && !emailCodeRefusal(page, candidate),
+          )?.target;
+          const emailCode = choice && isStepTarget(choice) ? choice : undefined;
           // A page that asks where to send a code may go on with a link (ゆうちょダイレクト, ADR
           // 0092 amendment of 2026-12-24).
           const destination = draft.codeDestination;
@@ -931,6 +948,7 @@ export function createCompletionJudge(config: StructuredRoleConfig) {
               ...(passkey ? { passkey } : {}),
               ...(password ? { password } : {}),
               ...(authenticator ? { authenticator } : {}),
+              ...(emailCode ? { emailCode } : {}),
               ...(codeDestination ? { codeDestination } : {}),
               ...totp,
               ...detail,

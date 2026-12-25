@@ -66,7 +66,11 @@ async function ask(message: Record<string, unknown>) {
   return answer.value as Record<string, unknown>;
 }
 let operations = 0;
-async function press(target: { by: "text" | "id"; value: string } = next, time = 8_000) {
+async function press(
+  target: { by: "text" | "id"; value: string } = next,
+  time = 8_000,
+  choice = false,
+) {
   operations += 1;
   const {
     operationId: _operation,
@@ -82,19 +86,29 @@ async function press(target: { by: "text" | "id"; value: string } = next, time =
       expiresAt: Date.now() + time,
       document: { origin: self.origin, tabId: 1, frameId: 0, documentId: "document-destination" },
       stepIndex: 2,
-      step: { kind: "click", path: path(), target, purpose: "advance", sendsCode: true },
+      step: {
+        kind: "click",
+        path: path(),
+        target,
+        purpose: "advance",
+        ...(choice ? {} : { sendsCode: true }),
+      },
     },
+    ...(choice ? { emailCodeChoice: true } : {}),
     values: [],
   });
   return rest;
 }
-const check = async (target: { by: "text" | "id"; value: string } = next) =>
+const check = async (
+  target: { by: "text" | "id"; value: string } = next,
+  requirement = "code-destination",
+) =>
   (
     (await ask({
       type: "login.observe",
       path: path(),
       targets: [target],
-      require: ["code-destination"],
+      require: [requirement],
       explain: true,
     })) as { checks: string[] }
   ).checks[0];
@@ -110,6 +124,8 @@ type Page = {
   form?: string;
   dialog?: string;
   title?: string;
+  /** The whole body instead, as V Point's pages. */
+  body?: string;
 };
 /** The page, whose 「次へ」 opens the question once an address is chosen. */
 async function page({
@@ -119,9 +135,12 @@ async function page({
   form = "",
   dialog = `<p>${question}</p><p><a href="#" id="no">いいえ</a> <a href="#" id="yes">はい</a></p>`,
   title = "ダイレクト",
+  body,
 }: Page = {}) {
   document.title = title;
-  document.body.innerHTML = `<header><a href="#" id="out">ログアウト</a></header>
+  document.body.innerHTML =
+    body ??
+    `<header><a href="#" id="out">ログアウト</a></header>
     <h1>${heading}</h1>
     <form id="f"><ul>${addresses}</ul>${form}${go}</form>
     <div id="layer" style="display:none">${dialog}</div>
@@ -348,5 +367,171 @@ describe("the press that makes a site send a sign-in's code (ADR 0092)", () => {
     });
     expect(await press(next, 2_500)).toEqual(done);
     expect(pressed).toEqual(["go"]);
+  });
+});
+
+// V Point's two pages after its number, as they were read on 2026-12-25 (ADR 0092 amendment of
+// that day): no heading element, and no radio button. Synthetic number and address.
+describe("the pages of a sign-in without a password that send a code by email", () => {
+  const mail = { by: "text" as const, value: "Eメールで認証する" };
+  const send = { by: "text" as const, value: "認証コードを送信する" };
+  const back = `<a href="javascript:void(0)" id="back" onclick="return false">戻る</a>`;
+  const method = (more = "") => `<header><a href="#">会員登録</a></header>
+    <form id="f" method="post"><p>本人認証</p>
+      <div><button class="blue" id="mail">Eメールで認証する</button>
+        <p>登録されているメールアドレスに<br>認証コードが送信されます</p></div>
+      <div><button class="blue" id="phone">電話で認証する</button>
+        <p>登録されている電話番号から<br>電話をかけて認証します</p></div>${more}
+      <div>${back}</div></form>
+    <footer>お支払い・ご注文の変更</footer>`;
+  const sending = (more = "", says = "以下のメールアドレスに<br>認証コードが送信されます") =>
+    `<form id="f" method="post"><p>本人認証</p><dl><dt>V会員番号</dt><dd>0000000000000000</dd></dl>
+      <p>${says}</p><p>p*****1@example.com</p>${more}
+      <button type="submit" id="send">認証コードを送信する</button><div>${back}</div></form>
+      <div id="footer">© POINT Co.,Ltd.</div>`;
+
+  it("chooses the mailed code", async () => {
+    const pressed = await page({ title: "認証方法選択｜ポイント", body: method() });
+    expect(await check(mail, "email-code-choice")).toBe("ok");
+    expect(await press(mail, 8_000, true)).toEqual(done);
+    expect(pressed).toEqual(["mail"]);
+  });
+
+  it.each<[string, Page]>([
+    ["a second way that names the mail", { body: method(`<button>メール認証</button>`) }],
+    ["an input to fill", { body: method(`<input type="text" name="memo">`) }],
+    ["an amount", { body: method("<p>10,000円</p>") }],
+    ["a payment's title", { title: "お支払いの確認", body: method() }],
+    [
+      "a dialog in front of it",
+      { body: `${method()}<dialog open id="d"><p>お知らせ</p></dialog>` },
+    ],
+  ])("chooses nothing on a page with %s", async (name, change) => {
+    const pressed = await page({ title: "認証方法選択", ...change });
+    if (name.startsWith("a dialog")) {
+      const dialog = document.querySelector<HTMLDialogElement>("#d")!;
+      dialog.close();
+      dialog.showModal();
+    }
+    expect(await check(mail, "email-code-choice")).toBe("unusable");
+    expect(await press(mail, 8_000, true)).toEqual(refused);
+    expect(pressed).toEqual([]);
+  });
+
+  it("chooses nothing by a button whose hidden text names another way", async () => {
+    const pressed = await page({ body: method() });
+    document
+      .querySelector("#mail")!
+      .insertAdjacentHTML("beforeend", `<span style="display:none">または電話</span>`);
+    expect(await press(mail, 8_000, true)).toEqual(refused);
+    expect(pressed).toEqual([]);
+  });
+
+  it("sends the code to the one address the page shows", async () => {
+    const pressed = await page({ title: "確認コード送付｜ポイント", body: sending() });
+    document.querySelector("#send")!.addEventListener("click", () => {
+      document.body.innerHTML = "<p>認証コード</p><input>";
+    });
+    expect(await check(send)).toBe("ok");
+    expect(await press(send)).toEqual(done);
+    expect(pressed).toEqual(["send"]);
+  });
+
+  it.each<[string, string, Page]>([
+    ["a second address", "code-task", { body: sending("<p>q*****2@example.com</p>") }],
+    ["a second phone number", "code-task", { body: sending("<p>09012345678</p>") }],
+    [
+      "an address on a button",
+      "code-task",
+      { body: sending(`<button type="button">q*****2@example.com</button>`) },
+    ],
+    [
+      "an address on a link",
+      "code-task",
+      { body: sending(`<a href="/other">q*****2@example.com</a>`) },
+    ],
+    [
+      "two addresses that touch",
+      "code-task",
+      { body: sending("<span>q*****2@example.com</span><span>r*****3@example.com</span>") },
+    ],
+    [
+      "two short numbers on buttons",
+      "code-task",
+      {
+        body: sending(`<button type="button">•••34</button><button type="button">•••56</button>`),
+      },
+    ],
+    [
+      "two numbers on one line",
+      "code-task",
+      { body: sending("<p>090-****-1234 080-****-5678</p>") },
+    ],
+    [
+      "a box drawn by its label",
+      "code-task",
+      {
+        body: sending(
+          `<input type="checkbox" id="news" checked style="display:none"><label for="news">お知らせを受け取る</label>`,
+        ),
+      },
+    ],
+    [
+      "a heading that has the person choose without a radio button",
+      "code-destinations",
+      { body: `<h1>Choose where to get your verification code</h1>${sending()}` },
+    ],
+    ["a box to tick", "code-task", { body: sending(`<label><input type="checkbox">SMS</label>`) }],
+    ["a voice call", "code-task", { body: sending("<p>自動音声でコードをお知らせします。</p>") }],
+    ["a registration", "code-task", { title: "会員情報の登録", body: sending() }],
+    ["two phone numbers", "code-task", { body: sending("<p>***-***-1234</p><p>***-***-5678</p>") }],
+    [
+      "a code already sent",
+      "code-task",
+      { body: sending("", "We have just sent a verification code to your email") },
+    ],
+    [
+      "a call",
+      "code-task",
+      { body: sending("", "登録の電話番号に自動音声で認証コードを通知します") },
+    ],
+    [
+      "a transfer named outside its form",
+      "code-task",
+      { body: `<div><p>振込の確認</p></div>${sending()}` },
+    ],
+    [
+      "an amount outside its form",
+      "code-beside",
+      { body: `<div><p>100,000円</p></div>${sending()}` },
+    ],
+    ["a two-step setup", "code-task", { body: `<div>2段階認証の設定</div>${sending()}` }],
+    [
+      "a radio button of its own matter",
+      "code-destinations",
+      { body: sending(`<label><input type="radio" name="n">お知らせを受け取る</label>`) },
+    ],
+    ["a second button that sends", "code-task", { body: sending("<button>コードを送信</button>") }],
+    ["a list to choose from", "code-task", { body: sending(`<div role="listbox">選択</div>`) }],
+    ["no word of where the code goes", "code-task", { body: sending("", "本人確認です") }],
+    [
+      "a code that did not come",
+      "code-task",
+      { body: sending("", "メールアドレスに認証コードが届かない場合は再送信してください") },
+    ],
+    ["an order's title", "code-task", { title: "ご注文の確認", body: sending() }],
+    ["a password's reset", "code-task", { title: "パスワード再設定", body: sending() }],
+    ["an input to fill", "code-beside", { body: sending(`<input type="text" name="memo">`) }],
+    ["an amount", "code-beside", { body: sending("<p>10,000円</p>") }],
+    [
+      "two radio buttons",
+      "code-destinations",
+      { body: sending(`<input type="radio" name="a"><input type="radio" name="a">`) },
+    ],
+  ])("sends nothing on a page with %s", async (_, miss, change) => {
+    const pressed = await page({ title: "確認コード送付", ...change });
+    expect(await check(send)).toBe(miss);
+    expect(await press(send)).toEqual(refused);
+    expect(pressed).toEqual([]);
   });
 });

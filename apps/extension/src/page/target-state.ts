@@ -12,6 +12,7 @@ import type { TargetCheck, TargetRequirement, TargetState } from "../login/wire"
 import { presence, presenceMiss } from "../observation/extract";
 import { authenticatorChoice } from "./authenticator-choice";
 import { codeDestination } from "./code-destination";
+import { emailCodeButton } from "./email-code-choice";
 import { codeFieldSource, codeRefused } from "./code-source";
 import { fillWrote } from "./fill-edits";
 import { isClickLayer, showsStep } from "./overlaid-control";
@@ -352,6 +353,7 @@ export function targetState(
       !(signInInput(element) && (shown || !inClosedDialog(element)))) ||
     (require === "password-choice" && !passwordChoice(element, { fragment })) ||
     (require === "authenticator-choice" && !authenticatorChoice(element)) ||
+    (require === "email-code-choice" && emailCodeButton(document, target) !== element) ||
     (require === "passkey-button" && !passkeyControl(element, target)) ||
     (require === "totp-code" && !(writable(element) && codeFieldSource(element) !== "sent")) ||
     ((require === "watched-totp-code" || require === "next-app-code") &&

@@ -203,7 +203,8 @@ export function beyondSignInFill(command: Execute): boolean {
     command.accountSwitch !== undefined ||
     command.otherSwitch === true ||
     command.passwordChoice === true ||
-    command.authenticatorChoice === true
+    command.authenticatorChoice === true ||
+    command.emailCodeChoice === true
   );
 }
 

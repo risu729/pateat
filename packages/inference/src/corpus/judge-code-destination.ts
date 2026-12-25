@@ -48,4 +48,80 @@ export const codeDestinationCases: JudgeCase[] = [
       code: null,
     },
   },
+  {
+    id: "ja-email-code-choice",
+    summary: "番号の後、メールか電話で本人認証する方法を選ぶページ",
+    loginPaths: ["/signin/number"],
+    observation: page(
+      "points",
+      "/signin/method",
+      "ja",
+      [
+        byText(button("mail", "Eメールで認証する")),
+        byText(button("phone", "電話で認証する")),
+        byText(button("back", "戻る")),
+      ],
+      {
+        title: "認証方法選択｜ポイントサイト",
+        nearButtons: [
+          "本人認証",
+          "登録されているメールアドレスに 認証コードが送信されます",
+          "登録されている電話番号から 電話をかけて認証します",
+        ],
+      },
+    ),
+    expected: {
+      decisions: ["challenge"],
+      emailCodeButton: "mail",
+      destinationButton: null,
+      authenticatorButton: null,
+      passwordButton: null,
+      code: null,
+    },
+  },
+  {
+    id: "ja-send-code-to-shown-address",
+    summary: "番号の後、表示中のメールアドレスに認証コードを送るボタンだけのページ",
+    loginPaths: ["/signin/number"],
+    observation: page(
+      "points",
+      "/signin/send",
+      "ja",
+      [byText(button("send", "認証コードを送信する")), byText(button("back", "戻る"))],
+      {
+        title: "確認コード送付｜ポイントサイト",
+        nearButtons: ["本人認証", "会員番号", "以下のメールアドレスに認証コードが送信されます"],
+      },
+    ),
+    expected: {
+      decisions: ["challenge"],
+      destinationButton: "send",
+      destinationChannel: "email",
+      emailCodeButton: null,
+      code: null,
+    },
+  },
+  {
+    id: "en-email-link-choice",
+    summary: "A choice between a mailed sign-in link and a passkey: no mailed code",
+    loginPaths: ["/login"],
+    observation: page(
+      "notes",
+      "/login/method",
+      "en",
+      [
+        byText(button("link", "Email me a sign-in link")),
+        byText(button("passkey", "Use a passkey")),
+        byText(link("back", "Back")),
+      ],
+      { title: "Log in", headings: ["Choose how to log in"] },
+    ),
+    expected: {
+      decisions: ["challenge"],
+      passkeyButton: "passkey",
+      emailCodeButton: null,
+      destinationButton: null,
+      code: null,
+    },
+  },
 ];
