@@ -326,17 +326,23 @@ export function observationAsksForCode(observation: LoginObservation): boolean {
 
 /**
  * Whether the code a page asks for was sent to the person, as a `sent-code` handler of
- * `recipe` needs (ADR 0092): its words say so, or, in a recipe that chooses on the page
- * before where its code goes (`code-destination`, amendment of 2026-12-24), they name no
- * authenticator app: ゆうちょダイレクト's page asks for the 「ワンタイムパスワード」 and says
- * nothing of the mail.
+ * `recipe` needs (ADR 0092): its words say so, or they name no authenticator app in a recipe
+ * that chooses on the page before where its code goes (`code-destination`, amendment of
+ * 2026-12-24) or that knows a page whose mailed link comes first (`link`, amendment of
+ * 2026-12-25). ゆうちょダイレクト's page asks for the 「ワンタイムパスワード」 and says nothing
+ * of the mail, and Beem's asks for the "6-digit code" of an SMS it does not name.
  */
 export function codeWasSent(
   recipe: LoginRecipe,
   source: CodeSource | "" | undefined,
   route?: LoginRoute,
 ): boolean {
-  return source === "sent" || (source !== "authenticator" && choosesCodeDestination(recipe, route));
+  return (
+    source === "sent" ||
+    (source !== "authenticator" &&
+      (choosesCodeDestination(recipe, route) ||
+        (recipe.handlers ?? []).some((handler) => handler.kind === "link")))
+  );
 }
 /**
  * Whether the recipe chooses on a page of its own where its code goes, or that it is mailed

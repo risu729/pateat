@@ -2216,6 +2216,13 @@ document, another path, or what the link's page changed to in place:
 - **Entering it.** The login takes over and enters a `sent-code` handler there,
   as after the person's choice of an address. The page need not say that a code
   was sent, only name no authenticator app, and the input must be empty.
+- **Keeping it.** The service keeps the page's `sent-code` handler in any recipe
+  that has a `link` handler, when the page names no authenticator app
+  (`codeWasSent`). Only a login that waited for a link then enters it. The first
+  build lacked this. In the owner's Chrome the judge answered `sms` for Beem's
+  page on 2026-12-25 at 17:43 UTC, and the service dropped the handler as
+  `words-unsent`, so nothing was typed. A page judged that way is not judged
+  again in the same revision, so Beem's recipe has to be revoked once.
 - **The person first.** Their typing is watched from the page's first
   announcement on, as after their choice of an address: it ends the wait, and
   Pateat types no code after theirs.

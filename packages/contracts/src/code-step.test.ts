@@ -399,7 +399,7 @@ describe("a page that asks where to send a sign-in's code (ADR 0092 amendment of
     expect(codeDestinationRefusal({ ...page, candidates: [next, field] }, next)).toBe(true);
   });
 
-  it("takes a code as sent by its page's words, or after the recipe chose where it goes", () => {
+  it("takes a code as sent by its page's words, or after a choice of where it goes or a link", () => {
     const base = { handlers: [] } as unknown as LoginRecipe;
     const chosen = {
       handlers: [{ kind: "code-destination", path: "/a", target: next.target, channel: "email" }],
@@ -409,6 +409,9 @@ describe("a page that asks where to send a sign-in's code (ADR 0092 amendment of
     expect(codeWasSent(chosen, "")).toBe(true);
     expect(codeWasSent(chosen, undefined)).toBe(true);
     expect(codeWasSent(chosen, "authenticator")).toBe(false);
+    const linked = { handlers: [{ kind: "link", path: "/a" }] } as unknown as LoginRecipe;
+    expect(codeWasSent(linked, "")).toBe(true);
+    expect(codeWasSent(linked, "authenticator")).toBe(false);
   });
 });
 
