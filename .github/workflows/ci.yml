@@ -339,8 +339,8 @@ jobs:
           "${cf[@]}" d1 migrations apply "${DATABASE}" --dir "${migrations}"
           "${cf[@]}" d1 migrations list "${DATABASE}" --dir "${migrations}" |
             jq -e 'length == 0' > /dev/null
-      # A name without a variable is left out, and the Worker keeps its value
-      # (docs/delivery.md#production-settings).
+      # A name without a variable or secret is left out, and the Worker keeps
+      # its value (docs/delivery.md#production-settings).
       - name: Collect the server's settings
         if: ${{ steps.source.outputs.release == 'true' }}
         id: settings
@@ -350,10 +350,11 @@ jobs:
           FUMI_OWNER_ID: ${{ vars.FUMI_OWNER_ID }}
           LUSTRET_OWNER_ID: ${{ vars.LUSTRET_OWNER_ID }}
           OIDC_ISSUER: ${{ vars.OIDC_ISSUER }}
+          OIDC_SIGNING_KEYS: ${{ secrets.OIDC_SIGNING_KEYS }}
         run: |-
           json="$(jq -nc '$ENV | {
             ACCESS_AUD, ACCESS_TEAM_DOMAIN, FUMI_OWNER_ID, LUSTRET_OWNER_ID,
-            OIDC_ISSUER
+            OIDC_ISSUER, OIDC_SIGNING_KEYS
           } | with_entries(select(.value | length > 0))')"
           echo "json=${json}" >> "${GITHUB_OUTPUT}"
       # The action uploads the version, creates the 100% deployment and then
