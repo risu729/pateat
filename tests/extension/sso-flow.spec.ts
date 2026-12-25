@@ -68,24 +68,37 @@ test("encrypted RP SSO maps the exact saved IdP account, executes its native rec
   });
 });
 
-test("an IdP page that shows its footer links before its sign-in form is still signed in to", async () => {
-  await withVaultProfile(async (open) => {
-    const browser = await open();
-    const { options, evidence } = await configureSso(browser, "late-form");
-    const page = await browser.context.newPage();
-    await page.goto(origins.rp + "/login");
-    await chooseExample(await openSsoPopup(browser, options, page));
-    await expect(page.locator("#authenticated")).toBeVisible({ timeout: 20_000 });
-    await expect
-      .poll(
-        async () =>
-          (await ssoStatus(options)).attempts.find((attempt) => attempt.route === "sso")?.state,
-      )
-      .toBe("authenticated");
-    expect(evidence).toEqual({ entries: 1, posts: 1, matched: true, returns: 1, unsafeClicks: 0 });
-    await unchangedIdpDefault(options);
+for (const [name, scenario] of [
+  [
+    "an IdP page that shows its footer links before its sign-in form is still signed in to",
+    "late-form",
+  ],
+  ["a provider link that runs a script is pressed under the page's own policy", "script-link"],
+] as const)
+  test(name, async () => {
+    await withVaultProfile(async (open) => {
+      const browser = await open();
+      const { options, evidence } = await configureSso(browser, scenario);
+      const page = await browser.context.newPage();
+      await page.goto(origins.rp + "/login");
+      await chooseExample(await openSsoPopup(browser, options, page));
+      await expect(page.locator("#authenticated")).toBeVisible({ timeout: 20_000 });
+      await expect
+        .poll(
+          async () =>
+            (await ssoStatus(options)).attempts.find((attempt) => attempt.route === "sso")?.state,
+        )
+        .toBe("authenticated");
+      expect(evidence).toEqual({
+        entries: 1,
+        posts: 1,
+        matched: true,
+        returns: 1,
+        unsafeClicks: 0,
+      });
+      await unchangedIdpDefault(options);
+    });
   });
-});
 
 /**
  * Runs an instant-return test with the RP's redirect hops served for real, and checks the

@@ -60,6 +60,11 @@ export async function admit(
   const receivedAt = Date.now();
   /** Whether this announcement is still the document's latest. */
   const current = () => rt.hellos.get(helloKey) === sequence;
+  // Kept before any wait: a page Pateat does not fill reports its first step shown only once
+  // per path, and its next announcement can end this one before the visit's rows take it.
+  const visited = sender.tab?.id === undefined ? undefined : rt.confirmVisits.get(sender.tab.id);
+  if (shown && visited?.path === shown.path && visited.document.documentId === sender.documentId)
+    visited.shown = shown;
   const requestedManual =
     sender.tab?.id === undefined ? undefined : rt.manualStarts.get(sender.tab.id);
   const manual =

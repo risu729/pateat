@@ -378,8 +378,8 @@ export const settingsEn = {
   "Edit profile defaults and site rules": "Edit profile defaults and site rules",
   "Page behavior saved.": "Page behavior saved.",
   "Sign-in links": "Sign-in links",
-  "A sign-in link that a site sends from another domain opens only after you say so in the popup. Pateat opens links from the senders below without asking, only for the site shown. Applies on all your devices.":
-    "A sign-in link that a site sends from another domain opens only after you say so in the popup. Pateat opens links from the senders below without asking, only for the site shown. Applies on all your devices.",
+  "Pateat asks in the popup before it opens a sign-in link that a site sends from another domain, unless the sign-in page's terms links lead to that domain. It opens links from the senders below without asking, only for the site shown. Applies on all your devices.":
+    "Pateat asks in the popup before it opens a sign-in link that a site sends from another domain, unless the sign-in page's terms links lead to that domain. It opens links from the senders below without asking, only for the site shown. Applies on all your devices.",
   "Senders whose links always open ({{count}} of {{max}})":
     "Senders whose links always open ({{count}} of {{max}})",
   "Links from {{sender}}": "Links from {{sender}}",

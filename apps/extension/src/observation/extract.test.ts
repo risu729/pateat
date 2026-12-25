@@ -592,6 +592,22 @@ describe("extractEntryObservation (ADR 0031)", () => {
     ]);
   });
 
+  it("lists a button that submits a form for an identity provider's page", () => {
+    page(
+      `<main><h1>Confirm your account</h1><form method="post">
+        <input type="hidden" name="state" value="x"><button>Continue</button></form></main>`,
+    );
+    const result = extractEntryObservation(document, undefined, { pressable: false });
+    expect(result).toMatchObject({
+      ok: true,
+      observation: { candidates: [{ role: "button", label: "Continue" }] },
+    });
+    expect(extractEntryObservation(document, onSite)).toEqual({
+      ok: false,
+      reason: "no-candidates",
+    });
+  });
+
   it("drops a link that downloads and one the page's base target opens elsewhere", () => {
     page(
       `<a href="https://accounts.synthetic.example/login" download>Download login</a>

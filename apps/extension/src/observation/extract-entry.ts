@@ -17,7 +17,8 @@ import { observe, byLandmark } from "./extract-observe";
  * order, up to the observation's 48 candidates; the rest are left out without making the
  * observation incomplete, since one control is all such a page needs. Fields are never
  * described, so the page is sent without slots. A button is left out unless it could be
- * pressed (`entryRefusal`): one that submits a form never is.
+ * pressed (`entryRefusal`): one that submits a form never is. With `pressable` false every
+ * button is described, as an identity provider's page needs, whose own rules decide a press.
  *
  * A link is left out unless it could be pressed: its parsed `href` must be `https:` (or
  * `http:` on an `http:` page) on the page's site (`onSite`, the worker's answer for the hosts `entryHosts` lists), no query
@@ -30,11 +31,12 @@ import { observe, byLandmark } from "./extract-observe";
 export function extractEntryObservation(
   document: Document = globalThis.document,
   onSite: OnSite = () => false,
+  { pressable = true }: { pressable?: boolean } = {},
 ): ObservationResult {
-  return readingPage(() => readEntry(document, onSite));
+  return readingPage(() => readEntry(document, onSite, pressable));
 }
 
-function readEntry(document: Document, onSite: OnSite): ObservationResult {
+function readEntry(document: Document, onSite: OnSite, pressable: boolean): ObservationResult {
   const location = document.location;
   if (!location) return { ok: false, reason: "unsupported-page" };
   const tokens = redactsPath(location.pathname);
@@ -52,7 +54,7 @@ function readEntry(document: Document, onSite: OnSite): ObservationResult {
       const href = element instanceof HTMLAnchorElement ? linkUrl(element) : undefined;
       if (!href || linkRefusal(href, onSite, page)) return [];
     }
-    if (entryRefusal(element)) return [];
+    if ((pressable || role === "link") && entryRefusal(element)) return [];
     // The chosen entry is stored like a marker, so an ID another load may change never names it.
     const target = locate(element, index, { tokens, links: true, lasting: true });
     return target ? [{ form: entry.form, draft: entry.draft, target }] : [];
