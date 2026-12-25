@@ -39,11 +39,15 @@ land on another site's origin that its RP item matches. Amended on 2026-12-25 by
 the owner's decision (02:45 UTC,
 [below](#amendment-2026-12-25-a-sign-in-link-beside-the-login-form),
 [#2262](https://github.com/risu729/pateat/issues/2262)): a sign-in link beside
-the page's login form, such as 「JRE IDでログイン」, is an entry too. The owner
-asked for the format itself: keep the SSO-only format, keep a mixed account's
-own credentials, one readable value such as `[GitHub] github-user` per SSO
-method, and no separate provider and username fields or JSON. The selection and
-validation rules below were written in
+the page's login form, such as 「JRE IDでログイン」, is an entry too; and by an
+agent's fix the same day
+([below](#amendment-2026-12-25-no-account-choice-without-an-sso-method),
+[#2337](https://github.com/risu729/pateat/issues/2337)): the account choice made
+before the SSO methods is offered only in the tab's own page and only when one
+of the items has one. The owner asked for the format itself: keep the SSO-only
+format, keep a mixed account's own credentials, one readable value such as
+`[GitHub] github-user` per SSO method, and no separate provider and username
+fields or JSON. The selection and validation rules below were written in
 [#1380](https://github.com/risu729/pateat/issues/1380) as proposed
 implementation details and were accepted with it. Amends
 [ADR 0026](0026-sign-in-through-identity-providers.md) (item format, which IdP
@@ -1155,3 +1159,28 @@ confirmed by the owner.
   links. Checked with local tests only (`sso-entry-label.test.ts`,
   `sso-broker-first-visit.test.ts`, `content-sso-sign-in-link.browser.test.ts`),
   not on the real site yet.
+
+## Amendment 2026-12-25: no account choice without an SSO method
+
+An agent's fix for [#2337](https://github.com/risu729/pateat/issues/2337), not
+asked of the owner.
+
+SSO needs the account before its methods, so where several items matched a page
+and none was the site's default, the popup asked for the account before the
+page's recipe was looked for (`offerSso`). It asked also when none of the items
+had an SSO method. On Agoda's sign-in page, which had no recipe, the person
+picked an account, nothing could start, and the popup said that Pateat could not
+log in with it.
+
+That question is now asked only in the tab's own page, since SSO never starts in
+a frame, and only when at least one of the items has an SSO method that its
+policy allows. Otherwise the page's recipe asks, once there is one and its first
+step shows ([ADR 0021](0021-account-choice-outside-settings.md) B), and a pick
+there starts its login. In a managed browser the agent is still asked on every
+page that shows a sign-in, since the account it names is kept for the login that
+starts later ([ADR 0093](0093-recludat-managed-vault.md)).
+
+**Known limit.** Where one of the items has an SSO method and the person picks
+another one on a page without a recipe, the pick still starts nothing. In a
+frame with a recipe, picking an item with an SSO method is still refused
+(`sso-top-document-only`), as before.

@@ -49,6 +49,8 @@ import type { LoginReadiness, AwaitMiss, LaterMiss, LoginSecretKind } from "./wi
 export const pagePath = () => observedPath(location.pathname);
 /** The page's URL without its fragment, which changes no page. */
 export const pageUrl = () => location.href.split("#")[0]!;
+/** This document's URL as its announcement carries it: a frame's alone (`helloSchema`). */
+export const frameUrl = () => (window.top === window ? {} : { url: location.href });
 /** Fixed locators deliberately reject duplicates rather than taking the first match. */
 export function matches(target: LoginMarkerTarget, links = false): Element[] {
   return findTargets(document, target, { links });

@@ -16,7 +16,9 @@ frame's login), [ADR 0022](0022-login-attempts-per-tab-and-origin.md) (moves),
 not sent), [ADR 0041](0041-repair-stale-recipes.md),
 [ADR 0048](0048-password-method-button.md),
 [ADR 0061](0061-personal-details-during-a-login.md) and
-[ADR 0081](0081-authenticator-method-button.md) (each also in a frame).
+[ADR 0081](0081-authenticator-method-button.md) (each also in a frame). Amended
+on 2026-12-25 by an agent's fix that
+[reads the URL a frame has now](#amendment-2026-12-25-a-frame-that-changes-its-url-in-place).
 
 Deliveries 1 (the reading after a step and the tab's new page), 2 (the popup)
 and 3 (generation) are implemented.
@@ -228,3 +230,38 @@ How delivery 3 is implemented (chosen by an agent):
 - Require the tab's new page to be on the same site as the frame. Apple's page
   and frame are both on `apple.com`, but a page embedding a vendor's frame would
   never complete.
+
+## Amendment 2026-12-25: a frame that changes its URL in place
+
+An agent's fix for [#2337](https://github.com/risu729/pateat/issues/2337), not
+asked of the owner; it applies the decision above to a frame it missed.
+
+Agoda's `https://www.agoda.com/account/signin.html` shows its sign-in form in a
+frame of its own origin. In the owner's Chrome that frame loaded at
+`/en-au/ul/login` and its script then changed the URL to
+`/en-au/ul/login/signin` in the same document. Chrome gives an extension the URL
+a frame's document loaded with, and unlike the tab's page a frame has no tab
+whose URL follows the change. So the worker held the page at `/en-au/ul/login`
+while the frame announced its form at `/en-au/ul/login/signin`, and the
+announcement was dropped without a log line. No page was sent for generation,
+and a recipe's first step on that path would not have started either.
+
+A frame's announcement now carries the frame's current URL (`url` in
+`login.document.ready`, from the content script). The worker uses it as the
+frame's URL when its origin is the one Chrome named and its path is another than
+Chrome's, and otherwise keeps Chrome's URL (`senderNow`). A changed query or
+fragment alone changes nothing: a frame does not announce each one, so a
+**Log in now** or **Fill** request made for the older URL would end with
+`page-changed` once the frame announced again. The item must match that URL, as
+it must match the current URL of the tab's page, and the tab's URL as before.
+The URL stays inside the extension: the service still receives only the origin
+and the path (delivery 3).
+
+**Known limit.** The URL is read when the frame announces. A frame that changes
+its URL while one of its logins runs is handled as before, and a request made
+between a path change and the next announcement ends with `page-changed`;
+pressing again works, as in the tab's page.
+
+Alternative: read the frame's URL with the `webNavigation` permission, whose
+events follow such changes. It is a new permission for what the content script
+already knows.

@@ -351,8 +351,8 @@ export function registerEntryPages({
       }
     });
 
-  for (const hidden of [false, true])
-    test(`a sign-in form in a frame of the site's page is generated and logs in there${hidden ? " once the hidden frame shows" : ""} (ADR 0086)`, async () => {
+  for (const variant of ["shown", "hidden", "routed"] as const)
+    test(`a sign-in form in a frame of the site's page is generated and logs in there${{ shown: "", hidden: " once the hidden frame shows", routed: " at the path it routed to in place" }[variant]} (ADR 0086)`, async () => {
       test.setTimeout(90_000);
       const fixture = await startLoginFixture(0, { password });
       const claude = syntheticClaude();
@@ -366,14 +366,25 @@ export function registerEntryPages({
             const browser = await open();
             await serveSite(browser.context, fixture);
             const runId = fixture.createRun();
+            const query = `?runId=${runId}&state=synthetic-state`;
+            // A page that loads at one path and shows its form at another in the same
+            // document, as Agoda's sign-in frame does (#2337).
+            await browser.context.route(`${site}/embedded?**`, async (route) => {
+              const response = await route.fetch({ url: `${fixture.origin}/sign-in${query}` });
+              const body = (await response.text()).replace(
+                "<body>",
+                `<body><script>history.replaceState(null, "", "/sign-in" + location.search)</script>`,
+              );
+              await route.fulfill({ response, body });
+            });
             await browser.context.route(`${top}/**`, (route) =>
               route.fulfill({
                 contentType: "text/html",
                 body: `<!doctype html><html lang="en"><head><title>Synthetic account</title></head><body>
             <main><h1>Sign in to your account</h1>
             <iframe id="login-frame" title="Synthetic sign-in" width="600" height="400"
-              ${hidden ? 'style="display:none"' : ""}
-              src="${site}/sign-in?runId=${runId}&state=synthetic-state"></iframe></main>
+              ${variant === "hidden" ? 'style="display:none"' : ""}
+              src="${site}/${variant === "routed" ? "embedded" : "sign-in"}${query}"></iframe></main>
           </body></html>`,
               }),
             );
@@ -382,7 +393,7 @@ export function registerEntryPages({
             const page = await browser.context.newPage();
             await page.goto(`${top}/account`);
             const frame = page.frameLocator("#login-frame");
-            if (hidden) {
+            if (variant === "hidden") {
               // Well past the frame's step wait, nothing was sent; then the page shows it.
               await page.waitForTimeout(12_000);
               expect(claude.prompts).toEqual([]);

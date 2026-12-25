@@ -93,8 +93,9 @@ export type LiveDocument = {
   document: LoginDocument;
   token: string;
   /**
-   * The document's browser-provided URL: the tab's committed URL for a same-origin top
-   * document (it follows history.pushState), else `sender.url`. Provider URI rules match it.
+   * The document's URL when it announced: the tab's committed URL for a same-origin top
+   * document (it follows history.pushState), a frame's own on the origin the browser named
+   * (`senderNow`), else `sender.url`. Provider URI rules match it.
    */
   url: string;
   /**

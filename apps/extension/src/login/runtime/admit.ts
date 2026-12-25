@@ -125,7 +125,7 @@ export async function admit(
 
   // `sender.url` keeps the URL the document loaded with; a same-document URL change
   // (history.pushState) of the tab's page shows only in the tab's committed URL. A frame
-  // inside the page keeps its load URL and records the tab's URL to match as well.
+  // inside the page says its own (`senderNow`) and records the tab's URL to match as well.
   let url = sender.url;
 
   let topUrl: string | undefined;
