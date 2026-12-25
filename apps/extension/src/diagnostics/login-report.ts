@@ -87,6 +87,7 @@ export function createLoginReporter(logger: Pick<ReturnType<typeof createLogger>
             account: report.account,
             candidates: report.candidates,
             item: report.itemId,
+            ssoMiss: report.ssoMiss,
             fillOnly: report.fillOnly,
             fillMode: report.fillMode,
             fillExpired: report.fillExpired,

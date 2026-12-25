@@ -274,8 +274,8 @@ export function shown(offer: Offer): ShownOffer {
  * with another origin counts for none: it may sign in there, as Microsoft's does at
  * `login.live.com`. And only where the automatic order runs on a page that signs in and
  * shows the method's button, so no other page starts it or is sent to the service for it.
- * Where nothing on such a page names the method (`unnamed`), its username alone must leave
- * one item, on its one origin or the one the label begins (`oneItem`).
+ * Where nothing on such a page names the method (`unnamed`), its username and label must
+ * leave one item (`oneItem`).
  */
 export function named({ input, saved }: Offer, method: Method) {
   if (method.form === "url") return method.candidates;
@@ -290,16 +290,32 @@ export function named({ input, saved }: Offer, method: Method) {
   return all.filter(({ selected }) => accounts.has(identity(saved, selected.account)));
 }
 /**
- * The account and origin of the only item with a bracket method's username (owner,
- * 2026-12-25 09:10 UTC, ADR 0085, #2351): its one origin, or the one whose registrable
- * label the method's label begins, as `Microsoft` does of `login.microsoftonline.com`. The
- * origin only says where the button may lead: a page of any other one is filled nothing.
+ * The account and origin of the one item a bracket method's username leaves (owner,
+ * 2026-12-25 09:10 UTC, ADR 0085, #2351): of the items that hold it, the only one with an
+ * origin whose registrable label the method's label begins, as `Microsoft` does of
+ * `login.microsoftonline.com`; where the label begins none, the only item, at its one
+ * origin. The origin only says where the button may lead: a page of any other one is filled
+ * nothing.
  */
 function oneItem(saved: Saved, label: string, all: readonly Candidate[]) {
-  if (new Set(all.map(({ selected }) => identity(saved, selected.account))).size !== 1) return [];
-  return all.length === 1
-    ? [...all]
-    : all.filter(({ selected }) => labelBeginsOrigin(label, selected.origin));
+  const begun = all.filter(({ selected }) => labelBeginsOrigin(label, selected.origin));
+  if (begun.length) return itemsOf(saved, begun) === 1 ? begun : [];
+  return all.length === 1 ? [...all] : [];
+}
+/** How many saved items the candidates are of. */
+const itemsOf = (saved: Saved, all: readonly Candidate[]) =>
+  new Set(all.map(({ selected }) => identity(saved, selected.account))).size;
+/**
+ * Why a method whose button may name no provider has no account to look for the button with:
+ * the reason its search or its saved mapping gave, `invalid` for the one account found, or
+ * how many items with its username and a usable origin were found when they did not leave
+ * one (`items-2`).
+ */
+export function accountMiss(offer: Offer, method: Method): string {
+  if (method.reason && method.reason !== "mapping-required") return method.reason;
+  return named(offer, method).length === 1
+    ? "invalid"
+    : `items-${itemsOf(offer.saved, method.candidates)}`;
 }
 /** What names a method's mapped IdP, `selected`, on the offer's page (`idpNames`). */
 export function mappedIdpNames(offer: Offer, selected: SsoIdpChoice): IdpNames {

@@ -238,15 +238,7 @@ export function startAttempt(
   if (metadata.ssoHandoff) fenceHandoff(rt, ctx.document.tabId, ctx.document.origin, ctx.live.path);
   // What the item holds and why the login takes its route, for its record (ADR 0055,
   // amended 2026-11-18): an SSO method only as the method chooser offered it (ADR 0085).
-  const native = rt.sso.native.get(ctx.document.tabId);
-  const { account } = metadata;
-  const offered =
-    native &&
-    sameLoginDocument(native.document, ctx.document) &&
-    native.account.connectionId === account.connectionId &&
-    native.account.itemId === account.itemId
-      ? native
-      : undefined;
+  const offered = offeredNative(rt, ctx, metadata);
   openMethods(
     rt,
     metadata.id,
@@ -264,8 +256,8 @@ export function startAttempt(
     },
     undefined,
     // Only a password beside an SSO method is kept back once refused.
-    rt.options.sso && ssoItem(snapshot, account.connectionId, account.itemId)
-      ? itemRevision(plan.connection, account.itemId)
+    rt.options.sso && ssoItem(snapshot, metadata.account.connectionId, metadata.account.itemId)
+      ? itemRevision(plan.connection, metadata.account.itemId)
       : undefined,
   );
   addSpan(rt, metadata.id, "beforeShownMs", beforeShown);
@@ -286,6 +278,17 @@ export function startAttempt(
   return { metadata };
 }
 
+/** What the method chooser decided for this document and the login's account. */
+function offeredNative(rt: Runtime, ctx: AdmitStartContext, { account }: LoginAttemptMetadata) {
+  const native = rt.sso.native.get(ctx.document.tabId);
+  return native &&
+    sameLoginDocument(native.document, ctx.document) &&
+    native.account.connectionId === account.connectionId &&
+    native.account.itemId === account.itemId
+    ? native
+    : undefined;
+}
+
 /** Reports the login the document started or went on with. */
 export function reportStart(
   rt: Runtime,
@@ -295,6 +298,7 @@ export function reportStart(
   resumedPolicy: PolicyChange | undefined,
   { click, listMiss }: StartedBy,
 ): void {
+  const ssoMiss = offeredNative(rt, ctx, metadata)?.ssoMiss;
   if (!ctx.previous)
     report(rt, ctx.document, {
       type: "start",
@@ -317,6 +321,7 @@ export function reportStart(
               : {}),
           }
         : {}),
+      ...(ssoMiss === undefined ? {} : { ssoMiss }),
       ...(metadata.fillOnly || metadata.signInFill ? { fillOnly: true as const } : {}),
       ...(metadata.signInFill
         ? {

@@ -27,6 +27,7 @@ import {
 } from "./sso-wire";
 import { labeledEntry, labelNamesIdp, signsInWithIdp, type IdpNames } from "./sso-entry-label";
 import {
+  accountMiss,
   candidate,
   candidates,
   hopRefusal,
@@ -59,9 +60,11 @@ type Receipt = {
   picked?: true;
   /** A hand-off's method (#1847), whose mapping is validated again when consumed. */
   handoff?: number;
+  /** See `SsoNativeChoice.ssoMiss`. */
+  ssoMiss?: string;
 };
 /** What a receipt keeps beside its selection, for {@link Receipt}. */
-type ReceiptFacts = Pick<Receipt, "entryOrigin" | "learned" | "labeled" | "picked" | "handoff">;
+type ReceiptFacts = Omit<Receipt, "offer" | "selection">;
 type Refusal = { reason: string; field?: string };
 type SsoSelection = Extract<SsoChooseRequest["selection"], { kind: "sso" }>;
 const failure = (reason: string): { ok: false; reason: string } => ({ ok: false, reason });
@@ -234,15 +237,7 @@ export function createSsoChoiceController(options: {
   function resolve(offer: Offer, selection: SsoResolvedChoice, facts: ReceiptFacts = {}) {
     if (!retained(offer) || offer.settled) return failure("offer-gone");
     const choiceId = newId();
-    receipts.set(choiceId, {
-      offer,
-      selection,
-      ...(facts.entryOrigin ? { entryOrigin: facts.entryOrigin } : {}),
-      ...(facts.learned ? { learned: facts.learned } : {}),
-      ...(facts.labeled ? { labeled: facts.labeled } : {}),
-      ...(facts.picked ? { picked: facts.picked } : {}),
-      ...(facts.handoff === undefined ? {} : { handoff: facts.handoff }),
-    });
+    receipts.set(choiceId, { offer, selection, ...facts });
     finish(offer, { ok: true, choiceId });
     return { ok: true as const };
   }
@@ -724,7 +719,14 @@ export function createSsoChoiceController(options: {
     const method = left.find((entry) => !onPage?.absent.has(entry.method.number)) ?? first;
     if (!method) {
       if (!native.password) offer.reason = "method-unavailable";
-      else if (await current(offer)) resolve(offer, { kind: "native", route: "password" });
+      else if (await current(offer)) {
+        const unnamed = left.find((entry) => onPage?.unnamed.has(entry.method.number));
+        resolve(
+          offer,
+          { kind: "native", route: "password" },
+          unnamed && !selectedOf(unnamed) ? { ssoMiss: accountMiss(offer, unnamed) } : {},
+        );
+      }
       return undefined;
     }
     const chosen = selectedOf(method);
@@ -935,6 +937,7 @@ export function createSsoChoiceController(options: {
           account: LoginAccount;
           selection: SsoResolvedChoice;
           picked?: true;
+          ssoMiss?: string;
           /** The entry was chosen by its label alone: the flow learns it only once seen. */
           labeled?: true;
         }
@@ -985,6 +988,7 @@ export function createSsoChoiceController(options: {
         account: offer.input.account,
         selection,
         ...(receipt.picked ? { picked: receipt.picked } : {}),
+        ...(receipt.ssoMiss === undefined ? {} : { ssoMiss: receipt.ssoMiss }),
         ...(receipt.labeled ? { labeled: receipt.labeled } : {}),
       };
     },

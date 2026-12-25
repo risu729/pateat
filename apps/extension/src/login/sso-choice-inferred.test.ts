@@ -328,19 +328,74 @@ describe("a bracket-form method's account", () => {
       });
       expect(h.updateSettings).not.toHaveBeenCalled();
     });
+    it("is the one of several items with the username that the label begins", async () => {
+      const { h, found } = bracket("Microsoft");
+      found(
+        { account: other.account, origins: ["https://moodle.example.test"] },
+        { account: selected.account, origins: [entra] },
+      );
+      const answer = await (await h.request(page)).result;
+      if (!answer.ok) throw new Error(answer.reason);
+      const consumed = await h.controller.consume(answer.choiceId);
+      expect(consumed).toMatchObject({
+        ok: true,
+        selection: { kind: "sso", selected: { account: selected.account, origin: entra } },
+      });
+      expect(consumed).not.toHaveProperty("ssoMiss");
+    });
+    const both = [selected.account, other.account];
     it.each([
-      ["two items have the username", [selected.account, other.account], [entra]],
-      ["the label begins two origins", [selected.account], [entra, "https://www.microsoft.com"]],
-      ["it begins none of several", [selected.account], ["https://a.test", "https://b.test"]],
-      ["no item has it", [], []],
-    ])("is none when %s, and the password follows", async (_, accounts, origins) => {
+      ["the label begins two items", both, [entra], "items-2"],
+      ["it begins none of two items", both, ["https://a.test"], "items-2"],
+      [
+        "it begins two origins",
+        [selected.account],
+        [entra, "https://www.microsoft.com"],
+        "items-1",
+      ],
+      [
+        "it begins none of several",
+        [selected.account],
+        ["https://a.test", "https://b.test"],
+        "items-1",
+      ],
+      ["no item has it", [], [], "items-0"],
+    ])("is none when %s, and the password follows", async (_, accounts, origins, ssoMiss) => {
       const { h, found } = bracket("Microsoft");
       found(...accounts.map((account) => ({ account, origins })));
       const answer = await (await h.request(page)).result;
       if (!answer.ok) throw new Error(answer.reason);
       expect(await h.controller.consume(answer.choiceId)).toMatchObject({
         selection: { kind: "native", route: "password" },
+        ssoMiss,
       });
+    });
+    it("is none when the label begins only the shared host of one item", async () => {
+      const { h, found } = bracket("GitHub");
+      found(
+        { account: other.account, origins: ["https://someone.github.io"] },
+        { account: selected.account, origins: ["https://moodle.example.test"] },
+      );
+      const answer = await (await h.request(page)).result;
+      if (!answer.ok) throw new Error(answer.reason);
+      expect(await h.controller.consume(answer.choiceId)).toMatchObject({
+        selection: { kind: "native", route: "password" },
+        ssoMiss: "items-2",
+      });
+    });
+    it("says why the search or the check of the account refused", async () => {
+      const { h, found } = bracket("Microsoft");
+      const miss = async () => {
+        const answer = await (await h.request(page)).result;
+        if (!answer.ok) throw new Error(answer.reason);
+        const consumed = await h.controller.consume(answer.choiceId);
+        return consumed.ok ? consumed.ssoMiss : undefined;
+      };
+      h.source.candidates.mockResolvedValue({ ok: false, reason: "uri-unavailable" });
+      expect(await miss()).toBe("uri-unavailable");
+      found({ account: selected.account, origins: [entra] });
+      h.source.validate.mockResolvedValue({ ok: false, reason: "field-unreadable" });
+      expect(await miss()).toBe("invalid");
     });
   });
 });
