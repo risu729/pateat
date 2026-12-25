@@ -384,6 +384,10 @@ export function restartForRequest(rt: Runtime, live: LiveDocument): void {
     .catch(() => undefined);
 }
 
+/** Whether a refused page that waits for its own passkey request has one by now (ADR 0034). */
+export const requestCame = (rt: Runtime, live: LiveDocument): boolean =>
+  live.awaitsPageRequest === true && parkedFor(rt, live.document) !== undefined;
+
 /** The top document of a request, while it `awaitsPageRequest` (ADR 0034). */
 export function awaitingDocument(rt: Runtime, parked: ParkedRequest): LiveDocument | undefined {
   const live = rt.documents.get(frameKey({ tabId: parked.tabId, frameId: 0 }));

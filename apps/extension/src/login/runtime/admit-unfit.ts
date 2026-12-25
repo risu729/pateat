@@ -6,9 +6,10 @@ import { saveSession, publish } from "./attempt";
 import { offerChoice } from "./choice";
 import { retryAfterSync } from "./generation";
 import { noteChoice } from "./choice-save";
-import { reviewRequests, restartForRequest } from "./passkey";
+import { requestCame, reviewRequests, restartForRequest } from "./passkey";
 import { offerBindingReview } from "./binding-review";
 import { repairUnfit } from "./repair-run";
+import { ssoWithoutButton } from "./sso/passkey-refused";
 import type { Readiness } from "./types";
 import type { AdmitStartContext } from "./admit-context";
 import type { UnfitRoute } from "./admit-start-policy";
@@ -115,9 +116,12 @@ export async function refuseStart(
   // this page's announcement cannot apply before the miss is registered.
   if (!ctx.previous && !ctx.switched && "noUriMatch" in plan && plan.noUriMatch)
     retryAfterSync(rt, ctx.live, plan.reason);
-  if (awaitsRequest && rt.documents.get(ctx.key) === ctx.live) {
-    ctx.live.awaitsPageRequest = true;
-    restartForRequest(rt, ctx.live);
-  }
+  const waits = awaitsRequest && rt.documents.get(ctx.key) === ctx.live;
+  if (waits) ctx.live.awaitsPageRequest = true;
+  // The item's other methods follow a passkey the page's recipe has no button for (ADR 0085),
+  // unless the page asks for the passkey itself by now.
+  if (unfit === "passkey" && !requestCame(rt, ctx.live) && ssoWithoutButton(rt, ctx.live))
+    return refused;
+  if (waits) restartForRequest(rt, ctx.live);
   return refused;
 }

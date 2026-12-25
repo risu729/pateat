@@ -29,12 +29,14 @@ import {
   type EntryGenerationOutcome,
 } from "./report";
 import { note, generateFor } from "./generation";
-import { restartForRequest } from "./passkey";
+import { requestCame, restartForRequest } from "./passkey";
+import { endManual, manualPending } from "./manual-scope";
 import { listReadiness, listedNames, showsAnyMarker, shownTargets, showsNow } from "./markers";
 import { generationSlotsFor, pageGenerationScope } from "./generation-scope";
 import { vaultMatches, generateEntryFor } from "./entry-press";
 import { signedInElsewhere, tabAttempt } from "./hold";
 import { terminal } from "./attempt-state";
+import { ssoWithoutButton } from "./sso/passkey-refused";
 import type { Runtime } from "./state";
 
 /**
@@ -179,6 +181,11 @@ export async function repairUnfit(
   live.state = "denied";
   live.reason = refusal.reason;
   await publish(rt, live);
+  const request = manualPending(rt, live);
+  if (request) endManual(rt, live.document.tabId, refusal.reason, request);
+  // The item's other methods follow a passkey the page gave no button for (ADR 0085), unless
+  // the page asks for the passkey itself by now.
+  if (refusal.route === "passkey" && !requestCame(rt, live) && ssoWithoutButton(rt, live)) return;
   // A request of the page that came meanwhile starts the login now.
   restartForRequest(rt, live);
 }
