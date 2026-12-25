@@ -2145,14 +2145,17 @@ also redirect, nor a same-origin path that redirects elsewhere or serves user
 content. A provider password goes only into a password input, and a TOTP code
 only into a one-time-code or short numeric input, or a text input without an
 `autocomplete` token, whose `maxlength` is absent or 6 to 10 and whose
-`inputmode` is absent, `text` or `numeric`, which the service names only as a
-`totp` handler's code field the judge named (ADR 0027 amendments
+`inputmode` is absent, `text` or `numeric`, or a tel input without `maxlength`
+([ADR 0092](adr/0092-codes-and-links-sent-to-the-person.md)), or a number input,
+which the service names only as a handler's code field the judge named (ADR 0027
+amendments
 [of 2026-11-07](adr/0027-per-account-login-routes.md#amendment-2026-11-07-code-inputs-the-judge-names-without-maxlength),
-[of 2026-11-08](adr/0027-per-account-login-routes.md#amendment-2026-11-08-a-code-input-without-inputmode)
+[of 2026-11-08](adr/0027-per-account-login-routes.md#amendment-2026-11-08-a-code-input-without-inputmode),
+[of 2026-11-21](adr/0027-per-account-login-routes.md#amendment-2026-11-21-a-plain-code-input-with-a-maxlength)
 and
-[of 2026-11-21](adr/0027-per-account-login-routes.md#amendment-2026-11-21-a-plain-code-input-with-a-maxlength)),
-so no recipe the service plans places them in a search box; such a plain text
-input takes a code only where the judge names it. A code also goes into 4 to 8
+[of 2026-12-25](adr/0027-per-account-login-routes.md#amendment-2026-12-25-a-number-input-as-the-judged-code-field)),
+so no recipe the service plans places them in a search box; such an input takes
+a code in a login only where the judge names it. A code also goes into 4 to 8
 shown one-character text inputs of a form that asks for nothing else, letters
 included (`page/code-boxes.ts`, ADR 0027 amendment
 [of 2026-12-25](adr/0027-per-account-login-routes.md#amendment-2026-12-25-a-sent-code-with-letters-one-box-per-character)).
@@ -5527,16 +5530,16 @@ controls, labels, links and headings left out
 a text beside other elements in one parent counts only when it states that the
 code was sent and nothing else names its source,
 [amendment of 2026-12-25](adr/0027-per-account-login-routes.md#amendment-2026-12-25-a-sentence-beside-other-elements-in-the-same-parent)).
-Beside a plain text input that only the judge may name, the page's only one or
-the only one labelled as a code, `nearCode` holds at most a text that says that
-a code was sent. Without a code field, it carries `nearButtons` instead: up to
-three such texts near its buttons, read inside an open modal that holds one or
-else the first shown main landmark, and never in the header or navigation, so
-the judge can tell that a button labelled only "Verify" starts a security-key
-check. The description of a login page carries `nearButtons` only for the
-service to find a sign-in button that names no provider: up to three of the
-page's sentences about its buttons or an organisation's sign-in, their numbers
-hidden
+Beside a plain text or number input that only the judge may name, the page's
+only one or the only one labelled as a code, `nearCode` holds at most a text
+that says that a code was sent. Without a code field, it carries `nearButtons`
+instead: up to three such texts near its buttons, read inside an open modal that
+holds one or else the first shown main landmark, and never in the header or
+navigation, so the judge can tell that a button labelled only "Verify" starts a
+security-key check. The description of a login page carries `nearButtons` only
+for the service to find a sign-in button that names no provider: up to three of
+the page's sentences about its buttons or an organisation's sign-in, their
+numbers hidden
 ([ADR 0085](adr/0085-one-item-for-native-and-sso-login.md#amendment-2026-12-25-a-button-that-names-no-provider)).
 On a signed-in page, a polite live region without a role of its own that holds
 one of those buttons, the modal or main itself or a region inside it, is read as

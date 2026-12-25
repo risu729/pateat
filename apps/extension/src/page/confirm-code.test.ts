@@ -44,6 +44,14 @@ describe("the code field of a page after the login", () => {
     expect(page(inner)).toBeUndefined();
   });
 
+  it("is a number input its label names a code, never one for an amount of things", () => {
+    const quantity = `<label>数量 <input id="quantity" type="number"></label>`;
+    expect(page(`${said}${quantity}`)).toBeUndefined();
+    expect(
+      page(`${said}<label>認証コード <input id="code" type="number"></label>${quantity}`)?.input.id,
+    ).toBe("code");
+  });
+
   it.each([
     ["a transfer in the heading", { heading: "振込内容の確認" }, ""],
     ["an order in the button", { button: "注文を確定する" }, ""],

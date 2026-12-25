@@ -74,6 +74,7 @@ function judgedTextInput(input: SecretInput): boolean {
   const mode = input.getAttribute("inputmode")?.trim().toLowerCase();
   const maxLength = input.maxLength ?? -1;
   if (input.type === "tel") return judgedTelInput(input);
+  if (input.type === "number") return judgedNumberInput(input);
   return (
     input.type === "text" &&
     (mode === undefined ||
@@ -103,6 +104,15 @@ export function judgedTelInput(input: SecretInput): boolean {
     !autocompleteTokens(input).some((token) => describedTokens.has(token))
   );
 }
+
+/**
+ * A number input whose `autocomplete` names no token the page's description shows, as the
+ * service's `judgedCodeInput` reads one (ADR 0027 amendment of 2026-12-25): a `totp` or
+ * `sent-code` handler's code may go in, as Qiita's `<input type="number" id="otp_code">`.
+ * Its `maxlength`, which HTML ignores there and the description leaves out, says nothing.
+ */
+const judgedNumberInput = (input: SecretInput): boolean =>
+  input.type === "number" && !autocompleteTokens(input).some((token) => describedTokens.has(token));
 
 /** The `autocomplete` tokens that mark a sign-in or code field, which no detail fills. */
 const signInTokens = ["username", "email", "current-password", "new-password", "one-time-code"];
@@ -135,9 +145,8 @@ export function maskedSecret(secret: LoginSecretKind | undefined): boolean {
  * Secret values go only where a login form expects them, so a recipe cannot place a
  * password in a search box or comment field. A TOTP code may also use a short numeric
  * field, a text input that declares no `maxlength` or one of 6 to 10 (`judgedTextInput`),
- * a tel input that declares none (`judgedTelInput`), or one box of a code split into one
- * input per character ({@link boxInput}),
- * and a Hidden custom field may use a password input or a short numeric field
+ * a tel input that declares none (`judgedTelInput`), a number input, or one box of a code
+ * split into one input per character ({@link boxInput}), and a Hidden custom field may use a password input or a short numeric field
  * (for example a PIN), never a plain text input. A personal detail (ADR 0061) goes into
  * a text, tel or number input, a split date's part also into a single-choice select, a
  * secret question's answer into a text or password input, a card's security code into a

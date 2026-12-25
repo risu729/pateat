@@ -71,6 +71,11 @@ describe("secret input rule", () => {
     ["otp", input({ maxLength: 6, autocomplete: "username" }), false],
     ["otp", input({ type: "email" }), false],
     ["otp", longTel, false],
+    // A number input, as Qiita's code input, whatever its `maxlength`, which HTML ignores
+    // there (ADR 0027 amendment of 2026-12-25).
+    ["otp", input({ type: "number" }), true],
+    ["otp", input({ type: "number", maxLength: 20, autocomplete: "off" }), true],
+    ["otp", input({ type: "number", autocomplete: "tel" }), false],
     // A numeric text input without a maxlength, as HCP Cloud's code input (ADR 0027
     // amendment of 2026-11-07), and a tel input without one, as Zenn's mailed code's
     // (ADR 0092 amendment of 2026-12-18); the judge's answer names it a code field.

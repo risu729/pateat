@@ -3386,3 +3386,34 @@ ends, so they choose it again.
 
 Logs: `login.attempt` with the reason `watch-renewed` when the second watch
 starts. Tested with synthetic pages; not yet checked on KrisFlyer.
+
+## Amendment 2026-12-25: a number input as the judged code field
+
+**Problem.** Qiita asks for the authenticator app's code in
+`<input type="number" name="otp_code" id="otp_code" pattern="\d*">`
+([#2422](https://github.com/risu729/pateat/issues/2422)). The judge named the
+`totp` handler and the service dropped it (`not-code-field`): `isCodeField`
+needs a `maxlength` of 1 to 10, which HTML ignores on a number input and the
+page's description leaves out, and `judgedCodeInput` took text and tel inputs
+only.
+
+**Decision** (by an agent). `judgedCodeInput` also takes a number input whose
+`autocomplete` names nothing but `off`. As for a text or tel input
+without `maxlength`, only the judge's naming makes it a code field: a page that
+shows one is no code page, as it may ask for a quantity or a year. The
+extension's fill rule (`acceptsSecret`) takes the same inputs. It holds for a
+`totp` and a `sent-code` handler.
+
+- A code that starts with 0 keeps its zeros: a number input's value is the text
+  typed.
+- Beside a text or tel input that only the judge may name, a number input now
+  counts as another one (`soleJudgedInput`, `several-code-fields`), also where
+  both stand outside any form.
+- On a page after the login
+  ([ADR 0035](0035-page-kinds-per-site.md#amendment-2026-12-25-a-code-sent-to-the-person-after-the-login))
+  no judge names the field: a number input whose own label or placeholder names
+  a one-time code takes a sent code there, as a text input does.
+- Changing `judgedCodeInput` changes the digest of a judged page's inputs, so a
+  page dropped before is judged again.
+
+Tested with synthetic pages; not yet checked on Qiita.
