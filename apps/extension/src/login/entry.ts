@@ -49,28 +49,32 @@ const namedValues = (url: URL) =>
   [...url.searchParams.values()].filter((value) => value.startsWith("/") || parse(value));
 
 /**
- * Whether a query value of the page's URL names another path of its own site, which shows
- * the site sent the visitor there to sign in first (ADR 0031, owner 2026-10-12 06:53 UTC):
- * a value that {@link namedValues} reads and that leads to an `https:` URL (or `http:` from
- * an `http:` page) on the site whose path is neither `/` nor the page's own. A value counts only when every reading of it, on
- * its own and resolved against the page, is such a URL: `https:evil.example/x` is a
- * path of the page resolved against it, but another host on its own. A manual logout that
- * lands on the bare top page has none.
+ * What a query value of the page's URL names on its own site, which shows the site sent the
+ * visitor there to sign in first (ADR 0031, owner 2026-10-12 06:53 UTC): a value that
+ * {@link namedValues} reads and that leads to an `https:` URL (or `http:` from an `http:`
+ * page) on the site whose path is not the page's own. A value counts only when every reading
+ * of it, on its own and resolved against the page, is such a URL: `https:evil.example/x` is a
+ * path of the page resolved against it, but another host on its own.
+ *
+ * - `path`: another path of the site.
+ * - `top`: only the site's top page (`/`), written as an absolute URL, as
+ *   `ru=https://account.microsoft.com/` (owner 2026-12-25 09:39 UTC). `next=/` is not
+ *   counted, since ordinary pages carry it too.
+ *
+ * A manual logout that lands on the bare top page names neither.
  */
-export function namesReturnPath(page: URL, onSite: OnSite): boolean {
-  return namedValues(page).some((value) => {
+export function returnTarget(page: URL, onSite: OnSite): "path" | "top" | undefined {
+  const named = namedValues(page).flatMap((value) => {
     const targets = readings(value, page);
-    return (
-      targets.length > 0 &&
-      targets.every(
-        (target) =>
-          webScheme(target, page) &&
-          onSite(target) &&
-          target.pathname !== "/" &&
-          target.pathname !== page.pathname,
-      )
+    const tops = targets.filter((target) => target.pathname === "/").length;
+    const counts = targets.every(
+      (target) => webScheme(target, page) && onSite(target) && target.pathname !== page.pathname,
     );
+    if (targets.length === 0 || !counts) return [];
+    if (tops === 0) return ["path" as const];
+    return tops === targets.length && parse(value) ? ["top" as const] : [];
   });
+  return named.includes("path") ? "path" : named[0];
 }
 
 /** Why a link's parsed `href` may not be pressed or shown to the model (ADR 0031). */

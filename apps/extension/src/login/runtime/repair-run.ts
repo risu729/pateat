@@ -492,7 +492,7 @@ export async function repairChooser(
 
 /**
  * Sends a generated entry recipe's page for repair (ADR 0041 section 6) when its link no
- * longer shows on a page the site sent the visitor to before signing in (`namesReturnPath`,
+ * longer shows on a page the site sent the visitor to before signing in (`returnTarget`,
  * which the press checked first), as an entry page. A load answered outside 2xx is not sent.
  */
 export async function repairEntry(

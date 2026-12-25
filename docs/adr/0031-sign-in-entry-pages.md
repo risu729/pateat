@@ -85,6 +85,9 @@ both"): [a button may be the entry, and the next page may be on another site the
 same item matches](#amendment-2026-12-25-buttons-and-the-items-other-sites), and
 [a control may open the sign-in form in place, also where a recipe starts](#amendment-2026-12-25-a-control-that-opens-the-form-in-place).
 
+Amended on 2026-12-25 (owner, 09:39 UTC):
+[a URL that names only the site's top page counts too](#amendment-2026-12-25-a-url-that-names-only-the-top-page).
+
 Date: 2026-10-12
 
 ## Context
@@ -711,3 +714,40 @@ Limits:
 Rejected: a member of the login recipe for the control in front of its first
 step. The form is generated while it is open, when the control may be gone, and
 the entry has the conditions and the block a press by itself needs.
+
+## Amendment 2026-12-25: a URL that names only the top page
+
+Asked by the owner on 2026-12-25 (09:39 UTC,
+[#2350](https://github.com/risu729/pateat/issues/2350)). Signed out,
+`https://account.microsoft.com/` leads to `/account` with
+`https://account.microsoft.com/` as the page to return to in `ru`. Nothing was
+pressed there, since a value naming `/` did not count, while
+`https://account.microsoft.com/profile` was pressed.
+
+A query value that names only the top page of the site (`/`) now counts as a
+page to return to, under these conditions:
+
+- **The page itself is not at `/`.** The bare top page is still never pressed,
+  whatever its query says.
+- **The value is an absolute URL.** `?next=/` and `?redirect=//site/` do not
+  count, since ordinary pages carry such values and each would cost a model
+  call.
+- **The tab holds no attempt record of a vault item that matches the page**
+  (`site-record`). The record's site alone does not tell: a Microsoft login runs
+  on `live.com`, another registrable domain than the page's. A record whose
+  vault cannot tell, as while it is locked, counts too. An account switch
+  skips this check, as it skips the one by site.
+
+Every other condition holds as for a URL that names another path, for sending
+the page, pressing its entry and repairing it. A URL that names another path as
+well is read as before.
+
+This gives up a part of the rule that a manual logout is not undone. A logout
+that the site sends to such a URL, as `/account?ru=https://site/`, is followed
+by a press when the tab holds no such record: after a login by hand, or one that
+another tab did. A pause of the site prevents it, as on a site whose logout
+lands on its login form ([ADR 0062](0062-log-in-again-after-a-logout.md)). Where
+Microsoft's own logout lands was not checked.
+
+Rejected: pressing on the bare top page too. Nothing there tells a visit from a
+logout.

@@ -1,4 +1,4 @@
-import { namesReturnPath } from "../entry";
+import { returnTarget } from "../entry";
 import { sameSiteAs, rawPath, logCode } from "./steps";
 import {
   entryClaim,
@@ -114,7 +114,7 @@ export async function offerPage(
   const plain = plainSignIn(ctx);
   const shownList = !plain && ctx.list?.path === ctx.live.path ? ctx.list : undefined;
   const listing = shownList && (shownList.names || !shownList.missed) ? shownList : undefined;
-  // A page whose URL names another path of its site may be sent as a sign-in entry
+  // A page whose URL names a page of its site to return to may be sent as a sign-in entry
   // once no sign-in input showed (ADR 0031); a list of accounts goes first.
   // A frame's page is never one: an entry's press leads the tab's page (ADR 0086). Nor
   // is a page that only fills, which never presses the entry it would pay to generate
@@ -123,7 +123,7 @@ export async function offerPage(
     offer &&
     ctx.document.frameId === 0 &&
     !entryPast(rt, ctx.live) &&
-    (namesReturnPath(new URL(ctx.live.url), sameSiteAs(ctx.live.url)) ||
+    (returnTarget(new URL(ctx.live.url), sameSiteAs(ctx.live.url)) !== undefined ||
       (await switchingTab(rt, ctx.live))) &&
     !(await passiveSignIn(rt, ctx.live));
   if (rt.documents.get(ctx.key) !== ctx.live) return refused("stale-document");
