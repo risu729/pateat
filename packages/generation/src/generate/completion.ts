@@ -585,6 +585,15 @@ export async function judgeCompletion(
       handlers.push({ kind: "authenticator", kept: false, reason: stop ? "stop" : "beside" });
     else if (judgement.authenticator)
       keep({ kind: "authenticator", target: judgement.authenticator });
+    // A choice of a mailed code (ADR 0092 amendment of 2026-12-25) is a login's without a
+    // password, so only a `sent` login's page keeps one.
+    if (judgement.emailCode && (stop || beside || route !== "sent"))
+      handlers.push({
+        kind: "email-code",
+        kept: false,
+        reason: stop ? "stop" : beside ? "beside" : "not-sent-route",
+      });
+    else if (judgement.emailCode) keep({ kind: "email-code", target: judgement.emailCode });
     // Nor a page that asks where to send a code (ADR 0092 amendment of 2026-12-24).
     if (judgement.codeDestination && (stop || beside))
       handlers.push({ kind: "code-destination", kept: false, reason: stop ? "stop" : "beside" });

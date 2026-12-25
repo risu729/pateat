@@ -13,6 +13,7 @@ export type JudgeExpected = {
   passkeyButton?: string | null;
   passwordButton?: string | null;
   authenticatorButton?: string | null;
+  emailCodeButton?: string | null;
   /** `codeDestination`'s button, and the channel it must name with it. */
   destinationButton?: string | null;
   destinationChannel?: "email" | "sms";
@@ -121,6 +122,9 @@ export function withObservedIds(testCase: JudgeCase): JudgeCase {
       ...(expected.authenticatorButton === undefined
         ? {}
         : { authenticatorButton: detail(expected.authenticatorButton) }),
+      ...(expected.emailCodeButton === undefined
+        ? {}
+        : { emailCodeButton: detail(expected.emailCodeButton) }),
       ...(expected.destinationButton === undefined
         ? {}
         : { destinationButton: detail(expected.destinationButton) }),

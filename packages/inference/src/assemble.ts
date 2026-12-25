@@ -1,5 +1,6 @@
 import {
   codeDestinationRefusal,
+  emailCodeRefusal,
   codeInputByName,
   detailFieldInputs,
   detailInputRefusal,
@@ -414,6 +415,11 @@ export type HandlerRejection =
    * does not only go on (`codeDestinationRefusal`, ADR 0092 amendment of 2026-12-24).
    */
   | "not-code-destination"
+  /**
+   * An `email-code` handler's button does not take a mailed code as the way to confirm the
+   * sign-in (`emailCodeRefusal`, ADR 0092 amendment of 2026-12-25).
+   */
+  | "not-email-code"
   /** The recipe already has a handler of this kind on that path. */
   | "duplicate"
   /** The result breaks the recipe contract, such as its handler bound. */
@@ -425,7 +431,8 @@ export type HandlerRejection =
  * for its button that goes on to the password (ADR 0048), an `authenticator` handler for
  * its button that goes on to an authenticator app's code (ADR 0081), a `code-destination`
  * handler for the button or link that goes on from the page that asks where to send a code
- * (ADR 0092 amendment of 2026-12-24), or a `totp` handler for its
+ * (ADR 0092 amendment of 2026-12-24), an `email-code` handler for the button that takes a
+ * mailed code (its amendment of 2026-12-25), or a `totp` handler for its
  * TOTP code field and the button that submits it, or the field alone on a page that
  * shows no button for it (ADR 0027 amendment of 2026-10-23). The route's steps
  * are kept as they are, so a running login can take the result over (`extendsRecipe`).
@@ -438,9 +445,12 @@ export type HandlerRejection =
  */
 export function addHandler(
   base: LoginRecipe,
-  page: Pick<LoginObservation, "origin" | "path" | "candidates" | "headings" | "title">,
+  page: Pick<
+    LoginObservation,
+    "origin" | "path" | "candidates" | "headings" | "title" | "nearButtons"
+  >,
   handler:
-    | { kind: "passkey" | "password" | "authenticator"; target: LoginTarget }
+    | { kind: "passkey" | "password" | "authenticator" | "email-code"; target: LoginTarget }
     | { kind: "code-destination"; target: LoginTarget; channel: "email" | "sms" }
     | { kind: "totp"; field: LoginFieldTarget; target?: LoginTarget | undefined }
     | {
@@ -558,6 +568,11 @@ export function addHandler(
     // The judge's checks, again (ADR 0092 amendment of 2026-12-24).
     if (handler.kind === "code-destination" && codeDestinationRefusal(page, button))
       return { ok: false, reason: "not-code-destination" };
+    if (handler.kind === "email-code") {
+      // Only a login without a password chooses it (ADR 0092 amendment of 2026-12-25).
+      if (!recipeHasRoute(base, "sent")) return { ok: false, reason: "no-sent-route" };
+      if (emailCodeRefusal(page, button)) return { ok: false, reason: "not-email-code" };
+    }
     if (
       [...routeTargets(base, page.path), ...others].some((element) =>
         sameTarget(element, handler.target),

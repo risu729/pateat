@@ -12,6 +12,7 @@ import {
 } from "../page/code-destination";
 import { pageChange } from "../page/page-change";
 import { authenticatorChoice } from "../page/authenticator-choice";
+import { emailCodeButton } from "../page/email-code-choice";
 import { unreadyForm } from "../page/fill-checks";
 import { clickDestinations } from "../page/form-destination";
 import { listChoice } from "../page/account-list";
@@ -75,6 +76,10 @@ export async function clickStep(native: NativeStep, step: Extract<LoginStep, { k
     // Likewise an `authenticator` handler's button whose text no longer names an
     // authenticator app's code (ADR 0081).
     if (command.authenticatorChoice && !authenticatorChoice(target))
+      return fail("structural-mismatch", "target-missing");
+    // And an `email-code` handler's while its page still offers a mailed code (ADR 0092
+    // amendment of 2026-12-25).
+    if (command.emailCodeChoice && emailCodeButton(document, step.target) !== target)
       return fail("structural-mismatch", "target-missing");
     element = target;
   }
@@ -212,16 +217,18 @@ async function sendCode(
     return page && !("miss" in page) ? page : undefined;
   };
   let page = read();
-  while (page && chooseDestination(page.radio)) {
+  // A page without a radio button has nothing to choose (amendment of 2026-12-25).
+  const chosen = (now: typeof page) => now !== undefined && now.radio?.checked !== false;
+  while (page && (!page.radio || chooseDestination(page.radio))) {
     // The page may have changed under the choice's own handlers.
     page = read();
-    if (page?.radio.checked && takesClick(page.control)) break;
+    if (page && chosen(page) && takesClick(page.control)) break;
     // oxlint-disable-next-line no-await-in-loop -- each wait ends at the page's next change
     await pageChange(document, until, stop);
     if (!going()) return;
     page = read();
   }
-  if (!page?.radio.checked || !takesClick(page.control)) return;
+  if (!page || !chosen(page) || !takesClick(page.control)) return;
   const { control } = page;
   const before = answersShown(document);
   if ((await pressElement(control, going)) !== "clicked") return;

@@ -879,6 +879,39 @@ export function registerJudgementQuotaHandlerCases({
         { kind: "link", path: "/login/link-or-code" },
       ]);
       expect(JSON.stringify(linkOrCode.change.recipe)).not.toContain("opened-link");
+      // A page that asks how to confirm the sign-in, and the one that sends the code (ADR 0092
+      // amendment of 2026-12-25): each keeps its button, on a `sent` login only.
+      const asked = async (named: "sent" | "password", revision: number, reply: object) => {
+        state.replies.push(judgeReply({ decision: "challenge", ...reply }));
+        const mails = "emailCodeButton" in reply;
+        const response = await post(device, `/v1/recipes/${first.change.recipeId}/completion`, {
+          version: 1,
+          slots: [],
+          revision,
+          route: named,
+          observation: {
+            ...observation(mails ? `/login/method-${named}` : "/login/send", [
+              element("go", "button", mails ? "Verify by email" : "Send code"),
+              element("other", "button", mails ? "Verify by phone" : "Back"),
+            ]),
+            nearButtons: ["We'll send a verification code to your email address"],
+          },
+        });
+        const { change } = (await response.json()) as { change?: { recipe: never } };
+        return change && route(change.recipe).handlers?.at(-1);
+      };
+      expect(await asked("password", 3, { emailCodeButton: "go" })).toBeUndefined();
+      expect(await asked("sent", 3, { emailCodeButton: "go" })).toEqual({
+        kind: "email-code",
+        path: "/login/method-sent",
+        target: { by: "id", value: "go" },
+      });
+      const destination = { codeDestination: { button: "go", channel: "email" } };
+      expect(await asked("sent", 4, destination)).toMatchObject({
+        kind: "code-destination",
+        path: "/login/send",
+        channel: "email",
+      });
     });
   });
 }

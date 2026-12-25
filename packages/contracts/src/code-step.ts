@@ -36,7 +36,7 @@ export function namesCodeInput(texts: readonly string[]): boolean {
 /** Words that ask to type it in: 入力; `enter`, `type` or `input`. */
 const enterWords = /入力|\b(?:enter|type|input)\b/iu;
 /** Words that say it is sent: 送付, 送信, 送り, 送る, 受取, 受け取, 受信 or 通知; and theirs. */
-const sendWords =
+export const sendWords =
   /送[付信りる]|受け?取|受信|通知|\b(?:send|sent|sending|receive|get|deliver|delivery)\b/iu;
 /**
  * Words that ask to choose: 選択, 選ん, 選び or 選ぶ; `choose`, `select`, `pick`, `where`, or
@@ -46,7 +46,7 @@ const sendWords =
 const chooseWords =
   /選[択んびぶ]|\b(?:choose|select|pick|where|how\s+(?:would|do|should|can)\s+(?:you|we))\b/iu;
 /** Words that make it another task: changing, setting up, applying for or explaining it. */
-const otherTaskWords =
+export const otherTaskWords =
   /変更|設定|申し?込|発行|停止|解除|案内|について|とは|入力方法|ヘルプ|\b(?:changes?|changing|set\s*up|setup|settings?|manage|enable|disable|preferences|about|learn)\b/iu;
 
 /**
@@ -65,7 +65,7 @@ export function codeHeading(text: string): "enter" | "destination" | undefined {
 }
 
 /** Words of a page or question about a payment, an order or the account, not a sign-in. */
-const otherPurposeWords =
+export const otherPurposeWords =
   /振り?込|送金|出金|入金|決済|支払|購入|注文|取引|解約|退会|申し?込|変更|\b(?:transfers?|payments?|pay|purchases?|orders?|withdraw\w*|transactions?|checkout|chang(?:e|ing)|updat(?:e|ing))\b/iu;
 
 /**
@@ -163,29 +163,3 @@ export function codeWasSent(recipe: LoginRecipe, source: CodeSource | "" | undef
 /** Whether the recipe chooses on a page of its own where its code goes ({@link codeWasSent}). */
 export const choosesCodeDestination = (recipe: LoginRecipe) =>
   (recipe.handlers ?? []).some((handler) => handler.kind === "code-destination");
-
-/**
- * Whether the page does not ask where to send a sign-in's one-time code, or its button or
- * link does not only go on (ADR 0092 amendment of 2026-12-24): checked on the judged page
- * before the service learns a `code-destination` handler. The button's label and its text
- * locator, whichever it has, must both go on ({@link goesOnToCode}), and the page must take
- * no code itself.
- */
-export function codeDestinationRefusal(
-  page: Pick<LoginObservation, "candidates" | "headings" | "title">,
-  button: ObservedCandidate,
-): boolean {
-  if ((button.role !== "button" && button.role !== "link") || button.overlaid) return true;
-  const texts = [
-    button.label,
-    button.target.by === "text" ? button.target.value : undefined,
-  ].filter((text) => text !== undefined);
-  return (
-    !asksForCodeDestination(page.headings ?? [], page.title) ||
-    texts.length === 0 ||
-    !texts.every(goesOnToCode) ||
-    page.candidates.some((candidate) =>
-      ["text", "tel", "number", "password", "email", "select"].includes(candidate.role),
-    )
-  );
-}

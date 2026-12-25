@@ -31,7 +31,9 @@ import { detailFieldSchema, detailFieldInputs } from "./details";
  * the person by email or SMS into `field` and clicks `target`, as `totp` does (ADR 0092);
  * `code-destination` presses the button of a page that asks where to send such a code, which
  * goes on to the page that asks for it, once the page's one address or number is chosen
- * (ADR 0092 amendment of 2026-12-24);
+ * (ADR 0092 amendment of 2026-12-24); `email-code` clicks a button such as "Verify by email"
+ * on a page that asks how to confirm a sign-in without a password, which sends a code or goes
+ * on to the page that does (its amendment of 2026-12-25);
  * `detail` fills one of its inputs with a personal detail of a linked item and clicks
  * `target` (ADR 0061); `link` is a page that says a sign-in link was sent by email, after
  * the `sent` route's press, also one that takes a code the opened link shows: it has no
@@ -41,6 +43,7 @@ export const loginHandlerSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("passkey"), path, target: loginTargetSchema }),
   v.strictObject({ kind: v.literal("password"), path, target: loginTargetSchema }),
   v.strictObject({ kind: v.literal("authenticator"), path, target: loginTargetSchema }),
+  v.strictObject({ kind: v.literal("email-code"), path, target: loginTargetSchema }),
   v.pipe(
     v.strictObject({
       kind: v.literal("totp"),
@@ -623,7 +626,7 @@ const routeRules: readonly (readonly [(recipe: RouteBody) => boolean, string])[]
     "The code field or a detail handler's element is a route step target, or a route slot is named as a detail handler's",
   ],
   // A `password` handler's button leads to the password a route step types, and an
-  // `authenticator` or `code-destination` handler's to the code page after the sign-in form:
+  // `authenticator`, `email-code` or `code-destination` handler's to the code page after it:
   // none is a route step's own element on its path (ADR 0048, ADR 0081, ADR 0092).
   [
     (recipe) =>
@@ -631,6 +634,7 @@ const routeRules: readonly (readonly [(recipe: RouteBody) => boolean, string])[]
         (handler) =>
           (handler.kind === "password" ||
             handler.kind === "authenticator" ||
+            handler.kind === "email-code" ||
             handler.kind === "code-destination") &&
           variantsOf(recipe).some((variant) =>
             variant.steps.some(
@@ -642,7 +646,7 @@ const routeRules: readonly (readonly [(recipe: RouteBody) => boolean, string])[]
             ),
           ),
       ),
-    "A password, authenticator or code destination handler's button is a route step target",
+    "A password, authenticator, email code or code destination handler's button is a route step target",
   ],
   // Only a `code-destination` handler's press sends a code (ADR 0092).
   [

@@ -3,7 +3,6 @@ import {
   agreesToSend,
   asksForCode,
   asksForCodeDestination,
-  codeDestinationRefusal,
   codeHeading,
   codeWasSent,
   declinesToSend,
@@ -12,6 +11,7 @@ import {
   namesCodeInput,
   observationAsksForCode,
 } from "./code-step";
+import { codeDestinationRefusal } from "./email-code";
 import type { LoginRecipe } from "./login/route-schema";
 import type { LoginObservation } from "./observation";
 

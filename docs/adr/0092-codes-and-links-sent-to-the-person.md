@@ -1844,3 +1844,75 @@ The rest is an agent's choice within the approved proposal:
   no other tab of the site logs in by itself.
 
 Tested with synthetic pages and unit tests only; not yet checked on V Point.
+
+## Amendment 2026-12-25: a choice of method and a button that sends
+
+**Problem.** After V Point's first page (the amendment before this one, checked
+in the owner's Chrome on 2026-12-25 at 09:32 UTC) come two more pages. Neither
+has a heading element or a radio button.
+
+- 「認証方法選択」 has the buttons 「Eメールで認証する」 (under it:
+  「登録されているメールアドレスに認証コードが送信されます」),
+  「電話で認証する」 and 「戻る」. No handler fitted it.
+- 「確認コード送付」 says 「以下のメールアドレスに認証コードが送信されます」
+  over one masked address and has 「認証コードを送信する」 and 「戻る」. The
+  judge named the button (`codeDestination`), and the service refused it: no
+  heading asks where to send the code.
+
+**Decision** (owner, 2026-12-25 05:07:30 UTC, the same card as the amendment
+before: go on automatically up to typing the mailed code). A login without a
+password that Pateat took past its first page chooses the mail, presses the
+button that sends the code, and types the code that arrives. Each such login
+makes the site send one mail.
+
+The rest is an agent's choice within that decision.
+
+**The choice of method** is a handler of its own, a click that advances:
+
+```json
+{ "kind": "email-code", "path": "/tm/pc/login/STKIp0002011.do",
+  "target": { "by": "text", "value": "Eメールで認証する" } }
+```
+
+- The judge names it (`emailCodeButton`). The service keeps it only from a page
+  of a `sent` login, and the extension checks the live page again when it enters
+  the handler and in the task of the press (`email-code-choice`).
+- The button's whole text, hidden text and accessible name included, must be one
+  that takes a mailed code (`namesEmailCode`): 「メールで認証」, "Verify by
+  email", "Email me a code". A bare "Email", a link sent by email, an address to
+  confirm or change, and a button that also names the phone are none.
+- It must be the only such button. The page's texts must name a one-time code
+  and no payment, order, change, registration or reset. The page shows no field,
+  no amount and no dialog in front.
+- Only a login on the `sent` route that pressed the route's button enters it, in
+  the tab's own page on the recipe's origin, once. A login that typed a password
+  leaves the page to the person, as before.
+- The press may itself send the code, so it needs the login's wait
+  (`no-code-wait` otherwise), as a `code-destination` handler does.
+
+**The button that sends** stays a `code-destination` handler, with two changes:
+
+- A page whose headings do not ask where the code goes also counts when one of
+  its sentences says it (`saysWhereCodeGoes`) and the button's own text says
+  that it sends a code (`sendsCode`): 「認証コードを送信する」 or "Send code",
+  never 「次へ」 or 「送信」. A sentence about a code already sent, one that did
+  not come or a change does not count.
+- Such a page needs no radio button when it offers nothing to choose: one button
+  that sends, at most one address, and no list. Two radio buttons are still the
+  person's.
+
+A login that pressed the `sent` route's button may now enter the handler, not
+only one that typed its password. The second change also holds after a password,
+where the owner had already decided that Pateat sends the code when a page
+offers one address (2026-12-24).
+
+**Known limits.**
+
+- A site that offers only a text message or a call is left to the person.
+- The page is read by its words, in Japanese and English. A page with other
+  words is left to the person.
+- An address or number the page does not show cannot be compared with the
+  item's.
+
+Tested with synthetic pages modelled on the two pages as they were read, unit
+and browser tests only. The last page, which takes the code, was not read.

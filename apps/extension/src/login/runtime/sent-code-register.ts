@@ -27,12 +27,16 @@ import type { Execution } from "./types";
 
 /**
  * The channel a login's wait asks for: the one every `sent-code` and `code-destination`
- * handler of the recipe names, else `any`; undefined for a recipe without one.
+ * handler of the recipe names, email for an `email-code` one, else `any`; undefined for a recipe without one.
  */
 export function sentCodeChannel(recipe: LoginRecipe): "email" | "sms" | "any" | undefined {
   const channels = new Set(
     (recipe.handlers ?? []).flatMap((handler) =>
-      handler.kind === "sent-code" || handler.kind === "code-destination" ? [handler.channel] : [],
+      handler.kind === "email-code"
+        ? ["email" as const]
+        : handler.kind === "sent-code" || handler.kind === "code-destination"
+          ? [handler.channel]
+          : [],
     ),
   );
   if (!channels.size) return undefined;
