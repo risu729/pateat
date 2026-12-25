@@ -125,6 +125,8 @@ export type SsoWork = {
   /** Why `cancelSso` ended the flow, for a completion that was being written meanwhile. */
   endReason?: string;
   timer?: ReturnType<typeof setTimeout>;
+  /** Reads an RP page that proves nothing before the IdP was seen once more (`settleReturn`). */
+  settling?: ReturnType<typeof setTimeout>;
   /**
    * The flow's SSO mapping, read from the vault once for what it was read under and kept
    * in memory only, with the flow (`ssoMapping`, ADR 0026 amendment of 2026-11-22).

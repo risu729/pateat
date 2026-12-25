@@ -42,7 +42,8 @@ import { ssoObservation, inspectSsoTarget, withSignInLinks } from "./entry";
 import { learnSsoEntry, ssoEntryReaches, ssoEntryReachesOther } from "./learned-entries";
 import { detachChild, pauseNativeChild, releaseChild } from "./child";
 import { SSO_FLOW_MS, reconnectLeft, ssoReturnMoved } from "./moved";
-import { cancelled, returned, signedIn, username } from "./return";
+import { cancelled, returned, signedIn, username, whileReading } from "./return";
+import { settleReturn } from "./settle";
 import { DocumentGone } from "../document-gone";
 import type { AdmitContext } from "../admit-context";
 import type { Readiness } from "../types";
@@ -107,6 +108,7 @@ export function cancelSso(
   work.endReason = reason;
   work.abort.abort();
   clearTimeout(work.timer);
+  clearTimeout(work.settling);
   rt.sso.flows.delete(tabId);
   rt.sso.native.delete(tabId);
   holdInterrupted(rt, tabId, work);
@@ -132,7 +134,8 @@ export function cancelSso(
  * Whether a tab's SSO flow only waits on this RP page, so the person's **Log in now** may
  * end it (ADR 0026, ADR 0088): its entry was spent and the tab came back, or its IdP login
  * finished, and nothing is in flight. An operation being written or pressed, the flow's
- * own step and an admission of the tab's top page still under way keep the request out.
+ * own step, a reading of the RP page and an admission of the tab's top page still under way
+ * keep the request out.
  */
 export function ssoWaiting(rt: Runtime, live: LiveDocument, record: LoginAttemptMetadata) {
   const work = rt.sso.flows.get(live.document.tabId);
@@ -140,6 +143,7 @@ export function ssoWaiting(rt: Runtime, live: LiveDocument, record: LoginAttempt
     work !== undefined &&
     !work.ended &&
     !work.busy &&
+    !work.reading &&
     work.parent?.id === record.id &&
     live.document.frameId === 0 &&
     ssoReturnOrigin(work, live.document.origin) &&
@@ -482,6 +486,17 @@ async function unconfirmedReturn(rt: Runtime, ctx: AdmitContext, work: SsoWork, 
   await work.closing;
   return admitAsksAgain(rt, ctx, work);
 }
+/**
+ * One RP page is read at a time: a page that announced again meanwhile, as after its URL
+ * changed in place, is read after it, as it then shows.
+ */
+async function afterReading(rt: Runtime, ctx: AdmitContext, work: SsoWork) {
+  await work.reading;
+  if (signedIn(work)) return { ok: false as const, reason: "sso-completed" };
+  return rt.documents.get(ctx.key) === ctx.live
+    ? ssoAdmit(rt, ctx)
+    : { ok: false as const, reason: "stale-document" };
+}
 export async function ssoAdmit(rt: Runtime, ctx: AdmitContext): Promise<Readiness | undefined> {
   await rt.sso.loaded;
   const work = rt.sso.flows.get(ctx.document.tabId);
@@ -616,6 +631,7 @@ export async function ssoAdmit(rt: Runtime, ctx: AdmitContext): Promise<Readines
       // return. It completes only on the page's own evidence, with no judge, and without
       // it the flow waits, as an RP page on the way to the IdP does.
       if (!original && work.phase === "entering-idp" && work.operation?.stage === "spent") {
+        if (work.reading) return afterReading(rt, ctx, work);
         const pressed = pressedEntry(work);
         // An entry pressed for its label alone and never seen at the mapped origin may
         // have gone to another provider that answered by a redirect alone, as an IdP with
@@ -623,7 +639,9 @@ export async function ssoAdmit(rt: Runtime, ctx: AdmitContext): Promise<Readines
         // IdP signed in, so the flow neither completes nor learns it; any other RP page,
         // as an interstitial on the way to the IdP, waits as for any press (ADR 0085,
         // amended 2026-11-18).
-        const result = await returned(rt, work, ctx.live, true, pressed?.labeled);
+        const result = await whileReading(work, () =>
+          returned(rt, work, ctx.live, true, pressed?.labeled),
+        );
         if (result === "evidence") {
           cancelSso(rt, ctx.document.tabId, "sso-idp-unseen");
           return ctx.refuse("sso-idp-unseen");
@@ -638,6 +656,8 @@ export async function ssoAdmit(rt: Runtime, ctx: AdmitContext): Promise<Readines
         // site shows its sign-in again, so the flow ends rather than waiting for nothing.
         if (result === "refused")
           return unconfirmedReturn(rt, ctx, work, await ssoAsksAgain(rt, ctx, work));
+        // One the site's own way to its IdP soon leaves, and one that stays is read once more.
+        settleReturn(rt, work, ctx.live);
         return ctx.refuse("sso-in-progress");
       }
       // Before that no RP page is the return: the original page waits while its entry is
@@ -652,28 +672,16 @@ export async function ssoAdmit(rt: Runtime, ctx: AdmitContext): Promise<Readines
       cancelSso(rt, ctx.document.tabId, "sso-abandoned");
       return ctx.refuse("sso-abandoned");
     }
-    // One RP page is read at a time: a page that announced again meanwhile, as after its
-    // URL changed in place, is read after it, as it then shows.
-    if (work.reading) {
-      await work.reading;
-      if (signedIn(work)) return { ok: false as const, reason: "sso-completed" };
-      return rt.documents.get(ctx.key) === ctx.live
-        ? ssoAdmit(rt, ctx)
-        : { ok: false as const, reason: "stale-document" };
-    }
+    if (work.reading) return afterReading(rt, ctx, work);
     work.phase = "returning-rp";
-    const reading = Promise.withResolvers<void>();
-    work.reading = reading.promise;
-    let result: Awaited<ReturnType<typeof returned>>;
-    let asks = false;
-    try {
+    const { result, asks } = await whileReading(work, async () => {
       await detachChild(rt, work);
-      result = await returned(rt, work, ctx.live);
-      asks = result === "refused" && (await ssoAsksAgain(rt, ctx, work));
-    } finally {
-      delete work.reading;
-      reading.resolve();
-    }
+      const read = await returned(rt, work, ctx.live);
+      return {
+        result: read,
+        asks: read === "refused" && (await ssoAsksAgain(rt, ctx, work)),
+      };
+    });
     if (result === "completed") return { ok: false as const, reason: "sso-completed" };
     if (result === "refused") return unconfirmedReturn(rt, ctx, work, asks);
     if (result === "unscoped")

@@ -7105,7 +7105,12 @@ it is still the page read; one that moved meanwhile is read again where it went
 (`rp-return:unscoped`). So do the site's sign-in (a password form, or an
 identifier input that asks for the account: `signInIdentifier`, the page's only
 input to type into or one with a password input in its form), a code or CAPTCHA
-page, and the judge's `rejected`; before the IdP such a page waits. A portal
+page, and the judge's `rejected`; before the IdP such a page waits. Before the
+IdP was seen, an RP page that proves nothing waits too, and is read once more
+when the tab still shows it ten seconds later (`settleReturn`): one that asks
+for no sign-in and is not empty then ends the flow signed in, `unconfirmed`
+([ADR 0026, 2026-12-25](adr/0026-sign-in-through-identity-providers.md#amendment-2026-12-25-a-return-page-that-stays-and-proves-nothing)).
+A portal
 judged while it shows only part of its content ends the flow too, and an RP page
 shown only in an iframe or a canvas waits until `sso-expired` (known limits). An
 RP page that asks for the item's second secret alone ends the flow as well, but

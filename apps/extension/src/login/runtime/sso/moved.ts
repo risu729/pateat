@@ -48,6 +48,16 @@ function reannounce(rt: Runtime, work: SsoWork, tabId: number) {
 }
 
 /**
+ * Whether the flow waits on an RP page it may complete on: one after the IdP, or, once its
+ * entry was pressed, another than the entry's own, as an IdP may show no page (`instant`).
+ */
+const waitsOnReturn = (work: SsoWork) =>
+  ["at-idp", "returning-rp"].includes(work.phase) ||
+  (work.phase === "entering-idp" &&
+    work.operation?.stage === "spent" &&
+    work.live.document.documentId !== work.rpLive.document.documentId);
+
+/**
  * The tab's URL is `url` while the flow waits on an RP page after the IdP: a page that
  * changed its URL in place, as a site's portal routing from its callback to its signed-in
  * page does, is asked to announce again, so it is read as it now shows (ADR 0026,
@@ -60,7 +70,7 @@ export function ssoReturnMoved(rt: Runtime, tabId: number, url: string | undefin
     !work ||
     !live ||
     work.ended ||
-    !["at-idp", "returning-rp"].includes(work.phase) ||
+    !waitsOnReturn(work) ||
     live.document.frameId !== 0 ||
     !ssoReturnOrigin(work, live.document.origin) ||
     url === undefined ||
@@ -125,7 +135,7 @@ export function ssoDescribed(rt: Runtime, document: LoginDocument, token: string
   if (!work || !live || work.watched?.documentId !== document.documentId) return false;
   if (
     !work.ended &&
-    ["at-idp", "returning-rp"].includes(work.phase) &&
+    waitsOnReturn(work) &&
     live.token === token &&
     sameLoginDocument(live.document, document) &&
     ssoReturnOrigin(work, live.document.origin) &&
