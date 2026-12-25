@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("wxt/browser", () => ({ browser: {} }));
-const { destinationWait } = await import("./sent-code");
+const { destinationWait } = await import("./sent-code-register");
 
 // The wait a login needs before it has a site send a code (ADR 0092 amendment of
 // 2026-12-24): one that takes a code of the channel the site sends it by.
@@ -34,6 +34,7 @@ describe("the wait for a code whose destination a login chooses", () => {
       attempts: new Map([["attempt", run]]),
       persisted: new Map(),
       sentCodes: new Map([["attempt", wait]]),
+      firstCodes: new Map(),
       codeWaits: { removeCodeWait, registerCodeWait },
       badge: {},
       settings: { handle: async () => ({ ok: false }) },

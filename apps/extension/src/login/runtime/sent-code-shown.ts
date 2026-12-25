@@ -18,10 +18,13 @@ import type { Runtime } from "./state";
 
 /**
  * Whether the wait still waits for its code: none came yet (`arrived`, which also covers a
- * code the fill is about to type), and it was neither ended, stopped nor typed over.
+ * code the fill is about to type), and it was neither ended, stopped nor typed over. One whose
+ * login knows no code page yet (`first`) is not shown.
  */
 function waiting(wait: SentCodeWait): boolean {
-  return !wait.ended && !wait.arrived && !wait.delivered && !wait.stopped && !wait.typed;
+  return (
+    !wait.first && !wait.ended && !wait.arrived && !wait.delivered && !wait.stopped && !wait.typed
+  );
 }
 
 /** Whether the wait still waits, and neither its end nor the clock slack after it passed. */

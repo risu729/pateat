@@ -22,13 +22,8 @@ import { type LoginReport } from "./report";
 import { detailInput, asksAnotherQuestion, forgetDetail, offerDetails } from "./detail-fill";
 import { popupDetailFill } from "./detail-popup";
 import { allowed } from "./plan-2";
-import {
-  destinationChosen,
-  endPersonsWait,
-  destinationWait,
-  registerSentCode,
-  sentCodeSubmitted,
-} from "./sent-code";
+import { destinationChosen, endPersonsWait, sentCodeSubmitted } from "./sent-code";
+import { destinationWait, registerSentCode } from "./sent-code-register";
 import { watchedCodeKinds } from "./judge";
 import { awaitSentLink } from "./sent-link";
 import type { Runtime } from "./state";

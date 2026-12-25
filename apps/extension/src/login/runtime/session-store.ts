@@ -6,6 +6,7 @@ import { recordKey } from "./steps";
 import { terminal } from "./attempt-state";
 import { dropMethods } from "./methods";
 import { SITE_MOVE_MS, SITE_WAIT_MS, WATCH_MS } from "./constants";
+import { sentCodeOver } from "./sent-code";
 import type { Runtime } from "./state";
 
 // Toolbar and session storage failures only lose the badge or a pick; never a login.
@@ -41,8 +42,24 @@ export async function pause(rt: Runtime, at: "before-delivery" | "before-ack"): 
   });
 }
 
-/** Stores a record; `progress` false keeps its time, as for a watch that ran out. */
+/**
+ * Stores the record of a login that may have ended other than by a step's result (`change`,
+ * which ends its wait itself), as on a page of another origin, and ends its wait for a code
+ * sent to the person then (ADR 0092 amendment of 2026-12-25). `progressed` as `keepRecord`'s.
+ */
 export async function keep(
+  rt: Runtime,
+  metadata: LoginAttemptMetadata,
+  progressed = true,
+  authorize?: () => boolean,
+): Promise<void> {
+  if (authorize && !authorize()) return;
+  sentCodeOver(rt, metadata);
+  await keepRecord(rt, metadata, progressed, authorize);
+}
+
+/** Stores a record; `progressed` false keeps its time, as for a watch that ran out. */
+export async function keepRecord(
   rt: Runtime,
   metadata: LoginAttemptMetadata,
   progressed = true,
