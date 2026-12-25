@@ -451,6 +451,14 @@ describe("a code that approves something other than a sign-in (ADR 0049 amendmen
     "二段階認証の有効化",
     "SMS認証の設定",
     "無料登録",
+    "会員登録で入力するコード",
+    "会員登録の際に必要な認証コード",
+    "会員登録のため、認証コードを入力してください",
+    "会員登録のメール認証",
+    "新規登録でご本人確認を行います",
+    "Not a member? Enter the code to create your account",
+    "No account yet? Enter the code to sign up",
+    "New to Example? Enter the code we sent to sign up",
   ];
   it.each(granted)("reads in each place that the code grants something else: %s", (text) => {
     expect(approves({ words: `${mailed} ${text}` })).toBe(true);
@@ -514,6 +522,9 @@ describe("a code that approves something other than a sign-in (ADR 0049 amendmen
     "Not a member? Sign up",
     "No account? Create an account",
     "New user? Sign up",
+    "We mailed the address you used to sign up, so enter the code",
+    "会員登録はこちら",
+    "NHK連携でログイン",
     "会員登録がお済みでない方",
     "会員登録の際に設定したメールアドレスに送信しました",
     "会員登録で入力したメールアドレスに送信しました",

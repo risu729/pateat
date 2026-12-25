@@ -119,7 +119,7 @@ const its = String.raw`(?:(?:your|the|this|a|an|new|my|another)\s+)`;
  * What follows 登録, 作成 or 設定 where it only describes something, as 登録済み,
  * 「登録されたメールアドレス」 and 「ご登録の電話番号」 do.
  */
-const described = String.raw`(?!され|済|した|時|後|中|に|情報|いただ|しな|して(?:い|お|あ|な)|の際|で(?:入力|使用|利用|設定|登録|ご)|の?(?:メール|電話|携帯|住所|アドレス|番号|ため)|[がは](?:な|無|あ|お?済|必要な))`;
+const described = String.raw`(?!され|済|した|時|後|中|に|情報|いただ|しな|して(?:い|お|あ|な)|は?こちら|(?:の際に?|で)ご?(?:入力|使用|利用|設定|登録)(?:し(?!ま|て)|され|いただ)|の?(?:メール(?!認証)|電話|携帯|住所|アドレス|番号)|[がは](?:な|無|あ|お?済|必要な))`;
 const words = (...parts: string[]) => new RegExp(parts.join("|"), "iu");
 /**
  * Words, per language, that say a code opens an account (ADR 0049 amendment of 2026-12-25).
@@ -161,7 +161,7 @@ const grantWords = words(
   "(?<!振り?替え?)予約(?:内容|手続き?)?[のを]?(?:確認|確定|完了|手続|登録|申請|する|します)",
   `(?:(?:[二2]|多)(?:段階|要素)認証|認証(?:アプリ|器|方法)|ワンタイムパス(?:ワード)?|(?:SMS|電話|メール)認証|パスワード|生体認証|セキュリティ|アカウント)[のを]?(?:初期|新規)?設定${described}|初期設定${described}|セットアップ${described}`,
   "認証[のを]?有効(?:に(?:する|します)|化(?!され|済))",
-  "QRコードを.{0,12}(?:スキャン|読み?取|読み?込)(?![^。]*(?:ログイン|サインイン))",
+  "QRコードを.{0,12}(?:スキャン|読み?取|読み?込)(?![^。]{0,200}(?:ログイン|サインイン))",
 );
 /**
  * Such words that only a heading, a title or the code's own button says of the code: text at
@@ -176,22 +176,27 @@ const grantTitles = words(
   String.raw`\bdownload\s+(?:data|archive|history|records?|statements?|documents?)\b`,
   String.raw`\bforg[eo]t(?:ten)?\s+${its}?password\b`,
   `(?:端末|デバイス|機器|パスキー)[のを]?ご?(?:登録|追加|設定)${described}`,
-  String.raw`(?<![A-Za-z])[A-Za-z]{2,}\s?(?:との|[のをと])?連携(?!会社|企業)${described}`,
+  String.raw`(?<![A-Za-z])[A-Za-z]{2,}\s?(?:との|[のをと])?連携(?!会社|企業|で)${described}`,
   "予約フォーム|パスワード[のを]?(?:再発行|初期化|お?忘れ)",
 );
 /** One of the parts of a title, or a button, that says no more than this. */
 const grantAlone =
   /^(?:regist(?:er|ration)|join(?:\s.+)?|set-?\s?up|activat(?:e|ion)|enrol(?:l|ment)?|pair|export|book|ご?登録(?:する|を?完了(?:する)?)?|連携(?:する)?|ご?予約)$/iu;
 /**
- * What a sign-in's page says of opening an account without asking for it: to someone who has
- * none, and of the address or number given back then.
+ * What a sign-in's page offers to someone who has no account. A sentence that names a code
+ * offers nothing: it says what the code does.
  */
 const noAccount =
-  /\b(?:(?:don['\u2019]?t|do not) (?:yet )?have an?\b[^.?]*\baccount|no account(?:\s+yet)?\s*(?=\?)|not (?:yet )?(?:an? )?(?:member|registered|user|customer)\b[^.?]*(?=\?)|new (?:to|here)\b[^.?]*|new (?:user|customer|member)s?\s*(?=\?))[.?]?[^.]*|\b(?:used|provided|gave|entered|chose|set\s+up|registered)\s+(?:to|when|for|at|during|while)\s+(?:sign\w*[ -]?up|creat\w+|regist\w+)[^.]*|(?:登録|アカウント)[^。]{0,8}(?:お済み(?:で|に)な|まだ|お持ちでな)[^。]*/giu;
+  /(?:\b(?:(?:don['\u2019]?t|do not) (?:yet )?have an?\b[^.?]{0,100}\baccount|no account(?:\s+yet)?\s*(?=\?)|not (?:yet )?(?:an? )?(?:member|registered|user|customer)\b[^.?]{0,100}(?=\?)|new (?:to|here)\b[^.?]{0,100}|new (?:user|customer|member)s?\s*(?=\?))[.?]?|(?:登録|アカウント)[^。]{0,8}(?:お済み(?:で|に)な|まだ|お持ちでな))[^.。]{0,200}/giu;
+/** What it says of the address or number given when the account was opened. */
+const givenBack =
+  /\b(?:used|provided|gave|entered|chose|set\s+up|registered)\s+(?:to|when|for|at|during|while)\s+(?:sign\w*[ -]?up|creat\w+|regist\w+)[^.]{0,200}/giu;
 
 /** Whether a text says that the code opens an account, or grants something else. */
 function grants(text: string): boolean {
-  const said = text.replace(noAccount, " ");
+  const said = text
+    .replace(noAccount, (offer) => (/\bcode\b|コード/iu.test(offer) ? offer : " "))
+    .replace(givenBack, " ");
   return grantWords.test(said) || (openingWords.test(said) && !signInWords.test(said));
 }
 /** The same of a title, a heading or a button, which names what the page is for. */
