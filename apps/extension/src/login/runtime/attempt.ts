@@ -42,7 +42,7 @@ import {
   PENDING_DETAILS_KEY,
   REFUSED_PROPOSALS_KEY,
 } from "./session-schemas";
-import { scopes, quietly, keep, forget } from "./session-store";
+import { scopes, quietly, keepRecord, forget } from "./session-store";
 import { type LiveDocument, type StartTiming, type Execution } from "./types";
 import { signedInNow, countRelogin } from "./relogin";
 import { endPickedPause } from "./pause";
@@ -52,7 +52,8 @@ import { BINDING_REVIEWS_KEY, type BindingReviewState } from "./binding-review-s
 import { settleBindingReview } from "./binding-review";
 import { settleDetails, removeRefused } from "./detail-fill";
 import { failedNow, markFailure } from "./failure";
-import { awaitPersonsDestination, destinationsLeft, sentCodeChanged } from "./sent-code";
+import { destinationsLeft, sentCodeChanged } from "./sent-code";
+import { awaitPersonsDestination } from "./sent-code-register";
 import { codeStartEnded } from "./code-start";
 import { askFor, offerChoice } from "./choice";
 import { DocumentGone } from "./document-gone";
@@ -324,7 +325,7 @@ export function inProgress(rt: Runtime, run: Execution): boolean {
 }
 
 export async function save(rt: Runtime, run: Execution): Promise<void> {
-  await keep(rt, run.metadata);
+  await keepRecord(rt, run.metadata);
 }
 
 /**
@@ -348,6 +349,7 @@ export const noteSignedIn = (
   )
     void keepPick(rt, next);
   if (!signedInNow(rt, previous, next)) return;
+  rt.sso.noteTried(next.document.tabId);
   const origins = new Set(
     [next.account.origin, next.pageOrigin, pageOrigin].filter(
       (value): value is string => value !== undefined,

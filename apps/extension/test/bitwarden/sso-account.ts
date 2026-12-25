@@ -7,11 +7,13 @@ import { fidoCredential, legacyPassword, legacyUsername } from "./crypto";
 export const syntheticSsoOrigins = {
   rp: "https://rp.synthetic.example.test",
   idp: "https://idp.synthetic.example.test",
+  second: "https://second-idp.synthetic.example.test",
 } as const;
 export const syntheticSsoItemIds = {
   rp: "10000000-0000-4000-8000-000000000085",
   idp: "10000000-0000-4000-8000-000000000086",
   decoy: "10000000-0000-4000-8000-000000000087",
+  second: "10000000-0000-4000-8000-000000000088",
 } as const;
 const encrypted = {
   rpName:
@@ -38,6 +40,18 @@ const encrypted = {
     "2.AAECAwQFBgcICQoLDA0ODw==|I649m0wOxgQmYIZWdsSmR8WQxSJ1HF8I9DHcsOK77LcXUPS47M/wYzniz6o2bOVk|7Pa5AvAqvkZ9QpCLZ3z22QkUO58PDnHxyfc8fFGdgCc=",
 } as const;
 
+/** The site item's `SSO 2`, `[Second] test_username`, and that provider's own item. */
+const secondMethod = {
+  fieldName:
+    "2.AAECAwQFBgcICQoLDA0ODw==|WwaUnxFiN44VNC4AMevNpQ==|Z2f95g7Jz9jxwBak5IcVGjKzmF15PamyNQuYj7jZ2NI=",
+  fieldValue:
+    "2.AAECAwQFBgcICQoLDA0ODw==|5NEzEgat+5Y5XB3saLxpMwM28iFG4obzyhJqm9wMpp8=|3uhjuAYdS2V1Hflcyr2SiEyIxeJd8RP3cjI+r/0Tknk=",
+  name: "2.AAECAwQFBgcICQoLDA0ODw==|DUy/l4fhKZF7k/ovBwBTVw==|/r01yxEsmaKmThP4VrKPZviVvd6OaWcbrr/Nxudc9JU=",
+  uri: "2.AAECAwQFBgcICQoLDA0ODw==|+o0rBfJuVFdhy6dNERTwNxJyG08mpiR75gs5KwPLORbXlY5eZ/OAbN/HpKctjufh|TAf2XuzZPuCp9ZBnAHMqCuZZtUHfBeQnvSqJfQFEa04=",
+  uriChecksum:
+    "2.AAECAwQFBgcICQoLDA0ODw==|7MoM2vuBwlA1zPPx9h42ST/kz+R8S/C36bsnuOie9rkJqof/qEoI8xeZ6ROag8T/|W4bwdDxyGqBNRqskga62chreLyb+GmkRn0uJP4i/Sss=",
+} as const;
+
 const idpPasskeyRpId =
   "2.AAECAwQFBgcICQoLDA0ODw==|CyQImCJPY0OCwPiO/ye3IqvEG1MGU/h8c4gVdfXAn/E=|3Im1BpIhqFqbrhEJs/QDB4GCmSY2kAEpRGsu9G7R6M8=";
 
@@ -53,6 +67,7 @@ export function rawSsoAccount(
   nowSeconds: number,
   passkey = false,
   sibling = false,
+  second = false,
 ) {
   const raw = rawV1Account();
   const item = (kind: keyof typeof syntheticSsoItemIds) => {
@@ -60,18 +75,40 @@ export function rawSsoAccount(
     const rp = kind === "rp";
     const username = rp
       ? encrypted.rpUsername
-      : kind === "idp"
+      : kind === "idp" || kind === "second"
         ? legacyUsername
         : encrypted.decoyUsername;
     const password = rp ? null : legacyPassword;
-    const name = rp ? encrypted.rpName : kind === "idp" ? encrypted.idpName : encrypted.decoyName;
+    const name = rp
+      ? encrypted.rpName
+      : kind === "idp"
+        ? encrypted.idpName
+        : kind === "second"
+          ? secondMethod.name
+          : encrypted.decoyName;
     const fields = rp
-      ? [{ name: encrypted.fieldName, value: encrypted.fieldValue, type: 0, linkedId: null }]
+      ? [
+          { name: encrypted.fieldName, value: encrypted.fieldValue, type: 0, linkedId: null },
+          ...(second
+            ? [
+                {
+                  name: secondMethod.fieldName,
+                  value: secondMethod.fieldValue,
+                  type: 0,
+                  linkedId: null,
+                },
+              ]
+            : []),
+        ]
       : [];
     const uris: { uri: string; uriChecksum: string; match: number }[] = [
       {
-        uri: rp ? encrypted.rpUri : encrypted.idpUri,
-        uriChecksum: rp ? encrypted.rpChecksum : encrypted.idpChecksum,
+        uri: rp ? encrypted.rpUri : kind === "second" ? secondMethod.uri : encrypted.idpUri,
+        uriChecksum: rp
+          ? encrypted.rpChecksum
+          : kind === "second"
+            ? secondMethod.uriChecksum
+            : encrypted.idpChecksum,
         // Host matching permits the ordinary flow; exact mode checks the path fence.
         match: exactUri && !rp ? 3 : 1,
       },
@@ -111,6 +148,9 @@ export function rawSsoAccount(
         exp: nowSeconds + 3600,
       }),
     },
-    sync: { ...raw.sync, ciphers: [item("rp"), item("idp"), item("decoy")] },
+    sync: {
+      ...raw.sync,
+      ciphers: [item("rp"), item("idp"), item("decoy"), ...(second ? [item("second")] : [])],
+    },
   };
 }

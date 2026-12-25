@@ -1,0 +1,313 @@
+import {
+  attemptPlan,
+  loginStepEffect,
+  type LocalSettings,
+  type LoginRecipe,
+} from "@pateat/contracts";
+import { registrableSite } from "@pateat/contracts/site";
+import * as v from "valibot";
+import {
+  chosenLinkDomains,
+  learnedCodeWaitSenders,
+  type CodeWaitKind,
+} from "../../service/code-waits";
+import type { CodeWaitChannel } from "../code-wait-wire";
+import { titleReplySchema } from "../wire";
+import { current, send } from "./attempt";
+import { idle, terminal } from "./attempt-state";
+import { forgetSentCode, reportWait, sweepSentCodes, type SentCodeWait } from "./sent-code";
+import { givenNotice, noticeSentCode, showSentCode } from "./sent-code-shown";
+import type { Runtime } from "./state";
+import type { Execution } from "./types";
+
+// When a login's wait for a code sent to the person is registered, and for what (ADR 0092):
+// before the click that leads to a code page the recipe knows, on such a page, or, for a
+// recipe that knows none, beside the click that may lead to the first one.
+
+/**
+ * The channel a login's wait asks for: the one every `sent-code` and `code-destination`
+ * handler of the recipe names, else `any`; undefined for a recipe without one.
+ */
+export function sentCodeChannel(recipe: LoginRecipe): "email" | "sms" | "any" | undefined {
+  const channels = new Set(
+    (recipe.handlers ?? []).flatMap((handler) =>
+      handler.kind === "sent-code" || handler.kind === "code-destination" ? [handler.channel] : [],
+    ),
+  );
+  if (!channels.size) return undefined;
+  return channels.size === 1 ? [...channels][0] : "any";
+}
+
+/**
+ * What a login's wait asks for (ADR 0092): on the `sent` route (delivery 8), a `link` when
+ * the recipe knows only a page that says a link was sent, a `code` of its `sent-code`
+ * handlers' channel when it knows only code pages, and either (`any`) when it knows both or
+ * neither yet, as on its first run, where the press comes before the judge names the next
+ * page. A link comes only by email, so an `any` wait is on `email` only when every code
+ * page names email too, and otherwise on `any` channel, so a link page beside an SMS code
+ * page still gets its link. On another route, a code of the `sent-code` handlers' channel.
+ * Undefined for a login on another route whose recipe has no such handler.
+ */
+export function sentWaitOf(
+  run: Pick<Execution, "recipe" | "metadata">,
+): { kind: CodeWaitKind; channel: CodeWaitChannel } | undefined {
+  const codes = sentCodeChannel(run.recipe);
+  if (run.metadata.route !== "sent")
+    return codes === undefined ? undefined : { kind: "code", channel: codes };
+  const links = (run.recipe.handlers ?? []).some((handler) => handler.kind === "link");
+  if (links && codes === undefined) return { kind: "link", channel: "email" };
+  if (codes !== undefined && !links) return { kind: "code", channel: codes };
+  return { kind: "any", channel: codes === "email" ? "email" : "any" };
+}
+
+/** Whether the plan step at `index` is the last step of the login's route that submits. */
+function lastSubmit(run: Execution, index: number): boolean {
+  const plan = attemptPlan(run.recipe, run.metadata) ?? [];
+  const submits = (entry: (typeof plan)[number] | undefined) =>
+    entry !== undefined && entry.handler === undefined && loginStepEffect(entry.step) === "submit";
+  return submits(plan[index]) && !plan.slice(index + 1).some(submits);
+}
+
+/** A login that only fills, or whose page another login's hop fills, never reaches a code page. */
+const fillsOnly = ({ metadata }: Execution): boolean =>
+  metadata.fillOnly === true || metadata.signInFill === true || metadata.ssoHandoff === true;
+
+/**
+ * Whether the plan step at `index` is the click that leads to a `sent-code` handler's page
+ * (ADR 0092, "When it is registered"): the route's last step that submits, as a password
+ * page's submit, in a login that may enter the handler after it, or the `sent` route's
+ * press, which makes the site send its mail (delivery 8). A login that starts at the
+ * handler itself (ADR 0049 amendment of 2026-12-24) registers before its first step, the
+ * code's fill. A fill-only login, a sign-in fill and a hand-off never reach it.
+ */
+export function leadsToSentCode(run: Execution, index: number): boolean {
+  if (sentWaitOf(run) === undefined || fillsOnly(run)) return false;
+  const { startHandler, startStep } = run.metadata;
+  if (
+    startHandler !== undefined &&
+    index === startStep &&
+    run.recipe.handlers?.[startHandler]?.kind === "sent-code"
+  )
+    return true;
+  return lastSubmit(run, index);
+}
+
+/**
+ * Whether the plan step at `index` may lead to a code page the recipe does not know yet (ADR
+ * 0092 amendment of 2026-12-25): the password route's last step that submits, in a login whose
+ * recipe has no `sent-code` or `code-destination` handler.
+ */
+export function mayLeadToFirstCode(run: Execution, index: number): boolean {
+  return (
+    run.metadata.route === "password" &&
+    sentWaitOf(run) === undefined &&
+    !fillsOnly(run) &&
+    lastSubmit(run, index)
+  );
+}
+
+/**
+ * What the synced settings say of the site's senders: those learned for its codes, and for a
+ * wait that takes a link the domains whose links the person chose to always open (ADR 0092
+ * amendment of 2026-12-24).
+ */
+function waitSenders(settings: LocalSettings, site: string, kind: CodeWaitKind) {
+  const links = kind === "code" ? [] : chosenLinkDomains(settings.linkSenders, site);
+  return {
+    ...learnedCodeWaitSenders(settings.codeSenders, site),
+    ...(links.length ? { links } : {}),
+  };
+}
+
+/**
+ * Asks the service for the login's wait: with the page's title, the recipe's site and the
+ * site's senders from the synced settings (ADR 0092). Undefined, after a log line, when no
+ * wait can be registered: no paired service, no registrable site, or a refusal; and when the
+ * login ended meanwhile (`stands`), the wait then removed again.
+ */
+async function register(
+  rt: Runtime,
+  run: Execution,
+  { kind, channel }: { kind: CodeWaitKind; channel: CodeWaitChannel },
+  stands: () => boolean,
+  first?: true,
+): Promise<SentCodeWait | undefined> {
+  if (!rt.codeWaits) return undefined;
+  const titled = v.safeParse(
+    titleReplySchema,
+    await send(rt, run.live, { type: "login.title" }).catch(() => undefined),
+  );
+  const settings = await rt.settings
+    .handle({ version: 1, type: "settings.get" })
+    .catch(() => undefined);
+  const site = registrableSite(run.recipe.origin);
+  const registration = await rt.codeWaits.registerCodeWait({
+    origin: run.recipe.origin,
+    title: titled.success ? titled.output.title : "",
+    channel,
+    kind,
+    ...(site && settings?.ok
+      ? { senders: waitSenders(settings.snapshot.settings, site, kind) }
+      : {}),
+  });
+  if (registration.kind !== "registered") {
+    // Without a paired service every password login would say so.
+    if (!first || registration.kind !== "unavailable")
+      reportWait(rt, run, registration.kind === "failed" ? "failed" : "unavailable", {
+        channel,
+        reason:
+          registration.kind === "rejected"
+            ? "rejected"
+            : registration.kind === "failed"
+              ? registration.error
+              : registration.reason,
+      });
+    return undefined;
+  }
+  const wait: SentCodeWait = {
+    handle: registration.handle,
+    channel,
+    kind,
+    ...(first ? { first } : {}),
+    ...(site ? { site } : {}),
+    tabId: run.live.document.tabId,
+    controller: new AbortController(),
+    registeredAt: Date.now(),
+  };
+  // A login that ended meanwhile never uses it; a code that already came is told, as one of
+  // a wait that ends is (`forgetSentCode`).
+  if (!stands()) {
+    void rt.codeWaits
+      .removeCodeWait(wait.handle)
+      .then((given) => {
+        if (given) noticeSentCode(rt, wait, givenNotice(wait));
+        return undefined;
+      })
+      .catch(() => undefined);
+    return undefined;
+  }
+  rt.sentCodes.set(run.metadata.id, wait);
+  showSentCode(rt, wait);
+  reportWait(rt, run, "registered", { channel, ...(first ? { reason: "first" } : {}) });
+  return wait;
+}
+
+/**
+ * The login's wait, registered now when it has none. One registered before the login knew
+ * its code page (`awaitFirstCode`) is that page's from here on: it takes only a code of the
+ * channel the page names, and the person sees it.
+ */
+export async function registerSentCode(
+  rt: Runtime,
+  run: Execution,
+): Promise<SentCodeWait | undefined> {
+  const pending = rt.firstCodes.get(run.metadata.id);
+  if (pending) {
+    await pending;
+    if (!current(rt, run)) return undefined;
+  }
+  sweepSentCodes(rt);
+  const asked = sentWaitOf(run);
+  const known = rt.sentCodes.get(run.metadata.id);
+  if (known?.first && asked) {
+    if (!known.ended && Date.now() < known.handle.expires) {
+      delete known.first;
+      known.channel = asked.channel;
+      showSentCode(rt, known);
+      return known;
+    }
+    forgetSentCode(rt, run.metadata.id);
+  } else if (known && (!known.ended || known.stopped)) {
+    // A wait the person stopped stays, so its handler leaves the page to them (ADR 0092).
+    return known;
+  }
+  if (asked === undefined) return undefined;
+  dropFirstCodes(rt, run);
+  const wait = await register(rt, run, asked, () => current(rt, run) && !terminal(run.metadata));
+  // One whose registration ended meanwhile.
+  if (wait) dropFirstCodes(rt, run);
+  return wait;
+}
+
+/**
+ * Drops the waits of other logins of the site that know no code page yet: a code that fits
+ * two waits is given to neither, and this login's page asks for it while theirs only may.
+ */
+function dropFirstCodes(rt: Runtime, run: Execution): void {
+  const site = registrableSite(run.recipe.origin);
+  for (const [id, wait] of rt.sentCodes)
+    if (wait.first && site !== undefined && wait.site === site) forgetSentCode(rt, id);
+}
+
+/**
+ * How many waits for a code page not known yet may stand at once in this browser: half of the
+ * eight the service holds for one owner over all browsers, so that many tabs logging in
+ * together leave room for the waits of known code pages.
+ */
+export const MAX_FIRST_CODE_WAITS = 4;
+
+/**
+ * Registers a wait for a code page the recipe does not know yet, beside the click that may
+ * lead to it (`mayLeadToFirstCode`, ADR 0092 amendment of 2026-12-25): a site can send its
+ * code before the judge names the page, and fumi offers a source once. The click does not
+ * wait for it, and the person does not see it, as most logins send no code. It ends with its
+ * login, or once the login is left to the person, as any wait does (`sentCodeChanged`). None
+ * beside another wait of the site: a code that fits both would be given to neither.
+ */
+export function awaitFirstCode(rt: Runtime, run: Execution): void {
+  const { id } = run.metadata;
+  if (!rt.codeWaits || rt.sentCodes.has(id) || rt.firstCodes.has(id)) return;
+  sweepSentCodes(rt);
+  const standing = [...rt.sentCodes.values()].filter((wait) => wait.first && !wait.ended).length;
+  if (standing + rt.firstCodes.size >= MAX_FIRST_CODE_WAITS) return;
+  const site = registrableSite(run.recipe.origin);
+  const taken = () => [...rt.sentCodes.values()].some((wait) => !wait.ended && wait.site === site);
+  if (site === undefined || taken()) return;
+  // The click may bring a new document, on which the login goes on in another run.
+  const stands = () => {
+    if (rt.firstCodes.get(id) !== asking || taken()) return false;
+    const now =
+      [...rt.attempts.values()].find((other) => other.metadata.id === id)?.metadata ??
+      [...rt.persisted.values()].find((metadata) => metadata.id === id);
+    return now !== undefined && !terminal(now) && !idle(now);
+  };
+  const asking: Promise<unknown> = register(rt, run, { kind: "code", channel: "any" }, stands, true)
+    .catch(() => undefined)
+    .finally(() => {
+      if (rt.firstCodes.get(id) === asking) rt.firstCodes.delete(id);
+    });
+  rt.firstCodes.set(id, asking);
+}
+
+/**
+ * Keeps, or registers, the wait of a login that left the choice of its code's address to the
+ * person, before they choose, so the code of the page after it is typed (owner, 2026-12-24).
+ */
+export async function awaitPersonsDestination(
+  rt: Runtime,
+  run: Execution,
+  channel: "email" | "sms",
+): Promise<void> {
+  if (!(await destinationWait(rt, run, channel))) return;
+  const wait = rt.sentCodes.get(run.metadata.id);
+  if (wait) wait.personChooses = true;
+}
+
+/**
+ * Whether the login has a wait that can bring the code a `code-destination` handler has the
+ * site send by `channel` (ADR 0092 amendment of 2026-12-24): its own, or a new one in place of
+ * one for the other channel, registered before the judge learned the handler. None once the
+ * person stopped it.
+ */
+export async function destinationWait(
+  rt: Runtime,
+  run: Execution,
+  channel: "email" | "sms",
+): Promise<boolean> {
+  const brings = (wait: SentCodeWait | undefined) =>
+    wait !== undefined && !wait.stopped && (wait.channel === "any" || wait.channel === channel);
+  const wait = await registerSentCode(rt, run);
+  if (!wait || wait.stopped || brings(wait)) return brings(wait);
+  forgetSentCode(rt, run.metadata.id);
+  return brings(await registerSentCode(rt, run));
+}

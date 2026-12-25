@@ -1896,7 +1896,10 @@ changes this ADR's text as follows; the accepted text above is kept.
   `SSO`, `SSO 2`, … fields in either form of ADR 0085. An excluded field turns
   its method off; a malformed or duplicate one stops the login.
 - [Executor](#executor), step 1: the automatic `sso` route is the item's
-  unsuffixed `SSO` method; `SSO 2` and later are explicit choices. "An SSO item
+  unsuffixed `SSO` method; `SSO 2` and later are explicit choices (since
+  2026-12-25, they follow in order when the page lacks the ones before,
+  [ADR 0085](0085-one-item-for-native-and-sso-login.md#amendment-2026-12-25-the-next-method-when-the-page-lacks-one)).
+  "An SSO item
   never uses `password`" becomes ADR 0085's rules per route: an item with
   bracket-valued fields keeps its own `password` route as an explicit choice.
 - [Custom fields in generation](#custom-fields-in-generation): a custom field
@@ -3086,8 +3089,8 @@ also refused such a split of `tel` or `number` inputs (`not-code-field`).
 - A judged page's description names a split code so rather than by an ID that
   another load may change. Inputs that something lasting names, such as a cart's
   `quantity-1`, stay separate candidates as before.
-- A `number` input that is not marked `one-time-code` takes a code only through
-  this locator: the fill puts one digit in each, and types nothing
+- A `number` input with neither a length nor `one-time-code` takes a code only
+  through this locator: the fill puts one digit in each, and types nothing
   (`value-mismatch`) while the page locks one of them, never the whole code into
   the first.
 - The first input is a code field for the rest of the description too, so a

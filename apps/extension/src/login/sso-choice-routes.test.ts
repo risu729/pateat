@@ -3,6 +3,7 @@ import { MAX_SSO_MAPPINGS, type SettingsSnapshot, type SsoMapping } from "@patea
 import {
   evidence,
   idpOrigin,
+  otherItem,
   selected,
   sourceItem,
   sourceRef,
@@ -483,6 +484,82 @@ describe("native routes need no SSO method", () => {
         selection: { kind: "sso" },
       });
   });
+  const page = (
+    absent: readonly number[] = [],
+    noEntry: readonly number[] = [],
+    passkeyAbsent = false,
+  ) => ({ absent: new Set(absent), noEntry: new Set(noEntry), passkeyAbsent });
+  const both = [
+    saved(1),
+    {
+      ...saved(2),
+      idp: { ...account(targetItem, otherItem), origin: "https://other-idp.example.test" },
+    },
+  ];
+  it.each([
+    ["the passkey the page offers", page(), true, "passkey"],
+    ["SSO when the page offers no passkey", page([], [], true), true, 1],
+    ["SSO when the page shows both buttons", page(), false, 1],
+    ["SSO 2 when the page shows no button of SSO", page([1]), false, 2],
+    ["SSO 2 when the service found no button of SSO", page([], [1]), false, 2],
+    // A button may be named in other words: the service looks for the first method once.
+    ["SSO when the page names neither", page([1, 2]), false, 1],
+    ["the password once the service found none either", page([1, 2], [1]), false, "password"],
+    ["the password when no button was found", page([], [1, 2]), false, "password"],
+  ] as const)("automatically takes %s (ADR 0085)", async (_name, onPage, passkey, expected) => {
+    // Whatever the fields' order in the item.
+    const h = start(two.toReversed());
+    h.setRecords(both);
+    const pending = await h.request({
+      automatic: true,
+      native: { passkey, password: true },
+      onPage,
+    });
+    const answer = await pending.result;
+    expect(answer.ok).toBe(true);
+    if (answer.ok)
+      expect(await h.controller.consume(answer.choiceId)).toMatchObject({
+        ok: true,
+        selection:
+          typeof expected === "number"
+            ? { kind: "sso", source: { method: { number: expected } } }
+            : { kind: "native", route: expected },
+      });
+  });
+  it.each([
+    ["SSO has no mapping", [both[1]!], page(), true, "mapping-required"],
+    ["SSO 2 has none and SSO shows no button", [both[0]!], page([1]), true, "mapping-required"],
+    [
+      "no button was found and no password is left",
+      both,
+      page([], [1, 2]),
+      false,
+      "method-unavailable",
+    ],
+  ] as const)("waits for the person when %s", async (_name, records, onPage, password, reason) => {
+    const h = start(two);
+    h.setRecords([...records]);
+    const pending = await h.request({
+      automatic: true,
+      native: { passkey: false, password },
+      onPage,
+    });
+    expect(pending.waiting).toBe(true);
+    expect(await h.offer()).toMatchObject({ reason });
+  });
+  it("takes the password on a page without the buttons of an item that maps none", async () => {
+    const h = start(two);
+    const pending = await h.request({
+      automatic: true,
+      native: { passkey: false, password: true },
+      onPage: page([1, 2]),
+    });
+    const answer = await pending.result;
+    if (!answer.ok) throw new Error(answer.reason);
+    expect(await h.controller.consume(answer.choiceId)).toMatchObject({
+      selection: { kind: "native", route: "password" },
+    });
+  });
   it("an automatic choice never takes a password the URL form withheld", async () => {
     const h = start([{ method: { number: 2 }, automatic: false, form: "url" }]);
     const pending = await h.request({
@@ -490,7 +567,7 @@ describe("native routes need no SSO method", () => {
       native: { passkey: false, password: true },
     });
     expect((await h.offer()).password).toBe(false);
-    expect((await h.offer()).reason).toBe("method-unavailable");
+    expect((await h.offer()).reason).toBe("entry-required");
     let settled = false;
     void pending.result.finally(() => {
       settled = true;

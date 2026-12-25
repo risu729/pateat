@@ -17,12 +17,13 @@ export type LoginMethod = (typeof LOGIN_METHODS)[number];
  * `true` when it may be a bug to fix, `false` when it is the person's choice or a setting.
  *
  * - `no-passkey-route`: the recipe has no passkey button and the page asked for no passkey
- *   by itself.
- * - `request-missing`, `answer-failed`, `sign-in-rejected`, `sign-in-shown`: the login
- *   went back from the passkey to the password (ADR 0034): the page's request went away
- *   before the answer, the item could not answer it, the site showed its rejection after
- *   the answer, or the sign-in form still showed after it.
- * - `passkey-refused`: the site refused the passkey, and the chooser picked again without
+ *   by itself, or the page offered none and the login took an SSO method.
+ * - `request-missing`, `answer-failed`: the login went back from the passkey to the
+ *   password (ADR 0034): the page's request went away before the answer, or the item could
+ *   not answer it.
+ * - `sign-in-rejected`, `sign-in-shown`: the same after the site refused the answer, as
+ *   logins before 2026-12-25 did.
+ * - `passkey-refused`: the passkey could not answer, and the chooser picked again without
  *   it (ADR 0085).
  * - `later-start`: the login started at a later step (ADR 0049), past the first page's
  *   passkey button.
@@ -31,8 +32,8 @@ export type LoginMethod = (typeof LOGIN_METHODS)[number];
  * - `fill-only`: a fill-only login of a tab that asks (ADR 0021 D), whose lines stay local.
  * - `sign-in-fill`: the page's sign-in setting fills and leaves the submit to the person
  *   (ADR 0035).
- * - `sso-not-automatic`: none of the item's SSO methods is chosen automatically, so the
- *   chooser takes the password (ADR 0085).
+ * - `sso-not-automatic`: the page offers none of the item's SSO methods, so the automatic
+ *   order takes the password (ADR 0085).
  * - `not-answered`: the login took the passkey's own route and ended before it answered,
  *   without going back to the password; its own line says how it ended.
  */

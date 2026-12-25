@@ -71,6 +71,7 @@ function harness() {
     switchStates: new Map(),
     attempts: new Map(),
     sentCodes: new Map(),
+    firstCodes: new Map(),
     persisted: new Map(),
     effects: new Map(),
     continuations: new Map(),

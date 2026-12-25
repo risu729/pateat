@@ -520,18 +520,15 @@ it. The service's **Vaults** page lists every mapping and removes one, such as
 one for a vault account you no longer connect anywhere. A URL-form method whose
 page entry is not unambiguous asks you to choose the entry shown on the page.
 
-The automatic preference is passkey, then the unsuffixed `SSO` method, then the
-site's password, which is used automatically only for an item without an
-unsuffixed `SSO` field; an item with only numbered methods uses its password.
-When the site refuses a passkey Pateat chose, Pateat chooses again without it,
-so it uses the `SSO` method. When it refuses a passkey you chose with
-**Log in now**, the sign-in stops, and the popup offers the methods again
-without the passkey. Only an item without SSO methods falls back to the
-password. Numbered SSO methods are explicit alternatives, and your method choice
+Pateat takes the first of these that the login page offers: the passkey, `SSO`,
+`SSO 2` and further numbers in order, then the site's password. It goes on to
+the next one only when the page does not show the one before it, never because a
+sign-in failed. After a failed or cancelled sign-in, it stops and leaves the
+page to you. In the popup you can choose any method yourself, and that choice
 applies only to this sign-in. A locked or changed vault or an invalid SSO field
-stops the choice. An unresolved mapping, a duplicate provider account or a
-failed sign-in stops that SSO method without silently trying another; the
-account's own passkey or password can still be chosen.
+stops the choice. When the page shows an SSO method that has no provider account
+chosen yet, or a duplicate one, Pateat waits for your choice instead of trying
+another.
 
 SSO stays in the same tab and uses only the chosen provider account. That
 account must sign in directly with its own password or passkey; another SSO hop

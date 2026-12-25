@@ -101,6 +101,8 @@ export function createBrowserFake() {
       | undefined
       | Record<string, boolean | string>
       | ((message: Record<string, unknown>) => Record<string, boolean | string>),
+    /** The document's title, which a wait for a sent code goes with; unanswered when unset. */
+    title: undefined as string | undefined,
     /** Whether the document says it has finished loading, with its signs. */
     loaded: true,
     /** `chrome.storage.session`. */
@@ -463,6 +465,8 @@ export function createBrowserFake() {
           state.onPress?.();
           return state.entry.press;
         }
+        if (message["type"] === "login.title" && state.title !== undefined)
+          return { ok: true, title: state.title };
         if (message["type"] === "login.state")
           return state.signs
             ? {

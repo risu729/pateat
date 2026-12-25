@@ -45,7 +45,7 @@ const { awaitSentLink } = await import("./sent-link");
 const { linkFits } = await import("./link-scope");
 const { defaultUsernameHeld, sentRouteAllowed, usernameHeld } = await import("./sent-route");
 const { passwordHeld } = await import("./item-facts");
-const { sentWaitOf } = await import("./sent-code");
+const { sentWaitOf } = await import("./sent-code-register");
 
 const target = (value: string) => ({ by: "id" as const, value });
 const recipe = (handlers: unknown[] = [{ kind: "link", path: "/check" }]) =>
@@ -262,6 +262,7 @@ describe("awaitSentLink", () => {
       persisted: new Map(),
       documents: new Map(),
       sentCodes: new Map([["attempt", wait]]),
+      firstCodes: new Map(),
       codeWaits: { awaitCodeWait },
       codeNotices: { add: vi.fn(async () => undefined) },
       badge: { codeWait: vi.fn() },

@@ -108,10 +108,11 @@ export function registerLetterCode({
 
           const page = await visit();
           await signedIn(2);
-          // Learning the code page made revision 2. The login that learns it registers its wait
-          // there; one that knows the page does so before the password goes.
+          // Learning the code page made revision 2. The login that learns it registers a wait
+          // before the password goes, for a code page nothing names yet (#2327), as one that
+          // knows the page does, and answers the page from that wait.
           expect(posts.splice(0)).toEqual([
-            ["/login/password", [username, password], 0],
+            ["/login/password", [username, password], 1],
             ["/login/code", [...code], 1],
           ]);
           expect(claude.prompts.map(({ task, observation }) => [task, observation.path])).toEqual([
@@ -188,7 +189,11 @@ export function registerLetterCode({
             await boxes.evaluateAll((all) => all.map((box) => (box as HTMLInputElement).value)),
           ).toEqual(["", "", "", "", ""]);
           expect(posts).toEqual(["/login/password"]);
-          expect(waits.seen).toEqual([]);
+          // The wait registered before the password went, in case it led to a code page (#2327),
+          // is deleted without its code being typed.
+          await expect
+            .poll(() => waits.seen.map(({ method }) => method), { timeout: SETTLE_MS })
+            .toEqual(["POST", "DELETE"]);
         },
         { args: ["--ignore-certificate-errors"] },
       );

@@ -356,7 +356,11 @@ describe("the badge and popup of a code wait (ADR 0092)", () => {
       };
       const { waits } = codeWaits(async () => code({ channel: "sms" }));
       const h = harness({}, { passkeys: noPasskey, codeWaits: waits });
-      h.recipes.recipe.mockResolvedValue(shown);
+      // Another page of the site takes a code by SMS, so the wait takes either channel.
+      const bySms = { ...sentHandler, path: "/sms", channel: "sms" as const };
+      h.recipes.recipe.mockResolvedValue(
+        parseLoginRecipe({ ...shown, handlers: [...shown.handlers!, bySms] }),
+      );
       expect(await h.hello()).toEqual({ ok: true });
       await until(settled("watching", "challenge"), 10_000);
       expect(codeFills()).toHaveLength(1);

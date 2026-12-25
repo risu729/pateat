@@ -35,12 +35,12 @@ import {
   portable,
   resolveAccount,
   shown,
+  siteMappings,
   type Method,
   type Offer,
   type Saved,
   type SsoChoiceInput,
   type SsoChoiceOutcome,
-  type SsoPortableAccount,
   type SsoResolvedChoice,
 } from "./sso-choice-model";
 
@@ -69,19 +69,6 @@ const refusal = (found: { reason: string; field?: string }): Refusal => ({
   ...(found.field ? { field: found.field } : {}),
 });
 const OFFER_MS = 600_000;
-/** The saved mappings of the site item `site`, in a stable form to compare. */
-function siteMappings(
-  settings: SettingsSnapshot["settings"],
-  site: SsoPortableAccount | undefined,
-) {
-  if (!site) return "";
-  const own = ssoMappingKey({ ...site, method: 0 });
-  return JSON.stringify(
-    (settings.ssoMappings ?? [])
-      .filter((entry) => ssoMappingKey({ ...entry, method: 0 }) === own)
-      .toSorted((left, right) => left.method - right.method),
-  );
-}
 type UpdateSettings = (
   expectedRevision: number | undefined,
   cause: SettingsChangeCause,
@@ -717,32 +704,45 @@ export function createSsoChoiceController(options: {
     method.inferred = true;
     return only;
   }
-  /** The automatic route: passkey, then the preferred SSO method, then the password. */
+  /**
+   * The automatic route (owner, 2026-12-25, ADR 0085): passkey, `SSO`, `SSO 2` and so on,
+   * then the password, each only when the page does not offer the ones before it. A method
+   * the page shows waits for the person when it is unresolved; none follows it.
+   */
   async function automatic(offer: Offer): Promise<Refusal | undefined> {
-    if (offer.input.native.passkey) {
+    const { native, onPage } = offer.input;
+    if (native.passkey && !onPage?.passkeyAbsent) {
       if (await current(offer)) resolve(offer, { kind: "native", route: "passkey" });
       return undefined;
     }
-    const preferred = offer.methods.find((entry) => entry.automatic);
-    if (!preferred) {
-      if (!offer.input.native.password) offer.reason = "method-unavailable";
+    const left = offer.methods
+      .filter((entry) => !onPage?.noEntry.has(entry.method.number))
+      .toSorted((one, two) => one.method.number - two.method.number);
+    // With no method's name on the page, the service is asked once, for the first one: its
+    // button may be named in other words, as 「グーグルでログイン」.
+    const first = onPage?.noEntry.size
+      ? undefined
+      : left.find((entry) => !native.password || selectedOf(entry));
+    const method = left.find((entry) => !onPage?.absent.has(entry.method.number)) ?? first;
+    if (!method) {
+      if (!native.password) offer.reason = "method-unavailable";
       else if (await current(offer)) resolve(offer, { kind: "native", route: "password" });
       return undefined;
     }
-    // An unresolved preferred method waits for the person; it never falls back.
-    if (!selectedOf(preferred)) {
-      offer.reason = preferred.reason ?? "mapping-required";
-      if (preferred.field) offer.field = preferred.field;
+    const chosen = selectedOf(method);
+    if (!chosen) {
+      offer.reason = method.reason ?? "mapping-required";
+      if (method.field) offer.field = method.field;
       return undefined;
     }
-    if (preferred.form === "url") return automaticUrl(offer, preferred);
-    const refused = await validateSso(offer, preferred);
+    if (method.form === "url") return automaticUrl(offer, method);
+    const refused = await validateSso(offer, method);
     if (refused) return refused;
     resolve(offer, {
       kind: "sso",
-      source: preferred.source,
-      selected: selectedOf(preferred)!.selected,
-      ...(preferred.label ? { label: preferred.label } : {}),
+      source: method.source,
+      selected: chosen.selected,
+      ...(method.label ? { label: method.label } : {}),
     });
     return undefined;
   }
@@ -781,7 +781,7 @@ export function createSsoChoiceController(options: {
   return {
     /**
      * A coordinator awaits result, then consumes its opaque receipt immediately before
-     * its own next operation. Automatic choice never falls back after an unresolved method.
+     * its own next operation. Automatic choice passes over only a method the page lacks.
      */
     async request(input: SsoChoiceInput): Promise<{
       offerId: string;

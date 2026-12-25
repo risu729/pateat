@@ -196,8 +196,9 @@ too? There is no need to exclude it". So the record also carries:
   (`LOGIN_METHOD_WHYS`): `no-passkey-route`, `request-missing`, `answer-failed`,
   `sign-in-rejected`, `sign-in-shown`, `passkey-refused`, `later-start` or
   `unknown`, each of which may be a bug, or `picked`, `fill-only`,
-  `sign-in-fill`, `sso-not-automatic` or `not-answered` (the passkey's own route
-  ended before it answered), which are the person's choice or a setting. A
+  `sign-in-fill`, `sso-not-automatic` (since 2026-12-25, the page offers none of
+  the item's SSO methods) or `not-answered` (the passkey's own route ended
+  before it answered), which are the person's choice or a setting. A
   hand-off (`ssoHandoff`) is the item's automatic SSO sign-in and names no
   missed SSO method
   ([ADR 0085, amended 2026-11-29](0085-one-item-for-native-and-sso-login.md#amendment-2026-11-29-an-rp-return-on-another-site-the-rp-item-matches)).

@@ -248,7 +248,8 @@ function codeStartMiss(
   const field = targets[0] && matches(targets[0])[0];
   if (!(field instanceof HTMLInputElement)) return "target";
   // A field the code's fill would refuse starts nothing.
-  const split = splitCodeOf(field, writable);
+  // An input the page's description leaves out, as a transparent honeypot, is not counted.
+  const split = splitCodeOf(field, (input) => writable(input) && presence(input) === "visible");
   const target = targets[0]!;
   if (
     target.by === "code-boxes"

@@ -312,7 +312,7 @@ describe("the start page's own passkey request (ADR 0034)", () => {
     );
     expect(h.settings.settings.siteDefaults).toEqual([liveDefault()]);
   });
-  it("falls back to the password when the sign-in form still shows fifteen seconds after the answer", async () => {
+  it("leaves a sign-in form that still shows fifteen seconds after the answer to the person", async () => {
     vi.useFakeTimers();
     const { h, report } = start();
     const request = ask(h);
@@ -324,13 +324,15 @@ describe("the start page's own passkey request (ADR 0034)", () => {
     // The site may still be exchanging the assertion while its form shows.
     await vi.advanceTimersByTimeAsync(12_000);
     expect(status()![0]).toMatchObject({ state: "awaiting-result", route: "passkey" });
+    await until(settled("reconciling", "unknown-submit"), 10_000);
+    // A passkey the site did not take never leads to the password (ADR 0034).
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(status()![0]).toMatchObject({ route: "passkey", submissions: 1, failureShown: true });
     expect(executed()).toEqual([]);
-    signsInOnClick();
-    await until(settled("authenticated"), 20_000);
-    expect(status()![0]).toMatchObject({ route: "password", variant: 0, submissions: 2 });
-    expect(fills()).toBe(1);
-    expect(clicks("login")).toBe(1);
-    expect(routeChanges(report)).toEqual(["sign-in-shown"]);
+    expect(routeChanges(report)).toEqual([]);
+    expect(report.mock.calls.map(([entry]) => entry)).toContainEqual(
+      expect.objectContaining({ type: "attempt", route: "passkey", reason: "sign-in-shown" }),
+    );
   });
   it("ends as a challenge without a password variant to fall back to", async () => {
     vi.useFakeTimers();
@@ -580,13 +582,12 @@ describe("the start page's own passkey request (ADR 0034)", () => {
     });
     it("judges a page on the start path at once after falling back to the password", async () => {
       vi.useFakeTimers();
-      const { h, service } = judged("signed-in", { rejection: target("rejected") });
+      const { h, service } = judged("signed-in");
       const request = ask(h);
       await flush();
       expect(await h.hello()).toEqual({ ok: true });
       await until(() => request.decided() !== undefined, 5_000);
-      // The site refuses the passkey, and its form goes once the password is submitted.
-      fake.state.present = new Set(["password", "login", "rejected"]);
+      // The item cannot answer, and the form goes once the password is submitted.
       fake.state.onExecute = async (message) => {
         const step = (message["operation"] as { step: LoginStep }).step;
         if (step.kind === "click" && step.target.value === "login") {
@@ -594,7 +595,7 @@ describe("the start page's own passkey request (ADR 0034)", () => {
           fake.state.extracted = { "signed-in": onStart };
         }
       };
-      answerOf(request.decided()).answered(true);
+      answerOf(request.decided()).answered(false);
       await until(settled("authenticated"), 10_000);
       expect(status()![0]).toMatchObject({ route: "password" });
       expect(service.judge).toHaveBeenCalledTimes(1);

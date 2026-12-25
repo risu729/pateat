@@ -1,5 +1,11 @@
 import { newId } from "@pateat/contracts/ids";
-import type { LoginAccount, LoginDocument, SettingsResponse } from "@pateat/contracts";
+import {
+  ssoMappingKey,
+  type LoginAccount,
+  type LoginDocument,
+  type SettingsResponse,
+  type SettingsSnapshot,
+} from "@pateat/contracts";
 import type { SafeSsoMethod, SsoCandidate, SsoIdpChoice, SsoSourceRef } from "./sso-vault";
 import type { SsoResponse } from "./sso-wire";
 import { idpNames, type IdpNames } from "./sso-entry-label";
@@ -40,6 +46,17 @@ export type SsoChoiceInput = {
    * the explicit chooser stays open otherwise (ADR 0088 amendment of 2026-11-18).
    */
   automatic?: boolean | "sso";
+  /**
+   * What the page does not offer, which the automatic order leaves out (ADR 0085, amended
+   * 2026-12-25): the SSO methods (`absent`) and the passkey whose button it does not show, as
+   * read on the device, and the methods the service found no button for (`noEntry`). The
+   * person can still choose any of them.
+   */
+  onPage?: {
+    absent: ReadonlySet<number>;
+    passkeyAbsent: boolean;
+    noEntry: ReadonlySet<number>;
+  };
   /**
    * Whether the request's scope reaches the IdP's origin: for `automatic: "sso"`, and for
    * an automatic hand-off (`native.handoff`), which never runs without it.
@@ -254,4 +271,17 @@ export function mappedIdpNames(offer: Offer, selected: SsoIdpChoice): IdpNames {
     itemName: item?.label,
     uris: item?.allowedOrigins ?? [],
   });
+}
+/** The saved mappings of the site item `site`, in a stable form to compare. */
+export function siteMappings(
+  settings: SettingsSnapshot["settings"],
+  site: SsoPortableAccount | undefined,
+) {
+  if (!site) return "";
+  const own = ssoMappingKey({ ...site, method: 0 });
+  return JSON.stringify(
+    (settings.ssoMappings ?? [])
+      .filter((entry) => ssoMappingKey({ ...entry, method: 0 }) === own)
+      .toSorted((left, right) => left.method - right.method),
+  );
 }
