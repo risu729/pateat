@@ -2930,15 +2930,16 @@ the page is neither judged nor settled for up to two minutes; then it ends
 `challenge`. A sent code's page that then names an authenticator app beside its
 empty input, and does not say that a code was refused, is the next page: the
 hold ends, and that `sent-code` handler does not count as shown again
-(`sentCodeLeftForApp`). The `passkey` route's button whose press led to no
-passkey request ends no login: once an answer of the site to the page's scripts
-came back with an HTTP error after the press and three seconds passed since the
-last of them, or the two minutes ran out, the login goes on to the password
-variant it recorded, or to the SSO method chooser that picked the passkey, if
-the page
-still shows the same sign-in form without a failure, an unsolved CAPTCHA or a
-new modal dialog, the person did nothing in it and no embedded page, new tab or
-popup window may ask for a passkey
+(`sentCodeLeftForApp`). Once a sent code was typed on a path, a `totp` handler
+there needs such a page, in a new document too, and one that refused the sent
+code gets no app's code from this login. The `passkey` route's button whose
+press led to no passkey request ends no login: once an answer of the site to the
+page's scripts came back with an HTTP error after the press and three seconds
+passed since the last of them, or the two minutes ran out, the login goes on to
+the password variant it recorded, or to the SSO method chooser that picked the
+passkey, if the page still shows the same sign-in form without a failure, an
+unsolved CAPTCHA or a new modal dialog, the person did nothing in it and no
+embedded page, new tab or popup window may ask for a passkey
 (`apps/extension/src/login/runtime/passkey-unasked.ts`,
 [ADR 0034 amendment of 2026-12-25](adr/0034-answer-page-passkey-requests.md#amendment-a-button-that-leads-to-no-request-2026-12-25)).
 A new document of the tab that shows the `passkey` route's button

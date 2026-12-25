@@ -6,6 +6,7 @@ import {
   loginStepSchema,
   namesPasskey,
   registersPasskey,
+  signsInWithPasskey,
   type LoginObservation,
   type ObservedCandidate,
   type SemanticSlot,
@@ -27,7 +28,7 @@ import type { PagePlan, PlanRejection, ValidatedPagePlan } from "./types";
  * when that form holds the page's only password field and shows no button of its own, no
  * field outside every form is on the page, and the action names no passkey and comes
  * right after that form's last element in page order, with no other element between
- * them, so another button outside every form may follow it. Such a button
+ * them but a passkey sign-in button, so another button outside every form may follow it. Such a button
  * can only be one the extractor kept beside that password form (`besideDepth`), as Sakura
  * Internet's login button follows its form (2026-10-23) and LeetCode's "Sign In" button
  * follows its form, before a "Sign Up" button outside it too (2026-11-07). Undefined for
@@ -47,7 +48,13 @@ export function besideForm(
   if (passwords.length === 0 || passwords.some((password) => password.group !== group))
     return undefined;
   const at = page.candidates.findIndex((candidate) => candidate.id === action.id);
-  const formBefore = page.candidates[at - 1]?.group === group;
+  // A passkey button is described wherever the page shows it (ADR 0027 amendment of
+  // 2026-12-25), so one between the form and its button is no other button of the row.
+  const formBefore =
+    page.candidates
+      .slice(0, at)
+      .filter((candidate) => candidate.group === group || !signsInWithPasskey(candidate))
+      .at(-1)?.group === group;
   const formAfter = page.candidates.slice(at + 1).some((candidate) => candidate.group === group);
   return !formBefore ||
     formAfter ||

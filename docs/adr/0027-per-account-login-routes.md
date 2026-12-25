@@ -3280,15 +3280,52 @@ and nothing says that a code was refused (`next-app-code`,
   path and input is entered, once per login as before.
 - A page that refuses the sent code stays that handler's, also when it offers to
   take an app's code instead, so a wrong code is not followed by another one. An
-  input marked invalid says so, or any text of the page, or of the open dialog
-  around the input (`codeRefused`, a list of words). Such a page is held and
-  then left to the person. So is an app's page that only advises what to do when
-  a code does not work.
+  input marked invalid says so, or any text of the page, also behind an open
+  dialog (`codeRefused`, a list of words, and a page of more than 20,000
+  characters counts too). Such a page is held and then left to the person. So is
+  an app's page that only advises what to do when a code does not work.
+- Once a page refused the sent code, this login types no app's code on that
+  path, also when the message closes by itself (`codeRefusedAt`).
+- The same holds in a new document of the path: after a sent code was typed
+  there, a `totp` handler needs a page that names the app and refuses nothing.
 
-**Limit.** An app's page that shows the sent code's button beside another input
-is still held for two minutes, then left to the person.
+**Limits.** An app's page that shows the sent code's button beside another input
+is still held for two minutes, then left to the person. A refusal in words the
+list lacks, or one that shows only after the page already named the app, is not
+seen.
 
 A login still types one app's code at most, and one sent code. What it types is
 unchanged for a page whose words name no app.
 
 Tested with synthetic pages shaped like Vercel's; not yet checked on the site.
+
+## Amendment 2026-12-25: a passkey button away from the login form
+
+LAPRAS shows each way to sign in as a part of the page of its own: a heading
+「パスキー認証」 with 「パスキーでログイン」, the providers, and the form with
+the email address and password. The button is four levels above the form's own
+area, so the description left it out, the recipe held no passkey button, and an
+item with a passkey signed in with its password
+([#2346](https://github.com/risu729/pateat/issues/2346), real Chrome,
+2026-12-25). The owner's rule is that a registered passkey comes first
+(2026-12-25, 03:34 UTC); how the button is found is an agent's choice:
+
+- On a page that asks for a password, or for an account with a submit button of
+  its own, a button that says it signs in with a passkey (`signsInWithPasskey`)
+  is described wherever the page shows it outside its header and navigation. A
+  form without fields may hold it, more than four other buttons may stand beside
+  it, and it may be a `role="button"` element. Its own words must name a passkey
+  and none of its registration, removal or help; words of a sign-up count as
+  registration unless the same text also signs in. A link is still none.
+- It is left out in another form with fields, and in or behind another modal
+  dialog than the sign-in's. It is also left out when nothing locates it alone,
+  which makes the description incomplete only among the fields of a sign-in
+  without a form, as any button there does.
+- Such a button between a form and the submit button just after that form
+  (`besideForm`) is no other button of that row, so the plan may still press
+  the submit button.
+- A recipe generated before this has no passkey button. A passkey that was
+  picked for the login then has the recipe made again, at most once in 3 days on
+  a device
+  ([ADR 0085](0085-one-item-for-native-and-sso-login.md#amendment-2026-12-25-a-picked-passkey-starts-its-login)).
+  Until then the item signs in as before.

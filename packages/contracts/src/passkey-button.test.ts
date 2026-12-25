@@ -218,6 +218,25 @@ describe("a passkey button pressed before the password (ADR 0036, owner 2026-12-
     },
   );
 
+  it.each([
+    "Sign up with a passkey",
+    "Join with a passkey",
+    "Remove passkey",
+    "Delete this passkey",
+    "パスキーで新規に始める",
+    "パスキーを削除",
+    "パスキーのメリット",
+  ])("refuses one that signs up, removes or explains one: %s", (label) => {
+    expect(signsInWithPasskey({ ...button, ...labelled(label) })).toBe(false);
+  });
+
+  it.each(["Sign in or sign up with a passkey", "パスキーで新規・ログイン"])(
+    "takes one that also signs up: %s",
+    (label) => {
+      expect(signsInWithPasskey({ ...button, ...labelled(label) })).toBe(true);
+    },
+  );
+
   it("refuses a registration, another button, a link and one under an overlay", () => {
     expect(signsInWithPasskey({ ...button, label: "パスキーを登録" })).toBe(false);
     expect(signsInWithPasskey({ ...button, ...labelled("Authenticator App Bitwarden") })).toBe(

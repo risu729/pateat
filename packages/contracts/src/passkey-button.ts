@@ -11,12 +11,17 @@ import type { ObservedCandidate } from "./observation";
  * 2026-11-07, [#1375](https://github.com/risu729/pateat/issues/1375)). The model is told
  * not to name a registration button; this local check also refuses all of them, and can
  * refuse a sign-in button whose text happens to match, as "Forgot password? Sign in with
- * a passkey". Latin words match whole words, Japanese ones anywhere except 設定済み
+ * a passkey". So are the words that remove one or name its advantages. Latin words match whole words, Japanese ones anywhere except 設定済み
  * ("already set up") and 有効な ("valid"), which describe the passkey a sign-in button
  * uses.
  */
 const registration =
-  /\b(?:add|register|create|set\s*up|new|enrol?l|manage|enable|turn\s*on|forgot(?:ten)?|forget|lost|reset|recover(?:y)?|trouble(?:shoot(?:ing)?)?|help|can\s?t|can\s*not|unable|don\s?t\s+have|not\s+working|learn\s+more|what\s+(?:is|are))\b|登録|追加|作成|設定(?!済)|有効(?!な)|管理|忘れ|紛失|なくし|無くし|リセット|復旧|できない|できません|使えない|使えません|お持ちでない|お困り|とは|について|詳しく/iu;
+  /\b(?:add|register|create|set\s*up|new|enrol?l|manage|enable|turn\s*on|forgot(?:ten)?|forget|lost|reset|recover(?:y)?|trouble(?:shoot(?:ing)?)?|help|can\s?t|can\s*not|unable|don\s?t\s+have|remove|delete|not\s+working|learn\s+more|what\s+(?:is|are))\b|登録|追加|作成|設定(?!済)|有効(?!な)|管理|忘れ|紛失|なくし|無くし|リセット|復旧|できない|できません|使えない|使えません|お持ちでない|お困り|とは|について|詳しく|削除|メリット/iu;
+/** Words of a sign-up, unless the same text also signs in ("Sign in or sign up"). */
+const signUp = /\b(?:sign\s*up|join)\b|新規/iu;
+const signIn = /\b(?:sign|log)\s*in\b|ログイン|サインイン/iu;
+const registers = (text: string) =>
+  registration.test(text) || (signUp.test(text) && !signIn.test(text));
 /**
  * A locator value as words: `addPasskey`, `register_key` and `#set-up-key` read as
  * "add Passkey", "register key" and "set up key".
@@ -35,7 +40,7 @@ const labelWords = (value: string) => value.replaceAll(/[^\p{L}\p{N}]+/gu, " ");
  */
 export const registersPasskey = (button: Pick<ObservedCandidate, "label" | "target">) =>
   [button.label, ...targetValues(button.target)].some(
-    (text) => text !== undefined && registration.test(words(text)),
+    (text) => text !== undefined && registers(words(text)),
   );
 
 /**
@@ -112,7 +117,7 @@ export const headingNamesPasskey = (headings: readonly string[] | undefined) => 
     naming.length > 0 &&
     !naming.some((heading) => {
       const read = labelWords(heading);
-      return registration.test(read) || headingRefusal.test(read);
+      return registers(read) || headingRefusal.test(read);
     })
   );
 };

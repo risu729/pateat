@@ -437,6 +437,47 @@ describe("codes sent to the person (ADR 0092)", () => {
       expect(handlerReports(report)[0]).toEqual([0, "sent-code", "entered"]);
     });
 
+    it("types no app's code once the refusal of the sent one is gone", async () => {
+      vi.useFakeTimers();
+      asksApp();
+      const swap = fake.state.onExecute!;
+      fake.state.onExecute = async (...args) => {
+        await swap(...args);
+        fake.state.refusedCode = new Set(["code"]);
+        setTimeout(() => {
+          fake.state.refusedCode = new Set();
+        }, 5_000);
+      };
+      const { h } = start(recipeWith([typed, appHandler]));
+      expect(await h.hello()).toEqual({ ok: true });
+      await until(settled("watching"));
+      expect(fake.state.refusedCode.size).toBe(0);
+      expect(codeFills()).toHaveLength(1);
+      expect(codeFills("totp")).toEqual([]);
+    });
+
+    it.each([
+      ["refuses the sent code beside the app's", ["code"], ["code"]],
+      ["does not name the app", [], []],
+    ])("types no app's code in a new document that %s", async (_, appCode, refusedCode) => {
+      vi.useFakeTimers();
+      asksApp();
+      const swap = fake.state.onExecute!;
+      fake.state.onExecute = async (...args) => {
+        await swap(...args);
+        if (!codeFills().length) return;
+        fake.state.appCode = new Set(appCode);
+        fake.state.refusedCode = new Set(refusedCode);
+      };
+      const { h, report } = start(recipeWith([typed, appHandler]));
+      expect(await h.hello()).toEqual({ ok: true });
+      await until(() => codeFills().length === 1);
+      await h.hello({ ...sender, documentId: "document-2" });
+      await until(settled("watching"));
+      expect(codeFills("totp")).toEqual([]);
+      expect(handlerReports(report).filter(([, kind]) => kind === "totp")).toEqual([]);
+    });
+
     it("goes on where the sent code's page has a button both pages show", async () => {
       asksApp();
       const swap = fake.state.onExecute!;

@@ -384,6 +384,7 @@ export function createBrowserFake() {
             return state.unusable.has(value) || state.disabled.has(value)
               ? "not-writable"
               : "code-not-sent";
+          if (require === "next-app-code" && state.refusedCode.has(value)) return "code-refused";
           if (require === "watched-totp-code")
             return state.unusable.has(value) || state.disabled.has(value)
               ? "not-writable"

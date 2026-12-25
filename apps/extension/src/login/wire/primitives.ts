@@ -120,7 +120,8 @@ export type TargetRequirement = v.InferOutput<typeof targetRequirementSchema>;
  * or, with `totp-code`, a writable input whose page says its code was sent (`code-sent`);
  * or, with `watched-totp-code`, a writable input whose page does not name an authenticator
  * app (`code-sent` when it says the code was sent, `code-unnamed` otherwise) or that holds
- * a value (`code-typed`); or, with `sent-code`, a writable input whose page does not say
+ * a value (`code-typed`), and so with `next-app-code`, also when the page says a code was
+ * refused (`code-refused`); or, with `sent-code`, a writable input whose page does not say
  * its code was sent (`code-not-sent`) or that holds a value (`code-typed`), and so with
  * `chosen-code`; or, with `code-destination`, a page that asks for something else
  * (`code-task`), shows something else to fill or an amount (`code-beside`) or does not offer
@@ -149,6 +150,7 @@ export const targetCheckSchema = v.picklist([
   "code-unnamed",
   "code-typed",
   "code-not-sent",
+  "code-refused",
   "code-task",
   "code-beside",
   "code-destinations",

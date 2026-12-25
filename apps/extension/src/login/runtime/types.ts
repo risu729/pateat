@@ -300,6 +300,8 @@ export type Execution = {
   fillWaiting?: true;
   /** The result waits for the person beside the form the `sent` route's press left shown. */
   addressWaiting?: boolean;
+  /** The path of a page that said this login's sent code was refused: no app's code follows. */
+  codeRefusedAt?: string;
   /** How many failures shown this run read; the document of each is read no further. */
   failures?: number;
   operation?: LoginOperation;

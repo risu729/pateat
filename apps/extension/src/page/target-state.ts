@@ -367,7 +367,8 @@ export function targetState(
  * `described-…` requirement, the first reason the page's description does not see it
  * ({@link presenceMiss}); for `totp-code`, a writable input whose page says its code was
  * sent (`code-sent`); for `watched-totp-code` and `next-app-code`, one whose page says so, one whose page
- * names no authenticator app (`code-unnamed`) or one that holds a value (`code-typed`); for
+ * names no authenticator app (`code-unnamed`) or one that holds a value (`code-typed`), and for
+ * the latter one whose page says a code was refused (`code-refused`); for
  * `sent-code`, one whose page does not say its code was sent (`code-not-sent`) or that holds
  * a value (`code-typed`), and for `chosen-code` one whose page names an authenticator app or
  * that holds a value; for `code-destination`, why the page is not one whose code Pateat sends
@@ -411,7 +412,8 @@ export function targetCheck(
   ) {
     const source = codeFieldSource(element);
     if (source !== "authenticator") return source === "sent" ? "code-sent" : "code-unnamed";
-    return element.value === "" ? "unusable" : "code-typed";
+    if (element.value !== "") return "code-typed";
+    return require === "next-app-code" && codeRefused(element) ? "code-refused" : "unusable";
   }
   if (require === "sent-code" && element instanceof HTMLInputElement)
     return codeFieldSource(element) === "sent" ? "code-typed" : "code-not-sent";

@@ -609,6 +609,15 @@ describe("one input that takes a mailed code, then an authenticator app's", () =
       `<output>Too many attempts.</output>`,
       `<div><svg width="8" height="8"></svg>Incorrect code</div>`,
       `<label for="other">認証できませんでした</label>`,
+      `<p>We couldn\u2019t verify the code.</p>`,
+      `<p>The code doesn\u2019t match.</p>`,
+      `<p>Please try\n   again.</p>`,
+      `<p>正しく<br>ありません</p>`,
+      `<p>Please enter a valid code.</p>`,
+      `<p>2 attempts remaining</p>`,
+      `<p>コードが違っています</p>`,
+      `<p>有効なコードを入力してください</p>`,
+      `<p>${"long ".repeat(5_000)}</p>`,
     ].map((more) => [`in ${more}`, "Enter a code from your authenticator app.", more]),
   ])(
     "does not take the mail's page for the app's when it refuses the code %s",
@@ -618,6 +627,20 @@ describe("one input that takes a mailed code, then an authenticator app's", () =
       expect(targetState(document, field, "next-app-code")).toBe("unusable");
     },
   );
+
+  it("nor when a message beside its open dialog refuses the code", () => {
+    page(
+      `<div role="dialog" aria-modal="true">${codePage("Verification", "Enter a code from your authenticator app.", "Enter the code")}</div><ol aria-hidden="true"><li>Incorrect code</li></ol>`,
+    );
+    expect(targetState(document, field, "watched-totp-code")).toBe("unique");
+    expect(targetCheck(document, field, "next-app-code")).toBe("code-refused");
+  });
+
+  it("nor when its script refuses the input's value", () => {
+    page(codePage("Verification", "Enter a code from your authenticator app.", "Enter the code"));
+    document.querySelector("input")!.setCustomValidity("x");
+    expect(targetCheck(document, field, "next-app-code")).toBe("code-refused");
+  });
 
   it("nor when it marks the input invalid", () => {
     page(codePage("Verification", "Enter a code from your authenticator app.", "Enter the code"));

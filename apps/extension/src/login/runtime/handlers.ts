@@ -219,6 +219,10 @@ export async function enterHandler(
     )
       leftCodes.add(index);
   if (!current(rt, run)) return true;
+  const typedSent = run.metadata.handlers.some(({ index }) => {
+    const handler = run.recipe.handlers?.[index];
+    return handler?.kind === "sent-code" && handler.path === path;
+  });
   const entries = (run.recipe.handlers ?? []).flatMap((handler, index) => {
     if (
       handler.path !== path ||
@@ -245,6 +249,11 @@ export async function enterHandler(
     )
       return [];
     const ran = run.metadata.handlers.some((entered) => entered.index === index);
+    // Beside a sent code this login typed on the path, only a page that names the app takes the
+    // app's code, and none that says or said a code was refused (ADR 0027 amendment of
+    // 2026-12-25).
+    const afterSent = handler.kind === "totp" && typedSent;
+    if (afterSent && !ran && run.codeRefusedAt === path) return [];
     // A `password`, `authenticator` or `code-destination` handler is pressed only while none
     // of the route's fill fields shows on its path: a page that shows one gets it filled instead.
     // A code's field that shares a route field's locator on this path is the code page's only
@@ -300,10 +309,16 @@ export async function enterHandler(
                 // the field must be empty on a page that names an authenticator app, so a
                 // code the person is typing, or a page that does not say, is theirs. So must it
                 // once this login had a code sent.
-                ([watching || chose ? "watched-totp-code" : "totp-code", "shown"] as const).slice(
-                  0,
-                  targets.length,
-                )
+                (
+                  [
+                    afterSent
+                      ? "next-app-code"
+                      : watching || chose
+                        ? "watched-totp-code"
+                        : "totp-code",
+                    "shown",
+                  ] as const
+                ).slice(0, targets.length)
               : handler.kind === "sent-code"
                 ? // Its code field empty and writable on a page whose words say the code was
                   // sent, so an authenticator app's page on the same path and input never
@@ -726,7 +741,8 @@ export async function enterHandler(
  * authenticator app's code on the same path, in an empty input found as that handler's, as
  * Vercel's one input takes the mailed code and then the app's (ADR 0027 amendment of
  * 2026-12-25, #2292). The page's words tell the two apart. One that says a code was refused is
- * still that handler's page, whatever other code it offers to take.
+ * still that handler's page, whatever other code it offers to take, also once it no longer
+ * says so (`codeRefusedAt`), as a message that closes by itself.
  */
 export async function sentCodeLeftForApp(
   rt: Runtime,
@@ -735,7 +751,10 @@ export async function sentCodeLeftForApp(
 ): Promise<boolean> {
   const handler = run.recipe.handlers?.[index];
   if (handler?.kind !== "sent-code") return false;
-  const observed = await observe(rt, run, [handler.field], ["next-app-code"]);
+  const observed = await observe(rt, run, [handler.field], ["next-app-code"], { explain: true });
+  if (observed?.path === handler.path && observed.checks?.[0] === "code-refused")
+    run.codeRefusedAt = handler.path;
+  if (run.codeRefusedAt === handler.path) return false;
   return observed?.path === handler.path && observed.targets[0] === "unique";
 }
 
