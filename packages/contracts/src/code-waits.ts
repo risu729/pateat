@@ -185,7 +185,8 @@ export const codeWaitPlainValueSchema = v.variant("kind", [
 /**
  * What a sealed candidate holds once decrypted (ADR 0092 amendment of 2026-12-24): the one
  * link to the wait's site in mail of another authenticated domain, which the device opens
- * only when the person says so. Its `kind` is none of a value's, so neither is ever read as
+ * only when the person says so, or when the sign-in page's terms links name its domain as the
+ * site's operator (amendment of 2026-12-25). Its `kind` is none of a value's, so neither is ever read as
  * the other.
  */
 export const codeWaitCandidateSchema = v.strictObject({

@@ -60,6 +60,7 @@ describe("a sign-in link from another domain (ADR 0092, 2026-12-24)", () => {
     fake.state.executeReply = undefined;
     fake.state.gone = new Set();
     fake.state.extracted = {};
+    fake.state.termsHosts = undefined;
     // Continue moves the tab to the page that says a link was sent.
     fake.state.onExecute = async (message) => {
       const step = (message["operation"] as { step: { kind: string; target?: { value: string } } })
@@ -427,6 +428,131 @@ describe("a sign-in link from another domain (ADR 0092, 2026-12-24)", () => {
     await w.h.login.handle({ ...message, always: false }, pageSender({ url: `${origin}/check` }));
     expect(fake.state.tabUpdates).toEqual([]);
   }, 10_000);
+
+  // ADR 0092 amendment of 2026-12-25.
+  describe("from the domain the sign-in page's terms links name", () => {
+    const own = ["www.sender.example", "legal.sender.example"];
+    const named = { hosts: own, doubted: [] as string[] };
+
+    it("opens it once without asking, and saves nothing", async () => {
+      fake.state.termsHosts = named;
+      const w = await waiting();
+      w.waits.give(candidate());
+      await vi.waitFor(() => expect(fake.state.tabUpdates).toEqual([{ tabId: 1, url: link }]));
+      await vi.waitFor(() => expect(w.logged().at(-1)).toEqual(["opened", "via-operator"]));
+      expect(w.logged().map(([outcome]) => outcome)).not.toContain("offered");
+      expect(w.badge()?.text).not.toBe("✉?");
+      expect(w.waits.removeCodeWait).toHaveBeenCalledOnce();
+      expect(w.h.settings.settings.linkSenders).toBeUndefined();
+      expect(status()).toMatchObject([{ route: "sent", state: "watching" }]);
+      // A later mail of the same domain opens nothing more.
+      w.waits.give(candidate({ url: "https://login.example/magic-link#synthetic-newer-token" }));
+      expect(await w.press()).toEqual(gone);
+      expect(fake.state.tabUpdates).toHaveLength(1);
+      const logged = JSON.stringify(w.report.mock.calls);
+      for (const secret of ["synthetic-link-token", "sender.example", "xample.com"])
+        expect(logged).not.toContain(secret);
+    }, 10_000);
+
+    it.each<[string, typeof named | undefined]>([
+      ["names another domain", { hosts: ["www.other.example"], doubted: [] }],
+      ["names a second domain too", { hosts: [...own, "www.other.example"], doubted: [] }],
+      ["names the site itself too", { hosts: [...own, "www.login.example"], doubted: [] }],
+      ["names it by doubted links alone", { hosts: [], doubted: own }],
+      ["has a doubted link elsewhere", { hosts: own, doubted: ["www.other.example"] }],
+      ["names no one", { hosts: [], doubted: [] }],
+      ["does not answer", undefined],
+    ])(
+      "asks as before when the page %s",
+      async (_, hosts) => {
+        fake.state.termsHosts = hosts;
+        const w = await waiting();
+        w.waits.give(candidate());
+        await w.offered();
+        expect(fake.state.tabUpdates).toEqual([]);
+        expect(await w.press()).toEqual({ ok: true });
+      },
+      10_000,
+    );
+
+    it("asks about mail of a domain that only looks like it", async () => {
+      fake.state.termsHosts = named;
+      const w = await waiting();
+      w.waits.give(candidate({ domain: "mail.sender.example.evil.test" }));
+      await vi.waitFor(async () => expect((await w.codeWait())?.offer).toBeDefined());
+      expect(fake.state.tabUpdates).toEqual([]);
+    }, 10_000);
+
+    it.each<[string, Partial<CodeWaitCandidate>, string]>([
+      ["to another address", { recipient: "other@example.com" }, "recipient-differs"],
+      ["to an address that cannot be compared", { recipient: null }, "recipient-unknown"],
+      ["with a link to its own host", { url: `https://${sender}/magic` }, "unreadable"],
+    ])(
+      "opens nothing of a mail %s",
+      async (_, overrides, reason) => {
+        fake.state.termsHosts = named;
+        const w = await waiting();
+        w.waits.give(candidate(overrides));
+        await vi.waitFor(() => expect(w.logged().at(-1)).toEqual(["not-offered", reason]));
+        expect(fake.state.tabUpdates).toEqual([]);
+      },
+      10_000,
+    );
+
+    it.each<[string, (w: Awaited<ReturnType<typeof waiting>>) => unknown]>([
+      ["the service withdraws it", (w) => w.waits.give(undefined)],
+      ["the person stops waiting", (w) => w.popup({ type: "login.code-wait.stop" })],
+      ["the tab shows another path", () => fake.emitUpdated(1, { url: `${origin}/elsewhere` })],
+    ])(
+      "opens nothing when %s while it is checked",
+      async (_, change) => {
+        fake.state.termsHosts = named;
+        const w = await waiting();
+        const reads: PromiseWithResolvers<string>[] = [];
+        w.h.fields.mockImplementation(async () => {
+          const read = Promise.withResolvers<string>();
+          reads.push(read);
+          return read.promise;
+        });
+        w.waits.give(candidate());
+        // The first check, before the link may be shown, passes; the last one is still open.
+        await vi.waitFor(() => expect(reads).toHaveLength(1));
+        reads[0]!.resolve("person@example.com");
+        await vi.waitFor(() => expect(reads).toHaveLength(2));
+        await change(w);
+        reads[1]!.resolve("person@example.com");
+        await vi.waitFor(async () => expect((await w.codeWait())?.offer).toBeUndefined());
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(fake.state.tabUpdates).toEqual([]);
+      },
+      10_000,
+    );
+
+    it("shows the popup no question while it opens it, and takes no press", async () => {
+      fake.state.termsHosts = named;
+      const w = await waiting();
+      let reads = 0;
+      const last = Promise.withResolvers<string>();
+      w.h.fields.mockImplementation(async () =>
+        (reads += 1) === 1 ? "person@example.com" : last.promise,
+      );
+      w.waits.give(candidate());
+      await vi.waitFor(() => expect(reads).toBe(2));
+      expect((await w.codeWait())?.offer).toBeUndefined();
+      expect(await w.press(true)).toEqual(gone);
+      last.resolve("person@example.com");
+      await vi.waitFor(() => expect(fake.state.tabUpdates).toEqual([{ tabId: 1, url: link }]));
+    }, 10_000);
+
+    it("opens only the newer of two links that come one after the other", async () => {
+      const newer = "https://login.example/magic-link#synthetic-newer-token";
+      fake.state.termsHosts = named;
+      const w = await waiting();
+      w.waits.give(candidate());
+      w.waits.give(candidate({ url: newer }));
+      await vi.waitFor(() => expect(fake.state.tabUpdates).toEqual([{ tabId: 1, url: newer }]));
+    }, 10_000);
+  });
 
   describe("of a sender the person chose to always open", () => {
     const addedAt = "2026-12-24T00:00:00.000Z";

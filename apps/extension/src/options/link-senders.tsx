@@ -42,7 +42,7 @@ export function LinkSenders({
             tone: "idle",
             icon: Info,
             text: t(
-              "A sign-in link that a site sends from another domain opens only after you say so in the popup. Pateat opens links from the senders below without asking, only for the site shown. Applies on all your devices.",
+              "Pateat asks in the popup before it opens a sign-in link that a site sends from another domain, unless the sign-in page's terms links lead to that domain. It opens links from the senders below without asking, only for the site shown. Applies on all your devices.",
             ),
           },
         ]}
