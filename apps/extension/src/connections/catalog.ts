@@ -7,6 +7,7 @@ export function catalogEntry(
   connectionLabel: string,
   server: VaultServer,
   projected: LocalVaultMetadata,
+  unreadableItemIds: readonly string[] = [],
 ): VaultCatalog["connections"][number] {
   return {
     id: connectionId,
@@ -15,6 +16,7 @@ export function catalogEntry(
     server,
     userId: projected.userId,
     snapshotId: projected.snapshotId,
+    ...(unreadableItemIds.length ? { unreadableItemIds: unreadableItemIds.slice(0, 10_000) } : {}),
     groups: projected.groups,
     items: projected.items.map((item) => ({
       id: item.id,

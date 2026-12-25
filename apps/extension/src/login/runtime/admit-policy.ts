@@ -83,5 +83,6 @@ export const startsTimeAgain = (
   !old ||
   old.reason === "vault-unavailable" ||
   old.reason === "item-missing" ||
+  old.reason === "item-unreadable" ||
   old.path !== page.path ||
   (old.loginStarted === true && page.showsSignIn && !page.choosing);

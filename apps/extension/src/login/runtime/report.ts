@@ -381,6 +381,8 @@ export type LoginReport = (
       outcome:
         | "saved"
         | "already-saved"
+        // The origin has another account saved, which only a pick in the popup replaces.
+        | "default-kept"
         | "account-changed"
         | "login-in-progress"
         | "settings-unavailable"
