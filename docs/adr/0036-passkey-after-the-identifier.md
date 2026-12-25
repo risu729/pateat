@@ -686,8 +686,8 @@ Decision:
    Rakuten's "Continue" or 「ログイン」 under JAL's 「パスキーで会員ログイン」,
    may also submit the other pages of its path. A button that names no passkey
    and whose text is only such a step word is pressed only while the page shows
-   no field to type in, at a stop too. Its search does not count, nor a read-only
-   field that shows a value, as the account on JAL's passkey page.
+   no field to type in, at a stop too. Its search does not count, nor a
+   read-only field that shows a value, as the account on JAL's passkey page.
 
 It is left out, and the login goes on as before, when the person picked another
 method in the popup, the site refused the item's passkey or the login came back
