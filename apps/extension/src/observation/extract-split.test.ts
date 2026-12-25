@@ -233,11 +233,22 @@ describe("a sent code's boxes that may hold letters (ADR 0027 amendment of 2026-
     ["a line-break opportunity", "We sent a code to taro.yamada<wbr>@example.com."],
     ["bold text", "We sent a code to taro.<b>yamada</b>@example.com."],
     ["a link", "We sent a code to taro.yamada<a href='#'>@example.com</a>."],
+    [
+      "a link with a full-width sign",
+      "We sent a code to taro.yamada<a href='#'>＠example.com</a>.",
+    ],
+    [
+      "a block written as a span",
+      "<span style='display:block'>taro_yamada</span>We sent a code to your phone.",
+    ],
     ["long indentation", `${" ".repeat(450)}We sent a code to taro.yamada@example.com.`],
   ])("never carries a part of an address split by %s", (_, sentence) => {
     const { observation } = describeHtml(`<div>${sentence} <a href="#">Change</a>
       <input autocomplete="one-time-code"></div>`);
-    expect(JSON.stringify(observation.nearCode ?? [])).not.toMatch(/taro/u);
+    // A username alone is a text of its own, which the worker hides.
+    expect(
+      (observation.nearCode ?? []).filter((text) => text !== "taro_yamada").join(),
+    ).not.toMatch(/taro/u);
   });
 
   it("reads a form whose controls take the names of its own members", () => {

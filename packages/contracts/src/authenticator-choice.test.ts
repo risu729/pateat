@@ -2,7 +2,7 @@ import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 import {
   codeSourceOf,
-  statedCodeSource,
+  statesCodeSent,
   judgedCodeSource,
   namesAuthenticatorChoice,
   namesOtherThanAuthenticator,
@@ -337,32 +337,36 @@ describe("the code source of a judged page (ADR 0029 amendment of 2026-11-17)", 
   });
 });
 
-describe("statedCodeSource (ADR 0027 amendment of 2026-12-25)", () => {
+describe("statesCodeSent (ADR 0027 amendment of 2026-12-25)", () => {
   it.each([
     "To continue, please enter the OTP we've sent you at t***@example.com",
-    "Enter the code sent to your phone.",
-    "Enter the code from your email address at: example.test",
+    "We sent a code to your phone.",
+    "We've just emailed you a code. Can't find it?",
+    "A verification code has been sent to [email]",
+    "Enter the 6-digit code sent to your phone.",
     "ご登録のメールアドレスに認証コードを送信しました。",
-    "メールに届いた確認コードを入力してください",
-  ])("reads a code that was sent: %s", (text) => {
-    expect(statedCodeSource(text)).toBe("sent");
-  });
-
-  it("reads an authenticator app's code", () => {
-    expect(statedCodeSource("Enter the code from your authenticator app.")).toBe("authenticator");
+    "認証コードをお送りしました。届かない場合は",
+  ])("reads a statement: %s", (text) => {
+    expect(statesCodeSent(text)).toBe(true);
   });
 
   it.each([
     "We can send a code to your email instead.",
     "or have a new code sent to your email:",
+    "Lost your phone? Get a code sent by SMS.",
+    "Didn't work? Sign in with a code sent to your phone.",
+    "Codes sent by SMS are also accepted.",
+    "Or enter a code sent to your phone",
+    "If we sent you a code, enter it here",
     "We'll send you a code",
     "Send a code by text message:",
-    "You could use your authenticator app instead",
-    "Try another way: a code sent by email",
+    "We have never sent a code by phone",
+    "Enter the code from your authenticator app.",
+    "アプリが使えない方は、SMSで送信された認証コードでログイン",
+    "メールで届いた確認コードを使う",
     "コードを再送する場合",
-    "代わりにメールで送られたコードを使う",
     "Enter the code",
-  ])("reads nothing from an offer, a condition or neutral words: %s", (text) => {
-    expect(statedCodeSource(text)).toBeUndefined();
+  ])("reads no offer, condition or neutral words: %s", (text) => {
+    expect(statesCodeSent(text)).toBe(false);
   });
 });

@@ -3140,26 +3140,29 @@ would not have entered it either.
 **Decision** (by an agent):
 
 - An element that also holds other elements gives a text it holds directly, when
-  that text by itself states where the code comes from (`statedCodeSource`): the
-  first such text of the element, one run of text and inline elements with no
-  other element between them. The words on two sides of a link never join.
+  that text states that the code was sent (`statesCodeSent`): "we've sent",
+  "enter the code sent to", 「送信しました」. The first such text met from the
+  field outwards counts, and it takes the place of the last of three.
+- Only on a page that otherwise says nothing of the code's source: not the texts
+  read before, the title, the headings of the field's part of the page, or the
+  field's label, placeholder and description. So a page that names an
+  authenticator app, or already says that the code was sent, reads as before.
 - An offer or a condition states nothing, as "We can send a code to your email
-  instead", nor do words that a code will be sent. Such a text often stands
-  beside a link on an authenticator app's page, whose `totp` handler it would
-  otherwise stop. The texts of elements without other elements are read as
-  before.
-- Any other text of such an element, as the "or" between two links, still gives
-  nothing.
+  instead" or "Get a code sent by SMS", which often stand beside a link. Nor
+  does such a text name an authenticator app: a tip to set one up looks the
+  same.
+- A text is one run of text nodes with no element between them. It gives nothing
+  when it touches an inline element without a space between, since its last word
+  may go on there and the redaction would miss a part of an address or a
+  username.
+- Nothing is read where the text does not show, as in a closed `<details>`, or
+  from an element that shows a key or more than 2,000 characters.
 - The elements around the field count too, for a sentence that stands beside the
   input.
-- Nothing is read where the text does not show, as in a closed `<details>`, and
-  nothing from a text that holds only a part of an address whose rest is in the
-  next element, which the redaction could not hide.
 - The rest is unchanged: at most three texts, from the same area, with the same
-  elements left out, the same redaction and the same check for keys. An element
-  that shows a key anywhere inside gives no such text.
-- The texts near a page's buttons and its frames are read as before.
+  elements left out and the same redaction. The texts near a page's buttons and
+  its frames are read as before.
 
-The extension reads the page's words the same way when it enters a handler, so
-a `totp` handler also refuses a page that says in such a text that its code was
-sent.
+The extension reads the page's words the same way when it enters a handler. So
+on a page whose other words name no source, a `totp` handler is refused beside
+such a sentence too.

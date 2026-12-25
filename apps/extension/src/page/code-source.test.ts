@@ -212,16 +212,22 @@ describe("a sent-code handler's code field (ADR 0092)", () => {
     expect(targetCheck(document, sixBoxes, "sent-code")).toBe("code-not-sent");
   });
 
-  it("keeps an authenticator app's page whose link offers a sent code", () => {
-    document.body.innerHTML = `<form><p>Enter the code from your authenticator app</p>
-      <input autocomplete="one-time-code">
-      <div>No access to it? We can send a code to your email instead. <a href="#">Do that</a></div></form>`;
-    expect(codeFieldSource(field())).toBe("authenticator");
-  });
+  it.each([
+    ["a text", "<p>Enter the code from your authenticator app</p>", ""],
+    ["a heading", "<h2>Authenticator app code</h2>", ""],
+    ["the field's label", "", 'aria-label="Authenticator code"'],
+  ])(
+    "keeps an authenticator app's page, named by %s, beside such a sentence",
+    (_, words, label) => {
+      document.body.innerHTML = `<form>${words}<input autocomplete="one-time-code" ${label}>
+      <div>We sent a code to your email too. <a href="#">Use it</a></div></form>`;
+      expect(codeFieldSource(field())).toBe("authenticator");
+    },
+  );
 
-  it("reads a sentence whose words stand in inline elements", () => {
-    document.body.innerHTML = `<div>We have <b>sent</b> a code<br>to your phone. <a href="#">Resend</a>
-      <input autocomplete="one-time-code"></div>`;
+  it("keeps a sent code's page beside a tip on an authenticator app", () => {
+    document.body.innerHTML = `<form><p>We sent a code to your phone</p><input autocomplete="one-time-code">
+      <div>Tip: an authenticator app is faster. <a href="#">Set up</a></div></form>`;
     expect(codeFieldSource(field())).toBe("sent");
   });
 
@@ -229,9 +235,6 @@ describe("a sent-code handler's code field (ADR 0092)", () => {
     document.body.innerHTML = `<div>We sent a code to your phone. <a href="#">Resend</a>
       <input autocomplete="one-time-code"></div>`;
     expect(codeFieldSource(field())).toBe("sent");
-    document.body.innerHTML = `<div>Enter the code from your authenticator app. <a href="#">Help</a>
-      <input autocomplete="one-time-code"></div>`;
-    expect(codeFieldSource(field())).toBe("authenticator");
   });
 
   it("takes Zenn's code input, whose only words are its label beside the address", () => {
