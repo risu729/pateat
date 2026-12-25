@@ -54,7 +54,11 @@ also when only the page's heading names the passkey. Amended on 2026-12-24
 (owner, 14:59 UTC, decision card "fill in and submit both", implemented; local
 tests only):
 [a page that shows only a recipe's `sent-code` or `totp` handler starts a login there](#amendment-2026-12-24-a-start-at-a-code-handler),
-which rule 6 of the 2026-12-19 amendment did not allow.
+which rule 6 of the 2026-12-19 amendment did not allow. Amended on 2026-12-25
+(an agent's choice after [#2261](https://github.com/risu729/pateat/issues/2261),
+not confirmed by the owner; local tests only):
+[a start page that shows only a passkey sign-in is reported for that repair](#amendment-2026-12-25-a-passkey-page-that-shows-the-account-in-a-read-only-field),
+also with the account already set in a read-only field.
 
 Date: 2026-10-18
 
@@ -640,3 +644,78 @@ Consequences:
   site takes over the hold, so the end of the login before it renews nothing.
 - A code page a single-page app shows in the document a login just ended in does
   not start one.
+
+## Amendment 2026-12-25: a passkey page that shows the account in a read-only field
+
+Status: an agent's choice after
+[#2261](https://github.com/risu729/pateat/issues/2261), not confirmed by the
+owner. Implemented; local tests only, not checked on the real site. Amends the
+[amendment of 2026-12-20](#amendment-2026-12-20-a-passkey-handler-learned-from-the-start-page)
+and rule 5 of the
+[amendment of 2026-12-19](#amendment-2026-12-19-a-start-at-a-passkey-handler).
+
+Context: JAL Pay's login takes the member number, then opens
+`https://jallogin.jal.co.jp/contents/login` (2026-12-25, the owner's Chrome). It
+shows the `h1` "パスキーで会員ログイン", the number in
+`<input id="LB_input-jmbnumber" type="text" autocomplete="username" readonly>`,
+the button "ログイン" in that form and "パスワードでログイン" outside it. That
+path is the start path of recipe `gen-1cfd7f923712997d2ee9858dabd10e36`, and the
+item holds a passkey for the site, yet nothing happened and nothing was logged:
+
+- a document reported a start page without a ready first step only when it asked
+  for a sign-in or listed accounts, and this page has no input to type in;
+- the report would have read as `unusable`, since the recipe's number field was
+  found, only read-only;
+- the page's reading for its passkey button gave up on the read-only field.
+
+Rakuten's page was reported only because it showed the account's address, which
+reads as a list.
+
+Decision:
+
+1. **What is reported.** On a path where a recipe's first step is watched, a
+   page that neither asks for a sign-in nor lists accounts, and whose reading
+   for the 2026-12-20 repair finds its button, is reported after the step wait
+   with `passkey`. Never beside a field to type in, as no login starts at a
+   handler there, nor on the path of a sign-in form submitted in the same
+   document or on the one it shows next. It is reported once per path beside the
+   one report of a form, so a form that takes its place is still reported, after
+   its own wait. To keep the reading cheap, the page's texts, labels or input
+   buttons must name a passkey first.
+2. **What is left out.** That reading leaves out a read-only field that only
+   shows a value, as a login page's does
+   ([ADR 0067](0067-software-keyboard-entry.md#amendment-2026-11-17-a-read-only-field-that-shows-a-value)),
+   and a first step that fills such a field counts as missed on such a page. An
+   empty read-only field, a writable one or a password still refuses the page.
+   The first page of a site without a recipe
+   ([ADR 0053](0053-passkey-only-generation.md)) is read as before.
+3. **Only for its button.** Such a report sends the page for its passkey button
+   or not at all. `recipe.repair` `skipped` says why not: `no-passkey` without a
+   matching item that holds a discoverable passkey, `handler` with a handler of
+   the recipe showing there, `frame` outside the tab's own page and
+   `passkey-only` for such a recipe; and as for an account shown by name
+   ([ADR 0028](0028-account-chooser-login-pages.md#amendment-2026-12-24-a-remembered-accounts-card-in-place-of-a-stored-form)),
+   `paused` and `signed-in-elsewhere`, since a signed-in page may show a passkey
+   button too. It never goes as a form or for a chooser recipe. **Log in now**
+   follows the same rules except the last two, and ends at once
+   (`not-a-login-page`) where the page is not sent.
+4. **The account there.** Before the press of a login that started at a
+   `passkey` handler, the account in a shown read-only field of the button's own
+   form, or of no form for a button outside one, is compared too: an address,
+   masked or not, or for a digits-only username the number in
+   a field marked `autocomplete="username"`, as a fill of a password compares it
+   ([#1676](https://github.com/risu729/pateat/issues/1676)). Another account
+   presses nothing and ends `wrong-account`. The value never leaves the page.
+
+Consequences:
+
+- JAL's page is learned after one paid call (about $0.02), and the login starts
+  there at once and on each later visit.
+- The handler is not added to the layout that already presses "ログイン" as a
+  step (the number's own page), by rule 4 of the 2026-12-20 amendment.
+- Known limit: a repair for the button that adds nothing holds the recipe for
+  the day (ADR 0041), so a changed form shown there after it is repaired the
+  next day.
+- The learned button may read the same as the login button of the site's
+  password page on that path. A handler starts no login while the page shows a
+  field to type in, so it is not pressed there.

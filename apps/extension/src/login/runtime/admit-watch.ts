@@ -5,7 +5,13 @@ import { publish } from "./attempt";
 import { type Readiness, type Shown } from "./types";
 import { confirmPage, showsAnyMarker } from "./markers";
 import { confirmRecipeOn, startsFor } from "./generation-scope";
-import { listPage, repairChooserForm, repairStale, sendRepair } from "./repair-run";
+import {
+  listPage,
+  passkeyRepairMiss,
+  repairChooserForm,
+  repairStale,
+  sendRepair,
+} from "./repair-run";
 import { manualPending, manualGenerating, endManual } from "./manual-scope";
 import type { Runtime } from "./state";
 import type { AdmitContext } from "./admit-context";
@@ -115,7 +121,8 @@ export async function watchPage(rt: Runtime, ctx: AdmitContext): Promise<Readine
     !ctx.shownOther &&
     !(probeMode && ctx.live.document.origin === rt.vars.origin) &&
     ctx.shown?.path === ctx.live.path &&
-    !ctx.shown.accounts
+    !ctx.shown.accounts &&
+    !ctx.shown.passkey
   )
     void repairChooserForm(rt, ctx.live, ctx.chooser, ctx.shown.miss).catch(() => undefined);
   ctx.live.state = "watching";
@@ -135,14 +142,16 @@ export function repairShown(
   rt: Runtime,
   ctx: AdmitContext,
   recipe: LoginRecipe,
-  { miss, accounts, names }: Shown,
+  { miss, accounts, names, passkey }: Shown,
 ): void {
   void repairStale(
     rt,
     ctx.live,
     recipe,
     miss,
-    accounts && { names, asking: ctx.ask !== undefined, paused: ctx.paused },
+    accounts || passkey
+      ? { accounts, names, passkey, asking: ctx.ask !== undefined, paused: ctx.paused }
+      : undefined,
   ).catch(() => undefined);
 }
 
@@ -164,7 +173,7 @@ async function repairManualPage(
   }
   const shown = ctx.shown?.path === ctx.live.path ? ctx.shown : undefined;
   if (
-    shown?.names &&
+    (shown?.names || shown?.passkey) &&
     (rt.afterSignIn.get(ctx.document.tabId) === ctx.document.documentId ||
       (await showsAnyMarker(rt, ctx.live, recipe)))
   ) {
@@ -173,12 +182,27 @@ async function repairManualPage(
     return ctx.refuse("form-not-ready");
   }
   if (!manualPending(rt, ctx.live)) return { ok: false, reason: "stale-document" };
+  // A page that shows only a passkey sign-in goes for its button or not at all (ADR 0049
+  // amendment of 2026-12-25).
+  if (shown?.passkey) {
+    const miss = await passkeyRepairMiss(rt, ctx.live, recipe);
+    if (manualPending(rt, ctx.live) !== manual) return { ok: false, reason: "stale-document" };
+    if (miss) {
+      endManual(rt, ctx.document.tabId, "not-a-login-page", manual);
+      return ctx.refuse("form-not-ready");
+    }
+  }
   manualGenerating(rt, ctx.live);
   ctx.live.state = "generating";
   delete ctx.live.reason;
   await publish(rt, ctx.live);
   if (!manualPending(rt, ctx.live)) return { ok: false, reason: "stale-document" };
-  void sendRepair(rt, ctx.live, recipe, shown?.accounts ? listPage(shown.names) : {}).then(
+  const page = shown?.accounts
+    ? listPage(shown.names)
+    : shown?.passkey
+      ? { kind: "passkey" as const }
+      : {};
+  void sendRepair(rt, ctx.live, recipe, page).then(
     (outcome) => {
       if (manualPending(rt, ctx.live) === manual && outcome?.outcome !== "recipe")
         endManual(

@@ -9,7 +9,7 @@ import { redactsPath } from "./path";
 import type { ObservationResult, Chosen } from "./extract-types";
 import { maxCandidates, fillTypes, enabled } from "./extract-controls";
 import { locatorIndex, locate } from "./extract-locators";
-import { describeAll } from "./extract-candidates";
+import { describeAll, shownValue } from "./extract-candidates";
 import { observe } from "./extract-observe";
 import { visibleText } from "./extract-text";
 
@@ -26,6 +26,8 @@ export function extractPasskeyObservation(
    * Also a step button ("Continue", "Verify") when a heading names a passkey sign-in and no
    * button names a passkey itself, for a recipe's start-page repair (ADR 0049 amendment of
    * 2026-12-20). The service checks the answered button against the sent headings again.
+   * Such a page may show the account in a read-only field, which is left out as on a login
+   * page (`shownValue`, amendment of 2026-12-25).
    */
   options: { heading?: boolean } = {},
 ): ObservationResult {
@@ -34,7 +36,9 @@ export function extractPasskeyObservation(
 
 function readPasskey(document: Document, heading: boolean): ObservationResult {
   if (!document.location) return { ok: false, reason: "unsupported-page" };
-  const found = describeAll(document);
+  const found = describeAll(document).filter(
+    (entry) => !(heading && entry.kind === "unsupported" && entry.field && shownValue(entry.field)),
+  );
   // Any fillable or unsupported field, shadow trees' included, prevents a button-only start.
   if (
     found.some((entry) =>

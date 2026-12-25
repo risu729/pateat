@@ -692,6 +692,34 @@ describe("passkey-only start observation", () => {
     expect(extractPasskeyObservation(document, { heading: true })).toMatchObject({ ok: false });
   });
 
+  it("leaves out a read-only field that shows the account on a start page's repair (ADR 0049 amendment of 2026-12-25)", () => {
+    // JAL's passkey page, 2026-12-25, shortened, with a synthetic member number.
+    const jal = (field: string) => `<main><h1>パスキーで会員ログイン</h1><form>${field}
+      <button type="button">ログイン</button></form>
+      <a href="/setup">パスキー事前設定について</a>
+      <button type="button">パスワードでログイン</button>
+      <h2>ご案内</h2><a href="/logout">ログアウトする</a></main>`;
+    const number = (attributes: string) =>
+      `<input id="LB_input-jmbnumber" type="text" autocomplete="username" ${attributes}>`;
+    page(jal(number('value="000000000" readonly')));
+    const result = extractPasskeyObservation(document, { heading: true });
+    if (!result.ok) throw new Error(result.reason);
+    expect(result.observation.candidates).toMatchObject([
+      { id: "c1", role: "button", label: "ログイン", target: { by: "text", value: "ログイン" } },
+    ]);
+    expect(JSON.stringify(result.observation)).not.toContain("000000000");
+    // Only for that repair, and never past a field a login still fills.
+    expect(extractPasskeyObservation(document)).toMatchObject({ ok: false });
+    for (const field of [
+      number('value="000000000"'),
+      number("readonly"),
+      number('value="000000000" readonly') + '<input type="password">',
+    ]) {
+      page(jal(field));
+      expect(extractPasskeyObservation(document, { heading: true })).toMatchObject({ ok: false });
+    }
+  });
+
   it("locates a role button that names a passkey by its text, only when no other has it", () => {
     page(`<div role="button">Sign in with a passkey</div>`);
     const result = extractPasskeyObservation(document);

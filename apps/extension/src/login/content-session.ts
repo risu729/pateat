@@ -14,6 +14,7 @@ import {
   namedAccountsHere,
   logOnly,
   noInputOffer,
+  passkeyPageHere,
   type ListedAccounts,
 } from "./no-input-offer";
 import type { SubmittedPage } from "../page/sign-in-state";
@@ -31,6 +32,7 @@ import {
   offerWaitMs,
   checkGapMs,
   showsSignIn,
+  typesText,
   shownStart,
   ready,
   lookOnChange,
@@ -159,6 +161,10 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
   // each so the background can log a login that did not start; and the paths of a page
   // Pateat does not fill whose first step was reported (`content-confirm-page.ts`).
   const shown = new Set<string>();
+  /** Paths reported as showing only a passkey sign-in; a form there is reported beside it. */
+  const passkeyShown = new Set<string>();
+  /** Whether the running step wait is for such a page. */
+  let passkeyTimed = false;
   // Of those, where a remembered account's card was reported since a login ended in this
   // document (`ended`): no element there is what that login left showing.
   const signedOut = new Set<string>();
@@ -470,14 +476,34 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
     const names = afterSubmitted() ? undefined : namedAccountsHere(document);
     return names && { accounts: true, names };
   }
+  /**
+   * What a page reports that shows no ready first step: that it asks for a sign-in, lists
+   * accounts (`listsHere`), or shows only a passkey sign-in on a path where a first step is
+   * watched, as JAL's passkey page with the member number already set (ADR 0049 amendment
+   * of 2026-12-25): never beside a field to type in, nor on the path of a sign-in form
+   * submitted in this document or the next one, whose page may only offer a passkey.
+   */
+  function reportsHere(): { accounts?: true; names?: string[]; passkey?: true } | undefined {
+    if (asksSignIn()) return {};
+    const list = listsHere();
+    if (list) return list;
+    return watchedHere().length &&
+      submitPath !== pagePath() &&
+      !afterSubmitted() &&
+      !typesText() &&
+      passkeyPageHere(document)
+      ? { passkey: true }
+      : undefined;
+  }
   /** Lets every path be reported again, as after **Log in now** (`login.reconnect` `fresh`). */
   function forgetShown(): void {
     clearTimeout(shownTimer);
     shownTimer = undefined;
     shown.clear();
+    passkeyShown.clear();
   }
   /**
-   * Reports a sign-in input, or a list of accounts where a first step is watched, that
+   * Reports a sign-in input, or a list of accounts or a passkey sign-in where a first step is watched, that
    * still shows without a ready first step after the step wait, once per path: for the log,
    * and with what the first steps missed, for a stale recipe's repair (ADR 0041). A page
    * that renders its form in parts starts its login before then and is not reported. The reply changes nothing here: the page keeps
@@ -487,7 +513,15 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
     const path = pagePath();
     // A frame that does not show in the tab's page reports nothing yet (ADR 0086), so a
     // hidden frame is never repaired as a stale page.
-    if (shownTimer || shown.has(path) || !(asksSignIn() || listsHere()) || !inTab.shown()) return;
+    if (shown.has(path) || (shownTimer && !passkeyTimed)) return;
+    const first = reportsHere();
+    // A form or list that takes a passkey sign-in's place starts its own wait.
+    if (shownTimer && first && !first.passkey) {
+      clearTimeout(shownTimer);
+      shownTimer = undefined;
+    }
+    if (shownTimer || !first || (first.passkey && passkeyShown.has(path)) || !inTab.shown()) return;
+    passkeyTimed = first.passkey === true;
     shownTimer = setTimeout(() => {
       shownTimer = undefined;
       if (
@@ -498,11 +532,14 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
         readingPage(() => starts.some(ready))
       )
         return;
-      const list = readingPage(() => (asksSignIn() ? {} : listsHere()));
-      if (!list || !inTab.shown()) return;
-      shown.add(path);
-      if (ended && "names" in list && list.names) signedOut.add(path);
-      const miss = startMiss(starts);
+      const seen = readingPage(reportsHere);
+      if (!seen || !inTab.shown()) return;
+      // A passkey sign-in that took a form's place gets its own wait.
+      if (seen.passkey !== first.passkey) return noteShown();
+      // A form that takes the passkey page's place in this document is still reported.
+      (seen.passkey ? passkeyShown : shown).add(path);
+      if (ended && seen.names) signedOut.add(path);
+      const miss = startMiss(starts, seen.passkey);
       const later = laterReport(starts);
       void sendMessage("login", {
         version: 1,
@@ -512,7 +549,7 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
           ...confirmPage.shownReport(path),
           ...(miss ? { miss } : {}),
           ...(later ? { later } : {}),
-          ...list,
+          ...seen,
         },
       }).catch(() => undefined);
     }, LOGIN_STEP_WAIT_MS);

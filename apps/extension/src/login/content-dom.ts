@@ -411,7 +411,7 @@ const untyped: ReadonlySet<string> = new Set([
  * Whether the page shows a visible input to type text in other than `own`, password and
  * code inputs included, or a visible textarea, either writable now.
  */
-function typesText(own: readonly HTMLInputElement[] = []): boolean {
+export function typesText(own: readonly HTMLInputElement[] = []): boolean {
   const shown = (element: HTMLElement) => presence(element) === "visible";
   return (
     queryAll<HTMLInputElement>(document, "input").some(

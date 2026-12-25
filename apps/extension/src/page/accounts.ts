@@ -1,5 +1,5 @@
 import { readBehindModal, renderedText, shown as rendered } from "./text";
-import { closestAcross, composedParent, inputsOf, queryAll } from "./shadow";
+import { closestAcross, composedParent, formOf, inputsOf, queryAll } from "./shadow";
 import { autocompleteTokens } from "./targets";
 import { findKeypad } from "./keypad";
 import { presence } from "./presence";
@@ -170,30 +170,43 @@ export function formAccounts(
   form: HTMLFormElement | null,
   typed: readonly Element[] = [],
 ): string[] {
-  const identifier = /user|mail|login|account|ident/iu;
-  const submitted = inputsOf(form, document).flatMap((input) => {
-    if (!(
-      input.type !== "password" &&
-      (input.type === "hidden" || input.readOnly || input.matches(":disabled")) &&
-      input.value &&
-      (input.type === "email" ||
-        autocompleteTokens(input).some((token) => token === "username" || token === "email") ||
-        identifier.test(`${input.name} ${input.id}`))
-    ))
-      return [];
-    const found = shownAccounts(input.value).filter((entry) => !entry.includes("*"));
-    if (found.length || input.type === "hidden" || !input.readOnly) return found;
-    if (
-      !autocompleteTokens(input).includes("username") ||
-      typed.includes(input) ||
-      presence(input) !== "visible" ||
-      findKeypad(document, input) !== undefined
-    )
-      return [];
-    const number = accountName(input.value).replace(/[\s-]/gu, "");
-    return /^\d{4,64}$/u.test(number) ? [number] : [];
-  });
+  const submitted = inputsOf(form, document).flatMap((input) =>
+    heldAccounts(document, input, typed),
+  );
   return [...shownAccounts(accountText(document, form)), ...submitted];
+}
+
+/** What one input the person cannot type into holds of an account, for {@link formAccounts}. */
+function heldAccounts(
+  document: Document,
+  input: HTMLInputElement,
+  typed: readonly Element[],
+  /** Masked addresses too, which a page shows its account by. */
+  masked = false,
+): string[] {
+  const identifier = /user|mail|login|account|ident/iu;
+  if (!(
+    input.type !== "password" &&
+    (input.type === "hidden" || input.readOnly || input.matches(":disabled")) &&
+    input.value &&
+    (input.type === "email" ||
+      autocompleteTokens(input).some((token) => token === "username" || token === "email") ||
+      identifier.test(`${input.name} ${input.id}`))
+  ))
+    return [];
+  const found = shownAccounts(input.value).filter(
+    (entry) => !entry.includes("*") || (masked && entry.includes("@")),
+  );
+  if (found.length || input.type === "hidden" || !input.readOnly) return found;
+  if (
+    !autocompleteTokens(input).includes("username") ||
+    typed.includes(input) ||
+    presence(input) !== "visible" ||
+    findKeypad(document, input) !== undefined
+  )
+    return [];
+  const number = accountName(input.value).replace(/[\s-]/gu, "");
+  return /^\d{4,64}$/u.test(number) ? [number] : [];
 }
 
 /**
@@ -295,12 +308,22 @@ const pageRoot = "body, main, [role~='main' i]";
  * ({@link shownAccounts}), read up to the nearest form, fieldset, section, article,
  * dialog, group or region, and never as far as the page's `main` or body; inside it, the
  * page's header, navigation, contacts (`mailto:` links, `<address>`), footer, outputs,
- * editable text and live regions are skipped, and an input's value is never read. So a
+ * editable text and live regions are skipped, and of the inputs only the shown
+ * read-only ones of the control's form (or of none) that hold the account are read, as JAL's passkey page shows
+ * the member number (ADR 0049 amendment of 2026-12-25, {@link heldAccounts}). So a
  * support address elsewhere on the page ("Write to help@example.com") is not taken for
  * the account. The page's header, navigation and first headings are compared too
  * ({@link pageShowsOther}). Addresses are compared ignoring case, as every check does.
  */
 export function pressShowsOther(document: Document, element: Element, username: string): boolean {
+  const form =
+    element instanceof HTMLButtonElement || element instanceof HTMLInputElement
+      ? formOf(element)
+      : (closestAcross(element, "form") as HTMLFormElement | null);
+  const held = inputsOf(form, document)
+    .filter((input) => input.readOnly && presence(input) === "visible")
+    .flatMap((input) => heldAccounts(document, input, [], true));
+  if (showsOtherAccount(held, username, { masked: true })) return true;
   const options = { everyElement: true, skip: notShownAccount };
   for (
     let block = composedParent(element);

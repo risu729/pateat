@@ -429,7 +429,10 @@ export function namesUsername(text: string, username: string): boolean {
 }
 
 /** Whether a text node under `root`, shadow trees' included, is one `matches` takes. */
-const holdsText = (root: Document | Element, matches: (text: string) => boolean): boolean => {
+export const holdsText = (
+  root: Document | Element,
+  matches: (text: string) => boolean,
+): boolean => {
   const start = root instanceof Document ? root.body : root;
   return !!start && textWalker(start, (node) => matches(node.data)).nextNode() !== null;
 };

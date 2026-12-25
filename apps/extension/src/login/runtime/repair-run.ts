@@ -200,9 +200,17 @@ export async function repairStale(
   /**
    * The page lists accounts instead of asking for a sign-in (ADR 0041 section 6): by email,
    * or by `names` beside a control for another account (ADR 0028 amendment of 2026-12-24),
-   * which a signed-in page shows more easily, so it is held back as a first page is.
+   * which a signed-in page shows more easily, so it is held back as a first page is. Or it
+   * shows only a passkey sign-in (ADR 0049 amendment of 2026-12-25), held back the same
+   * way, and goes for its button or not at all.
    */
-  accounts?: { names?: readonly string[] | undefined; asking: boolean; paused: boolean },
+  instead?: {
+    accounts?: true | undefined;
+    names?: readonly string[] | undefined;
+    passkey?: true | undefined;
+    asking: boolean;
+    paused: boolean;
+  },
 ): Promise<void> {
   if (!rt.repairs || !rt.generation) return;
   if (!recipe.id.startsWith("gen-")) return;
@@ -224,10 +232,10 @@ export async function repairStale(
     log("skipped", verdict);
     return;
   }
-  if (accounts?.names) {
-    const held = accounts.paused
+  if (instead?.names || instead?.passkey) {
+    const held = instead.paused
       ? "paused"
-      : !accounts.asking && signedInElsewhere(rt, live.document.tabId, live.document.origin)
+      : !instead.asking && signedInElsewhere(rt, live.document.tabId, live.document.origin)
         ? "signed-in-elsewhere"
         : undefined;
     if (held) {
@@ -247,6 +255,14 @@ export async function repairStale(
     return;
   }
   if (rt.documents.get(key) !== live) return;
+  if (instead?.passkey) {
+    const missed = await passkeyRepairMiss(rt, live, recipe);
+    if (rt.documents.get(key) !== live) return;
+    if (missed) log("skipped", missed);
+    else await sendRepair(rt, live, recipe, { kind: "passkey" });
+    return;
+  }
+  const accounts = instead?.accounts;
   // A page that already shows one of the recipe's handlers on this path is the recipe's own
   // later page, or a handler start that did not start (ADR 0049): nothing to learn there.
   const ownHandler = await showsOwnHandler(rt, live, all);
@@ -264,9 +280,7 @@ export async function repairStale(
   if (
     !ownHandler &&
     !recipe.passkeyOnly &&
-    (await showsPasskeyPage(rt, live, accounts !== undefined)) &&
-    rt.documents.get(key) === live &&
-    (await generationSlotsFor(rt, live, undefined, "some").catch(() => undefined))
+    (await passkeyRepairDue(rt, live, accounts !== undefined))
   ) {
     if (rt.documents.get(key) === live) await sendRepair(rt, live, recipe, { kind: "passkey" });
     return;
@@ -281,7 +295,7 @@ export async function repairStale(
     log("skipped", "handler");
     return;
   }
-  await sendRepair(rt, live, recipe, accounts ? listPage(accounts.names) : {});
+  await sendRepair(rt, live, recipe, accounts ? listPage(instead?.names) : {});
 }
 
 /** The page of a repair as a list, by email or by `names` beside a control for another account. */
@@ -289,6 +303,39 @@ export const listPage = (names: readonly string[] | undefined) => ({
   kind: "list" as const,
   ...(names ? { names, other: true as const } : {}),
 });
+
+/**
+ * Why a page that shows only a passkey sign-in is not sent for its button (ADR 0049
+ * amendment of 2026-12-25), or `undefined` when it is: a login starts at a handler only in
+ * the tab's own page (`frame`); a passkey-only recipe has the button as its route; the page
+ * shows a handler of the recipe already; or no matching item holds a passkey for it.
+ */
+export async function passkeyRepairMiss(
+  rt: Runtime,
+  live: LiveDocument,
+  recipe: LoginRecipe,
+): Promise<"frame" | "passkey-only" | "handler" | "no-passkey" | undefined> {
+  if (live.document.frameId !== 0 || live.topUrl) return "frame";
+  if (recipe.passkeyOnly) return "passkey-only";
+  const layouts = await Promise.resolve(
+    rt.recipes.layouts?.(live.document.origin, live.path),
+  ).catch(() => undefined);
+  const all = layouts?.length ? layouts.map((entry) => entry.recipe) : [recipe];
+  if (await showsOwnHandler(rt, live, all)) return "handler";
+  return (await passkeyRepairDue(rt, live, false)) ? undefined : "no-passkey";
+}
+
+/**
+ * Whether the page goes for repair for its passkey button: it describes as such a page
+ * (`showsPasskeyPage`), and a matching item holds a discoverable passkey for it.
+ */
+async function passkeyRepairDue(rt: Runtime, live: LiveDocument, list: boolean): Promise<boolean> {
+  return (
+    (await showsPasskeyPage(rt, live, list)) &&
+    rt.documents.get(frameKey(live.document)) === live &&
+    (await generationSlotsFor(rt, live, undefined, "some").catch(() => undefined)) !== undefined
+  );
+}
 
 /**
  * Whether the page describes as a passkey page for a start page's repair, read once as it
