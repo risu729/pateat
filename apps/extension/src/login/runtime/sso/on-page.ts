@@ -42,6 +42,13 @@ export type OnPage = {
    * page has a button for it.
    */
   absent: ReadonlySet<number>;
+  /**
+   * The number of the one method whose button may name no provider, on a page that signs in
+   * and names none of the methods (ADR 0085, amended 2026-12-25): the one a stored entry
+   * shows for, or else the first. The service tells such a button, as of an organisation's
+   * single sign-on, by the page's words.
+   */
+  unnamed: ReadonlySet<number>;
   /** The page neither shows a passkey button nor asks for a passkey. */
   passkeyAbsent: boolean;
 };
@@ -50,6 +57,7 @@ const everyWay = (methods: readonly SafeSsoMethod[]): OnPage => ({
   shown: new Set(methods.map(({ method }) => method.number)),
   seen: new Set(),
   absent: new Set(),
+  unnamed: new Set(),
   passkeyAbsent: false,
 });
 
@@ -168,12 +176,19 @@ async function lacking(
   const seen = new Set<number>();
   const signsIn = signInPage(controls.flatMap(names));
   const absent = new Set<number>();
+  const stored: number[] = [];
   for (const { number, label, idp } of ways.methods) {
     const said = new Set(controls.map((control) => saysOf(control, label, idp)));
+    if (said.has("shown")) seen.add(number);
     // oxlint-disable-next-line no-await-in-loop -- one page is read for one method at a time
-    if (said.has("shown") || (await storedEntry(rt, live, label))) seen.add(number);
-    else if (!said.has("named")) absent.add(number);
+    else if (await storedEntry(rt, live, label)) {
+      seen.add(number);
+      if (!said.has("named")) stored.push(number);
+    } else if (!said.has("named")) absent.add(number);
   }
+  const namesNone =
+    signsIn && !ways.unread.length && absent.size + stored.length === ways.methods.length;
+  const nameless = !namesNone ? [] : stored.length ? stored : [...absent];
   const passkeyAbsent =
     ways.passkey &&
     !parkedFor(rt, live.document) &&
@@ -192,6 +207,7 @@ async function lacking(
     shown: new Set([...ways.unread, ...seen]),
     seen: signsIn ? seen : new Set(),
     absent,
+    unnamed: new Set(nameless.length ? [Math.min(...nameless)] : []),
     passkeyAbsent,
   };
 }
