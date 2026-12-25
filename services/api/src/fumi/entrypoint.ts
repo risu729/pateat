@@ -185,25 +185,23 @@ export class FumiOffer extends WorkerEntrypoint<Env> {
     return fumiManifestPublication();
   }
 
-  offer(request: unknown, token?: unknown): Promise<FumiReceipt> {
-    this.#check("offer", token);
+  async offer(request: unknown, token?: unknown): Promise<FumiReceipt> {
+    await this.#requireFumi(token);
     return takeFumiOffer(this.env, this.ctx, request);
   }
 
-  receipt(request: unknown, token?: unknown): Promise<FumiReceipt> {
-    this.#check("receipt", token);
+  async receipt(request: unknown, token?: unknown): Promise<FumiReceipt> {
+    await this.#requireFumi(token);
     return fumiReceipt(this.env, this.ctx, request);
   }
 
   /**
-   * Only logs so far whether the token names fumi's Worker, because a wrong refusal would
-   * stop the codes. A later release refuses every other caller.
+   * Lets only the deployed Worker `FUMI_WORKER_ID` through. Any other call throws before
+   * its request is read: every receipt speaks of the request or of its offer.
    */
-  #check(method: string, token: unknown) {
-    this.ctx.waitUntil(
-      checkCaller(this.env, "FUMI_WORKER_ID", AUDIENCE, token).then((caller) =>
-        console.info("FumiOffer caller", method, token === undefined ? "no token" : caller),
-      ),
-    );
+  async #requireFumi(token: unknown) {
+    const caller = await checkCaller(this.env, "FUMI_WORKER_ID", AUDIENCE, token);
+    if (caller === "refused") throw new Error("Unexpected caller of FumiOffer");
+    if (caller === "unavailable") throw new Error("The caller of FumiOffer cannot be checked");
   }
 }

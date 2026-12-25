@@ -5857,7 +5857,8 @@ held request when one arrives
 ([ADR 0092](adr/0092-codes-and-links-sent-to-the-person.md)); a value is kept
 only encrypted to the wait's key and never reaches D1. fumi, the owner's mail
 and SMS archive, offers it each mail or SMS that carries a code or sign-in link
-through the Worker's `FumiOffer` entrypoint over a Service Binding: the owner
+through the Worker's `FumiOffer` entrypoint, which answers only fumi's Worker,
+over a Service Binding: the owner
 `FUMI_OWNER_ID` (an optional secret; unset, `FumiOffer` takes nothing) names
 gets them, and a mail of another domain or an SMS that names the site only in
 words is matched by a model check (Clef first, then Claude) that sees the site,

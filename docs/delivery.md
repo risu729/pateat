@@ -218,7 +218,7 @@ The owner decided these on 2026-10-11, following the kogane repository:
   declared secret that it has no value for as an `inherit` binding, which the
   API refuses for a secret the Worker does not hold. While one is unset or names
   no owner, `FumiOffer` answers `not_applicable` and `ManagedBrowser` answers
-  503. `LUSTRET_OWNER_ID` is not set yet.
+  503.
 - Lustret's Worker: `LUSTRET_WORKER_ID` is the ID of the one Worker that
   `ManagedBrowser` answers, and `CLOUDFLARE_ACCOUNT_ID`, which the release also
   deploys with, names the issuer of its token. Both are optional and undeclared
@@ -226,9 +226,8 @@ The owner decided these on 2026-10-11, following the kogane repository:
   that is deleted and created again gets a new ID.
 - fumi's Worker: `FUMI_WORKER_ID` is the ID of the one Worker that offers codes
   to `FumiOffer`, optional and undeclared like the others. The check also needs
-  `CLOUDFLARE_ACCOUNT_ID`. Until every offer is known to carry fumi's token,
-  `FumiOffer` only logs whether a call names this Worker, and answers it either
-  way.
+  `CLOUDFLARE_ACCOUNT_ID`. While one is unset, every offer fails, and no code or
+  link reaches Pateat.
 - Worker secret: the source of `OIDC_SIGNING_KEYS` is the secret of the same
   name in the `production` environment, and every release overwrites the
   Worker's value with it (owner, 2026-12-25 03:16 UTC, for every repository at

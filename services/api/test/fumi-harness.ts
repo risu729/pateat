@@ -4,6 +4,7 @@ import { saveWifCredential } from "../src/claude/credentials";
 import { openValue } from "../src/code-waits/seal";
 import { codeWaitsOf } from "../src/routes/code-waits";
 import { api, enrollOwner, type Device } from "./sync/harness";
+import { ACCOUNT, installWorkerKeys, signWorkerToken } from "./worker-tokens";
 
 // fumi's owner offers to `FumiOffer` (ADR 0092 delivery 5) for the tests, built as fumi's
 // protocol describes them: synthetic mail and SMS of example domains and 0000 numbers only.
@@ -100,14 +101,22 @@ export async function rehash(changed: Record<string, unknown>) {
   return { ...hashed, attempt, requestSha256: await sha256(JSON.stringify(canonical(hashed))) };
 }
 
-export const offer = (body: unknown) =>
-  (exports as unknown as { FumiOffer: { offer(body: unknown): Promise<unknown> } }).FumiOffer.offer(
-    body,
-  );
-export const receipt = (body: unknown) =>
-  (
-    exports as unknown as { FumiOffer: { receipt(body: unknown): Promise<unknown> } }
-  ).FumiOffer.receipt(body);
+const FUMI = "d".repeat(32);
+
+/** The claims of the token that fumi's Worker sends, for `signWorkerToken`. */
+export const fumiClaims = { aud: "pateat-api/fumi-offer-v1", sub: `worker:${FUMI}` };
+
+/** `FumiOffer` as any caller of its binding sees it. */
+export const { FumiOffer } = exports as unknown as {
+  FumiOffer: Record<"offer" | "receipt", (body: unknown, token?: string) => Promise<unknown>> & {
+    manifest(): Promise<{ json: string; sha256: string }>;
+  };
+};
+
+export const offer = async (body: unknown) =>
+  FumiOffer.offer(body, await signWorkerToken(fumiClaims));
+export const receipt = async (body: unknown) =>
+  FumiOffer.receipt(body, await signWorkerToken(fumiClaims));
 /** fumi's status request for an offer. */
 export const statusOf = (body: { operationId: string; requestSha256: string }) => ({
   schemaVersion: 1,
@@ -199,7 +208,10 @@ export const bindings = env as unknown as {
   FUMI_WORKER_ID?: string;
 };
 
-/** Answers the models locally for the calling test file's tests (`fakes`). */
+/**
+ * Answers the models and the keys of Cloudflare's tokens locally for the calling test
+ * file's tests (`fakes`), and lets fumi's Worker through. Returns the issuer of the keys.
+ */
 export function useFakeModels() {
   const originalFetch = globalThis.fetch;
   beforeAll(() => {
@@ -237,6 +249,7 @@ export function useFakeModels() {
       return originalFetch(input, init);
     });
   });
+  const issuer = installWorkerKeys();
   afterAll(() => {
     vi.restoreAllMocks();
   });
@@ -252,11 +265,16 @@ export function useFakeModels() {
       claudeHeld: undefined,
     });
     bindings.AI = ai;
+    bindings.CLOUDFLARE_ACCOUNT_ID = ACCOUNT;
+    bindings.FUMI_WORKER_ID = FUMI;
   });
   afterEach(() => {
     delete bindings.AI;
+    delete bindings.CLOUDFLARE_ACCOUNT_ID;
+    delete bindings.FUMI_WORKER_ID;
     bindings.FUMI_OWNER_ID = absentOwner;
   });
+  return issuer;
 }
 
 /** An owner who set up Claude, whose waits fumi's offers go to. */
