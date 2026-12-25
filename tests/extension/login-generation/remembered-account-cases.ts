@@ -238,7 +238,8 @@ export function registerRememberedAccounts({
             const page = await browser.context.newPage();
             await page.goto(`${site}${start}`);
             await expect
-              .poll(() => presses(page), { timeout: 60_000 })
+              // A read that meets the page's own navigation is taken again.
+              .poll(() => presses(page).catch(() => undefined), { timeout: 60_000 })
               .toEqual(["submit", "other"]);
             await expect(page.locator("#card")).toBeVisible();
             // The login ends on the card that came back, and well past another step wait
