@@ -146,11 +146,11 @@ this per site and per settings profile.
 
 A page that asks for something Pateat could fill has one of three kinds:
 
-| `pageKind` | Pages | Values |
-| --- | --- | --- |
-| `sign-in` | A login and the pages that continue it: second factors, account lists, sign-in entries, values asked during the login such as エポスNet's card security code or a birth date, and a sign-in again after a session expired | `auto`: fill and press, as today. `fill`: fill only |
-| `confirm` | A verification asked while signed in, before an action: a secret question, a password asked again, a transaction password | `fill`: fill only. `off`: nothing |
-| `personal-details` | Personal data in a form other than a login, such as a registration, address or profile form | `fill`: fill only. `off`: nothing |
+| `pageKind`         | Pages                                                                                                                                                                                                                     | Values                                              |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `sign-in`          | A login and the pages that continue it: second factors, account lists, sign-in entries, values asked during the login such as エポスNet's card security code or a birth date, and a sign-in again after a session expired | `auto`: fill and press, as today. `fill`: fill only |
+| `confirm`          | A verification asked while signed in, before an action: a secret question, a password asked again, a transaction password                                                                                                 | `fill`: fill only. `off`: nothing                   |
+| `personal-details` | Personal data in a form other than a login, such as a registration, address or profile form                                                                                                                               | `fill`: fill only. `off`: nothing                   |
 
 - Pateat never presses a button on a `confirm` page (owner, 21:21 UTC).
   Splitting `confirm` into actions that cannot be undone (transfers, orders,
@@ -1272,6 +1272,52 @@ reached):
 
 Not chosen: leaving out the offer on every page with a password input, because a
 sign-in page whose entry does not name the IdP needs the person's choice once.
+
+### After the first check on the site (2026-12-25)
+
+The first check in the owner's Chrome (03:22 UTC, `1209419`) sent the page, and
+nothing was filled. The model called it `sign-in`: the prompt gives that name to
+a page that continues a login, and nothing in the request says that the login
+took place at the IdP. The stored recipe filled the second password and pressed
+the button. In a test with such an item it started no login, since the item has
+no sign-in of its own there, so the page would have stayed empty for good.
+
+Decision (agent, 2026-12-25, for the same rule of the owner):
+
+- A page sent under the rule above carries `signsInElsewhere` when no item that
+  matches the site has a password. The service then stores a plan that fills
+  nothing but custom fields as `confirm`, whatever kind the model answered:
+  Pateat fills it and never presses. A plan that also fills the username keeps
+  the model's kind. The model is not told of the flag, and the request log keeps
+  its own answer beside the flag.
+- Pateat's own SSO flow can come back straight to such a page. A page with a
+  password input proves no sign-in, so the flow ends `sso-return-unconfirmed` as
+  before ([ADR 0026](0026-sign-in-through-identity-providers.md)). If the flow's
+  item has no password and no passkey for the site, and the page asks for one
+  secret alone as above (`ssoAsksAgain` in `runtime/sso/asks-again.ts`), the
+  page then goes on as one of a tab without a login: the flow's own `cancelled`
+  record of the site is released, no SSO offer is made, and the page is
+  classified or filled. Unlike above, this holds where the page also shows an
+  entry for the IdP: the flow has just used it, and it is not pressed again.
+- The holds after such a flow stay. The tab's other pages of the site and the
+  IdP wait for the person for ten minutes. Other tabs do not log in to the site
+  for five minutes, as with the record
+  ([ADR 0022](0022-login-attempts-per-tab-and-origin.md)); the flow's journal
+  entry now holds them. A later page in the tab that asks for such a secret is
+  admitted the same way.
+
+Not chosen:
+
+- Telling the model that the item signs in elsewhere, because its answer would
+  still decide whether a button is pressed.
+- The same rule for every item without a password, because a site may ask for a
+  PIN alone to sign in, and Pateat would then stop submitting it.
+- Counting the return page as signed in, because an IdP's refusal can also lead
+  to a page with a password input.
+
+Known limits: a recipe stored as `sign-in` before this change keeps its path
+from being sent again, and has to be revoked once. Where the site also matches
+an item with a password, the flag is not sent, and the model's kind decides.
 
 ## Amendment 2026-11-23: a custom field in a sign-in's password input
 

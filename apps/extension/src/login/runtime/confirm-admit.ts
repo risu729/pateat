@@ -126,21 +126,23 @@ export async function confirmClassifies(rt: Runtime, ctx: AdmitContext): Promise
 
 const classifiedKey = (live: LiveDocument) => `${documentKey(live.document)} ${live.path}`;
 
+/** Whether the document's page went through {@link verificationClassifies} on its path. */
+export const sentAsVerification = (rt: Runtime, live: LiveDocument) =>
+  rt.ssoClassified.has(classifiedKey(live));
+
 /**
- * Whether the document told its password input on this path before, and that it does so now.
- * The 256 newest are kept, across a restart, as the page then tells it no second time.
+ * Notes that the document told its password input on this path, unless it announced again
+ * meanwhile: that announcement decides then. The 256 newest are kept, across a restart, as
+ * the page then tells it no second time.
  */
-function passwordTold(rt: Runtime, ctx: AdmitContext): boolean {
-  const key = classifiedKey(ctx.live);
-  if (rt.ssoClassified.has(key)) return true;
-  if (ctx.signIn?.path !== ctx.live.path) return false;
-  rt.ssoClassified.add(key);
+function rememberTold(rt: Runtime, ctx: AdmitContext): void {
+  if (ctx.signIn?.path !== ctx.live.path || rt.documents.get(ctx.key) !== ctx.live) return;
+  rt.ssoClassified.add(classifiedKey(ctx.live));
   for (const old of rt.ssoClassified) {
     if (rt.ssoClassified.size <= 256) break;
     rt.ssoClassified.delete(old);
   }
   void quietly(rt, () => saveSession(rt));
-  return false;
 }
 
 /**
@@ -161,6 +163,8 @@ export async function verificationClassifies(
   item: Pick<VaultItemMetadata, "fields">,
   fieldIds: readonly string[],
   observation: LoginObservation | undefined,
+  /** The SSO flow whose own record of the origin is no login of the page (`ssoAsksAgain`). */
+  flowId?: string,
 ): Promise<boolean> {
   if (ctx.manual || ctx.start || ctx.handlerStart || ctx.list || ctx.entryHello) return false;
   if (ctx.signIn?.passkey || !observation?.complete) return false;
@@ -178,10 +182,22 @@ export async function verificationClassifies(
       !isSsoFieldName(field.name),
   );
   if (!answers) return false;
-  const told = passwordTold(rt, ctx);
+  const told = sentAsVerification(rt, ctx.live);
+  const classifies = await mayClassify(rt, ctx, told, flowId);
+  if (!told) rememberTold(rt, ctx);
+  return classifies;
+}
+
+/** The part of {@link verificationClassifies} that reads the tab's login and the recipes. */
+async function mayClassify(
+  rt: Runtime,
+  ctx: AdmitContext,
+  told: boolean,
+  flowId: string | undefined,
+): Promise<boolean> {
   await rt.confirmFill.loaded;
   const recorded = recordFor(rt, ctx.document.tabId, ctx.document.origin);
-  if (recorded && !hasConfirmAuthentication(rt, recorded)) return false;
+  if (recorded && recorded.id !== flowId && !hasConfirmAuthentication(rt, recorded)) return false;
   const starts = await rt.recipes.starts(ctx.document.origin).catch(() => undefined);
   if (
     !starts ||
@@ -202,7 +218,7 @@ export async function verificationClassifies(
  */
 export async function offerAfterClassified(rt: Runtime, live: LiveDocument): Promise<void> {
   const here = () => rt.documents.get(frameKey(live.document)) === live;
-  if (!here() || !rt.ssoClassified.has(classifiedKey(live))) return;
+  if (!here() || !sentAsVerification(rt, live)) return;
   // A recipe that came of it had the page announce already.
   if ((await offersGeneration(rt, live)) === undefined || !here()) return;
   await browser.tabs

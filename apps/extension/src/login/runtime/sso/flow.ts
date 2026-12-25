@@ -1,4 +1,5 @@
 import { holdInterrupted, interruptedAdmit, releaseInterrupted } from "./interrupted";
+import { admitAsksAgain, ssoAsksAgain } from "./asks-again";
 import { ssoDependenciesKept } from "./dependencies";
 import { browser } from "wxt/browser";
 import * as v from "valibot";
@@ -114,7 +115,7 @@ export function cancelSso(
   if (work.parent && work.parent.state !== "authenticated") {
     const ended = cancelled(work, work.parent);
     work.parent = ended;
-    void quietly(rt, async () => {
+    work.closing = quietly(rt, async () => {
       await keep(rt, ended);
       reportAttempt(rt, ended, undefined, undefined, { reason });
     });
@@ -402,6 +403,26 @@ function learnPressedEntry(work: SsoWork, entry = pressedEntry(work)) {
     () => undefined,
   );
 }
+/**
+ * Ends a flow whose return page proves no sign-in. One that asks for the item's second
+ * secret instead (`asks`, from `ssoAsksAgain`) goes on being admitted, as a verification.
+ */
+async function unconfirmedReturn(rt: Runtime, ctx: AdmitContext, work: SsoWork, asks: boolean) {
+  const latest = rt.documents.get(ctx.key);
+  // The same page announced again while it was checked: that announcement decides.
+  if (
+    rt.sso.flows.get(ctx.document.tabId) !== work ||
+    (latest !== undefined &&
+      latest !== ctx.live &&
+      sameLoginDocument(latest.document, ctx.document))
+  )
+    return { ok: false as const, reason: "stale-document" };
+  cancelSso(rt, ctx.document.tabId, "sso-return-unconfirmed", asks ? ctx.document : undefined);
+  if (!asks) return ctx.refuse("sso-return-unconfirmed");
+  // The flow's end is reported with what its record holds before that is released.
+  await work.closing;
+  return admitAsksAgain(rt, ctx, work);
+}
 export async function ssoAdmit(rt: Runtime, ctx: AdmitContext): Promise<Readiness | undefined> {
   await rt.sso.loaded;
   const work = rt.sso.flows.get(ctx.document.tabId);
@@ -529,10 +550,8 @@ export async function ssoAdmit(rt: Runtime, ctx: AdmitContext): Promise<Readines
         }
         // The IdP refused at once, as a failed silent sign-in or a revoked grant does: the
         // site shows its sign-in again, so the flow ends rather than waiting for nothing.
-        if (result === "refused") {
-          cancelSso(rt, ctx.document.tabId, "sso-return-unconfirmed");
-          return ctx.refuse("sso-return-unconfirmed");
-        }
+        if (result === "refused")
+          return unconfirmedReturn(rt, ctx, work, await ssoAsksAgain(rt, ctx, work));
         return ctx.refuse("sso-in-progress");
       }
       // Before that no RP page is the return: the original page waits while its entry is
@@ -560,18 +579,17 @@ export async function ssoAdmit(rt: Runtime, ctx: AdmitContext): Promise<Readines
     const reading = Promise.withResolvers<void>();
     work.reading = reading.promise;
     let result: Awaited<ReturnType<typeof returned>>;
+    let asks = false;
     try {
       await detachChild(rt, work);
       result = await returned(rt, work, ctx.live);
+      asks = result === "refused" && (await ssoAsksAgain(rt, ctx, work));
     } finally {
       delete work.reading;
       reading.resolve();
     }
     if (result === "completed") return { ok: false as const, reason: "sso-completed" };
-    if (result === "refused") {
-      cancelSso(rt, ctx.document.tabId, "sso-return-unconfirmed");
-      return ctx.refuse("sso-return-unconfirmed");
-    }
+    if (result === "refused") return unconfirmedReturn(rt, ctx, work, asks);
     if (result === "unscoped")
       ssoReturnMoved(rt, ctx.document.tabId, await tabUrl(ctx.document.tabId));
     // An RP page that proves nothing yet, as the RP's own callback or a page still loading

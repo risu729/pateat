@@ -1,5 +1,6 @@
 import { type LoginAttemptMetadata } from "@pateat/contracts";
 import { recordKey, siteOf } from "./steps";
+import { HOLD_MS } from "./constants";
 import { terminal, watchOver, idle, passiveFillWaiting } from "./attempt-state";
 import { manualPending } from "./manual-scope";
 import type { LiveDocument, Execution } from "./types";
@@ -48,6 +49,16 @@ export function heldElsewhere(rt: Runtime, tabId: number, siteOrigin: string): b
     )
   )
     return true;
+  // An ended flow that may have pressed its entry holds the RP as its own record does, also
+  // once that record was released for the page the flow ended on (`admitAsksAgain`).
+  for (const [heldTab, held] of rt.sso.interrupted)
+    if (
+      heldTab !== tabId &&
+      held.account.origin === siteOrigin &&
+      now - (held.at ?? 0) < HOLD_MS &&
+      sharesCookies(rt, tabId, heldTab)
+    )
+      return true;
   return (
     switchingElsewhere(rt, tabId, siteOf(siteOrigin)) ||
     recordsHeldElsewhere(rt.persisted.values(), rt.incognitoTabs, tabId, siteOrigin, now)

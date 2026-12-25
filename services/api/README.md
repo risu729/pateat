@@ -359,10 +359,10 @@ added a key, with the path ending before it), or `{ check: "plan", reason }`
 with the plan check's code (such as `incompatible-role`).
 
 - `POST /v1/recipes/generate` takes
-  `{ version: 1, observation, slots, base?, branch?, signedIn? }`. Each origin
-  and start path has one generated recipe, `gen-` and the first 32 hex digits of
-  the SHA-256 of the JSON `[origin, path]`; a page without `base` is the start
-  of its own. The recipe holds up to three layouts
+  `{ version: 1, observation, slots, base?, branch?, signedIn?, signsInElsewhere? }`.
+  Each origin and start path has one generated recipe, `gen-` and the first 32
+  hex digits of the SHA-256 of the JSON `[origin, path]`; a page without `base`
+  is the start of its own. The recipe holds up to three layouts
   ([ADR 0060](../../docs/adr/0060-recipe-layouts.md)); a first page writes one,
   keyed by its creation time and marked with the page's language. `base` and
   `branch` go together: `branch` names the layout continued (`<key>`, or
@@ -440,9 +440,13 @@ with the plan check's code (such as `incompatible-role`).
   lists no accounts, and only it, carries `signedIn` (400 otherwise): the
   device's hint that the page shows the person signed in
   ([ADR 0035](../../docs/adr/0035-page-kinds-per-site.md)), sent to the model
-  with the page. A page that lists accounts has `slots: []`, and only such a
-  page or a passkey-only one may (400 otherwise): no slot, field name or value
-  shape goes with a list, whose instructions say so
+  with the page. Such a page whose slots offer no `password` may carry
+  `signsInElsewhere: true` (400 otherwise): the item signs in only through
+  another site, so a plan that fills custom fields alone is stored as `confirm`
+  whatever kind the model answered; the model is not told. A page that lists
+  accounts has `slots: []`, and only such a page or a passkey-only one may (400
+  otherwise): no slot, field name or value shape goes with a list, whose
+  instructions say so
   ([ADR 0028](../../docs/adr/0028-account-chooser-login-pages.md#amendment-2026-10-23-sent-without-slots)).
   Every plan answers `pageKind` (`sign-in`, `confirm` or `unclear`) and
   `irreversible` (`yes`, `no` or `unclear`, for evaluation only). Each layout

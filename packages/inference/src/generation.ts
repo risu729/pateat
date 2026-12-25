@@ -312,6 +312,12 @@ export type GenerationRequest = {
    */
   signedIn?: boolean;
   /**
+   * The item signs in only through another site's account (ADR 0035 amendment of
+   * 2026-12-25): a `sign-in` answer that fills custom fields alone is read as `confirm`.
+   * Never part of the prompt.
+   */
+  signsInElsewhere?: true;
+  /**
    * False for a page after the start page, whose alternatives and passkey button are
    * checked but dropped, so the slots are named from the kept set alone. Defaults to true.
    */
@@ -337,6 +343,14 @@ export type EntryGenerationRequest = { observation: unknown; abortSignal?: Abort
 
 type GeneratedOutput = v.InferOutput<typeof generatedPlanSchema>;
 type PlanOutput = Extract<GeneratedOutput["result"], { decision: "plan" }>;
+
+/** Whether a plan fills something, and nothing but custom fields of the vault item. */
+const fillsCustomOnly = (
+  slots: readonly Pick<SemanticSlot, "id" | "fieldName">[],
+  fields: readonly { slot: string }[],
+) =>
+  fields.length > 0 &&
+  fields.every(({ slot }) => slots.find((offered) => offered.id === slot)?.fieldName !== undefined);
 
 /**
  * A plan reduced to references the request holds (`redactGeneratedPage`), with the page's
@@ -454,6 +468,13 @@ export function createRecipeGenerator(config: StructuredRoleConfig) {
             detail: "unexpected-plan",
             output: { result: redactedPlan(observation.output, slots.output, draft) },
           };
+        // Such an item's own value on a page that asks for nothing else is a verification
+        // around the sign-in elsewhere, whatever the model calls it (ADR 0035 amendment of
+        // 2026-12-25), so the checks below are a verification's.
+        const pageKind =
+          request.signsInElsewhere && fillsCustomOnly(slots.output, draft.fields)
+            ? "confirm"
+            : draft.pageKind;
         // A page fills a custom vault field into a password input only where the input
         // names it, and the account's password otherwise (owner, 2026-11-22, ADR 0035; a
         // sign-in too since 2026-11-23, after ANA's sign-in recipe sent a four-digit PIN).
@@ -464,7 +485,7 @@ export function createRecipeGenerator(config: StructuredRoleConfig) {
           request.startPage === false && request.passwordFilled === true
             ? draft
             : namedSecretSlots(observation.output, slots.output, draft, {
-                plainOnly: draft.pageKind === "sign-in",
+                plainOnly: pageKind === "sign-in",
               });
         // An invalid alternative refuses the whole plan (fail closed).
         const validated = validateGeneratedPage(
@@ -474,7 +495,7 @@ export function createRecipeGenerator(config: StructuredRoleConfig) {
           request.startPage ?? true,
           request.carriedNames,
         );
-        const { pageKind, irreversible } = draft;
+        const { irreversible } = draft;
         const refused = (detail: GeneratedPageRejection) =>
           ({
             status: "failed",

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { evaluationCorpus } from "./corpus/cases";
 import { japanesePageCorpus } from "./corpus/real";
 import { evaluateRole } from "./evaluate";
+import { builtInLoginSlots } from "@pateat/contracts";
 import { toJsonSchema } from "@valibot/to-json-schema";
 import {
   accountListGenerationInstructions,
@@ -290,6 +291,57 @@ describe("recipe generation role", () => {
       "reg-submit",
       "mixed-groups",
     );
+  });
+
+  it("reads a page answered with the item's custom field alone as a verification, for an item that signs in elsewhere (ADR 0035)", async () => {
+    const secret = {
+      id: "custom-1",
+      kind: "hidden",
+      description: "value of the user's vault field named in fieldName",
+      fieldName: "Second password",
+    };
+    const username = builtInLoginSlots.username;
+    const asked = {
+      observation: {
+        ...page.observation,
+        candidates: [
+          {
+            id: "second",
+            role: "password",
+            label: "Second password",
+            target: { by: "id", value: "second" },
+          },
+          ...page.observation.candidates.filter((entry) => entry.id === "sign-in"),
+        ],
+      },
+      slots: [username, secret],
+    };
+    const { model, generate } = generatorReturning(plan([["custom-1", "second"]]));
+    expect(await generate(asked)).toMatchObject({ status: "ok", value: { pageKind: "sign-in" } });
+    const elsewhere = await generate({ ...asked, signsInElsewhere: true });
+    expect(elsewhere).toMatchObject({ status: "ok", value: { pageKind: "confirm" } });
+    // The log keeps the model's own answer, and the model is told nothing of it.
+    expect(elsewhere).toMatchObject({ answer: { pageKind: "sign-in" } });
+    expect(generationRequest(model.doGenerateCalls[1]!)).not.toHaveProperty("signsInElsewhere");
+    // A page that asks for the account as well stays the sign-in the model named.
+    const both = generatorReturning(
+      plan([
+        [username.id, "email"],
+        ["custom-1", "password"],
+      ]),
+    );
+    expect(
+      await both.generate({
+        observation: {
+          ...page.observation,
+          candidates: page.observation.candidates.map((entry) =>
+            entry.id === "password" ? { ...entry, label: "Second password" } : entry,
+          ),
+        },
+        slots: asked.slots,
+        signsInElsewhere: true,
+      }),
+    ).toMatchObject({ status: "ok", value: { pageKind: "sign-in" } });
   });
 
   it("returns the other identifier sets a page shows as validated alternatives", async () => {

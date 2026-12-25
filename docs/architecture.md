@@ -1585,10 +1585,12 @@ lists no accounts carries `signedIn`: whether a signed-in marker learned by the
 origin's recipes or a URI-matching item's username shows in its header or
 navigation (ADR 0029's E1 and E2), or true when the page is generated
 automatically in a tab that holds its own `authenticated` login; only the flag
-leaves the device. Generation answers each page's kind, stored on the recipe as
-`pageKind` (`sign-in`, `confirm` or `unclear`); a recipe that is not `sign-in`
-never starts a login, never counts as a logout, is never filled while a tab
-asks, and its path is not sent again
+leaves the device. A page sent as a verification of an item that signs in only
+through another site also carries `signsInElsewhere`, which keeps a plan of
+custom fields alone from being stored as `sign-in`. Generation answers each
+page's kind, stored on the recipe as `pageKind` (`sign-in`, `confirm` or
+`unclear`); a recipe that is not `sign-in` never starts a login, never counts as
+a logout, is never filled while a tab asks, and its path is not sent again
 ([ADR 0035](adr/0035-page-kinds-per-site.md)). A page that shows no login field
 once its DOM has been quiet for a second, or 5 seconds after the content script
 starts waiting
@@ -6852,12 +6854,15 @@ identifier input that asks for the account: `signInIdentifier`, the page's only
 input to type into or one with a password input in its form), a code or CAPTCHA
 page, and the judge's `rejected`; before the IdP such a page waits. A portal
 judged while it shows only part of its content ends the flow too, and an RP page
-shown only in an iframe or a canvas waits until `sso-expired` (known limits). A
-marker the judge learns on another origin of the RP's site keeps that origin and
-counts only there; one naming the recipe's own origin is refused. A completion
-whose record cannot be written ends the flow `cancelled` (`sso-scope-changed`,
-or the reason that ended it meanwhile), and the IdP's login is released signed
-in only once that record was written
+shown only in an iframe or a canvas waits until `sso-expired` (known limits). An
+RP page that asks for the item's second secret alone ends the flow as well, but
+is then classified or filled as a verification (`ssoAsksAgain`,
+[ADR 0035](adr/0035-page-kinds-per-site.md#after-the-first-check-on-the-site-2026-12-25)).
+A marker the judge learns on another origin of the RP's site keeps that origin
+and counts only there; one naming the recipe's own origin is refused. A
+completion whose record cannot be written ends the flow `cancelled`
+(`sso-scope-changed`, or the reason that ended it meanwhile), and the IdP's
+login is released signed in only once that record was written
 ([ADR 0026, amended 2026-11-18](adr/0026-sign-in-through-identity-providers.md#amendment-2026-11-18-the-idps-own-login-is-logged-and-goes-on-past-its-submit),
 its waiting rule approved by the owner on 2026-11-19, and
 [2026-11-20](adr/0026-sign-in-through-identity-providers.md#amendment-2026-11-20-the-rp-return-waits-for-the-rps-evidence)).

@@ -86,6 +86,7 @@ function harness() {
   const rt = {
     sso: {
       flows: new Map([[7, work]]),
+      interrupted: new Map(),
       pauseIntents: createSsoPauseIntents(),
       healthy: () => true,
     },

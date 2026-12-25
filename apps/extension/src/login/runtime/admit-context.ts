@@ -47,6 +47,11 @@ export type AdmitContext = {
    * 2026-12-20).
    */
   unconfirmed?: true;
+  /**
+   * The page an SSO flow of the tab reached asks for the item's second secret
+   * (`ssoAsksAgain`): it is classified or filled as a verification, with no SSO offer.
+   */
+  ssoAsksAgain?: true;
   askKey: string;
   ask: AskReason | undefined;
   switched: boolean;
