@@ -2651,6 +2651,11 @@ an empty writable input whose page reads as `sent` (`code-not-sent` or
 a choice of two radio buttons in its form whether the site should know this
 browser again, with none chosen, gets the one that declines (`declineTrust`,
 [ADR 0092 amendment of 2026-12-25](adr/0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-25-a-choice-to-register-this-browser)).
+A modal dialog that the press of a code's button opens within a second, in the
+page itself and not in a frame, and that asks only whether to stay signed in, by
+one checkbox that is not ticked, gets its button of the same text pressed and
+the box left (`staySignedInAnswer`,
+[ADR 0092 amendment](adr/0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-25-a-dialog-that-asks-whether-to-stay-signed-in)).
 Once the login entered a `code-destination` handler, or
 left that page's choice among several addresses to the person and kept its wait
 (`personChooses`, also in a watched login), it is `chosen-code`, which only a

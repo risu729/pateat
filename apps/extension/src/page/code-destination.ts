@@ -49,7 +49,7 @@ function ownLink(element: Element): element is HTMLAnchorElement {
 }
 
 /** A shown button, script button or {@link ownLink}, enabled or not. */
-const control = (element: Element | undefined): element is HTMLElement =>
+export const control = (element: Element | undefined): element is HTMLElement =>
   element instanceof HTMLElement &&
   visible(element) &&
   (isButton(element) || isScriptButton(element) || ownLink(element));
@@ -66,6 +66,7 @@ const texts = (element: HTMLElement): string[] =>
   [controlText(element) ?? linkText(element), controlName(element)].filter(
     (text) => text !== undefined,
   );
+/** Whether a control goes by some text, and `test` holds for each of them. */
 const says = (element: HTMLElement, test: (text: string) => boolean) => {
   const own = texts(element);
   return own.length > 0 && own.every(test);

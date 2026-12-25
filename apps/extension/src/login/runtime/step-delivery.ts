@@ -187,6 +187,12 @@ export function deliverStep(
       ...(passwordChoice ? { passwordChoice: true as const } : {}),
       ...(authenticatorChoice ? { authenticatorChoice: true as const } : {}),
       ...(codeChosen ? { codeChosen } : {}),
+      // A frame may be taken away once its code is accepted, with no sign before, and its
+      // answer must have left by then: only the page itself waits for a dialog.
+      ...(operation.document.frameId === 0 &&
+      codeStep(run.recipe, run.metadata, operation.stepIndex) === "click"
+        ? { codeSubmit: true as const }
+        : {}),
       ...(mayPressKeys(run.recipe, run.metadata, operation) ? { pressKeys: true as const } : {}),
       // A `detail` handler's input is filled after its choosing radio (ADR 0061).
       ...(!run.metadata.signInFill &&
