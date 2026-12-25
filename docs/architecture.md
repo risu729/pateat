@@ -2628,12 +2628,13 @@ left that page's choice among several addresses to the person and kept its wait
 page that names an authenticator app fails, and a `totp` handler's is
 `watched-totp-code`. A login whose recipe has one, and that is not fill-only, a
 sign-in fill or an SSO hand-off, registers its wait for the code on the paired
-service just before the route's last submitting step
-(`apps/extension/src/login/runtime/sent-code-register.ts`), with the page's
-title read then, or when the handler is chosen if none was registered. A
-`password` login whose recipe has neither a `sent-code` nor a `code-destination`
-handler registers one beside that step, which does not wait for it, for a code
-page not known yet (`awaitFirstCode`,
+service just before the route's last submitting step, or its last that advances
+when none submits (`apps/extension/src/login/runtime/sent-code-register.ts`),
+with the page's title read then, or when the handler is chosen if none was
+registered. A `password` login whose recipe has neither a `sent-code` nor a
+`code-destination` handler registers one beside that step (one that only
+advances must be the recipe's `sent` button), which does not wait for it, for a
+code page not known yet (`awaitFirstCode`,
 [ADR 0092 amendment of 2026-12-25](adr/0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-25-the-first-code-page-of-a-site)):
 at most four at once, not shown until a code page takes it over. Without one (no
 paired service, no registrable site, a refusal) the handler is not entered

@@ -57,7 +57,6 @@ describe("the first code page of a site (ADR 0092)", () => {
     target: target("confirm"),
     channel: "sms" as const,
   };
-  const learned = parseLoginRecipe({ ...bare, completion, handlers: [sentCode], revision: 2 });
   type Step = { kind: string; target?: { value: string } };
   const executed = () =>
     fake.state.messages.flatMap((entry) =>
@@ -174,7 +173,10 @@ describe("the first code page of a site (ADR 0092)", () => {
     const report = vi.fn<(report: LoginReport) => void>();
     const judge = vi.fn<LoginGeneration["judge"]>(async (...args) => {
       args[4]?.();
-      return { verdict: "challenge", recipe: learned };
+      return {
+        verdict: "challenge",
+        recipe: parseLoginRecipe({ ...known, handlers: [sentCode], revision: 2 }),
+      };
     });
     fake.state.onExecute = async (message) => {
       const { step } = message["operation"] as { step: Step };
@@ -185,6 +187,7 @@ describe("the first code page of a site (ADR 0092)", () => {
     const h = harness(
       {},
       {
+        username: known.slots.includes("username"),
         passkeys: vi.fn(async () => ({ passkey: false, discoverable: false })),
         report,
         ...(waits ? { codeWaits: waits } : {}),
@@ -246,6 +249,32 @@ describe("the first code page of a site (ADR 0092)", () => {
       ["registered", "first"],
       ["arrived", "recipient-unknown"],
     ]);
+  });
+
+  it("does so after a click that only goes on and that the recipe says sends a code (#2292)", async () => {
+    fake.state.present = new Set(["username", "login"]);
+    const press = { path: "/signin", target: target("login") };
+    const address = parseLoginRecipe({
+      ...before,
+      slots: ["username"],
+      steps: [
+        {
+          kind: "fill",
+          path: "/signin",
+          fields: [{ slot: "username", target: target("username") }],
+          effect: "prepare",
+        },
+        { kind: "click", ...press, purpose: "advance" },
+      ],
+      sent: press,
+    });
+    const waits = codeWaits();
+    const run = login(waits, verify, address);
+    expect(await run.h.hello()).toEqual({ ok: true });
+    await run.reach("authenticated");
+    expect(waits.clicksAtRegister).toEqual([[]]);
+    expect(typedCodes()).toEqual(["482913"]);
+    expect(run.waitReports()[0]).toEqual(["registered", "first"]);
   });
 
   it("does so when the code page is a new document", async () => {
