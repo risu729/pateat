@@ -4765,6 +4765,9 @@ located as such, last of all (agent change, 2026-12-25,
 `{ "by": "code-boxes", "value": "5" }` names the first input of the page's only
 code of five such inputs. Only a judged page's description gives it, and the
 contract allows it only for the code field of a `totp` or `sent-code` handler.
+It also names a code split into 6 to 8 digit inputs without a length
+([amendment](adr/0027-per-account-login-routes.md#amendment-2026-12-25-a-code-in-number-inputs-whose-ids-change)),
+and goes before an ID that another load may change.
 
 An `id`, `name`, `data-testid` or `autocomplete` locator that several elements
 match counts only the shown ones, by the content script's visibility check

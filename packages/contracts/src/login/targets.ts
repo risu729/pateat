@@ -184,7 +184,8 @@ export const loginPasswordFormTextTargetSchema = v.strictObject({
 /**
  * A locator of a split code (ADR 0027 amendment of 2026-12-25): the first input of the
  * page's one code split into that many shown inputs of one character, 4 to 8, in one form
- * or outside every form, as Steam's five boxes, which carry no `id`, `name` or visible name.
+ * or outside every form, as Steam's five boxes, which carry no `id`, `name` or visible name,
+ * or into 6 to 8 digit inputs that declare no `maxlength`, as Tigerair Taiwan's six.
  * Only a `totp` or `sent-code` handler's code field uses it, when nothing else names it.
  */
 export const loginCodeBoxesTargetSchema = v.strictObject({

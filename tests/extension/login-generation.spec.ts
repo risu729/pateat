@@ -13,6 +13,7 @@ import type { LoginRecipeDocument } from "../../packages/contracts/src/index";
 import { registerRecipeLearning } from "./login-generation/recipe-learning-cases";
 import { registerContinuations } from "./login-generation/continuation-cases";
 import { registerEntryPages } from "./login-generation/entry-page-cases";
+import { registerDigitCode } from "./login-generation/digit-code-cases";
 import { registerLayoutRepair } from "./login-generation/layout-repair-cases";
 import { registerLetterCode } from "./login-generation/letter-code-cases";
 import { registerRememberedAccounts } from "./login-generation/remembered-account-cases";
@@ -78,7 +79,8 @@ type Prompt = {
  * A judged page that asks how to verify names its "Select Password." control as the
  * button that goes on to the password (ADR 0048), and an optional page after the sign-in,
  * one with a "Remind me later" button, is `optional` (ADR 0065). A judged page with a split
- * code's boxes asks for a code sent by email. With `judgeUnclear` it cannot tell what any judged
+ * code's boxes asks for a code sent by email, or, where they are number inputs beside a "確認"
+ * button, for one whose source its words do not say. With `judgeUnclear` it cannot tell what any judged
  * page without "Sign out" is. The page descriptions it receives, and when each arrived, are recorded.
  */
 function syntheticClaude({
@@ -167,8 +169,18 @@ function syntheticClaude({
               }
             : judgeUnclear && !signedIn
               ? { decision: "unclear" }
-              : boxes
-                ? { decision: "challenge", code: { field: boxes.id, source: "email" } }
+              : boxes && !signedIn
+                ? {
+                    decision: "challenge",
+                    code:
+                      boxes.role === "number"
+                        ? {
+                            field: boxes.id,
+                            submit: byTarget("確認", "text"),
+                            source: "unknown",
+                          }
+                        : { field: boxes.id, source: "email" },
+                  }
                 : codePage
                   ? {
                       decision: "challenge",
@@ -361,6 +373,15 @@ registerRememberedAccounts({
 });
 
 registerLetterCode({
+  site,
+  username,
+  password,
+  SETTLE_MS,
+  syntheticClaude,
+  connect,
+});
+
+registerDigitCode({
   site,
   username,
   password,

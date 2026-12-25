@@ -248,8 +248,16 @@ function codeStartMiss(
   const field = targets[0] && matches(targets[0])[0];
   if (!(field instanceof HTMLInputElement)) return "target";
   // A field the code's fill would refuse starts nothing.
-  if (!acceptsSecret(field, "otp")) return "code";
-  const inputs = splitCodeOf(field, writable) ?? [field];
+  // An input the page's description leaves out, as a transparent honeypot, is not counted.
+  const split = splitCodeOf(field, (input) => writable(input) && presence(input) === "visible");
+  const target = targets[0]!;
+  if (
+    target.by === "code-boxes"
+      ? split?.length !== Number(target.value)
+      : !acceptsSecret(field, "otp")
+  )
+    return "code";
+  const inputs = split ?? [field];
   if (inputs.some((input) => input.value !== "")) return "code";
   if (codeFieldSource(field) !== (kind === "totp" ? "authenticator" : "sent")) return "code";
   if (button && targetState(document, button, "shown") !== "unique") return "target";

@@ -3020,9 +3020,11 @@ judged without them, answered `unclear`, and no handler was learned.
 - **The locator.** `{ "by": "code-boxes", "value": "5" }` names the first input
   of the page's only code split into that many one-character inputs. It is the
   last choice for a judged page's first box; two such codes of one length are
-  ambiguous. Numeric boxes that nothing names lastingly get it too, but not
-  `type="number"` ones, whose length the description never shows. The recipe
-  contract allows it only for the code field of a `totp` or `sent-code` handler.
+  ambiguous. Numeric boxes that nothing names lastingly get it too, and
+  inputs without a length by the
+  [amendment below](#amendment-2026-12-25-a-code-in-number-inputs-whose-ids-change).
+  The recipe contract allows it only for the code field of a `totp` or
+  `sent-code` handler.
 - **The words.** A request to enter the code from an email, an inbox or an SMS
   reads as `sent` when no text names an app or a phone, since a page for an
   app's code often offers the mail as another way. A sentence with a word such
@@ -3053,3 +3055,52 @@ Not chosen: a locator by class name, which Steam's build generates, or by
 position on the page, which changes with the page; reading any one-character
 text input as a code's; and a rule for Steam alone
 ([ADR 0033](0033-no-site-specific-features.md)).
+
+## Amendment 2026-12-25: a code in number inputs whose IDs change
+
+**Problem.** Tigerair Taiwan's page for an authenticator app's code
+([#2335](https://github.com/risu729/pateat/issues/2335)) asks for it in six
+inputs in one form with the button 「確認」. As read in the owner's Chrome,
+without its values:
+
+```html
+<input type="number" pattern="\d*" tabindex="0" id="f_<random UUID>" />
+```
+
+The ID is new on each render, nothing else names the inputs, and they declare no
+`maxlength`. So the description left them out, the judge answered `challenge`
+without a code, and no `totp` handler was learned. The amendment of 2026-12-11
+also refused such a split of `tel` or `number` inputs (`not-code-field`).
+
+**Decision** (by an agent):
+
+- The `code-boxes` locator also names the first input of a code split into 6 to
+  8 digit inputs whose first shows no `maxlength`, by the unchanged rule for
+  them
+  ([amendment of 2026-12-11](#amendment-2026-12-11-split-code-inputs-without-one-time-code)):
+  they are every shown fill field of their form. The first input then carries
+  the count (`digits`) with no `maxLength`, from 6 on only.
+- A description names them so only when they look like a code's: all are empty,
+  and each after the first has no visible name or one that names a code or a
+  digit, as "Digit 2" does and "Rent" or "Item 2" does not. The lookup of a
+  stored locator does not ask this, so a message the page adds to a label moves
+  nothing. Six empty and unnamed amounts are still described as a code, which
+  the judge tells apart.
+- A judged page's description names a split code so rather than by an ID that
+  another load may change. Inputs that something lasting names, such as a cart's
+  `quantity-1`, stay separate candidates as before.
+- A `number` input with neither a length nor `one-time-code` takes a code only
+  through this locator: the fill puts one digit in each, and types nothing
+  (`value-mismatch`) while the page locks one of them, never the whole code into
+  the first.
+- The first input is a code field for the rest of the description too, so a
+  `role="button"` 「確認」 is listed.
+- The sign-in state (S3) does not count these inputs, since six number inputs
+  are also a form of amounts. The judge's answer names them as a code. So a page
+  that swaps to such a code within one document is not reported as a change of
+  the code page.
+
+The page's words do not say where the code comes from, which the judge answers
+as `unknown`, and a `totp` handler is learned for that as before. The service
+deploys before the extension, since the earlier contract refuses `digits` with
+no `maxLength`.

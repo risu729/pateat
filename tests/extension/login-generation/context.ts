@@ -38,3 +38,5 @@ export type LetterCodeContext = Pick<
   LoginGenerationTestFixtures,
   "site" | "password" | "SETTLE_MS" | "syntheticClaude" | "connect" | "username"
 >;
+
+export type DigitCodeContext = LetterCodeContext;
