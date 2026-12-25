@@ -21,7 +21,7 @@ import { clickDestinations } from "../page/form-destination";
 import { listChoice } from "../page/account-list";
 import { passedCaptcha, showsCaptcha, submittedPage } from "../page/sign-in-state";
 import { watchResponses } from "./content-responses";
-import { codePageMiss, pagePath, matches } from "./content-dom";
+import { codePageMiss, pagePath, matches, signInRefusal } from "./content-dom";
 import type { LoginStep, LoginTarget } from "@pateat/contracts";
 import type { NativeStep } from "./content-native-step";
 
@@ -156,6 +156,18 @@ export async function clickStep(native: NativeStep, step: Extract<LoginStep, { k
     const code = formInputs.find((input) => fills.has(input));
     if (!code || codePageMiss(code, element)) return fail("structural-mismatch", "code-page");
   }
+  // The page after the account's username, whose password input is marked `new-password`,
+  // is read once more: one that no longer reads as it was learned gets no press, nor does one
+  // whose input holds anything but what this attempt typed (ADR 0018 amendment of
+  // 2026-12-25).
+  const signInMiss = () => {
+    const refusal = step.signInPage && signInRefusal(clicked, step.signInPage, fills);
+    return (
+      refusal && fail(refusal === "not-sign-in" ? "structural-mismatch" : "cancelled", refusal)
+    );
+  };
+  const signInMissed = signInMiss();
+  if (signInMissed) return signInMissed;
   // An advance's next step is measured in this task, just before the click, and so
   // is what the page shows before it (ADR 0029).
   measureNext();
@@ -169,9 +181,15 @@ export async function clickStep(native: NativeStep, step: Extract<LoginStep, { k
   if (command.responses) watchResponses(context, command.responses);
   // The page may change between the press's events, as the fill's checks allow for:
   // a press the page stopped after `pointerdown` may have acted as the click, so it is
-  // answered as made; one the moving events already stopped clicked nothing.
-  const pressing = () =>
-    !nativeCancelled() && pagePath() === step.path && Date.now() < operation.expiresAt;
+  // answered as made; one the moving events already stopped clicked nothing. One whose page
+  // stopped reading as a sign-in page is never answered as made.
+  let changed: ReturnType<typeof signInMiss>;
+  const pressing = () => {
+    if (nativeCancelled() || pagePath() !== step.path || Date.now() >= operation.expiresAt)
+      return false;
+    changed = signInMiss();
+    return !changed;
+  };
   const waiting = {
     expiresAt: operation.expiresAt,
     stop: context.waits.signal,
@@ -195,7 +213,10 @@ export async function clickStep(native: NativeStep, step: Extract<LoginStep, { k
   const leave = () => asked?.leaving.abort();
   if (asked) window.addEventListener("beforeunload", leave);
   try {
-    if ((await pressElement(element, pressing)) === "missed")
+    const pressed = await pressElement(element, pressing);
+    // Stopped before the click, also after an event the page may have answered.
+    if (changed) return changed;
+    if (pressed === "missed")
       return nativeCancelled()
         ? fail("cancelled", "document-cancelled")
         : pagePath() !== step.path

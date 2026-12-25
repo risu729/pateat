@@ -103,6 +103,11 @@ Amended on 2026-12-24 (owner, 23:28 UTC; implemented): the daily limits on model
 calls are ten times what they were, $50 a day in place of $5
 ([below](#amendment-2026-12-24-ten-times-the-daily-limits)).
 
+Amended on 2026-12-25 (owner, 11:59 UTC; implemented, local tests only): after
+the page that took the account's username, the password also goes into a page's
+only field when it is marked `new-password` and the page reads as a sign-in page
+([below](#amendment-2026-12-25-a-sign-in-page-whose-only-field-is-marked-new-password)).
+
 Date: 2026-10-11
 
 ## Context
@@ -143,7 +148,8 @@ Securities' login form marks its only password field
 `autocomplete="new-password"`, and the plan check refused Claude's correct plan
 for it (username, password, submit) as `incompatible-role`. A password or Hidden
 slot may now go into such a field; every other `new-password` field still
-refuses a secret.
+refuses a secret (since 2026-12-25 but the one of
+[the amendment below](#amendment-2026-12-25-a-sign-in-page-whose-only-field-is-marked-new-password)).
 
 The checks that keep sign-up forms out are implementation choices made with it,
 not owner decisions (`loneNewPassword` and `validatePagePlan` in
@@ -339,8 +345,11 @@ on 2026-10-12 without a new owner decision:
   digit boxes ([#1655](https://github.com/risu729/pateat/issues/1655)); the
   official Bitwarden extension leaves such an input out. An input marked
   `new-password` or `one-time-code`, and every input of a form that holds one,
-  never counts: a sign-up, password change or code form is not continued, and a
-  code page is judged, which may add a `totp` handler (ADR 0027). Any other page
+  never counts, but the only field of a page that reads as a sign-in page after
+  the username
+  ([2026-12-25](#amendment-2026-12-25-a-sign-in-page-whose-only-field-is-marked-new-password)):
+  a sign-up, password change or code form is not continued, and a code page is
+  judged, which may add a `totp` handler (ADR 0027). Any other page
   is judged as before. The email input and the `email` token widen ADR 0016's
   third input condition for this page only, since email-first sign-in pages
   often mark their field only as an email address.
@@ -348,23 +357,24 @@ on 2026-10-12 without a new owner decision:
 - **One request per step.** The page is described by `extractLoginObservation`
   and sent only when the description is complete, on the login's origin and on
   the path that qualified, and shows an input of the kind the page qualified
-  with: a password input not marked `new-password` or `one-time-code`, or an
-  email input or one marked `username` or `email` that is not one of the
-  recipe's fill fields. A description without one, where the check and the
-  description read the page differently, as an input in a form the description
-  leaves out, is not sent (`field-not-described`); the page must then qualify
-  for another second before it is read again. The login's own vault item must
-  still match the page, as for a first page; a vault or tab that cannot answer
-  for a moment, or a match that could not evaluate every item, is asked again on
-  the next round. The request offers only the slots the recipe does not fill
-  yet, and no custom field the recipe's generated slot map already names (ADR
-  0027), and both the extension and the service refuse a page whose steps fill
-  one of the recipe's slots again, before anything is stored. A read-only or
-  disabled field that the recipe already fills on any of its paths, such as an
-  identifier the page shows again, is left out instead of making the description
-  incomplete. The request is recorded in the attempt before it is sent, so a
-  worker restart cannot send that step's page again, and the login makes one
-  model call per final advance within the 10-minute retry window
+  with: a password input not marked `new-password` or `one-time-code` (but the
+  marked one the page qualified with, since 2026-12-25), or an email input or
+  one marked `username` or `email` that is not one of the recipe's fill fields.
+  A description without one, where the check and the description read the page
+  differently, as an input in a form the description leaves out, is not sent
+  (`field-not-described`); the page must then qualify for another second before
+  it is read again. The login's own vault item must still match the page, as for
+  a first page; a vault or tab that cannot answer for a moment, or a match that
+  could not evaluate every item, is asked again on the next round. The request
+  offers only the slots the recipe does not fill yet, and no custom field the
+  recipe's generated slot map already names (ADR 0027), and both the extension
+  and the service refuse a page whose steps fill one of the recipe's slots
+  again, before anything is stored. A read-only or disabled field that the
+  recipe already fills on any of its paths, such as an identifier the page shows
+  again, is left out instead of making the description incomplete. The request
+  is recorded in the attempt before it is sent, so a worker restart cannot send
+  that step's page again, and the login makes one model call per final advance
+  within the 10-minute retry window
   ([ADR 0016](0016-recipe-generation-trigger.md)). The request is given back for
   a later document of the tab by the generation claim's own rule
   ([ADR 0016](0016-recipe-generation-trigger.md)): when its claim is freed
@@ -428,9 +438,10 @@ on 2026-10-12 without a new owner decision:
   same-path rule); one that was already usable leaves the login `unknown` after
   Next. A code input typed `password` without `autocomplete="one-time-code"`
   counts as a password input, so such a code page is sent to be continued rather
-  than judged. A sign-in form whose only password field is marked
-  `new-password`, which a first page may fill since 2026-10-12, is not continued
-  after an `advance` step: such a page is judged.
+  than judged. A page whose only password field is marked `new-password` is
+  continued after an `advance` step only under
+  [the amendment of 2026-12-25](#amendment-2026-12-25-a-sign-in-page-whose-only-field-is-marked-new-password);
+  any other such page, as one with an email field beside it, is judged.
 
 ### Replacing a disabled final advance
 
@@ -749,3 +760,156 @@ most 26 card judgements. The amounts are an agent's choice:
   start at $5 a day and $100 a month
   ([ADR 0040](0040-running-without-the-service.md)), since they guard the key of
   any person who installs Pateat, who can change them on the settings page.
+
+## Amendment 2026-12-25: a sign-in page whose only field is marked `new-password`
+
+Lenovo ID's sign-in ([#2334](https://github.com/risu729/pateat/issues/2334))
+asks for the email address first. After 「次に進む」 the page changes in place,
+under the same URL: a `role="heading"` text 「パスワードを入力」, one password
+input marked `autocomplete="new-password"`, and the button 「ログイン」,
+disabled until something is typed. An address without an account leads to a
+registration page of its own. An input marked `new-password` never counted for
+[continuing](#continuing-after-an-advance), so Pateat typed the address, went on
+and ended `challenge` with an empty password field.
+
+The owner was asked at 11:59 UTC, on a decision card, whether Pateat may enter
+the saved password and sign in on such a page (translated). The answer was
+**"Enter it if the page reads as a sign-in page"**, with this consequence: "Each
+time, checks the words of the title and buttons, and stops when they are those
+of a registration page. A registration page whose words are the same as a
+sign-in page's cannot be told apart." The card's reason was that both the
+model's judgement and the page's words then prevent a wrong sign-up, every time.
+The wish of 2026-10-12, that Pateat never signs up by mistake, stands.
+
+The rest is an agent's choice:
+
+- **When.** The login's last steps typed the item's `username` and pressed the
+  `advance` that follows it (`advancesUsername` in `packages/contracts`), no
+  step fills a password yet, and the page is the tab's own, never a frame's, on
+  the recipe's origin. A first page keeps the rule of 2026-10-12 alone.
+- **One field.** The password input is the page's only shown element to type in
+  or choose from. A field for personal data or an email address, an editable
+  text, a file input, a select, a list or combo box, or a group of radio
+  buttons, a styled one shown by its label too, stops it. A site search box, an
+  input that only shows a value, as the address typed before, and what the
+  site's own header, navigation or footer holds do not: Lenovo's footer asks for
+  a newsletter's address and a country on every page. A second password input
+  and a code field stop it wherever on the page they are, as does any field of
+  the password's own form. Nor does a box to tick count, as the site's reward
+  scheme beside Lenovo ID's field; Pateat never ticks it. The service's
+  description does not say which fields are the header's or the footer's, so the
+  service relies on the extension's mark (`signInPage`) for the others and
+  refuses only another password or code field and one of the same form
+  (`signInPassword`).
+- **The button's whole text signs in and does nothing else**
+  (`namesSignInOnly`): ログイン, ログインする, サインイン, "Log in", "Sign in"
+  and the like. A list of refused words always leaves gaps, so only known texts
+  pass: 「登録してログイン」, "Sign up and log in", "Continue", 「次へ」 and
+  every other language are refused. Exactly one such button stands after the
+  field in its form or, without a form, in the nearest element around both. Only
+  while it is being pressed may it also say that the sign-in goes on, as
+  「ログイン中」 or "Signing in…".
+- **Nothing says that the page creates an account or sets a password**
+  (`readsAsSignInPage`): not the title, nor any text of the page's `<main>` or
+  of the dialog the field is in (without either, of the whole page) from its
+  start to the end of the form and shortly after it: headings of every level,
+  plain text, the names of images, text hidden from assistive technology, and
+  the accessible names of the form, its groups and the dialog, each read apart
+  from the text so that it cuts no sentence
+  (`apps/extension/src/page/area-text.ts`), nor a main heading outside `<main>`,
+  one of level 1 in the site's own header included, nor the field's label and
+  placeholder, nor what describes the field or the button, hidden or not, nor
+  the form's other buttons, but one that only resets a forgotten password. A
+  heading's name and its text are judged each on its own, as Lenovo ID's heading
+  has an `aria-label` that repeats its text. Some words count in a title or a
+  heading alone, as 「登録情報」 and 「…に参加」, and "new" in the text around
+  the form counts only with what is new, as an account or a password, since a
+  shop's banner calls much else new. A heading or label that names a password
+  must also ask for one as a sign-in does, as 「パスワードを入力」 or "Enter
+  your password", and one in letters of neither Japanese nor English is refused,
+  as is a page that declares another language.
+- **Which header and footer are the site's.** One outside the `<main>` or the
+  dialog the field is in, and in no other part of the page, as an article. For a
+  field in neither, only one that nothing smaller than the whole page (its
+  `<body>`) holds together with the field: the header of a card around the form
+  may be the one place that says "Create a password for your new account", so it
+  is read as the page's own words, and its fields count.
+- **What does not count.** The other text of the site's own header, navigation
+  and footer, links, and what a box not ticked would do: its label or, when that
+  is empty, its row, and a sentence beside it about what joining brings
+  (「登録すると…」). Lenovo's header says 「登録またはサインイン」 on every
+  page, and its box joins a reward scheme. Only an `aria-label` names that box,
+  so the text of its row counts as its label too when it says the same or offers
+  to join, and so do the offers beside it ("Rewards Signup", "Join for Free").
+  These offers and that sentence are left out only beside a box whose name says
+  "reward" or 「リワード」, not beside one of a newsletter, offers or a
+  campaign. An offer must also stand in a part of the page without the field and
+  the button, and must not speak of an account or a password. What a ticked box
+  or a chosen radio button says counts as the page's own words.
+- **The model must call it a sign-in page.** The page goes through the ordinary
+  continuation request. For such a page alone the request says that the saved
+  account's address was entered on the page before, under a prompt version of
+  its own; the words of every other request, and so their versions, stay. An
+  answer with another page kind is refused as `lone-new-password`. The service
+  also checks the texts it knows are the page's own: the title, the
+  field's, the button's and the form's other buttons'. Its description does not
+  tell a header's heading or button from the page's, so the headings are read on
+  the page and by the model.
+- **Later logins need the words it was learned with.** No list of refused words
+  is complete, so what the page said when it was learned is a second check that
+  needs none. Both steps are stored with `signInPage`: the title, the heading
+  nearest above the field, the field's own words and the button's text, each cut
+  at 120 characters and redacted as labels are, read as the
+  `password-form-field` locator reads them
+  ([ADR 0037](0037-fields-by-visible-name.md), `page/form-words.ts`). A page
+  that says anything else there, or lost one of them, takes no password, even
+  when the rules above find nothing wrong. Such a page still reads as a sign-in
+  page, so it is sent for repair before the password is typed, at most once a
+  day for a recipe as every repair
+  ([ADR 0041](0041-repair-stale-recipes.md)): the model judges it again, and the
+  login goes on by a new layout with the new words. Nothing is sent once the
+  password was typed, or for a page that no longer reads as a sign-in page. The
+  words go to the service with the page's description, and not to the model. A
+  page whose words hold a username is not learned, since they are stored as
+  read.
+- **Every later login reads the page again.** The extension applies the same
+  rule and compares the words while it waits for the field and for the button,
+  right before it types, before each character, right before the press and
+  between the events of the press. When either fails, nothing more is typed or
+  pressed. The login ends as for an element that did not show, with the reason
+  `not-sign-in`, or `other-words` when only the words differ.
+- **A password typed there is taken out again** whenever such a step fails, or
+  its wait ends, on a page that no longer reads as learned, whatever stopped it:
+  a button that is gone or disabled, or a second field. What the person typed
+  after Pateat stays theirs: it is neither cleared nor sent. The document tells
+  by the edits it saw (`page/fill-edits.ts`), and a press needs the password
+  this login typed into that same field, unedited, so a button is never pressed
+  over a value from elsewhere. On a page still as learned the password stays for
+  the step's next try.
+- **No start there.** The recipe schema takes a marked step only right after
+  such an `advance`, alone with the password, and no login starts at one
+  ([ADR 0049](0049-start-at-a-later-step.md)). No keys of a software keyboard
+  are pressed for it.
+
+What stays open:
+
+- A registration page with a single password field, no word these rules know
+  and, after the step is stored, exactly the words the sign-in page was learned
+  with. Only the model tells such a page apart, and not after the step is
+  stored, as the owner accepted.
+- A character already typed when the words change was seen by the page's
+  scripts.
+- Some words are not read: those CSS draws, those of an image without a name
+  (only a heading, label or button that is such an image stops the login), plain
+  text between the site's header and `<main>`, and text outside the form with
+  the pointer of a link. A heading in another language written in plain Latin
+  letters passes when the page declares no language.
+- A site without a `<main>` that holds its header, its footer and the form in
+  one element, as an app's root `<div>`, has them read as a card's: a
+  newsletter's field there, or a text there that offers an account, keeps the
+  page from being continued.
+- A title that names both, as 「ログイン・新規会員登録」, keeps such a page from
+  being continued: the login ends as before. So does a newsletter's email field
+  outside the site's `<footer>` and `<header>`, as in a plain `<div>`.
+- A page whose title, heading, label or button changes from visit to visit costs
+  a repair each time, and its login ends once the day's repair is spent.

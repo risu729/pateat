@@ -36,7 +36,8 @@ export type AskedContinuation =
  * the attempt under `key`: after a final `advance` step `operationId`, or in place of the
  * final `advance` click at plan step `before`, whose button stayed disabled while a
  * password input opened (ADR 0018 amendment of 2026-11-03). The description must show the
- * input the page qualified with (`byPassword`, `byIdentifier`), the login's own item must
+ * input the page qualified with (`byPassword`, `byIdentifier`, `byNewPassword` for the only
+ * field of a page after the account's username, marked `new-password`), the login's own item must
  * match the page (ADR 0016), and only the slots the recipe does not fill yet are offered.
  * `unsent` logs, once per document, why the page is not sent; `wait` means a later round
  * may send it, `refuse` that this document will not. `asking` keeps the request for a
@@ -50,12 +51,13 @@ export async function askContinuation(
     path: string;
     byPassword: boolean;
     byIdentifier: boolean;
+    byNewPassword?: boolean;
     unsent: (reason: string, detail?: string) => unknown;
     asking?: (answer: Promise<GenerationOutcome>) => () => void;
   },
 ): Promise<AskedContinuation> {
   const { recipe, metadata } = run;
-  const { key, path, byPassword, byIdentifier, unsent } = options;
+  const { key, path, byPassword, byIdentifier, byNewPassword = false, unsent } = options;
   const generation = rt.generation;
   if (!generation) return "refuse";
   const filled = new Set(
@@ -121,6 +123,7 @@ export async function askContinuation(
         candidate.role === "password" &&
         candidate.autocomplete !== "new-password" &&
         candidate.autocomplete !== "one-time-code") ||
+      (byNewPassword && candidate.role === "password" && candidate.signInPage !== undefined) ||
       (byIdentifier &&
         (candidate.role === "email" ||
           candidate.autocomplete === "username" ||

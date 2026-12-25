@@ -16,6 +16,8 @@ import {
   characterMembers,
   isActionRole,
   signInIdentifier,
+  signInPassword,
+  signsInAlone,
   slotAccepts,
   hiddenAnswers,
   slotAcceptsOn,
@@ -74,7 +76,11 @@ export function besideForm(
  * executor without passing these checks and the shared recipe step contract. Each
  * custom-field slot is filled under its name in `names`, by default the one
  * {@link customSlotNames} gives it on this plan alone. On a `verification` page a Hidden
- * slot may also answer a secret question ({@link hiddenAnswers}).
+ * slot may also answer a secret question ({@link hiddenAnswers}). `afterUsername`: the page
+ * follows the one that took the account's username, so the password alone may go into its only
+ * input marked `new-password` while the page reads as a sign-in page ({@link signsInAlone});
+ * such steps are marked `signInPage` with the words the page says, which the extension
+ * compares each time it reads the page again.
  */
 export function validatePagePlan(
   observation: LoginObservation,
@@ -82,6 +88,7 @@ export function validatePagePlan(
   plan: PagePlan,
   names: ReadonlyMap<string, string> = customSlotNames(observation, slots, [plan]),
   verification = false,
+  afterUsername = false,
 ): { ok: true; plan: ValidatedPagePlan } | { ok: false; reason: PlanRejection } {
   if (plan.fields.length === 0) return { ok: false, reason: "empty-plan" };
   // A link named by its path is only ever a signed-in marker (ADR 0029), and a button named
@@ -103,7 +110,7 @@ export function validatePagePlan(
     if (usedSlots.has(field.slot)) return { ok: false, reason: "duplicate-slot" };
     if (usedCandidates.has(field.candidate)) return { ok: false, reason: "duplicate-candidate" };
     if (
-      !slotAcceptsOn(observation, slot.kind, candidate) &&
+      !slotAcceptsOn(observation, slot.kind, candidate, afterUsername) &&
       !(verification && hiddenAnswers(slot.kind, candidate))
     )
       return { ok: false, reason: "incompatible-role" };
@@ -154,10 +161,22 @@ export function validatePagePlan(
     )
   )
     return { ok: false, reason: "incompatible-role" };
-  // A secret in a lone `new-password` field also needs the plan to fill an identifier of
-  // the same form there, so a form that asks for a new password alone is never signed up
+  // On the page after the account's username, its only field may be marked `new-password`.
+  const signInField = afterUsername ? signInPassword(observation) : undefined;
+  const signInPage =
+    signInField?.signInPage !== undefined &&
+    !submitsForm &&
+    plan.action.purpose === "submit" &&
+    plan.fields.length === 1 &&
+    plan.fields[0]!.slot === "password" &&
+    plan.fields[0]!.candidate === signInField.id &&
+    signsInAlone(observation, signInField, action) &&
+    signInField.signInPage;
+  // Elsewhere a secret in a lone `new-password` field needs the plan to fill an identifier
+  // of the same form there, so a form that asks for a new password alone is never signed up
   // with.
   if (
+    !signInPage &&
     plan.fields.some((field) => {
       const candidate = candidates.get(field.candidate)!;
       return (
@@ -211,6 +230,7 @@ export function validatePagePlan(
           ...(characters ? { characters } : {}),
         };
       }),
+      ...(signInPage ? { signInPage } : {}),
     },
     {
       kind: "click",
@@ -219,6 +239,7 @@ export function validatePagePlan(
       purpose: plan.action.purpose,
       ...(submitsForm ? { press: "enter" } : {}),
       ...(action.overlaid ? { shows: action.label } : {}),
+      ...(signInPage ? { signInPage } : {}),
     },
   ]);
   return {

@@ -251,7 +251,7 @@ function fades(element: Element): boolean {
  * one held at its start counts, paused ones too. An input at opacity 0 with no such
  * animation, as a trap, is not fading.
  */
-function fadingIn(element: Element): boolean {
+export function fadingIn(element: Element): boolean {
   const view = elementProperty(element, "ownerDocument").defaultView;
   if (!view) return false;
   let transparent = false;

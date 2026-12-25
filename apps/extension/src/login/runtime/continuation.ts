@@ -1,4 +1,5 @@
 import {
+  advancesUsername,
   onlyChoicesSince,
   attemptPlan,
   attemptRouteChoice,
@@ -364,7 +365,9 @@ export function continuable(rt: Runtime, run: Execution): boolean {
  * once it has finished loading and has shown, for a second on one path, a sign-in input
  * for a built-in slot the recipe does not fill yet, other than the recipe's own fields: a
  * password input, or, while none of the recipe's fill fields is writable on the page, a
- * username or email input. A complete description of it that shows such an input is sent
+ * username or email input, or on the page after the one that took the username the only field,
+ * marked `new-password`, of a page that reads as a sign-in page (`signInPage`, amendment of
+ * 2026-12-25). A complete description of it that shows such an input is sent
  * once per effect step, offering only the slots the recipe does not fill yet: the request
  * is recorded in the attempt first, and given back for a later document to send when the
  * generation claim was freed or the request was not sent (`retry`). A later document of the login waits
@@ -404,7 +407,14 @@ export async function continueOn(
     shown?.identifier === true &&
     !filled.has("username") &&
     !observed.targets.some((target) => target === "unique");
-  if (shown?.loaded !== true || !(byPassword || byIdentifier)) {
+  // The page's only field may be marked `new-password` once the recipe's own advance took the
+  // username this login typed, in the tab's own page (ADR 0018 amendment of 2026-12-25).
+  const byNewPassword =
+    shown?.newPassword === true &&
+    run.live.document.frameId === 0 &&
+    attemptPlan(recipe, metadata)?.[metadata.stepIndex]?.handler === undefined &&
+    advancesUsername(recipe.steps);
+  if (shown?.loaded !== true || !(byPassword || byIdentifier || byNewPassword)) {
     if (run.qualified?.operationId === operationId) delete run.qualified;
     return "none";
   }
@@ -484,6 +494,7 @@ export async function continueOn(
     path: observed.path,
     byPassword,
     byIdentifier,
+    byNewPassword,
     unsent,
     // Kept in memory for a later document of this login, which the form may post to
     // before the answer arrives.

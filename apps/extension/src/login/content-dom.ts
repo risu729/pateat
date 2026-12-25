@@ -1,7 +1,9 @@
 import {
   sameLoginTarget,
+  sameSignInWords,
   type LoginMarkerTarget,
   type LoginTarget,
+  type SignInWords,
   type StartHandlerKind,
 } from "@pateat/contracts";
 import { acceptsSecret } from "./inputs";
@@ -9,7 +11,7 @@ import { identifierAsked, identifierInput } from "../page/identifier-field";
 import { pageShowsAmount } from "../page/amount";
 import { codeApprovesOther, codeFieldSource } from "../page/code-source";
 import { splitCodeOf } from "../page/code-submission";
-import { autocompleteTokens, findTargets } from "../page/targets";
+import { autocompleteTokens, findTargets, visible } from "../page/targets";
 import { closestAcross, formOf, queryAll, readingPage, shadowRoots } from "../page/shadow";
 import { openModals, readOwnInert } from "../page/text";
 import {
@@ -27,6 +29,8 @@ import { chooseOption, optionFor, type WantedOption } from "../page/select-optio
 import { findKeypad, keypadField, keypadInput } from "../page/keypad";
 import { inputValueMismatch } from "../page/fill-checks";
 import { passwordFormPlace } from "../page/password-form-field";
+import { signInPage, type PressedButton, type SignInPage } from "../page/sign-in-page";
+import { fillEditsReady, fillWrote } from "../page/fill-edits";
 import { typeValue } from "../page/enter-value";
 import { nextFrame } from "../page/frames";
 import { pageWatch } from "../page/quiet";
@@ -222,6 +226,12 @@ const showsPasskeyInstead = ({ known, learn }: NonNullable<LoginReadiness["orPas
 export function readinessMiss(readiness: LoginReadiness): AwaitMiss | undefined {
   if (pagePath() !== readiness.path) return "path";
   if (readiness.accounts) return undefined;
+  // A step's page that asks for a password and no longer reads as a sign-in page says so,
+  // whatever became of its field or button (ADR 0018 amendment of 2026-12-25).
+  if (readiness.signInPage && asksPassword()) {
+    const turned = signInAt(readiness.signInPage);
+    if (turned === "not-sign-in") return turned;
+  }
   for (const target of readiness.targets) {
     if (
       readiness.keypad?.some((other) => sameLoginTarget(other, target)) &&
@@ -271,6 +281,13 @@ export function stepMiss(readiness: LoginReadiness): LaterMiss | undefined {
       ? "absent"
       : undefined;
   }
+  // Such a step's page may have become one that creates an account (ADR 0018).
+  if (readiness.signInPage) {
+    const page = signInAt(readiness.signInPage);
+    if (typeof page === "string") return page;
+    const [element] = matches(readiness.targets[0]!);
+    if (element !== page.input && element !== page.button) return "not-sign-in";
+  }
   // A username or password never goes into a code input (issue #1413).
   if (readiness.signIn?.some((target) => codeMarked(matches(target)[0]))) return "code-input";
   // A later step is no start while the page also asks for an identifier the step does not
@@ -286,6 +303,67 @@ export function stepMiss(readiness: LoginReadiness): LaterMiss | undefined {
   // for a layout learned on a page that remembered the account (#2342).
   const fields = readiness.targets.flatMap((target) => matches(target));
   return identifierAsked(document, fields) ? "identifier" : undefined;
+}
+const asksPassword = () =>
+  queryAll<HTMLInputElement>(document, "input").some(
+    (input) => input.type === "password" && visible(input),
+  );
+/**
+ * The page of a step marked `signInPage` (ADR 0018 amendment of 2026-12-25) while it reads as
+ * a sign-in page and says exactly what it did when the step was learned (`learned`); else
+ * `not-sign-in` when it reads as none, or `other-words`. `pressed` is the button being pressed.
+ */
+export function signInAt(
+  learned: SignInWords,
+  pressed?: Element,
+): SignInPage | "not-sign-in" | "other-words" {
+  const press: PressedButton | undefined = pressed && { button: pressed, words: learned };
+  const page = readingPage(() => signInPage(document, press));
+  if (!page) return "not-sign-in";
+  return sameSignInWords(page.words, learned) ? page : "other-words";
+}
+/** Whether `element` is the password input of such a page. */
+export function readsSignIn(element: Element | undefined, learned: SignInWords): boolean {
+  const page = signInAt(learned);
+  return typeof page !== "string" && element === page.input;
+}
+/**
+ * Whether what `input` holds is what this attempt typed there: it was filled, and no trusted
+ * event shows that the person edited it since (`fillWrote`). Without a record of their edits,
+ * as in a document open before the extension was, the fill alone counts.
+ */
+const ownFill = (input: HTMLInputElement, filled: WeakSet<HTMLInputElement>) =>
+  filled.has(input) && (!fillEditsReady(window) || fillWrote(window, input));
+/**
+ * Why `button` must not be pressed with the password this attempt typed into such a page:
+ * `not-sign-in` when the page no longer reads as learned, or `field-changed` when its input no
+ * longer holds what went in.
+ */
+export function signInRefusal(
+  button: Element,
+  learned: SignInWords,
+  filled: WeakSet<HTMLInputElement>,
+): "not-sign-in" | "field-changed" | undefined {
+  const page = signInAt(learned, button);
+  if (typeof page === "string" || button !== page.button) return "not-sign-in";
+  return ownFill(page.input, filled) && page.input.value !== "" ? undefined : "field-changed";
+}
+/**
+ * Empties the inputs this attempt typed a password into once the page of a step marked
+ * `signInPage` no longer reads as learned, but one the person edited since, so the password is
+ * never left on a page that creates an account. `pressed` is the button of a press that ended.
+ * Returns whether the page still reads as learned.
+ */
+export function clearOffSignIn(
+  learned: SignInWords,
+  filled: WeakSet<HTMLInputElement>,
+  pressed?: Element,
+): boolean {
+  if (typeof signInAt(learned, pressed) !== "string") return true;
+  clearTyped(
+    queryAll<HTMLInputElement>(document, "input").filter((input) => ownFill(input, filled)),
+  );
+  return false;
 }
 /**
  * Why no login starts at a code handler whose field is usable (ADR 0049 amendment of
@@ -520,12 +598,16 @@ export function showsNothing(): boolean {
  * a password input kept on an email form for the browser to fill, never counts. An input marked
  * `new-password` or `one-time-code`, and every input of a form that holds one, never
  * counts: a sign-up, password change or code form is not a sign-in page to continue on,
- * and a code page is judged instead (ADR 0027).
+ * and a code page is judged instead (ADR 0027). Apart from these, `newPassword` says that the
+ * page's only field is a password input marked `new-password` while the page reads as a
+ * sign-in page, which only a login that typed its username just before goes on at (ADR 0018
+ * amendment of 2026-12-25).
  */
 export function credentialInputs(targets: readonly LoginMarkerTarget[]): {
   password: boolean;
   identifier: boolean;
   signInIdentifier: boolean;
+  newPassword?: true;
 } {
   // A target names the recipe's field only when it finds that one element alone, as a step
   // fills it: a test attribute an identifier input shares with the password input added
@@ -566,6 +648,7 @@ export function credentialInputs(targets: readonly LoginMarkerTarget[]): {
         names(input) &&
         (typed.length === 1 || passwords.some((password) => formOf(password) === formOf(input))),
     ),
+    ...(signInPage(document) ? { newPassword: true as const } : {}),
   };
 }
 export const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));

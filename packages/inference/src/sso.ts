@@ -1,10 +1,12 @@
 import * as v from "valibot";
 import { toJsonSchema } from "@valibot/to-json-schema";
 import {
+  creationText,
   isLoginTarget,
   loginObservationSchema,
   MAX_SSO_REQUEST_LABELS,
   normalizeSsoLabel,
+  signInText,
   ssoLabelsSchema,
   type LoginObservation,
   type LoginTarget,
@@ -88,11 +90,6 @@ export const ssoObservation = (observation: LoginObservation) => ({
     (candidate) => candidate.role === "button" || candidate.role === "link",
   ),
 });
-// Signing in to an existing account, which a page that also offers signing up still is.
-const signInText = /\b(?:sign[ -]?in|log[ -]?in|log\s+on)\b|ログイン|サインイン/iu;
-// A page that only creates an account.
-const creationText =
-  /\b(?:sign[ -]?up|register|create\s+(?:an?\s+|your\s+|new\s+)?account)\b|新規登録|会員登録|アカウント(?:を)?作成/iu;
 // A page that grants a site access to an account or shares its data.
 const permissionText =
   /\b(?:authori[sz]e|grant\s+access|permissions?\s+(?:requested|required)|wants?\s+to\s+access)\b|\bshar(?:e|ing)\b.*\b(?:account|email|profile|data)\b|アクセスを許可|権限を(?:許可|付与)|情報を共有/iu;

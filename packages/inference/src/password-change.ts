@@ -1,4 +1,5 @@
 import {
+  newWording,
   targetValues,
   type LoginObservation,
   type ObservedCandidate,
@@ -12,13 +13,6 @@ import type { ValidatedGeneratedPage } from "./plan";
  */
 const fieldWords = (value: string) =>
   value.replaceAll(/([a-z])([A-Z])/gu, "$1 $2").replaceAll(/[^\p{L}\p{N}]+/gu, " ");
-/**
- * Words that name a new value ("New password", "Confirm new password", "New email",
- * "新しいパスワード", "新パスワード", "変更後のパスワード"). Latin words match whole words;
- * 新 matches only where no other kanji before it makes another word, as 更新パスワード
- * ("renewal password") or 刷新.
- */
-const newWording = /\bnew\b|新しい|(?<!\p{sc=Han})新(?:規)?\s*(?:パスワード|メール)|変更後/iu;
 /**
  * Words that name the password in use now ("Current password", "Old password",
  * "現在のパスワード", "今のパスワード", "旧パスワード").

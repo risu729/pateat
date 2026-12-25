@@ -1,6 +1,7 @@
 import {
   isEntryObservation,
   loginObservationSchema,
+  onSignInPage,
   pageKindSchema,
   semanticSlotsSchema,
   type LoginObservation,
@@ -17,6 +18,7 @@ import {
   redactGeneratedPage,
   validateEntry,
   validateGeneratedPage,
+  signInPassword,
   type GeneratedPageRejection,
   type ValidatedEntry,
   type ValidatedGeneratedPage,
@@ -231,6 +233,39 @@ export const accountListGenerationPromptVersion = promptVersionOf(
 );
 
 /**
+ * The prompt line only a page gets that follows the one that took the account's username and
+ * whose only field is a password input marked `new-password` ({@link asksSignInPage}).
+ */
+export const signInPageInstruction =
+  "With afterUsername, the user's saved account address was entered on the page before this " +
+  "one, and this page's only field is marked for a new password, as some sign-in pages mark " +
+  "theirs: decide from the page's words alone. Plan it as sign-in only when it asks for the " +
+  "password of an existing account, and abstain with no-login-form when it may create an " +
+  "account or set a password.";
+/** The instructions of a request for such a page: the generation role's and the line above. */
+export const signInPageGenerationInstructions = `${generationInstructions} ${signInPageInstruction}`;
+/** Such a request's prompt version, for the request log. */
+export const signInPageGenerationPromptVersion = promptVersionOf(
+  signInPageGenerationInstructions,
+  outputSchemaJson,
+);
+/**
+ * Whether a page is asked about as one that may sign in through an input marked
+ * `new-password` (owner decision, 2026-12-25, ADR 0018): it follows the page that took the
+ * account's username, and that input is the only field of a page the extension read so.
+ */
+export const asksSignInPage = (
+  observation: Pick<LoginObservation, "candidates">,
+  afterUsername: boolean | undefined,
+): boolean => afterUsername === true && signInPassword(observation) !== undefined;
+
+/** The page as a model sees it: the words its steps are stored with are ones it shows anyway. */
+const withoutSignInWords = (observation: LoginObservation): LoginObservation => ({
+  ...observation,
+  candidates: observation.candidates.map(({ signInPage: _words, ...candidate }) => candidate),
+});
+
+/**
  * A generation outcome scored as a form plan, as the evaluation corpus holds forms only: an
  * account-list answer (ADR 0028) counts as refused output.
  */
@@ -337,6 +372,13 @@ export type GenerationRequest = {
    * replay without it applies the rule too.
    */
   passwordFilled?: boolean;
+  /**
+   * The page follows the one that took the account's username, and no step fills the password
+   * yet (`advancesUsername`): the password may then go into the page's only field although it
+   * is marked `new-password`, while the page reads as a sign-in page (ADR 0018 amendment of
+   * 2026-12-25).
+   */
+  afterUsername?: boolean;
   abortSignal?: AbortSignal;
 };
 
@@ -415,12 +457,14 @@ export function createRecipeGenerator(config: StructuredRoleConfig) {
     if (!observation.output.complete)
       return { status: "failed", error: "incomplete-observation", calls: 0, usage: noUsage };
 
+    const signInPage = asksSignInPage(observation.output, request.afterUsername);
     const prompt = JSON.stringify({
       task: "generate",
       slots: slots.output,
       ...(request.passkeyOnly ? { passkeyOnly: true } : {}),
       ...(request.signedIn === undefined ? {} : { signedIn: request.signedIn }),
-      observation: observation.output,
+      ...(signInPage ? { afterUsername: true } : {}),
+      observation: withoutSignInWords(observation.output),
     });
 
     return call({
@@ -430,7 +474,9 @@ export function createRecipeGenerator(config: StructuredRoleConfig) {
         ? passkeyOnlyGenerationInstructions
         : observation.output.accounts
           ? accountListGenerationInstructions
-          : generationInstructions,
+          : signInPage
+            ? signInPageGenerationInstructions
+            : generationInstructions,
       prompt,
       abortSignal: request.abortSignal,
       answer: (output) => loggedAnswer(observation.output, slots.output, output),
@@ -499,6 +545,7 @@ export function createRecipeGenerator(config: StructuredRoleConfig) {
           // A later page is stored with its recipe's kind, a sign-in's (ADR 0061 amendment of
           // 2026-12-25).
           (request.startPage ?? true) && pageKind !== "sign-in",
+          request.afterUsername,
         );
         const { irreversible } = draft;
         const refused = (detail: GeneratedPageRejection) =>
@@ -509,6 +556,9 @@ export function createRecipeGenerator(config: StructuredRoleConfig) {
             output: { result: redactedPlan(observation.output, slots.output, draft) },
           }) as const;
         if (!validated.ok) return refused(validated.reason);
+        // The page's words allow the password only beside the model's own answer (ADR 0018).
+        if (pageKind !== "sign-in" && validated.plan.steps.some(onSignInPage))
+          return refused("lone-new-password");
         // A verification fills a form that also sets a new password only at its current
         // password, and a sign-in fills no form that reads as one, whose button would save
         // the account's changes (owner, 2026-11-19, ADR 0035).

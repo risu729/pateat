@@ -27,7 +27,8 @@ export type PlanRejection =
   | "mixed-groups"
   /**
    * A secret went into a sign-in form's lone `new-password` field, but the plan fills no
-   * identifier of that form ({@link loneNewPassword}).
+   * identifier of that form ({@link loneNewPassword}), nor is the page one that follows the
+   * account's username and reads as a sign-in page ({@link signsInAlone}).
    */
   | "lone-new-password";
 

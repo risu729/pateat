@@ -312,6 +312,7 @@ export const loginOutcomeCauseSchema = v.picklist([
   "code-letters",
   "code-unnamed",
   "code-page",
+  "not-sign-in",
   // Flags of the attempt itself.
   "settled",
   "unconfirmed",

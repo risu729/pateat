@@ -34,6 +34,7 @@ import {
   submitButton,
   shownSubmit,
   accountQuietMs,
+  readsSignIn,
   type Control,
 } from "./content-dom";
 import type { NativeStep } from "./content-native-step";
@@ -191,6 +192,8 @@ export async function fillStep(native: NativeStep, step: FillStep) {
             ? "page-changed"
             : "field-changed",
       );
+    if (step.signInPage && !readsSignIn(input, step.signInPage))
+      return fail("structural-mismatch", "not-sign-in");
     // A code sent to the person goes only into its empty input, on a page that still
     // says it was sent, while the person typed nothing there, read in the task that
     // types it (ADR 0092).
@@ -353,6 +356,9 @@ export async function fillStep(native: NativeStep, step: FillStep) {
     if (baseline && !(command.confirmCode && codeIn)) {
       const failed = await settleFill(native, found, baseline);
       if (failed) return failed;
+      // What was typed may have made the page show another form's words.
+      if (step.signInPage && !readsSignIn(inputs[0], step.signInPage))
+        return fail("structural-mismatch", "not-sign-in");
     }
     // Only a confirmation fill reads `mutation` on success (confirm-fill.ts).
     return { ok: true, mutation: effects.mutated ? "possible" : "none" };

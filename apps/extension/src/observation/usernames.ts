@@ -115,9 +115,9 @@ export function pathShowsUsername(path: string, usernames: readonly string[]): b
  * describes only as named by their text, is left out while another button outside every
  * form stays: such a control, as a chip with the account's name above the password, was
  * not described before either. A field of `aside` is named by the other locator that comes with
- * it there. A page with a path segment that holds a username is refused too, read in
- * `rawPath`, the page's path before its token-like segments were replaced (ADR 0039), as
- * well as in the observation's own path.
+ * it there. A page whose sign-in words (`signInPage`) hold a username is refused too, as is
+ * one with a path segment that holds one, read in `rawPath`, the page's path before its
+ * token-like segments were replaced (ADR 0039), as well as in the observation's own path.
  */
 export function withoutUsernames(
   observation: LoginObservation,
@@ -156,6 +156,18 @@ export function withoutUsernames(
       : target.by !== "autocomplete" && shows(target.value)) ||
     // A host a locator looks inside (ADR 0070) may carry the username as well.
     ("within" in target ? (target.within ?? []) : []).some((host) => shows(host.value));
+  // The words a sign-in page's steps are stored with must stay what the page says (ADR 0018
+  // amendment of 2026-12-25), so none may hold a username, nor the start of one at a cut end.
+  if (
+    observation.candidates.some(({ signInPage }) =>
+      Object.values(signInPage ?? {}).some(
+        (text) =>
+          text !== undefined &&
+          (shows(text) || (text.length >= maxText - cutMargin && cut?.test(text))),
+      ),
+    )
+  )
+    return refused;
   const others = new Map(
     aside.flatMap((entry) => (typeof entry === "string" ? [] : [[entry.id, entry.target]])),
   );

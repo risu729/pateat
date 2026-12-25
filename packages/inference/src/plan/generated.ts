@@ -112,7 +112,8 @@ function passkeyButtonOf(
  * alternatives are still checked but dropped, as are those buttons, and the slots are
  * named from the first set alone, so a stored name never depends on a set that is not
  * stored. `carried` holds the names the owner's saved bindings give the request's
- * custom-field slots ({@link carriedSlotNames}).
+ * custom-field slots ({@link carriedSlotNames}). `afterUsername` says that the page follows
+ * the one that took the account's username ({@link validatePagePlan}).
  */
 export function validateGeneratedPage(
   observation: LoginObservation,
@@ -122,6 +123,7 @@ export function validateGeneratedPage(
   carried: ReadonlyMap<string, string> = new Map(),
   /** The page is a verification (ADR 0035), on which `validatePagePlan` takes more. */
   verification = false,
+  afterUsername = false,
 ): { ok: true; plan: ValidatedGeneratedPage } | { ok: false; reason: GeneratedPageRejection } {
   if (slots.length === 0) {
     const button = observation.candidates.find(
@@ -177,6 +179,7 @@ export function validateGeneratedPage(
     startPage,
     carried,
     verification,
+    afterUsername,
   );
   if (!validated.ok) return validated;
   if (!startPage) {
@@ -205,6 +208,7 @@ function validateGeneratedSets(
   startPage: boolean,
   carried: ReadonlyMap<string, string>,
   verification: boolean,
+  afterUsername: boolean,
 ): { ok: true; plan: ValidatedGeneratedPage } | { ok: false; reason: GeneratedPageRejection } {
   const { alternatives = [], ...primaryDraft } = draft;
   const names = customSlotNames(
@@ -213,7 +217,14 @@ function validateGeneratedSets(
     startPage ? [primaryDraft, ...alternatives] : [primaryDraft],
     carried,
   );
-  const primary = validatePagePlan(observation, slots, primaryDraft, names, verification);
+  const primary = validatePagePlan(
+    observation,
+    slots,
+    primaryDraft,
+    names,
+    verification,
+    afterUsername,
+  );
   if (!primary.ok || alternatives.length === 0) return primary;
   if (alternatives.length > MAX_PAGE_ALTERNATIVES)
     return { ok: false, reason: "too-many-variants" };
@@ -225,6 +236,7 @@ function validateGeneratedSets(
       { fields: alternative.fields, action: alternative.action },
       names,
       verification,
+      afterUsername,
     );
     if (!result.ok) return result;
     validated.push(result.plan);

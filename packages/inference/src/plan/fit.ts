@@ -1,8 +1,10 @@
 import {
   actionRoles,
+  fillRoles,
   isCodeField,
   namesSecretAnswer,
   personalDataAutocompleteTokens,
+  readsAsSignInPage,
   type LoginObservation,
   type ObservedCandidate,
   type SemanticSlot,
@@ -104,6 +106,90 @@ export function loneNewPassword(
   );
 }
 
+const secretTokens = new Set<ObservedCandidate["autocomplete"]>([
+  "current-password",
+  "new-password",
+  "one-time-code",
+]);
+
+/**
+ * The password input marked `new-password` that a page after the account's username may take
+ * the password in (owner decision, 2026-12-25, ADR 0018): the page's only password input, with
+ * nothing that belongs to a code or a software keyboard, on a page the extension read as a
+ * sign-in page and names the words of (`signInPage`). The extension gives them only to the one
+ * element to type in or choose from outside the site's own header and footer, which the
+ * description does not tell from the page: another field here, as of a newsletter in the
+ * footer, is one of those, unless it is in the input's own form or takes a password or a code.
+ * Whether its button then only signs in is {@link signsInAlone}'s to say.
+ */
+export function signInPassword(
+  page: Pick<LoginObservation, "candidates">,
+): ObservedCandidate | undefined {
+  const [field, ...more] = page.candidates.filter(({ signInPage }) => signInPage !== undefined);
+  const others = page.candidates.filter(
+    ({ id, role }) =>
+      id !== field?.id &&
+      ((fillRoles as readonly string[]).includes(role) ||
+        role === "select" ||
+        role === "radio-group"),
+  );
+  return field?.role === "password" &&
+    more.length === 0 &&
+    !others.some(
+      (other) =>
+        (field.group !== undefined && other.group === field.group) ||
+        other.role === "password" ||
+        secretTokens.has(other.autocomplete) ||
+        other.split !== undefined ||
+        other.characters !== undefined ||
+        other.keypad !== undefined ||
+        isCodeField(other),
+    ) &&
+    field.autocomplete === "new-password" &&
+    field.keypad === undefined &&
+    field.characters === undefined &&
+    field.target.by !== "password-form-field"
+    ? field
+    : undefined;
+}
+
+/**
+ * Whether `action` submits {@link signInPassword}'s input on a page that reads as a sign-in
+ * page ({@link readsAsSignInPage}): a button of the input's form, by the page's title, what
+ * it says of the input, with the heading nearest above it, and the other buttons of that form.
+ * The description does not say which other headings, nor on a page without a form which
+ * buttons, are those of the site's header or footer, which may offer to register: the
+ * extension reads them on the page itself, before it sends the page and again before it types
+ * and before it presses.
+ */
+export function signsInAlone(
+  page: Pick<LoginObservation, "candidates" | "title">,
+  field: ObservedCandidate,
+  action: ObservedCandidate,
+): boolean {
+  const texts = (...values: (string | undefined)[]) =>
+    values.filter((value) => value !== undefined);
+  return (
+    isActionRole(action.role) &&
+    action.label !== undefined &&
+    !action.overlaid &&
+    action.group === field.group &&
+    readsAsSignInPage({
+      submit: action.label,
+      title: page.title,
+      headings: texts(field.signInPage?.heading),
+      names: texts(field.label, field.placeholder),
+      described: texts(field.description, field.signInPage?.field),
+      near: [],
+      buttons: page.candidates.flatMap(({ id, role, group, label }) =>
+        isActionRole(role) && id !== action.id && group !== undefined && group === field.group
+          ? texts(label)
+          : [],
+      ),
+    })
+  );
+}
+
 /**
  * The inputs of the split identifier `candidate` is the first part of (ADR 0089), in
  * order, when every part declares its `maxlength`; undefined for any other candidate.
@@ -151,18 +237,22 @@ export function characterMembers(
  * `new-password` field of a sign-in form ({@link loneNewPassword}). An input of a secret's
  * chosen characters (ADR 0091) takes only a password or Hidden slot, in its group's first
  * input alone, whatever its role, since the page rule already read it as such an input;
- * nothing goes into its other inputs.
+ * nothing goes into its other inputs. `afterUsername`: the page follows the one that took the
+ * account's username (`advancesUsername`), so the password may also go into its
+ * {@link signInPassword}.
  */
 export const slotAcceptsOn = (
   page: Pick<LoginObservation, "candidates">,
   kind: SemanticSlot["kind"],
   candidate: ObservedCandidate,
+  afterUsername = false,
 ) =>
   candidate.characters !== undefined
     ? (kind === "secret" || kind === "hidden") && characterMembers(page, candidate) !== undefined
     : splitAccepts(page, kind, candidate) &&
       (slotAccepts(kind, candidate) ||
-        ((kind === "secret" || kind === "hidden") && loneNewPassword(page, candidate)));
+        ((kind === "secret" || kind === "hidden") && loneNewPassword(page, candidate)) ||
+        (afterUsername && kind === "secret" && signInPassword(page)?.id === candidate.id));
 
 /**
  * Whether a Hidden slot may answer the secret question of a verification page: a text input

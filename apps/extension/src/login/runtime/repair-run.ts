@@ -549,7 +549,8 @@ const elementMissing = (miss: AwaitMiss | undefined) =>
  * `repairStale` sends it, or a page after an `advance` as `repairLaterStep` does, from its
  * first step. Only while the inputs the login filled on the page still show, no CAPTCHA
  * waits for the person and they made no step of their own since the first wait for the
- * element began (`noteStepWait`), on this try or an earlier one. Returns whether the
+ * element began (`noteStepWait`), on this try or an earlier one. So does the page of a marked
+ * fill (`signInPage`) that says other words than when it was learned. Returns whether the
  * service answered a recipe, which the recipe cache holds by then, so the login may go on
  * with its new layout, if the page is still as the login left it (`leftAsFilled`).
  */
@@ -561,10 +562,14 @@ export async function repairMissingStep(
   const { live, recipe, metadata, stepWait: wait } = run;
   const at = metadata.stepIndex;
   const steps = recipe.steps;
+  // A sign-in page whose field is marked `new-password` and that says other words than its
+  // steps were learned with is learned again before anything is typed there (ADR 0018
+  // amendment of 2026-12-25).
+  const otherWords = miss === "other-words" && steps[at]?.kind === "fill";
   if (
     !rt.repairs ||
     !rt.generation ||
-    !elementMissing(miss) ||
+    !(elementMissing(miss) || otherWords) ||
     wait?.documentId !== live.document.documentId ||
     wait.stepIndex !== at ||
     !recipe.id.startsWith("gen-") ||
@@ -587,7 +592,8 @@ export async function repairMissingStep(
   while (steps[first - 1]?.path === live.path && !advanced(first)) first -= 1;
   // A page's own first step is `repairStale`'s or `repairLaterStep`'s, and the service
   // continues a layout only from the step after an `advance`, without other variants.
-  if (first === at || (first > 0 && (!advanced(first) || recipe.alternatives))) return false;
+  if ((first === at && !otherWords) || (first > 0 && (!advanced(first) || recipe.alternatives)))
+    return false;
   const log = repairLog(rt, live, recipe);
   // A later try of a step whose page was sent keeps what was read of it then, whichever
   // layout the login runs by now.

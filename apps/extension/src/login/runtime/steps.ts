@@ -8,6 +8,7 @@ import {
   loginObservationSchema,
   keypadStep,
   loginStepEffect,
+  onSignInPage,
   passwordVariants,
   recipeBranch,
   resolveBindingFields,
@@ -542,8 +543,8 @@ export const codeAwaitsClick = (
 /**
  * Whether a fill of the login may press keys of a software keyboard its recipe does not
  * name, once the page cancelled every key it typed (ADR 0067 amendment of 2026-12-24): its
- * own preparing fill, but no code's, nor a fill-only login's or one the person asked for,
- * which press nothing (ADR 0021 D).
+ * own preparing fill, but no code's nor a `new-password` field's (`signInPage`), nor a
+ * fill-only login's or one the person asked for, which press nothing (ADR 0021 D).
  */
 export const mayPressKeys = (
   recipe: LoginRecipe,
@@ -554,6 +555,7 @@ export const mayPressKeys = (
   step.effect === "prepare" &&
   metadata.fillOnly !== true &&
   metadata.signInFill !== true &&
+  !onSignInPage(step) &&
   codeStep(recipe, metadata, stepIndex) === undefined;
 
 /** The event for a code the page submitted by itself, marking a route step's code. */

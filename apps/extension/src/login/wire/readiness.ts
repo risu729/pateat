@@ -4,6 +4,7 @@ import {
   fillsNoIdentifier,
   isDetailSlot,
   loginTargetSchema,
+  signInWordsSchema,
   startRoutes,
   type HandlerStart,
   type LoginRecipe,
@@ -108,6 +109,12 @@ export const loginReadinessSchema = v.strictObject({
    * Account's shares the email input's `data-test` (issue #1413).
    */
   signIn: v.optional(v.pipe(v.array(loginTargetSchema), v.minLength(1), v.maxLength(20))),
+  /**
+   * A step marked `signInPage` (ADR 0018 amendment of 2026-12-25): ready only while its
+   * element is the password input marked `new-password`, or the button, of a page that reads
+   * as a sign-in page (`not-sign-in`) and says these words (`other-words`).
+   */
+  signInPage: v.optional(signInWordsSchema),
 });
 export type LoginReadiness = v.InferOutput<typeof loginReadinessSchema>;
 /** What a later step a new login may start at waits for (ADR 0049). */
@@ -173,6 +180,7 @@ export function loginReadiness(step: LoginStep): LoginReadiness {
     targets,
     ...(keypad.length ? { keypad } : {}),
     ...(signIn.length ? { signIn } : {}),
+    ...("signInPage" in step && step.signInPage ? { signInPage: step.signInPage } : {}),
   };
 }
 /** What a login that runs `steps` waits for at the first of them, where it starts. */
@@ -215,7 +223,9 @@ export const startReadiness = (recipe: LoginRecipe): LoginReadiness[] =>
  * it drops shows writable, `form-input`, another text input shares the password's form,
  * or `new-password`, the form is marked for a new password; for a handler a login may start
  * at, `text-input`, the page shows a writable text input other than the handler's own (ADR
- * 0049 amendment of 2026-12-19); for a code handler, `code`, its field is not empty or the
+ * 0049 amendment of 2026-12-19); `not-sign-in`, the page of a step marked `signInPage` no
+ * longer reads as a sign-in page, or `other-words`, it does but not in the words the step was
+ * learned with (ADR 0018 amendment of 2026-12-25); for a code handler, `code`, its field is not empty or the
  * page's words do not name the code's source, `approval`, they say the code approves
  * something other than a sign-in, and `amount`, the page shows an amount (its amendment of
  * 2026-12-24).
@@ -231,6 +241,8 @@ export const LATER_MISSES = [
   "code",
   "approval",
   "amount",
+  "not-sign-in",
+  "other-words",
 ] as const;
 export type LaterMiss = (typeof LATER_MISSES)[number];
 export const shownLaterSchema = v.strictObject({

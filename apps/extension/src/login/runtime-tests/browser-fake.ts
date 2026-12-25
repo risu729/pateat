@@ -48,7 +48,9 @@ export function createBrowserFake() {
      * for a loaded page with a password input other than the asked targets, `false` for
      * one still loading, or the answer's parts.
      */
-    signIn: false as boolean | { password?: boolean; identifier?: boolean; blank?: boolean },
+    signIn: false as
+      | boolean
+      | { password?: boolean; identifier?: boolean; blank?: boolean; newPassword?: true },
     granted: true,
     pageUrl: "https://login.example/signin",
     onExecute: undefined as
@@ -450,6 +452,7 @@ export function createBrowserFake() {
                           identifier: state.signIn.identifier === true,
                           signInIdentifier: state.signIn.identifier === true,
                           blank: state.signIn.blank === true,
+                          ...(state.signIn.newPassword ? { newPassword: true } : {}),
                         },
                 }
               : {}),

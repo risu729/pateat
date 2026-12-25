@@ -357,6 +357,10 @@ for repair before the try counts as failed (`repairMissingStep` in
 - **What counts.** A fill or click after the first step of its page whose
   element is missing: none matches, several match, or the one is not rendered. A
   page begins at the recipe's first step, or at the step after an `advance`.
+  Also a page's first step that fills the only field of a sign-in page marked
+  `new-password`, when the page says other words than it was learned with
+  (`other-words`,
+  [ADR 0018 amendment of 2026-12-25](0018-recipe-generation-route.md#amendment-2026-12-25-a-sign-in-page-whose-only-field-is-marked-new-password)).
 - **What is sent.** On the start page, the same request as section 1:
   `repair: { recipeId, revision }`. On a later page, the request of section 4,
   with the layout and the first step of that page, not the step that is missing,
