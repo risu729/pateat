@@ -270,6 +270,7 @@ export function createSsoChoiceController(options: {
       // Only a page with no entry for the IdP at all hands off: one with several, or one
       // that cannot be pressed, still waits for the person.
       if (!found && offer.input.native.handoff) return handoff(offer, method);
+      if (!found && offer.input.classifies) return { reason: "entry-absent" };
       offer.reason = "entry-required";
       return undefined;
     }

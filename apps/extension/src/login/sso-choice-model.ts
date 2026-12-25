@@ -72,6 +72,11 @@ export type SsoChoiceInput = {
    * own destination nor a learned entry decides, and only for the one entry named.
    */
   entryLabeled?: (entryId: string, selectedOrigin: string) => Promise<boolean>;
+  /**
+   * The page is classified first (`verificationClassifies`), so an offer that finds no
+   * entry for the IdP on it ends with `entry-absent` instead of waiting for the person.
+   */
+  classifies?: boolean;
   signal?: AbortSignal;
 };
 export type SsoResolvedChoice =

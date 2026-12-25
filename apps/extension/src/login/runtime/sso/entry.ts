@@ -27,7 +27,7 @@ import { askFor } from "../choice";
 import { reloginLimited } from "../relogin";
 import { asksEveryTime } from "../entry-press";
 import { beginSso } from "./flow";
-import { confirmClassifies } from "../confirm-admit";
+import { classifySent, confirmClassifies, verificationClassifies } from "../confirm-admit";
 import { ssoEntryReaches, ssoEntryReachesOther } from "./learned-entries";
 import { handoffMiss } from "./handoff";
 import { ssoPageAllowed } from "../sso-scope";
@@ -194,6 +194,8 @@ export async function offerSso(rt: Runtime, ctx: AdmitContext) {
   const otherLabels: string[] = [];
   // Why a URL-form method that finds no entry here may not hand off instead (#1847).
   let handoff: string | undefined = "no-url-method";
+  // The page asks for one secret alone and is not classified yet, or as a verification.
+  let classifies = false;
   // The page showed nothing to read yet, as a single-page app's sign-in before it renders.
   let unrendered = false;
   if (described.data.methods.some((method) => method.form === "url")) {
@@ -202,6 +204,13 @@ export async function offerSso(rt: Runtime, ctx: AdmitContext) {
     handoff = handoffMiss(
       rt,
       { ...ctx.document, path: ctx.live.path, manual: ctx.manual !== undefined },
+      eligible.item,
+      eligible.fieldIds,
+      observation,
+    );
+    classifies = await verificationClassifies(
+      rt,
+      ctx,
       eligible.item,
       eligible.fieldIds,
       observation,
@@ -301,6 +310,8 @@ export async function offerSso(rt: Runtime, ctx: AdmitContext) {
       ctx.manual ? manualHopAllowed(rt, ctx, saved, origin) : idpAllowed(rt, ctx, saved, origin),
     entries: [...targets].map(([id, entry]) => ({ id, label: entry.label })),
     otherLabels,
+    // A page where the site just refused the passkey keeps its choice open.
+    classifies: classifies && !passkeyRefused,
     // A first visit (owner, 2026-11-18 14:14 UTC): the entry whose label names the mapped
     // IdP, as `entryLearned` checks its destinations, and never one a flow learned to
     // reach another IdP.
@@ -354,6 +365,13 @@ export async function offerSso(rt: Runtime, ctx: AdmitContext) {
   if (ctx.manual && requested.waiting) manualChoosing(rt, ctx.live, ctx.manual, true);
   const result = await requested.result;
   if (!ctx.manual && !result.ok && result.reason === "cancelled") rememberCancel(rt, cancelKey);
+  // Nothing on the page leads to the IdP, and its one secret may be a verification's: it
+  // goes on without an offer, to its classification or the verification's own fill.
+  if (!result.ok && result.reason === "entry-absent" && rt.documents.get(ctx.key) === ctx.live) {
+    rt.ssoChoices.invalidateTab(ctx.document.tabId, "entry-absent");
+    classifySent(rt, ctx);
+    return undefined;
+  }
   if (ctx.manual && !manualAuthorizationCurrent(rt, ctx.live, ctx.manual))
     return ctx.refuse("manual-request-ended");
   // An unanswered offer's line names why it waited (`waited`), as `entry-required`, and

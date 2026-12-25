@@ -1,5 +1,5 @@
 import { browser } from "wxt/browser";
-import { frameKey } from "./steps";
+import { documentKey, frameKey } from "./steps";
 import { publish } from "./attempt";
 import {
   confirmRecipeOn,
@@ -42,7 +42,15 @@ import { confirmPickFor, endConfirmPick, type ConfirmPick } from "./confirm-pick
 import { explicitlyPicked } from "./page-permission";
 import { recordFor, tabAttempt } from "./hold";
 import { terminal } from "./attempt-state";
-import type { LoginAttemptMetadata, LoginRecipe } from "@pateat/contracts";
+import {
+  fillRoles,
+  isCodeField,
+  isSsoFieldName,
+  type LoginAttemptMetadata,
+  type LoginObservation,
+  type LoginRecipe,
+  type VaultItemMetadata,
+} from "@pateat/contracts";
 import type { Runtime } from "./state";
 import type { AdmitContext } from "./admit-context";
 import type { GenerationOutcome } from "./report";
@@ -113,6 +121,94 @@ export async function confirmClassifies(rt: Runtime, ctx: AdmitContext): Promise
   await rt.confirmFill.loaded;
   if (!hasConfirmAuthentication(rt, recorded)) return false;
   return (await confirmRecipeOn(rt, ctx.document.origin, ctx.live.path)) === undefined;
+}
+
+const classifiedKey = (live: LiveDocument) => `${documentKey(live.document)} ${live.path}`;
+
+/**
+ * Whether a page is classified, or filled as the verification it was classified as, before
+ * an SSO offer may wait on it (#2262): it asks for one password and nothing else, the item
+ * holds a custom field that may answer it, and the path has a verification's recipe or may
+ * be sent for one. The waiting offer also kept a login from starting on the page, so this
+ * is false wherever one could: where a login's recipe has a step or handler on the path,
+ * for a code's input, and in a tab with a login record of the origin without the proof of
+ * a confirmed sign-in, whose page is neither classified nor filled.
+ * A document's page is sent once this way (`classifySent`); its offer waits after that.
+ */
+export async function verificationClassifies(
+  rt: Runtime,
+  ctx: AdmitContext,
+  item: Pick<VaultItemMetadata, "fields">,
+  fieldIds: readonly string[],
+  observation: LoginObservation | undefined,
+): Promise<boolean> {
+  if (ctx.manual || ctx.start || ctx.handlerStart || ctx.list || ctx.entryHello) return false;
+  if (ctx.signIn?.passkey || !observation?.complete) return false;
+  const asked = observation.candidates.filter((candidate) =>
+    (fillRoles as readonly string[]).includes(candidate.role),
+  );
+  if (asked.length !== 1 || asked[0]!.role !== "password" || isCodeField(asked[0]!)) return false;
+  const answers = item.fields.some(
+    (field) =>
+      (field.kind === "text" || field.kind === "hidden") &&
+      field.name &&
+      fieldIds.includes(field.id) &&
+      !field.empty &&
+      !field.totpSeed &&
+      !isSsoFieldName(field.name),
+  );
+  if (!answers) return false;
+  await rt.confirmFill.loaded;
+  const recorded = recordFor(rt, ctx.document.tabId, ctx.document.origin);
+  if (recorded && !hasConfirmAuthentication(rt, recorded)) return false;
+  const starts = await rt.recipes.starts(ctx.document.origin).catch(() => undefined);
+  if (
+    !starts ||
+    starts.some((start) =>
+      [start, ...(start.later ?? []), ...(start.handlers ?? [])].some(
+        (entry) => entry.path === ctx.live.path,
+      ),
+    )
+  )
+    return false;
+  if (await confirmRecipeOn(rt, ctx.document.origin, ctx.live.path)) return true;
+  const offered = await offersGeneration(rt, ctx.live);
+  return (
+    offered === "sending" || (offered === true && !rt.sso.classified.has(classifiedKey(ctx.live)))
+  );
+}
+
+/**
+ * The page goes on without an SSO offer (`verificationClassifies`). Once it announced its
+ * password input, which sends it, its next announcement gets the offer again unless a
+ * verification's recipe came of it. The 256 newest are kept, in memory only.
+ */
+export function classifySent(rt: Runtime, ctx: AdmitContext): void {
+  if (ctx.signIn?.path !== ctx.live.path) return;
+  const { classified } = rt.sso;
+  classified.add(classifiedKey(ctx.live));
+  for (const old of classified) {
+    if (classified.size <= 256) break;
+    classified.delete(old);
+  }
+}
+
+/**
+ * A page sent without its SSO offer came back without a recipe: it announces again, so the
+ * person gets the offer it would have had.
+ */
+export async function offerAfterClassified(rt: Runtime, live: LiveDocument): Promise<void> {
+  const here = () => rt.documents.get(frameKey(live.document)) === live;
+  if (!here() || !rt.sso.classified.has(classifiedKey(live))) return;
+  // A recipe that came of it had the page announce already.
+  if ((await offersGeneration(rt, live)) === undefined || !here()) return;
+  await browser.tabs
+    .sendMessage(
+      live.document.tabId,
+      { version: 1, type: "login.reconnect" },
+      { frameId: live.document.frameId, documentId: live.document.documentId },
+    )
+    .catch(() => undefined);
 }
 
 /** Runs before the authenticated-record return, preserving that login and its account. */
