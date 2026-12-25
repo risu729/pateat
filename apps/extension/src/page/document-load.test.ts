@@ -46,7 +46,6 @@ describe("documentLoaded", () => {
 describe("errorStatus", () => {
   afterEach(() => {
     vi.restoreAllMocks();
-    vi.unstubAllGlobals();
   });
 
   it.each([
@@ -58,12 +57,10 @@ describe("errorStatus", () => {
     [0, undefined],
     [undefined, undefined],
   ])("reads the status %s of the document's load as %s", (responseStatus, expected) => {
-    vi.stubGlobal("location", { pathname: "/action" });
     const name = "https://synthetic.example.test/action?x=1";
     vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ name, responseStatus }] as never);
-    expect(errorStatus()).toBe(expected);
+    expect(errorStatus("/action")).toBe(expected);
     // Once the page moved on in place, its load says nothing of what it shows.
-    vi.stubGlobal("location", { pathname: "/home" });
-    expect(errorStatus()).toBeUndefined();
+    expect(errorStatus("/home")).toBeUndefined();
   });
 });

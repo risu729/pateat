@@ -115,18 +115,11 @@ export async function startLoginFixture(
       });
       return;
     }
-    const refusal = deniedPage(fixtureUrl);
-    if (refusal !== undefined) {
-      response.writeHead(403, {
-        "content-type": "text/html; charset=utf-8",
-        "cache-control": "no-store",
-      });
-      response.end(refusal);
-      return;
-    }
-    const failurePage = credentialFailurePage(fixtureUrl) ?? charactersPage(fixtureUrl, password);
+    const denied = deniedPage(fixtureUrl);
+    const failurePage =
+      denied ?? credentialFailurePage(fixtureUrl) ?? charactersPage(fixtureUrl, password);
     if (failurePage !== undefined) {
-      response.writeHead(200, {
+      response.writeHead(denied === undefined ? 200 : 403, {
         "content-type": "text/html; charset=utf-8",
         "cache-control": "no-store",
       });
