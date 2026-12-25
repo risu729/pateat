@@ -349,7 +349,7 @@ export async function admit(
   // A sign-in input shows on this path, but the page only watches: logged once per
   // document and path, so a login that silently does not start can be told apart.
   ctx.notStarted = (detail: string, visit?: ConfirmVisit) =>
-    noteNotStarted(rt, ctx.live, ctx.shown, detail, ctx.recipe, visit);
+    noteNotStarted(rt, ctx.live, ctx.shown ?? visit?.shown, detail, ctx.recipe, visit);
 
   // The page after a sign-in entry press is checked before anything else runs on it, and
   // one that blocked the entry is neither sent for generation nor logged in to (ADR 0031).

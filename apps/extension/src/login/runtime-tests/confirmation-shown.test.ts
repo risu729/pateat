@@ -146,6 +146,18 @@ describe("a verification page that shows one matching account's username", () =>
     expect(reports).not.toContainEqual(expect.objectContaining({ detail: "confirm-unsupported" }));
   });
 
+  it("logs a page no account fills when its announcement overtakes the report", async () => {
+    // Two accounts match and the page names neither, so nothing asks it to announce again.
+    const { h, reports } = page({ first: "first-user", other: "other-user" });
+    await announce(h);
+    const reported = shownHello(h, { documentId: "confirmation-document" });
+    await announce(h);
+    expect(await reported).toMatchObject({ ok: false, reason: "stale-document" });
+    await vi.waitFor(() =>
+      expect(reports).toContainEqual(expect.objectContaining({ detail: "confirm-unsupported" })),
+    );
+  });
+
   it("logs the fill with the page's fields when its announcement overtakes the report", async () => {
     const { h, reports } = page({ first: "first-user", other: "other-user", shown: "other-user" });
     // The content script reports its first step shown once per path, so asked to announce
