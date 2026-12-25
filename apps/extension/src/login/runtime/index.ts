@@ -68,6 +68,7 @@ import { type Sender } from "./types";
 import { endManual } from "./manual-scope";
 import { linkOfferMoved } from "./link-offer";
 import { confirmCodeLeft, recheckConfirmCodes } from "./confirm-code";
+import { removeLeftoverCodes } from "./sent-code-shown";
 import { identifierStartKey } from "./identifier-start";
 import { reloginLimited } from "./relogin";
 import {
@@ -518,6 +519,9 @@ function startRuntime(rt: Runtime) {
   rt.vars.policyRead = (async () => {
     rt.vars.appliedPolicy ??= await pausingSettings(rt);
   })();
+
+  // A stopped worker's waits for a sent code can no longer be opened (ADR 0092).
+  void removeLeftoverCodes(rt);
 
   installSsoLifecycle(rt);
   browser.tabs.onRemoved.addListener((tabId) => forgetTab(rt, tabId, true));

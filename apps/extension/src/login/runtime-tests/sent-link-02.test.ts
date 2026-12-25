@@ -132,6 +132,7 @@ describe("the sent route's guards and first run (ADR 0092, delivery 8)", () => {
       awaitCodeWait: vi.fn<CodeWaits["awaitCodeWait"]>(async () => answer()),
       ackCodeWait: vi.fn<CodeWaits["ackCodeWait"]>(async () => undefined),
       removeCodeWait: vi.fn<CodeWaits["removeCodeWait"]>(async () => false),
+      removeLeftoverCodeWaits: vi.fn<CodeWaits["removeLeftoverCodeWaits"]>(async () => []),
     };
   }
   const presses = () =>

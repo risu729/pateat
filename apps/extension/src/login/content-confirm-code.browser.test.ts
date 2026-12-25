@@ -16,7 +16,10 @@ type Listener = (
 const { sent, listeners, answer } = vi.hoisted(() => ({
   sent: [] as Record<string, unknown>[],
   listeners: [] as Listener[],
-  answer: { codes: {} as { leads?: true } | undefined },
+  answer: {
+    codes: {} as { leads?: true; sends?: { by: string; value: string }[] } | undefined,
+    held: undefined as Promise<void> | undefined,
+  },
 }));
 
 vi.mock("wxt/browser", () => ({
@@ -35,6 +38,7 @@ vi.mock("../messaging/protocol", () => ({
     sent.push(message);
     if (message["type"] === "login.operation.authorize") return true;
     if (message["type"] === "login.destination.check") return { ok: true };
+    if (message["type"] === "login.document.ready") await answer.held;
     if (message["type"] === "login.document.ready")
       return {
         ok: false,
@@ -73,6 +77,7 @@ afterEach(() => {
   listeners.length = 0;
   sent.length = 0;
   answer.codes = {};
+  answer.held = undefined;
   document.body.innerHTML = "";
 });
 
@@ -87,6 +92,11 @@ type Field = {
   other?: true;
 };
 const fields = () => said("code-field").map((entry) => entry["field"] as Field | undefined);
+/** The paths on which the page said, as it settled, that it shows no code's field. */
+const without = () =>
+  said("code-field")
+    .filter((entry) => entry["settled"] === true)
+    .map((entry) => entry["path"]);
 const settle = () => new Promise((resolve) => setTimeout(resolve, 400));
 
 async function install(html: string, options: { top?: true } = { top: true }) {
@@ -262,6 +272,36 @@ describe("the fill of a code after the login", () => {
     expect(await watch(shown.target)).toEqual({ ok: true });
     expect(await fill(shown.target)).toMatchObject({ ok: true });
     expect($("#code").value).toBe("482913");
+    expect(acts).toEqual([]);
+  });
+
+  it("types it into an input that only its name says takes a code, beside a disabled button", async () => {
+    await install(`<main><form>
+      <p>Eメールアドレス宛に認証コードを記載したメールをお送りいたしました。入力欄に認証コードをご入力のうえ、「閲覧」ボタンを押下してください。</p>
+      <input type="text" name="authCode"><input type="submit" name="authcodebtn" value="閲覧" disabled>
+      <input type="button" value="戻る"></form></main>`);
+    const input = $("[name=authCode]");
+    input.addEventListener("input", () => {
+      $("[name=authcodebtn]").disabled = input.value === "";
+    });
+    const shown = await field();
+    expect(shown).toEqual({ target: { by: "name", value: "authCode" }, sent: true });
+    expect(await watch(shown.target)).toEqual({ ok: true });
+    expect(await fill(shown.target)).toMatchObject({ ok: true });
+    expect(input.value).toBe("482913");
+    expect($("[name=authcodebtn]").disabled).toBe(false);
+    expect(acts).toEqual([]);
+  });
+
+  it.each([4, 12, 20])("types it into a named input of up to %i characters", async (max) => {
+    await install(
+      page(`<input type="text" name="authCode" maxlength="${max}" aria-label="認証コード">`),
+    );
+    const { target } = await field();
+    const code = "482913".slice(0, max);
+    expect(await watch(target)).toEqual({ ok: true });
+    expect(await fill(target, "auto", { code })).toMatchObject({ ok: true });
+    expect($("[name=authCode]").value).toBe(code);
     expect(acts).toEqual([]);
   });
 
@@ -473,5 +513,220 @@ describe("what a page after the login says of a code", () => {
     await userEvent.click($("#resend"));
     expect(fields()).toEqual([]);
     expect(said("code-press")).toEqual([]);
+  });
+});
+
+/** A verification page beside a search, whose recipe names the password and the button. */
+const verification = (more = "") => `<header><form role="search"><input id="query">
+  <button id="search">検索</button></form></header><main><h1>本人確認</h1>
+  <form id="verify"><input id="secret" type="password"><button id="login">次へ</button>
+  <button id="other">確認する</button><button id="back">戻る</button>${more}</form>
+  <button id="plain" type="button">表示を切り替える</button>
+  <button id="cancel" type="button">キャンセル</button></main>`;
+const sends = ["secret", "login"].map((value) => ({ by: "id", value }));
+
+describe("the first press on a verification page", () => {
+  it.each([
+    ["the recipe's own button", "#login"],
+    ["another submit button of its form", "#other"],
+  ])("is reported once for %s", async (_, button) => {
+    answer.codes = { sends };
+    await install(verification());
+    await looked();
+    await userEvent.click($(button));
+    await userEvent.click($("#login"));
+    expect(said("code-press")).toEqual([expect.objectContaining({ path: path(), known: true })]);
+  });
+
+  it("is reported for Enter in its form", async () => {
+    answer.codes = { sends };
+    await install(verification());
+    await looked();
+    await userEvent.type($("#secret"), "synthetic{Enter}");
+    expect(said("code-press")).toEqual([expect.objectContaining({ known: true })]);
+  });
+
+  it("is reported for the recipe's button outside a form", async () => {
+    answer.codes = { sends };
+    await install(`<main><input id="secret" type="password">
+      <button id="login" type="button">次へ</button></main>`);
+    await looked();
+    await userEvent.click($("#login"));
+    expect(said("code-press")).toEqual([expect.objectContaining({ known: true })]);
+  });
+
+  it.each([
+    ["a script link", "javascript:void 0"],
+    ["a link", "#next"],
+  ])("is reported for %s that the recipe presses", async (_, href) => {
+    answer.codes = { sends };
+    const before = location.href;
+    try {
+      await install(`<main><a id="help" href="${href}">ヘルプ</a>
+        <input id="secret" type="password"><a id="login" href="${href}">次へ</a></main>`);
+      await looked();
+      await userEvent.click($("#help"));
+      expect(said("code-press")).toEqual([]);
+      await userEvent.click($("#login"));
+      expect(said("code-press")).toEqual([expect.objectContaining({ known: true })]);
+    } finally {
+      history.replaceState({}, "", before);
+    }
+  });
+
+  it("is reported for a button the recipe misses where the page led to a code before", async () => {
+    answer.codes = { leads: true, sends };
+    await install(verification());
+    await looked();
+    await userEvent.click($("#back"));
+    expect(said("code-press")).toEqual([]);
+    await userEvent.click($("#plain"));
+    expect(said("code-press")).toEqual([expect.objectContaining({ known: true })]);
+  });
+
+  it("is not reported for a way back, another form or a button that sends nothing", async () => {
+    answer.codes = { sends };
+    await install(verification());
+    await looked();
+    for (const button of ["#back", "#cancel", "#plain", "#search"])
+      // eslint-disable-next-line no-await-in-loop
+      await userEvent.click($(button));
+    await userEvent.type($("#query"), "a{Enter}");
+    expect(said("code-press")).toEqual([]);
+    // They do not count as the first press either.
+    await userEvent.click($("#login"));
+    expect(said("code-press")).toHaveLength(1);
+  });
+
+  it("is not reported for a way back on a page that led to a code before", async () => {
+    answer.codes = { leads: true };
+    await install(verification());
+    await looked();
+    await userEvent.click($("#back"));
+    await userEvent.click($("#cancel"));
+    expect(said("code-press")).toEqual([]);
+    await userEvent.click($("#plain"));
+    expect(said("code-press")).toHaveLength(1);
+  });
+});
+
+describe("a press before the worker answered the page's announcement", () => {
+  const device = `<main><h1>デバイス認証</h1><button id="next" type="button">次へ</button>
+    <button id="send" type="button">認証コードを送信する</button></main>`;
+  /** Installs the page with the worker's answer held until the returned call. */
+  async function unanswered(options?: { top?: true }) {
+    const gate = Promise.withResolvers<void>();
+    answer.held = gate.promise;
+    await install(device, options);
+    return gate.resolve;
+  }
+
+  it("is reported at once when it names sending a code", async () => {
+    const tell = await unanswered();
+    await userEvent.click($("#next"));
+    expect(said("code-press")).toEqual([]);
+    await userEvent.click($("#send"));
+    expect(said("code-press")).toEqual([expect.objectContaining({ path: path() })]);
+    tell();
+    await looked();
+    await userEvent.click($("#send"));
+    expect(said("code-press")).toHaveLength(2);
+  });
+
+  it("is not reported in a frame", async () => {
+    const tell = await unanswered({});
+    await userEvent.click($("#send"));
+    tell();
+    await looked();
+    await userEvent.click($("#send"));
+    expect(said("code-press")).toEqual([]);
+  });
+
+  it("is the last one reported when the answer says no codes", async () => {
+    answer.codes = undefined;
+    const tell = await unanswered();
+    await userEvent.click($("#send"));
+    tell();
+    await looked();
+    await userEvent.click($("#send"));
+    expect(said("code-press")).toHaveLength(1);
+    expect(said("code-field")).toEqual([]);
+  });
+});
+
+describe("a press on a page without a code's field", () => {
+  const home = `<main><h1>ホーム</h1><a id="link" href="#a">明細</a>
+    <button id="go" type="button">明細</button></main>`;
+  it.each([
+    ["a link", "#link"],
+    ["a button", "#go"],
+  ])("is said once, on %s", async (_, control) => {
+    const before = location.href;
+    try {
+      await install(home);
+      await settle();
+      // That it loaded without one is no sign: its field may be drawn later.
+      expect(without()).toEqual([]);
+      $(control).click();
+      expect(without()).toEqual([]);
+      await userEvent.click($(control));
+      await userEvent.click($("#go"));
+      expect(without()).toEqual([path()]);
+    } finally {
+      history.replaceState({}, "", before);
+    }
+  });
+
+  it("is said for Enter outside a form", async () => {
+    await install(`<main><h1>ホーム</h1><input id="query" aria-label="検索"></main>`);
+    await looked();
+    await userEvent.type($("#query"), "a{Enter}");
+    expect(without()).toEqual([path()]);
+  });
+
+  it("is said beside an unrelated number", async () => {
+    await install(`${home}<input type="tel" name="quantity" maxlength="5">`);
+    await looked();
+    await userEvent.click($("#go"));
+    expect(without()).toEqual([path()]);
+  });
+
+  it("leaves the field that the page draws after its header to the same wait", async () => {
+    await install(`<header><a href="/">ホーム</a></header><main id="app"></main>`);
+    await settle();
+    expect(said("code-field")).toEqual([]);
+    $("#app").innerHTML = page(single);
+    expect(await field()).toMatchObject({ sent: true });
+    expect(without()).toEqual([]);
+  });
+
+  it.each([
+    ["shows the field", page(single), "#go"],
+    [
+      "names the page it goes on to",
+      `${home}<meta http-equiv="refresh" content="3600; url=/next">`,
+      "#go",
+    ],
+  ])("is not said while it %s", async (_, html, control) => {
+    await install(html);
+    await looked();
+    await userEvent.click($(control));
+    expect(without()).toEqual([]);
+  });
+
+  it("is said again on a path the document changed to in place", async () => {
+    const before = location.href;
+    await install(home);
+    await looked();
+    await userEvent.click($("#go"));
+    try {
+      history.pushState({}, "", "/changed-in-place");
+      await settle();
+      expect(without()).toHaveLength(1);
+      await userEvent.click($("#go"));
+      expect(without()).toEqual([observedPath(new URL(before).pathname), "/changed-in-place"]);
+    } finally {
+      history.replaceState({}, "", before);
+    }
   });
 });

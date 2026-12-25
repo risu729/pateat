@@ -19,6 +19,7 @@ import {
   executionResultSchema,
   loginReadiness,
   LOGIN_STEP_WAIT_MS,
+  observationSchema,
   type AskedQuestion,
 } from "../wire";
 import { loginSecretKind, loginUsernameFieldId } from "../vault";
@@ -33,6 +34,8 @@ import {
 } from "./confirm-scope";
 import { confirmedQuestion, detailOwner } from "./detail-fill";
 import { authorizeConfirmCode } from "./confirm-code-fill";
+import { pageAsksForCode } from "./confirm-code-wait";
+import { OBSERVED_TARGETS_MAX } from "./sign-in-fill";
 import { accountDestinationRefusal } from "./step-destination";
 import {
   CONFIRM_ATTEMPT_PREFIX,
@@ -125,9 +128,11 @@ export async function authorizeConfirmation(
  * How a confirmation fill ended: `filled` or `kept` when the page took the operation,
  * having changed a field or kept every value it found; `stopped` when it could not go on;
  * `asked` while its master password window is open; `claimed` when this document's fill
- * on this path already ran, as before a worker restart, and is never repeated.
+ * on this path already ran, as before a worker restart, and is never repeated; `code-page`
+ * when the page shows none of the recipe's fields but one for a code sent to the person, as
+ * where a site asks for it on the verification page's path: it is that code's page.
  */
-export type ConfirmFillEnd = "filled" | "kept" | "stopped" | "asked" | "claimed";
+export type ConfirmFillEnd = "filled" | "kept" | "stopped" | "asked" | "claimed" | "code-page";
 
 /**
  * The claim of a step's fill on the document and path: the login's or the press's own, and
@@ -173,6 +178,36 @@ const fillsCardCode = async (rt: Runtime, work: ConfirmWork, step: Fill): Promis
     work.live.document,
     step.fields.map((field) => field.target),
   )) ?? false;
+
+/**
+ * Whether the page is no page of the recipe but asks for a code sent to the person: it showed
+ * a code's field, and shows none of the fields `steps` fill, as the document says now.
+ */
+async function isCodePage(
+  rt: Runtime,
+  { live, pick }: ConfirmWork,
+  steps: readonly { step: Fill }[],
+): Promise<boolean> {
+  // The person's **Fill** press hears that nothing went in.
+  if (pick || !pageAsksForCode(rt, live)) return false;
+  const targets = steps.flatMap(({ step }) => step.fields.map((field) => field.target));
+  if (targets.length > OBSERVED_TARGETS_MAX) return false;
+  const seen = v.safeParse(
+    observationSchema,
+    await send(rt, live, {
+      type: "login.observe",
+      path: live.path,
+      targets,
+      require: targets.map(() => "shown-input"),
+    }).catch(() => undefined),
+  );
+  return (
+    seen.success &&
+    seen.output.path === live.path &&
+    seen.output.targets.length === targets.length &&
+    seen.output.targets.every((state) => state === "missing" || state === "unusable")
+  );
+}
 
 // Variants are alternatives; reads and claims must stop before another can act.
 /* eslint-disable no-await-in-loop */
@@ -315,7 +350,9 @@ export async function fillConfirmation(
     }
   }
   // Every step was skipped: the last step's reason stands.
-  return "stopped";
+  return work.stoppedAt === "not-ready" && (await isCodePage(rt, work, steps))
+    ? "code-page"
+    : "stopped";
 }
 
 /* eslint-enable no-await-in-loop */

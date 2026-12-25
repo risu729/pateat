@@ -448,15 +448,14 @@ export default defineBackground(() => {
     void recipeSync.sync();
     void siteCounter.refresh();
   });
-  // ADR 0092: waits for a code or link sent to the person. A stopped worker's waits can no
-  // longer be opened, as their keys lived in its memory, so the service is told now.
+  // ADR 0092: waits for a code or link sent to the person. The login runtime removes those a
+  // stopped worker left as it starts.
   const codeWaits = createCodeWaits({
     service,
     storage: sessionValue(CODE_WAITS_KEY),
     keepAlive,
     ...(managed ? { fetch: managed.fetch } : {}),
   });
-  void codeWaits.removeLeftoverCodeWaits();
   const vaultFields = createVaultFieldSource(connections);
   const loginFields = combineFieldSources({
     bitwarden: managed?.vault.fields ?? vaultFields,

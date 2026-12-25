@@ -356,7 +356,11 @@ export type LoginRuntimeOptions = {
    */
   codeWaits?: Pick<
     CodeWaits,
-    "registerCodeWait" | "awaitCodeWait" | "ackCodeWait" | "removeCodeWait"
+    | "registerCodeWait"
+    | "awaitCodeWait"
+    | "ackCodeWait"
+    | "removeCodeWait"
+    | "removeLeftoverCodeWaits"
   >;
   /**
    * Codes that came for a wait and were not typed, which the popup says once (ADR 0092);

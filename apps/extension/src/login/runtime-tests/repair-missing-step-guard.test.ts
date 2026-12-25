@@ -246,7 +246,13 @@ describe("a login on a page sent for repair that the person may have gone on wit
       layouts,
       answers(layouts, added),
       {},
-      { ...holdsPasskey, codeWaits: { registerCodeWait } as unknown as CodeWaits },
+      {
+        ...holdsPasskey,
+        codeWaits: {
+          registerCodeWait,
+          removeLeftoverCodeWaits: () => Promise.resolve([]),
+        } as unknown as CodeWaits,
+      },
     );
     // The look for a passkey button comes after the first check of the page.
     onWaitFor("Passkey", () => fake.state.edited.add("email"));

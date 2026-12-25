@@ -1,6 +1,16 @@
 import {
+  allowsCode,
   asksForCodeLabel,
+  asksToTypePicture,
+  goesBackLabel,
+  labelsPicture,
   loginFieldTargetSchema,
+  namedAsCode,
+  namedAsOther,
+  namedAsPicture,
+  namesCodeInput,
+  namesOtherCode,
+  namesOtherValue,
   sendsCode,
   sendsCodeLabel,
   type LoginFieldTarget,
@@ -9,6 +19,8 @@ import * as v from "valibot";
 import { acceptsSecret } from "../login/inputs";
 import { codeBoxesTarget, locate, locatorIndex } from "../observation/extract-locators";
 import { cardCodeHintInput, cardHintInputs } from "../observation/card-words";
+import { fieldLabel, labelTexts } from "../observation/extract-labels";
+import { nearCodeDescription } from "../observation/extract-near-text";
 import { pageShowsAmount } from "./amount";
 import { characterMember } from "./chosen-characters";
 import { controlTexts } from "./code-destination";
@@ -18,7 +30,7 @@ import { closestAcross, composedParent, formOf, queryAll, readingPage } from "./
 import { shownCodeInputs } from "./sign-in-state";
 import { codeMarked, writable } from "./target-state";
 import { autocompleteTokens, findTargets, visible } from "./targets";
-import { isButton, isScriptButton } from "./text";
+import { isButton, isScriptButton, renderedText } from "./text";
 
 // The code field of a page after the login, whose mailed or texted code Pateat types and
 // never sends (ADR 0035 amendment of 2026-12-25). Nothing here is a site's: a page counts by
@@ -54,19 +66,100 @@ function cardInputs(document: Document): (input: HTMLInputElement) => boolean {
     autocompleteTokens(input).some((token) => token.startsWith("cc-")) || (asksCard && code(input));
 }
 
-/** The shown inputs a one-time code may go in, each split code as one entry of its inputs. */
+/** The texts that say what an input takes: its labels, by themselves or by layout, and its hint. */
+const saidOf = (input: HTMLInputElement): string[] => [...labelTexts(input), input.placeholder];
+const namesOf = ({ name, id }: HTMLInputElement): string[] => [name, id];
+
+/**
+ * Whether the page names a text input as a one-time code's in another way than
+ * {@link codeMarked} reads: by the text beside it, as a table's header 「認証コード」, or by
+ * its `name` or `id`, as `<input type="text" name="authCode">` without a label. Never where any
+ * text that labels it names something else; its name alone counts only where each such text
+ * names a code or no value at all ({@link allowsCode}).
+ */
+function namedForCode(input: HTMLInputElement): boolean {
+  if (!["text", "tel", "number"].includes(input.type)) return false;
+  if (autocompleteTokens(input).some((token) => token !== "off")) return false;
+  if (saidOf(input).some(namesOtherValue)) return false;
+  return (
+    namesCodeInput([fieldLabel(input) ?? "", input.placeholder]) ||
+    (namedAsCode(namesOf(input)) && saidOf(input).every(allowsCode))
+  );
+}
+
+/** How much of a page is read for a picture whose characters it asks for. */
+const pictureTextLimit = 20_000;
+
+/**
+ * Whether an input takes the characters of a picture, as a CAPTCHA's
+ * 「画像に表示されている認証コード」 does, though its label or name is a code's: a text that
+ * labels it, its description or its name says so, or a sentence of the page does
+ * (`asksToTypePicture`) and the page never says that a code was sent. Never one the page marks `one-time-code`.
+ */
+function pictureInputs(document: Document): (input: HTMLInputElement) => boolean {
+  let page: boolean | undefined;
+  const asks = () =>
+    (page ??=
+      asksToTypePicture(document.title) ||
+      asksToTypePicture(renderedText(document.body, pictureTextLimit, { separator: "\n" }) ?? ""));
+  return (input) =>
+    !autocompleteTokens(input).includes("one-time-code") &&
+    (namedAsPicture(namesOf(input)) ||
+      [...saidOf(input), nearCodeDescription(input) ?? ""].some(labelsPicture) ||
+      (asks() && codeFieldSource(input) !== "sent"));
+}
+
+/**
+ * Whether a one-time code may go into `input` on a page after the login: what a login's own code
+ * may (`acceptsSecret`), and a text input the page names a code's whatever `maxlength` from
+ * {@link minLength} up it declares, as 12 or 20. What it is called says more than its length, and
+ * a code longer than its limit is refused as in any fill.
+ */
+export function takesConfirmCode(input: HTMLInputElement): boolean {
+  if (acceptsSecret(input, "otp")) return true;
+  return (
+    ["text", "tel"].includes(input.type) &&
+    input.maxLength >= minLength &&
+    (codeMarked(input) || namedForCode(input))
+  );
+}
+
+/**
+ * The shown inputs a one-time code may go in, each split code as one entry of its inputs. One
+ * the page only names ({@link namedForCode}) counts where it marks none, and a short number
+ * that nothing names ({@link shownCodeInputs}) where it names none either. Beside a marked or
+ * named one such a number still counts, as either may be the code's, unless it is clearly
+ * another's: it names something else, or it stands in another form whose words name no code.
+ * Alone, one whose name says something else, as `quantity`, counts only beside a code's words.
+ * No input for a picture's characters counts ({@link pictureInputs}).
+ */
 function shownFields(document: Document): HTMLInputElement[][] {
   const ofCard = cardInputs(document);
-  const numeric = new Set(shownCodeInputs(document));
-  const inputs = queryAll<HTMLInputElement>(document, "input").filter(
+  const ofPicture = pictureInputs(document);
+  const all = queryAll<HTMLInputElement>(document, "input").filter((input) => !ofCard(input));
+  const takesCode = (input: HTMLInputElement) =>
+    writable(input) && !characterMember(input) && takesConfirmCode(input) && !ofPicture(input);
+  const other = (input: HTMLInputElement) =>
+    saidOf(input).some(namesOtherCode) ||
+    (namedAsCode(namesOf(input)) && saidOf(input).some(namesOtherValue));
+  const nearCode = (input: HTMLInputElement) =>
+    codeFieldSource(input) === "sent" || namesCodeNear(input);
+  const marked = all.filter((input) => codeMarked(input) && takesCode(input));
+  const named = marked.length
+    ? marked
+    : all.filter((input) => namedForCode(input) && takesCode(input));
+  const forms = new Set(named.map(formOf));
+  const numbers = shownCodeInputs(document).filter(
     (input) =>
       !ofCard(input) &&
-      (numeric.has(input) ||
-        (codeMarked(input) &&
-          writable(input) &&
-          !characterMember(input) &&
-          acceptsSecret(input, "otp"))),
+      !named.includes(input) &&
+      !other(input) &&
+      (named.length
+        ? !namedAsOther(namesOf(input)) && (forms.has(formOf(input)) || nearCode(input))
+        : !namedAsOther(namesOf(input)) || nearCode(input)) &&
+      !ofPicture(input),
   );
+  const inputs = all.filter((input) => named.includes(input) || numbers.includes(input));
   const seen = new Set<HTMLInputElement>();
   return inputs.flatMap((input) => {
     if (seen.has(input)) return [];
@@ -86,7 +179,7 @@ export const showsTypedCode = (document: Document): boolean =>
     shownFields(document).some(
       ([first, ...rest]) =>
         first !== undefined &&
-        (rest.length > 0 || codeMarked(first)) &&
+        (rest.length > 0 || codeMarked(first) || namedForCode(first)) &&
         [first, ...rest].some((input) => input.value !== ""),
     ),
   );
@@ -170,3 +263,7 @@ export const pressSendsCode = (control: HTMLElement): boolean =>
  */
 export const pressAsksForCode = (control: HTMLElement): boolean =>
   controlTexts(control).some(asksForCodeLabel);
+
+/** Whether a control's own text or name says that it goes back, closes or signs out. */
+export const pressGoesBack = (control: HTMLElement): boolean =>
+  controlTexts(control).some(goesBackLabel);
