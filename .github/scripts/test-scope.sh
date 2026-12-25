@@ -15,7 +15,7 @@ if [[ -n ${base} ]] && git cat-file -e "${base}^{tree}" 2>/dev/null &&
 		':(exclude).github/workflows/mise-audit.yml' \
 		':(exclude).github/workflows/pricing.yml' \
 		':(exclude).github/workflows/release.yml' \
-		':(exclude).oxlintrc.json' ':(exclude)hk.pkl' ':(exclude)tombi.toml'; then
+		':(exclude).oxlintrc.json' ':(exclude)hk.pkl'; then
 	echo required=false
 else
 	echo required=true
