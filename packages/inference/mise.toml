@@ -12,8 +12,8 @@ description = "Benchmark generation or the sign-in judge on a corpus: Claude or 
 usage = '''
 flag "--paid" help="Confirm the owner approved this paid Claude or Clef run."
 flag "--max-cost-usd <usd>" default="2" help="Stop before a call that could exceed this estimated spend."
-flag "--corpus <name>" default="synthetic" help="The synthetic corpus, the Formasaurus real-page corpus, the Japanese pages, the English pages, the request-log pages, or the sign-in judge's pages." {
-  choices "synthetic" "real" "japanese" "web" "log" "judge"
+flag "--corpus <name>" default="synthetic" help="The synthetic corpus, the Formasaurus real-page corpus, the Japanese pages, the English pages, the request-log pages, the pages asked for their sign-in entry, or the sign-in judge's pages." {
+  choices "synthetic" "real" "japanese" "web" "log" "entry" "judge"
 }
 flag "--corpus-file <path>" help="With --corpus log: an absolute path to request-log pages kept outside the repository, scored after the repository's."
 flag "--provider <name>" default="claude" help="Claude, Clef's field mapping on Workers AI (reads CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID), or the model-free heuristic comparator." {

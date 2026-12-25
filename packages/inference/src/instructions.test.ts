@@ -138,7 +138,9 @@ describe("instructions sent to the model", () => {
     expect(entryInstruction).toBe(
       "If the page has no sign-in fields, name in `entry` the one button or link that opens " +
         "sign-in to an existing account for a visitor who is not signed in; never one that creates an " +
-        "account or signs in through another service; otherwise abstain.",
+        "account or signs in through another service. When a signed-out page offers to continue with " +
+        "accounts it remembers, the entry is the control that adds or uses another account, never one " +
+        "that continues with a remembered account. Never answer account-list; otherwise abstain.",
     );
     expect(generationInstructions).not.toContain(entryInstruction);
     expect(entryGenerationInstructions).toBe(`${generationInstructions} ${entryInstruction}`);

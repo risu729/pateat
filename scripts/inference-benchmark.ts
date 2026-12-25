@@ -11,6 +11,7 @@ import {
 } from "../packages/inference/src/bench";
 import { runClefBenchmark } from "../packages/inference/src/bench-clef";
 import { evaluationCorpus } from "../packages/inference/src/corpus/cases";
+import { entryCorpus } from "../packages/inference/src/corpus/entry";
 import { judgeCorpus } from "../packages/inference/src/corpus/judge";
 import {
   logPageCases,
@@ -38,6 +39,8 @@ const corpora = {
   // The owner's request-log pages (ADR 0012); `--corpus-file` adds those kept outside
   // the repository.
   log: logPageCorpus,
+  // Pages asked for their sign-in entry (ADR 0031): synthetic ones, then the request log's.
+  entry: [...entryCorpus, ...logPageCorpus.filter((page) => page.request?.entry)],
   // The sign-in judge's pages; Claude only, since the heuristic has no judge.
   judge: judgeCorpus,
 };

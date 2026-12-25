@@ -255,7 +255,9 @@ export function asPagePlan<T extends ValidatedGeneratedPage>(
 export const entryInstruction =
   "If the page has no sign-in fields, name in `entry` the one button or link that opens " +
   "sign-in to an existing account for a visitor who is not signed in; never one that creates an " +
-  "account or signs in through another service; otherwise abstain.";
+  "account or signs in through another service. When a signed-out page offers to continue with " +
+  "accounts it remembers, the entry is the control that adds or uses another account, never one " +
+  "that continues with a remembered account. Never answer account-list; otherwise abstain.";
 /** The instructions of an entry request: the generation role's and the entry line. */
 export const entryGenerationInstructions = `${generationInstructions} ${entryInstruction}`;
 /** An entry request's prompt version, for the request log. */
