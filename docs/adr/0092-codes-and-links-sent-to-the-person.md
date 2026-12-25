@@ -89,6 +89,13 @@ settings page lists and removes. This changes "a link never does" (teach a
 sender) and "no settings page" below, for links only; see
 [the amendment below](#amendment-2026-12-24-a-sign-in-link-from-another-domain).
 
+Amended on 2026-12-25 (chosen by an agent, what it sends by the owner,
+[#2327](https://github.com/risu729/pateat/issues/2327)): a password login on a
+recipe without a code page registers its wait beside its last click that
+submits, so the first code of a site is typed too. This replaces "a code that
+arrived earlier is the person's that time"; see
+[the amendment below](#amendment-2026-12-25-the-first-code-page-of-a-site).
+
 Amends [ADR 0027](0027-per-account-login-routes.md) (a `sent-code` handler
 beside `totp`, and a `sent` route after `password`), its
 [amendment of 2026-11-17](0027-per-account-login-routes.md#amendment-2026-11-17-where-a-code-comes-from)
@@ -205,9 +212,9 @@ The object adds `id`, `since` (its own clock at registration) and `expires`
 When it is registered: fumi offers a source once, so a code that arrives before
 its wait exists is lost to Pateat. On a path whose recipe holds a `sent-code`
 handler, the wait is registered just before the click that leads to it (such as
-the password's submit). On a login's first such page it is registered once the
-judge has named the code page; a code that arrived earlier is the person's that
-time.
+the password's submit). Before a recipe knows such a page, it is registered
+beside the last click that submits, without holding the click
+([amendment of 2026-12-25](#amendment-2026-12-25-the-first-code-page-of-a-site)).
 
 ### Matching
 
@@ -389,8 +396,9 @@ itself is not decided.
 - Codes and links pass through the service only as values encrypted to the
   extension's wait key, and are never written to D1, the logs, a judgement or
   the inference log. fumi itself keeps the mail and the SMS.
-- A login whose code arrives before its wait, the first time on a site, still
-  needs the person.
+- A login whose code arrives before its wait still needs the person; since the
+  [amendment of 2026-12-25](#amendment-2026-12-25-the-first-code-page-of-a-site)
+  the first login on a site has its wait in time.
 - SMS that name the site only in words, and mail from another domain, cost one
   model check each while a wait runs, until a working code teaches Pateat the
   sender or a keyword that names the site. While the site has no learned keyword
@@ -1560,3 +1568,74 @@ The bank refuses connections from the cloud and was not opened for this change.
 The pages were rebuilt from their descriptions in the judge's log and from the
 issue; their markup is inferred. Tested with synthetic pages, unit and browser
 tests only.
+
+## Amendment 2026-12-25: the first code page of a site
+
+The design is an agent's choice. What it sends to the service is the owner's: on
+2026-12-25 at 05:07 UTC the owner chose "send the site's name and the page's
+title" on a decision card, over sending the site only and over sending nothing
+more.
+
+On APA Hotel's first login with a code
+([#2327](https://github.com/risu729/pateat/issues/2327)), fumi received the SMS
+at 03:54:30.8 UTC and the judge named the code page at 03:54:31.1. The wait,
+registered only then, never saw the SMS, because fumi offers a source once. The
+recipe already had its signed-in markers from logins without a code, so nothing
+in it tells which login will be the first to meet a code page.
+
+**The wait.** A login of the `password` route whose recipe has no `sent-code`
+and no `code-destination` handler registers a wait beside its last click that
+submits: a `code` on `any` channel, with the page's title, the site and its
+senders as any wait. Not a fill-only login, a sign-in fill or an SSO hand-off.
+
+- **The click does not wait for it.** Most logins meet no code page, and a slow
+  or unreachable service must not hold them. The page's title is read before the
+  click and the request leaves right after, while a site's mail or SMS takes
+  seconds to reach fumi. The code page's handler waits for a registration still
+  under way, and registers its own wait when that one failed.
+- **The person does not see it.** The badge and the popup show the wait only
+  once the login enters a code page.
+- **The code page takes it over.** From then on it is that page's wait. Only a
+  code of the page's channel is typed: the service's wait still takes either, so
+  a code of the other channel is claimed, ends the wait `unreadable` and leaves
+  the page to the person. A wait past its expiry is replaced.
+- **It ends as any wait**: with the login, or once the page is left to the
+  person. That now also holds for a login that ends without a step's result, as
+  when its sign-in brings a page of another origin (`sentCodeOver`): until this
+  amendment such a login's wait stood until its tab closed or it expired. A
+  registration that completes after its login ended is removed at once.
+- **None beside another wait of the site.** A code that fits two waits is given
+  to neither. So a login registers no such wait while another login of the
+  browser waits for a code of the site, and drops the others' once its own page
+  asks for one.
+- **At most four** such waits stand at once in one browser, of the eight the
+  service holds for an owner over all browsers, so many tabs that log in
+  together leave room for the waits of known code pages. A login past that
+  registers on the code page, as before.
+- **The log** has `login.code-wait` `registered` with the reason `first`. A
+  device without a paired service logs nothing, since every password login
+  would.
+
+**Costs, accepted.**
+
+- Each password login on a recipe without a code page sends two more requests,
+  one to register the wait and one to remove it, every time and not only the
+  first. So the service learns the site and the page's title of such a login
+  too; the privacy page says so.
+- A code that comes for the site while the login still runs is claimed, also
+  when the login then leaves its page to the person, so fumi does not notify the
+  person of it; the popup says that a code came and was not typed, as for any
+  wait. On a site whose code page Pateat never learns this recurs.
+- Two browsers of the owner that log in to one site at the same time still hold
+  two waits, and a code then goes to neither.
+- Mail and SMS with one code that name no site reach the model check while such
+  a login runs, for seconds in most logins.
+
+**Rejected.** Letting a wait take a code that came before it: the service would
+have to keep codes no wait matched, which it could not encrypt to a wait's key.
+Registering only while the recipe has no signed-in markers: APA Hotel's recipe
+had them. Holding the click for the registration, as on a known path: it would
+slow every password login.
+
+Tested with synthetic pages, unit tests only; not yet checked on a real site's
+first login.

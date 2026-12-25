@@ -50,7 +50,13 @@ import { continueBefore, replaceableClick } from "./continue-before";
 import { pause } from "./session-store";
 import { manualExecutionConflict } from "./hold";
 import { fillBaseline, fillBoundary, isFillAction } from "./sign-in-fill";
-import { leadsToSentCode, registerSentCode, watchPersonsTyping } from "./sent-code";
+import { watchPersonsTyping } from "./sent-code";
+import {
+  awaitFirstCode,
+  leadsToSentCode,
+  mayLeadToFirstCode,
+  registerSentCode,
+} from "./sent-code-register";
 import { expire, readStepValues, type StepSecrets } from "./step-values";
 import { deliverStep, type MeasuredNext } from "./step-delivery";
 import { applyReply, matchReply, recordReply } from "./step-reply";
@@ -353,7 +359,7 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
     if (leadsToSentCode(run, operation.stepIndex)) {
       await registerSentCode(rt, run);
       if (!current(rt, run) || run.metadata.state !== "ready") return;
-    }
+    } else if (mayLeadToFirstCode(run, operation.stepIndex)) awaitFirstCode(rt, run);
     const measured: MeasuredNext = { inPlace, siblings };
     delete run.inPlace;
     delete run.siblingsInPlace;
