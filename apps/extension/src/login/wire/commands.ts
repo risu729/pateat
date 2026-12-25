@@ -354,6 +354,8 @@ export const commandSchema = v.variant("type", [
     beside: v.exactOptional(
       v.pipe(v.array(loginFieldTargetSchema), v.minLength(1), v.maxLength(8)),
     ),
+    /** Compares the only account the page lists instead, once it is quiet. */
+    list: v.exactOptional(v.literal(true)),
     usernames: v.pipe(
       v.array(v.pipe(v.string(), v.maxLength(4096))),
       v.minLength(2),

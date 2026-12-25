@@ -64,7 +64,9 @@ the person typed; the values are only compared in the page's content script and
 never stored, logged or sent. Where a login starts at a password alone, the one
 unmasked email address in the password's form or the page's headings is compared
 instead, under the same limits
-([ADR 0028](adr/0028-account-chooser-login-pages.md#amendment-2026-12-25-the-address-a-password-page-shows)).
+([ADR 0028](adr/0028-account-chooser-login-pages.md#amendment-2026-12-25-the-address-a-password-page-shows)),
+and on a list of accounts the only one it shows
+([ADR 0028](adr/0028-account-chooser-login-pages.md#amendment-2026-12-25-a-list-of-one-account)).
 
 ## Components and trust boundaries
 

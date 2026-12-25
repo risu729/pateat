@@ -31,6 +31,7 @@ import {
   fieldsMissDetail,
 } from "../observation/extract";
 import { listChoice } from "../page/account-list";
+import { onlyListedAccount } from "../page/listed-account";
 import { listedAccounts, listsAccounts, logOnly } from "./no-input-offer";
 import { entryHosts, entryHref, entryRefusal, showsSignUp } from "../page/entry";
 import { termsHosts } from "../page/terms";
@@ -121,7 +122,21 @@ export function createContentListener(context: ContentSession) {
    * password, as Duolingo's address does, so a page that names none yet is looked at once more
    * when it is quiet, within `siteAccountWaitMs` (ADR 0082).
    */
-  async function siteNames({ path, targets, beside }: SiteAccountCommand) {
+  async function siteNames({ path, targets, beside, list }: SiteAccountCommand) {
+    if (list) {
+      const until = Date.now() + siteAccountWaitMs;
+      const pressed = new AbortController();
+      const press = ({ isTrusted }: Event) => isTrusted && pressed.abort();
+      window.addEventListener("click", press, { capture: true, signal: pressed.signal });
+      await settled(document, accountQuietMs, until);
+      // A page that still changes may list another account later, and the person may have
+      // taken one themselves.
+      const stays = Date.now() < until && !pressed.signal.aborted && siteUntouched(window);
+      pressed.abort();
+      return stays && !context.cancelled && pagePath() === path && !showsSignIn()
+        ? onlyListedAccount(document)
+        : undefined;
+    }
     /** What the page names, or `undefined` while it may still show an address. */
     const look = (): { named?: string | undefined } | undefined => {
       if (context.cancelled || pagePath() !== path) return {};
@@ -153,7 +168,7 @@ export function createContentListener(context: ContentSession) {
         if (context.siteAccountAsked) return { ok: false, spent: true };
         if (context.cancelled || pagePath() !== path) return { ok: false };
         const complete = targets.length > 0 && onlyInputs(targets).length === targets.length;
-        if (!complete && !onlyInputs(beside).length) return { ok: false };
+        if (!complete && !onlyInputs(beside).length && !command.list) return { ok: false };
         context.siteAccountAsked = true;
         naming = siteNames(command).finally(() => {
           naming = undefined;

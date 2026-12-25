@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { userEvent } from "vitest/browser";
 import { recordSiteValues, stopSiteValues } from "../page/site-values";
 import { installLoginContent } from "./content";
 import { pagePath } from "./content-dom";
@@ -59,7 +60,7 @@ const page = (shown: string, extra = "") => `<form method="post">
 
 const accounts = ["a@example.com", "b@example.com"];
 /** Asks the page as the background does; `usernames` are the matching items' own. */
-async function ask(usernames = accounts, waitMs = 6_000): Promise<unknown> {
+async function ask(usernames = accounts, waitMs = 6_000, list = false): Promise<unknown> {
   if (!uninstall) {
     uninstall = installLoginContent();
     await vi.advanceTimersByTimeAsync(200);
@@ -74,8 +75,7 @@ async function ask(usernames = accounts, waitMs = 6_000): Promise<unknown> {
         type: "login.site.account",
         token: sent.find((entry) => typeof entry["token"] === "string")?.["token"],
         path: pagePath(),
-        targets,
-        beside: [{ by: "id", value: "i0118" }],
+        ...(list ? { targets: [], list } : { targets, beside: [{ by: "id", value: "i0118" }] }),
         usernames,
       },
       { id: "synthetic-extension" },
@@ -182,5 +182,126 @@ describe("the address a page shows beside its password (ADR 0028 amendment of 20
     leave();
     Reflect.deleteProperty(window, Symbol.for("pateat.siteValues"));
     expect(await ask()).toEqual({ ok: false, spent: true });
+  });
+});
+
+/** Microsoft's list: a row for each remembered account, then the one for another account. */
+const list = (...shown: string[]) =>
+  `<h1>Pick an account</h1>${[...shown, "Use another account"]
+    .map((text) => `<div role="button" tabindex="0"><div>${text}</div></div>`)
+    .join("")}`;
+
+describe("the only account a list shows (ADR 0028 amendment of 2026-12-25)", () => {
+  const askList = (waitMs?: number) => ask(accounts, waitMs, true);
+
+  it("picks the one item whose username it equals, once per document", async () => {
+    document.body.innerHTML = list("Synthetic Name<br>B@Example.com<br>Signed in");
+    expect(await askList()).toEqual({ ok: true, index: 1 });
+    document.body.innerHTML = list("a@example.com");
+    expect(await askList()).toEqual({ ok: false, spent: true });
+  });
+
+  it.each([
+    ["two accounts", ["a@example.com", "b@example.com"]],
+    ["another account the vault lacks", ["a@example.com", "c@example.com"]],
+    ["another, masked one", ["a@example.com", "c***@example.com"]],
+    ["one address twice", ["a@example.com", "a@example.com"]],
+    ["a masked one", ["a***@example.com"]],
+    ["one the vault lacks", ["c@example.com"]],
+    ["none", []],
+  ])("picks none where it lists %s", async (_name, shown) => {
+    document.body.innerHTML = list(...shown);
+    expect(await askList()).toEqual({ ok: false, spent: true });
+  });
+
+  const row = (text: string, attributes = "") =>
+    `<div role="button" tabindex="0" ${attributes}><div>${text}</div></div>`;
+
+  it.each([
+    ["a phone number", row("+1 555 0100")],
+    ["a plain username", row("synthetic-user")],
+    ["a name and a kind of account", row("Synthetic Name<br>Personal account")],
+    ["an account signed out by the site", row("c@example.com", 'aria-disabled="true"')],
+    ["words of an action and a phone number", row("New User<br>+1 555 010 100")],
+    ["a display name of such words", row("管理ユーザー")],
+    ["an action beside its phone number", row("+1 555 010 100 <a>Remove account</a>")],
+    ["an action and its address", row("c@example.com<br>Switch account", 'aria-disabled="true"')],
+    [
+      "an address in a disabled button",
+      "<ul><li><button disabled>c@example.com</button></li></ul>",
+    ],
+    [
+      "an address in a link elsewhere",
+      '<p><a href="https://other.example/x">c@example.com</a></p>',
+    ],
+    [
+      "a name directly before its address",
+      "<ul><li><button disabled><span>山田太郎</span><span>c@example.com</span></button></li></ul>",
+    ],
+    ["an address of other letters", "<ul><li><button disabled>jörg@example.com</button></li></ul>"],
+    [
+      "an address laid out in two parts",
+      `<ul><li><button disabled style="display:flex"><span>c</span><span>@example.com</span></button></li></ul>`,
+    ],
+    ["an address read in part", "<ul><li><button disabled>o'a@example.com</button></li></ul>"],
+    ["an address split over elements", row("c<b>@</b>example<i>.com</i>")],
+  ])("picks none where another row shows %s", async (_name, other) => {
+    document.body.innerHTML = list("a@example.com") + other;
+    expect(await askList()).toEqual({ ok: false, spent: true });
+  });
+
+  it("counts no action, heading or link of the page as an account", async () => {
+    document.body.innerHTML = `<div role="heading">Pick an account</div>
+      ${row("a@example.com")}${row("Remove an account")}${row("別のアカウントを使用する")}
+      ${row("c@example.com", "hidden")}<div>Choose the account to go on with</div>
+      <a href="#terms">Terms of use</a>
+      <a href="mailto:help@example.com" tabindex="0">help@example.com</a> <a href="#x">@example</a>`;
+    document.body.innerHTML = `<div tabindex="0">${document.body.innerHTML}</div>`;
+    expect(await askList()).toEqual({ ok: true, index: 0 });
+  });
+
+  it("picks none where the person clicks while it waits", async () => {
+    document.body.innerHTML = `${list("a@example.com")}<p id="spot">Synthetic text</p>`;
+    expect(await askList(100)).toBeUndefined();
+    await userEvent.click(document.querySelector("#spot")!);
+    expect(await askList()).toEqual({ ok: false, spent: true });
+  });
+
+  it("picks none where its own address is read in part", async () => {
+    document.body.innerHTML = list("o'a@example.com");
+    expect(await askList()).toEqual({ ok: false, spent: true });
+  });
+
+  it("waits for a row that comes later", async () => {
+    document.body.innerHTML = list("a@example.com");
+    setTimeout(() => {
+      document.body.innerHTML = list("a@example.com", "b@example.com");
+    }, 700);
+    expect(await askList()).toEqual({ ok: false, spent: true });
+  });
+
+  it("picks none on a page that keeps changing", async () => {
+    document.body.innerHTML = list("a@example.com");
+    const ticks = setInterval(() => document.body.append(document.createElement("i")), 300);
+    expect(await askList(2_100)).toEqual({ ok: false, spent: true });
+    clearInterval(ticks);
+  });
+
+  it.each([
+    ["shows a sign-in form", () => document.body.insertAdjacentHTML("beforeend", page(""))],
+    ["moves to another path", () => history.pushState(null, "", "/next")],
+  ])("picks none where the page %s while it waits", async (_name, change) => {
+    const { href } = location;
+    document.body.innerHTML = list("a@example.com");
+    expect(await askList(100)).toBeUndefined();
+    change();
+    expect(await askList()).toMatchObject({ ok: false });
+    history.replaceState(null, "", href);
+  });
+
+  it("picks none once anyone acted in the page", async () => {
+    document.body.innerHTML = list("a@example.com");
+    stopSiteValues(window);
+    expect(await askList()).toEqual({ ok: false, spent: true });
   });
 });

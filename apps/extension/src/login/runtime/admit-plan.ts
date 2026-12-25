@@ -16,6 +16,7 @@ import {
 } from "../wire";
 import { missNow, showsNow } from "./markers";
 import { manualAuthorizationCurrent } from "./manual-scope";
+import { dropSitePick } from "./admit-unfit";
 import { planFor } from "./plan";
 import { sentRouteMiss } from "./sent-miss";
 import { passwordStart } from "./steps";
@@ -142,12 +143,15 @@ export async function planStart(
     route: LoginRecipe,
     from: typeof ctx.later,
   ): Promise<StartPlan | undefined> => {
-    const beside =
-      ctx.previous || (ctx.chooser && !ctx.shownBranch) || ctx.handler !== undefined
-        ? []
-        : passwordStart(route, ctx.live.path, from);
+    const fresh = !ctx.previous && ctx.handler === undefined;
+    const onList = ctx.chooser !== undefined && !ctx.shownBranch;
+    // A login that only fills presses nothing on a list, so it needs no account there.
+    const place = {
+      beside: fresh && !onList ? passwordStart(route, ctx.live.path, from) : [],
+      list: fresh && onList && !fill && ctx.document.frameId === 0,
+    };
     let planned = await planFor(rt, snapshot, ctx.live, route, {
-      beside,
+      place,
       ...(sentMiss === undefined ? { sent: true } : { sentMiss }),
       ...(asking ? { asking } : {}),
       ...(fill ? { fill } : {}),
@@ -168,7 +172,7 @@ export async function planStart(
       return undefined;
     if (planned.ok && "fillOnly" in planned && planned.route.route !== "password") {
       planned = await planFor(rt, snapshot, ctx.live, route, {
-        beside,
+        place,
         ...(asking ? { asking } : {}),
         ...(pausedStart ? { paused: true } : {}),
         ...(from && !from.button ? { later: true } : {}),
@@ -325,5 +329,17 @@ export async function planStart(
     }
   }
 
-  return { plan, viaPasskey, deferred };
+  // An account the list named that cannot log in leaves the choice to the person.
+  if (
+    !plan.ok &&
+    plan.reason !== "account-ambiguous" &&
+    !ctx.previous &&
+    ctx.chooser &&
+    !ctx.shownBranch &&
+    ctx.live.siteAsked
+  ) {
+    dropSitePick(rt, ctx);
+    plan = await planOf(ctx.recipe, ctx.later);
+  }
+  return plan && { plan, viaPasskey, deferred };
 }
