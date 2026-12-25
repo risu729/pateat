@@ -298,7 +298,7 @@ describe("splitCodeInputs (ADR 0027, owner decision 2026-10-12)", () => {
     ["four inputs for a code of six", boxes(4), 6],
     ["nine inputs", boxes(9), 9],
     ["inputs that take two characters", boxes(6, 'inputmode="numeric" maxlength="2"'), 6],
-    ["inputs the TOTP fill rule refuses", boxes(6, 'maxlength="1"'), 6],
+    ["inputs the TOTP fill rule refuses", boxes(6, 'inputmode="decimal" maxlength="1"'), 6],
   ])("refuses %s", (_label, html, length) => {
     document.body.innerHTML = `<form>${html}</form>`;
     expect(splitCodeInputs(first(), length, usable)).toBeUndefined();

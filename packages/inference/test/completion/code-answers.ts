@@ -407,6 +407,18 @@ export function registerSubmitlessCodeCases({
     );
   });
 
+  it("keeps a sent code of boxes nothing names, which take letters", async () => {
+    // Steam's five (#2320, ADR 0027 amendment of 2026-12-25).
+    const target = { by: "code-boxes", value: "5" };
+    const page = boxes(1, { inputMode: undefined, digits: 5, target });
+    expect(await judged(page, noSubmit({ field: "d1", source: "email" }))).toMatchObject({
+      value: { sentCode: { field: target, channel: "email" } },
+    });
+    expect(await judged(page, noSubmit({ field: "d1" }))).toMatchObject({
+      value: { totpDropped: "code-too-short" },
+    });
+  });
+
   it("keeps one code input of a form that shows no button", async () => {
     expect(await judged([field()], noSubmit())).toMatchObject({
       value: { totp: { field: { by: "id", value: "otp" } } },

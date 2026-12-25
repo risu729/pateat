@@ -1,4 +1,5 @@
 import type { LoginHostChain, LoginMarkerTarget } from "@pateat/contracts";
+import { codeBoxesOf } from "./code-boxes";
 import {
   buttonText,
   controlName,
@@ -112,7 +113,8 @@ const shownAmong = (found: Element[], hidden: boolean) =>
  * value, whatever their query or fragment (ADR 0029). Every locator looks in the
  * document and in every shadow tree in it, open or closed, so an ID or name counts once
  * for the whole page (ADR 0070); one with `within` looks only in the shadow tree of the
- * hosts it names ({@link hostScopes}). Callers reject anything but exactly one match
+ * hosts it names ({@link hostScopes}). A `code-boxes` locator matches the first input of each
+ * code split into that many inputs of one character ({@link codeBoxesOf}). Callers reject anything but exactly one match
  * rather than taking the first.
  */
 export function findTargets(
@@ -159,6 +161,7 @@ export function findTargets(
       return modal !== undefined && modals.has(modal);
     });
   }
+  if (target.by === "code-boxes") return codeBoxesOf(document, Number(target.value));
   if (target.by === "accessible-name")
     return queryAll(document, namedControls).filter(
       (element) => controlName(element) === target.value,
@@ -174,7 +177,15 @@ export function findTargets(
 /** A locator that may look inside the hosts its `within` names. */
 type ScopedTarget = Exclude<
   LoginMarkerTarget,
-  { by: "href" | "text" | "accessible-name" | "password-form-name" | "password-form-text" }
+  {
+    by:
+      | "href"
+      | "text"
+      | "accessible-name"
+      | "password-form-name"
+      | "password-form-text"
+      | "code-boxes";
+  }
 >;
 
 /**

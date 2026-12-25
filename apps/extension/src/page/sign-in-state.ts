@@ -3,6 +3,7 @@ import { pageAsksForCode } from "./code-step";
 import { visible } from "./code-submission";
 import { findKeypad, keypadField } from "./keypad";
 import { characterMember } from "./chosen-characters";
+import { boxInput } from "../login/inputs";
 import { autocompleteTokens } from "./targets";
 import { collapseText, readBehindModal, renderedText } from "./text";
 import { elementProperty } from "./form-native";
@@ -13,6 +14,7 @@ import {
   controlsOf,
   formOf,
   queryAll,
+  readingPage,
   treeOf,
 } from "./shadow";
 
@@ -340,18 +342,23 @@ function showsPassword(document: Document): boolean {
  * The shown inputs that the executor would type a one-time code into, in page order. As
  * the login's `codeInput`, the service's `isCodeField`: a numeric input without a
  * `maxlength`, which only a judge's code fills (ADR 0027 amendment of 2026-11-07), is none,
- * nor is an input of a secret's chosen characters (ADR 0091).
+ * nor is an input of a secret's chosen characters (ADR 0091). The boxes of a code split
+ * into one input per character count together (`boxInput`, ADR 0027 amendment of
+ * 2026-12-25), so a page that shows them is never read as signed in.
  */
 export function shownCodeInputs(document: Document): HTMLInputElement[] {
-  // The attributes first, as they cost less.
-  return queryAll<HTMLInputElement>(document, "input").filter(
-    (input) =>
-      (autocompleteTokens(input).includes("one-time-code") ||
-        ((input.inputMode === "numeric" || input.type === "tel" || input.type === "number") &&
-          input.maxLength >= 1 &&
-          input.maxLength <= 10)) &&
-      writableInput(input) &&
-      !characterMember(input),
+  // The attributes first, as they cost less, and the split codes read once for every input.
+  return readingPage(() =>
+    queryAll<HTMLInputElement>(document, "input").filter(
+      (input) =>
+        (autocompleteTokens(input).includes("one-time-code") ||
+          ((input.inputMode === "numeric" || input.type === "tel" || input.type === "number") &&
+            input.maxLength >= 1 &&
+            input.maxLength <= 10) ||
+          boxInput(input)) &&
+        writableInput(input) &&
+        !characterMember(input),
+    ),
   );
 }
 

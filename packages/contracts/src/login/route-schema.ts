@@ -682,6 +682,29 @@ const routeRules: readonly (readonly [(recipe: RouteBody) => boolean, string])[]
       ].some((target) => target.by === "password-form-text"),
     "Only a click step is named by its text within the sign-in form",
   ],
+  // A split code's boxes are only ever a `totp` or `sent-code` handler's code field (ADR
+  // 0027 amendment of 2026-12-25).
+  [
+    (recipe) =>
+      ![
+        ...variantsOf(recipe).flatMap((variant) =>
+          variant.steps.flatMap((step) =>
+            step.kind === "fill" ? step.fields.map((field) => field.target) : [step.target],
+          ),
+        ),
+        ...(recipe.passkey ? [recipe.passkey.target] : []),
+        ...(recipe.sent ? [recipe.sent.target] : []),
+        ...(recipe.completion ?? []).flatMap((marker) => [marker.target, ...(marker.absent ?? [])]),
+        ...(recipe.rejection ? [recipe.rejection] : []),
+        ...(recipe.accountSwitch ? [recipe.accountSwitch] : []),
+        ...(recipe.handlers ?? []).flatMap((handler) =>
+          handler.kind === "totp" || handler.kind === "sent-code"
+            ? (handler.target ?? [])
+            : handlerTargets(handler),
+        ),
+      ].some((target) => target.by === "code-boxes"),
+    "Only a code handler's field is named as a split code's boxes",
+  ],
   // The `sent` route starts on the start page and types the account's username there
   // before its press (ADR 0092, delivery 8).
   [

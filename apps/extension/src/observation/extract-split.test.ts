@@ -1,5 +1,6 @@
 import { judgedCodeSource, totpCodeRefusal, type LoginObservation } from "@pateat/contracts";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { letterCodeBox, letterCodePage } from "../page/__fixtures__/letter-code-page";
 import { extractLoginObservation, extractSignedInObservation } from "./extract";
 
 // An identifier split over several inputs on a login page's description (ADR 0089): each
@@ -158,13 +159,127 @@ describe("a sent code's one-digit inputs that share an ID (ADR 0027 amendment of
     expect(result.observation.candidates.some(({ digits }) => digits !== undefined)).toBe(false);
   });
 
-  it.each([
-    ["the first input has no name of its own", [box(1, 1), box(1, 2), box(3, 3), box(4, 4)]],
-    ["there are too few for a code", [box(1, 1), box(3, 2), box(3, 3)]],
-  ])("stays incomplete when %s", (_label, boxes) => {
+  it("locates the first input by the boxes when it has no name of its own", () => {
     // Without its one-time-code token, which would name the first input alone.
-    const result = describePage(boxes.join("").replace("one-time-code", "on"));
+    const boxes = [box(1, 1), box(1, 2), box(3, 3), box(4, 4)].join("");
+    const result = describePage(boxes.replace("one-time-code", "on"));
+    expect(result.observation.complete).toBe(true);
+    const [first, button, ...rest] = inForm(result);
+    expect(first).toMatchObject({ target: { by: "code-boxes", value: "4" }, digits: 4 });
+    expect(button).toMatchObject({ role: "button" });
+    expect(rest).toEqual([]);
+  });
+
+  it("stays incomplete when there are too few for a code", () => {
+    const boxes = [box(1, 1), box(3, 2), box(3, 3)].join("");
+    const result = describePage(boxes.replace("one-time-code", "on"));
     expect(result.gap).toBe("unlocated-field");
     expect(result.observation.complete).toBe(false);
+  });
+});
+
+describe("a sent code's boxes that may hold letters (ADR 0027 amendment of 2026-12-25)", () => {
+  const describeHtml = (html: string) => {
+    document.body.innerHTML = html;
+    const result = extractSignedInObservation(document);
+    if (!result.ok) throw new Error(result.reason);
+    return result;
+  };
+  const fields = ({ observation }: ReturnType<typeof describeHtml>) =>
+    observation.candidates.filter(({ role }) => role === "text");
+
+  it("describes Steam's five unnamed boxes as one code field of five", () => {
+    const { observation, gap } = describeHtml(letterCodePage());
+    expect(gap).toBeUndefined();
+    expect(observation.complete).toBe(true);
+    const code = observation.candidates.filter(({ group }) => group === "f2");
+    expect(code).toEqual([
+      expect.objectContaining({
+        role: "text",
+        target: { by: "code-boxes", value: "5" },
+        maxLength: 1,
+        digits: 5,
+      }),
+      expect.objectContaining({ role: "link" }),
+    ]);
+    expect(observation.nearCode).toContain(
+      "Enter the code from your email address at: example.test",
+    );
+    expect(judgedCodeSource(observation)).toBe("sent");
+    const [first] = code;
+    expect(totpCodeRefusal(observation, first!, undefined, { sent: true })).toBeUndefined();
+    expect(totpCodeRefusal(observation, first!, undefined)).toBe("code-too-short");
+  });
+
+  it("names the first box by its own locator when it has one, the others left out", () => {
+    const named = Array.from({ length: 6 }, (_, at) =>
+      letterCodeBox.replace("<input", `<input id="box-${at + 1}"`),
+    ).join("");
+    const result = describeHtml(letterCodePage(named));
+    expect(fields(result).slice(1)).toEqual([
+      expect.objectContaining({ target: { by: "id", value: "box-1" }, digits: 6 }),
+    ]);
+  });
+
+  it("stays incomplete when two such codes show, as neither is named alone", () => {
+    const boxes = `<form>${letterCodeBox.repeat(5)}</form>`;
+    const result = describeHtml(`${boxes}${boxes}<a href="/help">Help</a>`);
+    expect(result.gap).toBe("unlocated-field");
+  });
+
+  it.each([
+    ["every box, empty", () => true, ""],
+    // As while the page checks the code, when each box holds its character.
+    ["every box, filled", () => true, "Q"],
+    ["the earlier boxes", (at: number) => at < 2, ""],
+    ["the later boxes", (at: number) => at > 0, ""],
+  ])("stays incomplete while the page locks %s", (_label, isLocked, value) => {
+    for (const lock of ["readonly", "disabled"]) {
+      const boxes = Array.from({ length: 5 }, (_, at) =>
+        (isLocked(at) ? letterCodeBox.replace("<input", `<input ${lock}`) : letterCodeBox).replace(
+          'value=""',
+          `value="${value}"`,
+        ),
+      );
+      const { gap, observation } = describeHtml(letterCodePage(boxes.join("")));
+      expect(gap).toBe("unfillable-field");
+      expect(observation.complete).toBe(false);
+    }
+  });
+
+  it("leaves unnamed number inputs, whose length it never shows, unlocated", () => {
+    const boxes = `<input type="number" maxlength="1">`.repeat(6);
+    const { gap } = describeHtml(`<form>${boxes}<button>Verify</button></form>`);
+    expect(gap).toBe("unlocated-field");
+  });
+
+  it("reads a page of 81 such inputs once, not once for each", () => {
+    const styles = (count: number) => {
+      const read = vi.spyOn(window, "getComputedStyle");
+      describeHtml(`${letterCodeBox.repeat(count)}<a href="/help">Help</a>`);
+      const calls = read.mock.calls.length;
+      read.mockRestore();
+      return calls;
+    };
+    const small = styles(27);
+    // Three times the inputs may cost a square of that, never a cube.
+    expect(styles(81)).toBeLessThan(small * 12);
+  });
+
+  it("gives a login page's description no such locator", () => {
+    document.body.innerHTML = letterCodePage();
+    expect(JSON.stringify(extractLoginObservation())).not.toContain("code-boxes");
+  });
+
+  it("describes boxes of a form that asks for something else too as no code", () => {
+    const named = Array.from({ length: 5 }, (_, at) =>
+      letterCodeBox.replace("<input", `<input id="cell-${at + 1}"`),
+    ).join("");
+    const result = describeHtml(`<form>${named}<input id="city"></form>`);
+    expect(fields(result).map(({ target, digits }) => [target.value, digits])).toEqual([
+      ...[1, 2, 3, 4, 5].map((at) => [`cell-${at}`, undefined]),
+      ["city", undefined],
+    ]);
+    expect(judgedCodeSource(result.observation)).toBe("");
   });
 });

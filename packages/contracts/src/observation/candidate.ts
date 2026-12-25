@@ -106,8 +106,9 @@ export const observedCandidateSchema = v.pipe(
     ),
     // How many inputs the code has that is split into one input per digit from this one on
     // (ADR 0027 amendment of 2026-12-24), on a judged page's description only and only when
-    // nothing names some of the others alone, which are then left out: the code goes into
-    // them by their place in the form.
+    // nothing names some of the others alone, or when the boxes may hold letters (amendment
+    // of 2026-12-25), which are then left out: the code goes into them by their place in the
+    // form.
     digits: v.optional(
       v.pipe(
         v.number(),
@@ -174,6 +175,11 @@ export const observedCandidateSchema = v.pipe(
   ),
   v.check(
     (candidate) =>
+      candidate.target.by !== "code-boxes" || `${candidate.digits}` === candidate.target.value,
+    "A field located as a split code's boxes counts them",
+  ),
+  v.check(
+    (candidate) =>
       candidate.overlaid === undefined ||
       (candidate.role === "button" && candidate.label !== undefined),
     "A click layer is a button with a label",
@@ -200,7 +206,9 @@ export type ObservedCandidate = v.InferOutput<typeof observedCandidateSchema>;
  * Whether the executor would fill a TOTP code into this element (ADR 0013, the extension's
  * `acceptsSecret`): a fill-role input with `autocomplete="one-time-code"`, or a numeric,
  * tel or number input whose `maxlength` is 1 to 10. Observations omit lengths on number
- * inputs, so a number input counts only with the autocomplete hint. A select is never one,
+ * inputs, so a number input counts only with the autocomplete hint. The first box of a split
+ * code that says how many there are (`digits`) is one whatever it takes, as Steam's plain
+ * text boxes (ADR 0027 amendment of 2026-12-25). A select is never one,
  * whatever its `autocomplete` says, since no code is chosen from a list. A part of an
  * identifier split over several inputs (`split`, ADR 0089) is never one either, whatever
  * its type, as that rule is kept apart from a code's (owner, 2026-11-21), nor is an input of
@@ -211,6 +219,7 @@ export function isCodeField(candidate: ObservedCandidate): boolean {
   if (candidate.split !== undefined || candidate.characters !== undefined) return false;
   return (
     candidate.autocomplete === "one-time-code" ||
+    candidate.digits !== undefined ||
     ((candidate.inputMode === "numeric" ||
       candidate.role === "tel" ||
       candidate.role === "number") &&

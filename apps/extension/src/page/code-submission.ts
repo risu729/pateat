@@ -5,7 +5,15 @@ import { observedPath } from "../observation/path";
 import { autocompleteTokens, findTargets, visible } from "./targets";
 import { nodeProperty } from "./form-native";
 import { isHtmlElement, isNode, isShadowRoot } from "./node-kind";
-import { closestAcross, containsAcross, formOf, inputsOf, queryAll, treeOf } from "./shadow";
+import {
+  closestAcross,
+  containsAcross,
+  formOf,
+  inputsOf,
+  queryAll,
+  readingPage,
+  treeOf,
+} from "./shadow";
 
 export { visible };
 
@@ -53,7 +61,8 @@ export const unmarkedDigit = (input: HTMLInputElement) =>
  *
  * - 4 to 8 (`SPLIT_CODE_LENGTH`): the inputs of its form, or of no form when it has none,
  *   that `usable` accepts, the TOTP fill rule accepts and that take one character
- *   (`maxlength` 1); or
+ *   (`maxlength` 1), whether digits only or letters too (`boxInput`, ADR 0027 amendment
+ *   of 2026-12-25); or
  * - 6 to 8, when `first` shows no `maxlength` (ADR 0027 amendment of 2026-11-04, Notion's six
  *   inputs): every input of its form that the page's description shows as a fill field
  *   and that `usable` accepts, when each of them is an `unmarkedDigit` (ADR 0027
@@ -66,6 +75,14 @@ export const unmarkedDigit = (input: HTMLInputElement) =>
  * A `totp` or `sent-code` handler's code goes into them one digit per input.
  */
 export function splitCodeInputs(
+  first: HTMLInputElement,
+  length: number,
+  usable: (input: HTMLInputElement) => boolean,
+): HTMLInputElement[] | undefined {
+  return readingPage(() => readSplit(first, length, usable));
+}
+
+function readSplit(
   first: HTMLInputElement,
   length: number,
   usable: (input: HTMLInputElement) => boolean,
@@ -93,6 +110,13 @@ export function splitCodeInputs(
  * ({@link splitCodeInputs}, counting the inputs `usable` accepts), or undefined.
  */
 export function splitCodeOf(
+  input: HTMLInputElement,
+  usable: (input: HTMLInputElement) => boolean,
+): HTMLInputElement[] | undefined {
+  return readingPage(() => readSplitOf(input, usable));
+}
+
+function readSplitOf(
   input: HTMLInputElement,
   usable: (input: HTMLInputElement) => boolean,
 ): HTMLInputElement[] | undefined {

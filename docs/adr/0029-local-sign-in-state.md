@@ -2238,3 +2238,12 @@ The agent's proposal of only calling the result unknown was dropped after an
 independent review: another tab would have sent a wrong password again once the
 10 minutes were over. The cost is at most two more judged pages for a login that
 failed. Not checked on a real site yet.
+
+## Amendment 2026-12-25: boxes of a code with letters are S3
+
+S3 also reads 4 to 8 one-character text inputs that are every shown field of
+their form, as Steam's five boxes for a mailed code with letters
+([ADR 0027](0027-per-account-login-routes.md#amendment-2026-12-25-a-sent-code-with-letters-one-box-per-character),
+decided by an agent). Such a page read as neither signed in nor a sign-in step,
+so an undecided judge's answer could complete the login on it. It no longer
+does.

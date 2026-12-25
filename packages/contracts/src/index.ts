@@ -83,6 +83,7 @@ export {
   loginLabelTargetSchema,
   loginAccessibleNameTargetSchema,
   loginPasswordFormNameTargetSchema,
+  loginCodeBoxesTargetSchema,
   loginPasswordFormTextTargetSchema,
   loginFieldTargetSchema,
   loginTargetSchema,
