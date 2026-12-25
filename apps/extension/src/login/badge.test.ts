@@ -385,6 +385,28 @@ describe("page status", () => {
     });
   });
 
+  it("keeps the status of an error page until the login's result changes", async () => {
+    const h = harness();
+    const settled = { state: "reconciling", outcome: "unknown-submit" } as const;
+    // Nothing to note without a login.
+    h.badge.errorPage(tabId, 403);
+    expect(h.badge.status(tabId)).toBeUndefined();
+    h.badge.observe(attempt({ ...settled, settled: true }));
+    h.badge.errorPage(tabId, 403);
+    const status = { origin, login: { ...settled, errorPage: 403 } };
+    expect(h.badge.status(tabId)).toEqual(status);
+    await h.flush();
+    expect(await h.storage.getValue()).toMatchObject({ statuses: [[tabId, status]] });
+    // The end of the login's watch keeps it, and another page or result replaces it.
+    h.badge.observe(attempt({ outcome: "unknown-submit" }));
+    expect(h.badge.status(tabId)?.login).toMatchObject({ state: "blocked", errorPage: 403 });
+    h.badge.errorPage(tabId, undefined);
+    expect(h.badge.status(tabId)?.login).not.toHaveProperty("errorPage");
+    h.badge.errorPage(tabId, 503);
+    h.badge.observe(attempt({ state: "authenticated" }));
+    expect(h.badge.status(tabId)).toEqual({ origin, login: { state: "authenticated" } });
+  });
+
   it("keeps that the sign-in form still showed until the login's result changes", async () => {
     const h = harness();
     const settled = { state: "reconciling", outcome: "unknown-submit" } as const;

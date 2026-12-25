@@ -209,7 +209,9 @@ export function registerRequestClaimCases({
     expect(h.sync).toHaveBeenCalledTimes(1);
     expect(h.refresh).not.toHaveBeenCalled();
     // Claimed as any first page: the page is held for the retry window (ADR 0016).
-    expect(await h.generation.available("https://shop.example", "/")).toBe("sent");
+    expect(await h.generation.available("https://shop.example", "/", undefined, "entry")).toBe(
+      "sent",
+    );
     expect(await h.generation.generateEntry(entryRequest, sent)).toEqual({
       outcome: "skipped",
       reason: "sent",
@@ -236,9 +238,23 @@ export function registerRequestClaimCases({
       const h = setup(undefined, answer);
       expect(await h.generation.generateEntry(entryRequest)).toEqual(outcome);
       expect(h.sync).not.toHaveBeenCalled();
-      expect(await h.generation.available("https://shop.example", "/")).toBe(held);
+      expect(await h.generation.available("https://shop.example", "/", undefined, "entry")).toBe(
+        held,
+      );
     },
   );
+
+  it("claims an entry apart from the form of its path (ADR 0031 amendment of 2026-12-25)", async () => {
+    const h = setup();
+    await h.generation.generateEntry(entryRequest);
+    expect(await h.generation.available("https://shop.example", "/")).toBe(true);
+    // The kept claims are read again whole, with the entry's among them.
+    await h.generation.generate(request);
+    expect(await h.generation.available("https://shop.example", "/", undefined, "entry")).toBe(
+      "sent",
+    );
+    expect(await h.generation.available(observation.origin, observation.path)).toBe("sent");
+  });
 
   it("skips an entry page while no service is paired", async () => {
     const h = setup();

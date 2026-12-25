@@ -193,6 +193,55 @@ describe("codes sent to the person (ADR 0092)", () => {
       expect(logged).not.toContain(secret);
   }, 10_000);
 
+  it("does so before the click that only goes on, as with an address alone (#2292)", async () => {
+    fake.state.present = new Set(["username", "login"]);
+    onClick({ login: toCode, confirm: toHome });
+    const { waits } = codeWaits();
+    const h = harness({}, { username: true, passkeys: noPasskey, codeWaits: waits });
+    const button = { path: "/signin", target: target("login") };
+    h.recipes.recipe.mockResolvedValue(
+      parseLoginRecipe({
+        ...unlearned,
+        slots: ["username"],
+        steps: [
+          {
+            kind: "fill",
+            path: "/signin",
+            fields: [{ slot: "username", target: target("username") }],
+            effect: "prepare",
+          },
+          { kind: "click", ...button, purpose: "advance" },
+        ],
+        sent: button,
+        completion: home,
+        handlers: [sentHandler],
+      }),
+    );
+    expect(await h.hello()).toEqual({ ok: true });
+    await vi.waitFor(() => expect(status()).toMatchObject([{ state: "authenticated" }]), {
+      timeout: 6_000,
+    });
+    expect(waits.clicksAtRegister).toEqual([0]);
+    expect(codeFills()).toEqual([{ slot: "sent-code", value: "482913", secret: "otp" }]);
+  }, 10_000);
+
+  it("still clicks when the service never answers the registration", async () => {
+    vi.useFakeTimers();
+    onClick({ login: toCode });
+    const { waits } = codeWaits();
+    waits.registerCodeWait.mockImplementation(
+      () =>
+        new Promise((resolve) =>
+          setTimeout(() => resolve({ kind: "failed", error: "unreachable" }), 15_000),
+        ),
+    );
+    const h = harness({}, { passkeys: noPasskey, codeWaits: waits });
+    h.recipes.recipe.mockResolvedValue(sent);
+    expect(await h.hello()).toEqual({ ok: true });
+    await until(() => clicks("login") === 1);
+    expect(waits.registerCodeWait).toHaveBeenCalled();
+  });
+
   it("types a TOTP instead on the same input when the page does not say a code was sent", async () => {
     // Luma's page: one input for an authenticator code or an emailed one.
     const totpHandler = { ...sentHandler, kind: "totp" as const };

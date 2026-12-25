@@ -158,6 +158,18 @@ function cellHeaderText(input: Element, keys?: ReadonlySet<Element>): string | u
 }
 
 /**
+ * The text the page itself ties to an input: its `aria-labelledby`, `aria-label` or `label`
+ * elements, never a text that only stands near it, as {@link fieldLabel} also reads.
+ */
+export function ownLabel(input: HTMLInputElement): string {
+  return (
+    referencedText(input, idList(input, "aria-labelledby")) ??
+    uncutText(input.getAttribute("aria-label")) ??
+    [...(input.labels ?? [])].map((label) => renderedText(label, rawLimit) ?? "").join(" ")
+  );
+}
+
+/**
  * A field's label: its `aria-labelledby` text, `aria-label`, `<label>` text, the nearby
  * text that labels it by layout, its `title`, or else the header of its table cell or
  * definition ({@link cellHeaderText}), in that order. The keys of a page's

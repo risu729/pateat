@@ -1,5 +1,6 @@
 import {
   codeDestinationRefusal,
+  codeInputByName,
   detailFieldInputs,
   detailInputRefusal,
   extendsRecipe,
@@ -14,6 +15,7 @@ import {
   namesAuthenticatorChoice,
   namesPasswordChoice,
   passwordVariants,
+  identifierOnlyButton,
   recipeHasRoute,
   refillsLoginSlot,
   replacesClick,
@@ -576,10 +578,21 @@ export function addHandler(
     const fills = routeFillTargets(base, "password");
     // A split code's other inputs are filled too.
     const filled = (splitCodeInputs(page, field) ?? [field]).map((input) => input.target);
+    // A site may give its code input the locator of a sign-in field, as Visit Japan Web does
+    // on the same path (ADR 0029 amendment of 2026-12-25). It is taken only when it names
+    // itself a code's, and with a button that no step of the route presses there: the
+    // sign-in form then never shows as the code's page. A field filled on another path alone
+    // stays refused, as the extension looks for the route's fields on the handler's own.
+    const here = routeTargets(base, page.path);
+    const swapped =
+      codeInputByName(field) &&
+      target !== undefined &&
+      !here.some((element) => sameTarget(element, target));
+    const taken = swapped
+      ? fills.filter((fill) => !here.some((element) => sameTarget(element, fill)))
+      : [...fills, ...here];
     if (
-      [...fills, ...routeTargets(base, page.path), ...others].some((element) =>
-        filled.some((input) => sameTarget(element, input)),
-      ) ||
+      [...taken, ...others].some((element) => filled.some((input) => sameTarget(element, input))) ||
       (target !== undefined &&
         [
           ...fills,
@@ -589,8 +602,12 @@ export function addHandler(
     )
       return { ok: false, reason: "step-target" };
   }
+  // A Continue known only to go on, whose next page says that a link was sent, is the button
+  // that sends it (ADR 0092 amendment of 2026-12-25).
+  const sent = handler.kind === "link" ? identifierOnlyButton(base) : undefined;
   const recipe = v.safeParse(loginRecipeSchema, {
     ...base,
+    ...(sent ? { sent } : {}),
     revision: base.revision + 1,
     handlers: [...handlers, { ...handler, path: page.path }],
   });

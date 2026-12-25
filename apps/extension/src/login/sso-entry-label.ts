@@ -144,6 +144,30 @@ export function idpNames(input: {
   return { names, labels: [...labels] };
 }
 
+/**
+ * Whether a bracket method's label is, as a whole, the registrable label of the origin of a
+ * saved account, as `GitHub` is of `https://github.com` (owner, 2026-12-25, ADR 0085,
+ * #2052). Never by an item's name or a part of the label; nor for the page's own site, a
+ * short or generic word, a page other than HTTPS on its own port, or a host below a suffix
+ * whose names anyone may register, as `github.io`.
+ */
+export function labelIsOrigin(label: string, origin: string, pageOrigin: string): boolean {
+  const host = URL.parse(origin);
+  if (
+    host?.protocol !== "https:" ||
+    host.port ||
+    parse(origin, { allowPrivateDomains: true }).isPrivate
+  )
+    return false;
+  const site = joinedWords(registrable(origin) ?? "");
+  return (
+    site !== "" &&
+    site === joinedWords(label) &&
+    specific([site]) &&
+    site !== joinedWords(registrable(pageOrigin) ?? "")
+  );
+}
+
 const contains = (words: string[], name: string[]) =>
   name.length > 0 &&
   words.some((_, start) => name.every((word, offset) => words[start + offset] === word));
@@ -205,6 +229,21 @@ export function labeledEntry<Entry extends { label: string }>(
     ? undefined
     : named[0];
 }
+
+/** Words of a control that signs in, on the page of a login. */
+const SIGNS_IN_HERE =
+  /\b(?:sign[ -]?in|log[ -]?in|continue)\b|ログイン|サインイン|ログオン|続ける|登录|登入|로그인/iu;
+/** Words of a control that manages an account already signed in, or ends its session. */
+const SIGNED_IN =
+  /\b(?:sign[ -]?out|log[ -]?(?:out|off)|disconnect|unlink|remove|revoke|import)\b|ログアウト|サインアウト|ログオフ|解除/iu;
+/**
+ * Whether the `texts` of a page's controls say that it is one to sign in at: one signs in,
+ * and none signs out or manages a connected account. A provider's button may say only its
+ * name, as Findy's "GitHub", and so may one of a signed-in account's settings.
+ */
+export const signInPage = (texts: readonly string[]) =>
+  texts.some((text) => SIGNS_IN_HERE.test(text.normalize("NFKC"))) &&
+  !texts.some((text) => SIGNED_IN.test(text.normalize("NFKC")));
 
 /** Words that make a control a way to sign in, whatever else it says. */
 const SIGNS_IN =

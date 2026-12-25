@@ -715,6 +715,8 @@ export default defineBackground(() => {
     movedLogin: login.movedLogin,
     // ADR 0029: the login logs whether the page asked for a passkey after a step.
     requested: login.passkeyRequested,
+    // ADR 0034 amendment of 2026-12-25: a login whose click led to no request goes on.
+    asked: login.passkeyAsked,
     // ADR 0022: a login whose tab moves to a quiet page after an answer completes.
     answered: passkeyAnswered,
     // ADR 0035: a re-verification after Pateat's login in the tab is handed on.

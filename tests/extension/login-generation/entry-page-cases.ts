@@ -14,12 +14,14 @@ export function registerEntryPages({
   connect,
   username,
 }: EntryPageContext): void {
-  for (const { name, loginPage } of [
-    { name: "login page", loginPage: "/sign-in" },
+  for (const { name, loginPage, control } of [
+    { name: "login page", loginPage: "/sign-in", control: "link" },
+    // Microsoft's account page opens its login page by a button (#2350).
+    { name: "login page", loginPage: "/sign-in", control: "button" },
     // The login page asks for the account alone, by an input named only `login` (ADR 0016).
-    { name: "identifier page", loginPage: "/identifier" },
+    { name: "identifier page", loginPage: "/identifier", control: "link" },
   ])
-    test(`a page that sent the visitor to sign in first presses its Login link to the ${name} (ADR 0031)`, async () => {
+    test(`a page that sent the visitor to sign in first presses its Login ${control} to the ${name} (ADR 0031)`, async () => {
       // The entry page waits for a sign-in input until its DOM is quiet before it is sent,
       // and an identifier page waits again (ADR 0057).
       test.setTimeout(loginPage === "/sign-in" ? 90_000 : 120_000);
@@ -35,13 +37,18 @@ export function registerEntryPages({
             const browser = await open();
             await serveSite(browser.context, fixture);
             const runId = loginPage === "/sign-in" ? fixture.createRun() : undefined;
+            const loginUrl = `${site}${runId ? `/sign-in?runId=${runId}` : "/identifier?login"}`;
             await browser.context.route(`${top}/**`, (route) =>
               route.fulfill({
                 contentType: "text/html",
                 body: `<!doctype html><html lang="en"><head><title>Synthetic art</title></head><body>
               <header>
                 <a href="${site}/signup">Create account</a>
-                <a href="${site}${runId ? `/sign-in?runId=${runId}` : "/identifier?login"}">Login</a>
+                ${
+                  control === "link"
+                    ? `<a href="${loginUrl}">Login</a>`
+                    : `<button type="button" onclick="location.href = '${loginUrl}'">Login</button>`
+                }
                 <a href="https://other-site.test/oauth">Continue with Other</a>
               </header>
               <main><h1>Synthetic art</h1><p>Sign in to see your bookmarks.</p></main>
@@ -52,7 +59,7 @@ export function registerEntryPages({
 
             const page = await browser.context.newPage();
             await page.goto(`${top}/en/?return_to=%2Fbookmarks`);
-            // The entry page is sent, its Login link pressed, and the login page it leads to is
+            // The entry page is sent, its Login control pressed, and the login page it leads to is
             // generated and logs in.
             await expect(page.locator("#signed-in")).toBeVisible({
               timeout: runId ? 60_000 : 90_000,
@@ -102,6 +109,122 @@ export function registerEntryPages({
               ]),
             );
             expect([...new Set(externalRequests)].sort()).toEqual(["https://127.0.0.1", site, top]);
+          },
+          { args: ["--ignore-certificate-errors"] },
+        );
+      } finally {
+        await service.close();
+        await fixture.close();
+      }
+    });
+
+  for (const { name, stored, query, tasks } of [
+    {
+      name: "a page whose recipe is for that form, though its URL names no path",
+      stored: true,
+      query: "",
+      tasks: ["entry", "judge-sign-in"],
+    },
+    {
+      name: "a page that sent the visitor to sign in, whose form is generated then",
+      stored: false,
+      query: "&return_to=%2Fbookmarks",
+      tasks: ["entry", "generate", "judge-sign-in"],
+    },
+  ])
+    test(`a button that opens the sign-in form in place is pressed on ${name} (ADR 0031, amended 2026-12-25)`, async () => {
+      test.setTimeout(90_000);
+      const fixture = await startLoginFixture(0, { password, accountName: username });
+      const claude = syntheticClaude();
+      const service = await startSyncService({ claude: claude.answer });
+      try {
+        await withVaultProfile(
+          async (open) => {
+            const browser = await open();
+            await serveSite(browser.context, fixture);
+            // The sign-in page shows only its buttons until "Login" is pressed, as JetBrains
+            // Account's shows "Continue with email" (#2350).
+            await browser.context.route(`${site}/sign-in?**`, async (route) => {
+              const { pathname, search } = new URL(route.request().url());
+              const response = await route.fetch({ url: `${fixture.origin}${pathname}${search}` });
+              const body = (await response.text()).replace(
+                "</body>",
+                `<main id="ways"><button type="button">Create account</button>
+                <button class="email-way" type="button">Login</button></main>
+                <script>{
+                  const form = document.querySelector("form");
+                  const place = document.createComment("form");
+                  form.replaceWith(place);
+                  document.querySelector(".email-way").addEventListener("click", () => {
+                    document.querySelector("#ways").remove();
+                    place.replaceWith(form);
+                  });
+                }</script></body>`,
+              );
+              await route.fulfill({ response, body });
+            });
+            if (stored) {
+              const createdAt = Date.UTC(2026, 11, 1);
+              const recipe = {
+                version: 1,
+                id: "synthetic-form",
+                revision: 1,
+                origin: site,
+                layouts: [
+                  {
+                    key: String(createdAt),
+                    createdAt,
+                    pageKind: "sign-in",
+                    slots: ["password"],
+                    steps: [
+                      {
+                        kind: "fill",
+                        path: "/sign-in",
+                        fields: [{ slot: "password", target: { by: "id", value: "password" } }],
+                      },
+                      {
+                        kind: "click",
+                        path: "/sign-in",
+                        target: { by: "id", value: "login" },
+                        purpose: "submit",
+                      },
+                    ],
+                    maxSubmissions: 1,
+                  },
+                ],
+              };
+              const published = await service.request(`/v1/recipes/${recipe.id}`, {
+                method: "PUT",
+                body: { version: 1, expectedRevision: 0, state: "active", recipe },
+              });
+              expect(published.status).toBe(200);
+            }
+            const options = await connect(browser, service);
+
+            const runId = fixture.createRun();
+            const page = await browser.context.newPage();
+            await page.goto(`${site}/sign-in?runId=${runId}${query}`);
+            await expect(page.locator("#signed-in")).toBeVisible({ timeout: 60_000 });
+            expect(fixture.evidence(runId)).toMatchObject({ posts: 1, allMatched: true });
+            await expect
+              .poll(() => send(options, { version: 1, type: "login.probe.status" }), {
+                timeout: SETTLE_MS,
+              })
+              .toMatchObject({ attempts: [{ state: "authenticated", account: { origin: site } }] });
+            expect(claude.prompts.map((prompt) => prompt.task)).toEqual(tasks);
+            // The path keeps the button beside its form, each under an ID of its own.
+            const { changes } = (await (await service.request("/v1/recipes")).json()) as {
+              changes: { recipe?: { id: string; entry?: unknown; layouts?: unknown[] } }[];
+            };
+            expect(new Set(changes.map((change) => change.recipe?.id)).size).toBe(2);
+            expect(changes.map((change) => change.recipe)).toEqual(
+              expect.arrayContaining([
+                expect.objectContaining({
+                  entry: { path: "/sign-in", target: { by: "text", value: "Login" } },
+                }),
+                expect.objectContaining({ layouts: expect.any(Array) }),
+              ]),
+            );
           },
           { args: ["--ignore-certificate-errors"] },
         );

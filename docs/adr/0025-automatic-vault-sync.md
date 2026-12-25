@@ -28,6 +28,9 @@ waits is logged
 Amended on 2026-12-11 by an agent fixing that issue, which the owner asked to
 have handled: past the two-minute limit, pages no longer keep a replacement out
 ([amendment](#amendment-2026-12-11-past-the-limit-a-replacement-keeps-new-pages-out)).
+Amended on 2026-12-25 (owner, 09:09 UTC): a login goes on without a saved
+default whose item is gone from the vault
+([amendment](#amendment-2026-12-25-a-saved-default-whose-item-is-gone)).
 
 Date: 2026-10-11
 
@@ -169,7 +172,12 @@ refusals count, and only for a fresh attempt, not a resumed one or the page
 after an account switch: without a saved default, no eligible item's URI rules
 match the page (`default-not-set` with live URI matching), and a saved default's
 item no longer matches the page (`item-origin-mismatch`). The reported reasons
-stay the same.
+stay the same. Since 2026-12-25 a third counts: a saved default's item that is
+not in the vault here (`item-missing`,
+[#2345](https://github.com/risu729/pateat/issues/2345)), which another device
+may have added since; an agent's choice. The
+[amendment below](#amendment-2026-12-25-a-saved-default-whose-item-is-gone) adds
+two more.
 
 - The refusal asks for a check of each connection last checked at least ten
   seconds ago, counted from the same stored check time as every other check. A
@@ -449,6 +457,48 @@ Before the limit nothing changes.
 - A page or request that never leaves the vault still keeps every change out.
   The first such deferral of a run is logged at info with its `heldMs`; the
   later ones, with a growing `heldMs`, only with debug logging on.
+
+## Amendment 2026-12-25: a saved default whose item is gone
+
+Status: decided by the owner on 2026-12-25 at 09:09 UTC, on a card that asked
+whether Pateat logs in by itself with the one account left when the saved
+account's item is not found in the vault: "log in automatically with the one
+that is left". The rest is an agent's choice, reviewed by a second agent.
+
+A site default names one vault item. After that item was deleted, every login of
+the site was refused, on every visit, although another account of the site was
+in the vault ([#2345](https://github.com/risu729/pateat/issues/2345)).
+
+A saved default whose vault is open on this device and does not hold its item,
+or holds it in the trash or archived, now counts as no default. The rules for a
+site without one apply ([ADR 0013](0013-service-held-recipes-and-settings.md)):
+the only matching account logs in, and among several the popup asks. When none
+matches, the refusal stays `item-missing`. The lists of a paused site and of a
+tab that asks leave the lost item out, and a choice the popup already offers
+stays while the vault is locked.
+
+- The saved default is neither deleted nor replaced by itself. A vault that is
+  behind cannot tell a deleted item from one another device just added, so an
+  automatic login logs `default-kept` and saves nothing. A pick in the popup
+  that is made the default replaces it, as it replaces any other.
+- Because the vault may be behind, a page with a recipe that asks among several
+  accounts for this reason (`account-ambiguous` with the detail
+  `default-item-gone`) asks for a vault check too, as one without a match does.
+  With one account left the login does not wait for a check. A device whose
+  vault is behind may then log in with the older account: normally until the
+  next check, which runs every five minutes, but for as long as its vault cannot
+  sync, as offline or once its Bitwarden sign-in expired, while its settings
+  still do. A limit on the vault's age was considered and left out, since it
+  would refuse every such login on a device whose vault rarely syncs.
+- An item the vault holds but this device cannot read
+  ([ADR 0006](0006-atomic-local-vault-cache.md)) is not gone, so no login starts
+  with another account by itself, and a tab that asks lists the others without
+  filling one. The login is refused as `item-unreadable`, and the popup says so.
+  The catalog lists these items' IDs (`unreadableItemIds`) for this.
+- Nothing changes while the vault cannot tell: it is locked or unavailable, the
+  first settings sync has not finished, or the account is not connected here.
+- A managed browser ([ADR 0093](0093-recludat-managed-vault.md)) keeps refusing
+  such a login: an agent must not end up in another account than the saved one.
 
 ## Sources
 

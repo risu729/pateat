@@ -15,6 +15,7 @@ export {
 export {
   ATTEMPT_WINDOW_MS,
   attemptWindow,
+  generatedEntryRecipeId,
   generatedRecipeId,
   JUDGEMENTS_PER_RECIPE_DAY,
   MIN_GENERATION_RECIPE_ROOM_BYTES,

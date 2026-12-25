@@ -28,6 +28,8 @@ import {
   NOTED_KEY,
   RELOGINS_KEY,
   CODE_STARTS_KEY,
+  IDENTIFIER_STARTS_KEY,
+  identifierStartSchema,
   DETAIL_OFFERS_KEY,
   PENDING_DETAILS_KEY,
   REFUSED_PROPOSALS_KEY,
@@ -65,13 +67,16 @@ import { clearChoice, revive } from "./choice";
 import { type Sender } from "./types";
 import { endManual } from "./manual-scope";
 import { linkOfferMoved } from "./link-offer";
+import { identifierStartKey } from "./identifier-start";
 import { reloginLimited } from "./relogin";
 import {
   passkeyReverification,
+  passkeyAsked,
   passkeyRequested,
   passkeyAnswered,
   conditionalRequest,
 } from "./passkey";
+import { openedElsewhere } from "./passkey-unasked";
 import type { Runtime } from "./state";
 import { explicitlyPicked, pagePermission, signInPermission } from "./page-permission";
 import { createRuntimeState } from "./state";
@@ -197,6 +202,8 @@ export function createLoginRuntime(settings: SettingsRuntime, options: LoginRunt
       documentId?: string,
       named?: boolean,
     ) => passkeyReverification(rt, tabId, siteOrigin, documentId, named),
+    passkeyAsked: (tabId: number, siteOrigin: string, prompts: boolean) =>
+      passkeyAsked(rt, tabId, siteOrigin, prompts),
     passkeyRequested: (tabId: number, siteOrigin: string) =>
       passkeyRequested(rt, tabId, siteOrigin),
     passkeyAnswered: (
@@ -300,6 +307,7 @@ function startRuntime(rt: Runtime) {
       NOTED_KEY,
       RELOGINS_KEY,
       CODE_STARTS_KEY,
+      IDENTIFIER_STARTS_KEY,
       DETAIL_OFFERS_KEY,
       PENDING_DETAILS_KEY,
       REFUSED_PROPOSALS_KEY,
@@ -370,6 +378,13 @@ function startRuntime(rt: Runtime) {
     if (codes.success)
       for (const entry of codes.output)
         rt.codeStarts.set(reloginKey(entry.site, entry.incognito), entry);
+    const identifiers = v.safeParse(
+      v.pipe(v.array(identifierStartSchema), v.maxLength(256)),
+      stored[IDENTIFIER_STARTS_KEY] ?? [],
+    );
+    if (identifiers.success)
+      for (const entry of identifiers.output)
+        rt.identifierStarts.set(identifierStartKey(entry), entry);
     const logged = v.safeParse(
       v.pipe(v.array(v.tuple([v.string(), v.array(v.string())])), v.maxLength(256)),
       stored[NOTED_KEY] ?? [],
@@ -498,6 +513,14 @@ function startRuntime(rt: Runtime) {
 
   installSsoLifecycle(rt);
   browser.tabs.onRemoved.addListener((tabId) => forgetTab(rt, tabId, true));
+  // A tab or popup window opened meanwhile may ask for the passkey itself (ADR 0034). Chrome
+  // names no opener for a popup window, so one counts for each tab with a login.
+  browser.tabs.onCreated?.addListener((tab) => {
+    if (tab.openerTabId !== undefined) openedElsewhere(rt, tab.openerTabId);
+  });
+  browser.windows?.onCreated?.addListener((opened) => {
+    if (opened.type === "popup") for (const tabId of rt.attempts.keys()) openedElsewhere(rt, tabId);
+  });
 
   // A top-level navigation ends a pending one-time request at once (ADR 0088). Checked
   // only when the page next reported, a page restored from the back/forward cache with its

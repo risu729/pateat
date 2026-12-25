@@ -229,6 +229,12 @@ export const commandSchema = v.variant("type", [
      * reports them as `siblingsBefore`, in this order.
      */
     siblings: v.optional(v.pipe(v.array(inPlaceNextSchema), v.maxLength(2))),
+    /**
+     * With the press of a page's passkey button that the login may go on from without a
+     * passkey (ADR 0034 amendment of 2026-12-25): the page's registrable site, whose
+     * answers to the page's scripts are followed from the press on (`login.responses`).
+     */
+    responses: v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(253))),
   }),
   v.strictObject({
     version: v.literal(1),
@@ -447,8 +453,15 @@ export const commandSchema = v.variant("type", [
     target: v.optional(loginFieldTargetSchema),
     timeoutMs: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(SENT_CODE_WATCH_MAX_MS)),
   }),
+  /**
+   * How long the page's scripts have been without an answer of their own site since one came
+   * back with an HTTP error after the press (`responses`).
+   */
+  v.strictObject({ version: v.literal(1), type: v.literal("login.responses"), token: id }),
   /** The document's title, which a wait for a code sent to the person sends (ADR 0092). */
   v.strictObject({ version: v.literal(1), type: v.literal("login.title"), token: id }),
+  /** Lists the hosts the page's terms and privacy links lead to (ADR 0092, 2026-12-25). */
+  v.strictObject({ version: v.literal(1), type: v.literal("login.terms.hosts"), token: id }),
   /** Lists the hosts the page's URL and its links name (ADR 0031). */
   v.strictObject({ version: v.literal(1), type: v.literal("login.entry.hosts"), token: id }),
   /**
@@ -463,15 +476,16 @@ export const commandSchema = v.variant("type", [
     timeoutMs: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(LOGIN_STEP_WAIT_MS)),
   }),
   /**
-   * Presses the entry link the worker checked, only while the page's URL is still `url`,
-   * the target still names exactly that one link and its `href` is still `href` (ADR 0031).
+   * Presses the entry the worker checked, only while the page's URL is still `url` and the
+   * target still names exactly one element: a link whose `href` is still `href`, or, without
+   * `href`, a button (ADR 0031).
    */
   v.strictObject({
     version: v.literal(1),
     type: v.literal("login.entry.press"),
     token: id,
     target: loginTargetSchema,
-    href,
+    href: v.optional(href),
     url: href,
   }),
   /**
@@ -511,12 +525,15 @@ export const commandSchema = v.variant("type", [
   }),
   /**
    * Waits up to `timeoutMs` on the page after an entry press for a sign-in input or one of
-   * `starts` ready, then reports those and whether a sign-up form shows (ADR 0031).
+   * `starts` ready, then reports those and whether a sign-up form shows (ADR 0031). With
+   * `pressed`, asks the pressed document itself, only while its URL is still that one: an
+   * input for an identifier the page showed beside others before the press does not count.
    */
   v.strictObject({
     version: v.literal(1),
     type: v.literal("login.entry.check"),
     token: id,
+    pressed: v.optional(v.strictObject({ url: href })),
     starts: v.pipe(v.array(loginReadinessSchema), v.maxLength(32)),
     timeoutMs: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(LOGIN_STEP_WAIT_MS)),
   }),
@@ -545,6 +562,11 @@ export const commandSchema = v.variant("type", [
     fields: v.optional(v.pipe(v.array(loginTargetSchema), v.maxLength(24))),
     /** The login's sign-in inputs, which are not a code step's though one may look like it. */
     own: v.optional(v.pipe(v.array(loginTargetSchema), v.maxLength(24))),
+    /**
+     * The same inputs, on a page that shows none of them as a sign-in's. An input one finds
+     * there that names itself a code's asks for the code (ADR 0029 amendment of 2026-12-25).
+     */
+    swapped: v.optional(v.pipe(v.array(loginTargetSchema), v.maxLength(24))),
     /**
      * Reads the page once its document has loaded, waiting for its `load` event at most
      * this many milliseconds (ADR 0029, amended 2026-11-03; ADR 0082).

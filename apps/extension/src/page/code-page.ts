@@ -1,5 +1,6 @@
 import { nearCodeHeadings } from "../observation/extract-near-text";
 import { codeFieldSource } from "./code-source";
+import { readingPage } from "./shadow";
 import { shownCodeInputs } from "./sign-in-state";
 import { autocompleteTokens } from "./targets";
 
@@ -12,8 +13,10 @@ import { autocompleteTokens } from "./targets";
  * Only the digest leaves this function, never a text or a value of the page.
  */
 export async function codePageDigest(document: Document): Promise<string> {
-  const [field] = shownCodeInputs(document);
-  const read = field ? [codeFieldSource(field) ?? "", ...nearCodeHeadings(field)] : null;
+  const read = readingPage(() => {
+    const [field] = shownCodeInputs(document);
+    return field ? [codeFieldSource(field) ?? "", ...nearCodeHeadings(field)] : null;
+  });
   const digest = await crypto.subtle.digest(
     "SHA-256",
     new TextEncoder().encode(JSON.stringify(read)),
@@ -38,6 +41,6 @@ export function saysCodeSent(document: Document): boolean {
   const marked = inputs.filter((input) => autocompleteTokens(input).includes("one-time-code"));
   const short = inputs.filter((input) => input.maxLength <= codeLength);
   const read = marked.length ? marked : short.length ? short : inputs;
-  const sources = new Set(read.map(codeFieldSource));
+  const sources = new Set(read.map((input) => codeFieldSource(input)));
   return sources.has("sent") && !sources.has("authenticator");
 }

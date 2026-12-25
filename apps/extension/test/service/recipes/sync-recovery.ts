@@ -93,8 +93,11 @@ export function registerSyncRecoveryCases({
     expect(transport.recipeChanges.mock.calls.map(([, , cursor]) => cursor)).toEqual([1, 2, 1, 2]);
   });
 
+  // Three syncs of 5,000 changes against a full cache: well under a second alone, but up to
+  // 5.6 s with coverage on a CI runner that runs the other suites beside it.
   it.each(["shrinks", "revocations"] as const)(
     "continues %s beyond 50 pages across worker restarts with an exactly full old cache",
+    { timeout: 30_000 },
     async (reducing) => {
       const stored = exactCache();
       const shrunk = stored.recipes.map((held) => recipe(held.id, "/login", 3));

@@ -7,7 +7,7 @@ import { html } from "./login-html";
  * step before now and the next four, so a page served now still takes the code an
  * authenticator shows when a login fills it a minute or two later.
  */
-function totpCodes(secret: string, now = Date.now()): string[] {
+export function totpCodes(secret: string, now = Date.now()): string[] {
   const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
   let bits = "";
   for (const character of secret) bits += alphabet.indexOf(character).toString(2).padStart(5, "0");

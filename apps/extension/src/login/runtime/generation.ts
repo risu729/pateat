@@ -439,7 +439,7 @@ export async function generateFor(
 }
 
 /**
- * After a refusal because no vault item matches, a vault check may bring the item from
+ * After a refusal because no vault item matches, or the saved account's is missing, a vault check may bring the item from
  * another device. Once a check applied a new snapshot in time, only the refused document
  * is asked to announce again, and only while it is still that refused document.
  */

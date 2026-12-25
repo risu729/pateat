@@ -268,6 +268,11 @@ presses the page's passkey button, a `passkey` handler known or learned there,
 before it types the password or a code, and a page that shows that button again
 after its press gets no other method.
 
+Amended on 2026-12-25 (chosen by an agent, see
+[below](#amendment-2026-12-25-a-sentence-far-from-the-codes-field)): a sentence
+that states that a code was sent is read, and sent to the judge, from farther
+away than the six parents of the code's field.
+
 Date: 2026-10-11
 
 ## Context
@@ -363,9 +368,11 @@ UTC).
 
    If none fits, the login stops with `no-route`. A login on the `passkey` route
    that reaches no signed-in page ends `challenge`; it never falls back to
-   typing the password. The `passkey` route that answers the page's own request
-   on a recipe without a passkey button is the exception
-   ([ADR 0034](0034-answer-page-passkey-requests.md)).
+   typing the password. Two exceptions are in
+   [ADR 0034](0034-answer-page-passkey-requests.md): the `passkey` route that
+   answers the page's own request on a recipe without a passkey button, and a
+   press of the button that led to no passkey request at all
+   ([amendment of 2026-12-25](0034-answer-page-passkey-requests.md#amendment-a-button-that-leads-to-no-request-2026-12-25)).
 
 2. **The start is detected** by watching the first element of every route,
    without reading the vault, as today for one first step.
@@ -792,7 +799,8 @@ without a new owner decision:
   keeps one handler per kind and path, and both elements count wherever a
   handler target counts: the account switch, the completion and the `passkey`
   route may not reuse either. Its field is never an element a route step uses on
-  its path.
+  its path, but for a code's input that has a sign-in field's locator
+  ([ADR 0029 amendment of 2026-12-25](0029-local-sign-in-state.md#amendment-2026-12-25-a-code-input-with-a-sign-in-fields-locator)).
 - **Learning a `totp` handler.** The judge answers a code page with an optional
   `code` (`field`, `submit`, `source`: `authenticator-app`, `sms`, `email`,
   `other` or `unknown`); it says `sms` or `email` when the page says the code
@@ -809,17 +817,19 @@ without a new owner decision:
   any other code answer is dropped silently, so the page ends `challenge` and
   stores nothing. The service checks the field and button again with the same
   rule (`not-code-field`), then against the stored recipe: the field may be no
-  field a route fills, no route step target on the path and no other handler's
-  element there, and the button no route fill field, the `passkey` route's
-  button, the switch, rejection, completion or another handler's element. The
-  button may be the `password` route's submit button on that path, as on a page
-  that asks for the code in the sign-in form after the password. A page that
-  offers both a security key and an authenticator code gets both handlers in the
-  same next revision. The service logs which handler kinds it kept or dropped
-  and why, without elements or values. A judged completion is refused on a page
-  of a `totp` handler's path that shows its code field, as on the sign-in page,
-  and generation maps a one-time-code slot only to an input the TOTP fill rule
-  accepts.
+  field a route fills, no route step target on the path (but for a code's input
+  that has a sign-in field's locator,
+  [ADR 0029 amendment of 2026-12-25](0029-local-sign-in-state.md#amendment-2026-12-25-a-code-input-with-a-sign-in-fields-locator))
+  and no other handler's element there, and the button no route fill field, the
+  `passkey` route's button, the switch, rejection, completion or another
+  handler's element. The button may be the `password` route's submit button on
+  that path, as on a page that asks for the code in the sign-in form after the
+  password. A page that offers both a security key and an authenticator code
+  gets both handlers in the same next revision. The service logs which handler
+  kinds it kept or dropped and why, without elements or values. A judged
+  completion is refused on a page of a `totp` handler's path that shows its code
+  field, as on the sign-in page, and generation maps a one-time-code slot only
+  to an input the TOTP fill rule accepts.
 - **Text near the code field** (owner decision, 2026-10-12 22:04 UTC). On
   Resend's code page the sentence that asks for the authenticator app's code is
   a plain `span` outside the form, tied to no input, so the judge saw no source
@@ -994,23 +1004,23 @@ without a new owner decision:
   The handler's field is the first of them in page order, whichever one the
   judge names; the prompt asks for the first. The service checks the same rule,
   and refuses the handler when any of the inputs is an element a route step uses
-  on its path (`step-target`). When the code's length equals the number of the
-  form's shown, writable inputs with `maxlength` 1 that the TOTP fill rule
-  accepts, that field first, the code goes in one digit per input, in order,
-  each with its own `input` and `change` event, and the code counts as typed
-  with its last digit. Each input is checked again just before its digit, since
-  the page may change it after an earlier one; an input that no longer takes a
-  digit under the fill rule stops the fill without a click (`field-changed`).
-  What the page does to the button or the form's busy indicators before the last
-  digit, such as disabling Verify while the code is partial, is not a sign of a
-  submission. The submission watch and the single click then work as for one
-  input, and the alert and invalid-mark check covers every digit's input. When
-  the number does not match, the fill is refused as before (`value-mismatch`).
-  Not covered: inputs disabled until the previous digit is in, which are refused
-  (`value-mismatch`), inputs without `maxlength` 1 or without a numeric, `tel`
-  or `one-time-code` hint and a code split across forms, which end `challenge`
-  as before, and a page that reads the digits only from key events or a paste,
-  which does not see the code.
+  on its path (`step-target`, with the exception above). When the code's length
+  equals the number of the form's shown, writable inputs with `maxlength` 1 that
+  the TOTP fill rule accepts, that field first, the code goes in one digit per
+  input, in order, each with its own `input` and `change` event, and the code
+  counts as typed with its last digit. Each input is checked again just before
+  its digit, since the page may change it after an earlier one; an input that no
+  longer takes a digit under the fill rule stops the fill without a click
+  (`field-changed`). What the page does to the button or the form's busy
+  indicators before the last digit, such as disabling Verify while the code is
+  partial, is not a sign of a submission. The submission watch and the single
+  click then work as for one input, and the alert and invalid-mark check covers
+  every digit's input. When the number does not match, the fill is refused as
+  before (`value-mismatch`). Not covered: inputs disabled until the previous
+  digit is in, which are refused (`value-mismatch`), inputs without `maxlength`
+  1 or without a numeric, `tel` or `one-time-code` hint and a code split across
+  forms, which end `challenge` as before, and a page that reads the digits only
+  from key events or a paste, which does not see the code.
 - **Known limitation: a wrong code on the same document.** A code page that
   shows the form again in the same document after a wrong code keeps the clicked
   button, so the login holds for two minutes before it ends `challenge`, as the
@@ -3020,9 +3030,11 @@ judged without them, answered `unclear`, and no handler was learned.
 - **The locator.** `{ "by": "code-boxes", "value": "5" }` names the first input
   of the page's only code split into that many one-character inputs. It is the
   last choice for a judged page's first box; two such codes of one length are
-  ambiguous. Numeric boxes that nothing names lastingly get it too, but not
-  `type="number"` ones, whose length the description never shows. The recipe
-  contract allows it only for the code field of a `totp` or `sent-code` handler.
+  ambiguous. Numeric boxes that nothing names lastingly get it too, and
+  inputs without a length by the
+  [amendment below](#amendment-2026-12-25-a-code-in-number-inputs-whose-ids-change).
+  The recipe contract allows it only for the code field of a `totp` or
+  `sent-code` handler.
 - **The words.** A request to enter the code from an email, an inbox or an SMS
   reads as `sent` when no text names an app or a phone, since a page for an
   app's code often offers the mail as another way. A sentence with a word such
@@ -3053,3 +3065,189 @@ Not chosen: a locator by class name, which Steam's build generates, or by
 position on the page, which changes with the page; reading any one-character
 text input as a code's; and a rule for Steam alone
 ([ADR 0033](0033-no-site-specific-features.md)).
+
+## Amendment 2026-12-25: a code in number inputs whose IDs change
+
+**Problem.** Tigerair Taiwan's page for an authenticator app's code
+([#2335](https://github.com/risu729/pateat/issues/2335)) asks for it in six
+inputs in one form with the button 「確認」. As read in the owner's Chrome,
+without its values:
+
+```html
+<input type="number" pattern="\d*" tabindex="0" id="f_<random UUID>" />
+```
+
+The ID is new on each render, nothing else names the inputs, and they declare no
+`maxlength`. So the description left them out, the judge answered `challenge`
+without a code, and no `totp` handler was learned. The amendment of 2026-12-11
+also refused such a split of `tel` or `number` inputs (`not-code-field`).
+
+**Decision** (by an agent):
+
+- The `code-boxes` locator also names the first input of a code split into 6 to
+  8 digit inputs whose first shows no `maxlength`, by the unchanged rule for
+  them
+  ([amendment of 2026-12-11](#amendment-2026-12-11-split-code-inputs-without-one-time-code)):
+  they are every shown fill field of their form. The first input then carries
+  the count (`digits`) with no `maxLength`, from 6 on only.
+- A description names them so only when they look like a code's: all are empty,
+  and each after the first has no visible name or one that names a code or a
+  digit, as "Digit 2" does and "Rent" or "Item 2" does not. The lookup of a
+  stored locator does not ask this, so a message the page adds to a label moves
+  nothing. Six empty and unnamed amounts are still described as a code, which
+  the judge tells apart.
+- A judged page's description names a split code so rather than by an ID that
+  another load may change. Inputs that something lasting names, such as a cart's
+  `quantity-1`, stay separate candidates as before.
+- A `number` input with neither a length nor `one-time-code` takes a code only
+  through this locator: the fill puts one digit in each, and types nothing
+  (`value-mismatch`) while the page locks one of them, never the whole code into
+  the first.
+- The first input is a code field for the rest of the description too, so a
+  `role="button"` 「確認」 is listed.
+- The sign-in state (S3) does not count these inputs, since six number inputs
+  are also a form of amounts. The judge's answer names them as a code. So a page
+  that swaps to such a code within one document is not reported as a change of
+  the code page.
+
+The page's words do not say where the code comes from, which the judge answers
+as `unknown`, and a `totp` handler is learned for that as before. The service
+deploys before the extension, since the earlier contract refuses `digits` with
+no `maxLength`.
+
+## Amendment 2026-12-25: a sentence far from the code's field
+
+**Problem.** Two sites say that they mailed the code in a sentence that Pateat
+did not read, so it took no page of theirs as one of a sent code.
+
+- クロネコメンバーズ' `/auth/email_otp`
+  ([#2327](https://github.com/risu729/pateat/issues/2327)):
+  「ご登録のメールアドレスにワンタイムパスワードを記載したメールを送信しています。」
+  stands over the form, seven parents above the input, and three texts nearer to
+  it filled `nearCode`. 送信しています was no sent word either. The judge named
+  the mailed code, and the service dropped the handler (`words-unsent`).
+- 国立国会図書館サーチ's `/login/code`
+  ([#2344](https://github.com/risu729/pateat/issues/2344)): the input is a plain
+  text input labelled 「認証コード」, beside which the description carries no
+  near text. So the judge answered `unknown`, a `totp` handler was learned, and
+  every later login stopped there because the item has no TOTP. The page says
+  「ご登録のメールアドレスに認証コードを送信しました。」 above its form, about
+  eight parents above the input (seen on 2026-12-25).
+
+**Decision** (by an agent):
+
+- When none of the near texts, the headings and the field's label, placeholder
+  and description names a source, neither an authenticator app nor a sent code,
+  the first sentence before the field that states that a code was sent is read
+  too, nearest parent first, at most 12 parents up (`codeSentStatement`). A page
+  whose title, first 20,000 shown characters or textless buttons name an app
+  that a code may come from keeps its reading (`namesCodeApp`): an authenticator
+  app, Authy, a two-factor app, or words such as "the code from your app" and
+  「アプリに表示されたコード」. A bare "app", as in a footer, is none. The other
+  bounds of the near texts hold: no parent with another field to type in, no
+  live region, link or key, and the same 2,000 elements. Headers and navigation
+  give none.
+- It is read after the sentence beside other elements in the same parent (the
+  amendment below), so only where that gives none either. As with that one, a
+  login that starts at a code page
+  ([ADR 0049](0049-start-at-a-later-step.md)) does not read it: the words that
+  say what the code approves may stand between, in a text left out.
+- The sentence must name the code and say that the site sent it, as done, or ask
+  to enter the code that was sent. An offer, a condition, a question, a denial
+  ("We can send you a code", 「コードが届かない場合」) or one that names an app
+  is none, since an authenticator app's page often has such help.
+- The extension reads it for the code's source (`codeFieldSource`) beside all
+  the near texts. The judge's page carries it in `nearCode`: that sentence
+  alone, redacted, in place of the farthest of three. There are still at most
+  three. A sentence over 100 characters gives its clauses up to that point.
+- Beside the page's only input that the judge alone may name (`judgedCodeInput`)
+  `nearCode` carries that sentence, or a near text that says so in other words
+  and names the code, and nothing else, as the input may be a search box.
+- With several such inputs, the only one whose label or placeholder names a
+  one-time code counts as that input, as 「認証コード」 beside a header's search
+  box does.
+- 送信いたしました counts as a sent word. 送信しています and 送信しております do
+  only in a sentence that names the code, as a page also says
+  「入力された情報はSSLで暗号化して送信しています。」.
+- A QR code, an activation code, an account's PIN, a coupon and the like
+  (`otherCodes`) are no such code.
+- The words are a list, so a page that names its app in others can still be read
+  as `sent`; it then goes to the judge and no authenticator's code is typed.
+
+A `totp` handler learned on such a page before is no longer entered there. The
+page is judged again, as its kept judgement is keyed by the code's source, and a
+`sent-code` handler is learned beside it.
+
+**Limits.** クロネコメンバーズ keeps 「送信する」 disabled until the person
+chooses whether to register the browser. 国立国会図書館サーチ asks once more in
+a dialog when 「次回から省略する」 or the like is not ticked. Both presses stay
+the person's.
+
+Tested with synthetic pages shaped like the two sites; not yet checked on them.
+The service deploys before the extension, since the earlier contract refuses
+`nearCode` beside such a plain input.
+
+## Amendment 2026-12-25: a sentence beside other elements in the same parent
+
+**Problem.** AirAsia MOVE's page for the code it mails
+([#2337](https://github.com/risu729/pateat/issues/2337)) writes the sentence
+that says so as a text node beside the title's element. As read in the owner's
+Chrome, without its values:
+
+```html
+<div>
+  <div>
+    <button type="button" aria-label="Back"></button>
+    <p>Verify your email address</p>
+  </div>
+  To continue, please enter the OTP we've sent you at t***@example.com
+</div>
+<form>
+  <!-- six inputs with maxlength 1, which nothing names -->
+</form>
+<div>
+  <p>Didn't get your OTP?</p>
+  <p>Request a new OTP in 58 seconds</p>
+</div>
+```
+
+The texts near a code field are those of elements that hold no other element, or
+only inline ones, so this sentence was not among them. The judge answered
+`challenge` with an emailed code, which it read in the header text, but the
+service dropped the `sent-code` handler (`words-unsent`), and the extension
+would not have entered it either.
+
+**Decision** (by an agent):
+
+- An element that also holds other elements gives a text it holds directly, when
+  that text states that the code was sent (`statesCodeSent`): "we've sent",
+  "enter the code sent to", 「送信しました」. The first such text met from the
+  field outwards counts, and it takes the place of the last of three.
+- Only on a page that otherwise says nothing of the code's source: not the texts
+  read before, the title, the headings, or the field's label, placeholder and
+  description, and no text around the field, outside links and controls, names
+  an authenticator app. So a page that names an app, or already says that the
+  code was sent, reads as before.
+- A login that starts at a code page
+  ([ADR 0049](0049-start-at-a-later-step.md)) does not read such a text. The
+  words that say its code approves a transfer may stand in a text left out, so
+  such a page starts nothing, as before.
+- An offer or a condition states nothing, as "We can send a code to your email
+  instead" or "Get a code sent by SMS", which often stand beside a link. Nor
+  does such a text name an authenticator app: a tip to set one up looks the
+  same.
+- A text is one run of text nodes with no element between them. It gives nothing
+  when it touches an inline element without a space between, since its last word
+  may go on there and the redaction would miss a part of an address or a
+  username.
+- Nothing is read where the text does not show, as in a closed `<details>`, or
+  from an element that shows a key or more than 2,000 characters.
+- The elements around the field count too, for a sentence that stands beside the
+  input.
+- The rest is unchanged: at most three texts, from the same area, with the same
+  elements left out and the same redaction. The texts near a page's buttons and
+  its frames are read as before.
+
+The extension reads the page's words the same way when it enters a handler. So
+on a page whose other words name no source, a `totp` handler is refused beside
+such a sentence too.

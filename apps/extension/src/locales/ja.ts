@@ -270,7 +270,12 @@ export const ja = {
   "Pateat could not save the login's state": "ログインの状態を保存できませんでした",
   "the recipe has no way to log in with this vault item":
     "この保管庫のアイテムでログインする方法がレシピにありません",
-  "the site's sign-in link was not pressed": "サイトのログインリンクを押しませんでした",
+  "the vault item saved for this site is not in the vault on this device; choose another account":
+    "このサイトに保存したアイテムがこの端末の保管庫にありません。別のアカウントを選んでください",
+  "Pateat cannot read the vault item saved for this site; fix it in Bitwarden or choose another account":
+    "このサイトに保存した保管庫のアイテムを読み取れません。Bitwarden で直すか、別のアカウントを選んでください",
+  "the site's sign-in link or button was not pressed":
+    "サイトのログイン用のリンクやボタンを押しませんでした",
   "the chosen account changed": "選択されたアカウントが変更されました",
   "the vault item's username could not be read, so its account cannot be found on the list":
     "保管庫のアイテムのユーザー名を読み取れないため、一覧からアカウントを見つけられません",
@@ -301,6 +306,9 @@ export const ja = {
   "another way to sign in was picked": "別のログイン方法が選ばれました",
   "the vault could not tell whether the item holds a passkey":
     "アイテムにパスキーがあるかを保管庫から確認できませんでした",
+  "the site asks for a password on its next page": "このサイトは次のページでパスワードを求めます",
+  "it already typed the username and went on twice in the last 10 minutes":
+    "この10分間に、ユーザー名を入力して次のページへ進む操作を2回行いました",
   "the recipe's email step does not fit this item":
     "レシピのメール送信の手順がこのアイテムに合いません",
   "the recipe has no step that types the username on its first page":
@@ -314,7 +322,7 @@ export const ja = {
   "the vault item has only a username, and Pateat did not have the site send a sign-in email: {{because}}":
     "保管庫のアイテムにはユーザー名しかなく、サイトにログイン用のメールを送らせませんでした: {{because}}",
   "the vault item has no password": "保管庫のアイテムにパスワードがありません",
-  "the site's sign-in link": "サイトのログインリンク",
+  "the site's sign-in link or button": "サイトのログイン用のリンクやボタン",
   "the site's list of accounts": "サイトのアカウント一覧",
   "the rest of the site's sign-in": "サイトのログインの続き",
   "the site's changed sign-in page": "サイトの変更されたログインページ",
@@ -345,6 +353,8 @@ export const ja = {
     "確認コードなど、サイトの追加操作の完了を待っています。",
   "The result is not known yet; the next pages are checked for it.":
     "結果はまだ不明です。次のページで結果を確認します。",
+  "The site answered the sign-in with an error page (HTTP {{status}}), so the login could not be confirmed. Try again on the page later.":
+    "ログイン後にサイトがエラーページを返したため、ログインできたか確認できませんでした（HTTP {{status}}）。時間をおいてページでやり直してください。",
   "The site showed an error after the sign-in. Pateat does not press sign-in again by itself; sign in on the page, or choose an account under Log in now.":
     "ログイン後にサイトがエラーを表示しました。Pateat は自動ではもうログインボタンを押しません。ページでログインするか、「今すぐログイン」でアカウントを選んでください。",
   "The login could not be confirmed: the sign-in form still showed after submitting. Check the username and password saved in the vault item.":

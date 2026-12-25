@@ -9,7 +9,9 @@ import {
   fillLoginBinding,
   findLoginBinding,
   heldRouteMissing,
+  identifierLeadsToPassword,
   identifierOnlyBefore,
+  identifierOnlyButton,
   handoffStopOrMiss,
   loginFieldSource,
   loginDisplayNames,
@@ -53,6 +55,7 @@ import { listedBrowserSite } from "./pause";
 import type { Runtime } from "./state";
 import { bindingReviewSnapshot } from "./binding-review";
 import { itemFacts } from "./item-facts";
+import { withoutItem } from "./without-item";
 import { sentItemOf, sentMissBefore, sentMissShown, sentNotTaken } from "./sent-miss";
 import type { BindingIssue } from "./binding-review-state";
 
@@ -235,11 +238,11 @@ export async function bindingFor(
       /** The settings entry read, as a popup repair's override replaced it. */
       stored?: SavedLoginBinding;
     }
-  | { ok: false; reason: string; repair?: BindingIssue }
+  | { ok: false; reason: string; detail?: string; repair?: BindingIssue }
 > {
   const connection = catalog.connections.find((entry) => entry.id === choice.connectionId);
   const item = connection?.items.find((entry) => entry.id === choice.itemId);
-  if (!connection?.userId || !item) return { ok: false, reason: "vault-unavailable" };
+  if (!connection?.userId || !item) return withoutItem(catalog, connection, choice.itemId);
   const owner = {
     provider: connection.provider,
     server: connection.server,
@@ -483,7 +486,12 @@ export async function planFor(
       if (route.route === "passkey") {
         // The route fills nothing, so no binding is read, built or saved (ADR 0027).
         const owner = choiceAccount(rt, catalog, chosen, live.document.origin);
-        if (!owner) return { ok: false as const, reason: "vault-unavailable" };
+        if (!owner)
+          return withoutItem(
+            catalog,
+            catalog.connections.find((entry) => entry.id === chosen.connectionId),
+            chosen.itemId,
+          );
         binding = {
           origin: live.document.origin,
           connectionId: chosen.connectionId,
@@ -508,6 +516,7 @@ export async function planFor(
           return {
             ok: false as const,
             reason: bound.reason,
+            ...(bound.detail ? { detail: bound.detail } : {}),
             ...(bound.repair ? { repair: bound.repair } : {}),
           };
         binding = bound.binding;
@@ -569,17 +578,29 @@ export async function planFor(
     // on another device, is also no matching item.
     if (!plan.ok && plan.reason === "item-origin-mismatch" && savedDefault)
       return { ...plan, noUriMatch: true as const };
-    if (!plan.ok) return plan;
+    if (!plan.ok)
+      return plan.reason === "vault-unavailable" && catalog.settingsSyncPending
+        ? { ...plan, detail: "settings-sync-pending" }
+        : plan;
     const connection = catalog.connections.find((entry) => entry.id === plan.account.connectionId);
     if (
       !connection ||
-      // Review blocks only the affected items; unrelated items in the connection stay usable.
       (connection.state !== undefined &&
         connection.state !== "ready" &&
-        connection.state !== "review-required") ||
-      connection.quarantinedItemIds?.includes(plan.account.itemId)
+        connection.state !== "review-required")
     )
-      return { ok: false as const, reason: "vault-unavailable" as const };
+      return {
+        ok: false as const,
+        reason: "vault-unavailable" as const,
+        detail: unsearchedCode(connection?.state ?? "vault-unavailable"),
+      };
+    // Review blocks only the affected items; unrelated items in the connection stay usable.
+    if (connection.quarantinedItemIds?.includes(plan.account.itemId))
+      return {
+        ok: false as const,
+        reason: "vault-unavailable" as const,
+        detail: "item-in-review",
+      };
     return {
       ...plan,
       connection,
@@ -613,7 +634,6 @@ export async function planFor(
       : undefined;
   // A hand-off types the SSO item's identifier and presses Continue (#1847).
   const handoff = explicitMethod === "password" && selectedMethod?.handoff === true;
-  if (explicitMethod === "passkey") return resolveRoute({ route: "passkey" });
   let facts: LoginItemFacts | undefined;
   // Only a page the passkey scripts run on can answer a passkey request (ADR 0050), and
   // none on a site whose passkey requests go to the browser (ADR 0007): there the item
@@ -665,20 +685,43 @@ export async function planFor(
       // No binding matters on this route, so a password variant that does not fit never
       // refuses such a login.
       if (chooseLoginRoute(routeRecipe, facts, [], pageRequest)?.route === "passkey") {
-        if (!pageRequest) return { ...resolved, facts };
-        // Answering the page's request falls back to the variant that fits (ADR 0034),
-        // never to one that stops before the password the item lacks (ADR 0036).
-        const password = await passwordPlan();
+        // Answering the page's request falls back to the variant that fits (ADR 0034), and so
+        // does a press of its button that led to no request (amendment of 2026-12-25), never
+        // to one that stops before the password the item lacks (ADR 0036). After a passkey
+        // picked for an item with SSO methods, those come first (`ssoAfterPasskey`, ADR 0085).
+        const chooserNext =
+          explicitMethod === "passkey" &&
+          (selectedMethod?.automatic === true || selectedMethod?.methods === true);
+        const password = await passwordPlan(buttonless);
         return {
           ...resolved,
           facts,
-          ...(password.ok && password.route.route === "password" && !("stopAt" in password)
+          ...(!chooserNext &&
+          password.ok &&
+          password.route.route === "password" &&
+          !("stopAt" in password)
             ? { fallback: password.route.variant }
             : {}),
         };
       }
     }
     // Otherwise the password route decides, with its own refusals.
+  }
+  // A passkey the method chooser or the person picked goes for its button alone, never on to
+  // the password: a recipe without that button may be made again with it (ADR 0058 A). A page
+  // of a handler has no route's first page, so its own checks decide.
+  if (explicitMethod === "passkey" && !request.handlerStart) {
+    const resolved = await resolveRoute({ route: "passkey" });
+    if (!resolved.ok) return resolved;
+    // With the button, the item lost its passkey since the choice, which no repair changes.
+    return recipeHasRoute(routeRecipe, "passkey")
+      ? { ok: false as const, reason: "no-route" as const, detail: "passkey-unresolved" }
+      : {
+          ok: false as const,
+          reason: "no-route" as const,
+          detail: "passkey-button-missing",
+          unfit: "passkey" as const,
+        };
   }
   const password = await passwordPlan();
   // Last, the `sent` route, for an item with a username and neither a password nor any
@@ -712,6 +755,11 @@ export async function planFor(
     if (!item.held) return item.miss === undefined ? undefined : { miss: item.miss };
     const { resolved, known, username } = item;
     if (item.has) {
+      // Read only where it matters; layouts that cannot be read name no password.
+      const layouts = identifierOnlyButton(recipe)
+        ? await Promise.resolve(rt.recipes.layoutsOf?.(recipe.origin, recipe.id)).catch(() => [])
+        : [];
+      if (identifierLeadsToPassword(recipe, layouts)) return { miss: "password-next" };
       if (!sentRouteFits(recipe, known, username)) return { miss: "route-unfit" };
       return { ...resolved, facts: known };
     }
@@ -741,15 +789,19 @@ export async function planFor(
    * earlier one could be filled; only when none fits are its gaps filled (ADR 0027,
    * amended 2026-10-19).
    */
-  async function passwordPlan() {
+  async function passwordPlan(chosenOn = routeRecipe) {
     let gapped = false;
-    const exact = await variantPlan(false, () => {
+    const exact = await variantPlan(chosenOn, false, () => {
       gapped = true;
     });
-    return exact.ok || !gapped ? exact : variantPlan(true);
+    return exact.ok || !gapped ? exact : variantPlan(chosenOn, true);
   }
-  /** The first password variant that fits, with or without filling a saved binding. */
-  async function variantPlan(fillGaps: boolean, gap?: () => void) {
+  /**
+   * The first password variant that fits, with or without filling a saved binding.
+   * `chosenOn` is the recipe the route is chosen on: without its passkey button for the
+   * variant a `passkey` login keeps to go on with.
+   */
+  async function variantPlan(chosenOn: LoginRecipe, fillGaps: boolean, gap?: () => void) {
     const routes: LoginRouteChoice[] = passwordVariants(recipe).map((_, variant) => ({
       route: "password",
       variant,
@@ -875,7 +927,7 @@ export async function planFor(
         ? known.password
           ? route
           : undefined
-        : chooseLoginRoute(routeRecipe, known, fits);
+        : chooseLoginRoute(chosenOn, known, fits);
       if (taken?.route === "password" && taken.variant === index)
         return { ...resolved, facts: known };
       // The first variant that fits decides; without the item's password none is taken.

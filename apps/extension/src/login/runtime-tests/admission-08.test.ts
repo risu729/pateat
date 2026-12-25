@@ -321,6 +321,7 @@ describe("production login document admission", () => {
           "pateat.login-rejected-asks.v1": [],
           "pateat.login-ask-fills.v1": [],
           "pateat.login-code-starts.v1": [],
+          "pateat.login-identifier-starts.v1": [],
           "pateat.login-sso-cancels.v1": [],
           "pateat.login-sso-classified.v1": [],
           "pateat.login-sso-handoffs.v1": [],
@@ -349,6 +350,7 @@ describe("production login document admission", () => {
           expect(fake.state.session).toEqual({
             "pateat.login-binding-reviews.v1": [],
             "pateat.login-code-starts.v1": [],
+            "pateat.login-identifier-starts.v1": [],
             "pateat.login-noted.v1": [],
             "pateat.login-picks.v1": [],
             "pateat.login-choices.v1": [],

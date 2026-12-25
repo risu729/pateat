@@ -48,9 +48,10 @@ export default defineConfig({
     exports: { CodeWaits: exports.durableObject({ storage: "sqlite" }) },
     // Every request reaches the Worker first, so no built file skips the Access check.
     assets: { runWorkerFirst: true, htmlHandling: "none" },
-    // The only public host. Routine releases reconcile this declaration and the
-    // other trigger settings from the tested build (docs/delivery.md).
-    domains: ["pateat.takuk.me"],
+    // The infra repository attaches the public host, and a release leaves it alone
+    // (docs/delivery.md). Without this line, cf opens workers.dev for a build that
+    // names no host.
+    workersDev: false,
     // Set explicitly: for an unset value cf sends no preview setting at deploy
     // (getSubdomainValues) and leaves it to the API.
     previewUrls: false,

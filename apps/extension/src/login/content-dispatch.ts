@@ -5,7 +5,7 @@ import { formAccounts, showsOtherAccount } from "../page/accounts";
 import { findLogoutTargets, safeLogoutControl, shownLayers } from "../page/logout-controls";
 import { pressElement } from "../page/script-url-click";
 import { formOf, readingPage } from "../page/shadow";
-import { keyable, targetCheck, targetState, writable } from "../page/target-state";
+import { codeMarked, keyable, targetCheck, targetState, writable } from "../page/target-state";
 import { identifierInput } from "../page/identifier-field";
 import { findKeypad, keypadField } from "../page/keypad";
 import { visible } from "../page/code-submission";
@@ -18,7 +18,7 @@ import { nextFrame } from "../page/frames";
 import { pageChange } from "../page/page-change";
 import { openModals } from "../page/text";
 import { awaitFillChange } from "./sign-in-fill-page";
-import { documentLoaded, navigationStatus } from "../page/document-load";
+import { documentLoaded, errorStatus, navigationStatus } from "../page/document-load";
 import { settled } from "../page/quiet";
 import {
   extractAccountListObservation,
@@ -32,11 +32,13 @@ import {
 } from "../observation/extract";
 import { listChoice } from "../page/account-list";
 import { listedAccounts, listsAccounts, logOnly } from "./no-input-offer";
-import { entryElementRefusal, entryHosts, showsSignUp } from "../page/entry";
+import { entryHosts, entryHref, entryRefusal, showsSignUp } from "../page/entry";
+import { termsHosts } from "../page/terms";
 import { pageAsksForCode } from "../page/code-step";
 import { saysCodeSent } from "../page/code-page";
 import { pageSigns, showsOnlyOwnCode } from "../page/sign-in-state";
 import { sendMessage } from "../messaging/protocol";
+import { changedSincePress, quietSinceError } from "./content-responses";
 import { acceptsSecret, maskedSecret } from "./inputs";
 import { chooseFor } from "../page/choice-radio";
 import { askedQuestion } from "../page/question";
@@ -92,6 +94,9 @@ export function createContentListener(context: ContentSession) {
     context.lateWatch?.();
     void context.announce(false, false, undefined, false, true).catch(() => undefined);
   }
+  // Whether the page showed an input for an identifier, as a newsletter's, when its entry was
+  // pressed: that one does not tell that the press opened a sign-in (ADR 0031).
+  let identifierBefore = false;
   const listener: Parameters<typeof browser.runtime.onMessage.addListener>[0] = (
     message,
     sender,
@@ -258,10 +263,27 @@ export function createContentListener(context: ContentSession) {
       watchSentCode(context, command, respond);
       return false;
     }
+    if (command.type === "login.responses") {
+      const quietMs = quietSinceError(context);
+      respond(
+        context.cancelled
+          ? { ok: false }
+          : {
+              ok: true,
+              ...(quietMs === undefined ? {} : { quietMs }),
+              ...(changedSincePress(context, document) ? { changed: true } : {}),
+            },
+      );
+      return false;
+    }
     if (command.type === "login.title") {
       respond(
         context.cancelled ? { ok: false } : { ok: true, title: document.title.slice(0, 300) },
       );
+      return false;
+    }
+    if (command.type === "login.terms.hosts") {
+      respond(context.cancelled ? { ok: false } : { ok: true, ...termsHosts(document) });
       return false;
     }
     if (command.type === "login.cancel") {
@@ -273,6 +295,7 @@ export function createContentListener(context: ContentSession) {
       if (context.deferredAccount) context.deferredAccount.username = "";
       context.deferredAccount = undefined;
       context.waits.abort();
+      context.responses?.stop();
       context.unwatch();
       context.followConfirmPath(undefined);
       respond({ ok: true });
@@ -426,7 +449,7 @@ export function createContentListener(context: ContentSession) {
         for (;;) {
           const waiting =
             found.length === 0 ||
-            (found.length === 1 && entryElementRefusal(found[0]!) === "hidden");
+            (found.length === 1 && ["hidden", "disabled"].includes(entryRefusal(found[0]!) ?? ""));
           if (context.cancelled || Date.now() >= until || !waiting) break;
           // eslint-disable-next-line no-await-in-loop
           await pageChange(document, until, context.waits.signal);
@@ -454,36 +477,40 @@ export function createContentListener(context: ContentSession) {
           };
         }
         const element = found[0]!;
-        const refusal = entryElementRefusal(element);
+        const refusal = entryRefusal(element);
+        const href = entryHref(element);
         return {
           ok: true,
           state: "unique",
           url,
           ...(refusal ? { refusal } : {}),
-          ...(element instanceof HTMLAnchorElement ? { href: element.href } : {}),
+          ...(href === undefined ? {} : { href }),
+          ...(showsSignIn() || identifierInput(document) === "sole" ? { shows: "sign-in" } : {}),
         };
       })().then(respond, () => respond({ ok: false }));
       return true;
     }
     if (command.type === "login.entry.press") {
-      // Pressed only as the worker checked it: the same URL, one link, the same `href`.
+      // Pressed only as the worker checked it: the same URL, one link with the same `href`,
+      // or one button.
       const found = matches(command.target, true);
       const element = found.length === 1 ? found[0] : undefined;
       const reason = context.cancelled
         ? "cancelled"
         : location.href !== command.url
           ? "page-changed"
-          : !(element instanceof HTMLAnchorElement) ||
-              entryElementRefusal(element) !== undefined ||
-              element.href !== command.href
+          : !(element instanceof HTMLElement) ||
+              entryRefusal(element) !== undefined ||
+              entryHref(element) !== command.href
             ? "target-changed"
             : undefined;
-      if (reason || !(element instanceof HTMLAnchorElement)) {
+      if (reason || !(element instanceof HTMLElement)) {
         respond({ ok: false, reason: reason ?? "target-changed" });
         return false;
       }
+      identifierBefore = identifierInput(document) !== undefined;
       watchPressedUrl();
-      // A press the page stopped after `pointerdown` is answered as made, so the link is not
+      // A press the page stopped after `pointerdown` is answered as made, so it is not
       // pressed again; one that never reached `pointerdown` did not press it.
       void pressElement(element, () => !context.cancelled && location.href === command.url).then(
         (pressed) =>
@@ -564,11 +591,16 @@ export function createContentListener(context: ContentSession) {
       // The page after an entry press: checks, again at each change of the page, until a
       // sign-in input, an input that asks for an account identifier alone (ADR 0016), or a
       // first step shows.
+      const { pressed } = command;
       void (async () => {
         const until = Date.now() + command.timeoutMs;
         for (;;) {
-          if (context.cancelled) return { ok: false };
-          const signIn = showsSignIn() || identifierInput(document) !== undefined;
+          if (context.cancelled || (pressed && location.href !== pressed.url)) return { ok: false };
+          const identifier = identifierInput(document);
+          const signIn =
+            showsSignIn() ||
+            identifier === "sole" ||
+            (identifier !== undefined && !(pressed && identifierBefore));
           const start = command.starts.some(ready);
           if (signIn || start || Date.now() >= until) {
             const list = signIn ? undefined : listedAccounts(document);
@@ -747,6 +779,7 @@ export function createContentListener(context: ContentSession) {
       // They are found when the page is read, after any wait for its load below.
       const read = () => {
         if (context.cancelled) return { ok: false };
+        const failed = errorStatus();
         const keyed = new Set<HTMLInputElement>();
         const reshown = command.fields?.flatMap((target) => {
           const found = matches(target);
@@ -757,16 +790,27 @@ export function createContentListener(context: ContentSession) {
           keyed.add(found[0]);
           return [found[0]];
         });
+        const signs = pageSigns(document, {
+          ...(reshown
+            ? { reshown, keyed }
+            : context.submitted
+              ? { submitted: context.submitted }
+              : {}),
+          ...(username === undefined ? {} : { username, masked }),
+        });
+        const swapped = command.swapped?.some((target) => {
+          const [input, ...others] = matches(target);
+          // Also one the page disables while it checks the code.
+          return (
+            input instanceof HTMLInputElement &&
+            !others.length &&
+            codeMarked(input) &&
+            visible(input)
+          );
+        });
         return {
           ok: true,
-          signs: pageSigns(document, {
-            ...(reshown
-              ? { reshown, keyed }
-              : context.submitted
-                ? { submitted: context.submitted }
-                : {}),
-            ...(username === undefined ? {} : { username, masked }),
-          }),
+          signs: swapped ? { ...signs, code: true } : signs,
           ...(command.own &&
           showsOnlyOwnCode(
             document,
@@ -775,6 +819,8 @@ export function createContentListener(context: ContentSession) {
             ? { ownCode: true as const }
             : {}),
           loaded: document.readyState === "complete",
+          // An empty document may still render its page, whatever its status.
+          ...(failed !== undefined && !showsNothing() ? { errorStatus: failed } : {}),
         };
       };
       if (command.loadWithinMs === undefined || document.readyState === "complete") {

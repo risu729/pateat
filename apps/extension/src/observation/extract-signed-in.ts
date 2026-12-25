@@ -14,7 +14,13 @@ import {
 import type { ObservationGap, ObservationResult, Draft } from "./extract-types";
 import { maxCandidates, fillTypes } from "./extract-controls";
 import { withoutNumbers, headerText, shownWords } from "./extract-text";
-import { codeBoxesTarget, locatorIndex, locate, passwordChoiceTarget } from "./extract-locators";
+import {
+  changingId,
+  codeBoxesTarget,
+  locatorIndex,
+  locate,
+  passwordChoiceTarget,
+} from "./extract-locators";
 import {
   autocomplete,
   leftOutInputs,
@@ -83,7 +89,8 @@ function mayBeSignIn(input: HTMLInputElement): boolean {
  * segment that may carry a token is sent as `REDACTED_PATH_SEGMENT` (`observedPath`). A
  * page with a code field also carries up to three texts near the first one
  * (`nearCodeTexts`), and a page without one up to three texts near its buttons
- * (`nearButtonTexts`), hidden as the rest of the page. While a modal dialog is open, the
+ * (`nearButtonTexts`) and, beside its only plain text input, a sentence that states that a
+ * code was sent, hidden as the rest of the page. While a modal dialog is open, the
  * page behind it that the modal's script marked `aria-hidden` or `inert` is read as
  * shown (`readBehindModal`), and the modal's controls rank right after the header's.
  */
@@ -140,7 +147,7 @@ function describeSignedIn(document: Document): ObservationResult {
   // A code input as the service's `isCodeField` reads the description, which leaves a
   // number input's length out: one the service would not count would leave a widget
   // free to become a marker no later lookup finds.
-  const codePage = fieldEntries.some(
+  let codePage = fieldEntries.some(
     ({ draft: { element } }) =>
       element instanceof HTMLInputElement &&
       (codeInput(element) || boxInput(element)) &&
@@ -184,7 +191,8 @@ function describeSignedIn(document: Document): ObservationResult {
   // 0027 amendment of 2026-12-25), as Steam's five boxes without any attribute of their own.
   const fieldsLocated = fieldEntries.flatMap((entry) => {
     const [named] = located([entry]);
-    if (named) return [named];
+    // An ID another load may change names it only when nothing lasting does.
+    if (named && !(named.target.by === "id" && changingId(named.target.value))) return [named];
     const { element } = entry.draft;
     const target = codeBoxesTarget(element);
     // Not with a box locked or left out: the description would miscount the code.
@@ -192,8 +200,12 @@ function describeSignedIn(document: Document): ObservationResult {
       splitCodeOf(element as HTMLInputElement, (input) => described.has(input))?.length ===
         Number(target.value)
       ? [{ ...entry, target }]
-      : [];
+      : named
+        ? [named]
+        : [];
   });
+  // The service reads a field named so as a code's (`digits`), whatever its type.
+  codePage ||= fieldsLocated.some(({ target }) => target.by === "code-boxes");
   // The inputs of a code split into one input per digit that nothing names alone are left
   // out when its first input is located, which then says how many there are (`digits`; ADR
   // 0027 amendment of 2026-12-24), as the last two of APA Hotel's four boxes share one ID:
@@ -205,7 +217,7 @@ function describeSignedIn(document: Document): ObservationResult {
   const counted = fieldsLocated.map((entry) => {
     const { element, maxLength } = entry.draft;
     const split =
-      element instanceof HTMLInputElement && maxLength === 1
+      element instanceof HTMLInputElement && (maxLength === 1 || entry.target.by === "code-boxes")
         ? splitCodeOf(element, (input) => described.has(input))
         : undefined;
     if (split?.[0] !== element) return entry;

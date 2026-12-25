@@ -42,6 +42,11 @@ Amended on 2026-11-07 by [ADR 0086](0086-logins-in-frames-like-top-pages.md)
 chooser list and later step are repaired in a frame of the tab's page too; an
 entry recipe's page still only in the tab's page.
 
+Amended on 2026-12-25 by
+[ADR 0031](0031-sign-in-entry-pages.md#amendment-2026-12-25-a-control-that-opens-the-form-in-place)
+(owner, 06:39 UTC): an entry recipe is repaired only as an entry (section 6). A
+form or a list on its path is generated beside it, under an ID of its own.
+
 Amended on 2026-12-24 by
 [ADR 0028](0028-account-chooser-login-pages.md#amendment-2026-12-24-a-remembered-accounts-card-in-place-of-a-stored-form)
 (owner, 18:02 UTC): a start page that shows an account by name beside a control
@@ -226,11 +231,13 @@ written as the kind the page is now, as the next revision of the same ID.
   button, and keeps the layout's branches.
 - **Entry.** Only when the press found its link missing on a page whose URL
   names another path of the site (`namesReturnPath`, checked before the press),
-  since a signed-in page drops the link too. The page goes as a form when it
-  shows a sign-in input now, as a list when it lists accounts by email, and
-  otherwise as an entry page, which answers the entry's next revision
-  (`POST /v1/recipes/generate` with `repair` and no slots), or nothing when the
-  model names the same link. A load answered outside 2xx is not sent.
+  since a signed-in page drops the link too. The page goes as an entry page,
+  which answers the entry's next revision (`POST /v1/recipes/generate` with
+  `repair` and no slots), or nothing when the model names the same link. A load
+  answered outside 2xx is not sent, nor is a page whose URL names no path, where
+  a recipe's own first step is stored (ADR 0031, 2026-12-25). Until 2026-12-25
+  it went as a form when it showed a sign-in input, or as a list when it listed
+  accounts by email; such a page now goes on as one without an entry (ADR 0031).
 - **Kind changes.** Amended on 2026-11-04 (owner, 11:30 UTC, after
   [#1248](https://github.com/risu729/pateat/issues/1248)): the same URL shows a
   sign-in form or a list of accounts by the state of the browser's session, so a
@@ -238,28 +245,29 @@ written as the kind the page is now, as the next revision of the same ID.
   a repair adds the kind the page showed beside the other instead of replacing
   it. A list answer adds a chooser layout to a login recipe, which keeps its
   layouts with what they learned; a form answer adds a layout to a chooser's
-  recipe, which keeps its list. Only an entry recipe is still replaced by the
-  kind its page shows. A passkey-only layout whose button the list answer names
-  again is copied into the new chooser layout's `passkey`, with its handlers and
-  markers (ADR 0079), and stays as a layout of its own. Each kind keeps at most
-  three layouts, and an unused layout goes after 90 days whatever its kind (ADR
-  0058 B); a kind whose last layout goes leaves the other alone. A login
-  recipe's start page that became a list is reported as in section 1. On every
-  chooser path, the page's `shown` report carries what the list's buttons missed
-  as its `miss`. A chooser whose path shows a form instead of its list is its
-  `other` branch's page (ADR 0028) and is not repaired, when a layout of the
-  chooser has a button for another account. Without such a button, the form is
-  sent as a form, which adds a login layout to the recipe, unless its list shows
-  by then (`list-shown`), the first step of the branch for the shown account
-  shows there (`branch`, as after the person pressed "Continue" themselves), the
-  page said nothing of its miss (`no-detail`), the load answered outside 2xx
-  (`status`) or it is the tab's next page after a submitted password form
-  (`after-sign-in`); as for a start page, only a generated chooser's top-frame
-  page with no login of it running is sent, and a failed lookup of the chooser's
-  layouts sends nothing (an agent's rule, 2026-11-04, #1248: a second-factor
-  page that showed only the account's email above "Verify" was stored as such a
-  chooser, replacing the login recipe that had signed in, and the sign-in form
-  on the same path then never started a login). Before 2026-11-04 a kind change
+  recipe, which keeps its list. An entry recipe was replaced by the kind its
+  page showed until 2026-12-25; it now stays beside that kind's recipe. A
+  passkey-only layout whose button the list answer names again is copied into
+  the new chooser layout's `passkey`, with its handlers and markers (ADR 0079),
+  and stays as a layout of its own. Each kind keeps at most three layouts, and
+  an unused layout goes after 90 days whatever its kind (ADR 0058 B); a kind
+  whose last layout goes leaves the other alone. A login recipe's start page
+  that became a list is reported as in section 1. On every chooser path, the
+  page's `shown` report carries what the list's buttons missed as its `miss`. A
+  chooser whose path shows a form instead of its list is its `other` branch's
+  page (ADR 0028) and is not repaired, when a layout of the chooser has a button
+  for another account. Without such a button, the form is sent as a form, which
+  adds a login layout to the recipe, unless its list shows by then
+  (`list-shown`), the first step of the branch for the shown account shows there
+  (`branch`, as after the person pressed "Continue" themselves), the page said
+  nothing of its miss (`no-detail`), the load answered outside 2xx (`status`) or
+  it is the tab's next page after a submitted password form (`after-sign-in`);
+  as for a start page, only a generated chooser's top-frame page with no login
+  of it running is sent, and a failed lookup of the chooser's layouts sends
+  nothing (an agent's rule, 2026-11-04, #1248: a second-factor page that showed
+  only the account's email above "Verify" was stored as such a chooser,
+  replacing the login recipe that had signed in, and the sign-in form on the
+  same path then never started a login). Before 2026-11-04 a kind change
   replaced the recipe, which lost every layout of the other kind each time the
   page changed kind.
 

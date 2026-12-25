@@ -112,7 +112,7 @@ the typed-code flow is removed, not kept beside the new one. That covers
   page can read a response. Requests from extension contexts to hosts the
   extension can access skip CORS and preflight.
 - **Allowed list.** `PAIRING_EXTENSION_IDS` is a JSON array of IDs, declared in
-  `cloudflare.config.ts` beside the domain and the D1 ID. The repository commits
+  `cloudflare.config.ts` beside the D1 ID. The repository commits
   Pateat's own ID there. It is not a secret, so self-hosters who build their own
   extension list their own ID. An empty or malformed list refuses every pairing.
 - **Production build only.** The `key` goes into the production manifest only.

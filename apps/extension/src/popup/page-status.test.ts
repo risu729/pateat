@@ -126,7 +126,7 @@ describe("pageStatusLines", () => {
   it.each([
     [undefined, "the site's sign-in page"],
     ["accounts", "the site's list of accounts"],
-    ["entry", "the site's sign-in link"],
+    ["entry", "the site's sign-in link or button"],
     ["continuation", "the rest of the site's sign-in"],
     ["repair", "the site's changed sign-in page"],
   ] as const)("shows a request in flight for %s while the badge spins", (page, what) => {
@@ -172,7 +172,7 @@ describe("pageStatusLines", () => {
     expect(lines({ generation: { outcome: "sent", page: "entry" } })[1]).toEqual([
       "generation",
       "warn",
-      "A page was sent to the AI for the site's sign-in link, and no answer was recorded.",
+      "A page was sent to the AI for the site's sign-in link or button, and no answer was recorded.",
     ]);
   });
 
@@ -283,6 +283,22 @@ describe("pageStatusLines", () => {
     expect(lines({ login: { state: "authenticated", formShown: true } })[1]?.[2]).toBe(
       "Logged in.",
     );
+  });
+
+  it("names the HTTP status of an error page the site answered the sign-in with", () => {
+    const login = { state: "reconciling", outcome: "unknown-submit", errorPage: 403 };
+    expect(lines({ login }).slice(1)).toEqual([
+      [
+        "login",
+        "warn",
+        "The site answered the sign-in with an error page (HTTP 403), so the login could not be confirmed. Try again on the page later.",
+      ],
+    ]);
+    // A failure the site showed since, and a later result of the login, say more.
+    expect(lines({ login: { ...login, cause: "failure-shown" } })[1]?.[2]).toMatch(
+      /^The site showed an error/u,
+    );
+    expect(lines({ login: { state: "authenticated", errorPage: 403 } })[1]?.[2]).toBe("Logged in.");
   });
 
   it.each(["structural-mismatch", "timeout", "retry-limit"])(
@@ -587,6 +603,16 @@ describe("pageStatusLines", () => {
     ).toEqual([
       ["recipe", "idle", "This site has a recipe for this page."],
       ["refused", "err", "Pateat did not log in: Pateat could not save the login's state."],
+    ]);
+    expect(lines({ refused: { reason: "item-missing" } })[1]).toEqual([
+      "refused",
+      "err",
+      "Pateat did not log in: the vault item saved for this site is not in the vault on this device; choose another account.",
+    ]);
+    expect(lines({ refused: { reason: "item-unreadable" } })[1]).toEqual([
+      "refused",
+      "err",
+      "Pateat did not log in: Pateat cannot read the vault item saved for this site; fix it in Bitwarden or choose another account.",
     ]);
     expect(lines({ refused: { reason: "field-unavailable", detail: "x" } })[1]).toEqual([
       "refused",

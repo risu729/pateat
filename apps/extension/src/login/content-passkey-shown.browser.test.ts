@@ -38,7 +38,12 @@ afterEach(() => {
   history.replaceState(null, "", path);
 });
 
-const reports = () => sent.flatMap((message) => (message["shown"] ? [message["shown"]] : []));
+// The report that only controls show (`opens`) is `content-opens.browser.test.ts`'s.
+const reports = () =>
+  sent.flatMap((message) => {
+    const shown = message["shown"] as Record<string, unknown> | undefined;
+    return shown && !shown["opens"] ? [shown] : [];
+  });
 const page = (
   attributes = 'value="000000000" readonly',
   heading = "パスキーで会員ログイン",

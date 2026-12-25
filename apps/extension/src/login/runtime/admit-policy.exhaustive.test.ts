@@ -293,8 +293,16 @@ describe("whether the document's time for its next login starts again", () => {
   type Page = Parameters<typeof startsTimeAgain>[1];
   const paths = ["/", "/login", "/login/", "/login/password"];
   const olds = combinations<Old>({
-    // The reasons are free text; only one of them says that the vault could not be read.
-    reason: [undefined, "vault-unavailable", "account-asked", "form-not-ready", "paused"],
+    // The reasons are free text; only two of them say that the vault had no item to read.
+    reason: [
+      undefined,
+      "vault-unavailable",
+      "item-missing",
+      "item-unreadable",
+      "account-asked",
+      "form-not-ready",
+      "paused",
+    ],
     path: paths,
     loginStarted: [undefined, true],
   });
@@ -311,6 +319,10 @@ describe("whether the document's time for its next login starts again", () => {
       ({ old }) => old?.reason === "vault-unavailable",
     ],
     [
+      "on a page whose saved account's item was not in the vault, or not readable",
+      ({ old }) => old?.reason === "item-missing" || old?.reason === "item-unreadable",
+    ],
+    [
       "on another path the document moved to in place",
       ({ old, page }) => old !== undefined && old.path !== page.path,
     ],
@@ -321,7 +333,7 @@ describe("whether the document's time for its next login starts again", () => {
   ];
 
   it("walks every case, and each rule decides one alone", () => {
-    expect(cases).toHaveLength((1 + 5 * paths.length * 2) * paths.length * 2 * 2);
+    expect(cases).toHaveLength((1 + 7 * paths.length * 2) * paths.length * 2 * 2);
     expect(idle(cases, starts)).toEqual([]);
   });
 

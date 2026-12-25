@@ -190,6 +190,17 @@ a login ends `credential-rejected`, its result is now unknown, marked
 `failureShown`, and it goes on being watched, also beside a CAPTCHA; see
 [the amendment below](#amendment-a-failure-sign-no-longer-ends-the-login-2026-12-25).
 
+Amended on 2026-12-25 (agent's choice,
+[#2326](https://github.com/risu729/pateat/issues/2326), implemented): the
+popup and the local log name the HTTP status of an error page the site answers
+the submission with; see
+[the amendment below](#amendment-the-status-of-an-http-error-page-2026-12-25).
+
+Amended on 2026-12-25 by an agent's fix (asked for through the project's
+coordinator): an input whose own label or placeholder names a one-time code is
+no sign-in field, even where a sign-in field's locator names it; see
+[the amendment below](#amendment-2026-12-25-a-code-input-with-a-sign-in-fields-locator).
+
 Date: 2026-10-12
 
 ## Context
@@ -2247,3 +2258,99 @@ their form, as Steam's five boxes for a mailed code with letters
 decided by an agent). Such a page read as neither signed in nor a sign-in step,
 so an undecided judge's answer could complete the login on it. It no longer
 does.
+
+## Amendment: the status of an HTTP error page (2026-12-25)
+
+Yodobashi answered the owner's sign-in with a page that only says "Access
+Denied", at 02:54 and 03:54 UTC on 2026-12-25
+([#2326](https://github.com/risu729/pateat/issues/2326)). The page shows no sign
+and no evidence, and nothing to describe for the judge, so the login settled as
+unknown and the popup said only that the result was not known yet. Neither the
+popup nor the log told such a page from a slow one.
+
+Decision (an agent's choice, not the owner's): the status is told, and changes
+no result.
+
+- **What is read.** The content script reports the HTTP status of its document's
+  own load (`PerformanceNavigationTiming.responseStatus`, as
+  [ADR 0041](0041-repair-stale-recipes.md) reads it) when it is 400 to 599, the
+  document shows something and is still on the path it loaded with.
+- **When it counts.** Only in the first new document of the login's frame within
+  30 seconds of a submission (as `reshown` is), and only when it reads `judge`:
+  no sign of a sign-in going on and no evidence of one.
+- **What the person sees.** While the result is unknown, the popup says that the
+  site answered the sign-in with an error page and names the status, as "HTTP
+  403". A failure the site shows, a later page without an error, or a later
+  result replaces it. An SSO flow's login at its IdP has no line in the popup,
+  so only the log names the status there.
+- **What is kept and sent.** `login.state` in the local log names the status
+  (`errorStatus`), and the tab's page status keeps it for the popup. The service
+  gets neither, and the judge's request does not name it.
+
+Marking such a page as a failure shown (`failureShown`, the amendment above) was
+built first and dropped after an independent review: some sites serve every page
+of a single-page app with a 404, a bot check answers with an error before it
+lets the browser through, and an SSO flow would have ended with its IdP's login.
+The login on such a site therefore still runs again on a later visit.
+
+Why a site refuses is not known here, and Pateat does nothing to pass a site's
+bot protection. No rule names a site. A status that Chrome hides from the page,
+as after a cross-origin redirect, is not told, nor is one after a worker
+restart, which forgets the submission's step. Tested on synthetic pages, a real
+403 answer in Chromium among them; not checked on a real site yet.
+
+## Amendment 2026-12-25: a code input with a sign-in field's locator
+
+**Problem.** Visit Japan Web shows its login form and the page for the
+authenticator app's code on one path (`/main/`), and gives the first input of
+both the same ID:
+
+```html
+<!-- /main/#/ , the recipe's username field -->
+<input type="email" id="textbox01" />
+<!-- /main/#/vjwplo010 , the code page -->
+<input type="text" id="textbox01" inputmode="numeric" placeholder="認証コード" />
+<input type="submit" value="認証" />
+```
+
+So S1 held on the code page, the login settled as unknown with the cause
+`sign-in-shown`, and the page was never judged (seen on 2026-12-25 at 07:13
+UTC). The service would have refused it too (`not-judgeable`), and then the
+handler (`step-target`).
+
+**Decision** (by an agent). An input that names itself a one-time code's is no
+sign-in field, as one marked `autocomplete="one-time-code"` already was:
+
+- It is a text, tel or number input without `autocomplete` (or with `off`) whose
+  own label (`aria-labelledby`, `aria-label` or `label`) or placeholder names a
+  one-time code, and neither names anything else: an address, a number, a user,
+  a member, a customer, a company, an account, an ID, a login, a PIN, another
+  password or sending (`namesCodeInput`).
+  「認証コードを受け取るメールアドレス」, "Password or one-time code" and
+  「認証番号」, which a bank also gives a member, do not count, nor does a text
+  that only stands near the input.
+- The extension (`codeMarked`) never counts it for S1 and never types the
+  username or password into it. Found by the locator of a field the route fills,
+  on a page that shows none of them as a sign-in's, it is S3, also while the
+  page disables it, so an undecided judge's answer ends such a page as
+  `challenge` and never completes the login.
+- The service judges such a page (`codeInputByName`). One text that names the
+  code is enough there, since a described label may be a text that only stands
+  near the input, and the extension checked the input before it sent the page.
+  It also judges a page with an input marked `one-time-code` now, as JetBrains
+  Account's.
+- A `totp` or `sent-code` handler may take such an input although a route's step
+  fills an element with the same locator on that path, but only with a button
+  that no step there uses (the recipe format checks this), and it is entered
+  only while that input names itself a code's and the route's other fields on
+  that path are gone. Otherwise the sign-in form itself would show as the code's
+  page. A field that a step fills on another path alone stays refused
+  (`step-target`), as a rejected login may show the sign-in form again there.
+
+**Limits.** A code input whose words are not in the list, such as "Security
+code", is still read as the sign-in field, and so is one that also names one of
+the words above, such as "Verification code" with the placeholder "6-digit
+number" or 「メールに届いた認証コード」. A sign-in form with a field of its
+own for a code keeps S1 through its other fields.
+
+Tested with synthetic pages shaped like the site's; not yet checked on it.

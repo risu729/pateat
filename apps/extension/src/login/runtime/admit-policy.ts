@@ -70,7 +70,7 @@ export function repeatsAnnouncement(
 /**
  * Whether the document's time for its next login starts again (ADR 0019, owner 2026-11-03):
  * on a new document (`old` is undefined); once a locked vault can be read, since unlocking
- * comes before any login; when the document announces from another path it moved to in
+ * comes before any login, or once the saved account's item arrived with a vault sync; when the document announces from another path it moved to in
  * place, as a single-page site's route to its sign-in; and when it shows a sign-in again
  * after a login it started, as after a sign-out in place, unless the popup offers it a
  * choice of account or the person picked one, as after a fill-only login, whose next login
@@ -82,5 +82,7 @@ export const startsTimeAgain = (
 ): boolean =>
   !old ||
   old.reason === "vault-unavailable" ||
+  old.reason === "item-missing" ||
+  old.reason === "item-unreadable" ||
   old.path !== page.path ||
   (old.loginStarted === true && page.showsSignIn && !page.choosing);

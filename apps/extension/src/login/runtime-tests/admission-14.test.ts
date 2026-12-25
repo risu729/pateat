@@ -231,7 +231,8 @@ describe("production login document admission", () => {
       };
       const sent = (type: string) =>
         (fake.state.messages as Record<string, unknown>[]).filter(
-          (entry) => entry["type"] === type,
+          // The pressed document's own check is `entry-open.test.ts`'s.
+          (entry) => entry["type"] === type && !entry["pressed"],
         );
 
       beforeEach(() => {
@@ -241,6 +242,7 @@ describe("production login document admission", () => {
           inspect: undefined,
           press: { ok: true },
           check: { ok: true, signIn: true, start: false, signUp: false },
+          pressed: { ok: false },
         };
         fake.state.onPress = undefined;
       });
@@ -405,7 +407,7 @@ describe("production login document admission", () => {
             expect(service.generateEntry).not.toHaveBeenCalled();
             expect(JSON.stringify(reports("generation")).toLowerCase()).not.toContain("taro");
           });
-          it("sends no page whose only link names a username", async () => {
+          it("sends no page whose only control names a username", async () => {
             const { service, h, reports } = setup();
             usernames(h, { [itemId]: "taro.yamada" });
             fake.state.extracted = {
@@ -413,7 +415,6 @@ describe("production login document admission", () => {
                 ok: true,
                 observation: {
                   ...page("/", [
-                    { id: "c1", role: "button", target: { by: "text", value: "Menu" } },
                     {
                       id: "c2",
                       role: "link",
@@ -430,7 +431,7 @@ describe("production login document admission", () => {
               expect(reports("generation")).toEqual([
                 expect.objectContaining({
                   outcome: "skipped",
-                  reason: "no-entry-link",
+                  reason: "username-shown",
                   page: "entry",
                 }),
               ]),
@@ -654,42 +655,13 @@ describe("production login document admission", () => {
           });
           await vi.waitFor(() => expect(service.generateEntry).toHaveBeenCalledTimes(1));
         });
-        it("sends no page that is held in the retry window or lists no link", async () => {
+        it("sends no page that is held in the retry window", async () => {
           const held = setup();
           held.service.available.mockResolvedValue("sent");
           expect(await held.h.hello({}, false)).not.toHaveProperty("entry");
           expect(held.reports("generation")).toEqual([
             expect.objectContaining({ outcome: "skipped", reason: "sent" }),
           ]);
-          const buttons = setup();
-          fake.state.extracted = {
-            entry: {
-              ok: true,
-              observation: {
-                ...page("/", [
-                  {
-                    id: "c1",
-                    role: "button",
-                    target: { by: "text", value: "Menu" },
-                    label: "Menu",
-                  },
-                ]).observation,
-              },
-            },
-          };
-          expect(await buttons.h.hello({ documentId: "buttons" }, false)).toMatchObject({
-            entry: true,
-          });
-          expect(await entryHello(buttons.h, { documentId: "buttons" })).toEqual({
-            ok: false,
-            reason: "generating",
-          });
-          await vi.waitFor(() =>
-            expect(buttons.reports("generation")).toEqual([
-              expect.objectContaining({ outcome: "skipped", reason: "no-entry-link" }),
-            ]),
-          );
-          expect(buttons.service.generateEntry).not.toHaveBeenCalled();
         });
         it.each([
           // A description with a field is no entry page.

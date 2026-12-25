@@ -2,6 +2,7 @@ import {
   firstCodeField,
   isCodeField,
   loginObservationSchema,
+  soleJudgedInput,
   type LoginObservation,
   type ObservedCandidate,
 } from "@pateat/contracts";
@@ -92,7 +93,11 @@ export function observe(
   // A split code's first input, also one whose inputs declare no `maxlength` (ADR 0027
   // amendment of 2026-12-11).
   const first = near ? firstCodeField({ candidates }) : undefined;
-  const codeAt = candidates.findIndex((candidate) => candidate === first);
+  // Beside the only input that the judge alone may name, as 国立国会図書館サーチ's plain
+  // 「認証コード」, no text is read but one that states that a code was sent (ADR 0027
+  // amendment of 2026-12-25): it may as well be a search box.
+  const judged = near && first === undefined ? soleJudgedInput({ candidates }) : undefined;
+  const codeAt = candidates.findIndex((candidate) => candidate === (first ?? judged));
   const code = candidates[codeAt];
   const repeated = new Set([title, ...headings, code?.label, code?.placeholder, code?.description]);
   // A text that repeats one the page already carries, or with fewer than two letters
@@ -106,12 +111,19 @@ export function observe(
       ? text
       : undefined;
   };
-  const nearCode = code === undefined ? [] : nearCodeTexts(chosen[codeAt]!.draft.element, keepNear);
+  const nearCode =
+    code === undefined
+      ? []
+      : nearCodeTexts(chosen[codeAt]!.draft.element, keepNear, {
+          said: [...repeated].flatMap((text) => text ?? []),
+          cap: true,
+          sentOnly: judged !== undefined,
+        });
   // A page without a code field carries the texts near its buttons instead, and so does
   // one whose code field only the judge may name, as a lone tel input may be a phone
   // number's (ADR 0092 amendment of 2026-12-18).
   const buttons =
-    near && (code === undefined || (code.role === "tel" && !isCodeField(code)))
+    near && (first === undefined || (first.role === "tel" && !isCodeField(first)))
       ? chosen.filter((_, at) => candidates[at]!.role === "button")
       : [];
   for (const text of nearCode) repeated.add(text);

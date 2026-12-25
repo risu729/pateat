@@ -46,7 +46,7 @@ export function dropLinkOffer(wait: SentCodeWait): void {
 
 /** The link the person is asked about, as the popup and the badge name it, never the link. */
 function offerOf(wait: SentCodeWait): Pick<CodeWaitShown, "offer"> {
-  if (!wait.offer) return {};
+  if (!wait.offer || wait.offer.unasked) return {};
   const { id, candidate, scope } = wait.offer;
   const host = URL.parse(candidate.url)?.hostname;
   return host ? { offer: { id, host, site: scope.site, sender: candidate.domain } } : {};

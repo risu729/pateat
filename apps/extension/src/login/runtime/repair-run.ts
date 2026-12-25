@@ -31,12 +31,14 @@ import {
   type EntryGenerationOutcome,
 } from "./report";
 import { note, generateFor } from "./generation";
-import { restartForRequest } from "./passkey";
+import { requestCame, restartForRequest } from "./passkey";
+import { endManual, manualPending } from "./manual-scope";
 import { listReadiness, listedNames, showsAnyMarker, shownTargets, showsNow } from "./markers";
 import { generationSlotsFor, pageGenerationScope, sendingPaused } from "./generation-scope";
 import { vaultMatches, generateEntryFor } from "./entry-press";
 import { signedInElsewhere, tabAttempt } from "./hold";
 import { terminal } from "./attempt-state";
+import { ssoWithoutButton } from "./sso/passkey-refused";
 import { captchaUnsolved, personPressed } from "./sign-in";
 import type { Runtime } from "./state";
 
@@ -182,7 +184,14 @@ export async function repairUnfit(
   live.state = "denied";
   live.reason = refusal.reason;
   await publish(rt, live);
-  // A request of the page that came meanwhile starts the login now.
+  // A request of the page that came meanwhile starts the login now, also the one the person
+  // asked for with Log in now, whose request stays until then.
+  if (!requestCame(rt, live)) {
+    const request = manualPending(rt, live);
+    if (request) endManual(rt, live.document.tabId, refusal.reason, request);
+    // The item's other methods follow a passkey the page gave no button for (ADR 0085).
+    if (refusal.route === "passkey" && ssoWithoutButton(rt, live)) return;
+  }
   restartForRequest(rt, live);
 }
 
@@ -526,8 +535,9 @@ export async function repairMissingStep(
   // continues a layout only from the step after an `advance`, without other variants.
   if (first === at || (first > 0 && (!advanced(first) || recipe.alternatives))) return false;
   const log = repairLog(rt, live, recipe);
-  // A later try of a step whose page was sent keeps what was read of it then.
-  if (wait.repair?.layout === recipe.layout) {
+  // A later try of a step whose page was sent keeps what was read of it then, whichever
+  // layout the login runs by now.
+  if (wait.repair) {
     log("skipped", "repeat");
     return false;
   }
@@ -597,25 +607,22 @@ export async function repairChooser(
 /**
  * Sends a generated entry recipe's page for repair (ADR 0041 section 6) when its link no
  * longer shows on a page the site sent the visitor to before signing in (`namesReturnPath`,
- * which the press checked first): as a form or a list of accounts when the page shows one
- * now, otherwise as an entry page. A load answered outside 2xx is not sent.
+ * which the press checked first), as an entry page. A load answered outside 2xx is not sent.
  */
 export async function repairEntry(
   rt: Runtime,
   live: LiveDocument,
   recipe: LoginEntryRecipe,
-  inspected: { shows?: "sign-in" | "accounts" | undefined; status?: number | undefined },
+  inspected: { status?: number | undefined },
 ): Promise<void> {
   if (!rt.repairs || !rt.generation || live.document.frameId !== 0 || live.topUrl) return;
   if (!recipe.id.startsWith("gen-") || rt.documents.get(frameKey(live.document)) !== live) return;
-  const { shows, status } = inspected;
+  const { status } = inspected;
   if (status !== undefined && (status < 200 || status > 299)) {
     repairLog(rt, live, recipe)("skipped", "status");
     return;
   }
-  await sendRepair(rt, live, recipe, {
-    kind: shows === "sign-in" ? "form" : shows === "accounts" ? "list" : "entry",
-  });
+  await sendRepair(rt, live, recipe, { kind: "entry" });
 }
 
 /** Logs whether a page of the recipe was sent for repair (`recipe.repair`, ADR 0041). */

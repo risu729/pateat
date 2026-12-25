@@ -39,11 +39,18 @@ document.querySelector("#credentials").addEventListener("submit", async (event) 
 const accountPage = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Store</title></head><body>
 <h1 id="signed-in">Your account</h1><button id="sign-out" type="button">Sign out</button></body></html>`;
 
+const sitePages = (path: string) => ({ "/login/": loginPage, "/account": accountPage })[path];
+
 /**
- * Serves the site in `tab` alone (`serveSite` of `sent-code.spec.ts` says why), and records
- * with `posted` what its pages posted, in order.
+ * Serves the site's `pages`, each rendered anew by its path, in `tab` alone (`serveSite` of
+ * `sent-code.spec.ts` says why), and records with `posted` what they posted, in order.
  */
-async function serve(tab: Page, site: string, posted: (path: string, body: unknown) => void) {
+export async function servePages(
+  tab: Page,
+  site: string,
+  pages: (path: string) => string | undefined,
+  posted: (path: string, body: unknown) => void,
+) {
   await tab.route(`${site}/**`, async (route) => {
     const request = route.request();
     const { pathname } = new URL(request.url());
@@ -51,7 +58,7 @@ async function serve(tab: Page, site: string, posted: (path: string, body: unkno
       posted(pathname, request.postDataJSON());
       return route.fulfill({ status: 204 });
     }
-    const body = { "/login/": loginPage, "/account": accountPage }[pathname];
+    const body = pages(pathname);
     return route.fulfill(
       body
         ? { status: 200, contentType: "text/html; charset=utf-8", body }
@@ -86,7 +93,9 @@ export function registerLetterCode({
           const posts: unknown[] = [];
           const visit = async () => {
             const page = await browser.context.newPage();
-            await serve(page, site, (path, body) => posts.push([path, body, registered()]));
+            await servePages(page, site, sitePages, (path, body) =>
+              posts.push([path, body, registered()]),
+            );
             await page.goto(`${site}/login/`);
             await expect(page.locator("#signed-in")).toBeVisible({ timeout: SETTLE_MS });
             return page;
@@ -163,7 +172,7 @@ export function registerLetterCode({
           const options = await connect(browser, service);
           const posts: string[] = [];
           const page = await browser.context.newPage();
-          await serve(page, site, (path) => posts.push(path));
+          await servePages(page, site, sitePages, (path) => posts.push(path));
           await page.goto(`${site}/login/`);
           await expect
             .poll(() => logs(browser.background, "recipe.judge"), { timeout: SETTLE_MS })

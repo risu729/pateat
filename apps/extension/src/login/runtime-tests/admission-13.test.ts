@@ -852,6 +852,7 @@ describe("production login document admission", () => {
           inspect: undefined,
           press: { ok: true },
           check: { ok: true, signIn: true, start: false, signUp: false },
+          pressed: { ok: false },
         };
         fake.state.onPress = undefined;
       });

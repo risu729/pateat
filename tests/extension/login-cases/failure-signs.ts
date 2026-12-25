@@ -250,6 +250,34 @@ export function registerFailureSigns({
     });
   }
 
+  test("an HTTP error page after the submission is named in the log, and is not submitted again", async () => {
+    const fixture = await startLoginFixture();
+    try {
+      await withLoginExtension(async (context, worker, id) => {
+        const options = await context.newPage();
+        await configure(options, id, fixture.origin);
+        const page = await context.newPage();
+        await page.goto(`${fixture.origin}/credential-failure?denied`);
+        await expect(page.getByRole("heading", { name: "Access Denied" })).toBeVisible();
+        await expect
+          .poll(() => logs(worker, "login.attempt"), { timeout: 20_000 })
+          .toContainEqual(expect.objectContaining({ outcome: "unknown-submit" }));
+        // The document's own status, as Chrome reports it to the page.
+        await expect
+          .poll(() => stateLogs(worker))
+          .toContainEqual(expect.objectContaining({ decision: "judge", errorStatus: 403 }));
+        await expect
+          .poll(() => send(options, { version: 1, type: "login.probe.status" }))
+          .toMatchObject({
+            attempts: [{ outcome: "unknown-submit", submissions: 1 }],
+          });
+        expect(await page.evaluate(() => sessionStorage.getItem("submitClicks"))).toBe("1");
+      });
+    } finally {
+      await fixture.close();
+    }
+  });
+
   test("Enter form validation reports a form-wide fill rejection without submitting", async () => {
     const fixture = await startLoginFixture();
     try {

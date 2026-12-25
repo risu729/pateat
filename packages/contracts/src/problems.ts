@@ -108,6 +108,8 @@ export const LOCAL_ONLY_FIELDS = {
   // address alone was submitted (amendment of 2026-12-24); the service's own inference log
   // records both.
   "recipe.judge": ["rejudge", "addressOnly"],
+  // The HTTP status of an error page after the submission (ADR 0029 amendment of 2026-12-25).
+  "login.state": ["errorStatus"],
   "login.attempt": [
     "fillMode",
     "fillExpired",

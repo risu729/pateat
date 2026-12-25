@@ -36,13 +36,17 @@ export const characterTakes = (element: Element | undefined) =>
 /**
  * Whether `secret` may go into `input` as `field`'s value: a chosen characters field's
  * only as a password or Hidden value (`characterSecret`), any other's as `acceptsSecret`
- * says.
+ * says. The first box a `code-boxes` locator names takes a code, though alone it may say
+ * nothing of one, as a number input without a length: the fill puts one digit in it.
  */
 export const fieldAccepts = (
   field: FillField,
   input: CharacterControl,
   secret: LoginSecretKind | undefined,
-) => (field.characters ? characterSecret(secret) : acceptsSecret(input, secret));
+) =>
+  field.characters
+    ? characterSecret(secret)
+    : acceptsSecret(input, secret) || (secret === "otp" && field.target.by === "code-boxes");
 
 /**
  * Each chosen characters field's group with its positions and slot, by its first input, in

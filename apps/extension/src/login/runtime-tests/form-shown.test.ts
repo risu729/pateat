@@ -5,7 +5,7 @@ const fake = await vi.hoisted(async () => (await import("./browser-fake")).creat
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
 vi.stubEnv("MODE", "production");
 const { createRuntimeTestHarness } = await import("./harness");
-const { noteFormShown } = await import("../runtime/reconcile");
+const { notePage } = await import("../runtime/reconcile");
 const { frameKey } = await import("../runtime/steps");
 const { origin, harness } = createRuntimeTestHarness(fake);
 
@@ -105,10 +105,11 @@ describe("a sign-in form still shown after the submission (ADR 0029)", () => {
       const run = { live, metadata: { route } };
       const rt = {
         badge: { formShown },
+        sso: { children: new Map() },
         attempts: new Map([[1, run]]),
         documents: new Map([[frameKey(live.document), live]]),
       };
-      noteFormShown(rt as never, run as never, {
+      notePage(rt as never, run as never, {
         decision: "unknown",
         confirmed: false,
         formShown: true,

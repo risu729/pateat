@@ -121,6 +121,26 @@ describe("a login on a page sent for repair that the person may have gone on wit
     }
   });
 
+  it("sends the page once though the login moved to the added layout, and keeps what changed", async () => {
+    fake.state.extracted = idPage;
+    const layouts = [japanese];
+    const { h, reports, generation } = start(
+      layouts,
+      english(layouts, () => undefined),
+    );
+    // The person edits the input once the login runs the added layout. The site removes the
+    // button while it checks the edit, and shows it again for the last try.
+    onWaitFor("Continue", (count) => {
+      if (count === 2) fake.state.edited.add("email");
+      fake.state.present = new Set(count === 3 ? ["email"] : ["email", "Continue"]);
+    });
+    expect(await h.hello()).toEqual({ ok: true });
+    await ended();
+    expect(executed()).toEqual(["fill:email"]);
+    expect(generation.generate).toHaveBeenCalledTimes(1);
+    expect(repairs(reports)).toEqual(["due:", "skipped:fields-changed", "skipped:repeat"]);
+  });
+
   it.each([
     ["is not pressed on an edited input", true],
     ["is pressed on the input as filled", false],

@@ -38,6 +38,7 @@ import { watchCode, readChangedCode } from "./code-watch";
 import { DocumentGone } from "./document-gone";
 import { captchaUnsolved, watchPage, reconcileBounded } from "./sign-in";
 import { switchToPasskey, answerRequest } from "./passkey";
+import { askedAfterAll } from "./passkey-unasked";
 import { stopBeforePassword } from "./stop";
 import { pressPasskeyFirst } from "./passkey-first";
 import { allowed } from "./plan-2";
@@ -59,6 +60,7 @@ import {
   mayLeadToFirstCode,
   registerSentCode,
 } from "./sent-code-register";
+import { readOperator } from "./site-operator";
 import { expire, readStepValues, type StepSecrets } from "./step-values";
 import { deliverStep, type MeasuredNext } from "./step-delivery";
 import { applyReply, matchReply, recordReply } from "./step-reply";
@@ -180,6 +182,7 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
   if (run.metadata.state === "reconciling" || run.metadata.state === "awaiting-result")
     await reconcileBounded(rt, run);
   while (current(rt, run) && run.metadata.state === "ready") {
+    if (await askedAfterAll(rt, run)) return;
     // The page's own passkey request decides the route before anything is submitted,
     // and that route answers it instead of taking a step on the page (ADR 0034).
     if (!run.metadata.signInFill && (await switchToPasskey(rt, run))) continue;
@@ -329,6 +332,7 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
         }
       } else if (waited !== "ready") return;
       if (!(await timed(rt, run, "checkMs", () => allowed(rt, run)))) return;
+      if (await askedAfterAll(rt, run)) return;
       // A request the page made while the step waited still decides the route before the
       // first submission, as a chooser login's click on its list is (ADR 0034).
       if (!run.metadata.signInFill && (await switchToPasskey(rt, run))) continue;
@@ -340,7 +344,7 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       if (await pressPasskeyFirst(rt, run)) continue;
       if (!current(rt, run) || run.metadata.state !== "ready") return;
     }
-    const operation = nextLoginOperation(run.metadata, run.recipe, run.live.document, newId());
+    let operation = nextLoginOperation(run.metadata, run.recipe, run.live.document, newId());
     if (!operation) {
       await change(
         rt,
@@ -351,15 +355,16 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       );
       return;
     }
+    const { operationId, stepIndex } = operation;
     // An advance whose next step is on its path is confirmed by that step's elements
     // only if they were not usable just before it (ADR 0013).
-    const inPlace = inPlaceNext(run.recipe, run.metadata, operation.stepIndex);
+    const inPlace = inPlaceNext(run.recipe, run.metadata, stepIndex);
     // So is a switch to another layout whose next step is on its path (ADR 0060).
     const siblings =
       loginStepEffect(operation.step) === "advance"
-        ? (await siblingsAt(rt, run, operation.stepIndex + 1))
+        ? (await siblingsAt(rt, run, stepIndex + 1))
             .flatMap((sibling) => {
-              const next = inPlaceNext(sibling, run.metadata, operation.stepIndex);
+              const next = inPlaceNext(sibling, run.metadata, stepIndex);
               return next ? [{ layout: sibling.layout!, next }] : [];
             })
             .slice(0, 2)
@@ -367,17 +372,23 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
     if (!current(rt, run) || run.metadata.state !== "ready") return;
     // A code sent to the person is offered once: the wait exists before the click that
     // leads to its page (ADR 0092). Without one the code is the person's.
-    const sentCode = leadsToSentCode(run, operation.stepIndex);
+    const sentCode = leadsToSentCode(run, stepIndex);
     if (sentCode) {
       // Nothing is registered for a press that is not made (ADR 0041).
       if (await heldAfterRepair(rt, run)) return;
-      await registerSentCode(rt, run);
+      await readOperator(rt, run, await registerSentCode(rt, run));
       if (!current(rt, run) || run.metadata.state !== "ready") return;
+      // Its time starts now: a service that does not answer would use all of it up, and the
+      // click would never go to the page. A typed code's click stays without more time, as a
+      // late one could submit an expired code (ADR 0027).
+      if (codeStep(run.recipe, run.metadata, stepIndex) !== "click")
+        operation =
+          nextLoginOperation(run.metadata, run.recipe, run.live.document, operationId) ?? operation;
     }
     // Read last before the intent: the checks since the page was sent for repair took time the
     // person may have used (ADR 0041 amendment of 2026-12-25).
     if (await heldAfterRepair(rt, run)) return;
-    if (!sentCode && mayLeadToFirstCode(run, operation.stepIndex)) awaitFirstCode(rt, run);
+    if (!sentCode && mayLeadToFirstCode(run, stepIndex)) awaitFirstCode(rt, run);
     const measured: MeasuredNext = { inPlace, siblings };
     delete run.inPlace;
     delete run.siblingsInPlace;
@@ -469,6 +480,7 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
         await change(rt, run, { type: "POLICY_CHANGED" }, { cause: "vault-replaced" });
         return;
       }
+      if (await askedAfterAll(rt, run, operation)) return;
       response = await deliverStep(rt, run, operation, secrets, measured);
     } finally {
       const { values, chosen, expected, list } = secrets;

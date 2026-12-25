@@ -9,6 +9,7 @@ import { setAccountPolicy } from "../../vault/__fixtures__/policy";
 import type { AdmitContext } from "../runtime/admit-context";
 import type { LoginGeneration } from "../runtime/deps";
 import type { LiveDocument } from "../runtime/types";
+import type { SsoCandidate } from "../sso-vault";
 const fake = await vi.hoisted(async () => (await import("./browser-fake")).createBrowserFake());
 const io = vi.hoisted(() => ({
   getItem: vi.fn(),
@@ -28,7 +29,7 @@ const { createLoginBadge, memoryBadgeStorage } = await import("../badge");
 // An account that signs in with either of two providers, as a game's site with a Google and
 // a Steam button: `SSO` = `[First] …`, `SSO 2` = `[Second] …`.
 const rp = "https://rp.example.test";
-const idps = ["https://first.other.test", "https://second.elsewhere.test"] as const;
+const idps = ["https://login.first.test", "https://login.second.test"] as const;
 const ids = {
   rp: "a0000000-0000-4000-8000-000000000001",
   first: "a0000000-0000-4000-8000-000000000002",
@@ -80,6 +81,8 @@ type Page = {
   empty?: boolean;
   /** The page shows more controls than a reading holds. */
   unread?: boolean;
+  /** What discovery finds for a method without a saved mapping. */
+  accounts?: SsoCandidate[];
   /** Ends a wait for the page's next change. */
   changed?: () => void;
 };
@@ -167,7 +170,7 @@ async function harness(
         }),
         candidates: async () => ({
           ok: true as const,
-          data: { sourceEvidence, policyRevision: 3, candidates: [] },
+          data: { sourceEvidence, policyRevision: 3, candidates: page.accounts ?? [] },
         }),
         validate: async () => ({
           ok: true as const,
@@ -578,6 +581,48 @@ describe("the item's next way to sign in, by what the page shows (ADR 0085, amen
     expect(h.running()).toBeUndefined();
     h.rt.ssoChoices!.invalidateTab(7, "cancelled");
     expect(await waiting).toMatchObject({ ok: false, reason: "cancelled" });
+  });
+  describe("without a saved mapping, where one saved account fits the label (#2052)", () => {
+    const only = async () => {
+      const h = await harness([]);
+      h.page.accounts = [
+        {
+          account: { connectionId: "first", itemId: ids.first },
+          snapshotId,
+          origins: [idps[0]],
+        },
+      ];
+      return h;
+    };
+    it("presses the button the page shows", async () => {
+      const h = await only();
+      expect(await h.admit(h.open())).toEqual(progress);
+      expect(h.running()).toBe(1);
+      expect(h.rt.sso.flows.get(7)?.selected).toMatchObject({ origin: idps[0] });
+    });
+    it("leaves a page without the button alone, and asks the service nothing", async () => {
+      const h = await only();
+      h.page.entries = [];
+      expect(await h.admit(h.open())).toBeUndefined();
+      expect(h.running()).toBeUndefined();
+      expect(h.generateSso).not.toHaveBeenCalled();
+    });
+    it.each([
+      ["it cannot read", { unread: true }],
+      ["of a signed-in account", { label: (entry: string) => `Disconnect ${entry}` }],
+    ])("leaves a page %s to the person", async (_, page) => {
+      const h = await only();
+      Object.assign(h.page, page);
+      const waiting = h.admit(h.open());
+      await vi.waitFor(async () =>
+        expect(await h.rt.ssoChoices!.get(7)).toMatchObject({
+          offer: { reason: "mapping-required" },
+        }),
+      );
+      h.rt.ssoChoices!.invalidateTab(7, "cancelled");
+      await waiting;
+      expect(h.generateSso).not.toHaveBeenCalled();
+    });
   });
   it("takes the passkey only where the page offers one", async () => {
     const h = await harness();

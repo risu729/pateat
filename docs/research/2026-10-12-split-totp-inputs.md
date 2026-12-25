@@ -44,4 +44,6 @@ answered 403 or redirected.
 rule exactly. Its sign-in is an email and password, so a login on the password
 route reaches the code page. Its real-Chrome check is the next step. Grammarly,
 Tigerair Taiwan, Luma and SmartHR draw one input per digit without a `maxlength`
-attribute, so Pateat would not treat them as a split code today.
+attribute, so Pateat would not treat them as a split code today. Later
+[ADR 0027](../adr/0027-per-account-login-routes.md) amendments (2026-12-11 and
+2026-12-25) read such inputs as a code too.

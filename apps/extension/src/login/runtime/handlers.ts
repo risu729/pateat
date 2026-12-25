@@ -235,12 +235,19 @@ export async function enterHandler(
     const ran = run.metadata.handlers.some((entered) => entered.index === index);
     // A `password`, `authenticator` or `code-destination` handler is pressed only while none
     // of the route's fill fields shows on its path: a page that shows one gets it filled instead.
+    // A code's field that shares a route field's locator on this path is the code page's only
+    // while no field of the route shows there as a sign-in's: one that names itself a code's
+    // does not (`shown-input`, ADR 0029 amendment of 2026-12-25).
+    const shared =
+      (handler.kind === "totp" || handler.kind === "sent-code") &&
+      routeFields.some((field) => sameLoginTarget(field, handler.field));
     const sameForm =
       !ran &&
-      (((handler.kind === "totp" || handler.kind === "sent-code") &&
-        routeClicks.some(
-          (target) => handler.target !== undefined && sameLoginTarget(target, handler.target),
-        )) ||
+      (shared ||
+        ((handler.kind === "totp" || handler.kind === "sent-code") &&
+          routeClicks.some(
+            (target) => handler.target !== undefined && sameLoginTarget(target, handler.target),
+          )) ||
         (handler.kind === "passkey" && typesPassword) ||
         // A link page has no element: it shows when the route's fill fields are gone or
         // hidden (`shown-input` below).
@@ -320,7 +327,9 @@ export async function enterHandler(
           // amendment of 2026-12-24).
           ...(sameForm
             ? routeFields.map(() =>
-                handler.kind === "link" ? ("shown-input" as const) : ("writable" as const),
+                handler.kind === "link" || shared
+                  ? ("shown-input" as const)
+                  : ("writable" as const),
               )
             : []),
           // Shown again as it shows when entered: a `detail` handler's inputs present and

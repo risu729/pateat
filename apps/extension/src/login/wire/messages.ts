@@ -80,7 +80,9 @@ export const helloSchema = v.strictObject({
    * `names`, that it lists none by email but shows these short texts, which may name one,
    * beside a control to sign in with another account (ADR 0028 amendment of 2026-12-24).
    * `passkey` says it shows only a passkey sign-in, with no field to fill (ADR 0049
-   * amendment of 2026-12-25).
+   * amendment of 2026-12-25). `opens` says, before any of that and by itself, that the page
+   * shows no field at all but controls, one of which may open the form (ADR 0031 amendment
+   * of 2026-12-25), and whether one is a passkey sign-in's.
    */
   shown: v.optional(
     v.strictObject({
@@ -92,6 +94,7 @@ export const helloSchema = v.strictObject({
       accounts: v.optional(v.literal(true)),
       names: v.optional(accountNamesSchema),
       passkey: v.optional(v.literal(true)),
+      opens: v.optional(v.strictObject({ passkey: v.optional(v.literal(true)) })),
     }),
   ),
   /**
@@ -181,6 +184,15 @@ export const codeTypedSchema = v.strictObject({
 export const titleReplySchema = v.strictObject({
   ok: v.literal(true),
   title: v.pipe(v.string(), v.maxLength(300)),
+});
+/**
+ * What a document answers to `login.responses`: no `quietMs` without an error, and whether
+ * the page changed since the press or may ask for a passkey unseen (`changedSincePress`).
+ */
+export const responsesReplySchema = v.strictObject({
+  ok: v.literal(true),
+  quietMs: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
+  changed: v.optional(v.literal(true)),
 });
 /** What a document answers to `login.code.watch`: its code field's digest now. */
 export const codeWatchReplySchema = v.strictObject({

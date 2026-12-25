@@ -580,6 +580,37 @@ describe("judged totp handler (ADR 0027)", () => {
     });
   });
 
+  it("takes a route field's locator only where the input names itself a code's (ADR 0029 amendment of 2026-12-25)", () => {
+    // Visit Japan Web's code input has the ID of its email input, on the same path.
+    const shown = (field: ObservedCandidate, button: LoginTarget = verify) => ({
+      origin,
+      path: "/pw",
+      candidates: [field, candidate("go", button)],
+    });
+    const coded = codeInput("pw", { label: "認証コード" });
+    const added = addHandler(recipe, shown(coded), totp(target("pw")));
+    if (!added.ok) throw new Error(added.reason);
+    expect(added.recipe.handlers).toEqual([
+      { kind: "totp", path: "/pw", field: target("pw"), target: verify },
+    ]);
+    const refused = { ok: false, reason: "step-target" };
+    // The sign-in form's own button, or none, would let that form pass as the code's page.
+    expect(addHandler(recipe, shown(coded, signIn), totp(target("pw"), signIn))).toEqual(refused);
+    expect(
+      addHandler(
+        recipe,
+        { origin, path: "/pw", candidates: [coded] },
+        { kind: "totp", field: target("pw") },
+      ),
+    ).toEqual(refused);
+    // Nor on another path: a rejected login may show the sign-in form there.
+    expect(addHandler(recipe, { ...shown(coded), path: "/verify" }, totp(target("pw")))).toEqual(
+      refused,
+    );
+    const email = codeInput("pw", { autocomplete: undefined, label: "Email" });
+    expect(addHandler(recipe, shown(email), totp(target("pw")))).toEqual(refused);
+  });
+
   it("refuses the account switch, rejection or marker as either element", () => {
     const extended: LoginRecipe = {
       ...recipe,

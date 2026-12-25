@@ -339,6 +339,24 @@ jobs:
           "${cf[@]}" d1 migrations apply "${DATABASE}" --dir "${migrations}"
           "${cf[@]}" d1 migrations list "${DATABASE}" --dir "${migrations}" |
             jq -e 'length == 0' > /dev/null
+      # A name without a variable or secret is left out, and the Worker keeps
+      # its value (docs/delivery.md#production-settings).
+      - name: Collect the server's settings
+        if: ${{ steps.source.outputs.release == 'true' }}
+        id: settings
+        env:
+          ACCESS_AUD: ${{ vars.ACCESS_AUD }}
+          ACCESS_TEAM_DOMAIN: ${{ vars.ACCESS_TEAM_DOMAIN }}
+          FUMI_OWNER_ID: ${{ vars.FUMI_OWNER_ID }}
+          LUSTRET_OWNER_ID: ${{ vars.LUSTRET_OWNER_ID }}
+          OIDC_ISSUER: ${{ vars.OIDC_ISSUER }}
+          OIDC_SIGNING_KEYS: ${{ secrets.OIDC_SIGNING_KEYS }}
+        run: |-
+          json="$(jq -nc '$ENV | {
+            ACCESS_AUD, ACCESS_TEAM_DOMAIN, FUMI_OWNER_ID, LUSTRET_OWNER_ID,
+            OIDC_ISSUER, OIDC_SIGNING_KEYS
+          } | with_entries(select(.value | length > 0))')"
+          echo "json=${json}" >> "${GITHUB_OUTPUT}"
       # The action uploads the version, creates the 100% deployment and then
       # reads that deployment back within 30 seconds, and it never repeats an
       # activation by itself. On 2026-10-12 it failed without confirming a
@@ -361,6 +379,7 @@ jobs:
           cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           production-strategy: versions
           deploy-triggers: 'true'
+          secrets-json: ${{ steps.settings.outputs.json }}
       - name: Activate the exact prebuilt server again after a failed activation
         if: >-
           ${{ steps.source.outputs.release == 'true' && steps.deploy.outcome ==
@@ -377,6 +396,7 @@ jobs:
           cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           production-strategy: versions
           deploy-triggers: 'true'
+          secrets-json: ${{ steps.settings.outputs.json }}
       - name: Verify deployment readback and hosted revision
         if: ${{ steps.source.outputs.release == 'true' }}
         env:

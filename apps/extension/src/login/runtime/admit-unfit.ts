@@ -6,13 +6,15 @@ import { saveSession, publish } from "./attempt";
 import { offerChoice } from "./choice";
 import { retryAfterSync } from "./generation";
 import { noteChoice } from "./choice-save";
-import { reviewRequests, restartForRequest } from "./passkey";
+import { requestCame, reviewRequests, restartForRequest } from "./passkey";
 import { offerBindingReview } from "./binding-review";
 import { repairUnfit } from "./repair-run";
+import { ssoWithoutButton } from "./sso/passkey-refused";
 import type { Readiness } from "./types";
 import type { AdmitStartContext } from "./admit-context";
 import type { UnfitRoute } from "./admit-start-policy";
 import type { PlanScope, StartPlan } from "./admit-plan";
+import { DEFAULT_ITEM_GONE } from "./site-default";
 import type { Runtime } from "./state";
 
 type RefusedPlan = Extract<StartPlan, { ok: false }>;
@@ -29,8 +31,10 @@ export async function repairStart(
   unfit: UnfitRoute,
   awaitsRequest: boolean,
 ): Promise<Readiness> {
-  // A pause that started meanwhile admits the document again (ADR 0062).
-  if ((await pauseOf(rt, ctx.live)) !== undefined) return { ok: false, reason: CHOICE_SAVED };
+  // A pause that started meanwhile admits the document again (ADR 0062). Log in now is the
+  // person's own start on a site paused or not.
+  if (!ctx.manual && (await pauseOf(rt, ctx.live)) !== undefined)
+    return { ok: false, reason: CHOICE_SAVED };
   if (awaitsRequest) {
     ctx.live.awaitsPageRequest = true;
     ctx.live.repairing = true;
@@ -112,12 +116,23 @@ export async function refuseStart(
     candidates?.length,
   );
   // Asked while the page still holds vault replacement off, so a check started by
-  // this page's announcement cannot apply before the miss is registered.
-  if (!ctx.previous && !ctx.switched && "noUriMatch" in plan && plan.noUriMatch)
+  // this page's announcement cannot apply before the miss is registered. The saved
+  // account's item may be one another device added since the last sync (#2345).
+  if (
+    !ctx.previous &&
+    !ctx.switched &&
+    (("noUriMatch" in plan && plan.noUriMatch) ||
+      plan.reason === "item-missing" ||
+      plan.reason === "item-unreadable" ||
+      ("detail" in plan && plan.detail === DEFAULT_ITEM_GONE))
+  )
     retryAfterSync(rt, ctx.live, plan.reason);
-  if (awaitsRequest && rt.documents.get(ctx.key) === ctx.live) {
-    ctx.live.awaitsPageRequest = true;
-    restartForRequest(rt, ctx.live);
-  }
+  const waits = awaitsRequest && rt.documents.get(ctx.key) === ctx.live;
+  if (waits) ctx.live.awaitsPageRequest = true;
+  // The item's other methods follow a passkey the page's recipe has no button for (ADR 0085),
+  // unless the page asks for the passkey itself by now.
+  if (unfit === "passkey" && !requestCame(rt, ctx.live) && ssoWithoutButton(rt, ctx.live))
+    return refused;
+  if (waits) restartForRequest(rt, ctx.live);
   return refused;
 }

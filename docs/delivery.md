@@ -133,32 +133,33 @@ here and in the other active risu729 repositories. See [merging](#merging).
 
 A main-push `Verify` job packages the production Worker output that it built and
 checked, with repository, revision, run ID and per-file hashes, plus the
-committed top-level D1 migration files (`services/api/migrations/*.sql`), the D1
-database ID and the Worker's Custom Domains recorded in the build, and uploads
-it as `server-<sha>` (overwritten when "Re-run all jobs" packs the revision
-again). The `pateat` database was bootstrapped on 2026-10-11 in the owner's
-account with an APAC location hint, and its ID is in `cloudflare.config.ts`;
-packing refuses a build whose `DB` binding has no ID, because cf deploy would
-provision a new database. The deploy job of the same run downloads that
-artifact, so no later run, attempt or branch can substitute another one; a
-failed deployment is retried with "Re-run failed jobs" (the artifact stays) or
-"Re-run all jobs"; a retry of a revision that is already live repeats the
-release, so the readback and smoke checks run again. The service browser tests
-in the browser shards build their own copy of the Worker output. The setup order
-below sets the release credentials last, after pairing works through Access; the
-typed-code enrollment did when the owner paired on 2026-10-11. Installed Chrome
-first paired directly with the deployed service on 2026-10-11
+committed top-level D1 migration files (`services/api/migrations/*.sql`) and the
+D1 database ID recorded in the build, and uploads it as `server-<sha>`
+(overwritten when "Re-run all jobs" packs the revision again). The `pateat`
+database was bootstrapped on 2026-10-11 in the owner's account with an APAC
+location hint, and its ID is in `cloudflare.config.ts`; packing refuses a build
+whose `DB` binding has no ID, because cf deploy would provision a new database.
+The deploy job of the same run downloads that artifact, so no later run, attempt
+or branch can substitute another one; a failed deployment is retried with
+"Re-run failed jobs" (the artifact stays) or "Re-run all jobs"; a retry of a
+revision that is already live repeats the release, so the readback and smoke
+checks run again. The service browser tests in the browser shards build their
+own copy of the Worker output. The setup order below sets the release
+credentials last, after pairing works through Access; the typed-code enrollment
+did when the owner paired on 2026-10-11. Installed Chrome first paired directly
+with the deployed service on 2026-10-11
 ([device enrollment](architecture.md#device-enrollment)). A deployment also
-needs the `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` Worker secrets; the owner pages
-and pairing answer 503 without either, and cf refuses to deploy without both.
+needs the `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` settings; the owner pages and
+pairing answer 503 without either, and cf refuses to deploy without both.
 Artifact tests reject tampering and mismatched provenance.
 
 ### Production settings
 
 The owner decided these on 2026-10-11, following the kogane repository:
 
-- Host: the Worker serves only the Custom Domain `pateat.takuk.me`
-  (`cloudflare.config.ts`); `workers.dev` and version preview URLs stay off.
+- Host: the Worker serves only `pateat.takuk.me`, which the infra repository
+  [attaches](#hostnames-and-routes); `workers.dev` and version preview URLs stay
+  off (`cloudflare.config.ts`).
 - Access: one Access application covers the whole host, so a new route is
   protected by default. Its reusable Owner policy admits the owner's One-time
   PIN sign-in; WARP is not a requirement. A more specific Access application
@@ -187,28 +188,48 @@ The owner decided these on 2026-10-11, following the kogane repository:
   `cloudflare.config.ts` that lists Pateat's production extension ID. It is not
   a secret, workflows do not synchronize it, and it needs no GitHub environment
   variable or Worker secret; a release deploys the committed list.
-- Worker secrets: `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, `OIDC_ISSUER` and
-  `OIDC_SIGNING_KEYS` are set once during bootstrap; workflows never synchronize
-  them. cf refuses to create a Worker without its declared secrets, so the first
-  deploy passes all four at once with
+- Worker settings: `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, `OIDC_ISSUER`,
+  `FUMI_OWNER_ID` and `LUSTRET_OWNER_ID` are not secret. Their source is a
+  variable of the same name in the `production` environment, declared in the
+  private `infra` repository, and every release sends them to the Worker
+  ([handbook](https://github.com/risu729/handbook/blob/main/development/worker-settings.md)).
+  Change a value there. A release leaves out a name without a variable, and the
+  Worker keeps the value it holds, so removing a variable does not remove the
+  setting. The Worker stores them as secrets, as it did when they were set by
+  hand on 2026-10-11 and 2026-12-11. The job log shows the values. That was
+  weighed on 2026-12-25: the first three are visible to anyone who opens the
+  service without a sign-in, and an owner ID is a UUID, which can show when the
+  owner was created and gives no access.
+- Owner IDs: `FUMI_OWNER_ID` names the owner whose code waits fumi's offers go
+  to ([ADR 0092](adr/0092-codes-and-links-sent-to-the-person.md)), and
+  `LUSTRET_OWNER_ID` the owner of
+  [`ManagedBrowser`](../services/api/README.md#managedbrowser). Both are
+  optional and not declared in `cloudflare.config.ts`: a release sends each
+  declared secret that it has no value for as an `inherit` binding, which the
+  API refuses for a secret the Worker does not hold. While one is unset or names
+  no owner, `FumiOffer` answers `not_applicable` and `ManagedBrowser` answers
+  503. `LUSTRET_OWNER_ID` is not set yet.
+- Worker secret: the source of `OIDC_SIGNING_KEYS` is the secret of the same
+  name in the `production` environment, and every release overwrites the
+  Worker's value with it (owner, 2026-12-25 03:16 UTC, for every repository at
+  06:20 UTC). The environment does not have it yet, so the Worker keeps the
+  value set by hand during bootstrap. That value was not copied, because
+  Cloudflare never shows a stored secret again. Replace it with
+  `mise run --no-deps generate:oidc-key <new kid> | gh secret set OIDC_SIGNING_KEYS --repo risu729/pateat --env production`,
+  and the next release sends it. GitHub does not show a stored secret either, so
+  this command cannot publish the old key beside the new one: after each such
+  replacement Claude may refuse tokens until it reads the new key. The
+  [rotation](../services/api/README.md#claude-credentials) without that gap
+  allows at least 15 minutes for it and needs a private copy of the current set.
+  Do not set the keys on Cloudflare: the next release would overwrite them, and
+  an edit in the dashboard can make `cf` refuse that release. A release fails
+  when neither GitHub nor the Worker has them, because `cloudflare.config.ts`
+  declares them.
+- A new Worker: cf refuses to create one without its declared secrets, so the
+  first deploy passes the four declared ones at once with
   `cf deploy --prebuilt --mode production --secrets-file <file>` (JSON) and
-  deletes the file afterwards; later changes use
-  `cf workers secrets update <NAME> --worker pateat-api --type secret_text --text <value>`;
-  cf refuses the update without `--type secret_text`. With several accounts
-  visible to the login, cf also needs `CLOUDFLARE_ACCOUNT_ID`. Versions created
-  by routine releases keep the secrets. `FUMI_OWNER_ID`, the owner whose code
-  waits fumi's offers go to
-  ([ADR 0092](adr/0092-codes-and-links-sent-to-the-person.md)), is optional and
-  not declared in `cloudflare.config.ts`: a release sends each declared secret
-  as an `inherit` binding, which the API refuses for a secret the Worker does
-  not hold, while cf deploy keeps undeclared secrets (`keepSecrets`). Releases
-  therefore do not need it, and `FumiOffer` stays inert (`not_applicable`) until
-  the owner sets it to their owner ID with that update command
-  (`cf workers secrets update FUMI_OWNER_ID --worker pateat-api ...`); a value
-  that names no owner keeps it inert too. It is set in production since
-  2026-12-11 15:34 UTC (owner, 15:33 UTC). `LUSTRET_OWNER_ID` works the same way
-  for [`ManagedBrowser`](../services/api/README.md#managedbrowser). It is not
-  set yet: set it with the same command when Lustret is deployed.
+  deletes the file afterwards. With several accounts visible to the login, cf
+  also needs `CLOUDFLARE_ACCOUNT_ID`.
 - Delivery: the `Deploy tested server` job of `ci.yml` releases automatically
   after all three verification suites pass on a main push (the owner chose this
   single workflow on 2026-10-12; it replaced a separate `deploy-server.yml`
@@ -224,29 +245,25 @@ The owner decided these on 2026-10-11, following the kogane repository:
 The deploy job has no enable switch: the owner decided on 2026-10-11 that every
 successful main-push CI run starts a release. Until the production credentials
 exist, each run fails at the job's first step without changing anything. Set the
-release credentials last: first bootstrap the Worker and its Custom Domain, the
-Access applications and the Worker secrets, and verify pairing through Access;
-otherwise a release would apply migrations and then fail to activate a missing
-Worker. Then set the `production` environment variables `CLOUDFLARE_ACCOUNT_ID`,
-`SERVER_WORKER=pateat-api` and
+release credentials last: first bootstrap the Worker, then its
+[Custom Domain](#hostnames-and-routes), the Access applications and the Worker
+secrets, and verify pairing through Access; otherwise a release would apply
+migrations and then fail to activate a missing Worker. Then set the `production`
+environment variables `CLOUDFLARE_ACCOUNT_ID`, `SERVER_WORKER=pateat-api` and
 `SERVER_HEALTH_URL=https://pateat.takuk.me/health`; the account ID is not a
-secret. Put the `CLOUDFLARE_API_TOKEN` secret in the `production` environment
-only. The owner chose on 2026-10-11 to use this one token for both the
-migrations and the deployment, as in kogane, because both run in the same job.
-It is an Account API token, not a user API token, so it does not depend on one
-person's login, and its scope is as narrow as Cloudflare allows (owner decision,
-2026-10-11). The token created on 2026-10-11 is
-"pateat-github-actions-production" with Individual Workers Editor on
-`pateat-api` only and D1 Write for the whole account, because the dashboard
-offers no per-database D1 scope. The release limits itself to the recorded
-database ID. Since the owner approved routine trigger reconciliation on
-2026-11-11, its credential must also authorize the pinned CLI's configured
-Custom Domain operations; the original code-only grant description is not proof
-of that capability. See [routine trigger delivery](#routine-trigger-delivery).
-The `production` environment accepts deployments only from `main` (Deployment
-branches and tags: selected branch rule `main`, set by the owner on 2026-10-11),
-so a workflow on another branch cannot read the token. This repository does not
-supply or provision them.
+secret. Add the variables of the [Worker settings](#production-settings) there
+too. Put the `CLOUDFLARE_API_TOKEN` secret in the `production` environment only.
+The owner chose on 2026-10-11 to use this one token for both the migrations and
+the deployment, as in kogane, because both run in the same job. It is an Account
+API token, not a user API token, so it does not depend on one person's login,
+and its scope is as narrow as Cloudflare allows (owner decision, 2026-10-11).
+The token created on 2026-10-11 is "pateat-github-actions-production" with
+Individual Workers Editor on `pateat-api` only and D1 Write for the whole
+account, because the dashboard offers no per-database D1 scope. The release
+limits itself to the recorded database ID. The `production` environment accepts
+deployments only from `main` (Deployment branches and tags: selected branch rule
+`main`, set by the owner on 2026-10-11), so a workflow on another branch cannot
+read the token. This repository does not supply or provision them.
 
 Each main push releases its own tested revision, but only when that revision is
 ahead of the live server. Main often gains merges faster than CI finishes, so
@@ -272,7 +289,7 @@ cancelled makes its run show as cancelled even though verification passed. The
 job fails before any change when the token is empty or the account ID is not a
 32-character hex ID. It restores only the hashed artifact of its own run
 (revision, run ID, event, branch, per-file and migration digests, Worker name,
-the account ID and a health URL on the Worker's Custom Domain), applies the
+the account ID and a health URL on the public host), applies the
 released migrations, deploys through the pinned action without rebuilding, and
 verifies returned deployment IDs and the hosted revision; it tries `/health` up
 to 30 times, 2 seconds apart, while the new version propagates. The action
@@ -307,8 +324,7 @@ never edited. `cf d1 migrations` is a preview command of the pinned beta cf;
 recheck this step when cf is updated. Only the activation is retried
 automatically, once; otherwise the next successful main CI run releases its
 revision if that is ahead of the live one, or re-run the failed main run's jobs.
-Routine releases now reconcile declared triggers from the same tested output as
-the Worker version, including the API Custom Domain. The complete service
+A release [names no hostname](#hostnames-and-routes). The complete service
 release gates below remain planned, including automatic promotion/failure
 acknowledgement.
 
@@ -602,8 +618,7 @@ for the typed-config/test-harness compatibility gate.
    ordering. Once mutation starts, finish/reconcile the release instead of
    cancelling it for a newer run. Provision the Worker/D1/routing and scoped
    credentials in a distinct initial bootstrap operation. Keep resource-creation
-   permissions separate from routine releases; routine trigger reconciliation
-   needs the permissions for its declared attachments. Resource names, account
+   permissions separate from routine releases. Resource names, account
    IDs and pairing are M6 inputs. The D1 database was bootstrapped early, on
    2026-10-11, and its ID is in the config. The initial service bootstrap
    includes Access identity configuration and a verified device
@@ -620,8 +635,8 @@ for the typed-config/test-harness compatibility gate.
 4. Use the owner's deployment action, at a reviewed release tag locked in
    `.github/workflows/actions.lock`, with prebuilt output, matching production
    build/mode, exact Worker/account identity, and the normal versions strategy.
-   Set `deploy-triggers: true` explicitly so the same tested build also
-   reconciles its declared routing and other triggers. Review the complete
+   Set `deploy-triggers: true` explicitly so the same tested build also applies
+   its workers.dev setting and any triggers it declares. Review the complete
    trigger configuration whenever it changes.
 5. Require the action's exact deployment-ID readback plus hosted smoke tests:
    expected source revision, invalid-identity/device rejection, revoked-device
@@ -676,8 +691,8 @@ of the initial release.
 
 The separate `pateat-docs` Worker serves only static assets at
 `https://pateat.takuk.me/docs/` and `/docs/ja/`. Its exact `/docs` and `/docs/*`
-routes take precedence over the API Worker's Custom Domain without capturing
-other paths. The build is described in
+[routes](#hostnames-and-routes) take precedence over the API Worker's Custom
+Domain without capturing other paths. The build is described in
 [development](development.md#docs-website).
 [Cloudflare documents this route precedence](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/#interaction-with-routes).
 The pages sit in a `docs/` directory of the Worker's assets instead of using an
@@ -735,28 +750,26 @@ repository:
 mise run //apps/docs:bootstrap
 ```
 
-The task builds and checks the docs, then executes these commands in
-`apps/docs`:
+The task builds and checks the docs, then executes this command in `apps/docs`:
 
 ```sh
 node ../../node_modules/cf/bin/cf deploy --prebuilt --mode production
-node ../../node_modules/cf/bin/cf workers triggers deploy --prebuilt --mode production
 ```
 
-The first deploy creates `pateat-docs`; the trigger command installs only the
-exact `/docs` and `/docs/*` routes. These two routes replace the issue's broader
-`/docs*` proposal so paths such as `/docs-other` still reach the API. The
-[prebuilt cf commands](https://developers.cloudflare.com/cf/projects/#deploy-a-prebuilt-build)
-do not rebuild or run automatic project configuration. Check the public English
-`https://pateat.takuk.me/docs/` and Japanese `/docs/ja/` pages after bootstrap.
+It creates `pateat-docs`. The infra repository then adds only the exact `/docs`
+and `/docs/*` routes. These two routes replace the issue's broader `/docs*`
+proposal so paths such as `/docs-other` still reach the API. The
+[prebuilt cf command](https://developers.cloudflare.com/cf/projects/#deploy-a-prebuilt-build)
+does not rebuild or run automatic project configuration. Check the public
+English `https://pateat.takuk.me/docs/` and Japanese `/docs/ja/` pages after the
+routes exist.
 
 Only then, in the owner's Chrome:
 
 1. Create the **Account API token** `pateat-github-actions-docs`, never a user
    token.
 2. Set **Individual Workers Editor**, **Specified Workers = pateat-docs**.
-3. Set **Workers Routes Edit**, **Specified Domains = takuk.me**.
-4. Open the GitHub environment `docs`, which GitHub creates without rules on the
+3. Open the GitHub environment `docs`, which GitHub creates without rules on the
    first main run that names it, and restrict it to branch `main` first. Then
    add secret `CLOUDFLARE_API_TOKEN` containing this token and variable
    `CLOUDFLARE_ACCOUNT_ID` containing the account ID that holds `pateat-docs`,
@@ -764,9 +777,8 @@ Only then, in the owner's Chrome:
    same secret name in the separate environment does not reuse the service's
    production token.
 
-Later main pushes deploy through CI with `deploy-triggers: true`, reconciling
-the exact `/docs` and `/docs/*` routes from the tested build. Keep the docs
-credential separate from the API credential.
+Later main pushes deploy through CI. Keep the docs credential separate from the
+API credential.
 
 ### Docs previews
 
@@ -777,67 +789,39 @@ pull requests and can serve the built site locally with
 workflow that a pull request triggers. On `pull_request`, the workflow file
 itself comes from the pull request, so an edit to it could read the token.
 
-## Routine trigger delivery
+## Hostnames and routes
 
-On 2026-11-11 the owner chose routine `deploy-triggers: true` for both API and
-docs releases instead of the separate manually dispatched hostname workflow from
-[PR #1439](https://github.com/risu729/pateat/pull/1439). That workflow, its
-scripts and its offline tests are removed. Both the first activation and its
-retry use the same trigger setting. The version upload, tested artifact,
-production locks, revision ordering, deployment readback and public checks
-retain their existing roles.
+The owner decided on 2026-12-25 that the infra repository manages where the two
+Workers are reached: the Custom Domain `pateat.takuk.me` of `pateat-api`, and
+the exact routes `/docs` and `/docs/*` of `pateat-docs`, which take precedence
+over it without capturing `/docs-other`. Neither `cloudflare.config.ts` names a
+hostname or a route, and the
+[artifact](../.github/scripts/server-artifact.mjs)
+[checks](../.github/scripts/docs-artifact.mjs) refuse a build that does. cf
+1.4.0 calls the Custom Domain and route endpoints only for a build that names
+one, so a release leaves the attached ones alone, and the domain guard of the
+deployment action has nothing to check.
 
-The pinned CLI reconciles the complete trigger configuration, not only hostname
-attachments. The API declares the Custom Domain `pateat.takuk.me`; docs declares
-only the exact `/docs` and `/docs/*` routes, which retain precedence over the
-API without capturing `/docs-other`. The docs routes pin the existing `takuk.me`
-zone by ID, so reconciliation does not require a zone-name lookup. Both Workers
-have routes, so cf disables workers.dev without a setting, and both
-configurations disable preview URLs. Neither declares schedules, Queue consumers
-or Workflows. Any later addition to those trigger kinds is a release-affecting
+Both configurations set `workersDev: false`, because cf otherwise opens
+workers.dev for a build that names no hostname. They also disable preview URLs.
+
+Before that, both Workers declared their hostnames, and releases applied them:
+on 2026-11-11 the owner chose routine `deploy-triggers: true` for both instead
+of the separate manually dispatched workflow from
+[PR #1439](https://github.com/risu729/pateat/pull/1439). The four production
+action calls keep that setting, so a release applies the workers.dev setting
+and any trigger of another kind. Neither Worker declares schedules, Queue
+consumers or Workflows. A later addition of one is a release-affecting
 configuration change and needs review with the credential scope that authorizes
 it.
 
-The API and docs production credentials remain separate. The public Custom
-Domain PUT documents Workers Scripts Write, whereas the pinned CLI uses legacy
-script-scoped domain endpoints; neither the existing Individual Workers Editor
-grant nor a successful code deployment proves their effective authorization.
-Zone route writes require Workers Routes Write on `takuk.me`, already declared
-for the named docs token. A token name does not prove which credential GitHub
-holds; verify the actual authorized production deployment before claiming
-effective read/write access. If it fails for a missing permission, record the
-exact denied operation and make the necessary reviewed infrastructure policy
-change within the owner-approved scope. This workflow never expands permissions
-automatically. No DNS grant is inferred merely from the presence of a route.
-
-The four production action calls retain the reviewed domain-changeset safeguards
-from
-[deployment action PR #287](https://github.com/risu729/wrangler-deploy-action/pull/287)
-and pin v4.0.0, which keeps the bounded diagnostics from
-[deployment action PR #290](https://github.com/risu729/wrangler-deploy-action/pull/290).
-A failed changeset request reports only numeric HTTP status and Cloudflare error
-codes, without response bodies or credentials. The guard and permission policy
-are unchanged; diagnostics classify the failure before any permission change is
-proposed.
-
-The first
-[main run after PR #1484](https://github.com/risu729/pateat/actions/runs/43042666497)
-passed every test job and deployed the docs successfully. The API release
-stopped before version upload at the Custom Domain guard with
-`domain_guard_response_failed`; the previous action did not expose enough detail
-to classify the HTTP failure. Effective API trigger permissions remain
-unverified. Completion requires an authorized production run to reconcile API
-triggers, read back the deployment, and pass the hosted API checks; record those
-results with the release evidence.
-
-The subsequent
-[main run](https://github.com/risu729/pateat/actions/runs/43053205193)
-classified that request as HTTP 403 / Cloudflare error 10084. Before migrations
-or upload, the server job now makes one read-only account-token verification
-request with the same production secret. The request refuses redirects, times
-out after 10 seconds and limits the response to 16 KiB. It logs only HTTP
-status, numeric Cloudflare error codes and a validated token ID/status; a failed
-verification or non-active token stops the release. No response body, message,
-header or credential is logged. This identifies the credential actually held by
-GitHub before deciding which policy needs a change; it does not prove trigger
-permissions or grant access.
+The API and docs production credentials are separate. Neither needs permission
+for DNS, Custom Domains or routes to release. Before migrations or upload, the
+server job makes one read-only account-token verification request with its
+production secret. The request refuses redirects, times out after 10 seconds and
+limits the response to 16 KiB. It logs only HTTP status, numeric Cloudflare
+error codes and a validated token ID/status; a failed verification or non-active
+token stops the release. No response body, message, header or credential is
+logged. It does not prove what the token may do. If a release fails for a
+missing permission, record the exact denied operation and make the necessary
+reviewed infrastructure policy change within the owner-approved scope.

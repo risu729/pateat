@@ -95,6 +95,21 @@ recipe without a code page registers its wait beside its last click that
 submits, so the first code of a site is typed too. This replaces "a code that
 arrived earlier is the person's that time"; see
 [the amendment below](#amendment-2026-12-25-the-first-code-page-of-a-site).
+On a route that submits nothing, its last step that advances takes that click's
+place, as
+[another amendment](#amendment-2026-12-25-a-route-that-submits-nothing) says.
+
+Amended on 2026-12-25 (asked for by the owner, 06:23 UTC, conditions chosen by
+an agent, [#2049](https://github.com/risu729/pateat/issues/2049)): a sign-in
+link in mail of another domain opens without a press when the sign-in page's own
+terms links name that domain as the site's operator; see
+[the amendment below](#amendment-2026-12-25-a-link-from-the-sites-operator).
+
+Amended on 2026-12-25 (approved by the owner, 05:07 UTC, details chosen by an
+agent, part of it implemented): the `sent` route also starts on a first page
+that asks for the username alone and only goes on, whose button is not known to
+send anything; see
+[the amendment below](#amendment-2026-12-25-a-first-page-that-only-goes-on).
 
 Amends [ADR 0027](0027-per-account-login-routes.md) (a `sent-code` handler
 beside `totp`, and a `sent` route after `password`), its
@@ -211,8 +226,11 @@ The object adds `id`, `since` (its own clock at registration) and `expires`
 
 When it is registered: fumi offers a source once, so a code that arrives before
 its wait exists is lost to Pateat. On a path whose recipe holds a `sent-code`
-handler, the wait is registered just before the click that leads to it (such as
-the password's submit). Before a recipe knows such a page, it is registered
+handler, the wait is registered just before the click that leads to it: the
+route's last click that submits, such as the password's, or its last one that
+goes on when it submits nothing
+([amendment of 2026-12-25](#amendment-2026-12-25-a-route-that-submits-nothing)).
+Before a recipe knows such a page, it is registered
 beside the last click that submits, without holding the click
 ([amendment of 2026-12-25](#amendment-2026-12-25-the-first-code-page-of-a-site)).
 
@@ -371,7 +389,9 @@ input left to the person; its value is not read
 An item with a username and neither a password nor a passkey gets the route
 `sent`, tried last (passkey, SSO, password, `sent`). Generation learns the first
 step: the username and the button that sends the code or link ("Continue with
-email"). The wait is registered just before that press. Each press makes the
+email"), or takes a Continue that only goes on
+([amendment of 2026-12-25](#amendment-2026-12-25-a-first-page-that-only-goes-on)).
+The wait is registered just before that press. Each press makes the
 site send a mail, so this route starts only in a new login, including an
 automatic re-login after a logout
 ([ADR 0062](0062-log-in-again-after-a-logout.md); amendment of 2026-12-20,
@@ -525,13 +545,14 @@ confirmed by the owner:
   words when it shows. The judge's prompt is unchanged, so a code page judged
   `challenge` before this delivery keeps that judgement until its recipe
   changes.
-- **When the wait is registered**: just before the route's last submitting step,
-  in a login whose recipe has a `sent-code` handler; never in a fill-only login,
-  a sign-in fill or an SSO hand-off. A login that reaches the handler without a
-  wait (none could be registered then) registers it when the handler is chosen.
-  The wait's `channel` is the handlers' one channel, else `any`; no `codeLength`
-  is sent. Without a paired service or a registrable site the handler is not
-  entered (`no-code-wait`) and the page is the person's.
+- **When the wait is registered**: just before the route's last submitting step
+  (or, since 2026-12-25, the last that advances on a route that submits
+  nothing), in a login whose recipe has a `sent-code` handler; never in a
+  fill-only login, a sign-in fill or an SSO hand-off. A login that reaches the
+  handler without a wait (none could be registered then) registers it when the
+  handler is chosen. The wait's `channel` is the handlers' one channel, else
+  `any`; no `codeLength` is sent. Without a paired service or a registrable site
+  the handler is not entered (`no-code-wait`) and the page is the person's.
 - **The wait is held inside the handler's fill**, after the login records its
   intent to fill, so every way it ends without a code (expired, ambiguous,
   spoiled, lost, failed, stopped, another recipient, the person typing, the
@@ -1639,3 +1660,187 @@ slow every password login.
 
 Tested with synthetic pages, unit tests only; not yet checked on a real site's
 first login.
+
+## Amendment 2026-12-25: a route that submits nothing
+
+**Problem.** Vercel's stored route types the address and presses "Continue with
+Email" ([#2292](https://github.com/risu729/pateat/issues/2292)). The recipe
+holds that press as an `advance`, since a password page could have followed, and
+it knew the page that asks for the mailed code. The wait was registered only
+before a route's last `submit`, which this route does not have, so the login
+registered it on the code page. The service's records of 2026-12-25 fit that:
+fumi offered the code mails of 04:53:39 and 05:30:35 UTC and no wait took them,
+while the logins waited until 04:54:10 and 05:32:14. A mail of 04:50:14 was
+taken, so the wait sometimes came first.
+
+**Decision** (by an agent). On a route without a step that submits, its last
+step that advances counts as the click that leads to the code page. With a known
+code page the wait is registered before it, as before a submit. With none, a
+wait is registered beside it only when it is the button that the recipe says
+sends a code (`sent`), since most such buttons lead to a password page. Steps
+that a login never runs do not count, as the password's for an item without one.
+
+**Limits.** On a route that does submit, a code mailed after an earlier step
+that only advances still finds no wait. Before a known code page the click now
+waits for the registration on such a route too, for at most the service's
+15-second bound, and the popup shows the wait even when a password page follows.
+A registration that took all of that bound also used up the click's own time, on
+any route, so the click never went to the page; that time now starts after it,
+except for the click that submits a typed TOTP code.
+
+Tested with synthetic pages, unit tests only; not yet checked on Vercel.
+
+## Amendment 2026-12-25: a link from the site's operator
+
+**Problem.** On 2026-12-25 at 06:22 UTC the owner's login on
+`platform.claude.com`
+([#2049](https://github.com/risu729/pateat/issues/2049)) worked up to the end,
+but the mail comes from `mail.anthropic.com`, so the login waited 7 seconds for
+a press in the popup
+([amendment of 2026-12-24](#amendment-2026-12-24-a-sign-in-link-from-another-domain)).
+The owner wrote at 06:23 UTC: "can't we automate this? i don't want to click the
+popup for this".
+
+**Decision.** The owner asked for the automation; the conditions are an agent's
+choice, told to the owner before the merge. When the sign-in page itself names
+the mail's domain as the site's operator, Pateat opens the link at once. This
+replaces "Without a press nothing opens" of the amendment of 2026-12-24 for such
+mail only.
+
+**Who the operator is.** Just before the `sent` route's press, the page is asked
+for the hosts its terms and privacy links lead to (`login.terms.hosts`,
+`apps/extension/src/page/terms.ts`). `platform.claude.com/login` links its
+commercial terms, its usage policy and its privacy policy to
+`www.anthropic.com`:
+
+```json
+{ "ok": true, "hosts": ["www.anthropic.com"], "doubted": [] }
+```
+
+The operator is the one registrable domain all of these lead to, here
+`anthropic.com`, and mail of `mail.anthropic.com` is its mail
+(`apps/extension/src/login/runtime/site-operator.ts`). There is none, and the
+popup asks as before, when the links name the site itself, a second domain or
+nothing.
+
+- Only shown links are read whose own text or label speaks of terms or privacy.
+  One in an article, a feed, a comment or a quotation, or marked `ugc`,
+  `nofollow` or `sponsored`, may be a user's: it names nobody, and neither does
+  one that is not https or runs a script. Such a link still speaks against an
+  operator it does not lead to (`doubted`), so the popup then asks. While a
+  dialog with an input is open, only its links are read, since the page behind
+  it may be anyone's writing.
+- Only the page of the press is asked, in the tab's own document on the recipe's
+  site, once for each press. A wait registered later, on the page that says a
+  link was sent, has no operator.
+- A domain that anyone can have send words of their own to any address says
+  nothing about who sent a mail: a mailbox provider's, or that of a service that
+  shares files, pages or events by mail (`ANYONES_MAIL`, about 65 domains such
+  as `yahoo.co.jp`, `gmail.com`, `google.com` and `notion.so`). These are left
+  out before the links are counted, so the Google links of a reCAPTCHA notice
+  neither name an operator nor hide one. The site's own domain is never left
+  out: Medium's own terms link says that Medium runs it. It is a list of
+  senders, not of sites, and gives no site a behaviour of its own
+  ([ADR 0033](0033-no-site-specific-features.md)).
+
+**What does not change.** Every other condition of the amendment of 2026-12-24
+holds: the mail's authenticated domain, the time, one https link to the site
+itself, one fitting wait, the login watched in the link page's document, and a
+recipient that is the item's username. They are checked twice, the last time
+right before the tab moves, so a withdrawal, a Stop or the login's end in
+between still wins. The link opens once, in the login's tab. Nothing is saved
+and the service is told nothing: it still answers fumi `not_applicable`, so fumi
+notifies the person of the mail, as when the popup asks. The log has
+`login.code-wait` `opened` with the reason `via-operator`.
+
+**Risks, accepted.**
+
+- Mail the operator sends to the person for somebody else's action, such as "Is
+  this sign-in yours? Approve it" or a team's invitation, could hold one link to
+  the site and arrive during the wait. Opening it could approve that action.
+  Mail of the site's own domain has carried this risk since delivery 8.
+- A page that has no terms links of its own and shows a user's link named
+  "Terms" outside the marks above would name that user's domain. The mail must
+  then also reach the person's own address during the wait.
+- A second domain's mail ends the asking only when it comes before the
+  operator's; a link opens as soon as it is there.
+- `ANYONES_MAIL` can miss a domain. Such a domain still counts only for a site
+  whose every terms link leads to it.
+
+**Rejected.** Letting a model judge the sender: whoever sends a mail chooses its
+name, subject and domain. Opening any single link that fits: that is the attack
+the press was made for. Learning the sender from the first press alone: a press
+would remain for each site, and "Always open from this sender" does this
+already.
+
+Tested with synthetic pages, unit tests and a fake service. The hosts were read
+once from the real `platform.claude.com/login`, without signing in. Not yet
+checked in a real login.
+
+## Amendment 2026-12-25: a first page that only goes on
+
+**Problem.** The owner's item for V Point (`tsite.jp`) holds a 16-digit number
+as its username and neither a password nor a passkey. The first page asks for
+that number and has 「次へ」, which leads to a choice of method and then to a
+page with 「メール送信」. The recipe knew the number and 「次へ」, but no button
+that sends a mail, so nothing started (2026-12-25 03:42 UTC, `login.refused`
+`no-route` `sent-not-taken:repair-not-due`). A repair could not help: no button
+on that page sends one.
+
+**Decision** (owner, 2026-12-25 05:07:30 UTC, on a decision card about a written
+proposal: go on automatically up to typing the mailed code). It is built in two
+steps. This amendment is the first: the first page. Choosing the mail among the
+methods and pressing the button that sends it come after the texts of those
+pages have been read in the owner's Chrome. No rule names a site
+([ADR 0033](0033-no-site-specific-features.md)).
+
+**The route.** A recipe without a `sent` button offers the `sent` route when its
+steps only type the username on the start page and end with an `advance` click
+there (`identifierOnlyButton`). The login types and presses the same two steps.
+A recipe whose steps go on to a password page, type anything else or sign in
+with that button has no such route, as before.
+
+The rest is an agent's choice within the approved proposal:
+
+- **The press counts as a submission**, as any press of the route does, and a
+  wait for a code or a link is registered before it: on many sites "Continue"
+  alone sends the mail.
+- **The next page** is judged as any page after a login's press. A code page or
+  a link page is handled as after a known button. Any other page is left to the
+  person, with the login watched and its wait kept.
+- **A link page teaches the button.** When the next page says that a link was
+  sent, the recipe learns that this Continue sends it (`sent`).
+- **Not where the site takes a password.** When any layout of the recipe types a
+  password or knows a button that leads to one (`password` handler), an item
+  without one starts nothing (`sent-not-taken:password-next`): the person may
+  have forgotten to save the password, and the username would be sent for
+  nothing.
+- **No repair for the button.** A recipe that offers the route this way is no
+  longer sent for repair to learn a send button.
+- **Two starts in 10 minutes.** Such a login mostly ends with the person, so the
+  limit of [ADR 0062](0062-log-in-again-after-a-logout.md) C, which counts
+  logins that signed in, does not stop a repeat in another tab. A login that
+  Pateat starts by itself this way is counted when it starts, for each site,
+  item and normal or incognito session, and a third within 10 minutes does not
+  start (`sent-not-taken:start-limit`). The person's own start from the popup is
+  neither held nor counted; an account chosen because the page shows its
+  username is Pateat's own start, here and for the hold of a login that starts
+  at a code page ([ADR 0049](0049-start-at-a-later-step.md)). The counts are
+  kept for the browser session, without the username.
+
+**Costs, accepted** (in the proposal the owner approved).
+
+- An item with a username and neither a password nor a passkey now has its
+  username typed and sent on any site whose first page only goes on, also where
+  the person forgot to save the password. On some of these sites the press sends
+  a mail.
+- Such a login does not learn an ordinary password page that comes next. Until
+  an item with a password logs in there, the username is sent again on each
+  visit, within the limit above.
+- Once a link page taught the button, the first later login with a password on
+  that site stops at its password page, since the recipe it learns no longer
+  offers the link. The next one runs through.
+- A login left on the next page is watched for up to 10 minutes, and until then
+  no other tab of the site logs in by itself.
+
+Tested with synthetic pages and unit tests only; not yet checked on V Point.

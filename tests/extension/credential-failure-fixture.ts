@@ -1,3 +1,14 @@
+/**
+ * An "Access Denied" page as a site's front end answers a submission with it: an HTTP error
+ * with a few words and nothing to press, so no sign-in form shows again.
+ */
+export function deniedPage(url: URL): string | undefined {
+  if (url.pathname !== "/credential-failure" || !url.searchParams.has("denied")) return undefined;
+  if (!url.searchParams.has("answered")) return undefined;
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><title>Access Denied</title>
+    <h1>Access Denied</h1><p>You don't have permission to access this page on this server.</p></html>`;
+}
+
 /** Synthetic responses to a refused login, without a recipe rejection marker. */
 export function credentialFailurePage(url: URL): string | undefined {
   const identifier = url.pathname === "/identifier-failure";
@@ -9,9 +20,11 @@ export function credentialFailurePage(url: URL): string | undefined {
       ? `<p id="failure-message"${alert ? ' role="alert"' : ""}>${identifier ? "Account not found" : "Username or password was not accepted"}</p>`
       : "";
   const answered = url.searchParams.has("answered");
-  const newDocument = url.searchParams.has("new-document");
+  const denied = url.searchParams.has("denied");
+  const newDocument = denied || url.searchParams.has("new-document");
   const nextUrl = new URL(url.pathname, url.origin);
   if (style === "alert" || style === "plain") nextUrl.searchParams.set("error", style);
+  if (denied) nextUrl.searchParams.set("denied", "1");
   nextUrl.searchParams.set("answered", "1");
   return `<!doctype html><html lang="en"><meta charset="utf-8">
     <title>Synthetic refused login</title><main><h1>Sign in</h1>

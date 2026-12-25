@@ -44,6 +44,32 @@ export function registerSenderBindingCases({
     expect(clientData.origin).toBe(origin);
   });
 
+  it("tells the login of every request of a top document, one the browser gets unread too", async () => {
+    const asked = vi.fn(() => {
+      throw new Error("never changes the answer");
+    });
+    const requested = vi.fn();
+    const runtime = createPasskeyRuntime(source(), { extensionId, asked, requested });
+    const unread = { version: 1, type: "passkey.asked" };
+    expect(await runtime.handle(unread, sender())).toEqual({ ok: true });
+    expect(await runtime.handle(unread, sender({ frameId: 3 }))).toMatchObject({
+      reason: "invalid-sender",
+    });
+    expect(requested).not.toHaveBeenCalled();
+    expect(await runtime.handle(get(), sender())).toMatchObject({ kind: "assertion" });
+    await runtime.handle({ ...get(), request: { ...request, mediation: "conditional" } }, sender());
+    await runtime.handle(
+      { version: 1, type: "passkey.cancel", operationId: crypto.randomUUID() },
+      sender(),
+    );
+    expect(asked.mock.calls).toEqual([
+      [7, origin, true],
+      [7, origin, true],
+      [7, origin, false],
+    ]);
+    expect(requested).toHaveBeenCalledOnce();
+  });
+
   it("answers another site's RP ID only when that RP lists the page's origin (ADR 0084)", async () => {
     const chatgpt = "https://chatgpt.com";
     const page = sender({ origin: chatgpt, url: `${chatgpt}/auth/login` });

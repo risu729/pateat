@@ -39,6 +39,7 @@ import { recordFor } from "./hold";
 import { signInPermission } from "./page-permission";
 import { parkedFor, reviewRequests } from "./passkey";
 import { agentAccount } from "./agent-account";
+import { DEFAULT_ITEM_GONE, LOST_REASON, savedDefault } from "./site-default";
 import type { Runtime } from "./state";
 
 /**
@@ -96,7 +97,12 @@ export async function remember(rt: Runtime, run: Execution): Promise<void> {
       return;
     }
     if (withChoice(latest.snapshot.settings, choice) === latest.snapshot.settings) {
-      outcome("already-saved");
+      // Only a pick in the popup replaces a saved default, also one whose item is gone from
+      // the vault (ADR 0025, amendment of 2026-12-25).
+      const kept = latest.snapshot.settings.siteDefaults.find(
+        (entry) => entry.origin === choice.binding.origin,
+      );
+      outcome(kept && kept.itemId !== choice.binding.itemId ? "default-kept" : "already-saved");
       return;
     }
     writing = true;
@@ -175,9 +181,10 @@ export async function pausedCandidates(
   rt: Runtime,
   snapshot: Extract<SettingsResponse, { ok: true }>,
   live: LiveDocument,
-  saved: LocalSettings["siteDefaults"][number] | undefined,
+  stored: LocalSettings["siteDefaults"][number] | undefined,
 ): Promise<PendingChoice["candidates"]> {
   const listed: PendingChoice["candidates"] = [];
+  const saved = savedDefault(rt, snapshot.catalog, stored).usable;
   const mapped = saved && siteDefaultConnection(saved, snapshot.catalog);
   if (saved && mapped?.ok) listed.push({ connectionId: mapped.connectionId, itemId: saved.itemId });
   const found = rt.uris ? await siteCandidates(rt, snapshot, live) : undefined;
@@ -192,7 +199,8 @@ export async function pausedCandidates(
 }
 
 /**
- * The account for this document. A saved site default wins. Without one, a single
+ * The account for this document. A saved site default wins, unless its item is gone from
+ * the vault (`savedDefault`). Without one, a single
  * eligible provider URI match across all enabled connections is used for this attempt
  * only (ADR 0013); none, several, or any connection or item that could not be evaluated
  * refuses rather than guessing. While the tab asks (`asking`, the refusal's reason), only
@@ -219,7 +227,10 @@ export async function choose(
   const native = rt.sso.native.get(live.document.tabId);
   // The agent of a managed browser may have named another account since.
   const decided = resuming || !rt.options.agentAccounts;
-  if (native && sameLoginDocument(native.document, live.document) && decided) return native.chosen;
+  // On a site paused since, only the person's own pick of a method still counts (ADR 0062).
+  const pausedSince = paused && native?.automatic === true;
+  if (native && sameLoginDocument(native.document, live.document) && decided && !pausedSince)
+    return native.chosen;
   // An account switch's pick (ADR 0063) wins for the tab's next login page of its site,
   // over an older pick, a logout's asking and the saved default: it becomes the pick of
   // this document, and of the login it starts, which ends the switch's pick.
@@ -294,13 +305,15 @@ export async function choose(
     const { connectionId, itemId } = owner.account;
     return { connectionId, itemId, saved: false, source: "named" };
   }
-  const saved = snapshot.snapshot.settings.siteDefaults.find(
+  const stored = snapshot.snapshot.settings.siteDefaults.find(
     (entry) => entry.origin === live.document.origin,
   );
+  // One whose item is gone or unreadable is no account to use (#2345).
+  const { usable: saved, lost } = savedDefault(rt, snapshot.catalog, stored);
   if (paused) {
     // A paused site logs in only with an account picked in the popup, which lists any
     // matching account, the saved default first (ADR 0062).
-    const listed = await pausedCandidates(rt, snapshot, live, saved);
+    const listed = await pausedCandidates(rt, snapshot, live, stored);
     return { reason: "paused", paused: true, ...(listed.length ? { candidates: listed } : {}) };
   }
   // The agent of a managed browser may name the account of a login that starts.
@@ -325,7 +338,10 @@ export async function choose(
         )
           listed.push({ connectionId: entry.connectionId, itemId: entry.itemId });
     }
-    if (!listed.length) return { reason: saved ? "default-unavailable" : "default-not-set" };
+    if (!listed.length)
+      return {
+        reason: lost ? LOST_REASON[lost] : stored ? "default-unavailable" : "default-not-set",
+      };
     // With one account to use, the saved default or the only match, the page is filled
     // without any click or submitting fill; the tab still asks (ADR 0021 D). A saved
     // default that cannot be used fills nothing, as it would refuse a login.
@@ -333,7 +349,7 @@ export async function choose(
       ? mapped?.ok
         ? listed[0]
         : undefined
-      : listed.length === 1
+      : listed.length === 1 && lost !== "unreadable"
         ? listed[0]
         : undefined;
     // Nor is another account's filled where the agent named one.
@@ -365,7 +381,9 @@ export async function choose(
             : {}),
         };
   }
-  if (!rt.uris) return { reason: "default-not-set" };
+  // The vault holds the saved account, so no other one is used by itself.
+  if (lost === "unreadable") return { reason: LOST_REASON.unreadable };
+  if (!rt.uris) return { reason: lost ? LOST_REASON[lost] : "default-not-set" };
   // Any sync replaces a snapshot ID, so a new match from a later sync is still noticed.
   const snapshots = JSON.stringify(
     snapshot.catalog.connections.map((entry) => [
@@ -430,13 +448,15 @@ export async function choose(
   if (candidates.length > 1)
     return {
       reason: "account-ambiguous",
+      ...(lost ? { detail: DEFAULT_ITEM_GONE } : {}),
       candidates: candidates.map((entry) => ({
         connectionId: entry.connectionId,
         itemId: entry.itemId,
       })),
     };
   const [only] = candidates;
-  if (!only) return { reason: "default-not-set", noUriMatch: true };
+  if (!only)
+    return lost ? { reason: LOST_REASON[lost] } : { reason: "default-not-set", noUriMatch: true };
   // The same answer covers the item origin check below; no second query is needed.
   live.uriMatch = {
     connectionId: only.connectionId,

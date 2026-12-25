@@ -65,6 +65,13 @@ export const RELOGINS_KEY = "session:pateat.login-relogins.v1";
 export const CODE_STARTS_KEY = "session:pateat.login-code-starts.v1";
 
 /**
+ * When logins started that typed an account's username and pressed a page's Continue without
+ * knowing where it leads, by site, item and incognito, so no more than two start by themselves
+ * in a while (ADR 0092 amendment of 2026-12-25).
+ */
+export const IDENTIFIER_STARTS_KEY = "session:pateat.login-identifier-starts.v1";
+
+/**
  * Refusal reasons already logged, by tab, document and path, and resumed logins already
  * logged, by tab and document, so a page that announces again after a worker restart
  * does not log the same line as news (ADR 0019).
@@ -136,7 +143,11 @@ export const entryPressSchema = v.strictObject({
   pressedAt: isoTimeSchema,
   documentId: v.string(),
   url: v.string(),
+  /** The vault items that matched the pressed page, which a next page on another site must match too. */
+  items: v.array(v.strictObject({ connectionId: v.string(), itemId: v.string() })),
   checked: v.optional(v.literal(true)),
+  /** The pressed document itself showed the sign-in, which its entry is not pressed again for. */
+  opened: v.optional(v.literal(true)),
   /**
    * The time the login after the press took on the pressed page (ADR 0019): since when
    * that page was seen, with its service and person time. The login on the next page
@@ -165,6 +176,15 @@ export const reloginSchema = v.strictObject({
 });
 
 export type Relogins = v.InferOutput<typeof reloginSchema>;
+
+/** The same for the starts `IDENTIFIER_STARTS_KEY` keeps, of one vault item. */
+export const identifierStartSchema = v.strictObject({
+  ...reloginSchema.entries,
+  connectionId: v.string(),
+  itemId: v.string(),
+});
+
+export type IdentifierStarts = v.InferOutput<typeof identifierStartSchema>;
 
 /**
  * The last login of a registrable site (its origin, without one) that started at a code

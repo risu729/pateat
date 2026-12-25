@@ -225,13 +225,14 @@ export async function generateRecipe(
     // A repair adds a layout to the active recipe at the revision it names (ADR 0041). A
     // newer revision answers as it is, as after another device's repair: the device tries
     // that one first. A start page is taken as it is now, a form or a list of accounts,
-    // whatever kind the recipe was: a login, chooser or entry recipe (owner, 2026-10-23
-    // 13:03 UTC); a later step's page continues a login recipe's layout.
+    // whatever kind the recipe was: a login or chooser recipe (owner, 2026-10-23 13:03 UTC);
+    // a later step's page continues a login recipe's layout.
     if (repair) {
       if (head?.state === "revoked") return { answer: unavailable("recipe-revoked") };
       const current = active(head);
       const answer = answerable(head);
-      if (!current || !(await generatedHere(current.recipe)))
+      // A sign-in entry has an ID and a repair of its own (ADR 0031 amendment of 2026-12-25).
+      if (!current || "entry" in current.recipe || !(await generatedHere(current.recipe)))
         return { answer: unavailable("recipe-conflict") };
       if (repair.layout !== undefined && !isLoginRecipeDocument(current.recipe))
         return { answer: unavailable("recipe-conflict") };
@@ -274,8 +275,8 @@ export async function generateRecipe(
       return (await backend.hasRecipeByteRoom(MIN_GENERATION_RECIPE_ROOM_BYTES))
         ? { base: undefined, repaired: current.recipe }
         : { answer: unavailable("recipe-limit") };
-    // An entry recipe (ADR 0031), a chooser for a form or a route recipe for a list of this
-    // origin and path is no recipe to answer with.
+    // A chooser for a form or a route recipe for a list of this origin and path is no recipe
+    // to answer with.
     const answer = answerable(head);
     if (current && (!answer || !fits(answer.recipe)))
       return { answer: unavailable("recipe-conflict") };
@@ -659,8 +660,7 @@ export async function generateRecipe(
     }
     // A recipe whose start page showed a sign-in form keeps its layouts, and the list is
     // added beside them: the same URL shows either by the state of the browser's session
-    // (ADR 0041 section 6, owner 2026-11-04). An entry recipe whose page became a list is
-    // replaced by the chooser.
+    // (ADR 0041 section 6, owner 2026-11-04).
     // A recipe whose two kinds together would pass its slot or size limit takes the list
     // alone, as before the kinds were held together.
     const kept = repaired && isLoginRecipeDocument(repaired) ? repaired : undefined;
@@ -717,8 +717,7 @@ export async function generateRecipe(
   const { customSlots } = built;
   const next = { ...built.recipe, revision };
   // A recipe of a list alone whose start page showed a form gets the form's layout beside
-  // its list, and an entry recipe whose page became a form is replaced by a login recipe
-  // (ADR 0041 section 6), unless the answer is no sign-in page.
+  // its list (ADR 0041 section 6), unless the answer is no sign-in page.
   // A recipe of SSO entries alone has no native family the answer would replace, so a confirm
   // or unclear page's answer is written beside them as on a page with no recipe.
   const ssoOnly = repaired && isSsoDocument(repaired) && !isChooserDocument(repaired);

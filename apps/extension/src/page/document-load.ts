@@ -49,3 +49,14 @@ export function navigationStatus(): number | undefined {
     return undefined;
   }
 }
+
+/**
+ * The {@link navigationStatus} of a document the site answered with an error, 400 to 599,
+ * while it is on the path it loaded with: a page that moved on in place is no error page.
+ */
+export function errorStatus(path = location.pathname): number | undefined {
+  const status = navigationStatus();
+  if (status === undefined || status < 400) return undefined;
+  const [entry] = performance.getEntriesByType("navigation");
+  return entry && URL.parse(entry.name)?.pathname === path ? status : undefined;
+}

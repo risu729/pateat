@@ -1,5 +1,6 @@
 import { judgeSsoCompletion } from "./sso-completion";
 import {
+  codeInputByName,
   codeWasSent,
   handlerTargets,
   parseRecipeBranch,
@@ -64,6 +65,17 @@ import {
 import { addressOnlyVersion, judgementQuota, utcDayStart, staleHead } from "./policy";
 import { routeOf, runsBranch, stored, markWritten, writeJudged } from "./layout";
 import { onStartPath } from "./start-alias";
+
+/**
+ * Whether the page shows one of a route's sign-in fields. A code's input that such a field's
+ * locator names is none, as the extension reads it (ADR 0029 amendment of 2026-12-25).
+ */
+const showsForm = (observation: LoginObservation, fields: readonly LoginMarkerTarget[]) =>
+  observation.candidates.some(
+    (candidate) =>
+      !codeInputByName(candidate) &&
+      fields.some((field) => sameLoginTarget(field, candidate.target)),
+  );
 
 /**
  * The paths the judge is told the login ran on: from the stored recipe, never from the
@@ -285,9 +297,10 @@ export async function judgeCompletion(
       ? !stopPage || shown(markers) || passkeyHandled
       : beside
         ? !besidePage || shown(markers) || detailHandled
-        : shown([...routeFillTargets(recipe, "password"), ...(rejudge ? [] : markers)]) ||
+        : showsForm(observation, routeFillTargets(recipe, "password")) ||
+          (!rejudge && shown(markers)) ||
           (routeSignInPaths(recipe, route).includes(observation.path) &&
-            shown(routeSignInTargets(recipe, route)))
+            showsForm(observation, routeSignInTargets(recipe, route)))
   )
     return unsent(unavailable("not-judgeable"), loginPaths);
 
@@ -743,11 +756,7 @@ export async function samplePage(
     // As for the judge, a page that still shows one of the password route's fill fields,
     // of any variant and on any path, is not a signed-in page; kept, it would hold off the
     // recipe's next sample for 30 days.
-    observation.candidates.some((candidate) =>
-      routeFillTargets(recipe, "password").some((target) =>
-        sameLoginTarget(target, candidate.target),
-      ),
-    )
+    showsForm(observation, routeFillTargets(recipe, "password"))
   )
     return null;
   const sampled = await backend.logPageSample({

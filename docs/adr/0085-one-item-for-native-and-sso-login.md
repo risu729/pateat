@@ -47,11 +47,15 @@ before the SSO methods is offered only in the tab's own page and only when one
 of the items has one. Amended again on 2026-12-25 by the owner (03:34 and 03:43
 UTC, [below](#amendment-2026-12-25-the-next-method-when-the-page-lacks-one)):
 the automatic order takes `SSO`, `SSO 2` and so on, and passes over only a
-method that is not on the login page, never one whose sign-in failed. The owner
-asked for the format itself: keep the SSO-only format, keep a mixed account's
-own credentials, one readable value such as `[GitHub] github-user` per SSO
-method, and no separate provider and username fields or JSON. The selection and
-validation rules below were written in
+method that is not on the login page, never one whose sign-in failed. Amended
+again on 2026-12-25 by the owner (03:53 UTC,
+[below](#amendment-2026-12-25-a-bracket-label-that-names-one-saved-account),
+[#2052](https://github.com/risu729/pateat/issues/2052)): a bracket label that
+names the site of exactly one saved account with that username selects it. The
+owner asked for the format itself: keep the SSO-only format, keep a mixed
+account's own credentials, one readable value such as `[GitHub] github-user` per
+SSO method, and no separate provider and username fields or JSON. The selection
+and validation rules below were written in
 [#1380](https://github.com/risu729/pateat/issues/1380) as proposed
 implementation details and were accepted with it. Amends
 [ADR 0026](0026-sign-in-through-identity-providers.md) (item format, which IdP
@@ -827,7 +831,8 @@ The label rule below is the agent's choice, not confirmed by the owner:
   discovery refusal, an unreadable field or a refused validation keep
   `mapping-required` or that refusal, and the popup's explicit mapping chooser
   lists the items with none chosen. A bracket-form method's label never selects
-  an account, so it still needs a saved mapping.
+  an account, so it still needs a saved mapping (replaced on 2026-12-25
+  [below](#amendment-2026-12-25-a-bracket-label-that-names-one-saved-account)).
 - **Resolved every time, never saved.** The agent chose to resolve such a
   mapping at each offer and to write nothing to the settings: no settings
   revision or sync follows a sign-in, and a vault change that adds a second such
@@ -1279,3 +1284,101 @@ own checks, so an account that needs its master password again asks for it
 first. Checked with local tests only (`sso-choice-routes.test.ts`,
 `sso-next-method.test.ts`, `extract-sso-controls.browser.test.ts` and the
 packaged `sso-next-method.spec.ts`), not on real sites yet.
+
+## Amendment 2026-12-25: a bracket label that names one saved account
+
+An item with `SSO` = `[GitHub] github-user` and no saved mapping did nothing on
+its site's login page until the person opened the popup and saved a mapping
+([#2052](https://github.com/risu729/pateat/issues/2052)). The owner decided on
+2026-12-25 (03:53 UTC, "decide it automatically") that Pateat finds the account
+itself where the label and the username leave exactly one. For that case only,
+this replaces "An unknown or ambiguous one is chosen by the person" of
+[From a label to an IdP account and origin](#from-a-label-to-an-idp-account-and-origin).
+The owner was shown a strict rule; its details are the agent's:
+
+- **Which account.** Discovery lists the saved items whose username is the one
+  after the brackets. Of their origins only one that the whole label names
+  counts: the registrable label of an HTTPS origin equals the label, compared
+  after NFKC, in lower case and without spaces or signs, as `github` of
+  `https://github.com` or `google` of `https://accounts.google.com`
+  (`labelIsOrigin` in `sso-entry-label.ts`). An item's name, a part of the label
+  and a longer label name nothing, so `[Steam]` does not name
+  `store.steampowered.com`. Nor does a name under three letters, a generic word
+  such as `SSO`, the page's own site, or a host below a suffix whose names
+  anyone may register, as `github.io`.
+- **Exactly one.** One account that holds this origin and no other is used.
+  None, several, or an item with another origin too leaves the choice to the
+  person with `mapping-required`, as before: a Microsoft item with
+  `www.microsoft.com` and `login.live.com` signs in at the second. So does an
+  account that another method of the item uses.
+- **Only where the page shows the button.** The rule runs in the automatic
+  order, for `SSO` and the numbered methods alike, and only for a method whose
+  button shows on a page that signs in (`seen` in `waysOnPage`): one of the
+  page's buttons and links says that it signs in, and none that it signs out,
+  disconnects or imports (`signInPage`). A button may say only the provider's
+  name, on a login page as in an account's settings. Any other page, and one
+  that cannot be read in full, starts nothing and is not sent to the service for
+  it. **Log in now** opens the chooser as before.
+- **Checked and never saved.** The account passes the same validation as a saved
+  mapping, is resolved again at every offer and is marked `inferred` in the
+  popup, as a URL-form method's only item is
+  ([above](#amendment-2026-11-18-sso-starts-automatically-on-the-login-page)). A
+  saved mapping always comes first, also one that no longer qualifies.
+- **Unchanged.** The label alone still releases no credential: the IdP's page
+  must be on the resolved origin. The service receives the label and the page,
+  never the account or its origin.
+
+**Known limits.** The provider may use whichever account it is already signed in
+to, as with a saved mapping; where it answers without showing a page, the login
+completes only when the site shows the item's own username
+([ADR 0026](0026-sign-in-through-identity-providers.md)). An item whose only
+origin is another host of the provider, as `www.microsoft.com`, is used too: the
+login stops at the provider's real one with `sso-forbidden-origin`, fills
+nothing, and needs the person's mapping. A managed browser finds no accounts for
+a bracket form. Checked with local tests only
+(`sso-entry-label.test.ts`, `sso-choice-inferred.test.ts`,
+`sso-next-method.test.ts`), not on a real site yet.
+
+## Amendment 2026-12-25: a picked passkey starts its login
+
+Since the coordinator was added
+([#1639](https://github.com/risu729/pateat/pull/1639), 2026-11-15), a login that
+starts with the passkey the method chooser or the person picked was refused
+`no-route` on every page: its plan did not carry the item's facts, without which
+no login starts. An item without an SSO method never came this way, so only
+items with one were affected, as on LAPRAS
+([#2346](https://github.com/risu729/pateat/issues/2346)). The tests of a refused
+passkey began with a login that already ran. This is a fix; the rules for a
+recipe without the button are an agent's choice, not confirmed by the owner:
+
+- **With a passkey button in the page's recipe**, or a passkey request of the
+  page, the picked passkey takes the `passkey` route as for an item without an
+  SSO method. It records no password to go on to, unlike there
+  ([ADR 0034](0034-answer-page-passkey-requests.md#amendment-a-button-that-leads-to-no-request-2026-12-25)):
+  the item's SSO methods come first, and the chooser picks them.
+- **Without one**, nothing is pressed or typed, also not the password. The
+  refusal is `no-route` with the detail `passkey-button-missing`, and a
+  generated recipe is made again under the rules of
+  [ADR 0058 A](0058-automatic-recipe-removal.md), at most once in 3 days on a
+  device; the new one's button is then pressed. LAPRAS's recipe is such a one:
+  it has the username and the password only, while the page shows
+  「パスキーでログイン」.
+- **When that gives no button**, or the recipe may not be made again now, a
+  passkey the chooser picked by itself is left out, and the chooser picks again
+  on the same page: the item's SSO methods, then the password. Nothing was sent
+  to the site, as with a passkey that could not answer its page (**A refused
+  passkey** above). The page does show a passkey button then, which Pateat has
+  no way to press; an item without an SSO method goes on in the same way (rule 4
+  of
+  [ADR 0036](0036-passkey-after-the-identifier.md#amendment-a-passkey-before-the-password-and-before-a-code-2026-12-25)).
+  A passkey request of the page that came meanwhile is answered instead.
+- **The person's own pick** without a button is refused and ends their
+  **Log in now** at once, also on a paused site; the next one offers the other
+  methods. When a passkey request of the page came meanwhile, the **Log in now**
+  stays and answers it. A new **Log in now** always offers the methods again: a
+  method chosen before it, by the chooser or for a request that ended, counts no
+  more.
+- **A site paused meanwhile** starts nothing: the chooser's own pick no longer
+  counts there ([ADR 0062](0062-log-in-again-after-a-logout.md)).
+- **On a page of a handler**, such as a code page, the handler's own rules
+  decide.

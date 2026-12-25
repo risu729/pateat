@@ -409,7 +409,7 @@ export type LoginRuntimeOptions = {
    * runtime writes `chrome.action` itself and keeps nothing across worker restarts.
    */
   badge?: Pick<LoginBadge, "choice" | "note" | "spin" | "status" | "asking"> &
-    Partial<Pick<LoginBadge, "paused" | "codeWait" | "formShown">>;
+    Partial<Pick<LoginBadge, "paused" | "codeWait" | "formShown" | "errorPage">>;
   /**
    * The paused sites (ADR 0062); without it they are kept in `storage.session` under
    * `LOGIN_PAUSES_KEY`.

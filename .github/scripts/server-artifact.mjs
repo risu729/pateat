@@ -10,12 +10,13 @@ const databaseName = "pateat";
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 export const migrationNamePattern = /^\d{4}_[a-z0-9_]+\.sql$/u;
 
-export function verifyHealthUrl(value, domains) {
+/** The smoke check signs in at this host, so a wrong SERVER_HEALTH_URL stops the release. */
+export function verifyHealthUrl(value) {
   const healthUrl = new URL(value ?? "");
   assert.equal(healthUrl.protocol, "https:");
   assert.equal(healthUrl.pathname, "/health");
   assert.equal(healthUrl.username + healthUrl.password + healthUrl.search + healthUrl.hash, "");
-  assert(domains.includes(healthUrl.host), "The health URL must use the Worker's Custom Domain");
+  assert.equal(healthUrl.host, "pateat.takuk.me", "The health URL must use the public host");
 }
 
 export async function inventory(directory, prefix = "") {
@@ -58,7 +59,6 @@ export function verifyProvenance(manifest, expected) {
     "Migrations are flat numbered SQL files",
   );
   assert.match(manifest.database ?? "", uuidPattern);
-  assert(Array.isArray(manifest.domains));
 }
 
 /** The SQL files cf applies by default: `<dir>/*.sql`, in numeric order. */
@@ -85,7 +85,13 @@ export async function verifyBuild(directory) {
   assert.match(worker.env.DB.id ?? "", uuidPattern, "Record the bootstrapped D1 database ID");
   // The owner web UI assets must pass the Worker's Access check.
   assert.equal(worker.assets?.runWorkerFirst, true);
-  return { database: worker.env.DB.id, domains: worker.domains ?? [] };
+  // The infra repository manages the host (docs/delivery.md). cf would open workers.dev for
+  // an unset value, because the build names no host.
+  assert.equal(worker.domains, undefined, "The build names no Custom Domain");
+  assert(!worker.triggers?.some(({ type }) => type === "fetch"), "The build names no route");
+  assert.equal(worker.workersDev, false, "The server has no workers.dev address");
+  assert.equal(worker.previewUrls, false, "The server has no preview addresses");
+  return worker.env.DB.id;
 }
 
 async function pack() {
@@ -97,7 +103,7 @@ async function pack() {
   await mkdir(resolve(releasePath, ".."), { recursive: true });
   await mkdir(releasePath, { recursive: false });
   await cp(buildPath, `${releasePath}/output`, { recursive: true, errorOnExist: true });
-  const { database, domains } = await verifyBuild(`${releasePath}/output`);
+  const database = await verifyBuild(`${releasePath}/output`);
   await copyMigrations(migrationsPath, `${releasePath}/migrations`);
   const manifest = {
     schema: 1,
@@ -110,7 +116,6 @@ async function pack() {
     worker: "pateat-api",
     files: await inventory(`${releasePath}/output`),
     database,
-    domains,
     migrations: await inventory(`${releasePath}/migrations`),
   };
   verifyProvenance(manifest, {
@@ -151,7 +156,7 @@ async function restore() {
     "Configure the exact account ID",
   );
   assert.equal(process.env.SERVER_WORKER, manifest.worker, "Configure the exact Worker name");
-  verifyHealthUrl(process.env.SERVER_HEALTH_URL, manifest.domains);
+  verifyHealthUrl(process.env.SERVER_HEALTH_URL);
   // A fresh checkout must have no pre-existing output or implicit rebuild.
   await assert.rejects(lstat(buildPath), { code: "ENOENT" }, "Build output already exists");
   await mkdir(resolve(buildPath, ".."), { recursive: true });

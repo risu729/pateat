@@ -167,11 +167,12 @@ export const observedCandidateSchema = v.pipe(
     (candidate) =>
       candidate.digits === undefined ||
       ((fillRoles as readonly string[]).includes(candidate.role) &&
-        candidate.maxLength === 1 &&
+        (candidate.maxLength === 1 ||
+          (candidate.maxLength === undefined && candidate.digits >= SPLIT_CODE_LENGTH.totp)) &&
         candidate.keypad === undefined &&
         candidate.split === undefined &&
         candidate.characters === undefined),
-    "The first input of a split code takes one character",
+    "The first input of a split code takes one character, or shows no length from 6 inputs on",
   ),
   v.check(
     (candidate) =>

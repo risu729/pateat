@@ -100,7 +100,13 @@ const NOT_STARTED: Record<string, string> = {
   "attempt-limit": "Pateat already holds as many login records as it can",
   "storage-unavailable": "Pateat could not save the login's state",
   "no-route": "the recipe has no way to log in with this vault item",
-  "entry-blocked": "the site's sign-in link was not pressed",
+  // Deleted since it was saved (#2345).
+  "item-missing":
+    "the vault item saved for this site is not in the vault on this device; choose another account",
+  // The settings page lists it among the items that could not be read (ADR 0006).
+  "item-unreadable":
+    "Pateat cannot read the vault item saved for this site; fix it in Bitwarden or choose another account",
+  "entry-blocked": "the site's sign-in link or button was not pressed",
   "account-changed": "the chosen account changed",
   "master-password-reprompt":
     "this vault item asks for the master password first; enter it in the window Pateat opens",
@@ -177,6 +183,8 @@ const SENT_NOT_TAKEN: Record<string, string> = {
   "method-picked": "another way to sign in was picked",
   "passkey-unknown": "the vault could not tell whether the item holds a passkey",
   "route-unfit": "the recipe's email step does not fit this item",
+  "password-next": "the site asks for a password on its next page",
+  "start-limit": "it already typed the username and went on twice in the last 10 minutes",
   "not-learnable": "the recipe has no step that types the username on its first page",
   "repair-not-due":
     "the recipe was sent to learn the button that sends the email less than 3 days ago",
@@ -224,7 +232,7 @@ function recipeLines(status: Status, t: TFunction): StatusLine[] {
   const generation = status.generation;
   const what =
     generation?.page === "entry"
-      ? t("the site's sign-in link")
+      ? t("the site's sign-in link or button")
       : generation?.page === "accounts"
         ? t("the site's list of accounts")
         : generation?.page === "continuation"
@@ -445,6 +453,18 @@ function attemptLines(status: Status, t: TFunction): StatusLine[] {
         tone: "warn",
         text: t(
           "The login could not be confirmed: the sign-in form still showed after submitting. Check the username and password saved in the vault item.",
+        ),
+      },
+    ];
+  // Not a failure the page showed, which says more: only what the site answered.
+  if (login.errorPage && outcome === "unknown-submit" && login.cause !== "failure-shown")
+    return [
+      {
+        id: "login",
+        tone: "warn",
+        text: t(
+          "The site answered the sign-in with an error page (HTTP {{status}}), so the login could not be confirmed. Try again on the page later.",
+          { status: login.errorPage },
         ),
       },
     ];

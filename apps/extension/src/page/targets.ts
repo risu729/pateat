@@ -114,7 +114,7 @@ const shownAmong = (found: Element[], hidden: boolean) =>
  * document and in every shadow tree in it, open or closed, so an ID or name counts once
  * for the whole page (ADR 0070); one with `within` looks only in the shadow tree of the
  * hosts it names ({@link hostScopes}). A `code-boxes` locator matches the first input of each
- * code split into that many inputs of one character ({@link codeBoxesOf}). Callers reject anything but exactly one match
+ * code split into that many inputs ({@link codeBoxesOf}). Callers reject anything but exactly one match
  * rather than taking the first.
  */
 export function findTargets(

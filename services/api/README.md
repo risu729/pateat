@@ -310,10 +310,13 @@ a credential:
   `OIDC_SIGNING_KEYS` is
   `{ "signingKeyId": "2026-10", "keys": [<private ES256 JWK>] }`.
   `mise run generate:oidc-key [kid]` prints a new value; send it straight to the
-  Worker secret. Every listed key is published in the JWKS without `d`, and only
+  secret that [production settings](../../docs/delivery.md#production-settings)
+  names. Every listed key is published in the JWKS without `d`, and only
   `signingKeyId` signs. To rotate, add the new key, wait at least 15 minutes,
-  switch `signingKeyId`, and remove the old key after five more minutes. Without
-  valid settings both `/.well-known` routes answer 503 and nothing is signed.
+  switch `signingKeyId`, and remove the old key after five more minutes. That
+  needs a private copy of the current set, since neither GitHub nor Cloudflare
+  shows a stored one. Without valid settings both `/.well-known` routes answer
+  503 and nothing is signed.
 - The `inference_credentials` table holds one row per owner with kind `wif` and
   the identifiers of the owner's own federation rule: `fdrl_…`, the organization
   UUID, `svac_…` and `wrkspc_…`. None is a secret. The owner enters them on the
@@ -468,7 +471,7 @@ with the plan check's code (such as `incompatible-role`).
   where that layout's `step` did not show, which must follow an `advance` of a
   layout without alternatives and lists no accounts. No `base` or `branch` (400
   otherwise). An entry request takes `repair: { recipeId, revision }` for an
-  entry recipe whose link no longer shows. A revoked recipe answers
+  entry recipe whose link or button no longer shows. A revoked recipe answers
   `recipe-revoked`; one that is not this origin's active generated recipe, or a
   layout or step the recipe does not have, `recipe-conflict`; a newer revision
   than `revision` is returned as is. A later step's page is generated as a
@@ -494,21 +497,24 @@ with the plan check's code (such as `incompatible-role`).
   instructions are the generation role's plus one entry line, which no request
   with slots gets, and the model answers
   `{ "result": { "decision": "entry", "entry": "c2" } }` or abstains. The plan
-  check accepts `entry` only for such a request and only for a `link` candidate
-  whose label and locator value hold no `@`, `[email]`, `[masked]`, `[number]`
-  or run of four digits, the rule of a chooser's `other` button
-  (`account-text`); otherwise the call fails `invalid-output` with
+  check accepts `entry` only for such a request and only for a `link` or
+  `button` candidate whose label and locator value hold no `@`, `[email]`,
+  `[masked]`, `[number]` or run of four digits, the rule of a chooser's `other`
+  button (`account-text`); otherwise the call fails `invalid-output` with
   `unexpected-entry` (a request with slots), `unexpected-plan` or
   `unexpected-account-list` (an entry request answered with a plan or an account
   list), `unknown-candidate` or `incompatible-role`. The answer is stored as the
   generated recipe of the page's origin and path,
   `{ version: 1, id, revision, origin, entry: { path, target } }` with the
   candidate's locator, and returned as `recipe`; an active entry recipe there is
-  returned as is, and a login or chooser recipe there answers `recipe-conflict`,
-  as a form request does when an entry or chooser recipe starts on its path or
-  is its `base`. The retry window, attempt row, spend limits, request log and
-  revocation apply as for a first page; the log row has the entry request's own
-  prompt version and records `{ entry }` with the candidate ID.
+  returned as is. Its ID is made of `entry`, the origin and the path, apart from
+  the form or list of that path, so a login or chooser recipe there does not
+  refuse it; an entry stored under the path's own ID before 2026-12-25 does
+  refuse a form until it is revoked. A form request answers `recipe-conflict`
+  when a chooser recipe starts on its path or an entry is its `base`. The retry
+  window, attempt row, spend limits, request log and revocation apply as for a
+  first page; the log row has the entry request's own prompt version and records
+  `{ entry }` with the candidate ID.
 - `POST /v1/recipes/generate` also takes
   `{ version: 1, observation, slots: [], passkeyOnly: true, signedIn }` for a
   passkey-only start page
@@ -545,35 +551,37 @@ with the plan check's code (such as `incompatible-role`).
   ([ADR 0029](../../docs/adr/0029-local-sign-in-state.md)). A revision whose
   judged layout or branch has changed since other than by added handlers or
   markers, one no longer kept, or a route the stored recipe lacks, answers
-  `recipe-conflict`; a write of another layout does not, and a `challenge`
-  that names a handler a newer head already has brings that revision
+  `recipe-conflict`; a write of another layout does not, and a `challenge` that
+  names a handler a newer head already has brings that revision
   ([ADR 0060](../../docs/adr/0060-recipe-layouts.md#amendment-2026-12-24-a-page-is-judged-after-a-write-of-another-layout)).
   The request never names a `password` variant. On the `passkey` route, a page
   that shows a fill field of any `password` variant on any path, or its button
   on its path or a `password` route path, answers `not-judgeable`, and its path
   and every `password` route path are login paths. A page that shows one of the
   route's fill fields, of any variant (on any path), or the completion marker
-  answers `not-judgeable` before any model call. The login paths are the step
-  paths of every variant of the route and the recipe's handler paths, from the
-  stored recipe. The judge is told which candidates the recipe's own elements
-  are (`stepElements`). A `signed-in` marker passes `addCompletion` and is
-  stored as `completion` in the next revision; one it refuses only for the
-  marker (such as one of the recipe's own elements, a fifth marker or one it
-  has) answers `signed-in` without a change. A `challenge` verdict that names a
-  security-key or passkey button passes `addHandler` (a button of the page, not
-  one that registers, adds, sets up, turns on or manages a passkey, not a step,
-  switch, rejection or completion target, one handler per kind and path) and is
-  stored as a `passkey` handler in the next revision. A `challenge` verdict that
-  names a code the page does not say was sent to the person or comes from
-  another source (from an authenticator app, or with no source said; ADR 0027,
-  2026-10-13), in the only input of its form the TOTP fill rule accepts (not
-  limited below 6 characters) or the first of 6 to 8 one-digit inputs, with a
-  button of that form or in a form that shows none, passes `addHandler` too (a
-  field and button of the page, the field not one a route fills or another
-  handler's, the button not a field the route fills, the `passkey` route's
-  button, a switch, rejection, completion or other handler target) and is stored
-  as a `totp` handler; a code sent to the person by email or SMS is stored as a
-  `sent-code` handler
+  answers `not-judgeable` before any model call. An input that names itself a
+  one-time code's is no fill field, even with the same locator
+  ([ADR 0029](../../docs/adr/0029-local-sign-in-state.md#amendment-2026-12-25-a-code-input-with-a-sign-in-fields-locator)).
+  The login paths are the step paths of every variant of the route and the
+  recipe's handler paths, from the stored recipe. The judge is told which
+  candidates the recipe's own elements are (`stepElements`). A `signed-in`
+  marker passes `addCompletion` and is stored as `completion` in the next
+  revision; one it refuses only for the marker (such as one of the recipe's own
+  elements, a fifth marker or one it has) answers `signed-in` without a change.
+  A `challenge` verdict that names a security-key or passkey button passes
+  `addHandler` (a button of the page, not one that registers, adds, sets up,
+  turns on or manages a passkey, not a step, switch, rejection or completion
+  target, one handler per kind and path) and is stored as a `passkey` handler in
+  the next revision. A `challenge` verdict that names a code the page does not
+  say was sent to the person or comes from another source (from an authenticator
+  app, or with no source said; ADR 0027, 2026-10-13), in the only input of its
+  form the TOTP fill rule accepts (not limited below 6 characters) or the first
+  of 6 to 8 one-digit inputs, with a button of that form or in a form that shows
+  none, passes `addHandler` too (a field and button of the page, the field not
+  one a route fills or another handler's, the button not a field the route
+  fills, the `passkey` route's button, a switch, rejection, completion or other
+  handler target) and is stored as a `totp` handler; a code sent to the person
+  by email or SMS is stored as a `sent-code` handler
   ([ADR 0092](../../docs/adr/0092-codes-and-links-sent-to-the-person.md)) under
   the same checks, but from 4 one-digit inputs on, and one from another source
   stores nothing. A `challenge` verdict with `link`, a page that tells the
@@ -587,16 +595,15 @@ with the plan check's code (such as `incompatible-role`).
   fill rule, before `addHandler`) is logged the same way, and its request log's
   result carries why as `totpDropped`, or as `sentCodeDropped` for one sent to
   the person: its source when the page names another one or the opened sign-in
-  link (`source-other`, `source-opened-link`),
-  `unknown-field` or `unknown-submit` for an ID that is no element of the page,
-  or `not-input`, `text-locator`, `not-code-field`, `code-too-short`,
-  `several-code-fields`, `submit-not-button`, `submit-other-form` or
-  `href-locator` (an element located by a link's path, which only a marker may
-  be). A `signed-in` answer on a page that still shows the login's elements (an
-  element a step or handler uses on that path, such as a `totp` handler's code
-  field or button, a field any step fills, or the rejection) fails
-  `addCompletion` as `login-page`, whatever the marker: the call answers
-  `invalid-output` and the path keeps `challenge`.
+  link (`source-other`, `source-opened-link`), `unknown-field` or
+  `unknown-submit` for an ID that is no element of the page, or `not-input`,
+  `text-locator`, `not-code-field`, `code-too-short`, `several-code-fields`,
+  `submit-not-button`, `submit-other-form` or `href-locator` (an element located
+  by a link's path, which only a marker may be). A `signed-in` answer on a page
+  that still shows the login's elements (an element a step or handler uses on
+  that path, such as a `totp` handler's code field or button, a field any step
+  fills, or the rejection) fails `addCompletion` as `login-page`, whatever the
+  marker: the call answers `invalid-output` and the path keeps `challenge`.
 - `stop: true` (only with the `password` route and a `branch` that names no
   chooser branch) marks the page of a `password` login's stop before its item's
   missing password
@@ -1148,16 +1155,15 @@ with the methods of fumi's `RoutingOfferService`. Every answer is fumi's receipt
   optional secret that `cloudflare.config.ts` does not declare, so releases do
   not need it (cf deploy keeps undeclared secrets); the Worker reads it with
   `Reflect.get`. While it is unset or names no row of `owners`, `FumiOffer` is
-  inert: every offer answers `not_applicable` and nothing is stored. The owner
-  turns it on with
-  `cf workers secrets update FUMI_OWNER_ID --worker pateat-api ...`
-  ([production settings](../../docs/delivery.md#production-settings)). Otherwise
-  the request becomes a `CodeOffer`: the codes whose `value`, without the spaces
-  and hyphens fumi keeps in a letter group (`ABC-D1E` becomes `ABCD1E`), is 4 to
-  10 ASCII letters and digits (others are dropped), `source.receivedAt`, the
-  `To` header (an SMS's line) as the recipient, the authenticated domain as a
-  mail's sender and the phone's `from` as an SMS's, the subject for mail only,
-  and the text.
+  inert: every offer answers `not_applicable` and nothing is stored. A release
+  sets it when the `production` environment has a variable for it
+  ([production settings](../../docs/delivery.md#production-settings)).
+  Otherwise the request becomes a `CodeOffer`: the codes whose `value`, without
+  the spaces and hyphens fumi keeps in a letter group (`ABC-D1E` becomes
+  `ABCD1E`), is 4 to 10 ASCII letters and digits (others are dropped),
+  `source.receivedAt`, the `To` header (an SMS's line) as the recipient, the
+  authenticated domain as a mail's sender and the phone's `from` as an SMS's,
+  the subject for mail only, and the text.
 - The owner's `CodeWaits` first names, through `modelQuestions(source)`, each
   live code wait that the source matches by every rule but its sender and that
   reaches step 4. It names none for an operation that already has a result, and
@@ -1241,7 +1247,8 @@ Only a Service Binding of the same account reaches it, and its props must be
 `Authorization` header.
 
 - `LUSTRET_OWNER_ID` names the owner. It is an optional secret that
-  `cloudflare.config.ts` does not declare, like `FUMI_OWNER_ID`. While it is
+  `cloudflare.config.ts` does not declare, and a release sets it like
+  `FUMI_OWNER_ID`. While it is
   unset or names no row of `owners`, every device route answers 503
   `internal_error` and nothing is stored.
 - The first request creates one device labelled `Lustret` in the owner's first
@@ -1350,8 +1357,8 @@ GPL-3.0-only, and the Apache-2.0 AI SDK. Running it is not
 conveying it, but assess that combination as [LICENSING.md](../../LICENSING.md)
 requires before distributing a built Worker.
 
-The configuration records the bootstrapped D1 database and the Custom Domain
-`pateat.takuk.me`; the account, credentials and Access applications are owner
+The configuration records the bootstrapped D1 database; the public host
+`pateat.takuk.me`, the account, credentials and Access applications are owner
 settings outside the repository. The server delivery workflow runs after every
 successful main CI and releases the newest tested main revision
 ([delivery](../../docs/delivery.md)).

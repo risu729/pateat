@@ -78,5 +78,19 @@ export function registerCurrentCatalogCases({ stored }: { stored: { entry: Vault
     sessions.clear();
     expect((await runtime.current(id)).catalog.snapshotId).toBe(entry.accepted.snapshotId);
     expect(host.open).toHaveBeenCalledTimes(2);
+    expect((await runtime.current(id)).catalog).not.toHaveProperty("unreadableItemIds");
+    // An item it cannot read is named, as the catalog leaves it out (ADR 0006).
+    const [cipher, ...others] = entry.accepted.prepared.ciphers;
+    const itemId = String(cipher!.id);
+    host.verifyReceivedCiphers.mockResolvedValue({
+      ok: true,
+      data: {
+        verifiedCipherCount: others.length,
+        unusableItems: [{ itemId: itemId.toUpperCase() }],
+        partialItems: [],
+      },
+    });
+    sessions.clear();
+    expect((await runtime.current(id)).catalog.unreadableItemIds).toEqual([itemId.toLowerCase()]);
   });
 }

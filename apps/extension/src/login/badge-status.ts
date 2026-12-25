@@ -5,7 +5,9 @@ import type { LoginReport, UsernameTooLong } from "./runtime/report";
 
 /**
  * Refusals that stop a page's login before it starts: the vault item cannot be used with
- * the recipe (`no-route`, `field-unavailable`), or Pateat cannot keep the login's state
+ * the recipe (`no-route`, `field-unavailable`), the saved account's item is not in this
+ * device's vault (`item-missing`, #2345) or cannot be read there (`item-unreadable`), or
+ * Pateat cannot keep the login's state
  * (`storage-unavailable`, `attempt-limit`). The owner asked
  * on 2026-10-13 at 20:42 UTC for a failure badge when a login fails after the AI was
  * asked, as on a site whose only item has neither a password nor a passkey.
@@ -14,6 +16,8 @@ export const FAILED_REFUSALS = new Set([
   "field-missing",
   "field-ambiguous",
   "field-count-changed",
+  "item-missing",
+  "item-unreadable",
   "no-route",
   "field-unavailable",
   "storage-unavailable",
@@ -32,13 +36,15 @@ export type PageStatus = {
    * `started` until the login's first state change, then its state and outcome. `fillOnly`
    * for a login that only fills the form while its tab asks for an account and never
    * presses anything (ADR 0021 D). `formShown` once the page after a password login's
-   * submission still showed only its sign-in form (ADR 0029 amendment of 2026-12-24).
+   * submission still showed only its sign-in form (ADR 0029 amendment of 2026-12-24), and
+   * `errorPage`, an HTTP status, once the site answered with an error page (2026-12-25).
    */
   login?: {
     state: string;
     outcome?: string;
     cause?: string;
     formShown?: true;
+    errorPage?: number;
     unconfirmed?: true;
     fillOnly?: true;
     signInFill?: true;
@@ -68,6 +74,7 @@ export const pageStatusSchema = v.object({
       outcome: v.exactOptional(v.string()),
       cause: v.exactOptional(v.string()),
       formShown: v.exactOptional(v.literal(true)),
+      errorPage: v.exactOptional(v.number()),
       unconfirmed: v.exactOptional(v.literal(true)),
       fillOnly: v.exactOptional(v.literal(true)),
       signInFill: v.exactOptional(v.literal(true)),
@@ -142,12 +149,10 @@ export function nextPageStatus(
   }
   if (!change) return undefined;
   // The end of a login's watch says no more than the page that began it did.
-  if (
-    change.login?.outcome === "unknown-submit" &&
-    before?.origin === origin &&
-    before.login?.formShown
-  )
-    change.login.formShown = true;
+  if (change.login?.outcome === "unknown-submit" && before?.origin === origin) {
+    if (before.login?.formShown) change.login.formShown = true;
+    if (before.login?.errorPage) change.login.errorPage = before.login.errorPage;
+  }
   // A status of the page before this one does not carry over.
   const next: PageStatus = { ...(before?.origin === origin ? before : {}), ...change, origin };
   // A login that starts or moves on replaces the refusal before it. The badge keeps its
@@ -163,4 +168,13 @@ export function withFormShown(
   formShown: boolean,
 ): PageStatus {
   return { ...status, login: { ...login, ...(formShown ? { formShown: true as const } : {}) } };
+}
+
+/** `status` with its `login`, saying which error page the site answered with, if any. */
+export function withErrorPage(
+  status: PageStatus,
+  { errorPage: _before, ...login }: NonNullable<PageStatus["login"]>,
+  errorPage: number | undefined,
+): PageStatus {
+  return { ...status, login: { ...login, ...(errorPage === undefined ? {} : { errorPage }) } };
 }

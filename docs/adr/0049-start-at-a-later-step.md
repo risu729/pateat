@@ -547,7 +547,10 @@ the 2026-12-19 amendment hold, with these differences:
    of a code split into one input per digit are empty. The page's own words say
    where the code comes from: sent to the person for `sent-code`, an
    authenticator app for `totp` (`codeFieldSource`); a page that does not say
-   starts nothing. The handler's button shows, enabled or not. No other text
+   starts nothing. A sentence far from the field or beside other elements in one
+   parent does not count
+   ([ADR 0027 amendments of 2026-12-25](0027-per-account-login-routes.md#amendment-2026-12-25-a-sentence-far-from-the-codes-field)).
+   The handler's button shows, enabled or not. No other text
    input shows, a search box included.
 2. **Pages that ask for more than a sign-in.** The page shows no amount anywhere
    (`pageShowsAmount`: a digit beside a currency's sign, code or name, or soon

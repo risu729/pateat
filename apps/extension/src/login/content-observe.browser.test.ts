@@ -320,3 +320,106 @@ describe("login.extract's sent code (ADR 0027 amendment of 2026-12-24)", () => {
     expect(answer.codeSent).toBeUndefined();
   });
 });
+
+describe("login.entry.inspect and login.entry.press (ADR 0031, amended 2026-12-25)", () => {
+  const target = { by: "id", value: "entry" };
+  async function ask(command: Record<string, unknown>, meanwhile?: () => void) {
+    const token = sent.find((message) => typeof message["token"] === "string")?.["token"];
+    const answers = listeners.map(
+      (listener) =>
+        new Promise((resolve) => {
+          listener({ version: 1, token, ...command }, { id: "synthetic-extension" }, resolve);
+        }),
+    );
+    meanwhile?.();
+    await vi.advanceTimersByTimeAsync(1_000);
+    return Promise.race(answers);
+  }
+  const inspect = (meanwhile?: () => void) =>
+    ask({ type: "login.entry.inspect", target, timeoutMs: 500 }, meanwhile);
+  const press = (href?: string) =>
+    ask({ type: "login.entry.press", target, url: location.href, ...(href ? { href } : {}) });
+  const link = "https://accounts.synthetic.example/login";
+  const show = (html: string) => {
+    document.body.innerHTML = html;
+    const clicked = vi.fn<(event: Event) => void>((event) => event.preventDefault());
+    document.querySelector("#entry")!.addEventListener("click", clicked);
+    uninstall = installLoginContent();
+    return clicked;
+  };
+
+  it("describes a button without a destination and presses it", async () => {
+    const clicked = show(`<button id="entry" type="button">Sign in</button>`);
+    expect(await inspect()).toEqual({ ok: true, state: "unique", url: location.href });
+    expect(await press()).toEqual({ ok: true });
+    expect(clicked).toHaveBeenCalledTimes(1);
+  });
+  it("tells of a sign-in input beside the button, as for a missing one", async () => {
+    show(`<button id="entry" type="button">Sign in</button><input type="password">`);
+    expect(await inspect()).toMatchObject({ state: "unique", shows: "sign-in" });
+  });
+
+  describe("login.entry.check of the pressed page itself", () => {
+    const check = (meanwhile?: () => void) =>
+      ask(
+        {
+          type: "login.entry.check",
+          pressed: { url: location.href },
+          starts: [],
+          timeoutMs: 500,
+        },
+        meanwhile,
+      );
+    const nothing = { ok: true, signIn: false, start: false, signUp: false };
+    const add = (html: string) => () => document.body.insertAdjacentHTML("beforeend", html);
+
+    it("waits for the field the button opens in place", async () => {
+      show(`<button id="entry" type="button">Continue with email</button>`);
+      expect(await press()).toEqual({ ok: true });
+      expect(await check()).toEqual(nothing);
+      expect(await check(add('<input id="email" type="email">'))).toEqual({
+        ...nothing,
+        signIn: true,
+      });
+    });
+    it("does not count a newsletter's field that showed before the press", async () => {
+      show(`<button id="entry" type="button">Sign in</button>
+        <input type="email" aria-label="Email"><input type="text" aria-label="City">`);
+      expect(await press()).toEqual({ ok: true });
+      expect(await check()).toEqual(nothing);
+      expect(await check(add('<input type="password">'))).toMatchObject({ signIn: true });
+    });
+    it("leaves a page that moved to another URL to its announcement", async () => {
+      show(`<button id="entry" type="button">Sign in</button>`);
+      expect(await press()).toEqual({ ok: true });
+      const from = location.href;
+      expect(
+        await check(() => {
+          history.pushState(null, "", "/elsewhere");
+          add('<input type="password">')();
+        }),
+      ).toEqual({ ok: false });
+      history.replaceState(null, "", from);
+    });
+  });
+  it("waits for a disabled button", async () => {
+    show(`<button id="entry" disabled>Sign in</button>`);
+    expect(await inspect()).toMatchObject({ refusal: "disabled" });
+    const enable = () => document.querySelector("#entry")!.removeAttribute("disabled");
+    expect(await inspect(enable)).toEqual({ ok: true, state: "unique", url: location.href });
+  });
+  it.each([
+    ["a link where a button was checked", `<a id="entry" href="${link}">Sign in</a>`, undefined],
+    ["a button where a link was checked", `<button id="entry">Sign in</button>`, link],
+    [
+      "a button that submits a form by now",
+      `<form><button id="entry">Sign in</button></form>`,
+      undefined,
+    ],
+    ["a link that leads elsewhere by now", `<a id="entry" href="${link}?x">Sign in</a>`, link],
+  ])("does not press %s", async (_name, html, href) => {
+    const clicked = show(html);
+    expect(await press(href)).toEqual({ ok: false, reason: "target-changed" });
+    expect(clicked).not.toHaveBeenCalled();
+  });
+});

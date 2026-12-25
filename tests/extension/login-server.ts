@@ -1,6 +1,6 @@
 import { createServer, type Server } from "node:http";
 import { randomUUID } from "node:crypto";
-import { credentialFailurePage } from "./credential-failure-fixture";
+import { credentialFailurePage, deniedPage } from "./credential-failure-fixture";
 import { charactersPage } from "./characters-fixture";
 import { html } from "./login-html";
 import {
@@ -61,6 +61,10 @@ export async function startLoginFixture(
     // `/sign-in-submit` is the `?button=script-url` or `script-form` sign-in form's own
     // POST, which answers with a redirect to the account page instead of JSON.
     const formPost = path === "/sign-in-submit";
+    if (path === "/passkey-options") {
+      response.writeHead(400, { "content-type": "application/json" }).end("{}");
+      return;
+    }
     if ((path.startsWith("/effect/") || formPost) && request.method === "POST") {
       const run = runs.get(formPost ? (requestedRunId ?? "") : path.slice("/effect/".length));
       if (!run) {
@@ -111,9 +115,11 @@ export async function startLoginFixture(
       });
       return;
     }
-    const failurePage = credentialFailurePage(fixtureUrl) ?? charactersPage(fixtureUrl, password);
+    const denied = deniedPage(fixtureUrl);
+    const failurePage =
+      denied ?? credentialFailurePage(fixtureUrl) ?? charactersPage(fixtureUrl, password);
     if (failurePage !== undefined) {
-      response.writeHead(200, {
+      response.writeHead(denied === undefined ? 200 : 403, {
         "content-type": "text/html; charset=utf-8",
         "cache-control": "no-store",
       });
@@ -340,7 +346,14 @@ export async function startLoginFixture(
     } else if (path === "/passkey") {
       // A password form and a passkey sign-in button (ADR 0027). The synthetic button signs
       // in on its own; `?stay` reloads the page instead, so the button is still shown.
+      // `?refused` asks the site for its options, which answers 400, and then nothing
+      // follows, as on AirAsia MOVE (ADR 0034 amendment of 2026-12-25).
       const stay = fixtureUrl.searchParams.has("stay");
+      const pressed = fixtureUrl.searchParams.has("refused")
+        ? "fetch('/passkey-options', { method: 'POST' });"
+        : stay
+          ? "location.reload();"
+          : "setTimeout(() => { document.getElementById('app').innerHTML = '<p id=\"authenticated\">Authenticated</p>'; }, 250);";
       response.end(
         html(
           '<h1>Synthetic passkey sign-in</h1><main id="app"><label>Password<input id="password" type="password"></label><button id="login" type="button">Log in</button><button id="passkey" type="button">Sign in with a passkey</button></main>',
@@ -352,7 +365,7 @@ export async function startLoginFixture(
         });
         document.getElementById('passkey').addEventListener('click', () => {
           sessionStorage.setItem('passkeyClicks', String(Number(sessionStorage.getItem('passkeyClicks') || 0) + 1));
-          ${stay ? "location.reload();" : "setTimeout(() => { document.getElementById('app').innerHTML = '<p id=\"authenticated\">Authenticated</p>'; }, 250);"}
+          ${pressed}
         });`,
         ),
       );

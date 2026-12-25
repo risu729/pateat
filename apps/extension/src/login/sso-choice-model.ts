@@ -8,7 +8,7 @@ import {
 } from "@pateat/contracts";
 import type { SafeSsoMethod, SsoCandidate, SsoIdpChoice, SsoSourceRef } from "./sso-vault";
 import type { SsoResponse } from "./sso-wire";
-import { idpNames, type IdpNames } from "./sso-entry-label";
+import { idpNames, labelIsOrigin, type IdpNames } from "./sso-entry-label";
 
 export type Saved = Extract<SettingsResponse, { ok: true }>;
 /**
@@ -53,6 +53,8 @@ export type SsoChoiceInput = {
    * person can still choose any of them.
    */
   onPage?: {
+    /** The methods whose button shows on a page that signs in; none on one not read in full. */
+    seen: ReadonlySet<number>;
     absent: ReadonlySet<number>;
     passkeyAbsent: boolean;
     noEntry: ReadonlySet<number>;
@@ -139,8 +141,9 @@ export type Method = SafeSsoMethod & {
   /** Whether the settings hold a mapping of this method, usable here or not. */
   stored?: true;
   /**
-   * The one IdP item a URL-form method's discovery found, used without a saved mapping
-   * (ADR 0085, amended 2026-11-18); never saved.
+   * The one IdP item that discovery found for a URL-form method, or for a bracket method's
+   * label, used without a saved mapping (ADR 0085, amended 2026-11-18 and 2026-12-25);
+   * never saved.
    */
   inferred?: true;
 };
@@ -259,6 +262,27 @@ export function shown(offer: Offer): ShownOffer {
     ...(offer.field ? { field: offer.field } : {}),
     ...(offer.settled ? { blocked: true as const } : {}),
   };
+}
+/**
+ * What discovery found that names a method's account by itself. For a URL form, every
+ * item found holds the method's origin and has the site item's username (owner,
+ * 2026-11-18 14:14 UTC, ADR 0085). For the bracket form, every one has the username in
+ * the brackets' value, and only an origin that the whole label names counts, as
+ * `[GitHub] …` names `https://github.com` (owner, 2026-12-25 03:53 UTC, #2052). An account
+ * with another origin counts for none: it may sign in there, as Microsoft's does at
+ * `login.live.com`. And only where the automatic order runs on a page that signs in and
+ * shows the method's button, so no other page starts it or is sent to the service for it.
+ */
+export function named({ input, saved }: Offer, method: Method) {
+  if (method.form === "url") return method.candidates;
+  const { label, candidates: all } = method;
+  if (!label || input.automatic !== true || !input.onPage?.seen.has(method.method.number))
+    return [];
+  const fits = all.filter(({ selected }) =>
+    labelIsOrigin(label, selected.origin, input.document.origin),
+  );
+  const accounts = new Set(fits.map(({ selected }) => identity(saved, selected.account)));
+  return all.filter(({ selected }) => accounts.has(identity(saved, selected.account)));
 }
 /** What names a method's mapped IdP, `selected`, on the offer's page (`idpNames`). */
 export function mappedIdpNames(offer: Offer, selected: SsoIdpChoice): IdpNames {

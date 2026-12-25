@@ -215,6 +215,7 @@ export function createConnectionRuntime(
         configuration.label,
         profileServer(configuration.profile),
         projected.data,
+        vault.manager.status().unusableItems?.map((item) => item.itemId.toLowerCase()),
       ),
     };
   }

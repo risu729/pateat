@@ -29,7 +29,10 @@ Amended on 2026-12-25 by
 [ADR 0029](0029-local-sign-in-state.md#amendment-a-failure-sign-no-longer-ends-the-login-2026-12-25)
 (owner, 03:57 UTC, implemented): `credential-rejected` is no longer an outcome.
 An unknown result with the cause `failure-shown` shows the failed badge until
-the result changes, and the popup says that the site showed an error.
+the result changes, and the popup says that the site showed an error. After
+[an HTTP error page](0029-local-sign-in-state.md#amendment-the-status-of-an-http-error-page-2026-12-25)
+the popup's line of an unknown result names its status (agent's choice,
+2026-12-25, implemented).
 
 Date: 2026-10-13
 
@@ -76,15 +79,16 @@ One state shows per tab, the first that applies:
    `structural-mismatch`, `timeout`, `retry-limit`, `submission-limit`,
    `value-mismatch`, `fill-rejected`, `wrong-account` or `account-not-listed`; a
    refusal that stops the page's login before it starts (`no-route`,
-   `field-unavailable`, `storage-unavailable` or `attempt-limit`); or a
-   generation that came back `failed` or `unavailable`. The refusals other than
-   `storage-unavailable` were added on 2026-10-13 after the owner tried Netflix
-   at 20:42 UTC: the spin ended and the page was refused `no-route`
-   (`password-empty:no-passkey`, the only item has neither a password nor a
-   passkey), with no badge. The owner asked for a failure badge whenever a login
-   fails, and at 20:47 UTC kept Pateat doing nothing on such a page until
-   email-code sign-in is supported. The tooltip and the popup name the refusal
-   and its detail.
+   `field-unavailable`, `storage-unavailable` or `attempt-limit`, and since
+   2026-12-25 `item-missing`, a saved account whose item the vault lacks, and
+   `item-unreadable`, one this device cannot read); or a generation that came
+   back `failed` or `unavailable`. The refusals other than `storage-unavailable`
+   were added on 2026-10-13 after the owner tried Netflix at 20:42 UTC: the spin
+   ended and the page was refused `no-route` (`password-empty:no-passkey`, the
+   only item has neither a password nor a passkey), with no badge. The owner
+   asked for a failure badge whenever a login fails, and at 20:47 UTC kept
+   Pateat doing nothing on such a page until email-code sign-in is supported.
+   The tooltip and the popup name the refusal and its detail.
 3. **Unknown.** A submission whose result settled as `unknown-submit`, a second
    factor the page asks for (`challenge`), and a login that ended `blocked` with
    one of those (a watch that ran out) or with `challenge-abandoned`,

@@ -98,6 +98,7 @@ import { dropMethods } from "./methods";
 import { leaveConfirm } from "./markers";
 import { rejectedElsewhere, recordFor } from "./hold";
 import { forgetClosedSites } from "./relogin";
+import { defaultDecides } from "./site-default";
 import type { Runtime } from "./state";
 import { personStepped } from "./passkey-named";
 import { bindingRepairRequestSchema, bindingReviewRequestSchema } from "../binding-review-wire";
@@ -734,9 +735,7 @@ export async function choiceDefaults(rt: Runtime): Promise<void> {
       waiting &&
       !entry.defaulted &&
       entry.key === choiceKey(waiting) &&
-      snapshot.snapshot.settings.siteDefaults.some(
-        (saved) => saved.origin === waiting.document.origin,
-      )
+      defaultDecides(rt, snapshot, waiting.document.origin)
     ) {
       entry.defaulted = true;
       ended = true;
@@ -756,7 +755,7 @@ export async function incognitoClosed(rt: Runtime): Promise<void> {
   rt.sso.pauseIntents.clearPrivate();
   await rt.vars.sessionLoaded;
   let changed = false;
-  for (const kept of [rt.relogins, rt.codeStarts])
+  for (const kept of [rt.relogins, rt.codeStarts, rt.identifierStarts])
     for (const [key, entry] of kept)
       if (entry.incognito) {
         kept.delete(key);
@@ -821,7 +820,7 @@ export function forgetTab(rt: Runtime, tabId: number, closed = false): void {
   clearTimeout(rt.entryTimers.get(tabId));
   rt.entryTimers.delete(tabId);
   for (const key of rt.entryRefused) if (key.startsWith(`${tabId} `)) rt.entryRefused.delete(key);
-  for (const map of [rt.passkeyRequests, rt.passkeyAnswers, rt.personSteps])
+  for (const map of [rt.passkeyRequests, rt.passkeyAsks, rt.passkeyAnswers, rt.personSteps])
     for (const key of map.keys()) if (key.startsWith(`${tabId} `)) map.delete(key);
   void rt.vars.sessionLoaded.then(async () => {
     let changed = rt.pending.delete(tabId);

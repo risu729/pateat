@@ -86,9 +86,15 @@ export type SentCodeWait = {
   /**
    * The link to the site in mail of another domain that the service last gave the wait, its
    * offer to the person once it passed the checks, and the press that opens it (ADR 0092
-   * amendment of 2026-12-24, `link-offer.ts`).
+   * amendment of 2026-12-24, `link-offer.ts`), or that no one is asked about (`operator`).
    */
   foreign?: CodeWaitCandidate;
+  /**
+   * The domain that runs the site, as the terms links of the page the login pressed on say
+   * (ADR 0092 amendment of 2026-12-25, `site-operator.ts`): a link in its mail is not asked
+   * about.
+   */
+  operator?: string;
   offer?: LinkOffer;
   opening?: LinkOpening;
   /** The person's press opened that link, and the wait was removed on the service. */

@@ -14,6 +14,7 @@ import { expect, it } from "vitest";
 import { writeRecipe } from "../../src/recipe-store";
 import {
   ATTEMPT_WINDOW_MS,
+  generatedEntryRecipeId,
   generatedRecipeId,
   MIN_GENERATION_RECIPE_ROOM_BYTES,
 } from "@pateat/generation";
@@ -99,14 +100,14 @@ export function registerEntryPageCases({
       await rows(
         "SELECT revision FROM recipe_heads WHERE owner_id = ? AND recipe_id = ?",
         device.ownerId,
-        await generatedRecipeId(ORIGIN, topPage.path),
+        await generatedEntryRecipeId(ORIGIN, topPage.path),
       ),
     ).toEqual([]);
   });
 
   it("stores the named link as the entry recipe of the page's origin and path", async () => {
     const device = await owner();
-    const recipeId = await generatedRecipeId(ORIGIN, "/en/");
+    const recipeId = await generatedEntryRecipeId(ORIGIN, "/en/");
     state.replies.push({ text: entryAnswer("c2") });
     const recipe = {
       version: 1,
@@ -266,8 +267,16 @@ export function registerEntryPageCases({
     });
   });
 
+  it("stores an entry that names a button (ADR 0031 amendment of 2026-12-25)", async () => {
+    const device = await owner();
+    state.replies.push({ text: entryAnswer("c3") });
+    expect(await generateEntry(device, topPage)).toMatchObject({
+      status: "recipe",
+      change: { recipe: { entry: { path: "/en/", target: { by: "text", value: "Search" } } } },
+    });
+  });
+
   it.each([
-    ["a button", "c3", topPage, "incompatible-role"],
     ["an unknown candidate", "Login", topPage, "unknown-candidate"],
     [
       "a link whose text may name an account",
@@ -361,11 +370,8 @@ export function registerEntryPageCases({
       { outcome: "abstained", result: { reason: "no-login-form" } },
     ]);
     expect(await rows("SELECT * FROM recipe_heads WHERE owner_id = ?", device.ownerId)).toEqual([]);
-    // The window is per origin and path, whatever kind of request tried it.
+    // The window is per origin and path.
     expect(await generateEntry(device, topPage)).toMatchObject({ reason: "recently-tried" });
-    expect(await generate(device, { ...emailPage, path: "/en/" })).toMatchObject({
-      reason: "recently-tried",
-    });
     expect(state.sent).toHaveLength(1);
 
     await env.DB.prepare("UPDATE generation_attempts SET attempted_at = ? WHERE owner_id = ?")
@@ -378,46 +384,35 @@ export function registerEntryPageCases({
     });
   });
 
-  it("answers recipe-conflict when a login recipe starts on the entry page's path", async () => {
-    const device = await owner();
-    // A page with a form on `/en/` generated a login recipe there first.
+  it("keeps an entry beside the login recipe of its path, whichever came first (ADR 0031 amendment of 2026-12-25)", async () => {
+    const form = { ...emailPage, path: "/en/" };
+    const stored = (device: Device) =>
+      rows(
+        "SELECT recipe_id, revision FROM recipe_heads WHERE owner_id = ? ORDER BY recipe_id",
+        device.ownerId,
+      );
+    const both = [
+      { recipe_id: await generatedRecipeId(ORIGIN, "/en/"), revision: 1 },
+      { recipe_id: await generatedEntryRecipeId(ORIGIN, "/en/"), revision: 1 },
+    ].toSorted((a, b) => (a.recipe_id < b.recipe_id ? -1 : 1));
+    const formFirst = await owner();
     state.replies.push({ text: plan([["email", "email"]], "next", "advance") });
-    expect(await generate(device, { ...emailPage, path: "/en/" })).toMatchObject({
-      status: "recipe",
-    });
-    expect(await generateEntry(device, topPage)).toEqual({
-      version: 1,
-      status: "unavailable",
-      reason: "recipe-conflict",
-    });
-    // So does a chooser recipe (ADR 0028) stored there.
-    const other = await owner();
-    const recipeId = await generatedRecipeId(ORIGIN, "/en/");
-    const chooser = {
-      version: 1,
-      expectedRevision: 0,
-      state: "active",
-      recipe: {
-        version: 1,
-        id: recipeId,
-        revision: 1,
-        origin: ORIGIN,
-        chooser: {
-          path: "/en/",
-          layouts: [
-            { key: "1000", createdAt: 1000, other: { by: "text", value: "Use another account" } },
-          ],
-        },
-      },
-    };
-    expect((await post(other, `/v1/recipes/${recipeId}`, chooser, "PUT")).status).toBe(200);
-    expect(await generateEntry(other, topPage)).toMatchObject({ reason: "recipe-conflict" });
-    expect(state.sent).toHaveLength(1);
+    expect(await generate(formFirst, form)).toMatchObject({ status: "recipe" });
+    state.replies.push({ text: entryAnswer("c2") });
+    expect(await generateEntry(formFirst, topPage)).toMatchObject({ status: "recipe" });
+    expect(await stored(formFirst)).toEqual(both);
+    // The entry's request does not hold the form it opens within the retry window.
+    const entryFirst = await owner();
+    state.replies.push({ text: entryAnswer("c2") });
+    expect(await generateEntry(entryFirst, topPage)).toMatchObject({ status: "recipe" });
+    state.replies.push({ text: plan([["email", "email"]], "next", "advance") });
+    expect(await generate(entryFirst, form)).toMatchObject({ status: "recipe" });
+    expect(await stored(entryFirst)).toEqual(both);
   });
 
   it("generates a revoked entry recipe again as the revision after its tombstone", async () => {
     const device = await owner();
-    const recipeId = await generatedRecipeId(ORIGIN, "/en/");
+    const recipeId = await generatedEntryRecipeId(ORIGIN, "/en/");
     state.replies.push({ text: entryAnswer("c2") });
     expect(await generateEntry(device, topPage)).toMatchObject({ status: "recipe" });
     const revoked = await post(
@@ -439,7 +434,7 @@ export function registerEntryPageCases({
 
   it("answers with the entry recipe another device stored while the call ran", async () => {
     const device = await owner();
-    const recipeId = await generatedRecipeId(ORIGIN, "/en/");
+    const recipeId = await generatedEntryRecipeId(ORIGIN, "/en/");
     const theirs = {
       version: 1,
       id: recipeId,

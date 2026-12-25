@@ -475,6 +475,64 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
       expect(codeFills()).toEqual([]);
       expect(notShown(report)).toEqual([[0, "not-shown", "not-writable.ok"]]);
     }, 10_000);
+    // Visit Japan Web's code input has the ID of its email input, on the same path (ADR 0029
+    // amendment of 2026-12-25).
+    it.each([
+      ["is entered where it names itself a code's", ["member", "verify"], ["member"], 1],
+      ["is not where it does not", ["member", "verify"], [], 0],
+      ["is not beside the form's other field", ["member", "password", "verify"], ["member"], 0],
+      // Its button gone, no handler fits: the page is asked for such an input as a sign of a code.
+      ["asks for a code where no handler fits", ["member"], ["member"], 0],
+    ])(
+      "whose field has a sign-in field's locator %s",
+      async (_label, present, named, typed) => {
+        fake.state.codeNamed = new Set(named);
+        onClick({ login: { path: "/signin", present }, verify: toHome });
+        fake.state.present = new Set(["member", "password", "login"]);
+        const shared = parseLoginRecipe({
+          ...unlearned,
+          completion: home,
+          slots: ["username", "password"],
+          steps: [
+            {
+              kind: "fill",
+              path: "/signin",
+              fields: [
+                { slot: "username", target: target("member") },
+                { slot: "password", target: target("password") },
+              ],
+            },
+            unlearned.steps[1],
+          ],
+          handlers: [{ ...codeHandler, path: "/signin", field: target("member") }],
+        });
+        const h = harness({}, { passkeys: noPasskey });
+        editFields(h, (fields) => [
+          { id: "login.username", label: "Username", name: null, kind: "text" },
+          ...fields,
+        ]);
+        withTotp(h);
+        codes(h);
+        h.recipes.recipe.mockResolvedValue(shared);
+        expect(await h.hello()).toEqual({ ok: true });
+        await vi.waitFor(
+          () =>
+            expect(status()).toMatchObject([
+              typed ? { state: "authenticated" } : { state: "reconciling" },
+            ]),
+          { timeout: 6_000 },
+        );
+        if (!typed) await vi.waitFor(() => expect(status()?.[0]).toHaveProperty("outcome"), 6_000);
+        expect(clicks("login")).toBe(1);
+        expect(codeFills()).toHaveLength(typed);
+        const asked = fake.state.messages.find((entry) => entry.type === "login.state");
+        const fields = [target("member"), target("password")];
+        if (present.length === 1) expect(asked).toMatchObject({ swapped: fields });
+        else if (!typed) expect(asked).toMatchObject({ own: fields });
+        fake.state.codeNamed = new Set();
+      },
+      10_000,
+    );
     // Luma's emailed code and its authenticator app's code share one path and one input
     // (#1655): a `totp` handler learned on the second is never entered on the first, whose
     // page says the code was sent, and the login ends as on a code page with no handler

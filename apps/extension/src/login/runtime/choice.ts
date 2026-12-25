@@ -21,6 +21,7 @@ import { type LoginReport } from "./report";
 import { routesOf } from "./generation-scope";
 import { terminal } from "./attempt-state";
 import { confirmBusy } from "./confirm-state";
+import { defaultDecides } from "./site-default";
 import type { Runtime } from "./state";
 import { sentCodeNotice, sentCodeShown } from "./sent-code-shown";
 
@@ -158,12 +159,7 @@ export async function choiceFor(rt: Runtime, tabId: number): Promise<ChoiceRespo
         ? { rejectedElsewhere: true as const }
         : {}),
     };
-  if (
-    !snapshot.ok ||
-    snapshot.snapshot.settings.siteDefaults.some(
-      (entry) => entry.origin === waiting.document.origin,
-    )
-  ) {
+  if (!snapshot.ok || defaultDecides(rt, snapshot, waiting.document.origin)) {
     if (snapshot.ok) clearChoice(rt, tabId);
     return { ok: false, reason: "no-choice" };
   }
@@ -303,6 +299,7 @@ export async function popupStatus(
               cause: known.login.cause,
             }),
             ...(known.login.formShown ? { formShown: true as const } : {}),
+            ...(known.login.errorPage ? { errorPage: known.login.errorPage } : {}),
             ...(known.login.unconfirmed ? { unconfirmed: true as const } : {}),
             ...(known.login.fillOnly ? { fillOnly: true as const } : {}),
             ...(known.login.signInFill ? { signInFill: true as const } : {}),

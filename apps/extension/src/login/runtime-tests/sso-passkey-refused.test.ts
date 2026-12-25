@@ -18,7 +18,9 @@ vi.mock("wxt/browser", () => ({ browser: fake.browser }));
 vi.mock("wxt/utils/storage", () => ({ storage: io }));
 const { createRuntimeState } = await import("../runtime/state");
 const { fallBack, refusedAnswer } = await import("../runtime/passkey");
-const { bindNativeChoice, ssoAfterPasskey } = await import("../runtime/sso/passkey-refused");
+const { mayGoUnasked } = await import("../runtime/passkey-unasked");
+const { bindNativeChoice, ssoAfterPasskey, ssoWithoutButton } =
+  await import("../runtime/sso/passkey-refused");
 const { createLoginBadge, memoryBadgeStorage } = await import("../badge");
 const rp = "https://rp.example.test";
 const itemId = "a0000000-0000-4000-8000-000000000001";
@@ -170,6 +172,15 @@ describe("a passkey the SSO method chooser picked that did not sign in (ADR 0085
       expect(fake.state.reconnects).toEqual([]);
     },
   );
+  // The site never asked for the passkey after the press (ADR 0034 amendment of 2026-12-25):
+  // the chooser is as good a way on as a password variant, which this login has none of.
+  it("lets a press without a request go on only when the chooser picked the passkey", () => {
+    const h = harness();
+    expect(h.run.metadata.variant).toBeUndefined();
+    expect(mayGoUnasked(h.rt, h.run, 0)).toBe(true);
+    h.rt.sso.native.delete(7);
+    expect(mayGoUnasked(h.rt, h.run, 0)).toBe(false);
+  });
   it("leaves a passkey login the chooser did not pick to the password fallback", async () => {
     const h = harness();
     h.rt.sso.native.delete(7);
@@ -251,5 +262,43 @@ describe("the login a native method choice started", () => {
     bindNativeChoice(h.rt, h.live.document, started("c"));
     bindNativeChoice(h.rt, h.live.document, started("d"));
     expect(h.rt.sso.native.get(7)!.attemptId).toBe("c");
+  });
+});
+
+describe("a passkey the SSO method chooser picked on a page without its button (ADR 0085)", () => {
+  /** The choice before a login of it started. */
+  const picked = (change: (choice: Choice) => Choice = (choice) => choice) => {
+    const h = harness();
+    const { attemptId: _attemptId, ...choice } = h.rt.sso.native.get(7)!;
+    h.rt.sso.native.set(7, change(choice));
+    return h;
+  };
+  it("has the chooser pick again without it", () => {
+    const h = picked();
+    expect(ssoWithoutButton(h.rt, h.live)).toBe(true);
+    expect(h.rt.sso.native.has(7)).toBe(false);
+    expect(h.rt.sso.passkeyRefused.get(7)).toEqual(account);
+    expect(fake.state.reconnects).toEqual([{ tabId: 7, frameId: 0, documentId: "rp-document" }]);
+  });
+  it("ends the person's own choice, for the popup to offer the other methods", () => {
+    const h = picked(({ automatic: _automatic, ...choice }) => choice);
+    expect(ssoWithoutButton(h.rt, h.live)).toBe(false);
+    expect(h.rt.sso.native.has(7)).toBe(false);
+    expect(h.rt.sso.passkeyRefused.get(7)).toEqual(account);
+    expect(fake.state.reconnects).toEqual([]);
+  });
+  it.each<[string, (choice: Choice) => Choice]>([
+    ["a login already runs with", (choice) => ({ ...choice, attemptId: "running" })],
+    ["is a password", (choice) => ({ ...choice, route: "password" })],
+    [
+      "belongs to an earlier page",
+      (choice) => ({ ...choice, document: { ...choice.document, documentId: "earlier" } }),
+    ],
+  ])("leaves a choice that %s", (_name, change) => {
+    const h = picked(change);
+    expect(ssoWithoutButton(h.rt, h.live)).toBe(false);
+    expect(h.rt.sso.native.has(7)).toBe(true);
+    expect(h.rt.sso.passkeyRefused.size).toBe(0);
+    expect(fake.state.reconnects).toEqual([]);
   });
 });

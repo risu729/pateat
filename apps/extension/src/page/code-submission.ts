@@ -24,7 +24,7 @@ const describedTypes = new Set(["text", "email", "tel", "number", "password"]);
  * `describedTypes` that takes a character, so not one with a `maxlength` of 0 but a number
  * input, whose `maxlength` the browser ignores (ADR 0027 amendment of 2026-11-22).
  */
-const describedField = (input: HTMLInputElement) =>
+export const describedField = (input: HTMLInputElement) =>
   describedTypes.has(input.type) && (input.maxLength !== 0 || input.type === "number");
 /** The input's `autocomplete` as the page's description shows it (`autocomplete`). */
 export const describedAutocomplete = (input: HTMLInputElement) => {
@@ -37,7 +37,7 @@ export const describedAutocomplete = (input: HTMLInputElement) => {
  * or any on a number input, whose length it leaves out (and the browser ignores). An input
  * with a `maxlength` of 0 is no field there (`describedField`).
  */
-const noDescribedLimit = (input: HTMLInputElement) =>
+export const noDescribedLimit = (input: HTMLInputElement) =>
   input.type === "number" || input.maxLength < 0 || input.maxLength > 1024;
 /**
  * A digit input of a code split into inputs that declare no `maxlength` (ADR 0027

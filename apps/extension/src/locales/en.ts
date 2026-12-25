@@ -268,7 +268,12 @@ export const en = {
   "Pateat could not save the login's state": "Pateat could not save the login's state",
   "the recipe has no way to log in with this vault item":
     "the recipe has no way to log in with this vault item",
-  "the site's sign-in link was not pressed": "the site's sign-in link was not pressed",
+  "the vault item saved for this site is not in the vault on this device; choose another account":
+    "the vault item saved for this site is not in the vault on this device; choose another account",
+  "Pateat cannot read the vault item saved for this site; fix it in Bitwarden or choose another account":
+    "Pateat cannot read the vault item saved for this site; fix it in Bitwarden or choose another account",
+  "the site's sign-in link or button was not pressed":
+    "the site's sign-in link or button was not pressed",
   "the chosen account changed": "the chosen account changed",
   "the vault item's username could not be read, so its account cannot be found on the list":
     "the vault item's username could not be read, so its account cannot be found on the list",
@@ -303,6 +308,9 @@ export const en = {
     "the vault could not tell whether the item holds a passkey",
   "the recipe's email step does not fit this item":
     "the recipe's email step does not fit this item",
+  "the site asks for a password on its next page": "the site asks for a password on its next page",
+  "it already typed the username and went on twice in the last 10 minutes":
+    "it already typed the username and went on twice in the last 10 minutes",
   "the recipe has no step that types the username on its first page":
     "the recipe has no step that types the username on its first page",
   "the recipe was sent to learn the button that sends the email less than 3 days ago":
@@ -314,7 +322,7 @@ export const en = {
   "the vault item has only a username, and Pateat did not have the site send a sign-in email: {{because}}":
     "the vault item has only a username, and Pateat did not have the site send a sign-in email: {{because}}",
   "the vault item has no password": "the vault item has no password",
-  "the site's sign-in link": "the site's sign-in link",
+  "the site's sign-in link or button": "the site's sign-in link or button",
   "the site's list of accounts": "the site's list of accounts",
   "the rest of the site's sign-in": "the rest of the site's sign-in",
   "the site's changed sign-in page": "the site's changed sign-in page",
@@ -345,6 +353,8 @@ export const en = {
     "Waiting for you to finish the site's other step, such as a code.",
   "The result is not known yet; the next pages are checked for it.":
     "The result is not known yet; the next pages are checked for it.",
+  "The site answered the sign-in with an error page (HTTP {{status}}), so the login could not be confirmed. Try again on the page later.":
+    "The site answered the sign-in with an error page (HTTP {{status}}), so the login could not be confirmed. Try again on the page later.",
   "The site showed an error after the sign-in. Pateat does not press sign-in again by itself; sign in on the page, or choose an account under Log in now.":
     "The site showed an error after the sign-in. Pateat does not press sign-in again by itself; sign in on the page, or choose an account under Log in now.",
   "The login could not be confirmed: the sign-in form still showed after submitting. Check the username and password saved in the vault item.":

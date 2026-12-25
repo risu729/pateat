@@ -155,6 +155,11 @@ export function fillShape(
     )
   )
     return { refused: fail("value-mismatch") };
+  // Nor into a code named by its boxes unless every one of them takes a character, as while
+  // the page locks another.
+  const target = step.fields[0]?.target;
+  if (codeStep && target?.by === "code-boxes" && split?.length !== Number(target.value))
+    return { refused: fail("value-mismatch") };
   // Which shape its digits keep is decided once, from its inputs as found: one-digit
   // inputs the TOTP fill rule takes, or the shape without `maxlength`.
   const unmarked =

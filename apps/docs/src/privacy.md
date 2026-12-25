@@ -180,7 +180,8 @@ service is used only by the person who runs it. The extension sends the service:
   lists accounts or only leads to the sign-in page is sent without them.
 - **Signed-in pages.** After a login, the page shown is described the same way,
   together with its header text, the addresses of its links, any open dialog and
-  the texts near a code field or the buttons, with every number replaced, so
+  the texts near a code field or the buttons, or one that says a code was sent,
+  with every number replaced, so
   that the service can judge whether the login worked. Once a site's recipe
   works, each device still sends its signed-in page at most once every 30 days,
   to check later that the recipe keeps signing in. During a login with an item

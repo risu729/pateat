@@ -127,7 +127,7 @@ describe("a URL-form method's only IdP item", () => {
     expect(await h.offer()).toMatchObject({ reason: "mapping-required" });
   });
 
-  it("is not used for a bracket-form method, whose label never selects an account", async () => {
+  it("is not used for a bracket-form method whose label does not name its origin", async () => {
     const { h } = setup("bracket");
     const pending = await h.request(automatic);
     expect(pending.waiting).toBe(true);
@@ -199,5 +199,113 @@ describe("a URL-form method's only IdP item", () => {
     await h.request();
     expect(await h.choose()).toEqual({ ok: true });
     expect(h.updateSettings).toHaveBeenCalledTimes(1);
+  });
+});
+
+// A bracket-form method without a saved mapping (ADR 0085 amendment of 2026-12-25, owner,
+// #2052): `SSO` = `[GitHub] …`. Discovery gives the items with that username.
+describe("a bracket-form method's account", () => {
+  const github = "https://github.com";
+  const onPage = (seen: number[]) => ({
+    seen: new Set(seen),
+    absent: new Set<number>(),
+    noEntry: new Set<number>(),
+    passkeyAbsent: true,
+  });
+  const shown = { ...automatic, onPage: onPage([1]) };
+  function bracket(label = "GitHub") {
+    const h = ssoHarness([{ method: { number: 1 }, automatic: true, form: "bracket", label }]);
+    fixtures.push(h);
+    const found = (...lists: { account: SsoCandidate["account"]; origins: string[] }[]) =>
+      h.source.candidates.mockResolvedValue({
+        ok: true,
+        data: {
+          sourceEvidence: evidence,
+          policyRevision: h.saved.snapshot.revision,
+          candidates: lists.map((entry) => ({ ...entry, snapshotId })),
+        },
+      });
+    return { h, found };
+  }
+  const waits = async (h: SsoHarness, extra: Parameters<SsoHarness["request"]>[0] = shown) => {
+    expect((await h.request(extra)).waiting).toBe(true);
+    expect(await h.offer()).toMatchObject({ reason: "mapping-required" });
+    expect((await h.offer()).methods[0]).not.toHaveProperty("selectedId");
+    expect(h.source.validate).not.toHaveBeenCalled();
+  };
+
+  it("is the only saved one at the origin the label names, and is never saved", async () => {
+    const { h, found } = bracket();
+    // The same username at another provider names nothing here.
+    found(
+      { account: selected.account, origins: [github] },
+      { account: other.account, origins: ["https://gitlab.com"] },
+    );
+    const answer = await (await h.request(shown)).result;
+    if (!answer.ok) throw new Error(answer.reason);
+    const idp = { account: selected.account, origin: github };
+    expect(h.source.validate).toHaveBeenCalledWith(expect.anything(), idp, undefined);
+    expect(await h.controller.consume(answer.choiceId)).toMatchObject({
+      ok: true,
+      selection: { kind: "sso", selected: idp, label: "GitHub" },
+    });
+    expect(h.updateSettings).not.toHaveBeenCalled();
+  });
+  it.each([
+    ["two items hold it", [selected.account, other.account], [github]],
+    ["one item holds two such origins", [selected.account], [github, "https://gist.github.com"]],
+    // It may sign in there, as Microsoft's does at `login.live.com`.
+    ["the item holds another origin", [selected.account], [github, "https://login.live.com"]],
+    ["no item holds one", [selected.account], ["https://gitlab.com"]],
+    ["no item has the username", [], []],
+  ])("is left to the person when %s", async (_, accounts, origins) => {
+    const { h, found } = bracket();
+    found(...accounts.map((account) => ({ account, origins })));
+    await waits(h);
+  });
+  it.each([
+    ["the page does not show its button", { ...automatic, onPage: onPage([]) }],
+    ["the page was not read", automatic],
+    ["the person asked for the login", { ...shown, automatic: "sso" as const }],
+  ])("is left to the person when %s", async (_, extra) => {
+    const { h, found } = bracket();
+    found({ account: selected.account, origins: [github] });
+    await h.request(extra);
+    expect((await h.offer()).methods[0]).toMatchObject({ reason: "mapping-required" });
+    expect(h.source.validate).not.toHaveBeenCalled();
+  });
+  it("is not one that another method uses, whose own mapping still signs in", async () => {
+    const h = ssoHarness(
+      ["GitHub", "Example"].map((label, index) => ({
+        method: { number: index + 1 },
+        automatic: index === 0,
+        form: "bracket" as const,
+        label,
+      })),
+    );
+    fixtures.push(h);
+    // `SSO 2` is mapped to the account that alone fits `SSO`'s label.
+    await h.request();
+    expect(await h.choose("mapping", 2)).toEqual({ ok: true });
+    h.candidateLists.set(1, [
+      { account: { connectionId: "other", itemId: otherItem }, snapshotId, origins: [github] },
+    ]);
+    h.source.validate.mockClear();
+    expect((await h.request({ ...automatic, onPage: onPage([1, 2]) })).waiting).toBe(true);
+    expect((await h.offer()).methods).toMatchObject([
+      { reason: "mapping-required" },
+      { mapped: true },
+    ]);
+    expect((await h.offer()).methods[0]).not.toHaveProperty("inferred");
+    // Where the page shows only `SSO 2`'s button, it signs in as mapped.
+    const page = { ...onPage([1, 2]), noEntry: new Set([1]) };
+    expect((await (await h.request({ ...automatic, onPage: page })).result).ok).toBe(true);
+  });
+  it("is not used when its validation refuses", async () => {
+    const { h, found } = bracket();
+    found({ account: selected.account, origins: [github] });
+    h.source.validate.mockResolvedValue({ ok: false, reason: "field-unreadable" });
+    expect((await h.request(shown)).waiting).toBe(true);
+    expect(await h.offer()).toMatchObject({ reason: "mapping-required" });
   });
 });

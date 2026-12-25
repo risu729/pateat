@@ -175,7 +175,7 @@ describe("SSO prepared DOM operations", () => {
     '<a id="entry" href="https://idp.example.test/" download>Continue</a>',
     '<form target="_blank"><button id="entry">Continue</button></form>',
     '<form><button id="entry" formtarget="named">Continue</button></form>',
-    '<a id="entry" href="javascript:void(0)">Continue</a>',
+    '<a id="entry" href="data:text/html,x">Continue</a>',
     '<a id="entry" href="https://user:password@idp.example.test/">Continue</a>',
   ])(
     "refuses a new browsing context or unsafe destination %# before authorization",

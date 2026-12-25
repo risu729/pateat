@@ -13,6 +13,7 @@ import { newId } from "@pateat/contracts/ids";
 import { fenceHandoff } from "./sso/handoff";
 import { handlerPlanMiss } from "./handler-start";
 import { askedByPerson, codeStartsHeld, holdCodeStarts } from "./code-start";
+import { countIdentifierStart, identifierStart, identifierStartsLimited } from "./identifier-start";
 import { quietly } from "./session-store";
 import { codeAwaitsClick, autoSubmitted } from "./steps";
 import { unsentCode } from "./sent-code";
@@ -123,6 +124,14 @@ export function startAttempt(
     codeStartsHeld(rt, ctx.document.origin, ctx.incognito === true)
   )
     return { refused: ctx.refuse("not-started", "handler-held") };
+  // The same holds of `countIdentifierStart` below (ADR 0092 amendment of 2026-12-25): the
+  // person's own start is neither held nor counted.
+  const countsStart =
+    identifierStart(ctx.recipe, plan.route.route) &&
+    !askedByPerson(rt, ctx.document.tabId, ctx.manual !== undefined);
+  const planned = { ...plan.account, origin: ctx.document.origin };
+  if (countsStart && identifierStartsLimited(rt, planned, ctx.incognito === true))
+    return { refused: ctx.refuse("no-route", "sent-not-taken:start-limit") };
   // A login that starts past the first page's passkey button (ADR 0049), for its record.
   const pastButton = !!ctx.later && !ctx.later.button && ctx.recipe.passkey !== undefined;
   // An account whose route is the passkey button that shows beside the later step
@@ -225,6 +234,7 @@ export function startAttempt(
   // For a while no other login starts by itself at a code page of the site (ADR 0049
   // amendment of 2026-12-24).
   if (codeStart) holdCodeStarts(rt, metadata, ctx.incognito === true);
+  if (countsStart) countIdentifierStart(rt, planned, ctx.incognito === true);
   // No listed account fits, and the list has no button for another one (ADR 0028).
   if (click === "none") metadata = transitionLoginAttempt(metadata, { type: "NOT_LISTED" });
   return { metadata };

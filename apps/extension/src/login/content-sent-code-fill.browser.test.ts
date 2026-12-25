@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
+import { digitCodePage } from "../page/__fixtures__/digit-code-page";
 import { letterCodePage } from "../page/__fixtures__/letter-code-page";
 import { observedPath } from "../observation/path";
 import { installLoginContent } from "./content";
@@ -393,5 +394,71 @@ describe("the fill of a sent code into boxes nothing names", () => {
     from!.textContent = "Enter the code from your authenticator app";
     expect(await fill("Q7K2F")).toMatchObject({ ok: false, detail: "code-not-sent" });
     expect(shown().join("")).toBe("");
+  });
+});
+
+describe("the fill of an authenticator app's code into number inputs nothing lasting names", () => {
+  async function fill(lock: (inputs: HTMLInputElement[]) => void = () => undefined) {
+    document.body.innerHTML = digitCodePage();
+    uninstall = installLoginContent();
+    await vi.waitFor(() =>
+      expect(sent.some((entry) => typeof entry["token"] === "string")).toBe(true),
+    );
+    const inputs = [...document.querySelectorAll<HTMLInputElement>("input[type='number']")];
+    lock(inputs);
+    const pressed = vi.fn((event: Event) => event.preventDefault());
+    document.querySelector("form")!.addEventListener("submit", pressed);
+    operations += 1;
+    const answer = await ask({
+      type: "login.execute",
+      operation: {
+        version: 1,
+        attemptId: "attempt-totp",
+        operationId: `operation-${operations}`,
+        policyRevision: 1,
+        expiresAt: Date.now() + 60_000,
+        document: { origin: self.origin, tabId: 1, frameId: 0, documentId: "document-totp" },
+        stepIndex: 2,
+        step: {
+          kind: "fill",
+          effect: "prepare",
+          path: path(),
+          fields: [{ slot: "totp", target: { by: "code-boxes", value: "6" } }],
+        },
+      },
+      values: [{ slot: "totp", value: "012345", secret: "otp" }],
+      code: { submit: { by: "text", value: "確認" } },
+    });
+    expect(pressed).not.toHaveBeenCalled();
+    return { answer, values: inputs.map(({ value }) => value) };
+  }
+
+  it("types one digit into each, with the button left to its own step", async () => {
+    const { answer, values } = await fill();
+    expect(answer).toMatchObject({ ok: true });
+    expect(values).toEqual([..."012345"]);
+  });
+
+  it("types them all though the page adds a message to the first input's label", async () => {
+    const { answer, values } = await fill(([first]) => {
+      const label = document.createElement("label");
+      first!.replaceWith(label);
+      label.append(first!);
+      first!.addEventListener("input", () => label.append("必填"), { once: true });
+    });
+    expect(answer).toMatchObject({ ok: true });
+    expect(answer).not.toMatchObject({ submitted: true });
+    expect(values).toEqual([..."012345"]);
+  });
+
+  it.each([
+    ["one other input", 5],
+    ["every other input", 1],
+  ])("types nothing, never the whole code into the first, while %s is locked", async (_, from) => {
+    const { answer, values } = await fill((inputs) => {
+      for (const input of inputs.slice(from)) input.disabled = true;
+    });
+    expect(answer).toMatchObject({ ok: false, reason: "value-mismatch" });
+    expect(values.join("")).toBe("");
   });
 });

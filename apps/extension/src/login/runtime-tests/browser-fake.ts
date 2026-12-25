@@ -108,8 +108,14 @@ export function createBrowserFake() {
       | ((message: Record<string, unknown>) => Record<string, boolean | string>),
     /** The document's title, which a wait for a sent code goes with; unanswered when unset. */
     title: undefined as string | undefined,
+    /** The hosts the document's terms and privacy links lead to; unanswered when unset. */
+    termsHosts: undefined as { hosts: string[]; doubted: string[] } | undefined,
+    /** What the document says of its scripts' requests since a press; no error when unset. */
+    responses: undefined as undefined | { quietMs?: number; changed?: true },
     /** Whether the document says it has finished loading, with its signs. */
     loaded: true,
+    /** The HTTP status of an error page the document says it is, with its signs. */
+    errorStatus: undefined as number | undefined,
     /** `chrome.storage.session`. */
     session: {} as Record<string, unknown>,
     /** Present elements that are hidden or disabled, for an observation that asks. */
@@ -156,6 +162,8 @@ export function createBrowserFake() {
      * amendment of 2026-11-17, ADR 0092).
      */
     codeSent: new Set<string>(),
+    /** Inputs that name themselves a one-time code's, so no sign-in field (`shown-input`). */
+    codeNamed: new Set<string>(),
     /** Code inputs that hold a value, which `unusable` keeps from a code. */
     typedCode: new Set<string>(),
     /**
@@ -190,6 +198,8 @@ export function createBrowserFake() {
       inspect: undefined as unknown,
       press: { ok: true } as unknown,
       check: { ok: true, signIn: true, start: false, signUp: false } as unknown,
+      /** The pressed document's answer about itself: nothing it opened without a new URL. */
+      pressed: { ok: false } as unknown,
     },
     /** Runs when the document presses its sign-in entry. */
     onPress: undefined as undefined | (() => void),
@@ -340,6 +350,7 @@ export function createBrowserFake() {
                       state.closedDialog) &&
                     state.hiddenInputs.has(value)) ||
                   (require?.startsWith("described-") === true && state.faint.has(value)) ||
+                  (require === "shown-input" && state.codeNamed.has(value)) ||
                   (require === "filled" && state.edited.has(value)) ||
                   (require === "totp-code" && state.codeSent.has(value)) ||
                   (require === "sent-code" && !state.codeSent.has(value)) ||
@@ -463,7 +474,8 @@ export function createBrowserFake() {
         if (message["type"] === "login.site.account") return state.siteAccount;
         if (message["type"] === "login.entry.hosts") return state.entry.hosts;
         if (message["type"] === "login.entry.inspect") return state.entry.inspect;
-        if (message["type"] === "login.entry.check") return state.entry.check;
+        if (message["type"] === "login.entry.check")
+          return message["pressed"] ? state.entry.pressed : state.entry.check;
         if (message["type"] === "login.logout.click") {
           state.onLogoutClick?.(message);
           return state.logoutClick;
@@ -475,12 +487,16 @@ export function createBrowserFake() {
         }
         if (message["type"] === "login.title" && state.title !== undefined)
           return { ok: true, title: state.title };
+        if (message["type"] === "login.terms.hosts" && state.termsHosts !== undefined)
+          return { ok: true, ...state.termsHosts };
+        if (message["type"] === "login.responses") return { ok: true, ...state.responses };
         if (message["type"] === "login.state")
           return state.signs
             ? {
                 ok: true,
                 signs: typeof state.signs === "function" ? state.signs(message) : state.signs,
                 loaded: state.loaded,
+                ...(state.errorStatus === undefined ? {} : { errorStatus: state.errorStatus }),
               }
             : { ok: false };
         if (message["type"] === "login.extract")
@@ -540,6 +556,7 @@ export function createBrowserFake() {
         id: windowId,
         focused: !state.unfocused.has(windowId - 100),
       }),
+      onCreated: createBrowserEvent<[{ type?: string }]>(),
       onRemoved: {
         addListener: (listener: (windowId: number) => void) => {
           state.windowRemoved.push(listener);

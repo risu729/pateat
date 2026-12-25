@@ -488,7 +488,12 @@ describe("native routes need no SSO method", () => {
     absent: readonly number[] = [],
     noEntry: readonly number[] = [],
     passkeyAbsent = false,
-  ) => ({ absent: new Set(absent), noEntry: new Set(noEntry), passkeyAbsent });
+  ) => ({
+    seen: new Set<number>(),
+    absent: new Set(absent),
+    noEntry: new Set(noEntry),
+    passkeyAbsent,
+  });
   const both = [
     saved(1),
     {

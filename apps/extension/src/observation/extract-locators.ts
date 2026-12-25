@@ -1,16 +1,18 @@
 import {
+  codeWords,
   loginAutocompleteTokens,
   loginHostChainSchema,
   loginLinkTargetSchema,
   loginCodeBoxesTargetSchema,
   loginTargetSchema,
   namesPasswordControl,
+  SPLIT_CODE_LENGTH,
   type LoginMarkerTarget,
   type LoginHostChain,
   type LoginTarget,
 } from "@pateat/contracts";
 import * as v from "valibot";
-import { splitCodeOf } from "../page/code-submission";
+import { noDescribedLimit, splitCodeOf } from "../page/code-submission";
 import {
   autocompleteTokens,
   findTargets,
@@ -484,20 +486,46 @@ function numbersCodeDigit(field: HTMLInputElement, name: string): boolean {
 }
 
 /**
- * The `code-boxes` locator of the first input of a code split into inputs of one character
- * (ADR 0027 amendment of 2026-12-25), when it is the page's only such code of that many
- * inputs. Only a judged page's description uses it, for an input nothing else names. Never
- * for a number input, whose length the description leaves out, so it can give no count.
+ * The `code-boxes` locator of the first input of a code split into one input per character
+ * (ADR 0027 amendments of 2026-12-25), when it is the page's only such code of that many
+ * inputs. Only a judged page's description uses it, for an input that nothing which lasts
+ * names. An input whose length the description does not show, as a number input's, counts
+ * from 6 on alone, as `splitCodeInputs` takes it, and only when the inputs look like a
+ * code's rather than like amounts ({@link awaitsCode}).
  */
 export function codeBoxesTarget(field: Element): LoginTarget | undefined {
-  if (!(field instanceof HTMLInputElement) || field.maxLength !== 1 || field.type === "number")
-    return undefined;
+  if (!(field instanceof HTMLInputElement)) return undefined;
+  const unlimited = noDescribedLimit(field);
+  if (unlimited && !awaitsCode(field)) return undefined;
+  const least = unlimited ? SPLIT_CODE_LENGTH.totp : SPLIT_CODE_LENGTH.sent;
   for (const value of loginCodeBoxesTargetSchema.entries.value.options) {
     const target = { by: "code-boxes" as const, value };
     const found = findTargets(field.ownerDocument, target);
-    if (found.includes(field)) return found.length === 1 ? target : undefined;
+    if (Number(value) >= least && found.includes(field))
+      return found.length === 1 ? target : undefined;
   }
   return undefined;
+}
+
+/** Words for one digit of a code, as in "Digit 1 of 6" or 「コード1桁目」. */
+const digitWords = /\bdigit\b|桁/iu;
+
+/**
+ * Whether digit inputs without a length look like a code's: all are empty, unlike a cart's
+ * quantities, and each after the first has no visible name or one that names a code or its
+ * digit, unlike "Item 2" or "Rent". The first may carry the label of the whole.
+ */
+function awaitsCode(first: HTMLInputElement): boolean {
+  const boxes = splitCodeOf(first, visible) ?? [];
+  return (
+    boxes.every(({ value }) => value === "") &&
+    boxes.slice(1).every((box) => {
+      const name = fieldName(box);
+      return (
+        name === undefined || digitWords.test(name) || codeWords.test(name.replaceAll("-", " "))
+      );
+    })
+  );
 }
 
 /** A fillable input's login `autocomplete` token that names it alone, as `locate` takes it. */

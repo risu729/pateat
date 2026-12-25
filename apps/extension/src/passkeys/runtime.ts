@@ -535,6 +535,19 @@ export function createPasskeyRuntime<TCandidate extends PasskeyCandidate>(
         operation.controller.abort();
         return { ok: true };
       }
+      const conditional =
+        command.type === "passkey.get" &&
+        typeof command.request === "object" &&
+        command.request !== null &&
+        "mediation" in command.request &&
+        command.request.mediation === "conditional";
+      try {
+        // senderOrigin() accepted only a sender with a tab.
+        options.asked?.(sender.tab!.id!, origin, !conditional);
+      } catch {
+        // Never changes the answer.
+      }
+      if (command.type === "passkey.asked") return { ok: true };
       const documentId = sender.documentId!;
       answering.set(documentId, (answering.get(documentId) ?? 0) + 1);
       try {
@@ -543,10 +556,7 @@ export function createPasskeyRuntime<TCandidate extends PasskeyCandidate>(
         const loginAtEntry = Promise.try(() =>
           options.loginAccount?.(sender.tab!.id!, origin, documentId),
         ).catch(() => undefined);
-        if (
-          !(typeof request === "object" && request !== null && "mediation" in request) ||
-          request.mediation !== "conditional"
-        )
+        if (!conditional)
           try {
             options.requested?.(sender.tab!.id!, origin);
           } catch {
