@@ -334,15 +334,21 @@ describe("a chooser's path that shows a sign-in form instead of its list (ADR 00
 describe("a start page that shows a remembered account's card (ADR 0028, 2026-12-24)", () => {
   const card = (more = "") => `<main><section><h2>Log into Muse</h2><span>Taro Yamada</span>
     <button>Log in</button><button>Use another account</button></section>${more}</main>`;
+  // The report that only controls show (`opens`) is `content-opens.browser.test.ts`'s.
+  const shownHere = () =>
+    sent.flatMap((message) => {
+      const shown = message["shown"] as Record<string, unknown> | undefined;
+      return shown && !shown["opens"] ? [shown] : [];
+    });
   const report = async (html: string, watched: unknown[] = starts) => {
     history.replaceState(null, "", "/signin");
     document.body.innerHTML = html;
     replies.push(() => ({ ok: false, reason: "form-not-ready", starts: watched }));
     uninstall = installLoginContent();
     await vi.advanceTimersByTimeAsync(LOGIN_STEP_WAIT_MS - 100);
-    expect(sent.filter((message) => message["shown"])).toEqual([]);
+    expect(shownHere()).toEqual([]);
     await vi.advanceTimersByTimeAsync(1_000);
-    return sent.filter((message) => message["shown"]).map((message) => message["shown"]);
+    return shownHere();
   };
 
   it("reports its names once, after the step wait", async () => {
@@ -455,7 +461,7 @@ describe("a start page that shows a remembered account's card (ADR 0028, 2026-12
           () => undefined,
         );
       await vi.advanceTimersByTimeAsync(LOGIN_STEP_WAIT_MS + 1_000);
-      return sent.flatMap((message) => (message["shown"] ? [message["shown"]] : []));
+      return shownHere();
     };
     expect(await reconnect(false)).toHaveLength(1);
     const reports = await reconnect(true);

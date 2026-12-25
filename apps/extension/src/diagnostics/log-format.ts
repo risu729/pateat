@@ -206,6 +206,10 @@ const PRE_PRESS_ENTRY_REFUSALS: ReadonlySet<unknown> = new Set([
   "destination-not-allowed",
   "target-changed",
   "cancelled",
+  "sign-in-shown",
+  "accounts-shown",
+  "asking",
+  "passkey",
 ]);
 /** Generation outcomes of a page that went out after its usernames were hidden (ADR 0039). */
 const SENT_GENERATIONS: ReadonlySet<unknown> = new Set(["abstained", "unavailable", "failed"]);

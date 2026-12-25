@@ -525,12 +525,15 @@ export const commandSchema = v.variant("type", [
   }),
   /**
    * Waits up to `timeoutMs` on the page after an entry press for a sign-in input or one of
-   * `starts` ready, then reports those and whether a sign-up form shows (ADR 0031).
+   * `starts` ready, then reports those and whether a sign-up form shows (ADR 0031). With
+   * `pressed`, asks the pressed document itself, only while its URL is still that one: an
+   * input for an identifier the page showed beside others before the press does not count.
    */
   v.strictObject({
     version: v.literal(1),
     type: v.literal("login.entry.check"),
     token: id,
+    pressed: v.optional(v.strictObject({ url: href })),
     starts: v.pipe(v.array(loginReadinessSchema), v.maxLength(32)),
     timeoutMs: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(LOGIN_STEP_WAIT_MS)),
   }),

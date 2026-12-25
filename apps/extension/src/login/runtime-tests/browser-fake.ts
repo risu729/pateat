@@ -187,6 +187,8 @@ export function createBrowserFake() {
       inspect: undefined as unknown,
       press: { ok: true } as unknown,
       check: { ok: true, signIn: true, start: false, signUp: false } as unknown,
+      /** The pressed document's answer about itself: nothing it opened without a new URL. */
+      pressed: { ok: false } as unknown,
     },
     /** Runs when the document presses its sign-in entry. */
     onPress: undefined as undefined | (() => void),
@@ -459,7 +461,8 @@ export function createBrowserFake() {
         if (message["type"] === "login.site.account") return state.siteAccount;
         if (message["type"] === "login.entry.hosts") return state.entry.hosts;
         if (message["type"] === "login.entry.inspect") return state.entry.inspect;
-        if (message["type"] === "login.entry.check") return state.entry.check;
+        if (message["type"] === "login.entry.check")
+          return message["pressed"] ? state.entry.pressed : state.entry.check;
         if (message["type"] === "login.logout.click") {
           state.onLogoutClick?.(message);
           return state.logoutClick;

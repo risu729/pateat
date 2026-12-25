@@ -4171,8 +4171,10 @@ writes one only for an entry request
 ([API README](../services/api/README.md#recipe-generation)), a page sent without
 slots, whose answer names the link or button to press. A request with slots, a
 continuation or a judgement whose stored recipe is an entry recipe answers
-`recipe-conflict` without a model call, as an entry request does when a login or
-chooser recipe starts on its path.
+`recipe-conflict` without a model call. An entry's ID is made of `entry`, its
+origin and its path, a form's of the origin and the path alone, so a path keeps
+an entry beside a login or chooser recipe
+([ADR 0031, amended 2026-12-25](adr/0031-sign-in-entry-pages.md#amendment-2026-12-25-a-control-that-opens-the-form-in-place)).
 
 The extension sends such a page and presses its entry as
 [ADR 0031](adr/0031-sign-in-entry-pages.md#decision) describes. The worker
@@ -4200,7 +4202,20 @@ or stands inside a link. The URL parser reads each query key and value
 on its own and resolved against the link, and either reading off the site
 refuses the link; a page's return path counts only when every reading of its
 value stays on the site. An entry recipe's path counts as a recipe start in
-`offersGeneration` only.
+`offersGeneration` only, and no longer once its entry opened the form in this
+document or the page showed a sign-in or a list by itself (`entryPast`).
+
+A path where a login recipe's first step is stored needs no such value in its
+URL. A page there that shows no field to type in and no list of accounts, only
+controls, as JetBrains Account's sign-in page with "Continue with email", is
+reported with `shown.opens` once its DOM was quiet for a second
+(`login/content-opens.ts`), and `runtime/entry-open.ts` presses the path's
+stored entry, or sends the page for one when no sign-in showed for the step wait
+either, while the page keeps watching for its first step. Neither happens on the
+page after a submitted sign-in form, while another tab signs in to the site or
+signed in to the origin within the hour, while the tab asks the person for an
+account, on a site only filled, where a learned signed-in marker shows, or
+beside a passkey sign-in a matching item has a passkey for.
 
 When a cached entry recipe starts on a top document's path, the worker presses
 it once every check passes, cheapest first: the revision is not blocked and
@@ -4232,6 +4247,10 @@ to that timer, armed again. A failed check blocks the revision for the owner,
 logs `login.entry` as a warning and refuses that page, which is neither
 generated nor logged in to
 ([ADR 0031, amended 2026-11-16](adr/0031-sign-in-entry-pages.md#amendment-2026-11-16-the-block-is-the-owners)).
+The pressed document is asked too, right after the press, whether a sign-in
+opened in place: a sign-in input, an identifier input that did not show before
+the press or a ready first step passes, and its first step waits for that
+answer; a form no recipe knows is then offered for generation.
 The device keeps the block in `chrome.storage.local`
 (`pateat.login-entry-blocks.v1`, `apps/extension/src/service/entry-blocks.ts`,
 at most 100, the oldest going first), under the pairing it was made in, and a
