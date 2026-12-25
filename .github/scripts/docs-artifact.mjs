@@ -40,18 +40,12 @@ export async function verifyDocsBuild(directory) {
     /^[0-9a-f]{40}$/u,
   );
   assert.notEqual(worker.assets?.runWorkerFirst, true, "No Worker code runs first");
-  // cf turns workers.dev off for a Worker with routes when `workersDev` is unset
-  // (getSubdomainValues); the exact routes are asserted below.
-  assert.notEqual(worker.workersDev, true, "The docs have no workers.dev address");
+  // For an unset value cf opens workers.dev, because the build names no route.
+  assert.equal(worker.workersDev, false, "The docs have no workers.dev address");
   assert.equal(worker.previewUrls, false, "The docs have no preview addresses");
-  assert.deepEqual(
-    (worker.triggers ?? []).map(({ pattern, zone }) => ({ pattern, zone })),
-    [
-      { pattern: "pateat.takuk.me/docs", zone: "e5f785a1c55a37a4b7c65ee832002237" },
-      { pattern: "pateat.takuk.me/docs/*", zone: "e5f785a1c55a37a4b7c65ee832002237" },
-    ],
-    "The docs routes are exactly /docs and /docs/*",
-  );
+  // The infra repository manages both (docs/delivery.md).
+  assert.equal(worker.domains, undefined, "The docs name no Custom Domain");
+  assert.equal(worker.triggers, undefined, "The docs name no route");
 }
 
 export function verifyDocsProvenance(manifest, expected) {

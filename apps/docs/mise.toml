@@ -35,9 +35,6 @@ depends = [":build"]
 run = ["node check-links.mjs", "node ../../.github/scripts/docs-artifact.mjs check"]
 
 [tasks.bootstrap]
-description = "Create the docs Worker and its routes once with the owner's local Cloudflare login."
+description = "Create the docs Worker once with the owner's local Cloudflare login."
 depends = [":test"]
-run = [
-  "node ../../node_modules/cf/bin/cf deploy --prebuilt --mode production",
-  "node ../../node_modules/cf/bin/cf workers triggers deploy --prebuilt --mode production",
-]
+run = "node ../../node_modules/cf/bin/cf deploy --prebuilt --mode production"
