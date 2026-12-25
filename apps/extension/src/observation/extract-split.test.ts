@@ -1,5 +1,6 @@
 import { judgedCodeSource, totpCodeRefusal, type LoginObservation } from "@pateat/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { digitCodePage } from "../page/__fixtures__/digit-code-page";
 import { letterCodeBox, letterCodePage } from "../page/__fixtures__/letter-code-page";
 import { extractLoginObservation, extractSignedInObservation } from "./extract";
 
@@ -247,10 +248,96 @@ describe("a sent code's boxes that may hold letters (ADR 0027 amendment of 2026-
     }
   });
 
-  it("leaves unnamed number inputs, whose length it never shows, unlocated", () => {
-    const boxes = `<input type="number" maxlength="1">`.repeat(6);
-    const { gap } = describeHtml(`<form>${boxes}<button>Verify</button></form>`);
-    expect(gap).toBe("unlocated-field");
+  it("describes six number inputs whose IDs change with each render as one code", () => {
+    const { observation, gap } = describeHtml(digitCodePage());
+    expect(gap).toBeUndefined();
+    expect(observation.complete).toBe(true);
+    const [first, button, ...rest] = observation.candidates;
+    expect(first).toMatchObject({
+      role: "number",
+      target: { by: "code-boxes", value: "6" },
+      digits: 6,
+    });
+    expect(first).not.toHaveProperty("maxLength");
+    expect(button).toMatchObject({ role: "button", target: { value: "確認" } });
+    expect(rest).toEqual([]);
+    expect(totpCodeRefusal(observation, first!, button)).toBeUndefined();
+    expect(judgedCodeSource(observation)).toBe("");
+  });
+
+  it.each([
+    ["their count is that of no code", digitCodePage(5)],
+    ["the form asks for something else too", digitCodePage().replace("<label>", "<input><label>")],
+    ["two such codes show", `${digitCodePage()}${digitCodePage()}<a href="/help">Help</a>`],
+  ])("leaves such inputs out when %s", (_label, html) => {
+    const { observation } = describeHtml(html);
+    expect(observation.candidates.filter(({ digits }) => digits !== undefined)).toEqual([]);
+    expect(JSON.stringify(observation)).not.toContain("code-boxes");
+  });
+
+  it("names a code by its boxes before an ID that changes with each render", () => {
+    const boxes = digitCodePage().replaceAll('type="number"', 'type="tel" maxlength="1"');
+    const [first] = describeHtml(boxes).observation.candidates;
+    expect(first).toMatchObject({ target: { by: "code-boxes", value: "6" }, digits: 6 });
+    const lasting = describeHtml(boxes.replace(/id="f_[^"]+"/u, 'id="code-first"'));
+    expect(lasting.observation.candidates[0]).toMatchObject({
+      target: { by: "id", value: "code-first" },
+    });
+  });
+
+  it("keeps six number inputs with lasting IDs apart, as a cart's quantities", () => {
+    let at = 0;
+    const html = digitCodePage().replaceAll(/id="f_[^"]+"/gu, () => `id="qty-${(at += 1)}"`);
+    const fieldsShown = describeHtml(html).observation.candidates.filter(
+      ({ role }) => role === "number",
+    );
+    expect(fieldsShown.map(({ target }) => target.value)).toEqual(
+      [1, 2, 3, 4, 5, 6].map((number) => `qty-${number}`),
+    );
+    expect(fieldsShown.every(({ digits }) => digits === undefined)).toBe(true);
+  });
+
+  const numbers = (names: string[], attributes = "") =>
+    `<form>${names.map((name) => `<input type="number" ${name && `aria-label="${name}"`} ${attributes}>`).join("")}<button>Next</button></form>`;
+  const numbered = (name: string) => [1, 2, 3, 4, 5, 6].map((at) => `${name} ${at}`);
+
+  it.each([
+    ["number the digits", numbered("Digit")],
+    [
+      "spell the digits' places",
+      ["First", "Second", "Third", "4th", "5th", "6th"].map((at) => `${at} digit`),
+    ],
+    ["name the code", numbered("Verification code")],
+    ["stand on the first alone", ["驗證碼", "", "", "", "", ""]],
+  ])("reads empty number inputs as a code when their names %s", (_label, names) => {
+    const [first] = describeHtml(numbers(names)).observation.candidates;
+    expect(first).toMatchObject({ target: { by: "code-boxes", value: "6" }, digits: 6 });
+  });
+
+  it.each([
+    ["have names of their own", numbers(["Food", "Rent", "Travel", "Books", "Phone", "Other"])],
+    ["are a cart's numbered items", numbers(numbered("Item"))],
+    ["share one name of another thing", numbers(Array.from({ length: 6 }, () => "Quantity"))],
+    ["hold values", numbers(["", "", "", "", "", ""], 'value="2"')],
+  ])("reads no code from number inputs that %s", (_label, html) => {
+    expect(JSON.stringify(describeHtml(html).observation)).not.toContain("code-boxes");
+  });
+
+  it("describes a widget that stands for the button of such a code", () => {
+    const html = digitCodePage().replace(
+      '<button type="submit">確認</button>',
+      '<div role="button" tabindex="0">確認</div>',
+    );
+    const [first, button] = describeHtml(html).observation.candidates;
+    expect(first).toMatchObject({ digits: 6 });
+    expect(button).toMatchObject({ role: "button", target: { by: "text", value: "確認" } });
+  });
+
+  it("counts unnamed number inputs with a length, and never fewer than six of them", () => {
+    const page = (count: number) =>
+      `<form>${`<input type="number" maxlength="1">`.repeat(count)}<button>Verify</button></form>`;
+    expect(describeHtml(page(6)).observation.candidates[0]).toMatchObject({ digits: 6 });
+    expect(describeHtml(page(5)).gap).toBe("unlocated-field");
   });
 
   it("reads a page of 81 such inputs once, not once for each", () => {

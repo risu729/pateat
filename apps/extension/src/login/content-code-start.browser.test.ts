@@ -210,6 +210,23 @@ describe("a page that shows a code handler alone (ADR 0049 amendment of 2026-12-
   });
 });
 
+describe("a code page named by its number inputs (ADR 0027 amendment of 2026-12-25)", () => {
+  const boxes = (locked = "") =>
+    `<input type="number">${`<input type="number" ${locked}>`.repeat(5)}`;
+  const byBoxes = { ...handler("totp"), targets: [{ by: "code-boxes" as const, value: "6" }] };
+
+  it("announces a start", async () => {
+    expect(await show(codePage({ words: app, input: boxes() }), [firstStep, byBoxes])).toEqual([
+      { path, handler: "totp" },
+    ]);
+  });
+
+  it("announces none while the page locks the inputs after the first", async () => {
+    const html = codePage({ words: app, input: boxes("disabled") });
+    expect(await show(html, [firstStep, byBoxes])).toEqual([]);
+  });
+});
+
 describe("a code page that announces no start (ADR 0049 amendment of 2026-12-24)", () => {
   it.each<[string, Parameters<typeof codePage>[0]]>([
     ["says nothing of where the code comes from", { words: "Enter the code." }],

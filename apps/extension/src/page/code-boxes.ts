@@ -1,5 +1,7 @@
 import { observedAutocompleteTokens, SPLIT_CODE_LENGTH } from "@pateat/contracts";
 import { codeInput } from "../login/inputs";
+import { characterMember } from "./chosen-characters";
+import { describedField, noDescribedLimit, unmarkedDigit } from "./code-submission";
 import { presence } from "./presence";
 import { formOf, queryAll, readOnce } from "./shadow";
 import { autocompleteTokens } from "./targets";
@@ -7,8 +9,6 @@ import { autocompleteTokens } from "./targets";
 // The boxes of a code split into one input per character that may hold letters (ADR 0027
 // amendment of 2026-12-25), and the locator of a split code whose inputs nothing names.
 
-/** The input types the page's description shows as fill fields. */
-const fieldTypes = new Set(["text", "email", "tel", "number", "password"]);
 const marksField: ReadonlySet<string> = new Set(
   observedAutocompleteTokens.filter((token) => token !== "one-time-code"),
 );
@@ -32,9 +32,7 @@ export function letterBox(input: Pick<HTMLInputElement, "type" | "maxLength" | "
 
 /** Whether `input` is a fill field the page's description shows, locked or not. */
 const shownField = (input: HTMLInputElement) =>
-  fieldTypes.has(input.type) &&
-  (input.maxLength !== 0 || input.type === "number") &&
-  presence(input) === "visible";
+  describedField(input) && presence(input) === "visible";
 const locked = (input: HTMLInputElement) => input.matches(":disabled") || input.readOnly;
 /** A shown input of one character a code goes in: digits only, or letters too. */
 const digitBox = (input: HTMLInputElement) => input.maxLength === 1 && codeInput(input);
@@ -89,8 +87,36 @@ export const letterBoxes = (input: HTMLInputElement): HTMLInputElement[] | undef
   box(input) ? readOnce(input.ownerDocument, readLetterBoxes).get(input) : undefined;
 
 /**
- * The first input of each code on the page split into `length` inputs of one character,
- * which a `code-boxes` locator names (ADR 0027 amendment of 2026-12-25).
+ * The codes of the page split into 6 to 8 digit inputs whose first shows no `maxlength`, as
+ * `splitCodeInputs` reads them: every shown fill field of the form, or of no form, takes a
+ * digit ({@link unmarkedDigit}), as Tigerair Taiwan's six `<input type="number">`. Read by
+ * shape alone, so that a message the page adds to a label moves no locator: whether they
+ * look like a code's is asked when a page is described (`codeBoxesTarget`).
  */
-export const codeBoxesOf = (document: Document, length: number): HTMLInputElement[] =>
-  readOnce(document, readCodes).flatMap((boxes) => (boxes.length === length ? [boxes[0]!] : []));
+function readUnlimitedCodes(document: Document): HTMLInputElement[][] {
+  const inputs = queryAll<HTMLInputElement>(document, "input").filter(describedField);
+  return [...Map.groupBy(inputs, formOf).values()].flatMap((members) => {
+    // Counted by shape first, which costs less.
+    if (members.filter(unmarkedDigit).length < SPLIT_CODE_LENGTH.totp) return [];
+    const fields = members.filter(shownField);
+    return fields.length >= SPLIT_CODE_LENGTH.totp &&
+      fields.length <= SPLIT_CODE_LENGTH.max &&
+      noDescribedLimit(fields[0]!) &&
+      fields.every((field) => unmarkedDigit(field) && !characterMember(field))
+      ? [fields]
+      : [];
+  });
+}
+
+/**
+ * The first input of each code on the page split into `length` inputs, of one character
+ * each or by {@link readUnlimitedCodes}, which a `code-boxes` locator names (ADR 0027
+ * amendments of 2026-12-25).
+ */
+export const codeBoxesOf = (document: Document, length: number): HTMLInputElement[] => [
+  ...new Set(
+    [...readOnce(document, readCodes), ...readOnce(document, readUnlimitedCodes)].flatMap((boxes) =>
+      boxes.length === length ? [boxes[0]!] : [],
+    ),
+  ),
+];

@@ -209,7 +209,9 @@ describe("observation contract", () => {
     for (const digits of [4, 6, 8]) expect(counted({ digits })).toBe(true);
     for (const digits of [0, 3, 9, 4.5]) expect(counted({ digits })).toBe(false);
     expect(counted({ digits: 4, maxLength: 4 })).toBe(false);
-    expect(counted({ digits: 4, maxLength: undefined })).toBe(false);
+    // One that shows no length starts a code from six inputs on.
+    for (const digits of [4, 5]) expect(counted({ digits, maxLength: undefined })).toBe(false);
+    expect(counted({ digits: 6, maxLength: undefined })).toBe(true);
     expect(counted({ digits: 4, role: "button" })).toBe(false);
     expect(counted({ digits: 4, keypad: { by: "id", value: "keys" } })).toBe(false);
   });
