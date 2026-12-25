@@ -136,15 +136,16 @@ async function observeInputEffects(
 }
 
 async function expectWatchingWithoutAttempt(options: Page) {
-  await expect
-    .poll(async () => await send(options, { version: 1, type: "login.probe.status" }))
-    .toMatchObject({ attempts: [], documents: [{ state: "watching" }] });
+  // A page that announces itself again has no state until the worker has admitted it once
+  // more, so each reading is polled. An attempt that stands fails it.
+  const watching = () =>
+    expect
+      .poll(async () => await send(options, { version: 1, type: "login.probe.status" }))
+      .toMatchObject({ attempts: [], documents: [{ state: "watching" }] });
+  await watching();
   // Cover several watch checks before the negative assertions.
   await options.waitForTimeout(1000);
-  expect(await send(options, { version: 1, type: "login.probe.status" })).toMatchObject({
-    attempts: [],
-    documents: [{ state: "watching" }],
-  });
+  await watching();
 }
 
 async function expectInputOutcome(
