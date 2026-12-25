@@ -82,8 +82,10 @@ export type TargetState = v.InferOutput<typeof targetStateSchema>;
  * on the page before where its code goes (`destinationChosen`, ADR 0092 and its amendment of
  * 2026-12-24). `code-destination` takes the button or link that goes on from a page that asks
  * where to send a code and offers one address or number, enabled or not
- * (`codeDestination`, same amendment), and `shown-control` any shown element, a link too, as
- * that button shows again. `passkey-button` takes a shown element, but not a bare step
+ * (`codeDestination`, same amendment), `own-code-destination` the button that sends the code of
+ * a page that takes it itself (`ownCodeDestination`, amendment of 2026-12-25), where
+ * `stated-code` takes the `chosen-code` input only once the page says it sent one, and
+ * `shown-control` any shown element, a link too, as that button shows again. `passkey-button` takes a shown element, but not a bare step
  * button such as "Continue" while the page shows a field to type in (`passkeyControl`, ADR
  * 0036 amendment of 2026-12-25). `filled` takes a shown input Pateat wrote its value into in
  * this document and that no input event shows was edited since (`fillWrote`), without
@@ -109,7 +111,9 @@ export const targetRequirementSchema = v.picklist([
   "next-app-code",
   "sent-code",
   "chosen-code",
+  "stated-code",
   "code-destination",
+  "own-code-destination",
   "shown-control",
   "passkey-button",
   "filled",
@@ -133,7 +137,9 @@ export type TargetRequirement = v.InferOutput<typeof targetRequirementSchema>;
  * its code was sent (`code-not-sent`) or that holds a value (`code-typed`), and so with
  * `chosen-code`; or, with `code-destination`, a page that asks for something else
  * (`code-task`), shows something else to fill or an amount (`code-beside`) or does not offer
- * exactly one address or number (`code-destinations`); `unusable` for another requirement.
+ * exactly one address or number (`code-destinations`), or, with `own-code-destination`, also
+ * one that sent its code (`code-sent`), holds a value (`code-typed`) or shows another control
+ * that may send one (`code-destinations`); `unusable` for another requirement.
  */
 export const targetCheckSchema = v.picklist([
   "ok",

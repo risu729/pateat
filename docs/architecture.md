@@ -2672,11 +2672,21 @@ page itself and not in a frame, and that asks only whether to stay signed in, by
 one checkbox that is not ticked, gets its button of the same text pressed and
 the box left (`staySignedInAnswer`,
 [ADR 0092 amendment](adr/0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-25-a-dialog-that-asks-whether-to-stay-signed-in)).
-Once the login entered a `code-destination` handler, or
-left that page's choice among several addresses to the person and kept its wait
-(`personChooses`, also in a watched login), it is `chosen-code`, which only a
-page that names an authenticator app fails, and a `totp` handler's is
-`watched-totp-code`. A login whose recipe has one, and that is not fill-only, a
+Once the login entered a `code-destination` handler, or left that page's choice
+among several addresses to the person and kept its wait (`personChooses`, also
+in a watched login), it is `chosen-code`, which only a page that names an
+authenticator app fails, and a `totp` handler's is `watched-totp-code`. On a
+page whose own button sends the code (a `code-destination` handler with the same
+`field`), it is `stated-code` until the login or the person pressed that button:
+the page must say that a code was sent, not that it will be. That press gets a
+new wait (`freshDestinationWait`), is made once, and is not made while another
+login of the site waits, nor once the login entered that `sent-code` handler or
+the person pressed the button, which the login's record keeps (`codeAsked`);
+after either press a new document that shows the code's page again within
+`CODE_FIELD_WAIT_MS` is awaited (`codeFieldAgain`) and is not a code page left
+(`asksForSentCode`,
+[ADR 0092 amendment of 2026-12-25](adr/0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-25-a-send-button-beside-the-codes-input)).
+A login whose recipe has one, and that is not fill-only, a
 sign-in fill or an SSO hand-off, registers its wait for the code on the paired
 service just before the route's last submitting step, or its last that advances
 when none submits (`apps/extension/src/login/runtime/sent-code-register.ts`),
@@ -2940,7 +2950,10 @@ qualifies is entered: a `password` handler, then a `passkey` handler (before the
 `totp` handler, then a `sent-code` handler, then an `authenticator` handler,
 then a `code-destination` handler, which presses the button or link of a page
 that asks where to send a code
-([ADR 0092 amendment of 2026-12-24](adr/0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-24-choosing-the-one-address-a-code-goes-to)),
+([ADR 0092 amendment of 2026-12-24](adr/0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-24-choosing-the-one-address-a-code-goes-to))
+or, with a `field`, the send button of a page that takes the code itself, whose
+`sent-code` handler the login enters once it pressed that button
+([its amendment of 2026-12-25](adr/0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-25-a-send-button-beside-the-codes-input)),
 then an `email-code` handler, which takes a mailed code on a page that asks how
 to confirm a sign-in without a password
 ([ADR 0092 amendment of 2026-12-25](adr/0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-25-a-choice-of-method-and-a-button-that-sends)),
@@ -4253,6 +4266,10 @@ Endeavour's "log on" (`<div id="274:areaElement" tabindex="-1">` under a sibling
 `<div>` with the text). Its click step carries that text as `shows`, and the
 executor presses the layer only while it still shows that text
 ([ADR 0090](adr/0090-click-layers-named-by-overlaid-text.md)).
+A judged page's description also holds, in a code input's form, an enabled
+submit button that is transparent under its drawing, marked `transparent`, which
+only a code's `submit` may name (`transparentSubmits`,
+[ADR 0092 amendment of 2026-12-25](adr/0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-25-a-send-button-beside-the-codes-input)).
 A form exposes each named control as a property that hides the form's own member
 of that name, inherited ones such as `contains`, `isConnected` or `getAttribute`
 too, and a document does the same with its named images, forms, embeds, objects

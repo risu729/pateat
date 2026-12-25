@@ -424,8 +424,17 @@ export async function reconcile(
         // The site took the sent code and asks for the next one in the same input.
         !(inFlight.handler !== undefined && (await sentCodeLeftForApp(rt, run, inFlight.handler)))
       ) {
-        if (run.heldClick === run.metadata.stepIndex && run.metadata.settled !== true)
-          return "held";
+        if (run.heldClick === run.metadata.stepIndex && run.metadata.settled !== true) {
+          // The button that sent the code of the page's own input stays beside it: the code is
+          // awaited there (ADR 0092 amendment of 2026-12-25).
+          if (
+            inFlight.step.kind === "click" &&
+            inFlight.step.codeField &&
+            (await enterHandler(rt, run, observed.path)) === true
+          )
+            return undefined;
+          return current(rt, run) ? "held" : undefined;
+        }
         if (clicked.path === inFlight.step.path) {
           await change(rt, run, {
             type: "OBSERVED",

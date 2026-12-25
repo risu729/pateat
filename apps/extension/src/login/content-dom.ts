@@ -243,8 +243,12 @@ export function readinessMiss(readiness: LoginReadiness): AwaitMiss | undefined 
  */
 export function stepMiss(readiness: LoginReadiness): LaterMiss | undefined {
   const usable = readiness.targets.every((target) => {
-    if (readiness.require === "code-destination")
-      return targetState(document, target, "code-destination") === "unique";
+    if (
+      readiness.require === "code-destination" ||
+      readiness.require === "own-code-destination" ||
+      readiness.require === "chosen-code"
+    )
+      return targetState(document, target, readiness.require) === "unique";
     const found = matches(target);
     if (found.length !== 1) return false;
     // A field entered on the page's keypad may be read-only (ADR 0067).
@@ -259,6 +263,14 @@ export function stepMiss(readiness: LoginReadiness): LaterMiss | undefined {
     return true;
   });
   if (!usable) return "target";
+  // The page of a code the login had sent, as its handler is entered (ADR 0092).
+  if (readiness.require === "chosen-code") {
+    const { button, noSignIn = [] } = readiness;
+    if (button && targetState(document, button, "shown") !== "unique") return "target";
+    return noSignIn.some((field) => targetState(document, field, "shown-input") === "unique")
+      ? "absent"
+      : undefined;
+  }
   // A username or password never goes into a code input (issue #1413).
   if (readiness.signIn?.some((target) => codeMarked(matches(target)[0]))) return "code-input";
   // A later step is no start while the page also asks for an identifier the step does not

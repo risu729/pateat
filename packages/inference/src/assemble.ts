@@ -1,5 +1,6 @@
 import {
   codeDestinationRefusal,
+  ownCodeDestinationRefusal,
   emailCodeRefusal,
   codeInputByName,
   detailFieldInputs,
@@ -447,11 +448,17 @@ export function addHandler(
   base: LoginRecipe,
   page: Pick<
     LoginObservation,
-    "origin" | "path" | "candidates" | "headings" | "title" | "nearButtons"
+    "origin" | "path" | "candidates" | "headings" | "title" | "nearButtons" | "nearCode"
   >,
   handler:
     | { kind: "passkey" | "password" | "authenticator" | "email-code"; target: LoginTarget }
-    | { kind: "code-destination"; target: LoginTarget; channel: "email" | "sms" }
+    | {
+        kind: "code-destination";
+        /** The code's input on a page that takes the code itself. */
+        field?: LoginFieldTarget | undefined;
+        target: LoginTarget;
+        channel: "email" | "sms";
+      }
     | { kind: "totp"; field: LoginFieldTarget; target?: LoginTarget | undefined }
     | {
         kind: "sent-code";
@@ -471,6 +478,7 @@ export function addHandler(
         (candidate.role === "button" ||
           (handler.kind === "code-destination" && candidate.role === "link")) &&
         !candidate.overlaid &&
+        (!candidate.transparent || handler.kind === "totp" || handler.kind === "sent-code") &&
         sameTarget(candidate.target, target),
     );
   if (target && !button) return { ok: false, reason: "not-on-page" };
@@ -566,8 +574,16 @@ export function addHandler(
         return { ok: false, reason: "not-authenticator" };
     }
     // The judge's checks, again (ADR 0092 amendment of 2026-12-24).
-    if (handler.kind === "code-destination" && codeDestinationRefusal(page, button))
-      return { ok: false, reason: "not-code-destination" };
+    if (handler.kind === "code-destination") {
+      const { field } = handler;
+      const input = field && page.candidates.find((entry) => sameTarget(entry.target, field));
+      if (
+        field
+          ? !input || ownCodeDestinationRefusal(page, button, input)
+          : codeDestinationRefusal(page, button)
+      )
+        return { ok: false, reason: "not-code-destination" };
+    }
     if (handler.kind === "email-code") {
       // Only a login without a password chooses it (ADR 0092 amendment of 2026-12-25).
       if (!recipeHasRoute(base, "sent")) return { ok: false, reason: "no-sent-route" };

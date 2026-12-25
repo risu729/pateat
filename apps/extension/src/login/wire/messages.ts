@@ -223,6 +223,15 @@ export const codeFieldSchema = v.strictObject({
   ),
 });
 export type CodeFieldMessage = v.InferOutput<typeof codeFieldSchema>;
+/**
+ * The person pressed the button that has this top document's page send a sign-in's code
+ * (`watchSendPresses`, ADR 0092 amendment of 2026-12-25). Nothing of the page is sent.
+ */
+export const codeAskedSchema = v.strictObject({
+  version: v.literal(1),
+  type: v.literal("login.document.code-asked"),
+  token: id,
+});
 /** What a document answers to `login.title`: its title, cut to a wait's 300 characters. */
 export const titleReplySchema = v.strictObject({
   ok: v.literal(true),

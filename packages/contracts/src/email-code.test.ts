@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { codeDestinationRefusal, emailCodeRefusal, namesEmailCode, sendsCode } from "./email-code";
+import { ownCodeDestinationRefusal } from "./own-code-page";
 import { destinationsIn, saysWhereCodeGoes } from "./send-question";
 import type { LoginObservation, ObservedCandidate } from "./observation";
 
@@ -285,4 +286,76 @@ describe("a described page", () => {
     const page = { ...send, ...change };
     expect(codeDestinationRefusal(page, at(page))).toBe(refused);
   });
+});
+
+// A page that takes the code itself and sends it only once its own button is pressed (ADR 0092
+// amendment of 2026-12-25), as SmartEX's is described after the password.
+describe("a page whose own button sends the code its input takes", () => {
+  const own = (change: Partial<LoginObservation> = {}): LoginObservation => ({
+    ...send,
+    title: "ワンタイムパスワード入力",
+    headings: ["ワンタイムパスワード入力", "STEP1 SMS送信", "STEP2 ワンタイムパスワード入力"],
+    nearButtons: undefined,
+    nearCode: ["STEP1で受信したワンタイムパスワードを入力後、「OK 次へ」ボタンを押してください。"],
+    candidates: [
+      button("c1", "SMS送信"),
+      { ...field, id: "c2", label: "ワンタイムパスワード *必須" },
+      button("c3", "OK 次へ", { transparent: true }),
+    ],
+    ...change,
+  });
+  const refused = (page: LoginObservation, id = "c1") => {
+    const at = (wanted: string) => page.candidates.find((candidate) => candidate.id === wanted)!;
+    return ownCodeDestinationRefusal(page, at(id), at("c2"));
+  };
+  const beside = (...more: LoginObservation["candidates"]) => ({
+    candidates: [...own().candidates, ...more],
+  });
+
+  it("is one the login presses, by that button alone", () => {
+    expect(refused(own())).toBe(false);
+    expect(refused(own(), "c3")).toBe(true);
+    // No page without an input is one, and this one is not one of those.
+    expect(codeDestinationRefusal(own(), own().candidates[0]!)).toBe(true);
+  });
+  it("is one beside controls that say nothing of a code, and a link that only helps", () => {
+    const link = { role: "link" as const };
+    const more = [
+      button("c4", "ログイン画面に戻る", link),
+      button("c5", "コードが届かない場合はこちら", link),
+    ];
+    expect(refused(own(beside(...more)))).toBe(false);
+    expect(refused(own(beside({ ...more[1]!, role: "button" })))).toBe(true);
+  });
+  it("is one in English too", () => {
+    const words = {
+      title: "Log in",
+      headings: ["Enter your one-time password"],
+      nearCode: ["We will send a one-time password to your phone. Press Send SMS."],
+    };
+    const [, input] = own().candidates;
+    const candidates = [
+      button("c1", "Send SMS"),
+      { ...input!, label: "One-time password" },
+      button("c3", "Verify"),
+    ];
+    expect(refused(own({ ...words, candidates }))).toBe(false);
+  });
+  it.each<[string, Partial<LoginObservation>]>([
+    ["says a code was sent", { nearCode: ["ワンタイムパスワードを送信しました。"] }],
+    ["offers to send it again", beside(button("c4", "再送信"))],
+    ["sends one another way too", beside(button("c4", "メール送信"))],
+    ["sends a new one", beside(button("c4", "新しいコードを送信"))],
+    ["sends one more", beside(button("c4", "もう一回送信"))],
+    ["sends one to another number", beside(button("c4", "別の番号に送信"))],
+    ["changes the number", beside(button("c4", "電話番号を変更する", { role: "link" }))],
+    ["changes the number in English", beside(button("c4", "Use a different phone number"))],
+    ["has another field", beside({ ...field, id: "c4", label: "電話番号" })],
+    ["asks to agree", beside({ ...field, id: "c4", role: "checkbox", label: "規約に同意する" })],
+    ["asks where the code goes", { headings: ["ワンタイムパスワード送付先の選択"] }],
+    ["confirms a payment", { title: "お支払いの確認" }],
+    ["edits the profile", { nearCode: ["お客様情報の編集には、認証コードの入力が必要です。"] }],
+    ["changes a number", { headings: ["電話番号の変更"] }],
+    ["tells the code in a call", { nearCode: ["自動音声でワンタイムパスワードをお伝えします"] }],
+  ])("is none that %s", (_, change) => expect(refused(own(change))).toBe(true));
 });

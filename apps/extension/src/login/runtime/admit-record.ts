@@ -22,6 +22,7 @@ import { probeRecipe } from "../dummy";
 import { explicitlyPicked, pagePermission } from "./page-permission";
 import { terminal } from "./attempt-state";
 import { codeUnsent, forgetSentCode } from "./sent-code";
+import { asksForSentCode } from "./sent-code-page";
 import { dropCodeStart } from "./code-start";
 import { admitConfirm, offersConfirmGeneration } from "./confirm-admit";
 import { admitRecipe } from "./admit-recipe";
@@ -343,7 +344,9 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
   // The tab's top page left the code page before the code came, as the person going back
   // to the sign-in form: no code went to the site. The login ends there and, once, starts
   // again from the first step in the tab's next sign-in form, as after a challenge (owner,
-  // 2026-12-24, ADR 0092); it does not watch on, which would hold the tab.
+  // 2026-12-24, ADR 0092); it does not watch on, which would hold the tab. A page that the
+  // login's own press of the code's send button brought and that asks for the same code is
+  // still that page (amendment of 2026-12-25).
   {
     const run = rt.attempts.get(ctx.document.tabId);
     if (
@@ -352,8 +355,10 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
       ctx.document.frameId === 0 &&
       run.metadata.document.frameId === 0 &&
       !terminal(run.metadata) &&
-      codeUnsent(rt, run.recipe, run.metadata, ctx.document)
+      codeUnsent(rt, run.recipe, run.metadata, ctx.document) &&
+      !(await asksForSentCode(rt, run, ctx.live))
     ) {
+      if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
       const refused = await leaveCodePage(run.metadata, run.recipe);
       if (refused) return refused;
       ctx.recorded = undefined;

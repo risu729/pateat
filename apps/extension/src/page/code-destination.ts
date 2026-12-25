@@ -79,13 +79,13 @@ const says = (element: HTMLElement, test: (text: string) => boolean) => {
 
 /** Input types that take a value the person types or picks, other than a radio's choice. */
 const chosen = new Set(["checkbox", "radio", "hidden", "submit", "button", "image", "reset"]);
-const asksForValue = (element: Element) =>
+export const asksForValue = (element: Element) =>
   element instanceof HTMLElement &&
   visible(element) &&
   !(element instanceof HTMLInputElement && chosen.has(element.type));
 
 /** A radio button or box that shows, or one drawn by its label. */
-const offered = (radio: HTMLInputElement) =>
+export const offered = (radio: HTMLInputElement) =>
   visible(radio) || [...(radio.labels ?? [])].some((label) => visible(label));
 
 /** How much text around a button is read; a longer one is left to the person. */
@@ -120,14 +120,18 @@ export function pageTexts(
   };
 }
 
+/** Whether no dialog is open but one that holds `only`. */
+export const onlyModal = (document: Document, only: HTMLElement): boolean =>
+  !openModals(document).some((modal) => !flatContains(modal, only));
+
 /** Whether the page shows no input to fill, no amount and no open dialog but `only`'s own. */
 export const asksNothing = (document: Document, only: HTMLElement): boolean =>
   !showsField(document) &&
   !showsAnyAmount(closestAcross(only, "form") ?? document.body) &&
-  !openModals(document).some((modal) => !flatContains(modal, only));
+  onlyModal(document, only);
 
 /** What a page draws a choice of addresses with, when it uses no radio button. */
-const listed =
+export const listed =
   "[role='option' i], [role='listbox' i], [role='combobox' i], [role='radio' i], [role='checkbox' i], [role='switch' i]";
 
 /**

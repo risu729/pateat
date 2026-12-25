@@ -17,11 +17,19 @@ import { path } from "./primitives";
  * is a writable input (`fill`; a writable input or a select for a `detail` handler's fill,
  * ADR 0061, or a secret's chosen characters, ADR 0091), an enabled visible button (`click`;
  * for a `code-destination` handler's, the button of a page that offers one address or number,
- * ADR 0092) or simply present. No targets means the path alone is enough.
+ * ADR 0092), the empty input of a code the login had sent (`chosen-code`) or simply present. No targets means the path alone is enough.
  */
 export const loginReadinessSchema = v.strictObject({
   path,
-  require: v.picklist(["writable", "settable", "clickable", "present", "code-destination"]),
+  require: v.picklist([
+    "writable",
+    "settable",
+    "clickable",
+    "present",
+    "code-destination",
+    "own-code-destination",
+    "chosen-code",
+  ]),
   targets: v.pipe(v.array(loginTargetSchema), v.maxLength(20)),
   /**
    * Those of a `fill` step's `targets` that are entered on the page's software keyboard
@@ -49,6 +57,12 @@ export const loginReadinessSchema = v.strictObject({
   handler: v.optional(v.picklist(START_HANDLER_KINDS)),
   /** A code handler's button, shown but maybe disabled until the code is in. */
   button: v.optional(loginTargetSchema),
+  /**
+   * With `chosen-code`, the route's fields on this path: ready only while none of them shows
+   * as a sign-in's (`shown-input`), so a sign-in form is never taken for the code's page (ADR
+   * 0092 amendment of 2026-12-25).
+   */
+  noSignIn: v.optional(v.pipe(v.array(loginTargetSchema), v.minLength(1), v.maxLength(20))),
   /**
    * The targets a later step started with its password alone drops (ADR 0049): ready only
    * while none of them shows writable, no other text input shares the password's form and
@@ -151,7 +165,9 @@ export function loginReadiness(step: LoginStep): LoginReadiness {
           ? "writable"
           : step.kind === "click"
             ? step.sendsCode
-              ? "code-destination"
+              ? step.codeField
+                ? "own-code-destination"
+                : "code-destination"
               : "clickable"
             : "present",
     targets,

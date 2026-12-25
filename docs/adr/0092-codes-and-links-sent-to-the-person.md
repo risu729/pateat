@@ -126,6 +126,12 @@ Amended on 2026-12-25 (owner, 12:08 UTC, conditions chosen by an agent): a code
 that a page asks for after the login gets a wait that belongs to no login; see
 [the amendment below](#amendment-2026-12-25-a-wait-that-belongs-to-no-login).
 
+Amended on 2026-12-25 (owner, 11:59 UTC, details chosen by an agent,
+[#2343](https://github.com/risu729/pateat/issues/2343)): on a page that takes
+the code itself and sends it only once its own button is pressed, Pateat presses
+that button once, then types and submits the code; see
+[the amendment below](#amendment-2026-12-25-a-send-button-beside-the-codes-input).
+
 Amends [ADR 0027](0027-per-account-login-routes.md) (a `sent-code` handler
 beside `totp`, and a `sent` route after `password`), its
 [amendment of 2026-11-17](0027-per-account-login-routes.md#amendment-2026-11-17-where-a-code-comes-from)
@@ -2246,3 +2252,199 @@ another tab.
 
 Tested with synthetic pages only; not yet checked on Beem. Whether fumi offers
 Beem's SMS is not known either.
+
+## Amendment 2026-12-25: a send button beside the code's input
+
+**Problem.** After the password, SmartEX
+([#2343](https://github.com/risu729/pateat/issues/2343)) shows
+「ワンタイムパスワード入力」, one page with two steps. STEP1 says
+「ご登録済みの電話番号にワンタイムパスワードを送信します。」 and has the button
+「SMS送信」. STEP2 has the input for the code, to be submitted with
+「OK 次へ」. The judge named the input and no button that submits it, so the
+page's code was dropped (`submit-unnamed`). Even with that button, a login would
+have waited there for an SMS that nobody had asked for: 「送信します」 reads as
+a page that sent its code.
+
+**Decision** (owner, 2026-12-25 11:59 UTC, on a card: "May Pateat press a button
+that makes a site send a confirmation code, such as SmartEX's 「SMS送信」, once
+after it entered the password?", answer: "SMS and mail may both be pressed").
+The card said what that means: it presses the button once, then enters and
+submits the code that arrives, and each login brings one SMS or mail. It also
+said that Pateat never presses on a page that sends a code again or lets the
+person choose a number.
+
+The rest is an agent's choice within that decision.
+
+**The recipe** keeps two handlers of the page, never the first without the
+second. The `code-destination` handler names the code's input too (`field`), and
+the `sent-code` handler of that input types and submits the code:
+
+```json
+{ "kind": "code-destination", "path": "/RSV_P/ClientService",
+  "field": { "by": "name", "value": "tx01" },
+  "target": { "by": "name", "value": "b3" }, "channel": "sms" }
+```
+
+The judge names both on one page, and the service then keeps both or neither.
+When the button fails a check below, the code's handler is judged alone, as
+before: such a login may wait on the page for a code the person asks for, and
+presses nothing. When the person presses a button there whose whole text sends a
+code, a document of the same path that shows the code's page again is still that
+page (below). The judge's instructions changed, so a page judged before is
+judged again.
+
+**The page** (`ownCodeDestination`) is read when the handler is entered, when
+the step looks for its button, and once more just before the first pointer event
+of the press. Right before the click itself only the path, the time left, a
+cancelled login and the person's own press are checked again, not the page's
+words. It must hold all of this:
+
+- The code's input is its only field, and empty (`code-beside`, `code-typed`).
+  Another input, a select, a radio button, a box to tick, a list, an amount or a
+  dialog in front leaves the page to the person, and so does any choice of an
+  address or a number (`code-destinations`).
+- One of its sentences says where a code will be sent (`saysWhereCodeGoes`, as
+  for a button that sends without an input). Nothing the page shows says that
+  one was sent, in its header, navigation, asides and footer too (`code-sent`).
+- Its title, headings and short lines name a sign-in's confirmation and nothing
+  else, as in the amendment on a button that sends. A heading may also number a
+  step, as "STEP1".
+- A sentence that says what the code is for says only signing in or confirming
+  who does (`statesOtherPurpose`): 「ログインするには」 and "To verify your
+  identity" do, 「カード番号を表示するには」 and "To edit your profile" do not.
+  What signing in is made of is listed, not what it is not. What the person
+  signs in to is no purpose, as 「マイページにログインするには」 and "Sign in to
+  example.com" name it. 「…をご利用いただくには」 counts as signing in only when
+  the name before it is a whole part of the page's title or its `og:site_name`.
+- The whole text and name of the button say that it sends (`code-task`
+  otherwise). Beside the texts of that amendment, one that names only the
+  message counts here: 「SMS送信」, 「メール送信」, "Send SMS". Elsewhere it may
+  send anything, and the page's own sentence settles it here. 「送信」,
+  「次へ」, "Submit" and "Send" never count: they may submit the empty input.
+- No other button or link it shows, wherever it is, speaks of a code, of sending
+  or receiving, of an address, a number, a phone, a message or mail
+  (`mayAskElsewhere`, `code-destinations`): it may send another code or change
+  where it goes, as 「もう一回送信」, 「別の番号に送信」, 「電話番号を変更する」
+  and "Use a different phone number" do. The words for that have no end, so what
+  is harmless is listed: a text that only submits the code, as 「コードを確認」
+  and "Verify code", 「送信」 or "Send" alone, and two kinds of links to another
+  document. One only helps when no code came, as
+  「コードが届かない場合はこちら」. The other names a page that does nothing
+  with the code, as a footer does: 「メールマガジン」,
+  「お電話でのお問い合わせ」, "Mobile app". A plain "Didn't get a code?" is not
+  among them, as it often sends one, nor is 「電話番号の変更」.
+- Nor does such a button or a script's link speak of a change, a call or another
+  try (変更, 編集, 音声, 通話, 再取得, 再試行; "change", "edit", "retry",
+  "voice", "WhatsApp"). A link to another document may, as
+  「会員情報の変更」 in a footer, unless it says only that word.
+- The button that submits the code shows too, so no code is sent that Pateat
+  could not submit.
+
+**When it is pressed.** The conditions of a `code-destination` handler hold: the
+password was typed in this login, the tab's own page, the recipe's origin, and
+the login's wait. More are needed here, as the page also takes the code:
+
+- The login's wait is replaced by a new one just before the press. A code the
+  site sent earlier is never typed as the one asked for. No wait, no press
+  (`no-code-wait`), also after a stop in the popup or when the background worker
+  restarted before the press.
+- There is no press while another login of the site waits for a code, since
+  nothing tells whose code comes. The
+  [wait of a page after a login](#amendment-2026-12-25-a-wait-that-belongs-to-no-login)
+  gives way instead.
+- One press for each login. Its record keeps the handler it entered, also when
+  the background worker starts again. None in a login that started again because
+  the code's page was left (amendment of 2026-12-24). A code the site refused is
+  not typed again, and no other one is asked for: once the login entered the
+  page's `sent-code` handler, as for a code the site sent by itself, it never
+  presses the button that sends another.
+- None once the person pressed the button themselves, a trusted click on it. The
+  document keeps that at once and refuses its own press in the task that would
+  make it. The background keeps it in the login's record (`codeAsked`, from
+  `login.document.code-asked`), whether or not the login has a wait, so neither
+  the document their press loads, also when it is still being admitted, nor a
+  restarted worker presses. With a wait registered before their press, Pateat
+  types the code they asked for. One exception: when they press after the login
+  already entered the `sent-code` handler, and the page then shown does not say
+  that a code was sent, the login ends there (`code-not-sent`) and the code is
+  theirs to type. When they press while the login registers the
+  new wait for its own press, the login ends at a `challenge`, and that code is
+  theirs to type.
+
+**After the press** the page may change in place or load again. The document
+waits, within the step's time ([ADR 0082](0082-waits-on-signals.md)), until the
+page shows something else than the button's own text, until the button takes no
+click any more or says something else than that it is busy, as "Resend code", or
+until the page unloads. The login then enters the `sent-code` handler of the
+same input, although the send button still shows.
+
+A new document on the same path is the code's page when it shows what that
+handler needs: the input, empty and writable, the button that submits the code,
+no authenticator app named, and no field of the route as a sign-in's, which may
+share the input's name. Each of its changes is read for that, for at most 3
+seconds (`CODE_FIELD_WAIT_MS`). This holds for the document the press itself
+loads, which may show the button before its input takes a value, and for one
+that comes while the code is awaited, once the login or the person (`codeAsked`)
+pressed. For the person's press the recipe need not name the button: no code
+went to the page, and the login asks for none. When it does not come to that,
+the first is left to the person and the second counts as leaving the page, as
+before (`code-page-left`).
+
+A login that did not press waits on such a page only when the page says that a
+code was sent (`stated-code`), not that it will be. No login starts at the input
+of a page with a send button
+([ADR 0049](0049-start-at-a-later-step.md#amendment-2026-12-24-a-start-at-a-code-handler)).
+
+**A transparent button.** SmartEX lays its drawn 「ログイン」 over a transparent
+submit button
+([ADR 0064](0064-enter-in-a-form-without-a-button.md#amendment-2026-12-24-a-transparent-default-button)),
+and 「OK 次へ」 is probably made the same way. In the form of a code's input the
+description now holds an enabled, transparent submit button (`transparent`) when
+a click at its centre reaches it or its drawing. It goes by its own label or the
+drawing's, and only the code's submit may be one. When none is described, the
+page stays the person's. Enter is no way out: it presses the form's first submit
+button, which may be the one that sends the code.
+
+**Known limits.**
+
+- SmartEX's page was read from one description only. Which element 「OK 次へ」
+  is, what the page's headings are, and whether 「SMS送信」 loads the page again
+  are not known. The page's path is also the password page's: a button that
+  shares its locator with one of the route's is not learned (`step-target`).
+- A transparent button without an ID or a name has no locator and is left out.
+- A page with other words is left to the person, and so is one whose text also
+  speaks of a payment, a change to the account or a call. The checks refuse more
+  than they must: a link that names a phone, a mail or a number in words not
+  listed is enough, a button such as "Change language" too, and so is a purpose
+  that names the service by a name its title and `og:site_name` do not hold.
+  Whether SmartEX's page has one is not known.
+- The service reads no `og:site_name`, so it learns the button of a page whose
+  purpose names the site only when the title holds that name.
+- A title that names a function of the site rather than the site lets
+  「…をご利用いただくには」 name that function, when no heading does.
+- The page may change between its last reading and the click, a few pointer
+  events later. A change of its words in between, as to 「送信しました」, is not
+  seen.
+- After the person asked for another code, the wait may still bring one the site
+  sent before. The site then refuses it, and the login asks for no other.
+- A purpose is found by the words that mark one (ため, には, 際は, 前に, "to",
+  "before", "so you can"). One said otherwise, as in a condition
+  (「…を表示する場合は」), is seen only when it names a payment, a change or
+  another task the earlier amendments list.
+- An element that only a script makes clickable is read as a control when it has
+  a role, `onclick`, `tabindex` or, for a link, a pointer. One without any is
+  read as text. What a frame inside the page shows is not read.
+- The person's press is seen only on a button whose whole text sends a code, so
+  not on 「再送信」: a document that one loads counts as leaving the page,
+  unless the login or the person pressed the first button.
+- Without a wait, as with no paired service or after the background worker
+  started again, the code the person asked for is theirs to type.
+- Two logins of the site that reach their pages at the same moment may both
+  leave them to the person.
+- A code the person asked for on another page of the site just before, as for a
+  transfer in another tab, may arrive for this login's wait and be typed here.
+  The site refuses it.
+- A login left to the person here types no code they ask for later.
+
+Tested with synthetic pages modelled on that description, unit and browser tests
+only. No request went to the site, and no SMS was sent.

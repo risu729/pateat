@@ -14,7 +14,8 @@ import type { LoginObservation, ObservedCandidate } from "./observation";
 // method and a button that sends"). Read by the service, which learns the button, and by the
 // extension, before it presses it. A language is added here, never a site.
 
-const spaced = (text: string) =>
+/** A text with each run of punctuation and spacing as one space. */
+export const spaced = (text: string) =>
   text
     .normalize("NFKC")
     .replaceAll(/[^\p{L}\p{N}]+/gu, " ")
@@ -58,7 +59,6 @@ const sentThing = /コード|番号|パスワード|\b(?:codes?|passwords?|passc
  */
 export const sendsCode = (text: string): boolean =>
   goesOnToCode(text) && sentThing.test(spaced(text));
-
 /**
  * Words of a task with the account other than signing in, beside those of a payment, an order
  * or a change, wherever a page says them.
@@ -76,19 +76,33 @@ const namesOtherTask = (text: string) => {
 };
 /** What a page that confirms a sign-in calls itself, and the words such a name is made of. */
 const confirms =
-  /本人(?:さま|様)?(?:認証|確認)|段階認証|要素認証|認証方法|(?:認証|確認|検証)コード|認証番号|ワンタイム|ログイン|サインイン|\b(?:verify|verification|authenticate|authentication|confirm|identity|code|passcode|sign in|log in|login)\b/iu;
+  /本人(?:さま|様)?(?:認証|確認)|段階認証|要素認証|認証方法|(?:認証|確認|検証)コード|認証番号|ワンタイム(?: ?(?:パスワード|パスコード|コード))?|ログイン|サインイン|\b(?:verify|verification|authenticate|authentication|confirm|identity|code|passcode|one time password|sign in|log in|login)\b/iu;
 const headlineWords = new RegExp(
   [
     confirms.source,
-    "[2二]|追加認証|認証|確認|送付|送信|送り|受け?取り?|入力|選択|選ぶ|選んで|方法|画面|ページ|先|手段|が?必要(?:です)?|(?:し|を行っ)て(?:ください|下さい)|ください|下さい|する|します|ます|e ?メール(?:アドレス)?|メール(?:アドレス)?|どちら|どこ|ですか|[のをにへはがとで]",
-    "\\b(?:one time|password|security|two|2|step|factor|it s|it|s|you|your|yourself|we|us|to|the|a|an|this|that|is|are|for|by|with|and|do|want|need|how|where|which|get|receive|send|choose|select|pick|option|options|way|method|e ?mail|address|check|continue|let)\\b",
+    "[2二]|追加認証|認証|確認|送付|送信|送り|受け?取り?|入力|選択|選ぶ|選んで|方法|画面|ページ|先|手段|が?必要(?:です)?|必須|(?:し|を行っ)て(?:ください|下さい)|ください|下さい|する|します|ます|e ?メール(?:アドレス)?|メール(?:アドレス)?|どちら|どこ|ですか|[のをにへはがとで]",
+    "\\b(?:one time|password|security|two|2|step|factor|it s|it|s|you|your|yourself|we|us|to|the|a|an|this|that|is|are|for|by|with|and|do|want|need|how|where|which|get|receive|send|choose|select|pick|enter|type|below|option|options|way|method|e ?mail|address|check|continue|let)\\b",
   ].join("|"),
   "giu",
 );
+/** The number of a step at the start of a heading or line, as "STEP1" is. */
+const stepNumber = /^(?:step|手順|ステップ) ?\d{1,2}(?!\d)/iu;
 /** Whether a title's part, a heading or a short line only names the confirmation of a sign-in. */
 const namesSignIn = (text: string) => {
-  const folded = spaced(text);
+  const folded = spaced(text).replace(stepNumber, "");
   return confirms.test(folded) && folded.replaceAll(headlineWords, "").trim() === "";
+};
+/** Whether a heading only numbers a step, or says with it that a message is sent. */
+const numbersStep = (text: string) => {
+  const folded = spaced(text);
+  return (
+    stepNumber.test(folded) &&
+    folded
+      .replace(stepNumber, "")
+      .replaceAll(/sms|ショートメッセージ/giu, "")
+      .replaceAll(headlineWords, "")
+      .trim() === ""
+  );
 };
 /** That a code was sent, also in the words `codeSentStatement` does not count. */
 const alreadySent =
@@ -96,7 +110,8 @@ const alreadySent =
 /** That a code is told in a call. */
 const byCall =
   /音声|架電|発信|電話(?:で|いた|致|します|を差し上げ|にて|を(?:お?掛け|お?かけ)|が(?:かか|掛か))|\b(?:calls?|calling|voice|automated|will ring|phone you|by (?:tele)?phone|via (?:tele)?phone)\b/iu;
-const saysSent = (text: string) =>
+/** Whether a text says that a code was sent already, as 「送信しました」 and never 「送信します」. */
+export const saysSent = (text: string): boolean =>
   codeSentStatement(text) !== undefined || alreadySent.test(spaced(text));
 
 /** What a page says besides its buttons: its title, its headings and the texts near them. */
@@ -117,7 +132,7 @@ const allTexts = ({ title, headings, near }: PageTexts) => [
  * confirmation ({@link namesSignIn}), and every heading nothing else: what a page may ask
  * besides has no end, so refused words alone would always miss one.
  */
-const onlySignsIn = (texts: PageTexts) => {
+export const confirmsSignIn = (texts: PageTexts) => {
   const headings = texts.headings ?? [];
   const short = texts.near.filter(
     (text) => text.length <= headlineLength && !/[。.!?！？]/u.test(text),
@@ -129,16 +144,20 @@ const onlySignsIn = (texts: PageTexts) => {
       return otherPurposeWords.test(folded) || accountTaskWords.test(folded) || saysSent(text);
     }) &&
     ![...title, ...headings, ...short].some(namesOtherTask) &&
-    headings.every(namesSignIn) &&
+    headings.every((heading) => namesSignIn(heading) || numbersStep(heading)) &&
     [...title.flatMap((text) => text.split(/[|｜:：/•·–—]| - /u)), ...headings, ...short].some(
       namesSignIn,
     )
   );
 };
 
+/** Whether a page says that a call tells the code. */
+export const saysCall = (texts: PageTexts): boolean =>
+  allTexts(texts).some((text) => byCall.test(spaced(text)));
+
 /** Whether a page's texts let its {@link namesEmailCode} button be pressed: they name a one-time code. */
 export const offersEmailCode = (texts: PageTexts): boolean =>
-  onlySignsIn(texts) && allTexts(texts).some((text) => codeWords.test(spaced(text)));
+  confirmsSignIn(texts) && allTexts(texts).some((text) => codeWords.test(spaced(text)));
 
 /**
  * Whether a page's texts let its {@link sendsCode} button be pressed, also without a heading
@@ -146,9 +165,7 @@ export const offersEmailCode = (texts: PageTexts): boolean =>
  * and none that a call tells it.
  */
 export const offersToSendCode = (texts: PageTexts): boolean =>
-  onlySignsIn(texts) &&
-  allTexts(texts).some(saysWhereCodeGoes) &&
-  !allTexts(texts).some((text) => byCall.test(spaced(text)));
+  confirmsSignIn(texts) && allTexts(texts).some(saysWhereCodeGoes) && !saysCall(texts);
 
 type JudgedPage = Pick<LoginObservation, "candidates" | "headings" | "title" | "nearButtons">;
 /** A described page's texts, for the checks above. */

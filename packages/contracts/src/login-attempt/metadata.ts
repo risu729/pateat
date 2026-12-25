@@ -193,6 +193,12 @@ export const attemptMetadataSchema = v.pipe(
      */
     restarted: v.optional(v.literal(true)),
     /**
+     * The person pressed the button that has a page send the code its own input takes
+     * (`personAskedCode`, ADR 0092 amendment of 2026-12-25): the login never presses it, in
+     * whatever document or worker it goes on. Its own press is the handler in `handlers`.
+     */
+    codeAsked: v.optional(v.literal(true)),
+    /**
      * The login filled its first step again after a new document replaced the page it was
      * filling (`REFILL`, ADR 0022 amendment of 2026-12-25); it does so once.
      */

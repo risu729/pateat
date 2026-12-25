@@ -451,6 +451,12 @@ export type Execution = {
    */
   destinationMiss?: { documentId: string; path: string; handler: number };
   /**
+   * The document whose code input was waited for after the login pressed the button that has
+   * its page send the code (`codeFieldAgain`, ADR 0092 amendment of 2026-12-25), so once each.
+   * In memory only.
+   */
+  codeFieldWaited?: string;
+  /**
    * The document, step and path last looked at for a passkey button the login did not find
    * (ADR 0036 amendment of 2026-12-25), so each is read for one once. In memory only.
    */

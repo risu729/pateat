@@ -175,6 +175,11 @@ export const SWITCH_CHECK_MS = 1500;
  * start before it is handed on (ADR 0034).
  */
 export const REQUEST_START_WAIT_MS = 3000;
+/**
+ * How long a new document that followed the press of a code's send button may take to show
+ * the code's input again (ADR 0092 amendment of 2026-12-25).
+ */
+export const CODE_FIELD_WAIT_MS = 3000;
 
 /**
  * Longest a conditional request waits for its login to end, or for a pick while its tab

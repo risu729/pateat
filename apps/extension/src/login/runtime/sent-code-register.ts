@@ -548,3 +548,48 @@ export async function destinationWait(
   forgetSentCode(rt, run.metadata.id);
   return brings(await registerSentCode(rt, run));
 }
+
+/**
+ * Whether another login of the site waits for a code: one sent now could be either's. The wait
+ * of a page after a login (`confirm`) gives way instead (`dropFirstCodes`).
+ */
+function anotherWaits(rt: Runtime, run: Execution): boolean {
+  const site = registrableSite(run.recipe.origin);
+  return [...rt.sentCodes].some(
+    ([id, wait]) =>
+      id !== run.metadata.id &&
+      site !== undefined &&
+      wait.site === site &&
+      !wait.first &&
+      !wait.confirm &&
+      !wait.ended &&
+      !wait.stopped,
+  );
+}
+
+/**
+ * The same for the button of a page that takes the code itself (ADR 0092 amendment of
+ * 2026-12-25), with a new wait each time: the one the login had since its password may hold a
+ * code the site sent before, which the press makes void. None once the person stopped it, nor
+ * while another login of the site waits for its own code.
+ */
+export async function freshDestinationWait(
+  rt: Runtime,
+  run: Execution,
+  channel: "email" | "sms",
+): Promise<boolean> {
+  sweepSentCodes(rt);
+  if (rt.sentCodes.get(run.metadata.id)?.stopped || anotherWaits(rt, run)) return false;
+  forgetSentCode(rt, run.metadata.id);
+  return (await destinationWait(rt, run, channel)) && !anotherWaits(rt, run);
+}
+
+/**
+ * Whether a press now has a wait to bring its code: a worker that restarted since the login
+ * entered the handler holds none and never presses, a Stop leaves the page to the person, and
+ * one who pressed the button meanwhile gets no second code.
+ */
+export function awaitsSentCode(rt: Runtime, run: Execution): boolean {
+  const wait = rt.sentCodes.get(run.metadata.id);
+  return wait !== undefined && !wait.ended && !wait.stopped && !run.metadata.codeAsked;
+}

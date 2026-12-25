@@ -547,18 +547,19 @@ export function previousPage(
 }
 
 /**
- * Why the document does not show a step's elements now, without waiting for them; `unread`
+ * Why the document does not show a step's elements now, or within `timeoutMs`; `unread`
  * without an answer that says why, and undefined when it does.
  */
 export async function missNow(
   rt: Runtime,
   live: LiveDocument,
   readiness: LoginReadiness,
+  timeoutMs = 0,
 ): Promise<AwaitMiss | "unread" | undefined> {
   try {
     const parsed = v.safeParse(
       awaitResultSchema,
-      await send(rt, live, { type: "login.await", readiness, timeoutMs: 0 }),
+      await send(rt, live, { type: "login.await", readiness, timeoutMs }),
     );
     if (!parsed.success) return "unread";
     return parsed.output.ok ? undefined : (parsed.output.miss ?? "unread");

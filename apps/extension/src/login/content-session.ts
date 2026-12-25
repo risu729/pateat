@@ -807,6 +807,11 @@ export function createContentSession({ probeStatus = false, top }: LoginContentO
   return {
     probeStatus,
     token,
+    /**
+     * The person pressed the button that has this document's page send its code
+     * (`watchSendPresses`), since the login's last other step here: Pateat does not press it.
+     */
+    codeAsked: false,
     get cancelled() {
       return cancelled;
     },

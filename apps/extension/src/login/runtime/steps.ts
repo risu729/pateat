@@ -739,7 +739,8 @@ export const handlerOrder = {
   // After a code field already shown, and after a passkey button beside it (ADR 0081).
   authenticator: 4,
   // Its page has no code field, and offers nothing else to press (ADR 0092 amendment of
-  // 2026-12-24).
+  // 2026-12-24). One whose page takes the code too shows as either, never both: the code's
+  // handler needs the press, or a page that says its code was sent (of 2026-12-25).
   "code-destination": 5,
   // The page before that one, or before the code's own (amendment of 2026-12-25).
   "email-code": 6,

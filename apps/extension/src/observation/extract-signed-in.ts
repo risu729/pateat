@@ -42,6 +42,7 @@ import {
 } from "./extract-candidates";
 import { observe, byLandmark } from "./extract-observe";
 import { overlaidLabel } from "../page/overlaid-control";
+import { transparentSubmits } from "./transparent-submit";
 
 /**
  * Whether a field the executor cannot fill may still be a sign-in field: a password or an
@@ -94,7 +95,9 @@ function mayBeSignIn(input: HTMLInputElement): boolean {
  * `button`, so the judge can name it as a `password` handler's button (ADR 0048
  * amendment of 2026-10-19); no other page's description uses that locator. A shown tab,
  * menu item, tree item or link widget an attribute names is a `link` candidate too
- * (`markerWidgets`, ADR 0029 amendment of 2026-11-04). A path
+ * (`markerWidgets`, ADR 0029 amendment of 2026-11-04). In a code field's form a submit button
+ * the page keeps transparent under its drawing is a `transparent` button
+ * (`transparentSubmits`, ADR 0092 amendment of 2026-12-25). A path
  * segment that may carry a token is sent as `REDACTED_PATH_SEGMENT` (`observedPath`). A
  * page with a code field also carries up to three texts near the first one
  * (`nearCodeTexts`), and a page without one up to three texts near its buttons
@@ -168,6 +171,15 @@ function describeSignedIn(document: Document, known: readonly LoginTarget[]): Ob
       (codeInput(element) || boxInput(element)) &&
       (element.type !== "number" || autocompleteTokens(element).includes("one-time-code")),
   );
+  const codeForms = new Set(
+    fieldEntries.flatMap(({ form, draft: { element } }) =>
+      form && element instanceof HTMLInputElement && (codeInput(element) || boxInput(element))
+        ? [form]
+        : [],
+    ),
+  );
+  for (const form of codeForms)
+    markers.push(...transparentSubmits(form).map((draft) => ({ form, draft })));
   const linkShares = (element: Element) => {
     const text = buttonText(element);
     return text !== undefined && index.get("link-text")!.has(text);
@@ -297,7 +309,8 @@ function describeSignedIn(document: Document, known: readonly LoginTarget[]): Ob
   // 2026-10-19).
   const markersFound = markers.flatMap((entry) => {
     const { element } = entry.draft;
-    const named = () => passwordChoiceTarget(element, index);
+    const named = () =>
+      entry.draft.transparent ? undefined : passwordChoiceTarget(element, index);
     const fragment = isFragmentButton(element);
     const target = fragment
       ? (named() ?? located([entry])[0]?.target)

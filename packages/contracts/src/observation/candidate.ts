@@ -89,6 +89,10 @@ export const observedCandidateSchema = v.pipe(
     // A click layer named by the text laid over it (ADR 0090): a button whose `label` is
     // that text, which only a plan's action may be.
     overlaid: v.optional(v.literal(true)),
+    // A native submit button of the code field's form at opacity 0, pressed through the
+    // drawing that shows its label (ADR 0092 amendment of 2026-12-25), on a judged page's
+    // description only: a code's submit button and nothing else.
+    transparent: v.optional(v.literal(true)),
     // One part of an identifier split over several inputs (ADR 0089), on a login page's
     // description only: the group, this input's place in it from 1 and how many inputs it
     // has. The inputs stay candidates of their own.
@@ -184,6 +188,14 @@ export const observedCandidateSchema = v.pipe(
       candidate.overlaid === undefined ||
       (candidate.role === "button" && candidate.label !== undefined),
     "A click layer is a button with a label",
+  ),
+  v.check(
+    (candidate) =>
+      candidate.transparent === undefined ||
+      (candidate.role === "button" &&
+        candidate.label !== undefined &&
+        candidate.overlaid === undefined),
+    "A transparent button is a button with a label",
   ),
   // A radio group's `name` locator matches each of its radio buttons, so the code that
   // fills one must take the button it chooses among them and never ask for a single match.

@@ -383,6 +383,11 @@ export const loginStepSchema = v.variant("kind", [
        * whether to send the code there is answered after it. Never a route step's.
        */
       sendsCode: v.optional(v.literal(true)),
+      /**
+       * With `sendsCode`, the code's input on a page that takes the code itself (its amendment
+       * of 2026-12-25): the page's only field, still empty when the button is pressed.
+       */
+      codeField: v.optional(loginFieldTargetSchema),
     }),
     v.check(
       (step) =>
@@ -404,6 +409,10 @@ export const loginStepSchema = v.variant("kind", [
       (step) =>
         step.sendsCode === undefined || (step.press === undefined && step.shows === undefined),
       "A code is sent by pressing a button",
+    ),
+    v.check(
+      (step) => step.codeField === undefined || step.sendsCode === true,
+      "Only a press that sends a code names the code's input",
     ),
   ),
   v.strictObject({

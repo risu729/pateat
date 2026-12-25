@@ -199,10 +199,12 @@ export function codeWasSent(
 /**
  * Whether the recipe chooses on a page of its own where its code goes, or that it is mailed
  * (`email-code`, amendment of 2026-12-25, which only a login on the `sent` route enters), for
- * {@link codeWasSent}.
+ * {@link codeWasSent}. A button on the page that takes the code itself says nothing of any
+ * other page.
  */
 export const choosesCodeDestination = (recipe: LoginRecipe, route?: LoginRoute) =>
   (recipe.handlers ?? []).some(
     (handler) =>
-      handler.kind === "code-destination" || (handler.kind === "email-code" && route === "sent"),
+      (handler.kind === "code-destination" && !handler.field) ||
+      (handler.kind === "email-code" && route === "sent"),
   );

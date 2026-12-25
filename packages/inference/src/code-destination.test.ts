@@ -257,3 +257,115 @@ describe("the pages of a sign-in without a password that send a code by email", 
     expect(addHandler(password, method, mail)).toEqual({ ok: false, reason: "no-sent-route" });
   });
 });
+
+// SmartEX's page after the password (ADR 0092 amendment of 2026-12-25, issue #2343): it takes
+// the code itself, and 「SMS送信」 has it sent.
+describe("a page whose own button sends the code its input takes", () => {
+  const own = (change: Partial<LoginObservation> = {}) =>
+    page({
+      path: "/RSV_P/ClientService",
+      title: "ワンタイムパスワード入力",
+      headings: ["ワンタイムパスワード入力"],
+      nearCode: [
+        "STEP1で受信したワンタイムパスワードを入力後、「OK 次へ」ボタンを押してください。",
+      ],
+      candidates: [
+        control("c1", "button", "SMS送信", { target: { by: "name", value: "b3" }, group: "f1" }),
+        {
+          id: "c2",
+          role: "tel",
+          target: { by: "name", value: "tx01" },
+          label: "ワンタイムパスワード *必須",
+          maxLength: 6,
+          inputMode: "numeric",
+          group: "f1",
+        },
+        control("c3", "button", "OK 次へ", {
+          target: { by: "name", value: "b1" },
+          transparent: true,
+          group: "f1",
+        }),
+      ],
+      ...change,
+    });
+  const answer = (code: object = {}, destination: object = {}) => ({
+    decision: "challenge",
+    code: { field: "c2", submit: "c3", source: "sms", ...code },
+    codeDestination: { button: "c1", channel: "sms", ...destination },
+  });
+  const byName = (value: string) => ({ by: "name", value }) as const;
+  const sentCode = { field: byName("tx01"), target: byName("b1"), channel: "sms" } as const;
+  const codeDestination = { target: byName("b3"), channel: "sms" } as const;
+
+  it("names both, the button that submits the code though it is transparent", async () => {
+    expect(await judge(own(), answer())).toMatchObject({
+      status: "ok",
+      value: { decision: "challenge", sentCode, codeDestination },
+    });
+  });
+
+  it.each<[string, LoginObservation, object]>([
+    ["another channel than the code's", own(), answer({}, { channel: "email" })],
+    ["a code without the button that submits it", own(), answer({ submit: undefined })],
+    ["the code's own submit button", own(), answer({ submit: "c1" })],
+    ["a page that says it sent the code", own({ nearCode: ["SMSを送信しました。"] }), answer()],
+    [
+      "a second field",
+      own({
+        candidates: [
+          ...own().candidates,
+          { id: "c4", role: "tel", target: byName("tel"), label: "電話番号" },
+        ],
+      }),
+      answer(),
+    ],
+  ])("names no button that sends the code with %s", async (_, observation, result) => {
+    const judged = await judge(observation, result as Record<string, unknown>);
+    expect(judged).toMatchObject({ status: "ok" });
+    expect((judged as { value: object }).value).not.toHaveProperty("codeDestination");
+  });
+
+  it("names it on a page for the use of the site its title names, and no other", async () => {
+    const using = (title: string) =>
+      own({ title, nearCode: ["マイ予約をご利用いただくには、認証コードの入力が必要です。"] });
+    const withName = await judge(using("ワンタイムパスワード入力｜マイ予約"), answer());
+    expect(withName).toMatchObject({ status: "ok", value: { codeDestination } });
+    const other = await judge(using("ワンタイムパスワード入力"), answer());
+    expect((other as { value: object }).value).not.toHaveProperty("codeDestination");
+  });
+
+  it("is added beside the code's own handler, never without it", () => {
+    const built = appendPageSteps(undefined, {
+      pageKind: "sign-in",
+      id: "gen-2",
+      origin,
+      steps: [
+        {
+          kind: "fill",
+          path: "/RSV_P/ClientService",
+          effect: "prepare",
+          fields: [{ slot: "pw", target: byName("pw") }],
+        },
+        { kind: "click", path: "/RSV_P/ClientService", target: byName("b2"), purpose: "submit" },
+      ],
+    });
+    if (!built.ok) throw new Error(built.reason);
+    const typed = { kind: "sent-code", ...sentCode } as const;
+    const sends = { kind: "code-destination", ...codeDestination, field: sentCode.field } as const;
+    expect(addHandler(built.recipe, own(), sends)).toMatchObject({ ok: false });
+    const first = addHandler(built.recipe, own(), typed);
+    if (!first.ok) throw new Error(first.reason);
+    const second = addHandler(first.recipe, own(), sends);
+    if (!second.ok) throw new Error(second.reason);
+    expect(second.recipe.handlers).toEqual(
+      expect.arrayContaining([
+        { ...typed, path: "/RSV_P/ClientService" },
+        { ...sends, path: "/RSV_P/ClientService" },
+      ]),
+    );
+    expect(addHandler(first.recipe, own({ nearCode: ["SMSを送信しました。"] }), sends)).toEqual({
+      ok: false,
+      reason: "not-code-destination",
+    });
+  });
+});

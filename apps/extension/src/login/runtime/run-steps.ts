@@ -57,6 +57,7 @@ import { watchPersonsTyping } from "./sent-code";
 import {
   awaitFirstCode,
   leadsToSentCode,
+  awaitsSentCode,
   mayLeadToFirstCode,
   registerSentCode,
 } from "./sent-code-register";
@@ -415,6 +416,15 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
     const measured: MeasuredNext = { inPlace, siblings };
     delete run.inPlace;
     delete run.siblingsInPlace;
+    // The site sends no code that no wait would bring (ADR 0092 amendment of 2026-12-25).
+    if (operation.step.kind === "click" && operation.step.codeField && !awaitsSentCode(rt, run)) {
+      await change(rt, run, {
+        type: "OBSERVED",
+        result: "challenge",
+        document: run.live.document,
+      });
+      return;
+    }
     // Known before its intent is recorded, so a stop in between takes the intent back.
     run.operation = operation;
     run.delivered = false;

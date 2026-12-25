@@ -3,6 +3,7 @@ import {
   codeInputByName,
   codeWasSent,
   handlerTargets,
+  ownCodeHandler,
   parseRecipeBranch,
   recipeHasRoute,
   routeFillTargets,
@@ -572,6 +573,7 @@ export async function judgeCompletion(
         kept: added.ok,
         ...(added.ok ? {} : { reason: added.reason }),
       });
+      return added.ok;
     };
     // A page beside the sign-in form keeps only a `detail` handler (ADR 0061).
     if (judgement.passkey && beside)
@@ -598,13 +600,15 @@ export async function judgeCompletion(
     // Nor a page that asks where to send a code (ADR 0092 amendment of 2026-12-24).
     if (judgement.codeDestination && (stop || beside))
       handlers.push({ kind: "code-destination", kept: false, reason: stop ? "stop" : "beside" });
-    else if (judgement.codeDestination)
+    // One on the page that takes the code itself (amendment of 2026-12-25) is kept once the
+    // page's code is, below.
+    else if (judgement.codeDestination && !judgement.sentCode)
       keep({ kind: "code-destination", ...judgement.codeDestination });
     // The page after one that sends a code (ADR 0092 amendment of 2026-12-24) asks for that
     // code, also when its words name no source, which the judge's answer then does not.
     const chosen = new Set(
       (recipe.handlers ?? []).flatMap((handler) =>
-        handler.kind === "code-destination"
+        handler.kind === "code-destination" && !handler.field
           ? [handler.channel]
           : handler.kind === "email-code" && route === "sent"
             ? ["email" as const]
@@ -636,10 +640,27 @@ export async function judgeCompletion(
     // source: only on a page whose own words say the code was sent, or that names no
     // authenticator app in a recipe that chooses where its code goes (`codeWasSent`), since
     // the extension enters the handler only there, and never on a stop's page or beside the
-    // sign-in form.
+    // sign-in form. A page whose own button sends the code keeps both handlers or neither.
     if (judgement.sentCode && (stop || beside))
       handlers.push({ kind: "sent-code", kept: false, reason: stop ? "stop" : "beside" });
-    else if (judgement.sentCode && !codeWasSent(recipe, judgedPage.codeSource, route))
+    else if (judgement.sentCode && judgement.codeDestination) {
+      const unpaired = changed;
+      keep({ kind: "sent-code", ...judgement.sentCode });
+      const code = handlers.at(-1)!;
+      // The page's own code, just kept or known before.
+      const known = ownCodeHandler(
+        (changed ?? recipe).handlers,
+        { path: observation.path, field: judgement.sentCode.field },
+        "sent-code",
+      );
+      const both =
+        known !== undefined &&
+        keep({ kind: "code-destination", field: known.field, ...judgement.codeDestination });
+      if (!both) {
+        changed = unpaired;
+        if (code.kept) Object.assign(code, { kept: false, reason: "code-destination" });
+      }
+    } else if (judgement.sentCode && !codeWasSent(recipe, judgedPage.codeSource, route))
       handlers.push({ kind: "sent-code", kept: false, reason: "words-unsent" });
     else if (judgement.sentCode) keep({ kind: "sent-code", ...judgement.sentCode });
     if (judgement.sentCodeDropped && !stop && !beside)

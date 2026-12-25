@@ -1,5 +1,6 @@
 import {
   codeDestinationRefusal,
+  ownCodeDestinationRefusal,
   emailCodeRefusal,
   detailFormatFits,
   detailFormatSchema,
@@ -208,7 +209,11 @@ export const completionInstructions = [
   "to the address it shows is codeDestination instead.",
   "codeDestination is for a page of the sign-in that asks which email address or phone",
   "number to send a one-time code to, or has a button that sends one to the address or number",
-  "it shows, and takes no code itself. The addresses or numbers",
+  "it shows. Such a page usually takes no code itself. One that shows the code's input too, but",
+  "sends the code only once its own button is pressed, such as Send SMS above the input, and",
+  "does not say that a code was sent, fills both code, with the button that submits the code as",
+  "submit, never the one that sends it, and codeDestination, with the button that sends it. A",
+  "button that sends the code again is neither. The addresses or numbers",
   "are often not among the candidates. button is the button or link that goes on or sends",
   "the code, such as Next, Continue or Send code in any language; never one that goes",
   "back, cancels, signs out, opens help, changes, adds or registers an address or number, or tries",
@@ -229,7 +234,8 @@ export const completionInstructions = [
   "new device, a new location or suspicious activity, even one with Dismiss.",
   "A challenge that asks for a code always fills code: its field, source and submit,",
   "which is left out only when no button on the page submits the code, as on a page",
-  "that submits it once its last digit is in.",
+  "that submits it once its last digit is in. A button with transparent true is drawn as an",
+  "image with its label; it is only ever code.submit.",
   "code.source is sms or email when the page says the code was sent to the person or",
   "names where it went (a phone, call, message or address), authenticator-app when it",
   "names an authenticator app, other when it names another source such as a recovery",
@@ -484,6 +490,32 @@ function codeTargets(
   return { code: { field: field.target, ...(target ? { target } : {}) } };
 }
 
+/**
+ * The judge's button that sends a one-time code, or nothing: of a page without a code input
+ * (`codeDestinationRefusal`), or beside the only input of one that takes the code itself
+ * (`ownCodeDestinationRefusal`, ADR 0092 amendment of 2026-12-25), whose sent code the answer
+ * then names with another button that submits it, on the same channel.
+ */
+function destinationOf(
+  page: LoginObservation,
+  destination: { button: string; channel: "email" | "sms" } | undefined,
+  code: ReturnType<typeof totpCode>,
+): { target: LoginTarget; channel: "email" | "sms" } | undefined {
+  const button = page.candidates.find((candidate) => candidate.id === destination?.button);
+  if (!destination || !button || !isStepTarget(button.target)) return undefined;
+  const found = { target: button.target, channel: destination.channel };
+  if (!codeDestinationRefusal(page, button)) return found;
+  const sent = code && "sentCode" in code ? code.sentCode : undefined;
+  const input = sent && page.candidates.find(({ target }) => sameLoginTarget(target, sent.field));
+  return input &&
+    sent.channel === destination.channel &&
+    sent.target &&
+    !sameLoginTarget(sent.target, button.target) &&
+    !ownCodeDestinationRefusal(page, button, input)
+    ? found
+    : undefined;
+}
+
 /** The details whose value may be split over several inputs (ADR 0061). */
 const splitDetails: readonly LoginDetail[] = ["birth-date", "card-expiry", "card-number", "pin"];
 
@@ -531,7 +563,8 @@ function detailInputs(
   if (!details?.length) return undefined;
   const submit = page.candidates.find((candidate) => candidate.id === submitId);
   if (!submit) return { detailsDropped: details.map(() => "unknown-submit") };
-  if (submit.overlaid) return { detailsDropped: details.map(() => "click-layer") };
+  if (submit.overlaid || submit.transparent)
+    return { detailsDropped: details.map(() => "click-layer") };
   // A link named by its path is only ever a signed-in marker (ADR 0029), and a button named
   // by its accessible name only a `password` handler's (ADR 0048).
   const target = isStepTarget(submit.target) ? submit.target : undefined;
@@ -882,7 +915,10 @@ export function createCompletionJudge(config: StructuredRoleConfig) {
           const buttonOf = (id: string | undefined) =>
             page.candidates.find(
               (candidate) =>
-                candidate.id === id && candidate.role === "button" && !candidate.overlaid,
+                candidate.id === id &&
+                candidate.role === "button" &&
+                !candidate.overlaid &&
+                !candidate.transparent,
             )?.target;
           const passkeyTarget = buttonOf(draft.passkeyButton);
           const passwordTarget = buttonOf(draft.passwordButton);
@@ -905,18 +941,8 @@ export function createCompletionJudge(config: StructuredRoleConfig) {
           const emailCode = choice && isStepTarget(choice) ? choice : undefined;
           // A page that asks where to send a code may go on with a link (ゆうちょダイレクト, ADR
           // 0092 amendment of 2026-12-24).
-          const destination = draft.codeDestination;
-          const goesOn =
-            destination &&
-            page.candidates.find(
-              (candidate) =>
-                candidate.id === destination.button && !codeDestinationRefusal(page, candidate),
-            )?.target;
-          const codeDestination =
-            destination && goesOn && isStepTarget(goesOn)
-              ? { target: goesOn, channel: destination.channel }
-              : undefined;
           const totp = totpCode(page, draft.code);
+          const codeDestination = destinationOf(page, draft.codeDestination, totp);
           const detail = detailInputs(
             page,
             draft.details,
@@ -958,7 +984,12 @@ export function createCompletionJudge(config: StructuredRoleConfig) {
           };
         }
         const marker = page.candidates.find((candidate) => candidate.id === draft.marker);
-        if (!marker || (marker.role !== "button" && marker.role !== "link") || signInForm)
+        if (
+          !marker ||
+          (marker.role !== "button" && marker.role !== "link") ||
+          marker.transparent ||
+          signInForm
+        )
           return { status: "failed", error: "invalid-output" };
         return { status: "ok", value: { decision: "signed-in", target: marker.target } };
       },
