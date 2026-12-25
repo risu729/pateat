@@ -628,8 +628,10 @@ export async function planFor(
   const explicitMethod =
     selectedMethod &&
     sameLoginDocument(selectedMethod.document, live.document) &&
-    // An agent may have named another account since the method was chosen (ADR 0093).
-    (!rt.options.agentAccounts || selectedMethod.account.itemId === chosen?.itemId)
+    // An agent may have named another account since the method was chosen (ADR 0093), or the
+    // person picked one where the site had refused this one's password.
+    ((!rt.options.agentAccounts && !selectedMethod.refused) ||
+      selectedMethod.account.itemId === chosen?.itemId)
       ? selectedMethod.route
       : undefined;
   // A hand-off types the SSO item's identifier and presses Continue (#1847).

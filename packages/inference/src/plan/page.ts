@@ -138,6 +138,16 @@ export function validatePagePlan(
   const groups = new Set([...filledCandidates, action].map((candidate) => candidate.group));
   if (groups.size > 1 && besideForm(observation, filledCandidates, action) === undefined)
     return { ok: false, reason: "mixed-groups" };
+  // A field located by its sign-in form is found while the form's own buttons say the same,
+  // so the button that acts must be one of them: neither one beside the form nor Enter, which
+  // is for a form that shows none (ADR 0037 amendment of 2026-12-25).
+  if (
+    filledCandidates.some(
+      ({ target, group }) =>
+        target.by === "password-form-field" && (submitsForm || group !== action.group),
+    )
+  )
+    return { ok: false, reason: "incompatible-role" };
   // A secret in a lone `new-password` field also needs the plan to fill an identifier of
   // the same form there, so a form that asks for a new password alone is never signed up
   // with.

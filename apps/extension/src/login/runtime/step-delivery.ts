@@ -9,7 +9,7 @@ import {
 import { registrableSite } from "@pateat/contracts/site";
 import { type InPlaceNext } from "../wire";
 import { timed, withholdSpans } from "./spans";
-import { methodUsed } from "./methods";
+import { passwordSubmitted } from "./failure";
 import { type Execution } from "./types";
 import { send } from "./attempt";
 import { destinationChosen } from "./sent-code";
@@ -64,11 +64,11 @@ export function deliverStep(
     run.recipe.handlers?.[ownHandler]?.kind === "email-code";
   run.delivered = true;
   const { tabId } = run.live.document;
-  if (
-    values.some((entry) => entry.secret === "password") &&
-    rt.passwordFills.get(tabId)?.attemptId !== run.metadata.id
-  )
-    rt.passwordFills.set(tabId, { attemptId: run.metadata.id, submitted: false });
+  if (values.some((entry) => entry.secret === "password")) {
+    const fill = rt.passwordFills.get(tabId);
+    if (fill?.attemptId === run.metadata.id) delete fill.forgot;
+    else rt.passwordFills.set(tabId, { attemptId: run.metadata.id, submitted: false });
+  }
   if (
     operation.step.kind === "click" ||
     (operation.step.kind === "fill" && operation.step.effect !== "prepare")
@@ -105,9 +105,10 @@ export function deliverStep(
       loginStepEffect(operation.step) === "submit" &&
       !rt.effects.get(tabId)?.passkey
     ) {
+      // A later submit, as of a code, sends the password no more.
+      if (!fill.forgot) passwordSubmitted(rt, run.metadata, operation.operationId);
       fill.submitted = true;
       fill.at = at;
-      methodUsed(rt, run.metadata.id, "password");
     }
   } else if (codeSubmit) {
     // The page may submit the code by itself once it is in (ADR 0027), and leave

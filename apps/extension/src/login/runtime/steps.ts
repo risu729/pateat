@@ -11,6 +11,7 @@ import {
   passwordVariants,
   recipeBranch,
   resolveBindingFields,
+  routeFillTargets,
   sameLoginTarget,
   saveLoginChoice,
   showsCodeField,
@@ -36,6 +37,7 @@ import {
   type VaultItemMetadata,
 } from "@pateat/contracts";
 import { domainKey } from "@risu729/recludat-provider";
+import type { Aside } from "../../observation/extract-types";
 import { firstReadiness, loginReadiness, type InPlaceNext, type LoginReadiness } from "../wire";
 import { type LiveSiteCandidate } from "../../vault/site-candidates";
 import { type AskReason } from "../choice-wire";
@@ -240,12 +242,12 @@ export function acceptedObservation(
     readonly observation: unknown;
     readonly gap?: string | undefined;
     readonly gapDetail?: string | undefined;
-    readonly aside?: readonly string[] | undefined;
+    readonly aside?: readonly Aside[] | undefined;
     readonly codeSent?: true | undefined;
   },
   expected: { readonly origin: string; readonly path: string; readonly list?: boolean },
 ):
-  | { observation: LoginObservation; aside: readonly string[]; codeSent: boolean }
+  | { observation: LoginObservation; aside: readonly Aside[]; codeSent: boolean }
   | { detail: string } {
   const parsed = v.safeParse(loginObservationSchema, described.observation);
   if (!parsed.success) return { detail: "invalid-observation" };
@@ -564,6 +566,21 @@ export const autoSubmitted = (recipe: LoginRecipe, metadata: LoginAttemptMetadat
 
 export const stepTargets = (step: LoginStep) =>
   step.kind === "fill" ? step.fields.map((field) => field.target) : [step.target];
+
+/**
+ * The request for a judged page's description, with the fields `recipe` locates by its
+ * sign-in form, which the page may still show (ADR 0037 amendment of 2026-12-25).
+ */
+export function judgedPage(recipe: LoginRecipe) {
+  const known = routeFillTargets(recipe, "password").filter(
+    (target) => target.by === "password-form-field",
+  );
+  return {
+    type: "login.extract" as const,
+    page: "signed-in" as const,
+    ...(known.length ? { known: known.slice(0, 24) } : {}),
+  };
+}
 
 /**
  * The name of the layout a login runs (ADR 0060) and, for a chooser login (ADR 0028), the

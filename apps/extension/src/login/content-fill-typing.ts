@@ -14,7 +14,16 @@ import { typeSplit } from "./content-split-identifier";
 import { typeCharacters } from "./content-characters";
 import { chooseFor } from "../page/choice-radio";
 import { sentCodeTyped } from "./content-sent-code";
-import { pagePath, matches, takes, type Control, isOnly, stillAsks, enter } from "./content-dom";
+import {
+  pagePath,
+  matches,
+  takes,
+  type Control,
+  isOnly,
+  stillNames,
+  stillAsks,
+  enter,
+} from "./content-dom";
 import type { NativeStep } from "./content-native-step";
 import type { FillForm, FillShape, FillStep, FillValue } from "./content-fill-form";
 
@@ -211,9 +220,7 @@ export async function typeField(
       if (!passiveCurrent()) return "form-changed";
       if (operation.signInFill && !untouched(window, all)) return "field-changed";
       if (pagePath() !== step.path) return "page-changed";
-      const now = matches(field.target);
-      return now.length !== 1 ||
-        now[0] !== input ||
+      return !stillNames(field.target, input) ||
         !usable(input, index) ||
         formOf(input) !== form ||
         !accepts(input, index, value.secret) ||

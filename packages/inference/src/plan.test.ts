@@ -304,6 +304,55 @@ describe("a button's text within the sign-in form (ADR 0072 amendment of 2026-11
   });
 });
 
+describe("a password input located by its sign-in form (ADR 0037 amendment of 2026-12-25)", () => {
+  const only = { by: "password-form-field", value: "password", button: "Log in" } as const;
+
+  it("is filled as such, and never taken for the action or the account switch", () => {
+    const page = {
+      ...observation,
+      candidates: observation.candidates.map((entry) =>
+        entry.id === "password" ? { ...entry, target: only } : entry,
+      ),
+    };
+    const fields = [
+      { slot: "username", candidate: "user" },
+      { slot: "password", candidate: "password" },
+    ];
+    const result = validatePagePlan(page, slots, { fields, action });
+    if (!result.ok) throw new Error(result.reason);
+    expect(result.plan.steps[0]).toMatchObject({
+      kind: "fill",
+      fields: [{ slot: "username" }, { slot: "password", target: only }],
+    });
+    // The button that acts must be one of the form's own, whose text the locator holds:
+    // neither Enter nor a button beside the form.
+    const grouped = (secret: Candidate["target"]) => ({
+      ...page,
+      candidates: [
+        input("user", { group: "f" }),
+        input("password", { role: "password", group: "f", target: secret }),
+        input("login", { role: "button" }),
+      ],
+    });
+    for (const candidate of ["password", "login"]) {
+      const plan = { fields, action: { ...action, candidate } };
+      expect(validatePagePlan(grouped({ by: "id", value: "pw" }), slots, plan).ok).toBe(true);
+      expect(validatePagePlan(grouped(only), slots, plan)).toEqual({
+        ok: false,
+        reason: "incompatible-role",
+      });
+    }
+    const other: Candidate = { id: "other", role: "button", target: only };
+    expect(
+      validatePagePlan({ ...page, candidates: [...page.candidates, other] }, slots, {
+        fields,
+        action,
+        accountSwitch: "other",
+      }),
+    ).toEqual({ ok: false, reason: "incompatible-role" });
+  });
+});
+
 describe("a field on the page's software keyboard (ADR 0067)", () => {
   it("is filled with the keypad the observation names, which the model never gives", () => {
     const keypad = { by: "id", value: "soft-keys" } as const;

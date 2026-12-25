@@ -122,6 +122,8 @@ export const ja = {
   "A login in another tab did not go through.": "別のタブでのログインが完了しませんでした。",
   "The last login in this tab did not go through.":
     "このタブでの前回のログインは完了しませんでした。",
+  "This site did not accept this item's password before, so Pateat only fills it. Choose the account to log in with it.":
+    "以前このサイトがこのアイテムのパスワードを受け付けなかったため、入力だけします。アカウントを選ぶとログインします。",
   "The last login on this site stopped in this tab.":
     "このタブでのこのサイトへの前回のログインは中断されました。",
   "Another tab's login to this site is running or did not succeed. Close that tab, or wait up to 10 minutes.":
@@ -452,6 +454,8 @@ export const ja = {
   "Pateat: asking the AI…": "Pateat：AI に問い合わせています…",
   "Pateat: the last login in this tab did not go through. Click to choose an account.":
     "Pateat：このタブでの前回のログインは完了しませんでした。クリックしてアカウントを選んでください。",
+  "Pateat: this site did not accept this item's password before, so it is only filled. Click to log in with it.":
+    "Pateat：以前このサイトがこのアイテムのパスワードを受け付けなかったため、入力だけします。クリックするとこのアカウントでログインできます。",
   "Pateat: the last login on this site stopped in this tab. Click to choose an account.":
     "Pateat：このタブでのこのサイトへの前回のログインは中断されました。クリックしてアカウントを選んでください。",
   "Pateat: {{count}} accounts match this page. Click to choose one.":

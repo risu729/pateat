@@ -313,14 +313,14 @@ function slotOf(node: Element | Text): HTMLSlotElement | null {
 }
 
 /**
- * The parent of `element` in the flat tree, as the page renders it: the slot of a shadow
+ * The parent of `node` in the flat tree, as the page renders it: the slot of a shadow
  * tree on its parent that shows it, open or closed ({@link slotOf}), else its parent
  * element, or for the top of a shadow tree, its host ({@link composedParent}). A slot is
  * of `display: contents` unless styled otherwise, so the elements around it place, clip
  * and draw what it shows.
  */
-export const flatParent = (element: Element): Element | null =>
-  slotOf(element) ?? composedParent(element);
+export const flatParent = (node: Element | Text): Element | null =>
+  slotOf(node) ?? composedParent(node);
 
 /**
  * `ancestor.contains(node)` in the flat tree, as the page renders it: a node of a shadow

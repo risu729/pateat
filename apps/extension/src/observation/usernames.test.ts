@@ -516,6 +516,56 @@ describe("withoutUsernames", () => {
   });
 });
 
+describe("a field named by its place in the sign-in form (ADR 0037)", () => {
+  it("refuses a page whose texts in the locator show the username, not one for its own word", () => {
+    const shown = (text: string, button = "Log in") =>
+      observation({
+        candidates: [
+          {
+            id: "c1",
+            role: "password",
+            target: { by: "password-form-field", value: "password", button, text },
+          },
+          { id: "c2", role: "button", target: { by: "id", value: "go" }, label: "Log in" },
+        ],
+      });
+    const page = shown("Your secret");
+    expect(hidden(page, ["password"]).candidates).toEqual(page.candidates);
+    for (const other of [shown("Password of risu729"), shown("Password", "Log in as risu729")])
+      expect(withoutUsernames(other, ["risu729"])).toEqual({ ok: false, reason: "username-shown" });
+  });
+
+  it("names it by the value holding a hash where the page shows the username", () => {
+    const described = (name: string) => {
+      document.body.innerHTML = `<h1>Hi taroyama</h1><form><input id="user">
+        <input name="${name}" type="password"><button id="go">Log in</button></form>`;
+      const login = extractLoginObservation();
+      document.body.innerHTML = "";
+      if (!login.ok) throw new Error(login.reason);
+      return (usernames: string[]) =>
+        withoutUsernames(login.observation, usernames, undefined, login.aside);
+    };
+    const uuid = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    const page = described(`fxb.${uuid}.Value`);
+    const password = (usernames: string[]) => {
+      const result = page(usernames);
+      return result.ok && result.observation.candidates[1]!.target;
+    };
+    expect(password(["taroyama"])).toEqual({ by: "name", value: `fxb.${uuid}.Value` });
+    expect(password(["hanako"])).toEqual({
+      by: "password-form-field",
+      value: "password",
+      button: "Log in",
+      text: "Hi taroyama",
+    });
+    // Refused when that value shows it too.
+    expect(described(`taroyama.${uuid}`)(["taroyama"])).toEqual({
+      ok: false,
+      reason: "username-shown",
+    });
+  });
+});
+
 describe("pathShowsUsername (ADR 0028, owner 2026-10-12 19:45 UTC)", () => {
   it("finds a username in a path segment, as withoutUsernames refuses it", () => {
     expect(pathShowsUsername("/risu729/pateat/pull/1", ["risu729"])).toBe(true);

@@ -28,6 +28,7 @@ import {
   type LoginReadiness,
 } from "../wire";
 import { emailUsername, namesUsername } from "../../page/account-list";
+import type { Aside } from "../../observation/extract-types";
 import { pathShowsUsername, withoutUsernames } from "../../observation/usernames";
 import { loginUsernameFieldId, type PageUsernameRead } from "../vault";
 import {
@@ -705,7 +706,7 @@ export function hideUsernames(
   observation: LoginObservation,
   usernames: string[] | undefined,
   live: LiveDocument,
-  aside: readonly string[] = [],
+  aside: readonly Aside[] = [],
 ): { observation: LoginObservation } | { reason: string } {
   if (!usernames) return { reason: "username-unread" };
   const hidden = withoutUsernames(observation, usernames, rawPath(live), aside);

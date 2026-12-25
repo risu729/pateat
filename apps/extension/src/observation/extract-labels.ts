@@ -35,10 +35,21 @@ export const liveRegions = [
 ].join(", ");
 
 /**
+ * The IDs of the elements a control names whose text may echo the value the user typed, as an
+ * error message does: those of its `aria-errormessage`, and with `aria-invalid="true"` those
+ * of its description too.
+ */
+export const echoIds = (control: Element) => [
+  ...idList(control, "aria-errormessage"),
+  ...(control.getAttribute("aria-invalid")?.trim().toLowerCase() === "true"
+    ? idList(control, "aria-describedby")
+    : []),
+];
+
+/**
  * A field's `aria-describedby` text, such as a hint that it takes three digits. Error
- * messages can echo the value the user typed, so a field marked `aria-invalid="true"`
- * gets none, and an element its `aria-errormessage` names or a live region, around the
- * description or inside it, never counts.
+ * messages can echo the value the user typed, so an element that may hold one
+ * ({@link echoIds}) or a live region, around the description or inside it, never counts.
  * Text that repeats the label is left out.
  */
 export function fieldDescription(
@@ -46,8 +57,7 @@ export function fieldDescription(
   label: string | undefined,
   keys?: ReadonlySet<Element>,
 ) {
-  if (input.getAttribute("aria-invalid")?.trim().toLowerCase() === "true") return undefined;
-  const errors = new Set(idList(input, "aria-errormessage"));
+  const errors = new Set(echoIds(input));
   const text = referencedText(
     input,
     idList(input, "aria-describedby").filter((id) => !errors.has(id)),

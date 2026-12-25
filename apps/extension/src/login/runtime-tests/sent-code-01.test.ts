@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { parseLoginRecipe } from "@pateat/contracts";
+import { parseLoginRecipe, type LoginRecipe } from "@pateat/contracts";
 import type { CodeWaitHandle, CodeWaitResult, CodeWaits } from "../../service/code-waits";
+import type { LoginGeneration } from "../runtime/deps";
 import type { LoginReport } from "../runtime/report";
 const fake = await vi.hoisted(async () => (await import("./browser-fake")).createBrowserFake());
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
@@ -34,6 +35,9 @@ describe("codes sent to the person (ADR 0092)", () => {
     fake.state.present = new Set(["password", "login"]);
     fake.state.unusable = new Set();
     fake.state.codeSent = new Set(["code"]);
+    fake.state.appCode = new Set();
+    fake.state.refusedCode = new Set();
+    fake.state.signs = undefined;
     fake.state.unobservable = new Set();
     fake.state.disabled = new Set();
     fake.state.awaited = { ok: true };
@@ -282,6 +286,246 @@ describe("codes sent to the person (ADR 0092)", () => {
     expect(waits.removeCodeWait).toHaveBeenCalledWith(handle);
     expect(waits.ackCodeWait).not.toHaveBeenCalled();
   }, 10_000);
+
+  // Vercel's one input takes the mailed code, then the authenticator app's, on one path (#2292).
+  describe("an authenticator app's code asked for after the sent one, in the same input", () => {
+    const { target: _button, ...typed } = sentHandler;
+    const { channel: _channel, ...appHandler } = { ...typed, kind: "totp" as const };
+    const recipeWith = (handlers: unknown[]) =>
+      parseLoginRecipe({ ...unlearned, completion: home, handlers });
+    /** The page after each code: the app's question, then the signed-in page. */
+    const asksApp = (after = toHome) => {
+      fake.state.onExecute = async (message) => {
+        const { step } = message["operation"] as { step: { kind: string; path: string } };
+        const slot = (message["values"] as { slot: string }[] | undefined)?.[0]?.slot;
+        if (step.kind === "click") {
+          fake.state.observedPath = toCode.path;
+          fake.state.present = new Set(["code"]);
+        } else if (slot === "sent-code") {
+          fake.state.codeSent = new Set();
+          fake.state.appCode = new Set(["code"]);
+        } else if (slot === "totp") {
+          fake.state.observedPath = after.path;
+          fake.state.present = new Set(after.present);
+          fake.state.extracted = { "signed-in": after.extracted };
+        }
+      };
+    };
+    const start = (known: LoginRecipe, generation?: LoginGeneration) => {
+      const report = vi.fn<(report: LoginReport) => void>();
+      const h = harness(
+        {},
+        {
+          passkeys: noPasskey,
+          report,
+          codeWaits: codeWaits().waits,
+          ...(generation ? { generation } : {}),
+        },
+      );
+      const original = h.store.handle.getMockImplementation()!;
+      h.store.handle.mockImplementation(async () => {
+        const response = await original();
+        if (response.ok)
+          response.catalog.connections[0]!.items[0]!.fields.push({
+            id: "login.totp-code",
+            label: "Verification code",
+            name: null,
+            kind: "otp",
+          } as never);
+        return response;
+      });
+      h.fields.mockImplementation(async ({ fieldId }) =>
+        fieldId === "login.totp-code" ? "012345" : "synthetic-secret",
+      );
+      h.recipes.recipe.mockResolvedValue(known);
+      return { h, report };
+    };
+
+    it("types both, one after the other", async () => {
+      asksApp();
+      const { h, report } = start(recipeWith([typed, appHandler]));
+      expect(await h.hello()).toEqual({ ok: true });
+      await vi.waitFor(() => expect(status()).toMatchObject([{ state: "authenticated" }]), {
+        timeout: 6_000,
+      });
+      expect(codeFills()).toHaveLength(1);
+      expect(codeFills("totp")).toEqual([{ slot: "totp", value: "012345", secret: "otp" }]);
+      expect(handlerReports(report)).toEqual([
+        [0, "sent-code", "entered"],
+        [1, "totp", "entered"],
+      ]);
+    }, 10_000);
+
+    it("has the app's page judged at once and types with the handler it learns", async () => {
+      vi.useFakeTimers();
+      asksApp();
+      const known = recipeWith([typed]);
+      const learned = parseLoginRecipe({ ...known, revision: 2, handlers: [typed, appHandler] });
+      const judge = vi.fn<LoginGeneration["judge"]>(async (...args) => {
+        args[4]?.();
+        return { verdict: "challenge", recipe: learned };
+      });
+      fake.state.signs = () => ({
+        password: false,
+        code: true,
+        captcha: false,
+        invalid: false,
+        alert: false,
+        username: false,
+      });
+      fake.state.extracted = {
+        "signed-in": {
+          ok: true,
+          observation: {
+            version: 1,
+            origin,
+            path: toCode.path,
+            language: "en",
+            complete: true,
+            headings: ["Verify Your Identity"],
+            nearCode: ["Enter the 6-digit code from your authenticator app."],
+            candidates: [
+              {
+                id: "c1",
+                role: "text",
+                target: target("code"),
+                autocomplete: "one-time-code",
+                inputMode: "numeric",
+              },
+            ],
+          },
+        },
+      };
+      const { h, report } = start(known, {
+        available: vi.fn<LoginGeneration["available"]>(async () => true),
+        generate: vi.fn<LoginGeneration["generate"]>(),
+        generateEntry: vi.fn<LoginGeneration["generateEntry"]>(),
+        judge,
+        slotFields: vi.fn<LoginGeneration["slotFields"]>(async () => undefined),
+      });
+      expect(await h.hello()).toEqual({ ok: true });
+      await until(() => codeFills().length === 1);
+      const typedAt = Date.now();
+      await until(() => codeFills("totp").length === 1);
+      // The button of a sent code's page is otherwise held for minutes while it shows.
+      expect(Date.now() - typedAt).toBeLessThan(30_000);
+      expect(judge).toHaveBeenCalledTimes(1);
+      expect(handlerReports(report)).toEqual([
+        [0, "sent-code", "entered"],
+        [1, "totp", "entered"],
+      ]);
+    });
+
+    it.each([
+      ["names no authenticator app", { appCode: [] }],
+      // "Incorrect code. You can also enter a code from your authenticator app."
+      ["says the code was refused and offers the app's", { refusedCode: ["code"] }],
+    ])("still holds a sent code's page that %s", async (_, state) => {
+      vi.useFakeTimers();
+      asksApp();
+      const swap = fake.state.onExecute!;
+      fake.state.onExecute = async (...args) => {
+        await swap(...args);
+        for (const [name, values] of Object.entries(state))
+          fake.state[name as "appCode" | "refusedCode"] = new Set(values);
+      };
+      const { h, report } = start(recipeWith([typed, appHandler]));
+      expect(await h.hello()).toEqual({ ok: true });
+      await until(settled("watching"));
+      expect(codeFills()).toHaveLength(1);
+      expect(codeFills("totp")).toEqual([]);
+      expect(handlerReports(report)[0]).toEqual([0, "sent-code", "entered"]);
+    });
+
+    it("types no app's code once the refusal of the sent one is gone", async () => {
+      vi.useFakeTimers();
+      asksApp();
+      const swap = fake.state.onExecute!;
+      fake.state.onExecute = async (...args) => {
+        await swap(...args);
+        fake.state.refusedCode = new Set(["code"]);
+        setTimeout(() => {
+          fake.state.refusedCode = new Set();
+        }, 5_000);
+      };
+      const { h } = start(recipeWith([typed, appHandler]));
+      expect(await h.hello()).toEqual({ ok: true });
+      await until(settled("watching"));
+      expect(fake.state.refusedCode.size).toBe(0);
+      expect(codeFills()).toHaveLength(1);
+      expect(codeFills("totp")).toEqual([]);
+    });
+
+    it.each([
+      ["refuses the sent code beside the app's", ["code"], ["code"]],
+      ["does not name the app", [], []],
+    ])("types no app's code in a new document that %s", async (_, appCode, refusedCode) => {
+      vi.useFakeTimers();
+      asksApp();
+      const swap = fake.state.onExecute!;
+      fake.state.onExecute = async (...args) => {
+        await swap(...args);
+        if (!codeFills().length) return;
+        fake.state.appCode = new Set(appCode);
+        fake.state.refusedCode = new Set(refusedCode);
+      };
+      const { h, report } = start(recipeWith([typed, appHandler]));
+      expect(await h.hello()).toEqual({ ok: true });
+      await until(() => codeFills().length === 1);
+      await h.hello({ ...sender, documentId: "document-2" });
+      await until(settled("watching"));
+      expect(codeFills("totp")).toEqual([]);
+      expect(handlerReports(report).filter(([, kind]) => kind === "totp")).toEqual([]);
+    });
+
+    it("goes on where the sent code's page has a button both pages show", async () => {
+      asksApp();
+      const swap = fake.state.onExecute!;
+      fake.state.onExecute = async (...args) => {
+        const { step } = args[0]["operation"] as {
+          step: { kind: string; target?: { value: string } };
+        };
+        const confirms = step.kind === "click" && step.target?.value === "confirm";
+        const slot = (args[0]["values"] as { slot: string }[] | undefined)?.[0]?.slot;
+        if (step.kind === "click" && !confirms) {
+          await swap(...args);
+          fake.state.present = new Set(["code", "confirm"]);
+        } else if (confirms && fake.state.codeSent.has("code")) {
+          fake.state.codeSent = new Set();
+          fake.state.appCode = new Set(["code"]);
+        } else if (confirms) {
+          fake.state.observedPath = toHome.path;
+          fake.state.present = new Set(toHome.present);
+          fake.state.extracted = { "signed-in": toHome.extracted };
+        } else if (slot === "sent-code") expect(fake.state.appCode.size).toBe(0);
+      };
+      const { h, report } = start(
+        recipeWith([sentHandler, { ...appHandler, target: target("confirm") }]),
+      );
+      expect(await h.hello()).toEqual({ ok: true });
+      await vi.waitFor(() => expect(status()).toMatchObject([{ state: "authenticated" }]), {
+        timeout: 8_000,
+      });
+      expect(clicks("confirm")).toBe(2);
+      expect(handlerReports(report)).toEqual([
+        [0, "sent-code", "entered"],
+        [1, "totp", "entered"],
+      ]);
+    }, 10_000);
+
+    it("types no second code when the app's page shows again", async () => {
+      vi.useFakeTimers();
+      asksApp({ ...toCode, present: ["code"], extracted: undefined as never });
+      const { h, report } = start(recipeWith([typed, appHandler]));
+      expect(await h.hello()).toEqual({ ok: true });
+      await until(settled("watching"));
+      expect(codeFills()).toHaveLength(1);
+      expect(codeFills("totp")).toHaveLength(1);
+      expect(handlerReports(report).filter(([, , outcome]) => outcome === "entered")).toHaveLength(
+        2,
+      );
+    });
+  });
 
   it("registers the wait on the code page when none could be before the click", async () => {
     onClick({ login: toCode, confirm: toHome });

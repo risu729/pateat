@@ -193,20 +193,44 @@ export const loginCodeBoxesTargetSchema = v.strictObject({
   value: v.picklist(["4", "5", "6", "7", "8"]),
 });
 /**
+ * A field locator by the sign-in form it was learned in (ADR 0037 amendment of 2026-12-25),
+ * for a field that nothing lasting names, as Bic Camera's two, whose `name`s are other random
+ * values on every load. `password` is the page's one shown `<input type="password">`, and
+ * `account` the one shown input to type text in of the same `<form>`, of type text, email or
+ * tel. It names the field only while the form reads as it did then: `button` is the text of
+ * all the form's shown buttons, and `text` what the page says of the field, with the heading
+ * before it, absent when it says nothing, so the same form for a new password, a sign-up or
+ * another task is not found. `alone` says that the password input was the form's only field
+ * to type in, and is absent for `account`. Only a route's fills, waits and checks and a signed-in marker's
+ * `absent` elements use it, never a click: Enter is for a form that shows no button (ADR
+ * 0064), and then `button` would not say what the form does.
+ */
+export const loginPasswordFormFieldTargetSchema = v.strictObject({
+  by: v.literal("password-form-field"),
+  value: v.picklist(["account", "password"]),
+  button: loginTextTargetSchema.entries.value,
+  text: v.optional(loginTextTargetSchema.entries.value),
+  alone: v.optional(v.literal(true)),
+});
+/**
  * A locator a fill names its field by: an attribute one, the field's visible name, its
- * name within the sign-in form, or a split code's boxes for a code handler's fill alone.
+ * name within or its place in the sign-in form, or a split code's boxes for a code handler's
+ * fill alone.
  */
 export const loginFieldTargetSchema = v.variant("by", [
   ...loginAttributeTargetSchema.options,
   loginLabelTargetSchema,
   loginPasswordFormNameTargetSchema,
+  loginPasswordFormFieldTargetSchema,
   loginCodeBoxesTargetSchema,
 ]);
 /**
  * An allowlisted element locator; recipes cannot supply CSS, code, URLs or values. A recipe
  * uses an accessible-name locator only for a `password` handler's button or a route step's
- * click, a button's text within the sign-in form only for a route step's click, and a
- * split code's boxes only for a `totp` or `sent-code` handler's code field.
+ * click, a button's text within the sign-in form only for a route step's click, a field's
+ * place in that form only for a route step other than a click and for a marker's `absent`
+ * elements, and a split code's boxes only for a `totp` or `sent-code` handler's code
+ * field.
  */
 export const loginTargetSchema = v.variant("by", [
   ...loginAttributeTargetSchema.options,
@@ -215,6 +239,7 @@ export const loginTargetSchema = v.variant("by", [
   loginAccessibleNameTargetSchema,
   loginPasswordFormNameTargetSchema,
   loginPasswordFormTextTargetSchema,
+  loginPasswordFormFieldTargetSchema,
   loginCodeBoxesTargetSchema,
 ]);
 /**
@@ -368,6 +393,10 @@ export const loginStepSchema = v.variant("kind", [
       "Enter is pressed in a field, and a click layer is located by an attribute",
     ),
     v.check(
+      (step) => step.target.by !== "password-form-field",
+      "A field named by its place in the sign-in form is never clicked, nor Enter pressed in it",
+    ),
+    v.check(
       (step) => step.press === undefined || step.shows === undefined,
       "Enter is never pressed in a click layer",
     ),
@@ -391,6 +420,15 @@ export const loginStepSchema = v.variant("kind", [
     present: v.boolean(),
   }),
 ]);
+/**
+ * Whether a fill types into no field but a password input located by its form
+ * ({@link isLonePassword}), beside at most a code.
+ */
+export const fillsLonePassword = (
+  step: Extract<v.InferOutput<typeof loginStepSchema>, { kind: "fill" }>,
+): boolean =>
+  step.fields.some((field) => isLonePassword(field.target)) &&
+  step.fields.every((field) => isLonePassword(field.target) || field.slot === "totp");
 export const stepTargetCount = (step: v.InferOutput<typeof loginStepSchema>) =>
   step.kind === "fill" ? step.fields.length : 1;
 /**
@@ -411,23 +449,41 @@ export const isLoginTarget = (target: LoginMarkerTarget): target is LoginTarget 
  * `password` handler's button: neither a link's path (ADR 0029) nor an accessible name
  * (ADR 0048 amendment of 2026-10-19), which a route step's click alone may also use
  * (ADR 0048 amendment of 2026-10-23), nor a button's text within the sign-in form, which
- * only a route step's click uses (ADR 0072 amendment of 2026-11-17), nor a split code's
- * boxes, which only a code handler's field uses (ADR 0027 amendment of 2026-12-25).
+ * only a route step's click uses (ADR 0072 amendment of 2026-11-17), nor a field's
+ * place in that form, which only a route's own fields use (ADR 0037 amendment of 2026-12-25),
+ * nor a split code's boxes, which only a code handler's field uses (ADR 0027 amendment of
+ * 2026-12-25).
  */
 export const isStepTarget = (
   target: LoginMarkerTarget,
 ): target is Exclude<
   LoginTarget,
-  { by: "accessible-name" | "password-form-text" | "code-boxes" }
+  { by: "accessible-name" | "password-form-text" | "password-form-field" | "code-boxes" }
 > =>
   target.by !== "href" &&
   target.by !== "accessible-name" &&
   target.by !== "password-form-text" &&
+  target.by !== "password-form-field" &&
   target.by !== "code-boxes";
-/** Whether two locators name the same element: the same kind and value, in the same hosts. */
+/**
+ * Whether a locator names a password input by its form alone (ADR 0037 amendment of
+ * 2026-12-25), which another page of the path that asks for a password in the same words also
+ * shows, so no login starts at it.
+ */
+export const isLonePassword = (target: LoginMarkerTarget): boolean =>
+  target.by === "password-form-field" && target.value === "password";
+/**
+ * Whether two locators name the same element: the same kind and value, in the same hosts and
+ * with the same words of the sign-in form.
+ */
 export const sameLoginTarget = (left: LoginMarkerTarget, right: LoginMarkerTarget) =>
   left.by === right.by &&
   left.value === right.value &&
+  (left.by !== "password-form-field" ||
+    (right.by === "password-form-field" &&
+      left.button === right.button &&
+      left.text === right.text &&
+      left.alone === right.alone)) &&
   sameHosts(
     "within" in left ? left.within : undefined,
     "within" in right ? right.within : undefined,
@@ -438,11 +494,19 @@ const sameHosts = (left?: LoginHostChain, right?: LoginHostChain) =>
     (host, index) => host.by === right![index]!.by && host.value === right![index]!.value,
   );
 export type LoginHostChain = v.InferOutput<typeof loginHostChainSchema>;
-/** A locator's value and the values of the hosts it looks inside (ADR 0070). */
-export const targetValues = (target: LoginMarkerTarget): string[] => [
-  target.value,
-  ...("within" in target ? (target.within ?? []) : []).map((host) => host.value),
-];
+/**
+ * What the page itself writes in a locator that names its element: its value and those of the
+ * hosts it looks inside (ADR 0070), or the text of a field located by its sign-in form.
+ */
+export const targetValues = (target: LoginMarkerTarget): string[] =>
+  target.by === "password-form-field"
+    ? target.text === undefined
+      ? []
+      : [target.text]
+    : [
+        target.value,
+        ...("within" in target ? (target.within ?? []) : []).map((host) => host.value),
+      ];
 export type LoginAttributeTarget = v.InferOutput<typeof loginAttributeTargetSchema>;
 export type LoginFieldTarget = v.InferOutput<typeof loginFieldTargetSchema>;
 export type LoginKeypadTarget = v.InferOutput<typeof loginKeypadTargetSchema>;

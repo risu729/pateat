@@ -14,6 +14,8 @@ import {
   methodUsed,
   loadMethods,
   openMethods,
+  passwordBesideSso,
+  passwordUsed,
   restoreMethods,
   takeMethods,
 } from "./methods";
@@ -252,6 +254,31 @@ describe("sign-in methods of a login (ADR 0055, amended 2026-11-18)", () => {
     expect(takeMethods(rt, ended("b", "password"))).toMatchObject({ used: "none" });
     // One whose record is gone, or ended, is not restored.
     expect(takeMethods(rt, ended("ended", "password"))).toBeUndefined();
+  });
+
+  it("remembers after a worker's stop which revision's password it submitted beside SSO", async () => {
+    session.clear();
+    const stopped = runtime();
+    openMethods(stopped.rt, "a", ["sso", "password"], { passkeyPressed: true }, [], {
+      revisionDate: "2026-12-01T00:00:00Z",
+    });
+    expect(passwordBesideSso(stopped.rt, "a", 0)).toBeUndefined();
+    passwordUsed(stopped.rt, "a", 1);
+    openMethods(stopped.rt, "b", ["password"]);
+    passwordUsed(stopped.rt, "b", 0);
+    await vi.waitFor(() =>
+      expect(session.get("session:pateat.login-methods.v1")).toMatchObject([
+        { attemptId: "a", passwordAfter: 1 },
+        { attemptId: "b", passwordAfter: 0 },
+      ]),
+    );
+    const { rt } = runtime();
+    loadMethods(rt);
+    await restoreMethods(rt, new Set(["a", "b"]));
+    expect(passwordBesideSso(rt, "a", 1)).toEqual({ revisionDate: "2026-12-01T00:00:00Z" });
+    // Another handler was entered since.
+    expect(passwordBesideSso(rt, "a", 2)).toBeUndefined();
+    expect(passwordBesideSso(rt, "b", 0)).toBeUndefined();
   });
 
   it("names nothing for a login it does not keep", () => {

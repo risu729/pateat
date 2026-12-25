@@ -70,7 +70,9 @@ export type TargetState = v.InferOutput<typeof targetStateSchema>;
  * authenticator app as where its code comes from (`codeSourceOf` is `authenticator`): a
  * `totp` handler's code field entered while the login is watched, so a page the person
  * may still be typing a code into, or one that does not say, is left to them (same
- * amendment). `sent-code` takes an empty writable input whose page's words say its code was
+ * amendment). `next-app-code` takes the same input only where the page says of no code that
+ * it was refused (`codeRefused`): the page after a sent code's, in the input that took it (ADR
+ * 0027 amendment of 2026-12-25). `sent-code` takes an empty writable input whose page's words say its code was
  * sent, and `chosen-code` one whose page names no authenticator app, in a login that chose
  * on the page before where its code goes (`destinationChosen`, ADR 0092 and its amendment of
  * 2026-12-24). `code-destination` takes the button or link that goes on from a page that asks
@@ -99,6 +101,7 @@ export const targetRequirementSchema = v.picklist([
   "email-code-choice",
   "totp-code",
   "watched-totp-code",
+  "next-app-code",
   "sent-code",
   "chosen-code",
   "code-destination",
@@ -120,7 +123,8 @@ export type TargetRequirement = v.InferOutput<typeof targetRequirementSchema>;
  * or, with `totp-code`, a writable input whose page says its code was sent (`code-sent`);
  * or, with `watched-totp-code`, a writable input whose page does not name an authenticator
  * app (`code-sent` when it says the code was sent, `code-unnamed` otherwise) or that holds
- * a value (`code-typed`); or, with `sent-code`, a writable input whose page does not say
+ * a value (`code-typed`), and so with `next-app-code`, also when the page says a code was
+ * refused (`code-refused`); or, with `sent-code`, a writable input whose page does not say
  * its code was sent (`code-not-sent`) or that holds a value (`code-typed`), and so with
  * `chosen-code`; or, with `code-destination`, a page that asks for something else
  * (`code-task`), shows something else to fill or an amount (`code-beside`) or does not offer
@@ -149,6 +153,7 @@ export const targetCheckSchema = v.picklist([
   "code-unnamed",
   "code-typed",
   "code-not-sent",
+  "code-refused",
   "code-task",
   "code-beside",
   "code-destinations",

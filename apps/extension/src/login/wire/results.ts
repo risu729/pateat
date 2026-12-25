@@ -1,5 +1,10 @@
 import * as v from "valibot";
-import { CHARACTER_MEMBERS, listClickSchema, logoutTargetSchema } from "@pateat/contracts";
+import {
+  CHARACTER_MEMBERS,
+  listClickSchema,
+  loginFieldTargetSchema,
+  logoutTargetSchema,
+} from "@pateat/contracts";
 import { entryMisses, type ListMiss } from "../../page/account-list";
 import { alertMisses } from "../../page/sign-in-state";
 import { hostList, href, id, targetCheckSchema, targetStateSchema } from "./primitives";
@@ -41,6 +46,8 @@ export const charactersAnswerSchema = v.variant("ok", [
   }),
   v.strictObject({ ok: v.literal(false) }),
 ]);
+
+const candidateIdSchema = v.pipe(v.string(), v.regex(/^c\d{1,2}$/u));
 
 const listCount = v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(5000));
 const buttonFound = v.picklist(["none", "missing", "one", "many"]);
@@ -287,8 +294,18 @@ export const extractResultSchema = v.variant("ok", [
      * no item's authenticator code is offered for it (ADR 0027 amendment of 2026-12-24).
      */
     codeSent: v.optional(v.literal(true)),
-    /** The candidates that are script buttons outside every form (`ObservationResult`). */
-    aside: v.optional(v.pipe(v.array(v.pipe(v.string(), v.regex(/^c\d{1,2}$/u))), v.maxLength(48))),
+    /** What to do with a candidate whose locator shows a username (`Aside`). */
+    aside: v.optional(
+      v.pipe(
+        v.array(
+          v.union([
+            candidateIdSchema,
+            v.strictObject({ id: candidateIdSchema, target: loginFieldTargetSchema }),
+          ]),
+        ),
+        v.maxLength(48),
+      ),
+    ),
     /**
      * A signed-in page's description left out a disabled field that may not be a sign-in
      * field: only `signed-in` completes the page (ADR 0029).

@@ -121,6 +121,8 @@ export const en = {
   "A login in another tab did not go through.": "A login in another tab did not go through.",
   "The last login in this tab did not go through.":
     "The last login in this tab did not go through.",
+  "This site did not accept this item's password before, so Pateat only fills it. Choose the account to log in with it.":
+    "This site did not accept this item's password before, so Pateat only fills it. Choose the account to log in with it.",
   "The last login on this site stopped in this tab.":
     "The last login on this site stopped in this tab.",
   "Another tab's login to this site is running or did not succeed. Close that tab, or wait up to 10 minutes.":
@@ -451,6 +453,8 @@ export const en = {
   "Pateat: asking the AI…": "Pateat: asking the AI…",
   "Pateat: the last login in this tab did not go through. Click to choose an account.":
     "Pateat: the last login in this tab did not go through. Click to choose an account.",
+  "Pateat: this site did not accept this item's password before, so it is only filled. Click to log in with it.":
+    "Pateat: this site did not accept this item's password before, so it is only filled. Click to log in with it.",
   "Pateat: the last login on this site stopped in this tab. Click to choose an account.":
     "Pateat: the last login on this site stopped in this tab. Click to choose an account.",
   "Pateat: {{count}} accounts match this page. Click to choose one.":

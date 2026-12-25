@@ -46,6 +46,7 @@ const states = {
   rejected: "rejected",
   "rejected-elsewhere": "rejected",
   "stopped-login": "stopped",
+  "password-refused": "rejected",
   "relogin-limit": "stopped",
   "one-time-pick": "stopped",
 } as const;

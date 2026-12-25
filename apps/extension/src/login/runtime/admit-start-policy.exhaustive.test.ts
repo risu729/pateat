@@ -62,6 +62,7 @@ describe("whether a page is filled while the tab asks for an account", () => {
     rejected: true,
     "rejected-elsewhere": true,
     "stopped-login": true,
+    "password-refused": true,
     "relogin-limit": false,
     "one-time-pick": false,
   };

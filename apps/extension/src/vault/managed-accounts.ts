@@ -44,7 +44,8 @@ export type AgentNotice = {
   site: string;
   /**
    * `choose_account`: several items match. `unknown_account`: the agent named an item this
-   * browser may not use. The others start no login whichever account is named.
+   * browser may not use. The others start no login whichever account is named, except after
+   * `rejected` for a password refused on an earlier visit (ADR 0085): another one may.
    */
   state: "choose_account" | "unknown_account" | "rejected" | "stopped" | "paused";
   accounts: { id: string; name: string; username: string | null }[];

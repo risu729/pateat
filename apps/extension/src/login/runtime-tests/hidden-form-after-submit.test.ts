@@ -81,6 +81,7 @@ describe("a sign-in form kept hidden after the submit (ADR 0029)", () => {
       {},
       {
         report,
+        username: chosen.slots.includes("username"),
         generation: {
           available: vi.fn<LoginGeneration["available"]>(async () => "sent"),
           generate: vi.fn<LoginGeneration["generate"]>(async () => ({
@@ -145,6 +146,34 @@ describe("a sign-in form kept hidden after the submit (ADR 0029)", () => {
     },
     10_000,
   );
+
+  it("asks for the judged page with the field the recipe locates by its form (ADR 0037)", async () => {
+    const field = { by: "password-form-field", value: "password", button: "Log in" } as const;
+    const { h, judge } = start(
+      parseLoginRecipe({
+        ...unmarked,
+        slots: ["username", ...unmarked.slots],
+        steps: unmarked.steps.map((step) =>
+          step.kind === "fill"
+            ? {
+                ...step,
+                fields: [
+                  { slot: "username", target: target("user") },
+                  { slot: "password", target: field },
+                ],
+              }
+            : step,
+        ),
+      }),
+    );
+    fake.state.present!.add("user");
+    signsIn(h, true);
+    expect(await h.hello()).toEqual({ ok: true });
+    await vi.waitFor(() => expect(judge).toHaveBeenCalledOnce(), { timeout: 6_000 });
+    expect(fake.state.messages).toContainEqual(
+      expect.objectContaining({ type: "login.extract", page: "signed-in", known: [field] }),
+    );
+  }, 10_000);
 
   it("completes on a marker whose field is only hidden in the new page, without the judge", async () => {
     const { h, judge } = start(marked);

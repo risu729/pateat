@@ -57,6 +57,35 @@ export function registerCompletionCases({
     });
   });
 
+  it("needs a password input located by its form gone on the recipe's path (ADR 0037)", () => {
+    const only = { by: "password-form-field", value: "password", button: "Log in" } as const;
+    const filled = {
+      ...recipe,
+      steps: recipe.steps.map((step) =>
+        step.kind === "fill"
+          ? {
+              ...step,
+              fields: step.fields.map((field) =>
+                field.slot === "pw" ? { ...field, target: only } : field,
+              ),
+            }
+          : step,
+      ),
+    };
+    const path = "/pw";
+    const learned = addCompletion(filled, { ...home, path }, target("logout"));
+    if (!learned.ok) throw new Error(learned.reason);
+    expect(learned.recipe.completion?.[0]?.absent).toContainEqual(only);
+    // A page that still shows that field is the login's, wherever it is.
+    expect(
+      addCompletion(
+        filled,
+        { ...home, candidates: [...home.candidates, candidate("p", only, "password")] },
+        target("logout"),
+      ),
+    ).toEqual({ ok: false, reason: "login-page" });
+  });
+
   it("refuses a page elsewhere that still shows a field a step fills", () => {
     // The form at /login posts to /session, which shows it again after a failure.
     const reposted = {

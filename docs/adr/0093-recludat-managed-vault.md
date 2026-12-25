@@ -202,7 +202,9 @@ details:
   not reported to the agent.
 - After a rejected password, a stopped login or two sign-ins in ten minutes, and
   on a paused site, the agent learns the reason but cannot start the login by
-  naming an account.
+  naming an account. Where the password was refused on an earlier visit
+  ([ADR 0085](0085-one-item-for-native-and-sso-login.md#amendment-2026-12-25-a-refused-password-is-not-sent-again)),
+  naming another account of the site starts that one's login.
 - Naming an account neither signs another one out nor chooses the account at an
   identity provider.
 

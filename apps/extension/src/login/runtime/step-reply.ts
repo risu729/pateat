@@ -1,6 +1,7 @@
 import * as v from "valibot";
 import { attemptPlan, awaitPerson, isDetailSlot, type LoginOperation } from "@pateat/contracts";
 import { executionResultSchema } from "../wire";
+import { passwordNotSubmitted } from "./failure";
 import { type Execution } from "./types";
 import { change } from "./attempt";
 import { codeStep, selfSubmitStep } from "./steps";
@@ -46,6 +47,13 @@ export function recordReply(
   if (press?.operationId === operation.operationId && reply?.ok) press.filled = true;
   else if (press && (press.operationId !== operation.operationId || reply))
     rt.keypadPresses.delete(run.metadata.id);
+  if (
+    operation.step.kind === "click" &&
+    reply?.ok === false &&
+    reply.mutation === "none" &&
+    !leftToPerson(reply, operation.step)
+  )
+    passwordNotSubmitted(rt, run, operation.operationId);
   // A click left to the person under a CAPTCHA is then observed as Pateat's own click.
   if (!reply || !(reply.ok || leftToPerson(reply, operation.step))) return;
   // Without the measurement the advance can only be confirmed on another path.

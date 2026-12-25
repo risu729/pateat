@@ -13,7 +13,7 @@ import { presence, presenceMiss } from "../observation/extract";
 import { authenticatorChoice } from "./authenticator-choice";
 import { codeDestination } from "./code-destination";
 import { emailCodeButton } from "./email-code-choice";
-import { codeFieldSource } from "./code-source";
+import { codeFieldSource, codeRefused } from "./code-source";
 import { fillWrote } from "./fill-edits";
 import { isClickLayer, showsStep } from "./overlaid-control";
 import { ownLabel } from "../observation/extract-labels";
@@ -204,14 +204,32 @@ function destinationCheck(document: Document, target: LoginMarkerTarget): Target
   const page = codeDestination(document, target);
   return page === undefined ? "not-clickable" : "miss" in page ? page.miss : "ok";
 }
-/** {@link findTargets}'s options: a code destination's control may be a link. */
-const withLinks = (
+/** What a field about to be filled must be. */
+const filling: ReadonlySet<TargetRequirement | undefined> = new Set([
+  "writable",
+  "described-writable",
+  "settable",
+] as const);
+/**
+ * The elements a target names for `require`: a code destination's control may be a link. A
+ * field located by its sign-in form needs the form's words only to be filled. Any other check
+ * asks whether the form is still there, and a failed sign-in adds a message beside the field
+ * or renames the button, so it takes whatever the form says; one that counts an input shown
+ * or not (`input`, `input-unless-…`) takes hidden ones too.
+ */
+const lookedUp = (
+  document: Document,
+  target: LoginMarkerTarget,
   require: TargetRequirement | undefined,
   options: { links?: boolean; hidden?: boolean },
 ) =>
-  require === "code-destination" || require === "shown-control"
-    ? { ...options, links: true }
-    : options;
+  findTargets(document, target, {
+    ...options,
+    ...(require === "code-destination" || require === "shown-control" ? { links: true } : {}),
+    ...(target.by === "password-form-field" && !filling.has(require)
+      ? { anyWords: true, hidden: options.hidden === true || require?.startsWith("input") === true }
+      : {}),
+  });
 /** Whether a target names its element by its accessible name, which a fragment link may be. */
 const byName = (target: LoginMarkerTarget) => target.by === "accessible-name";
 /** The input types one does not type text into. */
@@ -292,6 +310,8 @@ function passkeyControl(element: Element | undefined, target: LoginMarkerTarget)
  * `totp-code`, a writable input whose page does not say its code was sent,
  * {@link codeFieldSource}, ADR 0027 amendment of 2026-11-17; with `watched-totp-code`, an
  * empty writable input whose page names an authenticator app, same amendment; with
+ * `next-app-code`, one whose page also says of no code that it was refused ({@link codeRefused}),
+ * ADR 0027 amendment of 2026-12-25; with
  * `sent-code`, an empty writable input whose page says its code was sent, ADR 0092; with
  * `chosen-code`, one whose page names no authenticator app; with `code-destination`, the
  * control of a page that asks where to send a code and offers one address or number,
@@ -310,7 +330,7 @@ export function targetState(
   require?: TargetRequirement,
   options: { links?: boolean; hidden?: boolean } = {},
 ): TargetState {
-  const found = findTargets(document, target, withLinks(require, options));
+  const found = lookedUp(document, target, require, options);
   if (found.length !== 1) return found.length === 0 ? "missing" : "ambiguous";
   const [element] = found;
   const shown = element instanceof HTMLElement && visible(element);
@@ -336,11 +356,12 @@ export function targetState(
     (require === "email-code-choice" && emailCodeButton(document, target) !== element) ||
     (require === "passkey-button" && !passkeyControl(element, target)) ||
     (require === "totp-code" && !(writable(element) && codeFieldSource(element) !== "sent")) ||
-    (require === "watched-totp-code" &&
+    ((require === "watched-totp-code" || require === "next-app-code") &&
       !(
         writable(element) &&
         element.value === "" &&
-        codeFieldSource(element) === "authenticator"
+        codeFieldSource(element) === "authenticator" &&
+        !(require === "next-app-code" && codeRefused(element))
       )) ||
     (require === "sent-code" &&
       !(writable(element) && element.value === "" && codeFieldSource(element) === "sent")) ||
@@ -365,8 +386,9 @@ export function targetState(
  * disabled, read-only or no such control (`not-writable`, `not-clickable`); then, for a
  * `described-…` requirement, the first reason the page's description does not see it
  * ({@link presenceMiss}); for `totp-code`, a writable input whose page says its code was
- * sent (`code-sent`); for `watched-totp-code`, one whose page says so, one whose page names
- * no authenticator app (`code-unnamed`) or one that holds a value (`code-typed`); for
+ * sent (`code-sent`); for `watched-totp-code` and `next-app-code`, one whose page says so, one whose page
+ * names no authenticator app (`code-unnamed`) or one that holds a value (`code-typed`), and for
+ * the latter one whose page says a code was refused (`code-refused`); for
  * `sent-code`, one whose page does not say its code was sent (`code-not-sent`) or that holds
  * a value (`code-typed`), and for `chosen-code` one whose page names an authenticator app or
  * that holds a value; for `code-destination`, why the page is not one whose code Pateat sends
@@ -378,7 +400,7 @@ export function targetCheck(
   require?: TargetRequirement,
   options: { links?: boolean; hidden?: boolean } = {},
 ): TargetCheck {
-  const found = findTargets(document, target, withLinks(require, options));
+  const found = lookedUp(document, target, require, options);
   if (found.length === 0) return "missing";
   if (found.length > 1) return `matches-${Math.min(found.length, 9)}` as TargetCheck;
   if (targetState(document, target, require, options) === "unique") return "ok";
@@ -390,6 +412,7 @@ export function targetCheck(
     require === "settable" ||
     require === "totp-code" ||
     require === "watched-totp-code" ||
+    require === "next-app-code" ||
     require === "sent-code" ||
     require === "chosen-code";
   const clicking = require === "clickable" || require === "described-clickable";
@@ -403,10 +426,14 @@ export function targetCheck(
     return "not-writable";
   if (clicking && !clickable(element, { fragment })) return "not-clickable";
   if (require === "totp-code") return "code-sent";
-  if (require === "watched-totp-code" && element instanceof HTMLInputElement) {
+  if (
+    (require === "watched-totp-code" || require === "next-app-code") &&
+    element instanceof HTMLInputElement
+  ) {
     const source = codeFieldSource(element);
     if (source !== "authenticator") return source === "sent" ? "code-sent" : "code-unnamed";
-    return "code-typed";
+    if (element.value !== "") return "code-typed";
+    return require === "next-app-code" && codeRefused(element) ? "code-refused" : "unusable";
   }
   if (require === "sent-code" && element instanceof HTMLInputElement)
     return codeFieldSource(element) === "sent" ? "code-typed" : "code-not-sent";

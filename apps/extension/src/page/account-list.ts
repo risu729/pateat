@@ -1,5 +1,6 @@
 import type { LoginTarget } from "@pateat/contracts";
 import { fits, shownAccounts } from "./accounts";
+import { chromeSelector } from "./landmarks";
 import { findTargets } from "./targets";
 import {
   closestAcross,
@@ -15,8 +16,6 @@ import { collapseText, isButton, isScriptButton, renderedText, shown } from "./t
 
 /** Roles that make an element a list entry (ADR 0028). */
 const entryRoles = new Set(["button", "link", "option", "menuitem", "radio"]);
-/** Page chrome: an account menu there is a signed-in page's, not a list of accounts. */
-export const chromeSelector = "header, nav, [role='banner' i], [role='navigation' i]";
 /** What scopes a `footer` to its section, so it is no page footer (HTML-AAM), or a dialog. */
 const footerScope =
   "article, aside, main, nav, section, dialog, [role='main' i], [role='article' i], " +

@@ -1,4 +1,5 @@
 import {
+  isLoginTarget,
   loginObservationSchema,
   signsInWithPasskey,
   type LoginTarget,
@@ -16,7 +17,9 @@ import {
   readingPage,
 } from "../page/shadow";
 import { inPageChrome } from "../page/account-list";
+import { codeMarked } from "../page/target-state";
 import { clickLayers } from "../page/overlaid-control";
+import { passwordFormFieldTarget } from "../page/password-form-field";
 import { redactsPath } from "./path";
 import {
   buttonText,
@@ -28,7 +31,8 @@ import {
   modalOf,
   openModals,
 } from "../page/text";
-import type { ObservationGap, ObservationResult, Draft, Found } from "./extract-types";
+import { codeInput } from "../login/inputs";
+import type { Aside, ObservationGap, ObservationResult, Draft, Found } from "./extract-types";
 import { withGap, observe } from "./extract-observe";
 import { signOnTexts } from "./extract-sign-on-text";
 import { withSplitParts } from "./extract-split";
@@ -78,6 +82,9 @@ const keyLike = (text: string) =>
   [...text].length === 1 || /^\p{Number}+[^\p{Letter}\p{Number}]*\p{Letter}{0,5}$/u.test(text);
 
 const maxBeside = 4;
+
+/** The roles of the fields an account's identifier goes in. */
+const accountRoles: ReadonlySet<string> = new Set(["text", "email", "tel", "number"]);
 
 /**
  * An icon button that never submits a form on its own, such as the eye that shows the
@@ -234,7 +241,7 @@ function readLogin(
       }
       if (target.by === "label")
         return fieldName(field) === target.value && index.get("label")!.get(target.value) === 1;
-      if (target.by === "password-form-name") {
+      if (target.by === "password-form-name" || target.by === "password-form-field") {
         const found = findTargets(document, target);
         return found.length === 1 && found[0] === field;
       }
@@ -516,16 +523,44 @@ function readLogin(
     if (buttonMiss === undefined && loginForms.has(entry.form))
       buttonMiss = unlocatedButton(entry.draft.element, entry.form, kind, index, inModal);
   };
+  // Fields are located by their form only when the button that acts is in it, since the
+  // locator compares the form's own buttons: not one whose button follows it (`besideForm`),
+  // nor one Enter submits, perhaps beside an icon that shows the password.
+  const pressedForms = new Set(
+    found.flatMap((entry) =>
+      entry.kind === "candidate" &&
+      entry.draft.role === "button" &&
+      !iconButton(entry.draft.element, nearFields)
+        ? [entry.form]
+        : [],
+    ),
+  );
+  // On a page a login starts at, a password input is located by its form only beside a field
+  // for the account there, as no recipe may start at it alone, or with a code (ADR 0037
+  // amendment of 2026-12-25); one a recipe goes on to is.
+  const lonePassword = ({ form, draft }: (typeof required)[number]) =>
+    draft.role === "password" &&
+    !required.some(
+      (other) =>
+        other.form === form &&
+        other.draft.element instanceof HTMLInputElement &&
+        accountRoles.has(other.draft.role) &&
+        !codeInput(other.draft.element) &&
+        !codeMarked(other.draft.element) &&
+        !siteSearch(other.draft.element),
+    );
   // A login form's native button that nothing else names alone is named by its accessible
   // name, which a route step's click may press (ADR 0048 amendment of 2026-10-23), or
   // with `formText` by its text within the sign-in form (ADR 0072 amendment of
-  // 2026-11-17).
+  // 2026-11-17). `hashes` keeps the value that names a field located by its form without it,
+  // for a page that shows a username where the locator holds the page's words.
+  const hashes = new Map<Element, LoginTarget>();
   const located = (
     entries: typeof required,
     { optional = false, near = false, names = false, formText = false } = {},
   ) =>
     entries.flatMap((entry) => {
-      const target = locate(entry.draft.element, index, {
+      const options = {
         tokens,
         links: true,
         labels: true,
@@ -536,7 +571,16 @@ function readLogin(
           formlessControl(entry),
         names: names && entry.draft.role === "button" && loginForms.has(entry.form),
         formText: formText && entry.draft.role === "button" && loginForms.has(entry.form),
-      });
+      };
+      const byForm =
+        pressedForms.has(entry.form) && (known.length > 0 || !lonePassword(entry))
+          ? () => passwordFormFieldTarget(entry.draft.element)
+          : undefined;
+      const target = locate(entry.draft.element, index, { ...options, formField: byForm });
+      if (target?.by === "password-form-field") {
+        const other = locate(entry.draft.element, index, options);
+        if (other && isLoginTarget(other)) hashes.set(entry.draft.element, other);
+      }
       if (!target) unlocated = true;
       if (!target && !optional) {
         flaw(entry.form, unlocatedGap(entry.draft.role));
@@ -663,9 +707,11 @@ function readLogin(
   const observed = withGap(signOn ? withSignOnTexts(page, document) : page, finalGap);
   // `observe` sorted the chosen elements and numbered them in that order.
   const asides = new Set(named.map((entry) => entry.draft.element));
-  const aside = characters.chosen.flatMap((entry, at) =>
-    asides.has(entry.draft.element) ? [`c${at + 1}`] : [],
-  );
+  const aside = characters.chosen.flatMap(({ draft: { element } }, at): Aside[] => {
+    const id = `c${at + 1}`;
+    const target = hashes.get(element);
+    return asides.has(element) ? [id] : target ? [{ id, target }] : [];
+  });
   const result = observed.ok && aside.length ? { ...observed, aside } : observed;
   return result.ok && finalGap === "unlocated-button" && buttonMiss
     ? { ...result, gapDetail: buttonMiss }
