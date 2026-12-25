@@ -1359,16 +1359,20 @@ whose address is not HTTP(S), and left the choice to the person
 
 - **Such a link may be the RP's entry, as a button may.** A `javascript:`
   address says no more about where the press leads than a button's handler does,
-  so it counts as an entry with no known destination. Every rule for such a
-  button holds: it is pressed only as the one entry whose label names the mapped
-  IdP, as an entry a flow learned, or as the person's own choice, and the flow
-  goes on only once the tab reaches the mapped IdP.
+  so it counts as an entry with no known destination, and every rule for such a
+  button holds: which entry may be pressed, and what the flow accepts after the
+  press. A credential goes only to the mapped IdP's origin, as before.
 - **The address must stay the same** from the check to the press.
 - **It runs as a person's click does**, in the page's main world under the
   page's own policy, as every script link of a login does since
   [ADR 0051's amendment of 2026-11-21](0051-form-destinations-by-item-uri-match.md#amendment-2026-11-21-a-javascript-destination-runs-under-the-pages-policy).
 - **Still refused:** any other address that is not HTTP(S), as `data:`; a script
-  link for a new window; and a script link on the IdP's own pages.
+  link for a new window; a button inside a script link, whose click from the
+  extension would not run the address; and a script link on the IdP's own pages.
+- **Known limit:** where the page shows a password form, only that form's
+  controls and the links of the amendment about new tabs are read, so a script
+  link elsewhere on the page is not found. Mobile Suica keeps its form closed
+  until the person opens it.
 
 The agent chose this, not confirmed by the owner. Checked in Chromium with
 Mobile Suica's page as read on 2026-12-25

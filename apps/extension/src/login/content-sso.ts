@@ -6,7 +6,7 @@ import { pressable } from "../page/target-state";
 import { findTargets } from "../page/targets";
 import { closestAcross, queryAll } from "../page/shadow";
 import { pressPointer } from "../page/pointer-press";
-import { clickElement } from "../page/script-url-click";
+import { clickElement, runsScriptUrl } from "../page/script-url-click";
 import { isPasswordSignIn, isSignInLink, linkContext } from "../page/sign-in-link";
 import {
   extractSignedInObservation,
@@ -120,7 +120,8 @@ function inspected(
     )
       return { reason: "new-context" };
     const parsed = URL.parse(link.href);
-    if (entry && parsed?.protocol === "javascript:") script = parsed.href;
+    // A button inside such a link is the click's own control, which never runs the link's URL.
+    if (entry && parsed?.protocol === "javascript:" && runsScriptUrl(element)) script = parsed.href;
     else if (
       !parsed ||
       !["http:", "https:"].includes(parsed.protocol) ||

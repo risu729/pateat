@@ -145,6 +145,12 @@ describe("a provider link that runs a script (#2347)", () => {
     expect(started).not.toHaveBeenCalled();
   });
 
+  it("is refused for a button inside it, whose click would not run the link", async () => {
+    link().outerHTML = `<a href="${entryUrl}"><button>Continue with JRE ID</button></a>`;
+    const at: LoginTarget = { by: "text", value: "Continue with JRE ID" };
+    expect(await harness().inspect(at)).toEqual({ ok: false, reason: "unsafe-destination" });
+  });
+
   it("is refused where it opens another window", async () => {
     link().target = "_blank";
     expect(await harness().inspect(target())).toMatchObject({ ok: false });
