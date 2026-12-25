@@ -68,7 +68,7 @@ export const ssoAnswer = (...candidates: string[]) =>
     result: {
       decision: "plan",
       page: "sign-in",
-      entries: candidates.map((candidate, labelIndex) => ({ labelIndex, candidate })),
+      entries: candidates.map((candidate, labelIndex) => ({ labelIndex, candidate, named: true })),
     },
   });
 

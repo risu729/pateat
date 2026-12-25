@@ -8,7 +8,7 @@ import {
 } from "@pateat/contracts";
 import type { SafeSsoMethod, SsoCandidate, SsoIdpChoice, SsoSourceRef } from "./sso-vault";
 import type { SsoResponse } from "./sso-wire";
-import { idpNames, labelIsOrigin, type IdpNames } from "./sso-entry-label";
+import { idpNames, labelBeginsOrigin, labelIsOrigin, type IdpNames } from "./sso-entry-label";
 
 export type Saved = Extract<SettingsResponse, { ok: true }>;
 /**
@@ -56,6 +56,8 @@ export type SsoChoiceInput = {
     /** The methods whose button shows on a page that signs in; none on one not read in full. */
     seen: ReadonlySet<number>;
     absent: ReadonlySet<number>;
+    /** The one method whose button may name no provider, on a page that names no method. */
+    unnamed: ReadonlySet<number>;
     passkeyAbsent: boolean;
     noEntry: ReadonlySet<number>;
   };
@@ -272,17 +274,32 @@ export function shown(offer: Offer): ShownOffer {
  * with another origin counts for none: it may sign in there, as Microsoft's does at
  * `login.live.com`. And only where the automatic order runs on a page that signs in and
  * shows the method's button, so no other page starts it or is sent to the service for it.
+ * Where nothing on such a page names the method (`unnamed`), its username alone must leave
+ * one item, on its one origin or the one the label begins (`oneItem`).
  */
 export function named({ input, saved }: Offer, method: Method) {
   if (method.form === "url") return method.candidates;
   const { label, candidates: all } = method;
-  if (!label || input.automatic !== true || !input.onPage?.seen.has(method.method.number))
-    return [];
+  if (!label || input.automatic !== true) return [];
+  if (input.onPage?.unnamed.has(method.method.number)) return oneItem(saved, label, all);
+  if (!input.onPage?.seen.has(method.method.number)) return [];
   const fits = all.filter(({ selected }) =>
     labelIsOrigin(label, selected.origin, input.document.origin),
   );
   const accounts = new Set(fits.map(({ selected }) => identity(saved, selected.account)));
   return all.filter(({ selected }) => accounts.has(identity(saved, selected.account)));
+}
+/**
+ * The account and origin of the only item with a bracket method's username (owner,
+ * 2026-12-25 09:10 UTC, ADR 0085, #2351): its one origin, or the one whose registrable
+ * label the method's label begins, as `Microsoft` does of `login.microsoftonline.com`. The
+ * origin only says where the button may lead: a page of any other one is filled nothing.
+ */
+function oneItem(saved: Saved, label: string, all: readonly Candidate[]) {
+  if (new Set(all.map(({ selected }) => identity(saved, selected.account))).size !== 1) return [];
+  return all.length === 1
+    ? [...all]
+    : all.filter(({ selected }) => labelBeginsOrigin(label, selected.origin));
 }
 /** What names a method's mapped IdP, `selected`, on the offer's page (`idpNames`). */
 export function mappedIdpNames(offer: Offer, selected: SsoIdpChoice): IdpNames {

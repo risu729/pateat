@@ -5379,23 +5379,28 @@ a code was sent. Without a code field, it carries `nearButtons` instead: up to
 three such texts near its buttons, read inside an open modal that holds one or
 else the first shown main landmark, and never in the header or navigation, so
 the judge can tell that a button labelled only "Verify" starts a security-key
-check. There, a polite live region without a role of its own that holds one of
-those buttons, the modal or main itself or a region inside it, is read as any
-other part of the page; every other live region is still left out. Login pages
-keep the four-digit rule, since hints such as `4 digits` help map fields. When a
-login page already shows a chosen account and offers a button or link to use
-another one, the generation role may name it as the plan's `accountSwitch`; it
-must be an observed button or link that the plan neither fills nor uses as its
-action. The generated recipe keeps the first switch a page names that no step
-clicks and that is not the passkey button, a handler's element, the rejection or
-a signed-in marker. Only links inside the login form are observed, so a switch
-link outside it is not named. A button whose text a link elsewhere on the page
-shows too, and a button that would submit a form, are never clicked as a switch;
-the attempt then ends `wrong-account`. Locating links by text means in-form
-links without an `id`, `name` or `data-testid` are now observed as well, with
-their redacted labels, and a switch link's redacted rendered text is stored in
-the recipe. Model output must pass structural and semantic checks on the server
-and again locally. Screenshot, audio and video collection are deferred. A
+check. The description of a login page carries `nearButtons` only for the
+service to find a sign-in button that names no provider: up to three of the
+page's sentences about its buttons or an organisation's sign-in, their numbers
+hidden
+([ADR 0085](adr/0085-one-item-for-native-and-sso-login.md#amendment-2026-12-25-a-button-that-names-no-provider)).
+On a signed-in page, a polite live region without a role of its own that holds
+one of those buttons, the modal or main itself or a region inside it, is read as
+any other part of the page; every other live region is still left out. Login
+pages keep the four-digit rule, since hints such as `4 digits` help map fields.
+When a login page already shows a chosen account and offers a button or link to
+use another one, the generation role may name it as the plan's `accountSwitch`;
+it must be an observed button or link that the plan neither fills nor uses as
+its action. The generated recipe keeps the first switch a page names that no
+step clicks and that is not the passkey button, a handler's element, the
+rejection or a signed-in marker. Only links inside the login form are observed,
+so a switch link outside it is not named. A button whose text a link elsewhere
+on the page shows too, and a button that would submit a form, are never clicked
+as a switch; the attempt then ends `wrong-account`. Locating links by text means
+in-form links without an `id`, `name` or `data-testid` are now observed as well,
+with their redacted labels, and a switch link's redacted rendered text is stored
+in the recipe. Model output must pass structural and semantic checks on the
+server and again locally. Screenshot, audio and video collection are deferred. A
 provider's multimodal support does not enable these inputs without a separate
 privacy/evaluation gate.
 

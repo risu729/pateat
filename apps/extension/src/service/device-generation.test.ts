@@ -888,7 +888,7 @@ describe("standalone label-only SSO generation", () => {
     result: {
       decision: "plan",
       page: "sign-in",
-      entries: [{ labelIndex: 0, candidate: "provider" }],
+      entries: [{ labelIndex: 0, candidate: "provider", named: true }],
     },
   });
 

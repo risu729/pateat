@@ -642,7 +642,7 @@ export function createContentListener(context: ContentSession) {
           command.page === "passkey" || command.page === "passkey-heading"
             ? extractPasskeyObservation(document, { heading: command.page === "passkey-heading" })
             : command.page === "login"
-              ? extractLoginObservation(document, command.known)
+              ? extractLoginObservation(document, command.known, command.signOn)
               : command.page === "accounts"
                 ? extractAccountListObservation(document, command.names)
                 : command.page === "entry"

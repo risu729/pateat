@@ -51,11 +51,15 @@ method that is not on the login page, never one whose sign-in failed. Amended
 again on 2026-12-25 by the owner (03:53 UTC,
 [below](#amendment-2026-12-25-a-bracket-label-that-names-one-saved-account),
 [#2052](https://github.com/risu729/pateat/issues/2052)): a bracket label that
-names the site of exactly one saved account with that username selects it. The
-owner asked for the format itself: keep the SSO-only format, keep a mixed
-account's own credentials, one readable value such as `[GitHub] github-user` per
-SSO method, and no separate provider and username fields or JSON. The selection
-and validation rules below were written in
+names the site of exactly one saved account with that username selects it.
+Amended again on 2026-12-25 by the owner (09:10 UTC,
+[below](#amendment-2026-12-25-a-button-that-names-no-provider),
+[#2351](https://github.com/risu729/pateat/issues/2351)): the service may name,
+and Pateat presses, a login page's button of an organisation's single sign-on
+that names no provider. The owner asked for the format itself: keep the SSO-only
+format, keep a mixed account's own credentials, one readable value such as
+`[GitHub] github-user` per SSO method, and no separate provider and username
+fields or JSON. The selection and validation rules below were written in
 [#1380](https://github.com/risu729/pateat/issues/1380) as proposed
 implementation details and were accepted with it. Amends
 [ADR 0026](0026-sign-in-through-identity-providers.md) (item format, which IdP
@@ -1382,3 +1386,63 @@ recipe without the button are an agent's choice, not confirmed by the owner:
   counts there ([ADR 0062](0062-log-in-again-after-a-logout.md)).
 - **On a page of a handler**, such as a code page, the handler's own rules
   decide.
+
+## Amendment 2026-12-25: a button that names no provider
+
+A university's housing portal shows its own username and password form with a
+"Login" button, and "Student Login", which signs in with the university's
+Microsoft account. The page never says "Microsoft"; its text says "Click on
+Student Login at the bottom of the page to log in using UNSW single sign-on
+(SSO)". The item holds `SSO` = `[Microsoft] <account>` and the university
+password, so the method counted as not on the page and the password was sent to
+the portal's own form, which refused it, on every fresh visit
+([#2351](https://github.com/risu729/pateat/issues/2351)). The owner decided on
+2026-12-25 (09:10 UTC, "the AI chooses it and Pateat presses it by itself") that
+the service finds such a button. The details are the agent's:
+
+- **When it is looked for.** Only in the automatic order, on a page that signs
+  in (`signInPage`) and names none of the item's methods, and for one of them
+  (`unnamed` in `waysOnPage`): the one whose stored entry shows, or else the
+  first. A button that names another of the item's methods is taken instead.
+  Also for a method the person picks in the popup. The service is asked at most
+  as often as before, once per page and window.
+- **The account comes first.** Before anything is pressed, the username after
+  the brackets must leave exactly one saved item: its one origin is used, or, of
+  several, the only one whose registrable label the method's label begins, as
+  `Microsoft` does of `login.microsoftonline.com`. It is validated as a saved
+  mapping is and never saved. Without exactly one, the service is not asked and
+  the password follows, as before. A saved mapping is used as it is.
+- **What the service gets.** The page's description as before, `unnamed: true`,
+  and up to three of the page's sentences that hold the name of one of its
+  buttons or speak of an organisation's sign-in (`signOnTexts`), read outside
+  the page's header, navigation and footer, with addresses, numbers and the
+  usernames hidden. Not the account nor its origin.
+- **What it may answer.** For each entry it says whether the entry names the
+  provider. One that does not is refused for any other request, and is to be
+  named only where the page's own words say that it signs in with an
+  organisation's account; the service abstains in doubt. A button the page's
+  recipe uses, and the only button of a form with a password field, are not
+  offered to it. The recipe keeps such an entry with `unnamed: true`, so later
+  visits press it without asking.
+- **What the button leads to is not believed.** Nothing is typed until the tab
+  is at the resolved account's origin; any other origin ends the login
+  (`sso-forbidden-origin`). Until a press was seen to reach that origin on this
+  device, a return to the site without a page of the IdP does not count as a
+  sign-in (`sso-idp-unseen`), as for a URL-form entry chosen by its label. An
+  entry that reached another account's IdP is not pressed for this one.
+- **When there is none**, the service cannot be asked, or it names one that
+  reached another IdP, the order goes on, in the end to the password.
+
+**Alternatives.** The person picks the button once in the popup: it guesses
+nothing, but the owner does not want a popup visit for it. A list of button
+names per site is a site-specific feature
+([ADR 0033](0033-no-site-specific-features.md)).
+
+**Known limits.** An item with a bracket method and a password on a page that
+names no provider now costs one service call per window before its password is
+used, as one with a saved mapping did. A button that leads to another provider
+ends that login each time, until the person picks another way in the popup.
+Where the IdP is already signed in and shows no page, the first login is not
+recorded as confirmed. Checked with local tests and on the portal's own page as
+shown signed out (its two sentences are the ones sent), not with a real login
+yet.
