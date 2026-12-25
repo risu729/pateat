@@ -89,7 +89,7 @@ settings page lists and removes. This changes "a link never does" (teach a
 sender) and "no settings page" below, for links only; see
 [the amendment below](#amendment-2026-12-24-a-sign-in-link-from-another-domain).
 
-Amended on 2026-12-25 (chosen by an agent, not confirmed by the owner,
+Amended on 2026-12-25 (chosen by an agent, what it sends by the owner,
 [#2327](https://github.com/risu729/pateat/issues/2327)): a password login on a
 recipe without a code page registers its wait beside its last click that
 submits, so the first code of a site is typed too. This replaces "a code that
@@ -1571,7 +1571,10 @@ tests only.
 
 ## Amendment 2026-12-25: the first code page of a site
 
-Chosen by an agent, not confirmed by the owner.
+The design is an agent's choice. What it sends to the service is the owner's: on
+2026-12-25 at 05:07 UTC the owner chose "send the site's name and the page's
+title" on a decision card, over sending the site only and over sending nothing
+more.
 
 On APA Hotel's first login with a code
 ([#2327](https://github.com/risu729/pateat/issues/2327)), fumi received the SMS
@@ -1582,13 +1585,12 @@ in it tells which login will be the first to meet a code page.
 
 **The wait.** A login of the `password` route whose recipe has no `sent-code`
 and no `code-destination` handler registers a wait beside its last click that
-submits: a `code` on `any` channel, with the site and its senders as any wait,
-but without the page's title. Not a fill-only login, a sign-in fill or an SSO
-hand-off.
+submits: a `code` on `any` channel, with the page's title, the site and its
+senders as any wait. Not a fill-only login, a sign-in fill or an SSO hand-off.
 
 - **The click does not wait for it.** Most logins meet no code page, and a slow
-  or unreachable service must not hold them. The request leaves within
-  moments of the click, while a site's mail or SMS takes
+  or unreachable service must not hold them. The page's title is read before the
+  click and the request leaves right after, while a site's mail or SMS takes
   seconds to reach fumi. The code page's handler waits for a registration still
   under way, and registers its own wait when that one failed.
 - **The person does not see it.** The badge and the popup show the wait only
@@ -1618,11 +1620,8 @@ hand-off.
 
 - Each password login on a recipe without a code page sends two more requests,
   one to register the wait and one to remove it, every time and not only the
-  first. So the service learns the site of such a login as it runs, which the
-  login's record names afterwards anyway
-  ([ADR 0055](0055-login-records-sent-to-the-service.md)); the privacy page says
-  so. The model check of its codes sees no page title, so a site whose domain
-  does not say the name its messages use can still need the person once.
+  first. So the service learns the site and the page's title of such a login
+  too; the privacy page says so.
 - A code that comes for the site while the login still runs is claimed, also
   when the login then leaves its page to the person, so fumi does not notify the
   person of it; the popup says that a code came and was not typed, as for any

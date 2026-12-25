@@ -207,15 +207,14 @@ service is used only by the person who runs it. The extension sends the service:
 - **Waiting for a code**
   ([ADR 0092](https://github.com/risu729/pateat/blob/main/docs/adr/0092-codes-and-links-sent-to-the-person.md)):
   when a login may lead to a code or sign-in link sent to you, which includes
-  most logins with a password, the site, with the senders, words and link
-  domains learned for that site, and the page's title when the site is known to
-  send one, so that the service can pick the matching email or SMS when an email
-  and SMS archive is connected to it. The code or link comes back encrypted to a
-  key only this browser holds, and the service deletes it when the login ends,
-  at the latest ten minutes after the wait began. When nothing else tells whose
-  code it is, a model of Cloudflare or Anthropic is asked whether the message
-  names the site, from the site, that title, the sender, and the subject and
-  text with every code and link hidden.
+  most logins with a password, the site and the page's title, with the senders,
+  words and link domains learned for that site, so that the service can pick the
+  matching email or SMS when an email and SMS archive is connected to it. The
+  code or link comes back encrypted to a key only this browser holds, and the
+  service deletes it when the login ends, at the latest ten minutes after the
+  wait began. When nothing else tells whose code it is, a model of Cloudflare or
+  Anthropic is asked whether the message names the site, from the site, the
+  title, the sender, and the subject and text with every code and link hidden.
 - **Problem reports**
   ([ADR 0066](https://github.com/risu729/pateat/blob/main/docs/adr/0066-problem-lines-sent-to-the-service.md)):
   automatically, each warning and error line of the diagnostics log, and each

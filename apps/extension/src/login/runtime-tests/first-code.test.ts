@@ -39,6 +39,7 @@ describe("the first code page of a site (ADR 0092)", () => {
     fake.state.codeSent = new Set(["code"]);
     fake.state.appCode = new Set();
     fake.state.signs = undefined;
+    fake.state.title = "Synthetic sign-in";
     fake.state.disabled = new Set();
     fake.state.awaited = { ok: true };
     fake.state.executeReply = undefined;
@@ -231,7 +232,12 @@ describe("the first code page of a site (ADR 0092)", () => {
     // One wait, asked for no later than the click that made the site send the code.
     expect(waits.clicksAtRegister).toEqual([[]]);
     expect(waits.registerCodeWait).toHaveBeenCalledWith(
-      expect.objectContaining({ origin, title: "", channel: "any", kind: "code" }),
+      expect.objectContaining({
+        origin,
+        title: "Synthetic sign-in",
+        channel: "any",
+        kind: "code",
+      }),
     );
     expect(typedCodes()).toEqual(["482913"]);
     expect(clicks()).toEqual(["login", "confirm"]);
