@@ -684,13 +684,14 @@ describe("page judgement contracts (ADR 0027)", () => {
     expect(v.is(recipeCompletionRequestSchema, { ...request, stop: true })).toBe(true);
     for (const stop of [false, "true"])
       expect(v.is(recipeCompletionRequestSchema, { ...request, stop })).toBe(false);
-    // Only a password login without a chooser has a stop.
+    // A chooser login's page is one on its branch (amendment of 2026-12-25).
+    expect(
+      v.is(recipeCompletionRequestSchema, { ...request, branch: "1000:account", stop: true }),
+    ).toBe(true);
+    // Only a password login has a stop.
     expect(v.is(recipeCompletionRequestSchema, { ...request, route: "passkey", stop: true })).toBe(
       false,
     );
-    expect(
-      v.is(recipeCompletionRequestSchema, { ...request, branch: "1000:account", stop: true }),
-    ).toBe(false);
   });
 
   it("marks a page beside the sign-in form only as true, never with a stop (ADR 0061)", () => {

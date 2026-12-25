@@ -111,7 +111,12 @@ describe("a chooser's passkey button beside its list (ADR 0079)", () => {
     }),
     slotFields: vi.fn<LoginGeneration["slotFields"]>(async () => undefined),
   });
-  const onList = (discoverable: boolean, reports?: LoginReport[]) => {
+  const onList = (
+    held: boolean | { passkey: boolean; discoverable: boolean },
+    reports?: LoginReport[],
+  ) => {
+    const facts = typeof held === "boolean" ? { passkey: held, discoverable: held } : held;
+    const service = generation();
     const h = harness(
       { siteDefaults: [], bindings: [] },
       {
@@ -119,8 +124,8 @@ describe("a chooser's passkey button beside its list (ADR 0079)", () => {
         uris,
         username: true,
         custom: [],
-        generation: generation(),
-        passkeys: vi.fn(async () => ({ passkey: discoverable, discoverable })),
+        generation: service,
+        passkeys: vi.fn(async () => facts),
         ...(reports ? { report: (value: LoginReport) => reports.push(value) } : {}),
       },
     );
@@ -135,7 +140,7 @@ describe("a chooser's passkey button beside its list (ADR 0079)", () => {
       fake.state.present = new Set(["logout"]);
       fake.state.extracted = { "signed-in": homePage };
     };
-    return h;
+    return { ...h, generation: service };
   };
   it("presses the button for an account whose item holds a discoverable passkey", async () => {
     const reports: LoginReport[] = [];
@@ -173,5 +178,141 @@ describe("a chooser's passkey button beside its list (ADR 0079)", () => {
     expect(clicks()[0]!.list).toMatchObject({ click: "entry" });
     expect(status()![0]).toMatchObject({ chooser: { click: "entry" } });
     expect(status()![0]).not.toMatchObject({ route: "passkey" });
+  });
+
+  // Wise's form behind "Log in to another account" (2026-12-25), on the list's own path.
+  describe("on the form after another account, which shows a passkey button", () => {
+    const form = (known: boolean, revision: number) =>
+      parseLoginRecipe({
+        version: 1,
+        id: chooser.id,
+        revision,
+        origin,
+        layout: "1000",
+        pageKind: "sign-in",
+        slots: ["username", "password"],
+        steps: [
+          {
+            kind: "fill",
+            path: "/signin",
+            fields: [
+              { slot: "username", target: target("email") },
+              { slot: "password", target: target("password") },
+            ],
+          },
+          { kind: "click", path: "/signin", target: target("login"), purpose: "submit" },
+        ],
+        completion: home,
+        maxSubmissions: 1,
+        ...(known ? { handlers: [{ kind: "passkey", path: "/signin", target: button }] } : {}),
+      });
+    const listed = (revision: number, afterOther?: ReturnType<typeof form>) =>
+      ({
+        ...chooser,
+        revision,
+        chooser: { path: "/signin", other, ...(afterOther ? { afterOther } : {}) },
+      }) satisfies LoginChooserRecipe;
+    const steps = () =>
+      clicks().map((entry) => entry.operation.step.target?.value ?? entry.operation.step.kind);
+    const onOther = (then: () => void) => {
+      fake.state.onExecute = async (message) => {
+        const { step } = message["operation"] as { step: { target?: { value: string } } };
+        if (step.target?.value === other.value) then();
+        if (step.target?.value !== button.value) return;
+        fake.state.signIn = false;
+        fake.state.observedPath = "/home";
+        fake.state.present = new Set(["logout"]);
+        fake.state.extracted = { "signed-in": homePage };
+      };
+    };
+    const showForm = () => {
+      fake.state.present = new Set(["email", "password", "login", button.value]);
+      const page = {
+        ok: true,
+        observation: {
+          ...homePage.observation,
+          path: "/signin",
+          candidates: [
+            { id: "c1", role: "text", target: target("email"), label: "Email" },
+            { id: "c2", role: "password", target: target("password"), label: "Password" },
+            { id: "c3", role: "button", target: target("login"), label: "Log in" },
+            { id: "c4", role: "button", target: button, label: button.value },
+          ],
+        },
+      };
+      fake.state.signIn = true;
+      fake.state.extracted = { login: page, "signed-in": page };
+    };
+    it.each([
+      ["the recipe has the form without the button", listed(1, form(false, 1)), 0, 1],
+      ["the form is generated in this login", listed(1), 1, 1],
+      ["the recipe knows the button", listed(1, form(true, 1)), 0, 0],
+    ] as const)("presses it before the password when %s", async (_name, stored, made, judged) => {
+      const h = onList(true);
+      fake.state.present = new Set();
+      fake.state.chosen = { ok: true, click: "other" };
+      h.recipes.chooser.mockResolvedValue(stored);
+      const service = h.generation;
+      service.generate.mockResolvedValue({ outcome: "recipe", recipe: listed(2, form(false, 2)) });
+      service.judge.mockImplementation(async (_id, revision) => ({
+        verdict: "challenge",
+        recipe: listed(revision + 1, form(true, revision + 1)),
+      }));
+      onOther(showForm);
+      expect(await h.hello()).toEqual({ ok: true });
+      await until(() => steps().length > 1);
+      expect(steps()).toEqual([other.value, button.value]);
+      expect(service.generate).toHaveBeenCalledTimes(made);
+      const sent = service.judge.mock.calls.filter((call) => call[7] === true);
+      expect(sent.map((call) => call[5])).toEqual(judged ? ["1000:other"] : []);
+      expect(status()![0]).toMatchObject({
+        chooser: { click: "other" },
+        stopAt: 2,
+        handlers: [{ index: 0, start: 1 }],
+      });
+    });
+
+    it("types the password for a passkey the page cannot name, whose account was not sent", async () => {
+      const h = onList({ passkey: true, discoverable: false });
+      fake.state.present = new Set();
+      fake.state.chosen = { ok: true, click: "other" };
+      h.recipes.chooser.mockResolvedValue(listed(1, form(true, 1)));
+      // The form draws its button first, once the list is gone.
+      fake.state.awaitReply = (readiness) =>
+        readiness.accounts ? { ok: !steps().length } : { ok: fake.state.present!.has("email") };
+      onOther(() => {
+        fake.state.present = new Set([button.value]);
+      });
+      expect(await h.hello()).toEqual({ ok: true });
+      await until(() => steps().length > 0);
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(steps()).toEqual([other.value]);
+      showForm();
+      await until(() => steps().includes("login"));
+      expect(steps()).toEqual([other.value, "fill", "login"]);
+      expect(h.generation.judge.mock.calls.filter((call) => call[7] === true)).toEqual([]);
+    });
+    it("leaves the same button beside the list alone until the form shows", async () => {
+      const h = onList({ passkey: true, discoverable: true });
+      fake.state.present = new Set();
+      fake.state.chosen = { ok: true, click: "other" };
+      h.recipes.chooser.mockResolvedValue(listed(1, form(true, 1)));
+      // The list and its button stay for a while after the click.
+      fake.state.awaitReply = (readiness) =>
+        fake.state.present!.has("email") || readiness.accounts
+          ? { ok: true }
+          : { ok: false, reason: "timeout" };
+      onOther(() => {
+        fake.state.present = new Set([button.value]);
+      });
+      expect(await h.hello()).toEqual({ ok: true });
+      await until(() => steps().length > 0);
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(steps()).toEqual([other.value]);
+      showForm();
+      await until(() => steps().length > 1);
+      expect(steps()).toEqual([other.value, button.value]);
+      expect(status()![0]).toMatchObject({ stopAt: 2, handlers: [{ index: 0, start: 1 }] });
+    });
   });
 });

@@ -346,7 +346,8 @@ As implemented (local tests only):
    service built for 05:39 judges no stop's page of a chooser (`not-judgeable`);
    the extension logs `not-sent` with `chooser` instead of asking. Judging it
    per branch would need a service change and its deployment, and is not
-   proposed here.
+   proposed here. Replaced on 2026-12-25: such a page is judged on its branch
+   ([below](#a-form-behind-a-list-of-accounts)).
 
 When the click loads a page of another origin, as OpenAI's row does
 (`auth.openai.com/auth_challenge/passkey` in the owner's Chrome on 2026-10-13 at
@@ -721,9 +722,36 @@ Known limits:
   ([ADR 0049 amendment of 2026-12-25](0049-start-at-a-later-step.md#amendment-2026-12-25-a-password-alone-beside-an-empty-identifier-input)).
 - A site that answers a failed passkey with its password form or a code page,
   and no passkey button, is read as one that asks for the next step.
-- A chooser's branch presses only a handler it holds, as the service judges no
-  stop's page of a chooser.
 
 Not chosen: revoking the recipes concerned. Nothing in the records tells which
 ones lack a button their page shows now, and a recipe made again would have lost
 Dell's button the same way.
+
+### A form behind a list of accounts
+
+At 14:52 UTC the same day a login on `wise.com` pressed "Log in to another
+account" on the list and typed the password into the form behind it, though the
+item holds a passkey and the form shows a passkey button (`login.route`,
+`no-passkey-route`). A chooser's branch pressed only a handler it held, and
+nothing could teach it one there: neither the extension nor the service judged
+the page of a chooser login's stop. The owner's rule has no such exception, so
+that page is now judged as any other, for each branch (`<key>:account`,
+`<key>:other`) on its own, and the `passkey` handler is kept on that branch.
+This also holds for the stop of an item without a password (Account lists, item
+6). It costs one more paid judge call per branch, once per login until the
+button is learned, and only where the page shows a button naming a passkey or
+the item has no password.
+
+A list shown again without a form is still not judged, and neither is a page
+beside a chooser's sign-in form (ADR 0061). The click on the list itself still
+comes first: a passkey button beside the list is the list layout's own
+([ADR 0079](0079-passkey-button-beside-an-account-list.md)). Two limits follow
+from that click, both an agent's choices:
+
+- A click for another account names no account, so a passkey that is not
+  discoverable is pressed only once the form sent the identifier. An item
+  without a password that stops at such a form before that ends there.
+- The list and the form may share a path and show the same button. While the
+  list still shows and no field of the form does, the branch's handler is not
+  entered: after a click for another account whatever its button, and after a
+  click on an account when the button is the list layout's own.
