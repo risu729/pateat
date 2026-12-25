@@ -839,7 +839,7 @@ export function forgetTab(rt: Runtime, tabId: number, closed = false): void {
           ...(rejectedElsewhere(rt, tabId, asked) ? { elsewhere: true as const } : {}),
         },
       );
-    for (const keys of [rt.askFills, rt.ssoCancels, rt.ssoHandoffs])
+    for (const keys of [rt.askFills, rt.ssoCancels, rt.ssoClassified, rt.ssoHandoffs])
       for (const key of keys.keys())
         if (key.startsWith(`${tabId} `)) changed = keys.delete(key) || changed;
     if (rt.entryPresses.delete(tabId)) changed = true;

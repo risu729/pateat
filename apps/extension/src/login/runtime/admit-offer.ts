@@ -13,6 +13,7 @@ import {
   offersGeneration,
 } from "./generation-scope";
 import { manualPending, endManual } from "./manual-scope";
+import { offerAfterClassified } from "./confirm-admit";
 import type { Runtime } from "./state";
 import type { AdmitContext } from "./admit-context";
 import { passiveSignIn } from "./sign-in-fill";
@@ -258,7 +259,10 @@ async function sendSignInPage(
     ctx.live.state = "generating";
     delete ctx.live.reason;
     await publish(rt, ctx.live);
-    void generateFor(rt, ctx.live, sends.scope, sends.names ? { names: sends.names } : undefined);
+    const { live } = ctx;
+    void generateFor(rt, live, sends.scope, sends.names ? { names: sends.names } : undefined).then(
+      () => offerAfterClassified(rt, live),
+    );
     return refused("generating");
   }
   const { miss, button, entry } = sends;

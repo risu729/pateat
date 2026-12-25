@@ -1224,6 +1224,55 @@ the person saved for several, and refuses a page that names another account.
 
 Not chosen: keeping the page for the popup's **Fill** only, which is how it was.
 
+## Amendment 2026-12-25: a verification on a site signed in to through an IdP
+
+Context: JRE POINT asks for a second password (「第2パスワード」) on
+`/certificate/passwd2nd/`
+([#2262](https://github.com/risu729/pateat/issues/2262)). The site's only item
+signs in through JRE ID (a URL-form `SSO` field, no password) and holds the
+second password as a hidden custom field. The rule of 2026-12-10 above counts an
+SSO-only item as the one account, but the page never reached it: the SSO offer
+of [ADR 0085](0085-one-item-for-native-and-sso-login.md) is made first, found no
+entry for the IdP there and waited for the person
+(`entry-required:identifier:password-field`, 2026-12-25 01:04 UTC), so the page
+was neither classified nor filled.
+
+Decision (agent, 2026-12-25, a fix so that the owner's rule of 2026-12-10 is
+reached):
+
+- An automatic SSO offer whose IdP is decided and that finds no entry for it
+  does not wait on a page that may be a verification (`verificationClassifies`
+  in `apps/extension/src/login/runtime/confirm-admit.ts`). The page goes on as
+  one without an offer: to its classification, or to the fill of 2026-12-10.
+- Such a page asks for one password and nothing else, which is no code's input;
+  the item holds a filled text or hidden custom field that Pateat may use and
+  that is neither an SSO method nor a TOTP key; and the path either has a
+  `confirm` or `unclear` recipe or may be sent for generation now.
+- The waiting offer also kept a login from starting on the page. So the rule
+  leaves out every page where one could: a path where a login's recipe has a
+  first step, a later step or a handler (as a `totp` handler, which would type a
+  code and submit it), and a page that announced such a step. It also leaves out
+  a tab with a login record of the origin that has no proof of a confirmed
+  sign-in, since such a page is neither classified nor filled.
+- Where the page shows an entry for the IdP, the entry is pressed as before.
+  Where several entries qualify, or the one found cannot be pressed, the offer
+  waits as before.
+- A document tells its password input once on a path, which is what sends the
+  page. After that its offer waits as before, also across a worker restart
+  (`SSO_CLASSIFIED_KEY`), unless a verification's recipe is there. Where none
+  comes of the classification, as when the page is classified as `sign-in`, is
+  abstained on or the service does not answer, the page is asked to announce
+  again, so the person can still choose an entry there. A page that told its
+  input while no item could be read, as with a locked vault, is neither
+  classified nor offered an entry until it is loaded again, as any page is not
+  classified then.
+- A page of the path that announces while another is being classified gets the
+  waiting offer as before. A recipe that comes of it has every such page
+  announce again, which ends that offer. **Log in now** is unchanged.
+
+Not chosen: leaving out the offer on every page with a password input, because a
+sign-in page whose entry does not name the IdP needs the person's choice once.
+
 ## Amendment 2026-11-23: a custom field in a sign-in's password input
 
 Context: after the owner revoked ANA's `confirm` recipe of
