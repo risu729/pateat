@@ -23,7 +23,7 @@ step) and, once it sent the model request, `model`; a request refused at the
 credential step or by the role's local checks reports `token` alone. Parse it by
 metric name, as Cloudflare may add entries; no `Timing-Allow-Origin` is sent.
 Contracts live in `packages/contracts/src/sync.ts`, `pairing.ts`, `manage.ts`,
-`generation.ts`, `card-form.ts` and `code-waits.ts`.
+`generation.ts`, `card-form.ts`, `card-choice.ts` and `code-waits.ts`.
 
 | Route | Purpose |
 | --- | --- |
@@ -42,6 +42,7 @@ Contracts live in `packages/contracts/src/sync.ts`, `pairing.ts`, `manage.ts`,
 | `POST /v1/recipes/:recipeId/entry-block` | Block an entry recipe's head revision whose press led nowhere, for every device of the owner; 204, 400 for a recipe that is no entry, or 404 |
 | `POST /v1/recipes/:recipeId/page-sample` | Log a repeat login's signed-in page for evaluation, without a model call; 201 when kept, 204 when a sample of the recipe and branch is from the last 30 days |
 | `POST /v1/card-forms` | Judge one document of a payment page: its card inputs and, for the top document, what each frame is ([card judgement](#card-judgement)); nothing is stored but the request log row |
+| `POST /v1/card-choices` | Choose the card for a card verification form from the names of vault items ([card choice](#card-choice)); nothing is stored but the request log row, which holds the names |
 | `GET /v1/device` | The calling device's paired time, the owner's live recipe count and settings revision, and whether recipe generation would run now, for the diagnostics page |
 | `DELETE /v1/device` | Revoke the calling device's own credential |
 | `POST /v1/device/problems` | Keep the calling device's `warn` and `error` local log lines, and `info` lines that say why Pateat did nothing, as it lets them leave (ADR 0066), each line checked on its own; 204, or 429 past the owner's 2,000 lines in 24 hours |
@@ -1009,6 +1010,31 @@ and creates `card_form_judgements`), no recipe columns, and the request as sent
 (`{ instructions, document, observation, frames? }`). Nothing else is stored:
 the device keeps the answer.
 
+## Card choice
+
+The choice of a card by its item's name
+([ADR 0035 amendment of 2026-12-25](../../docs/adr/0035-page-kinds-per-site.md#amendment-2026-12-25-a-card-chosen-by-its-name-or-by-the-ai)),
+in `packages/generation/src/card-choice.ts` (`judgeCardChoice`) and
+`src/routes/card-choices.ts`, asked when the names decide no card on the device.
+`POST /v1/card-choices` takes `{ version: 1, origin, login, cards,
+deviceModel? }`: the page's https origin, the login item's name and 1 to 100
+cards as `{ id, name }`, each ID `c1` to `c999` and used once. The device hides
+long numbers and email addresses in the names (`maskedItemName`); a name that
+shows four digits in a row or an `@` answers 400, as does any other field.
+
+It answers 200 with `chosen` and one `card` ID of the request, `abstained` with
+`ambiguous`, `no-match` or `unsafe-instructions`, `failed`, `unavailable`, or
+`model-call` for a device's own key. An ID the request does not hold is
+`invalid-output` (`unknown-card`).
+
+It runs as the card judgement does, with the same models, and each request
+counts as one of the owner's card judgements of the UTC day
+(`card_form_judgements`, `card-form-limit`). Its log rows have role
+`card-choice` (migration `0045_inference_log_card_choice` rebuilds
+`inference_log` for the role's `CHECK`), the path `/`, and as request
+`{ instructions, observation: { host, login, cards } }`, so they hold the names
+as they were sent. They are deleted as every row is.
+
 ## Codes and links sent to the person
 
 [ADR 0092](../../docs/adr/0092-codes-and-links-sent-to-the-person.md), in
@@ -1300,10 +1326,10 @@ Only a Service Binding of the same account reaches it, and its props must be
 
 [ADR 0040](../../docs/adr/0040-running-without-the-service.md), in
 `src/claude/calls.ts`. `POST /v1/recipes/generate` (recipes and entry requests),
-`POST /v1/recipes/:recipeId/completion` and `POST /v1/card-forms` take an
-optional `deviceModel: { responses }` (at most 6) from a device that holds its
-own Anthropic API key. The route runs as usual, but where it would call the
-model it answers 200
+`POST /v1/recipes/:recipeId/completion`, `POST /v1/card-forms` and
+`POST /v1/card-choices` take an optional `deviceModel: { responses }` (at most
+6) from a device that holds its own Anthropic API key. The route runs as usual,
+but where it would call the model it answers 200
 `{ version: 1, status: "model-call", call: { index, headers, body } }`: the
 Messages request body (at most 160 KiB) and its `anthropic-version`,
 `anthropic-beta` and `content-type` headers. The device sends it to Anthropic

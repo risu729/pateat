@@ -113,12 +113,20 @@ async function cardAccount(
   )
     return undefined;
   const linked = linkedCard(rt, snapshot, found);
+  const chosen = LINKED.some(
+    ({ detail }) =>
+      rt.refusedDetails.has(refusalKey(rt, found.owner, detail)) ||
+      (snapshot.snapshot.settings.detailLinks ?? []).some((link) =>
+        sameLink(rt, link, found.owner, detail),
+      ),
+  );
   return {
     loginId: login.id,
     owner: found.owner,
     connectionId: found.connection.id,
     label: item.label,
     ...(linked ? { linked } : {}),
+    ...(chosen ? { chosen: true as const } : {}),
   };
 }
 
@@ -160,11 +168,21 @@ const isCardLink = (rt: Runtime, link: DetailLink, owner: DetailOwner, itemId?: 
 export const createCardLogin = (rt: Runtime): CardLogin => ({
   account: (tabId, page) => cardAccount(rt, tabId, page),
   free: (tabId, documentId, account) => cardFree(rt, tabId, documentId, account),
-  async link(owner, itemId) {
-    const written = await writeDetailLinks(rt, undefined, (links) => [
-      ...links.filter((link) => !isCardLink(rt, link, owner)),
-      ...LINKED.map(({ detail, field }) => ({ ...owner, detail, source: { itemId, field } })),
-    ]);
+  async link(owner, itemId, guessed) {
+    // Read again with the links the write is made over, so a guess replaces no choice.
+    let taken = false as boolean;
+    const written = await writeDetailLinks(rt, undefined, (links) => {
+      taken =
+        guessed === true &&
+        (links.some((link) => isCardLink(rt, link, owner)) ||
+          LINKED.some(({ detail }) => rt.refusedDetails.has(refusalKey(rt, owner, detail))));
+      if (taken) return links;
+      return [
+        ...links.filter((link) => !isCardLink(rt, link, owner)),
+        ...LINKED.map(({ detail, field }) => ({ ...owner, detail, source: { itemId, field } })),
+      ];
+    });
+    if (taken) return "taken";
     // The person's new choice replaces one the site refused before, once it is written.
     if (written === "saved" || written === "unchanged")
       for (const { detail } of LINKED) rt.refusedDetails.delete(refusalKey(rt, owner, detail));

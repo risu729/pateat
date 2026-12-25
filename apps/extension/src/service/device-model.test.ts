@@ -124,9 +124,15 @@ function setup(
     generateLogout: vi.fn(),
     judgeCompletion: vi.fn(),
     judgeCardForm: vi.fn(),
+    judgeCardChoice: vi.fn(),
   } as unknown as Pick<
     ServiceTransport,
-    "generateRecipe" | "generateEntry" | "generateLogout" | "judgeCompletion" | "judgeCardForm"
+    | "generateRecipe"
+    | "generateEntry"
+    | "generateLogout"
+    | "judgeCompletion"
+    | "judgeCardForm"
+    | "judgeCardChoice"
   >);
   return { transport, sent, fetch, spend: () => spend };
 }
@@ -202,6 +208,7 @@ describe("model calls with this device's own key (ADR 0040)", () => {
       generateEntry: vi.fn(),
       judgeCompletion: vi.fn(),
       judgeCardForm: vi.fn(),
+      judgeCardChoice: vi.fn(),
       generateLogout: async (_origin, _credential, body) => {
         sent.push(body.deviceModel);
         return { kind: "result", result: answers.shift()! };
@@ -253,7 +260,23 @@ describe("model calls with this device's own key (ADR 0040)", () => {
         sent.push(body.deviceModel);
         return { kind: "result", result: answers.shift()! };
       },
+      judgeCardChoice: async (_origin, _credential, body) => ({
+        kind: "result",
+        result: body.deviceModel?.responses.length ? { ...choice } : CALL,
+      }),
     });
+    // So is a card's choice by its name (second card amendment of 2026-12-25).
+    const choice = { version: 1, status: "chosen", card: "c1" } as const;
+    expect(
+      await transport.judgeCardChoice(ORIGIN, CREDENTIAL, {
+        version: 1,
+        origin: "https://card.example.test",
+        login: "Synthetic login",
+        cards: [{ id: "c1", name: "Synthetic card" }],
+      }),
+    ).toEqual({ kind: "result", result: choice });
+    expect(fetch).toHaveBeenCalledOnce();
+    fetch.mockClear();
     expect(await transport.judgeCardForm(ORIGIN, CREDENTIAL, request)).toEqual({
       kind: "result",
       result: abstained,
@@ -674,6 +697,7 @@ describe("paired device SSO relay", () => {
       generateLogout: vi.fn(),
       judgeCompletion: vi.fn(),
       judgeCardForm: vi.fn(),
+      judgeCardChoice: vi.fn(),
       generateSso: async (_origin: string, _credential: string, body: SsoGenerationRequest) => {
         calls.push(body);
         return { kind: "result" as const, result: responses.shift()! };

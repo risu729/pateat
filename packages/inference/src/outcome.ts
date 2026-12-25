@@ -29,6 +29,8 @@ export type AbstentionReason =
   | "no-logout-control"
   /** The card judgement found no card inputs (ADR 0035 amendment of 2026-12-11). */
   | "no-card-form"
+  /** The card choice found no card of the page's issuer (ADR 0035 amendment of 2026-12-25). */
+  | "no-match"
   | "low-confidence"
   | "missing-probabilities"
   | "inconsistent-mapping"

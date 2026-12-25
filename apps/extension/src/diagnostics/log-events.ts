@@ -702,11 +702,12 @@ export const LOG_EVENTS = {
   // one line per document it filled or could not, and one for the fill, or for a press of
   // the shortcut that opened the popup. A card verification form's automatic fill has
   // `via: auto`, and a site that refused its values one line of its own (`refused`;
-  // amendment of 2026-12-25). The details are named, never a value, a card digit
-  // or the card's name; a document that filled nothing names where it stopped, the input
-  // by its detail, the check, the document around a frame that refused it (`around`:
-  // `top` or `frame-1` and deeper; ADR 0035 amendment of 2026-12-19) and how many inputs
-  // it had begun to write.
+  // amendment of 2026-12-25). Where no person chose its card, `by` says what did, and a
+  // `picked` or `not-picked` line how the choice ended. The details are named, never a
+  // value, a card digit or the card's name; a document that filled nothing names where it
+  // stopped, the input by its detail, the check, the document around a frame that refused
+  // it (`around`: `top` or `frame-1` and deeper; ADR 0035 amendment of 2026-12-19) and how
+  // many inputs it had begun to write.
   "card.fill": {
     level: "info",
     fields: {

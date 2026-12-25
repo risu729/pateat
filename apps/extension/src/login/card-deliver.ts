@@ -75,7 +75,10 @@ export type CardFillLine = {
    * card kept for the tab's login filled its card verification form (`auto`).
    */
   via?: "shortcut" | "auto";
-  /** The shortcut's fill line: why it chose the card, as `site-default` or `last-used`. */
+  /**
+   * The fill line of the shortcut, or of a card chosen without the person: why that card, as
+   * `site-default`, `last-used`, `name` or `ai`.
+   */
   by?: string;
 };
 

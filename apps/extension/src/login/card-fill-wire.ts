@@ -26,6 +26,13 @@ const tabIdSchema = v.pipe(v.number(), v.integer(), v.minValue(0));
 const label = v.pipe(v.string(), v.minLength(1), v.maxLength(200));
 const host = v.pipe(v.string(), v.minLength(1), v.maxLength(253));
 
+/**
+ * What chose a card without the person: their default card for the site, its name, or the
+ * AI (ADR 0035, second card amendment of 2026-12-25, `card-pick.ts`).
+ */
+export const cardPickedBySchema = v.picklist(["site-default", "name", "ai"]);
+export type CardPickedBy = v.InferOutput<typeof cardPickedBySchema>;
+
 /** Why the popup's card section can fill nothing, or what it notes beside its cards. */
 export const cardReasonSchema = v.picklist([
   /** The worker is still judging the page. */
@@ -138,6 +145,8 @@ export const cardSectionSchema = v.strictObject({
       linked: v.optional(v.literal(true)),
       /** That card's two values went into this document already. */
       filled: v.optional(v.literal(true)),
+      /** What chose the card that was filled when the person had not. */
+      picked: v.optional(cardPickedBySchema),
       /** The site asked again after the last ones were submitted, so no card is kept. */
       refused: v.optional(v.literal(true)),
     }),

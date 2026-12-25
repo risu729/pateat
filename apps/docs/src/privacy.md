@@ -48,6 +48,10 @@ cannot read it, and removing the extension deletes it.
 - **Your last card fills**: for each card item, its vault connection and item ID
   and when you last filled it from the popup on this device, which orders the
   popup's cards. Never the card's number or name, and never sent anywhere.
+- **Cards chosen for you**: for which logins Pateat chooses no card by itself
+  any more, the item IDs of the cards it tried or kept for a login by itself and
+  how it chose them, and which card its AI chose. The site, the login and the
+  names are kept only as hashes, and none of it is sent anywhere.
 - **Login progress**: for each tab and site, how far a login went, which account
   you picked, the sites you paused for 10 minutes or an hour, and when Pateat
   last logged in to each site, kept so that a login is not repeated or resumed
@@ -81,7 +85,8 @@ the item for. A personal detail from an identity or card item, such as a card
 number, which has no website, goes only into the site of the login item you
 linked it to, after you confirmed the link in the popup. A card's expiry date
 and security code also go in by themselves on a page of that site that asks for
-those two after a login, once you chose the card there; its number never does. A
+those two after a login, from the card you chose there or, when you chose none,
+one Pateat chose by its name; its number never does. A
 card you fill from the popup's **Card details** goes only into the payment page
 you pressed **Fill** on, into the inputs Pateat's AI judged to take it. Pateat
 refuses to fill when the inputs' form, or a submit button of it, would send the
@@ -203,6 +208,16 @@ service is used only by the person who runs it. The extension sends the service:
   that holds a passkey for the site, a sign-in page with a passkey button the
   recipe does not know is sent the same way, so that the service can find the
   button; this tells the service that the item holds a passkey.
+- **Names of your cards**, only when a page asks for a card's expiry date and
+  security code after a login, you chose no card there, and the names do not
+  decide one on your device. Pateat then sends the site's address without its
+  path, the name of the login item and the names of the card items in the same
+  vault account, so that Pateat's AI can choose the card. Numbers of four or
+  more digits and email addresses in a name are replaced with placeholders. The
+  cards' numbers, brands, last digits and other values are never sent, nor
+  anything the page shows. Nothing is sent for a site you paused or excluded, or
+  where **Other personal-detail forms** is **Off**. Each such question is sent
+  once, unless it got no answer.
 - **Account switch pages**: when you switch accounts from the toolbar popup and
   the site has no stored way to log out yet, the signed-in page is described
   with its title and the labels and `id`, `name` and `data-testid` attributes of
@@ -257,16 +272,16 @@ The service stores the recipes it writes, with which model wrote each part,
 when, and from which device's request, until that part is removed. It removes a
 recipe, or one of its alternative layouts, that has not been used for 90 days,
 and keeps a record that a removed recipe existed. It keeps the page descriptions
-it receives, with Claude's answer when Claude was asked, the login records and
-the problem reports, to show you on its dashboard, to evaluate and improve
-recipe writing, and to find and fix Pateat's failures. These are kept for one
-year. There is no scheduled removal: older entries are removed when a later page
-description, login record, problem report or recipe sync reaches the service. It
-also keeps, for each page Claude judged, the site, the page's path, when and
-with what result, until the site's recipe changes; the time of each request to
-judge a page of a recipe, until the next such request on a later day (UTC); and,
-for ten minutes, the site and path of each recipe it was asked to write, to
-avoid writing the same one twice.
+and names of cards it receives, with Claude's answer when Claude was asked, the
+login records and the problem reports, to show you on its dashboard, to evaluate
+and improve recipe writing, and to find and fix Pateat's failures. These are
+kept for one year. There is no scheduled removal: older entries are removed when
+a later page description, login record, problem report or recipe sync reaches
+the service. It also keeps, for each page Claude judged, the site, the page's
+path, when and with what result, until the site's recipe changes; the time of
+each request to judge a page of a recipe, until the next such request on a later
+day (UTC); and, for ten minutes, the site and path of each recipe it was asked
+to write, to avoid writing the same one twice.
 
 The developer may publish reviewed page descriptions from the developer's own
 service, which holds only the developer's own logins, as evaluation data, with
@@ -287,8 +302,9 @@ each address removed.
 
 ## Anthropic
 
-To write a recipe or judge a login, your Pateat service sends the page
-description and what the login needs from your vault, as above, to Claude,
+To write a recipe, judge a login or choose a card, your Pateat service sends the
+page description and what the login needs from your vault, or the names of your
+cards, as above, to Claude,
 Anthropic's AI model, using the Claude credentials its owner set up, under the
 terms of that owner's Anthropic account. The owner chooses the Claude model on
 the service's **Claude** page; without a choice the service uses Claude Opus
@@ -302,8 +318,10 @@ belongs to. The key is never sent to the service.
 
 With a key and no service paired, the extension writes the request itself and
 sends it to Anthropic with your key, using Claude Opus 5.5 and, when it
-declines, Claude Sonnet 5.5. The recipe stays on your device, and nothing about
-the request is logged.
+declines, Claude Sonnet 5.5. To choose a card, that request holds the names of
+your login item and cards, with long numbers and email addresses replaced as
+above. The recipe and the choice stay on your device, and nothing about the
+request is logged.
 
 Apart from SSO provider labels, Pateat never sends Anthropic vault values, login
 records, problem reports or the signed-in pages sent once every 30 days.
@@ -334,17 +352,17 @@ policies; Pateat cannot delete it there.
   default accounts and field choices, and revoke recipes and their layouts,
   though a revoked recipe leaves a record that it was revoked. Sites that ask
   for the master password are removed in the extension. **Delete all** on the
-  **Request log** page deletes every stored page description, login record and
-  problem report, and removes the device and request from the record of which
-  model wrote each recipe part. A settings profile no device uses, other than
-  the last one, can be deleted on the **Profiles** page, which deletes its site
-  settings, default accounts and item and field limits; the profile's name stays
-  for the devices that used it. Disconnecting or revoking a device stops it from
-  syncing but keeps its record. These have no delete control: personal-detail
-  links, device records, deleted profiles' names, the records of judged pages,
-  judge requests and recipe repairs, the record of which model wrote each recipe
-  part, and the record of spending on Claude. The service's owner can delete
-  them from its database.
+  **Request log** page deletes every stored page description, name of a card,
+  login record and problem report, and removes the device and request from the
+  record of which model wrote each recipe part. A settings profile no device
+  uses, other than the last one, can be deleted on the **Profiles** page, which
+  deletes its site settings, default accounts and item and field limits; the
+  profile's name stays for the devices that used it. Disconnecting or revoking a
+  device stops it from syncing but keeps its record. These have no delete
+  control: personal-detail links, device records, deleted profiles' names, the
+  records of judged pages, judge requests and recipe repairs, the record of
+  which model wrote each recipe part, and the record of spending on Claude. The
+  service's owner can delete them from its database.
 - **Your Anthropic API key**: **Remove key** on the settings page deletes the
   key from your device; its spend count stays until you remove the extension.
 - **On a lost device**: revoking it on the service stops it from reaching the
@@ -369,8 +387,9 @@ requirements. In particular:
   the site you log in to; settings, page descriptions, login records and problem
   reports to the Pateat service you paired with, which runs on Cloudflare; and
   page descriptions, with the names of custom fields, the shape of usernames and
-  text fields and selected SSO provider labels, to Anthropic, through that
-  service or, with your own Anthropic API key, directly from your device.
+  text fields and selected SSO provider labels, and the names of a login item
+  and your card items when Pateat's AI chooses a card, to Anthropic, through
+  that service or, with your own Anthropic API key, directly from your device.
 - It does not sell user data, does not use or transfer it for advertising, and
   does not use or transfer it to determine creditworthiness or for lending.
 - The developer receives and reads no data from other people's use of Pateat. A

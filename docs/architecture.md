@@ -485,7 +485,10 @@ fields to their source. Second passwords and card PINs are valid field roles.
 Prefer explicit mappings; abstain from ambiguous mappings instead of trying
 every candidate. Values never go to inference; allowed field names and the
 coarse shape of visible identifier values may
-([ADR 0010](adr/0010-inference-field-hints.md)), and a plan is checked against
+([ADR 0010](adr/0010-inference-field-hints.md)), and item names only to choose
+the card for a card verification form
+([ADR 0035](adr/0035-page-kinds-per-site.md#amendment-2026-12-25-a-card-chosen-by-its-name-or-by-the-ai)).
+A plan is checked against
 the real values locally before filling. After filling and before the click, the
 executor stops when the page marks a filled element invalid or shows a new
 alert. The executor runs both checks
@@ -1464,6 +1467,8 @@ not a setting but a secret, a sign-in, this device's own data or a cache:
 | Payment pages' card judgements ([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-triggers-and-the-kept-judgements)) | `storage.local` `pateat.card-forms.v2`, and each tab's card state in `storage.session` `pateat.card-form-tabs.v1` | A judgement is no setting but this device's cache of what the model answered; another device judges the page again. It names the shops the person pays on, which stay off the service |
 | The last card fills ([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-popups-fill)) | `storage.local` `pateat.card-uses.v1` | Device data like the official extension's `lastUsedDate`, which orders the popup's cards and is the card shortcut's last choice: each card item's connection and item ID with the time of its last successful fill here, never a card's value or name |
 | Each tab's last fill of a card verification form ([ADR 0035](adr/0035-page-kinds-per-site.md#amendment-2026-12-25-the-card-chosen-once-fills-a-card-verification-form)) | `storage.session` `pateat.card-verifies.v1` | The tab's document, origin and path, the fill's ID, the card item's and login item's IDs, whether the values were submitted and refused and the page then moved on without the form, up to four documents and pages the tab showed since, up to 32 documents and paths filled before, and up to 32 sites with the login item whose values their pages were given, for at most 100 tabs, so a restarted worker neither fills a page twice nor misses a refusal; no value, name or digit. The card itself is kept as the login item's detail links, which sync |
+| The logins no card is chosen for any more, the tries and kept links of a guessed card, and the AI's choices of a card ([ADR 0035](adr/0035-page-kinds-per-site.md#how-often-a-guess-is-made)) | `storage.local` `pateat.card-picks.v1` | SHA-256 digests of a page origin with a login item, for some with the item IDs of the cards tried there (two at most) and of the one its links were guessed as, with what chose it, and digests of a question's names and items with the chosen card's item ID or none, at most 1,000 of each, the oldest dropped first; no name, site or value. They say what this device did or asked; the card itself syncs as the login item's detail links |
+| The pages the AI was asked to choose a card for ([ADR 0035](adr/0035-page-kinds-per-site.md#the-question-to-the-ai)) | `storage.session` `pateat.card-choice-asks.v1` | SHA-256 digests of a question with a document and its path, at most 256, the oldest dropped first, so a restarted worker does not ask again for a page that got no answer |
 | Each tab's last card fill still in its page ([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-keyboard-shortcut)) | `storage.session` `pateat.card-fill-watches.v1` | The tab's top document, the fill's ID and its documents' frame and document IDs, for at most the fill's 10-minute watch, so a second press of the card shortcut opens the popup; no card, value or host |
 | The card shortcut's last notice in each tab ([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-keyboard-shortcut)) | `storage.session` `pateat.card-notices.v1` | The tab, its top page, when the notice ends (10 minutes at most) and what the press did: the card item's name, its connection and each host with the details it took, or why nothing was filled; never a value or a digit. It lets a restarted worker draw the badge again |
 | Copies of synced state: recipes, the settings base, the blocks of synced entry recipes and the owner web UI's theme | `storage.local`, and the web UI's `localStorage` `pateat.theme` | Caches only, for a page to render or a login to start before the service answers; the service's copy replaces them |
@@ -4006,7 +4011,7 @@ the result as before; changing the provisional log level does not change it (ADR
 | `recipe.unfit` | info for `claimed` and `newer`, warn for `not-sent`, else debug | origin, recipe ID and revision (`recipeRevision`) of a new login's recipe the chosen item cannot run ([ADR 0058](adr/0058-automatic-recipe-removal.md#a-a-recipe-the-chosen-item-cannot-run), amended by ADR 0041); `route`, the route the item would take that the recipe lacks (`passkey`, `password`, or `sent` for an item with a username and nothing else on a recipe whose start page types it, [ADR 0092 delivery 8](adr/0092-codes-and-links-sent-to-the-person.md#delivery-8-the-sent-route-and-the-link-page)); the outcome: `newer` when a pull brought a newer revision, which the page tries before any repair, or the repair's claim: `claimed`, `not-due` with `not-connected`, with `no-form` when a passkey-only recipe's page shows no sign-in or identifier input, nor a list of accounts beside its button (sent as a list, ADR 0079), at that moment ([ADR 0053](adr/0053-passkey-only-generation.md)), or when the `password` route of a recipe that has one but fills no password with it is missing and the page shows no writable password input outside a one-time-code or new-password form ([ADR 0058 amendment of 2026-11-17](adr/0058-automatic-recipe-removal.md#amendment-2026-11-17-a-route-that-fills-no-password)), so nothing is claimed or sent, or without a reason when this device sent one for the recipe and route in the last 3 days, or `not-sent` with `storage-unavailable` or `error`; as `detail`, the plan's refusal (its `no-route` detail, such as `password-empty:no-advance` or `no-totp`, or its reason) |
 | `passkey.request` | info | the passkey report described in [development](development.md#why-a-passkey-request-was-delegated), with `confirm-fill` as the delegate reason for a re-verification after Pateat's login in the tab ([ADR 0035](adr/0035-page-kinds-per-site.md#passkey-re-verification)) |
 | `card.form` | warn for a call that `failed`, debug for a judgement read from the device's cache and for `not-sent`, else info; never sent to the service ([ADR 0066](adr/0066-problem-lines-sent-to-the-service.md#amendment-card-judgement-lines-stay-local-2026-12-11)) | a payment page's card judgement ([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-triggers-and-the-kept-judgements)): origin, the `document` (`top` or `frame`), the `trigger` (`page` or `popup`), the `outcome` (`judged`, `abstained`, `failed`, `unavailable`, `skipped`, `not-sent`, or `page` for a look's result), the `reason` code (a send condition such as `no-card`, `site-paused` or `personal-details-off`, an abstention, the call's failure, or a call not made: `card-form-limit`, `send-limit` or `path-limit`; for a top page whose document did not report itself, `no-report`; for a frame the top page's judgement lets be filled but that is not judged, its description's failure, as `no-inputs` for one without inputs of its own (as a frame of the page's site whose card inputs are in a frame inside it, which the top page's judgement lists), `no-answer` or `unsupported-page`, or `frame-moved` for one that shows another origin now), for a call that `failed` with `invalid-output` the check that refused the model's answer (`rejection`: the card judgement's own code, as `parts` or `format`, `json`, or `schema:` and the output format's first issue), its `source` (`call` or `cache`), how many card inputs (`details`) and frames (`frames`) it named, or for `page` the documents (`documents`) and frames filled (`frames`) and whether they make one card form (`complete`), and the call's time (`ms`); never a value, a card digit or the page's text |
-| `card.fill` | info for a document or fill that `filled` and for a shortcut press that opened the popup (`popup`), for a card verification form's automatic fill that gave way (`via: auto`) and for a site that `refused` its values, else warn, as for a press whose popup could not open (`:not-opened`); never sent to the service ([ADR 0066](adr/0066-problem-lines-sent-to-the-service.md#amendment-card-judgement-lines-stay-local-2026-12-11)) | the popup's card fill ([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-popups-fill)): origin, the `document` (`top` or `frame`) for a document's line, the `outcome` (`filled`, `not-filled`, or for the fill's own line a failure such as `page-changed`, `not-ready`, `busy`, `unavailable`, `no-master-password` or `form-changed`), the document's `reason` code (as `input-hidden`, `form-destination`, `not-authorized` or `form-changed`, also logged as a `not-filled` document line when a filled document later reports that its form changed and its values were taken back, or `rejected` for a value the page marked invalid once its handlers ran, with how in `check` (`aria-invalid`, `input-custom-error`, `input-pattern-mismatch` and the other constraint failures, `alert-shown` or `status-shown`) and the input it marked in `input` when one was), for a document that filled nothing where it stopped (`stage`: `find` while its inputs are found, `frame` while its frame is read before any input, `show` in the first pass over its inputs, `enter` once its values came, `after` at the page's first reaction), the input by its detail and part (`input`, as `card-brand` or `card-expiry:month`), the check that failed (`check`, as `frame-small`, `frame-hidden`, `not-rendered`, `opacity` (the input's own `opacity` or `opacity()` filter below 0.5), `opacity-around` (only with the elements it is drawn through), `mask` (a mask image that cannot be read, or an SVG filter, on it or around it), `text-color` or `text-fill-color` (its glyphs drawn by no fill, stroke or sharp shadow, the fill colour transparent by `color` or by `-webkit-text-fill-color`), `tiny`, `clipped`, `out-of-view`, `not-whole`, `covered`, `stale`, `outside-frame`, `replaced` or `withdrawn`) and how many inputs it had begun to write before it took them back (`typed`), the card details filled or to fill as codes (`details`, as `card-number:card-code`), the documents (`documents`) and frames (`frames`) filled, whether the master password was asked (`reprompt`) and the time (`ms`); `via` `shortcut` on the lines of a fill the card shortcut started, whose own line also names `by` why its card was chosen (`only`, `site-default`, `page-digits`, `default` or `last-used`), and the shortcut's `popup` line with why it opened the popup (`no-section`, `not-ready`, `conflict`, `undecided`, `watching`, `page-changed`, `not-a-card`, with `:not-opened` when it could not); never a value, a card digit or a card's name |
+| `card.fill` | info for a document or fill that `filled` and for a shortcut press that opened the popup (`popup`), for a card verification form's automatic fill that gave way (`via: auto`) and for a site that `refused` its values, else warn, as for a press whose popup could not open (`:not-opened`); never sent to the service ([ADR 0066](adr/0066-problem-lines-sent-to-the-service.md#amendment-card-judgement-lines-stay-local-2026-12-11)) | the popup's card fill ([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-popups-fill)): origin, the `document` (`top` or `frame`) for a document's line, the `outcome` (`filled`, `not-filled`, or for the fill's own line a failure such as `page-changed`, `not-ready`, `busy`, `unavailable`, `no-master-password` or `form-changed`), the document's `reason` code (as `input-hidden`, `form-destination`, `not-authorized` or `form-changed`, also logged as a `not-filled` document line when a filled document later reports that its form changed and its values were taken back, or `rejected` for a value the page marked invalid once its handlers ran, with how in `check` (`aria-invalid`, `input-custom-error`, `input-pattern-mismatch` and the other constraint failures, `alert-shown` or `status-shown`) and the input it marked in `input` when one was), for a document that filled nothing where it stopped (`stage`: `find` while its inputs are found, `frame` while its frame is read before any input, `show` in the first pass over its inputs, `enter` once its values came, `after` at the page's first reaction), the input by its detail and part (`input`, as `card-brand` or `card-expiry:month`), the check that failed (`check`, as `frame-small`, `frame-hidden`, `not-rendered`, `opacity` (the input's own `opacity` or `opacity()` filter below 0.5), `opacity-around` (only with the elements it is drawn through), `mask` (a mask image that cannot be read, or an SVG filter, on it or around it), `text-color` or `text-fill-color` (its glyphs drawn by no fill, stroke or sharp shadow, the fill colour transparent by `color` or by `-webkit-text-fill-color`), `tiny`, `clipped`, `out-of-view`, `not-whole`, `covered`, `stale`, `outside-frame`, `replaced` or `withdrawn`) and how many inputs it had begun to write before it took them back (`typed`), the card details filled or to fill as codes (`details`, as `card-number:card-code`), the documents (`documents`) and frames (`frames`) filled, whether the master password was asked (`reprompt`) and the time (`ms`); `via` `shortcut` on the lines of a fill the card shortcut started, whose own line also names `by` why its card was chosen (`only`, `site-default`, `page-digits`, `default` or `last-used`), as does a card verification form's fill whose card the person did not choose (`site-default`, `name` or `ai`); for that choice, a `picked` line for a card the AI chose or a `not-picked` line with why there is none (`unusable`, `no-card`, `too-many`, `not-allowed`, an abstention, the question's failure, or `abstained-before` and `failed-before`) and the question's time (`ms`); and the shortcut's `popup` line with why it opened the popup (`no-section`, `not-ready`, `conflict`, `undecided`, `watching`, `page-changed`, `not-a-card`, with `:not-opened` when it could not); never a value, a card digit or a card's name |
 | `passkey.create` | info | the registration check described in [development](development.md#why-a-passkey-request-was-delegated) |
 | `error.unhandled` | error | `error` or `rejection`, class name, message only when it is a Pateat error code, up to five `file.js:line:column` positions inside the extension |
 | `log.dropped` | warn; debug when only `debug` events were dropped | origin, the dropped event's name (`dropped`) and how many of it were dropped over the page limit |
@@ -5565,25 +5570,37 @@ tab's login, and `apps/extension/src/login/runtime/card-account.ts` finds that
 login (the confirmed one of the page's origin, else the registrable domain's
 only one whose item matches the page) and reads and writes its two
 [detail links](adr/0061-personal-details-during-a-login.md#amendment-2026-12-25-card-links-used-after-a-login).
-The person's **Fill** writes them; `card.unlink` (popup only) removes them. The
-automatic fill is the popup's **Fill** marked `auto`: the same checks, one per
-document and path, `confirm` set to `fill`, no re-prompt card, and nothing
-running in the tab. Its `card.fill.document` names only an expiry date and a
-security code, and the worker does not read the card's number. In the page,
-`page/card-payment.ts` refuses one that shows an amount or names an order or a
-payment, and any input already filled stops it. The kept judgement holds a
-digest of the title and headings its `purpose` was read with, and another one
-has the page judged again. Once the person submits the form, the document sends
-`card.fill.submitted`; `card.fill.refused`, or the tab's next document of the
-site asking again, removes the links. The background tells the card forms of
-each top document that announces itself on the `login` channel, which is how the
-next one is known. The worker keeps that a page is given the values before it
-gives them, seen submitted or not, and leaves any later form of that login in
-the tab to the popup's **Fill**. A filled page whose script moves on to another
-path without the form sends `card.fill.left`, and a later document that asks
-again is then no refusal. A confirmation fill asks the document (`card.code`)
-whether an input it would put the password into is the one judged a security
-code, or one whose own texts hint at such a code; the first stops it
+The person's **Fill** writes them; `card.unlink` (popup only) removes them.
+Where none was ever kept, `apps/extension/src/login/card-pick.ts` chooses a card
+([ADR 0035](adr/0035-page-kinds-per-site.md#amendment-2026-12-25-a-card-chosen-by-its-name-or-by-the-ai)):
+the site's default card, else the one card whose name the page's host and the
+login item's name decide (`card-name.ts`), else the one the AI chooses from the
+cards' names (`apps/extension/src/service/card-choice.ts`,
+`POST /v1/card-choices`, role `card-choice`), the only request that holds item
+names. It becomes the login's links only once the tab's next page shows no card
+input after the submission, and only where none exist then. Until then such a
+guess is given at most twice for the login, each try written before the page
+gets a value; once submitted, the form coming back in the tab refuses it, also
+after another page
+([ADR 0035](adr/0035-page-kinds-per-site.md#how-often-a-guess-is-made)).
+The automatic fill is the popup's **Fill** marked
+`auto`: the same checks, one per document and path, `confirm` set to `fill`, no
+re-prompt card, and nothing running in the tab. Its `card.fill.document` names
+only an expiry date and a security code, and the worker does not read the card's
+number. In the page, `page/card-payment.ts` refuses one that shows an amount or
+names an order or a payment, and any input already filled stops it. The kept
+judgement holds a digest of the title and headings its `purpose` was read with,
+and another one has the page judged again. Once the person submits the form, the
+document sends `card.fill.submitted`; `card.fill.refused`, or the tab's next
+document of the site asking again, removes the links. The background tells the
+card forms of each top document that announces itself on the `login` channel,
+which is how the next one is known. The worker keeps that a page is given the
+values before it gives them, seen submitted or not, and leaves any later form of
+that login in the tab to the popup's **Fill**. A filled page whose script moves
+on to another path without the form sends `card.fill.left`, and a later document
+that asks again is then no refusal. A confirmation fill asks the document
+(`card.code`) whether an input it would put the password into is the one judged
+a security code, or one whose own texts hint at such a code; the first stops it
 (`card-code`), and the second waits for the page's judgement, 15 seconds at
 most, and stops when none comes.
 
@@ -6100,21 +6117,21 @@ held request when one arrives
 only encrypted to the wait's key and never reaches D1. fumi, the owner's mail
 and SMS archive, offers it each mail or SMS that carries a code or sign-in link
 through the Worker's `FumiOffer` entrypoint, which answers only fumi's Worker,
-over a Service Binding: the owner
-`FUMI_OWNER_ID` (an optional secret; unset, `FumiOffer` takes nothing) names
-gets them, and a mail of another domain or an SMS that names the site only in
-words is matched by a model check (Clef first, then Claude) that sees the site,
-the title, the sender and the text with every code and link masked, within at
-most 3,500 ms of fumi's 5,000 ([API](../services/api/README.md#fumioffer)).
-Lustret forwards the device requests of Pateat in its managed browsers to the
-`ManagedBrowser` entrypoint the same way
-([API](../services/api/README.md#managedbrowser)). Use
-bound SQL parameters through the approved Drizzle integration, with Hono for API
-routing and middleware. Owner scope, conditional revision writes and D1 batch
-behavior remain explicit application responsibilities. The current Worker
-implements the sync, pairing and device management routes, the recipe generation
-routes of [ADR 0018](adr/0018-recipe-generation-route.md) and a payment page's
-card judgement (`POST /v1/card-forms`, ADR 0035 amendment of 2026-12-11), with
+over a Service Binding: the owner `FUMI_OWNER_ID` (an optional secret; unset,
+`FumiOffer` takes nothing) names gets them, and a mail of another domain or an
+SMS that names the site only in words is matched by a model check (Clef first,
+then Claude) that sees the site, the title, the sender and the text with every
+code and link masked, within at most 3,500 ms of fumi's 5,000
+([API](../services/api/README.md#fumioffer)). Lustret forwards the device
+requests of Pateat in its managed browsers to the `ManagedBrowser` entrypoint
+the same way ([API](../services/api/README.md#managedbrowser)). Use bound SQL
+parameters through the approved Drizzle integration, with Hono for API routing
+and middleware. Owner scope, conditional revision writes and D1 batch behavior
+remain explicit application responsibilities. The current Worker implements the
+sync, pairing and device management routes, the recipe generation routes of
+[ADR 0018](adr/0018-recipe-generation-route.md) and a payment page's card
+judgement (`POST /v1/card-forms`, ADR 0035 amendment of 2026-12-11) and choice
+of a card by its name (`POST /v1/card-choices`, amendment of 2026-12-25), with
 their limits and the [ADR 0012](adr/0012-inference-request-log.md) request log
 with each request's times, and keeps the result codes devices send for the first
 login of each recipe revision

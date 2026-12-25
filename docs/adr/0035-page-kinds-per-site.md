@@ -28,8 +28,11 @@ Their check in a real Chrome on the page of
 [amendment of 2026-12-25](#amendment-2026-12-25-the-card-chosen-once-fills-a-card-verification-form)
 has the card chosen once for a login fill the expiry date and security code a
 card issuer asks for after the login, by itself; it is built, with synthetic
-tests only. Deliveries 2 and 3 conservatively leave code inputs and software
-keyboards to the person;
+tests only. Where the person chose none,
+[a later amendment of that day](#amendment-2026-12-25-a-card-chosen-by-its-name-or-by-the-ai)
+has the card chosen by its item's name, or by the AI from the names; it is
+built, with synthetic tests only. Deliveries 2 and 3 conservatively leave code
+inputs and software keyboards to the person;
 [another amendment of 2026-12-25](#amendment-2026-12-25-a-code-sent-to-the-person-after-the-login)
 has Pateat type a mailed or texted code after the login. Delivery 3's session
 scope and conservative input limits are recorded below. Amends
@@ -3341,7 +3344,9 @@ Later the section says "Filled from {card}" with that card chosen. Another card
 and **Fill** replace both links, unless that card cannot be kept: then the card
 kept before stays, and the line says so ("Pateat keeps {card} for next time:
 ..."). **Stop filling automatically**, or for a card with a re-prompt
-**Stop choosing this card**, removes them. Default cards have no part in this,
+**Stop choosing this card**, removes them. Default cards have no part in this
+([amended later that day](#amendment-2026-12-25-a-card-chosen-by-its-name-or-by-the-ai):
+the site's default card is the first an automatic choice looks at),
 and the card shortcut opens the popup (`verification`).
 
 ### The automatic fill
@@ -3515,3 +3520,179 @@ form asks for 「お支払い口座の口座番号下4桁」, and the local paym
 
 Not changed: the other descriptions of a page after a login, whose fields with
 such ids stay left out.
+
+## Amendment 2026-12-25: a card chosen by its name or by the AI
+
+**Problem.** The person had to choose the card once in the popup before a
+[card verification form](#amendment-2026-12-25-the-card-chosen-once-fills-a-card-verification-form)
+filled by itself, although the names usually say which card it is
+([#2383](https://github.com/risu729/pateat/issues/2383)).
+
+**Decision** (owner, 2026-12-25 17:46 UTC, on a decision card: "Let the AI
+choose too when no name matches"). The first card is decided on the device by
+name: the login item "JP BANKカードWEB" on `www.jp-bank-card.jp` uses the card
+item "JP BANK ALente (Visa)". When the names decide nothing, the card items'
+names are sent to the AI, which chooses, and the names stay in the request log
+for a year. The person is asked in the popup only when neither decides.
+
+This is an exception to the rule that no vault item's name goes to a model
+([ADR 0061](0061-personal-details-during-a-login.md#amendment-2026-12-25-item-names-sent-to-choose-a-card),
+[ADR 0027](0027-per-account-login-routes.md#amendment-2026-12-25-item-names-sent-to-choose-a-card)),
+and holds for this question alone. Everything below was chosen by an agent, not
+confirmed by the owner.
+
+### When a card is chosen without the person
+
+Only for a form the automatic fill would fill if a card were kept, with every
+one of its checks. No card is chosen for a login item and page origin once a
+card was kept for them, the site refused one, the person pressed
+**Stop filling automatically**, or they filled one themselves; not even after
+that card's links are gone. Nor is one once a chosen card's values were given
+there twice ([below](#how-often-a-guess-is-made)). The device keeps that
+(`pateat.card-picks.v1` in `storage.local`, by a SHA-256 digest of the origin
+and the login item, the newest 1,000). Another device learns it from the links
+it sees, so a stop made elsewhere before this device ever saw a link is not
+known here.
+
+The first of these that applies decides, among the cards of the login item's
+vault account:
+
+1. **The site's default card**, set by the person. One that cannot be filled
+   now, or is of another vault account, decides that none is chosen. The default
+   for all sites has no part, since it says nothing of the issuer.
+2. **The name**, on the device (`namedCards` in
+   `apps/extension/src/login/card-name.ts`).
+3. **The AI**.
+
+A card can be filled when it is active, allowed by the item and field limits,
+not quarantined, asks for no master password, and has an expiry date and a
+security code. While the vault is locked none is chosen.
+
+### The name
+
+A phrase counts when the page's host and the login item's name both hold it. The
+card item whose name holds it too is the one, when it is the only one.
+
+- Texts are compared in NFKC and lower case, in whole words. A word ends where
+  the script changes, so "JP BANKカードWEB" is `jp`, `bank`, `カード` and `web`.
+  Words written as one on one side match words written apart on the other.
+- Words that name no company end a phrase: such as card, web, net, online,
+  member, カード, 会員 and ログイン. A few say too little alone but count beside
+  another word: such as bank, JP, 銀行 and a card's grade (gold, ゴールド). Both
+  are short lists per language and name no site.
+- Only the longest shared phrases count: with "zentora bank" shared, a card of
+  another bank or another card named Zentora is no match.
+- A phrase made only of card network names (Visa, Mastercard, JCB, American
+  Express, Diners Club, Discover, UnionPay, 銀聯 and their Japanese spellings)
+  and grades (gold, platinum) decides nothing, as many issuers' cards hold one:
+  "My JCB" on `my.jcb.co.jp` names no card "楽天カード JCB". A part of such a
+  name, as "american", is a word that says too little alone.
+- A card whose name says another kind of company than the host and the login
+  item's name do may be a sister company's, so it decides nothing: "Rakuten Bank
+  デビット" for the login "Rakuten", and "Rakuten Card" where the host or the
+  login names the bank. The kinds are a
+  bank, a trust, a Japanese credit union (such as 信用金庫), securities,
+  insurance, finance and pay, by short lists in English and Japanese
+  (`companies`), also at the end of a longer word
+  (信託銀行). "JP BANK ALente (Visa)" stays the card of "JP BANKカードWEB",
+  which holds BANK too.
+- The host is read without its public suffix, and an internationalized one in
+  its own script. The page's title, headings and text are never read, since a
+  page could steer the choice with them.
+- A card that cannot be filled now still counts as a match, so an ambiguous name
+  decides nothing. If any match is such a card, nothing is filled and the AI is
+  not asked. This leaves out a match that may be a sister company's.
+
+### The question to the AI
+
+Asked when no card, or more than one that can be filled, matches by name, and
+when a match may be a sister company's.
+
+- **What is sent** (`POST /v1/card-choices`): the page's origin, of which the
+  model is told the host, the login item's name, and the names of the cards that
+  can be filled, as `c1`, `c2` and so on in the order of their names. No path,
+  title or text of the page, and no card's number, brand, last digits or item
+  ID. In every name each run of four or more digits becomes `[number]` and each
+  email address `[email]` (`maskedItemName`), on the device; the service refuses
+  a request that shows either.
+- **When it may be sent**: under the conditions of the card judgement: an https
+  page of an allowed site that is neither excluded nor paused, **Other
+  personal-detail forms** not off, no private window that automatic login is off
+  in, and a paired service or the device's own key.
+- **The answer** is one of the IDs or an abstention: `ambiguous` when two fit
+  equally, `no-match` when none clearly is of that issuer, also when there is
+  only one card, `unsafe-instructions` when a name tries to instruct it. Names
+  are untrusted data to the prompt. The service and the device both refuse an ID
+  that was not sent, and a choice between two cards whose names read the same
+  counts as an abstention.
+- **How often**: the device keeps the answer, also an abstention, by a digest of
+  the login item, the origin, the names as sent and their items, so the same
+  question is asked once. A question that got no answer is asked again only for
+  another document or path, also after Chrome stopped the worker: the document
+  and path are kept before it is asked (`pateat.card-choice-asks.v1` in
+  `storage.session`, by digest, the newest 256). More than 100 cards are not
+  asked about.
+- It has a model role of its own, `card-choice`, on the three paths of the card
+  judgement, and counts toward the same 1,000 requests a UTC day
+  ([ADR 0018](0018-recipe-generation-route.md#amendment-2026-12-24-ten-times-the-daily-limits)).
+  Its request log rows hold the names as they were sent and the path `/`, are
+  deleted after a year as every row is, and at once by **Delete all**.
+
+### What happens with the card
+
+- It is filled as a kept card is. Until the site took it, it is not kept for the
+  login: it becomes the two links only once the person's submission was seen and
+  the tab's next page of the site shows no card input, or the filled page itself
+  moved on without the form. The next top document is asked once (`card.ask`)
+  whether it shows a hint of one. Links that cannot be written then, as while a
+  login runs, are written at a later page of the tab.
+- The links are written only while the login has no card link at the time of the
+  write, so they never replace a choice that a sync brought meanwhile.
+- The popup says what chose the card: "Filled from {card}, chosen because its
+  name matches this login.", "..., chosen by AI from your cards' names." or
+  "..., your default for this site.", each followed by "To use another card
+  here, choose it and press Fill." It says so at later visits too, as the device
+  keeps that the links came from a guess, until the person fills a card by hand
+  or stops it there. The mark is written before the links and stays on this
+  device, so another device shows the card as chosen by the person. No badge or
+  tooltip is shown, as for every automatic fill.
+- `card.fill` lines name what chose the card (`by`: `site-default`, `name` or
+  `ai`). `picked` and `not-picked` lines tell how a question ended and why no
+  card was chosen. They stay on the device and hold no name.
+
+### How often a guess is made
+
+A chosen card may be wrong, and each wrong submission counts at the issuer, so a
+guess is held to more than a card the person chose:
+
+- **Two tries in all.** Right before the page gets the values, the device writes
+  down that this card is tried for the login item and the origin
+  (`pateat.card-picks.v1`). Where that cannot be written, the page gets nothing.
+  Until a guess is kept as the links, at most two tries are made there,
+  whichever card, tab or browser session. After them only the popup fills, until
+  the person chooses. Check and write are one step in the worker, so two tabs
+  never take the same try.
+- **The form coming back refuses it.** Once its submission was seen, the login's
+  form in the same tab counts as a refusal, also after any page between and on
+  the path of the filled document itself. The links saved from it are removed,
+  the choice ends there for good and the popup asks. This holds at later visits
+  too, while the links count as a guess. A form of another login of the site
+  says nothing, nor does one that comes back without a submission seen, which
+  may be a reload. A card the person chose stays under
+  [the earlier rule](#the-automatic-fill): a page between leaves it in doubt,
+  and the card stays.
+- **Stop filling automatically** ends the choice there for good too.
+
+Known limits: a site that took a guess and asks once more in the same tab counts
+as refusing it, and the person chooses the card once. A guess kept after an
+error page without the form is filled again at a later visit in another tab;
+only that visit's own refusal, or the person, ends it. A page that takes its
+values back uses up a try. Two tabs may make the two tries at the same time, and
+each device counts its own. Two cards of one issuer whose names do not differ in
+that issuer's words go to the AI, which should abstain.
+
+Not chosen: matching the card's brand, last digits or an issuer list, because a
+brand names no issuer and the list would be made of site names.
+
+Tested with synthetic pages, names and answers only; no model was asked, and it
+is not yet checked on the issuer's page.

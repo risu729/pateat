@@ -97,12 +97,20 @@ describe("the confirmed login of a card verification form", () => {
       connectionId,
       label: "Synthetic item",
     });
-    expect((await account(h))?.linked).toBeUndefined();
+    expect(await account(h)).not.toHaveProperty("linked");
+    expect(await account(h)).not.toHaveProperty("chosen");
     h.settings.settings.detailLinks = links(cardId);
-    expect((await account(h))?.linked).toEqual({ connectionId, itemId: cardId });
-    // Two links that name two cards name none.
+    expect(await account(h)).toMatchObject({
+      linked: { connectionId, itemId: cardId },
+      chosen: true,
+    });
+    // Two links that name two cards name none, and still were chosen.
     h.settings.settings.detailLinks = [links(cardId)[0]!, links(otherCardId)[1]!];
     expect((await account(h))?.linked).toBeUndefined();
+    expect(await account(h)).toMatchObject({ chosen: true });
+    // So was one link alone.
+    h.settings.settings.detailLinks = [links(cardId)[1]!];
+    expect(await account(h)).toMatchObject({ chosen: true });
     // Another tab has no login.
     expect(await account(h, 2)).toBeUndefined();
   });
@@ -112,6 +120,7 @@ describe("the confirmed login of a card verification form", () => {
     show(`${origin}/card-check`);
     h.settings.settings.detailLinks = links(cardId, otherItemId);
     expect((await account(h))?.linked).toBeUndefined();
+    expect(await account(h)).not.toHaveProperty("chosen");
   });
 
   it("is the domain's only login on a sibling host whose page its item matches", async () => {
@@ -223,8 +232,9 @@ describe("the card kept for a login", () => {
     expect((await account(h))?.linked?.itemId).toBe(cardId);
     h.store.update.mockRejectedValueOnce(new Error("synthetic"));
     await h.login.card.unlink(owner, { itemId: cardId });
-    // No page uses it, also before the removal is written.
+    // No page uses it, also before the removal is written, which counts as chosen.
     expect((await account(h))?.linked).toBeUndefined();
+    expect(await account(h)).toMatchObject({ chosen: true });
     expect(await h.login.card.unlink(owner, { itemId: cardId })).toBe("saved");
     expect(h.settings.settings.detailLinks ?? []).toEqual([]);
     expect(h.store.update.mock.calls.at(-1)?.[1]).toBe("detail-refused");
@@ -288,6 +298,40 @@ describe("a write of the kept card beside other work", () => {
     // The next choice is written beside it.
     expect(await h.login.card.link(owner, cardId)).toBe("saved");
     expect(h.settings.settings.detailLinks).toEqual([...synced, ...links(cardId)]);
+  });
+
+  it("writes a guessed card only while the login has no card link", async () => {
+    const { h } = await authenticated({ extraItems });
+    show(`${origin}/card-check`);
+    const { owner } = (await account(h))!;
+    // Another login's links are none of this one's.
+    const others = links(otherCardId, otherItemId);
+    h.settings.settings.detailLinks = others;
+    expect(await h.login.card.link(owner, cardId, true)).toBe("saved");
+    expect(h.settings.settings.detailLinks).toEqual([...others, ...links(cardId)]);
+    // One link is enough, of any card, also one a sync brought after the guess's checks.
+    for (const chosen of [links(otherCardId), [links(cardId)[1]!]]) {
+      h.settings.settings.detailLinks = chosen;
+      // oxlint-disable-next-line no-await-in-loop -- one state after another
+      expect(await h.login.card.link(owner, cardId, true)).toBe("taken");
+      expect(h.settings.settings.detailLinks).toEqual(chosen);
+    }
+    h.settings.settings.detailLinks = [];
+    writesFirst(h, syncs(h, links(otherCardId)));
+    expect(await h.login.card.link(owner, cardId, true)).not.toBe("saved");
+    expect(h.settings.settings.detailLinks).toEqual(links(otherCardId));
+  });
+
+  it("writes no guess while a refused card's removal is still owed", async () => {
+    const { h } = await authenticated({ extraItems });
+    show(`${origin}/card-check`);
+    h.settings.settings.detailLinks = links(cardId);
+    const { owner } = (await account(h))!;
+    h.store.update.mockRejectedValueOnce(new Error("synthetic"));
+    expect(await h.login.card.unlink(owner, { itemId: cardId })).toBe("failed");
+    h.settings.settings.detailLinks = [];
+    expect(await h.login.card.link(owner, otherCardId, true)).toBe("taken");
+    expect(await h.login.card.link(owner, otherCardId)).toBe("saved");
   });
 
   it("removes a refused card from the settings a sync brought meanwhile, and nothing else", async () => {

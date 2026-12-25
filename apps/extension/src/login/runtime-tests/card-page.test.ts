@@ -60,9 +60,10 @@ const twoValues = {
 
 /**
  * The page the tab shows: its document, its security code input's ID, whether that input's
- * own texts hint at a code, and its heading.
+ * own texts hint at a code, its heading, and whether it shows the form at all.
  */
-let shown = { documentId: "none", code: "cvc", hinted: true, heading: "Confirm it is you" };
+const FORM = { code: "cvc", hinted: true, heading: "Confirm it is you", form: true };
+let shown = { documentId: "none", ...FORM };
 /** What the worker told the page's documents about cards, and gave them. */
 let told: { type: string; documentId: string; fillId?: string; granted?: unknown }[] = [];
 /** The worker as it runs now; a restart replaces it. */
@@ -105,6 +106,11 @@ async function cardDocument(message: Record<string, unknown>, documentId: string
         })),
       },
     };
+  if (entry.type === "card.ask") {
+    const page = { version: 1, type: "card.page", hint: shown.form, asked: true };
+    void cards.handle(page, from(documentId));
+    return true;
+  }
   if (entry.type === "card.code") {
     const values = (key: string) =>
       (message[key] as LoginFieldTarget[]).map((field) => JSON.stringify(field));
@@ -159,6 +165,11 @@ function worker(settings: Partial<LocalSettings> = {}) {
   const reads: string[] = [];
   const lines: CardFillLine[] = [];
   const judge = vi.fn<ServiceTransport["judgeCardForm"]>(async () => judgement as never);
+  const choose = vi.fn<ServiceTransport["judgeCardChoice"]>(async () => ({
+    kind: "result",
+    ms: 1,
+    result: { version: 1, status: "abstained", reason: "no-match" },
+  }));
   const own = createCardFormsRuntime({
     settings: h.store as never,
     settingsSaved: () => undefined,
@@ -168,6 +179,7 @@ function worker(settings: Partial<LocalSettings> = {}) {
         ({ origin: "https://service.example.test", credential: "synthetic" }) as never,
     },
     judgeCardForm: judge,
+    judgeCardChoice: choose,
     report: () => undefined,
     fields: async ({ fieldId }) => {
       reads.push(fieldId);
@@ -180,7 +192,7 @@ function worker(settings: Partial<LocalSettings> = {}) {
     openVaults: async () => new Set(),
   });
   cards = own;
-  return { h, reads, lines, judge };
+  return { h, reads, lines, judge, choose };
 }
 type Worker = ReturnType<typeof worker>;
 
@@ -194,7 +206,7 @@ async function load(documentId: string, path = "/card-check") {
   fake.emitUpdated(TAB, { status: "loading" });
   fake.emitUpdated(TAB, { status: "complete" });
   cards.documentShown(from());
-  await cards.handle({ version: 1, type: "card.page", hint: true }, from());
+  if (shown.form) await cards.handle({ version: 1, type: "card.page", hint: true }, from());
 }
 /** The tab counts as one no card was filled in yet, as a new one is, its fills moved to another; its login stands. */
 const freshTab = () => cards.tabReplaced(TAB + 1, TAB);
@@ -270,7 +282,7 @@ const chosen = (): Partial<LocalSettings> => ({
 const event = () => createBrowserEvent<never[]>();
 const send = fake.browser.tabs.sendMessage;
 beforeEach(() => {
-  shown = { documentId: "none", code: "cvc", hinted: true, heading: "Confirm it is you" };
+  shown = { documentId: "none", ...FORM };
   told = [];
   Object.assign(fake.browser, {
     alarms: { create: async () => undefined, clear: async () => true, onAlarm: event() },
@@ -467,6 +479,113 @@ describe("a card verification form after a login, in the worker", () => {
     expect(await ensure()).toMatchObject({ ready: true, verify: { linked: true } });
     expect(links(run)).toEqual(linked);
     expect(fills()).toHaveLength(1);
+  });
+
+  const chooses = (run: Worker) =>
+    run.choose.mockResolvedValue({
+      kind: "result",
+      result: { version: 1, status: "chosen", card: "c1" },
+      timing: { roundTripMs: 1 },
+    });
+
+  it("is filled by the card the AI chose, which is kept once the site took it", async () => {
+    const run = worker();
+    chooses(run);
+    await signIn(run);
+    await load("check-1");
+    await vi.waitFor(() =>
+      expect(run.lines.at(-1)).toMatchObject({ outcome: "filled", via: "auto", by: "ai" }),
+    );
+    expect(fills()).toMatchObject([{ documentId: "check-1", granted: twoValues }]);
+    expect(run.choose).toHaveBeenCalledExactlyOnceWith(
+      "https://service.example.test",
+      "synthetic",
+      expect.objectContaining({ origin, login: "Synthetic item", cards: [expect.anything()] }),
+    );
+    expect(await ensure()).toMatchObject({
+      preselect: { itemId: cardId, by: "linked" },
+      verify: { linked: true, filled: true, picked: "ai" },
+    });
+    expect(links(run)).toEqual([]);
+    await submit();
+    shown.form = false;
+    await load("done", "/done");
+    await vi.waitFor(() => expect(links(run)).toEqual(linked));
+    expect(fills()).toHaveLength(1);
+    expect(JSON.stringify(run.lines)).not.toMatch(/4111|04\/31|"123"|Synthetic|80000000/u);
+  });
+
+  it("forgets the AI's card when the form comes back after a page between, over a restart", async () => {
+    const run = worker();
+    chooses(run);
+    await signIn(run);
+    await load("check-1");
+    await vi.waitFor(() => expect(run.lines.at(-1)).toMatchObject({ outcome: "filled" }));
+    await submit();
+    shown.form = false;
+    await load("processing", "/processing");
+    await vi.waitFor(() => expect(links(run)).toEqual(linked));
+    // A later visit in another tab, with a new worker, still says what chose the card.
+    fake.state.openTabs = [TAB];
+    const next = worker(chosen());
+    freshTab();
+    shown.form = true;
+    await load("check-2");
+    await vi.waitFor(() => expect(fills()).toHaveLength(2));
+    expect(await ensure()).toMatchObject({ verify: { linked: true, filled: true, picked: "ai" } });
+    await submit();
+    shown.form = false;
+    await load("error", "/error");
+    shown.form = true;
+    await load("check-3");
+    await vi.waitFor(() => expect(links(next)).toEqual([]));
+    freshTab();
+    await load("check-4");
+    expect(await ensure()).toMatchObject({ ready: true, verify: { login: "Synthetic item" } });
+    expect(fills()).toHaveLength(2);
+    expect(next.choose).not.toHaveBeenCalled();
+  });
+
+  it("gets the AI's card twice at most while no submission is seen", async () => {
+    const run = worker();
+    chooses(run);
+    await signIn(run);
+    for (const [at, expected] of [1, 2, 2, 2].entries()) {
+      freshTab();
+      /* oxlint-disable no-await-in-loop -- one tab after another */
+      await load(`check-${at}`);
+      await vi.waitFor(() => expect(fills()).toHaveLength(expected));
+      expect(await ensure()).toMatchObject({ ready: true });
+      /* oxlint-enable no-await-in-loop */
+    }
+    expect(fills()).toHaveLength(2);
+    expect(links(run)).toEqual([]);
+  });
+
+  it("is left to the person for good once the site refused the card the AI chose", async () => {
+    const run = worker();
+    chooses(run);
+    await signIn(run);
+    await load("check-1");
+    await vi.waitFor(() => expect(run.lines.at(-1)).toMatchObject({ outcome: "filled" }));
+    await submit();
+    await load("check-2");
+    await vi.waitFor(() => expect(run.lines.at(-1)).toMatchObject({ outcome: "refused" }));
+    expect(links(run)).toEqual([]);
+    // Neither another tab nor the next worker chooses one again.
+    freshTab();
+    await load("check-3");
+    expect(await ensure()).toMatchObject({ ready: true, verify: { login: "Synthetic item" } });
+    fake.state.openTabs = [TAB];
+    const next = worker();
+    chooses(next);
+    freshTab();
+    await load("check-4");
+    expect(await ensure()).toMatchObject({ ready: true, verify: { login: "Synthetic item" } });
+    expect(fills()).toHaveLength(1);
+    expect(next.choose).not.toHaveBeenCalled();
+    await expect(press()).resolves.toMatchObject({ ok: true, remembered: "saved" });
+    expect(links(next)).toEqual(linked);
   });
 
   it("stops at once when the person stops it in the popup", async () => {

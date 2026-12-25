@@ -43,6 +43,22 @@ export function registerGenerationCases({
     expect(JSON.parse(init!.body as string)).toEqual(request);
   });
 
+  it("posts a card choice's names to its own route", async () => {
+    const answer = { version: 1, status: "chosen", card: "c1" };
+    const fetch = respond(200, answer);
+    const choice = {
+      version: 1 as const,
+      origin: "https://card.example",
+      login: "Synthetic login",
+      cards: [{ id: "c1", name: "Synthetic card" }],
+    };
+    expect(
+      await untimed(createServiceTransport({ fetch }).judgeCardChoice(ORIGIN, CREDENTIAL, choice)),
+    ).toEqual({ kind: "result", result: answer });
+    expect(fetch.mock.calls[0]![0]).toBe(`${ORIGIN}/v1/card-choices`);
+    expect(JSON.parse(fetch.mock.calls[0]![1]!.body as string)).toEqual(choice);
+  });
+
   it("posts the page after sign-in to the recipe's completion route", async () => {
     const fetch = respond(200, { version: 1, status: "unclear" });
     expect(

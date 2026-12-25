@@ -98,13 +98,14 @@ export type UnitSources =
 
 /**
  * The request log's roles (ADR 0012): generation, the sign-in judge, and a payment page's
- * card judgement (ADR 0035 amendment of 2026-12-11).
+ * card judgement (ADR 0035 amendment of 2026-12-11), and the choice of a card by the vault
+ * items' names (amendment of 2026-12-25).
  */
-export const callRoles = ["generate", "judge", "card-form"] as const;
+export const callRoles = ["generate", "judge", "card-form", "card-choice"] as const;
 export type CallRole = (typeof callRoles)[number];
 /**
- * The owner's model choices a role asks (ADR 0014): a card judgement is a judgement, so it
- * asks the judge's.
+ * The owner's model choices a role asks (ADR 0014): a card judgement or choice is a
+ * judgement, so it asks the judge's.
  */
 export const modelRoleOf = (role: CallRole): ModelRole =>
   role === "generate" ? "generate" : "judge";
@@ -124,12 +125,12 @@ export type CallRecipe = {
 };
 /**
  * A call's role and the recipe it is for: generation and the sign-in judge always name
- * one; a payment page's card judgement (ADR 0035 amendment of 2026-12-11) is for no recipe
- * and names none.
+ * one; a payment page's card judgement (ADR 0035 amendment of 2026-12-11) and a card choice
+ * are for no recipe and name none.
  */
 export type CallSubject =
-  | { role: Exclude<CallRole, "card-form">; recipe: CallRecipe }
-  | { role: "card-form"; recipe?: undefined };
+  | { role: Exclude<CallRole, "card-form" | "card-choice">; recipe: CallRecipe }
+  | { role: "card-form" | "card-choice"; recipe?: undefined };
 
 /** One model call a route makes, with what is logged of it (ADR 0012). */
 export type GenerationCall<T> = CallSubject & GenerationCallBody<T>;
@@ -138,7 +139,7 @@ export type GenerationCallBody<T> = {
   /**
    * The role's prompt version (`generationPromptVersion`, `entryGenerationPromptVersion`,
    * `accountListGenerationPromptVersion`, `completionPromptVersion`,
-   * `cardFormPromptVersion`).
+   * `cardFormPromptVersion`, `cardChoicePromptVersion`).
    */
   promptVersion: string;
   origin: string;
@@ -388,7 +389,7 @@ export interface GenerationBackend {
   ): Promise<boolean>;
   /**
    * How many card judgement requests of the owner's were sent to a model since `since` (ADR
-   * 0035 amendment of 2026-12-11): each request once, however many model calls its
+   * 0035 amendment of 2026-12-11), card choices included: each request once, however many model calls its
    * fallbacks made.
    */
   cardFormsSince(since: number): Promise<number>;

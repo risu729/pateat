@@ -617,6 +617,16 @@ describe("the section of a card verification form (ADR 0035 amendment of 2026-12
     });
   });
 
+  it("tells what chose the card that was filled when the person had not", async () => {
+    const run = setup({
+      verify: { login: "Synthetic login", linked: kept, filled: true, picked: "ai" },
+    });
+    expect(await run.section(7, asks, true)).toMatchObject({
+      preselect: { ...kept, by: "linked" },
+      verify: { linked: true, filled: true, picked: "ai" },
+    });
+  });
+
   it("offers nothing where verification pages are off", async () => {
     const run = setup({
       verify: {},

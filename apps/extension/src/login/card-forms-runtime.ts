@@ -3,6 +3,7 @@ import { browser } from "wxt/browser";
 import * as v from "valibot";
 import { trustedRecord, sessionValue } from "../storage";
 import { createCardFormService } from "../service/card-form";
+import { createCardChoiceService } from "../service/card-choice";
 import type { ServiceConnection } from "../service/runtime";
 import type { ServiceTransport } from "../service/transport";
 import type { LoginBadge } from "./badge";
@@ -20,6 +21,7 @@ import {
   createCardFillWatches,
   createCardShortcut,
 } from "./card-shortcut";
+import { CARD_ASKS_KEY, CARD_PICKS_KEY, createCardPicker } from "./card-pick";
 import { CARD_USES_KEY, createCardUses } from "./card-uses";
 import { CARD_VERIFIES_KEY, createCardVerify, type CardLogin } from "./card-verify";
 
@@ -44,7 +46,8 @@ const CARD_LOOK_WAIT_MS = 15_000;
  * shortcut (`fill_card`) fills the card the owner's order decides as **Fill** does, names
  * it and where it went on the toolbar icon's badge and tooltip, and otherwise opens the
  * popup. A card verification form is filled by the card the person chose for the tab's
- * login (`card-verify.ts`, ADR 0035 amendment of 2026-12-25).
+ * login (`card-verify.ts`, ADR 0035 amendment of 2026-12-25), or where they chose none by
+ * the one its name or the AI decides (`card-pick.ts`).
  */
 export function createCardFormsRuntime(options: {
   settings: CardFormsOptions["settings"] & CardFillOptions["settings"] & CardDefaultSettings;
@@ -54,6 +57,7 @@ export function createCardFormsRuntime(options: {
   /** The paired service, or without a pairing the device's own route (ADR 0040). */
   service: { connection(): Promise<ServiceConnection | undefined> };
   judgeCardForm: ServiceTransport["judgeCardForm"];
+  judgeCardChoice: ServiceTransport["judgeCardChoice"];
   report: CardFormsOptions["report"];
   /** The login's field sources, which also hold the vault's cards. */
   fields: CardFillOptions["fields"];
@@ -87,6 +91,20 @@ export function createCardFormsRuntime(options: {
     state: (tabId, documentId) => cardForms.state(tabId, documentId),
     fill: (request, marker) => cardFill.fill(request, marker),
     report: options.reportFill,
+    pick: createCardPicker({
+      record: trustedRecord(CARD_PICKS_KEY),
+      asks: sessionValue(CARD_ASKS_KEY),
+      settings: options.settings,
+      pause: options.pause,
+      tab: (tabId) => browser.tabs.get(tabId),
+      ask: createCardChoiceService({
+        service,
+        transport: { judgeCardChoice: options.judgeCardChoice },
+      }).choose,
+      report: options.reportFill,
+    }),
+    ask: (tabId) =>
+      browser.tabs.sendMessage(tabId, { version: 1, type: "card.ask" }, { frameId: 0 }),
   });
   browser.tabs.onUpdated.addListener((tabId, change) => {
     if (change.url !== undefined) void cardForms.tabUpdated(tabId, change.url);

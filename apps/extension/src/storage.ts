@@ -51,11 +51,14 @@ export function trustedRecord<T>(key: string): TrustedRecord<T> {
   };
 }
 
-/** One `storage.session` value; WXT reads a missing value as null and removes on null. */
-export function sessionValue(key: `session:${string}`): {
+/** One `storage.session` value, unvalidated. */
+export type SessionValue = {
   getValue(): Promise<unknown>;
   setValue(value: unknown): Promise<void>;
-} {
+};
+
+/** WXT reads a missing value as null and removes on null. */
+export function sessionValue(key: `session:${string}`): SessionValue {
   return {
     getValue: () => storage.getItem(key),
     setValue: (value) => storage.setItem(key, value),

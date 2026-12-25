@@ -602,7 +602,7 @@ describe("owner web UI dashboard", () => {
     const by = await owner();
     const data = await readDashboard(by);
     expect(data.range).toBe("7d");
-    expect(data.llm.map((role) => role.calls)).toEqual([0, 0, 0, 0]);
+    expect(data.llm.map((role) => role.calls)).toEqual([0, 0, 0, 0, 0]);
     expect(data.failures).toEqual([]);
     expect(data.stats.spend).toEqual({
       dayMicroUsd: 0,
@@ -631,7 +631,7 @@ describe("owner web UI dashboard", () => {
     ]);
     const data = await readDashboard(by);
     const calls = Object.fromEntries(data.llm.map((role) => [role.role, role.calls]));
-    expect(calls).toEqual({ generate: 1, judge: 0, logout: 2, "card-form": 1 });
+    expect(calls).toEqual({ generate: 1, judge: 0, logout: 2, "card-form": 1, "card-choice": 0 });
     expect(data.llm.find((role) => role.role === "generate")!.modelMs.values).toEqual([4000]);
     expect(data.stats.recipesGenerated).toBe(1);
     expect(data.stats.requests).toEqual([

@@ -1,5 +1,6 @@
 import {
   ssoGenerationRequestSchema,
+  cardChoiceRequestSchema,
   cardFormRequestSchema,
   DEFAULT_MODEL_CONFIG,
   DEVICE_MODEL_URL,
@@ -27,6 +28,7 @@ import {
   generateSso,
   generateRecipe,
   generateLogout,
+  judgeCardChoice,
   judgeCardForm,
   judgeCompletion,
   modelRoleOf,
@@ -578,7 +580,12 @@ export function createDeviceGenerationBackend(options: {
 export type DeviceGenerationRequests = SsoTransport &
   Pick<
     ServiceTransport,
-    "generateRecipe" | "generateEntry" | "generateLogout" | "judgeCompletion" | "judgeCardForm"
+    | "generateRecipe"
+    | "generateEntry"
+    | "generateLogout"
+    | "judgeCompletion"
+    | "judgeCardForm"
+    | "judgeCardChoice"
   >;
 
 /**
@@ -628,6 +635,11 @@ export function createDeviceGeneration(backend: GenerationBackend): DeviceGenera
       run(async () => {
         const parsed = v.safeParse(cardFormRequestSchema, request);
         return parsed.success ? judgeCardForm(backend, parsed.output) : undefined;
+      }),
+    judgeCardChoice: (_origin, _credential, request) =>
+      run(async () => {
+        const parsed = v.safeParse(cardChoiceRequestSchema, request);
+        return parsed.success ? judgeCardChoice(backend, parsed.output) : undefined;
       }),
   };
 }

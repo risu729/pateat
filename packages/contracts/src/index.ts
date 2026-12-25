@@ -1,4 +1,5 @@
 export * from "./canonical-json";
+export * from "./card-choice";
 export * from "./card-form";
 export * from "./code-waits";
 export * from "./extension-id";

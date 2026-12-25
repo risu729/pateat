@@ -48,6 +48,7 @@ const ROLE_LABELS = {
   judge: "Judge",
   logout: "Logout",
   "card-form": "Card form",
+  "card-choice": "Card choice",
 } as const;
 
 const plural = (n: number, noun: string) =>

@@ -114,6 +114,12 @@ export const cardJa = {
   "Next time, Pateat fills these two by itself for {{login}}. It never fills the card number or presses the button.":
     "次からは、{{login}} でこの 2 つを Pateat が自動で入力します。カード番号の入力やボタンの操作はしません。",
   "Filled from {{card}}": "{{card}} から入力しました",
+  "Filled from {{card}}, your default for this site. To use another card here, choose it and press Fill.":
+    "このサイトの既定の {{card}} から入力しました。別のカードにするには、選んで「入力」を押してください。",
+  "Filled from {{card}}, chosen because its name matches this login. To use another card here, choose it and press Fill.":
+    "名前がこのログインと一致する {{card}} から入力しました。別のカードにするには、選んで「入力」を押してください。",
+  "Filled from {{card}}, chosen by AI from your cards' names. To use another card here, choose it and press Fill.":
+    "カードの名前から AI が選んだ {{card}} から入力しました。別のカードにするには、選んで「入力」を押してください。",
   "Stop filling automatically": "自動入力をやめる",
   "Stop choosing this card": "このカードを選んでおくのをやめる",
   "The site asked again. Check the card in your vault, then fill.":

@@ -50,6 +50,14 @@ export {
   type CardFrameJudgement,
 } from "./card-form";
 export {
+  cardChoiceAnswerSchema,
+  cardChoiceInput,
+  cardChoiceInstructions,
+  cardChoicePromptVersion,
+  createCardChoiceJudge,
+  type CardChoiceJudgeRequest,
+} from "./card-choice";
+export {
   buildFieldQuestions,
   createFieldMappingDecider,
   fieldDecisionPromptVersion,
