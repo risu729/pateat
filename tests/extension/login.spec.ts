@@ -143,8 +143,12 @@ async function expectWatchingWithoutAttempt(options: Page) {
   await options.waitForTimeout(1000);
   expect(await send(options, { version: 1, type: "login.probe.status" })).toMatchObject({
     attempts: [],
-    documents: [{ state: "watching" }],
   });
+  // A page with only controls where a recipe starts reports itself again after a quiet second
+  // (ADR 0031), and has no state for the moment that report is checked.
+  await expect
+    .poll(async () => await send(options, { version: 1, type: "login.probe.status" }))
+    .toMatchObject({ attempts: [], documents: [{ state: "watching" }] });
 }
 
 async function expectInputOutcome(
