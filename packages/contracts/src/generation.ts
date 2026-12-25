@@ -578,7 +578,8 @@ export const recipeCompletionRequestSchema = v.pipe(
      * name, it tells the service that the login's item has no password but a passkey. Since
      * the amendment of 2026-12-25 it is also a page where a login whose item holds a passkey
      * would type the account, its password or a code, or go on to a code, that shows a button
-     * naming a passkey its recipe has no handler for.
+     * naming a passkey its recipe has no handler for. A chooser login's page is one too, on
+     * the branch its click led to.
      */
     stop: v.optional(v.literal(true)),
     /**
@@ -615,10 +616,8 @@ export const recipeCompletionRequestSchema = v.pipe(
     deviceModel: v.optional(deviceModelSchema),
   }),
   v.check(
-    (request) =>
-      request.stop !== true ||
-      (request.route === "password" && parseRecipeBranch(request.branch)?.branch === undefined),
-    "A stop is a password login's without a chooser",
+    (request) => request.stop !== true || request.route === "password",
+    "A stop is a password login's",
   ),
   v.check(
     (request) =>

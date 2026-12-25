@@ -671,4 +671,47 @@ export function registerChooserBranchCases({
       },
     });
   });
+
+  // Wise's form behind "Log in to another account" (ADR 0036 amendment of 2026-12-25).
+  it("learns the passkey button beside a branch's password field at a login's stop", async () => {
+    const device = await owner();
+    const { recipeId } = await chooser(device);
+    state.replies.push({ text: plan([["password", "password"]], "sign-in", "submit") });
+    await branchGenerate(device, passwordPage, { recipeId, revision: 1 }, "other");
+    const key = element("key", "button", "Sign in with a passkey");
+    const atStop = (revision: number, page: LoginObservation) =>
+      post(device, `/v1/recipes/${recipeId}/completion`, {
+        version: 1,
+        slots: [],
+        revision,
+        route: "password",
+        branch: "other",
+        observation: page,
+        stop: true,
+      }).then(async (response) => projected(await response.json()));
+    const page = { ...passwordPage, candidates: [...passwordPage.candidates, key] };
+    const notJudged = { version: 1, status: "unavailable", reason: "not-judgeable" };
+    // The list itself, though shown with the form, is the sign-in's start.
+    expect(await atStop(2, { ...page, accounts: ["[email]"] })).toEqual(notJudged);
+    state.replies.push(judgeReply({ decision: "challenge", passkeyButton: "key" }));
+    const answer = await atStop(2, page);
+    expect(answer).toMatchObject({
+      status: "challenge",
+      change: {
+        revision: 3,
+        recipe: {
+          chooser: {
+            afterOther: {
+              handlers: [{ kind: "passkey", path: passwordPage.path, target: key.target }],
+            },
+          },
+        },
+      },
+    });
+    expect(JSON.stringify(answer)).not.toContain("afterAccount");
+    // The branch has its button now, so its page is never sent again.
+    const calls = state.sent.length;
+    expect(await atStop(3, page)).toEqual(notJudged);
+    expect(state.sent).toHaveLength(calls);
+  });
 }

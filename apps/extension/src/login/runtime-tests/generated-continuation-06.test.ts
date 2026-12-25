@@ -785,28 +785,32 @@ describe("continuing a generated recipe after its final advance (ADR 0018)", () 
           expect(service.generate).not.toHaveBeenCalled();
           expect(passwordRead(h)).toBe(false);
         });
-        it("does not send the stop's page to be judged without a learned handler", async () => {
+        it("learns the button at the stop and presses it", async () => {
           let h!: ReturnType<typeof harness>;
           buttonShown(() => h);
-          const reports: LoginReport[] = [];
-          const service = generation();
-          h = keyOnList(service, withBranch(1, { afterAccount: branchWithButton(false) }), {
-            report: reports,
-          });
-          expect(await h.hello()).toEqual({ ok: true });
-          await until(settled("watching"));
-          expect(status()![0]).toMatchObject({ stepIndex: 1, stopAt: 1, outcome: "challenge" });
-          expect(status()![0]).not.toHaveProperty("stopJudged");
-          expect(service.judge).not.toHaveBeenCalled();
-          expect(reports).toContainEqual(
-            expect.objectContaining({
-              type: "judge",
-              verdict: "not-sent",
-              reason: "chooser",
-              stop: "password",
+          const service = generation(undefined, async () => ({
+            verdict: "challenge",
+            recipe: withBranch(2, {
+              afterAccount: parseLoginRecipe({ ...branchWithButton(true), revision: 2 }),
             }),
-          );
-          expect(executed()).toEqual(["click:[account]"]);
+          }));
+          h = keyOnList(service, withBranch(1, { afterAccount: branchWithButton(false) }));
+          expect(await h.hello()).toEqual({ ok: true });
+          await until(() => executed().length === 2);
+          expect(executed()).toEqual(["click:[account]", "click:use-passkey"]);
+          expect(status()![0]).toMatchObject({
+            chooser: { click: "entry" },
+            recipeRevision: 2,
+            stopJudged: true,
+            stopAt: 2,
+            handlers: [{ index: 0, start: 1 }],
+          });
+          expect(service.judge).toHaveBeenCalledOnce();
+          expect(service.judge.mock.calls[0]!.slice(5, 8)).toEqual([
+            "1000:account",
+            undefined,
+            true,
+          ]);
           expect(passwordRead(h)).toBe(false);
         });
       });

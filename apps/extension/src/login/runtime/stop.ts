@@ -20,6 +20,7 @@ import { enterHandler, type HandlerStop } from "./handlers";
 import { describeForJudge } from "./judge";
 import { judgeSlots } from "./generation-scope";
 import { takeOver } from "./continuation";
+import { passkeyUnnamed } from "./passkey-first";
 import type { Runtime } from "./state";
 
 /**
@@ -200,9 +201,10 @@ export async function pressAtStop(
   if (await enterHandler(rt, run, page.path, { end })) return true;
   if (!current(rt, run)) return true;
   // A path that has a `passkey` handler already gets no other: the service would refuse
-  // it as a duplicate, so the page is not judged for one.
+  // it as a duplicate, so the page is not judged for one, nor for one not pressed yet.
   if (
     !stopped() ||
+    passkeyUnnamed(run) ||
     !step ||
     page.path !== step.path ||
     !page.targets.some((state) => state === "unique") ||
@@ -250,9 +252,6 @@ export async function judgeStop(
     });
     return false;
   };
-  // The service judges no stop's page of a chooser (ADR 0028), so a chooser login's stop
-  // presses only a handler its branch already holds (ADR 0036, account lists).
-  if (run.metadata.chooser) return notSent("chooser");
   const judging: LoginAttemptEvent = { type: "STOP_JUDGING" };
   if (run.metadata.stopJudged) return notSent("stop-judged");
   if (transitionLoginAttempt(run.metadata, judging).stopJudged !== true) return false;
