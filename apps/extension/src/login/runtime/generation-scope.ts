@@ -135,7 +135,16 @@ export async function confirmRecipeOn(
   pageOrigin: string,
   path: string,
 ): Promise<LoginRecipe | undefined> {
-  return (await routesOf(rt, pageOrigin))?.find(
+  return (await confirmRecipesOn(rt, pageOrigin, path))[0];
+}
+
+/** Every such recipe: a page's variants are alternatives. */
+export async function confirmRecipesOn(
+  rt: Runtime,
+  pageOrigin: string,
+  path: string,
+): Promise<LoginRecipe[]> {
+  return ((await routesOf(rt, pageOrigin)) ?? []).filter(
     (recipe) => !runsLogin(recipe) && recipe.steps[0]?.path === path,
   );
 }

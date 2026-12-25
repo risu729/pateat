@@ -54,7 +54,7 @@ export function confirmCodeFixture(fake: ReturnType<typeof createBrowserFake>) {
       }),
       ackCodeWait: vi.fn<CodeWaits["ackCodeWait"]>(async () => undefined),
       removeCodeWait: vi.fn<CodeWaits["removeCodeWait"]>(async () => false),
-      removeLeftoverCodeWaits: vi.fn<CodeWaits["removeLeftoverCodeWaits"]>(async () => undefined),
+      removeLeftoverCodeWaits: vi.fn<CodeWaits["removeLeftoverCodeWaits"]>(async () => []),
     } satisfies CodeWaits;
     /** Gives the latest wait its code. */
     const come = async (result: CodeWaitResult = codeSentTo("holder@mail.example")) => {
@@ -102,6 +102,12 @@ export function confirmCodeFixture(fake: ReturnType<typeof createBrowserFake>) {
           },
           extra,
         ),
+      settled: () =>
+        say({
+          type: "login.document.code-field",
+          path: fake.state.observedPath,
+          settled: true,
+        }),
       gone: () => say({ type: "login.document.code-field", path: fake.state.observedPath }),
       typed: () => say({ type: "login.document.code-typed" }),
     };

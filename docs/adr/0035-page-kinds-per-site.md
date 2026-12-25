@@ -3000,8 +3000,9 @@ Status: decided by the owner on 2026-12-25 (12:08 UTC, decision card "how far
 Pateat handles a mailed or texted code that a page asks for after the login",
 option "Fill only, automatically": "The code goes in automatically and no button
 is pressed. A page that reads as a transfer or an order waits for the popup's
-Fill."). Implemented; local tests with synthetic pages and codes only, not
-checked on a real site. Amends
+Fill."). Implemented; the first check on a real site typed nothing and changed
+the rules [below](#after-the-first-check-of-a-code-after-the-login-2026-12-25),
+which local tests with synthetic pages cover. Amends
 [ADR 0092](0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-25-a-wait-that-belongs-to-no-login),
 whose waits belonged to logins only.
 
@@ -3045,15 +3046,17 @@ before it came, so the wait starts as early as something says so:
   typed code a form's submit button counts only when its text asks for a code
   (`asksForCodeLabel`), as 「認証コードを再送する」 does, since 「コードを送信」
   may send the typed one;
-- beside the first press, or Enter, on a page that led to a code page before;
+- beside the first press, or Enter, on a page that led to a code page before, or
+  on a verification page
+  ([below](#after-the-first-check-of-a-code-after-the-login-2026-12-25));
 - when a code field shows whose page says the code was sent.
 
 After a press the page need not say that the code was sent, but its words or its
 input must still name a one-time code. The press itself is the person's: Pateat
 neither holds nor makes it. The badge and the popup show the wait once the field
-shows. For the second case the device keeps the origin and the redacted path of
-the pages that led to a code page, at most 100, with no button or text, and none
-of a private window.
+shows. The device keeps the origin and the redacted path of each page that led
+to a code page, at most 100, with no button or text, and none of a private
+window.
 
 **When it ends.** The code is in, the person types into the field or presses
 **Stop waiting**, the wait expires, the field's document is replaced or its path
@@ -3073,8 +3076,8 @@ the tab closes. One wait stands per site in the browser: a press in another tab
 takes it over, but the first press of a leading page only while no page asks for
 its code and none came; a field that merely shows does not. None starts while a
 login of the site waits or registers its wait. A worker that restarts loses the
-wait and a code already given to it; the page then reports its field again,
-which may start a new one.
+wait and a code already given to it, of which it leaves a notice; the page then
+reports its field again, which may start a new one.
 
 **The fill.** The page, account and settings are read again. A code sent to
 another address than the item's username, or an item whose username cannot be
@@ -3111,7 +3114,8 @@ refuses.
 **Limits.**
 
 - The first visit can lose the race when no button names sending a code, as
-  「確認し手続きへ進む」 does not: the code may come before its page shows.
+  「確認し手続きへ進む」 does not, and the page is no verification page: the
+  code may come before its page shows.
 - An amount shown for another reason counts as money, and words of money in an
   image, a frame or another language are missed.
 - A code that the site sends for something else while the wait stands can be
@@ -3121,6 +3125,137 @@ refuses.
   document shows the code's field with neither a signed-in marker nor a
   `confirm` recipe on its path, as the account is found anew there: that code is
   the person's.
+
+### After the first check of a code after the login (2026-12-25)
+
+SBI Securities asks for the trading password on `/repww011` and, at the press of
+「次へ」, answers on the same path with a page that asks for a mailed code: one
+`<input type="text" name="authCode">` without `autocomplete`, and
+「閲覧」. In the owner's Chrome (14:43 UTC, `e6566fc5`) the password went in and
+the code's field stayed empty. The log had only the verification's
+`confirm-fill` and `confirm-fill-stopped` for the code's page.
+
+A test of that order of events shows that the stopped fill keeps no code from
+being typed. Reading the page's shape found these gaps instead:
+
+- An input counted only by its `autocomplete`, its numeric kind with a length,
+  its own label or its placeholder. This one has none of the first two, and
+  without a label or placeholder of its own it was no code's field at all.
+- 「次へ」 names no code, so a wait could start only once the field showed. A
+  code mailed at the press may arrive before that, and is then given to no wait.
+- The page that led to the code was not remembered, since it has the path of the
+  code's page.
+
+Decision (agent, 2026-12-25, so that the owner's rule above is reached; not
+confirmed by the owner):
+
+- Where the page marks no input as a code's, a text, tel or number input that it
+  only names one counts too: by the text that labels it by layout, as the header
+  of its table row, or by its `name` or `id` (`namedAsCode` in
+  `packages/contracts/src/code-step.ts`). No such input counts where any text
+  that labels it, by itself, by layout or as its placeholder, names something
+  else (`namesOtherValue`): a member number, a postal or ZIP code, a coupon, an
+  invitation or a booking. By its `name` or `id` alone it counts only where each
+  such text names a one-time code, or says no more than the code's format or how
+  it came, as 「半角数字」 (`allowsCode`); any other label refuses it, known or
+  not. A short numeric input counted before, and only a label that names another
+  value refuses it. A `mailCode` alone names no code, as it may be a
+  postal one. As before, the page's words must name a one-time code, only a page
+  that says the code was sent starts a wait, and an authenticator app's field
+  never counts. Only a page after the login is read so, not a login's own code
+  page.
+- An input for the characters of a picture, as a CAPTCHA's
+  「画像に表示されている認証コード」, takes no code, whatever its label or name:
+  where a text that labels it, its description or its name says so, or where a
+  sentence of the page asks for them and the page does not say that a code
+  was sent. One marked
+  `one-time-code` counts as before.
+- A short numeric input whose name says something else, as `quantity`, is a
+  code's field only beside words of a code.
+- Beside a field that is marked or named, a short numeric input that nothing
+  names is ignored where it is clearly another's: its name says so, as
+  `stockCode`, or it stands in another form with no word of a code near it, as a
+  search in the page's header. Any other one still makes the page ambiguous, and
+  nothing is typed.
+- The first press that sends a verification page's form on starts a hidden wait,
+  as on a page that led to a code page before. A verification page has a
+  `confirm` or `unclear` recipe on its path: it is a check after the login, and
+  a site may add a mailed code as its next one. The press is on the recipe's own
+  button, also where that is a link, on a submit button of the form that holds
+  the recipe's fields, or Enter there. A button that goes back, cancels, closes
+  or signs out (`goesBackLabel`) starts none, here or on a page that led to a
+  code before; there any other button counts, also where the page has such a
+  recipe.
+- A page is remembered as leading to the code page also on the same path, unless
+  it showed a code's field itself, as the code's page before a reload did.
+- A page on a verification recipe's path that shows none of the recipe's fields
+  but showed a code's field is the code's page: its fill ends without a status
+  or a log row, where it said that it stopped. A page that shows one of the
+  recipe's fields is the verification page as before, also beside a code's
+  field, and the popup's **Fill** still says that nothing went in.
+
+Not chosen: starting no fill on such a page, because what it shows is known only
+once it is drawn, and the two do not hinder each other.
+
+**The declared length.** A text or tel input that is marked or named as a code's
+counts with any `maxlength` from 4 up, also 12 or 20, and without one
+(`takesConfirmCode`): what an input is called says more than its limit, and the
+page's words are still needed. An input that is only numeric counts as a login's
+code page reads it: with a `maxlength` of up to 10, or as a `type="number"`,
+which has none. A numeric one with `maxlength="12"` that nothing names takes no
+code. Whether the site's field declares a length was not read. Not yet checked
+on the site again.
+
+**What a wait of a first press costs, and when it ends.** Most verification
+pages are followed by no code. While such a wait (`confirm-known`) stands, the
+service gives it any code that comes for the site, and gives it once: a code the
+person asked for elsewhere, as on another device, would go to a wait nobody
+sees. So it ends as `no-field` once the person went on by themselves past a page
+without a code's field: they press a button or a link, or Enter, on such a page
+(`settled`, said once for each path), and the tab then shows the next one. The
+page itself does not end it. That a page loaded, shows a link and shows no field
+is no sign, as a page drawn by a script shows its header first and its field
+later, and no event tells that it is done. So a wait stays, up to its expiry, on
+the first later page while the person stays there. These do not count: a page
+that a script or a `<meta http-equiv="refresh">` sends on, as nobody pressed
+anything on it, or a press beside such a `refresh`; and the verification page
+shown again, or another page whose press may lead to a code. The bound of the
+third later page holds beside this, and alone for a wait beside a press that
+names sending a code, which does say that one comes.
+
+A code that was given to a wait which then ends unseen leaves the notice that
+any ended wait leaves. That holds for a wait that a stopped worker left too:
+each live wait's site, channel and kind are kept with its ID in
+`chrome.storage.session`, and the next worker, which removes them from the
+service, keeps a notice where the service answers that it had given a code. A
+code that was handed over is recorded as read before anything can type it, and
+is never told of: the next worker cannot know whether it was typed.
+
+**A press the worker does not expect yet.** A page may go on the moment its
+button is pressed, before the worker answered its announcement. The top document
+therefore listens from its content script's start and reports a press that names
+sending a code at once. The worker takes it once the document's admission
+recorded it, or, when the tab showed the next page meanwhile, by what the
+browser named as the sender and the document's announcement. Every rule of
+"Where" and "Whose code" still holds for the pressed page, the tab must still
+show the same site, and the page that asks for the code is checked on its own
+before anything is typed. In a frame nothing is reported.
+
+Limits of these rules:
+
+- On the first later page the wait takes any code that comes for the site until
+  the person goes on or it expires, and through the next page too where they
+  leave by the address bar. They learn of such a code only by the notice.
+- A page in between on which the person presses something, and whose next page
+  asks for a code, ends the wait. That code is then the person's, unless its
+  page starts a wait in time; the next visit starts one at the page in between.
+- A worker that stops after a code came and before it was typed, as while the
+  code waits for **Fill the code**, leaves no notice of it.
+- A CAPTCHA that no words or name tell, only its picture, is not noticed.
+- The content script runs once the document is idle. A press before that is not
+  heard, and the wait starts only when the field shows.
+- The first press on a verification page needs the worker's answer, which names
+  the recipe's targets; one before it starts no wait.
 
 ## Amendment 2026-12-25: the card chosen once fills a card verification form
 

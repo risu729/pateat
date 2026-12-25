@@ -2,6 +2,7 @@ import * as v from "valibot";
 import {
   characterPositionsSchema,
   loginFieldTargetSchema,
+  loginTargetSchema,
   START_HANDLER_KINDS,
 } from "@pateat/contracts";
 import { entryMisses, otherMisses } from "../../page/account-list";
@@ -187,9 +188,9 @@ export const codeTypedSchema = v.strictObject({
 /**
  * The person pressed a button of the tab's top document that may lead to a page asking for a
  * code sent to them, after the login (ADR 0035 amendment of 2026-12-25): one whose text names
- * a code and sending it, or, with `known`, the first one on a page that led to a code page
- * before. The press itself is the person's: Pateat neither holds nor repeats it, and nothing
- * of the button is sent.
+ * a code and sending it, also before the worker answered the document's announcement, or, with
+ * `known`, the first one of a page that may lead to a code page (`codes`). The press itself is
+ * the person's: Pateat neither holds nor repeats it, and nothing of the button is sent.
  */
 export const codePressSchema = v.strictObject({
   version: v.literal(1),
@@ -204,13 +205,16 @@ export const codePressSchema = v.strictObject({
  * and flags alone: that the page's words say the code was sent
  * (`sent`), that the page may move money (`money`), that its words name something else than a
  * sign-in or an amount (`other`), as a login that starts there refuses them (ADR 0049), and
- * the path where the person last pressed a button in this document (`from`).
+ * the path where the person last pressed a button in this document (`from`). With `settled`,
+ * said once per path and never beside a field, the person pressed something on the page, which
+ * shows no code's field.
  */
 export const codeFieldSchema = v.strictObject({
   version: v.literal(1),
   type: v.literal("login.document.code-field"),
   token: id,
   path,
+  settled: v.optional(v.literal(true)),
   field: v.optional(
     v.strictObject({
       target: loginFieldTargetSchema,
@@ -297,10 +301,17 @@ export const readySchema = v.strictObject({
   /**
    * Pateat may type a code sent to the person here, after the login (ADR 0035 amendment of
    * 2026-12-25): the document says when it shows the code's field, and when the person
-   * presses a button that sends a code or, with `leads`, any button, as this page led to a
-   * code page before.
+   * presses a button that sends a code, or a first one that may lead to one: any but one that
+   * goes back, as this page led to a code page before (`leads`), or, on a verification page,
+   * the one that sends its form on, which holds the fields its recipes fill and the button
+   * they press (`sends`).
    */
-  codes: v.optional(v.strictObject({ leads: v.optional(v.literal(true)) })),
+  codes: v.optional(
+    v.strictObject({
+      leads: v.optional(v.literal(true)),
+      sends: v.optional(v.pipe(v.array(loginTargetSchema), v.minLength(1), v.maxLength(20))),
+    }),
+  ),
 });
 export const reconnectSchema = v.strictObject({
   version: v.literal(1),

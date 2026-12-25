@@ -36,16 +36,27 @@ import type { TransportFailure } from "./transport";
 // handler that uses it logs statuses and times only.
 
 /**
- * The IDs of this browser session's live waits, never their keys, so a worker that starts
- * again removes the waits a stopped worker left on the service (`removeLeftoverCodeWaits`).
+ * This browser session's live waits, never their keys, so a worker that starts again removes
+ * the waits a stopped worker left on the service (`removeLeftoverCodeWaits`), and with each
+ * its site, channel and kind, so the person is told of a code that such a wait was given.
  */
 export const CODE_WAITS_KEY = "session:pateat.code-waits.v1";
 /** Recorded waits kept at most, oldest dropped first; the service holds eight per owner. */
 const MAX_RECORDED_WAITS = 16;
 const recordedSchema = v.pipe(
-  v.array(v.strictObject({ id: v.pipe(v.string(), v.uuid()) })),
+  v.array(
+    v.strictObject({
+      id: v.pipe(v.string(), v.uuid()),
+      site: codeWaitSiteSchema,
+      channel: v.picklist(["email", "sms", "any"]),
+      kind: v.picklist(["code", "link", "any"]),
+      /** Its value was handed to its login or page here, which may have typed it since. */
+      read: v.optional(v.literal(true)),
+    }),
+  ),
   v.maxLength(MAX_RECORDED_WAITS),
 );
+type Recorded = v.InferOutput<typeof recordedSchema>[number];
 
 const ECDH = { name: "ECDH", namedCurve: "P-256" } as const;
 /** Must equal the service's `INFO` in `services/api/src/code-waits/seal.ts`. */
@@ -101,6 +112,9 @@ export type CodeWaitHandle = {
   readonly channel: CodeWaitChannel;
   readonly kind: CodeWaitKind;
 };
+
+/** A wait that a stopped worker left, as far as its record tells. */
+export type LeftoverCodeWait = Pick<CodeWaitHandle, "site" | "channel" | "kind">;
 
 export type CodeWaitRegistration =
   | { kind: "registered"; handle: CodeWaitHandle }
@@ -208,26 +222,31 @@ function cutTitle(title: string): string {
  */
 function recordedWaits(storage: SessionItem) {
   let queue: Promise<unknown> = Promise.resolve();
-  const read = async () => {
+  const read = async (): Promise<Recorded[]> => {
     const parsed = v.safeParse(recordedSchema, await storage.getValue());
-    return parsed.success ? parsed.output.map((entry) => entry.id) : [];
+    return parsed.success ? parsed.output : [];
   };
-  const update = (change: (ids: string[]) => string[]) => {
+  const update = (change: (waits: Recorded[]) => Recorded[]) => {
     const write = async () => {
-      const ids = change(await read()).slice(-MAX_RECORDED_WAITS);
-      await storage.setValue(ids.length ? ids.map((id) => ({ id })) : null);
+      const waits = change(await read()).slice(-MAX_RECORDED_WAITS);
+      await storage.setValue(waits.length ? waits : null);
     };
     queue = queue.then(write).catch(() => undefined);
     return queue;
   };
   return {
     list: () => {
-      const next = queue.then(read).catch(() => [] as string[]);
+      const next = queue.then(read).catch(() => [] as Recorded[]);
       queue = next;
       return next;
     },
-    add: (id: string) => update((ids) => [...ids.filter((other) => other !== id), id]),
-    remove: (gone: readonly string[]) => update((ids) => ids.filter((id) => !gone.includes(id))),
+    add: ({ id, site, channel, kind }: CodeWaitHandle) =>
+      update((waits) => [...waits.filter((other) => other.id !== id), { id, site, channel, kind }]),
+    remove: (gone: readonly string[]) =>
+      update((waits) => waits.filter(({ id }) => !gone.includes(id))),
+    /** Keeps the record of a wait whose value is handed over, for its removal alone. */
+    read: (id: string) =>
+      update((waits) => waits.map((wait) => (wait.id === id ? { ...wait, read: true } : wait))),
   };
 }
 
@@ -484,7 +503,7 @@ export function createCodeWaits(options: {
         requests: requestBudget(handle.expires + CODE_WAIT_CLOCK_SLACK_MS - now()),
         seen: 0,
       });
-      await recorded.add(handle.id);
+      await recorded.add(handle);
       return { kind: "registered", handle };
     }
     if (rejected(response)) return { kind: "rejected" };
@@ -578,7 +597,10 @@ export function createCodeWaits(options: {
         const fits =
           value?.kind === secret.kind &&
           (secret.channel === "any" || value.channel === secret.channel);
-        return fits ? value : { status: "failed", error: "unreadable" };
+        if (!fits) return { status: "failed", error: "unreadable" };
+        // oxlint-disable-next-line no-await-in-loop -- the loop ends here
+        await recorded.read(handle.id);
+        return value;
       }
     };
     return keepAlive(hold());
@@ -608,18 +630,26 @@ export function createCodeWaits(options: {
    * Removes the waits recorded in `storage.session` whose keys this worker does not hold:
    * those a stopped worker left, which nothing can open any more. Called when the worker
    * starts; never throws. A record goes once the service answered, or when there is no
-   * usable connection to send with (none paired, rejected or unreadable).
+   * usable connection to send with (none paired, rejected or unreadable). Gives those that
+   * the service had given a code or link nothing here read, which the person is then told of
+   * as `removeCodeWait`'s caller does, since fumi does not notify them of it. One that was
+   * read is never told of: whether the stopped worker typed it is not known.
    */
-  async function removeLeftoverCodeWaits(): Promise<void> {
-    const leftover = (await recorded.list()).filter((id) => !secrets.has(id));
-    if (!leftover.length) return;
+  async function removeLeftoverCodeWaits(): Promise<LeftoverCodeWait[]> {
+    const leftover = (await recorded.list()).filter(({ id }) => !secrets.has(id));
+    if (!leftover.length) return [];
     const connection = await usable();
-    const answered = await Promise.all(
-      leftover.map(async (id) =>
-        connection ? (await send(connection, id, false)).answered : true,
+    const answers = await Promise.all(
+      leftover.map(async ({ id }) =>
+        connection ? send(connection, id, false) : { answered: true, given: false },
       ),
     );
-    await recorded.remove(leftover.filter((_, index) => answered[index]));
+    await recorded.remove(
+      leftover.filter((_, index) => answers[index]!.answered).map(({ id }) => id),
+    );
+    return leftover
+      .filter(({ read }, index) => answers[index]!.given && !read)
+      .map(({ site, channel, kind }) => ({ site, channel, kind }));
   }
 
   return {

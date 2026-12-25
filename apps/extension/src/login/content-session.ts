@@ -44,6 +44,13 @@ import {
 } from "./content-dom";
 
 /** One installed document's login state and the watches that keep it, shared with its command handlers. */
+/** Answers to an announcement that decide nothing: the document asks again, or did meanwhile. */
+const unsettledAnswers: ReadonlySet<string> = new Set([
+  "stale-document",
+  "closed-tab",
+  "runtime-unavailable",
+]);
+
 export function createContentSession({ probeStatus = false, top }: LoginContentOptions = {}) {
   const token = newId();
   let cancelled = false;
@@ -664,7 +671,9 @@ export function createContentSession({ probeStatus = false, top }: LoginContentO
       mayOffer = false;
     if (mayOffer && offerWindow === undefined) watchLate();
     if (parsed.success) confirmPage.answered(parsed.output.confirm, announcedPath);
-    confirmCode.answered(parsed.success ? parsed.output.codes : undefined, announcedPath);
+    // One that names no final answer is asked again, and a press meanwhile still counts.
+    if (parsed.success && !unsettledAnswers.has(parsed.output.reason ?? ""))
+      confirmCode.answered(parsed.output.codes, announcedPath);
     if (parsed.success && parsed.output.ok && parsed.output.starts) {
       // A page of a watched login: its recipe's first step showing releases the login
       // (ADR 0027).
@@ -685,9 +694,7 @@ export function createContentSession({ probeStatus = false, top }: LoginContentO
     } else if (parsed.output.reason === "generating") {
       // The background announces a generated recipe with `login.reconnect`.
       unwatch();
-    } else if (
-      ["stale-document", "closed-tab", "runtime-unavailable"].includes(parsed.output.reason ?? "")
-    ) {
+    } else if (unsettledAnswers.has(parsed.output.reason ?? "")) {
       retry();
     } else if (!(again && parsed.output.reason === "duplicate-document")) {
       // A policy refusal (no account, another tab owns the site, ...) holds until the page

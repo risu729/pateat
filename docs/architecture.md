@@ -2777,17 +2777,21 @@ own that belongs to no login
 ([ADR 0035 amendment of 2026-12-25](adr/0035-page-kinds-per-site.md#amendment-2026-12-25-a-code-sent-to-the-person-after-the-login),
 `apps/extension/src/login/runtime/confirm-code.ts`). The answer to a top
 document's `login.document.ready` says with `codes` that Pateat may type a code
-there, and with `leads` that the page led to a code page before
+there, with `leads` that the page led to a code page before
 (`runtime/code-pages.ts`, `pateat.code-pages.v1` in `chrome.storage.local`, at
-most 100 origins and observed paths). Only then does the document watch
-(`login/content-confirm-code.ts`): it reports a trusted press on a control that
-names sending a code, or the first press of a leading page
-(`login.document.code-press`), and the one empty code field it shows, or that
-the field went away (`login.document.code-field`, read by
-`page/confirm-code.ts`, with whether the page may move money, `codeMovesMoney`
-or `pageShowsAmount`). The worker finds the account
-(`runtime/confirm-code-account.ts`), registers a `first` wait without a page
-title and shows it once a field shows. The fill
+most 100 origins and observed paths), and with `sends` the targets of a
+`confirm` or `unclear` recipe on its path. Only then does the document watch
+(`login/content-confirm-code.ts`): it reports the first press that sends such a
+page on (`login.document.code-press`), and the one empty code field it shows,
+that the field went away, or once that the person pressed something beside none,
+`settled`, after which the wait of such a first press ends at the next page
+(`login.document.code-field`, read by `page/confirm-code.ts`, with whether the
+page may move money, `codeMovesMoney` or `pageShowsAmount`). A trusted press on
+a control that names sending a code it reports from its start on, before that
+answer; the worker waits for the document's admission, or decides by its
+announcement when the tab moved on (`pressedDocument`). The worker finds the
+account (`runtime/confirm-code-account.ts`), registers a `first` wait without a
+page title and shows it once a field shows. The fill
 (`runtime/confirm-code-fill.ts`) is a `login.execute` with `confirmCode`: the
 document reads the field, the person's typing and, for `auto`, the money words
 again in the task that types, and it clicks nothing, presses no Enter and makes
@@ -2795,10 +2799,13 @@ no choice about the browser. On a page that may move money the code is held in
 memory, and the worker kept up (`stayUp`), until the popup's
 `login.code-wait.fill` names that field. A field that goes away while its
 document and path stay leaves the wait hidden until one shows again, with a code
-that came meanwhile held for it. The wait stands in `rt.sentCodes` beside the
-logins', which end it (`endConfirmCodes`).
-An item with a username and neither a password nor any passkey takes the `sent`
-route
+that came meanwhile held for it. An input that the page only names a code's, by
+its layout label, `name` or `id`, counts where none is marked (`namedForCode`).
+A confirmation fill whose fields never show on a page that showed a code's field
+ends as `code-page`, with no status and no log row (`isCodePage` in
+`runtime/confirm-fill.ts`). The wait stands in `rt.sentCodes` beside the
+logins', which end it (`endConfirmCodes`). An item with a username and neither a
+password nor any passkey takes the `sent` route
 ([ADR 0092, delivery 8](adr/0092-codes-and-links-sent-to-the-person.md#delivery-8-the-sent-route-and-the-link-page)),
 tried after the `passkey` and `password` routes refused, when the recipe has its
 `sent` button (generation's `sendButton`,
@@ -6121,17 +6128,19 @@ that takes a link also sends the 20 newest domains whose links always open for
 the site (`chosenLinkDomains`, as `senders.links`). A held `GET` that answers
 `waiting` with a candidate, or with its withdrawal, is told to the login
 (`onCandidate`) and asked again at once with the change's number as `seen`, so
-the worker stays up on the same held request while the popup asks.
-The private key cannot be exported and is kept only in the worker's memory, by
-wait ID, never in storage; acknowledging or removing the wait forgets it, and a
-wait whose key a restarted worker no longer holds ends `lost`, upon which the
-caller removes it. Only each live wait's ID is recorded in
-`chrome.storage.session` (`pateat.code-waits.v1`), so the background removes the
-waits a stopped worker left when it starts (`removeLeftoverCodeWaits`); ending a
-wait without its key sends `DELETE`. The held `GET` is asked again at once on
-`waiting`, with a 28-second request bound under Chrome's 30 seconds, and a
-`keepAlive` the caller gives keeps the worker up meanwhile; a network failure or
-5xx is retried, at once and then after pauses of 0.5 to 2 seconds that only
+the worker stays up on the same held request while the popup asks. The private
+key cannot be exported and is kept only in the worker's memory, by wait ID,
+never in storage; acknowledging or removing the wait forgets it, and a wait
+whose key a restarted worker no longer holds ends `lost`, upon which the caller
+removes it. Only each live wait's ID, site, channel and kind, and whether its
+value was handed over (`read`, stored before the value is given), are recorded
+in `chrome.storage.session` (`pateat.code-waits.v1`), so the login runtime
+removes the waits a stopped worker left when it starts (`removeLeftoverCodes`)
+and keeps a notice for each that the service had given a code nothing read;
+ending a wait without its key sends `DELETE`. The held `GET` is asked again at
+once on `waiting`, with a 28-second request bound under Chrome's 30 seconds, and
+a `keepAlive` the caller gives keeps the worker up meanwhile; a network failure
+or 5xx is retried, at once and then after pauses of 0.5 to 2 seconds that only
 spread the attempts, and five in a row end the wait. Only a `waiting` the
 service held for at least half its 25 seconds starts that count again, as one
 the runtime cut short, such as from an overloaded object, comes back at once. A

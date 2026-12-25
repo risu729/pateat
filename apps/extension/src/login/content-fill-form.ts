@@ -5,6 +5,7 @@ import { besideKeypad, locateKeypad } from "../page/keypad";
 import { splitCodeInputs, unmarkedDigit } from "../page/code-submission";
 import { inputValueMismatch } from "../page/fill-checks";
 import { presence } from "../observation/extract";
+import { takesConfirmCode } from "../page/confirm-code";
 import { acceptsSecret } from "./inputs";
 import { splitFieldParts, splitFits, withParts } from "./content-split-identifier";
 import { characterFields, characterTakes, fieldAccepts } from "./content-characters";
@@ -76,7 +77,12 @@ export function fillForm({ command, operation, fail }: NativeStep, step: FillSte
   const groups = characterFields(step.fields, inputs);
   if (!groups) return { refused: fail("structural-mismatch", "characters-mismatch") };
   const accepts = (input: Control, index: number, secret: ReturnType<typeof secretOf>) =>
-    fieldAccepts(step.fields[index]!, input, secret);
+    fieldAccepts(step.fields[index]!, input, secret) ||
+    // After the login the page may name a longer input a code's (ADR 0035, 2026-12-25).
+    (command.confirmCode !== undefined &&
+      secret === "otp" &&
+      input instanceof HTMLInputElement &&
+      takesConfirmCode(input));
   // Each field's keypad, which holds the keys, shown or not yet.
   const keypadOf = (index: number) => {
     const field = step.fields[index]!;

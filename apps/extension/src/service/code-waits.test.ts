@@ -1,11 +1,4 @@
-import {
-  createDefaultSettings,
-  localSettingsSchema,
-  type CodeSender,
-  type CodeWaitCandidate,
-  type CodeWaitPlainValue,
-} from "@pateat/contracts";
-import * as v from "valibot";
+import { type CodeWaitCandidate, type CodeWaitPlainValue } from "@pateat/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { sealValue } from "../../../../services/api/src/code-waits/seal";
 import type { SessionItem } from "../passkeys/sign-ins";
@@ -15,8 +8,6 @@ import {
   MAX_CODE_WAIT_FAILURES,
   chosenLinkDomains,
   createCodeWaits,
-  learnedCodeWaitSenders,
-  recipientFits,
   type CodeWaitHandle,
 } from "./code-waits";
 
@@ -46,6 +37,8 @@ afterEach(() => {
 const ORIGIN = "https://pateat.example.com";
 const CREDENTIAL = `pateat_device_${"C".repeat(43)}`;
 const WAIT_ID = "00000000-0000-4000-8000-000000000001";
+/** What the session keeps of a live wait of these tests. */
+const record = (id = WAIT_ID) => ({ id, site: "luma.com", channel: "email", kind: "code" });
 const EXPIRES = 1_800_000_000_000;
 const connection = {
   origin: ORIGIN,
@@ -233,7 +226,7 @@ describe("registerCodeWait", () => {
     // Only the public half: no `d`, `ext` or `key_ops`.
     expect(Object.keys(body["publicKey"] as object).toSorted()).toEqual(["crv", "kty", "x", "y"]);
     // Only the wait's ID is recorded, never its key.
-    expect(fixture.storage.value).toEqual([{ id: WAIT_ID }]);
+    expect(fixture.storage.value).toEqual([record()]);
   });
 
   it("makes a key whose private half cannot be exported", async () => {
@@ -351,94 +344,6 @@ describe("registerCodeWait", () => {
     const fixture = setup();
     fixture.answer(answer);
     expect(await fixture.waits.registerCodeWait({ ...wait, kind: "code" })).toEqual(expected);
-  });
-});
-
-describe("learnedCodeWaitSenders", () => {
-  const learned = (
-    site: string,
-    channel: "email" | "sms",
-    sender: string,
-    minute: number,
-  ): CodeSender =>
-    ({
-      site,
-      channel,
-      sender,
-      learnedAt: new Date(Date.UTC(2026, 11, 11, 6, minute)).toISOString(),
-    }) as CodeSender;
-
-  it("picks the site's senders of each channel, newest learned first", () => {
-    const list = [
-      learned("luma.com", "email", "old.example", 1),
-      learned("luma.com", "sms", "LUMA", 2),
-      learned("other.example", "email", "other.example", 9),
-      learned("luma.com", "email", "new.example", 5),
-    ];
-    expect(learnedCodeWaitSenders(list, "luma.com")).toEqual({
-      email: ["new.example", "old.example"],
-      sms: ["LUMA"],
-    });
-    expect(learnedCodeWaitSenders(undefined, "luma.com")).toEqual({ email: [], sms: [] });
-  });
-
-  it("sends the site's keywords of each channel apart from its senders, newest first", () => {
-    const keyword = (site: string, channel: "email" | "sms", word: string, minute: number) =>
-      ({
-        site,
-        channel,
-        keyword: word,
-        learnedAt: new Date(Date.UTC(2026, 11, 11, 6, minute)).toISOString(),
-      }) as const;
-    const list = [
-      learned("luma.com", "sms", "LUMA", 1),
-      keyword("luma.com", "sms", "Luma Old", 2),
-      keyword("luma.com", "email", "Luma Mail", 3),
-      keyword("other.example", "sms", "Other", 4),
-      keyword("luma.com", "sms", "Luma New", 5),
-    ];
-    expect(learnedCodeWaitSenders(list, "luma.com")).toEqual({
-      email: [],
-      sms: ["LUMA"],
-      keywords: { email: ["Luma Mail"], sms: ["Luma New", "Luma Old"] },
-    });
-    const many = Array.from({ length: 25 }, (_, minute) =>
-      keyword("luma.com", "email", `Word${minute}`, minute),
-    );
-    const { keywords } = learnedCodeWaitSenders(many, "luma.com");
-    expect(keywords?.email).toHaveLength(20);
-    expect(keywords?.email[0]).toBe("Word24");
-  });
-
-  it("leaves out a synced keyword no longer learned, which the list still holds", () => {
-    const list = [
-      { site: "luma.com", channel: "sms", keyword: "Your", learnedAt: "2026-12-11T06:00:00.000Z" },
-      {
-        site: "luma.com",
-        channel: "sms",
-        keyword: "lumapay",
-        learnedAt: "2026-12-11T06:01:00.000Z",
-      },
-      { site: "luma.com", channel: "sms", keyword: "Luma", learnedAt: "2026-12-11T06:02:00.000Z" },
-    ] as const;
-    // A stop-listed or lower-case word still parses: the list is read by shape alone.
-    expect(v.is(localSettingsSchema, { ...createDefaultSettings(), codeSenders: list })).toBe(true);
-    expect(learnedCodeWaitSenders(list, "luma.com")).toEqual({
-      email: [],
-      sms: [],
-      keywords: { email: [], sms: ["Luma"] },
-    });
-    expect(learnedCodeWaitSenders(list.slice(0, 2), "luma.com")).toEqual({ email: [], sms: [] });
-  });
-
-  it("sends at most 20 of each channel, the newest", () => {
-    const list = Array.from({ length: 25 }, (_, minute) =>
-      learned("luma.com", "sms", `S${minute}`, minute),
-    );
-    const { sms } = learnedCodeWaitSenders(list, "luma.com");
-    expect(sms).toHaveLength(20);
-    expect(sms[0]).toBe("S24");
-    expect(sms).not.toContain("S4");
   });
 });
 
@@ -801,9 +706,9 @@ describe("ackCodeWait and removeCodeWait", () => {
   });
 
   it.each([
-    [new TypeError("offline"), [{ id: WAIT_ID }]],
+    [new TypeError("offline"), [record()]],
     [{ status: 404, body: { error: "not_found" } }, null],
-    [{ status: 500 }, [{ id: WAIT_ID }]],
+    [{ status: 500 }, [record()]],
   ])("never throws on %j and keeps the record only when unanswered", async (answer, kept) => {
     const fixture = setup();
     const handle = await registered(fixture);
@@ -841,13 +746,13 @@ describe("removeLeftoverCodeWaits", () => {
     const own = "00000000-0000-4000-8000-000000000002";
     fixture.answer({ status: 201, body: { id: own, expires: EXPIRES } });
     await registered(fixture);
-    expect(storage.value).toEqual([{ id: WAIT_ID }, { id: own }]);
+    expect(storage.value).toEqual([record(), record(own)]);
     fixture.answer({ status: 204 });
     await fixture.waits.removeLeftoverCodeWaits();
     expect(fixture.requests).toMatchObject([
       { method: "DELETE", url: `${ORIGIN}/v1/code-waits/${WAIT_ID}` },
     ]);
-    expect(storage.value).toEqual([{ id: own }]);
+    expect(storage.value).toEqual([record(own)]);
   });
 
   it("asks nothing without leftovers and keeps one the service did not answer for", async () => {
@@ -856,46 +761,64 @@ describe("removeLeftoverCodeWaits", () => {
     const fixture = setup({ storage, connection: connections });
     await fixture.waits.removeLeftoverCodeWaits();
     expect(connections).not.toHaveBeenCalled();
-    storage.value = [{ id: WAIT_ID }];
+    storage.value = [record()];
     fixture.answer(new TypeError("offline"));
     await fixture.waits.removeLeftoverCodeWaits();
     expect(fixture.requests).toHaveLength(1);
-    expect(storage.value).toEqual([{ id: WAIT_ID }]);
+    expect(storage.value).toEqual([record()]);
+  });
+
+  it.each([
+    [
+      { status: 200, body: { given: true } },
+      [{ site: "luma.com", channel: "email", kind: "code" }],
+    ],
+    [{ status: 200, body: { given: false } }, []],
+    [{ status: 204 }, []],
+    [new TypeError("offline"), []],
+  ])("gives those that held a code nothing read: %j", async (answer, given) => {
+    const storage = sessionStorage();
+    storage.value = [record()];
+    const fixture = setup({ storage });
+    fixture.answer(answer);
+    expect(await fixture.waits.removeLeftoverCodeWaits()).toEqual(given);
+  });
+
+  it.each([
+    ["the worker stopped before its acknowledgement", false],
+    ["its acknowledgement got lost", true],
+  ])("does not give one whose code was handed over where %s", async (_, acknowledged) => {
+    const storage = sessionStorage();
+    const stopped = setup({ storage });
+    const handle = await registered(stopped);
+    const value = {
+      kind: "code",
+      value: "482913",
+      recipient: null,
+      sender: null,
+      channel: "email",
+      via: "site",
+    } as const;
+    stopped.answer(
+      { status: 200, body: { status: "ready", value: await stopped.seal(value) } },
+      new TypeError("offline"),
+    );
+    expect(await stopped.waits.awaitCodeWait(handle)).toMatchObject({ value: "482913" });
+    if (acknowledged) await stopped.waits.ackCodeWait(handle);
+    expect(storage.value).toEqual([{ ...record(), read: true }]);
+    const fixture = setup({ storage });
+    fixture.answer({ status: 200, body: { given: true } });
+    expect(await fixture.waits.removeLeftoverCodeWaits()).toEqual([]);
+    expect(storage.value).toBeNull();
   });
 
   it("forgets leftovers when no service is paired any more", async () => {
     const storage = sessionStorage();
-    storage.value = [{ id: WAIT_ID }];
+    storage.value = [record()];
     const fixture = setup({ storage, paired: false });
     await fixture.waits.removeLeftoverCodeWaits();
     expect(fixture.fetch).not.toHaveBeenCalled();
     expect(storage.value).toBeNull();
-  });
-});
-
-describe("recipientFits", () => {
-  it.each([
-    ["person@example.com", "person@example.com", "fits"],
-    [" Person@Example.com ", "person@example.COM", "fits"],
-    ["other@example.com", "person@example.com", "differs"],
-    // A `To` header with a display name; one of several addresses is not compared.
-    ["Person Name <Person@example.com>", "person@example.com", "fits"],
-    ['"Name, Person" <person@example.com>', "person@example.com", "fits"],
-    ["<person@example.com>", "person@example.com", "fits"],
-    ["Person <other@example.com>", "person@example.com", "differs"],
-    ["other@example.com, Person <person@example.com>", "person@example.com", "unknown"],
-    ["person@example.com, other@example.com", "person@example.com", "unknown"],
-    // A username that is not an email address, such as a handle or a number.
-    ["person@example.com", "person", "unknown"],
-    ["person@example.com", "+819012345678", "unknown"],
-    // A recipient that is not an email address, such as an SMS's number.
-    ["+819012345678", "+819012345678", "unknown"],
-    ["+81 90-1234-5678", "person@example.com", "unknown"],
-    [null, "person@example.com", "unknown"],
-    ["", "", "unknown"],
-    ["  ", " ", "unknown"],
-  ] as const)("%j against %j: %s", (recipient, username, fits) => {
-    expect(recipientFits(recipient, username)).toBe(fits);
   });
 });
 
