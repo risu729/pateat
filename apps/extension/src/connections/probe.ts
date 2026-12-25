@@ -34,6 +34,7 @@ const schema = v.variant("action", [
       "sso-exact-uri",
       "sso-passkey",
       "sso-sibling-uri",
+      "sso-two-methods",
     ]),
     challenge: v.optional(v.picklist(["none", "mfa", "new-device", "rejected"]), "none"),
     permission: v.optional(v.boolean(), true),

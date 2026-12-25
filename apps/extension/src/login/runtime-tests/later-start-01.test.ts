@@ -366,7 +366,7 @@ describe("a login that starts at a later step its page shows (ADR 0049)", () => 
     expect(status()![0]!["startStep"]).toBeUndefined();
     expect(reports.find((entry) => entry.type === "start")!).not.toHaveProperty("startStep");
   });
-  it("starts no login at the later step of a page a passkey from Pateat signed in until its window ends", async () => {
+  it("starts no login at the later step of a page a passkey from Pateat signed in, nor types its password after that", async () => {
     vi.setTimerTickMode("manual");
     shows(["password", "login"]);
     const { h } = start([twoPages()]);
@@ -376,18 +376,17 @@ describe("a login that starts at a later step its page shows (ADR 0049)", () => 
     });
     expect(await h.hello()).toEqual({ ok: false, reason: "passkey-signed-in" });
     expect(executed()).toEqual([]);
-    // The password page still shows once the 15 seconds end: it announces again and logs in
-    // from there.
+    // The password page still shows once the 15 seconds end: the site did not take the
+    // passkey, and no password follows it by itself (ADR 0034, amended 2026-12-25).
     fake.state.onReconnect = () => h.hello();
     await vi.advanceTimersByTimeAsync(15_000);
     expect(fake.state.reconnects).toEqual([
       { tabId: 1, frameId: 0, documentId: "synthetic-document" },
     ]);
     vi.setTimerTickMode("nextTimerAsync");
-    await vi.waitFor(() =>
-      expect(status()).toMatchObject([{ state: "authenticated", startStep: 2 }]),
-    );
-    expect(executed()).toEqual(["fill:password", "click:login"]);
+    await fake.state.onReconnect();
+    expect(executed()).toEqual([]);
+    expect(status()).toBeUndefined();
   });
   it("starts neither recipe when two recipes' later steps show", async () => {
     shows(["password", "login"]);

@@ -67,7 +67,6 @@ describe("the start page's own passkey request (ADR 0034)", () => {
       .map((entry) => (entry as unknown as { operation: { step: LoginStep } }).operation.step);
   const clicks = (value: string) =>
     executed().filter((step) => step.kind === "click" && step.target.value === value).length;
-  const fills = () => executed().filter((step) => step.kind === "fill").length;
   const signsInOnClick = () => {
     fake.state.onExecute = async (message) => {
       const step = (message["operation"] as { step: LoginStep }).step;
@@ -234,31 +233,56 @@ describe("the start page's own passkey request (ADR 0034)", () => {
       expect.objectContaining({ route: "passkey", state: "reconciling", outcome: "timeout" }),
     );
   });
-  it("falls back to the password when the recipe's rejection shows after the answer", async () => {
+  it("leaves the login to the person when the recipe's rejection shows after the answer", async () => {
+    vi.useFakeTimers();
     const rejecting = parseLoginRecipe({ ...recipe, rejection: target("rejected") });
     const { h, report } = start(rejecting);
     const request = ask(h);
     await flush();
     expect(await h.hello()).toEqual({ ok: true });
-    const answer = answerOf(await request.decision);
+    await until(() => request.decided() !== undefined, 5_000);
     fake.state.present = new Set(["password", "login", "rejected"]);
-    signsInOnClick();
-    answer.answered(true);
-    await vi.waitFor(() =>
-      expect(status()).toMatchObject([{ state: "authenticated", route: "password" }]),
+    answerOf(request.decided()).answered(true);
+    await until(settled("reconciling", "unknown-submit"), 5_000);
+    // Neither while the banner stays nor once it goes: the password is never the next try.
+    await vi.advanceTimersByTimeAsync(5_000);
+    fake.state.present = new Set(["password", "login"]);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(status()![0]).toMatchObject({ route: "passkey", submissions: 1, failureShown: true });
+    expect(executed()).toEqual([]);
+    expect(routeChanges(report)).toEqual([]);
+    expect(report.mock.calls.map(([entry]) => entry)).toContainEqual(
+      expect.objectContaining({ type: "attempt", route: "passkey", reason: "sign-in-rejected" }),
     );
-    expect(status()![0]).toMatchObject({ variant: 0, submissions: 2 });
-    expect(fills()).toBe(1);
-    expect(clicks("login")).toBe(1);
-    expect(routeChanges(report)).toEqual(["sign-in-rejected"]);
   });
-  it("never counts the refused passkey answer as the password route's credential (owner, 2026-11-08)", async () => {
+  it("signs in with nothing on the tab's next page after a refused answer", async () => {
+    vi.useFakeTimers();
+    const { h } = start(parseLoginRecipe({ ...recipe, rejection: target("rejected") }));
+    const request = ask(h);
+    await flush();
+    expect(await h.hello()).toEqual({ ok: true });
+    await until(() => request.decided() !== undefined, 5_000);
+    fake.state.present = new Set(["password", "login", "rejected"]);
+    answerOf(request.decided()).answered(true);
+    await until(() => status()?.[0]?.["failureShown"] === true, 5_000);
+    // The site shows its sign-in page again, which asks for a passkey as before.
+    fake.state.present = new Set(["password", "login"]);
+    const again = ask(h, { documentId: "document-again" });
+    await h.hello({ documentId: "document-again" });
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(again.decided()?.kind).not.toBe("answer");
+    expect(executed().filter((step) => step.kind === "click")).toEqual([]);
+    expect(await h.hello({ documentId: "document-again" })).toEqual({
+      ok: false,
+      reason: "account-asked",
+    });
+  });
+  it("never counts the passkey answer that failed as the password route's credential (owner, 2026-11-08)", async () => {
     // After the fall-back, the password route types the identifier and only advances.
     vi.useFakeTimers();
     const identifier = parseLoginRecipe({
       ...recipe,
       slots: ["username"],
-      rejection: target("rejected"),
       steps: [
         {
           kind: "fill",
@@ -287,7 +311,6 @@ describe("the start page's own passkey request (ADR 0034)", () => {
     await flush();
     expect(await h.hello()).toEqual({ ok: true });
     const answer = answerOf(await request.decision);
-    fake.state.present = new Set(["password", "login", "rejected"]);
     // The click moves on to a quiet page that offers a choice, judged `optional`.
     fake.state.onExecute = async (message) => {
       const step = (message["operation"] as { step: LoginStep }).step;
@@ -315,38 +338,13 @@ describe("the start page's own passkey request (ADR 0034)", () => {
         },
       };
     };
-    // The bridge reports the answer it returned, as in the browser.
-    h.login.passkeyAnswered(1, origin, "login.example");
-    answer.answered(true);
+    answer.answered(false);
     await until(() => judge.mock.calls.length === 1, 30_000);
-    expect(routeChanges(report)).toEqual(["sign-in-rejected"]);
+    expect(routeChanges(report)).toEqual(["answer-failed"]);
     expect(clicks("login")).toBe(1);
     await vi.advanceTimersByTimeAsync(20_000);
     // Only the identifier went in on the password route: not known to be signed in.
     expect(status()![0]).toMatchObject({ route: "password", outcome: "unknown-submit" });
-  });
-  it("does not take a rejection still showing from the passkey answer as the password's", async () => {
-    const rejecting = parseLoginRecipe({ ...recipe, rejection: target("rejected") });
-    const { h, report } = start(rejecting);
-    const request = ask(h);
-    await flush();
-    expect(await h.hello()).toEqual({ ok: true });
-    const answer = answerOf(await request.decision);
-    fake.state.present = new Set(["password", "login", "rejected"]);
-    // The banner stays after the click until the site signs in a little later.
-    fake.state.onExecute = async (message) => {
-      const step = (message["operation"] as { step: LoginStep }).step;
-      if (step.kind === "click" && step.target.value === "login")
-        setTimeout(() => {
-          fake.state.present = new Set(["authenticated"]);
-        }, 300);
-    };
-    answer.answered(true);
-    await vi.waitFor(() =>
-      expect(status()).toMatchObject([{ state: "authenticated", route: "password" }]),
-    );
-    expect(clicks("login")).toBe(1);
-    expect(routeChanges(report)).toEqual(["sign-in-rejected"]);
   });
   it("does not spin when the answer is not authorized, and withholds after four minutes", async () => {
     vi.useFakeTimers();

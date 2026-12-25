@@ -17,6 +17,7 @@ import { type LiveDocument, type ParkedRequest, type Execution } from "./types";
 import { frameKey, recordKey } from "./steps";
 import {
   PASSKEY_SIGNED_IN,
+  PASSKEY_REFUSED_MS,
   PASSKEY_SIGN_IN_MS,
   REQUEST_START_WAIT_MS,
   REQUEST_PARK_MS,
@@ -40,7 +41,6 @@ import { choiceWaits } from "./choice-save";
 import { change, current } from "./attempt";
 import { allowed } from "./plan-2";
 import { reconcileBounded } from "./sign-in";
-import { type RouteChange } from "./report";
 import { methodRouteChanged, methodUsed } from "./methods";
 import { planFor, itemMatchesUrl } from "./plan";
 import { ssoAfterPasskey } from "./sso/passkey-refused";
@@ -167,14 +167,17 @@ export function passkeyAnswered(
 
 /**
  * When a passkey Pateat returned to the tab's page of `live`, of the site `siteOrigin`,
- * outside a login of it, signed that page in, within `PASSKEY_SIGN_IN_MS`, or undefined:
- * the site moves on by itself, so a new login does not start there (ADR 0034 rule 6).
+ * outside a login of it, went back to that page, or undefined. The site moves on by itself,
+ * so for `PASSKEY_SIGN_IN_MS` no login starts there (ADR 0034 rule 6), and until
+ * `PASSKEY_REFUSED_MS` none that signs in: the site did not take the passkey, and no other
+ * way follows a sign-in that failed (its amendment of 2026-12-25). A later step, as a
+ * code's, is still filled then.
  */
-export function passkeySignedInAt(
+export function passkeyAnsweredOn(
   rt: Runtime,
   live: LiveDocument,
   siteOrigin: string,
-): number | undefined {
+): { at: number; waits: boolean } | undefined {
   const { tabId, frameId, documentId } = live.document;
   const answer = rt.passkeyAnswers.get(`${tabId} ${siteOrigin}`);
   const top =
@@ -183,14 +186,14 @@ export function passkeySignedInAt(
       : rt.documents.get(frameKey({ tabId, frameId: 0 }))?.document.documentId;
   return answer?.signedIn !== undefined &&
     answer.signedIn === top &&
-    Date.now() - answer.at < PASSKEY_SIGN_IN_MS
-    ? answer.at
+    Date.now() - answer.at < PASSKEY_REFUSED_MS
+    ? { at: answer.at, waits: Date.now() - answer.at < PASSKEY_SIGN_IN_MS }
     : undefined;
 }
 
 /**
  * Asks a page refused as signed in by a passkey to announce again once that answer's
- * window ends, so a page whose sign-in form still shows then logs in (ADR 0034 rule 6).
+ * window ends, so a step the site shows by then, such as a one-time code, is filled.
  */
 export function retryAfterPasskey(rt: Runtime, live: LiveDocument, answeredAt: number): void {
   setTimeout(
@@ -873,12 +876,13 @@ export function bridgeAnswer(rt: Runtime, run: Execution): number | undefined {
  * The `passkey` route that answers its page's own request goes back to the password
  * variant the login recorded (ADR 0034), or ends `challenge` without one or with a stop
  * before the item's missing password (ADR 0036). It never answers again. A passkey the
- * SSO method chooser picked goes back to that chooser instead (ADR 0085).
+ * SSO method chooser picked goes back to that chooser instead (ADR 0085). Only for a
+ * request nothing was sent back to; after an answer, `refusedAnswer` ends the login.
  */
 export async function fallBack(
   rt: Runtime,
   run: Execution,
-  cause: Exclude<RouteChange, "page-request" | "passkey-button" | "identifier-first">,
+  cause: "request-missing" | "answer-failed",
 ): Promise<void> {
   if (!current(rt, run) || terminal(run.metadata)) return;
   run.passkeyFailed = true;
@@ -913,4 +917,28 @@ export async function fallBack(
     plan.account.itemId === run.metadata.account.itemId
   )
     run.choice = plan.choice;
+}
+
+/**
+ * The site did not take the passkey Pateat answered its page's request with: its rejection
+ * shows, or its sign-in form still does. A sign-in that failed leads to no other method
+ * (ADR 0034, amended 2026-12-25): it is a failure shown (ADR 0029), so the login is only
+ * watched, and the person chooses how to go on.
+ */
+export async function refusedAnswer(
+  rt: Runtime,
+  run: Execution,
+  cause: "sign-in-rejected" | "sign-in-shown",
+): Promise<void> {
+  if (!current(rt, run) || terminal(run.metadata)) return;
+  run.passkeyFailed = true;
+  await change(
+    rt,
+    run,
+    { type: "OBSERVED", result: "failure", document: run.live.document },
+    undefined,
+    undefined,
+    undefined,
+    cause,
+  );
 }

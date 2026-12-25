@@ -1348,11 +1348,13 @@ ADR 0034 rule 6 reads a form still showing as the site's refusal, no login
 starts by itself on that page or its frames, also at a later step
 (`passkey-signed-in`), and also when the answer came while the login's start was
 being checked. A pick in the popup or an account switch still logs in, and the
-page announces again when the 15 seconds end, so a form still showing then logs
-in. The answer's time is kept in the service worker's memory only, so after a
-worker restart the page logs in at once. An answer that comes after such a login
-was registered is answered only with that login's item, or handed on, and does
-not stop it.
+page announces again when the 15 seconds end, so a later step it shows by then,
+such as a code, is filled. A sign-in form still showing then means that the site
+did not take the passkey, and gets nothing by itself for ten minutes. The
+answer's time is kept in the service worker's memory only, so after a worker
+restart the page logs in at once. An answer that comes after such a login was
+registered is answered only with that login's item, or handed on, and does not
+stop it.
 
 Credential eligibility does not grant arbitrary post-login actions. Later
 transactions/approvals require separate site/action grants and deterministic
@@ -2389,10 +2391,11 @@ passkey by itself with a `conditional` request gets the same route, whose one
 step answers that request with the login's item; a `password` login switches to
 it before anything is submitted, and a login on a chooser's list
 ([ADR 0028](adr/0028-account-chooser-login-pages.md)) before its click there. It
-falls back to the recorded `password` variant when no request comes, the item
-cannot answer it, the recipe's rejection shows, or the sign-in form still shows
-15 seconds after the answer, and until then a page on the start path is not
-judged (up to two minutes while it shows nothing to describe, as a loader).
+falls back to the recorded `password` variant when no request comes or the item
+cannot answer it. When the recipe's rejection shows after the answer, or the
+sign-in form still shows 15 seconds after it, that is a failure shown
+(`refusedAnswer`), and until then a page on the start path is not judged
+(up to two minutes while it shows nothing to describe, as a loader).
 While the tab asks for an account (ADR 0062 B), that request waits for the popup
 pick, whose login answers it the same way. So does it, for up to four minutes,
 while the popup offers the page an ordinary choice of accounts in which an item
@@ -6721,6 +6724,12 @@ a catalog change behind the offer's accounts, and a new document or path in the
 offer's own frame or the top frame. One that **Log in now** opened is also
 withdrawn when that request ends
 ([ADR 0085, amended 2026-11-18](adr/0085-one-item-for-native-and-sso-login.md#amendment-2026-11-18-a-log-in-now-offer-ends-with-its-request)).
+The automatic order takes the passkey, `SSO`, `SSO 2` and so on, then the
+password, and passes over only a method the page does not offer, never one whose
+sign-in failed or whose mapping is missing (`waysOnPage` in
+`runtime/sso/on-page.ts`, `noEntry` from a service that found no button), also
+after the failed sign-in's hold ended (`tried` in `runtime/sso-state.ts`;
+[ADR 0085, amended 2026-12-25](adr/0085-one-item-for-native-and-sso-login.md#amendment-2026-12-25-the-next-method-when-the-page-lacks-one)).
 An automatic URL-form choice with a mapping presses the entry whose own
 destination is the mapped origin or, on a broker page where none is, the one
 entry the page's SSO layout learned, that goes nowhere but the page's own origin

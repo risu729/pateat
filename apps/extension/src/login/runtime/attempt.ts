@@ -348,6 +348,7 @@ export const noteSignedIn = (
   )
     void keepPick(rt, next);
   if (!signedInNow(rt, previous, next)) return;
+  rt.sso.noteTried(next.document.tabId);
   const origins = new Set(
     [next.account.origin, next.pageOrigin, pageOrigin].filter(
       (value): value is string => value !== undefined,

@@ -31,12 +31,15 @@ import { beginSso } from "./flow";
 import { confirmClassifies, verificationClassifies } from "../confirm-admit";
 import { ssoEntryReaches, ssoEntryReachesOther } from "./learned-entries";
 import { handoffMiss } from "./handoff";
+import { waysOnPage } from "./on-page";
+import { PASSKEY_SIGNED_IN } from "../constants";
+import { passkeyAnsweredOn, retryAfterPasskey } from "../passkey";
 import { ssoPageAllowed } from "../sso-scope";
 import { markTabMoved, reannounceMoved } from "../sso-choices";
 import type { Saved } from "../../sso-choice-model";
 import type { AdmitContext } from "../admit-context";
 import type { Runtime } from "../state";
-import type { LiveDocument } from "../types";
+import type { LiveDocument, Readiness } from "../types";
 
 /** Keeps a cancelled automatic offer's document, the 256 newest, across a restart. */
 function rememberCancel(rt: Runtime, key: string) {
@@ -158,8 +161,17 @@ export async function inspectSsoTarget(rt: Runtime, live: LiveDocument, target: 
     ? inspected.output
     : undefined;
 }
-/** Account selection precedes method selection; an unavailable preferred method never falls through. */
-export async function offerSso(rt: Runtime, ctx: AdmitContext) {
+/**
+ * Account selection precedes method selection. A method is passed over only when the page
+ * does not offer it (`waysOnPage`), or the service found no button for it (`noEntry`);
+ * never because it is unresolved or a sign-in with it failed (ADR 0085, amended 2026-12-25).
+ */
+export async function offerSso(
+  rt: Runtime,
+  ctx: AdmitContext,
+  /** What an earlier pass on this page settled, when the service found no button. */
+  earlier?: { noEntry: ReadonlySet<number>; passkeyRefused: boolean },
+): Promise<Readiness | undefined> {
   if (!rt.options.sso || !rt.ssoChoices) return undefined;
   // A hand-off no login took up yet, as after `form-not-ready`, is decided again on each
   // announcement of its document (#1847): the page may show an entry for the IdP by now,
@@ -322,6 +334,35 @@ export async function offerSso(rt: Runtime, ctx: AdmitContext) {
       )
     );
   };
+  // After a passkey this account's login could not use, the chooser picks again without it.
+  const refused = rt.sso.passkeyRefused.get(ctx.document.tabId);
+  const passkeyRefused =
+    earlier?.passkeyRefused === true ||
+    (refused?.origin === account.origin &&
+      refused.connectionId === account.connectionId &&
+      refused.itemId === account.itemId);
+  // The person's own request opens the methods to choose from, whatever the page shows.
+  const onPage = ctx.manual
+    ? undefined
+    : await waysOnPage(rt, ctx.live, saved, account, described.data.methods, {
+        passkey: facts.discoverablePasskey && !passkeyRefused,
+        waits: !earlier,
+      });
+  // A button the page drew while the service looked at it without one counts.
+  const noEntry = new Set(
+    [...(earlier?.noEntry ?? [])].filter((number) => onPage && !onPage.shown.has(number)),
+  );
+  if (rt.documents.get(ctx.key) !== ctx.live) return ctx.refuse("stale-document");
+  // A passkey Pateat answered this page with, outside a login, is its sign-in: nothing is
+  // pressed over it, nor after it when the site did not take it (ADR 0034 rule 6).
+  const answered = ctx.manual ? undefined : passkeyAnsweredOn(rt, ctx.live, ctx.document.origin);
+  if (answered && rt.picked.get(ctx.document.tabId)?.documentId !== ctx.document.documentId) {
+    // A step the page's recipe starts at, as a code's, is still the native admission's.
+    if (!answered.waits && (ctx.start ?? ctx.handlerStart)) return undefined;
+    const refusal = await ctx.refuse(PASSKEY_SIGNED_IN);
+    if (answered.waits) retryAfterPasskey(rt, ctx.live, answered.at);
+    return refusal;
+  }
   // The tab's URL already moved off this path in place (`ssoTabLoaded`), or while this
   // announcement was admitted (`markTabMoved`): an offer now would wait at a path the page
   // no longer shows, so the document announces again (#1847). Nothing is awaited from the
@@ -346,13 +387,7 @@ export async function offerSso(rt: Runtime, ctx: AdmitContext) {
     await publish(rt, ctx.live);
     return { ok: false as const, reason: "form-not-ready", starts, generate: true as const };
   }
-  // After the site refused this account's passkey, the chooser picks again without it.
-  const refused = rt.sso.passkeyRefused.get(ctx.document.tabId);
   rt.sso.passkeyRefused.delete(ctx.document.tabId);
-  const passkeyRefused =
-    refused?.origin === account.origin &&
-    refused.connectionId === account.connectionId &&
-    refused.itemId === account.itemId;
   if (ctx.manual && methodOffer) ctx.manual.request.methodOffer = methodOffer;
   const requested = await rt.ssoChoices.request({
     document: ctx.document,
@@ -366,6 +401,7 @@ export async function offerSso(rt: Runtime, ctx: AdmitContext) {
       ...(handoff === undefined ? { handoff: true } : {}),
     },
     automatic: ctx.manual ? "sso" : true,
+    ...(onPage ? { onPage: { ...onPage, noEntry } } : {}),
     // `saved` is the snapshot this request read; ssoScope reads the settings and pauses
     // again before any press, so a later change still stops the hop. An automatic hand-off,
     // which presses nothing a flow's scope checks, reads the IdP's side here (#1847).
@@ -464,6 +500,14 @@ export async function offerSso(rt: Runtime, ctx: AdmitContext) {
     reannounceMoved(rt, ctx);
     return refusal;
   }
+  // An SSO sign-in of this account failed in the tab: no other method follows it by itself.
+  // A native route goes on to the page's admission, which refuses only one that signs in.
+  if (ctx.manual || receipt.picked) rt.sso.noteTried(ctx.document.tabId);
+  else if (receipt.selection.kind === "sso") {
+    const tried = rt.sso.triedMethod(ctx.document.tabId, account);
+    if (tried !== undefined && tried !== receipt.selection.source.method.number)
+      return ctx.refuse("sso-interrupted");
+  }
   if (receipt.selection.kind === "native") {
     rt.sso.native.set(ctx.document.tabId, {
       document: ctx.document,
@@ -505,7 +549,8 @@ export async function offerSso(rt: Runtime, ctx: AdmitContext) {
       ...(passkeyRefused ? { passkeyRefused: true as const } : {}),
     },
   };
-  return beginSso(
+  const { number } = receipt.selection.source.method;
+  const begun = await beginSso(
     rt,
     ctx,
     saved,
@@ -513,5 +558,9 @@ export async function offerSso(rt: Runtime, ctx: AdmitContext) {
     receipt.selection,
     selectedEntry && receipt.labeled ? { ...selectedEntry, labeled: true } : selectedEntry,
     methods,
+    !receipt.picked && onPage !== undefined && !onPage.shown.has(number),
   );
+  return begun.reason === "sso-entry-absent"
+    ? offerSso(rt, ctx, { noEntry: new Set([...noEntry, number]), passkeyRefused })
+    : begun;
 }

@@ -221,7 +221,7 @@ export function registerLoginReportCases({ readSummary }: Pick<LogTestContext, "
       route: "password",
       variant: 0,
       stepCount: 2,
-      routeChange: "sign-in-shown",
+      routeChange: "answer-failed",
     });
     await vi.waitFor(async () => expect(await log.logger.entries()).toHaveLength(4));
     const entries = (await log.logger.entries()).filter((entry) => entry.event !== "log.debug");
@@ -229,7 +229,7 @@ export function registerLoginReportCases({ readSummary }: Pick<LogTestContext, "
       [
         ["login.attempt", "debug", undefined],
         ["login.attempt", "info", "page-request"],
-        ["login.attempt", "info", "sign-in-shown"],
+        ["login.attempt", "info", "answer-failed"],
       ],
     );
     vi.restoreAllMocks();

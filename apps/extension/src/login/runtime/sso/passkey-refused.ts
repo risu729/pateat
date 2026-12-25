@@ -35,13 +35,13 @@ export function bindNativeChoice(
 }
 
 /**
- * A passkey the site refused, on a login a native method choice started for an item with
- * an SSO method (ADR 0085, a refused passkey): its item's SSO method comes before the
- * password, so the login never goes back to the password (ADR 0034 rule 6). A passkey the
- * chooser picked by itself ends the login and its page is admitted again, where the
- * chooser picks once more without the passkey: it lands on the preferred SSO method, or
- * stops with that method's reason, and only an item without a preferred SSO method gets
- * the password then. A passkey the person picked for "Log in now" ends with the refused
+ * A passkey that could not answer its page, so nothing was sent, on a login a native method
+ * choice started for an item with an SSO method (ADR 0085, a refused passkey): its item's
+ * SSO methods come before the password, so the login never goes back to the password (ADR
+ * 0034 rule 6). A passkey the chooser picked by itself ends the login and its page is
+ * admitted again, where the chooser picks once more without the passkey: it lands on the
+ * first SSO method the page offers, or stops with that method's reason, and the password
+ * follows only when the page offers none. A passkey the person picked for "Log in now" ends with the refused
  * passkey's stop, and the popup offers the methods again without it. An item with no SSO
  * method, and an IdP's own login during an SSO hop, fall back as any native login does.
  * Returns whether it took the login over.

@@ -109,9 +109,7 @@ const keptMethodsSchema = v.pipe(
         picked: v.exactOptional(v.literal(true)),
         passkeyRefused: v.exactOptional(v.literal(true)),
         later: v.exactOptional(v.literal(true)),
-        routeChange: v.exactOptional(
-          v.picklist(["request-missing", "answer-failed", "sign-in-rejected", "sign-in-shown"]),
-        ),
+        routeChange: v.exactOptional(v.picklist(["request-missing", "answer-failed"])),
       }),
     }),
   ),
@@ -270,7 +268,8 @@ function whyOf(
   if (marks.passkeyRefused) return "passkey-refused";
   if (marks.passkeyPressed) return "not-answered";
   if (marks.later) return "later-start";
-  return metadata.route === "password" ? "no-passkey-route" : "unknown";
+  // The automatic order takes an SSO method only on a page that offers no passkey (ADR 0085).
+  return metadata.route === "password" || metadata.route === "sso" ? "no-passkey-route" : "unknown";
 }
 
 /**
