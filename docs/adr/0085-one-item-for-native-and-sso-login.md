@@ -1372,8 +1372,12 @@ recipe without the button are an agent's choice, not confirmed by the owner:
   of
   [ADR 0036](0036-passkey-after-the-identifier.md#amendment-a-passkey-before-the-password-and-before-a-code-2026-12-25)).
   A passkey request of the page that came meanwhile is answered instead.
-- **The person's own pick** without a button is refused and ends their **Log in
-  now** at once; the next one offers the other methods.
+- **The person's own pick** without a button is refused and ends their
+  **Log in now** at once, also on a paused site; the next one offers the other
+  methods. When a passkey request of the page came meanwhile, the **Log in now**
+  stays and answers it. A new **Log in now** always offers the methods again: a
+  method chosen before it, by the chooser or for a request that ended, counts no
+  more.
 - **A site paused meanwhile** starts nothing: the chooser's own pick no longer
   counts there ([ADR 0062](0062-log-in-again-after-a-logout.md)).
 - **On a page of a handler**, such as a code page, the handler's own rules

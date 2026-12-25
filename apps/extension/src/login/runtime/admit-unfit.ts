@@ -30,8 +30,10 @@ export async function repairStart(
   unfit: UnfitRoute,
   awaitsRequest: boolean,
 ): Promise<Readiness> {
-  // A pause that started meanwhile admits the document again (ADR 0062).
-  if ((await pauseOf(rt, ctx.live)) !== undefined) return { ok: false, reason: CHOICE_SAVED };
+  // A pause that started meanwhile admits the document again (ADR 0062). Log in now is the
+  // person's own start on a site paused or not.
+  if (!ctx.manual && (await pauseOf(rt, ctx.live)) !== undefined)
+    return { ok: false, reason: CHOICE_SAVED };
   if (awaitsRequest) {
     ctx.live.awaitsPageRequest = true;
     ctx.live.repairing = true;

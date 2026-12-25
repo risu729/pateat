@@ -691,14 +691,16 @@ export async function planFor(
   // of a handler has no route's first page, so its own checks decide.
   if (explicitMethod === "passkey" && !request.handlerStart) {
     const resolved = await resolveRoute({ route: "passkey" });
-    return resolved.ok
-      ? {
+    if (!resolved.ok) return resolved;
+    // With the button, the item lost its passkey since the choice, which no repair changes.
+    return recipeHasRoute(routeRecipe, "passkey")
+      ? { ok: false as const, reason: "no-route" as const, detail: "passkey-unresolved" }
+      : {
           ok: false as const,
           reason: "no-route" as const,
           detail: "passkey-button-missing",
           unfit: "passkey" as const,
-        }
-      : resolved;
+        };
   }
   const password = await passwordPlan();
   // Last, the `sent` route, for an item with a username and neither a password nor any

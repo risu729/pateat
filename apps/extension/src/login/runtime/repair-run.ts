@@ -181,12 +181,14 @@ export async function repairUnfit(
   live.state = "denied";
   live.reason = refusal.reason;
   await publish(rt, live);
-  const request = manualPending(rt, live);
-  if (request) endManual(rt, live.document.tabId, refusal.reason, request);
-  // The item's other methods follow a passkey the page gave no button for (ADR 0085), unless
-  // the page asks for the passkey itself by now.
-  if (refusal.route === "passkey" && !requestCame(rt, live) && ssoWithoutButton(rt, live)) return;
-  // A request of the page that came meanwhile starts the login now.
+  // A request of the page that came meanwhile starts the login now, also the one the person
+  // asked for with Log in now, whose request stays until then.
+  if (!requestCame(rt, live)) {
+    const request = manualPending(rt, live);
+    if (request) endManual(rt, live.document.tabId, refusal.reason, request);
+    // The item's other methods follow a passkey the page gave no button for (ADR 0085).
+    if (refusal.route === "passkey" && ssoWithoutButton(rt, live)) return;
+  }
   restartForRequest(rt, live);
 }
 
