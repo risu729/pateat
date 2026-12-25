@@ -448,6 +448,18 @@ function attemptLines(status: Status, t: TFunction): StatusLine[] {
         ),
       },
     ];
+  // Not a failure the page showed, which says more: only what the site answered.
+  if (login.errorPage && outcome === "unknown-submit" && login.cause !== "failure-shown")
+    return [
+      {
+        id: "login",
+        tone: "warn",
+        text: t(
+          "The site answered the sign-in with an error page (HTTP {{status}}), so the login could not be confirmed. Try again on the page later.",
+          { status: login.errorPage },
+        ),
+      },
+    ];
   // A result that settled as unknown is watched as after a `challenge` (ADR 0027).
   if (login.cause === "failure-shown" && FAILURE_OUTCOMES.has(outcome))
     return [

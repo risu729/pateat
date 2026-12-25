@@ -55,6 +55,11 @@ type SignInReading = {
    */
   formShown?: true;
   /**
+   * The HTTP status of an error page the site answered the login's submission with, which
+   * shows no sign and no evidence of a sign-in (ADR 0029 amendment of 2026-12-25).
+   */
+  errorPage?: number;
+  /**
    * The page shows a password input (S2) and no CAPTCHA (S4): after an `advance` whose next
    * step never showed, the page a repair continues (ADR 0041 section 4).
    */

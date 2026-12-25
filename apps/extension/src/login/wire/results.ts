@@ -405,6 +405,11 @@ export const stateResultSchema = v.variant("ok", [
     ownCode: v.optional(v.literal(true)),
     /** Whether the document has finished loading; the login completes only then. */
     loaded: v.boolean(),
+    /**
+     * The HTTP status of the document's own load when it is an error (400 to 599) and the
+     * document shows something (ADR 0029 amendment of 2026-12-25, an error page).
+     */
+    errorStatus: v.optional(v.pipe(v.number(), v.integer(), v.minValue(400), v.maxValue(599))),
   }),
   v.strictObject({ ok: v.literal(false) }),
 ]);

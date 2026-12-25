@@ -285,6 +285,22 @@ describe("pageStatusLines", () => {
     );
   });
 
+  it("names the HTTP status of an error page the site answered the sign-in with", () => {
+    const login = { state: "reconciling", outcome: "unknown-submit", errorPage: 403 };
+    expect(lines({ login }).slice(1)).toEqual([
+      [
+        "login",
+        "warn",
+        "The site answered the sign-in with an error page (HTTP 403), so the login could not be confirmed. Try again on the page later.",
+      ],
+    ]);
+    // A failure the site showed since, and a later result of the login, say more.
+    expect(lines({ login: { ...login, cause: "failure-shown" } })[1]?.[2]).toMatch(
+      /^The site showed an error/u,
+    );
+    expect(lines({ login: { state: "authenticated", errorPage: 403 } })[1]?.[2]).toBe("Logged in.");
+  });
+
   it.each(["structural-mismatch", "timeout", "retry-limit"])(
     "adds that a recipe failing with %s is not made again automatically",
     (outcome) => {

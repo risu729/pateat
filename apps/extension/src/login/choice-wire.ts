@@ -367,7 +367,8 @@ export const statusResponseSchema = v.variant("ok", [
      * watched from the next page on (ADR 0027); `fillOnly` for a login that only fills the
      * form while the tab asks for an account and never presses anything (ADR 0021 D);
      * `formShown` when the page after a password login's submission still showed its
-     * sign-in form (ADR 0029).
+     * sign-in form (ADR 0029), and `errorPage` the HTTP status of an error page the site
+     * answered a login's submission with.
      */
     login: v.optional(
       v.strictObject({
@@ -375,6 +376,7 @@ export const statusResponseSchema = v.variant("ok", [
         outcome: v.optional(code),
         cause: v.optional(code),
         formShown: v.optional(v.literal(true)),
+        errorPage: v.optional(v.pipe(v.number(), v.integer(), v.minValue(400), v.maxValue(599))),
         unconfirmed: v.optional(v.literal(true)),
         fillOnly: v.optional(v.literal(true)),
         signInFill: v.optional(v.literal(true)),

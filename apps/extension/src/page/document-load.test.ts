@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { documentLoaded } from "./document-load";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { documentLoaded, errorStatus } from "./document-load";
 
 /** A document whose ready state the test sets, firing `readystatechange` as a page does. */
 function loading() {
@@ -40,5 +40,30 @@ describe("documentLoaded", () => {
     stop.abort();
     expect(await stopped).toBe(false);
     expect(await documentLoaded(page.document, Date.now() + 10_000, stop.signal)).toBe(false);
+  });
+});
+
+describe("errorStatus", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    [403, 403],
+    [503, 503],
+    [200, undefined],
+    [304, undefined],
+    // A status the page cannot see, as after a cross-origin redirect.
+    [0, undefined],
+    [undefined, undefined],
+  ])("reads the status %s of the document's load as %s", (responseStatus, expected) => {
+    vi.stubGlobal("location", { pathname: "/action" });
+    const name = "https://synthetic.example.test/action?x=1";
+    vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ name, responseStatus }] as never);
+    expect(errorStatus()).toBe(expected);
+    // Once the page moved on in place, its load says nothing of what it shows.
+    vi.stubGlobal("location", { pathname: "/home" });
+    expect(errorStatus()).toBeUndefined();
   });
 });

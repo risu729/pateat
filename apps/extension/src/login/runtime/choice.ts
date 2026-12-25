@@ -303,6 +303,7 @@ export async function popupStatus(
               cause: known.login.cause,
             }),
             ...(known.login.formShown ? { formShown: true as const } : {}),
+            ...(known.login.errorPage ? { errorPage: known.login.errorPage } : {}),
             ...(known.login.unconfirmed ? { unconfirmed: true as const } : {}),
             ...(known.login.fillOnly ? { fillOnly: true as const } : {}),
             ...(known.login.signInFill ? { signInFill: true as const } : {}),

@@ -345,6 +345,8 @@ export const en = {
     "Waiting for you to finish the site's other step, such as a code.",
   "The result is not known yet; the next pages are checked for it.":
     "The result is not known yet; the next pages are checked for it.",
+  "The site answered the sign-in with an error page (HTTP {{status}}), so the login could not be confirmed. Try again on the page later.":
+    "The site answered the sign-in with an error page (HTTP {{status}}), so the login could not be confirmed. Try again on the page later.",
   "The site showed an error after the sign-in. Pateat does not press sign-in again by itself; sign in on the page, or choose an account under Log in now.":
     "The site showed an error after the sign-in. Pateat does not press sign-in again by itself; sign in on the page, or choose an account under Log in now.",
   "The login could not be confirmed: the sign-in form still showed after submitting. Check the username and password saved in the vault item.":

@@ -109,6 +109,8 @@ export function createBrowserFake() {
     responses: undefined as undefined | { quietMs?: number; changed?: true },
     /** Whether the document says it has finished loading, with its signs. */
     loaded: true,
+    /** The HTTP status of an error page the document says it is, with its signs. */
+    errorStatus: undefined as number | undefined,
     /** `chrome.storage.session`. */
     session: {} as Record<string, unknown>,
     /** Present elements that are hidden or disabled, for an observation that asks. */
@@ -480,6 +482,7 @@ export function createBrowserFake() {
                 ok: true,
                 signs: typeof state.signs === "function" ? state.signs(message) : state.signs,
                 loaded: state.loaded,
+                ...(state.errorStatus === undefined ? {} : { errorStatus: state.errorStatus }),
               }
             : { ok: false };
         if (message["type"] === "login.extract")

@@ -74,6 +74,7 @@ export async function signInState(
     ...(reading.signs.reshown ? { reshown: true as const } : {}),
     ...(formAgain(reading.signs) ? { formAgain: true as const } : {}),
     ...(reading.formShown ? { formShown: true as const } : {}),
+    ...(reading.errorPage === undefined ? {} : { errorPage: reading.errorPage }),
     ...(reading.signs.s2 && !reading.signs.s4 ? { asksPassword: true as const } : {}),
     ...(reading.signs.s3 && !reading.signs.s4 ? { asksCode: true as const } : {}),
   };
@@ -112,6 +113,7 @@ function reportReading(rt: Runtime, run: Execution, reading: Reading, advance?: 
     route: run.metadata.route,
     ...reading.signs,
     decision: reading.decision,
+    ...(reading.errorPage === undefined ? {} : { errorStatus: reading.errorPage }),
     ...(run.metadata.settled ? { settled: true as const } : {}),
     ...reading.misses,
     ...advance,
@@ -247,6 +249,11 @@ export async function readSignInState(
        * that is itself one of the login's sign-in inputs is no other sign.
        */
       formShown: boolean;
+      /**
+       * The HTTP status of an error, 400 to 599, of the first new document after this
+       * attempt's submission, when it shows no sign and no evidence of a sign-in.
+       */
+      errorPage?: number;
       /** The path the reading was taken on. */
       path: string;
       /** Why S1 is not read as the form shown again, or F2 not on it, for the log. */
@@ -410,9 +417,13 @@ export async function readSignInState(
       : reshown && !signs.f2 && page.alertMiss !== undefined
         ? { alertMiss: page.alertMiss }
         : {};
+  const decision = decideSignInState(signs);
   return {
     signs,
-    decision: decideSignInState(signs),
+    decision,
+    ...(decision === "judge" && reshownMiss === undefined && parsed.output.errorStatus !== undefined
+      ? { errorPage: parsed.output.errorStatus }
+      : {}),
     loaded: parsed.output.loaded,
     formShown: onlyForm(parsed.output.ownCode ? { ...signs, s3: false } : signs),
     path: observed.path,

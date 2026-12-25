@@ -29,7 +29,10 @@ Amended on 2026-12-25 by
 [ADR 0029](0029-local-sign-in-state.md#amendment-a-failure-sign-no-longer-ends-the-login-2026-12-25)
 (owner, 03:57 UTC, implemented): `credential-rejected` is no longer an outcome.
 An unknown result with the cause `failure-shown` shows the failed badge until
-the result changes, and the popup says that the site showed an error.
+the result changes, and the popup says that the site showed an error. After
+[an HTTP error page](0029-local-sign-in-state.md#amendment-the-status-of-an-http-error-page-2026-12-25)
+the popup's line of an unknown result names its status (agent's choice,
+2026-12-25, implemented).
 
 Date: 2026-10-13
 

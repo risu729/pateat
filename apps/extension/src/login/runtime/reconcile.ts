@@ -28,6 +28,7 @@ import {
   openStop,
   terminal,
 } from "./attempt-state";
+import { ssoChild } from "./sso-state";
 import { inPlaceNext, stepTargets, markerProof } from "./steps";
 import { sampleSignedIn, notJudged, learn } from "./judge";
 import { refusedAnswer, parkedFor, bridgeAnswer } from "./passkey";
@@ -512,7 +513,11 @@ export async function reconcile(
   delete run.unjudged;
   if (continued === "qualified") notJudged(rt, run, "continuation");
   else if (await pressStaySignedIn(rt, run)) return current(rt, run) ? "pressed" : undefined;
-  else if (await learn(rt, run, state)) return undefined;
+  else if (await learn(rt, run, state)) {
+    // The judge did not settle it: what the page shows is told as for one not judged.
+    if (run.metadata.outcome === "unknown-submit") notePage(rt, run, state);
+    return undefined;
+  }
   // A login before a stop just past its plan's last step goes on to it (ADR 0036).
   if (await toStop(rt, run)) return undefined;
   // A page that was not judged settles as unknown, whatever its signs (ADR 0029). One
@@ -545,7 +550,7 @@ export async function reconcile(
     undefined,
     result === "unknown" && signInShown ? "sign-in-shown" : undefined,
   );
-  noteFormShown(rt, run, state);
+  notePage(rt, run, state);
   if (stale !== undefined) void repairLaterStep(rt, run, stale).catch(() => undefined);
   return undefined;
 }
@@ -587,15 +592,20 @@ export async function toStop(rt: Runtime, run: Execution): Promise<boolean> {
 /**
  * Tells the popup whether the page a password login's result settled on, or a later one it
  * was read on, still shows the sign-in form and nothing else (ADR 0029 amendment of
- * 2026-12-24). It changes only what the person reads: the login is watched, or its tab
- * asks, as before.
+ * 2026-12-24), and, on any route, the HTTP status of an error page the site answered with
+ * (amendment of 2026-12-25). It changes only what the person reads: the login is watched, or
+ * its tab asks, as before.
  */
-export function noteFormShown(
+export function notePage(
   rt: Runtime,
   run: Execution,
   state: Awaited<ReturnType<typeof signInState>>,
 ): void {
-  if (!state || run.metadata.route !== "password" || !current(rt, run)) return;
+  if (!state || !current(rt, run)) return;
+  // An SSO flow's IdP login has no line of its own: the tab's status is the flow's.
+  if (!ssoChild(rt.sso, run.metadata))
+    rt.badge.errorPage?.(run.live.document.tabId, state.errorPage);
+  if (run.metadata.route !== "password") return;
   rt.badge.formShown?.(run.live.document.tabId, state.formShown === true);
 }
 

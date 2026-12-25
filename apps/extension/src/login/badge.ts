@@ -14,7 +14,13 @@ import {
   type BadgeCodeWait,
 } from "./badge-code-wait";
 import { pauseSite, type PauseState } from "./pause";
-import { nextPageStatus, pageStatusSchema, withFormShown, type PageStatus } from "./badge-status";
+import {
+  nextPageStatus,
+  pageStatusSchema,
+  withErrorPage,
+  withFormShown,
+  type PageStatus,
+} from "./badge-status";
 import { i18n } from "../i18n";
 import type { LoginReport } from "./runtime/report";
 import type { SiteCountState } from "./site-count";
@@ -531,6 +537,14 @@ export function createLoginBadge(deps: {
       const status = statuses.get(tabId);
       if (!status?.login || (status.login.formShown ?? false) === formShown) return;
       statuses.set(tabId, withFormShown(status, status.login, formShown));
+      recorded.add(tabId);
+      save();
+    },
+    /** The HTTP status of the error page the site answered the tab's last login with. */
+    errorPage(tabId: number, errorPage: number | undefined): void {
+      const status = statuses.get(tabId);
+      if (!status?.login || status.login.errorPage === errorPage) return;
+      statuses.set(tabId, withErrorPage(status, status.login, errorPage));
       recorded.add(tabId);
       save();
     },

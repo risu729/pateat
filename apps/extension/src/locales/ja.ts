@@ -345,6 +345,8 @@ export const ja = {
     "確認コードなど、サイトの追加操作の完了を待っています。",
   "The result is not known yet; the next pages are checked for it.":
     "結果はまだ不明です。次のページで結果を確認します。",
+  "The site answered the sign-in with an error page (HTTP {{status}}), so the login could not be confirmed. Try again on the page later.":
+    "ログイン後にサイトがエラーページを返したため、ログインできたか確認できませんでした（HTTP {{status}}）。時間をおいてページでやり直してください。",
   "The site showed an error after the sign-in. Pateat does not press sign-in again by itself; sign in on the page, or choose an account under Log in now.":
     "ログイン後にサイトがエラーを表示しました。Pateat は自動ではもうログインボタンを押しません。ページでログインするか、「今すぐログイン」でアカウントを選んでください。",
   "The login could not be confirmed: the sign-in form still showed after submitting. Check the username and password saved in the vault item.":
