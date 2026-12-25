@@ -27,7 +27,7 @@ export function emailCodeButton(
   if (!texts.every((text) => text !== undefined && namesEmailCode(text))) return undefined;
   if (controlsThat(document, namesEmailCode).length !== 1 || !asksNothing(document, only))
     return undefined;
-  const page = pageTexts(document, only);
+  const page = pageTexts(document);
   return page && offersEmailCode({ ...page, near: [...page.near, ...controlTexts(only)] })
     ? only
     : undefined;

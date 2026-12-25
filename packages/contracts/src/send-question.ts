@@ -112,3 +112,70 @@ export function asksToSendCode(text: string): boolean {
   }
   return asked && sent;
 }
+
+/** That a code will be sent once the page's button is pressed: never one already sent. */
+const willSend = [
+  ...sends.slice(0, 3),
+  String.raw`(?:送信|送付)され(?:ます|る)`,
+  "送られます",
+  String.raw`\b(?:will|ll) (?:be sent|send|text|e ?mail)\b`,
+  String.raw`\b(?:be|are) going to send\b`,
+  String.raw`\bto (?:send|receive|get)\b|^\s*(?:send|get)\b`,
+];
+const statement = new RegExp(`(${willSend.join("|")})|が|${named.join("|")}`, "giu");
+/** An address, or a phone number with its masked part, as a page or its description shows it. */
+const shownAddress = /[\w.*•●…%+-]{1,64}@[\w.*•●…-]{1,255}|\[(?:email|masked|number)\]/gu;
+const shownPhone =
+  /(?<![\w*•●-])(?=[\d*•●xX() +-]{4,24}(?![\w*•●-]))(?:\+\d{1,3}[ -]?[\d*•●xX() -]{4,18}\d|(?=[\d() -]*[*•●xX])[\d*•●xX() -]{2,20}\d{2,4}|0\d{1,3}[ -]\d{2,4}[ -]\d{3,4})(?![\w*•●-])/gu;
+const ending = /\bending (?:in|with) \d{2,4}\b|(?:下|末尾)\d桁(?:が|は)?\d{2,4}/giu;
+const destination =
+  /メール|アドレス|電話番号|携帯|ショートメッセージ|\b(?:e ?mail|address|phone|mobile|number|sms)\b/iu;
+
+/** The addresses and phone numbers a page's text shows, each once, masked or not. */
+export function destinationsIn(text: string): Set<string> {
+  const folded = text.normalize("NFKC");
+  return new Set(
+    [shownAddress, shownPhone, ending].flatMap((pattern) =>
+      [...folded.matchAll(pattern)].map(([found]) =>
+        found
+          .toLowerCase()
+          .replace(/^[.…]+(?=\w)|\.+$/gu, "")
+          .replaceAll(/\s+/gu, " ")
+          .trim(),
+      ),
+    ),
+  );
+}
+
+/**
+ * Whether one sentence of `text` says that a one-time code will be sent to an address or a
+ * number and nothing else, as 「以下のメールアドレスに認証コードが送信されます」 and "We'll send a
+ * verification code to your email" do (ADR 0092 amendment of 2026-12-25). Every word of it is
+ * one of those above, as for a question: a code already sent, a call, a change or a condition
+ * has a word that is none.
+ */
+export function saysWhereCodeGoes(text: string): boolean {
+  const folded = text.normalize("NFKC").replaceAll("\u2019", "'");
+  // The stops inside an address end no sentence.
+  const marked = [shownAddress, shownPhone, ending].reduce(
+    (rest, pattern) => rest.replaceAll(pattern, " \u0000 "),
+    folded,
+  );
+  return marked.split(/[。.?!※]/u).some((sentence) => {
+    const plain = sentence.replaceAll("\u0000", " ");
+    let sent = false;
+    const rest = joined(plain)
+      .replaceAll(/[^\p{L}\p{N}\s]+/gu, (mark) => (/^[-']/u.test(mark) ? " " : ""))
+      .replaceAll(statement, (_, send?: string) => {
+        if (send) sent = true;
+        return " ";
+      })
+      .trim();
+    return (
+      rest === "" &&
+      sent &&
+      codeWords.test(plain.replaceAll(/[^\p{L}\p{N}]+/gu, " ")) &&
+      (plain !== sentence || destination.test(plain))
+    );
+  });
+}

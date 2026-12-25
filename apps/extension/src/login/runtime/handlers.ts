@@ -24,7 +24,12 @@ import { type LoginReport } from "./report";
 import { detailInput, asksAnotherQuestion, forgetDetail, offerDetails } from "./detail-fill";
 import { popupDetailFill } from "./detail-popup";
 import { allowed } from "./plan-2";
-import { destinationChosen, endPersonsWait, sentCodeSubmitted } from "./sent-code";
+import {
+  choseDestination,
+  destinationChosen,
+  endPersonsWait,
+  sentCodeSubmitted,
+} from "./sent-code";
 import { destinationWait, registerSentCode } from "./sent-code-register";
 import { watchedCodeKinds } from "./judge";
 import { awaitSentLink } from "./sent-link";
@@ -532,8 +537,9 @@ export async function enterHandler(
     if (handler.kind === "sent-code" || handler.kind === "link") return undefined;
     // One login makes the site send one code: a second page that asks where is the
     // person's (ADR 0092 amendment of 2026-12-24).
+    // The choice of a mailed code sends none for certain, so that page may follow it.
     if (handler.kind === "code-destination" || handler.kind === "email-code")
-      return chose ? ("code-used" as const) : undefined;
+      return choseDestination(run) || chose === "person" ? ("code-used" as const) : undefined;
     const fact = handlerFact[handler.kind];
     if (!run.metadata.facts[fact]) return "missing-fact" as const;
     // A login that already typed or means to type a code never goes on to another one,

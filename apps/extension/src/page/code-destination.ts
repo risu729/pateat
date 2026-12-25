@@ -3,12 +3,14 @@ import {
   asksForCodeDestination,
   asksToSendCode,
   declinesToSend,
+  destinationsIn,
   goesOnToCode,
   offersToSendCode,
   sendsCode,
   type LoginTarget,
   type PageTexts,
 } from "@pateat/contracts";
+import { landmarks } from "../observation/extract-controls";
 import { visibleText } from "../observation/extract-text";
 import { showsAnyAmount } from "./amount";
 import { closestAcross, flatContains, queryAll } from "./shadow";
@@ -91,14 +93,15 @@ const shownHeadings = (document: Document) =>
   queryAll(document, "h1, h2, h3").flatMap((heading) => visibleText(heading) ?? []);
 
 /**
- * What the page says besides its controls: its title, its headings and the lines of the form
- * around `only`, else of the page, each also with the line after it, as a line break may fall
- * inside a sentence. Undefined for a longer page. None of it leaves the document.
+ * What the page says besides its controls, links, header, navigation and footer: its title,
+ * its headings and its lines, each also with the line after it, as a line break may fall inside
+ * a sentence. Undefined for a longer page. None of it leaves the document.
  */
-export function pageTexts(document: Document, only: HTMLElement): PageTexts | undefined {
+export function pageTexts(document: Document): PageTexts | undefined {
   const text =
-    renderedText(closestAcross(only, "form") ?? document.body, pageLimit, {
+    renderedText(document.body, pageLimit, {
       leave: new Set(controlsThat(document, () => true)),
+      skip: `${landmarks}, a, aside, footer, [role='complementary' i], [role='contentinfo' i]`,
       separator: "\n",
     }) ?? "";
   if (text.length > pageLimit) return undefined;
@@ -119,23 +122,21 @@ export const asksNothing = (document: Document, only: HTMLElement): boolean =>
   !showsAnyAmount(closestAcross(only, "form") ?? document.body) &&
   !openModals(document).some((modal) => !flatContains(modal, only));
 
-/** An address, masked or not. */
-const addressPattern = /[^\s@<>()（）「」]{1,64}@[^\s@<>()（）「」]{1,255}/gu;
 /** What a page draws a choice of addresses with, when it uses no radio button. */
-const listed = "[role='option' i], [role='listbox' i], [role='combobox' i]";
+const listed = "[role='option' i], [role='listbox' i], [role='combobox' i], [role='radio' i]";
 
 /**
  * Whether the page itself says where its one button that sends a code sends it, as V Point's
  * 「以下のメールアドレスに認証コードが送信されます」 with 「認証コードを送信する」 (ADR 0092
- * amendment of 2026-12-25): no second such button, no list, and no second address.
+ * amendment of 2026-12-25): no second such button, no list, and no second address or number.
  */
 function sendsThere(document: Document, only: HTMLElement): boolean {
   if (!says(only, sendsCode) || controlsThat(document, sendsCode).length !== 1) return false;
-  const page = pageTexts(document, only);
-  if (!page || !offersToSendCode(page)) return false;
-  const addresses = new Set(page.near.flatMap((text) => text.match(addressPattern) ?? []));
+  const page = pageTexts(document);
   return (
-    addresses.size <= 1 &&
+    page !== undefined &&
+    offersToSendCode(page) &&
+    destinationsIn(page.near.join("\n")).size <= 1 &&
     !queryAll(document, listed).some(
       (element) => element instanceof HTMLElement && visible(element),
     )
@@ -157,17 +158,18 @@ export function codeDestination(
   | undefined {
   const [only, other] = findTargets(document, target, { links: true });
   if (other !== undefined || !control(only)) return undefined;
+  const asks =
+    asksForCodeDestination(shownHeadings(document), document.title) && says(only, goesOnToCode);
   const sends = sendsThere(document, only);
-  if (
-    !sends &&
-    !(asksForCodeDestination(shownHeadings(document), document.title) && says(only, goesOnToCode))
-  )
-    return { miss: "code-task" };
-  if (!asksNothing(document, only)) return { miss: "code-beside" };
+  if (!asks && !sends) return { miss: "code-task" };
+  if (!asksNothing(document, only) || (!asks && showsAnyAmount(document.body)))
+    return { miss: "code-beside" };
   const radios = queryAll<HTMLInputElement>(document, "input[type='radio' i]").filter(offered);
   const [radio] = radios;
   if (
     radios.length > 1 ||
+    // Only a page that asks where the code goes says what its radio button chooses.
+    (radio !== undefined && !asks) ||
     (radio === undefined ? !sends : radio.matches(":disabled")) ||
     // An address drawn as a script's own radio button is chosen by the person.
     queryAll(document, "[role='radio' i]").some(

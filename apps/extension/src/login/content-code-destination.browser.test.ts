@@ -387,7 +387,8 @@ describe("the pages of a sign-in without a password that send a code by email", 
   const sending = (more = "", says = "以下のメールアドレスに<br>認証コードが送信されます") =>
     `<form id="f" method="post"><p>本人認証</p><dl><dt>V会員番号</dt><dd>0000000000000000</dd></dl>
       <p>${says}</p><p>p*****1@example.com</p>${more}
-      <button type="submit" id="send">認証コードを送信する</button><div>${back}</div></form>`;
+      <button type="submit" id="send">認証コードを送信する</button><div>${back}</div></form>
+      <div id="footer">© POINT Co.,Ltd.</div>`;
 
   it("chooses the mailed code", async () => {
     const pressed = await page({ title: "認証方法選択｜ポイント", body: method() });
@@ -438,6 +439,33 @@ describe("the pages of a sign-in without a password that send a code by email", 
 
   it.each<[string, string, Page]>([
     ["a second address", "code-task", { body: sending("<p>q*****2@example.com</p>") }],
+    ["two phone numbers", "code-task", { body: sending("<p>***-***-1234</p><p>***-***-5678</p>") }],
+    [
+      "a code already sent",
+      "code-task",
+      { body: sending("", "We have just sent a verification code to your email") },
+    ],
+    [
+      "a call",
+      "code-task",
+      { body: sending("", "登録の電話番号に自動音声で認証コードを通知します") },
+    ],
+    [
+      "a transfer named outside its form",
+      "code-task",
+      { body: `<div><p>振込の確認</p></div>${sending()}` },
+    ],
+    [
+      "an amount outside its form",
+      "code-beside",
+      { body: `<div><p>100,000円</p></div>${sending()}` },
+    ],
+    ["a two-step setup", "code-task", { body: `<div>2段階認証の設定</div>${sending()}` }],
+    [
+      "a radio button of its own matter",
+      "code-destinations",
+      { body: sending(`<label><input type="radio" name="n">お知らせを受け取る</label>`) },
+    ],
     ["a second button that sends", "code-task", { body: sending("<button>コードを送信</button>") }],
     ["a list to choose from", "code-task", { body: sending(`<div role="listbox">選択</div>`) }],
     ["no word of where the code goes", "code-task", { body: sending("", "本人確認です") }],

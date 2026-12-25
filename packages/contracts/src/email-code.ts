@@ -4,8 +4,9 @@ import {
   goesOnToCode,
   otherPurposeWords,
   otherTaskWords,
-  sendWords,
 } from "./code-step";
+import { codeSentStatement } from "./authenticator-choice";
+import { saysWhereCodeGoes } from "./send-question";
 import type { LoginObservation, ObservedCandidate } from "./observation";
 
 // The pages of a sign-in without a password that ask how to confirm it, and that send the
@@ -19,20 +20,23 @@ const spaced = (text: string) =>
     .replaceAll(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 
-const jaMail = "(?:e ?|電子)?メール(?:アドレス)?";
+const jaMail = "(?:e ?|電子)?メール";
 const jaCode = "(?:ワンタイム(?:パスワード|パスコード|コード)|(?:認証|確認|検証)?コード|認証番号)";
 const jaGet = "(?:受け?取る|受信|送信|送付|送る)(?:する)?";
 const enMail = "(?:an? |my |your )?e ?mail";
 const enCode =
-  "(?:an? |the |my )?(?:(?:one time|verification|security|login|sign in) )?(?:code|password|passcode)";
+  "(?:an? |the |my )?(?:(?:(?:one time|verification|security|login|sign in) )?(?:code|passcode)|one time password)";
 /** A button's whole text that takes a mailed code as the way to confirm the sign-in. */
 const emailChoice = new RegExp(
   `^(?:${[
-    `${jaMail}(?:で|による)?(?:本人)?(?:認証|確認)(?:を)?(?:する)?`,
-    `${jaMail}(?:で|に|へ)${jaCode}を${jaGet}`,
-    `${jaCode}を${jaMail}(?:で|に|へ)${jaGet}`,
+    // Without で the mail or its address may itself be what is confirmed.
+    `${jaMail}(?:アドレス)?(?:で|による)(?:本人)?(?:認証|確認)(?:を)?(?:する)?`,
+    `${jaMail}認証(?:する)?`,
+    `${jaMail}(?:アドレス)?(?:で|に|へ)(?:${jaCode}を)?${jaGet}`,
+    `${jaCode}を${jaMail}(?:アドレス)?(?:で|に|へ)${jaGet}`,
     `(?:verify|confirm|authenticate)(?: (?:it s you|(?:my |your )?identity))? (?:by|via|with|using) ${enMail}(?: (?:verification )?code)?`,
-    `(?:use )?${enMail} verification(?: code)?`,
+    `(?:use )?${enMail} (?:verification(?: code)?|code)`,
+    `send ${enMail} code`,
     `e ?mail (?:me )?${enCode}`,
     `(?:get|send|receive)(?: me)? ${enCode} (?:by|via|to|with) ${enMail}(?: address)?`,
   ].join("|")})$`,
@@ -55,32 +59,21 @@ const sentThing = /コード|番号|パスワード|\b(?:codes?|passwords?|passc
 export const sendsCode = (text: string): boolean =>
   goesOnToCode(text) && sentThing.test(spaced(text));
 
-/** Where a code is sent to. */
-const destinationWords =
-  /メール|アドレス|電話|携帯|ショートメッセージ|\b(?:e\s?mails?|address|phone|mobile|number|sms|text)\b/iu;
-/** What makes a sentence about a code speak of another case, or of one sent before. */
-const otherCaseWords =
-  /場合|とき|届か|ません|再送|再度|\b(?:if|not|never|resend|resent|again|didn|don|haven|we ve sent|we sent|was sent|been sent)\b|(?:送信|送付|お送り)(?:いた)?(?:しました|されました|済)/iu;
-/** Words of another task than signing in, beside those of a payment, an order or a change. */
-const accountTaskWords =
-  /再設定|会員登録|新規登録|忘れ|\b(?:reset|forgot|sign up|register|create)\b/iu;
-
 /**
- * Whether one sentence of `text` says that a one-time code is sent to an address or a number,
- * as 「以下のメールアドレスに認証コードが送信されます」 and "We'll send a verification code to
- * your email" do: not one already sent, and not what to do when none comes.
+ * Words of a task with the account other than signing in, beside those of a payment, an order
+ * or a change, wherever a page says them.
  */
-export const saysWhereCodeGoes = (text: string): boolean =>
-  text.split(/[。！？!?]|\.(?:\s|$)/u).some((sentence) => {
-    const said = spaced(sentence);
-    return (
-      codeWords.test(said) &&
-      sendWords.test(said) &&
-      destinationWords.test(said) &&
-      !otherCaseWords.test(said) &&
-      !otherTaskWords.test(said)
-    );
-  });
+const accountTaskWords =
+  /再設定|会員登録|新規登録|アカウント(?:の)?(?:作成|登録|削除)|(?:アドレス|番号|端末|デバイス|認証|メール)(?:の|を)?(?:追加|削除|登録(?!され|済|した|いただ|の(?:電話|携帯|メール|アドレス)))|\b(?:reset|forgot|sign up|register|create an account)\b/iu;
+/** Words that make a title, a heading or a short line name such a task. */
+const headlineTaskWords =
+  /追加|削除|有効|無効|連携|\b(?:add|adding|delete|deleting|deletion|remove|removing|close|closing|enroll?|enrollment|turn (?:on|off)|link|unlink)\b/iu;
+/** The longest line that may stand for a heading a page draws without a heading element. */
+const headlineLength = 40;
+const namesOtherTask = (text: string) => {
+  const folded = spaced(text);
+  return otherTaskWords.test(folded) || headlineTaskWords.test(folded);
+};
 
 /** What a page says besides its buttons: its title, its headings and the texts near them. */
 export type PageTexts = {
@@ -93,12 +86,20 @@ const allTexts = ({ title, headings, near }: PageTexts) => [
   ...(headings ?? []),
   ...near,
 ];
-/** Whether none of a page's texts names a payment, an order or a change to the account. */
+/**
+ * Whether none of a page's texts names a payment, an order or another task with the account,
+ * nor its title, a heading or a short line without a full stop any task but signing in.
+ */
 const onlySignsIn = (texts: PageTexts) =>
   !allTexts(texts).some((text) => {
     const folded = spaced(text);
     return otherPurposeWords.test(folded) || accountTaskWords.test(folded);
-  });
+  }) &&
+  ![
+    ...(texts.title === undefined ? [] : [texts.title]),
+    ...(texts.headings ?? []),
+    ...texts.near.filter((text) => text.length <= headlineLength && !/[。.!?！？]/u.test(text)),
+  ].some(namesOtherTask);
 
 /** Whether a page's texts let its {@link namesEmailCode} button be pressed: they name a one-time code. */
 export const offersEmailCode = (texts: PageTexts): boolean =>
@@ -106,10 +107,13 @@ export const offersEmailCode = (texts: PageTexts): boolean =>
 
 /**
  * Whether a page's texts let its {@link sendsCode} button be pressed, also without a heading
- * that asks where the code goes: one of them says where it goes ({@link saysWhereCodeGoes}).
+ * that asks where the code goes: one of them says where it goes ({@link saysWhereCodeGoes}),
+ * and none that one was sent already.
  */
 export const offersToSendCode = (texts: PageTexts): boolean =>
-  onlySignsIn(texts) && allTexts(texts).some(saysWhereCodeGoes);
+  onlySignsIn(texts) &&
+  allTexts(texts).some(saysWhereCodeGoes) &&
+  !allTexts(texts).some((text) => codeSentStatement(text) !== undefined);
 
 type JudgedPage = Pick<LoginObservation, "candidates" | "headings" | "title" | "nearButtons">;
 /** A described page's texts, for the checks above. */

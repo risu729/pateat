@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  codeDestinationRefusal,
-  emailCodeRefusal,
-  namesEmailCode,
-  saysWhereCodeGoes,
-  sendsCode,
-} from "./email-code";
+import { codeDestinationRefusal, emailCodeRefusal, namesEmailCode, sendsCode } from "./email-code";
+import { destinationsIn, saysWhereCodeGoes } from "./send-question";
 import type { LoginObservation, ObservedCandidate } from "./observation";
 
 // A choice of how to confirm a sign-in, and a page with one button that sends the code, as V
@@ -52,6 +47,9 @@ describe("a button that takes a mailed code", () => {
     "メール認証",
     "メールアドレスで本人確認する",
     "メールで認証コードを受け取る",
+    "メールで受け取る",
+    "Send email code",
+    "Use email code",
     "認証コードをメールで送信",
     "Verify by email",
     "Verify it's you with your email",
@@ -68,6 +66,11 @@ describe("a button that takes a mailed code", () => {
     "戻る",
     "次へ",
     "メールアドレスを確認する",
+    "メールアドレス確認",
+    "メールアドレス認証する",
+    "メール確認",
+    "Email me my password",
+    "Send me my password by email",
     "メールアドレスを変更する",
     "メールアドレスを登録する",
     "メールが届かない場合",
@@ -95,7 +98,12 @@ describe("a button that sends a code", () => {
   it.each([
     "以下のメールアドレスに認証コードが送信されます",
     "登録されている電話番号に確認コードを送信します。",
+    "a***@example.com に認証コードを送信します",
+    "[email] に認証コードをお送りします",
     "We'll send a verification code to your email. It lasts 10 minutes.",
+    "We'll send a verification code to a***@example.com.",
+    "We will send a verification code to ***-***-1234.",
+    "A verification code will be sent to your phone number ending in 12",
   ])("goes with %j", (text) => expect(saysWhereCodeGoes(text)).toBe(true));
   it.each([
     "認証コードが送信されます",
@@ -104,8 +112,29 @@ describe("a button that sends a code", () => {
     "メールアドレスの変更には認証コードを送信します",
     "以下のメールアドレスにお知らせが送信されます",
     "We sent a verification code to your email",
+    "We have just sent a verification code to your email",
+    "Verification code sent to your email address",
+    "メールアドレスに認証コードを送りました",
+    "メールアドレスに認証コードを送信しています",
+    "You will receive a phone call with your verification code",
+    "ご登録の電話番号に自動音声で認証コードを通知します",
+    "登録するメールアドレスに認証コードを送信します",
+    "To add this phone number we will send a verification code to it",
     "If you want, we can send a verification code to your phone",
   ])("does not go with %j", (text) => expect(saysWhereCodeGoes(text)).toBe(false));
+});
+
+describe("the addresses and numbers a page shows", () => {
+  it.each<[string, number]>([
+    ["V会員番号 0000000000000000 p*****1@example.com", 1],
+    ["a***@example.com a***@example.comに認証コードを送信します", 1],
+    ["We'll send it to a***@example.com. a***@example.com", 1],
+    ["a***@example.com\nb***@example.com", 2],
+    ["***-***-1234\n***-***-5678", 2],
+    ["090-1234-5678\na***@example.com", 2],
+    ["ending in 12\nending in 34", 2],
+    ["認証コードは10分間有効です", 0],
+  ])("in %j are %i", (text, count) => expect(destinationsIn(text).size).toBe(count));
 });
 
 describe("a described page", () => {
@@ -125,6 +154,7 @@ describe("a described page", () => {
     ["no word of a code", { nearButtons: ["本人認証"] }],
     ["a payment", { title: "お支払いの確認" }],
     ["a password's reset", { headings: ["パスワードの再設定"] }],
+    ["two-step verification to set up", { headings: ["2段階認証の設定"] }],
     ["a click layer", { candidates: [button("c1", "メールで認証", { overlaid: true })] }],
   ])("offers none with %s", (_, change) => {
     const page = { ...method, ...change };
@@ -143,6 +173,19 @@ describe("a described page", () => {
     ["an input", { candidates: [...send.candidates, field] }],
     ["an order", { title: "ご注文の確認" }],
     ["a registration", { headings: ["新規会員登録"] }],
+    ["an address to register", { headings: ["メールアドレスの登録"] }],
+    ["two-step verification to set up", { nearButtons: ["2段階認証の設定", ...send.nearButtons!] }],
+    ["a number to add", { title: "Add a phone number" }],
+    ["an account to delete", { title: "Delete your account" }],
+    [
+      "a code already sent",
+      {
+        nearButtons: [
+          "認証コードを送信しました。",
+          "以下のメールアドレスに認証コードが送信されます",
+        ],
+      },
+    ],
   ])("sends none with %s", (_, change) => {
     const page = { ...send, ...change };
     expect(codeDestinationRefusal(page, at(page))).toBe(true);

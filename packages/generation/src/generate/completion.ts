@@ -603,7 +603,11 @@ export async function judgeCompletion(
     // code, also when its words name no source, which the judge's answer then does not.
     const chosen = new Set(
       (recipe.handlers ?? []).flatMap((handler) =>
-        handler.kind === "code-destination" ? [handler.channel] : [],
+        handler.kind === "code-destination"
+          ? [handler.channel]
+          : handler.kind === "email-code"
+            ? ["email" as const]
+            : [],
       ),
     );
     if (

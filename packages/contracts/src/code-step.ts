@@ -36,7 +36,7 @@ export function namesCodeInput(texts: readonly string[]): boolean {
 /** Words that ask to type it in: 入力; `enter`, `type` or `input`. */
 const enterWords = /入力|\b(?:enter|type|input)\b/iu;
 /** Words that say it is sent: 送付, 送信, 送り, 送る, 受取, 受け取, 受信 or 通知; and theirs. */
-export const sendWords =
+const sendWords =
   /送[付信りる]|受け?取|受信|通知|\b(?:send|sent|sending|receive|get|deliver|delivery)\b/iu;
 /**
  * Words that ask to choose: 選択, 選ん, 選び or 選ぶ; `choose`, `select`, `pick`, `where`, or
@@ -160,6 +160,11 @@ export function observationAsksForCode(observation: LoginObservation): boolean {
 export function codeWasSent(recipe: LoginRecipe, source: CodeSource | "" | undefined): boolean {
   return source === "sent" || (source !== "authenticator" && choosesCodeDestination(recipe));
 }
-/** Whether the recipe chooses on a page of its own where its code goes ({@link codeWasSent}). */
+/**
+ * Whether the recipe chooses on a page of its own where its code goes, or that it is mailed
+ * (`email-code`, amendment of 2026-12-25), for {@link codeWasSent}.
+ */
 export const choosesCodeDestination = (recipe: LoginRecipe) =>
-  (recipe.handlers ?? []).some((handler) => handler.kind === "code-destination");
+  (recipe.handlers ?? []).some(
+    (handler) => handler.kind === "code-destination" || handler.kind === "email-code",
+  );

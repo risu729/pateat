@@ -319,14 +319,28 @@ that site, and later sources from that sender, or holding one of those keywords,
 match without a model call:
 
 ```json
-{ "codeSenders": [
-  { "site": "claude.ai", "channel": "email", "sender": "anthropic.com",
-    "learnedAt": "2026-12-11T06:00:00.000Z" },
-  { "site": "smbc.co.jp", "channel": "sms", "sender": "SMBC",
-    "learnedAt": "2026-12-11T06:05:00.000Z" },
-  { "site": "smbc.co.jp", "channel": "sms", "keyword": "三井住友銀行",
-    "learnedAt": "2026-12-11T06:05:00.000Z" }
-] }
+{
+  "codeSenders": [
+    {
+      "site": "claude.ai",
+      "channel": "email",
+      "sender": "anthropic.com",
+      "learnedAt": "2026-12-11T06:00:00.000Z"
+    },
+    {
+      "site": "smbc.co.jp",
+      "channel": "sms",
+      "sender": "SMBC",
+      "learnedAt": "2026-12-11T06:05:00.000Z"
+    },
+    {
+      "site": "smbc.co.jp",
+      "channel": "sms",
+      "keyword": "三井住友銀行",
+      "learnedAt": "2026-12-11T06:05:00.000Z"
+    }
+  ]
+}
 ```
 
 - A wait sends its site's learned senders and keywords with it, at most 20 of
@@ -334,8 +348,13 @@ match without a model call:
   already holds, not vault values:
 
   ```json
-  { "senders": { "email": ["anthropic.com"], "sms": [],
-                 "keywords": { "email": [], "sms": ["三井住友銀行"] } } }
+  {
+    "senders": {
+      "email": ["anthropic.com"],
+      "sms": [],
+      "keywords": { "email": [], "sms": ["三井住友銀行"] }
+    }
+  }
   ```
 
 - Only a code learns a sender or keyword, and only one that matched through the
@@ -1006,7 +1025,7 @@ press:
 
 ```html
 <p><code>ADDRESS</code>に確認コードが送信されました。次のフィールドに入力してください。</p>
-<input placeholder="1234-5678" required spellcheck="false" type="tel" value="">
+<input placeholder="1234-5678" required spellcheck="false" type="tel" value="" />
 <button disabled>送信する</button>
 ```
 
@@ -1394,10 +1413,11 @@ and the choice was not saved.
 to the sender's own domain:
 
 ```json
-{ "linkSenders": [
-  { "site": "claude.com", "domain": "mail.anthropic.com",
-    "addedAt": "2026-12-24T15:00:00.000Z" }
-] }
+{
+  "linkSenders": [
+    { "site": "claude.com", "domain": "mail.anthropic.com", "addedAt": "2026-12-24T15:00:00.000Z" }
+  ]
+}
 ```
 
 A wait sends its site's domains as `senders.links`. An entry matches that exact
@@ -1481,8 +1501,12 @@ more, the choice is the person's.
 and the recipe gets a handler:
 
 ```json
-{ "kind": "code-destination", "path": "/tp1web/pc/U990102SCR.do",
-  "target": { "by": "text", "value": "次へ" }, "channel": "email" }
+{
+  "kind": "code-destination",
+  "path": "/tp1web/pc/U990102SCR.do",
+  "target": { "by": "text", "value": "次へ" },
+  "channel": "email"
+}
 ```
 
 It is one click with the purpose `advance`, marked `sendsCode`, which no route
@@ -1870,8 +1894,11 @@ The rest is an agent's choice within that decision.
 **The choice of method** is a handler of its own, a click that advances:
 
 ```json
-{ "kind": "email-code", "path": "/tm/pc/login/STKIp0002011.do",
-  "target": { "by": "text", "value": "Eメールで認証する" } }
+{
+  "kind": "email-code",
+  "path": "/tm/pc/login/STKIp0002011.do",
+  "target": { "by": "text", "value": "Eメールで認証する" }
+}
 ```
 
 - The judge names it (`emailCodeButton`). The service keeps it only from a page
@@ -1881,25 +1908,31 @@ The rest is an agent's choice within that decision.
   that takes a mailed code (`namesEmailCode`): 「メールで認証」, "Verify by
   email", "Email me a code". A bare "Email", a link sent by email, an address to
   confirm or change, and a button that also names the phone are none.
-- It must be the only such button. The page's texts must name a one-time code
-  and no payment, order, change, registration or reset. The page shows no field,
-  no amount and no dialog in front.
+- It must be the only such button. The page shows no field, no amount in the
+  button's form and no dialog in front. Its texts must name a one-time code and
+  no payment, order, change, registration or reset, and its title, headings and
+  short lines no other task with the account, such as setting up two-step
+  verification or adding a number. Links, header, navigation and footer do not
+  count.
 - Only a login on the `sent` route that pressed the route's button enters it, in
   the tab's own page on the recipe's origin, once. A login that typed a password
   leaves the page to the person, as before.
 - The press may itself send the code, so it needs the login's wait
-  (`no-code-wait` otherwise), as a `code-destination` handler does.
+  (`no-code-wait` otherwise), as a `code-destination` handler does. A code page
+  after it need not say that its code was sent, only name no authenticator app.
 
 **The button that sends** stays a `code-destination` handler, with two changes:
 
 - A page whose headings do not ask where the code goes also counts when one of
   its sentences says it (`saysWhereCodeGoes`) and the button's own text says
   that it sends a code (`sendsCode`): 「認証コードを送信する」 or "Send code",
-  never 「次へ」 or 「送信」. A sentence about a code already sent, one that did
-  not come or a change does not count.
-- Such a page needs no radio button when it offers nothing to choose: one button
-  that sends, at most one address, and no list. Two radio buttons are still the
-  person's.
+  never 「次へ」 or 「送信」. Every word of that sentence must be one that
+  `send-question.ts` knows, as for the question after the press, so a code
+  already sent, a call, a condition or another task does not count. The page's
+  other texts are checked as above, and its whole text for an amount.
+- Such a page shows one button that sends, at most one address or phone number,
+  and no radio button or list: it has nothing to choose. This replaces the first
+  known limit of the amendment of 2026-12-24 for such pages.
 
 A login that pressed the `sent` route's button may now enter the handler, not
 only one that typed its password. The second change also holds after a password,
@@ -1911,8 +1944,9 @@ offers one address (2026-12-24).
 - A site that offers only a text message or a call is left to the person.
 - The page is read by its words, in Japanese and English. A page with other
   words is left to the person.
-- An address or number the page does not show cannot be compared with the
-  item's.
+- The service reads at most three texts near the buttons, so it learns nothing
+  from a page whose sentence comes after three others.
+- Whose address or number the page shows is not checked.
 
 Tested with synthetic pages modelled on the two pages as they were read, unit
 and browser tests only. The last page, which takes the code, was not read.

@@ -266,7 +266,6 @@ describe("a login without a password that has its code sent by email", () => {
   });
 
   it("types the code where the choice of the mail already sent it", async () => {
-    fake.state.codeSent = new Set(["code"]);
     const { status, handlers } = await signIn({ after: { ...pages, "by-mail": asking } });
     expect(clicks()).toEqual(["next", "by-mail", "confirm"]);
     expect(handlers()).toEqual([
