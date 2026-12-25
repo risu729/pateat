@@ -4,11 +4,15 @@ import {
   builtInLoginSlots,
   customSlotIdSchema,
   detailInputRefusal,
+  firstCodeField,
   loginObservationSchema,
   semanticSlotsSchema,
   isCodeField,
   showsBesideForm,
   showsCodeField,
+  splitCodeInputs,
+  totpCodeRefusal,
+  type LoginObservation,
 } from "./observation";
 import { slotsForPage } from "./authenticator-choice";
 
@@ -208,6 +212,29 @@ describe("observation contract", () => {
     expect(counted({ digits: 4, maxLength: undefined })).toBe(false);
     expect(counted({ digits: 4, role: "button" })).toBe(false);
     expect(counted({ digits: 4, keypad: { by: "id", value: "keys" } })).toBe(false);
+  });
+
+  it("counts the boxes a code is located by, which may hold letters (ADR 0027)", () => {
+    const box = {
+      id: "d1",
+      role: "text",
+      target: { by: "code-boxes", value: "5" },
+      maxLength: 1,
+      digits: 5,
+    } as const;
+    const page = { ...base, candidates: [box] } as LoginObservation;
+    expect(parse(page)).toBe(true);
+    for (const extra of [{ digits: 4 }, { digits: undefined }, { role: "button" }])
+      expect(parse({ ...base, candidates: [{ ...box, ...extra }] })).toBe(false);
+    expect(isCodeField(box)).toBe(true);
+    // One text input of one character, as a middle initial's, is none.
+    expect(isCodeField({ ...box, target: { by: "id", value: "mi" }, digits: undefined })).toBe(
+      false,
+    );
+    expect(splitCodeInputs(page, box)).toEqual([box]);
+    expect(firstCodeField(page)).toEqual(box);
+    expect(totpCodeRefusal(page, box, undefined, { sent: true })).toBeUndefined();
+    expect(totpCodeRefusal(page, box, undefined)).toBe("code-too-short");
   });
 
   it("takes up to three texts near a code field, only on a page with one (ADR 0027)", () => {

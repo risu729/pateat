@@ -465,7 +465,11 @@ function codeTargets(
   const target = submit?.target;
   if (field.target.by === "href" || (target && !isLoginTarget(target)))
     return { dropped: "href-locator" };
-  if (!isStepTarget(field.target) || (target && !isStepTarget(target)))
+  // A split code's boxes name only this field (ADR 0027 amendment of 2026-12-25).
+  if (
+    !(isStepTarget(field.target) || field.target.by === "code-boxes") ||
+    (target && !isStepTarget(target))
+  )
     return { dropped: "name-locator" };
   return { code: { field: field.target, ...(target ? { target } : {}) } };
 }

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
+import { letterCodePage } from "../page/__fixtures__/letter-code-page";
 import { observedPath } from "../observation/path";
 import { installLoginContent } from "./content";
 
@@ -249,5 +250,148 @@ describe("the fill of a sent code with letters (ADR 0092)", () => {
     expect(await fillCode("ABCD1E")).toEqual(letters);
     const typed = [...document.querySelectorAll<HTMLInputElement>("input[maxlength='1']")];
     expect(typed.map((input) => input.value).join("")).toBe("");
+  });
+});
+
+// Steam's five unnamed boxes in a form without a button (#2320, ADR 0027 amendment of
+// 2026-12-25): the fill of a handler without one, which the page submits itself.
+describe("the fill of a sent code into boxes nothing names", () => {
+  const target = { by: "code-boxes" as const, value: "5" };
+  const boxes = () => [...document.querySelectorAll<HTMLInputElement>("input[maxlength='1']")];
+  const shown = () => boxes().map(({ value }) => value);
+  /** Installs the page, with `script` set up on its boxes, and the watch of its code. */
+  async function open(script: (all: HTMLInputElement[]) => void = () => undefined) {
+    document.body.innerHTML = letterCodePage();
+    script(boxes());
+    uninstall = installLoginContent();
+    await vi.waitFor(() =>
+      expect(sent.some((entry) => typeof entry["token"] === "string")).toBe(true),
+    );
+    expect(
+      await ask({ type: "login.sent-code.watch", path: path(), target, timeoutMs: 60_000 }),
+    ).toEqual({ ok: true });
+  }
+  function fill(value: string) {
+    operations += 1;
+    return ask({
+      type: "login.execute",
+      operation: {
+        version: 1,
+        attemptId: "attempt-sent-code",
+        operationId: `operation-${operations}`,
+        policyRevision: 1,
+        expiresAt: Date.now() + 60_000,
+        document: { origin: self.origin, tabId: 1, frameId: 0, documentId: "document-sent" },
+        stepIndex: 2,
+        step: {
+          kind: "fill",
+          effect: "submit",
+          event: "input",
+          path: path(),
+          fields: [{ slot: "sent-code", target }],
+        },
+      },
+      values: [{ slot: "sent-code", value, secret: "otp" }],
+      code: {},
+    });
+  }
+  const onInput = (all: HTMLInputElement[], then: (index: number) => void) => {
+    for (const [index, box] of all.entries()) box.addEventListener("input", () => then(index));
+  };
+
+  it("types it one character per box, as the page submits it once it is in", async () => {
+    // The page moves on to the next box, and locks the ones before the box typed in.
+    await open((all) =>
+      onInput(all, (index) => {
+        all[index + 1]?.focus();
+        if (index > 0) all[index - 1]!.readOnly = true;
+      }),
+    );
+    expect(await fill("482913")).toMatchObject({ ok: false, reason: "value-mismatch" });
+    expect(shown().join("")).toBe("");
+    expect(await fill("Qx7rB")).toMatchObject({ ok: true, mutation: "possible" });
+    expect(shown().join("")).toBe("Qx7rB");
+    expect(document.querySelector<HTMLInputElement>("[name='term']")!.value).toBe("");
+  });
+
+  it("goes on when the page renders the boxes it filled before again", async () => {
+    await open((all) =>
+      onInput(all, (index) => {
+        for (const box of boxes().slice(0, index)) {
+          const again = box.cloneNode() as HTMLInputElement;
+          again.value = box.value;
+          box.replaceWith(again);
+        }
+      }),
+    );
+    expect(await fill("Q7K2F")).toMatchObject({ ok: true, mutation: "possible" });
+    expect(shown().join("")).toBe("Q7K2F");
+  });
+
+  it("stops when the page renders the boxes left to fill again", async () => {
+    await open((all) =>
+      onInput(all, (index) => {
+        if (index === 1)
+          for (const box of all.slice(2)) box.replaceWith(box.cloneNode() as HTMLInputElement);
+      }),
+    );
+    expect(await fill("Q7K2F")).toMatchObject({
+      ok: false,
+      reason: "cancelled",
+      detail: "field-changed",
+      mutation: "possible",
+    });
+    expect(shown()).toEqual(["Q", "7", "", "", ""]);
+  });
+
+  it("stops at a box the page turned into one for something else", async () => {
+    await open((all) =>
+      onInput(all, (index) => {
+        if (index === 1) all[2]!.setAttribute("autocomplete", "postal-code");
+      }),
+    );
+    expect(await fill("Q7K2F")).toMatchObject({ ok: false, detail: "field-changed" });
+    expect(shown()).toEqual(["Q", "7", "", "", ""]);
+  });
+
+  it("takes a page that clears its boxes once the last character is in", async () => {
+    await open((all) =>
+      onInput(all, (index) => {
+        if (index === 4) for (const box of all) box.value = "";
+      }),
+    );
+    expect(await fill("Q7K2F")).toMatchObject({ ok: true, mutation: "possible" });
+  });
+
+  it("takes a page that writes its letters in capitals", async () => {
+    await open((all) =>
+      onInput(all, (index) => {
+        all[index]!.value = all[index]!.value.toUpperCase();
+      }),
+    );
+    expect(await fill("q7k2f")).toMatchObject({ ok: true, mutation: "possible" });
+    expect(shown().join("")).toBe("Q7K2F");
+  });
+
+  it("types nothing once the person typed in one of them", async () => {
+    await open();
+    await userEvent.type(boxes()[3]!, "z");
+    expect(await fill("Q7K2F")).toMatchObject({ ok: false, detail: "code-typed" });
+    expect(shown()).toEqual(["", "", "", "z", ""]);
+  });
+
+  it("types nothing into them beside another field of their form", async () => {
+    await open();
+    boxes()[0]!.insertAdjacentHTML("beforebegin", `<input name="city">`);
+    expect(await fill("Q7K2F")).toMatchObject({ ok: false, reason: "structural-mismatch" });
+    expect(shown().join("")).toBe("");
+  });
+
+  it("types nothing once the page asks for an authenticator app's code", async () => {
+    await open();
+    const [from] = document.querySelectorAll("section section div div");
+    from!.textContent = "Enter the code from your authenticator app";
+    expect(await fill("Q7K2F")).toMatchObject({ ok: false, detail: "code-not-sent" });
+    expect(shown().join("")).toBe("");
   });
 });

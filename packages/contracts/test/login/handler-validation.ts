@@ -192,6 +192,35 @@ export function registerPasswordHandler({
         ).toBe(false);
       });
 
+      it("names only a code handler's field as a split code's boxes (ADR 0027 amendment of 2026-12-25)", () => {
+        const base = recipe();
+        const boxes = { by: "code-boxes", value: "5" } as const;
+        const sentCode = { kind: "sent-code", path: "/code", field: boxes, channel: "email" };
+        const totp = { kind: "totp", path: "/code", field: { ...boxes, value: "6" } };
+        expect(parses(withHandlers([sentCode, totp]))).toBe(true);
+        for (const value of ["3", "9", 5])
+          expect(v.safeParse(loginTargetSchema, { ...boxes, value }).success).toBe(false);
+        for (const value of [
+          withHandlers([{ ...sentCode, field: { by: "id", value: "code" }, target: boxes }]),
+          withHandlers([passkeyHandler("/webauthn", boxes)]),
+          withHandlers([password("/identity", boxes)]),
+          { ...base, passkey: { path: "/identity", target: boxes } },
+          { ...base, completion: [{ target: boxes }] },
+          { ...base, completion: [{ target: { by: "id", value: "out" }, absent: [boxes] }] },
+          { ...base, rejection: boxes },
+          { ...base, accountSwitch: boxes },
+          {
+            ...base,
+            steps: base.steps.map((step) =>
+              step.kind === "fill"
+                ? { ...step, fields: step.fields.map((field) => ({ ...field, target: boxes })) }
+                : step,
+            ),
+          },
+        ])
+          expect(parses(value)).toBe(false);
+      });
+
       it("names a route step's click by its text within the sign-in form alone (ADR 0072 amendment of 2026-11-17)", () => {
         const base = recipe();
         const formText = { by: "password-form-text", value: "Sign in" } as const;
