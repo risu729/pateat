@@ -1268,8 +1268,9 @@ Once the fixes have settled:
 - Next, before the rest of the work below that makes Pateat public: Japanese
   alongside English for Pateat itself (owner, 2026-10-12 13:59 UTC): the README,
   the docs and the extension's UI text. The service's pages, such as `/manage`,
-  come later. The owner chose i18next with react-i18next (2026-10-12 14:31 UTC),
-  so that the language can be chosen in Pateat's settings
+  stay in English only (owner, 2026-12-25 09:37 UTC). The owner chose i18next
+  with react-i18next (2026-10-12 14:31 UTC), so that the language can be chosen
+  in Pateat's settings
   ([comparison](research/2026-10-12-extension-ui-translation.md),
   [dependency policy](development.md#dependency-policy)). The owner chose on
   2026-10-18 to translate now. The extension's pages, toolbar tooltips and

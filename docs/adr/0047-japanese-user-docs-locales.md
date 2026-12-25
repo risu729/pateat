@@ -50,9 +50,8 @@ crawlers and people from the other version
 - A PR that changes an English page changes its Japanese page too
   ([AGENTS.md](../../AGENTS.md)).
 
-The service's own pages (`/manage`) are not public and are outside this ADR; the
-owner put user experience first there, such as following the browser's language
-or a remembered choice.
+The service's own pages (`/manage`) are not public and are outside this ADR;
+they stay in English (owner, 2026-12-25 09:37 UTC).
 
 ## Consequences
 

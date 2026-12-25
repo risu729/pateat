@@ -6,6 +6,11 @@
   user-facing page, such as [README.ja.md](README.ja.md) or a page under
   `apps/docs/src/ja/`: a PR that changes the English page changes its
   translation too.
+- Write all text that Pateat shows in English. The service's pages, such as
+  `/manage`, are in English only. The extension's UI also has a Japanese
+  translation in its catalogs
+  ([ADR 0043](docs/adr/0043-extension-language-preference.md)), which changes
+  with the English text.
 - Rules, docs and issues say "an agent" and never name the agent product that
   does a piece of work, because the tools in use change (owner, 2026-11-09 20:34
   UTC). Name a product only where it is the subject: Claude as the inference
