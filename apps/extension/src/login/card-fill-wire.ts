@@ -3,6 +3,7 @@ import {
   cardExpiryFormatSchema,
   cardFrameIdSchema,
   detailPartFormatSchema,
+  loginFieldTargetSchema,
   loginMarkerTargetSchema,
   loginOriginSchema,
   MAX_DETAIL_PARTS,
@@ -116,13 +117,29 @@ export const cardSectionSchema = v.strictObject({
   /**
    * The card chosen for the person and why (`chooseCard`): the only one, the site's
    * default, the one the page's last four digits and brand decide, or the default for all
-   * sites.
+   * sites; on a card verification form, the one kept for the tab's login (`linked`).
    */
   preselect: v.optional(
     v.strictObject({
       connectionId: id,
       itemId: id,
-      by: v.picklist(["only", "site-default", "page-digits", "default"]),
+      by: v.picklist(["linked", "only", "site-default", "page-digits", "default"]),
+    }),
+  ),
+  /**
+   * Only for a card verification form (ADR 0035 amendment of 2026-12-25), which asks for
+   * the expiry date and security code alone.
+   */
+  verify: v.optional(
+    v.strictObject({
+      /** The login item a choice is kept for, by its label; none when no login is known. */
+      login: v.optional(label),
+      /** `preselect` is the card kept for that login: Pateat fills it by itself. */
+      linked: v.optional(v.literal(true)),
+      /** That card's two values went into this document already. */
+      filled: v.optional(v.literal(true)),
+      /** The site asked again after the last ones were submitted, so no card is kept. */
+      refused: v.optional(v.literal(true)),
     }),
   ),
   /**
@@ -187,6 +204,8 @@ export const cardFillFailureSchema = v.picklist([
   "unavailable",
   /** The card holds no number Pateat can use. */
   "unreadable",
+  /** The card holds no expiry date or no security code Pateat can use, and the page asks for both. */
+  "no-details",
   /** The item has Bitwarden's re-prompt and its master password was not entered. */
   "no-master-password",
   /**
@@ -212,10 +231,30 @@ export const cardFilledSchema = v.pipe(
   v.maxLength(17),
 );
 
+/**
+ * What became of the person's choice of a card on a card verification form (ADR 0035
+ * amendment of 2026-12-25).
+ */
+export const cardRememberedSchema = v.picklist([
+  /** Kept for the tab's login: next time Pateat fills the two values by itself. */
+  "saved",
+  /** No confirmed login of the tab, or several, that the choice could be kept for. */
+  "no-login",
+  /** The card is in another vault account than the login item. */
+  "other-account",
+  /** The page may take a payment, or the AI did not say it only checks the person. */
+  "payment-page",
+  /** The choice could not be written now, as while another login runs. */
+  "not-saved",
+]);
+export type CardRemembered = v.InferOutput<typeof cardRememberedSchema>;
+
 export const cardFillResponseSchema = v.variant("ok", [
   v.strictObject({
     ok: v.literal(true),
     filled: cardFilledSchema,
+    /** Only for a card verification form. */
+    remembered: v.optional(cardRememberedSchema),
   }),
   v.strictObject({ ok: v.literal(false), reason: cardFillFailureSchema }),
 ]);
@@ -241,11 +280,7 @@ export const cardFillInputSchema = v.strictObject({
 });
 export type CardFillInput = v.InferOutput<typeof cardFillInputSchema>;
 
-/**
- * The worker's command to one document, by its `documentId`: check these inputs, ask for
- * the values (`card.fill.authorize`) and fill them. It carries no value.
- */
-export const cardFillCommandSchema = v.strictObject({
+const commandEntries = {
   version: v.literal(1),
   type: v.literal("card.fill.document"),
   fillId: v.pipe(v.string(), v.uuid()),
@@ -253,8 +288,38 @@ export const cardFillCommandSchema = v.strictObject({
   origin: loginOriginSchema,
   path: v.pipe(v.string(), v.minLength(1), v.maxLength(4096)),
   expiresAt: v.pipe(v.number(), v.integer(), v.minValue(0)),
-  inputs: v.pipe(v.array(cardFillInputSchema), v.minLength(1), v.maxLength(12)),
-});
+};
+
+/**
+ * The worker's command to one document, by its `documentId`: check these inputs, ask for
+ * the values (`card.fill.authorize`) and fill them. It carries no value. A card
+ * verification form's (ADR 0035 amendment of 2026-12-25) names an expiry date and a
+ * security code only, and who asks for the fill: the person's press (`person`), or the
+ * card kept for the tab's login (`auto`), which fills only empty inputs of a page that
+ * shows no payment.
+ */
+export const cardFillCommandSchema = v.variant("form", [
+  v.strictObject({
+    ...commandEntries,
+    form: v.literal("payment"),
+    inputs: v.pipe(v.array(cardFillInputSchema), v.minLength(1), v.maxLength(12)),
+  }),
+  v.strictObject({
+    ...commandEntries,
+    form: v.literal("verification"),
+    mode: v.picklist(["person", "auto"]),
+    inputs: v.pipe(
+      v.array(
+        v.strictObject({
+          ...cardFillInputSchema.entries,
+          field: v.picklist(["card-expiry", "card-code"]),
+        }),
+      ),
+      v.minLength(2),
+      v.maxLength(3),
+    ),
+  }),
+]);
 export type CardFillCommand = v.InferOutput<typeof cardFillCommandSchema>;
 
 /** Why a document filled nothing, or took back what it filled. */
@@ -280,6 +345,10 @@ export const cardDocumentFailureSchema = v.picklist([
   "value-unfit",
   /** After the fill an input was replaced or a destination changed: the values are taken back. */
   "form-changed",
+  /** An automatic fill: an input holds a value already, or a select's choice was changed. */
+  "not-empty",
+  /** An automatic fill: the page shows an amount, or names an order or a payment. */
+  "payment-page",
 ]);
 export type CardDocumentFailure = v.InferOutput<typeof cardDocumentFailureSchema>;
 
@@ -342,6 +411,8 @@ export const cardDocumentCheckSchema = v.picklist([
   /** The page emptied a filled input, or a page's handler threw. */
   "emptied",
   "threw",
+  /** An automatic fill: the page shows a card input the judgement did not name. */
+  "other-input",
 ]);
 export type CardDocumentCheck = v.InferOutput<typeof cardDocumentCheckSchema>;
 
@@ -425,6 +496,12 @@ export const cardDocumentResultSchema = v.variant("ok", [
      * the documents around it read once more before the values stay.
      */
     area: v.optional(cardFrameAreaSchema),
+    /**
+     * A card verification form the person filled: the page shows an amount, or names an
+     * order or a payment (`namesPayment`), so the card is not kept for it. Only this flag
+     * leaves the page.
+     */
+    payment: v.optional(v.literal(true)),
   }),
   v.strictObject({
     ok: v.literal(false),
@@ -490,6 +567,26 @@ export const cardFillChangedSchema = v.strictObject({
   type: v.literal("card.fill.changed"),
   fillId: v.pipe(v.string(), v.uuid()),
 });
+
+/**
+ * A document's reports about a card verification form it filled (ADR 0035 amendment of
+ * 2026-12-25): the values it holds as Pateat put them in were submitted, by the person or
+ * the page (`card.fill.submitted`), and after that the page emptied or marked them, or
+ * asked for them again in place (`card.fill.refused`), or its script moved on to another
+ * path without the form (`card.fill.left`), or the person edited them first
+ * (`card.fill.edited`).
+ */
+export const cardFillSubmittedSchema = v.strictObject({
+  version: v.literal(1),
+  type: v.picklist([
+    "card.fill.submitted",
+    "card.fill.left",
+    "card.fill.edited",
+    "card.fill.refused",
+  ]),
+  fillId: v.pipe(v.string(), v.uuid()),
+});
+export type CardFillSubmitted = v.InferOutput<typeof cardFillSubmittedSchema>;
 
 /** The worker's request to a document it filled: take back the values of `fillId`. */
 export const cardFillClearSchema = v.strictObject({
@@ -574,6 +671,25 @@ export const cardHintsRequestSchema = v.strictObject({
 });
 
 /**
+ * The worker's question to a document before a confirmation fill (ADR 0035 amendment of
+ * 2026-12-25): is one of these fields, by its recipe's locators, an input its card
+ * judgement names as a card's security code, by the judgement's own (`codes`, none before
+ * the document is judged), or one whose own texts hint at such a code?
+ */
+export const cardCodeRequestSchema = v.strictObject({
+  version: v.literal(1),
+  type: v.literal("card.code"),
+  codes: v.pipe(v.array(loginMarkerTargetSchema), v.maxLength(12)),
+  fields: v.pipe(v.array(loginFieldTargetSchema), v.minLength(1), v.maxLength(16)),
+});
+/** The document's answer to `card.code`: a field is a judged input, or only hints at a code. */
+export const cardCodeAnswerSchema = v.strictObject({
+  ok: v.literal(true),
+  same: v.boolean(),
+  hinted: v.boolean(),
+});
+
+/**
  * The popup's request to make a card the default of the tab's site (`site`: the top page's
  * registrable domain, as the section for `documentId` shows it) or of all sites (`all`), or
  * with no card to clear that default (ADR 0035 amendment of 2026-12-11). The worker checks
@@ -609,6 +725,31 @@ export const cardDefaultResponseSchema = v.variant("ok", [
   v.strictObject({ ok: v.literal(false), reason: cardDefaultFailureSchema }),
 ]);
 export type CardDefaultResponse = v.InferOutput<typeof cardDefaultResponseSchema>;
+
+/**
+ * The popup's **Stop filling automatically**: forget the card kept for the tab's login on
+ * the card verification form the section for `documentId` shows.
+ */
+export const cardUnlinkRequestSchema = v.strictObject({
+  version: v.literal(1),
+  type: v.literal("card.unlink"),
+  tabId: tabIdSchema,
+  documentId: id,
+});
+export type CardUnlinkRequest = Omit<
+  v.InferOutput<typeof cardUnlinkRequestSchema>,
+  "version" | "type"
+>;
+
+export const cardUnlinkResponseSchema = v.variant("ok", [
+  v.strictObject({ ok: v.literal(true) }),
+  v.strictObject({
+    ok: v.literal(false),
+    /** The tab shows another page, or its login is not known now; or the write failed. */
+    reason: v.picklist(["page-changed", "unavailable"]),
+  }),
+]);
+export type CardUnlinkResponse = v.InferOutput<typeof cardUnlinkResponseSchema>;
 
 /**
  * How long after a fill the document waits, at most, for the page's first reaction before
@@ -651,6 +792,7 @@ export function cardFillFailureText(reason: CardFillFailure, t: TFunction): stri
     "not-a-card": () => t("Pateat cannot use this card item. Choose another one."),
     unavailable: () => t("Pateat cannot read this card now. Unlock the vault and try again."),
     unreadable: () => t("This card item holds no card number Pateat can use."),
+    "no-details": () => t("This card item has no expiry date or no security code Pateat can use."),
     "no-master-password": () =>
       t("The master password was not entered, so nothing was read or filled."),
     "not-filled": () =>
@@ -673,6 +815,39 @@ export function cardDefaultFailureText(reason: CardDefaultFailure, t: TFunction)
   }[reason]();
 }
 
+/**
+ * The popup's line for a card verification form's **Fill** whose card was not kept. `kept`
+ * names the card the login already had, which stays, as nothing was written.
+ */
+export function cardNotRememberedText(
+  remembered: Exclude<CardRemembered, "saved">,
+  t: TFunction,
+  kept?: string,
+): string {
+  if (kept !== undefined && remembered !== "no-login")
+    return {
+      "other-account": () =>
+        t(
+          "Pateat keeps {{card}} for next time: this card is in another vault account than the login.",
+          { card: kept },
+        ),
+      "payment-page": () =>
+        t("Pateat keeps {{card}} for next time: this page may take a payment.", { card: kept }),
+      "not-saved": () =>
+        t("Pateat keeps {{card}} for next time: your choice could not be saved now.", {
+          card: kept,
+        }),
+    }[remembered]();
+  return {
+    "no-login": () =>
+      t("Pateat will ask again next time: it does not know which login this page belongs to."),
+    "other-account": () =>
+      t("Pateat will ask again next time: this card is in another vault account than the login."),
+    "payment-page": () => t("Pateat will ask again next time: this page may take a payment."),
+    "not-saved": () => t("Pateat will ask again next time: your choice could not be saved now."),
+  }[remembered]();
+}
+
 /** What the popup may ask the worker about the tab's card form. */
 export interface CardClient {
   /** The section as the worker's state is now, without judging anything. */
@@ -682,6 +857,8 @@ export interface CardClient {
   fill(request: CardFillRequest): Promise<CardFillResponse>;
   /** Makes a card the default of the tab's site or of all sites, or clears that default. */
   setDefault(request: CardDefaultRequest): Promise<CardDefaultResponse>;
+  /** Forgets the card kept for the tab's login on a card verification form. */
+  unlink(request: CardUnlinkRequest): Promise<CardUnlinkResponse>;
 }
 
 export function createCardClient(send: (message: unknown) => Promise<unknown>): CardClient {
@@ -696,6 +873,11 @@ export function createCardClient(send: (message: unknown) => Promise<unknown>): 
       v.parse(
         cardDefaultResponseSchema,
         await send({ version: 1, type: "card.default", ...request }),
+      ),
+    unlink: async (request) =>
+      v.parse(
+        cardUnlinkResponseSchema,
+        await send({ version: 1, type: "card.unlink", ...request }),
       ),
   };
 }

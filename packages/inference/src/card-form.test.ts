@@ -55,7 +55,7 @@ const frameTop: LoginObservation = {
 };
 const answer = (result: unknown) => JSON.stringify({ result });
 const cardForm = (details: unknown[], frames?: unknown[]) =>
-  answer({ decision: "card-form", details, ...(frames ? { frames } : {}) });
+  answer({ decision: "card-form", purpose: "payment", details, ...(frames ? { frames } : {}) });
 const whole = [
   { candidate: "c13", field: "card-number" },
   { candidate: "c5", field: "card-expiry", format: "mm/yy" },
@@ -106,6 +106,25 @@ describe("card judgement (ADR 0035 amendment of 2026-12-11)", () => {
     });
   });
 
+  it("says what the form asks for the card for, and refuses an answer that does not", async () => {
+    const details = [
+      { candidate: "c5", field: "card-expiry", format: "mm/yy" },
+      { candidate: "c6", field: "card-code" },
+    ];
+    for (const purpose of ["verification", "payment", "unclear"])
+      expect(
+        // oxlint-disable-next-line no-await-in-loop -- one answer after another
+        await judge(answer({ decision: "card-form", purpose, details })).judge(top()),
+      ).toMatchObject({ status: "ok", value: { purpose, details } });
+    expect(await judge(answer({ decision: "card-form", details })).judge(top())).toMatchObject({
+      status: "failed",
+      error: "invalid-output",
+    });
+    // The instructions admit an issuer's own check, and still leave a bank account out.
+    expect(cardFormInstructions).toContain("a form of the card's issuer that checks who");
+    expect(cardFormInstructions).toMatch(/never a sign-in, .*bank account or search input/u);
+  });
+
   it("takes a card brand's radio group for the brand only", async () => {
     // Oracle's "Card Type" with Visa, Mastercard, Amex and JCB radio buttons, synthetic.
     const brands = input("c14", "radio-group", {
@@ -116,7 +135,7 @@ describe("card judgement (ADR 0035 amendment of 2026-12-11)", () => {
     const { judge: run } = judge(cardForm([...whole, { candidate: "c14", field: "card-brand" }]));
     expect(await run(top(page))).toMatchObject({
       status: "ok",
-      value: { details: [...whole, { candidate: "c14", field: "card-brand" }] },
+      value: { purpose: "payment", details: [...whole, { candidate: "c14", field: "card-brand" }] },
     });
     const refused = await Promise.all(
       ["card-number", "card-code", "card-name"].map((field) =>

@@ -317,7 +317,14 @@ describe("background messages", () => {
       connectionId: "personal",
       itemId: "card-1",
     };
-    const parts = ["card.fill.authorize", "card.fill.changed"].map((type) => ({
+    const parts = [
+      "card.fill.authorize",
+      "card.fill.changed",
+      "card.fill.submitted",
+      "card.fill.left",
+      "card.fill.edited",
+      "card.fill.refused",
+    ].map((type) => ({
       version: 1,
       type,
       fillId: "00000000-0000-4000-8000-000000000001",
@@ -342,16 +349,28 @@ describe("background messages", () => {
       undefined,
       undefined,
       undefined,
-      expect.objectContaining({ area: "card", request: parts[0] }),
-      undefined,
-      undefined,
-      undefined,
-      expect.objectContaining({ area: "card", request: parts[1] }),
+      ...parts.flatMap((request) => [
+        expect.objectContaining({ area: "card", request }),
+        undefined,
+        undefined,
+        undefined,
+      ]),
+    ]);
+    expect(worker.areas.card).toHaveBeenCalledTimes(7);
+  });
+
+  it("takes the popup's stop of an automatic card fill from the popup only (ADR 0035)", async () => {
+    const request = { version: 1, type: "card.unlink", tabId: 7, documentId: "document-a" };
+    const answers: unknown[] = [];
+    for (const sender of [popup, content, options, otherExtension])
+      // oxlint-disable-next-line no-await-in-loop -- the fake delivers one at a time
+      answers.push(await worker.send(sender, "card", request));
+    expect(answers).toEqual([
+      expect.objectContaining({ area: "card", request }),
       undefined,
       undefined,
       undefined,
     ]);
-    expect(worker.areas.card).toHaveBeenCalledTimes(3);
   });
 
   it.each(["site", "all"])(

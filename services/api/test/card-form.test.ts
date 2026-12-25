@@ -182,6 +182,7 @@ const frame: CardFrame = {
 const judged = JSON.stringify({
   result: {
     decision: "card-form",
+    purpose: "payment",
     details: [
       { candidate: "c1", field: "card-number" },
       { candidate: "c2", field: "card-expiry", format: "mm/yy" },
@@ -198,6 +199,7 @@ describe("card judgement of a payment page (ADR 0035 amendment of 2026-12-11)", 
     expect(await judge(device, { document: "top", observation: page, frames: [frame] })).toEqual({
       version: 1,
       status: "judged",
+      purpose: "payment",
       details: [
         { candidate: "c1", field: "card-number" },
         { candidate: "c2", field: "card-expiry", format: "mm/yy" },
@@ -245,7 +247,11 @@ describe("card judgement of a payment page (ADR 0035 amendment of 2026-12-11)", 
     });
     replies.push(
       JSON.stringify({
-        result: { decision: "card-form", details: [{ candidate: "c1", field: "card-brand" }] },
+        result: {
+          decision: "card-form",
+          purpose: "verification",
+          details: [{ candidate: "c1", field: "card-brand" }],
+        },
       }),
     );
     expect(await judge(device, { document: "frame", observation: page })).toEqual({
@@ -265,12 +271,17 @@ describe("card judgement of a payment page (ADR 0035 amendment of 2026-12-11)", 
     // A payment service's frame that holds only the number, as Stripe Elements shows it.
     replies.push(
       JSON.stringify({
-        result: { decision: "card-form", details: [{ candidate: "c1", field: "card-number" }] },
+        result: {
+          decision: "card-form",
+          purpose: "verification",
+          details: [{ candidate: "c1", field: "card-number" }],
+        },
       }),
     );
     expect(await judge(device, { document: "frame", observation: page })).toEqual({
       version: 1,
       status: "judged",
+      purpose: "verification",
       details: [{ candidate: "c1", field: "card-number" }],
     });
     const bare = { ...page, candidates: [] };
@@ -278,6 +289,7 @@ describe("card judgement of a payment page (ADR 0035 amendment of 2026-12-11)", 
       JSON.stringify({
         result: {
           decision: "card-form",
+          purpose: "payment",
           details: [],
           frames: [{ frame: "frame:1", role: "payment-provider" }],
         },
@@ -286,6 +298,7 @@ describe("card judgement of a payment page (ADR 0035 amendment of 2026-12-11)", 
     expect(await judge(device, { document: "top", observation: bare, frames: [frame] })).toEqual({
       version: 1,
       status: "judged",
+      purpose: "payment",
       details: [],
       frames: [{ frame: "frame:1", role: "payment-provider" }],
     });

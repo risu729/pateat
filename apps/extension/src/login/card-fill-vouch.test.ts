@@ -233,6 +233,8 @@ describe("a frame the browser could not confirm visible (ADR 0035 amendment of 2
             judgement: {
               outcome: "judged",
               source: "call",
+              purpose: "payment",
+              meaning: "00000000",
               details: [detail("name", "card-name")],
             },
           },

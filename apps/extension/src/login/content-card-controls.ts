@@ -102,6 +102,21 @@ export function fits(input: CardFillInput, located: Located): boolean {
 }
 
 /**
+ * Whether a located element still holds nothing the person or the page put in: an empty
+ * input, or a select at the choice it started with. What an automatic fill needs (ADR 0035
+ * amendment of 2026-12-25).
+ */
+export function untouched(located: Located): boolean {
+  if (located.kind === "input") return located.element.value === "";
+  if (located.kind === "radios") return located.radios.every((radio) => !radio.checked);
+  const { options, selectedIndex } = located.element;
+  // A select starts with the last option marked `selected`, else with its first enabled one.
+  const marked = [...options].findLastIndex((option) => option.defaultSelected);
+  const initial = marked >= 0 ? marked : [...options].findIndex((option) => !option.disabled);
+  return selectedIndex === initial || selectedIndex === -1;
+}
+
+/**
  * Whether a located element is rendered to show (`cardControlRendered`), wherever it lies
  * against the viewport: a radio group by any of its buttons, as the one chosen is read
  * once known.

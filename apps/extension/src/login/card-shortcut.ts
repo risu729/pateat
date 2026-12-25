@@ -1,6 +1,7 @@
 import * as v from "valibot";
 import { shortcutCard, type CardShortcutHold } from "./card-choice";
-import type { CardFillDone, CardFillHeld, CardFillLine, CardFillMarker } from "./card-fill";
+import type { CardFillLine } from "./card-deliver";
+import type { CardFillDone, CardFillHeld, CardFillMarker } from "./card-fill";
 import {
   CARD_FILL_WATCH_MS,
   cardFillWatchingAnswerSchema,

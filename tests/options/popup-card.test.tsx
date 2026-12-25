@@ -68,6 +68,7 @@ function cardClient(
       filled: [{ host: "pay.shop.example", details: ["card-number"] }],
     }),
     setDefault: vi.fn<CardClient["setDefault"]>().mockResolvedValue({ ok: true }),
+    unlink: vi.fn<CardClient["unlink"]>().mockResolvedValue({ ok: true }),
   };
 }
 
@@ -389,6 +390,193 @@ test("the section shows while the settings hide the page's status", async () => 
   });
   await expect.element(cardSection().getByRole("button", { name: "Fill" })).toBeVisible();
   expect(choices.status).not.toHaveBeenCalled();
+});
+
+// A card verification form (ADR 0035 amendment of 2026-12-25): its expiry date and security
+// code go in by themselves once the person chose the card.
+const asks: CardSection = {
+  ...ready,
+  destinations: [{ host: "shop.example", details: ["card-expiry", "card-code"] }],
+  verify: { login: "Taro at Example" },
+};
+const nextTime =
+  "Next time, Pateat fills these two by itself for Taro at Example. It never fills the card number or presses the button.";
+
+test("a card verification form says what it asks for, and what a choice does", async () => {
+  const cards = cardClient({ version: 1, ok: true, section: asks });
+  cards.fill.mockResolvedValue({ ok: true, remembered: "saved", filled: asks.destinations });
+  await mount(cards);
+  const section = cardSection();
+  await expect
+    .element(section.getByText("This page asks for your card's expiry date and security code."))
+    .toBeVisible();
+  await expect.element(section.getByText(nextTime)).toBeVisible();
+  // A default card has no part in it, and nothing is kept yet that could be stopped.
+  expect(section.getByRole("button", { name: /default/u }).query()).toBeNull();
+  expect(section.getByRole("button", { name: "Stop filling automatically" }).query()).toBeNull();
+  await userEvent.click(section.getByRole("radio", { name: /^Visa/u }));
+  await userEvent.click(section.getByRole("button", { name: "Fill", exact: true }));
+  await expect
+    .element(
+      page.getByText(
+        "Filled the expiry date and the security code. Check them, then press the page's button yourself.",
+      ),
+    )
+    .toBeVisible();
+});
+
+test("a card that asks for the master password is not said to go in by itself", async () => {
+  await mount(cardClient({ version: 1, ok: true, section: asks }));
+  const section = cardSection();
+  await userEvent.click(section.getByRole("radio", { name: /^Visa/u }));
+  await expect.element(section.getByText(nextTime)).toBeVisible();
+  await userEvent.click(section.getByRole("radio", { name: /asks for the master password/u }));
+  await expect.element(section.getByText(nextTime)).not.toBeInTheDocument();
+});
+
+test("a fill whose card is not kept says why", async () => {
+  const cards = cardClient({ version: 1, ok: true, section: { ...asks, verify: {} } });
+  cards.fill.mockResolvedValue({ ok: true, remembered: "no-login", filled: asks.destinations });
+  await mount(cards);
+  const section = cardSection();
+  await userEvent.click(section.getByRole("radio", { name: /^Visa/u }));
+  expect(section.getByText(/^Next time/u).query()).toBeNull();
+  await userEvent.click(section.getByRole("button", { name: "Fill", exact: true }));
+  await expect
+    .element(page.getByText(/it does not know which login this page belongs to\.$/u))
+    .toBeVisible();
+});
+
+test("a kept card shows what went in, and can be stopped", async () => {
+  const cards = cardClient({
+    version: 1,
+    ok: true,
+    section: {
+      ...asks,
+      preselect: { connectionId: "demo-personal", itemId: "visa", by: "linked" },
+      verify: { login: "Taro at Example", linked: true, filled: true },
+    },
+  });
+  await mount(cards);
+  const section = cardSection();
+  await expect.element(section.getByText("Filled from Visa")).toBeVisible();
+  await expect.element(section.getByRole("radio", { name: /^Visa/u })).toBeChecked();
+  expect(section.getByText(nextTime).query()).toBeNull();
+  await userEvent.click(section.getByRole("button", { name: "Stop filling automatically" }));
+  expect(cards.unlink).toHaveBeenCalledExactlyOnceWith({ tabId: 7, documentId: "top-doc" });
+  await expect
+    .element(page.getByText("Pateat will ask you to choose the card here again."))
+    .toBeVisible();
+  expect(cards.fill).not.toHaveBeenCalled();
+});
+
+test("a kept card with a re-prompt is only preselected", async () => {
+  const cards = cardClient({
+    version: 1,
+    ok: true,
+    section: {
+      ...asks,
+      preselect: { connectionId: "demo-work", itemId: "amex", by: "linked" },
+      verify: { login: "Taro at Example", linked: true },
+    },
+  });
+  await mount(cards);
+  const section = cardSection();
+  await expect.element(section.getByRole("radio", { name: /^Amex/u })).toBeChecked();
+  expect(section.getByRole("button", { name: "Stop filling automatically" }).query()).toBeNull();
+  await userEvent.click(section.getByRole("button", { name: "Stop choosing this card" }));
+  expect(cards.unlink).toHaveBeenCalledExactlyOnceWith({ tabId: 7, documentId: "top-doc" });
+});
+
+test("another card and Fill take the place of the kept one", async () => {
+  const cards = cardClient({
+    version: 1,
+    ok: true,
+    section: {
+      ...asks,
+      preselect: { connectionId: "demo-work", itemId: "amex", by: "linked" },
+      verify: { login: "Taro at Example", linked: true, filled: true },
+    },
+  });
+  cards.fill.mockResolvedValue({ ok: true, remembered: "saved", filled: asks.destinations });
+  await mount(cards);
+  const section = cardSection();
+  await userEvent.click(section.getByRole("radio", { name: /^Visa/u }));
+  // What went in stays named while another card is only chosen.
+  await expect.element(section.getByText("Filled from Amex")).toBeVisible();
+  await userEvent.click(section.getByRole("button", { name: "Fill", exact: true }));
+  expect(cards.fill).toHaveBeenCalledExactlyOnceWith({
+    tabId: 7,
+    documentId: "top-doc",
+    connectionId: "demo-personal",
+    itemId: "visa",
+  });
+  expect(cards.unlink).not.toHaveBeenCalled();
+});
+
+test.each([
+  ["other-account", "this card is in another vault account than the login."],
+  ["payment-page", "this page may take a payment."],
+  ["not-saved", "your choice could not be saved now."],
+] as const)("another card not kept (%s) says that the kept one stays", async (remembered, why) => {
+  const cards = cardClient({
+    version: 1,
+    ok: true,
+    section: {
+      ...asks,
+      preselect: { connectionId: "demo-work", itemId: "amex", by: "linked" },
+      verify: { login: "Taro at Example", linked: true },
+    },
+  });
+  cards.fill.mockResolvedValue({ ok: true, remembered, filled: asks.destinations });
+  await mount(cards);
+  const section = cardSection();
+  await userEvent.click(section.getByRole("radio", { name: /^Visa/u }));
+  await userEvent.click(section.getByRole("button", { name: "Fill", exact: true }));
+  await expect
+    .element(page.getByText(`Pateat keeps Amex for next time: ${why}`, { exact: false }))
+    .toBeVisible();
+  expect(page.getByText(/ask again next time/u).query()).toBeNull();
+});
+
+test("a stop that could not be saved says the card may still be filled", async () => {
+  const cards = cardClient({
+    version: 1,
+    ok: true,
+    section: {
+      ...asks,
+      preselect: { connectionId: "demo-personal", itemId: "visa", by: "linked" },
+      verify: { login: "Taro at Example", linked: true },
+    },
+  });
+  cards.unlink.mockResolvedValue({ ok: false, reason: "unavailable" });
+  await mount(cards);
+  // The card is kept, but nothing went into this page yet.
+  await expect
+    .element(
+      cardSection().getByText("This page asks for your card's expiry date and security code."),
+    )
+    .toBeVisible();
+  await userEvent.click(cardSection().getByRole("button", { name: "Stop filling automatically" }));
+  await expect
+    .element(
+      page.getByText("Pateat could not save this. It may still fill the card here. Try again."),
+    )
+    .toBeVisible();
+});
+
+test("a site that asked again has the person check the card", async () => {
+  const cards = cardClient({
+    version: 1,
+    ok: true,
+    section: { ...asks, verify: { login: "Taro at Example", refused: true } },
+  });
+  await mount(cards);
+  await expect
+    .element(
+      cardSection().getByText("The site asked again. Check the card in your vault, then fill."),
+    )
+    .toBeVisible();
 });
 
 test("no section without one from the worker", async () => {

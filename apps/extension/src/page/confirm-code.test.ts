@@ -44,6 +44,35 @@ describe("the code field of a page after the login", () => {
     expect(page(inner)).toBeUndefined();
   });
 
+  const expiry = `<label>有効期限 <select id="month"><option value="">月</option><option>01</option></select>
+    <select id="year"><option value="">年</option><option>30</option></select></label>`;
+  it.each([
+    [
+      "marked by its token",
+      `<label>カード確認コード <input autocomplete="cc-csc" inputmode="numeric" maxlength="4"></label>`,
+    ],
+    [
+      "named beside the expiry date",
+      `<label>Card expiry <input id="exp" value="01/30"></label>
+        <label>Card verification code <input type="tel" maxlength="4"></label>`,
+    ],
+    [
+      "named beside its expiry selects",
+      `<p>カードの確認コードです。</p>${expiry.replace('id="month"', 'id="month" autocomplete="cc-exp-month"')}
+        <label>セキュリティコード <input type="tel" maxlength="4"></label>`,
+    ],
+  ])("is none for a card's security code %s", (_, inner) => {
+    expect(page(inner)).toBeUndefined();
+    // The mailed code's field beside it is the one.
+    expect(page(`${inner}${said}${code}`)?.input.id).toBe("code");
+  });
+
+  it("is a mailed code's field that a site names a security code", () => {
+    expect(
+      page(`${said}<label>セキュリティコード <input id="code" type="tel" maxlength="6"></label>`),
+    ).toMatchObject({ sent: true });
+  });
+
   it.each([
     ["a transfer in the heading", { heading: "振込内容の確認" }, ""],
     ["an order in the button", { button: "注文を確定する" }, ""],

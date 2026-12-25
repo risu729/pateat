@@ -306,6 +306,7 @@ describe("generation on a device without a pairing (ADR 0040)", () => {
     const reply = JSON.stringify({
       result: {
         decision: "card-form",
+        purpose: "payment",
         details: [
           { candidate: "c1", field: "card-number" },
           { candidate: "c2", field: "card-code" },
@@ -361,7 +362,11 @@ describe("generation on a device without a pairing (ADR 0040)", () => {
     const now = Date.UTC(2026, 11, 11, 0, 0, 30);
     const today = Date.UTC(2026, 11, 11);
     const judged = JSON.stringify({
-      result: { decision: "card-form", details: [{ candidate: "c1", field: "card-code" }] },
+      result: {
+        decision: "card-form",
+        purpose: "payment",
+        details: [{ candidate: "c1", field: "card-code" }],
+      },
     });
     const { generation, sent, record } = setup({
       now: () => now,
@@ -680,21 +685,15 @@ describe("the device's model calls (ADR 0040)", () => {
       expect((record() as { attempts: unknown[] }).attempts).toHaveLength(1);
     });
 
-    it("gives up after the second one", async () => {
-      const { generation, sent } = setup({ replies: [{ timeout: true }, { timeout: true }, plan] });
+    it.each([
+      ["gives up after the second one", 5, 2],
+      ["asks no second one once the first reached the spend limit", 0.2, 1],
+    ])("%s", async (_name, dailyUsd, calls) => {
+      const replies = [{ timeout: true } as const, { timeout: true } as const, plan];
+      const { generation, sent } = setup({ limits: { dailyUsd, monthlyUsd: 100 }, replies });
       const answer = await generation.generateRecipe(DEVICE_GENERATION_ORIGIN, "", request);
       expect(answer).toMatchObject({ result: { status: "failed", error: "timeout" } });
-      expect(sent).toHaveLength(2);
-    });
-
-    it("asks no second one past the key's spend limit, which the first one reached", async () => {
-      const { generation, sent } = setup({
-        limits: { dailyUsd: 0.2, monthlyUsd: 100 },
-        replies: [{ timeout: true }, plan],
-      });
-      const answer = await generation.generateRecipe(DEVICE_GENERATION_ORIGIN, "", request);
-      expect(answer).toMatchObject({ result: { status: "failed", error: "timeout" } });
-      expect(sent).toHaveLength(1);
+      expect(sent).toHaveLength(calls);
     });
   });
 

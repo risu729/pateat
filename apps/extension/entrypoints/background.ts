@@ -610,6 +610,11 @@ export default defineBackground(() => {
     badge: loginBadge,
     // Bitwarden's re-prompt on a site that honours it: the chooser window asks first.
     askMasterPassword,
+    // ADR 0035 amendment of 2026-12-25: a card verification form of a confirmed login.
+    cardPage: {
+      ready: (tabId) => cardForms.ready(tabId),
+      holdsCode: (document, fields) => cardForms.holdsCode(document, fields),
+    },
     // A late answer to the tab's previous page does not take the tab over from its new one.
     announced: (tabId, url) =>
       void browser.tabs
@@ -866,6 +871,7 @@ export default defineBackground(() => {
     fields: loginFields,
     askMasterPassword,
     reportFill: diagnosticsLog.cardFill,
+    login: login.card,
     badge: loginBadge,
     async openVaults() {
       const states = await connections.vaultStatesById();
@@ -905,6 +911,8 @@ export default defineBackground(() => {
     chooser: (request, sender) =>
       passkeyChooser.handle(request, sender)?.catch(() => ({ ok: false })),
     login: (request, sender) => {
+      // Every document announces itself here, which tells the card forms the tab's new page.
+      cardForms.documentShown(sender);
       const answer = () =>
         login
           .handle(request, sender)

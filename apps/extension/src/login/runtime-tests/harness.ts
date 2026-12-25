@@ -243,6 +243,8 @@ export function createRuntimeTestHarness(fake: ReturnType<typeof createBrowserFa
       otherReprompt?: boolean;
       /** Asks for the master password of a re-prompt item. */
       askMasterPassword?: Parameters<typeof createLoginRuntime>[1]["askMasterPassword"];
+      /** The card judgement of the tabs' pages (ADR 0035 amendment of 2026-12-25). */
+      cardPage?: Parameters<typeof createLoginRuntime>[1]["cardPage"];
       /** Sets the site-wait alarm (ADR 0022). */
       siteWait?: Parameters<typeof createLoginRuntime>[1]["siteWait"];
       /** Keeps the worker up while a login waits for the site (ADR 0022). */
@@ -517,6 +519,7 @@ export function createRuntimeTestHarness(fake: ReturnType<typeof createBrowserFa
       ...(live.logout ? { logout: live.logout } : {}),
       ...(live.pauses ? { pauses: live.pauses } : {}),
       ...(live.askMasterPassword ? { askMasterPassword: live.askMasterPassword } : {}),
+      ...(live.cardPage ? { cardPage: live.cardPage } : {}),
       ...(live.siteWait ? { siteWait: live.siteWait } : {}),
       ...(live.keepAwake ? { keepAwake: live.keepAwake } : {}),
       ...(live.keepAlive ? { keepAlive: live.keepAlive } : {}),

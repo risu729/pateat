@@ -348,8 +348,8 @@ export const settingsEn = {
     "Auto fills and submits sign-in pages. Fill only leaves buttons, verification codes and software keyboards to you. Fields that advance or submit the page stay empty. Choosing an account in the popup logs in with presses.",
   "Verification pages fill by themselves only after a confirmed Pateat login in the same tab, using that account; Fill in the popup fills one with the account you choose. Off leaves them alone and hides Fill. Buttons, codes and passkey verification stay with you or the browser.":
     "Verification pages fill by themselves only after a confirmed Pateat login in the same tab, using that account; Fill in the popup fills one with the account you choose. Off leaves them alone and hides Fill. Buttons, codes and passkey verification stay with you or the browser.",
-  "Outside a login, Pateat fills only card forms, and only when you press Fill in the popup; Off leaves them alone. Personal details asked during a login follow the sign-in setting.":
-    "Outside a login, Pateat fills only card forms, and only when you press Fill in the popup; Off leaves them alone. Personal details asked during a login follow the sign-in setting.",
+  "Outside a login, Pateat fills only card forms, when you press Fill in the popup. Once you chose the card there, the expiry date and security code a site asks for after a login go in by themselves. Off leaves them all alone. Personal details asked during a login follow the sign-in setting.":
+    "Outside a login, Pateat fills only card forms, when you press Fill in the popup. Once you chose the card there, the expiry date and security code a site asks for after a login go in by themselves. Off leaves them all alone. Personal details asked during a login follow the sign-in setting.",
   "This site already has a rule. Edit it in the list.":
     "This site already has a rule. Edit it in the list.",
   "There are already 1,000 site rules. Remove one before adding another.":
@@ -373,8 +373,8 @@ export const settingsEn = {
     "This host's saved rule also covers its subdomains. Edit it in Settings to keep its scope clear.",
   "Rule for {{hostname}}": "Rule for {{hostname}}",
   "Profile default": "Profile default",
-  "Fill only leaves buttons, verification codes and software keyboards to you. A popup account choice still logs in with presses. Verification pages use the account Pateat confirmed in this tab, or the one you choose with Fill; Off leaves them alone. Card forms fill only when you press Fill in this popup.":
-    "Fill only leaves buttons, verification codes and software keyboards to you. A popup account choice still logs in with presses. Verification pages use the account Pateat confirmed in this tab, or the one you choose with Fill; Off leaves them alone. Card forms fill only when you press Fill in this popup.",
+  "Fill only leaves buttons, verification codes and software keyboards to you. A popup account choice still logs in with presses. Verification pages use the account Pateat confirmed in this tab, or the one you choose with Fill; Off leaves them alone. Card forms fill when you press Fill in this popup; an expiry date and security code asked for after a login go in by themselves once you chose the card.":
+    "Fill only leaves buttons, verification codes and software keyboards to you. A popup account choice still logs in with presses. Verification pages use the account Pateat confirmed in this tab, or the one you choose with Fill; Off leaves them alone. Card forms fill when you press Fill in this popup; an expiry date and security code asked for after a login go in by themselves once you chose the card.",
   "Edit profile defaults and site rules": "Edit profile defaults and site rules",
   "Page behavior saved.": "Page behavior saved.",
   "Sign-in links": "Sign-in links",
