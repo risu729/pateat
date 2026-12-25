@@ -475,7 +475,16 @@ export function registerBackgroundReportCases() {
       reason: "conflict:not-opened",
       via: "shortcut",
     });
-    await vi.waitFor(async () => expect(await lines()).toHaveLength(6));
+    // An automatic fill of a card verification form that gave way, and the site's refusal.
+    log.cardFill({
+      tabId: 4,
+      origin: shop,
+      outcome: "not-filled",
+      reason: "payment-page",
+      via: "auto",
+    });
+    log.cardFill({ tabId: 4, origin: shop, outcome: "refused", reason: "asked-again" });
+    await vi.waitFor(async () => expect(await lines()).toHaveLength(8));
     expect(
       (await lines()).map(({ level, fields }) => ({ level, outcome: fields["outcome"] })),
     ).toEqual([
@@ -485,7 +494,10 @@ export function registerBackgroundReportCases() {
       { level: "warn", outcome: "form-changed" },
       { level: "info", outcome: "popup" },
       { level: "warn", outcome: "popup" },
+      { level: "info", outcome: "not-filled" },
+      { level: "info", outcome: "refused" },
     ]);
+    expect((await lines())[6]!.fields).toMatchObject({ via: "auto", reason: "payment-page" });
     expect((await lines())[0]!.fields).toMatchObject({
       document: "frame",
       details: "card-number:card-expiry:card-code:card-name:card-brand",

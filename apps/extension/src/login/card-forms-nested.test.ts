@@ -35,6 +35,7 @@ describe("a payment frame inside a frame of the page's site (ADR 0035 amendment 
           ? judgedTop(roles)(request)
           : {
               outcome: "judged",
+              purpose: "payment",
               details: [
                 { candidate: "c1", field: "card-number" },
                 { candidate: "c2", field: "card-expiry", format: "mm/yy" },

@@ -3,6 +3,7 @@ import {
   loginStepEffect,
   type LocalSettings,
   sameLoginTarget,
+  type LoginAttemptMetadata,
   type LoginRecipe,
   type LoginRoute,
 } from "@pateat/contracts";
@@ -18,8 +19,14 @@ import { titleReplySchema } from "../wire";
 import { current, send } from "./attempt";
 import { idle, terminal } from "./attempt-state";
 import { endConfirmCodes, type ConfirmCodeWait } from "./confirm-code-wait";
-import { forgetSentCode, reportWait, sweepSentCodes, type SentCodeWait } from "./sent-code";
-import { givenNotice, noticeSentCode, showSentCode } from "./sent-code-shown";
+import {
+  beyondLink,
+  forgetSentCode,
+  reportWait,
+  sweepSentCodes,
+  type SentCodeWait,
+} from "./sent-code";
+import { dropLinkOffer, givenNotice, noticeSentCode, showSentCode } from "./sent-code-shown";
 import { followsSentLink } from "./sent-route";
 import type { Runtime } from "./state";
 import type { Execution } from "./types";
@@ -170,6 +177,10 @@ export type WaitAsk = {
   /** The person does not see it until a page asks for the code. */
   first?: true;
   confirm?: ConfirmCodeWait;
+  /** The wait it takes the place of, which stands until this one is registered. */
+  replaces?: SentCodeWait;
+  /** What the wait carries on from that one, or is for, from its first moment on. */
+  marks?: Pick<SentCodeWait, "link" | "scope" | "beyond" | "operator" | "personChooses">;
   /** Whether it is still wanted once the service answered. */
   stands: () => boolean;
   report: (outcome: "registered" | "unavailable" | "failed", detail: { reason?: string }) => void;
@@ -218,6 +229,7 @@ export async function registerWait(rt: Runtime, ask: WaitAsk): Promise<SentCodeW
     ...(first ? { first } : {}),
     ...(ask.confirm ? { confirm: ask.confirm } : {}),
     ...(site ? { site } : {}),
+    ...ask.marks,
     tabId: ask.tabId,
     controller: new AbortController(),
     registeredAt: Date.now(),
@@ -234,10 +246,76 @@ export async function registerWait(rt: Runtime, ask: WaitAsk): Promise<SentCodeW
       .catch(() => undefined);
     return undefined;
   }
+  if (ask.replaces) forgetSentCode(rt, ask.id);
   rt.sentCodes.set(ask.id, wait);
   showSentCode(rt, wait);
   ask.report("registered", {});
   return wait;
+}
+
+/** The record of the login with this ID, whichever run it goes on in, unless it ended. */
+function goingOn(rt: Runtime, id: string): LoginAttemptMetadata | undefined {
+  const now =
+    [...rt.attempts.values()].find((other) => other.metadata.id === id)?.metadata ??
+    [...rt.persisted.values()].find((metadata) => metadata.id === id);
+  return now && !terminal(now) ? now : undefined;
+}
+
+/**
+ * Registers a wait that takes the place of the login's `old` one, which stands until then: one
+ * that cannot be registered leaves the old as it was, and a page read meanwhile finds it and
+ * awaits this one (`registerSentCode`). It is registered for the login, not for the document it
+ * runs in, as the page after a mailed link may be a new one. Undefined, with nothing changed,
+ * also once the old one ended, was stopped or no longer `fits`.
+ */
+async function replaceWait(
+  rt: Runtime,
+  run: Execution,
+  old: SentCodeWait,
+  asked: { kind: CodeWaitKind; channel: CodeWaitChannel },
+  marks: NonNullable<WaitAsk["marks"]>,
+  fits: () => boolean = () => true,
+): Promise<SentCodeWait | undefined> {
+  const { id } = run.metadata;
+  const stands = () =>
+    rt.sentCodes.get(id) === old && !old.stopped && fits() && goingOn(rt, id) !== undefined;
+  const next = register(rt, run, asked, stands, { replaces: old, marks }).catch(() => undefined);
+  old.next = next;
+  const wait = await next;
+  if (old.next === next) delete old.next;
+  return wait;
+}
+
+/**
+ * Widens the login's wait for a link alone to one that takes a code too, once its page
+ * went on to one that may ask for a code (ADR 0092 amendment of 2026-12-25): a site may send
+ * that code before the judge names the page, and fumi offers a source once. The new wait still
+ * takes the link, as the page may only have added a code's input beside it. Undefined, with the
+ * wait left as it is, for one that takes both, that already answered, or whose link the person
+ * is asked about.
+ */
+export async function widenLinkWait(
+  rt: Runtime,
+  run: Execution,
+): Promise<SentCodeWait | undefined> {
+  const wait = rt.sentCodes.get(run.metadata.id);
+  if (!wait || !beyondLink(rt, run) || wait.kind !== "link" || wait.next) return undefined;
+  const fits = () => !wait.arrived && !wait.foreign && !wait.delivered;
+  if (!fits()) return undefined;
+  const { scope, beyond, operator } = wait;
+  return replaceWait(
+    rt,
+    run,
+    wait,
+    { kind: "any", channel: "any" },
+    {
+      link: true,
+      ...(scope ? { scope } : {}),
+      ...(beyond ? { beyond } : {}),
+      ...(operator === undefined ? {} : { operator }),
+    },
+    fits,
+  );
 }
 
 /** The login's own wait (`registerWait`), with its page's title and the recipe's site. */
@@ -246,7 +324,7 @@ async function register(
   run: Execution,
   { kind, channel }: { kind: CodeWaitKind; channel: CodeWaitChannel },
   stands: () => boolean,
-  first?: true,
+  { first, replaces, marks }: Pick<WaitAsk, "first" | "replaces" | "marks"> = {},
 ): Promise<SentCodeWait | undefined> {
   if (!rt.codeWaits) return undefined;
   const titled = v.safeParse(
@@ -261,6 +339,8 @@ async function register(
     channel,
     tabId: run.live.document.tabId,
     ...(first ? { first } : {}),
+    ...(replaces ? { replaces } : {}),
+    ...(marks ? { marks } : {}),
     stands,
     report: (outcome, detail) =>
       reportWait(rt, run, outcome, {
@@ -286,11 +366,20 @@ export async function registerSentCode(
     await pending.done;
     if (!current(rt, run)) return undefined;
   }
+  // One that takes the place of the login's own is awaited, so no second one stands beside it.
+  const replacing = rt.sentCodes.get(run.metadata.id)?.next;
+  if (replacing) {
+    await replacing;
+    if (!current(rt, run)) return undefined;
+  }
   sweepSentCodes(rt);
   const asked = sentWaitOf(run);
   const known = rt.sentCodes.get(run.metadata.id);
+  let afterLink = false;
   if (known?.first && asked) {
-    if (!known.ended && Date.now() < known.handle.expires) {
+    // One that takes a code alone never brings the link its page now says was sent.
+    const brings = known.kind !== "code" || asked.kind === "code";
+    if (brings && !known.ended && Date.now() < known.handle.expires) {
       delete known.first;
       known.channel = asked.channel;
       showSentCode(rt, known);
@@ -299,13 +388,33 @@ export async function registerSentCode(
     forgetSentCode(rt, run.metadata.id);
   } else if (
     !onLinkPage &&
-    known?.kind === "link" &&
+    (known?.kind === "link" || known?.link) &&
     !known.stopped &&
     asked &&
     asked.kind !== "link"
   ) {
-    // The recipe knew only a link page, and this page asks for a code, which such a wait never
-    // brings (ADR 0092 amendment of 2026-12-25).
+    // The link page went on to one that asks for a code. A wait that takes either and still
+    // waits, or holds the code already, is this page's from here on (ADR 0092 amendment of
+    // 2026-12-25); one for a link alone, or whose link was opened, never brings it.
+    const spent = known.arrived === true && known.result === undefined;
+    if (
+      known.kind === "any" &&
+      !known.ended &&
+      !known.delivered &&
+      !spent &&
+      Date.now() < known.handle.expires
+    ) {
+      dropLinkOffer(known);
+      known.personChooses = true;
+      delete known.link;
+      delete known.scope;
+      delete known.beyond;
+      delete known.kept;
+      known.channel = sentCodeChannel(run.recipe, run.metadata.route) ?? known.channel;
+      showSentCode(rt, known, !known.arrived);
+      return known;
+    }
+    afterLink = known.link === true;
     forgetSentCode(rt, run.metadata.id);
   } else if (known && (!known.ended || known.stopped)) {
     // A wait the person stopped stays, so its handler leaves the page to them (ADR 0092).
@@ -313,7 +422,14 @@ export async function registerSentCode(
   }
   if (asked === undefined) return undefined;
   dropFirstCodes(rt, run);
-  const wait = await register(rt, run, asked, () => current(rt, run) && !terminal(run.metadata));
+  const wait = await register(
+    rt,
+    run,
+    asked,
+    () => current(rt, run) && !terminal(run.metadata),
+    // Its page then need not say that the code was sent (`destinationChosen`).
+    afterLink ? { marks: { personChooses: true } } : {},
+  );
   // One whose registration ended meanwhile.
   if (wait) dropFirstCodes(rt, run);
   return wait;
@@ -366,12 +482,12 @@ export function awaitFirstCode(rt: Runtime, run: Execution): void {
   // The click may bring a new document, on which the login goes on in another run.
   const stands = () => {
     if (rt.firstCodes.get(id)?.done !== done || loginCodeWaits(rt, site)) return false;
-    const now =
-      [...rt.attempts.values()].find((other) => other.metadata.id === id)?.metadata ??
-      [...rt.persisted.values()].find((metadata) => metadata.id === id);
-    return now !== undefined && !terminal(now) && !idle(now);
+    const now = goingOn(rt, id);
+    return now !== undefined && !idle(now);
   };
-  const done: Promise<unknown> = register(rt, run, { kind: "code", channel: "any" }, stands, true)
+  const done: Promise<unknown> = register(rt, run, { kind: "code", channel: "any" }, stands, {
+    first: true,
+  })
     .then((wait) => {
       // One that a page after a login started meanwhile.
       if (wait) endConfirmCodes(rt, { site }, "login");
@@ -396,6 +512,22 @@ export async function awaitPersonsDestination(
   if (!(await destinationWait(rt, run, channel))) return;
   const wait = rt.sentCodes.get(run.metadata.id);
   if (wait) wait.personChooses = true;
+}
+
+/**
+ * Pateat opened the login's mailed link, and the recipe knows a page that asks for a code,
+ * which the site may send as soon as the link is opened, as Beem's SMS (ADR 0092 amendment of
+ * 2026-12-25): the wait for the link gives way at once to one for that code, kept while the
+ * login is watched as after the person's choice of an address.
+ */
+export async function awaitCodeAfterLink(rt: Runtime, run: Execution): Promise<void> {
+  const { id } = run.metadata;
+  const channel = sentCodeChannel(run.recipe, run.metadata.route);
+  await rt.sentCodes.get(id)?.next;
+  const link = rt.sentCodes.get(id);
+  if (channel === undefined || !link?.link || !link.delivered || link.stopped) return;
+  dropFirstCodes(rt, run);
+  await replaceWait(rt, run, link, { kind: "code", channel }, { personChooses: true });
 }
 
 /**

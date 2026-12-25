@@ -49,6 +49,7 @@ function state(page: string): CardTabState {
     trigger: "popup",
     updatedAt: 1,
     pending: false,
+    verifies: false,
     documents: [],
     frames: [],
     complete: true,

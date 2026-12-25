@@ -573,8 +573,11 @@ function runConfirmWork(
   let reconnected = false;
   let answered: GenerationOutcome | undefined;
   const finish = () => {
-    if (rt.confirmFill.work.get(ctx.document.tabId) === work)
-      rt.confirmFill.work.delete(ctx.document.tabId);
+    if (rt.confirmFill.work.get(ctx.document.tabId) !== work) return;
+    rt.confirmFill.work.delete(ctx.document.tabId);
+    // A card verification form of the page waited for the tab (ADR 0035 amendment of
+    // 2026-12-25).
+    rt.options.cardPage?.ready(ctx.document.tabId);
   };
   void (async () => {
     let end: ConfirmFillEnd = "stopped";

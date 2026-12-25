@@ -1,8 +1,10 @@
 import {
   getItemEligibility,
+  getPagePermissionDefaults,
   isSiteAllowed,
   isSiteExcluded,
   onlyChoicesSince,
+  resolvePagePermission,
   type CardDetail,
   type LocalSettings,
   type LoginMarkerTarget,
@@ -29,6 +31,7 @@ import {
   type CardChoice,
 } from "./card-choice";
 import type { CardUses } from "./card-uses";
+import type { CardVerifyView } from "./card-verify";
 import { cardLast4, MAX_CARD_GUESS_READS, rankCards, type CardFacts } from "./details";
 import type { LoginFieldSource } from "./vault";
 
@@ -120,6 +123,14 @@ export function documentDetails(entry: CardDocumentState): CardDetail[] {
   return CARD_DETAIL_ORDER.filter((detail) => named.has(detail));
 }
 
+/**
+ * Whether Pateat fills the site's verification pages (`confirm`, ADR 0035): a card
+ * verification form is one too, so with it off the popup offers nothing for that form.
+ */
+export const confirmFills = (settings: LocalSettings, url: string): boolean =>
+  (resolvePagePermission(settings, url, "confirm")?.permission ??
+    getPagePermissionDefaults(settings).confirm) === "fill";
+
 const hostOf = (origin: string) => URL.parse(origin)?.hostname;
 
 /**
@@ -148,6 +159,8 @@ export function createCardSections(options: {
   fields: LoginFieldSource;
   uses: CardUses;
   hints: AskHints;
+  /** The tab's login and card kept for a card verification form (`card-verify.ts`). */
+  verify?(tabId: number, state: CardTabState): Promise<CardVerifyView>;
 }) {
   /** Kept guesses by tab, document and vault, with a digest of the page's answer. */
   const guesses = new Map<string, { key: string; vault: string; chosen: string | undefined }>();
@@ -301,6 +314,7 @@ export function createCardSections(options: {
     const { settings } = response.snapshot;
     if (isSiteExcluded(settings, page.href) || !isSiteAllowed(settings, page.href))
       return undefined;
+    if (state.verifies && !confirmFills(settings, page.href)) return undefined;
     const registrable = registrableSite(page.origin);
     const base = {
       ...(state.top.documentId ? { documentId: state.top.documentId } : {}),
@@ -371,7 +385,8 @@ export function createCardSections(options: {
     }
     const { cards, locked } = cardChoices(settings, response.catalog);
     if (!cards.length) add(locked ? "vault-locked" : "no-card");
-    const ready = state.complete && !state.pending && cards.length > 0 && !outside.length;
+    const ready =
+      (state.complete || state.verifies) && !state.pending && cards.length > 0 && !outside.length;
     const judgedCard = destinations.length > 0;
     if (!ready && !state.pending && !reasons.length && (hinted || judgedCard)) add("incomplete");
     if (!ready && !((state.pending && hinted) || (reasons.length && (hinted || judgedCard))))
@@ -389,7 +404,16 @@ export function createCardSections(options: {
     // Chosen by the owner's order (`chooseCard`) once the page holds a form to fill; the
     // only card is chosen at once.
     let choice: ReturnType<typeof chooseCard> = {};
-    if (listed.length === 1) choice = chooseCard({ cards: listed });
+    const verify =
+      ready && state.verifies
+        ? ((await options.verify?.(tabId, state).catch(() => undefined)) ?? {})
+        : undefined;
+    const { linked: kept, ...view } = verify ?? {};
+    const linked = kept && cards.find((card) => cardKey(card) === cardKey(kept));
+    // The card kept for the login comes first, also past the list's end.
+    if (linked && !listed.includes(linked)) listed.splice(-1, 1, linked);
+    if (linked) choice = { card: linked, by: "linked" };
+    else if (listed.length === 1) choice = chooseCard({ cards: listed });
     else if (ready && listed.length > 1) {
       const chosen = await guess(tabId, state, listed, response.snapshot, response.catalog).catch(
         () => undefined,
@@ -410,6 +434,7 @@ export function createCardSections(options: {
       ),
       ...(choice.card && choice.by ? { preselect: { ...ref(choice.card), by: choice.by } } : {}),
       ...(choice.conflict ? { conflict: true as const } : {}),
+      ...(verify ? { verify: { ...view, ...(linked ? { linked: true as const } : {}) } } : {}),
       ...(defaults.site || defaults.all
         ? {
             defaults: {

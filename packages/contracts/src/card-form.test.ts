@@ -2,6 +2,7 @@ import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 import {
   cardFormComplete,
+  cardVerificationForm,
   cardFormRequestSchema,
   cardFormResultFits,
   cardFormResultSchema,
@@ -191,6 +192,7 @@ describe("the card judgement's answer", () => {
       v.is(cardFormResultSchema, {
         version: 1,
         status: "judged",
+        purpose: "payment",
         details,
         ...(frames ? { frames } : {}),
       });
@@ -203,6 +205,14 @@ describe("the card judgement's answer", () => {
     expect(judged([], [{ frame: "frame:1", role: "payment-provider" }])).toBe(true);
     expect(judged([])).toBe(false);
     expect(judged([{ candidate: "c1", field: "pin" }])).toBe(false);
+    // Every judgement says what the form asks for the card for.
+    const details = [{ candidate: "c1", field: "card-code" }];
+    for (const purpose of ["verification", "payment", "unclear"])
+      expect(
+        v.is(cardFormResultSchema, { version: 1, status: "judged", purpose, details }),
+        purpose,
+      ).toBe(true);
+    expect(v.is(cardFormResultSchema, { version: 1, status: "judged", details })).toBe(false);
     expect(
       v.is(cardFormResultSchema, {
         version: 1,
@@ -219,6 +229,7 @@ describe("the card judgement's answer, against its request", () => {
     v.is(cardFormResultSchema, {
       version: 1,
       status: "judged",
+      purpose: "payment",
       details,
       ...(frames ? { frames } : {}),
     });
@@ -583,6 +594,63 @@ describe("whether a payment page's documents make one card form", () => {
         parts(month, year),
       ]),
     ).toBe(false);
+  });
+});
+
+describe("a card verification form (ADR 0035 amendment of 2026-12-25)", () => {
+  type Named = JudgedCardDocument["details"][number];
+  const top = (...details: Named[]): JudgedCardDocument => ({ document: "top", details });
+  const inFrame = (role: CardFrameRole | undefined, ...details: Named[]): JudgedCardDocument => ({
+    document: "frame",
+    role,
+    details,
+  });
+  const whole: Named = { field: "card-expiry", format: "mm/yy" };
+  const month: Named = { field: "card-expiry", part: "month", format: "mm" };
+  const year: Named = { field: "card-expiry", part: "year", format: "yy" };
+  const code: Named = { field: "card-code" };
+
+  it("is one whole expiry date and one security code of the top page", () => {
+    expect(cardVerificationForm([top(whole, code)])).toBe(true);
+    expect(cardVerificationForm([top(code, whole)])).toBe(true);
+    expect(cardVerificationForm([top(month, year, code)])).toBe(true);
+    // It is no complete payment form, and a payment form is no verification.
+    expect(cardFormComplete([top(whole, code)])).toBe(false);
+  });
+
+  it("is none without both, or with a part missing or named twice", () => {
+    // A shop's step that asks for a saved card's code alone never qualifies.
+    expect(cardVerificationForm([top(code)])).toBe(false);
+    expect(cardVerificationForm([top(whole)])).toBe(false);
+    expect(cardVerificationForm([top(month, code)])).toBe(false);
+    expect(cardVerificationForm([top(month, month, code)])).toBe(false);
+    expect(cardVerificationForm([top(month, year, year, code)])).toBe(false);
+    expect(cardVerificationForm([top(whole, whole, code)])).toBe(false);
+    expect(cardVerificationForm([top(whole, code, code)])).toBe(false);
+    expect(cardVerificationForm([top()])).toBe(false);
+    expect(cardVerificationForm([])).toBe(false);
+  });
+
+  it("is none when any other card detail is asked for", () => {
+    const others: Named[] = [
+      { field: "card-number" },
+      { field: "card-number", part: 1 },
+      { field: "card-name" },
+      { field: "card-brand" },
+    ];
+    for (const other of others)
+      expect(cardVerificationForm([top(whole, code, other)]), other.field).toBe(false);
+  });
+
+  it("is none beside a payment service's or an unclear frame, or a frame's own card input", () => {
+    expect(cardVerificationForm([top(whole, code), inFrame("payment-provider")])).toBe(false);
+    expect(cardVerificationForm([top(whole, code), inFrame("unclear")])).toBe(false);
+    expect(cardVerificationForm([top(whole, code), inFrame("same-site", code)])).toBe(false);
+    expect(cardVerificationForm([top(whole), inFrame("same-site", code)])).toBe(false);
+    expect(cardVerificationForm([inFrame("same-site", whole, code)])).toBe(false);
+    expect(
+      cardVerificationForm([top(whole, code), inFrame("unrelated"), inFrame("same-site")]),
+    ).toBe(true);
   });
 });
 

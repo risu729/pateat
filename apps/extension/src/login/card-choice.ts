@@ -144,6 +144,11 @@ export type CardShortcutHold =
   | "no-section"
   /** The page holds no card form Pateat may fill now, or a judgement still runs. */
   | "not-ready"
+  /**
+   * The page asks for a card's expiry date and security code alone (ADR 0035 amendment of
+   * 2026-12-25): the popup says for whose login the card is kept.
+   */
+  | "verification"
   /** The site's default and the card the page's digits decide differ. */
   | "conflict"
   /** No step of the order decides a card, and no card was filled on this device. */
@@ -162,6 +167,7 @@ export function shortcutCard(
 ): { card: CardChoice; by: CardChoiceSource | "last-used" } | { hold: CardShortcutHold } {
   if (!section?.documentId) return { hold: "no-section" };
   if (!section.ready || section.pending) return { hold: "not-ready" };
+  if (section.verify) return { hold: "verification" };
   if (section.conflict) return { hold: "conflict" };
   const { preselect } = section;
   const chosen = preselect && section.cards.find((card) => cardKey(card) === cardKey(preselect));

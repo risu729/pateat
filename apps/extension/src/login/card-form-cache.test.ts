@@ -7,6 +7,7 @@ import {
   coveredJudgement,
   createCardFormCache,
   descriptionSignature,
+  pageMeaning,
   frameRolesByKey,
   frameRolesIn,
   type CardFormCacheEntry,
@@ -39,6 +40,7 @@ const top = (
 ): CardFormRequest => ({ version: 1, document: "top", observation: observation(ids), frames });
 const judged = {
   outcome: "judged" as const,
+  purpose: "payment" as const,
   details: [
     { candidate: "c1", field: "card-number" as const },
     { candidate: "c2", field: "card-expiry" as const, format: "mm/yy" as const },
@@ -50,6 +52,38 @@ const judged = {
 };
 
 describe("the device's card judgements (ADR 0035 amendment of 2026-12-11)", () => {
+  it("keeps what the form asks for the card for (amendment of 2026-12-25)", () => {
+    for (const purpose of ["verification", "payment", "unclear"] as const)
+      expect(coveredJudgement(cacheEntry(top(), { ...judged, purpose }, 1), top())).toMatchObject({
+        purpose,
+      });
+  });
+
+  it("holds what a check's form asks for only while the page says it is the same", () => {
+    const page = (title: string, headings: string[], ids = ["expiry", "code"]) => ({
+      ...top(ids, []),
+      observation: { ...observation(ids), title, headings },
+    });
+    const check = {
+      outcome: "judged" as const,
+      purpose: "verification" as const,
+      details: [
+        { candidate: "c1", field: "card-expiry" as const, format: "mm/yy" as const },
+        { candidate: "c2", field: "card-code" as const },
+      ],
+    };
+    const judgedPage = page("Example Card", ["Confirm it is you"]);
+    const entry = cacheEntry(judgedPage, check, 1);
+    expect(coveredJudgement(entry, judgedPage)).toMatchObject({ purpose: "verification" });
+    // Either says another thing now: not judged.
+    expect(coveredJudgement(entry, page("Checkout", ["Confirm it is you"]))).toBeUndefined();
+    expect(coveredJudgement(entry, page("Example Card", ["Order review"]))).toBeUndefined();
+    expect(coveredJudgement(entry, page("Example Card", []))).toBeUndefined();
+    // A payment page's purpose is read nowhere, so its title costs no other call.
+    const shop = cacheEntry(page("Shop", [], ["number", "expiry"]), judged, 1);
+    expect(coveredJudgement(shop, page("Shop (2)", ["New"], ["number", "expiry"]))).toBeDefined();
+  });
+
   it("covers a description of the same inputs and frames, in its own IDs", () => {
     const entry = cacheEntry(top(), judged, 1);
     // The same page described again lists its inputs and frames in another order.
@@ -59,6 +93,8 @@ describe("the device's card judgements (ADR 0035 amendment of 2026-12-11)", () =
     );
     expect(coveredJudgement(entry, again)).toEqual({
       outcome: "judged",
+      purpose: "payment",
+      meaning: pageMeaning(top()),
       details: [
         { candidate: "c2", field: "card-number", target: { by: "id", value: "number" } },
         {

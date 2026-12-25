@@ -1,10 +1,12 @@
 import { createDefaultSettings, type LocalSettings, type VaultCatalog } from "@pateat/contracts";
 import { vi } from "vitest";
 import type { FrameArea } from "../page/frame-covered";
-import { createCardFill, type CardFillDone, type CardFillLine } from "./card-fill";
+import type { CardFillLine } from "./card-deliver";
+import { createCardFill, type CardFillDone } from "./card-fill";
 import type { CardFillInput } from "./card-fill-wire";
 import { createCardFrameReports } from "./card-form-describe";
 import type { CardDocumentState, CardTabState } from "./card-form-state";
+import type { CardVerifyHooks } from "./card-verify";
 import type { PauseState } from "./pause";
 
 // A synthetic tab for the popup's card Fill in the worker (ADR 0035 amendment of
@@ -83,6 +85,7 @@ export function state(overrides: Partial<CardTabState> = {}): CardTabState {
     trigger: "page",
     updatedAt: 1,
     pending: false,
+    verifies: false,
     documents: [
       {
         document: "top",
@@ -92,7 +95,13 @@ export function state(overrides: Partial<CardTabState> = {}): CardTabState {
         path: "/checkout",
         signature: "top",
         sends: 1,
-        judgement: { outcome: "judged", source: "call", details: [detail("holder", "card-name")] },
+        judgement: {
+          outcome: "judged",
+          source: "call",
+          purpose: "payment",
+          meaning: "00000000",
+          details: [detail("holder", "card-name")],
+        },
       },
       {
         document: "frame",
@@ -106,6 +115,8 @@ export function state(overrides: Partial<CardTabState> = {}): CardTabState {
         judgement: {
           outcome: "judged",
           source: "call",
+          purpose: "payment",
+          meaning: "00000000",
           details: [
             detail("number", "card-number"),
             detail("exp", "card-expiry", { format: "mm/yy" }),
@@ -178,6 +189,8 @@ export function setup(
     vouch?: Vouch;
     waitMs?: number;
     filled?: (done: CardFillDone) => void;
+    /** A card verification form's part (`card-verify.ts`). */
+    verify?: CardVerifyHooks;
   } = {},
 ) {
   const vaults = options.catalog ?? catalog();
@@ -188,6 +201,8 @@ export function setup(
   const reads: string[] = [];
   const got = new Map<string, unknown>();
   const sent: { documentId: string; type: string }[] = [];
+  /** The inputs each document was told to fill. */
+  const asked: CardFillInput[][] = [];
   const notes: unknown[][] = [];
   const done: CardFillDone[] = [];
   const askMasterPassword = vi.fn(async () => options.reprompt ?? "verified");
@@ -235,6 +250,7 @@ export function setup(
     uses: { all: async () => new Map(), note: async (...args) => void notes.push(args) },
     askMasterPassword,
     report: (line) => lines.push(line),
+    ...(options.verify ? { verify: options.verify } : {}),
     filled: (entry) => {
       done.push(entry);
       options.filled?.(entry);
@@ -250,6 +266,7 @@ export function setup(
         area?: FrameArea;
       };
       sent.push({ documentId: target.documentId, type: typed.type });
+      if (typed.type === "card.fill.document") asked.push(typed.inputs);
       if (typed.type === "card.fill.frame")
         return vouch(typed.frame, reportFrom, target.documentId, typed.area);
       if (typed.type !== "card.fill.document") return { ok: true };
@@ -285,15 +302,15 @@ export function setup(
       return grant.ok ? { ok: true } : { ok: false, reason: "not-authorized" };
     },
   });
-  const press = () =>
+  const press = (itemId = "card-1", documentId = "top-1") =>
     fill.handle(
       {
         version: 1,
         type: "card.fill",
         tabId: TAB,
-        documentId: "top-1",
+        documentId,
         connectionId: "personal",
-        itemId: "card-1",
+        itemId,
       },
       {} as never,
     );
@@ -304,6 +321,7 @@ export function setup(
     reads,
     got,
     sent,
+    asked,
     notes,
     done,
     askMasterPassword,

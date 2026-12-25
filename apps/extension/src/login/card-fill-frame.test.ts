@@ -40,7 +40,13 @@ const entry = (frame: CardFrameState): CardDocumentState => ({
   frame: frame.id,
   signature: "s",
   sends: 1,
-  judgement: { outcome: "judged", source: "call", details: [] },
+  judgement: {
+    outcome: "judged",
+    source: "call",
+    purpose: "payment",
+    meaning: "00000000",
+    details: [],
+  },
 });
 
 /**

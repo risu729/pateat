@@ -1,7 +1,10 @@
+import { acceptsSecret } from "../login/inputs";
 import { nearCodeHeadings } from "../observation/extract-near-text";
 import { codeFieldSource } from "./code-source";
-import { readingPage } from "./shadow";
+import { characterMember } from "./chosen-characters";
+import { queryAll, readingPage } from "./shadow";
 import { shownCodeInputs } from "./sign-in-state";
+import { writable } from "./target-state";
 import { autocompleteTokens } from "./targets";
 
 /**
@@ -10,11 +13,20 @@ import { autocompleteTokens } from "./targets";
  * of its part of the page (`nearCodeHeadings`), or that no code field shows. A dialog that
  * swaps the emailed code's page for the authenticator app's in one document and one
  * input, as Luma's does, gets another digest; digits the person types do not change it.
- * Only the digest leaves this function, never a text or a value of the page.
+ * With `plain`, as while the login follows a link the site mailed, a page with none of
+ * those is read by its first text input that a code may go in though nothing marks it as a
+ * code's, as Beem's `<input maxlength="6" placeholder="000000">` (ADR 0092 amendment of
+ * 2026-12-25). Only the digest leaves this function, never a text or a value of the page.
  */
-export async function codePageDigest(document: Document): Promise<string> {
+export async function codePageDigest(document: Document, plain = false): Promise<string> {
   const read = readingPage(() => {
-    const [field] = shownCodeInputs(document);
+    const field =
+      shownCodeInputs(document)[0] ??
+      (plain
+        ? queryAll<HTMLInputElement>(document, "input").find(
+            (input) => writable(input) && acceptsSecret(input, "otp") && !characterMember(input),
+          )
+        : undefined);
     return field ? [codeFieldSource(field) ?? "", ...nearCodeHeadings(field)] : null;
   });
   const digest = await crypto.subtle.digest(

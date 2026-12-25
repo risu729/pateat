@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { CardTabState } from "./card-form-state";
 import { cardChoices } from "./card-choice";
 import { createCardSections, orderCards } from "./card-section";
+import type { CardVerifyView } from "./card-verify";
 
 // ADR 0035 amendment of 2026-12-11: the popup's card section, made in the worker from the
 // tab's card state. Synthetic pages, labels and test card numbers only.
@@ -69,6 +70,7 @@ function state(overrides: Partial<CardTabState> = {}): CardTabState {
     trigger: "page",
     updatedAt: 1,
     pending: false,
+    verifies: false,
     documents: [
       {
         document: "top",
@@ -81,6 +83,8 @@ function state(overrides: Partial<CardTabState> = {}): CardTabState {
         judgement: {
           outcome: "judged",
           source: "call",
+          purpose: "payment",
+          meaning: "00000000",
           details: [
             { candidate: "c1", field: "card-number", target: { by: "id", value: "number" } },
             { candidate: "c2", field: "card-code", target: { by: "id", value: "cvc" } },
@@ -100,6 +104,7 @@ function setup(
     settings?: Partial<LocalSettings>;
     hints?: unknown;
     uses?: Map<string, number>;
+    verify?: CardVerifyView;
   } = {},
 ) {
   const vaults = options.catalog ?? catalog(CARDS);
@@ -122,6 +127,7 @@ function setup(
     },
     uses: { all: async () => options.uses ?? new Map(), note: async () => undefined },
     hints,
+    ...(options.verify ? { verify: async () => options.verify! } : {}),
   });
   return { section: sections.section, reads, hints };
 }
@@ -439,6 +445,8 @@ describe("the popup's card section", () => {
     split.documents[0]!.judgement = {
       outcome: "judged",
       source: "call",
+      purpose: "payment",
+      meaning: "00000000",
       details: [{ candidate: "c1", field: "card-name", target: { by: "id", value: "name" } }],
     };
     // The provider's frames come in another order than the popup names their details in.
@@ -456,6 +464,8 @@ describe("the popup's card section", () => {
         judgement: {
           outcome: "judged",
           source: "call",
+          purpose: "payment",
+          meaning: "00000000",
           details: [{ candidate: "c1", field, target: { by: "id", value: field } }],
         },
       });
@@ -551,5 +561,71 @@ describe("the popup's card section", () => {
         true,
       ),
     ).toBeUndefined();
+  });
+});
+
+describe("the section of a card verification form (ADR 0035 amendment of 2026-12-25)", () => {
+  const asks = state({
+    verifies: true,
+    complete: false,
+    documents: [
+      {
+        ...state().documents[0]!,
+        judgement: {
+          outcome: "judged",
+          source: "call",
+          purpose: "verification",
+          meaning: "00000000",
+          details: [
+            { candidate: "c1", field: "card-expiry", target: { by: "id", value: "exp" } },
+            { candidate: "c2", field: "card-code", target: { by: "id", value: "cvc" } },
+          ],
+        },
+      },
+    ],
+  });
+  const kept = { connectionId: "personal", itemId: "visa-2" };
+
+  it("lists the cards with the login a choice is kept for, reading no number", async () => {
+    const run = setup({ verify: { login: "Synthetic login" } });
+    expect(await run.section(7, asks, true)).toMatchObject({
+      ready: true,
+      verify: { login: "Synthetic login" },
+      destinations: [{ host: "shop.example.test", details: ["card-expiry", "card-code"] }],
+      cards: [{ itemId: "master-1" }, { itemId: "visa-2" }, { itemId: "visa-1" }],
+      reasons: [],
+    });
+    expect(run.reads).toEqual([]);
+    expect(run.hints).not.toHaveBeenCalled();
+  });
+
+  it("chooses the card kept for the login before a default card", async () => {
+    const run = setup({
+      verify: { login: "Synthetic login", linked: kept, filled: true },
+      settings: {
+        defaultCard: {
+          provider: "dummy",
+          server: "cloud-us",
+          userId: "synthetic-account",
+          itemId: "visa-1",
+        },
+      } as Partial<LocalSettings>,
+    });
+    expect(await run.section(7, asks, true)).toMatchObject({
+      preselect: { ...kept, by: "linked" },
+      verify: { login: "Synthetic login", linked: true, filled: true },
+    });
+  });
+
+  it("offers nothing where verification pages are off", async () => {
+    const run = setup({
+      verify: {},
+      settings: {
+        pagePermissionDefaults: { "sign-in": "auto", confirm: "off", "personal-details": "fill" },
+      },
+    });
+    expect(await run.section(7, asks, true)).toBeUndefined();
+    // A whole card form is none of them.
+    expect(await run.section(7, state(), true)).toMatchObject({ ready: true });
   });
 });

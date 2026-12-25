@@ -163,6 +163,17 @@ function hiddenQuestion(
   return name && name.length <= 200 && !namesSecretAnswer(name) ? { whole: name } : undefined;
 }
 
+/**
+ * Whether the page's card judgement names an input of `step` as a card's security code
+ * (ADR 0035 amendment of 2026-12-25): a masked one looks like a password's, and the
+ * account's password never goes into it.
+ */
+const fillsCardCode = async (rt: Runtime, work: ConfirmWork, step: Fill): Promise<boolean> =>
+  (await rt.options.cardPage?.holdsCode(
+    work.live.document,
+    step.fields.map((field) => field.target),
+  )) ?? false;
+
 // Variants are alternatives; reads and claims must stop before another can act.
 /* eslint-disable no-await-in-loop */
 export async function fillConfirmation(
@@ -209,6 +220,11 @@ export async function fillConfirmation(
       stop(!confirmCurrent(rt, work) ? "changed" : ready.success ? "not-ready" : "unreachable");
       continue;
     }
+    if (await fillsCardCode(rt, work, step)) {
+      stop("card-code");
+      continue;
+    }
+    if (!confirmCurrent(rt, work)) return stop("changed");
     if (!(await claimConfirm(rt, work, claimOf(work, recipe, index)))) return stop("claim");
     const operation: LoginOperation = {
       version: 1,

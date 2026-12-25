@@ -485,4 +485,21 @@ export type LoginRuntimeOptions = {
     item: VaultItemMetadata;
     signal: AbortSignal;
   }) => Promise<"verified" | "closed" | "unavailable">;
+  /** The card judgement of the tabs' pages (ADR 0035 amendment of 2026-12-25). */
+  cardPage?: {
+    /**
+     * Told once a login of the tab is confirmed, or a confirmation fill of it ended: a card
+     * verification form it shows may be filled now.
+     */
+    ready(tabId: number): void;
+    /**
+     * Whether one of `fields` in a document is a card's security code, so a confirmation
+     * fill puts no password there: one its card judgement names, waited for only when the
+     * input's own texts hint at a code, which it counts as when no judgement comes.
+     */
+    holdsCode(
+      document: { tabId: number; frameId: number; documentId: string },
+      fields: readonly LoginFieldTarget[],
+    ): Promise<boolean>;
+  };
 };

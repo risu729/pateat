@@ -67,7 +67,7 @@ export const protocolMock = {
   sendMessage: async (_channel: string, message: Record<string, unknown>) => {
     sent.push(message);
     if (message["type"] !== "card.fill.authorize") return { ok: true };
-    const { destinationAllowed, documentValues } = await import("./card-fill");
+    const { destinationAllowed, documentValues } = await import("./card-deliver");
     const fill = fills.get(message["fillId"] as string);
     if (!fill) return { ok: false };
     const destinations = message["destinations"] as string[];
@@ -170,8 +170,11 @@ export function cardFillPages(installer: typeof installCardFillContent) {
       });
     return {
       view,
-      /** The worker's command to fill `inputs` here, answered once the document did. */
-      async fill(inputs: CardFillInput[]) {
+      /**
+       * The worker's command to fill `inputs` here, answered once the document did: a
+       * payment form's, or a card verification form's with who asks for it.
+       */
+      async fill(inputs: CardFillInput[], mode?: "person" | "auto") {
         const fillId = crypto.randomUUID();
         fills.set(fillId, { inputs, origin, view });
         let result = (await tell({
@@ -181,6 +184,7 @@ export function cardFillPages(installer: typeof installCardFillContent) {
           origin,
           path: observedPath(pathname),
           expiresAt: Date.now() + 15_000,
+          ...(mode ? { form: "verification", mode } : { form: "payment" }),
           inputs,
         })) as CardDocumentResult;
         // Read once more once filled, its values taken back when no longer shown.

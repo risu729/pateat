@@ -249,7 +249,9 @@ Security notes:
   expiry date or PIN, as it can read a password today.
 - This ADR changes nothing about pages after a completed login: on a
   confirmation screen after the login completes, Pateat still stops at the fill
-  (decided 8).
+  (decided 8). Since 2026-12-25 a page that asks a signed-in person for a card's
+  expiry date and security code reads and writes these links
+  ([below](#amendment-2026-12-25-card-links-used-after-a-login)).
 
 ### Values split over several inputs
 
@@ -975,3 +977,27 @@ Not chosen:
 Known limit: a field named otherwise than the page words its question, as "First
 pet" for "What was your first pet called?", is not filled unless a link stores
 that question.
+
+## Amendment 2026-12-25: card links used after a login
+
+Decided by the owner (2026-12-25 12:08 UTC, "Automatic after choosing once"):
+once the person chose a card in the popup, a page that asks for the card's
+expiry date and security code after a login gets both by itself. The rules are
+in
+[ADR 0035](0035-page-kinds-per-site.md#amendment-2026-12-25-the-card-chosen-once-fills-a-card-verification-form);
+an agent chose to keep the card as this ADR's links rather than in a setting of
+its own.
+
+- The links are `card-expiry` to `card.expMonth` and `card-code` to `card.code`,
+  for the login item and the page's origin. A login's own detail fill and such a
+  page use the same two, so a card confirmed in one serves the other. Both must
+  name one card.
+- The popup writes both in one revision. As every saved link, they are not
+  written while a login is in progress (`busy`), whose policy revision the write
+  would bump: the card is filled, the popup says that the choice could not be
+  saved now, and a card kept before stays.
+- A site whose next page asks for the two values again after they were submitted
+  refused them: both links are removed as in [Refused values](#refused-values),
+  with the cause `detail-refused`.
+- Unlike a linked value filled during a login, a card with Bitwarden's re-prompt
+  is never filled by itself there.

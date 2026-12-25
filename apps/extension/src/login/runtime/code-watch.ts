@@ -4,6 +4,7 @@ import { codeWatchReplySchema } from "../wire";
 import { send, current, save } from "./attempt";
 import { watchOver } from "./attempt-state";
 import { CODE_WATCHES, WATCH_MS } from "./constants";
+import { awaitsLink, personChose } from "./sent-code";
 import { type Execution } from "./types";
 import type { Runtime } from "./state";
 
@@ -42,6 +43,9 @@ export async function watchCode(rt: Runtime, run: Execution): Promise<void> {
     await send(rt, run.live, {
       type: "login.code.watch",
       ...(watch.code ? { baseline: watch.code } : {}),
+      // Beside a mailed link the page may go on to a code by itself, whose input need name
+      // nothing (ADR 0092 amendment of 2026-12-25).
+      ...(awaitsLink(rt, run) || personChose(rt, run) ? { plain: true as const } : {}),
       timeoutMs: Math.max(0, Math.min(Math.ceil(left), WATCH_MS)),
     }).catch(() => undefined),
   );

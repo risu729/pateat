@@ -275,6 +275,15 @@ export const cardFormDetailSchema = v.pipe(
 );
 export type CardFormDetail = v.InferOutput<typeof cardFormDetailSchema>;
 
+/**
+ * What a card form asks for the card for (ADR 0035 amendment of 2026-12-25): `verification`
+ * when a card's issuer or an account the person signed in to asks for it to check who they
+ * are, `payment` when the card is charged or saved to be charged, `unclear` when the
+ * document does not tell. Only `verification` ever lets a card be filled without a press.
+ */
+export const cardPurposeSchema = v.picklist(["verification", "payment", "unclear"]);
+export type CardPurpose = v.InferOutput<typeof cardPurposeSchema>;
+
 /** Why the model named no card inputs. */
 export const cardFormAbstentionSchema = v.picklist([
   "no-card-form",
@@ -284,8 +293,8 @@ export const cardFormAbstentionSchema = v.picklist([
 ]);
 
 /**
- * The answer to a card judgement: the document's card inputs, and for a top document each
- * frame's role, which the device keeps (nothing is stored on the service); an abstention, a
+ * The answer to a card judgement: the document's card inputs, what it asks for the card
+ * for (`purpose`), and for a top document each frame's role, which the device keeps (nothing is stored on the service); an abstention, a
  * failure, or why the model was not called. A top document whose card inputs are all in
  * frames has no details of its own. One document's details need not make a card: a payment
  * service may put the number, expiry and code each in its own frame, so whether a page's
@@ -298,6 +307,7 @@ export const cardFormResultSchema = v.pipe(
       v.strictObject({
         version: v.literal(1),
         status: v.literal("judged"),
+        purpose: cardPurposeSchema,
         details: v.pipe(v.array(cardFormDetailSchema), v.maxLength(12)),
         frames: v.optional(
           v.pipe(
@@ -503,4 +513,42 @@ export function cardFormComplete(documents: readonly JudgedCardDocument[]): bool
       present.add(field);
   }
   return present.has("card-number") && (present.has("card-expiry") || present.has("card-code"));
+}
+
+/**
+ * Whether a page's judged documents show a card verification form (ADR 0035 amendment of
+ * 2026-12-25): a form that asks for the expiry date and the security code of a card the
+ * site already knows, as a card issuer's page after its login does. The top document alone
+ * names inputs, and they are exactly one whole expiry date, in one input or as its month
+ * and year ({@link detailPartsFit}), and one security code: a page that asks for the code
+ * alone, as a shop's last step for a saved card does, is none, and neither is one that
+ * asks for the card's number, name or brand. A frame the judgement called the payment
+ * service or could not place, or one that names a card input of its own, makes it none.
+ * That the inputs are in one form of the document was checked with the judgement.
+ */
+export function cardVerificationForm(documents: readonly JudgedCardDocument[]): boolean {
+  const tops = documents.filter((judged) => judged.document === "top");
+  if (tops.length !== 1) return false;
+  for (const judged of documents)
+    if (
+      judged.document === "frame" &&
+      (judged.role === "payment-provider" || judged.role === "unclear" || judged.details.length > 0)
+    )
+      return false;
+  const { details } = tops[0]!;
+  const expiry = details.filter((detail) => detail.field === "card-expiry");
+  const code = details.filter((detail) => detail.field === "card-code");
+  if (code.length !== 1 || code[0]!.part !== undefined) return false;
+  if (expiry.length + code.length !== details.length) return false;
+  if (expiry.length === 1) return expiry[0]!.part === undefined;
+  return (
+    new Set(expiry.map((entry) => entry.part)).size === expiry.length &&
+    detailPartsFit(
+      "card-expiry",
+      expiry.map((entry) => ({
+        part: entry.part as "month" | "year",
+        format: entry.format as DetailPartFormat | undefined,
+      })),
+    )
+  );
 }

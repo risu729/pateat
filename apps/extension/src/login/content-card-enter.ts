@@ -20,8 +20,9 @@ import {
   type CardFillInput,
   type CardFillValue,
 } from "./card-fill-wire";
-import type { Located } from "./content-card-controls";
+import { type Located, untouched } from "./content-card-controls";
 import { inputName, type Miss, causeOf } from "./content-card-cause";
+import { watchSubmission, type SubmissionWatch } from "./content-card-submit";
 
 /** What an element held before the fill, to put back when the values are taken back. */
 type Before =
@@ -105,10 +106,13 @@ export async function enterValues(
    * itself, which fires no trusted `input`. No value is held here longer.
    */
   const touched = new Map<HTMLInputElement, string>();
-  /** Counts as edited each input touched whose value changed since. */
-  const readTouched = () => {
+  /**
+   * Counts as edited each input touched whose value changed since. An edit that begins now
+   * (`beginning`) has changed nothing yet, so its input is read again.
+   */
+  const readTouched = (beginning = false) => {
     for (const [element, before] of touched) if (element.value !== before) edited.add(element);
-    touched.clear();
+    if (!beginning) touched.clear();
   };
   /**
    * Pateat's own click on a radio button runs, whose `input` and `change` the browser
@@ -196,6 +200,12 @@ export async function enterValues(
         : edited.has(entry.element) || !entry.element.isConnected,
     );
   };
+  /** Whether the person edited any element filled. */
+  const editedAny = (beginning?: boolean) => {
+    readTouched(beginning);
+    return filled.some((entry) => entry.kind !== "radios" && edited.has(entry.element));
+  };
+  const auto = command.form === "verification" && command.mode === "auto";
   try {
     for (const [at, value] of values.entries()) {
       if (value === null) continue;
@@ -206,6 +216,8 @@ export async function enterValues(
       if (filled.length) await nextFrame(view);
       let miss = checks.differs();
       if (miss) return stopped("field-changed", miss);
+      // What the person or the page put in since is never replaced by an automatic fill.
+      if (auto && !untouched(located)) return stopped("not-empty", {});
       if (located.kind === "radios") {
         if (value.kind !== "brand") return stopped("value-unfit", "value");
         const radio = brandRadio(located.radios, value.brand);
@@ -308,7 +320,21 @@ export async function enterValues(
     const at = controls.findIndex(
       (control) => control.element === inputs[rejection?.fieldIndex ?? -1],
     );
-    watchFilled(view, command, controls, fills, { clear, unlisten, changed, settled });
+    watchFilled(view, command, controls, fills, {
+      clear,
+      unlisten,
+      changed,
+      settled,
+      submission: (end, signal) =>
+        command.form === "verification"
+          ? watchSubmission(
+              view,
+              command,
+              { controls, inputs, find, edited: editedAny, end },
+              signal,
+            )
+          : undefined,
+    });
     // The worker has the documents around a frame read its inputs once more, and takes the
     // values back (`card.fill.clear`) when they no longer show it.
     const area = checks.area?.();
@@ -332,7 +358,9 @@ export async function enterValues(
  * page's DOM changes in the document and its shadow trees, and the person's edits, are
  * read together at its next frame, so a page that changes all the time is checked at
  * most once a frame, and a quiet one not at all. A shadow tree is watched once an element
- * added holds it; one attached later to an element already in the page is not.
+ * added holds it; one attached later to an element already in the page is not. A card
+ * verification form is watched past its submission for the page's answer in place
+ * (`watchSubmission`), with its values left as they were sent.
  */
 function watchFilled(
   view: Window,
@@ -344,6 +372,8 @@ function watchFilled(
     unlisten(): void;
     changed(): "gone" | "changed" | undefined;
     settled(): boolean;
+    /** Follows the form's submission, for a card verification form only. */
+    submission(end: () => void, signal: AbortSignal): SubmissionWatch | undefined;
   },
 ) {
   const { document } = view;
@@ -388,7 +418,11 @@ function watchFilled(
     filled.unlisten();
     if (fills.get(command.fillId)?.stop === entry.stop) fills.delete(command.fillId);
   };
-  const entry: Filled = { clear: filled.clear, stop: end };
+  const submission = filled.submission(end, stop.signal);
+  const entry: Filled = {
+    clear: () => !submission?.submitted() && filled.clear(),
+    stop: end,
+  };
   fills.set(command.fillId, entry);
   /** A check is due at the page's next frame. */
   let pending = false;
@@ -400,6 +434,7 @@ function watchFilled(
   function check(): void {
     pending = false;
     if (stop.signal.aborted) return;
+    if (submission?.submitted()) return submission.read();
     const state = filled.changed();
     if (state === "changed" && filled.clear())
       void sendMessage("card", {
@@ -410,7 +445,8 @@ function watchFilled(
     if (state || filled.settled()) end();
   }
   // A submitted form carries the values the person sent; the watch ends there.
-  (form ?? document).addEventListener("submit", end, { capture: true, signal: stop.signal });
+  if (!submission)
+    (form ?? document).addEventListener("submit", end, { capture: true, signal: stop.signal });
   view.addEventListener("pagehide", end, { signal: stop.signal });
   // The person's edit, which may change no element, is read at the next frame too, also
   // in the shadow trees that hold the filled elements, whose `change` stays in them.

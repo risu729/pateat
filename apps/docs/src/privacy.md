@@ -79,15 +79,17 @@ value leaves the extension only into a login page of a site where that item may
 be used: a site that matches the item's website in your vault, or one you chose
 the item for. A personal detail from an identity or card item, such as a card
 number, which has no website, goes only into the site of the login item you
-linked it to, after you confirmed the link in the popup. A card you fill from
-the popup's **Card details** goes only into the payment page you pressed
-**Fill** on, into the inputs Pateat's AI judged to take it. Pateat refuses to
-fill when the inputs' form, or a submit button of it, would send the card
-anywhere other than over HTTPS to the page's own site or that of the payment
-frame that holds the input. Inputs outside any form, and a form whose action is
-a `javascript:` URL, get no such destination check: the page's own scripts
-decide where they send them. As with any autofill, the page's own scripts can
-read what Pateat filled.
+linked it to, after you confirmed the link in the popup. A card's expiry date
+and security code also go in by themselves on a page of that site that asks for
+those two after a login, once you chose the card there; its number never does. A
+card you fill from the popup's **Card details** goes only into the payment page
+you pressed **Fill** on, into the inputs Pateat's AI judged to take it. Pateat
+refuses to fill when the inputs' form, or a submit button of it, would send the
+card anywhere other than over HTTPS to the page's own site or that of the
+payment frame that holds the input. Inputs outside any form, and a form whose
+action is a `javascript:` URL, get no such destination check: the page's own
+scripts decide where they send them. As with any autofill, the page's own
+scripts can read what Pateat filled.
 
 ## SSO methods
 

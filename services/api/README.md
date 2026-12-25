@@ -952,7 +952,14 @@ No text of the description, a frame's included and the value of a `text`,
 (`\p{Number}`): the device hides each as `[number]`, as on a signed-in page. Any
 other body is 400.
 
-It answers 200 `{ version: 1, status: "judged", details, frames? }`, where each
+It answers 200 `{ version: 1, status: "judged", purpose, details, frames? }`.
+`purpose` says what the form asks for the card for: `verification` when an
+account the person signed in to, or the card's issuer, asks for it to check who
+they are, `payment` when the card is charged or saved to be charged, or
+`unclear`
+([ADR 0035](../../docs/adr/0035-page-kinds-per-site.md#amendment-2026-12-25-the-card-chosen-once-fills-a-card-verification-form)).
+
+Its `details` name the card inputs of the document, each one at most once; each
 detail is `{ candidate, field, format?, part? }` with `field` one of
 `card-number`, `card-expiry`, `card-code`, `card-name` and `card-brand`, `part`
 a card number's digit group from 1 (no `format`) or an expiry date's `month`

@@ -166,7 +166,7 @@ export function PagePermissionNotes() {
       </p>
       <p className="m-0">
         {t(
-          "Outside a login, Pateat fills only card forms, and only when you press Fill in the popup; Off leaves them alone. Personal details asked during a login follow the sign-in setting.",
+          "Outside a login, Pateat fills only card forms, when you press Fill in the popup. Once you chose the card there, the expiry date and security code a site asks for after a login go in by themselves. Off leaves them all alone. Personal details asked during a login follow the sign-in setting.",
         )}
       </p>
     </div>

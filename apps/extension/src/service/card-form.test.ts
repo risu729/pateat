@@ -46,6 +46,7 @@ describe("the card judgement service (ADR 0035 amendment of 2026-12-11)", () => 
       result: {
         version: 1,
         status: "judged",
+        purpose: "payment",
         details: [],
         frames: [{ frame: "frame:1", role: "payment-provider" }],
       },
@@ -53,6 +54,7 @@ describe("the card judgement service (ADR 0035 amendment of 2026-12-11)", () => 
     });
     expect(await cards.judge(request)).toEqual({
       outcome: "judged",
+      purpose: "payment",
       details: [],
       frames: [{ frame: "frame:1", role: "payment-provider" }],
     });
@@ -84,6 +86,7 @@ describe("the card judgement service (ADR 0035 amendment of 2026-12-11)", () => 
       result: {
         version: 1,
         status: "judged",
+        purpose: "payment",
         details: [...details],
         ...(frames ? { frames: [...frames] } : {}),
       },
@@ -104,6 +107,7 @@ describe("the card judgement service (ADR 0035 amendment of 2026-12-11)", () => 
         result: {
           version: 1,
           status: "judged",
+          purpose: "payment",
           details: [{ candidate: "c1", field: "card-code" }],
           ...(frames ? { frames } : {}),
         },
@@ -111,6 +115,7 @@ describe("the card judgement service (ADR 0035 amendment of 2026-12-11)", () => 
       }).cards.judge(inFrame);
     expect(await answer()).toEqual({
       outcome: "judged",
+      purpose: "payment",
       details: [{ candidate: "c1", field: "card-code" }],
     });
     expect(await answer([{ frame: "frame:1", role: "payment-provider" }])).toEqual({

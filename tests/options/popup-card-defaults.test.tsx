@@ -69,6 +69,7 @@ function cardClient(
       filled: [{ host: "pay.shop.example", details: ["card-number"] }],
     }),
     setDefault: vi.fn<CardClient["setDefault"]>().mockResolvedValue({ ok: true }),
+    unlink: vi.fn<CardClient["unlink"]>().mockResolvedValue({ ok: true }),
   };
 }
 

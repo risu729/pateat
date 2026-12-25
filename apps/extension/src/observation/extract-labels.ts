@@ -67,10 +67,19 @@ export function fieldDescription(
   return text === label ? undefined : text;
 }
 
-/** True for an element that belongs to another control: a control or its `<label for>`. */
+/**
+ * True for an element that belongs to another control: a control or its `<label for>`. A
+ * label whose `for` names nothing on the page belongs to none, as Beem's
+ * `<label for="mobile-verify">6-digit code</label>` before an input without an `id`.
+ */
 function otherControl(node: Element, element: Element): boolean {
   const labelsOther = (label: Element) =>
-    label instanceof HTMLLabelElement && label.htmlFor !== "" && label.control !== element;
+    label instanceof HTMLLabelElement &&
+    label.htmlFor !== "" &&
+    label.control !== element &&
+    // One whose `for` names an element that takes no label, as a widget's or a hidden input's,
+    // is still that element's.
+    (label.control !== null || treeOf(label).getElementById(label.htmlFor) !== null);
   return (
     Element.prototype.matches.call(node, controls) ||
     labelsOther(node) ||

@@ -84,10 +84,11 @@ describe("a page Pateat does not fill (ADR 0035)", () => {
         },
       ]),
     );
-    // Nothing of the page's text or values is sent. The page's token is left out, as a
-    // random id can contain any of the digits.
+    // Nothing of the page's text or values is sent. The page's token and address are left
+    // out, as a random id, which the runner's address has too, can contain any of the digits.
     const token = String(sent[0]?.["token"]);
-    expect(JSON.stringify(sent).replaceAll(token, "")).not.toMatch(/1,200|9999|Confirm/u);
+    const told = JSON.stringify(sent).replaceAll(token, "").replaceAll(location.href, "");
+    expect(told).not.toMatch(/1,200|9999|Confirm/u);
   });
 
   it("reports its first step once all of it shows, with no amount outside the step's form", async () => {

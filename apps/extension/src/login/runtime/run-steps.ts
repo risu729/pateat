@@ -60,6 +60,7 @@ import {
   mayLeadToFirstCode,
   registerSentCode,
 } from "./sent-code-register";
+import { widenSentLink } from "./sent-link";
 import { readOperator } from "./site-operator";
 import { expire, readStepValues, type StepSecrets } from "./step-values";
 import { deliverStep, type MeasuredNext } from "./step-delivery";
@@ -170,8 +171,12 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
   // 2026-11-17), its baseline dropped first so the next ask takes the page as it is then.
   const changed = changedHere(run);
   if (changed) await readChangedCode(rt, run);
-  // Before the page of a code whose address the person chose settles and is read, they may
-  // type and submit it themselves (ADR 0092 amendment of 2026-12-24).
+  if (!current(rt, run)) return;
+  // The page reads on meanwhile: the wait it may need then is awaited there.
+  if (changed || routed) void widenSentLink(rt, run, changed);
+  // Before the page of a code whose address the person chose, or of one after a mailed link,
+  // settles and is read, they may type and submit it themselves (ADR 0092 amendments of
+  // 2026-12-24 and 2026-12-25).
   watchPersonsTyping(rt, run);
   if (run.metadata.state === "watching") {
     await watchPage(rt, run, routed || described || changed);

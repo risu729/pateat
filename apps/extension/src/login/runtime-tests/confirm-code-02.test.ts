@@ -219,6 +219,24 @@ describe("what a wait for a code after the login gives way to", () => {
     expect(waits.registerCodeWait).not.toHaveBeenCalled();
   });
 
+  it("holds an automatic card fill off while it types the code", async () => {
+    const { h, reports, come } = await signedIn();
+    const verify = page(h, "verify", "/verify");
+    await verify.announce();
+    await verify.field();
+    await vi.waitFor(() => expect(waitReports(reports)).toEqual(["registered confirm-field"]));
+    const found = (await h.login.card.account(1, `${origin}/verify`))!;
+    expect(h.login.card.free(1, "verify", found)).toBe(true);
+    const held = Promise.withResolvers<void>();
+    fake.state.onExecute = () => held.promise;
+    await come();
+    await vi.waitFor(() => expect(typed()).toHaveLength(1));
+    expect(h.login.card.free(1, "verify", found)).toBe(false);
+    held.resolve();
+    await vi.waitFor(() => expect(waitReports(reports).at(-1)).toBe("ended filled"));
+    expect(h.login.card.free(1, "verify", found)).toBe(true);
+  });
+
   it("types in a private window too, and remembers nothing of it", async () => {
     const setup = await signedIn({}, { tab: { id: 1, incognito: true } });
     fake.state.incognito = new Set([1]);

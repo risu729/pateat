@@ -82,6 +82,7 @@ import type { Runtime } from "./state";
 import { explicitlyPicked, pagePermission, signInPermission } from "./page-permission";
 import { createRuntimeState } from "./state";
 import { moveConfirmTab } from "./confirm-state";
+import { createCardLogin } from "./card-account";
 import { trackReconnect } from "./confirm-announce";
 import type { SettingsRuntime, LoginRuntimeOptions } from "./deps";
 
@@ -182,6 +183,11 @@ export function createLoginRuntime(settings: SettingsRuntime, options: LoginRunt
       live: { url: string; incognito?: boolean | undefined },
       kinds: { private?: false } = {},
     ) => pauseOf(rt, live, kinds),
+    /**
+     * Whose login a card verification form belongs to, and the card kept for it (ADR 0035
+     * amendment of 2026-12-25).
+     */
+    card: createCardLogin(rt),
     settingsChanged: (source: "synced" | "saved", cause?: SettingsChangeCause) =>
       settingsChanged(rt, source, cause),
     siteCount,

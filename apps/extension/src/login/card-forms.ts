@@ -2,6 +2,7 @@ import {
   cardFormComplete,
   cardFrameFillable,
   cardFrameFillRoles,
+  cardVerificationForm,
   getItemEligibility,
   isSiteAllowed,
   isSiteExcluded,
@@ -21,6 +22,8 @@ import {
   descriptionSignature,
   frameRolesByKey,
   frameRolesIn,
+  pageMeaning,
+  purposeStands,
   type CardFormCache,
 } from "./card-form-cache";
 import {
@@ -200,6 +203,11 @@ export function createCardForms(options: {
   cache: CardFormCache;
   tabs: CardTabStore;
   report(line: CardFormLine): void;
+  /**
+   * A look at the tab's page ended with its documents judged: a page that shows a card
+   * verification form may be filled by the card chosen for it (`card-verify.ts`).
+   */
+  judged?(tabId: number): void;
   send?: CardDescribeSend;
   /** Asks the tab's top document to report itself (`card.ask`). */
   ask?(tabId: number): Promise<unknown>;
@@ -220,6 +228,8 @@ export function createCardForms(options: {
     tab = (tabId: number) => browser.tabs.get(tabId),
   } = options;
   const runs = new Map<number, { again?: Look }>();
+  /** Whoever waits for the tab's looks to end (`judged`). */
+  const idle = new Map<number, Set<() => void>>();
   const calls = new Map<string, Promise<CardFormOutcome>>();
   const waiters = new Map<number, Set<(top: Top) => void>>();
   /**
@@ -379,10 +389,18 @@ export function createCardForms(options: {
     });
     /**
      * A document state kept as it was, shown by the frame element that shows it now, with
-     * its frames' roles in this description's IDs.
+     * its frames' roles in this description's IDs. A purpose read of a page that said it
+     * was something else (`purposeStands`) is unclear until the page is judged again.
      */
     const keep = (kept: CardDocumentState) => ({
-      entry: { ...kept, frameId: target.frameId, ...(frame ? { frame } : {}) },
+      entry: {
+        ...kept,
+        frameId: target.frameId,
+        ...(frame ? { frame } : {}),
+        ...(kept.judgement.outcome === "judged" && !purposeStands(kept.judgement, request)
+          ? { judgement: { ...kept.judgement, purpose: "unclear" as const } }
+          : {}),
+      },
       frames: kept.judgement.outcome === "judged" ? frameRolesIn(request, kept.frameRoles) : [],
     });
     const line = (fields: Omit<CardFormLine, "tabId" | "trigger" | "origin" | "document">) =>
@@ -395,7 +413,12 @@ export function createCardForms(options: {
       });
     // The page did not change in what a judgement reads of it: it is not judged again
     // (owner: judged again only when the page changes), an `unclear` frame's page included.
-    if (before?.signature === signature && stands(before.judgement)) return keep(before);
+    if (
+      before?.signature === signature &&
+      stands(before.judgement) &&
+      (before.judgement.outcome !== "judged" || purposeStands(before.judgement, request))
+    )
+      return keep(before);
     const kept = await cache.find(request.document, origin, path).catch(() => undefined);
     const covered = kept && coveredJudgement(kept, request);
     if (covered?.outcome === "abstained") {
@@ -414,7 +437,13 @@ export function createCardForms(options: {
       });
       return {
         entry: entry(
-          { outcome: "judged", source: "cache", details: covered.details },
+          {
+            outcome: "judged",
+            source: "cache",
+            purpose: covered.purpose,
+            meaning: covered.meaning,
+            details: covered.details,
+          },
           sends,
           covered.frames,
         ),
@@ -430,7 +459,7 @@ export function createCardForms(options: {
     };
     if (now() < limitedUntil) return notSent("card-form-limit");
     if (sends >= MAX_SENDS_PER_DOCUMENT) return notSent("send-limit");
-    const key = `${target.documentId} ${signature}`;
+    const key = `${target.documentId} ${signature} ${pageMeaning(request)}`;
     let call = calls.get(key);
     let made = sends;
     const startedAt = now();
@@ -463,7 +492,15 @@ export function createCardForms(options: {
         frames: frames.length,
         ms,
       });
-      return { entry: entry({ outcome: "judged", source: "call", details }, made, frames), frames };
+      const { purpose } = outcome;
+      return {
+        entry: entry(
+          { outcome: "judged", source: "call", purpose, meaning: pageMeaning(request), details },
+          made,
+          frames,
+        ),
+        frames,
+      };
     }
     if (outcome.outcome === "abstained") {
       void cache.store(cacheEntry(request, outcome, now())).catch(() => undefined);
@@ -524,18 +561,31 @@ export function createCardForms(options: {
     });
   }
 
-  /** Whether the documents judged so far make one card form (`cardFormComplete`). */
-  function complete(documents: readonly CardDocumentState[], frames: readonly CardFrameState[]) {
-    return cardFormComplete(
-      documents.flatMap((entry): JudgedCardDocument[] => {
-        if (entry.judgement.outcome !== "judged") return [];
-        const { details } = entry.judgement;
-        if (entry.document === "top") return [{ document: "top", details }];
-        const role = frames.find((frame) => frame.id === entry.frame)?.role;
-        return [{ document: "frame", role, details }];
-      }),
-    );
-  }
+  /** The documents judged so far, each frame's with the role it is filled by. */
+  const judgedDocuments = (
+    documents: readonly CardDocumentState[],
+    frames: readonly CardFrameState[],
+  ) =>
+    documents.flatMap((entry): JudgedCardDocument[] => {
+      if (entry.judgement.outcome !== "judged") return [];
+      const { details } = entry.judgement;
+      if (entry.document === "top") return [{ document: "top", details }];
+      const role = frames.find((frame) => frame.id === entry.frame)?.role;
+      return [{ document: "frame", role, details }];
+    });
+
+  /**
+   * Whether the page shows a card verification form (`cardVerificationForm`): with every
+   * frame its judgement named, whether or not the frame's own document was judged, as a
+   * payment service's frame that holds nothing yet still makes the page none.
+   */
+  const verifies = (documents: readonly CardDocumentState[], frames: readonly CardFrameState[]) =>
+    cardVerificationForm([
+      ...judgedDocuments(documents, frames),
+      ...frames.flatMap(({ judged, role }): JudgedCardDocument[] =>
+        [judged, role].map((named) => ({ document: "frame", role: named, details: [] })),
+      ),
+    ]);
 
   /** One look at the tab's page: what is sent, and the state it leaves for the popup. */
   async function evaluate(tabId: number, known: Top | undefined, trigger: CardTrigger) {
@@ -555,6 +605,7 @@ export function createCardForms(options: {
       documents: [],
       frames: [],
       complete: false,
+      verifies: false,
     };
     const publish = async (change: Partial<CardTabState>) => {
       state = { ...state, ...change, updatedAt: now() };
@@ -700,7 +751,7 @@ export function createCardForms(options: {
       }),
     );
     const all = [...documents.values()];
-    const done = complete(all, frames);
+    const done = cardFormComplete(judgedDocuments(all, frames));
     options.report({
       tabId,
       trigger,
@@ -711,7 +762,14 @@ export function createCardForms(options: {
       frames: frames.filter((frame) => frame.fillable).length,
       complete: done,
     });
-    await publish({ documents: all, frames, pending: false, complete: done });
+    await publish({
+      documents: all,
+      frames,
+      pending: false,
+      complete: done,
+      verifies: verifies(all, frames),
+    });
+    if (epochs.get(tabId) === epoch) options.judged?.(tabId);
   }
 
   /**
@@ -753,6 +811,9 @@ export function createCardForms(options: {
         } finally {
           runs.delete(tabId);
           for (const waiter of next?.waiters ?? []) waiter();
+          const waiting = idle.get(tabId);
+          idle.delete(tabId);
+          for (const waiter of waiting ?? []) waiter();
         }
       })();
     });
@@ -815,9 +876,41 @@ export function createCardForms(options: {
     /**
      * The tab's state for the page it shows now, only when it is of the top document
      * `documentId`, as the fill is to read it: a state another document of the same URL
-     * left, as before a reload, is none.
+     * left, as before a reload, is none. Without one, whichever it is of.
      */
-    state: (tabId: number, documentId: string) => current(tabId, documentId),
+    state: (tabId: number, documentId?: string) => current(tabId, documentId),
+    /**
+     * Settles once the looks at the document's page ended, the one that runs or, when none
+     * looked at it yet, the next: its judgement stands then, or the state says that there is
+     * none. `bound` ends the wait, as no look may come.
+     */
+    async judged(
+      document: { tabId: number; frameId: number; documentId: string },
+      bound: AbortSignal,
+    ): Promise<void> {
+      const { tabId, frameId, documentId } = document;
+      const looked = async () => {
+        if (runs.has(tabId)) return false;
+        const state = await current(tabId);
+        return (
+          state !== undefined &&
+          !runs.has(tabId) &&
+          ([...state.documents, ...state.frames].some((entry) => entry.documentId === documentId) ||
+            (frameId === 0 && state.top.documentId === documentId) ||
+            (state.blocked !== undefined && state.top.documentId === undefined))
+        );
+      };
+      while (!bound.aborted) {
+        // Heard before the state is read, so a look that ends meanwhile is not missed.
+        const { promise, resolve } = Promise.withResolvers<void>();
+        bound.addEventListener("abort", () => resolve(), { once: true });
+        idle.getOrInsertComputed(tabId, () => new Set()).add(resolve);
+        // eslint-disable-next-line no-await-in-loop -- one look after another
+        if (await looked()) return;
+        // eslint-disable-next-line no-await-in-loop
+        await promise;
+      }
+    },
     /**
      * The tab moved to another URL. When its page (the URL without its query and fragment)
      * changed, a look that runs publishes nothing, even when no state is kept yet, and the
@@ -837,6 +930,7 @@ export function createCardForms(options: {
     },
     /** The tab closed: its state goes, and a look that runs publishes nothing. */
     async tabRemoved(tabId: number): Promise<void> {
+      idle.delete(tabId);
       epochs.delete(tabId);
       pages.delete(tabId);
       outcomes.delete(tabId);

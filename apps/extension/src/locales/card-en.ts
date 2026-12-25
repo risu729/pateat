@@ -105,4 +105,38 @@ export const cardEn = {
   "Remove the default card of {{site}}": "Remove the default card of {{site}}",
   'No site has a default card. Choose one with "Use as default for this site" in the popup on a payment page.':
     'No site has a default card. Choose one with "Use as default for this site" in the popup on a payment page.',
+  "This page asks for your card's expiry date and security code.":
+    "This page asks for your card's expiry date and security code.",
+  "Next time, Pateat fills these two by itself for {{login}}. It never fills the card number or presses the button.":
+    "Next time, Pateat fills these two by itself for {{login}}. It never fills the card number or presses the button.",
+  "Filled from {{card}}": "Filled from {{card}}",
+  "Stop filling automatically": "Stop filling automatically",
+  "Stop choosing this card": "Stop choosing this card",
+  "The site asked again. Check the card in your vault, then fill.":
+    "The site asked again. Check the card in your vault, then fill.",
+  "Filled the expiry date and the security code. Check them, then press the page's button yourself.":
+    "Filled the expiry date and the security code. Check them, then press the page's button yourself.",
+  "{{filled}} {{why}}": "{{filled}} {{why}}",
+  "Pateat will ask you to choose the card here again.":
+    "Pateat will ask you to choose the card here again.",
+  "The page changed, so nothing was changed. Reopen this popup and try again.":
+    "The page changed, so nothing was changed. Reopen this popup and try again.",
+  "Pateat could not save this. It may still fill the card here. Try again.":
+    "Pateat could not save this. It may still fill the card here. Try again.",
+  "Pateat will ask again next time: it does not know which login this page belongs to.":
+    "Pateat will ask again next time: it does not know which login this page belongs to.",
+  "Pateat will ask again next time: this card is in another vault account than the login.":
+    "Pateat will ask again next time: this card is in another vault account than the login.",
+  "Pateat will ask again next time: this page may take a payment.":
+    "Pateat will ask again next time: this page may take a payment.",
+  "Pateat will ask again next time: your choice could not be saved now.":
+    "Pateat will ask again next time: your choice could not be saved now.",
+  "Pateat keeps {{card}} for next time: this card is in another vault account than the login.":
+    "Pateat keeps {{card}} for next time: this card is in another vault account than the login.",
+  "Pateat keeps {{card}} for next time: this page may take a payment.":
+    "Pateat keeps {{card}} for next time: this page may take a payment.",
+  "Pateat keeps {{card}} for next time: your choice could not be saved now.":
+    "Pateat keeps {{card}} for next time: your choice could not be saved now.",
+  "This card item has no expiry date or no security code Pateat can use.":
+    "This card item has no expiry date or no security code Pateat can use.",
 };

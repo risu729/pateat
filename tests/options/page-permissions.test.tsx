@@ -81,7 +81,7 @@ test("all three defaults are editable and confirmation scope and unavailable per
   await expect
     .element(
       page.getByText(
-        /Outside a login, Pateat fills only card forms, and only when you press Fill in the popup/,
+        /Outside a login, Pateat fills only card forms, when you press Fill in the popup\. Once you chose the card there,/,
       ),
     )
     .toBeVisible();
