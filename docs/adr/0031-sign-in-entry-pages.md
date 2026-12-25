@@ -88,6 +88,9 @@ same item matches](#amendment-2026-12-25-buttons-and-the-items-other-sites), and
 Amended on 2026-12-25 (owner, 09:39 UTC):
 [a URL that names only the site's top page counts too](#amendment-2026-12-25-a-url-that-names-only-the-top-page).
 
+Amended on 2026-12-25 (an agent's choice):
+[on a page that remembers accounts, the entry is the button for another one](#amendment-2026-12-25-a-page-that-remembers-accounts).
+
 Date: 2026-10-12
 
 ## Context
@@ -751,3 +754,54 @@ Microsoft's own logout lands was not checked.
 
 Rejected: pressing on the bare top page too. Nothing there tells a visit from a
 logout.
+
+## Amendment 2026-12-25: a page that remembers accounts
+
+An agent's choice, for [#2399](https://github.com/risu729/pateat/issues/2399).
+Signed out, `https://discord.com/login` may show "Choose an account" with the
+remembered account's display name and two buttons, "Log in" and "Add an
+account". It is no list of accounts by
+[ADR 0028](0028-account-chooser-login-pages.md): it shows no email address, and
+"Add an account" lacks the words for another account that a list by names needs.
+A recipe starts on that path, so the page was sent for its entry. The model
+answered with a list, which an entry request refuses
+(`unexpected-account-list`), and nothing was pressed.
+
+- **The entry is the control that adds or uses another account.** It opens an
+  empty form whichever account the page remembers. The control beside a
+  remembered account is never the entry, since Pateat cannot tell from a display
+  name whose account it is. A page that offers no other account has no entry.
+- **Only the entry prompt line says so**, with the sentence never to answer with
+  a list. Requests with slots and requests for a list keep their instructions.
+  The conditions and checks before and after the press stay.
+- **This is an exception to ADR 0028's
+  [one rule for a control for another account](0028-account-chooser-login-pages.md#amendment-2026-10-24-one-rule-for-a-control-for-another-account)**,
+  by which Pateat never clicks "Add another account" on a list or while another
+  account shows. There a signed-in person may be offered to add an account, and
+  a list has other controls to go on with. An entry is pressed only for a
+  visitor the model reads as signed out, and on such a page nothing else leads
+  to the vault's account.
+
+Costs and limits:
+
+- A login that the site could finish with one press on the remembered account
+  types the username and password instead. The site may keep one more remembered
+  account.
+- A signed-in page that asks for one of the person's accounts by names only,
+  beside "Add an account", looks the same. On a URL that names a page to return
+  to, only the model's reading keeps it from a press, which would sign the
+  vault's account in as one more session.
+- On a path where no recipe starts and whose URL names no page to return to,
+  such a page is still neither sent nor pressed (`no-return-target`).
+
+Measured with the paid benchmark on the new `entry` corpus (14 synthetic pages
+and the 4 entry pages of the request log), with the service's model: 10 of 18
+right in both runs before, 16 of 18 in all three runs after. The six pages that
+remember accounts went from none right to all. The two pages still counted wrong
+are from the request log and were answered the same way before. For one of them,
+which signs in with an email address behind a button, the label dates from
+before a button could be the entry, and the answer is right by today's rule.
+
+Rejected: reading such a page as a list by names. Its rule for the control for
+another account would have to take "Add an account" on every page, signed-in
+ones included.
