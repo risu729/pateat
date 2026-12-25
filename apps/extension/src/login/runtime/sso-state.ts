@@ -15,6 +15,7 @@ import {
 import type { SsoSourceRef, SsoIdpChoice, VaultSsoSource } from "../sso-vault";
 import type { Choice, LiveDocument, UnsavedChoice } from "./types";
 const KEY = "session:pateat.sso-intents.v1";
+const TRIED_KEY = "session:pateat.sso-tried.v1";
 const id = v.pipe(v.string(), v.minLength(1), v.maxLength(128));
 const journalSchema = v.strictObject({
   id,
@@ -30,6 +31,16 @@ const journalSchema = v.strictObject({
   /** The flow was still running when written: its hold begins when the journal is loaded. */
   active: v.optional(v.literal(true)),
 });
+const triedSchema = v.strictObject({
+  tabId: v.pipe(v.number(), v.safeInteger(), v.minValue(0)),
+  account: loginAccountSchema,
+  method: v.pipe(v.number(), v.safeInteger(), v.minValue(1), v.maxValue(1_000_000)),
+  at: v.pipe(v.number(), v.safeInteger(), v.minValue(0)),
+});
+/** How long after its hold ended a tab's failed SSO method keeps other ways out. */
+const TRIED_MS = 60 * 60_000;
+/** The SSO method of an account a tab's flow pressed without signing in. */
+export type TriedSso = v.InferOutput<typeof triedSchema>;
 export type SsoJournalRecord = v.InferOutput<typeof journalSchema>;
 /** The most journal records kept; the oldest interrupted holds give way first. */
 export const MAX_SSO_JOURNAL = 100;
@@ -155,9 +166,27 @@ export function createSsoState() {
   // Immutable run identities outlive parent cancellation until runtime disposal.
   const children = new Map<string, { parentId: string; account: LoginAccount }>();
   const interrupted = new Map<number, SsoJournalRecord>();
+  /**
+   * By tab, once its interrupted hold ended by itself: the automatic order may take that
+   * method again there, but no other way to sign in, since only a way the page does not
+   * offer is passed over (ADR 0085, amended 2026-12-25). A sign-in recorded in the tab, the
+   * person's own choice, the tab's end and `TRIED_MS` end it.
+   */
+  const tried = new Map<number, TriedSso>();
+  const writeTried = () =>
+    storage.setItem(TRIED_KEY, [...tried.values()].slice(-MAX_SSO_JOURNAL)).catch(() => undefined);
   let healthy = true;
   let queue = Promise.resolve();
-  const loaded = storage.getItem(KEY).then(
+  const loadedTried = storage.getItem(TRIED_KEY).then(
+    (raw) => {
+      const parsed = v.safeParse(v.array(triedSchema), raw ?? []);
+      for (const entry of parsed.success ? parsed.output : [])
+        if (!tried.has(entry.tabId)) tried.set(entry.tabId, entry);
+      return;
+    },
+    () => undefined,
+  );
+  const loadedJournal = storage.getItem(KEY).then(
     (raw) => {
       const parsed = v.safeParse(v.array(journalSchema), raw ?? []);
       if (!parsed.success) {
@@ -178,6 +207,7 @@ export function createSsoState() {
       healthy = false;
     },
   );
+  const loaded = Promise.all([loadedJournal, loadedTried]).then(() => undefined);
   const write = async () => {
     queue = queue.then(async () => {
       await loaded;
@@ -218,6 +248,23 @@ export function createSsoState() {
     pauseIntents: createSsoPauseIntents(),
     children,
     interrupted,
+    /** The method of the account's failed SSO sign-in in the tab, on any origin of its item. */
+    triedMethod(tabId: number, account: Pick<LoginAccount, "connectionId" | "itemId">) {
+      const entry = tried.get(tabId);
+      return entry &&
+        entry.account.connectionId === account.connectionId &&
+        entry.account.itemId === account.itemId &&
+        Date.now() - entry.at < TRIED_MS
+        ? entry.method
+        : undefined;
+    },
+    /** Remembers a tab's tried method, or forgets it. */
+    noteTried(tabId: number, entry?: TriedSso) {
+      if (!entry && !tried.has(tabId)) return;
+      tried.delete(tabId);
+      if (entry) tried.set(tabId, entry);
+      void writeTried();
+    },
     loaded,
     write,
     healthy: () => healthy,

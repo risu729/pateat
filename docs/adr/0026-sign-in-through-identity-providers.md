@@ -358,7 +358,10 @@ relogin counts even after the parent is cancelled.
 
 The coordinator resolves the mapping before pressing an entry. Account selection
 includes SSO-only items. Automatic method order is passkey, unsuffixed SSO, then
-password; numbered methods require an explicit choice. A current-page manual
+password; numbered methods require an explicit choice (since 2026-12-25, they
+follow `SSO` in order when the page lacks the ones before,
+[ADR 0085](0085-one-item-for-native-and-sso-login.md#amendment-2026-12-25-the-next-method-when-the-page-lacks-one)).
+A current-page manual
 request offers an explicit method choice (since 2026-11-18, except where the
 automatic order decides a mapped SSO entry the request's scope reaches:
 [ADR 0088](0088-popup-manual-login.md#amendment-2026-11-18-a-sign-in-method-choice-for-log-in-now)).

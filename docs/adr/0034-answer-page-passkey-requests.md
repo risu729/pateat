@@ -84,6 +84,11 @@ a path where no recipe starts, less than a minute after the person's own sign-in
 step in its tab, and with no login of the tab to answer it, is answered with the
 one vault passkey it names.
 
+Amended on 2026-12-25 by the owner's decision at 03:43 UTC
+([the amendment below](#amendment-a-refused-answer-is-the-persons-2026-12-25)):
+rule 6 goes back to the password only when nothing was sent to the site. A
+passkey the site refused after the answer leaves the login to the person.
+
 Date: 2026-10-12
 
 ## Context
@@ -561,3 +566,38 @@ Consequences:
 - Verified with unit tests of the passkey runtime and the login runtime, and
   with Chromium tests of the step's detection; the real site is still to be
   checked in the owner's Chrome.
+
+## Amendment: a refused answer is the person's (2026-12-25)
+
+The owner decided on 2026-12-25 (03:43 UTC) that another way to sign in follows
+only when the one before it is not on the login page, never because a sign-in
+with it failed, and that this holds for passkeys too
+([ADR 0085](0085-one-item-for-native-and-sso-login.md#amendment-2026-12-25-the-next-method-when-the-page-lacks-one)).
+
+- **After an answer.** When the recipe's rejection shows after Pateat's answer,
+  or the start page's sign-in form still shows fifteen seconds after it, that is
+  a failure shown
+  ([ADR 0029](0029-local-sign-in-state.md#amendment-a-failure-sign-no-longer-ends-the-login-2026-12-25)):
+  the login is only watched, and the tab's next page asks for an account, which
+  it fills once without pressing. Nothing signs in by itself, with the password,
+  an SSO method or the passkey again. The log's `login.attempt` names why as its
+  `reason`: `sign-in-rejected` or `sign-in-shown`, which are no longer a
+  `routeChange`.
+- **After an answer outside a login.** The same holds for a passkey Pateat
+  returned to a page no login of the tab ran on: from the end of its fifteen
+  seconds until ten minutes after the answer, a sign-in form on that page gets
+  no account name, password, passkey or SSO method by itself
+  (`passkeyAnsweredOn`). A later step, such as a one-time code, is still filled
+  then. After the ten minutes, a form there may be a new sign-in, as after a
+  logout in place.
+- **Not covered.** The tab's next page after such an answer still logs in by
+  itself, as before: nothing tells a refused passkey from a sign-in that worked
+  and was logged out again, or one that needs a password too.
+- **Before an answer.** When no request came, it went away, or the item's
+  passkey could not answer it, nothing was sent, and the login still goes on as
+  rule 6 says.
+- The waits of rule 6 after an answer are unchanged.
+
+**Consequence.** On a site that takes the passkey but whose page still shows its
+form after fifteen seconds, the password no longer goes in by itself; the person
+signs in or presses **Log in now**.

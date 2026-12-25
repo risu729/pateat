@@ -205,3 +205,60 @@ export function labeledEntry<Entry extends { label: string }>(
     ? undefined
     : named[0];
 }
+
+/** Words that make a control a way to sign in, whatever else it says. */
+const SIGNS_IN =
+  /\b(?:sign(?:ing)?[ -]?in|log(?:ging)?[ -]?(?:in|on)|continue|authenticate|oauth2?|sso|anmelden|einloggen|connecter|connexion|iniciar sesi[oó]n|entrar|accedi|inloggen)\b|ログイン|サインイン|ログオン|続ける|続行|連携|登录|登入|로그인/iu;
+/** Words of a control that registers, unless it says that it signs in too. */
+const REGISTERS = /\b(?:sign[ -]?up|register|create)\b|登録|作成/iu;
+/** Words of a control that informs or leads elsewhere, whatever else it says. */
+const INFORMS =
+  /\b(?:terms|policy|privacy|help|learn|forgot|download|get it on|play|store|maps|reviews|follow|share)\b|規約|ポリシー|ヘルプ|忘れ|ダウンロード/iu;
+
+/**
+ * What a control's text, or how it is named inside, says of the provider (`idp`'s names, or
+ * the bracket `label` of the item's own method): it `offers` to sign in with it, as
+ * "Continue with Google", 「Googleでログイン」 or `btnGoogleLogin`; it only `names` it, as
+ * "Google" or words this does not know; or nothing, as "Get it on Google Play", "Sign up
+ * with Google" or any text without the name. A name of one or two letters, as `X`, counts
+ * only beside words of a sign-in: an `X` alone closes a dialog.
+ */
+export function signInOffer(
+  text: string,
+  label: string,
+  idp: IdpNames | undefined,
+): "offers" | "names" | undefined {
+  const plain = text.normalize("NFKC");
+  // `btnGoogleLogin` holds three words, "GitHub" one.
+  return wordsOffer(plain, label, idp) ?? wordsOffer(casedWords(plain), casedWords(label), idp);
+}
+const casedWords = (text: string) => text.replaceAll(/(\p{Ll})(\p{Lu})/gu, "$1 $2");
+function wordsOffer(spaced: string, label: string, idp: IdpNames | undefined) {
+  const words = scriptWords(spaced);
+  const signsIn = SIGNS_IN.test(words.join(" ")) || SIGNS_IN.test(spaced);
+  // Japanese writes the name and what follows as one word.
+  const japanese = joinedJapanese(label);
+  const at = (name: string[]) =>
+    words.findIndex((_, start) => name.every((word, place) => words[start + place] === word));
+  const name = [labelWords(label), scriptWords(label), ...(idp?.names ?? [])].find(
+    (entry) => entry.length > 0 && (signsIn || entry.join("").length >= NAME_MIN) && at(entry) >= 0,
+  );
+  if (
+    !name &&
+    !(japanese && joinedWords(spaced).includes(japanese)) &&
+    !(signsIn && words.some((word) => idp?.labels.some((entry) => prefixed(word, entry))))
+  )
+    return undefined;
+  // What it says beside the name: "Google Play Games" as the provider's own name says nothing.
+  const beside = name
+    ? words.toSpliced(at(name), name.length).join(" ")
+    : spaced.replaceAll(label.normalize("NFKC"), " ");
+  const informs = INFORMS.test(beside);
+  if (!signsIn) return informs || REGISTERS.test(beside) ? undefined : ("names" as const);
+  // "Continue with Google. By continuing you agree to our Terms" may do either.
+  return informs ? ("names" as const) : ("offers" as const);
+}
+const joinedWords = (text: string) => labelWords(text).join("");
+/** A label with Japanese in it as one run of letters, or nothing for any other. */
+const joinedJapanese = (label: string) =>
+  new RegExp(JAPANESE, "u").test(label) ? joinedWords(label) : undefined;

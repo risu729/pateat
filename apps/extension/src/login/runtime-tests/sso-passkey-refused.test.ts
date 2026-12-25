@@ -17,7 +17,7 @@ const io = vi.hoisted(() => ({
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
 vi.mock("wxt/utils/storage", () => ({ storage: io }));
 const { createRuntimeState } = await import("../runtime/state");
-const { fallBack } = await import("../runtime/passkey");
+const { fallBack, refusedAnswer } = await import("../runtime/passkey");
 const { bindNativeChoice, ssoAfterPasskey } = await import("../runtime/sso/passkey-refused");
 const { createLoginBadge, memoryBadgeStorage } = await import("../badge");
 const rp = "https://rp.example.test";
@@ -124,8 +124,8 @@ beforeEach(() => {
   fake.state.onReconnect = undefined;
 });
 
-describe("a passkey the site refused after the SSO method chooser picked it (ADR 0085)", () => {
-  it.each(["answer-failed", "sign-in-rejected", "sign-in-shown", "request-missing"] as const)(
+describe("a passkey the SSO method chooser picked that did not sign in (ADR 0085)", () => {
+  it.each(["answer-failed", "request-missing"] as const)(
     "goes back to the chooser without the passkey instead of the password (%s)",
     async (cause) => {
       const h = harness();
@@ -140,6 +140,34 @@ describe("a passkey the site refused after the SSO method chooser picked it (ADR
       expect(h.rt.sso.native.has(7)).toBe(false);
       expect(h.rt.sso.passkeyRefused.get(7)).toEqual(account);
       expect(fake.state.reconnects).toEqual([{ tabId: 7, frameId: 0, documentId: "rp-document" }]);
+    },
+  );
+  it.each(["sign-in-rejected", "sign-in-shown"] as const)(
+    "leaves the login to the person once the site refused the answer (%s)",
+    async (cause) => {
+      const h = harness();
+      await Promise.all([h.rt.sso.loaded, h.rt.confirmFill.loaded]);
+      h.run.metadata = {
+        ...h.run.metadata,
+        state: "awaiting-result",
+        operationId: "answer",
+        operationKind: "click",
+        operationEffect: "submit",
+        usedOperationIds: ["answer"],
+        submissions: 1,
+      };
+      await refusedAnswer(h.rt, h.run, cause);
+      // Neither another method nor the password follows a login that failed.
+      expect(h.run.metadata).toMatchObject({
+        route: "passkey",
+        outcome: "unknown-submit",
+        failureShown: true,
+      });
+      expect(h.rt.attempts.get(7)).toBe(h.run);
+      expect(executed()).toEqual([]);
+      expect(h.fields).not.toHaveBeenCalled();
+      expect(h.rt.sso.passkeyRefused.size).toBe(0);
+      expect(fake.state.reconnects).toEqual([]);
     },
   );
   it("leaves a passkey login the chooser did not pick to the password fallback", async () => {
@@ -188,7 +216,7 @@ describe("a passkey the site refused after the SSO method chooser picked it (ADR
     expect(h.rt.attempts.get(7)).toBe(h.run);
     expect(h.rt.sso.passkeyRefused.size).toBe(0);
   });
-  it.each(["answer-failed", "sign-in-rejected"] as const)(
+  it.each(["answer-failed", "request-missing"] as const)(
     "stops a passkey the person picked for Log in now on an item with SSO methods (%s)",
     async (cause) => {
       const h = harness();

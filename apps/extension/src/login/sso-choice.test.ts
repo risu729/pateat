@@ -128,7 +128,7 @@ describe("local SSO method chooser", () => {
       expect(consumed).not.toHaveProperty("picked");
     },
   );
-  it("keeps a numbered alternative explicit and never silently chooses it", async () => {
+  it("chooses an item's only method by itself whatever its number", async () => {
     const h = start([
       { method: { number: 2 }, automatic: false, form: "bracket", label: "Alternative" },
     ]);
@@ -136,18 +136,14 @@ describe("local SSO method chooser", () => {
     await h.choose("mapping", 2);
     const pending = await h.request({
       automatic: true,
-      native: { passkey: false, password: false },
+      native: { passkey: false, password: true },
     });
-    let settled = false;
-    void pending.result.finally(() => {
-      settled = true;
-      return undefined;
+    const answer = await pending.result;
+    if (!answer.ok) throw new Error(answer.reason);
+    expect(await h.controller.consume(answer.choiceId)).toMatchObject({
+      ok: true,
+      selection: { kind: "sso", source: { method: { number: 2 } } },
     });
-    await Promise.resolve();
-    expect(settled).toBe(false);
-    expect((await h.offer()).methods.map((entry) => entry.method.number)).toEqual([2]);
-    expect(await h.choose("sso", 2)).toEqual({ ok: true });
-    expect((await pending.result).ok).toBe(true);
   });
   it("never falls back by itself while the preferred method is unresolved, but allows an explicit native route", async () => {
     const h = start();

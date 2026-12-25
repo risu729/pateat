@@ -4,6 +4,7 @@ import {
   labeledEntry,
   labelNamesIdp,
   labelWords,
+  signInOffer,
   signsInWithIdp,
 } from "./sso-entry-label";
 
@@ -215,5 +216,59 @@ describe("a broker page's entry that names the mapped IdP", () => {
         expect(labeledEntry([{ label }], jre)).toBeUndefined();
       },
     );
+  });
+});
+
+describe("signInOffer", () => {
+  const google = names("https://accounts.google.com", "Google", []);
+  it.each([
+    ["Continue with Google", "Google"],
+    ["Sign in with Google", "Google"],
+    ["Sign in with Google (opens in new window)", "Google"],
+    ["Mit Google anmelden", "Google"],
+    ["Se connecter avec Google", "Google"],
+    ["使用 Google 登录", "Google"],
+    ["Googleでログイン", "Google"],
+    ["Google で続ける", "Google"],
+    ["btnGoogleLogin", "Google"],
+    ["Continue with GitHub", "GitHub"],
+    ["Continue with Google Play Games", "Google Play Games"],
+    ["Continue with Epic Games Store", "Epic Games Store"],
+    ["btnGitHubLogin", "GitHub"],
+    ["Sign up or sign in with Google", "Google"],
+    ["Sign in with X", "X"],
+    ["LINEでログイン", "LINE"],
+    ["ヤフーでログイン", "ヤフー"],
+  ])("%j offers %s", (text, label) => {
+    expect(signInOffer(text, label, undefined)).toBe("offers");
+  });
+  it.each([
+    ["Google", "Google"],
+    ["btn-google-icon", "Google"],
+    ["Google logo", "Google"],
+    ["Enter with Steam", "Steam"],
+    ["Continue with Google. By continuing you agree to the Terms", "Google"],
+    ["Googleでログイン（利用規約に同意）", "Google"],
+    ["ヤフー", "ヤフー"],
+  ])("%j only names %s", (text, label) => {
+    expect(signInOffer(text, label, undefined)).toBe("names");
+  });
+  it.each([
+    ["Get it on Google Play", "Google"],
+    ["Google Privacy Policy", "Google"],
+    ["Sign up with Google", "Google"],
+    ["Googleで新規登録", "Google"],
+    ["X", "X"],
+    ["online", "LINE"],
+    ["Online login", "LINE"],
+    ["Sign in with Apple", "Google"],
+    ["Log in", "Google"],
+    ["ヤフーの規約", "ヤフー"],
+  ])("%j says nothing of %s", (text, label) => {
+    expect(signInOffer(text, label, undefined)).toBeUndefined();
+  });
+  it("knows the provider by its mapped account's names", () => {
+    expect(signInOffer("Continue with Google", "Work", google)).toBe("offers");
+    expect(signInOffer("Continue with Steam", "Work", google)).toBeUndefined();
   });
 });

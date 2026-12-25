@@ -171,6 +171,13 @@ export async function ssoVaultChanged(
     else work.saved = saved;
   }
 }
+/** The ends of `beginSso` before any press where nothing found an entry on the page. */
+const noEntry: ReadonlySet<string> = new Set([
+  "sso-observation-unavailable",
+  "sso-observation-private",
+  "sso-generation-refused",
+  "sso-entry-unresolved",
+]);
 export async function beginSso(
   rt: Runtime,
   ctx: AdmitContext,
@@ -181,6 +188,12 @@ export async function beginSso(
   observed?: { target: LoginTarget; label: string; labeled?: true },
   /** What the item holds and why the chooser took this method (ADR 0055, amended 2026-11-18). */
   methods?: { held: readonly LoginMethod[]; marks: MethodMarks },
+  /**
+   * The page shows no certain button of this method (`waysOnPage`): the service looks for one
+   * named in other words, and the automatic order goes on when there is none, or when the
+   * service cannot look, as after its one call per page and window.
+   */
+  absent = false,
 ) {
   await rt.sso.loaded;
   if (
@@ -385,7 +398,14 @@ export async function beginSso(
       throw new Error(work.stopReason ?? "sso-entry-stopped");
     return { ok: false as const, reason: "sso-in-progress" };
   } catch (error) {
-    cancelSso(rt, ctx.document.tabId, error instanceof Error ? error.message : "sso-stopped");
+    const stopped = error instanceof Error ? error.message : "sso-stopped";
+    const reason = absent && noEntry.has(stopped) ? "sso-entry-absent" : stopped;
+    if (reason === "sso-entry-absent" && !work.ended) {
+      // Nothing was pressed: the page goes on with the item's next way to sign in.
+      cancelSso(rt, ctx.document.tabId, reason, ctx.document);
+      return { ok: false as const, reason };
+    }
+    cancelSso(rt, ctx.document.tabId, reason);
     return ctx.refuse(work.live.reason ?? "sso-stopped");
   } finally {
     work.busy = false;

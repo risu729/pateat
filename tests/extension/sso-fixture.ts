@@ -24,6 +24,7 @@ import type { RedirectHops } from "./sso-redirect-server";
 
 export { items, origins };
 export const idpRecipeId = "synthetic-idp-native";
+const secondRecipeId = "synthetic-second-idp-native";
 export type SsoScenario =
   | "return"
   | "idp-complete"
@@ -51,7 +52,9 @@ export type SsoScenario =
   | "instant-refused"
   | "identifier-first"
   | "identifier-first-in-place"
-  | "late-form";
+  | "late-form"
+  /** The item holds two providers, and the page shows only the second one's button. */
+  | "two-methods";
 export type SsoEvidence = {
   entries: number;
   posts: number;
@@ -91,6 +94,8 @@ export async function configureSso(
       : origins.idp + "/login";
   const rpLogin = () => {
     const heading = "<h1>Sign in</h1>";
+    if (scenario === "two-methods")
+      return `${heading}<a id="sso-second" href="${origins.second}/login">Continue with Second</a>`;
     const target = scenario === "new-window" ? " target=_blank" : "";
     const changed =
       scenario === "target-changed"
@@ -138,6 +143,16 @@ export async function configureSso(
     const url = new URL(route.request().url());
     const respond = (body: string) => route.fulfill({ contentType: "text/html", body: html(body) });
     if (url.origin === origins.rp && url.pathname === "/login") return respond(rpLogin());
+    if (url.origin === origins.second && url.pathname === "/login")
+      return respond(
+        '<h1>Sign in to Second</h1><form method=POST action="/session"><label>Username<input id=username name=username autocomplete=username></label><label>Password<input id=password name=password type=password autocomplete=current-password></label><button id=login>Log in</button></form>',
+      );
+    if (url.origin === origins.second && url.pathname === "/session") {
+      idpEvents.push("second:/session");
+      return respond(
+        "<script>location.replace(" + JSON.stringify(origins.rp + "/complete") + ")</script>",
+      );
+    }
     if (url.origin === origins.idp && ["/login", "/password"].includes(url.pathname)) {
       if (url.pathname === "/login") evidence.entries++;
       await idpReady;
@@ -320,7 +335,9 @@ export async function configureSso(
             ? "sso-passkey"
             : scenario === "selected-origin"
               ? "sso-sibling-uri"
-              : "sso",
+              : scenario === "two-methods"
+                ? "sso-two-methods"
+                : "sso",
     }),
   ).toMatchObject({ ok: true });
   const options = await browser.context.newPage();
@@ -332,7 +349,7 @@ export async function configureSso(
   const connection = initial.catalog.connections.find(
     (entry) => entry.id === accepted.connectionId,
   );
-  if (!connection || connection.items.length !== 3)
+  if (!connection || connection.items.length !== (scenario === "two-methods" ? 4 : 3))
     throw new Error("Synthetic SSO catalog missing");
   const identity = catalogAccount(initial.catalog, connection.id);
   const settings = useOnly(initial.snapshot.settings, initial.catalog, connection.id);
@@ -353,6 +370,21 @@ export async function configureSso(
       ],
     },
   ];
+  if (scenario === "two-methods") {
+    settings.bindings.push({
+      ...settings.bindings[0]!,
+      origin: origins.second,
+      recipeId: secondRecipeId,
+      itemId: items.second,
+      itemName: "Second",
+    });
+    settings.ssoMappings = (["idp", "second"] as const).map((kind, index) => ({
+      ...identity,
+      itemId: items.rp,
+      method: index + 1,
+      idp: { ...identity, itemId: items[kind], origin: origins[kind] },
+    }));
+  }
   await settingsRequest(options, {
     version: 1,
     type: "settings.save",
@@ -431,7 +463,12 @@ export async function configureSso(
           {
             key: newLayoutKey(createdAt, []),
             createdAt,
-            entries: [{ label: "Example", target: { by: "id", value: "sso" } }],
+            entries: [
+              { label: "Example", target: { by: "id", value: "sso" } },
+              ...(scenario === "two-methods"
+                ? [{ label: "Second", target: { by: "id" as const, value: "sso-second" } }]
+                : []),
+            ],
           },
         ],
       },
@@ -443,6 +480,22 @@ export async function configureSso(
       origin: origins.idp,
       layouts: [toLoginLayout(native, { key: newLayoutKey(createdAt + 1, []), createdAt })],
     },
+    ...(scenario === "two-methods"
+      ? [
+          {
+            version: 1 as const,
+            id: secondRecipeId,
+            revision: 1,
+            origin: origins.second,
+            layouts: [
+              toLoginLayout(
+                { ...native, id: secondRecipeId, origin: origins.second },
+                { key: newLayoutKey(createdAt + 1, []), createdAt },
+              ),
+            ],
+          },
+        ]
+      : []),
   ];
   // The normal device recipe cache is the only recipe input. No runtime authority is injected.
   await browser.background.evaluate(

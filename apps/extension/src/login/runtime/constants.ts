@@ -97,6 +97,12 @@ export const LOGIN_SITE_WAIT_ALARM = "pateat.login-site-wait";
  * a login's own answer (ADR 0034 rule 6).
  */
 export const PASSKEY_SIGN_IN_MS = 15_000;
+/**
+ * How long after such an answer a sign-in form on the same page means that the site did not
+ * take the passkey (ADR 0034, amended 2026-12-25); later it may be a new sign-in, as after a
+ * logout in place.
+ */
+export const PASSKEY_REFUSED_MS = 10 * 60_000;
 
 export const PASSKEY_SIGNED_IN = "passkey-signed-in";
 

@@ -1,7 +1,12 @@
 import { ssoChildOn } from "./sso-scope";
 import { registerSsoChild } from "./sso-state";
 import { bindNativeChoice } from "./sso/passkey-refused";
-import { isGeneratedRecipeId, passkeyAnswersRequest, sameLoginDocument } from "@pateat/contracts";
+import {
+  isGeneratedRecipeId,
+  passkeyAnswersRequest,
+  passwordVariants,
+  sameLoginDocument,
+} from "@pateat/contracts";
 import { browser } from "wxt/browser";
 import { type ListMissReport } from "../wire";
 import { observedPath } from "../../observation/path";
@@ -19,7 +24,7 @@ import { tabAttempt, recordFor, heldForLogin, showHeld } from "./hold";
 import { endManual, manualAuthorizationCurrent } from "./manual-scope";
 import { terminal } from "./attempt-state";
 import { addAskFill, reloginLimited } from "./relogin";
-import { reviewRequests, parkedOn, retryAfterPasskey, passkeySignedInAt } from "./passkey";
+import { reviewRequests, parkedOn, retryAfterPasskey, passkeyAnsweredOn } from "./passkey";
 import { startsFor } from "./generation-scope";
 import { attachBindingReview, detachBindingReview } from "./binding-review";
 import { drive } from "./run-steps";
@@ -29,13 +34,34 @@ import {
   repairKept,
   type StartFacts,
 } from "./admit-start-policy";
-import { planStart, type PlanScope } from "./admit-plan";
+import { planStart, type AllowedPlan, type PlanScope } from "./admit-plan";
 import { refuseStart, repairStart } from "./admit-unfit";
 import { chooseOnList, type ListChoice } from "./admit-list";
 import { masterPasswordFor, startPathOf } from "./admit-ready";
 import { reportStart, resumeAttempt, startAttempt, type StartedBy } from "./admit-attempt";
 import type { Runtime } from "./state";
 import type { AdmitStartContext } from "./admit-context";
+
+/**
+ * Whether a new login of `plan` would give the site an account's identifier, password or
+ * passkey, or ask it for a sent code, rather than only fill a later step or press nothing.
+ */
+function signsInAnew(ctx: AdmitStartContext, plan: AllowedPlan): boolean {
+  if ("fillOnly" in plan || "signInFill" in plan) return false;
+  const kind = ctx.handler === undefined ? undefined : ctx.recipe.handlers?.[ctx.handler]?.kind;
+  if (kind) return kind === "passkey";
+  if (plan.route.route !== "password") return true;
+  const { variant } = plan.route;
+  const steps = passwordVariants(ctx.recipe)[variant]?.steps ?? [];
+  const from = ctx.later?.variants.get(variant)?.[0] ?? 0;
+  return steps
+    .slice(from)
+    .some(
+      (step) =>
+        step.kind === "fill" &&
+        step.fields.some(({ slot }) => slot === "username" || slot === "password"),
+    );
+}
 
 export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<Readiness> {
   const savedBefore = rt.vars.remembered;
@@ -278,14 +304,25 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
   // password page shown alone. Read here, after the admission's last wait, so an answer
   // returned while it waited counts too. A pick in the popup or an account switch still
   // logs in, and the page announces again when the answer's window ends, so a step the
-  // site shows after the passkey, such as a one-time code, is filled then.
-  const answeredAt =
-    ctx.previous || picking ? undefined : passkeySignedInAt(rt, ctx.live, ctx.siteOrigin);
-  if (answeredAt !== undefined) {
+  // site shows after the passkey, such as a one-time code, is filled then. A login that
+  // signs in again does not start there: the site did not take the passkey (ADR 0034).
+  const answered =
+    ctx.previous || picking ? undefined : passkeyAnsweredOn(rt, ctx.live, ctx.siteOrigin);
+  if (answered && (answered.waits || signsInAnew(ctx, plan))) {
     const refused = await ctx.refuse(PASSKEY_SIGNED_IN);
-    retryAfterPasskey(rt, ctx.live, answeredAt);
+    if (answered.waits) retryAfterPasskey(rt, ctx.live, answered.at);
     return refused;
   }
+
+  // An SSO sign-in of this account failed in the tab (ADR 0085, amended 2026-12-25).
+  if (
+    !ctx.previous &&
+    !picking &&
+    !manual &&
+    rt.sso.triedMethod(ctx.document.tabId, plan.account) !== undefined &&
+    signsInAnew(ctx, plan)
+  )
+    return ctx.refuse("sso-interrupted");
 
   const startedBy: StartedBy = { start, click, listMiss, typedFor };
   const { previous } = ctx;

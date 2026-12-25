@@ -35,7 +35,9 @@ export type CustomAccountVariant =
   /** The exact provider item also holds the existing synthetic FIDO2 key. */
   | "sso-passkey"
   /** The provider owns two origins; one mapping must never grant both. */
-  | "sso-sibling-uri";
+  | "sso-sibling-uri"
+  /** The site item holds `SSO` and `SSO 2`, each with its own provider. */
+  | "sso-two-methods";
 export function rawCustomAccount(
   variant: CustomAccountVariant = "unchanged",
   nowSeconds = accountNow,
@@ -44,13 +46,15 @@ export function rawCustomAccount(
     variant === "sso" ||
     variant === "sso-exact-uri" ||
     variant === "sso-passkey" ||
-    variant === "sso-sibling-uri"
+    variant === "sso-sibling-uri" ||
+    variant === "sso-two-methods"
   )
     return rawSsoAccount(
       variant === "sso-exact-uri",
       nowSeconds,
       variant === "sso-passkey",
       variant === "sso-sibling-uri",
+      variant === "sso-two-methods",
     );
   const raw = rawV1Account();
   const text =

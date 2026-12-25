@@ -30,7 +30,7 @@ import {
 } from "./attempt-state";
 import { inPlaceNext, stepTargets, markerProof } from "./steps";
 import { sampleSignedIn, notJudged, learn } from "./judge";
-import { fallBack, parkedFor, bridgeAnswer } from "./passkey";
+import { refusedAnswer, parkedFor, bridgeAnswer } from "./passkey";
 import { switchLayout, continueOn } from "./continuation";
 import { listOf, listReadiness } from "./markers";
 import { enterHandler } from "./handlers";
@@ -224,16 +224,16 @@ export async function reconcile(
   // Once a failure was seen, its element says nothing new of a later page, which may ask
   // for the code of the person's own sign-in, but it may refuse a handler entered since.
   if (rejected && !run.staleRejection && mayRunStep(run.metadata, run.metadata.stepIndex)) {
-    // A site that refused the passkey answer gets the password instead (ADR 0034).
+    // A site that refused the passkey answer is the person's (ADR 0034, amended 2026-12-25).
     if (
       effectful(run.metadata) &&
       run.metadata.settled !== true &&
       run.metadata.route === "passkey" &&
       passkeyAnswersRequest(run.recipe)
     ) {
-      // The banner still shows when the password is submitted in this document.
+      // The banner still shows while this document is watched.
       run.staleRejection = true;
-      await fallBack(rt, run, "sign-in-rejected");
+      await refusedAnswer(rt, run, "sign-in-rejected");
       return undefined;
     }
     await change(rt, run, {
@@ -344,9 +344,8 @@ export async function reconcile(
     const asksPassword = continued === "qualified";
     // After answering the page's own request, the start page's sign-in form still
     // showing on its path means the site has not signed in: it may still be exchanging
-    // the assertion in this document for a while, then the login falls back to its
-    // password variant (ADR 0034).
-    // A settled login, watched, never falls back: it only reads its later pages.
+    // the assertion in this document for a while, then the login is the person's (ADR
+    // 0034). A settled login, watched, only reads its later pages.
     if (
       !asksPassword &&
       inFlight &&
@@ -372,7 +371,7 @@ export async function reconcile(
       if (shows) {
         if (run.answeredAt !== undefined && Date.now() - run.answeredAt < REQUEST_HOLD_MS)
           return "held";
-        await fallBack(rt, run, "sign-in-shown");
+        await refusedAnswer(rt, run, "sign-in-shown");
         return undefined;
       }
     } else if (
