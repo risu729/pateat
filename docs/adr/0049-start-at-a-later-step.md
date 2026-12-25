@@ -62,7 +62,11 @@ also with the account already set in a read-only field. Amended on 2026-12-25
 (an agent's change, not confirmed by the owner;
 [#2342](https://github.com/risu729/pateat/issues/2342); local tests only):
 [no login starts by typing a password alone on a form that also asks for an identifier](#amendment-2026-12-25-a-password-alone-beside-an-empty-identifier-input),
-at a first step as at a later one.
+at a first step as at a later one. Amended on 2026-12-25 (an agent's choice, not
+confirmed by the owner; local tests only): on a page whose words or amount keep
+a login from starting at a code handler, a code sent to the person is typed by
+[ADR 0035](0035-page-kinds-per-site.md#amendment-2026-12-25-a-code-sent-to-the-person-after-the-login)
+instead, which presses nothing.
 
 Date: 2026-10-18
 
@@ -564,8 +568,9 @@ the 2026-12-19 amendment hold, with these differences:
    only in the code's form, since a payment's amount may stand above the form
    that takes its code. Nor do its title, headings, the texts at the code field
    or the button say that the code approves something other than a sign-in
-   (`codeApprovesOther`: words of a transfer, payment, order, withdrawal or a
-   changed, deleted or closed account). Nor does a login start on a path a
+   (`codeApprovesOther`: words of a transfer, payment, order, application,
+   withdrawal, incoming payment, refund, direct debit or sale, or of a changed,
+   deleted or closed account). Nor does a login start on a path a
    `confirm` recipe starts on ([ADR 0035](0035-page-kinds-per-site.md)). Points
    1 and 2 are read again just before the code goes in, and the page's other
    text inputs, words and amounts once more before the button is pressed
@@ -651,6 +656,13 @@ Consequences:
   site takes over the hold, so the end of the login before it renews nothing.
 - A code page a single-page app shows in the document a login just ended in does
   not start one.
+- Since 2026-12-25 a mailed or texted code of a page after the login is typed
+  without a login
+  ([ADR 0035](0035-page-kinds-per-site.md#amendment-2026-12-25-a-code-sent-to-the-person-after-the-login)).
+  A path with a `sent-code` handler at which a login may start stays this
+  decision's, also in a tab Pateat logged in, except where rule 2 refuses the
+  page: there that rule types the code and presses nothing, and on a page that
+  may move money only once the person presses **Fill the code**.
 
 ## Amendment 2026-12-25: a passkey page that shows the account in a read-only field
 

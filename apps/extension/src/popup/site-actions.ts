@@ -11,7 +11,7 @@ import {
 } from "../login/choice-wire";
 import { detailFillFailure, detailName, type DetailClient } from "../login/detail-wire";
 import { PAUSE_CHOICES, siteRules } from "./pause";
-import type { LinkOfferShown } from "../login/code-wait-wire";
+import type { CodeFillShown, LinkOfferShown } from "../login/code-wait-wire";
 import type { useSiteQueries } from "./site-queries";
 import type { PopupHost } from "./site-app";
 import type { DetailSource } from "./site-details";
@@ -475,6 +475,40 @@ export function createSiteActions({
       setBusy(false);
     }
   }
+  /**
+   * Fills in the code of a page that may move money, or has it filled in once it comes (ADR
+   * 0035 amendment of 2026-12-25). The press names the page the popup showed; the person sends
+   * the code themselves.
+   */
+  async function fillCode({ id }: CodeFillShown) {
+    if (tabId === undefined || busy) return;
+    setBusy(true);
+    say((translate) => translate("Filling in the code…"), "progress");
+    try {
+      const response = await choices.fillCode({ tabId, id });
+      if (!response.ok)
+        say(
+          (translate) => translate("Pateat could not fill in the code. Check the page."),
+          "error",
+        );
+      else if (response.state === "waits")
+        say(
+          (translate) => translate("Pateat will fill in the code here once it arrives."),
+          "success",
+        );
+      else
+        say(
+          (translate) =>
+            translate("Pateat filled in the code. Check the page, then send it yourself."),
+          "success",
+        );
+      await queryClient.invalidateQueries({ queryKey: ["popup", "page-status", tabId] });
+    } catch {
+      say((translate) => translate("Pateat could not fill in the code. Check the page."), "error");
+    } finally {
+      setBusy(false);
+    }
+  }
   return {
     change,
     pick,
@@ -486,5 +520,6 @@ export function createSiteActions({
     askAgain,
     stopCodeWait,
     openLinkOffer,
+    fillCode,
   };
 }

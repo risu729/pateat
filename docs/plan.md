@@ -1701,10 +1701,14 @@ still open on 2026-10-11.
     autofill is implemented (November 2026;
     [scope and limits](adr/0035-page-kinds-per-site.md#implementation-of-delivery-3)):
     only a session-backed confirmed authentication's account can fill ordinary,
-    empty, untouched fields; buttons, codes and effectful inputs remain with the
-    person. Separate session claims fence unknown deliveries and worker restart;
-    generation, manual-login concurrency, recipe and vault freshness are checked
-    independently. Independent synthetic validation and review remain required;
+    empty, untouched fields; buttons, authenticator app codes and effectful
+    inputs remain with the person. A code sent by email or SMS is typed in, with
+    nothing pressed, since 2026-12-25
+    ([amendment](adr/0035-page-kinds-per-site.md#amendment-2026-12-25-a-code-sent-to-the-person-after-the-login);
+    local tests only, not yet checked on a real site). Separate session claims
+    fence unknown deliveries and worker restart; generation, manual-login
+    concurrency, recipe and vault freshness are checked independently.
+    Independent synthetic validation and review remain required;
     installed-Chrome and real-account evidence are still open. Delivery 4,
     personal details outside a login, remains unimplemented.
 - The toolbar popup's part of synced vault policy is implemented (2026-11-12):

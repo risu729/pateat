@@ -37,15 +37,27 @@ export const linkOfferSchema = v.strictObject({
 export type LinkOfferShown = v.InferOutput<typeof linkOfferSchema>;
 
 /**
+ * The code of a page after the login that may move money (ADR 0035 amendment of 2026-12-25):
+ * Pateat types it only once the person presses **Fill the code**, which names the page's
+ * document and path by this ID, made anew for each. `arrived` once the code came.
+ */
+export const codeFillSchema = v.strictObject({
+  id: offerId,
+  arrived: v.optional(v.literal(true)),
+});
+export type CodeFillShown = v.InferOutput<typeof codeFillSchema>;
+
+/**
  * The code or link the tab's login waits for: its channel, what it brings, when the service
- * ends the wait, in epoch milliseconds by the service's clock, and a link the person is
- * asked about meanwhile.
+ * ends the wait, in epoch milliseconds by the service's clock, and a link or a
+ * code's fill the person is asked about meanwhile.
  */
 export const codeWaitShownSchema = v.strictObject({
   channel: codeWaitChannelSchema,
   kind: v.optional(codeWaitShownKindSchema),
   expires: v.pipe(v.number(), v.integer(), v.minValue(0)),
   offer: v.optional(linkOfferSchema),
+  fill: v.optional(codeFillSchema),
 });
 export type CodeWaitShown = v.InferOutput<typeof codeWaitShownSchema>;
 
@@ -60,7 +72,9 @@ export type CodeWaitShown = v.InferOutput<typeof codeWaitShownSchema>;
  * page no longer said a code was sent (`not-sent`) or changed before the code could be
  * typed (`unwatched`), the code held a letter and the page's code input takes digits only
  * (`letters`), the page a login started at came to show an amount, another field or words
- * of something other than a sign-in (`page`, ADR 0049), the person stopped the wait in the popup (`stopped`), the login's tab was
+ * of something other than a sign-in (`page`, ADR 0049), the page may move money and the
+ * person did not press **Fill the code** (`not-filled`, ADR 0035 amendment of 2026-12-25),
+ * the person stopped the wait in the popup (`stopped`), the login's tab was
  * closed before reading it (`closed`), the login had left the code's page to the person
  * and watched it (`left`, ADR 0092 amendment of 2026-12-18), or the login ended otherwise
  * before reading it, as
@@ -80,6 +94,7 @@ export const CODE_NOTICE_REASONS = [
   "unwatched",
   "letters",
   "page",
+  "not-filled",
   "stopped",
   "closed",
   "left",
@@ -113,6 +128,27 @@ export const codeWaitStopResponseSchema = v.variant("ok", [
   v.strictObject({ ok: v.literal(false), reason: v.literal("no-wait") }),
 ]);
 export type CodeWaitStopResponse = v.InferOutput<typeof codeWaitStopResponseSchema>;
+
+/**
+ * The person presses **Fill the code** for a page that may move money (ADR 0035 amendment of
+ * 2026-12-25): the code that came is typed, or one that comes to the same document and path.
+ */
+export const codeFillRequestSchema = v.strictObject({
+  version: v.literal(1),
+  type: v.literal("login.code-wait.fill"),
+  tabId,
+  id: offerId,
+});
+export type CodeFillRequest = v.InferOutput<typeof codeFillRequestSchema>;
+/**
+ * `filled` when the code is in, `waits` when it did not come yet, or nothing was typed: the
+ * page the press named is gone or changed.
+ */
+export const codeFillResponseSchema = v.variant("ok", [
+  v.strictObject({ ok: v.literal(true), state: v.picklist(["filled", "waits"]) }),
+  v.strictObject({ ok: v.literal(false), reason: v.literal("no-code") }),
+]);
+export type CodeFillResponse = v.InferOutput<typeof codeFillResponseSchema>;
 
 /**
  * The person presses **Open** or **Always open from this sender** (`always`) on a sign-in link

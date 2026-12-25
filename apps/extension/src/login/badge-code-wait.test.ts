@@ -112,6 +112,22 @@ describe("a code wait on the badge", () => {
     expect(h.view()).toMatchObject(WAITING);
   });
 
+  it("asks about a code of a page that may move money once it came (ADR 0035, 2026-12-25)", async () => {
+    const h = harness();
+    const wait = { channel: "any", expires: Date.now() + 10 * 60_000 } as const;
+    h.badge.codeWait(tabId, { ...wait, fill: {} });
+    await h.flush();
+    expect(h.view()).toMatchObject(WAITING);
+    h.badge.codeWait(tabId, { ...wait, fill: { arrived: true } });
+    await h.flush();
+    expect(h.view()).toMatchObject({
+      text: LINK_OFFER_TEXT,
+      color: "#8a5a00",
+      title:
+        "Pateat: a code arrived for a page that may move money. Click to choose whether to fill it in.",
+    });
+  });
+
   it("stands below a waiting choice and a spin, and over a pause and a result", async () => {
     const h = harness();
     h.badge.observe(failed);

@@ -211,13 +211,25 @@ logged you in to, the account whose Pateat login finished successfully in this
 same tab and browser session, never another account. A login under the sign-in
 pages' **Fill only**, where you pressed the buttons yourself, never enables it.
 **Off** leaves the page alone. Pateat fills only ordinary empty, untouched
-fields; buttons, authentication codes, software keyboards and fields that
+fields; buttons, authenticator app codes, software keyboards and fields that
 advance or submit as you type stay with you. Review the form and press its
 button yourself. Passkey re-verification stays with the browser in either mode.
 An item that asks for the master password asks again for each verification page,
 and fills that page once you enter it. If a master password window for another
 account is already open, Pateat asks for this account after it closes. If you
 close the window, Pateat leaves that page to you.
+
+When such a page asks for a code sent to you by email or SMS and Pateat is
+paired with a service that receives your messages, Pateat types the code in once
+it arrives and presses nothing: check the page and send the code yourself. The
+popup shows that Pateat waits for the code, and **Stop waiting** leaves it to
+you. If the page shows an amount, or its words name a transfer, a payment, a
+deposit, a withdrawal, an order, a purchase, an application or a sale, Pateat
+fills in the code only when you press **Fill the code** in the popup. Pateat can
+miss such words, for example in a picture or in another language, so always read
+what a code approves before you send it. Pateat can also miss the code on your
+first visit, when the site sends it before its page says so; type it yourself
+then. Codes in embedded forms, as a card payment's, stay with you.
 
 On a verification page Pateat did not log you in to, such as after you signed in
 yourself, the popup shows **Fill** instead of **Log in now** while

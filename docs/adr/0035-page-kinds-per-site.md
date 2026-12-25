@@ -25,7 +25,9 @@ has the documents around a card frame read it with Pateat's own checks when the
 browser cannot confirm the frame visible, as in the owner's Chrome; it is built.
 Their check in a real Chrome on the page of
 [#1300](https://github.com/risu729/pateat/issues/1300) is pending. Deliveries 2
-and 3 conservatively leave code inputs and software keyboards to the person.
+and 3 conservatively leave code inputs and software keyboards to the person; the
+[amendment of 2026-12-25](#amendment-2026-12-25-a-code-sent-to-the-person-after-the-login)
+has Pateat type a mailed or texted code after the login.
 Delivery 3's session scope and conservative input limits are recorded below.
 Amends [ADR 0012](0012-inference-request-log.md) (retention of evaluation rows)
 and [ADR 0024](0024-settings-profiles.md) (two more profile parts). Amended on
@@ -118,6 +120,12 @@ page is also filled automatically, pressing nothing, when only one account
 matches it at all, unless the page shows an email address or masked number of
 another account. Implemented on a branch, synthetic tests only; not yet checked
 on Reddit.
+
+Amended on 2026-12-25 by the owner (12:08 UTC,
+[below](#amendment-2026-12-25-a-code-sent-to-the-person-after-the-login)): a
+code sent by email or SMS that a page asks for after the login is typed in
+automatically and nothing is pressed; on a page that reads as a transfer or an
+order it waits for the popup's **Fill the code**. Implemented; local tests only.
 
 Date: 2026-10-12
 
@@ -595,7 +603,10 @@ decisions:
   inputs. Existing nonempty values are left alone.
 - `confirm` and `unclear` use `confirm: fill/off`. Only the current path's
   ordinary preparing fill is executable; codes, code-marked controls, software
-  keyboards, effectful inputs and clicks remain with the person. Confirmation
+  keyboards, effectful inputs and clicks remain with the person, except that a
+  code sent to the person is typed by the rule of the
+  [amendment of 2026-12-25](#amendment-2026-12-25-a-code-sent-to-the-person-after-the-login),
+  which no recipe takes part in. Confirmation
   filling neither judges, learns handlers, detects a logout, starts a login nor
   saves an account or binding. Passkey re-verification is still delegated in
   both modes.
@@ -2972,3 +2983,131 @@ The section does not count:
 - a card of a vault whose settings cannot be told;
 - a locked vault's cards. The section says `vault-locked` only when it lists
   no card at all, as before.
+
+## Amendment 2026-12-25: a code sent to the person after the login
+
+Status: decided by the owner on 2026-12-25 (12:08 UTC, decision card "how far
+Pateat handles a mailed or texted code that a page asks for after the login",
+option "Fill only, automatically": "The code goes in automatically and no button
+is pressed. A page that reads as a transfer or an order waits for the popup's
+Fill."). Implemented; local tests with synthetic pages and codes only, not
+checked on a real site. Amends
+[ADR 0092](0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-25-a-wait-that-belongs-to-no-login),
+whose waits belonged to logins only.
+
+Context: a site may ask for a code sent by email or SMS after the login is done,
+as SBI Securities does to register a device. The login's own wait has ended by
+then, and delivery 3 left every code input to the person.
+
+Everything below is an agent's choice, not confirmed by the owner. It runs on
+the device by the page's own words and inputs: no recipe, no model call and no
+site's name takes part.
+
+**Where.** In the tab's top document, with a paired service, on a page whose
+**Verification while signed in** is `fill`, on a site neither paused nor
+excluded, while no login, SSO flow or account switch runs in the tab. A code in
+a frame stays the person's, as a payment's frame cannot see the amount around
+it. A private window follows its own setting.
+
+**Whose code.** The first of these that holds, and otherwise nothing:
+
+1. the tab's confirmed login of the page's origin;
+2. the tab's confirmed login of another origin of the same registrable site,
+   when its item also matches this page, as SBI signs in on a host of its own;
+3. in a tab without a login of the origin, the account the page shows, or its
+   only matching account when the page also shows a signed-in marker or has a
+   `confirm` recipe on its path.
+
+An item that asks for the master password leaves the code to the person. When
+another document than the one the wait started in shows the field, the account
+is found anew there, and the wait ends unless it is the same item of the same
+connection.
+
+**Which field.** The page's one empty code input or split code, of at least four
+characters where the page declares a length, that Pateat can name with a target
+of its own. An authenticator app's field never counts.
+
+**When the wait starts.** The service gives a code only to a wait that stood
+before it came, so the wait starts as early as something says so:
+
+- beside the person's press of a control whose own text names a code and sending
+  it (`sendsCodeLabel`); such a press also replaces a wait still empty. Beside a
+  typed code a form's submit button counts only when its text asks for a code
+  (`asksForCodeLabel`), as 「認証コードを再送する」 does, since 「コードを送信」
+  may send the typed one;
+- beside the first press, or Enter, on a page that led to a code page before;
+- when a code field shows whose page says the code was sent.
+
+After a press the page need not say that the code was sent, but its words or its
+input must still name a one-time code. The press itself is the person's: Pateat
+neither holds nor makes it. The badge and the popup show the wait once the field
+shows. For the second case the device keeps the origin and the redacted path of
+the pages that led to a code page, at most 100, with no button or text, and none
+of a private window.
+
+**When it ends.** The code is in, the person types into the field or presses
+**Stop waiting**, the wait expires, the field's document is replaced or its path
+changes, the third later page of the tab shows no field, the tab closes or
+leaves the site, the site is paused, excluded or set to `off`, the vault no
+longer gives the item, or a login of the site starts. A change of the settings
+or the vault that leaves the page and its item alone ends nothing, also not a
+registration under way; for a page's only matching account, that account is
+looked up again and must be the same item. A field that goes away while its
+document and path stay, as when the page draws it anew, only hides the wait
+again until a field shows; a code that comes meanwhile is kept for it. From then
+on the wait ends as one the person does not see yet. A page starts one automatic
+wait per document and path; after it only a press that names sending a code, or
+a new document, starts another. Going back to a document that the browser kept
+starts none: the last 10 documents of a tab that had one are remembered until
+the tab closes. One wait stands per site in the browser: a press in another tab
+takes it over, but the first press of a leading page only while no page asks for
+its code and none came; a field that merely shows does not. None starts while a
+login of the site waits or registers its wait. A worker that restarts loses the
+wait and a code already given to it; the page then reports its field again,
+which may start a new one.
+
+**The fill.** The page, account and settings are read again. A code sent to
+another address than the item's username, or an item whose username cannot be
+read, fills nothing and leaves a notice; an address that cannot be compared, as
+an SMS's number, is filled as in a login. Pateat then types the code and does
+nothing else: no click, no Enter, and no choice whether the site remembers this
+browser. A page that submits by itself once the code is in counts as filled. No
+sender is learned, as no login's result confirms the code.
+
+**Pages that may move money.** The page shows an amount (`pageShowsAmount`), or
+its title, first-level headings, the headings and texts near the field, or a
+button beside it, name a transfer, payment, application, order, purchase,
+withdrawal, incoming payment, refund, direct debit or sale (`codeMovesMoney`).
+Words that the sign-in page of a shop, a broker or a charity says of the site
+itself, as "buy", "trade", "deposit", "donate", an exchange of a currency or an
+asset, 積立, 寄付 and 両替, count here alone, so that they refuse no login that
+starts at a code page (ADR 0049). Words of a change, as 変更, 削除 or "change",
+do not count. This is read when the field shows and again in the task that
+types. The service gives a code once, so the wait runs there too, but the code
+stays in the worker's memory, and the worker stays up (`keepAlive`), until the
+person presses **Fill the code** in the popup or the wait ends. The press is for
+that field, document and path only, and may come before the code; when the page
+then shows another field in its place, the person is asked again. Once a field
+of the wait was on such a page, each later one of the wait asks for the press
+too. A code never asked for is dropped with a notice.
+
+**Beside
+[ADR 0049](0049-start-at-a-later-step.md#amendment-2026-12-24-a-start-at-a-code-handler).**
+A path with a `sent-code` handler at which a login may start stays that login's,
+which presses the button, as the owner decided on 2026-12-24. This rule serves
+that path only when the page asks for more than a sign-in, which that login
+refuses.
+
+**Limits.**
+
+- The first visit can lose the race when no button names sending a code, as
+  「確認し手続きへ進む」 does not: the code may come before its page shows.
+- An amount shown for another reason counts as money, and words of money in an
+  image, a frame or another language are missed.
+- A code that the site sends for something else while the wait stands can be
+  taken for it.
+- A username that is no email address cannot be compared with the recipient.
+- A wait that stands on a page's only matching account ends when another
+  document shows the code's field with neither a signed-in marker nor a
+  `confirm` recipe on its path, as the account is found anew there: that code is
+  the person's.

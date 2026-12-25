@@ -52,6 +52,12 @@ cannot read it, and removing the extension deletes it.
   you picked, the sites you paused for 10 minutes or an hour, and when Pateat
   last logged in to each site, kept so that a login is not repeated or resumed
   by mistake.
+- **Pages that led to a code**: the address of up to 100 pages after a login
+  that led to a page asking for a code sent to you, without the query string and
+  with parts of the path that look like IDs, tokens or email addresses replaced
+  by `[id]`, so that Pateat waits for the code in time on your next visit. It
+  keeps no text of the page and nothing from a private window, and sends this
+  nowhere.
 - **Export files**, only when you export: Pateat saves the file where Chrome
   saves downloads. It holds what your Pateat service would keep of the settings,
   with the names of vault accounts and items, and the recipes, never vault keys
@@ -226,6 +232,9 @@ service is used only by the person who runs it. The extension sends the service:
   wait began. When nothing else tells whose code it is, a model of Cloudflare or
   Anthropic is asked whether the message names the site, from the site, the
   title, the sender, and the subject and text with every code and link hidden.
+  When a page asks for a code after the login, or when you press a button there
+  that may send one, Pateat waits in the same way but does not send the page's
+  title.
 - **Problem reports**
   ([ADR 0066](https://github.com/risu729/pateat/blob/main/docs/adr/0066-problem-lines-sent-to-the-service.md)):
   automatically, each warning and error line of the diagnostics log, and each

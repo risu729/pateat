@@ -109,7 +109,7 @@ describe("the notice of a code that came and was not typed", () => {
       "A code arrived by SMS but Pateat did not type it: you typed in the code field.",
     );
     expect(codeNoticeText({ channel: "any", reason: "spoiled" }, en)).toBe(
-      "A code arrived by email or SMS but Pateat did not type it: more than one code arrived for this login.",
+      "A code arrived by email or SMS but Pateat did not type it: more than one code arrived while Pateat waited.",
     );
     expect(codeNoticeText({ channel: "email", reason: "recipient-differs" }, ja)).toBe(
       "メールでコードが届きましたが、Pateat は入力しませんでした：このアカウントとは別の宛先に送られていました。",

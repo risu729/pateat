@@ -1,10 +1,11 @@
 import { registrableSite } from "@pateat/contracts/site";
 import { browser } from "wxt/browser";
-import { recipientFits } from "../../service/code-waits";
+import type { recipientFits } from "../../service/code-waits";
 import { observedPath } from "../../observation/path";
-import { loginUsernameFieldId, RemoteReadError } from "../vault";
+import { loginUsernameFieldId } from "../vault";
 import { readField } from "./field-read";
 import { terminal } from "./attempt-state";
+import { recipientCheck } from "./sent-recipient";
 import { allowed } from "./plan-2";
 import type { Execution } from "./types";
 import type { Runtime } from "./state";
@@ -90,19 +91,15 @@ export async function recipientOf(
   const authorized = run && (await allowed(rt, run));
   if (!authorized || scopedRun(rt, scope) !== run) return "ended";
   const fieldId = loginUsernameFieldId(authorized.connection, run.metadata.account.itemId);
-  let unread = false;
-  let username = fieldId
-    ? await readField(rt, run, {
-        account: run.metadata.account,
-        connection: authorized.connection,
-        fieldId,
-      }).catch((error: unknown) => {
-        unread = error instanceof RemoteReadError;
-        return undefined;
-      })
-    : undefined;
-  if (unread) return "unread";
-  const fits = username ? recipientFits(recipient, username) : "unknown";
-  username = "";
-  return fits;
+  return recipientCheck(
+    fieldId === undefined
+      ? undefined
+      : () =>
+          readField(rt, run, {
+            account: run.metadata.account,
+            connection: authorized.connection,
+            fieldId,
+          }),
+    recipient,
+  );
 }

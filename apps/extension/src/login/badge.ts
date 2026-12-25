@@ -8,6 +8,7 @@ import type { TFunction } from "i18next";
 import { browser } from "wxt/browser";
 import { localClock } from "../time";
 import {
+  asksPerson,
   CODE_WAIT_TEXT,
   codeWaitTitle,
   LINK_OFFER_TEXT,
@@ -147,9 +148,9 @@ export function createLoginBadge(deps: {
     const codeWait = codeWaits.get(tabId);
     if (codeWait && codeWait.expires > now())
       return {
-        text: codeWait.offer ? LINK_OFFER_TEXT : CODE_WAIT_TEXT,
-        // A link the person is asked about waits for them, as an account choice does.
-        ...(codeWait.offer ? STYLES.choice : STYLES.waiting),
+        text: asksPerson(codeWait) ? LINK_OFFER_TEXT : CODE_WAIT_TEXT,
+        // A link or a code the person is asked about waits for them, as an account choice does.
+        ...(asksPerson(codeWait) ? STYLES.choice : STYLES.waiting),
         title: codeWaitTitle(codeWait, t),
       };
     // The card shortcut's last press shows below them: a login waits on the person there.

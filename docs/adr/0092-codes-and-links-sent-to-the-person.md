@@ -122,6 +122,10 @@ site whose login page asks for the username alone, also opens the mailed link;
 see
 [the amendment below](#amendment-2026-12-25-a-mailed-link-for-an-item-with-a-password).
 
+Amended on 2026-12-25 (owner, 12:08 UTC, conditions chosen by an agent): a code
+that a page asks for after the login gets a wait that belongs to no login; see
+[the amendment below](#amendment-2026-12-25-a-wait-that-belongs-to-no-login).
+
 Amends [ADR 0027](0027-per-account-login-routes.md) (a `sent-code` handler
 beside `totp`, and a `sent` route after `password`), its
 [amendment of 2026-11-17](0027-per-account-login-routes.md#amendment-2026-11-17-where-a-code-comes-from)
@@ -2143,3 +2147,30 @@ A page judged `challenge` before this change is not judged again for its
 revision and inputs, so Beem's recipe has to be revoked once to learn the page.
 
 Tested with synthetic pages, unit tests only; not yet checked on Beem.
+
+## Amendment 2026-12-25: a wait that belongs to no login
+
+The owner decided on 2026-12-25 at 12:08 UTC that a code sent to the person that
+a page asks for after the login "goes in automatically and no button is
+pressed", and that "a page that reads as a transfer or an order waits for the
+popup's Fill". Which pages, when the wait starts and ends and what counts as
+money are in
+[ADR 0035](0035-page-kinds-per-site.md#amendment-2026-12-25-a-code-sent-to-the-person-after-the-login).
+What changes here is an agent's choice:
+
+- **The wait** is a `code` on `any` channel, registered as a login's is, with
+  the site's learned senders. It sends no page title, as a signed-in page's
+  title can name the person.
+- **It gives way to a login.** None starts while a login of the site waits or
+  its wait is being registered, and one that stands ends when a login of the
+  site starts or registers its own, as a code that fits two waits is given to
+  neither. It counts among the four waits the person does not see yet.
+- **It teaches no sender**, as no login's result confirms the code.
+- **The popup** shows it as a login's, once the page shows the code's field. On
+  a page that may move money it says "This page may move money. Pateat fills in
+  the code only if you press Fill the code." with that button below **Stop
+  waiting**, which discards a code that already came. The badge then shows `✉?`,
+  as for a link the person is asked about.
+- **The notices** no longer say "this login", as a page after one may have
+  waited, and `not-filled` is new: "its page may move money and you did not
+  press Fill the code".

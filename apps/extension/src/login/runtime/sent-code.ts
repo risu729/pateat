@@ -21,13 +21,12 @@ import {
 import { registrableSite } from "@pateat/contracts/site";
 import {
   CODE_WAIT_CLOCK_SLACK_MS,
-  recipientFits,
   type CodeWaitHandle,
   type CodeWaitKind,
   type CodeWaitResult,
 } from "../../service/code-waits";
 import { exportedSettings } from "../../service/settings-sync";
-import { loginUsernameFieldId, RemoteReadError } from "../vault";
+import { loginUsernameFieldId } from "../vault";
 import { readField } from "./field-read";
 import { SENT_CODE_WATCH_MAX_MS } from "../wire";
 import { change, current, report, send } from "./attempt";
@@ -37,6 +36,8 @@ import type { LoginReport } from "./report";
 import type { Authorized, Execution } from "./types";
 import type { Runtime } from "./state";
 import type { CodeWaitChannel } from "../code-wait-wire";
+import { recipientCheck } from "./sent-recipient";
+import type { ConfirmCodeWait } from "./confirm-code-wait";
 import { holdSentCode, type LinkOffer, type LinkOpening } from "./link-offer";
 import type { SentLinkScope } from "./link-scope";
 import {
@@ -64,7 +65,10 @@ type SentCodeLearn = {
   keywords: string[];
 };
 
-/** One login's wait, in memory only (`Runtime.sentCodes`). */
+/**
+ * One wait, a login's or that of a page after the login (`confirm`), in memory only
+ * (`Runtime.sentCodes`).
+ */
 export type SentCodeWait = {
   handle: CodeWaitHandle;
   /** The channel the wait asks for, and the login's registrable site, for the popup. */
@@ -104,6 +108,11 @@ export type SentCodeWait = {
    * amendment of 2026-12-25): the person does not see the wait until one does.
    */
   first?: true;
+  /**
+   * The wait is no login's: a page after the login asks, or may ask, for the code (ADR 0035
+   * amendment of 2026-12-25).
+   */
+  confirm?: ConfirmCodeWait;
   /** The tab the wait was registered in, whose badge shows it (ADR 0092). */
   tabId: number;
   /** Ends the held request: the login ended, or the person typed into the code input. */
@@ -392,22 +401,21 @@ export async function sentCodeValue(
     reportWait(rt, run, "ended", { reason: "unreadable", waitedMs });
     return leave("code-wait-unreadable");
   }
-  // The address the code went to is compared on the device only (owner, 2026-12-11 04:53
-  // UTC); one that cannot be compared, as an SMS's number, is the one-wait rule's.
+  // The address the code went to is compared with the item's username. One that a remote
+  // vault did not give stops the login rather than typing a code that may have gone to
+  // another address.
   const fieldId = loginUsernameFieldId(authorized.connection, run.metadata.account.itemId);
-  let username: string | undefined;
-  // An address that a remote vault did not give stops the login rather than typing a code
-  // that may have gone to another one.
-  let unread = false;
-  if (fieldId)
-    username = await readField(rt, run, {
-      account: run.metadata.account,
-      connection: authorized.connection,
-      fieldId,
-    }).catch((error: unknown) => {
-      unread = error instanceof RemoteReadError;
-      return undefined;
-    });
+  const fits = await recipientCheck(
+    fieldId === undefined
+      ? undefined
+      : () =>
+          readField(rt, run, {
+            account: run.metadata.account,
+            connection: authorized.connection,
+            fieldId,
+          }),
+    result.recipient,
+  );
   if (!current(rt, run)) {
     // Nothing types the code now: the popup is told, by the login's end when it still runs,
     // as another run of it may read the answer again, else at once.
@@ -420,14 +428,12 @@ export async function sentCodeValue(
   // The person typed in the code's inputs while the username was read: no code goes in, and
   // none teaches a sender.
   if (wait.typed || wait.stopped) return unused();
-  if (unread) {
+  if (fits === "unread") {
     noticeSentCode(rt, wait, unusedNotice(wait, result, "recipient-unread"));
     forgetResult(result);
     reportWait(rt, run, "ended", { reason: "recipient-unread", via: result.via, waitedMs });
     return leave("recipient-unread");
   }
-  const fits = username ? recipientFits(result.recipient, username) : "unknown";
-  username = "";
   if (fits === "differs") {
     noticeSentCode(rt, wait, unusedNotice(wait, result, "recipient-differs"));
     forgetResult(result);
@@ -537,6 +543,27 @@ export function forgetResult(result: CodeWaitResult): void {
   result.recipient = "";
   if (result.sender !== undefined) result.sender = "";
   delete result.keywords;
+}
+
+/**
+ * Forgets the code a page after the login held (ADR 0035 amendment of 2026-12-25), for the
+ * person's press or as its field had gone away: it was not filled, and the popup says so once.
+ */
+export function dropConfirmHeld(wait: SentCodeWait): void {
+  const { confirm } = wait;
+  if (!confirm) return;
+  clearTimeout(confirm.timer);
+  delete confirm.operation;
+  confirm.release?.();
+  const { held, field } = confirm;
+  if (!held) return;
+  delete confirm.held;
+  wait.unread = unusedNotice(
+    wait,
+    held,
+    wait.stopped ? "stopped" : wait.typed ? "typed" : field?.money ? "not-filled" : "unwatched",
+  );
+  forgetResult(held);
 }
 
 /**
@@ -673,6 +700,7 @@ export function forgetSentCode(rt: Runtime, attemptId: string, closed = false): 
   const wait = rt.sentCodes.get(attemptId);
   if (!wait) return;
   if (closed) wait.closed = true;
+  dropConfirmHeld(wait);
   showSentCode(rt, wait, false);
   rt.sentCodes.delete(attemptId);
   // A code that came and that nothing read, as after its tab closed (ADR 0092), says the
@@ -703,7 +731,8 @@ export function forgetSentCode(rt: Runtime, attemptId: string, closed = false): 
 /**
  * Drops the waits of logins that are gone or ended: neither run in a tab nor kept, not yet
  * ended, in the tabs' records, as after a path that let its login go without ending it. A
- * login that just ended by the code it typed keeps its wait until the sender is learned.
+ * login that just ended by the code it typed keeps its wait until the sender is learned. A
+ * wait of a page after the login is no login's (`confirm`).
  */
 export function sweepSentCodes(rt: Runtime): void {
   if (!rt.sentCodes.size) return;
@@ -724,7 +753,8 @@ export function sweepSentCodes(rt: Runtime): void {
       )
       .map((metadata) => metadata.id),
   ]);
-  for (const id of [...rt.sentCodes.keys()]) if (!live.has(id)) forgetSentCode(rt, id);
+  for (const [id, wait] of [...rt.sentCodes])
+    if (!wait.confirm && !live.has(id)) forgetSentCode(rt, id);
 }
 
 /**

@@ -67,6 +67,7 @@ import { clearChoice, revive } from "./choice";
 import { type Sender } from "./types";
 import { endManual } from "./manual-scope";
 import { linkOfferMoved } from "./link-offer";
+import { confirmCodeLeft, recheckConfirmCodes } from "./confirm-code";
 import { identifierStartKey } from "./identifier-start";
 import { reloginLimited } from "./relogin";
 import {
@@ -169,6 +170,7 @@ export function createLoginRuntime(settings: SettingsRuntime, options: LoginRunt
      * read keeps them.
      */
     vaultStateMayChange: async () => {
+      await recheckConfirmCodes(rt, "vault");
       await ssoVaultChanged(rt);
       await rt.ssoChoices?.vaultStateMayChange();
     },
@@ -531,6 +533,7 @@ function startRuntime(rt: Runtime) {
       endManual(rt, tabId, "page-changed", request);
     // So does the offer of a sign-in link from another domain (ADR 0092).
     if (change.url !== undefined) linkOfferMoved(rt, tabId, { url: change.url });
+    if (change.url !== undefined) confirmCodeLeft(rt, tabId, change.url);
     // Nobody opens the popup of a managed browser, which would drop a choice whose page is
     // gone, so the agent would be told of it for good (ADR 0093).
     const { url } = change;

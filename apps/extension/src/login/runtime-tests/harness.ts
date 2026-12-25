@@ -247,6 +247,8 @@ export function createRuntimeTestHarness(fake: ReturnType<typeof createBrowserFa
       siteWait?: Parameters<typeof createLoginRuntime>[1]["siteWait"];
       /** Keeps the worker up while a login waits for the site (ADR 0022). */
       keepAwake?: Parameters<typeof createLoginRuntime>[1]["keepAwake"];
+      /** Keeps the worker up until the work given to it settles (ADR 0035, 0066). */
+      keepAlive?: Parameters<typeof createLoginRuntime>[1]["keepAlive"];
       /** The vault's SSO methods (ADR 0026); without it no SSO is offered. */
       sso?: Parameters<typeof createLoginRuntime>[1]["sso"];
       /** The paired service's code waits (ADR 0092); without them no code is waited for. */
@@ -517,6 +519,7 @@ export function createRuntimeTestHarness(fake: ReturnType<typeof createBrowserFa
       ...(live.askMasterPassword ? { askMasterPassword: live.askMasterPassword } : {}),
       ...(live.siteWait ? { siteWait: live.siteWait } : {}),
       ...(live.keepAwake ? { keepAwake: live.keepAwake } : {}),
+      ...(live.keepAlive ? { keepAlive: live.keepAlive } : {}),
       ...(live.sso ? { sso: live.sso } : {}),
       ...(live.codeWaits ? { codeWaits: live.codeWaits } : {}),
       ...(live.badge

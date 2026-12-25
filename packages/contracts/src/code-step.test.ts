@@ -10,6 +10,8 @@ import {
   mayHoldCode,
   namesCodeInput,
   observationAsksForCode,
+  asksForCodeLabel,
+  sendsCodeLabel,
 } from "./code-step";
 import { codeDestinationRefusal } from "./email-code";
 import type { LoginRecipe } from "./login/route-schema";
@@ -258,4 +260,56 @@ describe("a page that asks where to send a sign-in's code (ADR 0092 amendment of
     expect(codeWasSent(chosen, undefined)).toBe(true);
     expect(codeWasSent(chosen, "authenticator")).toBe(false);
   });
+});
+
+describe("a control whose text names a code and sending it (ADR 0035 amendment of 2026-12-25)", () => {
+  it.each([
+    "認証コードを送信する",
+    "認証コードを再送信",
+    "コードを送信",
+    "コードを再送する",
+    "SMSで認証コードを受け取る",
+    "ワンタイムパスワードをメールで送信",
+    "確認コードを送付",
+    "Send code",
+    "Resend code",
+    "Send the code again",
+    "Send verification code",
+    "Send me a one-time password",
+    "Get verification code by email",
+  ])("sends one in %j", (text) => expect(sendsCodeLabel(text)).toBe(true));
+
+  it.each([
+    "次へ",
+    "送信",
+    "Continue",
+    "確認し手続きへ進む",
+    "認証コードの送付先変更",
+    "ワンタイムパスワードの送付先を設定",
+    "認証コードを入力して送信",
+    "認証コードを受け取れない方はこちら",
+    "Didn't receive the verification code?",
+    "How to get your verification code",
+    "Send message",
+    "Send",
+    "QRコードを送信",
+    "Send gift code",
+    "Verification code",
+  ])("sends none in %j", (text) => expect(sendsCodeLabel(text)).toBe(false));
+
+  it.each([
+    ["認証コードを再送する", true],
+    ["コードを再送信", true],
+    ["もう一度認証コードを送信する", true],
+    ["新しい認証コードを送信する", true],
+    ["SMSで認証コードを受け取る", true],
+    ["Resend code", true],
+    ["Send a new verification code", true],
+    ["Get verification code by email", true],
+    // It may send the code that was typed in.
+    ["認証コードを送信する", false],
+    ["Send verification code", false],
+    ["Send again", false],
+    ["Verify", false],
+  ])("asks the site for one in %j: %s", (text, asks) => expect(asksForCodeLabel(text)).toBe(asks));
 });

@@ -1,0 +1,259 @@
+import {
+  getItemEligibility,
+  itemAsksForMasterPassword,
+  type LoginAttemptMetadata,
+  type SettingsResponse,
+} from "@pateat/contracts";
+import { registrableSite } from "@pateat/contracts/site";
+import { browser } from "wxt/browser";
+import { observedPath } from "../../observation/path";
+import { terminal } from "./attempt-state";
+import { confirmScopeKey, hasConfirmAuthentication } from "./confirm-state";
+import { shownConfirmAccount } from "./confirm-shown";
+import { probeMode } from "./constants";
+import { confirmRecipeOn, generationSlotsFor } from "./generation-scope";
+import { recordFor, switchingElsewhere, tabAttempt } from "./hold";
+import { manualPending } from "./manual-scope";
+import { markerProofs, showsMarkers } from "./markers";
+import { pagePermission } from "./page-permission";
+import { pauseOf } from "./pause";
+import { liveScope } from "./plan";
+import { frameKey, siteOf } from "./steps";
+import type { Runtime } from "./state";
+import type { LiveDocument } from "./types";
+
+// Whose code a page after the login takes, and whether Pateat may type one there at all
+// (ADR 0035 amendment of 2026-12-25). Read again before each step of the wait.
+
+/** The account a page after the login is known to be signed in with, and why. */
+export type ConfirmCodeAccount = {
+  account: { origin: string; connectionId: string; itemId: string };
+  /**
+   * `login`, the tab's confirmed login of the page's origin; `site`, that of another origin
+   * of its site; or, in a tab without a login of the origin, `shown`, the one matching
+   * account whose username the page shows, or `only`, the page's only matching account.
+   */
+  source: "login" | "site" | "shown" | "only";
+  /** For `login` and `site`: the login's record. */
+  proof?: { id: string; origin: string };
+  /** For `only`: the `confirmScopeKey` it was last found with; another has it found anew. */
+  scopeKey?: string;
+};
+
+/** A document as the tab shows it now, whose URL may have changed in place. */
+export type ConfirmCodePage = {
+  live: LiveDocument;
+  snapshot: Extract<SettingsResponse, { ok: true }>;
+};
+
+/**
+ * Whether the tab may wait for a code after a login on the page of `live`, its top document:
+ * no login, SSO flow or account switch at work there, and state that can be read. A page may
+ * replace the document meanwhile, as the person's press beside which a wait starts does.
+ */
+export function confirmCodeTabFree(rt: Runtime, live: LiveDocument): boolean {
+  const { tabId, frameId, origin } = live.document;
+  const running = tabAttempt(rt, tabId);
+  const flow = rt.sso.flows.get(tabId);
+  return (
+    rt.codeWaits !== undefined &&
+    frameId === 0 &&
+    live.topUrl === undefined &&
+    rt.confirmFill.healthy &&
+    rt.vars.storageHealthy &&
+    (!running || terminal(running)) &&
+    (!flow || flow.ended === true) &&
+    !manualPending(rt, live) &&
+    !rt.manualStarts.get(tabId)?.pick &&
+    !rt.switchesRunning.has(tabId) &&
+    !switchingElsewhere(rt, tabId, siteOf(origin)) &&
+    !rt.accountPicks.switchingHere(tabId, siteOf(origin), live.incognito)
+  );
+}
+
+/** Whether Pateat may wait for a code in this document, which is still the tab's. */
+export const confirmCodeMayRun = (rt: Runtime, live: LiveDocument): boolean =>
+  rt.documents.get(frameKey(live.document))?.document.documentId === live.document.documentId &&
+  confirmCodeTabFree(rt, live);
+
+/**
+ * The page the document shows now, when Pateat may type a code there: a site it may read,
+ * neither paused nor excluded, whose pages after the login the settings let it fill
+ * (`confirm: fill`).
+ */
+export async function confirmCodePage(
+  rt: Runtime,
+  live: LiveDocument,
+): Promise<ConfirmCodePage | undefined> {
+  if (!confirmCodeMayRun(rt, live)) return undefined;
+  await rt.confirmFill.loaded;
+  const tab = await browser.tabs.get(live.document.tabId).catch(() => undefined);
+  const url = tab?.url === undefined ? null : URL.parse(tab.url);
+  if (!url || url.origin !== live.document.origin) return undefined;
+  const now: LiveDocument =
+    url.href === live.url ? live : { ...live, url: url.href, path: observedPath(url.pathname) };
+  if (now !== live) delete now.uriMatch;
+  const admitted =
+    (probeMode && url.origin === rt.vars.origin) ||
+    (await rt.sites?.admission(url).catch(() => "settings-unavailable")) === "admitted";
+  if (!admitted || (await pauseOf(rt, now))) return undefined;
+  const snapshot = await rt.settings
+    .handle({ version: 1, type: "settings.get" })
+    .catch(() => undefined);
+  if (!snapshot?.ok || !confirmCodeMayRun(rt, live)) return undefined;
+  return pagePermission(snapshot.snapshot.settings, now.url, "confirm").permission === "fill"
+    ? { live: now, snapshot }
+    : undefined;
+}
+
+/** The tab's confirmed logins of the page's origin, or else of other origins of its site. */
+function provenLogins(rt: Runtime, live: LiveDocument): LoginAttemptMetadata[] {
+  const { tabId, origin } = live.document;
+  const own = recordFor(rt, tabId, origin);
+  if (own) return hasConfirmAuthentication(rt, own) ? [own] : [];
+  const site = registrableSite(origin);
+  if (site === undefined) return [];
+  const origins = new Set(
+    rt.confirmFill.proofs
+      .filter((proof) => proof.tabId === tabId && registrableSite(proof.origin) === site)
+      .map((proof) => proof.origin),
+  );
+  return [...origins].flatMap((other) => {
+    const record = recordFor(rt, tabId, other);
+    return record && hasConfirmAuthentication(rt, record) ? [record] : [];
+  });
+}
+
+/**
+ * The item's authority on the page now, or undefined when the vault, the settings or the
+ * item's URIs no longer give it, or it asks for the master password, which no wait asks for.
+ */
+async function eligibleItem(
+  rt: Runtime,
+  { live, snapshot }: ConfirmCodePage,
+  account: ConfirmCodeAccount["account"],
+) {
+  const scoped = await liveScope(rt, snapshot, live, account);
+  if ("reason" in scoped) return undefined;
+  const connection = scoped.catalog.connections.find((entry) => entry.id === account.connectionId);
+  const item = connection?.items.find((entry) => entry.id === account.itemId);
+  const { settings } = snapshot.snapshot;
+  if (
+    !connection ||
+    !item ||
+    !getItemEligibility(settings, scoped.catalog, account.connectionId, account.itemId).eligible ||
+    !item.allowedOrigins.includes(live.document.origin) ||
+    (connection.state !== undefined && !["ready", "review-required"].includes(connection.state)) ||
+    connection.quarantinedItemIds?.includes(item.id) ||
+    (connection.provider === "bitwarden" && !connection.snapshotId) ||
+    itemAsksForMasterPassword(settings, item, live.url)
+  )
+    return undefined;
+  return { connection, item };
+}
+
+/** The document's live record, while the tab shows it. */
+const shownStill =
+  (rt: Runtime, { document }: LiveDocument) =>
+  () => {
+    const shown = rt.documents.get(frameKey(document));
+    return shown?.document.documentId === document.documentId ? shown : undefined;
+  };
+
+/**
+ * The account a page after the login takes a code for, the first that holds: the tab's
+ * confirmed login of the origin; that of another origin of its site, as a bank that signs in
+ * on a host of its own, when its item matches this page too; or, with no login of the origin
+ * in the tab, the account the page shows, or its only matching account when the page also
+ * shows a signed-in marker or is known to ask for a confirmation. Undefined for any other
+ * page, whose code is the person's.
+ */
+export async function confirmCodeAccount(
+  rt: Runtime,
+  page: ConfirmCodePage,
+): Promise<ConfirmCodeAccount | undefined> {
+  const { live } = page;
+  const { tabId, origin } = live.document;
+  const [login, ...others] = provenLogins(rt, live);
+  const sameItem = others.every(
+    ({ account }) =>
+      account.connectionId === login!.account.connectionId &&
+      account.itemId === login!.account.itemId,
+  );
+  if (login && sameItem) {
+    const { connectionId, itemId } = login.account;
+    const found: ConfirmCodeAccount = {
+      account: { origin, connectionId, itemId },
+      source: login.account.origin === origin ? "login" : "site",
+      proof: { id: login.id, origin: login.account.origin },
+    };
+    if (await eligibleItem(rt, page, found.account)) return found;
+  }
+  if (recordFor(rt, tabId, origin)) return undefined;
+  const here = shownStill(rt, live);
+  const shown = await shownConfirmAccount(rt, live, here);
+  if (!shown || recordFor(rt, tabId, origin)) return undefined;
+  if (shown.source === "only") {
+    const known =
+      (await confirmRecipeOn(rt, origin, live.path)) !== undefined ||
+      (await showsMarkers(rt, live, await markerProofs(rt, origin, origin)));
+    if (!known || !here()) return undefined;
+  }
+  return (await eligibleItem(rt, page, shown.account)) ? shown : undefined;
+}
+
+/** Whether a page may have such an account, without asking the page or the vault for one. */
+export async function mayHaveCodeAccount(rt: Runtime, page: ConfirmCodePage): Promise<boolean> {
+  const { live } = page;
+  if (provenLogins(rt, live).length) return true;
+  if (recordFor(rt, live.document.tabId, live.document.origin)) return false;
+  const scope = await generationSlotsFor(rt, live).catch(() => undefined);
+  return scope !== undefined && scope.items.length > 0;
+}
+
+/**
+ * Whether the account is still the page's only matching one. The settings or a vault that
+ * changed since may have added another, or changed nothing of the page: it is found anew
+ * then, and must be the same item.
+ */
+async function onlyStill(
+  rt: Runtime,
+  { live, snapshot }: ConfirmCodePage,
+  found: ConfirmCodeAccount,
+): Promise<boolean> {
+  if (found.scopeKey === confirmScopeKey(snapshot)) return true;
+  const again = await shownConfirmAccount(rt, live, shownStill(rt, live));
+  if (
+    again?.account.connectionId !== found.account.connectionId ||
+    again.account.itemId !== found.account.itemId
+  )
+    return false;
+  // None when the page shows its username by now: the next read looks again.
+  if (again.scopeKey === undefined) delete found.scopeKey;
+  else found.scopeKey = again.scopeKey;
+  return true;
+}
+
+/**
+ * The page and item a wait's account still has there, read anew before anything is typed: the
+ * login that proved it is still the tab's, or the tab still has none of the origin.
+ */
+export async function confirmCodeCurrent(
+  rt: Runtime,
+  live: LiveDocument,
+  found: ConfirmCodeAccount,
+) {
+  const page = await confirmCodePage(rt, live);
+  if (!page) return undefined;
+  const { tabId, origin } = live.document;
+  if (found.proof) {
+    const record = recordFor(rt, tabId, found.proof.origin);
+    if (record?.id !== found.proof.id || !hasConfirmAuthentication(rt, record)) return undefined;
+    if (found.source === "site" && recordFor(rt, tabId, origin)) return undefined;
+  } else {
+    if (found.source === "only" && !(await onlyStill(rt, page, found))) return undefined;
+    if (recordFor(rt, tabId, origin)) return undefined;
+  }
+  const item = await eligibleItem(rt, page, found.account);
+  return item && confirmCodeMayRun(rt, live) ? { ...page, ...item } : undefined;
+}

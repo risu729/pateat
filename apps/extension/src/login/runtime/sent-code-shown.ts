@@ -8,6 +8,7 @@ import type {
   CodeWaitStopResponse,
 } from "../code-wait-wire";
 import type { SentCodeWait } from "./sent-code";
+import { confirmCodeIn, endConfirmCode, isConfirmCode } from "./confirm-code-wait";
 import type { Runtime } from "./state";
 
 // What the person sees of a login's wait for a code sent to them (ADR 0092, delivery 7):
@@ -80,7 +81,31 @@ const shownOf = (wait: SentCodeWait): CodeWaitShown => ({
   ...shownKind(wait),
   expires: wait.handle.expires,
   ...offerOf(wait),
+  ...fillOf(wait),
 });
+
+/**
+ * The fill a page after the login that may move money asks the person for (ADR 0035 amendment
+ * of 2026-12-25), until they press it: `arrived` once the code came.
+ */
+function fillOf({ confirm }: SentCodeWait): Pick<CodeWaitShown, "fill"> {
+  if (!confirm?.field?.money || confirm.field.approved) return {};
+  return {
+    fill: { id: confirm.field.fillId, ...(confirm.held ? { arrived: true as const } : {}) },
+  };
+}
+/** Whether the wait holds a code that came until the person presses **Fill the code**. */
+const holds = (wait: SentCodeWait): boolean =>
+  !wait.first && !wait.ended && wait.confirm?.held !== undefined;
+
+/**
+ * The tab's wait the person sees and stops: its running login's, or that of a page after a
+ * login (`confirm`).
+ */
+function waitOf(rt: Runtime, tabId: number): SentCodeWait | undefined {
+  const run = rt.attempts.get(tabId);
+  return (run && rt.sentCodes.get(run.metadata.id)) ?? confirmCodeIn(rt, tabId);
+}
 
 /**
  * Shows the wait on its tab's badge while it waits, or takes it off (`shown` false), with any
@@ -88,7 +113,10 @@ const shownOf = (wait: SentCodeWait): CodeWaitShown => ({
  */
 export function showSentCode(rt: Runtime, wait: SentCodeWait, shown = true): void {
   if (!shown) dropLinkOffer(wait);
-  rt.badge.codeWait?.(tabOf(rt, wait), shown && waiting(wait) ? shownOf(wait) : undefined);
+  rt.badge.codeWait?.(
+    tabOf(rt, wait),
+    shown && (waiting(wait) || holds(wait)) ? shownOf(wait) : undefined,
+  );
 }
 
 /**
@@ -170,14 +198,13 @@ export function noticeSentCode(
 }
 
 /**
- * The code the tab's running login waits for, for the popup (ADR 0092): none once the held
+ * The code the tab waits for, for the popup (ADR 0092): none once the held
  * request would have ended at the wait's expiry and its clock slack, as the badge, which
  * goes at the expiry, no longer shows it either.
  */
 export function sentCodeShown(rt: Runtime, tabId: number): CodeWaitShown | undefined {
-  const run = rt.attempts.get(tabId);
-  const wait = run && rt.sentCodes.get(run.metadata.id);
-  return wait && sentCodeWaits(wait) ? shownOf(wait) : undefined;
+  const wait = waitOf(rt, tabId);
+  return wait && (sentCodeWaits(wait) || holds(wait)) ? shownOf(wait) : undefined;
 }
 
 /**
@@ -199,12 +226,17 @@ export async function sentCodeNotice(
  * The popup stops the code the tab's login waits for (ADR 0092): the wait is removed on the
  * service at once, so no later source is claimed for it, and the held request ends. The
  * login's fill then reads `stopped` and ends `challenge`, leaving the code's page to the
- * person: at once while it holds the wait, else when it reaches that page.
+ * person: at once while it holds the wait, else when it reaches that page. The wait of a page
+ * after a login ends, also once it holds a code for the person's press, which is dropped.
  */
 export function stopSentCode(rt: Runtime, tabId: number): CodeWaitStopResponse {
-  const run = rt.attempts.get(tabId);
-  const wait = run && rt.sentCodes.get(run.metadata.id);
-  if (!wait || !waiting(wait)) return { ok: false, reason: "no-wait" };
+  const wait = waitOf(rt, tabId);
+  if (!wait || !(waiting(wait) || holds(wait))) return { ok: false, reason: "no-wait" };
+  if (isConfirmCode(wait)) {
+    wait.stopped = true;
+    endConfirmCode(rt, wait, "stopped");
+    return { ok: true };
+  }
   showSentCode(rt, wait, false);
   wait.stopped = true;
   delete wait.candidate;

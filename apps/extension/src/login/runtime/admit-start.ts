@@ -25,6 +25,8 @@ import { endManual, manualAuthorizationCurrent } from "./manual-scope";
 import { terminal } from "./attempt-state";
 import { addAskFill, reloginLimited } from "./relogin";
 import { itemRevision, passwordRefused } from "./refused-passwords";
+import { registrableSite } from "@pateat/contracts/site";
+import { endConfirmCodes } from "./confirm-code-wait";
 import { reviewRequests, parkedOn, retryAfterPasskey, passkeyAnsweredOn } from "./passkey";
 import { startsFor } from "./generation-scope";
 import { attachBindingReview, detachBindingReview } from "./binding-review";
@@ -434,6 +436,12 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
     delete run.choice;
   }
   rt.attempts.set(ctx.document.tabId, run);
+  // A page after an earlier login gives its code's wait up to this one (ADR 0035, 2026-12-25).
+  endConfirmCodes(
+    rt,
+    { site: registrableSite(ctx.recipe.origin), tabId: ctx.document.tabId },
+    "login",
+  );
   bindNativeChoice(rt, ctx.document, metadata);
 
   reviewRequests(rt);

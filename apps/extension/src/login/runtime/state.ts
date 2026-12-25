@@ -8,6 +8,8 @@ import { createSsoState } from "./sso-state";
 import { createSsoChoiceController } from "../sso-choice";
 import { createConfirmState } from "./confirm-state";
 import { sessionValue, trustedRecord } from "../../storage";
+import { CODE_PAGES_KEY, createCodePages } from "./code-pages";
+import { createConfirmCodeState } from "./confirm-code-wait";
 import { createLoginBadge, memoryBadgeStorage, setActionBadge } from "../badge";
 import { DEFAULT_PROBE_ORIGIN, DEMO_PROBE_ACCOUNT, type ProbeAccount } from "../dummy";
 import { createLoginPauses, LOGIN_PAUSES_KEY } from "../pause";
@@ -98,7 +100,7 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
    * The registrations under way of waits for a code page not known yet, by login ID
    * (`awaitFirstCode`): the login's code page waits for its own.
    */
-  const firstCodes = new Map<string, Promise<unknown>>();
+  const firstCodes = new Map<string, { site: string; done: Promise<unknown> }>();
   const codeNotices = options.codeNotices ?? createCodeNotices(sessionValue(CODE_NOTICES_KEY));
 
   /** Pending popup fills only; no values, persistence or authority after their reply. */
@@ -672,6 +674,8 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
     attemptRecords,
     sentCodes,
     firstCodes,
+    confirmCodes: createConfirmCodeState(),
+    codePages: createCodePages(trustedRecord(CODE_PAGES_KEY)),
     codeNotices,
     codeWaits: options.codeWaits,
     confirmFill: createConfirmState(),

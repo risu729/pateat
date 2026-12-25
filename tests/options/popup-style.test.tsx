@@ -85,6 +85,7 @@ test("long hostnames and usernames wrap inside the 360px popup", async () => {
     defaultChosen: vi.fn<ChoiceClient["defaultChosen"]>().mockResolvedValue({ ok: true }),
     stopCodeWait: vi.fn<ChoiceClient["stopCodeWait"]>().mockResolvedValue({ ok: true }),
     openLinkOffer: vi.fn<ChoiceClient["openLinkOffer"]>().mockResolvedValue({ ok: true }),
+    fillCode: vi.fn<ChoiceClient["fillCode"]>().mockResolvedValue({ ok: true, state: "filled" }),
   };
   await render(
     <QueryClientProvider client={createMetadataQueryClient()}>
@@ -167,6 +168,7 @@ test("the page section's long log codes wrap inside the 360px popup", async () =
     defaultChosen: vi.fn<ChoiceClient["defaultChosen"]>().mockResolvedValue({ ok: true }),
     stopCodeWait: vi.fn<ChoiceClient["stopCodeWait"]>().mockResolvedValue({ ok: true }),
     openLinkOffer: vi.fn<ChoiceClient["openLinkOffer"]>().mockResolvedValue({ ok: true }),
+    fillCode: vi.fn<ChoiceClient["fillCode"]>().mockResolvedValue({ ok: true, state: "filled" }),
   };
   await render(
     <QueryClientProvider client={createMetadataQueryClient()}>
@@ -254,6 +256,7 @@ test("long vault labels of a page's personal details wrap inside the 360px popup
     defaultChosen: vi.fn<ChoiceClient["defaultChosen"]>().mockResolvedValue({ ok: true }),
     stopCodeWait: vi.fn<ChoiceClient["stopCodeWait"]>().mockResolvedValue({ ok: true }),
     openLinkOffer: vi.fn<ChoiceClient["openLinkOffer"]>().mockResolvedValue({ ok: true }),
+    fillCode: vi.fn<ChoiceClient["fillCode"]>().mockResolvedValue({ ok: true, state: "filled" }),
   };
   const source = {
     connectionId: "demo-personal",
@@ -347,6 +350,7 @@ test("forced colors keep the selected account visible", async () => {
     defaultChosen: vi.fn<ChoiceClient["defaultChosen"]>().mockResolvedValue({ ok: true }),
     stopCodeWait: vi.fn<ChoiceClient["stopCodeWait"]>().mockResolvedValue({ ok: true }),
     openLinkOffer: vi.fn<ChoiceClient["openLinkOffer"]>().mockResolvedValue({ ok: true }),
+    fillCode: vi.fn<ChoiceClient["fillCode"]>().mockResolvedValue({ ok: true, state: "filled" }),
   };
   await render(
     <QueryClientProvider client={createMetadataQueryClient()}>

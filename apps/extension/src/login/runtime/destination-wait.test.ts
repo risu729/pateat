@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("wxt/browser", () => ({ browser: {} }));
+const { createConfirmCodeState } = await import("./confirm-code-wait");
 const { destinationWait } = await import("./sent-code-register");
 
 // The wait a login needs before it has a site send a code (ADR 0092 amendment of
@@ -36,6 +37,7 @@ describe("the wait for a code whose destination a login chooses", () => {
       persisted: new Map(),
       sentCodes: new Map([["attempt", wait]]),
       firstCodes: new Map(),
+      confirmCodes: createConfirmCodeState(),
       codeWaits: { removeCodeWait, registerCodeWait },
       badge: {},
       settings: { handle: async () => ({ ok: false }) },

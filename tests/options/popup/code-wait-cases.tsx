@@ -233,6 +233,50 @@ export function registerPopupCodeWaitCases({
     );
   });
 
+  // Owner, 2026-12-25 12:08 UTC: a page that reads as a transfer or an order waits for the
+  // popup's Fill (ADR 0035).
+  test("a code of a page that may move money is filled in at the press", async () => {
+    const { client } = store();
+    const fill = { id: "0197f0c4-5c1e-7a52-9d3b-000000000002" };
+    const codeWait = { channel: "any" as const, expires: Date.now() + 9 * 60_000 };
+    const choices = onPage({ recipe: "none", codeWait: { ...codeWait, fill } });
+    fakePolls();
+    await mount(client, "https://bank.example/transfer", choices);
+    await expect
+      .poll(() => lineText("code-fill"))
+      .toBe("This page may move money. Pateat fills in the code only if you press Fill the code.");
+    expect(lineText("code-wait")).toContain("Waiting for the code sent by email or SMS");
+    const button = () => page.getByRole("button", { name: "Fill the code" });
+    const stop = page.getByRole("button", { name: "Stop waiting" });
+    // Below Stop, so that it never comes where a press on Stop is under way.
+    expect(
+      stop.element().compareDocumentPosition(button().element()) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    choices.status.mockResolvedValue({
+      ok: true,
+      origin: "https://bank.example",
+      recipe: "none",
+      codeWait: { ...codeWait, fill: { ...fill, arrived: true } },
+    });
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    await expect.poll(() => lineText("code-fill")).toContain("The code arrived.");
+    expect(document.querySelector("#popup-page-code-wait")).toBeNull();
+    choices.fillCode.mockImplementation(async () => {
+      choices.status.mockResolvedValue({
+        ok: true,
+        origin: "https://bank.example",
+        recipe: "none",
+      });
+      return { ok: true, state: "filled" };
+    });
+    await button().click();
+    await expect
+      .poll(message)
+      .toBe("Pateat filled in the code. Check the page, then send it yourself.");
+    expect(choices.fillCode).toHaveBeenCalledExactlyOnceWith({ tabId: 7, id: fill.id });
+    await expect.poll(() => document.querySelector("#popup-fill-code")).toBeNull();
+  });
+
   test("an offer that comes while the popup is open never puts a button to open it where Stop was", async () => {
     const { client } = store();
     const status = asks();
