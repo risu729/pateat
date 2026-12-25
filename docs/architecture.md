@@ -5331,7 +5331,10 @@ page, when it shows a code field, also carries `nearCode`: up to three short
 texts near the first one, such as a sentence naming an authenticator app outside
 the code form, redacted the same way, with live regions, error messages,
 controls, labels, links and headings left out
-([ADR 0027](adr/0027-per-account-login-routes.md#implementation-choices)).
+([ADR 0027](adr/0027-per-account-login-routes.md#implementation-choices);
+a text beside other elements in one parent counts only when it states that the
+code was sent and nothing else names its source,
+[amendment of 2026-12-25](adr/0027-per-account-login-routes.md#amendment-2026-12-25-a-sentence-beside-other-elements-in-the-same-parent)).
 Without a code field, it carries `nearButtons` instead: up to three such texts
 near its buttons, read inside an open modal that holds one or else the first
 shown main landmark, and never in the header or navigation, so the judge can
