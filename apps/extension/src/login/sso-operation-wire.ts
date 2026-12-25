@@ -21,6 +21,15 @@ export const ssoCommandSchemas = [
     token: id,
     target: loginTargetSchema,
   }),
+  /**
+   * The sign-in links the page shows beside its login form, as JRE POINT's 「JRE IDでログイン」,
+   * which its login observation leaves out (ADR 0085, amendment of 2026-12-25).
+   */
+  v.strictObject({
+    version: v.literal(1),
+    type: v.literal("login.sso.links"),
+    token: id,
+  }),
   v.strictObject({
     version: v.literal(1),
     type: v.literal("login.sso.prepare"),
@@ -80,6 +89,23 @@ export const ssoInspectResultSchema = v.variant("ok", [
   }),
 ]);
 export type SsoInspection = v.InferOutput<typeof ssoInspectResultSchema>;
+/** The most sign-in links a page's `login.sso.links` answer names. */
+export const MAX_SIGN_IN_LINKS = 8;
+export const ssoLinksResultSchema = v.strictObject({
+  ok: v.literal(true),
+  links: v.pipe(
+    v.array(
+      v.strictObject({
+        target: loginTargetSchema,
+        label: v.pipe(v.string(), v.minLength(1), v.maxLength(128)),
+        /** Only the rules for a sign-in link let it be pressed, as one that opens a new tab. */
+        eased: v.optional(v.literal(true)),
+      }),
+    ),
+    v.maxLength(MAX_SIGN_IN_LINKS),
+  ),
+});
+export type SsoLinks = v.InferOutput<typeof ssoLinksResultSchema>;
 export const ssoAuthorizeSchema = v.strictObject({
   version: v.literal(1),
   type: v.literal("login.sso.authorize"),

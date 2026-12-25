@@ -2,6 +2,7 @@ import { newId } from "@pateat/contracts/ids";
 import type { LoginAccount, LoginDocument, SettingsResponse } from "@pateat/contracts";
 import type { SafeSsoMethod, SsoCandidate, SsoIdpChoice, SsoSourceRef } from "./sso-vault";
 import type { SsoResponse } from "./sso-wire";
+import { idpNames, type IdpNames } from "./sso-entry-label";
 
 export type Saved = Extract<SettingsResponse, { ok: true }>;
 /**
@@ -48,6 +49,12 @@ export type SsoChoiceInput = {
   asIdentityProvider?: boolean;
   /** URL-form entries come from a local observation, never from a guessed provider label. */
   entries?: { id: string; label: string }[];
+  /**
+   * The entries that are sign-in links beside the page's login form (ADR 0085, amended
+   * 2026-12-25). One is pressed by itself only where its label signs in with the mapped IdP
+   * (`signsInWithIdp`) and none of the page's other entries is one for it.
+   */
+  linkIds?: ReadonlySet<string>;
   /**
    * The visible labels of the page's other observed entries, never pressed, as a link or
    * an entry its inspection refused: one that names the mapped IdP keeps the label rule
@@ -235,4 +242,16 @@ export function shown(offer: Offer): ShownOffer {
     ...(offer.field ? { field: offer.field } : {}),
     ...(offer.settled ? { blocked: true as const } : {}),
   };
+}
+/** What names a method's mapped IdP, `selected`, on the offer's page (`idpNames`). */
+export function mappedIdpNames(offer: Offer, selected: SsoIdpChoice): IdpNames {
+  const item = connectionFor(offer.saved, selected.account)?.items.find(
+    (entry) => entry.id === selected.account.itemId,
+  );
+  return idpNames({
+    origin: selected.origin,
+    pageOrigin: offer.input.document.origin,
+    itemName: item?.label,
+    uris: item?.allowedOrigins ?? [],
+  });
 }

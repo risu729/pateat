@@ -39,7 +39,12 @@ a return may land on another site that the RP item matches. Amended on
 IdP hop's login checks its flow's scope once per policy check. Amended on
 2026-12-05 by an agent
 ([amendment](#amendment-2026-12-05-a-pressed-idp-step-shown-again)): a finite
-IdP step the flow pressed, shown again before its page moves on, waits.
+IdP step the flow pressed, shown again before its page moves on, waits. Amended
+on 2026-12-25 by the owner's decision (02:45 UTC,
+[amendment](#amendment-2026-12-25-a-sign-in-link-that-opens-a-new-tab),
+[#2262](https://github.com/risu729/pateat/issues/2262)): a sign-in link beside a
+login form may be an SSO entry though it opens a new tab, and its page is opened
+in the same tab.
 Researched from public documentation only; no real site or account has been
 used.
 
@@ -113,7 +118,10 @@ The owner chose, on 2026-10-11:
   one element matches, on the same path, within 10 seconds, and it navigates the
   same tab. A link is pressed only when its `href` origin is the site's or the
   IdP's; a button that submits a form only when the form's target origin is the
-  site's or the IdP's. Entries that open a new window are never pressed. SSO
+  site's or the IdP's. Entries that open a new window are never pressed (but
+  see the
+  [amendment of 2026-12-25](#amendment-2026-12-25-a-sign-in-link-that-opens-a-new-tab)).
+  SSO
   that first asks for a work email or company domain on the site is out of
   scope.
 
@@ -1231,6 +1239,55 @@ document again after its press, and with the packaged synthetic flow
 on a real site. Holding the Continue request's answer reproduced the failure
 locally on every run, but nothing in the extension guarantees the second
 announcement, so the packaged test does not hold it.
+
+## Amendment 2026-12-25: a sign-in link that opens a new tab
+
+JRE POINT's login page ([#2262](https://github.com/risu729/pateat/issues/2262))
+offers signing in with a JRE ID through 「JRE IDでログイン」, a link below its
+own login form with `target="_blank"`. Pressed by a person in Chrome on
+2026-12-25, the rest of the login ran by itself, but Pateat never pressed the
+link. The owner was asked whether Pateat should press it, opening it in the same
+tab, and chose 「自動で開く」 on 2026-12-25 at 02:45 UTC. The question named
+three changes: open the link in the same tab, read such links outside the login
+form, and loosen the page guard only for a login page with a password field and
+a link whose text ends in 「ログイン」.
+
+- **Which link.** An `<a href>` whose rendered text ends in 「ログイン」 and
+  holds no word that registers, grants or agrees (登録, 作成, 新規, 同意, 許可,
+  承認, 承諾, 合意, 共有, 権限), on a page whose title or `h1` says
+  「ログイン」, whose title and `h1` register nothing, and that shows exactly
+  one password input, not marked `new-password` (`isSignInLink` and
+  `isPasswordSignIn` in `apps/extension/src/page/sign-in-link.ts`). Only the
+  RP's own entry may be one: an IdP's pages, a stay-signed-in question and the
+  RP's return page are read and pressed as before.
+- **In the same tab.** With `target="_blank"` and no `rel="opener"`, the page
+  the link leads to gets no handle on the login page, so it cannot depend on a
+  second tab. After the same two authorizations and the same rechecks as a
+  click, Pateat opens the link's URL in the login page's tab instead of clicking
+  the link. A named window, `rel="opener"`, a download, a script link and a form
+  with a target of its own are still refused, and so is every other entry that
+  opens a new tab.
+- **Destinations.** Nothing changes: the URL must be on the page's own origin,
+  where the item's URIs must allow it, or on the selected IdP's.
+- **The page guard.** For such a link, a heading other than the title and `h1`
+  may write about registering, as JRE POINT's `h2` 「…JRE POINTの新規会員登録を
+  された方」 does. Wording that grants access, asks for consent or shares data
+  still refuses the page in any heading or text, and so do a title or `h1` that
+  registers and a sign-up form.
+
+The agent chose, not confirmed by the owner: opening the URL rather than
+changing the link's `target` and clicking it, so that the page is not changed
+and only the authorized URL opens; and leaving English links out, as no real
+page showed the need. **Known limits:** a page's own click handler on the link
+does not run, and `rel="noreferrer"` or a `referrerpolicy` on the link is not
+applied, only the page's own referrer policy.
+
+An independent review compared this with following the new tab. The flow is
+bound to one tab (its journal, documents and return), so a second tab would need
+its own handover, and the person's login page would stay open behind it.
+
+Checked in Chromium with a copy of the page's title, headings, form and links
+(`content-sso-sign-in-link.browser.test.ts`), not on the real site yet.
 
 ## Known limits 2026-11-16
 

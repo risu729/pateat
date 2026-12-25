@@ -583,7 +583,7 @@ const parsedHref = (link: HTMLAnchorElement) => {
  * Where a link opens: its own `target`, else the document's first `<base target>`, as the
  * browser chooses; `null` when neither names one.
  */
-function linkTarget(link: HTMLAnchorElement): string | null {
+export function linkTarget(link: HTMLAnchorElement): string | null {
   return (
     link.getAttribute("target") ??
     link.ownerDocument.querySelector("base[target]")?.getAttribute("target") ??

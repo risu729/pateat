@@ -1,6 +1,7 @@
 import * as v from "valibot";
 import {
   getItemEligibility,
+  loginObservationSchema,
   resolvePagePermission,
   isSsoFieldName,
   sameLoginDocument,
@@ -11,7 +12,7 @@ import {
 import { newId } from "@pateat/contracts/ids";
 import { passkeyScriptsRun } from "../../../passkeys/rp-id";
 import { extractResultSchema } from "../../wire";
-import { ssoInspectResultSchema } from "../../sso-operation-wire";
+import { ssoInspectResultSchema, ssoLinksResultSchema } from "../../sso-operation-wire";
 import { choose } from "../choice-save";
 import { offerChoice } from "../choice";
 import { frameKey, acceptedObservation, documentKey } from "../steps";
@@ -67,6 +68,61 @@ export async function ssoObservation(
     if (!("detail" in accepted) && accepted.observation.complete) return accepted;
   }
   return undefined;
+}
+/** The most candidates an observation holds (`loginObservationSchema`). */
+const MAX_CANDIDATES = 48;
+/**
+ * `observation` with the sign-in links the page shows beside its login form (`isSignInLink`),
+ * which a login observation leaves out: a page's own SSO entry may be one, as JRE POINT's
+ * 「JRE IDでログイン」 (ADR 0085, amendment of 2026-12-25). Only a URL-form method's entry is
+ * looked for and generated among them. Links beyond the candidates an observation holds are
+ * left out. `added` are the IDs of the added ones, and `eased` those of every candidate that
+ * only the rules for such a link let be pressed, one the page's description holds too.
+ */
+export async function withSignInLinks(
+  rt: Runtime,
+  live: LiveDocument,
+  observation: LoginObservation,
+): Promise<{
+  observation: LoginObservation;
+  added: ReadonlySet<string>;
+  eased: ReadonlySet<string>;
+}> {
+  const none = { observation, added: new Set<string>(), eased: new Set<string>() };
+  const parsed = v.safeParse(
+    ssoLinksResultSchema,
+    await send(rt, live, { type: "login.sso.links" }).catch(() => undefined),
+  );
+  if (!parsed.success || rt.documents.get(frameKey(live.document)) !== live) return none;
+  const known = parsed.output.links.map((link) => ({
+    link,
+    candidate: observation.candidates.find(({ target }) => sameLoginTarget(target, link.target)),
+  }));
+  const eased = new Set(
+    known.flatMap(({ link, candidate }) => (link.eased && candidate ? [candidate.id] : [])),
+  );
+  const links = known
+    .filter(({ candidate }) => !candidate)
+    .map(({ link: { target, label } }, place) => ({
+      id: `sign-in-link-${place + 1}`,
+      role: "link" as const,
+      target,
+      label,
+    }));
+  if (!links.length) return { ...none, eased };
+  // A signed-in page's description, read where the login one is incomplete, names a link by
+  // its path, which no press uses.
+  const kept = observation.candidates.filter(
+    ({ target, label }) =>
+      target.by !== "href" || !links.some((link) => link.label === label?.trim()),
+  );
+  const extended = v.safeParse(loginObservationSchema, {
+    ...observation,
+    candidates: [...kept, ...links].slice(0, MAX_CANDIDATES),
+  });
+  if (!extended.success) return { ...none, eased };
+  const added = new Set(links.map((link) => link.id));
+  return { observation: extended.output, added, eased: new Set([...eased, ...added]) };
 }
 /**
  * Whether an SSO step may reach the IdP's `origin`: the IdP's side of the checks a flow's
@@ -188,6 +244,7 @@ export async function offerSso(rt: Runtime, ctx: AdmitContext) {
   const described = await rt.options.sso.describe(account);
   if (!described.ok) return ctx.refuse(described.reason);
   const targets = new Map<string, { target: LoginTarget; label: string }>();
+  const linkIds = new Set<string>();
   // The label of every other observed button or link, as one by `href` or whose
   // inspection failed: one that names the IdP keeps the label rule from pressing anything
   // (ADR 0085, amended 2026-11-18). A field's label, as "Email or IBMid", is not counted.
@@ -215,8 +272,10 @@ export async function offerSso(rt: Runtime, ctx: AdmitContext) {
       eligible.fieldIds,
       observation,
     );
+    const linked = observation && (await withSignInLinks(rt, ctx.live, observation));
+    const entries = linked?.observation.candidates ?? [];
     const pressable = new Set<unknown>();
-    for (const candidate of observation?.candidates ?? []) {
+    for (const candidate of entries) {
       if (
         candidate.target.by === "href" ||
         !["button", "link"].includes(candidate.role) ||
@@ -226,16 +285,20 @@ export async function offerSso(rt: Runtime, ctx: AdmitContext) {
       // oxlint-disable-next-line no-await-in-loop -- observations are checked locally, never inferred from labels
       if (await inspectSsoTarget(rt, ctx.live, candidate.target)) {
         pressable.add(candidate);
-        targets.set(newId(), {
+        const id = newId();
+        if (linked?.eased.has(candidate.id)) linkIds.add(id);
+        targets.set(id, {
           target: candidate.target,
           label: candidate.label.trim().slice(0, 128),
         });
       }
       if (targets.size >= 100) break;
     }
-    for (const candidate of observation?.candidates ?? [])
+    for (const candidate of entries)
       if (
         !pressable.has(candidate) &&
+        // One that cannot be pressed leaves the page's own entries as they were.
+        !linked?.added.has(candidate.id) &&
         ["button", "link"].includes(candidate.role) &&
         candidate.label?.trim() &&
         otherLabels.length < 200
@@ -309,6 +372,7 @@ export async function offerSso(rt: Runtime, ctx: AdmitContext) {
     hopAllowed: (origin: string) =>
       ctx.manual ? manualHopAllowed(rt, ctx, saved, origin) : idpAllowed(rt, ctx, saved, origin),
     entries: [...targets].map(([id, entry]) => ({ id, label: entry.label })),
+    linkIds,
     otherLabels,
     // A page where the site just refused the passkey keeps its choice open.
     classifies: classifies && !passkeyRefused,

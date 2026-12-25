@@ -29,6 +29,8 @@ const buttons = [
 ];
 const original = fake.browser.tabs.sendMessage;
 const delivery = vi.spyOn(fake.browser.tabs, "sendMessage");
+/** What the page answers for the sign-in links beside its login form. */
+let signInLinks: { target: LoginTarget; label: string; eased?: true }[] = [];
 const prepared = () =>
   delivery.mock.calls.filter(
     ([, message]) => (message as { type?: string }).type === "login.sso.prepare",
@@ -82,7 +84,9 @@ function setup(
   // No recipe has an SSO layout of this page yet: the first press generates one for the
   // pressed entry's label, as the service does.
   let heads: SsoRecipeDocument[] = [];
-  const generateSso = vi.fn(async (request: { labels: string[] }) => {
+  const known = (label: string) =>
+    [...buttons, ...signInLinks].find((entry) => entry.label === label)!.target;
+  const generateSso = vi.fn(async (request: { labels: string[]; observation?: unknown }) => {
     const label = request.labels[0]!;
     const recipe: SsoRecipeDocument = {
       version: 1,
@@ -95,7 +99,7 @@ function setup(
           {
             key: "1000",
             createdAt: 1000,
-            entries: [{ label, target: buttons.find((entry) => entry.label === label)!.target }],
+            entries: [{ label, target: known(label) }],
           },
         ],
       },
@@ -167,11 +171,13 @@ const pressedIbm = (times = 1) => {
 beforeEach(() => {
   vi.setTimerTickMode("manual");
   destinations = {};
+  signInLinks = [];
   delivery.mockClear();
   delivery.mockImplementation(async (tabId, message, frame) => {
     const { type, target } = message as { type?: string; target?: LoginTarget };
     // The press itself is not under test: the flow stops at its preparation.
     if (type === "login.sso.prepare") return { ok: false, reason: "synthetic-stop" };
+    if (type === "login.sso.links") return { ok: true, links: signInLinks };
     if (type === "login.sso.inspect")
       return {
         ok: true,
@@ -313,6 +319,131 @@ describe("a broker page's first visit starts SSO by itself (#1687)", () => {
       expect(await s.methods()).toMatchObject({ offer: { reason: "entry-required" } }),
     );
     expect(prepared()).toHaveLength(0);
+  });
+
+  describe("a sign-in link beside the page's login form (#2262)", () => {
+    const link = {
+      target: { by: "text", value: "IBMidでログイン" },
+      label: "IBMidでログイン",
+    } as const;
+    const form = [
+      { id: "c1", role: "text", target: button("loginId"), label: "会員番号" },
+      { id: "c2", role: "password", target: button("password"), label: "パスワード" },
+      { id: "c3", role: "button", target: button("login"), label: "ログイン" },
+    ];
+    beforeEach(() => {
+      signInLinks = [{ ...link }];
+    });
+
+    it("is pressed by its label, and generated among the page's candidates", async () => {
+      const s = setup({ entries: form });
+      void s.h.signIn();
+      await vi.waitFor(() => expect(prepared()).toHaveLength(1));
+      expect(prepared()[0]![1]).toMatchObject({ target: link.target });
+      expect(s.generateSso).toHaveBeenCalledOnce();
+      const [{ labels, observation }] = s.generateSso.mock.calls[0]!;
+      expect(labels).toEqual([link.label]);
+      expect((observation as { candidates: unknown[] }).candidates).toEqual([
+        ...form,
+        { id: "sign-in-link-1", role: "link", ...link },
+      ]);
+    });
+
+    it("gives way to the page's own entry for the IdP", async () => {
+      const s = setup({
+        entries: [...form, buttons[0]!].map((entry, place) => ({ ...entry, id: `d${place}` })),
+      });
+      void s.h.signIn();
+      await vi.waitFor(() => pressedIbm());
+    });
+
+    it.each([
+      ["another service of the IdP", "Webメールにログイン"],
+      ["people without the IdP's account", "IBMidをお持ちでない方はログイン"],
+    ])("is never pressed for %s, though it goes to the IdP", async (_, label) => {
+      const target = { by: "text", value: label } as const;
+      signInLinks = [{ target, label }];
+      destinations[label] = ibm + "/mail";
+      const s = setup({ entries: form });
+      void s.h.signIn();
+      await vi.waitFor(async () =>
+        expect(await s.methods()).toMatchObject({ offer: { reason: "entry-required" } }),
+      );
+      expect(prepared()).toHaveLength(0);
+    });
+
+    it.each([
+      [true, 0],
+      [undefined, 1],
+    ] as const)(
+      "in the page's own description, to another service of the IdP, is one only where it is let be (%s)",
+      async (eased, presses) => {
+        const other = {
+          target: { by: "text", value: "Webメールにログイン" },
+          label: "Webメールにログイン",
+        } as const;
+        signInLinks = [{ ...other, ...(eased ? { eased } : {}) }];
+        destinations[other.label] = ibm + "/mail";
+        const s = setup({ entries: [...form, { id: "c4", role: "link", ...other }] });
+        void s.h.signIn();
+        // A plain same-tab link that leads to the IdP is pressed as before.
+        if (presses) await vi.waitFor(() => expect(prepared()).toHaveLength(presses));
+        else
+          await vi.waitFor(async () =>
+            expect(await s.methods()).toMatchObject({ offer: { reason: "entry-required" } }),
+          );
+        expect(prepared()).toHaveLength(presses);
+      },
+    );
+
+    it("leaves the page's own entry pressed beside a link to the IdP's other service", async () => {
+      signInLinks = [
+        { target: { by: "text", value: "Webメールにログイン" }, label: "Webメールにログイン" },
+      ];
+      destinations["Webメールにログイン"] = ibm + "/mail";
+      const s = setup();
+      void s.h.signIn();
+      await vi.waitFor(() => pressedIbm());
+    });
+
+    it("is pressed where a signed-in description names it by its path", async () => {
+      const path = { by: "href", value: "/login/ibm" } as unknown as LoginTarget;
+      const s = setup({
+        entries: [...form, { id: "c4", role: "link", target: path, label: link.label }],
+      });
+      void s.h.signIn();
+      await vi.waitFor(() => expect(prepared()).toHaveLength(1));
+      expect(prepared()[0]![1]).toMatchObject({ target: link.target });
+    });
+
+    it("is pressed where the page leaves room for it alone", async () => {
+      signInLinks.push({ target: { by: "text", value: "店舗ログイン" }, label: "店舗ログイン" });
+      const filler = Array.from({ length: 44 }, (_, place) => ({
+        id: `f${place}`,
+        role: "button",
+        target: button(`filler-${place}`),
+        label: `ボタン ${place}`,
+      }));
+      const s = setup({ entries: [...form, ...filler] });
+      void s.h.signIn();
+      await vi.waitFor(() => expect(prepared()).toHaveLength(1));
+    });
+
+    it("is counted once where the page's description holds it already", async () => {
+      const s = setup({ entries: [...form, { id: "c4", role: "link", ...link }] });
+      void s.h.signIn();
+      await vi.waitFor(() => expect(prepared()).toHaveLength(1));
+    });
+
+    it("leaves the page as it was where the answer is unreadable", async () => {
+      signInLinks = [{ ...link, label: "" }];
+      const s = setup({ entries: form });
+      void s.h.signIn();
+      await vi.waitFor(async () =>
+        expect(await s.methods()).toMatchObject({ offer: { reason: "entry-required" } }),
+      );
+      expect(prepared()).toHaveLength(0);
+    });
   });
 
   it("never presses the named entry when it goes to another origin", async () => {

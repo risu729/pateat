@@ -35,11 +35,15 @@ IdP's entry shows, and that page's recipe may be generated for it. Amended on
 2026-11-29 by an agent's choice
 ([below](#amendment-2026-11-29-an-rp-return-on-another-site-the-rp-item-matches),
 [#1847](https://github.com/risu729/pateat/issues/1847)): a flow's RP return may
-land on another site's origin that its RP item matches. The owner asked for the
-format itself: keep the SSO-only format, keep a mixed account's own credentials,
-one readable value such as `[GitHub] github-user` per SSO method, and no
-separate provider and username fields or JSON. The selection and validation
-rules below were written in
+land on another site's origin that its RP item matches. Amended on 2026-12-25 by
+the owner's decision (02:45 UTC,
+[below](#amendment-2026-12-25-a-sign-in-link-beside-the-login-form),
+[#2262](https://github.com/risu729/pateat/issues/2262)): a sign-in link beside
+the page's login form, such as 「JRE IDでログイン」, is an entry too. The owner
+asked for the format itself: keep the SSO-only format, keep a mixed account's
+own credentials, one readable value such as `[GitHub] github-user` per SSO
+method, and no separate provider and username fields or JSON. The selection and
+validation rules below were written in
 [#1380](https://github.com/risu729/pateat/issues/1380) as proposed
 implementation details and were accepted with it. Amends
 [ADR 0026](0026-sign-in-through-identity-providers.md) (item format, which IdP
@@ -1108,3 +1112,46 @@ URIs were not seen), so that item matches the origin the tab came back to.
 Checked with local tests only (`sso-return-other-site.test.ts`,
 `sso-scope.test.ts`, `methods.test.ts`, `sso-completion-backend.test.ts`), not
 on the real site.
+
+## Amendment 2026-12-25: a sign-in link beside the login form
+
+The owner chose on 2026-12-25 (02:45 UTC, 「自動で開く」) that Pateat opens JRE
+POINT's 「JRE IDでログイン」 by itself
+([#2262](https://github.com/risu729/pateat/issues/2262)). How such a link is
+pressed, and on which pages, is in
+[ADR 0026](0026-sign-in-through-identity-providers.md#amendment-2026-12-25-a-sign-in-link-that-opens-a-new-tab).
+This section says how it is found. The details are the agent's choice, not
+confirmed by the owner.
+
+- **A reading of its own.** The description of a login page leaves out links
+  outside every form, and it stays so: password recipes neither need them nor
+  see them. Where an item has a URL-form method, Pateat asks the page for its
+  sign-in links separately (`login.sso.links`, at most eight) and adds them to
+  the entries it looks among. The request that generates the page's SSO layout
+  carries them as link candidates, with their text and locator and never their
+  URL.
+- **Which name.** Japanese writes no space between a name and what follows, so
+  「JRE IDでログイン」 read as `jre` and `idでログイン` and did not name an IdP
+  item called 「JRE ID」. A label and an item's name are now also split where
+  Latin letters or digits meet Japanese. Split so, a name counts only at the
+  start of a label whose rest signs in with it, as 「でログイン」,
+  「アカウントでログイン」 or nothing (`signsInWithIdp`), so 「JRE
+  IDをお忘れの方」, 「JRE IDの新規登録」 and 「JRE
+  IDをお持ちでない方はログイン」 name none. 「ログイン」, 「サインイン」 and
+  「アカウント」 name a way to sign in, not a provider, so an item called
+  「Googleアカウント」 is named by `google`.
+- **Device sign-ins.** A label with パスキー, 生体認証, 指紋 or 顔認証 is a
+  device sign-in, which is never pressed by its label.
+- **After the page's own entries.** The page's other buttons and links are
+  looked at first, by the rules above and as before. Only where none of them is
+  one for the mapped IdP is a sign-in link looked at, and only one whose label
+  signs in with that IdP by the split rule, whatever its destination:
+  「Webメールにログイン」 that leads to the IdP's origin is another service of
+  it. The same holds for a link the page's description already has, as one
+  inside the login form, where only the rules for a sign-in link let it be
+  pressed. Two such links leave the choice to the person. **Known limits.** A
+  page that shows its sign-in link without a password field keeps the person's
+  choice, and a bracket-form method (`[JRE ID] user`) does not look among these
+  links. Checked with local tests only (`sso-entry-label.test.ts`,
+  `sso-broker-first-visit.test.ts`, `content-sso-sign-in-link.browser.test.ts`),
+  not on the real site yet.

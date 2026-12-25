@@ -35,7 +35,7 @@ import {
 } from "../sso-scope";
 import { ssoPress, ssoPressed } from "../sso-effects";
 import { ssoChild, type SsoWork } from "../sso-state";
-import { ssoObservation, inspectSsoTarget } from "./entry";
+import { ssoObservation, inspectSsoTarget, withSignInLinks } from "./entry";
 import { learnSsoEntry } from "./learned-entries";
 import { detachChild, pauseNativeChild, releaseChild } from "./child";
 import { SSO_FLOW_MS, reconnectLeft, ssoReturnMoved } from "./moved";
@@ -229,11 +229,12 @@ export async function beginSso(
       if (!observed) throw new Error("sso-entry-unresolved");
       const page = await ssoObservation(rt, ctx.live);
       if (!page) throw new Error("sso-observation-unavailable");
+      const { observation: listed } = await withSignInLinks(rt, ctx.live, page.observation);
       const rp = await username(rt, work, ctx.live, false);
       const idp = await username(rt, work, ctx.live, true);
       const hidden = hideUsernames(
         rt,
-        page.observation,
+        listed,
         rp !== undefined && idp !== undefined ? [rp, idp] : undefined,
         ctx.live,
         page.aside,
