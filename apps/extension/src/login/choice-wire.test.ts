@@ -20,11 +20,9 @@ describe("the popup's reason for asking (ADR 0021)", () => {
   it("names why the tab asks", () => {
     // The site did not accept this tab's last login (ADR 0021 D, 2026-10-13), or another
     // tab's of the origin, which shares the session.
-    expect(choiceReason("rejected", 3, en)).toBe(
-      "The site did not accept the last login in this tab.",
-    );
+    expect(choiceReason("rejected", 3, en)).toBe("The last login in this tab did not go through.");
     expect(choiceReason("rejected-elsewhere", 2, en)).toBe(
-      "The site did not accept a login in another tab.",
+      "A login in another tab did not go through.",
     );
     // A login that stopped after a submission, or a watched login that ended before it
     // signed in (ADR 0027), asks in this tab only.
@@ -89,10 +87,10 @@ describe("the popup's reason for asking (ADR 0021)", () => {
 
   it("says the same in Japanese, with the account name kept as written", () => {
     expect(choiceReason("rejected", 3, ja)).toBe(
-      "このタブでの前回のログインはサイトに受け付けられませんでした。",
+      "このタブでの前回のログインは完了しませんでした。",
     );
     expect(choiceReason("rejected-elsewhere", 2, ja)).toBe(
-      "別のタブでのログインがサイトに受け付けられませんでした。",
+      "別のタブでのログインが完了しませんでした。",
     );
     expect(choiceReason(undefined, 3, ja)).toBe("3 件のアカウントがこのページに一致します。");
     expect(pickFailure("document-gone", "<b>Example</b>", true, ja)).toBe(

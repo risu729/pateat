@@ -112,6 +112,18 @@ export const attemptMetadataSchema = v.pipe(
      */
     settled: v.optional(v.literal(true)),
     /**
+     * The site answered a step with a sign of a failure, or with its sign-in form again
+     * (ADR 0029 amendment of 2026-12-25). It ends no login: the result is unknown and the
+     * login goes on being watched, but it never starts again by itself, and the site's tabs
+     * ask instead of submitting. It stays for the rest of the attempt.
+     */
+    failureShown: v.optional(v.literal(true)),
+    /**
+     * After a failure shown: the plan step the last handler entered since ends before. Only
+     * that handler's steps still run (`mayRunStep`), never the plan's own after them.
+     */
+    runsUntil: v.optional(integer(MAX_ATTEMPT_STEPS)),
+    /**
      * Pages sent to be judged after the effect step `operationId`, including one whose
      * answer is pending; at most `MAX_JUDGED_PAGES` per effect step (ADR 0027).
      */

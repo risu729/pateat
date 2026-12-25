@@ -45,6 +45,7 @@ export const loginOperationSchema = v.strictObject({
 });
 export const loginOutcomeSchema = v.picklist([
   "authenticated",
+  // No login ends so since 2026-12-25 (ADR 0029): kept for the records written before.
   "credential-rejected",
   "challenge",
   "unknown-submit",

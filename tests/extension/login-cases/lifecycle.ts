@@ -39,14 +39,13 @@ export function registerLifecycle({
             JSON.stringify(await send(options, { version: 1, type: "login.probe.status" })),
           )
           .toContain('"asks":["rejected"]');
-        // A released rejection must not log in again in its page: its announcement after the
-        // release was refused while the tab asks.
+        // Its login is watched in its page, and never submits there again.
         await expect
           .poll(async () => await send(options, { version: 1, type: "login.probe.status" }))
-          .toMatchObject({ documents: [{ state: "denied", reason: "account-asked" }] });
+          .toMatchObject({ attempts: [{ failureShown: true, settled: true, submissions: 1 }] });
         expect(await clicks(rejected)).toBe(1);
         await rejected.close();
-        // Closing the tab ends its ask, so the next page logs in afresh.
+        // Closing the tab ends its login and its ask, so the next page logs in afresh.
         await expect
           .poll(async () => {
             const status = (await send(options, { version: 1, type: "login.probe.status" })) as {

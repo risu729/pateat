@@ -415,7 +415,7 @@ describe("an email form the `sent` route's press hid in its own document", () =>
         },
       );
       expect(await h.hello()).toEqual({ ok: true });
-      await settled({ state: "blocked", outcome: "credential-rejected" });
+      await settled({ outcome: "unknown-submit", failureShown: true });
       expect(handlerReports()).toEqual([["sent-code", "entered"]]);
     }, 12_000);
 

@@ -25,6 +25,12 @@ Amended on 2026-12-24 by
 the popup says that the sign-in form still showed after a password was submitted
 (implemented).
 
+Amended on 2026-12-25 by
+[ADR 0029](0029-local-sign-in-state.md#amendment-a-failure-sign-no-longer-ends-the-login-2026-12-25)
+(owner, 03:57 UTC, implemented): `credential-rejected` is no longer an outcome.
+An unknown result with the cause `failure-shown` shows the failed badge until
+the result changes, and the popup says that the site showed an error.
+
 Date: 2026-10-13
 
 ## Context

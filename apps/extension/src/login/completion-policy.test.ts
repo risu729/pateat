@@ -272,7 +272,7 @@ describe("judgedCompletionResult", () => {
     [{ completes: true, reason: "daily-limit" }, "authenticated", false],
     [{ completes: true, reason: "monthly-limit" }, "authenticated", false],
     [{ completes: true, reason: "judged-signed-in" }, "authenticated", true],
-    [{ verdict: "rejected" }, "credential-rejected"],
+    [{ verdict: "rejected" }, "failure"],
     [{ verdict: "challenge" }, "challenge"],
     [{ reason: "judged-challenge" }, "challenge"],
     [{ reading: { decision: "continuing", confirmed: true } }, "challenge"],
@@ -282,11 +282,11 @@ describe("judgedCompletionResult", () => {
     [{}, "unknown"],
     [{ route: "passkey" }, "unknown"],
     [{ route: "passkey", verdict: "rejected" }, "challenge"],
-    [{ route: "passkey", verdict: "rejected", rejects: true }, "credential-rejected"],
+    [{ route: "passkey", verdict: "rejected", rejects: true }, "failure"],
     [{ route: "passkey", rejects: true }, "unknown"],
     [{ route: "passkey", verdict: "signed-in" }, "authenticated", true],
     [{ stopAt: 0 }, "challenge"],
-    [{ stopAt: 0, verdict: "rejected" }, "credential-rejected"],
+    [{ stopAt: 0, verdict: "rejected" }, "failure"],
     [{ stopAt: 0, verdict: "signed-in" }, "authenticated", true],
   ] as const)(
     "selects ADR 0029's outcome: %j → %s (confirmed=%s)",
@@ -321,7 +321,7 @@ describe("the page whose `sent` press hid its form (ADR 0029 amendment of 2026-1
     ).toEqual({ result: "challenge", confirmed: false });
     for (const [verdict, result] of [
       ["challenge", "challenge"],
-      ["rejected", "credential-rejected"],
+      ["rejected", "failure"],
       ["unclear", "unknown"],
     ] as const)
       for (const addressOnly of [true, false])

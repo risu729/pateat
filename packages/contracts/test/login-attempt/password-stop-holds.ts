@@ -101,13 +101,20 @@ export function registerPasswordStopHolds({
       );
       expect(left(watching)).toMatchObject({ state: "blocked", outcome: "challenge" });
       expect(holdsOrigin(left(watching))).toBe(true);
-      const refused = transitionLoginAttempt(marked(), {
+      // After a failure shown it is watched as well, never settled as unknown, but the
+      // other tabs ask instead of waiting (ADR 0029 amendment of 2026-12-25).
+      const failed = transitionLoginAttempt(marked(), {
         type: "OBSERVED",
-        result: "credential-rejected",
+        result: "failure",
         document: top,
       });
-      expect(refused).toMatchObject({ state: "blocked", outcome: "credential-rejected" });
-      expect(holdsOrigin(refused)).toBe(true);
+      expect(failed).toMatchObject({
+        state: "watching",
+        outcome: "unknown-submit",
+        failureShown: true,
+      });
+      expect(failed.settled).toBeUndefined();
+      expect(holdsOrigin(failed)).toBe(false);
     });
 
     it("records a possible answer only when one is named", () => {

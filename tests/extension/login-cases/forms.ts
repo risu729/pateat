@@ -249,10 +249,10 @@ export function registerForms({
         await configure(options, id, fixture.origin);
         // Each result case must close its origin owner before the next login starts.
         /* eslint-disable no-await-in-loop */
-        for (const outcome of ["authenticated", "credential-rejected"] as const) {
+        for (const outcome of ["authenticated", "failure"] as const) {
           const page = await context.newPage();
           await page.goto(
-            `${fixture.origin}/delayed-result${outcome === "credential-rejected" ? "?reject=1" : ""}`,
+            `${fixture.origin}/delayed-result${outcome === "failure" ? "?reject=1" : ""}`,
           );
           await expect(
             page.locator(outcome === "authenticated" ? "#authenticated" : "#rejected"),
@@ -261,15 +261,8 @@ export function registerForms({
             .poll(async () =>
               JSON.stringify(await send(options, { version: 1, type: "login.probe.status" })),
             )
-            .toContain(
-              outcome === "credential-rejected" ? '"asks":["rejected"]' : `"outcome":"${outcome}"`,
-            );
-          // A released rejection must not log in again in its page: its announcement after
-          // the release was refused while the tab asks.
-          if (outcome === "credential-rejected")
-            await expect
-              .poll(async () => await send(options, { version: 1, type: "login.probe.status" }))
-              .toMatchObject({ documents: [{ state: "denied", reason: "account-asked" }] });
+            .toContain(outcome === "failure" ? '"asks":["rejected"]' : `"outcome":"${outcome}"`);
+          // Nothing is pressed again in the page that showed the failure.
           expect(await clicks(page)).toBe(1);
           await page.close();
           // Closing the tab ends its record and its ask, so the next page logs in afresh.

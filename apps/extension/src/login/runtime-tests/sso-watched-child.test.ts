@@ -13,6 +13,7 @@ vi.mock("wxt/utils/storage", () => ({ storage: io }));
 const { ssoAdmit, ssoVaultChanged } = await import("../runtime/sso/flow");
 const { allowed } = await import("../runtime/plan-2");
 const { settingsChanged } = await import("../runtime/messages");
+const { change } = await import("../runtime/attempt");
 const { ssoReturnFixture } = await import("./sso-return-fixture");
 const { idp, idpReadings, harness, idpChild, step, click, fill } = ssoReturnFixture(fake, io);
 
@@ -61,5 +62,28 @@ describe("a watched IdP login whose flow a settings save ends", () => {
     expect(report.mock.calls.map(([entry]) => entry)).toEqual([
       expect.objectContaining({ type: "attempt", reason: "sso-settings-changed" }),
     ]);
+  });
+
+  it("ends at a failure the IdP shows, with its flow, and holds neither origin", async () => {
+    const h = await harness();
+    const form = h.page(idp, "idp-form", "/authsvc", "?PolicyId=synthetic");
+    idpReadings.set("idp-form", { kind: "native" });
+    const run = idpChild(h, form.live);
+    expect(await ssoAdmit(h.rt, form.ctx)).toBeUndefined();
+    step(run, [...fill("username"), ...click("next"), { type: "OBSERVED", result: "continue" }]);
+    step(run, [...fill("password"), ...click("submit")]);
+    await change(h.rt, run, {
+      type: "OBSERVED",
+      result: "failure",
+      document: form.live.document,
+    } as never);
+    expect(run.metadata).toMatchObject({
+      state: "blocked",
+      outcome: "unknown-submit",
+      failureShown: true,
+    });
+    expect(run.metadata.watch).toBeUndefined();
+    expect(run.metadata.settled).toBeUndefined();
+    await vi.waitFor(() => expect(h.work.ended).toBe(true));
   });
 });

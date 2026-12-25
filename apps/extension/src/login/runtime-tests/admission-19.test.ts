@@ -287,14 +287,13 @@ describe("production login document admission", () => {
         });
         expect(states()[1]).toMatchObject({ e2: true, decision: "signed-in", settled: true });
       }, 20_000);
-      it("rejects the sign-in form shown again after the submitted document settled", async () => {
+      it("marks a failure for the sign-in form shown again after the submitted document settled", async () => {
         // A slow answer, still well within 30 seconds of the submission.
         const { states, service } = await settledFirst([
           { ...noSigns, password: true, invalid: true },
         ]);
         await vi.waitFor(
-          () =>
-            expect(status()).toMatchObject([{ state: "blocked", outcome: "credential-rejected" }]),
+          () => expect(status()).toMatchObject([{ outcome: "unknown-submit", failureShown: true }]),
           { timeout: 8_000 },
         );
         expect(states()[1]).toMatchObject({
@@ -305,15 +304,13 @@ describe("production login document admission", () => {
         });
         expect(service.judge).not.toHaveBeenCalled();
       }, 20_000);
-      it("asks for an account when the form shows again without a mark after the submitted document settled", async () => {
+      it("marks a failure when the form shows again without a mark after the submitted document settled", async () => {
         await settledFirst([{ ...noSigns, password: true }]);
-        await vi.waitFor(() => expect(status()).toEqual([]), { timeout: 8_000 });
-        expect(fake.state.session["pateat.login-rejected-asks.v1"]).toEqual([{ tabId: 1, origin }]);
-        expect(fake.state.reconnects).toContainEqual({
-          tabId: 1,
-          frameId: 0,
-          documentId: "document-1",
+        await vi.waitFor(() => expect(status()).toMatchObject([{ failureShown: true }]), {
+          timeout: 8_000,
         });
+        expect(fake.state.session["pateat.login-rejected-asks.v1"]).toEqual([{ tabId: 1, origin }]);
+        expect(fake.state.session["pateat.login-ask-fills.v1"]).toEqual(["1 document-1"]);
       }, 20_000);
       it.each([
         ["a code input", { code: true }],
@@ -375,7 +372,7 @@ describe("production login document admission", () => {
           { state: "reconciling", outcome: "unknown-submit", settled: true },
         ]);
       }, 20_000);
-      it("rejects the sign-in form shown again after a page judged challenge", async () => {
+      it("marks a failure for the sign-in form shown again after a page judged challenge", async () => {
         fake.state.extracted = { "signed-in": homePage };
         fake.state.signs = (message) =>
           message["fields"]
@@ -409,8 +406,7 @@ describe("production login document admission", () => {
         fake.state.gone.add("synthetic-document");
         await h.hello({ documentId: "document-again" }, false);
         await vi.waitFor(
-          () =>
-            expect(status()).toMatchObject([{ state: "blocked", outcome: "credential-rejected" }]),
+          () => expect(status()).toMatchObject([{ outcome: "unknown-submit", failureShown: true }]),
           { timeout: 10_000 },
         );
         expect(
@@ -478,7 +474,7 @@ describe("production login document admission", () => {
             (entry) => entry.type === "login.state" && entry.fields !== undefined,
           ),
         ).toEqual([]);
-        expect(status()).not.toMatchObject([{ outcome: "credential-rejected" }]);
+        expect(status()).not.toMatchObject([{ failureShown: true }]);
       }, 25_000);
       it("logs reaching the return target the sign-in page's URL named, before the judge", async () => {
         fake.state.pageUrl = `${origin}/signin?return_to=%2Fhome`;
@@ -697,11 +693,11 @@ describe("production login document admission", () => {
           clicked = Date.now();
         };
         expect(await h.hello()).toEqual({ ok: true });
-        await vi.waitFor(() => expect(status()).toMatchObject([{ state: "blocked" }]), {
+        await vi.waitFor(() => expect(status()).toMatchObject([{ failureShown: true }]), {
           timeout: 6_000,
           interval: 10,
         });
-        expect(status()).toMatchObject([{ outcome: "credential-rejected" }]);
+        expect(status()).toMatchObject([{ outcome: "unknown-submit" }]);
         expect(Date.now() - clicked).toBeGreaterThanOrEqual(2_900);
         // The state is read every round, but the run's username comes from the vault once:
         // the fill's username and password, and the first reading's username.

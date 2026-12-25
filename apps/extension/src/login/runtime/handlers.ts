@@ -223,6 +223,11 @@ export async function enterHandler(
         (handler.kind !== "detail" ||
           run.metadata.handlers.some((entry) => entry.index === index))) ||
       (stop && handler.kind !== "passkey") ||
+      // After a failure shown the passkey's button is another way to press sign-in, and so
+      // the person's (ADR 0029 amendment of 2026-12-25).
+      (run.metadata.failureShown === true &&
+        handler.kind === "passkey" &&
+        !run.metadata.handlers.some((entered) => entered.index === index)) ||
       // Only a `sent` login, which pressed the button that sends the mail, reads a page that
       // says a sign-in link was sent (ADR 0092, delivery 8).
       (handler.kind === "link" && run.metadata.route !== "sent") ||
@@ -449,7 +454,7 @@ export async function enterHandler(
   }
   // A `detail` handler learned beside the sign-in form on a route path (ADR 0061) is not
   // entered for the first time while that form shows a failure beside its fields: the
-  // password was wrong, and the login ends rejected rather than with the handler.
+  // password was wrong, and the login marks a failure shown rather than entering it.
   if (
     shown.some(
       (entry) =>
@@ -688,6 +693,14 @@ export async function enterHandler(
   }
   reportHandler(fresh, "entered");
   if (fresh.handler.kind === "passkey") passkeyPressed(rt, run.metadata.id);
+  run.addressWaiting = false;
+  // An earlier failure's element that still shows here is not this handler's (ADR 0029).
+  const { rejection } = run.recipe;
+  if (run.metadata.failureShown && rejection) {
+    const earlier = await observe(rt, run, [rejection], ["present"]);
+    if (!current(rt, run)) return true;
+    if (earlier?.targets[0] === "unique") run.staleRejection = true;
+  }
   await change(rt, run, event);
   return true;
 }

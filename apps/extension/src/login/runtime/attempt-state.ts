@@ -15,13 +15,17 @@ export const holdsSite = (entry: LoginAttemptMetadata, now: number) =>
  * Whether a record holds its origin against the site's other tabs at `now` (ADR 0022): as
  * {@link holdsSite}, and a watched login for as long as its watch, as while its tab waits
  * for a code, so a second tab does not log in and send a second code (owner, 2026-10-23).
+ * After a failure shown the other tabs ask instead (ADR 0029 amendment of 2026-12-25).
  */
 export const holdsOthers = (entry: LoginAttemptMetadata, now: number) =>
   holdsSite(entry, now) ||
   // An SSO flow's IdP login released on the RP return holds nothing through its watch
   // either: the flow, or after a restart its interrupted hold, holds the IdP's origin
   // (ADR 0026, amendment of 2026-11-20).
-  (entry.watch !== undefined && !releasedChild(entry) && !watchOver(entry, now));
+  (entry.watch !== undefined &&
+    !releasedChild(entry) &&
+    !entry.failureShown &&
+    !watchOver(entry, now));
 const releasedChild = (entry: LoginAttemptMetadata) =>
   entry.ssoChild?.attemptId === entry.id && entry.ssoChild.released === true;
 
@@ -40,6 +44,20 @@ export const passiveFillWaiting = (
   metadata.submissions === 0 &&
   metadata.watch === undefined &&
   (!run || (run.metadata.id === metadata.id && run.fillWaiting === true));
+
+/**
+ * Whether a login only waits for the person, so one they start in another tab need not wait
+ * for it: a fill that waits, or a page read after a failure shown (`formWait`, ADR 0029).
+ */
+export const waitsPassively = (
+  metadata: LoginAttemptMetadata,
+  run?: Pick<Execution, "metadata" | "fillWaiting" | "addressWaiting">,
+): boolean =>
+  passiveFillWaiting(metadata, run) ||
+  (metadata.failureShown === true &&
+    run?.metadata.id === metadata.id &&
+    run.addressWaiting === true &&
+    ["awaiting-result", "reconciling"].includes(metadata.state));
 
 /**
  * A login with no step left to run: its result settled as unknown, or it is watched after a

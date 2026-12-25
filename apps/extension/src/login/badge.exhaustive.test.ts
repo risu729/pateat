@@ -12,7 +12,6 @@ type Attempt = Extract<LoginReport, { type: "attempt" }>;
 
 /** ADR 0038's lists for a login that ends `blocked`. */
 const failed = [
-  "credential-rejected",
   "structural-mismatch",
   "timeout",
   "retry-limit",
@@ -29,7 +28,17 @@ const unknown = [
   "watch-abandoned",
   "left-origin",
 ];
-const none = ["cancelled", "account-switched", "interrupted", "policy-changed"];
+// No login ends as `credential-rejected` any more (ADR 0029 amendment of 2026-12-25).
+const none = [
+  "cancelled",
+  "account-switched",
+  "interrupted",
+  "policy-changed",
+  "credential-rejected",
+];
+/** A failure the site showed stays on the badge, in whichever state its login goes on. */
+const failureShown = ({ cause, outcome }: Attempt) =>
+  cause === "failure-shown" && (outcome === "unknown-submit" || outcome === "watch-abandoned");
 
 const flags = [false, true];
 const cases = loginAttemptStateSchema.options.flatMap((state) =>
@@ -37,7 +46,7 @@ const cases = loginAttemptStateSchema.options.flatMap((state) =>
     flags.flatMap((settled) =>
       flags.flatMap((unconfirmed) =>
         flags.flatMap((repeat) =>
-          [undefined, "elements-timeout"].map((cause) => {
+          [undefined, "elements-timeout", "failure-shown"].map((cause) => {
             const report: Attempt = {
               type: "attempt",
               tabId: 7,
@@ -79,7 +88,7 @@ describe("the result badge, over every attempt report (ADR 0038)", () => {
         .filter(({ report }) => report.state === "blocked" && !report.repeat && report.outcome)
         .filter(({ report, result }) => {
           const outcome = report.outcome!;
-          const expected = failed.includes(outcome)
+          const expected = [...failed, ...(failureShown(report) ? [outcome] : [])].includes(outcome)
             ? "failed"
             : unknown.includes(outcome)
               ? "unsettled"
@@ -114,13 +123,31 @@ describe("the result badge, over every attempt report (ADR 0038)", () => {
     ).toEqual([]);
   });
 
-  it("names a failure by its outcome and cause", () => {
+  it("shows a failure the site showed until the login goes on (ADR 0029)", () => {
+    expect(
+      cases
+        .filter(
+          ({ report }) =>
+            failureShown(report) && report.state !== "authenticated" && !report.repeat,
+        )
+        .filter(
+          ({ result }) =>
+            typeof result !== "object" ||
+            result.kind !== "failed" ||
+            result.reason !== "failure-shown",
+        )
+        .slice(0, 5),
+    ).toEqual([]);
+  });
+
+  it("names any other failure by its outcome and cause", () => {
     expect(
       cases
         .filter(
           ({ report, result }) =>
             typeof result === "object" &&
             result.kind === "failed" &&
+            !failureShown(report) &&
             result.reason !==
               (report.cause ? `${report.outcome}: ${report.cause}` : report.outcome),
         )
@@ -134,22 +161,25 @@ describe("the result badge, over every attempt report (ADR 0038)", () => {
         .filter(({ report }) => report.state !== "blocked" && report.state !== "authenticated")
         .filter(({ report, result }) => {
           const unsettled =
+            !failureShown(report) &&
             !report.repeat &&
             ((report.settled === true && report.outcome === "unknown-submit") ||
               report.outcome === "challenge");
-          return kind(result) !== (unsettled ? "unsettled" : undefined);
+          const expected = failureShown(report) && !report.repeat ? "failed" : undefined;
+          return kind(result) !== (unsettled ? "unsettled" : expected);
         })
         .slice(0, 5),
     ).toEqual([]);
   });
 
-  it("shows no failure for a login that has not ended", () => {
+  it("shows no failure for a login that has not ended, unless the site showed one", () => {
     expect(
       cases
         .filter(
           ({ report, result }) =>
             report.state !== "blocked" &&
             report.state !== "authenticated" &&
+            !failureShown(report) &&
             kind(result) === "failed",
         )
         .slice(0, 5),

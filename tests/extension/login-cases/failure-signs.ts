@@ -28,7 +28,7 @@ export function registerFailureSigns({
    * Characterize the local failure signs before changing ADR 0029. These recipes have no
    * learned rejection marker, so a fixture's plain error cannot bypass the local reading.
    * The competing and reopened tab checks run once per path: a rejected and a silent
-   * released result, and a watched password and identifier result.
+   * failure shown, and a password and identifier result with none.
    */
   for (const variant of [
     {
@@ -80,10 +80,17 @@ export function registerFailureSigns({
           const page = await context.newPage();
           await page.goto(`${fixture.origin}${variant.path}`);
           await expect(page.locator("#response-state")).toHaveText("Answer received");
-          const outcome = variant.rejected ? "credential-rejected" : "unknown-submit";
+          // An alert beside the form, or the form alone in the first new document, is a sign
+          // that the sign-in failed (ADR 0029 amendment of 2026-12-25).
+          const failed = variant.rejected || variant.path.includes("new-document");
           await expect
             .poll(() => logs(worker, "login.attempt"), { timeout: 20_000 })
-            .toContainEqual(expect.objectContaining({ outcome }));
+            .toContainEqual(
+              expect.objectContaining({
+                outcome: "unknown-submit",
+                ...(failed ? { cause: "failure-shown" } : {}),
+              }),
+            );
           // The diagnostic log omits false flags.
           const readings = async () =>
             (await stateLogs(worker)).map((entry) => ({ ...entry, f2: entry["f2"] === true }));
@@ -96,22 +103,19 @@ export function registerFailureSigns({
             }),
           );
           const status = () => send(options, { version: 1, type: "login.probe.status" });
-          const released = variant.rejected || variant.path.includes("new-document");
-          if (released)
-            await expect.poll(status).toMatchObject({ attempts: [], asks: ["rejected"] });
-          else
-            await expect.poll(status).toMatchObject({
-              attempts: [
-                {
-                  state: "reconciling",
-                  outcome: "unknown-submit",
-                  submissions: 1,
-                  watch: expect.any(Object),
-                },
-              ],
-            });
+          // An advance is not the last step, so a failure after it is watched only.
+          const watched = {
+            state: variant.path.includes("identifier") && failed ? "watching" : "reconciling",
+            outcome: "unknown-submit",
+            submissions: 1,
+            watch: expect.any(Object),
+            ...(failed ? { failureShown: true } : {}),
+          };
+          await expect
+            .poll(status)
+            .toMatchObject({ attempts: [watched], asks: failed ? ["rejected"] : [] });
           // The popup's stored login result retains the distinction even after a brief
-          // unknown badge expires. The choice badge may take priority after a rejection.
+          // unknown badge expires. A failure stays on the badge.
           const presentation = () =>
             worker.evaluate(async (url) => {
               const chrome = (
@@ -138,8 +142,13 @@ export function registerFailureSigns({
             }, page.url());
           await expect.poll(presentation).toMatchObject({
             // The popup says at once that the form still showed, also where the tab asks (ADR 0029).
-            login: { outcome, ...(variant.rejected ? {} : { formShown: true }) },
-            result: { kind: variant.rejected ? "failed" : "unsettled", reason: outcome },
+            login: {
+              outcome: "unknown-submit",
+              ...(failed ? { cause: "failure-shown" } : { formShown: true }),
+            },
+            result: failed
+              ? { kind: "failed", reason: "failure-shown" }
+              : { kind: "unsettled", reason: "unknown-submit" },
           });
           const count = () =>
             page.evaluate(() => ({
@@ -187,49 +196,51 @@ export function registerFailureSigns({
           )?.id;
           expect(otherTabId).toBeDefined();
           // The probe intentionally runs a full login where production only fills while
-          // asking. After release, wait for the fixture's answer before polling for the
-          // denial that follows it. A watched result still prevents the press.
-          if (released)
+          // asking. After a failure, that login sees its own. A watched result without one
+          // still prevents the press.
+          const failure = (failedTab: number | undefined) =>
+            expect.objectContaining({
+              attempts: expect.arrayContaining([
+                expect.objectContaining({
+                  failureShown: true,
+                  submissions: 1,
+                  document: expect.objectContaining({ tabId: failedTab }),
+                }),
+              ]),
+            });
+          if (failed) {
             await expect(other.locator("#response-state")).toHaveText("Answer received");
-          const denial = {
-            documentId: expect.stringMatching(/\S/u),
-            state: "denied",
-            reason: expect.stringMatching(/^(?:origin-busy|account-asked|site-wait|other-tab)$/u),
-          };
-          await expect
-            .poll(documents)
-            .toContainEqual(expect.objectContaining({ tabId: otherTabId, ...denial }));
+            await expect.poll(status, { timeout: 15_000 }).toEqual(failure(otherTabId));
+          } else
+            await expect.poll(documents).toContainEqual(
+              expect.objectContaining({
+                tabId: otherTabId,
+                documentId: expect.stringMatching(/\S/u),
+                state: "denied",
+                reason: expect.stringMatching(
+                  /^(?:origin-busy|account-asked|site-wait|other-tab)$/u,
+                ),
+              }),
+            );
           expect(
             await other.evaluate(() => Number(sessionStorage.getItem("submitClicks") || 0)),
-          ).toBe(released ? 1 : 0);
+          ).toBe(failed ? 1 : 0);
           expect(
             await other.evaluate(() => Number(sessionStorage.getItem("identityClicks") || 0)),
           ).toBe(0);
           expect(await count()).toEqual(expected);
-          if (released) {
+          if (failed) {
             // Reopen the start page, with its response flag cleared, in the original tab.
-            // The probe's fill-only exception permits one press; its own denial bounds it.
+            // The probe's fill-only exception permits one press; its own failure bounds it.
             await page.goto(`${fixture.origin}${variant.path}`);
             await expect(page.locator("#response-state")).toHaveText("Answer received");
-            await expect
-              .poll(async () =>
-                (await documents()).find(
-                  (entry) => entry.tabId === tabId && entry.documentId !== originalDocument,
-                ),
-              )
-              .toMatchObject(denial);
+            await expect.poll(status, { timeout: 15_000 }).toEqual(failure(tabId));
+            expect((await documents()).find((entry) => entry.tabId === tabId)?.documentId).not.toBe(
+              originalDocument,
+            );
             expect(await count()).toEqual({ identity: 0, password: 2 });
           } else {
-            await expect.poll(status).toMatchObject({
-              attempts: [
-                {
-                  state: "reconciling",
-                  outcome: "unknown-submit",
-                  submissions: 1,
-                  watch: expect.any(Object),
-                },
-              ],
-            });
+            await expect.poll(status).toMatchObject({ attempts: [watched] });
             expect(await count()).toEqual(expected);
           }
         });

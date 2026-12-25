@@ -190,10 +190,10 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
 
   /**
    * Releases a tab's finished login of this origin once its first step shows again (ADR
-   * 0021 D, ADR 0062): the page then logs in as on any visit. After the site rejected that
-   * login, the tab and the origin's other tabs ask for an account instead, and the page
-   * that showed the rejection is never filled again; so after a completion that its own
-   * document corrects (`corrected`, ADR 0029 amended 2026-11-03), which is logged as such.
+   * 0021 D, ADR 0062): the page then logs in as on any visit. After a completion that its own
+   * document corrects (`corrected`, ADR 0029 amended 2026-11-03), which is logged as such,
+   * the tab and the origin's other tabs ask for an account instead, and that page is never
+   * filled again, as after a failure shown (`markFailure`).
    * Returns a refusal when it could not, else undefined.
    */
   const releaseFinished = async (
@@ -202,17 +202,15 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
   ): Promise<Readiness | undefined> => {
     const { tabId } = released.document;
     const releasedKey = recordKey(tabId, ctx.document.origin);
-    const rejected = released.outcome === "credential-rejected" || corrected;
     const own = rt.attempts.get(tabId);
     const recipe = own?.metadata.id === released.id ? own.recipe : undefined;
     if (rt.attempts.get(tabId)?.metadata.id === released.id) rt.attempts.delete(tabId);
     forgetSentCode(rt, released.id);
     const unpicked = rt.picked.get(tabId)?.attemptId === released.id && rt.picked.delete(tabId);
-    // The page that showed the rejection is never filled with an account again: the site
-    // just refused what was filled there.
+    // The page that corrected it is never filled with an account again.
     const rejectedPage = documentKey(released.document);
-    const asked = !rejected || rt.rejectedAsks.has(releasedKey);
-    const unfilled = rejected && !rt.askFills.has(rejectedPage);
+    const asked = !corrected || rt.rejectedAsks.has(releasedKey);
+    const unfilled = corrected && !rt.askFills.has(rejectedPage);
     // The tab must keep asking after a restart, so its ask is stored first.
     if (!asked || unfilled) {
       rt.rejectedAsks.add(releasedKey);
@@ -422,10 +420,8 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
   const finished = recordStep("finished", {}, Date.now());
 
   if (ctx.recorded && finished.kind === "read-confirm") {
-    // Until the recipe's first step shows again, the page keeps watching for it. The page
-    // a rejection was read in shows the sign-in form again with the failure, which may be
-    // on another path, such as the one the form posted to: it asks at once.
-    const { rejectedHere, correctedHere } = finished;
+    // Until the recipe's first step shows again, the page keeps watching for it.
+    const { correctedHere } = finished;
     // A page generated as a verification while signed in is no logout either, even when
     // it announces a start from starts read before its recipe was generated again (ADR
     // 0035): the service keeps one recipe per path, so no sign-in recipe starts there.
@@ -435,7 +431,6 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
     if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
     const release = recordStep(finished.next, {
       confirm: confirm !== undefined,
-      rejectedHere,
       correctedHere,
     });
     if (release.kind === "keep-watching") {
@@ -575,7 +570,8 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
  * whose code page the tab left before the code came (`codeLeft`, owner, 2026-12-24, ADR
  * 0092), in the tab's page, that was not itself such a restart. One with an account the
  * person picked (`picked`) or switched to asks, since a new start takes the site's usual
- * account. Any other asks, as before.
+ * account. So does one that saw a failure shown (`failureShown`), which never submits again
+ * by itself (ADR 0029 amendment of 2026-12-25). Any other asks, as before.
  */
 export function startsAgain(
   login: LoginAttemptMetadata,
@@ -585,6 +581,7 @@ export function startsAgain(
   return (
     (codeLeft || login.outcome === "challenge" || login.outcome === "challenge-abandoned") &&
     login.restarted !== true &&
+    login.failureShown !== true &&
     !picked &&
     login.accountSwitched !== true &&
     login.document.frameId === 0 &&

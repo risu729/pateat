@@ -70,6 +70,15 @@ describe("record holds", () => {
     expect(heldElsewhere([entry], new Map(), 1, origin, 300_000)).toBe(false);
   });
 
+  it("holds nothing after a failure shown, so other tabs ask (ADR 0029)", () => {
+    for (const state of ["blocked", "watching"] as const) {
+      const entry = record({ state, outcome: "unknown-submit" });
+      expect(heldElsewhere([entry], new Map(), 1, origin, now)).toBe(true);
+      const failed = record({ state, outcome: "unknown-submit", failureShown: true });
+      expect(heldElsewhere([failed], new Map(), 1, origin, now)).toBe(false);
+    }
+  });
+
   it.each([
     ["policy-changed", false],
     ["value-mismatch", false],
@@ -77,6 +86,7 @@ describe("record holds", () => {
     ["account-switched", false],
     ["retry-limit", false],
     ["account-not-listed", false],
+    // A record of a version that still ended a login so (ADR 0029).
     ["credential-rejected", true],
     ["challenge", true],
     ["unknown-submit", true],

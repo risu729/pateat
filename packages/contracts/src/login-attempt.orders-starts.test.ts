@@ -159,7 +159,7 @@ describe("a login that starts at a code handler (ADR 0049 amendment of 2026-12-2
         { facts, startHandler: 0, focused: true },
       );
       expect(failures).toEqual([]);
-      expect(states).toBeGreaterThan(1900);
+      expect(states).toBeGreaterThan(1800);
       for (const type of ["MUTATION_INTENT", "VALUE_REJECTED", "WRONG_ACCOUNT"])
         expect(types).toContain(type);
     },

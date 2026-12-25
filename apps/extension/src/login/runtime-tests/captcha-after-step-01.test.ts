@@ -243,7 +243,7 @@ describe("a CAPTCHA the page shows after a step (ADR 0029, S4)", () => {
     await until(settled("watching", "challenge"), 650_000);
     expect(service.generate).not.toHaveBeenCalled();
   });
-  it("rejects in the round that reads a failure next to the form, CAPTCHA or not", async () => {
+  it("marks a failure in the round that reads a failure next to the form, CAPTCHA or not", async () => {
     const { h } = start();
     expect(await h.hello()).toEqual({ ok: true });
     await until(() => executed().length === 2);
@@ -252,7 +252,7 @@ describe("a CAPTCHA the page shows after a step (ADR 0029, S4)", () => {
     // The site refuses the email beside its CAPTCHA.
     fake.state.signs = { ...unsolved, invalid: true, alert: true };
     await vi.advanceTimersByTimeAsync(1_500);
-    expect(status()![0]).toMatchObject({ outcome: "credential-rejected" });
+    expect(status()![0]).toMatchObject({ failureShown: true });
   });
   it("lets a failure decide only once the document has loaded", async () => {
     const { h } = start();
@@ -265,7 +265,7 @@ describe("a CAPTCHA the page shows after a step (ADR 0029, S4)", () => {
     unsettled();
     fake.state.loaded = true;
     await vi.advanceTimersByTimeAsync(1_500);
-    expect(status()![0]).toMatchObject({ outcome: "credential-rejected" });
+    expect(status()![0]).toMatchObject({ failureShown: true });
   });
   it("judges a page without the sign-in form that shows a CAPTCHA widget, as before", async () => {
     const { h, service } = start();

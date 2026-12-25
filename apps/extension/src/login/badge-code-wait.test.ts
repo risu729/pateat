@@ -42,7 +42,7 @@ const failed: LoginReport = {
   recipeRevision: 1,
   route: "password",
   state: "blocked",
-  outcome: "credential-rejected",
+  outcome: "timeout",
   stepIndex: 0,
   stepCount: 2,
 };

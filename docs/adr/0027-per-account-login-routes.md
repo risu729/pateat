@@ -257,6 +257,11 @@ Amended on 2026-12-24 by
 not 20, and the service stops at $50 a day, not $5.
 
 Amended on 2026-12-25 by
+[ADR 0029](0029-local-sign-in-state.md#amendment-a-failure-sign-no-longer-ends-the-login-2026-12-25)
+(owner, 03:57 UTC, implemented): a failure or a `rejected` judgement no longer
+ends a watched login. It is marked `failureShown` and stays watched.
+
+Amended on 2026-12-25 by
 [ADR 0036](0036-passkey-after-the-identifier.md#amendment-a-passkey-before-the-password-and-before-a-code-2026-12-25)
 (owner, 03:43 UTC; implemented): a `password` login whose item holds a passkey
 presses the page's passkey button, a `passkey` handler known or learned there,

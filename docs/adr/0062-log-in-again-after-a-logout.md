@@ -78,6 +78,12 @@ releases a stopped one. Amended on 2026-12-24 by
 (owner, 14:59 UTC): so does a `sent-code` or `totp` handler shown alone, but
 only after a login that ended `authenticated`, confirmed, in another document.
 
+Amended on 2026-12-25 by
+[ADR 0029](0029-local-sign-in-state.md#amendment-a-failure-sign-no-longer-ends-the-login-2026-12-25)
+(owner, 03:57 UTC, implemented): in B a rejected password is a login marked
+`failureShown`, which goes on being watched while the tabs ask. One the person
+then finishes does not count toward the limit in C.
+
 Date: 2026-10-23
 
 ## Context

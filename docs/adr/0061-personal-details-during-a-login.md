@@ -71,6 +71,12 @@ the login page's description only, so this ADR's judge and its split values are
 unchanged
 ([below](#amendment-2026-11-21-an-identifier-split-over-several-inputs)).
 
+Amended on 2026-12-25 by
+[ADR 0029](0029-local-sign-in-state.md#amendment-a-failure-sign-no-longer-ends-the-login-2026-12-25)
+(owner, 03:57 UTC, implemented): a login whose site shows a failure no longer
+ends. The links of the details it typed are still removed at once, and none is
+saved when the person finishes it.
+
 Date: 2026-10-23
 
 ## Context

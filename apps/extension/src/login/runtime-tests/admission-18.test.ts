@@ -199,7 +199,7 @@ describe("production login document admission", () => {
         h.recipes.recipe.mockResolvedValue(generated);
         lightbox();
         expect(await h.hello()).toEqual({ ok: true });
-        await vi.waitFor(() => expect(status()).toMatchObject([{ state: "blocked" }]), {
+        await vi.waitFor(() => expect(status()).toMatchObject([{ failureShown: true }]), {
           timeout: 6_000,
         });
         expect(service.judge).not.toHaveBeenCalled();
@@ -505,10 +505,10 @@ describe("production login document admission", () => {
         ]);
         expect(judges()[0]).not.toHaveProperty("notCompleted");
       }, 12_000);
-      it("rejects a page that left out a disabled field as usual", async () => {
+      it("marks a failure on a page that left out a disabled field as usual", async () => {
         await judged({ verdict: "rejected" }, noSigns, undefined, disabledLeftOut);
         await vi.waitFor(() =>
-          expect(status()).toMatchObject([{ state: "blocked", outcome: "credential-rejected" }]),
+          expect(status()).toMatchObject([{ outcome: "unknown-submit", failureShown: true }]),
         );
       }, 12_000);
       it("never completes on a page judged challenge before", async () => {
@@ -544,7 +544,7 @@ describe("production login document admission", () => {
         );
         expect(judges()[0]).not.toHaveProperty("completed");
       }, 12_000);
-      it("rejects on a failure shown next to the sign-in fields, comparing the username in the page", async () => {
+      it("marks a failure shown next to the sign-in fields, comparing the username in the page", async () => {
         fake.state.extracted = { "signed-in": homePage };
         fake.state.signs = { ...noSigns, password: true, alert: true, username: false };
         const service = generation({ judge: async () => ({ verdict: "signed-in" }) });
@@ -559,10 +559,9 @@ describe("production login document admission", () => {
         h.recipes.recipe.mockResolvedValue(generated);
         fake.state.present = new Set(["user", "password", "login"]);
         expect(await h.hello()).toEqual({ ok: true });
-        // A second reading agrees, so the login is rejected without asking the judge.
+        // A second reading agrees, so the login is marked without asking the judge.
         await vi.waitFor(
-          () =>
-            expect(status()).toMatchObject([{ state: "blocked", outcome: "credential-rejected" }]),
+          () => expect(status()).toMatchObject([{ outcome: "unknown-submit", failureShown: true }]),
           { timeout: 8_000 },
         );
         expect(report).toHaveBeenCalledWith({
@@ -631,9 +630,7 @@ describe("production login document admission", () => {
           const { service, states } = await reshown({ ...noSigns, password: true, ...shown });
           await vi.waitFor(
             () =>
-              expect(status()).toMatchObject([
-                { state: "blocked", outcome: "credential-rejected" },
-              ]),
+              expect(status()).toMatchObject([{ outcome: "unknown-submit", failureShown: true }]),
             { timeout: 8_000 },
           );
           expect(states()).toEqual([
@@ -644,7 +641,7 @@ describe("production login document admission", () => {
         },
         12_000,
       );
-      it("asks for an account once the sign-in form shows again in a new document without a mark", async () => {
+      it("marks a failure once the sign-in form shows again in a new document without a mark", async () => {
         // Seen on github.com on 2026-10-13: its "Incorrect username or password" page was read
         // as unknown, the login was watched, and the popup offered no account. The page says
         // why no alert beside the form counted, value-free, for the log.
@@ -653,44 +650,50 @@ describe("production login document admission", () => {
           password: true,
           alertMiss: "other-form",
         });
-        await vi.waitFor(() => expect(status()).toEqual([]), { timeout: 8_000 });
+        await vi.waitFor(() => expect(status()).toMatchObject([{ failureShown: true }]), {
+          timeout: 8_000,
+        });
         expect(states()).toEqual([
           expect.objectContaining({ s1: true, f1: false, f2: false, reshown: true }),
         ]);
         expect(states()[0]).toMatchObject({ decision: "unknown", alertMiss: "other-form" });
         expect(states()[0]).not.toHaveProperty("reshownMiss");
-        // The attempt that settles on it says the sign-in form still showed.
+        // The attempt that settles on it says a failure showed.
         expect(
           report.mock.calls.flatMap(([value]) =>
             value.type === "attempt" && value.outcome === "unknown-submit" && value.settled
               ? [value]
               : [],
           ),
-        ).toEqual([expect.objectContaining({ cause: "sign-in-shown" })]);
+        ).toEqual([expect.objectContaining({ cause: "failure-shown" })]);
         expect(service.judge).not.toHaveBeenCalled();
         expect(fake.state.session["pateat.login-rejected-asks.v1"]).toEqual([{ tabId: 1, origin }]);
-        // The page is asked to announce again, and asks once its first step shows.
-        expect(fake.state.reconnects).toContainEqual({
-          tabId: 1,
-          frameId: 0,
-          documentId: "document-again",
+        // The page that showed it goes on being watched.
+        const kinds = () =>
+          fake.state.messages.flatMap((entry) =>
+            entry.type === "login.execute"
+              ? [(entry as unknown as { operation: { step: LoginStep } }).operation.step.kind]
+              : [],
+          );
+        const before = kinds();
+        expect(await h.hello({ documentId: "document-again" })).toMatchObject({
+          reason: "duplicate-document",
         });
-        const executes = fake.state.messages.filter((entry) => entry.type === "login.execute");
-        expect(await h.hello({ documentId: "document-again" })).toEqual({
+        // The next one is filled once, pressing nothing, and asks.
+        expect(await h.hello({ documentId: "document-later" })).toEqual({ ok: true });
+        await vi.waitFor(async () => expect(await h.login.active()).toBe(false));
+        expect(await h.hello({ documentId: "document-later" })).toEqual({
           ok: false,
           reason: "account-asked",
         });
         expect(fake.state.badges[1]).toEqual({
           text: "1",
           title:
-            "Pateat: the site did not accept the last login in this tab. Click to choose an account.",
+            "Pateat: the last login in this tab did not go through. Click to choose an account.",
         });
-        // Nothing is filled or pressed on that page again.
-        expect(fake.state.messages.filter((entry) => entry.type === "login.execute")).toEqual(
-          executes,
-        );
+        expect(kinds()).toEqual([...before, "fill"]);
       }, 12_000);
-      it("never rejects the sign-in form shown again in a new document with a CAPTCHA", async () => {
+      it("marks a failure beside the sign-in form shown again in a new document with a CAPTCHA", async () => {
         const { states } = await reshown({
           ...noSigns,
           password: true,
@@ -700,13 +703,15 @@ describe("production login document admission", () => {
         });
         await vi.waitFor(
           () =>
-            expect(status()).toMatchObject([{ state: "reconciling", outcome: "unknown-submit" }]),
+            expect(status()).toMatchObject([
+              { state: "reconciling", outcome: "unknown-submit", failureShown: true },
+            ]),
           { timeout: 8_000 },
         );
         expect(states()).toEqual([
           expect.objectContaining({ s1: true, s4: true, f1: true, f2: true, reshown: true }),
         ]);
-        expect(states()[0]).toMatchObject({ decision: "unknown" });
+        expect(states()[0]).toMatchObject({ decision: "rejected" });
       }, 12_000);
       async function settledFirst(pages: (typeof noSigns)[], afterMs = 0, badge?: LoginBadge) {
         fake.state.extracted = { "signed-in": homePage };

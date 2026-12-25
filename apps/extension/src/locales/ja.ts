@@ -119,10 +119,9 @@ export const ja = {
     "このページがアカウントの選択を待っているか確認しています…",
   "Listing the accounts that match this page…": "このページに一致するアカウントを表示しています…",
   "Choose an account": "アカウントを選択",
-  "The site did not accept a login in another tab.":
-    "別のタブでのログインがサイトに受け付けられませんでした。",
-  "The site did not accept the last login in this tab.":
-    "このタブでの前回のログインはサイトに受け付けられませんでした。",
+  "A login in another tab did not go through.": "別のタブでのログインが完了しませんでした。",
+  "The last login in this tab did not go through.":
+    "このタブでの前回のログインは完了しませんでした。",
   "The last login on this site stopped in this tab.":
     "このタブでのこのサイトへの前回のログインは中断されました。",
   "Another tab's login to this site is running or did not succeed. Close that tab, or wait up to 10 minutes.":
@@ -150,7 +149,6 @@ export const ja = {
   "Change in settings": "設定で変更",
   "This tab": "このタブ",
   "Open settings": "設定を開く",
-  "the site did not accept the password": "サイトがパスワードを受け付けませんでした",
   "the steps kept failing, and the retry limit was reached":
     "手順の実行が繰り返し失敗し、再試行の上限に達しました",
   "the login was already submitted as often as allowed": "ログインの送信回数が上限に達しました",
@@ -347,6 +345,8 @@ export const ja = {
     "確認コードなど、サイトの追加操作の完了を待っています。",
   "The result is not known yet; the next pages are checked for it.":
     "結果はまだ不明です。次のページで結果を確認します。",
+  "The site showed an error after the sign-in. Pateat does not press sign-in again by itself; sign in on the page, or choose an account under Log in now.":
+    "ログイン後にサイトがエラーを表示しました。Pateat は自動ではもうログインボタンを押しません。ページでログインするか、「今すぐログイン」でアカウントを選んでください。",
   "The login could not be confirmed: the sign-in form still showed after submitting. Check the username and password saved in the vault item.":
     "ログインを確認できません。送信後もログインフォームが表示されていました。保管庫のアイテムのユーザー名とパスワードを確認してください。",
   "Logging in…": "ログイン中…",
@@ -440,8 +440,8 @@ export const ja = {
     "Pateat：保存済みの設定が保管庫のアカウントを別のサーバーのものとして登録しているため、このサイトのアカウントを数えていません。",
   "{{first}} {{next}}": "{{first}}{{next}}",
   "Pateat: asking the AI…": "Pateat：AI に問い合わせています…",
-  "Pateat: the site did not accept the last login in this tab. Click to choose an account.":
-    "Pateat：このタブでの前回のログインはサイトに受け付けられませんでした。クリックしてアカウントを選んでください。",
+  "Pateat: the last login in this tab did not go through. Click to choose an account.":
+    "Pateat：このタブでの前回のログインは完了しませんでした。クリックしてアカウントを選んでください。",
   "Pateat: the last login on this site stopped in this tab. Click to choose an account.":
     "Pateat：このタブでのこのサイトへの前回のログインは中断されました。クリックしてアカウントを選んでください。",
   "Pateat: {{count}} accounts match this page. Click to choose one.":
@@ -450,8 +450,8 @@ export const ja = {
     "Pateat：別のタブでこのサイトへのログインが進行中か、成功していません。ここでログインするには、そのタブを閉じるか、最大 10 分待ってからこのページを再読み込みしてください。",
   "Pateat: automatic login is paused on this site. Click to choose an account.":
     "Pateat：このサイトの自動ログインは一時停止中です。クリックしてアカウントを選んでください。",
-  "Pateat: the site did not accept a login in another tab. Click to choose an account.":
-    "Pateat：別のタブでのログインがサイトに受け付けられませんでした。クリックしてアカウントを選んでください。",
+  "Pateat: a login in another tab did not go through. Click to choose an account.":
+    "Pateat：別のタブでのログインが完了しませんでした。クリックしてアカウントを選んでください。",
   "Pateat logged in to this site twice in 10 minutes. Click to choose an account.":
     "Pateat はこのサイトに 10 分間で 2 回ログインしました。クリックしてアカウントを選んでください。",
   "Pateat: you chose an account here without making it the default, so Pateat asks until an account is made the default. Click to choose an account.":

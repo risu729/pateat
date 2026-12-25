@@ -8,7 +8,6 @@ export const NOTICE_MS = 4000;
 
 /** Outcomes that ended a login in a failure the person should see (ADR 0038). */
 const FAILED = new Set([
-  "credential-rejected",
   "structural-mismatch",
   "timeout",
   "retry-limit",
@@ -71,6 +70,13 @@ export function badgeResult(
       ? { kind: "unsettled", reason: "unconfirmed", until }
       : { kind: "succeeded", reason: "authenticated", until };
   const outcome = report.outcome ?? "";
+  // The person has to act, so it stays, while the login goes on being watched (ADR 0029
+  // amendment of 2026-12-25). A later page that asks for a code or signs in replaces it.
+  if (
+    report.cause === "failure-shown" &&
+    (outcome === "unknown-submit" || outcome === "watch-abandoned")
+  )
+    return { kind: "failed", reason: "failure-shown" };
   if (report.state === "blocked") {
     if (FAILED.has(outcome))
       return { kind: "failed", reason: report.cause ? `${outcome}: ${report.cause}` : outcome };

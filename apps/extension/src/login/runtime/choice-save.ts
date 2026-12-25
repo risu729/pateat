@@ -48,7 +48,8 @@ import type { Runtime } from "./state";
  * again.
  */
 export async function remember(rt: Runtime, run: Execution): Promise<void> {
-  if (ssoChild(rt.sso, run.metadata)) {
+  // After a failure shown the person may have finished with another account (ADR 0029).
+  if (ssoChild(rt.sso, run.metadata) || run.metadata.failureShown) {
     delete run.choice;
     return;
   }

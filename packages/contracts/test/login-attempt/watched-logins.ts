@@ -6,6 +6,7 @@ import {
 } from "../../src/login-attempt";
 import { nextLoginOperation } from "../../src/login-attempt/operations";
 import { parseAttemptMetadata } from "../../src/login-attempt/metadata";
+import { holdsOrigin } from "../../src/login-attempt-hold";
 import { pagesLeft, MAX_JUDGED_PAGES } from "../../src/login-attempt/schema-primitives";
 import type { LoginDocument } from "../../src/login/account";
 import type { LoginRecipe } from "../../src/login/route-schema";
@@ -118,10 +119,11 @@ export function registerWatchedAttempts({
       });
       return transitionLoginAttempt(attempt, { type: "SUBMITTED", operationId: "click-one" });
     }
-    const observed = (
-      result: "authenticated" | "credential-rejected" | "challenge" | "unknown",
-      at = top,
-    ) => ({ type: "OBSERVED" as const, result, document: at });
+    const observed = (result: "authenticated" | "failure" | "challenge" | "unknown", at = top) => ({
+      type: "OBSERVED" as const,
+      result,
+      document: at,
+    });
 
     it("completes a frame's login on its tab's new page only when the runtime confirmed it (ADR 0086)", () => {
       const frame = { ...top, frameId: 2, origin: document.origin, documentId: "frame-one" };
@@ -176,13 +178,18 @@ export function registerWatchedAttempts({
           kind: "click",
         }),
       ).toEqual(moved);
-      // A page that proves the sign-in completes it; a refused password ends it.
+      // A page that proves the sign-in completes it; a failure shown leaves it watched, and
+      // it stays marked for the rest of the attempt (ADR 0029 amendment of 2026-12-25).
       const done = transitionLoginAttempt(moved, observed("authenticated", later));
       expect(done).toMatchObject({ state: "authenticated", outcome: "authenticated" });
       expect(done).not.toHaveProperty("watch");
-      expect(transitionLoginAttempt(moved, observed("credential-rejected", later))).toMatchObject({
-        state: "blocked",
-        outcome: "credential-rejected",
+      const failed = transitionLoginAttempt(moved, observed("failure", later));
+      expect(failed).toEqual({ ...moved, outcome: "unknown-submit", failureShown: true });
+      expect(holdsOrigin(moved)).toBe(true);
+      expect(holdsOrigin(failed)).toBe(false);
+      expect(transitionLoginAttempt(failed, observed("authenticated", later))).toMatchObject({
+        state: "authenticated",
+        failureShown: true,
       });
       // Anything else leaves it watched.
       for (const result of ["challenge", "unknown"] as const)

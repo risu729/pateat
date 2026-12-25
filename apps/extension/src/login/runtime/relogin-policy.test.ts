@@ -240,6 +240,13 @@ describe("all 100 state pairs for automatic completion eligibility", () => {
     },
   );
 
+  it("does not count a login the person finished after a failure shown (ADR 0029)", () => {
+    const failed = { failureShown: true } as const;
+    expect(
+      countsAsRelogin(record("reconciling", failed), record("authenticated", failed), undefined),
+    ).toBe(false);
+  });
+
   it("does not confuse a previous attempt's picked ID with the newly authenticated attempt", () => {
     expect(
       countsAsRelogin(

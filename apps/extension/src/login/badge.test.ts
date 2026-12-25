@@ -66,8 +66,7 @@ const generation = (
 
 const NONE = { text: "", title: "Pateat" };
 // The tooltip of a choice after a rejection in another tab, whatever the count.
-const OTHER_TAB =
-  "Pateat: the site did not accept a login in another tab. Click to choose an account.";
+const OTHER_TAB = "Pateat: a login in another tab did not go through. Click to choose an account.";
 const choose = (count: number) => `Pateat: ${count} accounts match this page. Click to choose one.`;
 const CHOICE = { color: "#8a5a00", textColor: "#ffffff" };
 const BUSY = { color: "#4f46e5", textColor: "#ffffff" };
@@ -185,7 +184,6 @@ describe("badgeResult", () => {
   });
 
   it.each([
-    "credential-rejected",
     "structural-mismatch",
     "timeout",
     "retry-limit",
@@ -787,7 +785,7 @@ describe("site count", () => {
     stop();
     await h.flush();
     expect(h.view()).toMatchObject({ text: "2", ...TEAL });
-    h.badge.observe(attempt({ state: "blocked", outcome: "credential-rejected" }));
+    h.badge.observe(attempt({ state: "blocked", outcome: "timeout" }));
     await h.flush();
     expect(h.view()).toMatchObject(FAILED);
     // A new login clears the failure, and the count shows again.

@@ -476,9 +476,7 @@ export function registerPopupChoiceCases({
     });
     await mount(client, "https://bank.example/", choices);
     await expect
-      .element(
-        page.getByText("The site did not accept the last login in this tab.", { exact: true }),
-      )
+      .element(page.getByText("The last login in this tab did not go through.", { exact: true }))
       .toBeVisible();
     // Nothing is chosen, so Log in cannot send the rejected account again by itself.
     const offered = page.getByRole("group", { name: "Account to log in with" });
@@ -517,7 +515,7 @@ export function registerPopupChoiceCases({
     });
     await mount(client, "https://bank.example/", choices);
     await expect
-      .element(page.getByText("The site did not accept a login in another tab.", { exact: true }))
+      .element(page.getByText("A login in another tab did not go through.", { exact: true }))
       .toBeVisible();
     const offered = page.getByRole("group", { name: "Account to log in with" });
     await expect.element(offered.getByRole("radio").first()).not.toBeChecked();

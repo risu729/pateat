@@ -136,6 +136,7 @@ export async function learnSecondFactorPasskey(
   const { state, operationId } = run.metadata;
   if (
     !prefersPasskey(rt, run) ||
+    run.metadata.failureShown ||
     run.live.document.origin !== run.recipe.origin ||
     run.live.document.frameId !== 0 ||
     knownOn(run, path) ||

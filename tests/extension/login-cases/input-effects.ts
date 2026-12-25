@@ -57,7 +57,7 @@ export function registerInputEffects({
     });
   }
 
-  for (const outcome of ["credential-rejected", "unknown"] as const) {
+  for (const outcome of ["failure", "unknown"] as const) {
     test(`an input ${outcome} result never causes a refill or fallback click`, async () => {
       const fixture = await startLoginFixture();
       try {
@@ -233,7 +233,7 @@ export function registerInputEffects({
     }
   });
 
-  for (const outcome of ["authenticated", "credential-rejected", "unknown"] as const) {
+  for (const outcome of ["authenticated", "failure", "unknown"] as const) {
     test(`a lost input acknowledgment recovers ${outcome} without another POST`, async () => {
       const fixture = await startLoginFixture();
       try {

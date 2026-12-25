@@ -229,14 +229,13 @@ export function registerPrimaryLogin({
         await expect(page.locator("#rejected")).toBeVisible();
         // The page took the form away after the fourth press: its own submission counts as
         // the step's click, as a code that submits itself does (ADR 0027), and the shown
-        // rejection settles the login as rejected, never typed again (ADR 0021 D). The
-        // rejection is read in the click's 3-second observation, after which the attempt is
-        // released, so the poll allows more than the default 5 seconds.
+        // rejection marks a failure, so nothing is typed again (ADR 0021 D). It is read in the
+        // click's 3-second observation, so the poll allows more than the default 5 seconds.
         await expect
           .poll(async () => await send(options, { version: 1, type: "login.probe.status" }), {
             timeout: 15_000,
           })
-          .toMatchObject({ attempts: [], asks: ["rejected"] });
+          .toMatchObject({ attempts: [{ failureShown: true }], asks: ["rejected"] });
         // Cover several announcements: the page is never typed on or submitted again.
         await page.waitForTimeout(1500);
         expect(
@@ -345,7 +344,7 @@ export function registerPrimaryLogin({
         await page.goto(`${fixture.origin}/keypad?reject=invalid`);
         await expect(page.locator("#password")).toHaveAttribute("aria-invalid", "true");
         // The read-only input Pateat typed on counts as the step's sign-in input (F1), so the
-        // login is released as rejected and is not typed again (ADR 0021 D). With no
+        // login saw a failure and is not typed again (ADR 0021 D). With no
         // rejection marker shown, that waits for the click's 3-second observation budget and
         // a second reading a second later (ADR 0029): about 5 seconds, measured 3.9 to 4.9,
         // so the default 5-second poll only just met it.
@@ -353,7 +352,10 @@ export function registerPrimaryLogin({
           .poll(async () => await send(options, { version: 1, type: "login.probe.status" }), {
             timeout: 15_000,
           })
-          .toMatchObject({ attempts: [], asks: ["rejected"] });
+          .toMatchObject({
+            attempts: [{ outcome: "unknown-submit", failureShown: true }],
+            asks: ["rejected"],
+          });
         await page.waitForTimeout(1500);
         expect(
           await page.evaluate(() => ({

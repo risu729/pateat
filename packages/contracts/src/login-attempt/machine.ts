@@ -9,6 +9,8 @@ import {
   stepBudget,
   valueRejected,
   confirmedNoMutation,
+  failureSettles,
+  mayRunStep,
   sameScope,
   leftOrigin,
   leftFrame,
@@ -39,10 +41,26 @@ const valueRejectedTransitions = [
   { guard: "valueRejected", target: "blocked", actions: "record" },
 ] as const;
 
+const failureShown = (context: LoginAttemptMetadata, event: LoginAttemptEvent) =>
+  event.type === "OBSERVED" &&
+  event.result === "failure" &&
+  (!event.document || sameScope(context.document, event.document));
+
+/**
+ * A failure shown ends no login but a hand-off, which is never watched (ADR 0029 amendment
+ * of 2026-12-25).
+ */
+const failureTransitions = [
+  { guard: "observedFailureHandoff", target: "blocked", actions: "record" },
+  { guard: "observedFailureSettled", target: "reconciling", actions: "record" },
+  { guard: "observedFailure", target: "watching", actions: "record" },
+] as const;
+
 const observedTransitions = [
   { guard: "observedAuthenticated", target: "authenticated", actions: "record" },
+  ...failureTransitions,
   { guard: "observedWatched", target: "watching", actions: "record" },
-  { guard: "observedRejected", target: "blocked", actions: "record" },
+  { guard: "observedChallenge", target: "blocked", actions: "record" },
   { guard: "observedRetryRequired", target: "retryable", actions: "record" },
   { guard: "observedContinue", target: "ready", actions: "record" },
   { guard: "observedUnknown", target: "reconciling", actions: "record" },
@@ -81,6 +99,7 @@ function createLoginAttemptMachine() {
         context.stepIndex < context.stepCount &&
         // Nothing at or after the stop of an item without a password runs (ADR 0036).
         beforeStop(context, context.stepIndex) &&
+        mayRunStep(context, context.stepIndex) &&
         !context.usedOperationIds.includes(event.operationId) &&
         context.usedOperationIds.length < 96,
       operationMatches: ({ context, event }) => operationMatches(context, event),
@@ -151,9 +170,9 @@ function createLoginAttemptMachine() {
         event.type === "OBSERVED" &&
         event.result === "authenticated" &&
         (!event.document || sameScope(context.document, event.document)),
-      observedRejected: ({ context, event }) =>
+      observedChallenge: ({ context, event }) =>
         event.type === "OBSERVED" &&
-        ["credential-rejected", "challenge"].includes(event.result) &&
+        event.result === "challenge" &&
         (!event.document || sameScope(context.document, event.document)),
       // A login of an item without a password that ends at its stop, with nothing in
       // flight, is watched as one stopped at a step left to the person (ADR 0036).
@@ -174,10 +193,11 @@ function createLoginAttemptMachine() {
         event.type === "OBSERVED" &&
         event.result === "challenge" &&
         (!event.document || sameScope(context.document, event.document)),
-      observedCredentialRejected: ({ context, event }) =>
-        event.type === "OBSERVED" &&
-        event.result === "credential-rejected" &&
-        (!event.document || sameScope(context.document, event.document)),
+      observedFailure: ({ context, event }) => failureShown(context, event),
+      observedFailureHandoff: ({ context, event }) =>
+        context.ssoHandoff === true && failureShown(context, event),
+      observedFailureSettled: ({ context, event }) =>
+        failureSettles(context) && failureShown(context, event),
       observedContinue: ({ context, event }) =>
         event.type === "OBSERVED" &&
         event.result === "continue" &&
@@ -202,6 +222,7 @@ function createLoginAttemptMachine() {
         // A login with a stop goes on at most to it (ADR 0036).
         (beforeStop(context, context.stepIndex) ||
           (context.stepIndex === context.stopAt && !effectfulOperation(context))) &&
+        mayRunStep(context, context.stepIndex + (effectfulOperation(context) ? 1 : 0)) &&
         (!event.document || sameScope(context.document, event.document)),
       observedRetryRequired: ({ context, event }) =>
         context.retryRequired === true &&
@@ -209,6 +230,7 @@ function createLoginAttemptMachine() {
         event.result === "continue" &&
         context.operationKind !== "click" &&
         context.stepIndex < context.stepCount &&
+        mayRunStep(context, context.stepIndex) &&
         (!event.document || sameScope(context.document, event.document)),
       observedUnknown: ({ context, event }) =>
         event.type === "OBSERVED" &&
@@ -245,6 +267,7 @@ function createLoginAttemptMachine() {
         (context.stopAt === undefined || stopsPastPlan(context)) &&
         // A login after the passkey button answers there; it never grows the recipe.
         context.passkeyButton !== true &&
+        context.failureShown !== true &&
         context.operationEffect === "advance" &&
         context.mutationIntent === true &&
         context.submissions > 0 &&
@@ -338,6 +361,7 @@ function createLoginAttemptMachine() {
           context.chooser === undefined &&
           context.stopAt === undefined &&
           context.fillOnly !== true &&
+          context.failureShown !== true &&
           (inFlight
             ? (context.operationKind === "click" || context.operationEffect === "advance") &&
               context.mutationIntent === true &&
@@ -397,6 +421,7 @@ function createLoginAttemptMachine() {
         context.fillOnly !== true &&
         context.signInFill !== true &&
         context.settled !== true &&
+        context.failureShown !== true &&
         context.document.frameId === 0 &&
         context.submissions + event.maxSubmissions + 1 <= MAX_ATTEMPT_SUBMISSIONS &&
         sameScope(context.document, event.document),
@@ -427,6 +452,7 @@ function createLoginAttemptMachine() {
         context.signInFill !== true &&
         context.settled !== true &&
         beforeStop(context, context.stepIndex) &&
+        mayRunStep(context, context.stepIndex) &&
         sameScope(context.document, event.document),
       canFallBack: ({ context, event }) =>
         event.type === "ROUTE" &&
@@ -437,6 +463,7 @@ function createLoginAttemptMachine() {
         context.submissions > 0 &&
         context.handlers.length === 0 &&
         context.stopAt === undefined &&
+        context.failureShown !== true &&
         // A settled login, watched, only reads its later pages (ADR 0027).
         context.settled !== true,
       newerRevision: ({ context, event }) =>
@@ -591,7 +618,8 @@ function createLoginAttemptMachine() {
           OBSERVED: [
             { guard: "observedAuthenticated", target: "authenticated", actions: "record" },
             { guard: "observedStop", target: "watching", actions: "record" },
-            { guard: "observedRejected", target: "blocked", actions: "record" },
+            ...failureTransitions,
+            { guard: "observedChallenge", target: "blocked", actions: "record" },
           ],
           STOP_ANSWERED: { guard: "canAnswerAtStop", target: "reconciling", actions: "record" },
           STOP_JUDGING: { guard: "canJudgeAtStop", actions: "record" },
@@ -706,13 +734,14 @@ function createLoginAttemptMachine() {
         },
       },
       // Reads only, but for one `totp` handler (ADR 0027 amendment of 2026-11-17). A later
-      // page proves the sign-in or a refused password; anything else leaves the login
+      // page proves the sign-in; anything else, a failure included, leaves the login
       // watched until the watch ends (ADR 0027).
       watching: {
         on: {
           OBSERVED: [
             { guard: "observedAuthenticated", target: "authenticated", actions: "record" },
-            { guard: "observedCredentialRejected", target: "blocked", actions: "record" },
+            // It stays watched, and never starts again by itself.
+            { guard: "observedFailure", actions: "record" },
           ],
           JUDGING: [
             { guard: "canJudge", actions: "record" },

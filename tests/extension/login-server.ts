@@ -13,7 +13,7 @@ import {
   identifierPasswordPage,
 } from "./login-identity-pages";
 
-type FixtureOutcome = "authenticated" | "credential-rejected" | "unknown";
+type FixtureOutcome = "authenticated" | "failure" | "unknown";
 export type LoginPostEvidence = {
   posts: number;
   inputPosts: number;
@@ -104,7 +104,7 @@ export async function startLoginFixture(
             "content-type": "application/json",
             "cache-control": "no-store",
           });
-          response.end(JSON.stringify({ outcome: matched ? run.outcome : "credential-rejected" }));
+          response.end(JSON.stringify({ outcome: matched ? run.outcome : "failure" }));
         };
         if (run.holdResult) run.pending.push(finish);
         else finish();
@@ -183,7 +183,7 @@ export async function startLoginFixture(
           const result = await fetch('/effect/${runId}', {method:'POST', body:payload}).then(response => response.json());
           document.getElementById('effect-status').textContent = 'POST result received';
           if (result.outcome === 'authenticated') document.body.insertAdjacentHTML('beforeend', '<p id="authenticated">Authenticated synthetic account</p>');
-          if (result.outcome === 'credential-rejected') document.body.insertAdjacentHTML('beforeend', '<p id="rejected">Synthetic credentials rejected</p>');
+          if (result.outcome === 'failure') document.body.insertAdjacentHTML('beforeend', '<p id="rejected">Synthetic credentials rejected</p>');
         }
         password.addEventListener('${event}', () => {
           window.syntheticMutations++;

@@ -210,10 +210,15 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
       expect(service.judge).toHaveBeenCalledTimes(1);
       expect(status()).toMatchObject([{ state: "watching" }]);
     });
-    it("ends as a refused password when the judge says so", async () => {
-      const { h } = await watched(["rejected"]);
+    it("stays watched once the judge says that the sign-in was refused", async () => {
+      const { h } = await watched(["rejected", "signed-in"]);
+      await open(h, "/again");
+      expect(status()).toMatchObject([
+        { state: "watching", outcome: "unknown-submit", failureShown: true },
+      ]);
+      // The person signs in themselves, and the login completes on the page after it.
       await open(h, "/home");
-      expect(status()).toMatchObject([{ state: "blocked", outcome: "credential-rejected" }]);
+      expect(status()).toMatchObject([{ state: "authenticated", failureShown: true }]);
     });
     it("stays watched on undecided pages, two at most, with a warning", async () => {
       const { h, service } = await watched(["unclear", "challenge"]);

@@ -182,7 +182,15 @@ describe("production login document admission", () => {
         { ...idle, settled: true },
         false,
       ],
-      ["blocked credential-rejected", "blocked", "credential-rejected", idle, false],
+      ["blocked unknown-submit", "blocked", "unknown-submit", idle, false],
+      // The site's other tabs ask after a failure shown (ADR 0029 amendment of 2026-12-25).
+      [
+        "blocked unknown-submit after a failure shown",
+        "blocked",
+        "unknown-submit",
+        { ...idle, failureShown: true },
+        true,
+      ],
       ["blocked challenge", "blocked", "challenge", idle, false],
       // A login that has not succeeded holds the origin only for a while after it changed.
       [

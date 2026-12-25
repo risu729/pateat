@@ -60,15 +60,14 @@ export type ReshownMiss =
  * What ADR 0029 would do with the page: `rejected` (a failure shows next to the sign-in
  * fields), `unknown` (the sign-in fields show), `continuing` (another sign-in step shows;
  * the judge learns a handler), `signed-in` (evidence without a model call) or `judge` (no
- * sign and no evidence; the judge decides, and an undecided answer completes). A sign-in
- * form shown again in a new document with a CAPTCHA is never rejected (owner, 2026-10-12
- * 22:03 UTC): the site may ask for the CAPTCHA rather than refuse the password.
+ * sign and no evidence; the judge decides, and an undecided answer completes). A failure
+ * beside a CAPTCHA counts too: it says that the sign-in did not go through, not that the
+ * password is wrong (ADR 0029 amendment of 2026-12-25).
  */
 export type SignInDecision = "rejected" | "unknown" | "continuing" | "signed-in" | "judge";
 
 export function decideSignInState(signs: SignInSigns): SignInDecision {
-  if (signs.s1)
-    return (signs.f1 || signs.f2) && !(signs.reshown && signs.s4) ? "rejected" : "unknown";
+  if (signs.s1) return signs.f1 || signs.f2 ? "rejected" : "unknown";
   if (signs.s2 || signs.s3 || signs.s4 || signs.s5) return "continuing";
   if (signs.e1 || signs.e2 || signs.e3) return "signed-in";
   return "judge";

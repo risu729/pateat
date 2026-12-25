@@ -615,7 +615,7 @@ describe("the start page's own passkey request (ADR 0034)", () => {
     expect(fills()).toBe(1);
     expect(routeChanges(report)).toEqual([]);
   });
-  it("hands a request on once the login it waited for ended without signing in", async () => {
+  it("hands a request on once the login it waited for saw a failure", async () => {
     const { h } = start(parseLoginRecipe({ ...recipe, rejection: target("rejected") }), {
       passkeys: secondFactor(),
     });
@@ -626,7 +626,7 @@ describe("the start page's own passkey request (ADR 0034)", () => {
       if (step.kind === "click") fake.state.present = new Set(["password", "login", "rejected"]);
     };
     expect(await h.hello()).toEqual({ ok: true });
-    await vi.waitFor(() => expect(status()).toMatchObject([{ state: "blocked" }]));
+    await vi.waitFor(() => expect(status()).toMatchObject([{ failureShown: true }]));
     expect(await request.decision).toEqual({ kind: "delegate", reason: "login-ended" });
   });
   describe("while the tab asks for an account (ADR 0062)", () => {

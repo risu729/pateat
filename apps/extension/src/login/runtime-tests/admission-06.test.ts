@@ -195,7 +195,11 @@ describe("production login document admission", () => {
       it("still reports a rejection target, observed first", async () => {
         fake.state.observed = ["unique"];
         const h = await start({ ...generated, rejection: target("error") });
-        await vi.waitFor(() => expect(published()).toContain("credential-rejected"));
+        await vi.waitFor(() =>
+          expect(fake.state.storage["pateat.login-attempts.v5"]).toMatchObject([
+            { failureShown: true },
+          ]),
+        );
         expect(fake.state.messages).toContainEqual(
           expect.objectContaining({ type: "login.observe", targets: [target("error")] }),
         );
@@ -701,7 +705,7 @@ describe("production login document admission", () => {
       );
       expect(h.store.update).not.toHaveBeenCalled();
     });
-    it("saves nothing when the credential is rejected", async () => {
+    it("saves nothing after a failure shown", async () => {
       const rejecting = { ...recipe, rejection: target("rejected") };
       fake.state.observed = ["missing", "unique"];
       const h = harness(unsaved, {
@@ -711,7 +715,9 @@ describe("production login document admission", () => {
       h.recipes.recipe.mockResolvedValue(rejecting);
       expect(await h.hello()).toEqual({ ok: true });
       await vi.waitFor(() =>
-        expect(JSON.stringify(fake.state.messages)).toContain("credential-rejected"),
+        expect(fake.state.storage["pateat.login-attempts.v5"]).toMatchObject([
+          { failureShown: true },
+        ]),
       );
       expect(h.store.update).not.toHaveBeenCalled();
     });

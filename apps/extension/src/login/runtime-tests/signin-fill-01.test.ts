@@ -364,9 +364,12 @@ describe("profile sign-in autofill runtime", () => {
     expect(stored()).toEqual([]);
   });
 
-  it.each(["authenticated", "credential-rejected"] as const)(
+  it.each([
+    ["authenticated", { outcome: "authenticated" }],
+    ["failure-shown", { outcome: "unknown-submit", failureShown: true }],
+  ] as const)(
     "applies newly enabled autofill before prior %s account and logout guards",
-    async (outcome) => {
+    async (outcome, ended) => {
       const generation = {
         available: vi.fn<LoginGeneration["available"]>(async () => true),
         generate: vi.fn<LoginGeneration["generate"]>(),
@@ -387,7 +390,7 @@ describe("profile sign-in autofill runtime", () => {
           ]);
       };
       expect(await h.hello()).toEqual({ ok: true });
-      await vi.waitFor(() => expect(stored()[0]?.outcome).toBe(outcome));
+      await vi.waitFor(() => expect(stored()[0]).toMatchObject(ended));
       const old = stored()[0]!.id;
       h.settings.settings.pagePermissionDefaults = fillPolicy.pagePermissionDefaults;
       h.settings.revision += 1;
@@ -406,9 +409,12 @@ describe("profile sign-in autofill runtime", () => {
       expect(generation.judge).not.toHaveBeenCalled();
     },
   );
-  it.each(["authenticated", "credential-rejected"] as const)(
+  it.each([
+    ["authenticated", { outcome: "authenticated" }],
+    ["failure-shown", { outcome: "unknown-submit", failureShown: true }],
+  ] as const)(
     "starts passive autofill after worker restart with a previous normal %s record",
-    async (outcome) => {
+    async (outcome, ended) => {
       const first = start({ pagePermissionDefaults: undefined });
       first.h.recipes.recipe.mockResolvedValue(
         parseLoginRecipe({ ...recipe, rejection: target("rejected") }),
@@ -422,7 +428,7 @@ describe("profile sign-in autofill runtime", () => {
           ]);
       };
       await first.h.hello();
-      await vi.waitFor(() => expect(stored()[0]?.outcome).toBe(outcome));
+      await vi.waitFor(() => expect(stored()[0]).toMatchObject(ended));
       const old = stored()[0]!.id;
       fake.state.onExecute = undefined;
       fake.state.present = new Set(["password", "login"]);

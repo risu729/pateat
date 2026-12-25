@@ -221,13 +221,14 @@ describe("whether an announcement repeats an earlier one", () => {
    */
   const ending: Record<LoginOutcome, "finished" | "switched" | "stopped"> = {
     authenticated: "finished",
-    "credential-rejected": "finished",
     "wrong-account": "finished",
     "left-origin": "finished",
     interrupted: "finished",
     "account-switched": "switched",
     challenge: "stopped",
     "unknown-submit": "stopped",
+    // Only old records name it (ADR 0029 amendment of 2026-12-25).
+    "credential-rejected": "stopped",
     "structural-mismatch": "stopped",
     timeout: "stopped",
     "retry-limit": "stopped",

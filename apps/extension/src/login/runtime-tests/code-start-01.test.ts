@@ -400,7 +400,6 @@ describe("a code page after the tab's finished login (ADR 0049 amendment of 2026
   it.each<[string, Record<string, unknown>, string]>([
     ["the document it ended on", {}, "signed-in"],
     ["an unconfirmed completion", { unconfirmed: true }, "code-page"],
-    ["a refused password", { state: "blocked", outcome: "credential-rejected" }, "code-page"],
     [
       "a watched challenge",
       {
