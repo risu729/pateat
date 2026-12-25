@@ -62,7 +62,7 @@ export async function repairStart(
  * An account the page's value picked for a login that did not start is dropped, so a default
  * saved or a logout later decides this document again.
  */
-function dropSitePick(rt: Runtime, { document }: AdmitStartContext): void {
+export function dropSitePick(rt: Runtime, { document }: AdmitStartContext): void {
   const site = rt.picked.get(document.tabId);
   if (!site?.site || site.attemptId !== undefined || site.documentId !== document.documentId)
     return;

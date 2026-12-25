@@ -388,8 +388,8 @@ export async function planFor(
      * the popup logs in, once, on the password route.
      */
     paused?: boolean;
-    /** The password inputs the page may show its account beside (`passwordStart`). */
-    beside?: AccountPlace["beside"];
+    /** Where else than in its account inputs the page may name its account. */
+    place?: Omit<AccountPlace, "targets">;
     /** The page may take the `sent` route (`sentRouteAllowed`, ADR 0092 delivery 8). */
     sent?: boolean;
     /** Why it may not, for the log (`sentRouteMiss`), when `sent` is unset. */
@@ -418,7 +418,7 @@ export async function planFor(
       request.asking,
       request.paused === true,
       request.fill === true,
-      { targets: accountTargetsOn(recipe, live.path), beside: request.beside ?? [] },
+      { targets: accountTargetsOn(recipe, live.path), ...request.place },
       recipe.pageKind === "confirm",
       request.route !== undefined,
     );

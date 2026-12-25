@@ -775,6 +775,8 @@ export interface AccountPlace {
   readonly targets: readonly LoginFieldTarget[];
   /** The password inputs beside which the page shows it as text (`passwordStart`). */
   readonly beside?: readonly LoginFieldTarget[];
+  /** The page is a chooser's list: the only account it lists counts instead. */
+  readonly list?: boolean;
 }
 
 /**

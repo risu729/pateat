@@ -423,13 +423,13 @@ export async function choose(
     : ownLogins(snapshot, found.candidates);
   if (candidates.length > 1) {
     // The account the page itself put into the recipe's account input picks one of them,
-    // or shows beside the password a login starts at, for this document and the login it
-    // starts only, and is never saved (ADR 0028 amendments of 2026-10-23 and 2026-12-25).
-    // It is kept as a pick, which the login's later pages use.
+    // shows beside the password a login starts at, or lists alone, for this document and the
+    // login it starts only, and is never saved (ADR 0028 amendments of 2026-10-23 and
+    // 2026-12-25). It is kept as a pick, which the login's later pages use.
     const picked = rt.picked.get(live.document.tabId);
     const shown =
       signInPermission(snapshot.snapshot.settings, live).permission === "auto" &&
-      place.targets.length + (place.beside?.length ?? 0) > 0 &&
+      (place.list || place.targets.length + (place.beside?.length ?? 0) > 0) &&
       !live.siteAsked
         ? await siteAccount(rt, snapshot, live, candidates, place)
         : undefined;
@@ -541,17 +541,17 @@ export function ownLogins(
 /**
  * The one candidate whose username equals the value the page itself set in one of
  * `targets` before anyone typed, else the one address it shows beside the password inputs
- * `beside`, as the document's content script compares them (ADR 0028 amendments of
- * 2026-10-23 and 2026-12-25). The usernames are read only for this comparison
- * (`pageUsernames`), and never kept, logged or sent; a username that cannot be read, or one
- * the person excluded, compares nothing.
+ * `beside`, or on a list the only account it lists, as the document's content script compares
+ * them (ADR 0028 amendments of 2026-10-23 and 2026-12-25). The usernames are read only for
+ * this comparison (`pageUsernames`), and never kept, logged or sent; a username that cannot be
+ * read, or one the person excluded, compares nothing.
  */
 export async function siteAccount(
   rt: Runtime,
   snapshot: Extract<SettingsResponse, { ok: true }>,
   live: LiveDocument,
   candidates: readonly LiveSiteCandidate[],
-  { targets, beside }: AccountPlace,
+  { targets, beside, list }: AccountPlace,
 ): Promise<LiveSiteCandidate | undefined> {
   if (candidates.length > 32) return undefined;
   const settingsValue = snapshot.snapshot.settings;
@@ -578,7 +578,8 @@ export async function siteAccount(
       await send(rt, live, {
         type: "login.site.account",
         path: live.path,
-        targets: targets.slice(0, 8),
+        targets: list ? [] : targets.slice(0, 8),
+        ...(list ? { list: true as const } : {}),
         ...(beside?.length ? { beside: beside.slice(0, 8) } : {}),
         usernames,
       }).catch(() => undefined),
