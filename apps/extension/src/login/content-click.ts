@@ -6,10 +6,12 @@ import {
   answersShown,
   chooseDestination,
   codeDestination,
+  controlTexts,
   sendConfirmation,
   showsField,
   takesClick,
 } from "../page/code-destination";
+import { ownCodeDestination, pressDone, shownBeside } from "../page/own-code-destination";
 import { pageChange } from "../page/page-change";
 import { beforePress, staySignedInAnswer, type BeforePress } from "../page/stay-signed-in";
 import { authenticatorChoice } from "../page/authenticator-choice";
@@ -29,6 +31,9 @@ export async function clickStep(native: NativeStep, step: Extract<LoginStep, { k
   const { nativeCancelled, destinationRefusal, measureNext } = native;
   const waited = await checks.deferredLoad();
   if (waited) return waited;
+  // The person pressed this button a moment ago (ADR 0092 amendment of 2026-12-25): the code
+  // they asked for is on its way, and a second press would make it void.
+  if (step.codeField && context.codeAsked) return { ok: true, mutation: "possible" };
   let element: HTMLElement | undefined;
   // A disabled button left to the person beside an unsolved CAPTCHA (ADR 0029, S4).
   let leftForCaptcha = false;
@@ -43,7 +48,10 @@ export async function clickStep(native: NativeStep, step: Extract<LoginStep, { k
     // The page asks where to send a code and offers one address or number (ADR 0092
     // amendment of 2026-12-24), as `code-destination` readiness took it; its button may still
     // wait for that choice.
-    const page = codeDestination(document, step.target);
+    // One that takes the code itself needs that input still empty (amendment of 2026-12-25).
+    const page = step.codeField
+      ? ownCodeDestination(document, step.target, step.codeField)
+      : codeDestination(document, step.target);
     if (!page || "miss" in page) return fail("structural-mismatch", "target-missing");
     element = page.control;
   } else {
@@ -172,7 +180,10 @@ export async function clickStep(native: NativeStep, step: Extract<LoginStep, { k
       (await destinationRefusal(() => clickDestinations(button))) !== undefined,
   };
   if (step.sendsCode) {
-    await sendCode(step.target, pressing, waiting);
+    // Read again in the task of each event of the press, the click's own included.
+    const unasked = () => pressing() && !context.codeAsked;
+    if (step.codeField) await sendCodeHere(step.target, step.codeField, unasked, waiting);
+    else await sendCode(step.target, pressing, waiting);
     return { ok: true, mutation: "possible" };
   }
   const asked = command.codeSubmit
@@ -288,6 +299,67 @@ async function sendCode(
   const { control } = page;
   const before = answersShown(document);
   if ((await pressElement(control, going)) !== "clicked") return;
+  await answerQuestion({ control, target, before }, going, () => showsField(document), {
+    expiresAt: until,
+    stop,
+    refused,
+  });
+}
+
+/**
+ * The same on the page that takes the code itself (ADR 0092 amendment of 2026-12-25), whose
+ * input shows all along: after the press the page is read until it shows something else than
+ * the button's own text, as 「送信しました」, the button takes no click any more or says something
+ * else than that it is busy (`pressDone`), or the page goes. A page on its way to another
+ * document may change meanwhile, and that document is the answer. Nothing is pressed once the
+ * person pressed the button (`codeAsked`), whose code is awaited as if Pateat had.
+ */
+async function sendCodeHere(
+  target: LoginTarget,
+  field: LoginTarget,
+  pressing: () => boolean,
+  { expiresAt, stop, refused }: Waiting,
+): Promise<void> {
+  const until = expiresAt - ANSWER_MS;
+  const going = () => pressing() && Date.now() < until;
+  const page = ownCodeDestination(document, target, field);
+  if (!page || "miss" in page) return;
+  const { control } = page;
+  const before = answersShown(document);
+  const own = controlTexts(control);
+  const shown = shownBeside(document, control);
+  const leaving = new AbortController();
+  const leave = () => leaving.abort();
+  window.addEventListener("beforeunload", leave);
+  try {
+    if ((await pressElement(control, going)) !== "clicked") return;
+    const answered = () =>
+      !leaving.signal.aborted &&
+      (pressDone(control, own) || shownBeside(document, control) !== shown);
+    await answerQuestion({ control, target, before }, going, answered, {
+      expiresAt: until,
+      stop,
+      refused,
+    });
+  } finally {
+    window.removeEventListener("beforeunload", leave);
+  }
+}
+
+/**
+ * Reads the page at each of its changes after the press of `control`, until it is `answered`
+ * or time ends, and agrees to the question it asks about sending the code there.
+ */
+async function answerQuestion(
+  {
+    control,
+    target,
+    before,
+  }: { control: HTMLElement; target: LoginTarget; before: ReadonlySet<Element> },
+  going: () => boolean,
+  answered: () => boolean,
+  { expiresAt: until, stop, refused }: Waiting,
+): Promise<void> {
   while (going()) {
     const question = () =>
       readingPage(() => sendConfirmation(document, { control, target }, before));
@@ -301,7 +373,7 @@ async function sendCode(
       await pressElement(agree, () => going() && question() === agree);
       return;
     }
-    if (showsField(document)) return;
+    if (answered()) return;
     // oxlint-disable-next-line no-await-in-loop -- each wait ends at the page's next change
     await pageChange(document, until, stop);
   }

@@ -39,6 +39,8 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
       context.forgetAttempt();
       context.filledAttempt = operation.attemptId;
     }
+    // What the person asked for before this step was another page's code.
+    if (step.kind !== "click" || !step.codeField) context.codeAsked = false;
     if (step.kind === "fill") return fillStep(native, step);
     if (command.values.length) return fail("structural-mismatch", "unexpected-values");
     if (step.kind === "click" && step.press === "enter")

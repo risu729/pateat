@@ -67,6 +67,7 @@ import { probeMode } from "./constants";
 import { type Sender, type Execution } from "./types";
 import { change, send, current, saveSession, report, inProgress, unsubmitted } from "./attempt";
 import { forgetSentCode, sentCodeTyped, sweepSentCodes } from "./sent-code";
+import { codeAskedMessage } from "./code-asked";
 import { stopSentCode } from "./sent-code-shown";
 import { openLinkOffer } from "./link-offer";
 import {
@@ -332,7 +333,7 @@ export async function handle(rt: Runtime, message: unknown, sender: Sender): Pro
       visit.submitted = true;
     return undefined;
   }
-  const codes = confirmCodeMessage(rt, message, sender);
+  const codes = confirmCodeMessage(rt, message, sender) ?? codeAskedMessage(rt, message, sender);
   if (codes) return codes;
   const step = v.safeParse(personStepSchema, message);
   if (step.success) {

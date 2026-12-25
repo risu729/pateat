@@ -3,6 +3,7 @@ import { createContentSession } from "./content-session";
 import { createContentListener } from "./content-dispatch";
 import { pagePath } from "./content-dom";
 import { watchPersonSteps } from "./person-step";
+import { watchSendPresses } from "./send-press";
 import { sendMessage } from "../messaging/protocol";
 
 export interface LoginContentOptions {
@@ -33,6 +34,21 @@ export function installLoginContent(options: LoginContentOptions = {}): () => vo
     },
     options.top === undefined ? {} : { top: options.top },
   );
+  // So is their press of a button that has the page send its code (ADR 0092), which is also
+  // kept here at once, before a press of Pateat's own that is on its way.
+  const unpress = watchSendPresses(
+    document,
+    () => {
+      if (context.cancelled) return;
+      context.codeAsked = true;
+      void sendMessage("login", {
+        version: 1,
+        type: "login.document.code-asked",
+        token: context.token,
+      }).catch(() => undefined);
+    },
+    options.top === undefined ? {} : { top: options.top },
+  );
   addEventListener("popstate", context.urlChanged);
   context.navigation?.addEventListener("currententrychange", context.urlChanged);
   browser.runtime.onMessage.addListener(listener);
@@ -50,6 +66,7 @@ export function installLoginContent(options: LoginContentOptions = {}): () => vo
     context.followConfirmPath(undefined);
     document.removeEventListener("submit", context.onSubmit, true);
     unstep();
+    unpress();
     context.submitListeners.abort();
     browser.runtime.onMessage.removeListener(listener);
   };

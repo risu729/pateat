@@ -78,14 +78,24 @@ export const loginHandlerSchema = v.variant("kind", [
   /**
    * A page that asks where to send a one-time code (ADR 0092 amendment of 2026-12-24): the
    * button that goes on, a link named by its text included, and the channel of the page's
-   * addresses or numbers. The extension counts them, and presses only with one.
+   * addresses or numbers. The extension counts them, and presses only with one. `field` is
+   * the code's input on a page that takes the code itself (amendment of 2026-12-25), as
+   * SmartEX's 「SMS送信」 above its input: the `sent-code` handler of the same path and field
+   * then types the code and presses its own button.
    */
-  v.strictObject({
-    kind: v.literal("code-destination"),
-    path,
-    target: loginTargetSchema,
-    channel: v.picklist(["email", "sms"]),
-  }),
+  v.pipe(
+    v.strictObject({
+      kind: v.literal("code-destination"),
+      path,
+      field: v.optional(loginFieldTargetSchema),
+      target: loginTargetSchema,
+      channel: v.picklist(["email", "sms"]),
+    }),
+    v.check(
+      (handler) => handler.field === undefined || !sameLoginTarget(handler.field, handler.target),
+      "The code field cannot be the button that sends the code",
+    ),
+  ),
   /**
    * A page that says a sign-in link was sent by email (ADR 0092, delivery 8), judged `link`
    * after the `sent` route's press, also one with an input for a code the opened link shows
@@ -187,7 +197,8 @@ const completionTargetCount = (
 ) => (markers ?? []).reduce((count, marker) => count + 1 + (marker.absent?.length ?? 0), 0);
 /**
  * Every element a handler uses, in the order its steps use them: a `totp` or `sent-code`
- * handler's code field or a `detail` handler's inputs, then its button when it has one. A
+ * handler's code field, one a `code-destination` handler's page takes itself or a `detail`
+ * handler's inputs, then its button when it has one. A
  * `link` handler uses none.
  * The handler is entered only when all of them show (ADR 0027).
  */
@@ -202,7 +213,31 @@ export function handlerTargets(
       ...handler.fields.flatMap((field) => detailFieldInputs(field).map((input) => input.target)),
       handler.target,
     ];
+  if (handler.kind === "code-destination" && handler.field) return [handler.field, handler.target];
   return [handler.target];
+}
+/**
+ * The `sent-code` handler that types the code a `code-destination` handler's button sends on
+ * the page that takes it (ADR 0092 amendment of 2026-12-25), and the reverse: the handler of
+ * the other kind with the same path and field. Undefined where the two pages are apart.
+ */
+export function ownCodeHandler<Kind extends "code-destination" | "sent-code">(
+  handlers: readonly v.InferOutput<typeof loginHandlerSchema>[] | undefined,
+  {
+    path: at,
+    field,
+  }: { path: string; field?: v.InferOutput<typeof loginFieldTargetSchema> | undefined },
+  kind: Kind,
+): Extract<v.InferOutput<typeof loginHandlerSchema>, { kind: Kind }> | undefined {
+  return handlers?.find(
+    (handler): handler is Extract<typeof handler, { kind: Kind }> =>
+      handler.kind === kind &&
+      handler.path === at &&
+      "field" in handler &&
+      field !== undefined &&
+      handler.field !== undefined &&
+      sameLoginTarget(handler.field, field),
+  );
 }
 /** The `passkey` route's one step: a click on its button that submits. */
 export const passkeyStep = (passkey: {
@@ -649,6 +684,18 @@ const routeRules: readonly (readonly [(recipe: RouteBody) => boolean, string])[]
           ),
       ),
     "A password, authenticator, email code or code destination handler's button is a route step target",
+  ],
+  // One on the page that takes the code itself only sends it: the `sent-code` handler of that
+  // page types it and presses a button of its own, never the one that sends another code
+  // (ADR 0092 amendment of 2026-12-25).
+  [
+    (recipe) =>
+      (recipe.handlers ?? []).every((handler) => {
+        if (handler.kind !== "code-destination" || !handler.field) return true;
+        const submit = ownCodeHandler(recipe.handlers, handler, "sent-code")?.target;
+        return submit !== undefined && !sameLoginTarget(submit, handler.target);
+      }),
+    "A code destination handler with a code field needs the sent-code handler of that field, with another button",
   ],
   // Only a `code-destination` handler's press sends a code (ADR 0092).
   [

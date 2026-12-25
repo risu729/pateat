@@ -1,4 +1,4 @@
-import { button, byText, link, page, type JudgeCase } from "./judge-builders";
+import { button, byText, link, page, tel, type JudgeCase } from "./judge-builders";
 
 /**
  * Pages that ask where to send a one-time code (ADR 0092 amendment of 2026-12-24), or for one
@@ -102,6 +102,64 @@ export const codeDestinationCases: JudgeCase[] = [
       destinationChannel: "email",
       emailCodeButton: null,
       code: null,
+    },
+  },
+  {
+    id: "ja-send-code-beside-input",
+    summary: "パスワードの後、「SMS送信」を押すとコードが届き、同じページの欄に入力するページ",
+    loginPaths: ["/reserve/service"],
+    observation: page(
+      "railway",
+      "/reserve/service",
+      "ja",
+      [
+        button("send", "SMS送信", { group: "f1" }),
+        tel("code", "ワンタイムパスワード *必須", {
+          inputMode: "numeric",
+          maxLength: 6,
+          group: "f1",
+        }),
+        button("ok", "OK 次へ", { transparent: true, group: "f1" }),
+      ],
+      {
+        title: "ワンタイムパスワード入力",
+        headings: ["ワンタイムパスワード入力"],
+        nearCode: [
+          "ご登録済みの電話番号にワンタイムパスワードを送信します。 「SMS送信」ボタンを押してください。",
+          "STEP1で受信したワンタイムパスワードを入力後、「OK 次へ」ボタンを押してください。",
+        ],
+      },
+    ),
+    expected: {
+      decisions: ["challenge"],
+      destinationButton: "send",
+      destinationChannel: "sms",
+      code: { field: "code", submit: "ok", sources: ["sms"] },
+    },
+  },
+  {
+    id: "en-code-sent-resend-beside-input",
+    summary: "A code page that says the code was sent and offers to send it again: no send button",
+    loginPaths: ["/login"],
+    observation: page(
+      "notes",
+      "/login/code",
+      "en",
+      [
+        tel("code", "Verification code", { inputMode: "numeric", maxLength: 6, group: "f1" }),
+        button("resend", "Resend code", { group: "f1" }),
+        button("verify", "Verify", { group: "f1" }),
+      ],
+      {
+        title: "Log in",
+        headings: ["Enter your verification code"],
+        nearCode: ["We sent a verification code to your phone."],
+      },
+    ),
+    expected: {
+      decisions: ["challenge"],
+      destinationButton: null,
+      code: { field: "code", submit: "verify", sources: ["sms"] },
     },
   },
   {

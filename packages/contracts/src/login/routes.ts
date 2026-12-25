@@ -19,6 +19,7 @@ import {
   SENT_CODE_HANDLER_SLOT,
   type LoginHandler,
   detailSlot,
+  ownCodeHandler,
 } from "./route-schema";
 import { detailFieldInputs } from "./details";
 
@@ -252,6 +253,13 @@ export function handlerStartSteps(recipe: LoginRecipe): HandlerStart[] {
   return (recipe.handlers ?? []).flatMap((handler, index): HandlerStart[] => {
     const [step] = handlerSteps(handler);
     if (!step || !startsLogin(handler.kind)) return [];
+    // The page's own button sends the code, which only a login that signed in there presses
+    // (ADR 0092 amendment of 2026-12-25): one that starts there has none to type.
+    if (
+      handler.kind === "sent-code" &&
+      ownCodeHandler(recipe.handlers, handler, "code-destination")
+    )
+      return [];
     const button =
       handler.kind === "totp" || handler.kind === "sent-code" ? handler.target : undefined;
     return [{ handler: index, kind: handler.kind, step, ...(button ? { button } : {}) }];
@@ -731,7 +739,9 @@ export function handlerSteps(handler: LoginHandler, field = 0): LoginStep[] {
       handler.kind === "code-destination"
         ? "advance"
         : "submit",
-    ...(handler.kind === "code-destination" ? { sendsCode: true as const } : {}),
+    ...(handler.kind === "code-destination"
+      ? { sendsCode: true as const, ...(handler.field ? { codeField: handler.field } : {}) }
+      : {}),
   };
   if (handler.kind !== "detail") return [click];
   // A value split over several inputs fills them all in one step (ADR 0061).

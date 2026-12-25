@@ -164,6 +164,8 @@ export function createBrowserFake() {
      * amendment of 2026-11-17, ADR 0092).
      */
     codeSent: new Set<string>(),
+    /** Code inputs whose page says it will send the code, which reads as said to be sent. */
+    codeToSend: new Set<string>(),
     /** Inputs that name themselves a one-time code's, so no sign-in field (`shown-input`). */
     codeNamed: new Set<string>(),
     /** Code inputs that hold a value, which `unusable` keeps from a code. */
@@ -357,9 +359,13 @@ export function createBrowserFake() {
                   (require === "shown-input" && state.codeNamed.has(value)) ||
                   (require === "filled" && state.edited.has(value)) ||
                   (require === "totp-code" && state.codeSent.has(value)) ||
-                  (require === "sent-code" && !state.codeSent.has(value)) ||
+                  (require === "sent-code" &&
+                    !state.codeSent.has(value) &&
+                    !state.codeToSend.has(value)) ||
                   (require === "chosen-code" && state.appCode.has(value)) ||
-                  (require === "code-destination" && !state.destinations.has(value)) ||
+                  (require === "stated-code" && !state.codeSent.has(value)) ||
+                  ((require === "code-destination" || require === "own-code-destination") &&
+                    !state.destinations.has(value)) ||
                   (require === "watched-totp-code" && !state.appCode.has(value)) ||
                   (require === "next-app-code" &&
                     (!state.appCode.has(value) || state.refusedCode.has(value)))
@@ -381,8 +387,9 @@ export function createBrowserFake() {
               ? "not-writable"
               : "code-sent";
           if (require === "code-destination") return "code-destinations";
+          if (require === "own-code-destination") return "code-task";
           if (require === "chosen-code" && state.typedCode.has(value)) return "code-typed";
-          if (require === "sent-code" || require === "chosen-code")
+          if (require === "sent-code" || require === "chosen-code" || require === "stated-code")
             return state.unusable.has(value) || state.disabled.has(value)
               ? "not-writable"
               : "code-not-sent";

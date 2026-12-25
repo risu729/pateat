@@ -340,9 +340,10 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
   // one was checked, and the tab runs one attempt at a time. Nothing below awaits until
   // the attempt is registered.
   const latest = tabAttempt(rt, ctx.document.tabId);
+  const recorded = recordFor(rt, ctx.document.tabId, ctx.document.origin);
 
   if (
-    recordFor(rt, ctx.document.tabId, ctx.document.origin)?.id !== ctx.recorded?.id ||
+    recorded?.id !== ctx.recorded?.id ||
     (latest && !terminal(latest) && latest.id !== ctx.recorded?.id)
   )
     return ctx.refuse("tab-busy");
@@ -374,7 +375,12 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
     return ctx.refuse("sso-interrupted");
 
   const startedBy: StartedBy = { start, click, listMiss, typedFor };
-  const { previous } = ctx;
+  // The person may have asked for the page's code since the admission read the login's record
+  // (`personAskedCode`, ADR 0092 amendment of 2026-12-25).
+  const previous =
+    ctx.previous && recorded?.codeAsked
+      ? { ...ctx.previous, codeAsked: true as const }
+      : ctx.previous;
   const attempt = previous
     ? resumeAttempt(rt, ctx, previous, plan, scope)
     : startAttempt(rt, ctx, plan, scope, startedBy);

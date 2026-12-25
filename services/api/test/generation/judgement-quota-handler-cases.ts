@@ -708,6 +708,32 @@ export function registerJudgementQuotaHandlerCases({
       },
     );
 
+    // SmartEX (#2343, ADR 0092 amendment of 2026-12-25): the page takes the code and sends it
+    // only once its own button is pressed, so its words say no code was sent yet.
+    it("learns both handlers of a page whose own button sends its code, or neither", async () => {
+      const device = await owner();
+      const change = await twoPageRecipe(device);
+      const ok = { ...element("ok", "button", "OK"), transparent: true as const };
+      const send = element("send", "button", "Send SMS");
+      const judged = async (path: string, ...more: ReturnType<typeof element>[]) => {
+        const answer = { ...code("sms"), submit: "ok" };
+        const codeDestination = { button: "send", channel: "sms" };
+        state.replies.push(judgeReply({ decision: "challenge", code: answer, codeDestination }));
+        const { body } = await complete(device, change.recipeId, 2, {
+          ...observation(path, [appCode, send, ok, ...more]),
+          title: "Log in",
+          headings: ["Enter your one-time password"],
+        });
+        return "change" in body && body.change
+          ? route(body.change.recipe).handlers?.map(({ kind }) => kind)
+          : undefined;
+      };
+      // Resending means one was sent, but nothing says so: the code is left to the person.
+      const again = element("again", "button", "Resend code");
+      expect(await judged("/login/again", again)).toBeUndefined();
+      expect(await judged("/login/verify")).toEqual(["sent-code", "code-destination"]);
+    });
+
     it("keeps a TOTP and a sent-code handler on one path and input, as Luma shows", async () => {
       const device = await owner();
       const change = await twoPageRecipe(device);

@@ -12,6 +12,7 @@ import type { TargetCheck, TargetRequirement, TargetState } from "../login/wire"
 import { presence, presenceMiss } from "../observation/extract";
 import { authenticatorChoice } from "./authenticator-choice";
 import { codeDestination } from "./code-destination";
+import { ownCodeDestination, saysCodeSentAlready } from "./own-code-destination";
 import { emailCodeButton } from "./email-code-choice";
 import { codeFieldSource, codeRefused } from "./code-source";
 import { fillWrote } from "./fill-edits";
@@ -204,6 +205,12 @@ function destinationCheck(document: Document, target: LoginMarkerTarget): Target
   const page = codeDestination(document, target);
   return page === undefined ? "not-clickable" : "miss" in page ? page.miss : "ok";
 }
+/** The same for a page that takes the code itself ({@link ownCodeDestination}). */
+function ownDestinationCheck(document: Document, target: LoginMarkerTarget): TargetCheck {
+  if (!isStepTarget(target)) return "unusable";
+  const page = ownCodeDestination(document, target);
+  return page === undefined ? "not-clickable" : "miss" in page ? page.miss : "ok";
+}
 /** What a field about to be filled must be. */
 const filling: ReadonlySet<TargetRequirement | undefined> = new Set([
   "writable",
@@ -315,7 +322,10 @@ function passkeyControl(element: Element | undefined, target: LoginMarkerTarget)
  * `sent-code`, an empty writable input whose page says its code was sent, ADR 0092; with
  * `chosen-code`, one whose page names no authenticator app; with `code-destination`, the
  * control of a page that asks where to send a code and offers one address or number,
- * {@link codeDestination}, ADR 0092 amendment of 2026-12-24; with `shown-control`, any shown
+ * {@link codeDestination}, ADR 0092 amendment of 2026-12-24; with `own-code-destination`, the
+ * button of a page that takes the code itself and sends it only then,
+ * {@link ownCodeDestination}, and with `stated-code`, a `chosen-code` input whose page says it
+ * sent the code, both of its amendment of 2026-12-25; with `shown-control`, any shown
  * element, a link too; with `passkey-button`, a shown one but a bare step button beside a
  * field to type in, {@link passkeyControl}, ADR 0036 amendment of 2026-12-25; with `filled`,
  * a shown input that holds what Pateat wrote there, {@link fillWrote}, ADR 0041 amendment of
@@ -365,15 +375,17 @@ export function targetState(
       )) ||
     (require === "sent-code" &&
       !(writable(element) && element.value === "" && codeFieldSource(element) === "sent")) ||
-    (require === "chosen-code" &&
+    ((require === "chosen-code" || require === "stated-code") &&
       !(
         writable(element) &&
         element.value === "" &&
-        codeFieldSource(element) !== "authenticator"
+        codeFieldSource(element) !== "authenticator" &&
+        !(require === "stated-code" && !saysCodeSentAlready(document))
       )) ||
     (require === "shown-control" && !shown) ||
     (require === "filled" && !(shown && fillWrote(window, element))) ||
-    (require === "code-destination" && destinationCheck(document, target) !== "ok")
+    (require === "code-destination" && destinationCheck(document, target) !== "ok") ||
+    (require === "own-code-destination" && ownDestinationCheck(document, target) !== "ok")
     ? "unusable"
     : "unique";
 }
@@ -392,7 +404,9 @@ export function targetState(
  * `sent-code`, one whose page does not say its code was sent (`code-not-sent`) or that holds
  * a value (`code-typed`), and for `chosen-code` one whose page names an authenticator app or
  * that holds a value; for `code-destination`, why the page is not one whose code Pateat sends
- * (`code-task`, `code-beside`, `code-destinations`). Never any text or value of the page.
+ * (`code-task`, `code-beside`, `code-destinations`), and so for `own-code-destination`, also
+ * when it sent one (`code-sent`) or its input holds a value (`code-typed`). Never any text or
+ * value of the page.
  */
 export function targetCheck(
   document: Document,
@@ -414,10 +428,13 @@ export function targetCheck(
     require === "watched-totp-code" ||
     require === "next-app-code" ||
     require === "sent-code" ||
-    require === "chosen-code";
+    require === "chosen-code" ||
+    require === "stated-code";
   const clicking = require === "clickable" || require === "described-clickable";
   if (require === "code-destination" && element instanceof HTMLElement && visible(element))
     return destinationCheck(document, target);
+  if (require === "own-code-destination" && element instanceof HTMLElement && visible(element))
+    return ownDestinationCheck(document, target);
   // The input and button tests require the content script's visibility first: an element
   // it does not see is named by why, apart from one that shows but takes no input.
   if ((writing || clicking) && element instanceof HTMLElement && !visible(element))
@@ -439,6 +456,8 @@ export function targetCheck(
     return codeFieldSource(element) === "sent" ? "code-typed" : "code-not-sent";
   if (require === "chosen-code" && element instanceof HTMLInputElement)
     return codeFieldSource(element) === "authenticator" ? "code-not-sent" : "code-typed";
+  if (require === "stated-code" && element instanceof HTMLInputElement)
+    return element.value === "" ? "code-not-sent" : "code-typed";
   if (
     (require === "described-writable" || require === "described-clickable") &&
     element instanceof HTMLElement

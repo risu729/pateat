@@ -584,26 +584,29 @@ with the plan check's code (such as `incompatible-role`).
   by email or SMS is stored as a `sent-code` handler
   ([ADR 0092](../../docs/adr/0092-codes-and-links-sent-to-the-person.md)) under
   the same checks, but from 4 one-digit inputs on, and one from another source
-  stores nothing. A `challenge` verdict with `link`, a page that tells the
-  person to open a mailed sign-in link, is stored as a `link` handler without an
-  element, only on the `sent` route. The page may show no input but a search box
-  and one for a code the opened link shows (source `opened-link`), which stores
-  nothing. The handlers of one page land in the same next revision, and the
-  answer carries it as `change`. The kept and dropped handler kinds, with the
-  reason a handler was dropped, are logged without elements or values. A code
-  the model named but the judge's own checks refused (its source or the TOTP
-  fill rule, before `addHandler`) is logged the same way, and its request log's
-  result carries why as `totpDropped`, or as `sentCodeDropped` for one sent to
-  the person: its source when the page names another one or the opened sign-in
-  link (`source-other`, `source-opened-link`), `unknown-field` or
-  `unknown-submit` for an ID that is no element of the page, or `not-input`,
-  `text-locator`, `not-code-field`, `code-too-short`, `several-code-fields`,
-  `submit-not-button`, `submit-other-form` or `href-locator` (an element located
-  by a link's path, which only a marker may be). A `signed-in` answer on a page
-  that still shows the login's elements (an element a step or handler uses on
-  that path, such as a `totp` handler's code field or button, a field any step
-  fills, or the rejection) fails `addCompletion` as `login-page`, whatever the
-  marker: the call answers `invalid-output` and the path keeps `challenge`.
+  stores nothing. A page that takes the code itself and sends it only once its
+  own button is pressed stores that handler and a `code-destination` handler
+  with the code's `field`, or neither. A `challenge` verdict with `link`, a page
+  that tells the person to open a mailed sign-in link, is stored as a `link`
+  handler without an element, only on the `sent` route. The page may show no
+  input but a search box and one for a code the opened link shows (source
+  `opened-link`), which stores nothing. The handlers of one page land in the
+  same next revision, and the answer carries it as `change`. The kept and
+  dropped handler kinds, with the reason a handler was dropped, are logged
+  without elements or values. A code the model named but the judge's own checks
+  refused (its source or the TOTP fill rule, before `addHandler`) is logged the
+  same way, and its request log's result carries why as `totpDropped`, or as
+  `sentCodeDropped` for one sent to the person: its source when the page names
+  another one or the opened sign-in link (`source-other`, `source-opened-link`),
+  `unknown-field` or `unknown-submit` for an ID that is no element of the page,
+  or `not-input`, `text-locator`, `not-code-field`, `code-too-short`,
+  `several-code-fields`, `submit-not-button`, `submit-other-form` or
+  `href-locator` (an element located by a link's path, which only a marker may
+  be). A `signed-in` answer on a page that still shows the login's elements (an
+  element a step or handler uses on that path, such as a `totp` handler's code
+  field or button, a field any step fills, or the rejection) fails
+  `addCompletion` as `login-page`, whatever the marker: the call answers
+  `invalid-output` and the path keeps `challenge`.
 - `stop: true` (only with the `password` route and a `branch` that names no
   chooser branch) marks the page of a `password` login's stop before its item's
   missing password

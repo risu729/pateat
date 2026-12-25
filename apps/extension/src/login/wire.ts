@@ -49,6 +49,7 @@ export {
   codeChangedSchema,
   codeFieldSchema,
   codePressSchema,
+  codeAskedSchema,
   codeTypedSchema,
   type CodeFieldMessage,
   responsesReplySchema,

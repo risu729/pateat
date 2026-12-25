@@ -184,7 +184,7 @@ function recipeFacts(recipe: LoginRecipe | LoginChooserRecipe): {
                     ? `detail fills one of ${handler.fields.map(describeDetailField).join(", ")} and clicks ${describeTarget(handler.target)} on ${handler.path}`
                     : handler.kind === "link"
                       ? `link waits for the sign-in link sent by email on ${handler.path} and opens it in the login's tab`
-                      : `${handler.kind} clicks ${describeTarget(handler.target)} on ${handler.path}`,
+                      : `${handler.kind} clicks ${describeTarget(handler.target)} on ${handler.path}${handler.kind === "code-destination" && handler.field ? `, which has the site send the code for ${describeTarget(handler.field)}` : ""}`,
               )
               .join("; ")
           : "None",
