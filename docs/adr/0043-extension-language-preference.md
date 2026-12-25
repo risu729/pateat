@@ -57,8 +57,8 @@ These stay in one language whatever the setting: the bug report text, exported
 logs and diagnostic codes (English, for the people who read reports); the name
 "Pateat"; the standard WebAuthn error text given to sites; and the manifest
 description, which Chrome takes from `public/_locales` by its own UI language,
-since a setting cannot reach the manifest. The service's own pages stay in
-English (owner, 2026-12-25 09:37 UTC).
+since a setting cannot reach the manifest. The service's own pages are later
+work.
 
 ## Consequences
 

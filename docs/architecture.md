@@ -3471,8 +3471,7 @@ translates it again without resetting drafts, focus or a running operation.
 
 Bug report text, exported log entries and diagnostic codes stay English. The
 manifest description comes from `public/_locales` by Chrome's own UI language.
-The service's pages, such as `/manage`, are in English only (owner, 2026-12-25
-09:37 UTC).
+The service's pages, such as `/manage`, are not translated yet.
 
 ## UI text
 
