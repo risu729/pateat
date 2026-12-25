@@ -317,13 +317,19 @@ export function registerSignedInCandidates({
       true,
       Array.from({ length: 6 }, (_, index) => ({ by: "label", value: `Ziffer ${index + 1}` })),
     ]);
-    // Not a name with a number other than the input's place or the count, nor inputs that
-    // are no split code.
+    // Not by a name with a number other than the input's place or the count: the first input
+    // is located as the split code's (ADR 0027 amendment of 2026-12-25).
+    for (const [html, count] of [
+      [digits((place) => `digit ${place + 10}`), 6],
+      [digits((place) => `Sent to ••• 4 2 7, digit ${place}`), 6],
+      [digits((place) => `digit ${place} of 6, step 2`), 6],
+      [digits((place) => `digit ${place} of 6`, 5), 5],
+    ] as const) {
+      page(`<div>${html}</div><button id="go">Continue</button>`);
+      expect(located(), html).toEqual([true, [{ by: "code-boxes", value: `${count}` }]]);
+    }
+    // Nor inputs that are no split code.
     for (const html of [
-      digits((place) => `digit ${place + 10}`),
-      digits((place) => `Sent to ••• 4 2 7, digit ${place}`),
-      digits((place) => `digit ${place} of 6, step 2`),
-      digits((place) => `digit ${place} of 6`, 5),
       digits((place) => `digit ${place} of 6`, 9),
       digits((place) => `digit ${place} of 6`, 6, ` maxlength="2"`).replaceAll(
         `maxlength="1" `,

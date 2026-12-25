@@ -1,6 +1,7 @@
 import { expect, test, type BrowserContext, type Page, type Worker } from "@playwright/test";
 import type { SettingsResponse } from "../../packages/contracts/src/index";
 import { sendToBackground as send } from "./background-message";
+import { seal, type PublicJwk } from "./code-waits-fixture";
 import { logs, withLoginExtension } from "./login-fixture";
 import { startSyncService } from "./sync-service";
 
@@ -45,47 +46,6 @@ async function serveSite(context: BrowserContext) {
         : { status: 404, body: "" },
     );
   });
-}
-
-const base64url = (bytes: ArrayBuffer | Uint8Array) =>
-  Buffer.from(new Uint8Array(bytes)).toString("base64url");
-type PublicJwk = { kty: string; crv: string; x: string; y: string };
-/** Seals `value` to the wait's public key as the service does (ADR 0092, `sealValue`). */
-async function seal(publicKey: PublicJwk, waitId: string, value: unknown) {
-  const ecdh = { name: "ECDH", namedCurve: "P-256" } as const;
-  const { kty, crv, x, y } = publicKey;
-  const recipient = await crypto.subtle.importKey("jwk", { kty, crv, x, y }, ecdh, true, []);
-  const ephemeral = (await crypto.subtle.generateKey(ecdh, true, ["deriveBits"])) as CryptoKeyPair;
-  const shared = await crypto.subtle.deriveBits(
-    { name: "ECDH", public: recipient },
-    ephemeral.privateKey,
-    256,
-  );
-  const material = await crypto.subtle.importKey("raw", shared, "HKDF", false, ["deriveKey"]);
-  const key = await crypto.subtle.deriveKey(
-    {
-      name: "HKDF",
-      hash: "SHA-256",
-      salt: new TextEncoder().encode(waitId),
-      info: new TextEncoder().encode("pateat code-wait v1"),
-    },
-    material,
-    { name: "AES-GCM", length: 256 },
-    false,
-    ["encrypt"],
-  );
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ciphertext = await crypto.subtle.encrypt(
-    { name: "AES-GCM", iv },
-    key,
-    new TextEncoder().encode(JSON.stringify(value)),
-  );
-  const epk = (await crypto.subtle.exportKey("jwk", ephemeral.publicKey)) as JsonWebKey;
-  return {
-    epk: { kty: "EC", crv: "P-256", x: epk.x, y: epk.y },
-    iv: base64url(iv),
-    ciphertext: base64url(ciphertext),
-  };
 }
 
 /**

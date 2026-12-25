@@ -1,7 +1,7 @@
 import { showsAmount } from "../page/amount";
 import { closestAcross, formOf } from "../page/shadow";
 import { sendMessage } from "../messaging/protocol";
-import { matches, pagePath, ready } from "./content-dom";
+import { frameUrl, matches, pagePath, ready } from "./content-dom";
 import type { LoginReadiness } from "./wire";
 
 /**
@@ -34,6 +34,7 @@ export function createConfirmPage(session: {
       version: 1,
       type: "login.document.ready",
       token,
+      ...frameUrl(),
       shown: shownReport(path),
     }).catch(() => undefined);
     return true;

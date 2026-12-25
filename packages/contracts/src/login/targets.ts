@@ -182,18 +182,30 @@ export const loginPasswordFormTextTargetSchema = v.strictObject({
   value: loginTextTargetSchema.entries.value,
 });
 /**
- * A locator a fill names its field by: an attribute one, the field's visible name, or its
- * name within the sign-in form.
+ * A locator of a split code (ADR 0027 amendment of 2026-12-25): the first input of the
+ * page's one code split into that many shown inputs of one character, 4 to 8, in one form
+ * or outside every form, as Steam's five boxes, which carry no `id`, `name` or visible name.
+ * Only a `totp` or `sent-code` handler's code field uses it, when nothing else names it.
+ */
+export const loginCodeBoxesTargetSchema = v.strictObject({
+  by: v.literal("code-boxes"),
+  value: v.picklist(["4", "5", "6", "7", "8"]),
+});
+/**
+ * A locator a fill names its field by: an attribute one, the field's visible name, its
+ * name within the sign-in form, or a split code's boxes for a code handler's fill alone.
  */
 export const loginFieldTargetSchema = v.variant("by", [
   ...loginAttributeTargetSchema.options,
   loginLabelTargetSchema,
   loginPasswordFormNameTargetSchema,
+  loginCodeBoxesTargetSchema,
 ]);
 /**
  * An allowlisted element locator; recipes cannot supply CSS, code, URLs or values. A recipe
  * uses an accessible-name locator only for a `password` handler's button or a route step's
- * click, and a button's text within the sign-in form only for a route step's click.
+ * click, a button's text within the sign-in form only for a route step's click, and a
+ * split code's boxes only for a `totp` or `sent-code` handler's code field.
  */
 export const loginTargetSchema = v.variant("by", [
   ...loginAttributeTargetSchema.options,
@@ -202,6 +214,7 @@ export const loginTargetSchema = v.variant("by", [
   loginAccessibleNameTargetSchema,
   loginPasswordFormNameTargetSchema,
   loginPasswordFormTextTargetSchema,
+  loginCodeBoxesTargetSchema,
 ]);
 /**
  * A signed-in marker's link locator (ADR 0029): the one `<a href>` link to the page's own
@@ -397,12 +410,19 @@ export const isLoginTarget = (target: LoginMarkerTarget): target is LoginTarget 
  * `password` handler's button: neither a link's path (ADR 0029) nor an accessible name
  * (ADR 0048 amendment of 2026-10-19), which a route step's click alone may also use
  * (ADR 0048 amendment of 2026-10-23), nor a button's text within the sign-in form, which
- * only a route step's click uses (ADR 0072 amendment of 2026-11-17).
+ * only a route step's click uses (ADR 0072 amendment of 2026-11-17), nor a split code's
+ * boxes, which only a code handler's field uses (ADR 0027 amendment of 2026-12-25).
  */
 export const isStepTarget = (
   target: LoginMarkerTarget,
-): target is Exclude<LoginTarget, { by: "accessible-name" | "password-form-text" }> =>
-  target.by !== "href" && target.by !== "accessible-name" && target.by !== "password-form-text";
+): target is Exclude<
+  LoginTarget,
+  { by: "accessible-name" | "password-form-text" | "code-boxes" }
+> =>
+  target.by !== "href" &&
+  target.by !== "accessible-name" &&
+  target.by !== "password-form-text" &&
+  target.by !== "code-boxes";
 /** Whether two locators name the same element: the same kind and value, in the same hosts. */
 export const sameLoginTarget = (left: LoginMarkerTarget, right: LoginMarkerTarget) =>
   left.by === right.by &&

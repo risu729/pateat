@@ -83,6 +83,23 @@ describe("a sign-in form in a frame (ADR 0086)", () => {
     );
   });
 
+  it("announces the URL it has now, after a change in place too", async () => {
+    const loaded = location.href;
+    document.body.innerHTML = form;
+    uninstall = installLoginContent();
+    await vi.waitFor(() => expect(offers()).toHaveLength(1));
+    expect(sent.map((message) => message["url"])).toEqual([loaded, loaded]);
+    uninstall();
+    try {
+      history.replaceState(history.state, "", "/routed-in-place");
+      uninstall = installLoginContent();
+      await vi.waitFor(() => expect(sent.length).toBeGreaterThan(2));
+      expect(sent.at(-1)!["url"]).toBe(new URL("/routed-in-place", loaded).href);
+    } finally {
+      history.replaceState(history.state, "", loaded);
+    }
+  });
+
   it("describes its page to send only while its frame shows", async () => {
     document.body.innerHTML = form;
     uninstall = installLoginContent();

@@ -16,7 +16,7 @@ export type JudgeExpected = {
   /** `codeDestination`'s button, and the channel it must name with it. */
   destinationButton?: string | null;
   destinationChannel?: "email" | "sms";
-  code?: { field: string; submit: string; sources: string[] } | null;
+  code?: { field: string; submit?: string; sources: string[] } | null;
 };
 
 /** One synthetic judged page with its ground truth. No case holds a real site or account. */
@@ -136,7 +136,9 @@ export function withObservedIds(testCase: JudgeCase): JudgeCase {
                 : {
                     ...expected.code,
                     field: id(expected.code.field),
-                    submit: id(expected.code.submit),
+                    ...(expected.code.submit === undefined
+                      ? {}
+                      : { submit: id(expected.code.submit) }),
                   },
           }),
     },

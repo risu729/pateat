@@ -26,6 +26,7 @@ import { laterReport, startMiss } from "./start-report";
 import type { LoginContentOptions } from "./content";
 import { createConfirmPage } from "./content-confirm-page";
 import {
+  frameUrl,
   pagePath,
   type Control,
   pageUrl,
@@ -328,6 +329,7 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
         version: 1,
         type: "login.document.ready",
         token,
+        ...frameUrl(),
         unoffered: {
           path: pagePath(),
           why: afterSubmitted()
@@ -543,6 +545,7 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
         version: 1,
         type: "login.document.ready",
         token,
+        ...frameUrl(),
         shown: {
           ...confirmPage.shownReport(path),
           ...(miss ? { miss } : {}),
@@ -580,6 +583,7 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
       version: 1,
       type: "login.document.ready",
       token,
+      ...frameUrl(),
       // Only a handler a login may start at is ready (ADR 0049): the worker checks it again.
       ...(start
         ? {

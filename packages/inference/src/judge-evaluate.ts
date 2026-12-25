@@ -24,7 +24,7 @@ type JudgeAnswer = {
   passwordButton?: string;
   authenticatorButton?: string;
   codeDestination?: { button: string; channel: string };
-  code?: { field: string; submit: string; source: string };
+  code?: { field: string; submit?: string; source: string };
 };
 
 export type JudgeCaseResult = {

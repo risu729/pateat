@@ -1785,9 +1785,12 @@ again from its end, no other login starts by itself at a
 code page of the site (`code-start.ts`, session storage)
 ([ADR 0049 amendment of 2026-12-24](adr/0049-start-at-a-later-step.md#amendment-2026-12-24-a-start-at-a-code-handler)).
 The browser-provided `sender.url` keeps a document's load URL, so the executor
-takes a top-level document's current path from the tab's committed URL. The
-vault match for generation (`generationSlotsFor`) uses that URL too, on a first
-page as on the page after an `advance` step.
+takes a top-level document's current path from the tab's committed URL. A frame
+announces its own current URL, which counts only on the origin the browser named
+(`senderNow`,
+[ADR 0086 amendment of 2026-12-25](adr/0086-logins-in-frames-like-top-pages.md#amendment-2026-12-25-a-frame-that-changes-its-url-in-place)).
+The vault match for generation (`generationSlotsFor`) uses that URL too, on a
+first page as on the page after an `advance` step.
 
 A preparing fill (`prepare`) enters its inputs in order, one rendered frame of
 the page apart (one task on a hidden page; `nextFrame` in `src/page/frames.ts`,
@@ -2125,7 +2128,11 @@ only into a one-time-code or short numeric input, or a text input without an
 and
 [of 2026-11-21](adr/0027-per-account-login-routes.md#amendment-2026-11-21-a-plain-code-input-with-a-maxlength)),
 so no recipe the service plans places them in a search box; such a plain text
-input takes a code only where the judge names it. A Hidden custom field goes
+input takes a code only where the judge names it. A code also goes into 4 to 8
+shown one-character text inputs of a form that asks for nothing else, letters
+included (`page/code-boxes.ts`, ADR 0027 amendment
+[of 2026-12-25](adr/0027-per-account-login-routes.md#amendment-2026-12-25-a-sent-code-with-letters-one-box-per-character)).
+A Hidden custom field goes
 only into a password or short numeric input, and a Linked custom field follows
 the field it reads. On a page that starts its layout, or a later page when no
 earlier page of its route fills the password, a plan, generated or Clef's, fills
@@ -2598,13 +2605,15 @@ controls in it, and the headings of its part of the page (its nearest parent
 with a heading and no other field to type in, inside an open modal dialog at
 most the dialog itself), and gives only the class, never the text. A verb says
 it was sent: English "sent", "delivered", "emailed", "texted", "text message" or
-"send", "sending" or "resend" with a code, "again" or a way after it, and
-Japanese 送信しました, お送りしました, 再送, 届いた or ショートメッセージ; a
-bare "Send", 送信, 送信してください, "email", "SMS" or メール does not.
-"Authenticator app", "TOTP", 認証アプリ or 認証システム name an authenticator
-app; a page that says both or neither reads as neither, and is entered as
-before. So Luma's emailed code, on the same path and in the same input as its
-authenticator app's code
+"send", "sending" or "resend" with a code, "again" or a way after it, or, where
+no text names an app or a phone, a request to enter the code from or in an
+email, inbox or SMS, and Japanese
+送信しました, お送りしました, 再送, 届いた or ショートメッセージ; a bare "Send",
+送信, 送信してください, "email", "SMS" or メール does not. "Authenticator app",
+"TOTP", 認証アプリ or 認証システム name an authenticator app, an "email
+authenticator" does not; a page that says both or neither reads as neither, and
+is entered as before. So Luma's emailed code, on the same path and in the same
+input as its authenticator app's code
 ([#1655](https://github.com/risu729/pateat/issues/1655)), never takes the TOTP.
 The page is then a handler miss logged `code-sent` and the login goes on as on a
 page with no handler, unless the recipe has a `sent-code` handler there
@@ -2972,7 +2981,8 @@ that differ only there share one judgement, its locators never use an attribute
 value that may be a token, and a field no locator names is left out unless it
 may be a sign-in field (ADR 0029); an input of a split code whose first input is
 located is left out too, and the first says how many there are (`digits`, ADR
-0027 amendment of 2026-12-24). Since ADR 0039 a handler is learned on a path
+0027 amendments of 2026-12-24 and, for boxes that may hold letters,
+2026-12-25). Since ADR 0039 a handler is learned on a path
 with `[id]` too, and matches that page of every tenant. A disabled field that
 may not be a sign-in field is left out too: the request says so (`partial`), the
 page then completes only on `signed-in`, and the service keeps the model's
@@ -4742,6 +4752,13 @@ not marked `new-password`. Hacker News's sign-in shows a create-account form
 below its login form with the same `name="acct"`, and its account field has no
 other locator. Fill steps and a `totp` handler's code field take it, never a
 button, link, entry or list control.
+
+The first input of a code split into one-character inputs that nothing names is
+located as such, last of all (agent change, 2026-12-25,
+[ADR 0027](adr/0027-per-account-login-routes.md#amendment-2026-12-25-a-sent-code-with-letters-one-box-per-character)):
+`{ "by": "code-boxes", "value": "5" }` names the first input of the page's only
+code of five such inputs. Only a judged page's description gives it, and the
+contract allows it only for the code field of a `totp` or `sent-code` handler.
 
 An `id`, `name`, `data-testid` or `autocomplete` locator that several elements
 match counts only the shown ones, by the content script's visibility check

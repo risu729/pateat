@@ -161,6 +161,13 @@ export async function inspectSsoTarget(rt: Runtime, live: LiveDocument, target: 
     ? inspected.output
     : undefined;
 }
+/** The item with the fields its policy allows, when it holds an SSO method (ADR 0085). */
+function ssoItem(saved: Saved, connectionId: string, itemId: string) {
+  const eligible = getItemEligibility(saved.snapshot.settings, saved.catalog, connectionId, itemId);
+  return eligible.eligible && eligible.item.fields.some((field) => isSsoFieldName(field.name))
+    ? eligible
+    : undefined;
+}
 /**
  * Account selection precedes method selection. A method is passed over only when the page
  * does not offer it (`waysOnPage`), or the service found no button for it (`noEntry`);
@@ -215,22 +222,21 @@ export async function offerSso(
   if ("reason" in chosen) {
     // The agent of a managed browser is told only of a page that shows a sign-in (ADR 0093).
     const shows = ctx.start ?? ctx.signIn ?? ctx.list ?? ctx.handlerStart;
-    if (
-      chosen.candidates &&
-      Array.isArray(chosen.candidates) &&
-      (shows || !rt.options.agentAccounts)
-    )
-      offerChoice(rt, ctx.document, chosen.candidates, chosen.ask ? "stopped-login" : undefined);
+    const candidates = Array.isArray(chosen.candidates) ? chosen.candidates : [];
+    // A pick starts an SSO sign-in here, which needs an item with an SSO method and the tab's
+    // own page. Any other would start nothing on a page without a recipe; a recipe's login
+    // asks for itself (`refuseStart`). An account an agent names is kept for that login, so
+    // it is asked.
+    const useful = rt.options.agentAccounts
+      ? shows
+      : ctx.document.frameId === 0 &&
+        candidates.some(({ connectionId, itemId }) => ssoItem(saved, connectionId, itemId));
+    if (candidates.length && useful)
+      offerChoice(rt, ctx.document, candidates, chosen.ask ? "stopped-login" : undefined);
     return undefined;
   }
-  const eligible = getItemEligibility(
-    saved.snapshot.settings,
-    saved.catalog,
-    chosen.connectionId,
-    chosen.itemId,
-  );
-  if (!eligible.eligible || !eligible.item.fields.some((field) => isSsoFieldName(field.name)))
-    return undefined;
+  const eligible = ssoItem(saved, chosen.connectionId, chosen.itemId);
+  if (!eligible) return undefined;
   if (ctx.document.frameId !== 0 || heldForLogin(rt, ctx.live))
     return ctx.refuse(ctx.document.frameId !== 0 ? "sso-top-document-only" : "origin-busy");
   // The person cancelled this document's automatic offer, perhaps before a worker

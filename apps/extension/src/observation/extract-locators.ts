@@ -2,6 +2,7 @@ import {
   loginAutocompleteTokens,
   loginHostChainSchema,
   loginLinkTargetSchema,
+  loginCodeBoxesTargetSchema,
   loginTargetSchema,
   namesPasswordControl,
   type LoginMarkerTarget,
@@ -480,6 +481,23 @@ function numbersCodeDigit(field: HTMLInputElement, name: string): boolean {
       (number) => number === `${place}` || number === `${digits.length}`,
     )
   );
+}
+
+/**
+ * The `code-boxes` locator of the first input of a code split into inputs of one character
+ * (ADR 0027 amendment of 2026-12-25), when it is the page's only such code of that many
+ * inputs. Only a judged page's description uses it, for an input nothing else names. Never
+ * for a number input, whose length the description leaves out, so it can give no count.
+ */
+export function codeBoxesTarget(field: Element): LoginTarget | undefined {
+  if (!(field instanceof HTMLInputElement) || field.maxLength !== 1 || field.type === "number")
+    return undefined;
+  for (const value of loginCodeBoxesTargetSchema.entries.value.options) {
+    const target = { by: "code-boxes" as const, value };
+    const found = findTargets(field.ownerDocument, target);
+    if (found.includes(field)) return found.length === 1 ? target : undefined;
+  }
+  return undefined;
 }
 
 /** A fillable input's login `autocomplete` token that names it alone, as `locate` takes it. */

@@ -2,6 +2,7 @@ import { formOf } from "../page/shadow";
 import { keyable, writable } from "../page/target-state";
 import { besideKeypad, findKeypad, keypadOpen } from "../page/keypad";
 import { typeOnKeypad } from "../page/keypad-typing";
+import { letterBox } from "../page/code-boxes";
 import { unmarkedDigit } from "../page/code-submission";
 import { inputValueMismatch } from "../page/fill-checks";
 import { typeValue } from "../page/enter-value";
@@ -51,6 +52,9 @@ export async function typeSplitCode(
   { index, value, sentCode, typed, taken, code }: FieldTyping,
   setter: Setter,
 ) {
+  // A box that may hold letters is known by its shape alone, so one that asked for a digit
+  // when the code went in must still ask for one.
+  const letters = split.map((box) => letterBox(box));
   // As typed: the code is in with its last digit.
   for (const [place, digit] of split.entries()) {
     // eslint-disable-next-line no-await-in-loop
@@ -68,7 +72,12 @@ export async function typeSplitCode(
                 formOf(digit) !== form ||
                 !(unmarked
                   ? value.secret === "otp" && unmarkedDigit(digit)
-                  : digit.maxLength === 1 && acceptsSecret(digit, value.secret)) ||
+                  : digit.maxLength === 1 &&
+                    letterBox(digit) === letters[place] &&
+                    // A box by its own shape: the page may lock the earlier ones as they fill.
+                    (letters[place]
+                      ? value.secret === "otp"
+                      : acceptsSecret(digit, value.secret))) ||
                 inputValueMismatch(digit, value.value[place]!) !== undefined
               ? "field-changed"
               : undefined;
