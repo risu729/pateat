@@ -288,7 +288,7 @@ you in to their account.
 **Always open from this sender** opens the link and, from then on, links for
 that site from that exact domain without asking, on all your devices.
 **Sign-in links** on the settings page lists these senders; **Remove** makes
-Pateat ask again.
+Pateat ask again, unless the sign-in page's terms links lead to that domain.
 
 Pateat then opens a link from anyone who can send mail from that domain. Do not
 choose this for a domain that many people send mail from, such as a mail

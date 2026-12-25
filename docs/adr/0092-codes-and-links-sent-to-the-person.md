@@ -1694,8 +1694,9 @@ nothing.
   shares files, pages or events by mail (`ANYONES_MAIL`, about 65 domains such
   as `yahoo.co.jp`, `gmail.com`, `google.com` and `notion.so`). These are left
   out before the links are counted, so the Google links of a reCAPTCHA notice
-  neither name an operator nor hide one. It is a list of senders, not of sites,
-  and gives no site a behaviour of its own
+  neither name an operator nor hide one. The site's own domain is never left
+  out: Medium's own terms link says that Medium runs it. It is a list of
+  senders, not of sites, and gives no site a behaviour of its own
   ([ADR 0033](0033-no-site-specific-features.md)).
 
 **What does not change.** Every other condition of the amendment of 2026-12-24

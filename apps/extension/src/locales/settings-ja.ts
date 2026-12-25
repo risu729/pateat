@@ -388,8 +388,8 @@ export const settingsJa = {
   "Edit profile defaults and site rules": "既定値とサイトのルールを編集",
   "Page behavior saved.": "ページでの動作を保存しました。",
   "Sign-in links": "ログイン用リンク",
-  "A sign-in link that a site sends from another domain opens only after you say so in the popup. Pateat opens links from the senders below without asking, only for the site shown. Applies on all your devices.":
-    "サイトとは別のドメインから届いたログイン用リンクは、ポップアップで選んだときだけ開きます。下の差出人から届くリンクは、表示されているサイトのものに限り、確認なしに開きます。すべての端末に適用されます。",
+  "Pateat asks in the popup before it opens a sign-in link that a site sends from another domain, unless the sign-in page's terms links lead to that domain. It opens links from the senders below without asking, only for the site shown. Applies on all your devices.":
+    "サイトとは別のドメインから届いたログイン用リンクは、開く前にポップアップで確認します。ログイン画面の利用規約などのリンク先がそのドメインなら、確認せずに開きます。下の差出人から届くリンクは、表示されているサイトのものに限り、確認なしに開きます。すべての端末に適用されます。",
   "Senders whose links always open ({{count}} of {{max}})":
     "リンクをいつも開く差出人（{{count}} / {{max}} 件）",
   "Links from {{sender}}": "{{sender}} から届くリンク",

@@ -7,7 +7,7 @@ import { renderedText, shown } from "./text";
 
 /** Hosts of each kind the worker's answer schema takes; a page with more names nobody. */
 export const MAX_TERMS_HOSTS = 256;
-/** A link's text is a few words; a longer one is no link to a page of terms. */
+/** How much of a link's text is read: the name of a page of terms is a few words. */
 const textLimit = 200;
 
 const TERMS =

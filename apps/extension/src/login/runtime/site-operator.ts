@@ -91,12 +91,15 @@ const ANYONES_MAIL: ReadonlySet<string> = new Set([
   "optusnet.com.au",
 ]);
 
-/** The registrable domains of `hosts`, without `ANYONES_MAIL`; undefined for a host without one. */
-const domainsOf = (hosts: readonly string[]) =>
+/**
+ * The registrable domains of `hosts`, undefined for a host without one. `ANYONES_MAIL` is left
+ * out, except the site itself: Medium's own terms link says that Medium runs it.
+ */
+const domainsOf = (hosts: readonly string[], site: string) =>
   new Set(
     hosts
       .map((host) => registrableSite(`https://${host}`))
-      .filter((domain) => domain === undefined || !ANYONES_MAIL.has(domain)),
+      .filter((domain) => domain === undefined || domain === site || !ANYONES_MAIL.has(domain)),
   );
 
 /**
@@ -109,11 +112,11 @@ export function operatorOf(
   { hosts, doubted }: { hosts: readonly string[]; doubted: readonly string[] },
   site: string,
 ): string | undefined {
-  const domains = domainsOf(hosts);
+  const domains = domainsOf(hosts, site);
   const [domain] = domains;
   return domains.size === 1 &&
     domain !== site &&
-    [...domainsOf(doubted)].every((other) => other === domain)
+    [...domainsOf(doubted, site)].every((other) => other === domain)
     ? domain
     : undefined;
 }

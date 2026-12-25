@@ -46,6 +46,17 @@ describe("operatorOf", () => {
   });
 });
 
+// A site whose own domain is one anyone can have mail sent from still speaks for itself.
+describe("operatorOf on a site of a shared mail domain", () => {
+  it.each<[string, { hosts: string[]; doubted: string[] }, string | undefined]>([
+    ["its own link", { hosts: ["policy.medium.com", "evil.example"], doubted: [] }, undefined],
+    ["its doubted link", { hosts: ["evil.example"], doubted: ["medium.com"] }, undefined],
+    ["no link of its own", { hosts: ["www.operator.example"], doubted: [] }, "operator.example"],
+  ])("reads %s", (_, links, operator) => {
+    expect(operatorOf(links, "medium.com")).toBe(operator);
+  });
+});
+
 describe("readOperator", () => {
   const rt = {} as Runtime;
   const run = ({ route = "sent", frameId = 0, origin = "https://app.site.example" } = {}) =>
