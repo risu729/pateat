@@ -211,19 +211,28 @@ describe("a page that shows a code handler alone (ADR 0049 amendment of 2026-12-
 });
 
 describe("a code page named by its number inputs (ADR 0027 amendment of 2026-12-25)", () => {
-  const boxes = (locked = "") =>
-    `<input type="number">${`<input type="number" ${locked}>`.repeat(5)}`;
-  const byBoxes = { ...handler("totp"), targets: [{ by: "code-boxes" as const, value: "6" }] };
+  const boxes = (locked = 0, count = 6) =>
+    `<input type="number">`.repeat(count - locked) +
+    `<input type="number" disabled>`.repeat(locked);
+  const byBoxes = (value: "6" | "8" = "6") => ({
+    ...handler("totp"),
+    targets: [{ by: "code-boxes" as const, value }],
+  });
 
   it("announces a start", async () => {
-    expect(await show(codePage({ words: app, input: boxes() }), [firstStep, byBoxes])).toEqual([
+    expect(await show(codePage({ words: app, input: boxes() }), [firstStep, byBoxes()])).toEqual([
       { path, handler: "totp" },
     ]);
   });
 
   it("announces none while the page locks the inputs after the first", async () => {
-    const html = codePage({ words: app, input: boxes("disabled") });
-    expect(await show(html, [firstStep, byBoxes])).toEqual([]);
+    const html = codePage({ words: app, input: boxes(5) });
+    expect(await show(html, [firstStep, byBoxes()])).toEqual([]);
+  });
+
+  it("announces none while the page locks two of eight", async () => {
+    const html = codePage({ words: app, input: boxes(2, 8) });
+    expect(await show(html, [firstStep, byBoxes("8")])).toEqual([]);
   });
 });
 

@@ -307,7 +307,7 @@ describe("a sent code's boxes that may hold letters (ADR 0027 amendment of 2026-
       "spell the digits' places",
       ["First", "Second", "Third", "4th", "5th", "6th"].map((at) => `${at} digit`),
     ],
-    ["name the code", numbered("Verification code")],
+    ["name the code", numbered("One-time code")],
     ["stand on the first alone", ["驗證碼", "", "", "", "", ""]],
   ])("reads empty number inputs as a code when their names %s", (_label, names) => {
     const [first] = describeHtml(numbers(names)).observation.candidates;

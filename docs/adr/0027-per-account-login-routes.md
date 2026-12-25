@@ -3086,9 +3086,10 @@ also refused such a split of `tel` or `number` inputs (`not-code-field`).
 - A judged page's description names a split code so rather than by an ID that
   another load may change. Inputs that something lasting names, such as a cart's
   `quantity-1`, stay separate candidates as before.
-- A `number` input without a length takes a code only through this locator: the
-  fill puts one digit in each, and types nothing (`value-mismatch`) while the
-  page locks one of them, never the whole code into the first.
+- A `number` input that is not marked `one-time-code` takes a code only through
+  this locator: the fill puts one digit in each, and types nothing
+  (`value-mismatch`) while the page locks one of them, never the whole code into
+  the first.
 - The first input is a code field for the rest of the description too, so a
   `role="button"` 「確認」 is listed.
 - The sign-in state (S3) does not count these inputs, since six number inputs

@@ -521,7 +521,9 @@ function awaitsCode(first: HTMLInputElement): boolean {
     boxes.every(({ value }) => value === "") &&
     boxes.slice(1).every((box) => {
       const name = fieldName(box);
-      return name === undefined || digitWords.test(name) || codeWords.test(name);
+      return (
+        name === undefined || digitWords.test(name) || codeWords.test(name.replaceAll("-", " "))
+      );
     })
   );
 }

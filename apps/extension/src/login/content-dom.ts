@@ -249,7 +249,13 @@ function codeStartMiss(
   if (!(field instanceof HTMLInputElement)) return "target";
   // A field the code's fill would refuse starts nothing.
   const split = splitCodeOf(field, writable);
-  if (targets[0]!.by === "code-boxes" ? !split : !acceptsSecret(field, "otp")) return "code";
+  const target = targets[0]!;
+  if (
+    target.by === "code-boxes"
+      ? split?.length !== Number(target.value)
+      : !acceptsSecret(field, "otp")
+  )
+    return "code";
   const inputs = split ?? [field];
   if (inputs.some((input) => input.value !== "")) return "code";
   if (codeFieldSource(field) !== (kind === "totp" ? "authenticator" : "sent")) return "code";
