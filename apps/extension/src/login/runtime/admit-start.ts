@@ -39,7 +39,13 @@ import { planStart, type AllowedPlan, type PlanScope, type StartPlan } from "./a
 import { refuseStart, repairStart, watchRefused } from "./admit-unfit";
 import { chooseOnList, type ListChoice } from "./admit-list";
 import { masterPasswordFor, startPathOf } from "./admit-ready";
-import { reportStart, resumeAttempt, startAttempt, type StartedBy } from "./admit-attempt";
+import {
+  reportStart,
+  resumeAttempt,
+  startAttempt,
+  type StartedBy,
+  replacedFill,
+} from "./admit-attempt";
 import type { Runtime } from "./state";
 import type { AdmitStartContext } from "./admit-context";
 
@@ -390,6 +396,7 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
       ? { choice: plan.choice }
       : {}),
     ...(ctx.ask && "asked" in plan ? { asked: { candidates: plan.asked, ask: ctx.ask } } : {}),
+    ...(previous && replacedFill(rt, ctx, previous, plan) ? { replacedFill: true as const } : {}),
   };
 
   // A new document after an advance on the same path, as a form posted back to its own

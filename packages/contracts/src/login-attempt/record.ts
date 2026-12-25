@@ -244,6 +244,17 @@ export function record(
         retryRequired: undefined,
         settled: undefined,
       };
+    case "REFILL":
+      return {
+        refilled: true,
+        document: event.document,
+        operationId: undefined,
+        operationKind: undefined,
+        operationEffect: undefined,
+        operationPresses: undefined,
+        mutationIntent: undefined,
+        outcome: undefined,
+      };
     case "IDENTIFIER_FIRST":
       // The identifier's fills come first; the button's click follows them. Nothing ran yet.
       return {

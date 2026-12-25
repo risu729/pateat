@@ -197,6 +197,13 @@ export const loginAttemptEventSchema = v.variant("type", [
     document: loginDocumentSchema,
   }),
   /**
+   * A new document of the login's tab shows the first step again whose fill the page
+   * before it took with it, as a reload while Pateat typed does (ADR 0022 amendment of
+   * 2026-12-25): the login fills it again, once. The runtime checks that the step fills only
+   * the account identifier and that its fields can be written on the new page.
+   */
+  v.strictObject({ type: v.literal("REFILL"), document: loginDocumentSchema }),
+  /**
    * Before the `passkey` route's click on its button, which shows on the page but cannot be
    * pressed (`not-clickable`), as a button kept disabled until the account identifier is
    * typed (ADR 0027 amendment of 2026-12-11): the login first runs the leading `steps`

@@ -1,6 +1,10 @@
 import {
+  attemptFillRoute,
+  attemptPlan,
   onlyChoicesSince,
   createAttemptMetadata,
+  identifierOnlyBefore,
+  keypadStep,
   recoverLoginAttempt,
   followPage,
   personAnswered,
@@ -46,6 +50,34 @@ export interface StartedBy {
   readonly listMiss: ListMissReport | undefined;
   /** The vault account whose master password this login was started with, if any. */
   readonly typedFor: string | undefined;
+}
+
+/**
+ * Whether this document took the place of the one `previous` filled a step in, and that fill
+ * typed nothing but the account identifier and pressed no key of a software keyboard, so the
+ * step may be filled again here (ADR 0022 amendment of 2026-12-25).
+ */
+export function replacedFill(
+  rt: Runtime,
+  ctx: AdmitStartContext,
+  previous: LoginAttemptMetadata,
+  plan: AllowedPlan,
+): boolean {
+  const step = attemptPlan(ctx.recipe, previous)?.[previous.stepIndex]?.step;
+  return (
+    step?.kind === "fill" &&
+    previous.operationKind === "fill" &&
+    previous.document.documentId !== ctx.document.documentId &&
+    !keypadStep(step) &&
+    rt.keypadPresses.get(previous.id)?.operationId !== previous.operationId &&
+    identifierOnlyBefore(
+      ctx.recipe,
+      attemptFillRoute(previous),
+      previous.stepIndex + 1,
+      plan.binding.slots,
+      plan.connection.items.find((entry) => entry.id === previous.account.itemId),
+    )
+  );
 }
 
 /** The tab's own login, gone on to this document. */

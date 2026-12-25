@@ -281,6 +281,30 @@ export async function reconcile(
       await change(rt, run, continuation);
       return undefined;
     }
+    // But a page that replaced the one the first step was filled in, as after a reload, took
+    // nothing over from it: the account's name is typed again there, once, so a page that
+    // submits by itself is not filled over and over (ADR 0022 amendment of 2026-12-25). A
+    // password is not, as the page may have submitted it and the site refused it.
+    // A field the page only keeps, as a password page's hidden or locked username, is none.
+    const refill: LoginAttemptEvent = { type: "REFILL", document: run.live.document };
+    if (
+      run.replacedFill &&
+      next.kind === "fill" &&
+      next.fields.every((field) => field.slot === "username") &&
+      transitionLoginAttempt(run.metadata, refill).state === "ready"
+    ) {
+      const shown = await observe(
+        rt,
+        run,
+        nextTargets,
+        nextTargets.map(() => "described-writable" as const),
+      );
+      if (!shown) return undefined;
+      if (shown.path === next.path && shown.targets.every((state) => state === "unique")) {
+        await change(rt, run, refill);
+        return undefined;
+      }
+    }
   }
   // Where the recipe's layouts part, the page may show another layout's next step instead
   // of the login's own: the login goes on with that layout (ADR 0060).
