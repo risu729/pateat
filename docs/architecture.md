@@ -6736,6 +6736,11 @@ discovery runs only for an unmapped method or when the person asks. An unmapped
 URL-form method whose discovery finds exactly one IdP item uses it, after the
 same validation, for that sign-in only, and saves nothing
 ([ADR 0085](adr/0085-one-item-for-native-and-sso-login.md#amendment-2026-11-18-sso-starts-automatically-on-the-login-page)).
+So does an unmapped bracket-form method in the automatic order, where the page
+signs in and shows its button, and its whole label is the registrable label of
+the only origin of exactly one account discovery found, as `[GitHub]` of
+`https://github.com` (`labelIsOrigin`, `signInPage`;
+[ADR 0085, amended 2026-12-25](adr/0085-one-item-for-native-and-sso-login.md#amendment-2026-12-25-a-bracket-label-that-names-one-saved-account)).
 A mapping this device cannot resolve can still be removed, here in the popup or
 from any browser on the service's Vaults page, which lists every mapping by item
 ID. Popup choices are memory-only, bounded to ten minutes and withdrawn on

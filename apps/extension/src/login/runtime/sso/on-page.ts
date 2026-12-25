@@ -8,7 +8,7 @@ import {
   type LoginTarget,
 } from "@pateat/contracts";
 import { portable, resolveAccount, type Saved } from "../../sso-choice-model";
-import { idpNames, signInOffer, type IdpNames } from "../../sso-entry-label";
+import { idpNames, signInOffer, signInPage, type IdpNames } from "../../sso-entry-label";
 import {
   ssoControlsResultSchema,
   type SsoControl,
@@ -32,8 +32,10 @@ import { inspectSsoTarget, ssoObservation } from "./entry";
  * nothing out.
  */
 export type OnPage = {
-  /** The numbers of the SSO methods whose button the page shows for certain. */
+  /** The numbers of the SSO methods to take as shown: `seen`, and those that were not read. */
   shown: ReadonlySet<number>;
+  /** The numbers of those whose button shows on a page that signs in (`signInPage`). */
+  seen: ReadonlySet<number>;
   /**
    * The numbers of those nothing on the page names. One in neither set is only named, as
    * by a "Google" link: it keeps its place in the order, and the service says whether the
@@ -46,6 +48,7 @@ export type OnPage = {
 /** A page that cannot say what it lacks: every method counts as shown. */
 const everyWay = (methods: readonly SafeSsoMethod[]): OnPage => ({
   shown: new Set(methods.map(({ method }) => method.number)),
+  seen: new Set(),
   absent: new Set(),
   passkeyAbsent: false,
 });
@@ -162,12 +165,13 @@ async function lacking(
   controls: readonly SsoControl[],
   ways: Ways,
 ): Promise<OnPage> {
-  const shown = new Set(ways.unread);
+  const seen = new Set<number>();
+  const signsIn = signInPage(controls.flatMap(names));
   const absent = new Set<number>();
   for (const { number, label, idp } of ways.methods) {
     const said = new Set(controls.map((control) => saysOf(control, label, idp)));
     // oxlint-disable-next-line no-await-in-loop -- one page is read for one method at a time
-    if (said.has("shown") || (await storedEntry(rt, live, label))) shown.add(number);
+    if (said.has("shown") || (await storedEntry(rt, live, label))) seen.add(number);
     else if (!said.has("named")) absent.add(number);
   }
   const passkeyAbsent =
@@ -184,7 +188,12 @@ async function lacking(
     ) &&
     !(await headingPasskey(rt, live)) &&
     !(await storedPasskey(rt, live));
-  return { shown, absent, passkeyAbsent };
+  return {
+    shown: new Set([...ways.unread, ...seen]),
+    seen: signsIn ? seen : new Set(),
+    absent,
+    passkeyAbsent,
+  };
 }
 
 /** Whether the page's button is a passkey's by the page's heading alone, as "Continue" is. */
