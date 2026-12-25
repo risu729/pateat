@@ -21,6 +21,7 @@ import {
 import { newId } from "@pateat/contracts/ids";
 import type { SsoResolvedChoice } from "../../sso-choice";
 import { ssoIdpResultSchema } from "../../sso-operation-wire";
+import { LOGIN_STEP_WAIT_MS } from "../../wire/constants";
 import { send, publish, reportAttempt } from "../attempt";
 import { keep, quietly } from "../session-store";
 import { choiceAccount, itemMatchesUrl } from "../plan";
@@ -41,6 +42,7 @@ import { learnSsoEntry } from "./learned-entries";
 import { detachChild, pauseNativeChild, releaseChild } from "./child";
 import { SSO_FLOW_MS, reconnectLeft, ssoReturnMoved } from "./moved";
 import { cancelled, returned, signedIn, username } from "./return";
+import { DocumentGone } from "../document-gone";
 import type { AdmitContext } from "../admit-context";
 import type { Readiness } from "../types";
 import type { Choice, Execution, LiveDocument } from "../types";
@@ -489,14 +491,26 @@ export async function ssoAdmit(rt: Runtime, ctx: AdmitContext): Promise<Readines
    * risk check that posts itself on at once: such a page ends nothing, and the tab's next
    * page is read, once per document; a document refused so before ends the flow, so a
    * page that keeps changing its URL cannot keep a failure waiting (ADR 0026, amendment
-   * of 2026-11-22).
+   * of 2026-11-22). `gone` is a page that unloaded before it answered, as a check that
+   * reloads its own URL: the tab still shows that URL, and its next document is read.
    */
-  const stop = async (reason: string, cancel = reason) => {
+  const stop = async (reason: string, cancel = reason, gone = false) => {
     const id = ctx.document.documentId;
     const departed =
       !work.leftWhileRead?.has(id) &&
-      (rt.documents.get(ctx.key) !== ctx.live || leftIdp(await tabUrl(ctx.document.tabId)));
+      (gone || rt.documents.get(ctx.key) !== ctx.live || leftIdp(await tabUrl(ctx.document.tabId)));
     if (superseded()) return stale;
+    // The same document announced again at a new URL: that announcement reads it, and this
+    // one's failure neither ends the flow nor counts as the document's one departure.
+    const latest = rt.documents.get(ctx.key);
+    if (
+      idp &&
+      latest !== undefined &&
+      latest !== ctx.live &&
+      sameLoginDocument(latest.document, ctx.document) &&
+      latest.token === ctx.live.token
+    )
+      return stale;
     if (departed) {
       (work.leftWhileRead ??= new Set()).add(id);
       if (work.live === ctx.live) work.live = prior;
@@ -612,13 +626,23 @@ export async function ssoAdmit(rt: Runtime, ctx: AdmitContext): Promise<Readines
   let value = await username(rt, work, ctx.live, true);
   if (superseded()) return stale;
   if (!value) return stop("sso-username-unavailable");
+  let gone = false;
   const parsed = v.safeParse(
     ssoIdpResultSchema,
-    await send(rt, ctx.live, { type: "login.sso.idp", username: value }).catch(() => undefined),
+    await send(rt, ctx.live, {
+      type: "login.sso.idp",
+      username: value,
+      // Only before the IdP's own login began, a page that reads as nothing yet may still
+      // render its sign-in form (ADR 0026, amendment of 2026-12-25).
+      ...(work.childId || ctx.signIn?.passkey ? {} : { settleMs: LOGIN_STEP_WAIT_MS }),
+    }).catch((error: unknown) => {
+      gone = error instanceof DocumentGone && error.reason !== "send-failed";
+      return undefined;
+    }),
   );
   if (!parsed.success || !(await ssoScope(rt, work, ctx.live))) {
     value = undefined;
-    return stop("sso-idp-unreadable", "sso-cancelled");
+    return stop("sso-idp-unreadable", "sso-cancelled", gone);
   }
   if (superseded()) return stale;
   // The IdP's own login runs in the tab: it has not ended signed in or stopped, and it is
@@ -688,7 +712,13 @@ export async function ssoAdmit(rt: Runtime, ctx: AdmitContext): Promise<Readines
       return ctx.refuse("sso-in-progress");
   }
   cancelSso(rt, ctx.document.tabId, "sso-idp-stop");
-  return ctx.refuse("sso-idp-stop");
+  // The kind of page it was, and of an unsafe one why: one of the reader's fixed words.
+  return ctx.refuse(
+    "sso-idp-stop",
+    parsed.output.kind === "unsafe"
+      ? `idp:unsafe:${parsed.output.reason}`
+      : `idp:${parsed.output.kind}`,
+  );
 }
 export function ssoChildChanged(rt: Runtime, run: Execution) {
   if (!ssoChild(rt.sso, run.metadata)) return;

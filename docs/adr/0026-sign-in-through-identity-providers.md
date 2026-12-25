@@ -44,7 +44,11 @@ on 2026-12-25 by the owner's decision (02:45 UTC,
 [amendment](#amendment-2026-12-25-a-sign-in-link-that-opens-a-new-tab),
 [#2262](https://github.com/risu729/pateat/issues/2262)): a sign-in link beside a
 login form may be an SSO entry though it opens a new tab, and its page is opened
-in the same tab.
+in the same tab. Amended on 2026-12-25 by an agent
+([amendment](#amendment-2026-12-25-an-idp-page-still-rendering-its-form),
+[#2262](https://github.com/risu729/pateat/issues/2262)): before the IdP's own
+login began, a page that shows controls but no sign-in form yet is read again
+for up to 10 seconds before it ends the flow.
 Researched from public documentation only; no real site or account has been
 used.
 
@@ -1288,6 +1292,57 @@ its own handover, and the person's login page would stay open behind it.
 
 Checked in Chromium with a copy of the page's title, headings, form and links
 (`content-sso-sign-in-link.browser.test.ts`), not on the real site yet.
+
+## Amendment 2026-12-25: an IdP page still rendering its form
+
+With the amendment above, JRE POINT's link opened the JRE ID login page in the
+tab the flow is bound to, and at 05:09:15 UTC on 2026-12-25 the owner's Chrome
+logged `login.refused` `sso-idp-stop` there, before any field was filled. The
+line did not say what the page read as. Opened without an account in a cloud
+Chromium the same day, `id.jreast.co.jp/idcs/contents/login` showed its footer's
+two links and a reCAPTCHA frame 2.4 seconds after the navigation began, and the
+rest of the page, which its script renders, 0.7 seconds later. (There the rest
+was the site's system error, so the form itself was not seen rendering late.)
+Read in between, the page is `unknown` with `controls`, which under decision 3
+of the
+[amendment of 2026-11-18](#amendment-2026-11-18-the-idps-own-login-is-logged-and-goes-on-past-its-submit)
+ends the flow at once, as if the footer's links were the choice the page offers.
+
+- **Read again until it settles.** Before the IdP's own login began, the flow
+  asks for the page's reading with `settleMs`, the usual wait of a step (10
+  seconds, `LOGIN_STEP_WAIT_MS`). An `unknown` reading is then taken again at
+  each sign of a change ([ADR 0082](0082-waits-on-signals.md)) until the page
+  reads as anything else, or the time ends. A sign-in form starts the IdP's own
+  login, a finite step is pressed as before, an unsafe page ends the flow as
+  soon as it shows, and a page that still only offers its own choices ends it
+  when the time is over. A page with nothing to choose is read again too, since
+  a page may clear itself before it renders its form; if the time ends there,
+  the flow goes on waiting for the tab's next page as before.
+- **A page that changes meanwhile ends nothing.** A page that announces again at
+  a new URL is read by that announcement, and one that unloads before it
+  answers, as a bot check that reloads its own URL, leaves the flow to the tab's
+  next page, once per document.
+- **Not once the person acts.** Their first press or key in the page, other than
+  a modifier key alone, ends the
+  wait with the page as it reads then, so a choice of theirs, as another
+  provider's link, still ends the flow rather than being waited over.
+- **Unchanged after that login began.** While it runs, an `unknown` page goes to
+  it at once, and after it signed in or stopped the page is read once. A page
+  announced with a passkey button is not waited for either, as it starts that
+  login.
+- **The log says why.** `login.refused` `sso-idp-stop` carries the reading as
+  its detail: `idp:unknown`, `idp:native`, or `idp:unsafe:` and the reader's
+  fixed word for it. As every detail of that line, it goes to the service with
+  the problem line; it holds nothing of the page's text.
+
+The agent chose this, not confirmed by the owner. **Cost:** a page with only its
+own choices, as a browser-identity button, keeps the flow up to 10 seconds
+longer before the tab shows that it stopped. Links alone could have been left
+out of `controls` instead, but a link to another provider is a link too.
+
+Checked in Chromium with a page that shows its footer and a frame before its
+form (`content-sso-idp-settle.browser.test.ts`) and in the packaged extension
+(`sso-flow.spec.ts`), not on the real site yet.
 
 ## Known limits 2026-11-16
 

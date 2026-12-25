@@ -1,5 +1,6 @@
 import * as v from "valibot";
 import { loginTargetSchema } from "@pateat/contracts";
+import { LOGIN_STEP_WAIT_MS } from "./wire/constants";
 const id = v.pipe(v.string(), v.minLength(1), v.maxLength(128));
 const url = v.pipe(v.string(), v.minLength(1), v.maxLength(2 * 1024 * 1024));
 /** Ephemeral local IdP identity fence; never part of a journal or remote request. */
@@ -53,6 +54,14 @@ export const ssoCommandSchemas = [
     token: id,
     /** Native IdP username used only for exact local account comparison. Never persisted. */
     username: v.pipe(v.string(), v.minLength(1), v.maxLength(1024)),
+    /**
+     * Before the IdP's own login began: a page that reads `unknown` may still render its
+     * sign-in form, so it is read again until it reads as something else, the person acts
+     * on it, or this time ends (ADR 0026, amendment of 2026-12-25).
+     */
+    settleMs: v.optional(
+      v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(LOGIN_STEP_WAIT_MS)),
+    ),
   }),
   /**
    * A native login's stay-signed-in question after it sent its credential (ADR 0065

@@ -211,3 +211,56 @@ describe("an IdP page the tab left while it was admitted", () => {
     expect(h.work).toMatchObject({ ended: true, endReason: "sso-username-unavailable" });
   });
 });
+
+describe("an IdP page that changes while it is read before the IdP's own login began", () => {
+  const native = { kind: "native" };
+  it("is read by its newer announcement, and an older one's failure does not count", async () => {
+    const h = await harness();
+    // An IdP's single-page app routes twice while its first reading waits for its form.
+    const readings: ((value: unknown) => void)[] = [];
+    idpReadings.set("idp-app", {
+      then: (resolve: (value: unknown) => void) => void readings.push(resolve),
+    });
+    const announce = (path: string, search: string) => {
+      const page = h.page(idp, "idp-app", path, search);
+      return { page, answer: ssoAdmit(h.rt, page.ctx) };
+    };
+    const first = announce("/start", "");
+    await vi.waitFor(() => expect(readings).toHaveLength(1));
+    const second = announce("/login", "");
+    await vi.waitFor(() => expect(readings).toHaveLength(2));
+    // The first reading ends; its page is the one the second announcement reads.
+    readings[0]!(native);
+    expect(await first.answer).toEqual({ ok: false, reason: "stale-document" });
+    expect(h.work.ended).toBe(false);
+    // The URL's query changes in place under the second, which asks the page once more.
+    fake.state.tabUrls[7] = idp + "/login?step=1";
+    readings[1]!(native);
+    expect(await second.answer).toEqual({ ok: false, reason: "sso-in-progress" });
+    expect(second.page.ctx.refuse).toHaveBeenCalledWith("sso-in-progress", "idp:left");
+    expect(h.work.ended).toBe(false);
+    const third = announce("/login", "?step=1");
+    await vi.waitFor(() => expect(readings).toHaveLength(3));
+    readings[2]!(native);
+    expect(await third.answer).toBeUndefined();
+    expect(h.work.ended).toBe(false);
+  });
+  it("leaves the flow to the next document when it reloads its own URL, once per document", async () => {
+    const h = await harness();
+    const unloads = {
+      then: (_resolve: unknown, reject: (error: Error) => void) =>
+        reject(new Error("The message port closed before a response was received.")),
+    };
+    idpReadings.set("idp-check", unloads);
+    const check = h.page(idp, "idp-check", "/login", "");
+    expect(await ssoAdmit(h.rt, check.ctx)).toEqual({ ok: false, reason: "sso-in-progress" });
+    expect(h.work.ended).toBe(false);
+    idpReadings.set("idp-form", native);
+    const form = h.page(idp, "idp-form", "/login", "");
+    expect(await ssoAdmit(h.rt, form.ctx)).toBeUndefined();
+    // A document that stays and never answers still ends the flow at its second failure.
+    const again = h.page(idp, "idp-check", "/login", "");
+    expect(await ssoAdmit(h.rt, again.ctx)).toEqual({ ok: false, reason: "sso-idp-unreadable" });
+    expect(h.work.ended).toBe(true);
+  });
+});
