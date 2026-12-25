@@ -27,7 +27,7 @@ import {
 import { loginReadiness } from "../wire";
 import { type Execution } from "./types";
 import { change, current, report } from "./attempt";
-import { enterHandler } from "./handlers";
+import { enterHandler, type HandlerStop } from "./handlers";
 import { waitFor, observe } from "./reconcile";
 import { inPlaceNext, stepTargets } from "./steps";
 import { planFor } from "./plan";
@@ -55,7 +55,7 @@ export async function takeOver(
   answered: LoginRecipe | LoginChooserRecipe,
   path: string,
   taking: () => void,
-  stop?: { end: () => Promise<void> },
+  stop?: HandlerStop,
 ): Promise<boolean> {
   answered = onLoginStart(run, answered);
   const next = routeOf(rt, run, answered);

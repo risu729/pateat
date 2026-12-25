@@ -768,7 +768,7 @@ describe("continuing a generated recipe after its final advance (ADR 0018)", () 
       expect(executed()).not.toContain("click:choose-password");
       expect(status()![0]).toMatchObject({ handlers: [] });
     });
-    it("goes on to the password rather than a passkey button shown beside it", async () => {
+    it("presses a passkey button beside it instead of going on to the password", async () => {
       choosing({ beside: ["use-passkey"] });
       let h!: ReturnType<typeof harness>;
       const both = [passkeyHandler, handler];
@@ -780,17 +780,16 @@ describe("continuing a generated recipe after its final advance (ADR 0018)", () 
         passkeys: withPasskey,
       });
       expect(await h.hello()).toEqual({ ok: true });
-      await until(settled("authenticated"));
-      expect(executed()).toEqual(withPress);
-      expect(status()![0]).toMatchObject({ handlers: [{ index: 1, start: 2 }] });
+      await until(() => executed().length === 3);
+      expect(executed()).toEqual(["fill:email", "click:next", "click:use-passkey"]);
+      expect(status()![0]).toMatchObject({ handlers: [{ index: 0, start: 2 }] });
     });
-    it("ends challenge when its button shows again, never pressing a passkey beside it", async () => {
+    it("ends challenge when its button shows again beside a passkey the item does not hold", async () => {
       choosing({ dead: true, beside: ["use-passkey"] });
       const service = generation(undefined, async () => ({ verdict: "unclear" }));
       const both = [passkeyHandler, handler];
       const h = start(service, {
         recipe: parseLoginRecipe({ ...emailFirst, revision: 2, handlers: both }),
-        passkeys: withPasskey,
       });
       const original = fake.state.onExecute!;
       // The press reloads the page, which asks again how to confirm the sign-in.

@@ -409,7 +409,7 @@ describe("an item without a password, up to its password (ADR 0036)", () => {
       expect(status()![0]).not.toHaveProperty("stopJudged");
       expect(judge).not.toHaveBeenCalled();
     });
-    it("types the password of an item that holds one, never pressing a learned button", async () => {
+    it("presses a learned button for an item that also holds a password, never typing it", async () => {
       vi.useFakeTimers();
       const { judge, generation } = judging({ verdict: "unclear" });
       let h!: ReturnType<typeof harness>;
@@ -418,24 +418,72 @@ describe("an item without a password, up to its password (ADR 0036)", () => {
       h = started.h;
       h.recipes.recipe.mockResolvedValue(learned);
       expect(await h.hello()).toEqual({ ok: true });
-      await until(() => executed().length === 4);
+      await until(() => pressed() === 1);
       expect(executed()).toEqual([
         expect.objectContaining({ kind: "fill", path: "/signin" }),
         expect.objectContaining({ kind: "click", target: target("next") }),
-        expect.objectContaining({ kind: "fill", path: "/password" }),
-        expect.objectContaining({ kind: "click", target: target("login") }),
+        expect.objectContaining({ kind: "click", target: securityKey }),
       ]);
-      expect(status()![0]).not.toHaveProperty("stopAt");
-      // The password page shows again with the button after the submission, as after a wrong
-      // password: the button is still not pressed while the password field shows.
-      await vi.advanceTimersByTimeAsync(30_000);
-      expect(pressed()).toBe(0);
-      expect(status()![0]).toMatchObject({ handlers: [] });
-      expect(passwordRead(h)).toBe(true);
-      // No page of a login that types its password is judged as a stop's.
+      expect(status()![0]).toMatchObject({ stopAt: 3, handlers: [{ index: 0, start: 2 }] });
+      // The button and the password field still show, as after a passkey that failed: the
+      // password is not typed after it.
+      await vi.advanceTimersByTimeAsync(180_000);
+      expect(pressed()).toBe(1);
+      expect(executed()).toHaveLength(3);
+      expect(passwordRead(h)).toBe(false);
       for (const call of judge.mock.calls) expect(call[7]).toBeUndefined();
     });
-    it("never presses a learned button while an in-place form swaps in its password field", async () => {
+    it("learns a button its recipe does not know before typing the password", async () => {
+      vi.useFakeTimers();
+      const { judge, generation } = judging({ verdict: "challenge", recipe: learned });
+      let h!: ReturnType<typeof harness>;
+      withButton(() => h);
+      h = start({ generation }, { password: true }).h;
+      expect(await h.hello()).toEqual({ ok: true });
+      await until(() => pressed() === 1);
+      expect(judge.mock.calls.filter((call) => call[7] === true)).toHaveLength(1);
+      expect(status()![0]).toMatchObject({ stopJudged: true, stopAt: 3 });
+      expect(passwordRead(h)).toBe(false);
+    });
+    it.each([
+      ["the page shows no passkey button", { shown: false, passkey: true, verdict: "unclear" }],
+      ["the item holds no passkey", { shown: true, passkey: false, verdict: "unclear" }],
+      ["the judge finds none", { shown: true, passkey: true, verdict: "unclear" }],
+    ] as const)("types the password when %s", async (_name, { shown, passkey, verdict }) => {
+      vi.useFakeTimers();
+      const { judge, generation } = judging({ verdict });
+      let h!: ReturnType<typeof harness>;
+      withButton(() => h);
+      const typed = fake.state.onExecute!;
+      fake.state.onExecute = async (message, tabId) => {
+        await typed(message, tabId);
+        if (shown || !fake.state.extracted?.["signed-in"]) return;
+        const { observation } = passwordPage;
+        fake.state.present = new Set(["password", "login"]);
+        fake.state.extracted = {
+          "signed-in": {
+            ok: true,
+            observation: { ...observation, candidates: observation.candidates.slice(0, 2) },
+          },
+        };
+      };
+      h = start(
+        {
+          generation,
+          ...(passkey ? {} : { passkeys: async () => ({ passkey: false, discoverable: false }) }),
+        },
+        { password: true },
+      ).h;
+      expect(await h.hello()).toEqual({ ok: true });
+      await until(() => executed().length === 4);
+      expect(executed()[2]).toMatchObject({ kind: "fill", path: "/password" });
+      expect(passwordRead(h)).toBe(true);
+      expect(pressed()).toBe(0);
+      expect(judge.mock.calls.filter((call) => call[7] === true)).toHaveLength(
+        shown && passkey ? 1 : 0,
+      );
+    });
+    it("waits for the password field an in-place form swaps in, then presses the button", async () => {
       vi.useFakeTimers();
       // One path: the email, Next, then the password swapped in, with the passkey button
       // shown throughout, learned at another login's stop.
@@ -479,22 +527,18 @@ describe("an item without a password, up to its password (ADR 0036)", () => {
         }
       };
       expect(await h.hello()).toEqual({ ok: true });
-      await until(() => executed().length === 4);
+      await until(() => pressed() === 1);
       expect(executed()).toEqual([
         expect.objectContaining({
           kind: "fill",
           fields: [expect.objectContaining({ slot: "username" })],
         }),
         expect.objectContaining({ kind: "click", target: target("next") }),
-        expect.objectContaining({
-          kind: "fill",
-          fields: [expect.objectContaining({ slot: "password" })],
-        }),
-        expect.objectContaining({ kind: "click", target: target("login") }),
+        expect.objectContaining({ kind: "click", target: securityKey }),
       ]);
       await vi.advanceTimersByTimeAsync(30_000);
-      expect(pressed()).toBe(0);
-      expect(status()![0]).toMatchObject({ handlers: [] });
+      expect(pressed()).toBe(1);
+      expect(status()![0]).toMatchObject({ stopAt: 3 });
       expect(judge.mock.calls.every((call) => call[7] === undefined)).toBe(true);
     });
     it("does not judge the stop's page again for a path that has a passkey handler", async () => {
@@ -634,6 +678,8 @@ describe("an item without a password, up to its password (ADR 0036)", () => {
       fake.state.onExecute = async (message, tabId) => {
         await typed(message, tabId);
         const step = (message["operation"] as { step: LoginStep }).step;
+        if (step.kind === "click" && step.target.value === "next")
+          fake.state.present = new Set(["password", "login"]);
         if (step.kind === "click" && step.target.value === "login")
           fake.state.present = new Set(["use-passkey"]);
       };

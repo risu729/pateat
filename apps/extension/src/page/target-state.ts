@@ -1,7 +1,10 @@
 import {
+  isLoginTarget,
   isStepTarget,
+  namesPasskey,
   namesPasswordChoice,
   namesPasswordControl,
+  namesStepOnly,
   type LoginMarkerTarget,
 } from "@pateat/contracts";
 import type { TargetCheck, TargetRequirement, TargetState } from "../login/wire";
@@ -12,7 +15,7 @@ import { codeFieldSource } from "./code-source";
 import { isClickLayer, showsStep } from "./overlaid-control";
 import { visible } from "./code-submission";
 import { autocompleteTokens, findTargets } from "./targets";
-import { closestAcross, flatContains } from "./shadow";
+import { closestAcross, flatContains, queryAll } from "./shadow";
 import { dialogOf, openModals, shown as rendered } from "./text";
 import {
   controlContent,
@@ -200,6 +203,69 @@ const withLinks = (
     : options;
 /** Whether a target names its element by its accessible name, which a fragment link may be. */
 const byName = (target: LoginMarkerTarget) => target.by === "accessible-name";
+/** The input types one does not type text into. */
+export const untyped: ReadonlySet<string> = new Set([
+  "checkbox",
+  "radio",
+  "range",
+  "color",
+  "file",
+  "submit",
+  "button",
+  "reset",
+  "image",
+  "hidden",
+]);
+/**
+ * Whether the page shows a visible input to type text in other than `own`, password and
+ * code inputs included, or a visible textarea, either writable now.
+ */
+export function typesText(own: readonly HTMLInputElement[] = []): boolean {
+  const shown = (element: HTMLElement) => presence(element) === "visible";
+  return (
+    queryAll<HTMLInputElement>(document, "input").some(
+      (input) =>
+        !own.includes(input) && !untyped.has(input.type) && writable(input) && shown(input),
+    ) ||
+    queryAll<HTMLTextAreaElement>(document, "textarea").some(
+      (area) => !area.readOnly && !area.matches(":disabled") && shown(area),
+    )
+  );
+}
+
+/** A field of the page's own search, which no step of a sign-in fills. */
+const searches = (input: HTMLInputElement) =>
+  input.type === "search" || input.closest("search, [role=search], [role=searchbox]") !== null;
+
+/** A field that only shows a value already known, as JAL's passkey page shows the account. */
+const showsValue = (field: HTMLInputElement) =>
+  field.type !== "password" && field.value !== "" && !writable(field);
+
+/**
+ * Whether the page shows a field to type text in, one not writable yet too: neither its
+ * search nor a field that only shows a value.
+ */
+const showsField = () =>
+  queryAll<HTMLInputElement | HTMLTextAreaElement>(document, "input, textarea").some(
+    (field) =>
+      !(field instanceof HTMLInputElement && (untyped.has(field.type) || searches(field))) &&
+      !(field instanceof HTMLInputElement && showsValue(field)) &&
+      presence(field) === "visible",
+  );
+
+/**
+ * Whether a recipe's passkey button may be pressed beside what the page shows (ADR 0036
+ * amendment of 2026-12-25): it shows, and it is not a bare step button, as "Continue",
+ * beside a field to type in. A button learned under a heading that names a passkey (ADR
+ * 0049), as "ログイン" under JAL's 「パスキーで会員ログイン」, also submits the number and
+ * password pages of the same path.
+ */
+function passkeyControl(element: Element | undefined, target: LoginMarkerTarget): boolean {
+  if (!(element instanceof HTMLElement) || !visible(element)) return false;
+  const named = isLoginTarget(target) && namesPasskey({ label: controlName(element), target });
+  return named || !namesStepOnly(controlText(element) ?? "") || !showsField();
+}
+
 /**
  * One target's state in `document`: `unique` when it matches one element that is what
  * `require` asks for (a shown writable input, a shown enabled button, any shown element, an
@@ -219,7 +285,8 @@ const byName = (target: LoginMarkerTarget) => target.by === "accessible-name";
  * `chosen-code`, one whose page names no authenticator app; with `code-destination`, the
  * control of a page that asks where to send a code and offers one address or number,
  * {@link codeDestination}, ADR 0092 amendment of 2026-12-24; with `shown-control`, any shown
- * element, a link too);
+ * element, a link too; with `passkey-button`, a shown one but a bare step button beside a
+ * field to type in, {@link passkeyControl}, ADR 0036 amendment of 2026-12-25);
  * without it, or with `present`, any one element counts. A target named by its accessible name may
  * be a link to a fragment of its own document, which counts as clickable. `links` and
  * `hidden` are {@link findTargets}'s options.
@@ -253,6 +320,7 @@ export function targetState(
       !(signInInput(element) && (shown || !inClosedDialog(element)))) ||
     (require === "password-choice" && !passwordChoice(element, { fragment })) ||
     (require === "authenticator-choice" && !authenticatorChoice(element)) ||
+    (require === "passkey-button" && !passkeyControl(element, target)) ||
     (require === "totp-code" && !(writable(element) && codeFieldSource(element) !== "sent")) ||
     (require === "watched-totp-code" &&
       !(

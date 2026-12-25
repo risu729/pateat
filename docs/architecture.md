@@ -2496,29 +2496,41 @@ keeps only a `passkey` handler from it; the login takes that revision over and
 enters the handler in the same way. On a chooser's branch a learned `passkey`
 handler is entered and pressed the same way, but the page is not sent to be
 judged (`not-sent` with `chooser`), since the service judges no stop's page of a
-chooser. A login on the `password` route without a stop never enters a `passkey`
-handler on a path where its plan still has a route step to run that fills the
-password, nor while a fill field of the route shows on that path, so such a
-button never pre-empts a password that is typed, even while a form swaps its
-fields in place; a route step still to run there that fills only another slot,
-such as a code after the password, does not keep the handler out. The service
-judges such a page only when its password field matches the route's fill locator
-exactly, and answers `not-judgeable` otherwise (a known gap, ADR 0036). Without
-a request or a button, after an answer the item could not give, or with the form
-still showing after those 15 seconds, the login ends `challenge` and is watched.
-A hand-off, an SSO item's login that types its saved Username on a site's
-identifier-only page and presses Continue (`ssoHandoff`, marked `handoff` on the
-tab's native method choice), stops at the step after its route's first `advance`
-whatever the item holds, only when every step before it fills the `username`
-slot alone from the item's Username; otherwise it is refused `no-route` with an
-`sso-identifier:<why>` detail (`fills-other`, `no-identifier`, `username-field`,
-`frame`, `alternatives` and the like). It enters no handler, takes no `passkey`
-route, continues no recipe and sends no page to the judge; at its stop on the
-site it skips the passkey wait, the button and the stop's judge, ends
-`challenge` unwatched as `sso-identifier:same-site`, leaving the page to the
-person; a move off the origin ends it `left-origin`. Its method choice ends with
-it, or with a refused admission of its document, so the document never runs it
-again (`sso-identifier:ended`)
+chooser. A login on the `password` route without a stop, in the tab's page,
+whose item holds a passkey for the page, presses the page's passkey button
+before it types the password or a code: before each ready route step until the
+password was typed, and before a step that types a code, it enters the recipe's
+`passkey` handler of that path when its button can be pressed (`instead`), and
+the login stops just past it, so no password is typed after it. A handler whose
+button is a bare step button that names no passkey, as "Continue", is entered
+only while the page shows no field to type in but its search (`passkey-button`).
+One missing when the step's elements show is waited for once per document and
+path, for up to a second. When the recipe has no such handler there, the page is
+described once per document, path and step, and a page with a button that names
+a passkey (`signsInWithPasskey`) is sent to be judged as a stop's page is, once
+per attempt; a page that shows a handler for a code, or for how to confirm the
+sign-in or goes on to the password, is treated the same before that handler is
+entered. Once Pateat answered that passkey, the login's pages are read as after
+any credential, not as a stop's (`openStop`)
+([ADR 0036 amendment of 2026-12-25](adr/0036-passkey-after-the-identifier.md#amendment-a-passkey-before-the-password-and-before-a-code-2026-12-25)).
+The service judges such a page only when a fill field of its route, or an
+element of a handler on its path, matches exactly, and answers `not-judgeable`
+otherwise (a known gap, ADR 0036). Without a request or a button, after an
+answer the item could not give, or with the form still showing after those 15
+seconds, the login ends `challenge` and is watched. A hand-off, an SSO item's
+login that types its saved Username on a site's identifier-only page and presses
+Continue (`ssoHandoff`, marked `handoff` on the tab's native method choice),
+stops at the step after its route's first `advance` whatever the item holds,
+only when every step before it fills the `username` slot alone from the item's
+Username; otherwise it is refused `no-route` with an `sso-identifier:<why>`
+detail (`fills-other`, `no-identifier`, `username-field`, `frame`,
+`alternatives` and the like). It enters no handler, takes no `passkey` route,
+continues no recipe and sends no page to the judge; at its stop on the site it
+skips the passkey wait, the button and the stop's judge, ends `challenge`
+unwatched as `sso-identifier:same-site`, leaving the page to the person; a move
+off the origin ends it `left-origin`. Its method choice ends with it, or with a
+refused admission of its document, so the document never runs it again
+(`sso-identifier:ended`)
 ([ADR 0036](adr/0036-passkey-after-the-identifier.md#amendment-a-hand-off-stops-after-the-identifier-2026-11-28-1847)).
 A login that switched to the `passkey` route before its first submission never
 falls back to a variant with a stop; it ends `challenge`. A running or resumed
@@ -2802,7 +2814,8 @@ backup code (`authenticator-choice` when entered, `authenticatorChoice` in the
 click's own task). The service learns one from a button of the judged page whose
 label and text locator pass the same list (`not-authenticator` otherwise), never
 named by its accessible name. When several handlers show, the first that
-qualifies is entered: a `password` handler, then a `passkey` handler, then a
+qualifies is entered: a `password` handler, then a `passkey` handler (before the
+`password` handler for a login whose item holds a passkey, ADR 0036), then a
 `totp` handler, then a `sent-code` handler, then an `authenticator` handler,
 then a `code-destination` handler, which presses the button or link of a page
 that asks where to send a code
@@ -2841,34 +2854,37 @@ removed. A `detail` handler on a route path is not entered for the first time
 while its sign-in state reads `rejected` (S1 with F1 or F2): the login goes on
 to read the page and ends `credential-rejected`. A `password` handler shown but
 passed over, as when its button shows again after its press, ends the attempt
-`challenge` instead of letting a handler beside it be entered, so a `password`
-login never presses a passkey button there. Otherwise one is passed over when it
-already ran, the item lacks its fact, or, for a `totp` handler, the login
-already types a TOTP code (`code-used`), since a login types at most one code.
-When every shown handler is passed over, the attempt ends `challenge`. After the
-code goes in, the content script watches the page for 2 seconds before the
-click: a submit event, the document unloading or navigating, the field or form
-disabled, removed or replaced, the field cleared, the button gone, hidden, busy,
-disabled after it was enabled or still disabled half a second after the code
-went in, or a new busy indicator in the form each mean the page submitted the
-code by itself. So do a page that leaves the path or shows a signed-in marker or
-the rejection without the button before the click, and a new document after the
-fill. Each counts as the handler's click (`AUTO_SUBMITTED`); the code is never
-filled again or followed by a click. A route step that fills only the `totp`
-slot, followed by a click on the same path, is watched and settled the same way.
-A button rendered again at the same locator and a status message alone, such as
-a digit counter, are not signs, and a status message never refuses the code.
-While a handler's or the `passkey` route's clicked button, or the button of a
-code the page submitted itself, still shows in that document, the page is
-neither judged nor settled for up to two minutes; then it ends `challenge`. A
-new document of the tab that shows the `passkey` route's button again ends
-`challenge` at once, and so does one that shows a handler that already ran and
-no other that qualifies; a handler shown there that still qualifies, such as a
-`totp` handler beside a `passkey` handler that already ran, is entered. Each
-round of the observation that nothing above explained also reads the page's
-sign-in state ([ADR 0029](adr/0029-local-sign-in-state.md)): on the `password`
-and `passkey` routes, evidence of a sign-in in the fully loaded document
-completes the login as `authenticated` at once, without waiting for the budget
+`challenge` instead of letting a handler beside it be entered. So does a page
+that shows this login's passkey button again after its press: a failed passkey
+leads to no `password`, `totp`, `sent-code`, `authenticator` or
+`code-destination` handler beside it (ADR 0036). Otherwise one is passed over
+when it already ran, the item lacks its fact, or, for a `totp` handler, the
+login already types a TOTP code (`code-used`), since a login types at most one
+code. When every shown handler is passed over, the attempt ends `challenge`.
+After the code goes in, the content script watches the page for 2 seconds before
+the click: a submit event, the document unloading or navigating, the field or
+form disabled, removed or replaced, the field cleared, the button gone, hidden,
+busy, disabled after it was enabled or still disabled half a second after the
+code went in, or a new busy indicator in the form each mean the page submitted
+the code by itself. So do a page that leaves the path or shows a signed-in
+marker or the rejection without the button before the click, and a new document
+after the fill. Each counts as the handler's click (`AUTO_SUBMITTED`); the code
+is never filled again or followed by a click. A route step that fills only the
+`totp` slot, followed by a click on the same path, is watched and settled the
+same way. A button rendered again at the same locator and a status message
+alone, such as a digit counter, are not signs, and a status message never
+refuses the code. While a handler's or the `passkey` route's clicked button, or
+the button of a code the page submitted itself, still shows in that document,
+the page is neither judged nor settled for up to two minutes; then it ends
+`challenge`. A new document of the tab that shows the `passkey` route's button
+again ends `challenge` at once, and so does one that shows a handler that
+already ran and no other that qualifies; a handler shown there that still
+qualifies is entered, but none of those beside a `passkey` handler that already
+ran. Each round of the observation that nothing above explained also reads the
+page's sign-in state ([ADR 0029](adr/0029-local-sign-in-state.md)): on the
+`password` and `passkey` routes, evidence of a sign-in in the fully loaded
+document completes the login as `authenticated` at once, without waiting for the
+budget
 ([ADR 0029, amended 2026-11-03](adr/0029-local-sign-in-state.md#amendment-read-the-result-at-once-and-correct-it-2026-11-03));
 a page that may be the next sign-in step after the final `advance`, a page still
 exchanging Pateat's passkey answer and a login on its way to a stop are left to
@@ -2918,18 +2934,20 @@ nothing is learned from it; the page after the press gets the step's usual
 budget and is then read and judged as any page, and a question shown again goes
 to the judge. Any other reading, or a press that fails, leaves the page to the
 judge, which answers `challenge` for such a question. The page of a login's stop
-before its item's missing password is the exception: sent as a stop's page, it
-must show the route's password field, and the service keeps only a `passkey`
-handler from it ([ADR 0036](adr/0036-passkey-after-the-identifier.md), owner
-2026-10-13 05:39 UTC). So is a `password` login's page without a chooser or a
-stop, on the recipe's own origin in the tab's page or a frame of it (ADR 0086),
-that still shows a route fill field on a route path, with its sign-in state read
-and no failure beside it (S1 with F1 or F2), when its description also shows, in
-a form other than every shown route fill field's, a text, tel or number input
-that is no route fill field and a button of that form (`showsBesideForm`), and
-its path has no `detail` handler: sent with `beside: true`, it is judged under
-its own prompt version and instructions, and the service keeps only a `detail`
-handler from it (other handlers logged with `beside`) and any other answer, or a
+before its item's missing password, and one with a passkey button the recipe
+lacks (ADR 0036 amendment of 2026-12-25), are the exception: sent as a stop's
+page, it must show a fill field of the route or an element of a handler of its
+path, and the service keeps only a `passkey` handler from it
+([ADR 0036](adr/0036-passkey-after-the-identifier.md), owner 2026-10-13 05:39
+UTC). So is a `password` login's page without a chooser or a stop, on the
+recipe's own origin in the tab's page or a frame of it (ADR 0086), that still
+shows a route fill field on a route path, with its sign-in state read and no
+failure beside it (S1 with F1 or F2), when its description also shows, in a form
+other than every shown route fill field's, a text, tel or number input that is
+no route fill field and a button of that form (`showsBesideForm`), and its path
+has no `detail` handler: sent with `beside: true`, it is judged under its own
+prompt version and instructions, and the service keeps only a `detail` handler
+from it (other handlers logged with `beside`) and any other answer, or a
 `challenge` that adds no `detail` handler, as `unclear`
 ([ADR 0061](adr/0061-personal-details-during-a-login.md)). Any other such page
 is described, then not sent (`sign-in-shown`). At most 2 pages count per effect

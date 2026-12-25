@@ -2,6 +2,7 @@ import { WATCH_PATH_MAX, holdsOrigin, type LoginAttemptMetadata } from "@pateat/
 import { HOLD_MS, SITE_WAIT_MS, WATCH_MS } from "./constants";
 import { type Execution } from "./types";
 import { pathNow } from "./steps";
+import type { Runtime } from "./state";
 
 /** Whether a record holds its origin against other tabs at `now` (ADR 0022). */
 export const holdsSite = (entry: LoginAttemptMetadata, now: number) =>
@@ -64,6 +65,28 @@ export const answeredAtStop = (metadata: LoginAttemptMetadata) =>
   metadata.stopAt !== undefined &&
   metadata.stepIndex === metadata.stopAt &&
   metadata.operationId !== undefined;
+
+/**
+ * The stop of a login that may still end without the item's credential, or nothing. A login
+ * whose item holds a password stops only since it pressed the page's passkey button instead
+ * (`instead`, ADR 0036 amendment of 2026-12-25): once Pateat answered that passkey's
+ * request, on the page's origin or the recipe's, its pages are read as any login's after its
+ * credential went back. A stop before a missing password, or a hand-off's, always counts.
+ */
+export function openStop(
+  rt: Runtime,
+  metadata: LoginAttemptMetadata,
+  origins: readonly string[] = [metadata.document.origin],
+): number | undefined {
+  if (!metadata.facts.password || metadata.ssoHandoff) return metadata.stopAt;
+  const { tabId } = metadata.document;
+  const effect = rt.effects.get(tabId);
+  const since = effect?.attemptId === metadata.id ? effect.requestAt : undefined;
+  const answered =
+    since !== undefined &&
+    origins.some((from) => (rt.passkeyAnswers.get(`${tabId} ${from}`)?.at ?? -1) >= since);
+  return answered ? undefined : metadata.stopAt;
+}
 
 /** Whether the plan step at `index` lies past such a login's stop. */
 export const pastStop = (metadata: LoginAttemptMetadata, index: number) =>

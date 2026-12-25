@@ -27,7 +27,7 @@ import { judgedReads, judgeSlots } from "./generation-scope";
 import { pageUsernames } from "./field-read";
 import { SITE_MOVE_READINGS, SIGN_IN_RECHECK_MS, SITE_MOVE_MS } from "./constants";
 import { tabAttempt } from "./hold";
-import { siteWaitOver, terminal, watchOver } from "./attempt-state";
+import { openStop, siteWaitOver, terminal, watchOver } from "./attempt-state";
 import { keep } from "./session-store";
 import { browser } from "wxt/browser";
 import type { Runtime } from "./state";
@@ -243,7 +243,14 @@ export async function judgeMove(
   if (
     verdict !== "signed-in" &&
     !(verdict === "unclear" && reason === "judged-signed-in") &&
-    !(optional && !disabledLeftOut && !inputLeftOut && record.stopAt === undefined && sent)
+    !(
+      optional &&
+      !disabledLeftOut &&
+      !inputLeftOut &&
+      openStop(rt, record, [document.origin, record.document.origin, recipe.origin]) ===
+        undefined &&
+      sent
+    )
   )
     return false;
   // An optional page must still be on the path it was judged on.

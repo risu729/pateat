@@ -4,7 +4,7 @@ import {
   type LoginRecipe,
 } from "@pateat/contracts";
 import { browser } from "wxt/browser";
-import { idle, siteWaitOver, terminal, watchEndedAt } from "./attempt-state";
+import { idle, openStop, siteWaitOver, terminal, watchEndedAt } from "./attempt-state";
 import { reportAttempt } from "./attempt";
 import { armSiteWait, keep } from "./session-store";
 import { frameKey } from "./steps";
@@ -80,7 +80,7 @@ export function lapsed(
   }
   // As a page that proved nothing ends it (`unproven`): a login with a stop never settles
   // as unknown.
-  const result = metadata.stopAt !== undefined ? "challenge" : "unknown";
+  const result = openStop(rt, metadata) !== undefined ? "challenge" : "unknown";
   const settled = transitionLoginAttempt(metadata, { type: "OBSERVED", result }, at);
   // A login that submitted nothing goes on at its step instead, which no running step
   // decides any more: it ends `cancelled`, which does not hold the site.

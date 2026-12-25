@@ -484,7 +484,7 @@ export function registerJudgementDetailCases({
         loginPaths: ["/login", "/password"],
       });
       expect(JSON.stringify(state.sent.at(-1)!.body)).toContain(
-        "This sign-in page still shows its password field",
+        "This page of the sign-in asks for the account, its password or a code",
       );
       expect(await stopRows(device)).toEqual([
         {
@@ -597,16 +597,52 @@ export function registerJudgementDetailCases({
       expect(state.sent).toHaveLength(calls);
     });
 
-    it("refuses a stop's page without the route's password field, or with a marker", async () => {
+    // ADR 0036 amendment of 2026-12-25: a login whose item holds a passkey sends such pages.
+    it("learns the button beside the account's field, and beside a handler's button", async () => {
+      const device = await owner();
+      const change = await twoPageRecipe(device);
+      state.replies.push(judgeReply({ decision: "challenge", passkeyButton: "passkey" }));
+      const start = await atStop(
+        device,
+        change.recipeId,
+        2,
+        observation(emailPage.path, [...emailPage.candidates, passkey]),
+      );
+      expect(start).toMatchObject({
+        body: { status: "challenge", change: { revision: 3 } },
+      });
+      // The page that asks how to confirm the sign-in, whose authenticator button is known.
+      const factors = observation("/factors", [
+        element("app", "button", "Authenticator app"),
+        element("key", "button", "Windows Security"),
+      ]);
+      state.replies.push(judgeReply({ decision: "challenge", authenticatorButton: "app" }));
+      expect((await complete(device, change.recipeId, 3, factors)).body).toMatchObject({
+        status: "challenge",
+        change: { revision: 4 },
+      });
+      state.replies.push(judgeReply({ decision: "challenge", passkeyButton: "key" }));
+      expect((await atStop(device, change.recipeId, 4, factors)).body).toMatchObject({
+        status: "challenge",
+        change: { revision: 5 },
+      });
+      const calls = state.sent.length;
+      // Known now, it is not asked for again.
+      expect((await atStop(device, change.recipeId, 5, factors)).body).toMatchObject({
+        reason: "not-judgeable",
+      });
+      expect(state.sent).toHaveLength(calls);
+    });
+
+    it("refuses a stop's page without a field of the route, or with a marker", async () => {
       const device = await owner();
       const change = await twoPageRecipe(device);
       state.replies.push(judgeReply({ decision: "signed-in", marker: "logout" }));
       await complete(device, change.recipeId, 2);
       const calls = state.sent.length;
       for (const page of [
-        // No password field of the route: not a stop's page.
+        // No fill field of the route and no handler's element: not a stop's page.
         observation("/password", [passkey, element("help", "link", "Help")]),
-        emailPage,
         // Another password input than the route's.
         observation("/password", [element("other-password", "password", "Password"), passkey]),
         // The password field beside a signed-in marker.
@@ -680,7 +716,7 @@ export function registerJudgementDetailCases({
       await seed(device, change.recipeId, 2, "/password", dayStart() - 1, {
         promptVersion: stopVersion,
         verdict: "challenge",
-        inputs: await judgedInputs(stopPage),
+        inputs: await judgedInputs(stopPage, true),
       });
       await seed(device, change.recipeId, 2, "/earlier-judge", dayStart() - 1);
       state.replies.push(judgeReply({ decision: "rejected" }));

@@ -5,12 +5,14 @@ import {
   handlerSteps,
   handlerTargets,
   manualDetails,
+  mayPressPasskey,
   loginStepEffect,
   passwordVariants,
   routeSignInPaths,
   sameLoginTarget,
   transitionLoginAttempt,
   type LoginAttemptEvent,
+  type LoginHandler,
   type LoginStep,
 } from "@pateat/contracts";
 import { type Execution, type DetailWait } from "./types";
@@ -31,7 +33,29 @@ import {
 } from "./sent-code";
 import { watchedCodeKinds } from "./judge";
 import { awaitSentLink } from "./sent-link";
+import { passkeyPressed } from "./methods";
+import { learnSecondFactorPasskey, prefersPasskey } from "./passkey-first";
 import type { Runtime } from "./state";
+
+/** Where only a `passkey` handler is entered, and how the login goes on without one. */
+export type HandlerStop = {
+  /** The login ends, or goes on, without a handler. */
+  end: () => Promise<void>;
+  /**
+   * The handler is pressed instead of the steps still to run, by a login without a stop that
+   * may type its password (`mayPressPasskey`, ADR 0036 amendment of 2026-12-25).
+   */
+  instead?: true;
+};
+
+/** The handlers that go on with another way to sign in, or to confirm it, than a passkey. */
+const otherMethods: ReadonlySet<LoginHandler["kind"]> = new Set([
+  "password",
+  "totp",
+  "authenticator",
+  "sent-code",
+  "code-destination",
+]);
 
 /**
  * Enters a handler of the recipe on this path all of whose elements show (ADR 0027).
@@ -60,12 +84,16 @@ import type { Runtime } from "./state";
  * `code-destination` handler, which makes the site send that code, needs the same wait, a
  * page that offers one address or number, and a login that filled its password in the tab's
  * own page; one login enters one such handler (ADR 0092 amendment of 2026-12-24).
+ * For an item with a passkey, the `passkey` handler goes before a `password` one too, one
+ * the page shows and the recipe lacks is learned first, and none of the other ways is
+ * entered on a page that shows the passkey's button again after its press (ADR 0036
+ * amendment of 2026-12-25).
  */
 export async function enterHandler(
   rt: Runtime,
   run: Execution,
   path: string,
-  stop?: { end: () => Promise<void> },
+  stop?: HandlerStop,
 ): Promise<boolean | "held"> {
   // A hand-off types its identifier alone, so it enters no handler (#1847).
   if (run.metadata.ssoHandoff) return false;
@@ -100,8 +128,10 @@ export async function enterHandler(
   // pre-empts the password it types, even while the page swaps its identifier for its
   // password field. A route step still to run that fills only another slot, as a code on
   // the page after the password, does not keep it out. A login with a stop, recorded when
-  // it started and kept whatever the vault later holds, never types it.
-  const typesPassword = run.metadata.route === "password" && run.metadata.stopAt === undefined;
+  // it started and kept whatever the vault later holds, never types it. A login that presses
+  // the passkey instead gets its stop with the handler (`passkeyInstead`).
+  const typesPassword =
+    run.metadata.route === "password" && run.metadata.stopAt === undefined && !stop?.instead;
   // The first plan step not yet run: the one after the step in flight, or the current one.
   const unrun =
     run.metadata.operationId === undefined ? run.metadata.stepIndex : run.metadata.stepIndex + 1;
@@ -116,6 +146,17 @@ export async function enterHandler(
         entry.step.path === path &&
         entry.step.fields.some((field) => field.slot === "password"),
     );
+  const passwordLater = plan.some(
+    (entry, index) =>
+      index >= unrun &&
+      entry.handler === undefined &&
+      entry.step.kind === "fill" &&
+      entry.step.fields.some((field) => field.slot === "password"),
+  );
+  // An item with a passkey takes it before the button that goes on to its password (ADR 0048
+  // amendment of 2026-12-25), and never types that password after it.
+  const passkeyBefore = prefersPasskey(rt, run);
+  const passkeyInstead = passkeyBefore && passwordLater && mayPressPasskey(run.metadata);
   // A `password` handler's button goes on to the password this login types (ADR 0048): only
   // a login that types it, does not only fill, runs on the recipe's own origin, in the
   // tab's page or a frame of it (ADR 0086), and has not filled its password yet presses it.
@@ -185,7 +226,7 @@ export async function enterHandler(
       // Only a `sent` login, which pressed the button that sends the mail, reads a page that
       // says a sign-in link was sent (ADR 0092, delivery 8).
       (handler.kind === "link" && run.metadata.route !== "sent") ||
-      (passwordAhead && handler.kind === "passkey") ||
+      (passwordAhead && !passkeyInstead && handler.kind === "passkey") ||
       (!choosesPassword && handler.kind === "password") ||
       (!choosesAuthenticator && handler.kind === "authenticator") ||
       (!choosesDestination && handler.kind === "code-destination")
@@ -269,7 +310,11 @@ export async function enterHandler(
                           ? // No element of its own, so nothing here: one more would read each
                             // target after it by the requirement of the one before.
                             []
-                          : (["shown"] as const)),
+                          : handler.kind === "passkey"
+                            ? // Not a bare "Continue" or "ログイン" beside a field to type in
+                              // (ADR 0036 amendment of 2026-12-25).
+                              (["passkey-button"] as const)
+                            : (["shown"] as const)),
           // A link page needs the route's inputs hidden or gone: one that still shows, only
           // disabled while the site answers the press, is the sign-in page (ADR 0092
           // amendment of 2026-12-24).
@@ -319,8 +364,10 @@ export async function enterHandler(
       outcome,
       steps: handlerSteps(entry.handler).length,
     });
+  const orderOf = (kind: LoginHandler["kind"]) =>
+    kind === "passkey" && passkeyBefore ? -1 : handlerOrder[kind];
   const byOrder = (left: (typeof entries)[number], right: (typeof entries)[number]) =>
-    handlerOrder[left.handler.kind] - handlerOrder[right.handler.kind];
+    orderOf(left.handler.kind) - orderOf(right.handler.kind);
   // The page did not show a handler this login has not run yet as it needs: the reason
   // for the first such handler in entry order is kept, and logged once the login leaves
   // the page to the person (`handlerMiss`), as a code page left to the person (#1381) must
@@ -428,8 +475,18 @@ export async function enterHandler(
       : change(rt, run, { type: "OBSERVED", result: "challenge", document: run.live.document });
   // A handler page shown again after its handler ran is left to the person, and so is a
   // second code in one login, so a wrong code or key is never retried into a lockout.
+  // Neither does a page that shows this login's passkey button again after its press get
+  // another method: a sign-in that failed is the person's (owner, 2026-12-25).
+  const passkeyAgain = shown.some(
+    (entry) =>
+      entry.handler.kind === "passkey" &&
+      run.metadata.handlers.some((entered) => entered.index === entry.index),
+  );
   const refusal = (entry: (typeof entries)[number]) => {
-    if (run.metadata.handlers.some((entered) => entered.index === entry.index))
+    if (
+      run.metadata.handlers.some((entered) => entered.index === entry.index) ||
+      (passkeyAgain && otherMethods.has(entry.handler.kind))
+    )
       return "shown-again" as const;
     const { handler } = entry;
     // A `detail` handler fills a value of a vault item linked to the login (ADR 0061):
@@ -472,9 +529,15 @@ export async function enterHandler(
         await detailInput(rt, run, entry.handler, (wait) => detailWaits.set(entry.index, wait)),
       );
   if (!current(rt, run)) return true;
-  // A `password` handler goes first; refused, as when its button shows again after its
-  // press, it ends the login there, so the passkey button beside it is never pressed by a
-  // login that types its password (ADR 0048).
+  // A page that asks for a code, or how to confirm the sign-in, may offer a passkey the
+  // recipe does not know yet, also when the item has no code to type (ADR 0036 amendment of
+  // 2026-12-25).
+  if (!stop && !watching && shown.some((entry) => otherMethods.has(entry.handler.kind))) {
+    if (await learnSecondFactorPasskey(rt, run, path)) return true;
+    if (!current(rt, run)) return true;
+  }
+  // A `password` handler goes first but for an item with a passkey; refused, as when its
+  // button shows again after its press, it ends the login there (ADR 0048).
   const fresh =
     shown[0]!.handler.kind === "password" && refusal(shown[0]!) !== undefined
       ? undefined
@@ -606,6 +669,14 @@ export async function enterHandler(
       return effect === "advance" || effect === "submit";
     }).length,
     document: run.live.document,
+    // A login that pressed the passkey rather than the button that goes on to its password
+    // never types that password after it.
+    ...(stop?.instead ||
+    (fresh.handler.kind === "passkey" &&
+      passkeyInstead &&
+      (passwordAhead || shown.some((entry) => entry.handler.kind === "password")))
+      ? { instead: true as const }
+      : {}),
   };
   // At a stop the attempt stays ready either way: only an entered handler counts.
   const entered = transitionLoginAttempt(run.metadata, event);
@@ -616,6 +687,7 @@ export async function enterHandler(
     return true;
   }
   reportHandler(fresh, "entered");
+  if (fresh.handler.kind === "passkey") passkeyPressed(rt, run.metadata.id);
   await change(rt, run, event);
   return true;
 }

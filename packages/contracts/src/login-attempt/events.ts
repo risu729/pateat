@@ -243,6 +243,13 @@ export const loginAttemptEventSchema = v.variant("type", [
     steps: v.pipe(integer(4), v.minValue(1)),
     effects: v.pipe(integer(4), v.minValue(1)),
     document: loginDocumentSchema,
+    /**
+     * A `passkey` handler pressed instead of the route steps still to run (`mayPressPasskey`,
+     * ADR 0036 amendment of 2026-12-25): its steps go in before the step at hand, and the
+     * login gets a stop just after them, so it never types the password the page also asks
+     * for, whatever becomes of the passkey.
+     */
+    instead: v.optional(v.literal(true)),
   }),
   /**
    * The page submitted a TOTP code by itself (ADR 0027), as a code input that submits on
@@ -268,7 +275,10 @@ export const loginAttemptEventSchema = v.variant("type", [
   /**
    * Such a login at its stop, with no passkey request in time, sends the page there to be
    * judged so a `passkey` handler can be learned for its button (ADR 0036, owner 2026-10-13
-   * 05:39 UTC). Once per attempt, recorded before the request.
+   * 05:39 UTC). Once per attempt, recorded before the request. So does a login that may press
+   * a passkey button instead of its next step (`mayPressPasskey`), or that has a handler of
+   * the page after its last effect step to run, when the page shows a passkey button the
+   * recipe does not know (amendment of 2026-12-25).
    */
   v.strictObject({ type: v.literal("STOP_JUDGING") }),
   /**

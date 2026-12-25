@@ -31,7 +31,7 @@ import {
   WATCH_SETTLE_MS,
 } from "./constants";
 import { current, report, reportAttempt, save, send, stepWaitMs, change } from "./attempt";
-import { terminal } from "./attempt-state";
+import { openStop, terminal } from "./attempt-state";
 import {
   asksCodeAgain,
   askAgain,
@@ -309,7 +309,7 @@ export async function readSignInState(
   const addressSent =
     onSentPage(rt, run) && routeSignInPaths(recipe, metadata.route).includes(observed.path);
   const usernameField =
-    metadata.stopAt === undefined && !addressSent
+    openStop(rt, metadata, [run.live.document.origin, recipe.origin]) === undefined && !addressSent
       ? loginUsernameFieldId(authorized.connection, metadata.account.itemId)
       : undefined;
   if (usernameField) {

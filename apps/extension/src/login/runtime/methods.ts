@@ -39,6 +39,8 @@ export type MethodMarks = {
   picked?: true;
   /** The site refused the item's passkey, and the chooser picked again without it. */
   passkeyRefused?: true;
+  /** The login pressed a passkey button of a page after its first (ADR 0036). */
+  passkeyPressed?: true;
   /** The login started at a later step, past the first page's passkey button (ADR 0049). */
   later?: true;
   /** Why the login went back from the passkey to the password (ADR 0034). */
@@ -210,6 +212,24 @@ export function methodRouteChanged(
   save(rt);
 }
 
+/** The login entered a `passkey` handler: when no answer went back, it passed nothing over. */
+export function passkeyPressed(rt: Runtime, attemptId: string): void {
+  const found = tablesOf(rt).kept.get(attemptId);
+  if (!found) return;
+  found.marks.passkeyPressed = true;
+  save(rt);
+}
+
+/**
+ * Whether this login leaves its item's passkey alone: the person picked another method, the
+ * site refused the passkey, or the login came back from it (ADR 0036 amendment of
+ * 2026-12-25).
+ */
+export function passkeyPassedOver(rt: Runtime, attemptId: string): boolean {
+  const marks = tablesOf(rt).kept.get(attemptId)?.marks;
+  return !!marks && !!(marks.picked || marks.passkeyRefused || marks.routeChange);
+}
+
 /**
  * The login used `method`: it submitted the item's password, or answered its page with the
  * item's passkey. A passkey answered soon after a login completed, before its warning was
@@ -248,6 +268,7 @@ function whyOf(
   // answer: it passed nothing over, and its own line says how it ended.
   if (metadata.route === "passkey" || metadata.passkeyButton) return "not-answered";
   if (marks.passkeyRefused) return "passkey-refused";
+  if (marks.passkeyPressed) return "not-answered";
   if (marks.later) return "later-start";
   return metadata.route === "password" ? "no-passkey-route" : "unknown";
 }

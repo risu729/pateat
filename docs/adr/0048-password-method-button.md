@@ -23,6 +23,11 @@ Amended on 2026-11-07 by [ADR 0086](0086-logins-in-frames-like-top-pages.md)
 (owner, 13:06 UTC; delivery 3): the button is pressed in a frame of the tab's
 page too, on the recipe's own origin.
 
+Amended on 2026-12-25 by
+[ADR 0036](0036-passkey-after-the-identifier.md#amendment-a-passkey-before-the-password-and-before-a-code-2026-12-25)
+(owner, 03:43 UTC): a login whose item holds a passkey presses the passkey
+button beside this one instead.
+
 Date: 2026-10-18
 
 ## Context

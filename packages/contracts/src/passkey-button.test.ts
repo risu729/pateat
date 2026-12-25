@@ -4,6 +4,7 @@ import {
   headingPasskeyButton,
   namesPasskey,
   registersPasskey,
+  signsInWithPasskey,
 } from "./passkey-button";
 
 const labelled = (label: string, value = "login") => ({
@@ -204,5 +205,26 @@ describe("a passkey named by the page's heading (ADR 0049 amendment of 2026-12-2
         'Continue with "Passkey"',
       ]),
     ).toBe(false);
+  });
+});
+
+describe("a passkey button pressed before the password (ADR 0036, owner 2026-12-25)", () => {
+  const button = { role: "button" as const, ...labelled("パスキーでサインイン", "btnPasskey") };
+
+  it.each(["パスキーでサインイン", "Windows Security Bitwarden", "Use security key"])(
+    "takes a button that names one: %s",
+    (label) => {
+      expect(signsInWithPasskey({ ...button, ...labelled(label) })).toBe(true);
+    },
+  );
+
+  it("refuses a registration, another button, a link and one under an overlay", () => {
+    expect(signsInWithPasskey({ ...button, label: "パスキーを登録" })).toBe(false);
+    expect(signsInWithPasskey({ ...button, ...labelled("Authenticator App Bitwarden") })).toBe(
+      false,
+    );
+    expect(signsInWithPasskey({ ...button, ...labelled("Windows sign-in") })).toBe(false);
+    expect(signsInWithPasskey({ ...button, role: "link" })).toBe(false);
+    expect(signsInWithPasskey({ ...button, overlaid: true })).toBe(false);
   });
 });
