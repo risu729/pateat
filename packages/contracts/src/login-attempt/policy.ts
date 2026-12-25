@@ -80,6 +80,37 @@ export const atStop = (context: LoginAttemptMetadata) =>
   context.fillOnly !== true &&
   context.submissions > 0;
 /**
+ * Whether a login that means to type its password may press a passkey button its page shows
+ * instead (ADR 0036 amendment of 2026-12-25): on the `password` route in the tab's page,
+ * without a stop, for an item that holds a passkey for the page. A login that only fills,
+ * hands off to an identity provider, or came back from the `passkey` route does not.
+ */
+export const mayPressPasskey = (
+  context: Pick<
+    LoginAttemptMetadata,
+    | "route"
+    | "stopAt"
+    | "facts"
+    | "document"
+    | "fillOnly"
+    | "signInFill"
+    | "ssoHandoff"
+    | "passkeyLeft"
+    | "settled"
+    | "watch"
+  >,
+): boolean =>
+  context.route === "password" &&
+  context.stopAt === undefined &&
+  context.facts.passkey &&
+  context.document.frameId === 0 &&
+  context.fillOnly !== true &&
+  context.signInFill !== true &&
+  context.ssoHandoff !== true &&
+  context.passkeyLeft !== true &&
+  context.settled !== true &&
+  context.watch === undefined;
+/**
  * Whether all the login may have sent its page is its account identifier (ADR 0036, #1847):
  * a `password` login of an item without a password that has not gone past its stop and
  * answered nothing there. No step at or after the stop is ever prepared, and the steps

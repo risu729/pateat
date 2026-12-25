@@ -53,3 +53,20 @@ it(
     for (const type of ["HANDLER", "REVISED"]) expect(types).toContain(type);
   },
 );
+
+it(
+  "keeps an attempt's limits in every order of events: a passkey pressed instead",
+  { timeout: 120_000 },
+  () => {
+    const { states, types, failures } = walk(
+      {
+        ...recipe,
+        handlers: [{ kind: "passkey", path: "/login", target: { by: "id", value: "key" } }],
+      },
+      { facts: { ...facts, totp: false, passkey: true, discoverablePasskey: true }, focused: true },
+    );
+    expect(failures).toEqual([]);
+    expect(states).toBeGreaterThan(5000);
+    for (const type of ["HANDLER", "STOP_ANSWERED"]) expect(types).toContain(type);
+  },
+);

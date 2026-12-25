@@ -33,7 +33,7 @@ import { alignedUsernames, usernameShape, hideUsernames } from "./markers";
 import { branchOf, pairedQuestions } from "./steps";
 import { type LoginReport } from "./report";
 import { pauseOf } from "./pause";
-import { effectful, settledHere, terminal } from "./attempt-state";
+import { effectful, openStop, settledHere, terminal } from "./attempt-state";
 import { failureRejects, observe, passkeyStepAnswered, toStop } from "./reconcile";
 import { afterOwnStep, inOwnStepDocument, passkeyButton, readSignInState } from "./sign-in";
 import { onLoginStart, routeOf, takeOver } from "./continuation";
@@ -222,7 +222,7 @@ async function emptyPageCompleted(
     reading,
     // Unless its result settled as unknown on this document's empty page (ADR 0027).
     watched: watch !== undefined && !settledHere(run),
-    stopAt: run.metadata.stopAt,
+    stopAt: openStop(rt, run.metadata, [run.live.document.origin, run.recipe.origin]),
     sent: credentialSent(rt, run) || passkeyStepAnswered(rt, run),
     ownDocument: run.live.document.frameId === 0 && inOwnStepDocument(rt, run),
     signInPath,
@@ -826,7 +826,7 @@ export async function learn(
     reason,
     reading,
     watched: run.metadata.watch !== undefined,
-    stopAt: run.metadata.stopAt,
+    stopAt: openStop(rt, run.metadata, [run.live.document.origin, run.recipe.origin]),
     sent,
     inputLeftOut,
   });
@@ -894,7 +894,7 @@ export async function learn(
     completes,
     stopHeld: candidate.stopHeld,
     route: run.metadata.route,
-    stopAt: run.metadata.stopAt,
+    stopAt: openStop(rt, run.metadata, [run.live.document.origin, run.recipe.origin]),
     sent,
     rejects: failureRejects(rt, run),
     addressOnly,

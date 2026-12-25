@@ -223,6 +223,8 @@ export const attemptMetadataSchema = v.pipe(
     /**
      * Such a login sent the page at its stop to be judged (`STOP_JUDGING`, ADR 0036): at
      * most once per attempt, recorded before the request so a restart never sends it again.
+     * So did a login without a stop whose page showed a passkey button its recipe does not
+     * know (ADR 0036 amendment of 2026-12-25).
      */
     stopJudged: v.optional(v.literal(true)),
     /**
@@ -349,15 +351,14 @@ export const attemptMetadataSchema = v.pipe(
   ),
   v.check(
     (metadata) =>
-      (metadata.stopJudged === undefined || metadata.stopAt !== undefined) &&
-      (metadata.ssoHandoff === undefined ||
-        (metadata.route === "password" &&
-          metadata.stopAt !== undefined &&
-          metadata.identifierStop === true &&
-          metadata.handlers.length === 0 &&
-          metadata.stopJudged === undefined &&
-          metadata.passkeyButton === undefined)),
-    "Only a login with a stop judges its stop's page; a hand-off stops on its password route with nothing entered or judged",
+      metadata.ssoHandoff === undefined ||
+      (metadata.route === "password" &&
+        metadata.stopAt !== undefined &&
+        metadata.identifierStop === true &&
+        metadata.handlers.length === 0 &&
+        metadata.stopJudged === undefined &&
+        metadata.passkeyButton === undefined),
+    "A hand-off stops on its password route with nothing entered or judged",
   ),
   v.check(
     (metadata) =>

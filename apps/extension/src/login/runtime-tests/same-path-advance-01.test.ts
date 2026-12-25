@@ -488,8 +488,8 @@ describe("an advance whose next step is on the same path (ADR 0013)", () => {
     await vi.advanceTimersByTimeAsync(20_000);
     expect(executed()).toEqual(allSteps.slice(0, 2));
   });
-  it("types the password before a handler shown with the password form on that path", async () => {
-    // As on another path, the route's next step comes before the recipe's handlers.
+  it("presses a passkey handler shown with the password form on that path, not typing it", async () => {
+    // The item's passkey comes before its password (ADR 0036 amendment of 2026-12-25).
     const securityKey = { by: "text" as const, value: "Use security key" };
     swapForms(() => fake.state.present?.add(securityKey.value));
     const h = start(
@@ -500,9 +500,9 @@ describe("an advance whose next step is on the same path (ADR 0013)", () => {
       { passkeys: async () => ({ passkey: true, discoverable: false }) },
     );
     expect(await h.hello()).toEqual({ ok: true });
-    await until(settled("authenticated"));
-    expect(executed()).toEqual(allSteps);
-    expect(status()![0]).toMatchObject({ handlers: [] });
+    await until(() => executed().length === 3);
+    expect(executed().at(-1)).toBe("click:Use security key");
+    expect(status()![0]).toMatchObject({ handlers: [{ index: 0, start: 2 }], stopAt: 3 });
   });
   describe("further shapes", () => {
     const begin = (

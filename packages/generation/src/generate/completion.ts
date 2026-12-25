@@ -1,11 +1,13 @@
 import { judgeSsoCompletion } from "./sso-completion";
 import {
   codeWasSent,
+  handlerTargets,
   parseRecipeBranch,
   recipeHasRoute,
   routeFillTargets,
   routeSignInPaths,
   routeSignInTargets,
+  signsInWithPasskey,
   sameLoginTarget,
   showsBesideForm,
   isChooserDocument,
@@ -94,7 +96,7 @@ const judgedInputRoles: ReadonlySet<ObservedCandidate["role"]> = new Set([...fil
  * as EPOS Net's card security code before its table row's header named it (ADR 0029
  * amendment of 2026-12-11), which is judged again once its label changes.
  */
-export async function judgedInputs(observation: LoginObservation): Promise<string> {
+export async function judgedInputs(observation: LoginObservation, stop = false): Promise<string> {
   const code = (candidate: ObservedCandidate) =>
     splitCodeInputs(observation, candidate)
       ? "split"
@@ -115,7 +117,12 @@ export async function judgedInputs(observation: LoginObservation): Promise<strin
     .toSorted();
   const digest = await crypto.subtle.digest(
     "SHA-256",
-    new TextEncoder().encode(JSON.stringify(inputs)),
+    new TextEncoder().encode(
+      JSON.stringify(
+        // A stop's page is judged for its passkey button, so one added later is judged again.
+        stop && observation.candidates.some(signsInWithPasskey) ? [...inputs, "passkey"] : inputs,
+      ),
+    ),
   );
   return new Uint8Array(digest).toHex().slice(0, 16);
 }
@@ -250,15 +257,15 @@ export async function judgeCompletion(
     observation.candidates.some((candidate) =>
       targets.some((target) => sameLoginTarget(target, candidate.target)),
     );
-  // A stop's page is the sign-in page by design: it must show one of the route's fill
-  // fields as a password input, and never a signed-in marker that counts.
-  const stopPage = observation.candidates.some(
-    (candidate) =>
-      candidate.role === "password" &&
-      routeFillTargets(recipe, "password").some((target) =>
-        sameLoginTarget(target, candidate.target),
-      ),
-  );
+  // A stop's page is a page of the sign-in by design: it must show one of the route's fill
+  // fields, or an element of a handler on its path, as a code's field (ADR 0036 amendment of
+  // 2026-12-25), and never a signed-in marker that counts.
+  const stopPage = shown([
+    ...routeFillTargets(recipe, "password"),
+    ...(recipe.handlers ?? [])
+      .filter((handler) => handler.path === observation.path)
+      .flatMap(handlerTargets),
+  ]);
   // A stop's page is judged only for a `passkey` handler, which a path that has one never
   // gets again (`addHandler`'s `duplicate`), so it is not sent to the model.
   const passkeyHandled = (recipe.handlers ?? []).some(
@@ -313,7 +320,7 @@ export async function judgeCompletion(
    * by no kept judgement (ADR 0029 amendment of 2026-12-10), and one of `addressOnly` only
    * by a `challenge` kept for such a page (amendment of 2026-12-24).
    */
-  const inputs = await judgedInputs(observation);
+  const inputs = await judgedInputs(observation, stop);
   const judgedAnswer = (
     judged: KeptJudgement | undefined,
   ): GenerationUnavailableReason | undefined => {

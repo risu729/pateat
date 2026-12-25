@@ -297,9 +297,12 @@ export function record(
           },
         ],
         // The handler's steps go in before the stop, which moves along with the plan.
-        ...(context.route === "password" && context.stopAt !== undefined
-          ? { stopAt: context.stopAt + event.steps }
-          : {}),
+        // Pressed instead of the steps still to run, they get a stop right after them.
+        ...(event.instead
+          ? { stopAt: start + event.steps }
+          : context.route === "password" && context.stopAt !== undefined
+            ? { stopAt: context.stopAt + event.steps }
+            : {}),
         stepIndex: start,
         stepCount: context.stepCount + event.steps,
         ...(context.failureShown ? { runsUntil: start + event.steps } : {}),

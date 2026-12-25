@@ -20,6 +20,7 @@ import {
   watchedAtStop,
   replaceable,
   atStop,
+  mayPressPasskey,
 } from "./policy";
 import {
   watched,
@@ -475,6 +476,7 @@ function createLoginAttemptMachine() {
       // login, and stays within the attempt's step and submission caps.
       canEnterHandler: ({ context, event }) =>
         event.type === "HANDLER" &&
+        (event.instead !== true || mayPressPasskey(context)) &&
         context.operationId !== undefined &&
         context.mutationIntent === true &&
         context.submissions > 0 &&
@@ -521,6 +523,7 @@ function createLoginAttemptMachine() {
       // checks the handler's kind, the item's code and that no code was typed yet.
       canEnterHandlerWatched: ({ context, event }) =>
         event.type === "HANDLER" &&
+        event.instead !== true &&
         context.watch !== undefined &&
         context.fillOnly !== true &&
         context.signInFill !== true &&
@@ -534,18 +537,49 @@ function createLoginAttemptMachine() {
       // step's password field goes in before it, as after an effect step (ADR 0036).
       canEnterHandlerAtStop: ({ context, event }) =>
         event.type === "HANDLER" &&
+        event.instead !== true &&
         atStop(context) &&
         !context.handlers.some((entry) => entry.index === event.handler) &&
         context.handlers.length < MAX_ENTERED_HANDLERS &&
         context.stepCount + event.steps <= MAX_ATTEMPT_STEPS &&
         context.maxSubmissions + event.effects <= MAX_ATTEMPT_SUBMISSIONS &&
         sameScope(context.document, event.document),
-      // Once per attempt, at a stop step that is in the plan (ADR 0036).
+      // With nothing in flight, a `passkey` handler goes in instead of the steps still to
+      // run, which its stop then keeps out (ADR 0036 amendment of 2026-12-25). The runtime
+      // checks the handler's kind.
+      canPressPasskeyInstead: ({ context, event }) =>
+        event.type === "HANDLER" &&
+        event.instead === true &&
+        mayPressPasskey(context) &&
+        context.operationId === undefined &&
+        context.stepIndex < context.stepCount &&
+        !context.handlers.some((entry) => entry.index === event.handler) &&
+        context.handlers.length < MAX_ENTERED_HANDLERS &&
+        context.stepCount + event.steps <= MAX_ATTEMPT_STEPS &&
+        context.maxSubmissions + event.effects <= MAX_ATTEMPT_SUBMISSIONS &&
+        sameScope(context.document, event.document),
+      // Once per attempt, at a stop step that is in the plan (ADR 0036), or before a step a
+      // passkey button may be pressed instead of (amendment of 2026-12-25).
       canJudgeAtStop: ({ context, event }) =>
         event.type === "STOP_JUDGING" &&
-        atStop(context) &&
-        context.stopAt! < context.stepCount &&
-        context.stopJudged !== true,
+        context.stopJudged !== true &&
+        (atStop(context)
+          ? context.stopAt! < context.stepCount
+          : mayPressPasskey(context) &&
+            context.operationId === undefined &&
+            context.stepIndex < context.stepCount),
+      // On a page after an effect step that shows a handler of the recipe, as one that asks
+      // for a code, beside a passkey button the recipe does not know (same amendment).
+      canJudgeSecondFactor: ({ context, event }) =>
+        event.type === "STOP_JUDGING" &&
+        context.stopJudged !== true &&
+        context.facts.passkey &&
+        context.route === "password" &&
+        context.stopAt === undefined &&
+        context.operationId !== undefined &&
+        effectfulOperation(context) &&
+        context.submissions > 0 &&
+        context.document.frameId === 0,
       // At the stop, with nothing in flight, once the login submitted (ADR 0036).
       canAnswerAtStop: ({ context, event }) =>
         event.type === "STOP_ANSWERED" &&
@@ -589,7 +623,10 @@ function createLoginAttemptMachine() {
           ],
           STOP_ANSWERED: { guard: "canAnswerAtStop", target: "reconciling", actions: "record" },
           STOP_JUDGING: { guard: "canJudgeAtStop", actions: "record" },
-          HANDLER: { guard: "canEnterHandlerAtStop", target: "ready", actions: "record" },
+          HANDLER: [
+            { guard: "canEnterHandlerAtStop", target: "ready", actions: "record" },
+            { guard: "canPressPasskeyInstead", target: "ready", actions: "record" },
+          ],
           ROUTE: { guard: "canSwitchRoute", target: "ready", actions: "record" },
           LAYOUT: { guard: "canSwitchLayout", target: "ready", actions: "record" },
           IDENTIFIER_FIRST: { guard: "canTypeIdentifierFirst", target: "ready", actions: "record" },
@@ -655,6 +692,7 @@ function createLoginAttemptMachine() {
           UNCONTINUED: { guard: "canUncontinue", actions: "record" },
           CONTINUED: { guard: "continued", target: "ready", actions: "record" },
           HANDLER: { guard: "canEnterHandler", target: "ready", actions: "record" },
+          STOP_JUDGING: { guard: "canJudgeSecondFactor", actions: "record" },
           LAYOUT: { guard: "canSwitchLayout", target: "ready", actions: "record" },
           IDENTIFIER_LAYOUT: {
             guard: "canTakeIdentifierLayout",
@@ -677,6 +715,7 @@ function createLoginAttemptMachine() {
           UNCONTINUED: { guard: "canUncontinue", actions: "record" },
           CONTINUED: { guard: "continued", target: "ready", actions: "record" },
           HANDLER: { guard: "canEnterHandler", target: "ready", actions: "record" },
+          STOP_JUDGING: { guard: "canJudgeSecondFactor", actions: "record" },
           LAYOUT: { guard: "canSwitchLayout", target: "ready", actions: "record" },
           IDENTIFIER_LAYOUT: {
             guard: "canTakeIdentifierLayout",

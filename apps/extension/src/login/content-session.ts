@@ -21,6 +21,7 @@ import type { SubmittedPage } from "../page/sign-in-state";
 import { sendMessage } from "../messaging/protocol";
 import { LOGIN_STEP_WAIT_MS, readySchema, START_TRIES, type LoginReadiness } from "./wire";
 import { newId } from "@pateat/contracts/ids";
+import { typesText } from "../page/target-state";
 import { laterReport, startMiss } from "./start-report";
 import type { LoginContentOptions } from "./content";
 import { createConfirmPage } from "./content-confirm-page";
@@ -32,7 +33,6 @@ import {
   offerWaitMs,
   checkGapMs,
   showsSignIn,
-  typesText,
   shownStart,
   ready,
   lookOnChange,

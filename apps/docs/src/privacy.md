@@ -183,7 +183,10 @@ service is used only by the person who runs it. The extension sends the service:
   the texts near a code field or the buttons, with every number replaced, so
   that the service can judge whether the login worked. Once a site's recipe
   works, each device still sends its signed-in page at most once every 30 days,
-  to check later that the recipe keeps signing in.
+  to check later that the recipe keeps signing in. During a login with an item
+  that holds a passkey for the site, a sign-in page with a passkey button the
+  recipe does not know is sent the same way, so that the service can find the
+  button; this tells the service that the item holds a passkey.
 - **Account switch pages**: when you switch accounts from the toolbar popup and
   the site has no stored way to log out yet, the signed-in page is described
   with its title and the labels and `id`, `name` and `data-testid` attributes of

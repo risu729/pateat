@@ -74,7 +74,9 @@ export type TargetState = v.InferOutput<typeof targetStateSchema>;
  * 2026-12-24). `code-destination` takes the button or link that goes on from a page that asks
  * where to send a code and offers one address or number, enabled or not
  * (`codeDestination`, same amendment), and `shown-control` any shown element, a link too, as
- * that button shows again.
+ * that button shows again. `passkey-button` takes a shown element, but not a bare step
+ * button such as "Continue" while the page shows a field to type in (`passkeyControl`, ADR
+ * 0036 amendment of 2026-12-25).
  */
 export const targetRequirementSchema = v.picklist([
   "writable",
@@ -96,6 +98,7 @@ export const targetRequirementSchema = v.picklist([
   "chosen-code",
   "code-destination",
   "shown-control",
+  "passkey-button",
 ]);
 export type TargetRequirement = v.InferOutput<typeof targetRequirementSchema>;
 /**

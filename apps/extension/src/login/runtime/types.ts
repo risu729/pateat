@@ -412,6 +412,11 @@ export type Execution = {
    * single address or number (ADR 0092 amendment of 2026-12-24). In memory only.
    */
   destinationMiss?: { documentId: string; path: string; handler: number };
+  /**
+   * The document, step and path last looked at for a passkey button the login did not find
+   * (ADR 0036 amendment of 2026-12-25), so each is read for one once. In memory only.
+   */
+  passkeyLooked?: string;
   /** The `handlerMiss` keys already logged, so each is logged once. In memory only. */
   handlerMisses?: Set<string>;
   /**

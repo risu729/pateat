@@ -43,7 +43,11 @@ is never completed or judged on a move, and holds nothing once its tab leaves
 the origin. Amended again on 2026-11-28
 ([below](#amendment-a-hand-off-stops-after-the-identifier-2026-11-28-1847), #1847,
 after the owner's decision of 07:42 UTC): an SSO item's hand-off login stops
-after the identifier's Continue, without a passkey.
+after the identifier's Continue, without a passkey. Amended on 2026-12-25 by the
+owner (03:43 UTC,
+[below](#amendment-a-passkey-before-the-password-and-before-a-code-2026-12-25)):
+a login whose item holds a password and a passkey presses its page's passkey
+button too, before it types the password or a code.
 
 Date: 2026-10-13
 
@@ -609,3 +613,108 @@ the login itself, a **hand-off** (`ssoHandoff`), which the method choice marks
   and when the document's admission is refused, so a later announcement of that
   document, as after a back/forward-cache restore, never runs the hand-off
   again; one whose login already started is refused `sso-identifier:ended`.
+
+## Amendment: a passkey before the password and before a code (2026-12-25)
+
+The owner, 2026-12-25 at 03:43 UTC: a login goes on to the next method of its
+order only when the better one is not found on the login screen, never because a
+login with it failed; "the order of passkeys and the like is the same"; and
+"even where the passkey choice is there and one is registered, it sometimes uses
+the TOTP or the password, so fix that too. Revoke recipes as you like if
+needed."
+
+What the service's records showed (2026-12-25, logins whose item holds a
+passkey): 56 logins passed it over as `no-passkey-route`. Two causes are proven:
+
+- **Dell** (`www.dell.com`, 2026-11-11): the page after the email has a password
+  field and "パスキーでサインイン". The model named that button, but a recipe
+  keeps a passkey button of its start page only, so it was dropped; and a login
+  that may type its password never entered a `passkey` handler beside the
+  password field.
+- **IBM** (`login.ibm.com`, 2026-11-12): the page after the password asks to
+  confirm the sign-in with "Authenticator App" or "Windows Security". Only the
+  first was learned, as an `authenticator` handler, and no later login asked
+  again, so the TOTP was typed.
+
+A recipe learned before the site had its button, or before Pateat described it,
+is never read again while its steps fit; the record cannot show those pages.
+
+Decision:
+
+1. **Before a step.** A login on the `password` route in the tab's page, whose
+   item holds a passkey for the page, looks for a passkey button before each
+   route step that types on or presses the page, once that step's elements show,
+   until it has typed its password, and also before a step that types a code. A
+   `passkey` handler of the recipe on the page whose button can be pressed is
+   entered instead of the step. A button that is disabled, as until the account
+   is typed, is read again before the next step; one that is missing is waited
+   for once, for up to a second, as a site may show it only once it asked the
+   browser about passkeys.
+2. **Never both.** The handler goes in before the step at hand, and the login
+   gets a stop (rule 2 above) right after it, so no step after it ever runs:
+   whatever becomes of the passkey, the password is not typed after it. The
+   request that follows is answered with the login's item, and a site that does
+   not move on is left to the person as `challenge`. Once Pateat answered, the
+   next pages are read as after any credential that went back, so a page that
+   names the account completes the login as it does after a password.
+3. **A failed passkey leads nowhere else.** A page that shows the login's
+   passkey button again after its press gets no `password`, `totp`, `sent-code`,
+   `authenticator` or `code-destination` handler: the login ends `challenge`.
+   Before, ADR 0027 went on to the `totp` handler there. A page after a passkey
+   that asks for a code without offering the passkey again still gets the code.
+4. **A button the recipe does not know.** The page is described once per
+   document, path and step. When it shows a button that names a passkey or
+   security key and not its registration or help (`signsInWithPasskey`), it is
+   sent to be judged as a stop's page is, once per login, and the handler
+   learned is entered. Otherwise nothing is sent. No answer, or one without the
+   button, leaves the login to its own next step. So recipes made before this
+   need not be revoked.
+5. **On a page after a step** that shows a `password`, `totp`, `authenticator`,
+   `sent-code` or `code-destination` handler of the recipe and no `passkey`
+   handler, the same is done before one of them is entered, also when the item
+   holds no code.
+6. **Beside a button that goes on to the password** (ADR 0048), the passkey
+   button is pressed, with the same stop, also where the password is typed later
+   on the same path.
+7. **What the service judges.** A stop's page shows any fill field of the route,
+   not only its password field, or an element of a handler on its path. The
+   stop's instructions say so and name buttons such as "Windows Security", which
+   is also a passkey word (ADR 0053): it is the dialog Windows asks for a
+   passkey with. A page kept as undecided is judged again once it shows such a
+   button.
+8. **A bare step button.** A handler learned under a heading (ADR 0049), as
+   Rakuten's "Continue" or 「ログイン」 under JAL's 「パスキーで会員ログイン」,
+   may also submit the other pages of its path. A button that names no passkey
+   and whose text is only such a step word is pressed only while the page shows
+   no field to type in, at a stop too. Its search does not count, nor a
+   read-only field that shows a value, as the account on JAL's passkey page.
+
+It is left out, and the login goes on as before, when the person picked another
+method in the popup, the site refused the item's passkey or the login came back
+from the `passkey` route; on a login that only fills or hands off; in a frame;
+on a chooser's click on its list; on a page whose button is the recipe's own
+`passkey` route; and, before anything was sent, for a passkey that is not
+discoverable, as the page cannot name its credential yet.
+
+Agent's choices, not confirmed by the owner separately: the button is learned
+through the paid judge call rather than pressed on its words alone, so a wrong
+button is not pressed; the stop after the handler; the one-second wait; and the
+exclusions above.
+
+Known limits:
+
+- A link that leads to a passkey page, as "Sign in with Passkey" on
+  `auth.openai.com`, is not pressed yet, and neither is a passkey behind a "Try
+  another way" button.
+- On a site that asks for the account and then the password on one path, the
+  recipe's own start-page passkey button is not pressed again beside the
+  password, as for an item whose passkey is not discoverable: that button is no
+  handler, and the service learns no second one for it.
+- A site that answers a failed passkey with its password form or a code page,
+  and no passkey button, is read as one that asks for the next step.
+- A chooser's branch presses only a handler it holds, as the service judges no
+  stop's page of a chooser.
+
+Not chosen: revoking the recipes concerned. Nothing in the records tells which
+ones lack a button their page shows now, and a recipe made again would have lost
+Dell's button the same way.

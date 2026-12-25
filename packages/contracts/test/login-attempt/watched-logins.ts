@@ -119,10 +119,11 @@ export function registerWatchedAttempts({
       });
       return transitionLoginAttempt(attempt, { type: "SUBMITTED", operationId: "click-one" });
     }
-    const observed = (
-      result: "authenticated" | "credential-rejected" | "challenge" | "unknown",
-      at = top,
-    ) => ({ type: "OBSERVED" as const, result, document: at });
+    const observed = (result: "authenticated" | "failure" | "challenge" | "unknown", at = top) => ({
+      type: "OBSERVED" as const,
+      result,
+      document: at,
+    });
 
     it("completes a frame's login on its tab's new page only when the runtime confirmed it (ADR 0086)", () => {
       const frame = { ...top, frameId: 2, origin: document.origin, documentId: "frame-one" };
