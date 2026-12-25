@@ -217,12 +217,14 @@ The owner decided these on 2026-10-11, following the kogane repository:
   Cloudflare never shows a stored secret again. Replace it with
   `mise run --no-deps generate:oidc-key <new kid> | gh secret set OIDC_SIGNING_KEYS --repo risu729/pateat --env production`,
   and the next release sends it. GitHub does not show a stored secret either, so
-  this command cannot publish the old key beside the new one: after that release
-  Claude may refuse tokens until it reads the new key, which the
-  [rotation](../services/api/README.md#claude-credentials) estimates at 15
-  minutes. Do not set it on Cloudflare: the next release would overwrite it, and
-  an edit in the dashboard can make `cf` refuse that release. A release also
-  fails without the Worker's value, because `cloudflare.config.ts` declares it.
+  this command cannot publish the old key beside the new one: after each such
+  replacement Claude may refuse tokens until it reads the new key. The
+  [rotation](../services/api/README.md#claude-credentials) without that gap
+  allows at least 15 minutes for it and needs a private copy of the current set.
+  Do not set the keys on Cloudflare: the next release would overwrite them, and
+  an edit in the dashboard can make `cf` refuse that release. A release fails
+  when neither GitHub nor the Worker has them, because `cloudflare.config.ts`
+  declares them.
 - A new Worker: cf refuses to create one without its declared secrets, so the
   first deploy passes the four declared ones at once with
   `cf deploy --prebuilt --mode production --secrets-file <file>` (JSON) and
