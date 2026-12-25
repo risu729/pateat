@@ -676,9 +676,9 @@ export async function judgeCompletion(
       handlers.push({ kind: "totp", kept: false, reason: judgement.totpDropped });
     // A code sent by email or SMS (ADR 0092), kept under the judgement's `sent` code
     // source: only on a page whose own words say the code was sent, or that names no
-    // authenticator app in a recipe that chooses where its code goes (`codeWasSent`), since
-    // the extension enters the handler only there, and never on a stop's page or beside the
-    // sign-in form. A page whose own button sends the code keeps both handlers or neither.
+    // authenticator app in a recipe that chooses where its code goes or knows a mailed link's
+    // page (`codeWasSent`), and never on a stop's page or beside the sign-in form. The
+    // extension enters it only in a login that made that choice or waited for that link. A page whose own button sends the code keeps both handlers or neither.
     if (judgement.sentCode && (stop || beside))
       handlers.push({ kind: "sent-code", kept: false, reason: stop ? "stop" : "beside" });
     else if (judgement.sentCode && judgement.codeDestination) {
