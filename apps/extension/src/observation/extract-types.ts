@@ -2,9 +2,20 @@ import type {
   LoginObservation,
   LoginKeypadTarget,
   LoginMarkerTarget,
+  LoginTarget,
   ObservedCandidate,
 } from "@pateat/contracts";
 import type { observationGaps } from "../login/wire";
+
+/**
+ * A candidate of a login page whose locator does not keep the page from being sent when it
+ * shows a username (`withoutUsernames`). By its ID alone, a script button outside every form,
+ * named by a text the page's native buttons and script links do not have (`formlessControl` in
+ * `extract-login.ts`): it is left out. With `target`, a field located by its sign-in form
+ * (ADR 0037 amendment of 2026-12-25): it is named by that instead, the value holding a hash
+ * that would name it without its form.
+ */
+export type Aside = string | { readonly id: string; readonly target: LoginTarget };
 
 /**
  * Why no observation was produced. A page without one is never sent to inference.
@@ -46,13 +57,8 @@ export type ObservationResult =
        * `detail` reads `unlocated-button:` and this. Never sent to the service.
        */
       readonly gapDetail?: string;
-      /**
-       * The candidates of a login page that are script buttons outside every form, named by
-       * a text the page's native buttons and script links do not have (`formlessControl` in
-       * `extract-login.ts`): one that shows a username is left out rather than keeping the
-       * page from being sent (`withoutUsernames`). Never sent to the service.
-       */
-      readonly aside?: readonly string[];
+      /** Never sent to the service. */
+      readonly aside?: readonly Aside[];
       /**
        * A signed-in page's description leaves out a disabled field that may not be a
        * sign-in field. The page is judged, but completes only on `signed-in` (owner,

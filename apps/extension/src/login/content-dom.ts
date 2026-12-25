@@ -26,6 +26,7 @@ import {
 import { chooseOption, optionFor, type WantedOption } from "../page/select-option";
 import { findKeypad, keypadField, keypadInput } from "../page/keypad";
 import { inputValueMismatch } from "../page/fill-checks";
+import { passwordFormPlace } from "../page/password-form-field";
 import { typeValue } from "../page/enter-value";
 import { nextFrame } from "../page/frames";
 import { pageWatch } from "../page/quiet";
@@ -55,6 +56,22 @@ export const frameUrl = () => (window.top === window ? {} : { url: location.href
 export function matches(target: LoginMarkerTarget, links = false): Element[] {
   return findTargets(document, target, { links });
 }
+/**
+ * The elements `target` names, or for a field located by its sign-in form, that form's fields
+ * whatever it says now (ADR 0037 amendment of 2026-12-25): whether the form is still shown.
+ */
+export const stillShown = (target: LoginMarkerTarget) =>
+  findTargets(document, target, { anyWords: true });
+/**
+ * Whether `target` still names `input` alone once the fill has begun. The page may answer what
+ * is typed with a hint, a "Show" button or another text on its button, so of a field located by
+ * its sign-in form only the place, marks and shape must stay; its words were compared just
+ * before the first value went in.
+ */
+export const stillNames = (target: LoginTarget, input: Element) =>
+  target.by === "password-form-field"
+    ? passwordFormPlace(input) === target.value
+    : isOnly(matches(target), input);
 /** A button that submits its form: `<button type=submit>` or `<input type=submit|image>`. */
 export function submitButton(element: Element): element is HTMLButtonElement | HTMLInputElement {
   return (
@@ -383,7 +400,7 @@ function passwordAloneMiss(
   absent: readonly LoginTarget[],
 ): "absent" | "form-input" | "new-password" | undefined {
   const shown = (element: Element) => writable(element) && presence(element) === "visible";
-  if (absent.some((target) => matches(target).some(shown))) return "absent";
+  if (absent.some((target) => stillShown(target).some(shown))) return "absent";
   const own = new Set(
     targets
       .flatMap((target) => matches(target))

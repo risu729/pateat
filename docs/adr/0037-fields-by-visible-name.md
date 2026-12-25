@@ -18,6 +18,12 @@ may number its place
 ([amendment](#amendment-2026-10-22-places-of-a-split-code)); since 2026-12-24
 also one of 4 or 5 inputs
 ([ADR 0027](0027-per-account-login-routes.md#amendment-2026-12-24-a-sent-code-of-four-or-five-inputs-some-without-a-name)).
+Amended on 2026-12-25 by an agent, not confirmed by the owner
+([#2349](https://github.com/risu729/pateat/issues/2349)): a `name` or test
+attribute that holds a hash gives way to the visible name, and a sign-in form's
+password and account inputs that nothing names are located by their place in it,
+while the form reads as it did when learned
+([amendment](#amendment-2026-12-25-names-that-hold-a-hash-and-fields-by-their-form)).
 
 Date: 2026-10-13
 
@@ -205,3 +211,210 @@ number (ADR 0018). A field's label and description there still show `[number]`.
 The executor needs no change: a `totp` handler names only the first input, fills
 the rest from its form (ADR 0027), and finds the first input by its name again
 while it watches for the page submitting the code.
+
+## Amendment 2026-12-25: names that hold a hash, and fields by their form
+
+An agent's change, not confirmed by the owner;
+[#2349](https://github.com/risu729/pateat/issues/2349).
+
+**Problem.** Bic Camera's sign-in page (`/bc/member/SfrLogin.jsp`, read signed
+out in Chrome on 2026-12-25) gives its two fields a new `name` on every load, 40
+or 64 random hexadecimal digits, and nothing else: no `id`, `placeholder`,
+`aria-label`, `<label>` or useful `autocomplete`. 「メールアドレス」 and
+「パスワード」 are paragraphs before them. Item 2 puts `name` first, and only an
+`id` was ever taken as changing with a load. So each recipe held two names that
+no later load has: every visit missed the first step, spent the day's repair,
+and stored a layout good for that one visit, which in time took the place of the
+recipe's other layouts.
+
+**Decision.**
+
+1. **A hash gives way.** An `id`, `name`, `data-testid` or `data-test` value
+   that holds a UUID, or a run of 32 or more hexadecimal digits with both digits
+   and letters, comes after every other locator, as an `id` with a
+   random-looking run does. It names no shadow host, software keyboard or
+   signed-in marker. Other names stay first: `password-field-1`, `oauth2login`,
+   a run of digits alone, or ASP.NET's `ctl00$Main$txtUserId`. It is still the
+   last resort, whatever its length, as a form builder may key a field by such a
+   value for good; if it does change, the recipe works for that visit and costs
+   a repair on a later one, as before.
+
+2. **Fields by the form they were learned in.** Before such a hash and after
+   every other locator, an `id` with a shorter random-looking run included,
+   which may as well be stable:
+
+   ```json
+   [
+     {
+       "by": "password-form-field",
+       "value": "account",
+       "button": "ログインする",
+       "text": "メールアドレス"
+     },
+     {
+       "by": "password-form-field",
+       "value": "password",
+       "button": "ログインする",
+       "text": "次回から入力を省略する パスワード パスワードを忘れた方"
+     }
+   ]
+   ```
+
+   `password` is the one shown `<input type="password">` of the whole page, and
+   `account` the one shown input to type in beside it in its `<form>`, of type
+   text, email or tel. The locator finds it only while the live form says
+   exactly what it said when learned:
+   - `button`: the text, accessible name, `title` and description of every shown
+     button of the form, in order: its native ones but `reset`, tied to it by a
+     `form` attribute too, and the script buttons inside it (`role="button"`,
+     `<a href="javascript:">`). So no rule has to choose the one that acts, and
+     a "Show" or "Continue with …" button that another form has too never stands
+     for "Create account" beside it.
+   - `text`: the nearest heading before the field, in its own dialog; the form's
+     text from the field to type in before it, or the form's start, to it, and
+     from there to the form's last button, or to its end when one of its buttons
+     is outside it, or, when another field to type in follows, to the next
+     control; and its labels, `aria-label`, placeholder,
+     title and description. Left out when there is none, and then only a field
+     without any matches.
+   - `alone`: `true` for a `password` that is the form's only shown field to
+     type in, as on a page after the account's. It is not found once another
+     field shows beside it, nor is one learned beside another field found alone.
+
+   In both texts images count by their `alt`, and an inline `<svg>` or a
+   `role="img"` element by its name (`aria-label`, `<title>`,
+   `aria-labelledby`); transparent text and text hidden from assistive
+   technology count too. Only an exact repeat of a part, or a label that stands
+   in the text around its field, is left out. A part that another merely holds
+   stays, or 「ログイン」 under the heading 「ログイン・新規登録」 could become
+   「新規登録」 unseen.
+
+   **Unread means none.** There is no locator, neither when learned nor when
+   filled, when a button has neither text nor a name, as an icon alone, when an
+   image in a button or beside the field has no `alt` (an image button with only
+   a `title` included) or has `role="img"` and no name, when a button holds
+   another control, when either text is longer than 120 characters, or when the
+   form has no button. Nor is there one when the button that acts is not among
+   the form's: the extractor gives none to a form whose buttons are at most
+   icons of `type="button"`. The value that holds a hash is then the last
+   resort, as before. A plan made from the locator that still presses a button
+   outside the form, or Enter
+   ([ADR 0064](0064-enter-in-a-form-without-a-button.md)), is refused: that
+   generation fails, and nothing falls back to the hash.
+
+   One function builds the locator when a page is learned and when it is filled
+   (`passwordFormFieldTarget`), so both read alike. The texts are redacted as
+   every described text and never read a field's value. Nor do they read a text
+   that may echo one, by the rules of a described field's description: with a
+   live region that is not empty (`role="alert"` or `status`, `aria-live`,
+   `<output>`), the description of a field marked `aria-invalid="true"` or an
+   element an `aria-errormessage` names among them, there is no locator. A name
+   that the page displays, as in a heading "Hi Taro", may be sent and stored
+   with them, as a label's text is. A username of the vault's items that match
+   the page is looked for as in any locator: where a text shows one, the value
+   that holds a hash names the field instead, and without one the page is not
+   sent, as before.
+
+   **Compared before the first value goes in.** The texts of all the step's
+   fields are compared when they are looked up, and once more in the task that
+   types the first character. What the page then does in answer (a hint, a
+   "Show" button, a cleared placeholder, 「次へ」 becoming 「ログイン」) stops
+   nothing. Until the fill ends, each field must stay the same element, in the
+   same form, at the same place, with the marks and shape of item 3, on the same
+   path. The click that follows finds its button by its own locator.
+
+3. **Structural refusals.** Neither input is found when marked `new-password` or
+   `one-time-code`, shaped as a code's or PIN's (one of a split code's boxes,
+   short and numeric; for the password any `inputmode="numeric"` or a
+   `maxlength` of 6 or less), transparent, clipped or off the page, nor on a
+   page with a software keyboard.
+
+4. **Where.** Only a route's own steps take it: a fill, and a wait for or check
+   of the field. So do a marker's `absent` elements. The contract refuses it for
+   any click, Enter included, a handler, the `passkey` route, the `sent` route's
+   button, a marker, the rejection, an account switch and an SSO entry or
+   marker.
+
+   **Never a password-alone start.** A password step filled by this locator
+   alone starts no route and no later or partial start (ADR 0018). The extractor
+   gives it on a page a login starts at only beside a field that may be the
+   account's, so generation is never refused for it afterwards. A login that
+   already typed the account goes on to it.
+
+5. **Is the form still there?** A failed sign-in shows a message beside the
+   field or renames its button. So a check that the form is gone reads no text:
+   the sign-in state, the alert or mark of a failed sign-in in the form shown
+   again, the judge's gate ([ADR 0029](0029-local-sign-in-state.md)), a marker's
+   `absent` elements and the account's field that a start with the password
+   alone needs gone (ADR 0049) count every such field of a form, hidden ones
+   where they count any hidden input, but passwords marked `new-password` or
+   `one-time-code`. An input that was a password's when this document was read
+   still counts once a "Show" control turned it into a text one.
+
+   A judged page's description, which nothing is typed by, gives the recipe's
+   own locator to the field at its place in such a form, whatever the form says,
+   when nothing lasting names that field, so the service sees the sign-in form
+   after a failure too. Any other field, as a card's security code, a PIN or a
+   secret answer, keeps its `id`, by which a `detail` handler can fill it; one
+   whose only name holds a hash never had a locator there.
+
+This revisits the alternative "Locate by input type" above, as the last choice
+only: a second input makes it ambiguous rather than taking the field over.
+
+**Why no word lists.** A first version matched any form of that shape unless a
+list of words told a new password, a code, a sign-up or another task. Reviews
+showed that such a list is never complete: 「登録してログイン」, 「退会する」,
+「注文を確定する」, a label in bare text or another language were all filled and
+submitted, while sign-in pages with "New customer? Register" or 「お名前ID」
+were refused. What the page said when it was learned needs no list and no
+language. A form that says something else does not match, and its repair adds a
+layout for it through the model and the refusals of any page.
+
+**Consequences.**
+
+- Bic Camera's markup is described completely, and a recipe learned on one load
+  fills and submits the next, in a browser test of that markup. The site itself
+  has not been tried with this build.
+- **Limits:** another page of the same path with the same buttons, heading and
+  field text, or as little of it, still matches: an unlabelled password under
+  「次へ」 may be a new one there. Text that CSS (`content`, a background image)
+  or an SVG's shapes draw is not seen, nor the option a `<select>` shows or the
+  radio button that is chosen. Nor is a button that only a listener makes one,
+  without a role, `tabindex` or `onclick`, told as a button; its text counts as
+  the field's where it stands in that range. A password input that a
+  script swaps for another element, or that was shown as text before Pateat read
+  the document, is not known as the form's.
+- A site that rewords its button, label or heading, or shows another language,
+  costs one repair, whose layout stands beside the first. So does one whose form
+  shows an error when it is filled again. A heading or text that changes with
+  every load costs one at each visit, as the changing name did.
+- Layouts already stored with changing names are not rewritten. Such a page's
+  next visit misses, and its repair stores a layout that later loads match; the
+  old ones go as the least recently used ([ADR 0060](0060-recipe-layouts.md)). A
+  page whose repair for the day is spent waits until the next UTC day.
+- An account field outside a `<form>`, and a form with an icon button that has
+  no name, whose text beside a field is long or that sits in a live region with
+  text, keep the changing value, as before. An error message without any of
+  those marks is read as any text beside the field.
+- An older extension build fails to read a synced recipe that holds the new
+  locator, as with [ADR 0072](0072-field-name-in-the-sign-in-form.md); Pateat
+  keeps no backward compatibility before release. The service must know the
+  locator before an extension that sends it, so it is released first.
+
+**Alternatives.**
+
+- **Never store a value of 64 digits or more.** It would save the repairs of a
+  field that nothing else names, but the names seen have 40 digits too, and a
+  40-digit one may as well be a lasting key.
+- **The text before a field as its visible name.** It would name Bic Camera's
+  account field, but not its password, and such text belongs to a field only by
+  where it stands.
+- **Demote base64-like names too.** Their shape is too close to that of stable
+  names such as `ctl00$ContentPlaceHolder1$txtUserId`, and no page with them was
+  seen.
+- **Compare only the submit buttons, or only a label.** A review found a
+  `type="button"` or script's "Create account" beside a "Show" submit, and
+  labels above more wrappers, behind a checkbox or after a button, that such
+  rules never saw; the locator then found another form.
+- **Compare the texts after every typed character.** Ordinary pages answer
+  typing with hints and new buttons, so ordinary fills stopped halfway.

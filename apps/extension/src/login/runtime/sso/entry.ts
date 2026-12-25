@@ -10,6 +10,7 @@ import {
   type LoginTarget,
 } from "@pateat/contracts";
 import { newId } from "@pateat/contracts/ids";
+import type { Aside } from "../../../observation/extract-types";
 import { passkeyScriptsRun } from "../../../passkeys/rp-id";
 import { extractResultSchema } from "../../wire";
 import { ssoInspectResultSchema, ssoLinksResultSchema } from "../../sso-operation-wire";
@@ -57,7 +58,7 @@ export async function ssoObservation(
   live: LiveDocument,
   /** With the texts that tell what a button that names no provider signs in with. */
   signOn = false,
-): Promise<{ observation: LoginObservation; aside: readonly string[] } | undefined> {
+): Promise<{ observation: LoginObservation; aside: readonly Aside[] } | undefined> {
   for (const page of ["login", "signed-in", "entry"] as const) {
     const parsed = v.safeParse(
       extractResultSchema,

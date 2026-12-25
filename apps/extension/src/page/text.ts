@@ -456,27 +456,7 @@ export function renderedText(
   let text = "";
   // `undefined` marks the end of a block, so its text never joins the text after it.
   const pending: (ChildNode | undefined)[] = [];
-  // The flat tree, as it renders: a host's shadow tree instead of its children, and a
-  // slot's assigned nodes instead of its fallback content (ADR 0070).
-  const enqueue = (parent: Element) => {
-    // `parent` is an element already: only its name is read.
-    const assigned =
-      elementProperty(parent, "localName") === "slot" && isHtmlNamespace(parent)
-        ? (parent as HTMLSlotElement).assignedNodes()
-        : [];
-    if (assigned.length > 0) {
-      for (let at = assigned.length - 1; at >= 0; at--) pending.push(assigned[at] as ChildNode);
-      return;
-    }
-    const from = shadowRootOf(parent) ?? parent;
-    for (
-      let child = nodeProperty(from, "lastChild");
-      child;
-      child = nodeProperty(child, "previousSibling")
-    )
-      pending.push(child);
-  };
-  enqueue(root);
+  enqueueFlat(root, pending);
   while (pending.length > 0 && text.length <= limit) {
     const node = pending.pop();
     if (node === undefined) {
@@ -507,9 +487,33 @@ export function renderedText(
       text += separator;
       pending.push(undefined);
     }
-    enqueue(element);
+    enqueueFlat(element, pending);
   }
   return text;
+}
+
+/**
+ * Puts the children of `parent` on the stack `pending`, the first on top, in the flat tree,
+ * as it renders: a host's shadow tree instead of its children, and a slot's assigned nodes
+ * instead of its fallback content (ADR 0070).
+ */
+export function enqueueFlat(parent: Element, pending: (ChildNode | undefined)[]): void {
+  // `parent` is an element already: only its name is read.
+  const assigned =
+    elementProperty(parent, "localName") === "slot" && isHtmlNamespace(parent)
+      ? (parent as HTMLSlotElement).assignedNodes()
+      : [];
+  if (assigned.length > 0) {
+    for (let at = assigned.length - 1; at >= 0; at--) pending.push(assigned[at] as ChildNode);
+    return;
+  }
+  const from = shadowRootOf(parent) ?? parent;
+  for (
+    let child = nodeProperty(from, "lastChild");
+    child;
+    child = nodeProperty(child, "previousSibling")
+  )
+    pending.push(child);
 }
 
 /**

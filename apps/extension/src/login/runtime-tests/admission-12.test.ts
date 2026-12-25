@@ -298,13 +298,17 @@ describe("production login document admission", () => {
           "login.username",
         ]);
       });
-      it("leaves out a script button that names one and sends the page (#2215)", async () => {
+      it("leaves out a script button that names one and names a field by its hash (#2215, #2349)", async () => {
+        const hash = { by: "name", value: "3916ff4d79dadc05".repeat(3) };
+        const form = { by: "password-form-field", value: "password", button: "Log in" };
         const shown = page("/signin", [
           { id: "c1", role: "button", target: { by: "text", value: "Taro.Yamada" } },
-          { id: "c2", role: "password", target: target("password") },
+          { id: "c2", role: "password", target: { ...form, text: "Hi Taro.Yamada" } },
           { id: "c3", role: "button", target: { by: "text", value: "Log in" } },
         ]);
-        fake.state.extracted = { login: { ...shown, aside: ["c1", "c3"] } };
+        fake.state.extracted = {
+          login: { ...shown, aside: ["c1", { id: "c2", target: hash }, "c3"] },
+        };
         const service = generation();
         const h = harness(unsaved, {
           allowedOrigins: [],
@@ -321,7 +325,8 @@ describe("production login document admission", () => {
         await vi.waitFor(() => expect(service.generate).toHaveBeenCalled());
         const sent = service.generate.mock.calls[0]![0];
         expect(sent.observation.candidates.map(({ id }) => id)).toEqual(["c2", "c3"]);
-        expect(JSON.stringify(sent)).not.toContain("aside");
+        expect(sent.observation.candidates[0]!.target).toEqual(hash);
+        expect(JSON.stringify(sent)).not.toMatch(/aside|taro/iu);
       });
       it.each([
         ["a username that cannot be read", "username-unread", new Error("locked")],

@@ -2,7 +2,7 @@ import type { ObservedCandidate } from "@pateat/contracts";
 import { closestAcross } from "../page/shadow";
 import { scriptControls } from "../page/text";
 import { presence } from "../page/presence";
-import { chromeSelector } from "../page/account-list";
+import { chromeSelector } from "../page/landmarks";
 
 export const maxCandidates = 48;
 

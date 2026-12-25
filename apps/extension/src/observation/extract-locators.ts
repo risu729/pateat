@@ -125,12 +125,36 @@ const libraryId = /^mantine-/u;
  */
 const emberId = /(?:^|[^0-9A-Za-z])ember\d+(?![0-9A-Za-z])/u;
 
+/** A run of 32 or more hexadecimal digits, as a hash, a nonce or a UUID without dashes is. */
+const hexRun = /[0-9a-f]{32,}/giu;
+const uuid = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/iu;
+
 /**
- * True for an ID another load may change: `randomId`, a `libraryId` prefix or an Ember
- * ID (`emberId`).
+ * True for an attribute value that holds a UUID or a `hexRun` with both a digit and a
+ * letter: Bic Camera's sign-in page gives its two fields new `name`s of 40 or 64 digits on
+ * every load (#2349, 2026-12-25). A form builder may also key a field by such a value for
+ * good (Sitecore's `fxb.<UUID>.Fields[<UUID>].Value`), and its length does not tell the two
+ * apart, so it is only demoted. Base64-like tokens are left out: their shape is too close to
+ * that of a stable name such as ASP.NET's `ctl00$ContentPlaceHolder1$txtUserId`.
+ */
+const hashValue = (value: string) =>
+  uuid.test(value) ||
+  (value.match(hexRun) ?? []).some((run) => /\d/u.test(run) && /[a-f]/iu.test(run));
+
+/**
+ * True for an ID another load may change: `randomId`, a `libraryId` prefix, an Ember ID
+ * (`emberId`) or a `hashValue`.
  */
 export const changingId = (value: string) =>
-  libraryId.test(value) || emberId.test(value) || randomId(value);
+  libraryId.test(value) || emberId.test(value) || randomId(value) || hashValue(value);
+
+/**
+ * True for an attribute's value that another load may change: an `id` that is a
+ * `changingId`, or a `name` or test attribute that is a `hashValue`, since a site writes
+ * these itself and one such as `oauth2login` is stable.
+ */
+export const changingValue = (attribute: string, value: string) =>
+  attribute === "id" ? changingId(value) : hashValue(value);
 
 /**
  * An ID shaped like a render counter: lower-case words joined by `-` or `_`, ending in up
@@ -230,7 +254,8 @@ function namesOnly(
  * React's `useId` generated is not used, as another page gives it to another element. One
  * that another load may change (`changingId`) is used only when no other locator is
  * unique, as it may as well be stable, and never with `lasting`, which a signed-in
- * marker needs, since it must match on every later visit. One shaped like a render
+ * marker needs, since it must match on every later visit. So is any other attribute's value
+ * that holds a hash or UUID (`changingValue`). An ID shaped like a render
  * counter (`counterId`) gives way to a unique `name` and `autocomplete` token, and is
  * used otherwise, as it may be stable too. A
  * script link's text must also name no native button, shown or not, which the executor
@@ -254,7 +279,10 @@ function namesOnly(
  * by its accessible name (`buttonNameTarget`), before an ID another load may change, as a
  * field's visible name is. With `formText`, a native button that nothing else names, not
  * even inside its shadow hosts (`chainedTarget`), is located by its text within the
- * sign-in form (`passwordFormTextTarget`), still before such an ID.
+ * sign-in form (`passwordFormTextTarget`), still before such an ID. A field that nothing else
+ * names is located by its place in the sign-in form, as `formField` reads it
+ * (`passwordFormFieldTarget`), before a `hashValue` but after any other such ID, which may as
+ * well be stable.
  */
 export function locate(
   element: Element,
@@ -269,6 +297,7 @@ export function locate(
     hidden = false,
     names = false,
     formText = false,
+    formField,
     paths,
   }: {
     redactAttributes?: boolean;
@@ -280,6 +309,7 @@ export function locate(
     hidden?: boolean;
     names?: boolean;
     formText?: boolean;
+    formField?: (() => LoginTarget | undefined) | undefined;
     paths?: ReadonlySet<string>;
   } = {},
 ): LoginMarkerTarget | undefined {
@@ -300,8 +330,8 @@ export function locate(
       counter = target;
       continue;
     }
-    if (attribute !== "id" || !changingId(value)) return target;
-    if (!lasting) demoted = target;
+    if (!changingValue(attribute, value)) return target;
+    if (!lasting) demoted ??= target;
   }
   if (counter) return autocompleteTarget(element, index, hidden) ?? counter;
   return (
@@ -310,6 +340,7 @@ export function locate(
     (names ? buttonNameTarget(element, index) : undefined) ??
     chainedTarget(element, { redactAttributes, tokens, labels, hidden }) ??
     (formText ? passwordFormTextTarget(element) : undefined) ??
+    (!demoted || hashValue(demoted.value) ? formField?.() : undefined) ??
     demoted
   );
 }
@@ -380,7 +411,8 @@ function hostNames(
   const names = locators.flatMap(([by, attribute]) => {
     const value = host.getAttribute(attribute);
     if (value === null) return [];
-    if (attribute === "id" && (generatedId.test(value) || changingId(value))) return [];
+    if ((attribute === "id" && generatedId.test(value)) || changingValue(attribute, value))
+      return [];
     if ((redactAttributes || tokens) && tokenSegment(value)) return [];
     if (redactAttributes && observedText(value) !== value) return [];
     const name = { by, value };
@@ -412,9 +444,10 @@ function innerTargets(
   for (const [by, attribute] of locatorsOf(element)) {
     const value = element.getAttribute(attribute);
     if (value === null) continue;
-    // An ID another load may change is never looked for inside hosts: the element keeps
+    // A value another load may change is never looked for inside hosts: the element keeps
     // it as `locate`'s demoted locator instead.
-    if (attribute === "id" && (generatedId.test(value) || changingId(value))) continue;
+    if ((attribute === "id" && generatedId.test(value)) || changingValue(attribute, value))
+      continue;
     if ((redactAttributes || tokens) && tokenSegment(value)) continue;
     if (redactAttributes && observedText(value) !== value) continue;
     // A counter-shaped ID comes after the other attributes and a login `autocomplete`

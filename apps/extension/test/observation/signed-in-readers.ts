@@ -1,5 +1,6 @@
 import type { LoginObservation } from "@pateat/contracts";
 import { describe, expect, it } from "vitest";
+import { extractSignedInObservation } from "../../src/observation/extract";
 import type { SignedInObservationTestContext } from "./context";
 
 export function registerSignedInReaders({
@@ -142,6 +143,47 @@ export function registerSignedInReaders({
       { by: "href", value: "/mypage" },
       { by: "id", value: "mantine-v0zmrhrmb" },
     ]);
+  });
+
+  it("locates by its sign-in form only a field the recipe locates so (ADR 0037)", () => {
+    const known = { by: "password-form-field", value: "password", button: "次へ" } as const;
+    const account = { ...known, value: "account", text: "会員番号" } as const;
+    const form = (field: string, button = "次へ") =>
+      page(`<form><p>${field}</p><button id="go">${button}</button></form>`);
+    const located = () => {
+      const result = extractSignedInObservation(document, [account, known]);
+      if (!result.ok) throw new Error(result.reason);
+      expect(result.observation.complete).toBe(true);
+      return result.observation.candidates[0]!.target;
+    };
+    // The recipe's own sign-in form, so the service sees that the page still shows it.
+    const field = `<input id="${"a1b2c3d4e5f6".repeat(3)}" type="password">`;
+    form(field);
+    expect(located()).toEqual(known);
+    // An ID that may as well be stable, by which a handler may fill the field, comes first,
+    // as does any other secret's.
+    const own = { by: "id", value: "x-4p5f7ku4o" };
+    const secret = `<input id="${own.value}" type="password">`;
+    for (const text of ["", "セキュリティコード", "暗証番号", "秘密の質問の答え"]) {
+      form(`${text} ${secret}`);
+      expect(located(), text).toEqual(own);
+    }
+    // A failed sign-in changes the form's words.
+    for (const [text, button] of [
+      [`<b role="alert">パスワードが違います</b>`, "次へ"],
+      ["", "もう一度"],
+    ]) {
+      form(`${text}${field}`, button);
+      expect(located(), text).toEqual(known);
+    }
+    // A PIN is not the recipe's field, and nothing names it, as with no such recipe.
+    const complete = { observation: { complete: true } };
+    form(field.replace("<input", `<input maxlength="4"`));
+    expect(extractSignedInObservation(document, [account, known])).not.toMatchObject(complete);
+    form(field);
+    expect(extractSignedInObservation(document)).not.toMatchObject(complete);
+    form(`会員番号 <input><span>${field}</span>`);
+    expect(located()).toEqual(account);
   });
 
   it("names a marker only by a value no hidden copy shares (ADR 0037 amendment of 2026-10-22)", () => {

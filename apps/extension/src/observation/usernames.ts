@@ -3,6 +3,7 @@ import * as v from "valibot";
 import { foldName, latinEdge, latinWord, namePattern } from "../page/account-list";
 import { minUsernameLength } from "../page/sign-in-state";
 import { bounded, maxHeaderText, maxText, observedText, withoutNumbers } from "./extract";
+import type { Aside } from "./extract-types";
 
 /** The placeholders observed text already shows in place of private parts. */
 const placeholders = /\[(?:email|masked|number|account)\]/gu;
@@ -113,7 +114,8 @@ export function pathShowsUsername(path: string, usernames: readonly string[]): b
  * submit. One of `aside`, the script buttons outside every form that the extractor
  * describes only as named by their text, is left out while another button outside every
  * form stays: such a control, as a chip with the account's name above the password, was
- * not described before either. A page with a path segment that holds a username is refused too, read in
+ * not described before either. A field of `aside` is named by the other locator that comes with
+ * it there. A page with a path segment that holds a username is refused too, read in
  * `rawPath`, the page's path before its token-like segments were replaced (ADR 0039), as
  * well as in the observation's own path.
  */
@@ -121,7 +123,7 @@ export function withoutUsernames(
   observation: LoginObservation,
   usernames: readonly string[],
   rawPath: string = observation.path,
-  aside: readonly string[] = [],
+  aside: readonly Aside[] = [],
 ): HiddenUsernames {
   const forms = usernames.filter(lookedFor).flatMap(shownForms);
   const source = namePattern(forms);
@@ -147,15 +149,26 @@ export function withoutUsernames(
       .map((candidate) => candidate.group),
   );
   const locatorShows = ({ target }: LoginObservation["candidates"][number]) =>
-    (target.by !== "autocomplete" && shows(target.value)) ||
+    // A field located by its sign-in form carries the page's words apart from its value (ADR
+    // 0037 amendment of 2026-12-25).
+    (target.by === "password-form-field"
+      ? shows(target.button) || shows(target.text ?? "")
+      : target.by !== "autocomplete" && shows(target.value)) ||
     // A host a locator looks inside (ADR 0070) may carry the username as well.
     ("within" in target ? (target.within ?? []) : []).some((host) => shows(host.value));
-  const formlessButtons = observation.candidates.filter(
+  const others = new Map(
+    aside.flatMap((entry) => (typeof entry === "string" ? [] : [[entry.id, entry.target]])),
+  );
+  const observed = observation.candidates.map((candidate) => {
+    const target = locatorShows(candidate) ? others.get(candidate.id) : undefined;
+    return target ? { ...candidate, target } : candidate;
+  });
+  const formlessButtons = observed.filter(
     (candidate) => candidate.role === "button" && candidate.group === undefined,
   );
   const besideAside = formlessButtons.some((candidate) => !locatorShows(candidate));
   const candidates: LoginObservation["candidates"] = [];
-  for (const candidate of observation.candidates) {
+  for (const candidate of observed) {
     const { label, placeholder, description } = candidate;
     if (locatorShows(candidate)) {
       if (

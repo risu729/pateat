@@ -13,6 +13,7 @@ import {
   START_TRIES,
   START_TRY_WINDOW_MS,
 } from "../wire";
+import type { Aside } from "../../observation/extract-types";
 import { observedPath } from "../../observation/path";
 import {
   type LiveDocument,
@@ -145,7 +146,7 @@ export async function generateFor(
   let sent = false;
   try {
     let observation: LoginObservation | undefined;
-    let aside: readonly string[] = [];
+    let aside: readonly Aside[] = [];
     let codeSent = false;
     // A page that renders its form in steps or fades it in may offer itself before the
     // form is whole or opaque, so a page that cannot be described yet is read again

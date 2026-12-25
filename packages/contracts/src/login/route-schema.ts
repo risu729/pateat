@@ -4,6 +4,7 @@ import {
   path,
   loginTargetSchema,
   loginFieldTargetSchema,
+  fillsLonePassword,
   sameLoginTarget,
   unique,
   loginStepSchema,
@@ -690,6 +691,30 @@ const routeRules: readonly (readonly [(recipe: RouteBody) => boolean, string])[]
         ...(recipe.handlers ?? []).flatMap(handlerTargets),
       ].some((target) => target.by === "password-form-text"),
     "Only a click step is named by its text within the sign-in form",
+  ],
+  // A field named by its place in the sign-in form is only ever a route step's: a fill, or a
+  // wait for or check of the field, never a click (`loginStepSchema`); or an element a
+  // signed-in marker needs gone (ADR 0037 amendment of 2026-12-25).
+  [
+    (recipe) =>
+      ![
+        ...(recipe.passkey ? [recipe.passkey.target] : []),
+        ...(recipe.sent ? [recipe.sent.target] : []),
+        ...(recipe.completion ?? []).map((marker) => marker.target),
+        ...(recipe.rejection ? [recipe.rejection] : []),
+        ...(recipe.accountSwitch ? [recipe.accountSwitch] : []),
+        ...(recipe.handlers ?? []).flatMap(handlerTargets),
+      ].some((target) => target.by === "password-form-field"),
+    "Only a route's own field is named by its place in the sign-in form",
+  ],
+  // Nor does a login start at a password input so named alone: a re-check page of the path may
+  // show the same.
+  [
+    (recipe) =>
+      variantsOf(recipe).every(
+        ({ steps: [first] }) => first?.kind !== "fill" || !fillsLonePassword(first),
+      ),
+    "A route never starts at a password input named by its place in the form alone",
   ],
   // A split code's boxes are only ever a `totp` or `sent-code` handler's code field (ADR
   // 0027 amendment of 2026-12-25).

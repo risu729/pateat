@@ -30,7 +30,14 @@ import {
   presenceMiss,
   visible,
 } from "./extract-controls";
-import { generatedId, changingId, counterId, type LocatorIndex, locate } from "./extract-locators";
+import {
+  generatedId,
+  changingId,
+  changingValue,
+  counterId,
+  type LocatorIndex,
+  locate,
+} from "./extract-locators";
 import { uncutText } from "./extract-text";
 import { fieldDescription, fieldLabel, actionLabel } from "./extract-labels";
 import type { Draft, Found, Keypad, Keypads } from "./extract-types";
@@ -384,7 +391,8 @@ function keypadTarget(
     ] as const) {
       const value = node.getAttribute(attribute);
       if (value === null) continue;
-      if (attribute === "id" && (generatedId.test(value) || changingId(value))) continue;
+      if ((attribute === "id" && generatedId.test(value)) || changingValue(attribute, value))
+        continue;
       if (tokens && tokenSegment(value)) continue;
       const target = { by, value };
       if (v.is(loginKeypadTargetSchema, target) && index.get(attribute)!.get(value) === 1)
