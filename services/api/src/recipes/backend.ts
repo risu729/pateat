@@ -235,7 +235,9 @@ export function d1Backend(
             setWhere: sql`${inArray(pageJudgements.verdict, ["partial", "optional"])} or (${inArray(
               pageJudgements.verdict,
               ["challenge", "unclear"],
-            )} and ${pageJudgements.inputs} is not ${inputs})`,
+            )} and ${pageJudgements.inputs} is not ${inputs}) or (${pageJudgements.verdict} is null and ${
+              pageJudgements.judgedAt
+            } < ${stale.unanswered})`,
           }),
         db
           .delete(pageJudgements)
@@ -252,7 +254,8 @@ export function d1Backend(
           ),
       ]);
       // An insert, or a retaken `partial` or `optional` row or a `challenge` or `unclear`
-      // one of other inputs; none while another request's row is there.
+      // one of other inputs, or one a failed request left; none while another request's row
+      // is there.
       return taken.meta.changes === 1;
     },
     keepVerdict: async (key, verdict, inputs) => {

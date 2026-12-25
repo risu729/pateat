@@ -3241,7 +3241,8 @@ app's, a sent one, or neither;
 [ADR 0029 amendment](adr/0029-local-sign-in-state.md#amendment-a-judgement-for-each-code-source-of-a-path-2026-11-17)),
 ends it `challenge`. Anything else, including the service's `judged-rejected`
 for a path judged `rejected` before, its `judgement-unanswered` for a path whose
-earlier request has no verdict, and a page that was not sent, leaves it unknown.
+request of the last ten minutes has no verdict, and a page that was not sent,
+leaves it unknown.
 A login that stops before its item's missing password
 ([ADR 0036](adr/0036-passkey-after-the-identifier.md)) never reads the username
 in the header or navigation (E2), after its steps, while watched or on a move to

@@ -4,7 +4,7 @@ import {
   type LoginObservation,
   type StoredLoginRecipe,
 } from "@pateat/contracts";
-import { JUDGEMENTS_PER_RECIPE_DAY } from "@pateat/generation";
+import { ATTEMPT_WINDOW_MS, JUDGEMENTS_PER_RECIPE_DAY } from "@pateat/generation";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import {
   createDeviceGeneration,
@@ -160,6 +160,23 @@ describe("a device's judge requests of a UTC day", () => {
   });
   afterEach(() => {
     clock.mockRestore();
+  });
+
+  it("judges a page whose request failed again ten minutes later", async () => {
+    // ADR 0029 amendment of 2026-12-25 (#2292).
+    const { start, send } = await setup();
+    const device = start();
+    // No reply is queued, so the model call fails.
+    expect(await device.judge([])).not.toMatchObject({ status: "challenge" });
+    const sent = send.mock.calls.length;
+    const unanswered = { version: 1, status: "unavailable", reason: "judgement-unanswered" };
+    expect(await device.judge("challenge")).toEqual(unanswered);
+    clock.mockReturnValue(MIDNIGHT + DAY_MS / 2 + ATTEMPT_WINDOW_MS);
+    expect(await device.judge("challenge")).toEqual(unanswered);
+    expect(send).toHaveBeenCalledTimes(sent);
+    clock.mockReturnValue(MIDNIGHT + DAY_MS / 2 + ATTEMPT_WINDOW_MS + 1);
+    expect(await device.judge("challenge")).toEqual({ version: 1, status: "challenge" });
+    expect(send).toHaveBeenCalledTimes(sent + 1);
   });
 
   it.each<{ label: string; reply: Reply; request: (index: number) => Partial<CompletionRequest> }>([

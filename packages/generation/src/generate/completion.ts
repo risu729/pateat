@@ -64,7 +64,14 @@ import {
   modelCall,
   answerable,
 } from "./responses";
-import { addressOnlyVersion, judgementQuota, utcDayStart, staleHead } from "./policy";
+import {
+  addressOnlyVersion,
+  ATTEMPT_WINDOW_MS,
+  judgementFailed,
+  judgementQuota,
+  utcDayStart,
+  staleHead,
+} from "./policy";
 import { routeOf, runsBranch, stored, markWritten, writeJudged } from "./layout";
 import { onStartPath } from "./start-alias";
 
@@ -334,14 +341,17 @@ export async function judgeCompletion(
    * step with an input, as EPOS Net's puzzle and its card security code page share one
    * path (ADR 0029 amendment of 2026-11-11). A page judged afresh (`rejudge`) is answered
    * by no kept judgement (ADR 0029 amendment of 2026-12-10), and one of `addressOnly` only
-   * by a `challenge` kept for such a page (amendment of 2026-12-24).
+   * by a `challenge` kept for such a page (amendment of 2026-12-24). A row whose request
+   * failed answers only for ten minutes (`judgementFailed`), then the page is judged again.
    */
   const inputs = await judgedInputs(observation, stop);
   const judgedAnswer = (
     judged: KeptJudgement | undefined,
+    now: number,
   ): GenerationUnavailableReason | undefined => {
     if (
       !judged ||
+      judgementFailed(judged, now) ||
       (judged.verdict === "partial" && !partial) ||
       judged.verdict === "optional" ||
       ((judged.verdict === "challenge" || judged.verdict === "unclear") && judged.inputs !== inputs)
@@ -362,7 +372,7 @@ export async function judgeCompletion(
    * until the new verdict is written the row has none, so a request that ends without one
    * puts it back with its earlier inputs. An undecided answer on a retaken `challenge`
    * keeps `challenge`: the page was a step the person takes, and a row left without a
-   * verdict, or `unclear`, would never be judged again for the revision.
+   * verdict for ten minutes, or `unclear`, would stand in for it.
    */
   let retaken: "challenge" | "unclear" | undefined;
   let kept: KeptJudgement | undefined;
@@ -386,11 +396,11 @@ export async function judgeCompletion(
    * whose day filled since the request began is answered as without the flag: a marker
    * shown stops it, then its kept row answers.
    */
-  const spent = async (): Promise<GenerationUnavailableReason> => {
+  const spent = async (now: number): Promise<GenerationUnavailableReason> => {
     if (!rejudge) return "judgement-limit";
     if (shown(markers)) return "not-judgeable";
     kept = await backend.judgement(judgedPage);
-    return judgedAnswer(kept) ?? "judgement-limit";
+    return judgedAnswer(kept, now) ?? "judgement-limit";
   };
   const judging = backend.call({
     ...logged(loginPaths),
@@ -405,12 +415,13 @@ export async function judgeCompletion(
       if (stale) return stale;
       if (!rejudge) {
         kept = await backend.judgement(judgedPage);
-        const judged = judgedAnswer(kept);
+        const judged = judgedAnswer(kept, now);
         if (judged) return judged;
       }
-      return (await quota.hasRoom(now)) ? undefined : spent();
+      return (await quota.hasRoom(now)) ? undefined : spent(now);
     },
-    beforeDeviceCall: async (now) => ((await quota.reserveDeviceCall(now)) ? undefined : spent()),
+    beforeDeviceCall: async (now) =>
+      (await quota.reserveDeviceCall(now)) ? undefined : spent(now),
     // A request the role refuses before sending counts nothing and takes no row, as a
     // generation attempt does (ADR 0027). The request is counted first: one that then finds
     // the page's row taken stays counted, so the day never holds more than its limit. A
@@ -421,7 +432,7 @@ export async function judgeCompletion(
     // (ADR 0018): it answers as that row does. A page judged afresh (`rejudge`)
     // takes no row.
     beforeSend: async (now) => {
-      if (!(await quota.reserveSend(now))) return spent();
+      if (!(await quota.reserveSend(now))) return spent(now);
       if (rejudge) return undefined;
       if (
         await backend.recordJudgement(
@@ -429,6 +440,7 @@ export async function judgeCompletion(
           now,
           {
             expired: utcDayStart(now),
+            unanswered: now - ATTEMPT_WINDOW_MS,
             versions: [usualVersion, stopVersion, besideVersion, addressOnlyVersion(usualVersion)],
           },
           inputs,
@@ -438,7 +450,7 @@ export async function judgeCompletion(
           kept?.verdict === "challenge" || kept?.verdict === "unclear" ? kept.verdict : undefined;
         return undefined;
       }
-      return judgedAnswer(await backend.judgement(judgedPage)) ?? "judgement-unanswered";
+      return judgedAnswer(await backend.judgement(judgedPage), now) ?? "judgement-unanswered";
     },
     invoke: (model) =>
       createCompletionJudge({ model, ...roleConfig })({

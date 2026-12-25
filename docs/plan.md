@@ -224,7 +224,8 @@ files rather than in this repository.
   unknown at 21:16:51 UTC), a sign of another sign-in step the judge does not
   decide goes to the person, and no sign and no evidence asks the judge once and
   completes when it cannot decide, never on a path judged `challenge` or
-  `rejected` before or whose earlier request has no verdict (local tests only).
+  `rejected` before or whose request of the last ten minutes has no verdict
+  (local tests only).
   The judged page also carries its header and navigation text (`headerText`, up
   to 1,000 characters, local tests only). The title, headings and each
   candidate's label, placeholder and description are cut at 120 characters once
