@@ -1,3 +1,4 @@
+import { codeWords } from "../code-step";
 import { fillRoles, SPLIT_CODE_LENGTH, type ObservedCandidate, isCodeField } from "./candidate";
 
 /**
@@ -61,8 +62,8 @@ export const splitCodeLength = (inputs: readonly ObservedCandidate[]): number =>
  * code field's do. Else the page's only tel input the judge may name a code field
  * ({@link judgedCodeInput}), whatever text inputs it shows, as Zenn's
  * `<input type="tel" placeholder="1234-5678">` (ADR 0092 amendment of 2026-12-18): its
- * texts are carried too, while a text input's are not, as a page's only text input is as
- * often a search box. Undefined on a page with none of these.
+ * texts are carried too, while of a text input's only one that states that a code was sent
+ * is ({@link soleJudgedInput}), as a page's only text input is as often a search box. Undefined on a page with none of these.
  */
 export function firstCodeField(page: {
   candidates: ObservedCandidate[];
@@ -119,6 +120,29 @@ export function judgedCodeInput(candidate: ObservedCandidate): boolean {
       candidate.inputMode === "numeric") &&
     (candidate.maxLength === undefined || (candidate.maxLength >= 6 && candidate.maxLength <= 10))
   );
+}
+
+/** Labels of a one-time code beyond {@link codeWords}, which a card's or an order's may be too. */
+const codeLabel =
+  /\b(?:security\s+codes?|passcodes?)\b|セキュリティ\s*コード|確認\s*番号|認証\s*キー/iu;
+
+/**
+ * The page's only input that {@link judgedCodeInput} takes, or the only one of several whose
+ * label or placeholder names a one-time code, as 国立国会図書館サーチ's 「認証コード」 beside
+ * its header's search box; else undefined, as on a page with a search box and a name field.
+ */
+export function soleJudgedInput(page: {
+  candidates: ObservedCandidate[];
+}): ObservedCandidate | undefined {
+  const judged = page.candidates.filter(judgedCodeInput);
+  if (judged.length === 1) return judged[0];
+  const named = judged.filter(({ label, placeholder }) => {
+    const text = `${label ?? ""} ${placeholder ?? ""}`
+      .normalize("NFKC")
+      .replaceAll(/[^\p{L}\p{N}]+/gu, " ");
+    return codeWords.test(text) || codeLabel.test(text);
+  });
+  return named.length === 1 ? named[0] : undefined;
 }
 
 /**

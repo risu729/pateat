@@ -7,7 +7,7 @@ import {
   type ObservedCandidate,
   isCodeField,
 } from "./candidate";
-import { firstCodeField } from "./code-fields";
+import { firstCodeField, soleJudgedInput } from "./code-fields";
 import * as v from "valibot";
 
 /** The header and navigation text of a signed-in page (ADR 0029), up to 1,000 characters. */
@@ -63,7 +63,8 @@ export const pageObservationSchema = v.pipe(
     /**
      * Up to three short texts a signed-in page shows near its first code field, redacted
      * as the rest of that page, for the judge to tell where the code comes from (ADR
-     * 0027); no other page carries it.
+     * 0027); no other page carries it, but one whose only input the judge may name a code
+     * field carries a sentence that states that a code was sent (`codeSentStatement`).
      */
     nearCode: v.optional(v.pipe(v.array(observedText), v.minLength(1), v.maxLength(3))),
     /**
@@ -102,7 +103,9 @@ export const pageObservationSchema = v.pipe(
   ),
   v.check(
     (observation) =>
-      observation.nearCode === undefined || firstCodeField(observation) !== undefined,
+      observation.nearCode === undefined ||
+      firstCodeField(observation) !== undefined ||
+      soleJudgedInput(observation) !== undefined,
     "Text near a code field needs a code field",
   ),
   v.check(

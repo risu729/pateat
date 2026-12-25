@@ -89,7 +89,8 @@ function mayBeSignIn(input: HTMLInputElement): boolean {
  * segment that may carry a token is sent as `REDACTED_PATH_SEGMENT` (`observedPath`). A
  * page with a code field also carries up to three texts near the first one
  * (`nearCodeTexts`), and a page without one up to three texts near its buttons
- * (`nearButtonTexts`), hidden as the rest of the page. While a modal dialog is open, the
+ * (`nearButtonTexts`) and, beside its only plain text input, a sentence that states that a
+ * code was sent, hidden as the rest of the page. While a modal dialog is open, the
  * page behind it that the modal's script marked `aria-hidden` or `inert` is read as
  * shown (`readBehindModal`), and the modal's controls rank right after the header's.
  */
