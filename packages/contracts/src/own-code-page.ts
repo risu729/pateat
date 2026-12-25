@@ -180,10 +180,11 @@ function otherPurposeIn(sentence: string, names: readonly string[]): boolean {
   for (const lead of english.matchAll(enPurpose)) {
     const [phrase] = english.slice(lead.index + lead[0].length).split(/[.,:;|]/u);
     if (/^to$/iu.test(lead[1]!) && enPlace.test(phrase!)) continue;
+    const rest = phrase!.search(enRest);
+    const purpose = rest === -1 ? phrase! : phrase!.slice(0, rest);
     const words =
-      phrase!
-        .replace(enRest, "")
-        .replaceAll(enNew, "")
+      purpose
+        .replaceAll(enNew, " ")
         .toLowerCase()
         .match(/\p{L}+/gu) ?? [];
     if (words.some((word) => !enSignInPurpose.has(word))) return true;
