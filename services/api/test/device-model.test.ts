@@ -329,14 +329,23 @@ describe("model calls a paired device makes with its own key (ADR 0040)", () => 
     expect(await logOf(device.ownerId)).toEqual([]);
   });
 
-  it("logs a call the device's time limit ended as a timeout", async () => {
+  it("has the device make a call its time limit ended once more, then logs both", async () => {
     const device = await owner();
     const call = modelCall(await generate(device, []));
-    const answer = await generate(device, [
-      { kind: "timeout", request: await deviceModelRequestHash(call.body) },
-    ]);
-    expect(answer).toEqual({ version: 1, status: "failed", error: "timeout" });
+    const timeout = {
+      kind: "timeout" as const,
+      request: await deviceModelRequestHash(call.body),
+    };
+    const again = modelCall(await generate(device, [timeout]));
+    expect(again).toMatchObject({ index: 1, body: call.body });
+    expect(await logOf(device.ownerId)).toEqual([]);
+    expect(await generate(device, [timeout, timeout])).toEqual({
+      version: 1,
+      status: "failed",
+      error: "timeout",
+    });
     expect((await logOf(device.ownerId)).map((row) => [row.source, row.outcome])).toEqual([
+      ["device", "timeout"],
       ["device", "timeout"],
     ]);
   });

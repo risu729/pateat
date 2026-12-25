@@ -10,7 +10,9 @@ credentials instead of one operator key. Amended by
 [ADR 0040](0040-running-without-the-service.md): a device may hold its own key
 and make the calls itself. Amended by
 [ADR 0083](0083-clef-first-for-sign-in-forms.md): Clef answers a sign-in form
-first, and Claude answers when Clef abstains.
+first, and Claude answers when Clef abstains. Amended on 2026-12-25 (by an
+agent): a call at the standard speed that times out is made once more; see
+[the amendment below](#amendment-2026-12-25-a-second-call-after-a-timeout).
 
 Date: 2026-10-10
 
@@ -68,8 +70,10 @@ with `experimental_decide`.
   `claude-sonnet-5-5` at `low` after a refusal (`DEFAULT_MODEL_CONFIG`). A
   choice in fast mode whose call fails `rate-limited`, `provider-error` or
   `timeout` asks the same model at the standard speed; a refusal skips that and
-  asks the next choice, and any other failure ends the request. Each call is
-  logged with its model, `effort` and `speed`.
+  asks the next choice, and any other failure ends the request, but for a
+  timeout at the standard speed since
+  [2026-12-25](#amendment-2026-12-25-a-second-call-after-a-timeout). Each call
+  is logged with its model, `effort` and `speed`.
 - The page lists the models the Models API returns with the owner's own
   credential, read for each request (a new token exchange, no cache) and never
   needed by a login: only the newest of each `line` by `created_at` (and, while
@@ -167,3 +171,44 @@ is an owner decision on that evidence.
   generation covers the initial path.
 - Calling the Anthropic SDK directly instead of the AI SDK provider: would
   bypass the harness's existing structured-output and outcome handling.
+
+## Amendment 2026-12-25: a second call after a timeout
+
+**Problem.** On 2026-12-25 at 12:38 UTC Vercel took the mailed code that Pateat
+typed and then asked for the authenticator app's code
+([#2292](https://github.com/risu729/pateat/issues/2292)). The judgement of that
+page got no answer within its time limit (`judge`, `timeout`, 9.5 s). Nothing
+asked again, so the recipe learned no handler, the code stayed the person's and
+the login ended `challenge` ten minutes later. In the seven days before, it was
+the only timeout beside about 300 calls of the generate, judge and card roles
+that Claude answered, the slowest in 6.0 s.
+
+**Decision** (by an agent). A call at the standard speed that fails `timeout` is
+made once more, to the same model at the same effort. This narrows the rule
+above that any failure but a refusal and a failed fast call ends the request.
+
+- A refusal of the second call asks the next choice, as one of the first does.
+- Only once, and not after a fast call, whose standard call already is the
+  second one. No choice makes more than two calls, as before.
+- Not after a rate limit or a provider's error, which a second call at once
+  would likely meet again.
+- The second call is a call of its own: it checks the spend stops first and is
+  charged and logged as any other. The first one's usage is unknown, so it is
+  charged at its upper bound, about $0.28.
+- A device that makes the calls itself (ADR 0040) follows the same rule. A
+  paired one that reaches its own key's spend limit between the two answers
+  `unavailable` to the page, and the service then writes no log row for the
+  first call, as after a refusal; the device has charged it.
+- The page usually waits up to 10 seconds longer, only where it would otherwise
+  have got no answer; longer when the second call is refused and the next choice
+  is asked. A request still fits its 90 seconds, as no choice makes more calls
+  than before.
+- The check of a mail's or message's sender ends sooner than the model's own
+  time limit, so it never makes a second call.
+
+**Rejected.** A longer time limit: the slowest call that succeeded took 6.0 of
+the 10 seconds, so it would only wait longer for one that hangs. Having the
+extension ask again: it would send the page twice and count a second judgement
+for it.
+
+Tested with a synthetic provider.

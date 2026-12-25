@@ -1,4 +1,5 @@
 import {
+  DEVICE_MODEL_TIMEOUT_MS,
   DEVICE_MODEL_URL,
   type CardFormRequest,
   isLoginRecipeDocument,
@@ -7,7 +8,7 @@ import {
   type SavedLoginBinding,
 } from "@pateat/contracts";
 import { CARD_FORM_JUDGEMENTS_PER_DAY, type JudgementKey } from "@pateat/generation";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createDeviceGeneration,
   createDeviceGenerationBackend,
@@ -111,8 +112,8 @@ function clefAnswer(
   };
 }
 
-/** A text answer, a refusal, or an HTTP error status. */
-type Reply = string | number | { refusal: string };
+/** A text answer, a refusal, an HTTP error status, or none within the time limit. */
+type Reply = string | number | { refusal: string } | { timeout: true };
 
 function setup(
   options: {
@@ -120,6 +121,7 @@ function setup(
     /** This device's Cloudflare token for Clef, and how Clef answers: its confidence or a status. */
     clef?: { setting: DeviceClefSetting; confidence?: number; status?: number };
     spend?: DeviceModelSpend;
+    limits?: { dailyUsd: number; monthlyUsd: number };
     replies?: Reply[];
     bindings?: SavedLoginBinding[];
     paired?: boolean;
@@ -156,6 +158,10 @@ function setup(
     const reply = replies.shift();
     if (reply === undefined) throw new Error("No synthetic reply queued");
     await options.during?.();
+    if (typeof reply === "object" && "timeout" in reply) {
+      vi.advanceTimersByTime(DEVICE_MODEL_TIMEOUT_MS);
+      throw new DOMException("synthetic", "AbortError");
+    }
     if (typeof reply === "number")
       return Response.json(
         { type: "error", error: { type: "api_error", message: "synthetic" } },
@@ -179,7 +185,7 @@ function setup(
   });
   let spend: unknown = options.spend;
   const model = createDeviceModel({
-    limits: async () => ({ dailyUsd: 5, monthlyUsd: 100 }),
+    limits: async () => options.limits ?? { dailyUsd: 5, monthlyUsd: 100 },
     storage: {
       read: async () => ("setting" in options ? options.setting : SETTING),
       write: async () => {},
@@ -661,6 +667,35 @@ describe("the device's model calls (ADR 0040)", () => {
     await recipeOf(generation);
     expect(sent.map((call) => call.model)).toEqual(["claude-opus-5-5", "claude-sonnet-5-5"]);
     expect((record() as { attempts: unknown[] }).attempts).toHaveLength(1);
+  });
+
+  describe("with a call that gets no answer in time", () => {
+    beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
+    afterEach(() => void vi.useRealTimers());
+
+    it("asks the same model once more", async () => {
+      const { generation, sent, record } = setup({ replies: [{ timeout: true }, plan] });
+      await recipeOf(generation);
+      expect(sent.map((call) => call.model)).toEqual(["claude-opus-5-5", "claude-opus-5-5"]);
+      expect((record() as { attempts: unknown[] }).attempts).toHaveLength(1);
+    });
+
+    it("gives up after the second one", async () => {
+      const { generation, sent } = setup({ replies: [{ timeout: true }, { timeout: true }, plan] });
+      const answer = await generation.generateRecipe(DEVICE_GENERATION_ORIGIN, "", request);
+      expect(answer).toMatchObject({ result: { status: "failed", error: "timeout" } });
+      expect(sent).toHaveLength(2);
+    });
+
+    it("asks no second one past the key's spend limit, which the first one reached", async () => {
+      const { generation, sent } = setup({
+        limits: { dailyUsd: 0.2, monthlyUsd: 100 },
+        replies: [{ timeout: true }, plan],
+      });
+      const answer = await generation.generateRecipe(DEVICE_GENERATION_ORIGIN, "", request);
+      expect(answer).toMatchObject({ result: { status: "failed", error: "timeout" } });
+      expect(sent).toHaveLength(1);
+    });
   });
 
   it("answers busy while another request's call runs, and frees the lock after it", async () => {

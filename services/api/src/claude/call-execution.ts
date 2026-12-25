@@ -218,11 +218,13 @@ export async function runCall<T>(
     ]);
     const choices = roleChoices(config, modelRoleOf(call.role), fastFailing);
 
-    // The role's choices in order (owner decision, 2026-10-23 11:31 UTC): a refusal asks
-    // the next choice; fast mode that failed asks the same model at the standard speed; any
-    // other failure ends the request. Each call first checks the spend stops. The calls
-    // depend on each other's outcome, so they run in turn. A `dry` run writes and logs
-    // nothing: it only finds whether the device still has a call to make (ADR 0040).
+    // The role's choices in order (owner decision, 2026-10-23 11:31 UTC): a refusal
+    // asks the next choice; fast mode that failed asks the same model at the standard
+    // speed; a call at the standard speed that timed out is made once more (ADR 0014
+    // amendment of 2026-12-25); any other failure ends the request. Each call first
+    // checks the spend stops. The calls depend on each other's outcome, so they run in
+    // turn. A `dry` run writes and logs nothing: it only finds whether the device still
+    // has a call to make (ADR 0040).
     const run = async (
       dry: boolean,
     ): Promise<Called<T> | Extract<GenerationCallResult<T>, { status: "device-call" }>> => {

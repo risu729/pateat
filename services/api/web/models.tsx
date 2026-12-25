@@ -66,7 +66,8 @@ function withModel(choice: ModelChoice, model: ManageModelOption): ModelChoice {
 /**
  * The owner's model configuration (ADR 0014): for each role, the model, effort and speed
  * to ask first, then the fallbacks asked in order after a refusal. Fast mode that fails
- * asks the same model at the standard speed. Only the Claude page reads or changes it.
+ * asks the same model at the standard speed, and a call there that times out is made once
+ * more. Only the Claude page reads or changes it.
  */
 export function ModelsPanel({ client }: { client: ManageClient }) {
   const queryClient = useQueryClient();
@@ -112,7 +113,8 @@ export function ModelsPanel({ client }: { client: ManageClient }) {
       )}
       <Lines>
         <Line icon={<ListOrdered size={16} aria-hidden />}>
-          A refusal asks the next model in the list; any other failure ends the request
+          A refusal asks the next model in the list; a call that times out is made once more; any
+          other failure ends the request
         </Line>
         <Line icon={<Gauge size={16} aria-hidden />}>
           Fast mode costs more; when it fails, the same model is asked at the standard speed

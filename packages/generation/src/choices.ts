@@ -49,9 +49,15 @@ export function roleChoices(
 /** The failures after which fast mode asks the same model at the standard speed. */
 const FAST_RETRY = new Set(["rate-limited", "provider-error", "timeout"]);
 
-/** A choice's calls in order: fast mode is followed by the same model at the standard speed. */
-export function choiceAttempts(choice: RoleChoice): RoleChoice[] {
-  if (choice.speed !== "fast") return [choice];
+/** A choice to call; `again` asks it a second time, only after its first call timed out. */
+export type RoleAttempt = RoleChoice & { again?: true };
+
+/**
+ * A choice's calls in order: fast mode is followed by the same model at the standard speed,
+ * and the standard speed by itself once more.
+ */
+export function choiceAttempts(choice: RoleChoice): RoleAttempt[] {
+  if (choice.speed !== "fast") return [choice, { ...choice, again: true }];
   const rates = claudeModelRates(choice.modelId);
   return rates === undefined ? [choice] : [choice, { ...choice, rates, speed: "standard" }];
 }
@@ -65,18 +71,20 @@ export const servedModel = (choice: RoleChoice): ServedModel => ({
 
 /**
  * Whether a role asks `attempt` after the call that answered `last` (owner decision,
- * 2026-10-23 11:31 UTC): a refusal asks the next choice, skipping the same model at the
- * standard speed; fast mode that failed asks the same model at the standard speed; any
- * other outcome ends the request.
+ * 2026-10-23 11:31 UTC): a refusal asks the next choice, skipping the same model's further
+ * calls; fast mode that failed asks the same model at the standard speed; any other outcome
+ * ends the request. A call at the standard speed that timed out is made once more (ADR 0014
+ * amendment of 2026-12-25).
  */
 export function nextAttempt(
   last: { outcome: InferenceOutcome<unknown>; served: ServedModel },
-  attempt: RoleChoice,
+  attempt: RoleAttempt,
 ): "ask" | "skip" | "stop" {
   const { outcome, served } = last;
   if (outcome.status !== "failed") return "stop";
   const sameModel = attempt.modelId === served.model;
   if (outcome.error === "refused" && sameModel) return "skip";
+  if (attempt.again) return outcome.error === "timeout" ? "ask" : "stop";
   return outcome.error === "refused" ||
     (served.speed === "fast" && sameModel && FAST_RETRY.has(outcome.error))
     ? "ask"
