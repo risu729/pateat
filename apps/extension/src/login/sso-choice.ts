@@ -25,13 +25,13 @@ import {
   type SsoChooseRequest,
   type SsoResponse,
 } from "./sso-wire";
-import { idpNames, labeledEntry, labelNamesIdp } from "./sso-entry-label";
+import { labeledEntry, labelNamesIdp, signsInWithIdp, type IdpNames } from "./sso-entry-label";
 import {
   candidate,
   candidates,
-  connectionFor,
   hopRefusal,
   identity,
+  mappedIdpNames,
   portable,
   resolveAccount,
   shown,
@@ -334,10 +334,30 @@ export function createSsoChoiceController(options: {
     offer: Offer,
     method: Method,
   ): Promise<UrlEntry | "withdrawn" | "unusable" | undefined> {
-    const { entryCurrent, entryOrigin, entryLearned, entries } = offer.input;
+    const { entries = [], linkIds } = offer.input;
+    const names = mappedIdpNames(offer, selectedOf(method)!.selected);
+    const own = entries.filter((entry) => !linkIds?.has(entry.id));
+    const found = await entryAmong(offer, method, names, own);
+    if (found) return found;
+    // Only a page with no entry of its own for the IdP is looked at for a sign-in link beside
+    // its login form, as JRE POINT's 「JRE IDでログイン」, and never for one that leads to
+    // another service of the IdP, as 「Webメールにログイン」 (ADR 0085, amended 2026-12-25).
+    const links = entries.filter(
+      (entry) => linkIds?.has(entry.id) && signsInWithIdp(entry.label, names),
+    );
+    return links.length ? entryAmong(offer, method, names, links) : undefined;
+  }
+  /** {@link urlEntry}'s rules, in their order, on some of the page's entries. */
+  async function entryAmong(
+    offer: Offer,
+    method: Method,
+    names: IdpNames,
+    entries: { id: string; label: string }[],
+  ): Promise<UrlEntry | "withdrawn" | "unusable" | undefined> {
+    const { entryCurrent, entryOrigin, entryLearned } = offer.input;
     const origin = selectedOf(method)!.selected.origin;
     const matches: { id: string; label: string }[] = [];
-    for (const entry of entryCurrent && entryOrigin ? (entries ?? []) : []) {
+    for (const entry of entryCurrent && entryOrigin ? entries : []) {
       // oxlint-disable-next-line no-await-in-loop -- each entry's evidence is its own
       const present = await entryCurrent?.(entry.id).catch(() => false);
       const same =
@@ -353,7 +373,7 @@ export function createSsoChoiceController(options: {
     // On a broker page no entry names the mapped origin: its provider button submits to
     // the site, which sends the tab on.
     const learned: { id: string; label: string }[] = [];
-    for (const entry of entryCurrent && entryLearned ? (entries ?? []) : []) {
+    for (const entry of entryCurrent && entryLearned ? entries : []) {
       const known =
         // oxlint-disable-next-line no-await-in-loop -- each entry's evidence is its own
         (await entryCurrent?.(entry.id).catch(() => false)) &&
@@ -365,7 +385,7 @@ export function createSsoChoiceController(options: {
     }
     if (learned.length)
       return learned.length === 1 ? { entry: learned[0]!, by: "learned" } : "unusable";
-    return labeled(offer, method);
+    return labeled(offer, method, names, entries);
   }
   /**
    * A first visit, where no entry names the mapped origin and the page learned none: the
@@ -376,27 +396,20 @@ export function createSsoChoiceController(options: {
   async function labeled(
     offer: Offer,
     method: Method,
+    names: IdpNames,
+    entries: { id: string; label: string }[],
   ): Promise<UrlEntry | "withdrawn" | "unusable" | undefined> {
-    const { entryCurrent, entryLabeled, entries, otherLabels } = offer.input;
-    const selected = selectedOf(method)!.selected;
-    const item = connectionFor(offer.saved, selected.account)?.items.find(
-      (entry) => entry.id === selected.account.itemId,
-    );
-    const names = idpNames({
-      origin: selected.origin,
-      pageOrigin: offer.input.document.origin,
-      itemName: item?.label,
-      uris: item?.allowedOrigins ?? [],
-    });
+    const { entryCurrent, entryLabeled, otherLabels } = offer.input;
+    const { selected } = selectedOf(method)!;
     // No label on the page names the IdP: it shows no entry for it.
     if (
-      ![...(entries ?? []).map((entry) => entry.label), ...(otherLabels ?? [])].some((label) =>
+      ![...entries.map((entry) => entry.label), ...(otherLabels ?? [])].some((label) =>
         labelNamesIdp(label, names),
       )
     )
       return undefined;
     const entry =
-      entryCurrent && entryLabeled ? labeledEntry(entries ?? [], names, otherLabels) : undefined;
+      entryCurrent && entryLabeled ? labeledEntry(entries, names, otherLabels) : undefined;
     if (!entry) return "unusable";
     const usable =
       (await entryCurrent?.(entry.id).catch(() => false)) &&

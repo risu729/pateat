@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { idpNames, labeledEntry, labelNamesIdp, labelWords } from "./sso-entry-label";
+import {
+  idpNames,
+  labeledEntry,
+  labelNamesIdp,
+  labelWords,
+  signsInWithIdp,
+} from "./sso-entry-label";
 
 // The four buttons of `flow.idp.hashicorp.com/login` (#1687), as the page shows them.
 const broker = [
@@ -144,5 +150,68 @@ describe("a broker page's entry that names the mapped IdP", () => {
       false,
     );
     expect(labelNamesIdp("Use git", names("https://github.com"))).toBe(false);
+  });
+
+  describe("where Japanese meets Latin letters without a space (#2262)", () => {
+    const jre = idpNames({
+      origin: "https://id.jreast.co.jp",
+      pageOrigin: "https://www.jrepoint.jp",
+      itemName: "JRE ID",
+    });
+    it("picks 「JRE IDでログイン」 for the IdP item called JRE ID", () => {
+      const entries = [
+        { id: "jre", label: "JRE IDでログイン" },
+        { id: "own", label: "ログイン" },
+      ];
+      expect(labeledEntry(entries, jre)?.id).toBe("jre");
+      expect(labelNamesIdp("ＪＲＥ ＩＤでログイン", jre)).toBe(true);
+    });
+    it("reads an IdP item's own name so too", () => {
+      const google = names("https://idp.example", "Googleアカウント");
+      expect(labelNamesIdp("Googleアカウントでログイン", google)).toBe(true);
+      expect(labelNamesIdp("Googleでログイン", google)).toBe(true);
+      expect(labelNamesIdp("LINEアカウントでログイン", google)).toBe(false);
+    });
+    it.each([
+      "JRE POINTでログイン",
+      "IDでログイン",
+      "JRE ID以外でログイン",
+      "JRE IDをお持ちでない方はログイン",
+      "JRE IDへ切替前の方のログイン",
+      "JRE IDをお忘れの方",
+      "JRE IDの新規登録",
+      "JRE IDへの切替はこちら",
+      "JRE IDマイページにログイン",
+    ])("does not take %s for it", (label) => {
+      expect(labelNamesIdp(label, jre)).toBe(false);
+      // Such a label beside the entry keeps nothing from it.
+      const entries = [{ label }, { label: "JRE IDでログイン" }];
+      expect(labeledEntry(entries, jre)).toBe(entries[1]);
+    });
+    it("keeps what it read before", () => {
+      const google = names("https://accounts.google.com", "Google");
+      for (const label of ["パスワードなしで Google でログイン", "Googleでログイン（簡単）"])
+        expect(labelNamesIdp(label, google)).toBe(true);
+    });
+    it.each([
+      ["Googleでログイン", true],
+      ["Googleアカウントでログイン", true],
+      ["Google ログイン", true],
+      ["Googleマップにログイン", false],
+      ["Google以外でログイン", false],
+      ["Webメールにログイン", false],
+    ])("reads whether %s signs in with it: %j", (label, expected) => {
+      expect(signsInWithIdp(label, names("https://accounts.google.com", "Google"))).toBe(expected);
+    });
+    it("names nothing by words for signing in alone", () => {
+      for (const itemName of ["SSOログイン", "IDアカウント"])
+        expect(labelNamesIdp("SSOでログイン", names("https://idp.example", itemName))).toBe(false);
+    });
+    it.each(["JRE IDのパスキーでログイン", "JRE ID 生体認証でログイン"])(
+      "never presses the device sign-in %s",
+      (label) => {
+        expect(labeledEntry([{ label }], jre)).toBeUndefined();
+      },
+    );
   });
 });

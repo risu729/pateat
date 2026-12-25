@@ -9,6 +9,7 @@ type Command = v.InferOutput<typeof commandSchema>;
 const ssoTypes = new Set<string>([
   "login.sso.return",
   "login.sso.inspect",
+  "login.sso.links",
   "login.sso.prepare",
   "login.sso.commit",
   "login.sso.idp",

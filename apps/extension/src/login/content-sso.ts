@@ -7,11 +7,13 @@ import { findTargets } from "../page/targets";
 import { closestAcross, queryAll } from "../page/shadow";
 import { pressPointer } from "../page/pointer-press";
 import { personClick } from "../page/script-url-click";
+import { isPasswordSignIn, isSignInLink, linkContext } from "../page/sign-in-link";
 import {
   extractSignedInObservation,
   extractEntryObservation,
   extractPasskeyObservation,
 } from "../observation/extract";
+import { extractSignInLinks } from "../observation/extract-sign-in-links";
 import { showsSignUp } from "../page/entry";
 import { CONFIRM_TEXT_LETTERS, confirmExtraLetters, oneLine } from "./content-sso-confirm";
 import type {
@@ -19,10 +21,15 @@ import type {
   SsoInspection,
   SsoIdpReading,
   SsoIdpExpectation,
+  SsoLinks,
 } from "./sso-operation-wire";
 
-const unsafe =
-  /(?:\bconsent\b|\bauthori[sz]e\b|\bpermissions?\b|\bgrant\b.*\baccess\b|\bshar(?:e|ing)\b.*\b(?:email|account|data)\b|\b(?:create|register)\b.*\baccount\b|\bsign[ -]?up\b|新規|アカウント.*作成|権限|同意|共有)/iu;
+/** Wording that grants access or shares an account. */
+const granting =
+  /(?:\bconsent\b|\bauthori[sz]e\b|\bpermissions?\b|\bgrant\b.*\baccess\b|\bshar(?:e|ing)\b.*\b(?:email|account|data)\b|権限|同意|共有)/iu;
+/** Wording that creates an account. */
+const creating = /(?:\b(?:create|register)\b.*\baccount\b|\bsign[ -]?up\b|新規|アカウント.*作成)/iu;
+const unsafe = (text: string) => granting.test(text) || creating.test(text);
 const normalized = (value: string) => value.trim().toLowerCase();
 // Match raw complete tokens: no width/format folding and no masked aliases.
 const exactAccounts = (text: string) =>
@@ -37,25 +44,43 @@ const exactIdentityShown = (document: Document, username: string) =>
         element.children.length === 0 &&
         normalized(element.textContent ?? "") === normalized(username),
     );
-/** Reject unsafe local semantics again immediately before the click. No value leaves this reader. */
-export function ssoUnsafePage(document: Document): boolean {
-  const headings = queryAll<HTMLElement>(document, "h1,h2,[role=heading]")
-    .filter(visible)
-    .slice(0, 8)
-    .map((element) => element.textContent ?? "");
+/**
+ * Reject unsafe local semantics again immediately before the click. No value leaves this reader.
+ * With `signInLink`, for a sign-in link beside a login form (`isSignInLink`), a heading below
+ * the title and `h1` may write about registering, as JRE POINT's 「…新規会員登録をされた方」 does
+ * (ADR 0026, amendment of 2026-12-25); every other rule stays.
+ */
+export function ssoUnsafePage(document: Document, { signInLink = false } = {}): boolean {
+  const headings = queryAll<HTMLElement>(document, "h1,h2,[role=heading]").filter(visible);
+  const unsafeHeading = (element: HTMLElement) =>
+    (signInLink && !element.matches("h1,[role=heading][aria-level='1']")
+      ? (text: string) => granting.test(text)
+      : unsafe)(element.textContent ?? "");
   const disclosure =
     /(?:\b(?:email|account|data|details)\b[^.!?]{0,160}\b(?:will be |are |is )?shared\b|\bpermission\b[^.!?]{0,120}\b(?:read|access|share)\b|\b(?:app|application|site)\b[^.!?]{0,100}\bcan access\b|\ballow\b[^.!?]{0,120}\b(?:access|permission)\b|(?:メール|アカウント|データ|情報).{0,80}(?:共有|アクセス.*許可))/iu;
   const body = document.body?.innerText.slice(0, 16_384) ?? "";
   return (
     showsSignUp(document) ||
-    unsafe.test([document.title, ...headings].join("\n")) ||
+    unsafe(document.title) ||
+    headings.slice(0, 8).some(unsafeHeading) ||
     disclosure.test(body)
   );
 }
+type Inspected = {
+  element: HTMLElement;
+  destinations: string[];
+  /** The URL of a sign-in link for a new tab, which the press opens in this one instead. */
+  opens?: string;
+};
+/**
+ * With `entry`, the RP's own entry is looked for, which may be a sign-in link beside the login
+ * form that opens a new tab (`isSignInLink`; ADR 0026, amendment of 2026-12-25).
+ */
 function inspected(
   document: Document,
   target: LoginTarget,
-): { element: HTMLElement; destinations: string[] } | { reason: string } {
+  { entry = false } = {},
+): Inspected | { reason: string } {
   const matches = findTargets(document, target, { links: true });
   if (matches.length !== 1) return { reason: matches.length ? "ambiguous" : "missing" };
   const element = matches[0];
@@ -69,17 +94,20 @@ function inspected(
     )
   )
     return { reason: "unusable" };
-  if (ssoUnsafePage(document) || unsafe.test(element.textContent ?? ""))
+  const signInLink = entry && isSignInLink(element) && isPasswordSignIn(document);
+  if (ssoUnsafePage(document, { signInLink }) || unsafe(element.textContent ?? ""))
     return { reason: "unsafe-page" };
   const destinations = [];
+  let opens: string | undefined;
   const base = Reflect.apply(Document.prototype.querySelector, document, [
     "base[target]",
   ]) as Element | null;
   const defaultTarget = base && Element.prototype.getAttribute.call(base, "target");
   const link = closestAcross(element, "a[href]");
   if (link instanceof HTMLAnchorElement) {
+    const newTab = signInLink && link === element && linkContext(link) === "new-tab";
     if (
-      (link.target || defaultTarget || "_self").toLowerCase() !== "_self" ||
+      (!newTab && (link.target || defaultTarget || "_self").toLowerCase() !== "_self") ||
       link.hasAttribute("download")
     )
       return { reason: "new-context" };
@@ -92,6 +120,7 @@ function inspected(
     )
       return { reason: "unsafe-destination" };
     destinations.push(parsed.href);
+    if (newTab) opens = parsed.href;
   }
   for (const destination of clickDestinations(element)) {
     if (destination.kind === "refused") return { reason: "unsafe-destination" };
@@ -101,7 +130,11 @@ function inspected(
   if (!submissions) return { reason: "unsafe-destination" };
   destinations.push(...submissions);
   if (new Set(destinations).size > 8) return { reason: "too-many-destinations" };
-  return { element, destinations: [...new Set(destinations)] };
+  return {
+    element,
+    destinations: [...new Set(destinations)],
+    ...(opens === undefined ? {} : { opens }),
+  };
 }
 /**
  * Wording that shares an account with another app or grants it access, in any tense or
@@ -306,6 +339,8 @@ export function createSsoContent(
     }) => Promise<boolean>;
     /** Whether the SSO coordinator cancelled this native attempt in the document. */
     attemptCancelled?: (attemptId: string) => boolean;
+    /** Opens a sign-in link's URL in this tab; by default, as a script of the page would. */
+    open?: (url: string) => void;
   },
 ) {
   type Held = {
@@ -315,6 +350,7 @@ export function createSsoContent(
     element: HTMLElement;
     url: string;
     destinations: string[];
+    opens?: string;
     idp?: SsoIdpExpectation;
     /** A native login's stay-signed-in press, whose `flowId` is its attempt's ID. */
     stay?: true;
@@ -336,8 +372,8 @@ export function createSsoContent(
    * preparation and an SSO one in the same document clear each other's handle here.
    */
   const hold = (
-    found: { element: HTMLElement; destinations: string[] },
-    entry: Omit<Held, "element" | "destinations" | "url" | "expiresAt" | "timer">,
+    found: Inspected,
+    entry: Omit<Held, keyof Inspected | "url" | "expiresAt" | "timer">,
   ) => {
     clearPrepared();
     const handle = newId();
@@ -373,10 +409,11 @@ export function createSsoContent(
           (held.idp && !idpCurrent(document, held.target, held.idp))
         )
           return false;
-        const latest = inspected(document, held.target);
+        const latest = inspected(document, held.target, { entry: !held.idp });
         return (
           !("reason" in latest) &&
           latest.element === held.element &&
+          latest.opens === held.opens &&
           JSON.stringify(latest.destinations) === JSON.stringify(held.destinations)
         );
       };
@@ -384,7 +421,9 @@ export function createSsoContent(
       const pressed = await pressPointer(held.element, current);
       if (pressed !== "pressed" || !current()) return { ok: false, reason: "target-changed" };
       if (!(await authorize("click")) || !current()) return { ok: false, reason: "not-authorized" };
-      personClick(held.element);
+      // A click would open the link's new tab, where the flow has no document.
+      if (held.opens === undefined) personClick(held.element);
+      else (options.open ?? ((url) => document.location.assign(url)))(held.opens);
       return { ok: true };
     } finally {
       clearTimeout(held.timer);
@@ -394,7 +433,7 @@ export function createSsoContent(
   return async (
     command: SsoContentCommand,
   ): Promise<
-    SsoInspection | SsoIdpReading | { ok: boolean } | ReturnType<typeof readSsoReturn>
+    SsoInspection | SsoLinks | SsoIdpReading | { ok: boolean } | ReturnType<typeof readSsoReturn>
   > => {
     if (options.cancelled()) {
       clearPrepared();
@@ -402,6 +441,8 @@ export function createSsoContent(
     }
     if (command.type === "login.sso.return") return readSsoReturn(document, command.username);
     if (command.type === "login.sso.idp") return readSsoIdp(document, command.username);
+    if (command.type === "login.sso.links")
+      return { ok: true, links: extractSignInLinks(document) };
     if (command.type === "login.stay.prepare") {
       const idp = { username: command.username, kind: "stay-signed-in" as const };
       command.username = "";
@@ -456,7 +497,10 @@ export function createSsoContent(
           : false,
       );
     }
-    const found = inspected(document, command.target);
+    // Only the RP's entry is inspected, or prepared without an IdP account to compare.
+    const found = inspected(document, command.target, {
+      entry: command.type === "login.sso.inspect" || !command.idp,
+    });
     if ("reason" in found) return { ok: false, reason: found.reason };
     if (command.type === "login.sso.inspect")
       return { ok: true, url: document.URL, destinations: found.destinations };
