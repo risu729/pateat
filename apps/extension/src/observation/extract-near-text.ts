@@ -1,5 +1,7 @@
+import { codeSourceOf } from "@pateat/contracts";
 import { splitCodeOf } from "../page/code-submission";
-import { isHtmlElement } from "../page/node-kind";
+import { nodeProperty } from "../page/form-native";
+import { isElement, isHtmlElement, isText } from "../page/node-kind";
 import {
   closestAcross,
   composedOrder,
@@ -58,7 +60,9 @@ const politeStep = `[aria-live='polite' i]:not(${["alert", "status", "log", "mar
  * `observedText` does but not cut, then passed to `keep`, which hides it, cuts it or
  * drops it; only kept texts count, and each once. Elements matching
  * `notNear`, those inside one and those the field's `aria-errormessage` names are left
- * out, and a field marked `aria-invalid="true"` gets none, as its description does.
+ * out, and a field marked `aria-invalid="true"` gets none, as its description does. An
+ * element that holds other elements too gives a text it holds directly only when that text
+ * says where the code comes from ({@link ownSourceText}).
  */
 export function nearCodeTexts(
   field: HTMLElement,
@@ -69,7 +73,7 @@ export function nearCodeTexts(
     const element = treeOf(field).getElementById(id);
     return element ? [element] : [];
   });
-  return nearTexts([field], keep, errors);
+  return nearTexts([field], keep, errors, { ownText: true });
 }
 
 /**
@@ -184,7 +188,7 @@ export function nearButtonTexts(
   for (const anchor of anchors)
     for (let region = regionAbove(anchor); region && inBound(region); region = regionAbove(region))
       if (region.matches(politeStep) && !region.matches(notNearElements)) steps.add(region);
-  return nearTexts(anchors, keep, queryAll(document, landmarks), bound, steps);
+  return nearTexts(anchors, keep, queryAll(document, landmarks), { within: bound, read: steps });
 }
 
 /**
@@ -251,17 +255,46 @@ function textBlock(element: Element, excluded: readonly Element[]): boolean {
 }
 
 /**
+ * The first text `element` holds directly, beside child elements that are not all inline
+ * text, that says by itself where a code comes from (`codeSourceOf`), as AirAsia's sentence
+ * between a title and the end of their `div` (ADR 0027 amendment of 2026-12-25):
+ * `<div><div><p>Verify your email address</p></div>To continue, please enter the OTP we've
+ * sent you at …</div>`. Each run of text nodes with no element between them is read alone,
+ * so words on two sides of a link or a control never join. Any other such text, as "or"
+ * between two links, gives nothing. Undefined where the whole element shows a key.
+ */
+function ownSourceText(element: Element): string | undefined {
+  let run = "";
+  // Through the prototypes, as a form's named controls hide its own members.
+  let node = nodeProperty(element, "firstChild");
+  for (; ; node = nodeProperty(node, "nextSibling")) {
+    if (isText(node)) run += node.data;
+    else if (!node || isElement(node)) {
+      if (run.trim() && codeSourceOf([run]) !== undefined) break;
+      if (!node) return undefined;
+      run = "";
+    }
+  }
+  // An element that is not shown gives no text.
+  const whole = renderedText(element, keyScanLimit);
+  return whole === undefined || keyLike(whole) ? undefined : run.slice(0, rawLimit);
+}
+
+/**
  * The texts near `anchors` that `nearCodeTexts` describes, read around each anchor in page
  * order, one parent further out at a time, until three are kept; `excluded` elements and
- * those inside them are left out, with `within`, no parent outside it is read, and
- * `read` live regions leave out none of their text.
+ * those inside them are left out, with `within`, no parent outside it is read, `read`
+ * live regions leave out none of their text, and `ownText` also reads {@link ownSourceText}.
  */
 function nearTexts(
   anchors: readonly HTMLElement[],
   keep: (text: string) => string | undefined,
   excluded: readonly Element[],
-  within?: Element,
-  read: ReadonlySet<Element> = new Set(),
+  {
+    within,
+    read = new Set(),
+    ownText = false,
+  }: { within?: Element | undefined; read?: ReadonlySet<Element>; ownText?: boolean } = {},
 ): string[] {
   const notNearAbove = (element: Element) => {
     let at = closestAcross(element, notNear);
@@ -292,11 +325,13 @@ function nearTexts(
         otherEntryField(area, anchor)
       )
         continue;
-      for (const element of queryAll(area, "*")) {
+      // The area itself holds the anchor, so only a text of its own counts there.
+      for (const element of [...(ownText ? [area] : []), ...queryAll(area, "*")]) {
         if (found.length >= maxNear || (scanned += 1) > nearScanLimit) break;
         const block = textBlock(element, excluded);
+        const parted = element.childElementCount > 0 && !block;
         if (
-          (element.childElementCount > 0 && !block) ||
+          (parted && !ownText) ||
           inBlock.has(element) ||
           (shadowRootOf(element)?.childElementCount ?? 0) > 0 ||
           containsAcross(inner, element) ||
@@ -304,7 +339,7 @@ function nearTexts(
           excluded.some((error) => containsAcross(error, element))
         )
           continue;
-        const rendered = renderedText(element, rawLimit);
+        const rendered = parted ? ownSourceText(element) : renderedText(element, rawLimit);
         if (rendered === undefined) continue;
         // A block read, or left out as a key, gives no text through its parts; one with no
         // text, or whose text `keep` drops, leaves them to be read alone.

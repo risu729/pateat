@@ -174,6 +174,46 @@ describe("a sent-code handler's code field (ADR 0092)", () => {
     expect(targetCheck(document, code, "sent-code")).toBe("code-not-sent");
   });
 
+  // AirAsia's page for the code it mails, as read in the owner's Chrome on 2026-12-25 (issue
+  // 2337): the sentence is a bare text node after the title's `div`.
+  const airasia = (sentence: string) => `<div class="notranslate"><div class="notranslate">
+      <div class="aaw-otp-header"><button type="button" aria-label="Back"><svg></svg></button>
+        <p id="aaw-signup-title">Verify your email address</p></div>${sentence}</div>
+    <form><div class="aaw-otp-boxes notranslate" aria-live="assertive">${'<div class="aaw-otp-box"><input type="tel" maxlength="1" inputmode="numeric"></div>'.repeat(6)}</div></form>
+    <div class="aaw-otp-request-new-otp"><p class="aaw-otp-help-text">Didn't get your OTP?</p>
+      <p class="aaw-otp-resend-text">Request a new OTP in 58 seconds</p></div></div>`;
+  const sixBoxes = { by: "code-boxes", value: "6" } as const;
+
+  it("takes AirAsia's page, whose sentence stands between a title and its div's end", () => {
+    document.body.innerHTML = airasia(
+      "To continue, please enter the OTP we've sent you at t***@example.com",
+    );
+    expect(codeFieldSource(document.querySelector("input")!)).toBe("sent");
+    expect(targetCheck(document, sixBoxes, "sent-code")).toBe("ok");
+  });
+
+  it.each([
+    ["says nothing of the code's source", "To continue, please enter the OTP"],
+    ["has its words on two sides of a link", "We will send <a href='#'>help</a> you a code"],
+    ["is in a link", "<a href='#'>We sent you a code</a>"],
+    ["is in a live region", "<div role='status'>We sent you a code<hr></div>"],
+    ["is hidden", "<div hidden>We sent you a code<hr></div>"],
+    ["stands beside a key", "We sent you a code<div>JBSWY3DPEHPK3PXP</div>"],
+  ])("refuses it when such a sentence %s", (_, sentence) => {
+    document.body.innerHTML = airasia(sentence);
+    expect(codeFieldSource(document.querySelector("input")!)).toBeUndefined();
+    expect(targetCheck(document, sixBoxes, "sent-code")).toBe("code-not-sent");
+  });
+
+  it("reads a sentence held directly by the element around the field", () => {
+    document.body.innerHTML = `<div>We sent a code to your phone. <a href="#">Resend</a>
+      <input autocomplete="one-time-code"></div>`;
+    expect(codeFieldSource(field())).toBe("sent");
+    document.body.innerHTML = `<div>Enter the code from your authenticator app. <a href="#">Help</a>
+      <input autocomplete="one-time-code"></div>`;
+    expect(codeFieldSource(field())).toBe("authenticator");
+  });
+
   it("takes Zenn's code input, whose only words are its label beside the address", () => {
     // Captured on zenn.dev/enter on 2026-12-18 (ADR 0092 amendment of 2026-12-18): the
     // sentence that says the code was sent holds the address in a `code` element, so it is

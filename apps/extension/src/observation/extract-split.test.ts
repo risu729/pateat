@@ -212,6 +212,23 @@ describe("a sent code's boxes that may hold letters (ADR 0027 amendment of 2026-
     expect(totpCodeRefusal(observation, first!, undefined)).toBe("code-too-short");
   });
 
+  it("carries AirAsia's sentence on the mailed code, a text node beside other elements", () => {
+    const { observation } =
+      describeHtml(`<div><div><div><button type="button" aria-label="Back"></button>
+        <p>Verify your email address</p></div>To continue, please enter the OTP we've sent you at t***@example.com</div>
+      <form><div aria-live="assertive">${'<div><input type="tel" maxlength="1" inputmode="numeric"></div>'.repeat(6)}</div></form>
+      <div><p>Didn't get your OTP?</p><p>Request a new OTP in 58 seconds</p></div>
+      or <a href="#">another way</a></div>`);
+    expect(observation.nearCode).toEqual([
+      expect.stringMatching(
+        /^To continue, please enter the OTP we've sent you at \[(?:email|masked)\]/u,
+      ),
+      "Verify your email address",
+      "Didn't get your OTP?",
+    ]);
+    expect(judgedCodeSource(observation)).toBe("sent");
+  });
+
   it("names the first box by its own locator when it has one, the others left out", () => {
     const named = Array.from({ length: 6 }, (_, at) =>
       letterCodeBox.replace("<input", `<input id="box-${at + 1}"`),

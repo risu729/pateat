@@ -170,11 +170,12 @@ describe("the first code page of a site (ADR 0092)", () => {
   };
 
   /** A login of the site, whose password leads to `next`; the judge learns the code page. */
-  function login(waits: CodeWaits | undefined, next: () => void, known = before) {
+  function login(waits: CodeWaits | undefined, next: () => void, known = before, base = learned) {
     const report = vi.fn<(report: LoginReport) => void>();
     const judge = vi.fn<LoginGeneration["judge"]>(async (...args) => {
       args[4]?.();
-      return { verdict: "challenge", recipe: learned };
+      const { handlers, revision } = learned;
+      return { verdict: "challenge", recipe: parseLoginRecipe({ ...base, handlers, revision }) };
     });
     fake.state.onExecute = async (message) => {
       const { step } = message["operation"] as { step: Step };
@@ -247,6 +248,29 @@ describe("the first code page of a site (ADR 0092)", () => {
       ["arrived", "recipient-unknown"],
     ]);
   });
+
+  it.each([
+    ["does not know the code page", before],
+    ["knows it", learned],
+  ])(
+    "types a code that a click which only goes on sends, on a recipe that %s",
+    async (_, { steps, ...known }) => {
+      // AirAsia's Continue mails the code (issue 2337); no step of the recipe submits.
+      const advancing = parseLoginRecipe({
+        ...known,
+        steps: steps.map((step) =>
+          step.kind === "click" ? { ...step, purpose: "advance" as const } : step,
+        ),
+      });
+      const waits = codeWaits();
+      const run = login(waits, verify, advancing, advancing);
+      expect(await run.h.hello()).toEqual({ ok: true });
+      await run.reach("authenticated");
+      expect(waits.clicksAtRegister).toEqual([[]]);
+      expect(typedCodes()).toEqual(["482913"]);
+      expect(clicks()).toEqual(["login", "confirm"]);
+    },
+  );
 
   it("does so when the code page is a new document", async () => {
     const waits = codeWaits();

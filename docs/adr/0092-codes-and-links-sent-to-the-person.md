@@ -1732,3 +1732,32 @@ already.
 Tested with synthetic pages, unit tests and a fake service. The hosts were read
 once from the real `platform.claude.com/login`, without signing in. Not yet
 checked in a real login.
+
+## Amendment 2026-12-25: a code mailed by a click that only goes on
+
+On AirAsia MOVE ([#2337](https://github.com/risu729/pateat/issues/2337)) the
+page asks for the address alone, and its Continue button mails a one-time code
+at once. The recipe ended there: it types the address and presses Continue, a
+click that goes on (`advance`), since the password was never asked for. On
+2026-12-25 at 06:54 UTC, in the owner's Chrome, no wait stood when fumi offered
+the mail, because the wait was registered only beside a click that submits. The
+person had to type the code.
+
+**Decision** (by an agent). A login of the `password` route none of whose steps
+submits registers its wait beside the click that ends the route, when that click
+goes on:
+
+- on a recipe without a code page, the wait of
+  [the amendment above](#amendment-2026-12-25-the-first-code-page-of-a-site),
+  beside the click and without holding it;
+- on a recipe with a `sent-code` or `code-destination` handler, the wait of that
+  page, before the click, as before a click that submits.
+
+A route with a step that submits still registers beside that step alone, so an
+email-first page followed by a password page is unchanged. The wait sends what
+the owner chose for each password login at 05:07 UTC that day, the site and the
+page's title, and nothing else.
+
+**Cost, accepted.** A recipe that ends with such a click and whose site then
+asks for the password registers a wait that no code comes for, until the recipe
+learns the next page. The wait ends with the login.

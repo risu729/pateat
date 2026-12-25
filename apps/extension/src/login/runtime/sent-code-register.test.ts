@@ -32,21 +32,21 @@ describe("a wait for the first code page", () => {
     },
     click("login", "submit"),
   ];
-  const recipe = (handlers?: object[]) =>
+  const recipe = (handlers?: object[], shown = steps) =>
     parseLoginRecipe({
       version: 1,
       id: "synthetic-signin",
       revision: 1,
       origin: "https://login.example",
       pageKind: "sign-in",
-      slots: ["username", "password"],
-      steps,
+      slots: shown === steps ? ["username", "password"] : ["username"],
+      steps: shown,
       maxSubmissions: 2,
       ...(handlers ? { handlers } : {}),
     });
-  const run = (metadata: object = {}, handlers?: object[]) =>
+  const run = (metadata: object = {}, handlers?: object[], shown = steps) =>
     ({
-      recipe: recipe(handlers),
+      recipe: recipe(handlers, shown),
       metadata: { id: "attempt", route: "password", variant: 0, handlers: [], ...metadata },
       live: { document: { tabId: 1 } },
     }) as never;
@@ -71,6 +71,37 @@ describe("a wait for the first code page", () => {
     const login = run({}, [handler]);
     expect(indexes(login)).toEqual([]);
     expect(leadsToSentCode(login, 3)).toBe(true);
+  });
+
+  // AirAsia's recipe (issue 2337): the address and Continue, which mails the code.
+  describe("on a recipe whose route ends with a click that only goes on", () => {
+    const addressFirst = steps.slice(0, 2);
+    const sentCode = { kind: "sent-code", path: "/signin", field: id("code"), channel: "email" };
+
+    it("is asked for beside that click", () => {
+      expect(indexes(run({}, undefined, addressFirst))).toEqual([1]);
+    });
+
+    it("comes before that click once the recipe knows the code page", () => {
+      const login = run({}, [sentCode], addressFirst);
+      expect(indexes(login)).toEqual([]);
+      expect(leadsToSentCode(login, 0)).toBe(false);
+      expect(leadsToSentCode(login, 1)).toBe(true);
+    });
+
+    it("stands before the click of a login that is on the code page already", () => {
+      const login = run({ handlers: [{ index: 0, start: 2 }] }, [sentCode], addressFirst);
+      expect(leadsToSentCode(login, 1)).toBe(true);
+      expect(leadsToSentCode(login, 2)).toBe(false);
+    });
+
+    it.each([{ fillOnly: true }, { signInFill: true }, { ssoHandoff: true }])(
+      "is not asked for by a login that never reaches one (%o)",
+      (metadata) => {
+        expect(indexes(run(metadata, undefined, addressFirst))).toEqual([]);
+        expect(leadsToSentCode(run(metadata, [sentCode], addressFirst), 1)).toBe(false);
+      },
+    );
   });
 
   const setup = () => {

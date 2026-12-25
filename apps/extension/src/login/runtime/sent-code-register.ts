@@ -60,12 +60,22 @@ export function sentWaitOf(
   return { kind: "any", channel: codes === "email" ? "email" : "any" };
 }
 
-/** Whether the plan step at `index` is the last step of the login's route that submits. */
-function lastSubmit(run: Execution, index: number): boolean {
+/**
+ * Whether the plan step at `index` is the login's last click that may make the site send a
+ * code: the route's last step that submits, or, where no step of a `password` route submits,
+ * the click that ends it by going on (`advance`), as a recipe whose site asks for the address
+ * first and has shown no more pages yet: AirAsia's Continue mails the code (ADR 0092 amendment
+ * of 2026-12-25).
+ */
+function lastPress(run: Execution, index: number): boolean {
   const plan = attemptPlan(run.recipe, run.metadata) ?? [];
-  const submits = (entry: (typeof plan)[number] | undefined) =>
-    entry !== undefined && entry.handler === undefined && loginStepEffect(entry.step) === "submit";
-  return submits(plan[index]) && !plan.slice(index + 1).some(submits);
+  const own = plan.flatMap((entry, at) =>
+    entry.handler === undefined ? [{ at, effect: loginStepEffect(entry.step) }] : [],
+  );
+  const submit = own.findLast(({ effect }) => effect === "submit");
+  if (submit) return submit.at === index;
+  const last = own.at(-1);
+  return run.metadata.route === "password" && last?.effect === "advance" && last.at === index;
 }
 
 /** A login that only fills, or whose page another login's hop fills, never reaches a code page. */
@@ -75,10 +85,11 @@ const fillsOnly = ({ metadata }: Execution): boolean =>
 /**
  * Whether the plan step at `index` is the click that leads to a `sent-code` handler's page
  * (ADR 0092, "When it is registered"): the route's last step that submits, as a password
- * page's submit, in a login that may enter the handler after it, or the `sent` route's
- * press, which makes the site send its mail (delivery 8). A login that starts at the
- * handler itself (ADR 0049 amendment of 2026-12-24) registers before its first step, the
- * code's fill. A fill-only login, a sign-in fill and a hand-off never reach it.
+ * page's submit, or that only goes on where none submits ({@link lastPress}), in a login that
+ * may enter the handler after it, or the `sent` route's press, which makes the site send its
+ * mail (delivery 8). A login that starts at the handler itself (ADR 0049 amendment of
+ * 2026-12-24) registers before its first step, the code's fill. A fill-only login, a sign-in
+ * fill and a hand-off never reach it.
  */
 export function leadsToSentCode(run: Execution, index: number): boolean {
   if (sentWaitOf(run) === undefined || fillsOnly(run)) return false;
@@ -89,20 +100,21 @@ export function leadsToSentCode(run: Execution, index: number): boolean {
     run.recipe.handlers?.[startHandler]?.kind === "sent-code"
   )
     return true;
-  return lastSubmit(run, index);
+  return lastPress(run, index);
 }
 
 /**
  * Whether the plan step at `index` may lead to a code page the recipe does not know yet (ADR
- * 0092 amendment of 2026-12-25): the password route's last step that submits, in a login whose
- * recipe has no `sent-code` or `code-destination` handler.
+ * 0092 amendment of 2026-12-25): the password route's last step that submits, or that only goes
+ * on where none submits ({@link lastPress}), in a login whose recipe has no `sent-code` or
+ * `code-destination` handler.
  */
 export function mayLeadToFirstCode(run: Execution, index: number): boolean {
   return (
     run.metadata.route === "password" &&
     sentWaitOf(run) === undefined &&
     !fillsOnly(run) &&
-    lastSubmit(run, index)
+    lastPress(run, index)
   );
 }
 
