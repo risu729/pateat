@@ -16,7 +16,7 @@ import {
   type TargetRequirement,
 } from "../wire";
 import { type Execution } from "./types";
-import { allowed } from "./plan-2";
+import { mayRead } from "./plan-2";
 import { send, current, stepWaitMs, change } from "./attempt";
 import { probeMode, REQUEST_HOLD_MS } from "./constants";
 import {
@@ -54,7 +54,7 @@ export async function observe(
   }: { links?: boolean[]; hidden?: boolean[]; signIn?: boolean; explain?: boolean } = {},
 ) {
   // Exclusion/default/policy checks precede even metadata observation.
-  if (!(await allowed(rt, run))) return undefined;
+  if (!(await mayRead(rt, run))) return undefined;
   const response = await send(rt, run.live, {
     type: "login.observe",
     path: run.live.path,
@@ -384,7 +384,7 @@ export async function reconcile(
       if (onList) {
         // A chooser login's start page is its list, read as its click's wait reads it,
         // since the click's target names no element by itself (ADR 0028).
-        if (!(await allowed(rt, run))) return undefined;
+        if (!(await mayRead(rt, run))) return undefined;
         const list = await waitFor(rt, run, listReadiness(rt, onList.chooser), 1);
         if (!current(rt, run) || list === "gone") return undefined;
         shows = list === "ready";

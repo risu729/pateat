@@ -41,7 +41,7 @@ import { switchToPasskey, answerRequest } from "./passkey";
 import { askedAfterAll } from "./passkey-unasked";
 import { stopBeforePassword } from "./stop";
 import { orPasskeyFirst, passkeyDeclined, pressPasskeyFirst } from "./passkey-first";
-import { allowed, mayContinue } from "./plan-2";
+import { allowed, mayRead } from "./plan-2";
 import { submittedByPage, codeSubmitted } from "./handlers";
 import { listOf, listReadiness, listUsernames, listButtons, showsNow } from "./markers";
 import { waitFor } from "./reconcile";
@@ -221,7 +221,7 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       if (current(rt, run) && run.metadata.state === "ready" && atStop(run.metadata)) return;
       continue;
     }
-    if (!(await timed(rt, run, "checkMs", () => mayContinue(rt, run)))) return;
+    if (!(await timed(rt, run, "checkMs", () => mayRead(rt, run)))) return;
     // A fill or click waits for its elements before any intent, vault read or value
     // delivery; a slow render is not a failure until the owner-approved limit passes.
     const upcoming = attemptPlan(run.recipe, run.metadata)?.[run.metadata.stepIndex]?.step;
@@ -346,7 +346,7 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
           return;
         }
       } else if (waited !== "ready") return;
-      if (!(await timed(rt, run, "checkMs", () => mayContinue(rt, run)))) return;
+      if (!(await timed(rt, run, "checkMs", () => mayRead(rt, run)))) return;
       if (await askedAfterAll(rt, run)) return;
       // A request the page made while the step waited still decides the route before the
       // first submission, as a chooser login's click on its list is (ADR 0034).

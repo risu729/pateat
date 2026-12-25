@@ -69,12 +69,13 @@ async function heldSettings(rt: Runtime): Promise<SettingsResponse> {
 }
 
 /**
- * Whether a login may go on towards its next step: as `allowed`, but in a managed browser
- * with the vault metadata of the last read (ADR 0093, amendment of 2026-12-25). It authorizes
- * no step: each one is checked with `allowed` after its intent, before any value is read.
+ * Whether a login may read its page or wait there: as `allowed`, but in a managed browser with
+ * the vault metadata of the last read, up to 30 seconds old (ADR 0093, amendment of
+ * 2026-12-25). It authorizes no step: each one is checked with `allowed` after its intent,
+ * before any value is read. A value read with this metadata fails once the vault has changed.
  */
-export async function mayContinue(rt: Runtime, run: Execution): Promise<boolean> {
-  return (await allowed(rt, run, () => heldSettings(rt))) !== undefined;
+export async function mayRead(rt: Runtime, run: Execution): Promise<Authorized | undefined> {
+  return allowed(rt, run, () => heldSettings(rt));
 }
 
 /** Resolve against a fresh live catalog; returns the authorizing metadata and binding. */

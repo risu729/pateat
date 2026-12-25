@@ -733,10 +733,11 @@ set to the ordinary login runtime. It supplies what the local vault does:
   only match. A connection that the settings turn off is not read. Callers
   waiting for a read share the next one.
 - `heldCatalog` returns the last answer of `metadata.catalog` without a request.
-  It returns none before the first read, after a failed one, or while the launch
-  may not read. Only the first two checks of a login step, before its intent,
-  use it. The checks after the intent, before the step's values are read and
-  again before it goes to the page, always read the vault. So does the scope
+  It returns none before the first read, after a failed one, 30 seconds after
+  the last one began, or while the launch may not read. The first two checks of
+  a login step, before its intent, use it, and so do the checks before a login
+  reads its page. The checks after the intent, before the step's values are read
+  and again before it goes to the page, always read the vault. So does the scope
   check of a sign-in through an identity provider, at each of the four.
 - `uris` matches the items of that same snapshot against the page. The
   runtime then applies its usual rules, saved site defaults and "Ask every

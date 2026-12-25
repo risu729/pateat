@@ -5,7 +5,7 @@ import type { RecludatItem } from "../../vault/recludat";
 import { keyGeneration, registered } from "./managed-host";
 const fake = await vi.hoisted(async () => (await import("./browser-fake")).createBrowserFake());
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
-const { createRecludatLogin } = await import("../../vault/recludat-login");
+const { createRecludatLogin, HELD_MS } = await import("../../vault/recludat-login");
 const { createRuntimeTestHarness } = await import("./harness");
 
 const { harness, origin, connectionId, itemId, userId, liveAccountPolicy } =
@@ -72,6 +72,8 @@ describe("the reads of a managed vault in one login", () => {
     fake.state.storage = {};
     fake.state.session = {};
     fake.state.messages = [];
+    fake.state.present = undefined;
+    fake.state.signs = undefined;
   });
   afterEach(() => {
     for (const listener of fake.state.removed.splice(0)) listener(1);
@@ -86,9 +88,49 @@ describe("the reads of a managed vault in one login", () => {
       "login.password",
       "login.username",
     ]);
-    // The start, twice each for the fill and the press, and the signed-in page.
-    expect(h.vault.scan).toHaveBeenCalledTimes(6);
-    expect(h.heldSettings).toHaveBeenCalledTimes(4);
+    // The start, and twice each for the fill and the press. Reading the page takes none.
+    expect(h.vault.scan).toHaveBeenCalledTimes(5);
+    expect(h.heldSettings).toHaveBeenCalledTimes(5);
+  });
+
+  /** A login whose page shows a CAPTCHA after the press, once it has read the page often. */
+  async function waiting() {
+    fake.state.present = new Set(["password", "login"]);
+    fake.state.signs = {
+      password: true,
+      code: false,
+      captcha: true,
+      captchaUnsolved: true,
+      invalid: false,
+      alert: false,
+    };
+    const h = fixture();
+    await h.hello();
+    const states = () => fake.state.messages.filter(({ type }) => type === "login.state").length;
+    await vi.waitFor(() => expect(states()).toBeGreaterThan(20));
+    return { ...h, states };
+  }
+
+  it("reads the vault only every 30 seconds while it waits for its page", async () => {
+    const h = await waiting();
+    const scans = h.vault.scan.mock.calls.length;
+    const states = h.states();
+    // The clock of these tests jumps from one timer to the next.
+    await new Promise((resolve) => setTimeout(resolve, 4 * HELD_MS));
+    expect(h.states() - states).toBeGreaterThan(100);
+    const reads = h.vault.scan.mock.calls.length - scans;
+    expect(reads).toBeGreaterThanOrEqual(3);
+    expect(reads).toBeLessThanOrEqual(5);
+  });
+
+  it("ends a wait within 30 seconds once its item was removed", async () => {
+    const h = await waiting();
+    const from = Date.now();
+    h.vault.change([]);
+    await vi.waitFor(() => expect(recorded()).toMatchObject([{ outcome: "policy-changed" }]), {
+      timeout: 2 * HELD_MS,
+    });
+    expect(Date.now() - from).toBeLessThan(HELD_MS + 2_000);
   });
 
   it("goes on with a vault that changed elsewhere before the step", async () => {

@@ -33,7 +33,7 @@ import {
 import { current, report, reportAttempt, save, send, stepWaitMs, change } from "./attempt";
 import { openStop, terminal } from "./attempt-state";
 import { asksCodeAgain, failureRejects, observe, reconcile, startCodeField } from "./reconcile";
-import { allowed } from "./plan-2";
+import { mayRead } from "./plan-2";
 import { learn } from "./judge";
 import { watchedCode } from "./watched-code";
 import { sentCodeLeft } from "./sent-code";
@@ -298,7 +298,7 @@ export async function readSignInState(
   // described as another input (ADR 0049 amendment of 2026-12-24).
   const asksCode = await asksCodeAgain(rt, run);
   if (!current(rt, run)) return undefined;
-  const authorized = await allowed(rt, run);
+  const authorized = await mayRead(rt, run);
   if (!authorized) return undefined;
   let username: string | undefined;
   // A login that stops before its item's missing password is not signed in by its
