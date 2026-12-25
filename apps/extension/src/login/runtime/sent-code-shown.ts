@@ -94,9 +94,14 @@ function fillOf({ confirm }: SentCodeWait): Pick<CodeWaitShown, "fill"> {
     fill: { id: confirm.field.fillId, ...(confirm.held ? { arrived: true as const } : {}) },
   };
 }
-/** Whether the wait holds a code that came until the person presses **Fill the code**. */
+/**
+ * Whether the wait holds a code that came: until the person presses **Fill the code**, or
+ * until the page after the login's mailed link asks for it (`kept`).
+ */
 const holds = (wait: SentCodeWait): boolean =>
-  !wait.first && !wait.ended && wait.confirm?.held !== undefined;
+  !wait.first &&
+  !wait.ended &&
+  (wait.confirm?.held !== undefined || (wait.kept === true && Date.now() < wait.handle.expires));
 
 /**
  * The tab's wait the person sees and stops: its running login's, or that of a page after a
@@ -237,8 +242,14 @@ export function stopSentCode(rt: Runtime, tabId: number): CodeWaitStopResponse {
     endConfirmCode(rt, wait, "stopped");
     return { ok: true };
   }
-  showSentCode(rt, wait, false);
   wait.stopped = true;
+  showSentCode(rt, wait, false);
+  if (wait.kept) {
+    // The code held for the page after the link is not typed: told once, as the wait's end.
+    delete wait.kept;
+    delete wait.result;
+    noticeSentCode(rt, wait, wait.unread && { ...wait.unread, reason: "stopped" });
+  }
   delete wait.candidate;
   delete wait.learn;
   wait.ended = true;

@@ -1,6 +1,9 @@
 import { button, byText, link, page, type JudgeCase } from "./judge-builders";
 
-/** Pages that ask where to send a one-time code (ADR 0092 amendment of 2026-12-24). */
+/**
+ * Pages that ask where to send a one-time code (ADR 0092 amendment of 2026-12-24), or for one
+ * they never say was sent (amendment of 2026-12-25).
+ */
 export const codeDestinationCases: JudgeCase[] = [
   {
     id: "ja-code-destination-email",
@@ -122,6 +125,34 @@ export const codeDestinationCases: JudgeCase[] = [
       emailCodeButton: null,
       destinationButton: null,
       code: null,
+    },
+  },
+  {
+    id: "en-mobile-code-unsaid",
+    summary: "Code sent to a phone on a page that never says so, after a mailed link (#2384)",
+    loginPaths: ["/login"],
+    observation: page(
+      "payments",
+      "/login",
+      "en",
+      [
+        {
+          id: "mobile-code",
+          role: "text",
+          target: { by: "label", value: "[number]" },
+          label: "[number]-digit code",
+          placeholder: "[number]",
+          maxLength: 6,
+          group: "f1",
+        },
+        { ...byText(button("verify-mobile", "Verify")), group: "f1" },
+      ],
+      { title: "Payments | Wallet", headings: ["Payments Web", "Verify your mobile"] },
+    ),
+    expected: {
+      decisions: ["challenge"],
+      code: { field: "mobile-code", submit: "verify-mobile", sources: ["sms"] },
+      passkeyButton: null,
     },
   },
 ];

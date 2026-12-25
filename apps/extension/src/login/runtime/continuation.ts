@@ -68,7 +68,15 @@ export async function takeOver(
   if (!isLoginRouteRecipe(answered)) run.chooser = answered;
   await change(rt, run, event);
   // A held handler shown again is not taken over: the judge's answer settles the page.
-  return current(rt, run) && (await enterHandler(rt, run, path, stop)) === true;
+  if (!current(rt, run)) return false;
+  let entered = await enterHandler(rt, run, path, stop);
+  // A page that says a link was sent is entered only once it stayed as it is for a moment
+  // (`linkPage`), which its first login must wait for too, or it never waits for the link.
+  if (entered === false && run.linkPage?.path === path && current(rt, run)) {
+    await new Promise<void>((resolve) => setTimeout(resolve, CONTINUATION_STABLE_MS));
+    entered = current(rt, run) && (await enterHandler(rt, run, path, stop));
+  }
+  return entered === true;
 }
 
 /**

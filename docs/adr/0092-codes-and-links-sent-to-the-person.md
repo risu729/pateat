@@ -2174,3 +2174,75 @@ What changes here is an agent's choice:
 - **The notices** no longer say "this login", as a page after one may have
   waited, and `not-filled` is new: "its page may move money and you did not
   press Fill the code".
+
+## Amendment 2026-12-25: a code asked for after a mailed link
+
+**Problem.** Beem ([#2384](https://github.com/risu729/pateat/issues/2384)) asks
+for more after its link. The page that says "Click on the link in the email"
+asks its server every five seconds whether the link was opened, then shows
+"Verify your mobile" in place, with `<label for="mobile-verify">6-digit
+code</label>`, `<input placeholder="000000" maxlength="6">` and **Verify**
+(its public script, read on 2026-12-25 at 14:27 UTC). In the owner's Chrome the
+link was opened by hand in another tab, the login's tab went on to that page,
+and nothing was typed until the watch ended after ten minutes (13:33 to 13:43
+UTC). Four things stood in the way:
+
+- the watched document reports a changed code page only by an input that marks
+  itself as a code's, and this one has no `id`, `name` or `autocomplete`;
+- the page's description left the input out, as nothing named it;
+- a watched login entered no `sent-code` handler but after the person's choice
+  of an address;
+- the page never says that a code was sent.
+
+**Decision** (by an agent). While a login waits for a mailed link, or opened it,
+the page after the link's may ask for a code the site sent. That page is another
+document, another path, or what the link's page changed to in place:
+
+- **Seeing the page.** The document is asked to report its first text input
+  that a code may go in too (`plain` of `login.code.watch`), also after the
+  person chose an address. It is then read as any changed code page is.
+- **Describing the input.** A judged page's only text input limited to 6 to 10
+  characters is located by its visible name
+  ([ADR 0037](0037-fields-by-visible-name.md)) when that name is digits, as the
+  placeholder `000000`, which is sent as `[number]`. A name in words, which may
+  be the person's own, still leaves the input out. A `<label>` whose `for` names
+  nothing on the page counts as text beside a field, not as another control's.
+- **Entering it.** The login takes over and enters a `sent-code` handler there,
+  as after the person's choice of an address. The page need not say that a code
+  was sent, only name no authenticator app, and the input must be empty.
+- **The person first.** Their typing is watched from the page's first
+  announcement on, as after their choice of an address: it ends the wait, and
+  Pateat types no code after theirs.
+- **The wait.** fumi offers a source once, so the wait has to stand before the
+  code comes. One for a link alone is replaced, when the page goes on, by one
+  that takes a link or a code on any channel. The old one stands until the new
+  one is registered, so a refusal or a slow answer loses nothing. A code that
+  comes by SMS before the page shows is kept for it, and the popup still stops
+  it. Once the page is known, the same wait is the code's. When Pateat itself
+  opened the link, also at the person's press, and the recipe knows a code page,
+  a wait for its code starts at once.
+- **The first login.** A page that says a link was sent is entered only after
+  it stood for a second. A login that has just learned it now waits for that
+  too, and registers a wait for the link where it had one for a code; before, it
+  left the page to the person without watching the mail.
+
+**Beem's link stays the person's to open.** fumi does not offer it: "Confirm
+Login" approves a login that waits elsewhere, and fumi leaves such links out.
+Pateat opens a link in the login's own tab, which would end the page that waits
+for the approval, so the link must not be offered before Pateat can open one in
+another tab.
+
+**Costs and limits.**
+
+- A code or link that comes before the page is known is lost on the login that
+  learns the page; later logins wait for either from the press.
+- For the moment between the new wait's registration and the old one's removal,
+  a link fits both and is given to neither; the person opens it.
+- On a link page that shows some other text input later, the wait widens and
+  the page may be judged once.
+- A code by email without a link, on the link page, is still not typed later.
+- The judge named the code, its button and `sms` in three of three runs on a
+  synthetic copy of the page (`en-mobile-code-unsaid`, about 0.02 USD each).
+
+Tested with synthetic pages only; not yet checked on Beem. Whether fumi offers
+Beem's SMS is not known either.

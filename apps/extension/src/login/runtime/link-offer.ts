@@ -20,6 +20,7 @@ import {
   type SentLinkScope,
 } from "./link-scope";
 import { reportWait, type SentCodeWait } from "./sent-code";
+import { awaitCodeAfterLink } from "./sent-code-register";
 import {
   dropLinkOffer,
   givenNotice,
@@ -235,7 +236,7 @@ async function open(
   // it. One it had given the wait meanwhile is told, as fumi does not notify it.
   wait.removed = true;
   wait.controller.abort();
-  void rt.codeWaits
+  const gone = rt.codeWaits
     ?.removeCodeWait(wait.handle)
     .then((given) => {
       if (given) noticeSentCode(rt, wait, givenNotice(wait));
@@ -247,6 +248,11 @@ async function open(
     return nothing;
   }
   log(rt, wait, scope, "opened", via);
+  // Not beside the wait just removed: a code that fits two is given to neither.
+  void Promise.resolve(gone).then(() => {
+    const run = rt.attempts.get(scope.tabId);
+    return run?.metadata.id === scope.attemptId ? awaitCodeAfterLink(rt, run) : undefined;
+  });
   if (!always) return { ok: true };
   const failed = await saveLinkSender(rt, scope.site, domain);
   log(rt, wait, scope, failed === undefined ? "sender-saved" : "sender-not-saved", failed);

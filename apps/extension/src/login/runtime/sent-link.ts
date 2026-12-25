@@ -4,8 +4,8 @@ import { browser } from "wxt/browser";
 import { learnedCodeWaitSenders, type CodeWaitResult } from "../../service/code-waits";
 import { holdSentCode, offerLink } from "./link-offer";
 import { linkFits, recipientOf, scopedRun, tabOnPage, type SentLinkScope } from "./link-scope";
-import { forgetResult, reportWait, type SentCodeWait } from "./sent-code";
-import { registerSentCode } from "./sent-code-register";
+import { answered, forgetResult, reportWait, type SentCodeWait } from "./sent-code";
+import { awaitCodeAfterLink, registerSentCode, widenLinkWait } from "./sent-code-register";
 import { noticeSentCode, showSentCode, unusedNotice } from "./sent-code-shown";
 import type { CodeNoticeReason } from "../code-wait-wire";
 import type { Execution } from "./types";
@@ -89,6 +89,26 @@ async function holdSentLink(rt: Runtime, wait: SentCodeWait, scope: SentLinkScop
   const held = wait.result ?? holdSentCode(rt, wait);
   wait.result = held;
   const result = await held;
+  // The login went on to a page that asks for a code, whose fill reads the answer
+  // (`registerSentCode`).
+  if (!wait.link) {
+    if (wait.result === held) answered(rt, wait, result);
+    return;
+  }
+  // A code sent by SMS is of a page after the link, which the person opened elsewhere: it is
+  // kept until that page shows here (ADR 0092 amendment of 2026-12-25).
+  if (
+    !("status" in result) &&
+    result.kind === "any" &&
+    result.url === null &&
+    result.channel === "sms" &&
+    wait.result === held
+  ) {
+    answered(rt, wait, result);
+    wait.kept = true;
+    showSentCode(rt, wait);
+    return;
+  }
   if (wait.result === held) delete wait.result;
   wait.arrived = true;
   showSentCode(rt, wait, false);
@@ -135,6 +155,22 @@ async function holdSentLink(rt: Runtime, wait: SentCodeWait, scope: SentLinkScop
   forgetResult(result);
   if (!opened) noticeSentCode(rt, wait, unusedNotice(wait, result, "unwatched"));
   log(opened ? "opened" : "ended", opened ? `via-${via}` : "update-failed");
+  const run = rt.attempts.get(scope.tabId);
+  if (opened && run?.metadata.id === scope.attemptId) await awaitCodeAfterLink(rt, run);
+}
+
+/**
+ * The page that says a link was sent went on, by a change of its document (`changed`) or to
+ * another path, to one that may ask for a code: the login's wait takes that too from now on
+ * (`widenLinkWait`), and is held as before.
+ */
+export async function widenSentLink(rt: Runtime, run: Execution, changed: boolean): Promise<void> {
+  const wait = rt.sentCodes.get(run.metadata.id);
+  if (!wait?.scope) return;
+  if (changed) wait.beyond = true;
+  const { scope } = wait;
+  const wide = await widenLinkWait(rt, run);
+  if (wide) void holdSentLink(rt, wide, scope);
 }
 
 /** A `login.code-wait` line about the link, with codes and times only. */

@@ -1,5 +1,11 @@
 import type { LoginTarget } from "@pateat/contracts";
-import { boxInput, codeInput, judgedTelInput, shortNumericInput } from "../login/inputs";
+import {
+  boxInput,
+  codeInput,
+  judgedTelInput,
+  limitedTextInput,
+  shortNumericInput,
+} from "../login/inputs";
 import { authenticatorChoice } from "../page/authenticator-choice";
 import { splitCodeOf } from "../page/code-submission";
 import { passwordFormPlace } from "../page/password-form-field";
@@ -175,6 +181,14 @@ function describeSignedIn(document: Document, known: readonly LoginTarget[]): Ob
   const loneTel = tels.length === 1 ? tels[0]!.draft.element : undefined;
   const signInField = (element: Element): element is HTMLInputElement =>
     element instanceof HTMLInputElement && (mayBeSignIn(element) || element === loneTel);
+  // The page's only text input limited to a code's length may be named by its visible name
+  // too (`limitedTextInput`, ADR 0092 amendment of 2026-12-25), as Beem's, which has neither
+  // `id` nor `name`, but only when that name is digits, as the placeholder `000000`: a name in
+  // words, which may be the person's own, still leaves the input out.
+  const limited = fieldEntries.filter(
+    ({ draft: { element } }) => element instanceof HTMLInputElement && limitedTextInput(element),
+  );
+  const loneLimited = limited.length === 1 ? limited[0]!.draft.element : undefined;
   // Whatever the form says now: a failed sign-in shows a message in it or renames its button,
   // and nothing is typed by this description.
   const recipeField = (element: Element) => {
@@ -189,7 +203,7 @@ function describeSignedIn(document: Document, known: readonly LoginTarget[]): Ob
         redactAttributes: true,
         links: true,
         lasting: !signIn,
-        labels: signIn,
+        labels: signIn || element === loneLimited,
         hidden: !signIn,
         roles:
           isRoleButton(element) &&
@@ -198,7 +212,11 @@ function describeSignedIn(document: Document, known: readonly LoginTarget[]): Ob
         formField: () => recipeField(element),
         paths: headerWords,
       });
-      return target && !(target.by === "text" && /\p{Number}/u.test(target.value))
+      const worded =
+        !signIn &&
+        target?.by === "label" &&
+        /\p{Letter}/u.test(target.value.replaceAll("[number]", ""));
+      return target && !worded && !(target.by === "text" && /\p{Number}/u.test(target.value))
         ? [{ ...entry, target }]
         : [];
     });

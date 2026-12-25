@@ -26,6 +26,7 @@ import {
   type CodeWaitResult,
 } from "../../service/code-waits";
 import { exportedSettings } from "../../service/settings-sync";
+import { observedPath } from "../../observation/path";
 import { loginUsernameFieldId } from "../vault";
 import { readField } from "./field-read";
 import { SENT_CODE_WATCH_MAX_MS } from "../wire";
@@ -87,6 +88,15 @@ export type SentCodeWait = {
   link?: true;
   /** The page that says a link was sent, on which alone a link of the wait is opened. */
   scope?: SentLinkScope;
+  /** That page changed in place, and may ask for a code now (`beyondLink`). */
+  beyond?: true;
+  /** The registration of the wait that takes this one's place, if one runs (`replaceWait`). */
+  next?: Promise<unknown>;
+  /**
+   * A code came for a page after the link, which the login does not show yet: it is held for
+   * that page, and the person still sees the wait and can stop it.
+   */
+  kept?: true;
   /**
    * The link to the site in mail of another domain that the service last gave the wait, its
    * offer to the person once it passed the checks, and the press that opens it (ADR 0092
@@ -145,7 +155,8 @@ export type SentCodeWait = {
   /**
    * The page asked where to send the code and offered no single address, so the choice is
    * the person's and the code after it still the login's to type: the wait is kept while the
-   * login leaves that page to them (ADR 0092 amendment of 2026-12-24).
+   * login leaves that page to them (ADR 0092 amendment of 2026-12-24). So is one for a code
+   * that a page may ask for after the login's mailed link (`awaitCodeAfterLink`).
    */
   personChooses?: true;
   /** The login's tab was closed: its notice says so rather than that the login ended. */
@@ -226,28 +237,67 @@ export function personChose(rt: Runtime, run: Pick<Execution, "recipe" | "metada
 }
 
 /**
+ * Whether this login waits for a link the site mailed, or opened it: the page after it, or
+ * the link page once it goes on by itself, may ask for a code the site sent then (ADR 0092
+ * amendment of 2026-12-25). Not once it entered such a page, nor once the person stopped the
+ * wait.
+ */
+export function awaitsLink(rt: Runtime, run: Pick<Execution, "recipe" | "metadata">): boolean {
+  const wait = rt.sentCodes.get(run.metadata.id);
+  return wait?.link === true && !wait.ended && !wait.stopped && !enteredSentCode(run);
+}
+
+/**
+ * Whether the login that waits for a mailed link, or opened it, shows another page than the
+ * link's: another document or path, or what its document changed to in place. Only there may
+ * it type a code, and only there does the person's typing end the wait.
+ */
+export function beyondLink(
+  rt: Runtime,
+  run: Pick<Execution, "recipe" | "metadata" | "live">,
+): boolean {
+  const wait = rt.sentCodes.get(run.metadata.id);
+  if (!wait?.scope || !awaitsLink(rt, run)) return false;
+  return (
+    wait.beyond === true ||
+    wait.scope.documentId !== run.live.document.documentId ||
+    wait.scope.path !== observedPath(pathNow(run.live))
+  );
+}
+
+/**
+ * Whether the page this login shows may ask for a code that the person's own choice of an
+ * address, or a mailed link, led to.
+ */
+export const mayAskPersonsCode = (
+  rt: Runtime,
+  run: Pick<Execution, "recipe" | "metadata" | "live">,
+): boolean => personChose(rt, run) || beyondLink(rt, run);
+
+/**
  * Who chose, on the page before, where this login's code goes: the login, or the person it
  * left the choice to. The code's page then need not say the code was sent, only name no
- * authenticator app (ADR 0092 amendment of 2026-12-24).
+ * authenticator app (ADR 0092 amendment of 2026-12-24). So with the page a mailed link leads
+ * to: the person asked for that link, and the site sends its code there unasked.
  */
 export function destinationChosen(
   rt: Runtime,
-  run: Pick<Execution, "recipe" | "metadata">,
+  run: Pick<Execution, "recipe" | "metadata" | "live">,
 ): "login" | "person" | undefined {
   if (choseDestination(run)) return "login";
   // The person's own choice after a page that chose the mail is still the person's.
-  if (rt.sentCodes.get(run.metadata.id)?.personChooses) return "person";
+  if (rt.sentCodes.get(run.metadata.id)?.personChooses || beyondLink(rt, run)) return "person";
   return choseEmail(run) ? "login" : undefined;
 }
 
 /**
- * The person took the code's page of a login that left them the choice of its address: they
- * typed there, or it asks for an authenticator app's code. The wait ends on the service, and
+ * The person took the code's page of a login that left them the choice of its address, or
+ * waited for a mailed link: they typed there, or it asks for an authenticator app's code. The wait ends on the service, and
  * its entry stays, stopped, so the login registers no other one.
  */
 export function endPersonsWait(rt: Runtime, run: Execution): void {
   const wait = rt.sentCodes.get(run.metadata.id);
-  if (!wait || !personChose(rt, run)) return;
+  if (!wait || !mayAskPersonsCode(rt, run)) return;
   forgetSentCode(rt, run.metadata.id);
   wait.stopped = true;
   rt.sentCodes.set(run.metadata.id, wait);
@@ -260,13 +310,13 @@ const watchMs = (wait: SentCodeWait): number => {
 };
 
 /**
- * Has a page the person's choice may have led to say when they type into it, from its first
+ * Has a page the person's choice or a mailed link may have led to say when they type into it, from its first
  * reading on: a code they typed and submitted before the login read that page is never
  * followed by Pateat's (`endPersonsWait`).
  */
 export function watchPersonsTyping(rt: Runtime, run: Execution): void {
   const wait = rt.sentCodes.get(run.metadata.id);
-  if (!wait || !personChose(rt, run)) return;
+  if (!wait || !mayAskPersonsCode(rt, run)) return;
   void send(rt, run.live, {
     type: "login.sent-code.watch",
     path: pathNow(run.live),
@@ -287,6 +337,13 @@ export function destinationsLeft(run: Execution) {
   if (now !== miss.path) return undefined;
   const handler = run.recipe.handlers?.[miss.handler];
   return handler?.kind === "code-destination" && !choseDestination(run) ? handler : undefined;
+}
+
+/** The wait's answer came and nothing read it yet: it no longer waits, and is still told. */
+export function answered(rt: Runtime, wait: SentCodeWait, answer: CodeWaitResult): void {
+  wait.unread = unusedNotice(wait, answer);
+  wait.arrived = true;
+  showSentCode(rt, wait, false);
 }
 
 /**
@@ -357,10 +414,7 @@ export async function sentCodeValue(
     // An answer nothing reads, as when the tab closes meanwhile, is still told once. Once
     // it came the wait no longer waits: a Stop then answers `no-wait`.
     void held.then((answer) => {
-      if (wait.result !== held) return undefined;
-      wait.unread = unusedNotice(wait, answer);
-      wait.arrived = true;
-      showSentCode(rt, wait, false);
+      if (wait.result === held) answered(rt, wait, answer);
       return undefined;
     });
   }
@@ -571,10 +625,13 @@ export function dropConfirmHeld(wait: SentCodeWait): void {
  * stopped, and the login, once its fill reads why, removes it and leaves the input to them.
  * After the code came, a later fill types nothing, and the code, which the person may have
  * changed, teaches no sender. On a page the login has not entered yet, after the person chose
- * where the code goes, the wait ends at once.
+ * where the code goes or after a mailed link, the wait ends at once.
  */
 export function sentCodeTyped(rt: Runtime, run: Execution): void {
-  if (personChose(rt, run)) {
+  if (mayAskPersonsCode(rt, run)) {
+    // A code held for this page is told as one they typed themselves.
+    const held = rt.sentCodes.get(run.metadata.id);
+    if (held?.unread) held.unread = { ...held.unread, reason: "typed" };
     endPersonsWait(rt, run);
     return;
   }
