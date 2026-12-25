@@ -71,6 +71,18 @@ describe("the vault of a managed browser", () => {
     expect(connect).toHaveBeenCalledTimes(1);
   });
 
+  it("repeats the last answer without asking the host", async () => {
+    const connect = vi.fn(async () => host);
+    const { managed, state } = vault(connect);
+    expect(await managed.heldCatalog(snapshot)).toBeUndefined();
+    expect(connect).not.toHaveBeenCalled();
+    const read = await managed.catalog(snapshot);
+    expect(await managed.heldCatalog(snapshot)).toEqual(read);
+    expect(scan).toHaveBeenCalledTimes(1);
+    state.ready = false;
+    expect(await managed.heldCatalog(snapshot)).toBeUndefined();
+  });
+
   it("reads nothing before the settings of this browser start", async () => {
     const { managed, state } = vault(async () => host, false);
     const states = async () =>

@@ -561,6 +561,133 @@ describe("all enabled connections stay current through release", () => {
   );
 });
 
+describe("reads for an exchange that follows at once", () => {
+  const attempt = { id: "login", connectionId, itemId, snapshotId };
+  const alone = (h: ReturnType<typeof fixture>) => {
+    h.context.settings.accountPolicies = h.context.settings.accountPolicies.filter(
+      (policy) => policy.userId === account.userId,
+    );
+    return h;
+  };
+  const counts = ({ left, right }: ReturnType<typeof fixture>) => [
+    left.scan.mock.calls.length,
+    right.scan.mock.calls.length,
+  ];
+
+  it("asks for a login's value alone, once it holds the only connection's catalog", async () => {
+    const h = alone(fixture());
+    h.context.attempt = attempt;
+    expect(await h.attempt().loginField(fill())).toBe(h.left.value.value);
+    expect(await h.attempt().loginField(fill())).toBe(h.left.value.value);
+    expect(counts(h)).toEqual([1, 0]);
+    expect(h.left.selection.mock.calls).toEqual([[revision], [revision]]);
+  });
+
+  it("gives nothing and holds nothing once the host refuses the exchange", async () => {
+    const h = alone(fixture());
+    h.context.attempt = attempt;
+    await h.attempt().loginField(fill());
+    h.left.change([login()]);
+    h.left.field.mockRejectedValueOnce(new Error("changed"));
+    expect(await h.attempt().loginField(fill())).toBeUndefined();
+    expect(counts(h)).toEqual([1, 0]);
+    // The next one reads the changed catalog, which is not the one the login chose from.
+    expect(await h.attempt().loginField(fill())).toBeUndefined();
+    expect(h.left.scan.mock.calls[1]?.[0]).toBeNull();
+    expect(h.left.field).toHaveBeenCalledTimes(2);
+  });
+
+  it("still asks every other connection before and after the exchange", async () => {
+    const h = fixture();
+    h.context.attempt = attempt;
+    expect(await h.attempt().loginField(fill())).toBe(h.left.value.value);
+    const [left, right] = counts(h);
+    expect(left).toBe(1);
+    h.left.field.mockImplementationOnce(async () => {
+      expect(h.right.scan.mock.calls.length).toBeGreaterThan(right!);
+      h.right.change([]);
+      return h.left.value;
+    });
+    expect(await h.attempt().loginField(fill())).toBeUndefined();
+    expect(h.left.scan).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits for a running scan, whose newer catalog would refuse it", async () => {
+    const h = alone(fixture());
+    h.context.attempt = attempt;
+    await h.attempt().loginField(fill());
+    h.left.change([login()]);
+    const slow = Promise.withResolvers<void>();
+    const scan = h.left.scan.getMockImplementation()!;
+    h.left.scan.mockImplementationOnce(async (...args) => {
+      await slow.promise;
+      return scan(...args);
+    });
+    const running = h.owner.metadata(h.context.connections.map(registration), connectionId);
+    const reading = h.attempt().loginField(fill());
+    setTimeout(slow.resolve, 20);
+    expect(await reading).toBeUndefined();
+    expect((await running).snapshot.snapshotId).toBe(next.snapshotId);
+    // The host was never asked for a value of the older catalog.
+    expect(h.left.field).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits for a cancelled read, whose late failure would drop the catalog", async () => {
+    const h = alone(fixture());
+    h.context.attempt = attempt;
+    await h.attempt().loginField(fill());
+    const abort = new AbortController();
+    const late = Promise.withResolvers<never>();
+    h.left.field.mockImplementationOnce(() => {
+      abort.abort();
+      setTimeout(() => late.reject(new Error("synthetic cancellation")), 20);
+      return late.promise;
+    });
+    const cancelled = h.attempt().loginField(fill(), { signal: abort.signal });
+    await vi.waitFor(() => expect(h.left.field).toHaveBeenCalledTimes(2));
+    expect(await h.attempt().loginField(fill())).toBe(h.left.value.value);
+    expect(await cancelled).toBeUndefined();
+  });
+
+  it("signs for the only connection without another read", async () => {
+    const h = alone(fixture());
+    await h.backend.candidates(assertion);
+    const before = counts(h);
+    const found = await h.backend.candidates(assertion, undefined, true);
+    if (found.kind !== "ready") throw new Error("Missing choice");
+    expect((await h.backend.use(found.preferred!)).kind).toBe("assertion");
+    expect(counts(h)).toEqual(before);
+  });
+
+  it("compares usernames by one exchange, but asks the host where none is made", async () => {
+    const h = alone(fixture());
+    await h.backend.candidates(password);
+    const before = h.left.scan.mock.calls.length;
+    const { connection: listed } = fill();
+    const read = () => h.attempt().pageUsernames([{ connection: listed, itemId }]);
+    expect(await read()).toEqual([`${connectionId} ${itemId}`]);
+    expect(h.left.scan).toHaveBeenCalledTimes(before);
+
+    const without = alone(fixture([], [login({ username: false })]));
+    await without.backend.candidates(password);
+    const asked = without.left.scan.mock.calls.length;
+    const unnamed = () => without.attempt().pageUsernames([{ connection: listed, itemId }]);
+    expect(await unnamed()).toEqual([undefined]);
+    expect(without.left.usernames).not.toHaveBeenCalled();
+    expect(without.left.scan).toHaveBeenCalledTimes(asked + 1);
+    without.left.change([login()]);
+    await expect(unnamed()).rejects.toThrow("unavailable");
+  });
+
+  it("lists choices to show only after reading every catalog again", async () => {
+    const h = alone(fixture());
+    await h.backend.candidates(password);
+    expect(counts(h)).toEqual([2, 0]);
+    await h.backend.candidates(password);
+    expect(counts(h)).toEqual([4, 0]);
+  });
+});
+
 describe("managed passkeys across connections", () => {
   const counted = login({
     credentials: [{ ...passkey, credentialId: "b64.AQID", counter: "1" }],

@@ -2,6 +2,7 @@ import * as v from "valibot";
 import { accountPolicy } from "@pateat/contracts";
 import {
   createRecludatAttempt,
+  type RecludatClient,
   type RecludatContext,
   type RecludatAttemptOptions,
 } from "./recludat";
@@ -58,7 +59,7 @@ function released(read: Promise<unknown>, signal: AbortSignal | undefined): Prom
 /** A session keeps only its newest scan, so two overlapping ones would refuse the older
  * caller. Scan in turn instead. The failure of a cancelled read would also retire the scan
  * after it, so that one waits for the failure, though not for a host that never answers. */
-function inTurn(client: Client): Client {
+function inTurn(client: Client) {
   let last: Promise<unknown> = Promise.resolve();
   function exchange<T>(read: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
     const over = released(read, signal);
@@ -71,7 +72,14 @@ function inTurn(client: Client): Client {
   }
   return {
     ...client,
-    catalog(signal) {
+    /** The catalog that an exchange may name. Waits as a scan does: a scan that runs may bring
+     * a newer one, and an exchange refused for the older one would fail that scan too. */
+    async known(signal: AbortSignal | undefined) {
+      await last;
+      signal?.throwIfAborted();
+      return client.held();
+    },
+    catalog(signal: AbortSignal | undefined) {
       const before = last;
       const turn = before.then(() => client.catalog(signal));
       const over = released(turn, signal);
@@ -81,7 +89,7 @@ function inTurn(client: Client): Client {
     field: (...args) => exchange(client.field(...args), args[4]),
     usernames: (...args) => exchange(client.usernames(...args), args[2]),
     assertion: (...args) => exchange(client.assertion(...args), args[3]),
-  };
+  } satisfies RecludatClient & { known(signal?: AbortSignal): Promise<unknown> };
 }
 
 /** One trusted launch. A new roster or enrollment needs a fresh set. Hosts
@@ -167,7 +175,7 @@ export function createRecludatConnectionSet(hosts: readonly RecludatHost[]) {
           const registered = v.parse(roster, { connections, askEveryTime });
           return { ...ctx, ...registered };
         },
-        async scan(ctx, signal) {
+        async scan(ctx, signal, forExchange = false) {
           const enabled = ctx.connections.filter(({ server, userId }) => {
             const resolved = accountPolicy(ctx.settings, { provider: "bitwarden", server, userId });
             if (!resolved.ok) throw new Error("unavailable");
@@ -185,9 +193,15 @@ export function createRecludatConnectionSet(hosts: readonly RecludatHost[]) {
             entry,
             client: sessions.get(entry.connectionId)!.client,
           }));
+          // An exchange names the catalog that its choice came from, and the host answers
+          // only while that is still the vault's. Asking the host the same before and after
+          // would each time read the whole vault from the provider once more.
+          const sole = enabled.length === 1 ? enabled[0] : undefined;
+          const exchanged = forExchange ? (ctx.attempt ?? sole)?.connectionId : undefined;
           const results = await Promise.all(
             readers.map(async ({ entry, client }) => {
-              const raw = await client.catalog(signal);
+              const known = entry.connectionId === exchanged && (await client.known(signal));
+              const raw = known || (await client.catalog(signal));
               const validity = client.catalogSignal(raw);
               const source = admitCatalog(raw, entry, {
                 ...ctx,
@@ -206,8 +220,10 @@ export function createRecludatConnectionSet(hosts: readonly RecludatHost[]) {
               ...(signal ? [signal] : []),
               ...results.map(({ validity }) => validity),
             ]),
-            async confirm(cancel) {
-              await Promise.all(readers.map(({ client }) => client.catalog(cancel)));
+            exchanged,
+            async confirm(cancel, all = false) {
+              const asked = readers.filter(({ entry }) => all || entry.connectionId !== exchanged);
+              await Promise.all(asked.map(({ client }) => client.catalog(cancel)));
             },
           };
         },

@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LocalSettings, SettingsResponse } from "@pateat/contracts";
 import { login as managedItem } from "../../vault/__fixtures__/recludat";
-import type { RecludatCatalog, RecludatClient, RecludatItem } from "../../vault/recludat";
+import type { RecludatItem } from "../../vault/recludat";
 import type { AgentAccounts, AgentNotice } from "../../vault/managed-accounts";
-import type { RecludatHost } from "../../vault/recludat-session";
 import type { LoginGeneration } from "../runtime/deps";
 import type { LoginReport } from "../runtime/report";
 import { parseLoginRecipe } from "@pateat/contracts";
+import { keyGeneration, registered, snapshotOf } from "./managed-host";
 const fake = await vi.hoisted(async () => (await import("./browser-fake")).createBrowserFake());
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
 const { createRecludatLogin } = await import("../../vault/recludat-login");
@@ -26,9 +26,7 @@ const {
   target,
 } = createRuntimeTestHarness(fake);
 const attempts = "pateat.login-attempts.v5";
-const keyGeneration = "33333333-3333-4333-8333-333333333333";
 const other = { connectionId: "other-connection", userId: "70000000-0000-4000-8000-000000000003" };
-const snapshotOf = (index: number) => `22222222-2222-4222-8222-${String(index).padStart(12, "0")}`;
 const loginItem = (changes: Partial<RecludatItem> = {}) =>
   managedItem({
     id: itemId,
@@ -37,56 +35,6 @@ const loginItem = (changes: Partial<RecludatItem> = {}) =>
     credentials: [],
     ...changes,
   });
-
-/** One synthetic registered connection. `change` gives it a new data generation. */
-function registered(account: { connectionId: string; userId: string }, first: RecludatItem[]) {
-  let items = first;
-  let index = 1;
-  const revision = () => ({
-    keyGeneration,
-    snapshotId: snapshotOf(index),
-    content: String(index).repeat(64),
-  });
-  const scan = vi.fn<RecludatHost["scan"]>(async (previous) =>
-    previous?.snapshotId === snapshotOf(index)
-      ? { kind: "unchanged", revision: revision() }
-      : {
-          kind: "catalog",
-          revision: revision(),
-          catalog: {
-            ...account,
-            keyGeneration,
-            snapshotId: snapshotOf(index),
-            items: structuredClone(items),
-            uriContext: { defaultMatch: 0, equivalentDomains: [] },
-          } satisfies RecludatCatalog,
-        },
-  );
-  const field = vi.fn<RecludatClient["field"]>(async (_snapshot, _id, slot) => ({
-    kind: "text",
-    value: `synthetic ${account.connectionId} ${slot}`,
-  }));
-  const usernames = vi.fn<RecludatClient["usernames"]>(async (_snapshot, ids) =>
-    ids.map((id) => ({ kind: "text", value: `synthetic ${account.connectionId} ${id}` })),
-  );
-  const host: RecludatHost = {
-    ...account,
-    server: "cloud-us",
-    keyGeneration,
-    scan,
-    selection: () => ({ field, usernames, assertion: async () => undefined }),
-  };
-  return {
-    host,
-    scan,
-    field,
-    usernames,
-    change(changed: RecludatItem[]) {
-      items = changed;
-      index += 1;
-    },
-  };
-}
 
 function fixture(
   overrides: Partial<LocalSettings> = {},

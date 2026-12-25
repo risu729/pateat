@@ -203,6 +203,8 @@ export function createRuntimeTestHarness(fake: ReturnType<typeof createBrowserFa
       usernames?: Parameters<typeof createLoginRuntime>[1]["usernames"];
       /** The agent of a managed browser, which may name an account (ADR 0093). */
       agentAccounts?: Parameters<typeof createLoginRuntime>[1]["agentAccounts"];
+      /** The settings with the metadata a managed browser's last read gave (ADR 0093). */
+      heldSettings?: Parameters<typeof createLoginRuntime>[1]["heldSettings"];
       /** Receives the runtime's reports for the local log, without page URLs unless `urls`. */
       report?: (report: LoginReport) => void;
       urls?: boolean;
@@ -494,6 +496,7 @@ export function createRuntimeTestHarness(fake: ReturnType<typeof createBrowserFa
       ...(live.uris ? { uris: live.uris } : {}),
       ...(live.usernames ? { usernames: live.usernames } : {}),
       ...(live.agentAccounts ? { agentAccounts: live.agentAccounts } : {}),
+      ...(live.heldSettings ? { heldSettings: live.heldSettings } : {}),
       ...(live.generation ? { generation: live.generation } : {}),
       ...(live.repairs ? { repairs: live.repairs } : {}),
       ...(live.passkeys ? { passkeys: live.passkeys } : {}),

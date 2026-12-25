@@ -2,7 +2,12 @@ import { browser } from "wxt/browser";
 import { ssoChild } from "./sso-state";
 import { ssoMoved } from "./sso/moved";
 import { ssoCurrent, ssoScope } from "./sso-scope";
-import { onlyChoicesSince, attemptFillRoute, handlerSlots } from "@pateat/contracts";
+import {
+  onlyChoicesSince,
+  attemptFillRoute,
+  handlerSlots,
+  type SettingsResponse,
+} from "@pateat/contracts";
 import { type Execution, type Authorized } from "./types";
 import { current, change } from "./attempt";
 import { planFor } from "./plan";
@@ -57,13 +62,33 @@ async function hopScope(rt: Runtime, run: Execution): Promise<boolean> {
   return false;
 }
 
+/** The stored settings with the vault metadata a managed browser holds, where it has any. */
+async function heldSettings(rt: Runtime): Promise<SettingsResponse> {
+  const held = await rt.options.heldSettings?.().catch(() => undefined);
+  return held ?? rt.settings.handle({ version: 1, type: "settings.get" });
+}
+
+/**
+ * Whether a login may go on towards its next step: as `allowed`, but in a managed browser
+ * with the vault metadata of the last read (ADR 0093, amendment of 2026-12-25). It authorizes
+ * no step: each one is checked with `allowed` after its intent, before any value is read.
+ */
+export async function mayContinue(rt: Runtime, run: Execution): Promise<boolean> {
+  return (await allowed(rt, run, () => heldSettings(rt))) !== undefined;
+}
+
 /** Resolve against a fresh live catalog; returns the authorizing metadata and binding. */
-export async function allowed(rt: Runtime, run: Execution): Promise<Authorized | undefined> {
+export async function allowed(
+  rt: Runtime,
+  run: Execution,
+  read: () => Promise<SettingsResponse> = () =>
+    rt.settings.handle({ version: 1, type: "settings.get" }),
+): Promise<Authorized | undefined> {
   if (!current(rt, run) || !rt.vars.storageHealthy || manualExecutionConflict(rt, run))
     return undefined;
   // An SSO hop's login checks its flow's full scope once, at the end.
   if (!(await hopHolds(rt, run))) return undefined;
-  const snapshot = await rt.settings.handle({ version: 1, type: "settings.get" });
+  const snapshot = await read();
   if (!current(rt, run) || manualExecutionConflict(rt, run) || !(await hopHolds(rt, run)))
     return undefined;
   // A watched login only reads, so newer settings stop it only when they no longer plan

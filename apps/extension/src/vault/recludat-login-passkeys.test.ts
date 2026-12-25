@@ -46,12 +46,14 @@ function fixture(items: RecludatItem[] = [login()]) {
   );
   /** Whether each next read of the vault fails. */
   const failures: boolean[] = [];
+  let scans = 0;
   const host: RecludatHost = {
     connectionId,
     server,
     userId,
     keyGeneration,
     scan: async (previous) => {
+      scans += 1;
       if (failures.shift()) throw new Error("synthetic");
       return previous
         ? { kind: "unchanged", revision }
@@ -150,6 +152,7 @@ function fixture(items: RecludatItem[] = [login()]) {
     assertion,
     usernames,
     failures,
+    scans: () => scans,
     settings,
     launch,
     state,
@@ -175,6 +178,14 @@ describe("passkeys of the managed vault", () => {
       ],
     ]);
     expect(await h.source.rpIds!({ connectionId, itemId })).toEqual([passkey.rpId]);
+  });
+
+  it("reads the vault only for the settings around a signature, and by asking for it", async () => {
+    const h = fixture();
+    expect(await h.get()).toMatchObject({ kind: "assertion" });
+    expect(h.assertion).toHaveBeenCalledTimes(1);
+    // The candidates, then the settings before and after the one request to sign.
+    expect(h.scans()).toBe(3);
   });
 
   it("asks nobody to choose among several, but follows a login or the site's default", async () => {
