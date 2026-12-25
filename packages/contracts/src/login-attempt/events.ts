@@ -292,8 +292,9 @@ export const loginAttemptEventSchema = v.variant("type", [
    * anything was submitted, a `password` login switches to the `passkey` route when the
    * start page asks for a passkey by itself, or back when that request goes away, once
    * each way. After
-   * the `passkey` route's answer, a page that still shows the sign-in form falls back to
-   * the `password` route's recorded variant, once. The runtime checks the recipe.
+   * the `passkey` route's answer, or a press of its button that led to no request, a page
+   * that still shows the sign-in form falls back to the `password` route's recorded
+   * variant, once. The runtime checks the recipe.
    */
   v.strictObject({
     type: v.literal("ROUTE"),

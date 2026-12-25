@@ -147,8 +147,13 @@ describe("the start page's passkey route (ADR 0027)", () => {
     const { h } = start(learned);
     expect(await h.hello()).toEqual({ ok: true });
     await vi.waitFor(() => expect(status()).toMatchObject([{ state: "authenticated" }]));
-    expect(status()![0]).toMatchObject({ route: "passkey", stepCount: 1, submissions: 1 });
-    expect(status()![0]).not.toHaveProperty("variant");
+    // The variant it would go on with is recorded (ADR 0034 amendment of 2026-12-25).
+    expect(status()![0]).toMatchObject({
+      route: "passkey",
+      variant: 0,
+      stepCount: 1,
+      submissions: 1,
+    });
     expect(executed()).toEqual([
       { kind: "click", path: "/signin", target: button, purpose: "submit" },
     ]);
@@ -680,15 +685,12 @@ describe("the start page's passkey route (ADR 0027)", () => {
     expect(status()![0]).toMatchObject({ route: "passkey" });
     expect(passkeys).toHaveBeenCalledTimes(1);
     expect(fills()).toBe(0);
-    // Diagnostics name the route without a variant and never the item's facts.
+    // Diagnostics name the route and the variant kept, and never the item's facts.
     const attempts = report.mock.calls
       .map(([entry]) => entry)
       .filter((entry) => entry.type === "attempt");
     expect(attempts).not.toEqual([]);
-    for (const entry of attempts) {
-      expect(entry).toMatchObject({ route: "passkey" });
-      expect(entry).not.toHaveProperty("variant");
-    }
+    for (const entry of attempts) expect(entry).toMatchObject({ route: "passkey", variant: 0 });
     const serialized = JSON.stringify(report.mock.calls);
     for (const key of ['"facts"', '"discoverablePasskey"', '"discoverable"', '"totp"'])
       expect(serialized).not.toContain(key);

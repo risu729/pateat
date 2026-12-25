@@ -118,6 +118,21 @@ export function passkeyRequested(rt: Runtime, tabId: number, siteOrigin: string)
 }
 
 /**
+ * The page of this tab's top document asked for a passkey, in whatever way (ADR 0034);
+ * `prompts` unless it was a conditional request alone.
+ */
+export function passkeyAsked(
+  rt: Runtime,
+  tabId: number,
+  siteOrigin: string,
+  prompts: boolean,
+): void {
+  const key = `${tabId} ${siteOrigin}`;
+  const at = Date.now();
+  rt.passkeyAsks.set(key, { ...rt.passkeyAsks.get(key), at, ...(prompts ? { promptAt: at } : {}) });
+}
+
+/**
  * The passkey bridge returned an assertion for `rpId`, signed with `item`, to a page of
  * this tab (ADR 0022).
  */
@@ -873,11 +888,12 @@ export function bridgeAnswer(rt: Runtime, run: Execution): number | undefined {
 }
 
 /**
- * The `passkey` route that answers its page's own request goes back to the password
- * variant the login recorded (ADR 0034), or ends `challenge` without one or with a stop
- * before the item's missing password (ADR 0036). It never answers again. A passkey the
- * SSO method chooser picked goes back to that chooser instead (ADR 0085). Only for a
- * request nothing was sent back to; after an answer, `refusedAnswer` ends the login.
+ * The `passkey` route that answers its page's own request, or whose button led to none
+ * (`wentOnUnasked`), goes back to the password variant the login recorded (ADR 0034), or
+ * ends `challenge` without one or with a stop before the item's missing password (ADR
+ * 0036). It never answers again. A passkey the SSO method chooser picked goes back to that
+ * chooser instead (ADR 0085). Only for a request nothing was sent back to; after an
+ * answer, `refusedAnswer` ends the login.
  */
 export async function fallBack(
   rt: Runtime,
@@ -899,6 +915,8 @@ export async function fallBack(
   }
   await change(rt, run, { type: "ROUTE", route: "password", steps }, undefined, undefined, cause);
   if (!current(rt, run) || run.metadata.route !== "password") return;
+  // The pressed passkey button is no step of the password's.
+  delete run.heldClick;
   // The account choice saved after the sign-in names the password variant's binding, also
   // when only that binding is unsaved or widened (ADR 0027, amended 2026-10-19), as for a
   // saved default whose passkey plan saved nothing. A pick for this login only stays

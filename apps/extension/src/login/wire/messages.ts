@@ -182,6 +182,15 @@ export const titleReplySchema = v.strictObject({
   ok: v.literal(true),
   title: v.pipe(v.string(), v.maxLength(300)),
 });
+/**
+ * What a document answers to `login.responses`: no `quietMs` without an error, and whether
+ * the page changed since the press or may ask for a passkey unseen (`changedSincePress`).
+ */
+export const responsesReplySchema = v.strictObject({
+  ok: v.literal(true),
+  quietMs: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
+  changed: v.optional(v.literal(true)),
+});
 /** What a document answers to `login.code.watch`: its code field's digest now. */
 export const codeWatchReplySchema = v.strictObject({
   ok: v.literal(true),

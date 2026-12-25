@@ -99,6 +99,12 @@ On a route that submits nothing, its last step that advances takes that click's
 place, as
 [another amendment](#amendment-2026-12-25-a-route-that-submits-nothing) says.
 
+Amended on 2026-12-25 (asked for by the owner, 06:23 UTC, conditions chosen by
+an agent, [#2049](https://github.com/risu729/pateat/issues/2049)): a sign-in
+link in mail of another domain opens without a press when the sign-in page's own
+terms links name that domain as the site's operator; see
+[the amendment below](#amendment-2026-12-25-a-link-from-the-sites-operator).
+
 Amends [ADR 0027](0027-per-account-login-routes.md) (a `sent-code` handler
 beside `totp`, and a `sent` route after `password`), its
 [amendment of 2026-11-17](0027-per-account-login-routes.md#amendment-2026-11-17-where-a-code-comes-from)
@@ -1675,3 +1681,90 @@ any route, so the click never went to the page; that time now starts after it,
 except for the click that submits a typed TOTP code.
 
 Tested with synthetic pages, unit tests only; not yet checked on Vercel.
+
+## Amendment 2026-12-25: a link from the site's operator
+
+**Problem.** On 2026-12-25 at 06:22 UTC the owner's login on
+`platform.claude.com`
+([#2049](https://github.com/risu729/pateat/issues/2049)) worked up to the end,
+but the mail comes from `mail.anthropic.com`, so the login waited 7 seconds for
+a press in the popup
+([amendment of 2026-12-24](#amendment-2026-12-24-a-sign-in-link-from-another-domain)).
+The owner wrote at 06:23 UTC: "can't we automate this? i don't want to click the
+popup for this".
+
+**Decision.** The owner asked for the automation; the conditions are an agent's
+choice, told to the owner before the merge. When the sign-in page itself names
+the mail's domain as the site's operator, Pateat opens the link at once. This
+replaces "Without a press nothing opens" of the amendment of 2026-12-24 for such
+mail only.
+
+**Who the operator is.** Just before the `sent` route's press, the page is asked
+for the hosts its terms and privacy links lead to (`login.terms.hosts`,
+`apps/extension/src/page/terms.ts`). `platform.claude.com/login` links its
+commercial terms, its usage policy and its privacy policy to
+`www.anthropic.com`:
+
+```json
+{ "ok": true, "hosts": ["www.anthropic.com"], "doubted": [] }
+```
+
+The operator is the one registrable domain all of these lead to, here
+`anthropic.com`, and mail of `mail.anthropic.com` is its mail
+(`apps/extension/src/login/runtime/site-operator.ts`). There is none, and the
+popup asks as before, when the links name the site itself, a second domain or
+nothing.
+
+- Only shown links are read whose own text or label speaks of terms or privacy.
+  One in an article, a feed, a comment or a quotation, or marked `ugc`,
+  `nofollow` or `sponsored`, may be a user's: it names nobody, and neither does
+  one that is not https or runs a script. Such a link still speaks against an
+  operator it does not lead to (`doubted`), so the popup then asks. While a
+  dialog with an input is open, only its links are read, since the page behind
+  it may be anyone's writing.
+- Only the page of the press is asked, in the tab's own document on the recipe's
+  site, once for each press. A wait registered later, on the page that says a
+  link was sent, has no operator.
+- A domain that anyone can have send words of their own to any address says
+  nothing about who sent a mail: a mailbox provider's, or that of a service that
+  shares files, pages or events by mail (`ANYONES_MAIL`, about 65 domains such
+  as `yahoo.co.jp`, `gmail.com`, `google.com` and `notion.so`). These are left
+  out before the links are counted, so the Google links of a reCAPTCHA notice
+  neither name an operator nor hide one. The site's own domain is never left
+  out: Medium's own terms link says that Medium runs it. It is a list of
+  senders, not of sites, and gives no site a behaviour of its own
+  ([ADR 0033](0033-no-site-specific-features.md)).
+
+**What does not change.** Every other condition of the amendment of 2026-12-24
+holds: the mail's authenticated domain, the time, one https link to the site
+itself, one fitting wait, the login watched in the link page's document, and a
+recipient that is the item's username. They are checked twice, the last time
+right before the tab moves, so a withdrawal, a Stop or the login's end in
+between still wins. The link opens once, in the login's tab. Nothing is saved
+and the service is told nothing: it still answers fumi `not_applicable`, so fumi
+notifies the person of the mail, as when the popup asks. The log has
+`login.code-wait` `opened` with the reason `via-operator`.
+
+**Risks, accepted.**
+
+- Mail the operator sends to the person for somebody else's action, such as "Is
+  this sign-in yours? Approve it" or a team's invitation, could hold one link to
+  the site and arrive during the wait. Opening it could approve that action.
+  Mail of the site's own domain has carried this risk since delivery 8.
+- A page that has no terms links of its own and shows a user's link named
+  "Terms" outside the marks above would name that user's domain. The mail must
+  then also reach the person's own address during the wait.
+- A second domain's mail ends the asking only when it comes before the
+  operator's; a link opens as soon as it is there.
+- `ANYONES_MAIL` can miss a domain. Such a domain still counts only for a site
+  whose every terms link leads to it.
+
+**Rejected.** Letting a model judge the sender: whoever sends a mail chooses its
+name, subject and domain. Opening any single link that fits: that is the attack
+the press was made for. Learning the sender from the first press alone: a press
+would remain for each site, and "Always open from this sender" does this
+already.
+
+Tested with synthetic pages, unit tests and a fake service. The hosts were read
+once from the real `platform.claude.com/login`, without signing in. Not yet
+checked in a real login.

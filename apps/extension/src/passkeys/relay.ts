@@ -88,17 +88,24 @@ export function installPasskeyRelay(
     const parsed = v.safeParse(pageRequestSchema, event.data);
     if (!parsed.success) return;
     const message = parsed.output;
+    const asked = () => void relay({ version: 1, type: "passkey.asked" }).catch(() => {});
+    if (message.type === "asked") {
+      asked();
+      return;
+    }
     if (message.type === "cancel") {
       cancel(message.id);
       return;
     }
     acknowledge(message.id);
+    const create = message.type === "create";
     if (!withinBound(message.request)) {
+      if (!create) asked();
       reply(message.id, { kind: "delegate", reason: "invalid-request" });
       return;
     }
-    const create = message.type === "create";
     if (!documentAdmits(create ? "publickey-credentials-create" : "publickey-credentials-get")) {
+      if (!create) asked();
       reply(message.id, { kind: "delegate", reason: "document-not-admitted" });
       return;
     }

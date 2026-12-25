@@ -1,0 +1,92 @@
+import { afterEach, expect, test, vi } from "vitest";
+import { userEvent } from "vitest/browser";
+import type { ContentSession } from "./content-session";
+import { changedSincePress, quietSinceError, watchResponses } from "./content-responses";
+
+// What a page's own requests answered after a press (ADR 0034 amendment of 2026-12-25).
+// The test server answers an unknown path under `/@fs/` with an HTTP error, and this module.
+const session = () => ({}) as ContentSession;
+const missing = () => `/@fs/synthetic-missing-${crypto.randomUUID()}`;
+const present = () => `${new URL(import.meta.url).pathname}?synthetic=${crypto.randomUUID()}`;
+let context: ContentSession | undefined;
+afterEach(() => {
+  context?.responses?.stop();
+  context = undefined;
+  document.body.innerHTML = "";
+});
+/** The page's request, and that the browser listed it, as the observer is then told too. */
+async function ask(url: string) {
+  const { status } = await fetch(url);
+  await vi.waitFor(() =>
+    expect(performance.getEntriesByName(new URL(url, location.href).href)).toHaveLength(1),
+  );
+  // Observers are told in a task of their own.
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  return status;
+}
+
+test("counts the quiet time from the last answer once one is an error", async () => {
+  context = session();
+  watchResponses(context, location.hostname);
+  expect(await ask(present())).toBeLessThan(400);
+  expect(quietSinceError(context)).toBeUndefined();
+  expect(await ask(missing())).toBeGreaterThanOrEqual(400);
+  const first = context.responses!.endedAt;
+  expect(quietSinceError(context)).toBeGreaterThanOrEqual(0);
+  // A later answer without an error starts the quiet time again.
+  await ask(present());
+  expect(context.responses!.endedAt).toBeGreaterThan(first);
+  expect(quietSinceError(context)).toBeGreaterThanOrEqual(0);
+});
+
+test("ignores another site's answers, those before the press and those after it was let go", async () => {
+  expect(await ask(missing())).toBeGreaterThanOrEqual(400);
+  context = session();
+  watchResponses(context, "elsewhere.example");
+  await ask(missing());
+  expect(quietSinceError(context)).toBeUndefined();
+  watchResponses(context, location.hostname);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(quietSinceError(context)).toBeUndefined();
+  context.responses!.stop();
+  await ask(missing());
+  expect(quietSinceError(context)).toBeUndefined();
+});
+
+const pressed = (html: string) => {
+  document.body.innerHTML = html;
+  context = session();
+  watchResponses(context, location.hostname);
+  return context;
+};
+
+test("takes the page as changed when it embeds one that is let ask for a passkey", () => {
+  const plain = pressed('<iframe srcdoc="" allow="identity-credentials-get"></iframe>');
+  expect(changedSincePress(plain, document)).toBe(false);
+  const asking = pressed('<iframe srcdoc="" allow="publickey-credentials-get *"></iframe>');
+  expect(changedSincePress(asking, document)).toBe(true);
+  expect(changedSincePress(session(), document)).toBe(true);
+});
+
+test("takes the page as changed by a modal dialog that opened since the press only", () => {
+  const dialog = (id: string) => `<div id="${id}" role="dialog" aria-modal="true">Sign in</div>`;
+  const before = pressed(dialog("before"));
+  expect(changedSincePress(before, document)).toBe(false);
+  document.body.insertAdjacentHTML("beforeend", dialog("since"));
+  expect(changedSincePress(before, document)).toBe(true);
+});
+
+test("takes the page as changed by the person's typing or click, not by a script's", async () => {
+  const html = '<input aria-label="Name"><button type="button">Other</button>';
+  const typed = pressed(html);
+  const input = document.querySelector("input")!;
+  input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  document.querySelector("button")!.click();
+  expect(changedSincePress(typed, document)).toBe(false);
+  await userEvent.type(input, "a");
+  expect(changedSincePress(typed, document)).toBe(true);
+  const clicked = pressed(html);
+  expect(changedSincePress(clicked, document)).toBe(false);
+  await userEvent.click(document.querySelector("button")!);
+  expect(changedSincePress(clicked, document)).toBe(true);
+});

@@ -229,6 +229,12 @@ export const commandSchema = v.variant("type", [
      * reports them as `siblingsBefore`, in this order.
      */
     siblings: v.optional(v.pipe(v.array(inPlaceNextSchema), v.maxLength(2))),
+    /**
+     * With the press of a page's passkey button that the login may go on from without a
+     * passkey (ADR 0034 amendment of 2026-12-25): the page's registrable site, whose
+     * answers to the page's scripts are followed from the press on (`login.responses`).
+     */
+    responses: v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(253))),
   }),
   v.strictObject({
     version: v.literal(1),
@@ -447,8 +453,15 @@ export const commandSchema = v.variant("type", [
     target: v.optional(loginFieldTargetSchema),
     timeoutMs: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(SENT_CODE_WATCH_MAX_MS)),
   }),
+  /**
+   * How long the page's scripts have been without an answer of their own site since one came
+   * back with an HTTP error after the press (`responses`).
+   */
+  v.strictObject({ version: v.literal(1), type: v.literal("login.responses"), token: id }),
   /** The document's title, which a wait for a code sent to the person sends (ADR 0092). */
   v.strictObject({ version: v.literal(1), type: v.literal("login.title"), token: id }),
+  /** Lists the hosts the page's terms and privacy links lead to (ADR 0092, 2026-12-25). */
+  v.strictObject({ version: v.literal(1), type: v.literal("login.terms.hosts"), token: id }),
   /** Lists the hosts the page's URL and its links name (ADR 0031). */
   v.strictObject({ version: v.literal(1), type: v.literal("login.entry.hosts"), token: id }),
   /**

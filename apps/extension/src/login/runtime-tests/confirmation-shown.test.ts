@@ -146,6 +146,36 @@ describe("a verification page that shows one matching account's username", () =>
     expect(reports).not.toContainEqual(expect.objectContaining({ detail: "confirm-unsupported" }));
   });
 
+  it("logs the fill with the page's fields when its announcement overtakes the report", async () => {
+    const { h, reports } = page({ first: "first-user", other: "other-user", shown: "other-user" });
+    // The content script reports its first step shown once per path, so asked to announce
+    // again it only announces, here while that report is still being admitted.
+    const looks = Promise.withResolvers<void>();
+    fake.state.onReconnect = async () => {
+      const reported = shownHello(h, { documentId: "confirmation-document" });
+      const announced = announce(h);
+      expect(await reported).toMatchObject({ ok: false, reason: "stale-document" });
+      await announced;
+      looks.resolve();
+    };
+    await announce(h);
+    await looks.promise;
+    await vi.waitFor(() => expect(confirmations()).toHaveLength(1));
+    await settled(h);
+    const rows = () =>
+      reports.flatMap((entry) =>
+        entry.type === "refused" && entry.detail?.startsWith("confirm-fill")
+          ? [[entry.detail, entry.unshown]]
+          : [],
+      );
+    await vi.waitFor(() =>
+      expect(rows()).toEqual([
+        ["confirm-fill", undefined],
+        ["confirm-filled", undefined],
+      ]),
+    );
+  });
+
   it("reads the usernames together from a vault that is not local", async () => {
     const usernames = vi.fn<PageUsernameSource>(async (reads) =>
       reads.map(({ itemId: id }) => (id === otherItemId ? "other-user" : "first-user")),

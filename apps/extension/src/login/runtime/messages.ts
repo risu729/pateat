@@ -821,7 +821,7 @@ export function forgetTab(rt: Runtime, tabId: number, closed = false): void {
   clearTimeout(rt.entryTimers.get(tabId));
   rt.entryTimers.delete(tabId);
   for (const key of rt.entryRefused) if (key.startsWith(`${tabId} `)) rt.entryRefused.delete(key);
-  for (const map of [rt.passkeyRequests, rt.passkeyAnswers, rt.personSteps])
+  for (const map of [rt.passkeyRequests, rt.passkeyAsks, rt.passkeyAnswers, rt.personSteps])
     for (const key of map.keys()) if (key.startsWith(`${tabId} `)) map.delete(key);
   void rt.vars.sessionLoaded.then(async () => {
     let changed = rt.pending.delete(tabId);

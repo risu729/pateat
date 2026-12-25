@@ -27,11 +27,14 @@ import {
   sentCodeWaits,
   showSentCode,
 } from "./sent-code-shown";
+import { fromOperator } from "./site-operator";
 import type { Runtime } from "./state";
 
 // A sign-in link to the login's site in mail of another domain (ADR 0092 amendment of
 // 2026-12-24): the service gives it to the login's wait as a candidate, and nothing opens it
-// but the person's press in the popup, which names the mail's whole authenticated domain. The
+// but the person's press in the popup, which names the mail's whole authenticated domain, unless
+// the sign-in page's own terms links name that domain as the site's operator (ADR 0092 amendment
+// of 2026-12-25, `site-operator.ts`): that link is opened at once, after the same checks. The
 // offer lives in the worker's memory alone and goes when the login, its page or its wait does,
 // when the service withdraws it, and when a link the service matched comes. A press opens it
 // once, in the login's own tab.
@@ -40,7 +43,13 @@ import type { Runtime } from "./state";
  * The link offered to the person, and the page it may be opened on; `id` is this offer's
  * alone, so a press names the very link the popup showed.
  */
-export type LinkOffer = { id: string; candidate: CodeWaitCandidate; scope: SentLinkScope };
+export type LinkOffer = {
+  id: string;
+  candidate: CodeWaitCandidate;
+  scope: SentLinkScope;
+  /** Opened without asking (`fromOperator`), so the popup never shows it. */
+  unasked?: true;
+};
 /** A press whose link is being opened, by the offer the popup named. */
 export type LinkOpening = {
   offer: string;
@@ -112,7 +121,8 @@ async function refusal(
 
 /**
  * Offers the wait's candidate in the popup and on the badge, once its login is watched on
- * the page that says a link was sent (`scope`). One that may not be opened is dropped without
+ * the page that says a link was sent (`scope`), or opens it at once when it came in the site's
+ * operator's mail (`fromOperator`). One that may not be opened is dropped without
  * a word to the person, as fumi notifies them of the mail itself.
  */
 export async function offerLink(rt: Runtime, wait: SentCodeWait): Promise<void> {
@@ -123,6 +133,11 @@ export async function offerLink(rt: Runtime, wait: SentCodeWait): Promise<void> 
   if (refused !== undefined) {
     dropLinkOffer(wait);
     log(rt, wait, scope, "not-offered", refused);
+    return;
+  }
+  if (fromOperator(wait, candidate.domain)) {
+    wait.offer = { id: newId(), candidate, scope, unasked: true };
+    await open(rt, wait, wait.offer, "via-operator");
     return;
   }
   wait.offer = { id: newId(), candidate, scope };
@@ -175,13 +190,14 @@ export async function openLinkOffer(
   const { offer } = wait;
   if (
     !offer ||
+    offer.unasked ||
     !sentCodeWaits(wait) ||
     offer.id !== request.offer ||
     offer.candidate.domain !== request.sender ||
     offer.scope.site !== request.site
   )
     return nothing;
-  const answer = open(rt, wait, offer, request.always).finally(() => {
+  const answer = open(rt, wait, offer, "via-asked", request.always).finally(() => {
     if (wait.opening?.answer === answer) delete wait.opening;
   });
   wait.opening = { offer: offer.id, answer };
@@ -192,11 +208,12 @@ async function open(
   rt: Runtime,
   wait: SentCodeWait,
   offer: LinkOffer,
-  always: boolean,
+  via: "via-asked" | "via-operator",
+  always = false,
 ): Promise<LinkOfferOpenResponse> {
   const { scope, candidate } = offer;
   const { url, domain } = candidate;
-  // Checked again at the press: the page, the login and the account may have changed since.
+  // Checked again right before it opens: the page, the login and the account may have changed since.
   const refused = await refusal(rt, scope, candidate).catch(() => "ended" as const);
   // Nothing is awaited from here to the tab's update, so a link the service matched
   // meanwhile, a withdrawal, a Stop or the login's end always wins over the press.
@@ -229,7 +246,7 @@ async function open(
     log(rt, wait, scope, "withdrawn", "update-failed");
     return nothing;
   }
-  log(rt, wait, scope, "opened", "via-asked");
+  log(rt, wait, scope, "opened", via);
   if (!always) return { ok: true };
   const failed = await saveLinkSender(rt, scope.site, domain);
   log(rt, wait, scope, failed === undefined ? "sender-saved" : "sender-not-saved", failed);

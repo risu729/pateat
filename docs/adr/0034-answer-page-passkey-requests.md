@@ -18,6 +18,10 @@ and a conditional request on a paused site (a timed pause, an exclusion rule, or
 a private window while automatic login is off there) is handed on at once as
 `paused`.
 
+Amended on 2026-12-25 by the owner (decision card, 05:50 UTC): a press of the
+page's passkey button that leads to no passkey request goes on to the password
+([below](#amendment-a-button-that-leads-to-no-request-2026-12-25)); implemented.
+
 Amended on 2026-10-12 by the owner's choice at 17:56 UTC: while the tab asks for
 an account after a logout (ADR 0021 D), the asked document's request waits for
 the pick in the popup and is answered with the picked item's passkey, instead of
@@ -601,3 +605,93 @@ with it failed, and that this holds for passkeys too
 **Consequence.** On a site that takes the passkey but whose page still shows its
 form after fifteen seconds, the password no longer goes in by itself; the person
 signs in or presses **Log in now**.
+
+## Amendment: a button that leads to no request (2026-12-25)
+
+On AirAsia MOVE (`www.airasia.com/account/`), the passkey button first asks the
+site for its options. That request answered 400, since it carried an empty
+Google Analytics client ID, and the page's script then failed: nothing changed
+on the page and it never asked the browser for a passkey. Seen in a cloud
+browser and in the owner's Chrome on 2026-12-25; that a content blocker keeps
+Analytics from loading there is likely, not tested. The login held the page for
+two minutes and ended `challenge`, with a password in the item and its form on
+the page ([#2337](https://github.com/risu729/pateat/issues/2337)).
+
+The owner chose on 2026-12-25 at 05:50 UTC, from a card that also offered to ask
+in the popup first: when the site does not ask for a passkey and the page is the
+same, Pateat types the password without asking, on every site. This is an
+exception to the owner's rule of the same day (03:43 UTC, ADR 0036) that a login
+goes on only when the better method is not found on the login screen, never
+because a login with it failed: here no passkey was asked for, so none failed.
+Once the site asked, even once, the password never follows, as before.
+
+Decision:
+
+1. **What is recorded.** The `passkey` route of a recipe with a passkey button
+   records the `password` variant that fits, as the route that answers the
+   page's own request does, never one with a stop (ADR 0036).
+
+2. **No request.** Every `navigator.credentials.get` call for a passkey in the
+   tab's page counts as a request: a modal one, a `conditional` one and one the
+   bridge leaves to the browser unread, as with an option Pateat does not know.
+   For the last, the page script says only that a request was made (`asked`,
+   `passkey.asked`), without anything it holds. Any of them since the press
+   leaves the login as it was, and so does a tab the page opened or a popup
+   window, which may hold the request.
+
+3. **When.** While the pressed button is held (ADR 0027), either
+   - an answer of the page's own site to a `fetch` or `XMLHttpRequest` that
+     started after the press came back with an HTTP error, and three seconds (as
+     in rule 6 of the decision above) passed since the last such answer, error
+     or not; or
+   - the hold's two minutes ran out.
+
+   The content script reads the answers' status with a `PerformanceObserver`
+   from the press on (`login.responses`), and reports only that one was an error
+   and how long ago the last came, never a URL. The status and the time stay on
+   the device; the service learns the route change and its `request-missing`
+   cause, and the recorded variant, as with any other login.
+
+4. **The same page.** The button and the first field of the recorded variant
+   still show on their path (the chooser of rule 5 reads the page again itself),
+   the page has loaded and shows no failure and no unsolved CAPTCHA, no modal
+   dialog opened since the press, and the person neither typed nor clicked in
+   the page since.
+
+5. **Where to.** To the recorded variant, from its first step, as
+   `request-missing`; a login whose passkey the SSO method chooser picked by
+   itself goes back to that chooser (ADR 0085). Without either the login ends
+   `challenge` after two minutes, and after a restart of the worker during the
+   hold at once, as before.
+
+6. **A request that comes late.** A modal request in the same document, or one
+   left to the browser unread, stops the login before its next step goes to the
+   page, also between the vault's answer and the delivery. A conditional request
+   alone, which many sign-in forms make for their autofill, does not. A login
+   the chooser started again (rule 5) is a new one, which this rule does not
+   cover, and neither does a restarted worker.
+
+An agent's choices, not confirmed by the owner separately: the three seconds,
+the error of the site's own answer as the early signal, and rules 4 and 6.
+
+Known limits:
+
+- A page script, or a blocker that breaks the page, can keep a site from asking
+  and so get the password typed where the passkey was wanted. The password still
+  goes only into the item's own site and form (ADR 0051).
+- A site whose script goes on to ask more than three seconds after an error of
+  another of its requests gets the password typed first, or a login that stops
+  between two steps (rule 6).
+- A site's answer from another origin that it does not share with the page
+  (CORS) has no readable status, so such a page waits the two minutes.
+- Requests the bridge never sees are not known: from an embedded page of the
+  same origin, by `CredentialsContainer.prototype.get`, or by a provider that
+  redefined `get`. A page that embeds another one it lets ask for a passkey
+  (`allow="publickey-credentials-get"`) is left as it was.
+- A click of the person that has nothing to do with the sign-in, as one on a
+  cookie banner, also leaves the login to them.
+- A passkey button pressed at a later step (ADR 0036) still ends `challenge`.
+
+Not chosen: a button in the popup to go on with the password, which the owner
+was offered first; and going on after the two minutes alone, which would leave
+the person waiting on every such page.

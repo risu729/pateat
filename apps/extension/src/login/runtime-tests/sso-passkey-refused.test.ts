@@ -18,6 +18,7 @@ vi.mock("wxt/browser", () => ({ browser: fake.browser }));
 vi.mock("wxt/utils/storage", () => ({ storage: io }));
 const { createRuntimeState } = await import("../runtime/state");
 const { fallBack, refusedAnswer } = await import("../runtime/passkey");
+const { mayGoUnasked } = await import("../runtime/passkey-unasked");
 const { bindNativeChoice, ssoAfterPasskey } = await import("../runtime/sso/passkey-refused");
 const { createLoginBadge, memoryBadgeStorage } = await import("../badge");
 const rp = "https://rp.example.test";
@@ -170,6 +171,15 @@ describe("a passkey the SSO method chooser picked that did not sign in (ADR 0085
       expect(fake.state.reconnects).toEqual([]);
     },
   );
+  // The site never asked for the passkey after the press (ADR 0034 amendment of 2026-12-25):
+  // the chooser is as good a way on as a password variant, which this login has none of.
+  it("lets a press without a request go on only when the chooser picked the passkey", () => {
+    const h = harness();
+    expect(h.run.metadata.variant).toBeUndefined();
+    expect(mayGoUnasked(h.rt, h.run, 0)).toBe(true);
+    h.rt.sso.native.delete(7);
+    expect(mayGoUnasked(h.rt, h.run, 0)).toBe(false);
+  });
   it("leaves a passkey login the chooser did not pick to the password fallback", async () => {
     const h = harness();
     h.rt.sso.native.delete(7);
