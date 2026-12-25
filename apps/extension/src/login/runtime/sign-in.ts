@@ -561,6 +561,7 @@ export async function reconcileBounded(rt: Runtime, run: Execution): Promise<voi
   // for now, and until when it may (ADR 0029, S4, amendment of 2026-11-07). A later
   // document of the login reads its own result in its own call.
   let waiting: { wait?: "unsolved" | "after" | "address"; until: number } | undefined;
+  run.addressWaiting = false;
   // Whether a click held under a CAPTCHA read it unsolved, when it last did, and whether
   // the person pressed since.
   const seen = { unsolved: false, since: Date.now(), pressed: false };
@@ -617,6 +618,7 @@ export async function reconcileBounded(rt: Runtime, run: Execution): Promise<voi
         settle = false;
       } else if (waiting?.wait) {
         delete waiting.wait;
+        run.addressWaiting = false;
         run.metadata = followPage(personAnswered(run.metadata));
         // A failure or a sign-in decides in this round, as without a wait. A page that
         // moved on from the form otherwise gets the step's usual budget for its answer.

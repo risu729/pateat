@@ -2206,11 +2206,11 @@ of such a login. None of that needs the login to end.
   document that showed the failure is read no further; the tab's next one is.
   After its last step a login may also enter another handler of its recipe that
   has not run yet for a page after the person's own press, such as a secret
-  question or a passkey as the second factor. The plan's own steps never run
-  again, also not after such a handler (`mayRunStep`), nor does a `password`
-  handler after the password: the person presses sign-in. While such a page
-  waits under a CAPTCHA, a login the person starts from the popup takes its
-  place.
+  question, but no `passkey` handler: its button is another way to press
+  sign-in. The plan's own steps never run again, also not after such a handler
+  (`mayRunStep`), nor does a `password` handler after the password: the person
+  presses sign-in. While such a page waits under a CAPTCHA, a login the person
+  starts from the popup takes its place.
 - **What the person then finishes saves nothing of the failed login:** no
   account choice, no repaired field choice, no detail links and no proof for
   verification pages ([ADR 0035](0035-page-kinds-per-site.md)), since the person

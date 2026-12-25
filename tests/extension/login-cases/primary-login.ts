@@ -344,7 +344,7 @@ export function registerPrimaryLogin({
         await page.goto(`${fixture.origin}/keypad?reject=invalid`);
         await expect(page.locator("#password")).toHaveAttribute("aria-invalid", "true");
         // The read-only input Pateat typed on counts as the step's sign-in input (F1), so the
-        // login is released as rejected and is not typed again (ADR 0021 D). With no
+        // login saw a failure and is not typed again (ADR 0021 D). With no
         // rejection marker shown, that waits for the click's 3-second observation budget and
         // a second reading a second later (ADR 0029): about 5 seconds, measured 3.9 to 4.9,
         // so the default 5-second poll only just met it.
@@ -352,7 +352,10 @@ export function registerPrimaryLogin({
           .poll(async () => await send(options, { version: 1, type: "login.probe.status" }), {
             timeout: 15_000,
           })
-          .toMatchObject({ attempts: [], asks: ["rejected"] });
+          .toMatchObject({
+            attempts: [{ outcome: "unknown-submit", failureShown: true }],
+            asks: ["rejected"],
+          });
         await page.waitForTimeout(1500);
         expect(
           await page.evaluate(() => ({

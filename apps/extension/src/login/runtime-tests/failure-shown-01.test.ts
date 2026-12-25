@@ -29,6 +29,7 @@ describe("a login that saw a failure", () => {
         field: target("app-code"),
         target: target("verify"),
       },
+      { kind: "passkey", path: "/choose", target: target("use-passkey") },
     ],
   });
   const status = () =>
@@ -105,12 +106,12 @@ describe("a login that saw a failure", () => {
   }
 
   /** A login in tab 1 that pressed sign-in once and saw the site's error. */
-  async function failed(overrides: Partial<LocalSettings> = {}) {
+  async function failed(overrides: Partial<LocalSettings> = {}, passkey = false) {
     const report = vi.fn<(report: LoginReport) => void>();
     const h = harness(overrides, {
       allowedOrigins: [],
       uris: async () => ({ ok: true, data: uriMatch() }),
-      passkeys: vi.fn(async () => ({ passkey: false, discoverable: false })),
+      passkeys: vi.fn(async () => ({ passkey, discoverable: passkey })),
       report,
     });
     withCode(h);
@@ -325,5 +326,27 @@ describe("a login that saw a failure", () => {
     await until(() => status()?.[0]?.["state"] === "authenticated");
     await vi.advanceTimersByTimeAsync(1000);
     expect(fake.state.session["pateat.confirm-fills.v1"] ?? []).toEqual([]);
+  });
+
+  it("leaves a passkey button on a later page to the person", async () => {
+    const { h } = await failed({}, true);
+    shows("/choose", ["use-passkey"]);
+    await h.hello({ documentId: "document-choose" }, false);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(pressed()).toEqual([]);
+  });
+
+  it("does not take the first failure's element for the answer to a code", async () => {
+    const { h } = await failed();
+    fake.state.onExecute = async (message) => {
+      const { step } = message["operation"] as { step: LoginStep };
+      // The site answers in place, a while after the press.
+      if (step.kind === "click") setTimeout(() => shows("/two-factor", ["logout"]), 700);
+    };
+    shows("/two-factor", ["app-code", "verify", "rejected"]);
+    await h.hello({ documentId: "document-code" }, false);
+    await until(() => pressed().includes("click:verify"));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(status()).toMatchObject([{ state: "authenticated" }]);
   });
 });
