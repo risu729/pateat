@@ -98,6 +98,11 @@ export function registerUnboundedCodeCases({
       "not-code-field",
     ],
     [
+      "a number input marked as a phone number",
+      field({ role: "number", inputMode: undefined, maxLength: undefined, autocomplete: "tel" }),
+      "not-code-field",
+    ],
+    [
       "a text input with inputmode tel",
       field({ inputMode: "tel", maxLength: undefined }),
       "not-code-field",
@@ -128,6 +133,16 @@ export function registerUnboundedCodeCases({
     // amendment of 2026-12-18).
     const zenn = field({ role: "tel", inputMode: undefined, maxLength: undefined });
     expect(await judged([zenn, submit()], answer())).toMatchObject({
+      status: "ok",
+      value: { decision: "challenge", totp: kept },
+    });
+  });
+
+  it("keeps the code in a number input when the judge names it", async () => {
+    // Qiita's `<input type="number" name="otp_code" id="otp_code" pattern="\d*">` (#2422,
+    // ADR 0027 amendment of 2026-12-25). Its length is never described.
+    const qiita = field({ role: "number", inputMode: undefined, maxLength: undefined });
+    expect(await judged([qiita, submit()], answer())).toMatchObject({
       status: "ok",
       value: { decision: "challenge", totp: kept },
     });

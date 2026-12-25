@@ -148,6 +148,14 @@ describe("a totp handler's code (ADR 0027 amendment of 2026-11-07)", () => {
     expect((document.getElementById("code") as HTMLInputElement).value).toBe("123456");
   });
 
+  it("types a code that starts with 0 whole into one number input, as on Qiita", async () => {
+    await install(
+      `<form><label for="otp_code">Authentication code</label><input type="number" name="otp_code" id="otp_code" pattern="\\d*"><button id="go">Verify</button></form>`,
+    );
+    expect(await fillCode("otp_code", "012345")).toMatchObject({ ok: true });
+    expect(document.querySelector<HTMLInputElement>("#otp_code")!.value).toBe("012345");
+  });
+
   it("types the whole code into one text input without inputmode or maxlength, as on Supabase", async () => {
     await install(
       `<form><input id="code" type="text" autocomplete="off" placeholder="XXXXXX">${button}</form>`,

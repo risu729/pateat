@@ -103,7 +103,9 @@ function unmarkedDigit(candidate: ObservedCandidate): boolean {
  * one-time code", Supabase's "Authentication code" and ImmiAccount's
  * `<input id="authenticationCode" maxlength="6">` are, or a tel input that declares no
  * `maxlength`, as Zenn's sent code's `<input type="tel" placeholder="1234-5678">` (ADR 0092
- * amendment of 2026-12-18): a `totp` or `sent-code` handler's code field when
+ * amendment of 2026-12-18), or a number input, whose `maxlength` means nothing and is not
+ * described, as Qiita's `<input type="number" id="otp_code">` (ADR 0027 amendment of
+ * 2026-12-25): a `totp` or `sent-code` handler's code field when
  * the judge names it, though {@link isCodeField} does not count it as a code input
  * anywhere else. The extension's TOTP fill rule takes it the same way (`acceptsSecret`).
  */
@@ -113,6 +115,7 @@ export function judgedCodeInput(candidate: ObservedCandidate): boolean {
   // 2026-12-18); one with a `maxlength` of 1 to 10 is a code field anywhere (`isCodeField`).
   if (candidate.role === "tel")
     return candidate.maxLength === undefined && candidate.characters === undefined;
+  if (candidate.role === "number") return true;
   return (
     candidate.role === "text" &&
     (candidate.inputMode === undefined ||

@@ -44,6 +44,14 @@ describe("the code field of a page after the login", () => {
     expect(page(inner)).toBeUndefined();
   });
 
+  it("is a number input its label names a code, never one for an amount of things", () => {
+    const quantity = `<label>数量 <input id="quantity" type="number"></label>`;
+    expect(page(`${said}${quantity}`)).toBeUndefined();
+    expect(
+      page(`${said}<label>認証コード <input id="code" type="number"></label>${quantity}`)?.input.id,
+    ).toBe("code");
+  });
+
   const expiry = `<label>有効期限 <select id="month"><option value="">月</option><option>01</option></select>
     <select id="year"><option value="">年</option><option>30</option></select></label>`;
   it.each([
