@@ -115,10 +115,12 @@ switch's logout requests (`POST /v1/recipes/logout`,
    SHA-256 of the body it answers, and is the status and body (at most 16 KiB),
    `timeout` after 10 seconds, or `unreachable`.
 4. The service runs the route again and takes the responses in order in place of
-   the calls. A refusal asks the owner's next model choice, which is one more
-   `model-call` with the next index. A response whose hash does not match the
-   body the service would send now is asked for again with the same index, and
-   the device drops it and every later one.
+   the calls. A refusal asks the owner's next model choice, and a timeout the
+   same one once more
+   ([ADR 0014](0014-claude-generation-provider.md#amendment-2026-12-25-a-second-call-after-a-timeout)):
+   each is one more `model-call` with the next index. A response whose hash does
+   not match the body the service would send now is asked for again with the
+   same index, and the device drops it and every later one.
 
 A call with `provider: "cloudflare"` is one of Clef's
 ([ADR 0083](0083-clef-first-for-sign-in-forms.md)), handed only to a device that
@@ -231,7 +233,8 @@ and write the same recipes.
   calls run at a time, until each call it sent has ended; a second answers
   `busy`, as the service's lock does.
 - **Models**: the default choices (`DEFAULT_MODEL_CONFIG`), in the same order
-  and with the same move to the next model after a refusal as the service
+  and with the same move to the next model after a refusal, and the same second
+  call after a timeout, as the service
   (`roleChoices`, `nextAttempt`). There is no model picker on the device (12:38
   UTC).
 - **Key and spend**: each call goes to `https://api.anthropic.com/v1/messages`

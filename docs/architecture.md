@@ -3327,7 +3327,8 @@ not reset it
 A login sends at most 2 such requests after each
 effect step, counting its taken-over handlers' steps, and 2 in its watch, so 4
 with one submit step and no handler; a request may make more than one model call
-(another model, or the standard speed after a fast call)
+(another model, the standard speed after a fast call, or the same call after a
+timeout)
 ([ADR 0029 amendment of 2026-12-10](adr/0029-local-sign-in-state.md#amendment-a-closed-sign-in-dialog-2026-12-10)).
 Leaving the origin without a confirmed sign-in ends it the same way where it
 stopped, not `left-origin`, so its first step showing again later in the tab is
@@ -5565,8 +5566,9 @@ credentials, MFA, network errors, and account lockout do not trigger endless
 relearning or reset submission limits. Inference can abstain, refuse, time out,
 or return invalid output; all have explicit local outcomes. Never automatically
 fall back to another provider or model, except that a refused request asks the
-owner's next configured model, and failed fast mode the same model at the
-standard speed (ADR 0014). Compatible local recipes continue working when
+owner's next configured model, failed fast mode the same model at the standard
+speed, and a timed-out call at the standard speed the same model once more (ADR
+0014). Compatible local recipes continue working when
 inference is unavailable or its spending cap is reached.
 
 ### Page paths recipes cannot name

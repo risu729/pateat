@@ -1,6 +1,6 @@
 import { env, exports } from "cloudflare:workers";
 import { generationInstructions, generationPromptVersion } from "@pateat/inference";
-import { expect, it, vi } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import { CLAUDE_CALL_LIMITS } from "../../src/claude/calls";
 import { saveModelConfig } from "../../src/claude/models";
 import { generatedRecipeId } from "@pateat/generation";
@@ -197,6 +197,105 @@ export function registerGenerationChoiceCases({
       { model: "claude-opus-5-5", effort: "low", speed: "fast" },
       { model: "claude-sonnet-5-5", effort: "low", speed: undefined },
     ]);
+  });
+
+  /** Has the next `count` model calls time out: each one's own time limit ends in flight. */
+  const timeOut = (count: number) => {
+    const real = AbortSignal.timeout.bind(AbortSignal);
+    let latest = new AbortController();
+    const limits = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      latest = new AbortController();
+      return AbortSignal.any([real(ms), latest.signal]);
+    });
+    onTestFinished(() => limits.mockRestore());
+    const end = (left: number) => () => {
+      latest.abort(new DOMException("synthetic", "TimeoutError"));
+      state.during = left > 1 ? end(left - 1) : undefined;
+      return Promise.resolve();
+    };
+    state.during = end(count);
+  };
+  const standardOnly = async () => {
+    const device = await owner();
+    await saveModelConfig(env.DB, device.ownerId, {
+      generate: [
+        choice("claude-opus-5-5", "low", "standard"),
+        choice("claude-sonnet-5-5", "low", "standard"),
+      ],
+      judge: [choice("claude-opus-5-5", "low", "standard")],
+    });
+    return device;
+  };
+  const answered = { text: plan([["email", "email"]], "next", "advance") };
+
+  it("asks the same model once more when its call times out", async () => {
+    const device = await standardOnly();
+    timeOut(1);
+    state.replies.push(answered, answered);
+    expect(await generate(device, emailPage)).toMatchObject({ status: "recipe" });
+    expect(asked().map(({ model }) => model)).toEqual(["claude-opus-5-5", "claude-opus-5-5"]);
+    // The first call's usage is unknown, so it counts at the worst case; each has its row.
+    expect(
+      await rows(
+        "SELECT model_id, outcome, cost_micro_usd > 200000 AS worst FROM inference_log WHERE owner_id = ? ORDER BY created_at, outcome DESC",
+        device.ownerId,
+      ),
+    ).toEqual([
+      { model_id: "claude-opus-5-5", outcome: "timeout", worst: 1 },
+      { model_id: "claude-opus-5-5", outcome: "ok", worst: 0 },
+    ]);
+  });
+
+  it("gives up when the second call times out too", async () => {
+    const device = await standardOnly();
+    timeOut(2);
+    state.replies.push(answered, answered);
+    expect(await generate(device, emailPage)).toMatchObject({ error: "timeout" });
+    expect(asked().map(({ model }) => model)).toEqual(["claude-opus-5-5", "claude-opus-5-5"]);
+  });
+
+  it("asks the next choice when the second call refuses", async () => {
+    const device = await standardOnly();
+    timeOut(1);
+    state.replies.push(answered, { refusal: "cyber" }, answered);
+    expect(await generate(device, emailPage)).toMatchObject({ status: "recipe" });
+    expect(asked().map(({ model }) => model)).toEqual([
+      "claude-opus-5-5",
+      "claude-opus-5-5",
+      "claude-sonnet-5-5",
+    ]);
+  });
+
+  it("calls a fast choice twice at most, also when both calls time out", async () => {
+    const device = await owner();
+    await saveModelConfig(env.DB, device.ownerId, {
+      generate: [choice("claude-opus-5-5", "low", "fast")],
+      judge: [choice("claude-opus-5-5", "low", "standard")],
+    });
+    timeOut(2);
+    state.replies.push(answered, answered);
+    expect(await generate(device, emailPage)).toMatchObject({ error: "timeout" });
+    expect(asked().map(({ speed }) => speed)).toEqual(["fast", undefined]);
+  });
+
+  it("asks no second call once the timed-out one reached the daily spend stop", async () => {
+    const device = await standardOnly();
+    await env.DB.prepare(
+      "INSERT INTO inference_spend (owner_id, period, calls, cost_micro_usd) VALUES (?, ?, 0, ?)",
+    )
+      .bind(device.ownerId, day(), CLAUDE_CALL_LIMITS.dailyMicroUsd - 100_000)
+      .run();
+    timeOut(1);
+    state.replies.push(answered);
+    expect(await generate(device, emailPage)).toMatchObject({ error: "timeout" });
+    expect(state.sent).toHaveLength(1);
+  });
+
+  it("asks no second call after another failure", async () => {
+    const device = await standardOnly();
+    state.replies.push(500);
+    expect(await generate(device, emailPage)).toMatchObject({ error: "provider-error" });
+    expect(state.sent).toHaveLength(1);
   });
 
   it("names the check that refused the output and logs the refused plan by reference", async () => {

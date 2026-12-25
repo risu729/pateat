@@ -23,8 +23,8 @@ export const CLAUDE_CALL_LIMITS = {
   concurrentCalls: 5,
   /**
    * How long a request holds its slot: longer than the token exchange, Clef's calls (ADR
-   * 0083) and the most calls one request makes in turn, up to three choices, each fast then
-   * standard, at the 10 s model timeout.
+   * 0083) and the most calls one request makes in turn, up to three choices, each called
+   * twice at most, at the 10 s model timeout.
    */
   lockMs: 90_000,
   /** Every request log row and login result code, for evaluation (owner decision, 2026-10-18). */

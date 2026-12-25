@@ -691,9 +691,10 @@ role asks the owner's model choices in order (`src/claude/models.ts`, saved in
 `inference_model_configs` from `/manage/claude`, ADR 0014; by default Claude
 Opus 5.5 then Claude Sonnet 5.5, both at effort `low`): a refusal asks the next
 choice, a fast mode call that fails `rate-limited`, `provider-error` or
-`timeout` asks the same model at the standard speed, and any other failure ends
-the request. Every call runs in the same slot, checks the spend stops first, and
-is charged and logged on its own. Nothing is reserved, so a stop is passed by at
+`timeout` asks the same model at the standard speed, a call at the standard
+speed that fails `timeout` is made once more, and any other failure ends the
+request. Every call runs in the same slot, checks the spend stops first, and is
+charged and logged on its own. Nothing is reserved, so a stop is passed by at
 most the calls running when it is crossed: a call is charged after it returns
 from reported usage, or at its upper bound (64 KiB of input as tokens plus 1,024
 output tokens at its rates, about $0.28 for Opus 5.5) when usage is unknown. The
@@ -981,7 +982,8 @@ documents make a card (`cardFormComplete`).
 Every call goes to Claude with the owner's judge models, never Clef. The owner's
 card judgement requests are counted per UTC day in `card_form_judgements`, one
 row each written just before its first model call, the device's own key's
-included, however many calls a refusal's fallback or fast mode's retry made; a
+included, however many calls a refusal's fallback, fast mode's retry or a
+timeout's second call made; a
 request answered without a call writes none, and the owner's earlier days' rows
 go with the next one written. Past `CARD_FORM_JUDGEMENTS_PER_DAY` (1,000) a
 request answers `unavailable` `card-form-limit` without a call. A device's own

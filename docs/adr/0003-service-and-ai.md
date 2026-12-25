@@ -8,7 +8,9 @@ may include the names of fields allowed for automatic fill.
 recipe generation; Jev and Clef are not required. ADR 0014 also asks the owner's
 next configured model when one refuses a request, and fast mode's failure the
 same model at the standard speed (owner, 2026-10-23), the exceptions to the rule
-below against falling back to another model.
+below against falling back to another model. A call that times out is made once
+more to the same model
+([ADR 0014](0014-claude-generation-provider.md#amendment-2026-12-25-a-second-call-after-a-timeout)).
 [ADR 0083](0083-clef-first-for-sign-in-forms.md) asks Clef first for a sign-in
 form and Claude when Clef abstains, the third such exception. Date: 2026-10-10
 
@@ -76,8 +78,8 @@ task-specific tests. Keep the finite-choice adapter contract separate from
 recipe generation. A Clef adapter may use the Workers AI binding or REST; no
 agent orchestration layer is implied. Preserve refusal/unavailable/abstention
 outcomes. A configured provider/model failure is returned as an error; do not
-automatically fall back to another provider or model, except for the refusal and
-fast mode retries ADR 0014 sets.
+automatically fall back to another provider or model, except for the refusal,
+fast mode and timeout retries ADR 0014 sets.
 
 Decision adapters include an explicit unknown/none option, validate returned IDs
 and probability shapes, and map unsuitable or low-confidence results to

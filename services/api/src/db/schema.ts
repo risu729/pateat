@@ -449,8 +449,8 @@ export const inferenceLog = sqliteTable(
      * Milliseconds from the Worker receiving the request to just before the model call:
      * device authentication, the request limit, the route's own reads, the owner's call
      * slot, the gate and spend checks, the model configuration and the credential with its
-     * token exchange. A later call of the same request (a fallback after a refusal, or the
-     * standard speed after fast mode failed) includes the calls before it.
+     * token exchange. A later call of the same request (a fallback after a refusal, the
+     * standard speed after fast mode failed, or the call again after a timeout) includes the calls before it.
      */
     preModelMs: integer("pre_model_ms"),
     /**

@@ -11,7 +11,7 @@ import * as v from "valibot";
 export const DEVICE_MODEL_URL = "https://api.anthropic.com/v1/messages";
 /**
  * The most model calls one request makes: Clef's two (ADR 0083), then three model choices,
- * each fast and then at the standard speed (`CLAUDE_CALL_LIMITS.lockMs` in the service).
+ * each called twice at most (`CLAUDE_CALL_LIMITS.lockMs` in the service).
  */
 export const MAX_DEVICE_MODEL_CALLS = 8;
 /** How long the device waits for one model call, as the service waits for its own. */
