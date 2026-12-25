@@ -1,9 +1,7 @@
 import * as v from "valibot";
 import {
-  getItemEligibility,
   loginObservationSchema,
   resolvePagePermission,
-  isSsoFieldName,
   sameLoginDocument,
   sameLoginTarget,
   type LoginObservation,
@@ -32,6 +30,7 @@ import { beginSso } from "./flow";
 import { confirmClassifies, verificationClassifies } from "../confirm-admit";
 import { ssoEntryReaches, ssoEntryReachesOther } from "./learned-entries";
 import { handoffMiss } from "./handoff";
+import { ssoItem } from "./item";
 import { waysOnPage } from "./on-page";
 import { PASSKEY_SIGNED_IN } from "../constants";
 import { passkeyAnsweredOn, retryAfterPasskey } from "../passkey";
@@ -168,13 +167,6 @@ export async function inspectSsoTarget(rt: Runtime, live: LiveDocument, target: 
     ? inspected.output
     : undefined;
 }
-/** The item with the fields its policy allows, when it holds an SSO method (ADR 0085). */
-function ssoItem(saved: Saved, connectionId: string, itemId: string) {
-  const eligible = getItemEligibility(saved.snapshot.settings, saved.catalog, connectionId, itemId);
-  return eligible.eligible && eligible.item.fields.some((field) => isSsoFieldName(field.name))
-    ? eligible
-    : undefined;
-}
 /**
  * Account selection precedes method selection. A method is passed over only when the page
  * does not offer it (`waysOnPage`), or the service found no button for it (`noEntry`);
@@ -198,7 +190,8 @@ export async function offerSso(
     sameLoginDocument(native.document, ctx.document)
   )
     rt.sso.native.delete(ctx.document.tabId);
-  else if (native && sameLoginDocument(native.document, ctx.document)) return undefined;
+  else if (native && !native.refused && sameLoginDocument(native.document, ctx.document))
+    return undefined;
   if ((ctx.paused && !ctx.manual) || rt.sso.flows.has(ctx.document.tabId)) return undefined;
   const existing = tabAttempt(rt, ctx.document.tabId);
   if (
@@ -226,6 +219,18 @@ export async function offerSso(
     reloginLimited(rt, ctx.document.origin, ctx.incognito === true) ||
     (await asksEveryTime(rt, ctx.document.origin, ctx.incognito === true, saved));
   const chosen = await choose(rt, saved, ctx.live, asking ? "account-asked" : undefined);
+  // The choice of a password the site refused (ADR 0085) ends once another account is
+  // chosen, as in the popup; until then the login's own admission asks.
+  const refusedChoice = rt.sso.native.get(ctx.document.tabId);
+  if (refusedChoice?.refused && sameLoginDocument(refusedChoice.document, ctx.document)) {
+    const { account } = refusedChoice;
+    if (
+      "reason" in chosen ||
+      (chosen.connectionId === account.connectionId && chosen.itemId === account.itemId)
+    )
+      return undefined;
+    rt.sso.native.delete(ctx.document.tabId);
+  }
   if ("reason" in chosen) {
     // The agent of a managed browser is told only of a page that shows a sign-in (ADR 0093).
     const shows = ctx.start ?? ctx.signIn ?? ctx.list ?? ctx.handlerStart;

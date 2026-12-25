@@ -93,6 +93,8 @@ export function choiceTitle(
             "Pateat: a login in another tab did not go through. Click to choose an account.",
           "stopped-login":
             "Pateat: the last login on this site stopped in this tab. Click to choose an account.",
+          "password-refused":
+            "Pateat: this site did not accept this item's password before, so it is only filled. Click to log in with it.",
           "relogin-limit":
             "Pateat logged in to this site twice in 10 minutes. Click to choose an account.",
           "one-time-pick":

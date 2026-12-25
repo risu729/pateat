@@ -56,11 +56,13 @@ Amended again on 2026-12-25 by the owner (09:10 UTC,
 [below](#amendment-2026-12-25-a-button-that-names-no-provider),
 [#2351](https://github.com/risu729/pateat/issues/2351)): the service may name,
 and Pateat presses, a login page's button of an organisation's single sign-on
-that names no provider. The owner asked for the format itself: keep the SSO-only
-format, keep a mixed account's own credentials, one readable value such as
-`[GitHub] github-user` per SSO method, and no separate provider and username
-fields or JSON. The selection and validation rules below were written in
-[#1380](https://github.com/risu729/pateat/issues/1380) as proposed
+that names no provider; and in the same minute that
+[a refused password is not sent again by itself](#amendment-2026-12-25-a-refused-password-is-not-sent-again)
+for an item that also has an SSO method. The owner asked for the format itself:
+keep the SSO-only format, keep a mixed account's own credentials, one readable
+value such as `[GitHub] github-user` per SSO method, and no separate provider
+and username fields or JSON. The selection and validation rules below were
+written in [#1380](https://github.com/risu729/pateat/issues/1380) as proposed
 implementation details and were accepted with it. Amends
 [ADR 0026](0026-sign-in-through-identity-providers.md) (item format, which IdP
 item is used, field rules and item-wide exclusions) and
@@ -1446,3 +1448,51 @@ Where the IdP is already signed in and shows no page, the first login is not
 recorded as confirmed. Checked with local tests and on the portal's own page as
 shown signed out (its two sentences are the ones sent), not with a real login
 yet.
+
+## Amendment 2026-12-25: a refused password is not sent again
+
+On the same portal ([#2351](https://github.com/risu729/pateat/issues/2351)) the
+password went to the portal's own form on every fresh visit, and was refused
+each time. A failure shown keeps only that tab, and the site's tabs open beside
+it, from pressing the sign-in button again
+([ADR 0029](0029-local-sign-in-state.md)). The password is the
+university's and right for the SSO sign-in, so nothing is wrong with the item.
+The owner decided on 2026-12-25 (09:10 UTC, "stop it") that Pateat no longer
+sends such a password by itself. The details are the agent's:
+
+- **What is kept.** When a `password` login of an item with an SSO method
+  submitted the password and the site then showed a failure, the origin, the
+  item's IDs and the revision date it had when the login started go to local
+  storage (`pateat.login.refused-passwords.v1`, at most 200). Not kept when a
+  code or another handler was entered after the password, which the site may
+  have refused instead, nor for a login at the IdP, nor in a private window.
+- **What changes.** On a later visit, in any tab and after a browser restart, a
+  login that would type that account or password by itself is planned as on a
+  tab that asks ([ADR 0021 D](0021-account-choice-outside-settings.md)): the
+  page is filled once with the one account to use, nothing is pressed, and the
+  popup offers the account and says why (`account-asked` with the detail
+  `password-refused`). The SSO methods and the passkey come before the password
+  as always, so this counts only where the page offers none of them. A login
+  that submits no password is not held: one that starts at a passkey or code
+  page, or that types the account name only to reach the IdP.
+  A page's list of accounts is held, as its entries lead to the password.
+- **What ends it.** The item's revision changes, as when its password is edited,
+  or the person picks the account or the password in the popup, which logs in.
+  The record goes when the password is submitted again, so a pick that never
+  gets that far keeps it, also one whose button the page did not let Pateat
+  press, and a new failure keeps the password back again.
+- **A managed browser** ([ADR 0093](0093-recludat-managed-vault.md)) reports the
+  held page to its agent as `rejected`, also when the agent named the account.
+- **An item without an SSO method** is unchanged: its password is the only way
+  in, and a sign of a failure can be wrong.
+
+**Alternatives.** Holding back every refused password would stop logins whose
+failure was misread, with no other way in. Leaving the password out of the
+page's fill as well would leave the person to type it on a page where it may be
+right.
+
+**Known limits.** A failure Pateat misreads holds back that item's password on
+that site until one of the ends above. The record stays on the device, so
+another device sends the password once itself. An item whose provider gives no
+revision date is held until a pick. Checked with local
+tests only.

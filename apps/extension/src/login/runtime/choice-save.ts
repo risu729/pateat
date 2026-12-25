@@ -229,7 +229,13 @@ export async function choose(
   const decided = resuming || !rt.options.agentAccounts;
   // On a site paused since, only the person's own pick of a method still counts (ADR 0062).
   const pausedSince = paused && native?.automatic === true;
-  if (native && sameLoginDocument(native.document, live.document) && decided && !pausedSince)
+  if (
+    native &&
+    sameLoginDocument(native.document, live.document) &&
+    decided &&
+    !pausedSince &&
+    !native.refused
+  )
     return native.chosen;
   // An account switch's pick (ADR 0063) wins for the tab's next login page of its site,
   // over an older pick, a logout's asking and the saved default: it becomes the pick of

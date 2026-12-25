@@ -146,6 +146,8 @@ export type SsoNativeChoice = {
   picked?: true;
   /** The site had refused the item's passkey, so the chooser picked without it. */
   passkeyRefused?: true;
+  /** The site refused this password before: only the person's pick logs in with it. */
+  refused?: true;
   /** The login this choice started: only its own refused passkey goes back to the chooser. */
   attemptId?: string;
   /**
