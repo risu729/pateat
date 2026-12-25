@@ -117,6 +117,11 @@ on a code's page that asks whether the site should know this browser again,
 Pateat chooses the option that declines and submits the code; see
 [the amendment below](#amendment-2026-12-25-a-choice-to-register-this-browser).
 
+Amended on 2026-12-25 (by an agent): a login of an item with a password, on a
+site whose login page asks for the username alone, also opens the mailed link;
+see
+[the amendment below](#amendment-2026-12-25-a-mailed-link-for-an-item-with-a-password).
+
 Amends [ADR 0027](0027-per-account-login-routes.md) (a `sent-code` handler
 beside `totp`, and a `sent` route after `password`), its
 [amendment of 2026-11-17](0027-per-account-login-routes.md#amendment-2026-11-17-where-a-code-comes-from)
@@ -2063,3 +2068,72 @@ the site's content server, which refuses to give it outside the dialog (403), so
 its words are unknown. If they are not among the known sentences, the dialog
 stays the person's until they are added; the check in the owner's Chrome, once
 the site asks for a code again, shows which.
+
+## Amendment 2026-12-25: a mailed link for an item with a password
+
+**Problem.** Beem's login page
+([#2384](https://github.com/risu729/pateat/issues/2384)) asks for the email
+address alone and then says "Click on the link in the email we sent to" it. The
+owner's item for it holds a password, which that page never asks for. An item
+with a password takes the `password` route, whose two steps there are the same
+as the `sent` route's. The judge answered `link` (2026-12-25 05:10:30 UTC), but
+the service kept no `link` handler, as the login was not on the `sent` route,
+and the extension read none. The link was mailed and nobody opened it.
+
+**Decision** (by an agent). A `password` route that types the `username` alone
+and ends with a press (`typesUsernameAlone`), without an alternative or a
+`password` handler, submits what the `sent` route submits. So on such a login:
+
+- the service keeps the judge's `link` as a handler, and the recipe learns the
+  button as its `sent` button, as after a first page that only goes on;
+- once the recipe knows that page, the extension registers the wait for the link
+  before the press, reads the page, and opens the link under all the checks of
+  delivery 8 (`followsSentLink`): the same tab and document, a link of the site
+  or a sender it takes, and the item's username as the recipient.
+
+It holds only in the tab's own page and for a login that runs its route from the
+first step to the end: not one that only fills, that starts at a later page,
+that stops before a password, that hands off to a site's SSO or that started at
+an account list.
+
+- **A password page on the link page's path.** A link page has no element, so a
+  page that replaced the address with a password on the same path looks like it.
+  A login that may type a password enters the link page only once the page has
+  loaded and shown no password input for a second, the time a next page must
+  show its own input before it is learned.
+- **A code instead of the link.** A wait for a link alone never brings a code.
+  When the page after the press is known or judged to ask for one, the login, on
+  the `sent` route too, drops that wait and registers one for the code. A code
+  that came before is the person's. A code page on the link page's own path that
+  the recipe does not know is still read as the link page, as a link page may
+  show a code's input itself.
+
+**Why the item does not take the `sent` route.** It would have to come before
+`password` for such an item. A login there never learns a password page, so
+where a site mails a link to one account and asks another for its password, the
+second would never get past that page. On the `password` route the page can
+still be learned as the route's next one.
+
+**Costs and limits.**
+
+- The first link of a site may still be the person's to open. Where the recipe
+  knows the `sent` button, the wait beside the first press takes a code only,
+  since a link it took could be lost where the recipe cannot learn the page.
+  Elsewhere the wait starts once the judge named the page, and a mail that came
+  before is not matched. The next login opens the link.
+- On a site with both kinds of account, a login that ends on the password page
+  registered a wait for a link that never comes, and the popup shows it. Once
+  the recipe learned the password page, it drops the link page, and links are
+  the person's again. As before, the login that learns it stops there, and a
+  recipe that already knows a signed-in page's marker learns no further page.
+- A recipe whose one press is held as a `submit` and that has no `sent` button
+  learns no link page.
+- A page that says a link was sent while it only hides its address input in the
+  same document is still read as the sign-in page on this route, and so never
+  judged; the `sent` route has a rule for that
+  ([ADR 0029](0029-local-sign-in-state.md)).
+
+A page judged `challenge` before this change is not judged again for its
+revision and inputs, so Beem's recipe has to be revoked once to learn the page.
+
+Tested with synthetic pages, unit tests only; not yet checked on Beem.

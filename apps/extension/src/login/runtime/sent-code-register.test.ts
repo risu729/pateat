@@ -49,7 +49,14 @@ describe("a wait for the first code page", () => {
   const run = (metadata: object = {}, handlers?: object[]) =>
     ({
       recipe: recipe(handlers),
-      metadata: { id: "attempt", route: "password", variant: 0, handlers: [], ...metadata },
+      metadata: {
+        id: "attempt",
+        route: "password",
+        variant: 0,
+        handlers: [],
+        document: { frameId: 0 },
+        ...metadata,
+      },
       live: { document: { tabId: 1 } },
     }) as never;
   const indexes = (login: never) =>
@@ -171,6 +178,30 @@ describe("a wait for the first code page", () => {
     expect(wait?.handle.id).toBe("wait-1");
     expect(wait?.channel).toBe("sms");
     expect(waiting()).toEqual(["one"]);
+  });
+
+  it.each<["link" | "code" | "any", object, string]>([
+    ["link", {}, "wait-1"],
+    ["link", { stopped: true, ended: true }, "earlier"],
+    ["code", {}, "earlier"],
+    ["any", {}, "earlier"],
+  ])("replaces a wait for a %s alone on a code page (%o)", async (kind, more, kept) => {
+    const { rt, login } = setup();
+    const { sentCodes } = rt as unknown as { sentCodes: Map<string, object> };
+    const handle = { id: "earlier", expires: Date.now() + 600_000 };
+    sentCodes.set("one", { handle, kind, controller: new AbortController(), ...more });
+    const wait = await registerSentCode(rt, login("one", 1, [smsPage]));
+    expect(wait?.handle.id).toBe(kept);
+  });
+
+  it("keeps a wait for a link alone on a link page, whatever else the recipe learned", async () => {
+    const { rt, login, registerCodeWait } = setup();
+    const { sentCodes } = rt as unknown as { sentCodes: Map<string, object> };
+    const handle = { id: "earlier", expires: Date.now() + 600_000 };
+    sentCodes.set("one", { handle, kind: "link", controller: new AbortController() });
+    const wait = await registerSentCode(rt, login("one", 1, [smsPage]), true);
+    expect(wait?.handle.id).toBe("earlier");
+    expect(registerCodeWait).not.toHaveBeenCalled();
   });
 
   it("leaves the service room for the waits of known code pages", () => {

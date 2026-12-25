@@ -1,5 +1,6 @@
 import {
   loginFieldSource,
+  typesUsernameAlone,
   type LoginAttemptMetadata,
   type VaultConnectionMetadata,
 } from "@pateat/contracts";
@@ -60,6 +61,26 @@ export const addressWaiting = (
   run.addressWaiting === true &&
   ["awaiting-result", "reconciling"].includes(run.metadata.state) &&
   (addressSubmitted(run) || run.metadata.failureShown === true);
+
+/**
+ * Whether the login opens a sign-in link the site mails after its press (ADR 0092): one on the
+ * `sent` route, or, in the tab's own page, one whose `password` route types the username alone
+ * and runs from its start to its end, whatever the item holds (amendment of 2026-12-25).
+ */
+export function followsSentLink({ recipe, metadata }: Pick<Execution, "recipe" | "metadata">) {
+  return (
+    metadata.route === "sent" ||
+    (metadata.route === "password" &&
+      typesUsernameAlone(recipe) &&
+      metadata.startStep === undefined &&
+      metadata.stopAt === undefined &&
+      metadata.fillOnly !== true &&
+      metadata.signInFill !== true &&
+      metadata.ssoHandoff !== true &&
+      metadata.chooser === undefined &&
+      metadata.document.frameId === 0)
+  );
+}
 
 /** Why `sentRouteAllowed` refuses this login, for the log, or undefined when it allows it. */
 export function sentRouteMiss(ctx: AdmitStartContext): string | undefined {

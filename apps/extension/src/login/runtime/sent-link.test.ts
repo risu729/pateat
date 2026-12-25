@@ -120,6 +120,33 @@ describe("sentWaitOf", () => {
     ).toEqual({ kind: "any", channel: "any" });
   });
 
+  // An item with a password on an email-only page (ADR 0092 amendment of 2026-12-25).
+  it("asks for a known page's link on a password route that types the username alone", () => {
+    const login = (metadata: object = {}, handlers?: unknown[]) =>
+      ({
+        recipe: recipe(handlers),
+        metadata: { route: "password", document: { frameId: 0 }, ...metadata },
+      }) as unknown as Execution;
+    expect(sentWaitOf(login())).toEqual({ kind: "link", channel: "email" });
+    expect(sentWaitOf(login({}, [code, { kind: "link", path: "/check" }]))).toEqual({
+      kind: "any",
+      channel: "any",
+    });
+    for (const never of [
+      { stopAt: 2 },
+      { startStep: 2 },
+      { fillOnly: true },
+      { signInFill: true },
+      { ssoHandoff: true },
+      { chooser: {} },
+      { document: { frameId: 3 } },
+      { route: "passkey" },
+    ])
+      expect(sentWaitOf(login(never)), JSON.stringify(never)).toBeUndefined();
+    const button = { kind: "password", path: "/how", target: target("use-password") };
+    expect(sentWaitOf(login({}, [button, { kind: "link", path: "/check" }]))).toBeUndefined();
+  });
+
   it("asks for a code only on another route, and nothing without a sent-code page", () => {
     const password = (handlers: unknown[]) =>
       ({
@@ -127,7 +154,7 @@ describe("sentWaitOf", () => {
           ...recipe([]),
           handlers: handlers.length ? handlers : undefined,
         }),
-        metadata: { route: "password" },
+        metadata: { route: "password", document: { frameId: 0 } },
       }) as unknown as Execution;
     expect(sentWaitOf(password([code]))).toEqual({ kind: "code", channel: "sms" });
     expect(sentWaitOf(password([]))).toBeUndefined();

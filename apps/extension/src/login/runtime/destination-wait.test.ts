@@ -8,6 +8,7 @@ describe("the wait for a code whose destination a login chooses", () => {
   const target = (value: string) => ({ by: "id" as const, value });
   const recipe = {
     origin: "https://login.example",
+    steps: [],
     handlers: [
       { kind: "code-destination", path: "/address", target: target("next"), channel: "sms" },
     ],

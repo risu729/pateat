@@ -832,22 +832,26 @@ export function registerJudgementQuotaHandlerCases({
         ...observation("/login/check", [element("resend", "button", "Resend")]),
         headings: ["Check your email"],
       };
-      const judged = async (named: "sent" | "password") => {
+      const judged = async (named: "sent" | "password", revision: number) => {
         state.replies.push(judgeReply({ decision: "challenge", link: true }));
         const response = await post(device, `/v1/recipes/${first.change.recipeId}/completion`, {
           version: 1,
           slots: [],
-          revision: 1,
+          revision,
           route: named,
           observation: { ...sentPage, path: named === "sent" ? "/login/check" : "/login/other" },
         });
         return (await response.json()) as { status: string; change?: { recipe: never } };
       };
-      // A password login's page that says a link was sent keeps no handler.
-      expect((await judged("password")).change).toBeUndefined();
-      const answer = await judged("sent");
+      // An item with a password runs the same two steps on the `password` route, so its page
+      // that says a link was sent keeps the link page too (amendment of 2026-12-25).
+      expect(route((await judged("password", 1)).change!.recipe).handlers).toEqual([
+        { kind: "link", path: "/login/other" },
+      ]);
+      const answer = await judged("sent", 2);
       expect(answer.status).toBe("challenge");
       expect(route(answer.change!.recipe).handlers).toEqual([
+        { kind: "link", path: "/login/other" },
         { kind: "link", path: "/login/check" },
       ]);
       const logged = await rows(
@@ -865,7 +869,7 @@ export function registerJudgementQuotaHandlerCases({
       const both = await post(device, `/v1/recipes/${first.change.recipeId}/completion`, {
         version: 1,
         slots: [],
-        revision: 2,
+        revision: 3,
         route: "sent",
         observation: observation("/login/link-or-code", [
           element("code", "text", "Verification code"),
@@ -875,6 +879,7 @@ export function registerJudgementQuotaHandlerCases({
       const linkOrCode = (await both.json()) as { status: string; change: { recipe: never } };
       expect(linkOrCode.status).toBe("challenge");
       expect(route(linkOrCode.change.recipe).handlers).toEqual([
+        { kind: "link", path: "/login/other" },
         { kind: "link", path: "/login/check" },
         { kind: "link", path: "/login/link-or-code" },
       ]);
@@ -901,8 +906,8 @@ export function registerJudgementQuotaHandlerCases({
         const { change } = (await response.json()) as { change?: { recipe: never } };
         return change && route(change.recipe).handlers?.at(-1);
       };
-      expect(await asked("password", 3, { emailCodeButton: "go" })).toBeUndefined();
-      expect(await asked("sent", 3, { emailCodeButton: "go" })).toEqual({
+      expect(await asked("password", 4, { emailCodeButton: "go" })).toBeUndefined();
+      expect(await asked("sent", 4, { emailCodeButton: "go" })).toEqual({
         kind: "email-code",
         path: "/login/method-sent",
         target: { by: "id", value: "go" },
@@ -926,10 +931,10 @@ export function registerJudgementQuotaHandlerCases({
         return route(change.recipe).handlers!.filter(({ path }) => path === `/login/code-${named}`);
       };
       const mailed = expect.objectContaining({ kind: "sent-code", channel: "email" });
-      expect(await typed("password", 4)).toEqual([expect.objectContaining({ kind: "totp" })]);
-      expect(await typed("sent", 5)).toContainEqual(mailed);
+      expect(await typed("password", 5)).toEqual([expect.objectContaining({ kind: "totp" })]);
+      expect(await typed("sent", 6)).toContainEqual(mailed);
       const destination = { codeDestination: { button: "go", channel: "email" } };
-      expect(await asked("sent", 6, destination)).toMatchObject({
+      expect(await asked("sent", 7, destination)).toMatchObject({
         kind: "code-destination",
         path: "/login/send",
         channel: "email",

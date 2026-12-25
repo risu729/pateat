@@ -2776,7 +2776,8 @@ holds a username and neither a password nor any passkey, and only in a new login
 that the `password` route's first variant types on the start page, then presses
 the recipe's `sent` button, which makes the site send a code or a sign-in link.
 Its next page is a `sent-code` page or a `link` page, which has no element and
-which only a `sent` login reads. The `link` fact is no item fact: the link comes
+which only a `sent` login reads, or since 2026-12-25 one whose `password` route
+types the username alone. The `link` fact is no item fact: the link comes
 from the login's wait, as a sent code does.
 
 ## Amendment 2026-12-11: split code inputs without one-time-code

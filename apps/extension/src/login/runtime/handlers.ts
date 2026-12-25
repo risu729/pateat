@@ -33,8 +33,10 @@ import {
 import { destinationWait, registerSentCode } from "./sent-code-register";
 import { watchedCodeKinds } from "./judge";
 import { awaitSentLink } from "./sent-link";
+import { followsSentLink } from "./sent-route";
 import { passkeyPressed } from "./methods";
 import { learnSecondFactorPasskey, prefersPasskey } from "./passkey-first";
+import { CONTINUATION_STABLE_MS } from "./constants";
 import type { Runtime } from "./state";
 
 /** Where only a `passkey` handler is entered, and how the login goes on without one. */
@@ -256,9 +258,9 @@ export async function enterHandler(
       (run.metadata.failureShown === true &&
         handler.kind === "passkey" &&
         !run.metadata.handlers.some((entered) => entered.index === index)) ||
-      // Only a `sent` login, which pressed the button that sends the mail, reads a page that
-      // says a sign-in link was sent (ADR 0092, delivery 8).
-      (handler.kind === "link" && run.metadata.route !== "sent") ||
+      // Only a login that pressed the button that sends the mail, with the username alone
+      // typed, reads a page that says a sign-in link was sent (ADR 0092, delivery 8).
+      (handler.kind === "link" && !followsSentLink(run)) ||
       (passwordAhead && !passkeyInstead && handler.kind === "passkey") ||
       (!choosesPassword && handler.kind === "password") ||
       (!choosesAuthenticator && handler.kind === "authenticator") ||
@@ -488,6 +490,21 @@ export async function enterHandler(
       );
     })
     .sort(byOrder);
+  // A link page has no element, so a page that took its path to ask this account for its
+  // password looks the same, also before it draws that input: a login that may type one goes
+  // on to it, and enters the link page once the page, loaded, has shown none for as long as a
+  // next page must show its own (ADR 0092 amendment of 2026-12-25).
+  const linkShown = shown.some((entry) => entry.handler.kind === "link");
+  if (typesPassword && linkShown) {
+    const reading = await readSignInState(rt, run);
+    if (!current(rt, run)) return true;
+    const { documentId } = run.live.document;
+    if (reading?.loaded !== true || reading.signs.s2) delete run.linkPage;
+    else if (run.linkPage?.documentId !== documentId || run.linkPage.path !== path)
+      run.linkPage = { documentId, path, since: Date.now() };
+    if (!run.linkPage || Date.now() - run.linkPage.since < CONTINUATION_STABLE_MS)
+      shown = shown.filter((entry) => entry.handler.kind !== "link");
+  } else delete run.linkPage;
   if (!shown.length) {
     for (const { index, handler } of observable) {
       const check = observed.checks?.[offsets.get(index) ?? 0];
