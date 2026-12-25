@@ -189,10 +189,10 @@ The owner decided these on 2026-10-11, following the kogane repository:
   a secret, workflows do not synchronize it, and it needs no GitHub environment
   variable or Worker secret; a release deploys the committed list.
 - Worker settings: `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, `OIDC_ISSUER`,
-  `FUMI_OWNER_ID`, `CLOUDFLARE_ACCOUNT_ID`, `LUSTRET_WORKER_ID` and
-  `LUSTRET_OWNER_ID` are not secret. Their source is a variable of the same name
-  in the `production` environment, declared in the private `infra` repository,
-  and every release sends them to the Worker
+  `FUMI_OWNER_ID`, `FUMI_WORKER_ID`, `CLOUDFLARE_ACCOUNT_ID`,
+  `LUSTRET_WORKER_ID` and `LUSTRET_OWNER_ID` are not secret. Their source is a
+  variable of the same name in the `production` environment, declared in the
+  private `infra` repository, and every release sends them to the Worker
   ([handbook](https://github.com/risu729/handbook/blob/main/development/worker-settings.md)).
   Change a value there. A release leaves out a name without a variable, and the
   Worker keeps the value it holds, so removing a variable does not remove the
@@ -216,6 +216,11 @@ The owner decided these on 2026-10-11, following the kogane repository:
   deploys with, names the issuer of its token. Both are optional and undeclared
   like the owner IDs. While one is unset, `ManagedBrowser` answers 503. A Worker
   that is deleted and created again gets a new ID.
+- fumi's Worker: `FUMI_WORKER_ID` is the ID of the one Worker that offers codes
+  to `FumiOffer`, optional and undeclared like the others. The check also needs
+  `CLOUDFLARE_ACCOUNT_ID`. Until every offer is known to carry fumi's token,
+  `FumiOffer` only logs whether a call names this Worker, and answers it either
+  way.
 - Worker secret: the source of `OIDC_SIGNING_KEYS` is the secret of the same
   name in the `production` environment, and every release overwrites the
   Worker's value with it (owner, 2026-12-25 03:16 UTC, for every repository at

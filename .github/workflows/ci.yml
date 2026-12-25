@@ -349,6 +349,7 @@ jobs:
           ACCESS_TEAM_DOMAIN: ${{ vars.ACCESS_TEAM_DOMAIN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           FUMI_OWNER_ID: ${{ vars.FUMI_OWNER_ID }}
+          FUMI_WORKER_ID: ${{ vars.FUMI_WORKER_ID }}
           LUSTRET_OWNER_ID: ${{ vars.LUSTRET_OWNER_ID }}
           LUSTRET_WORKER_ID: ${{ vars.LUSTRET_WORKER_ID }}
           OIDC_ISSUER: ${{ vars.OIDC_ISSUER }}
@@ -356,8 +357,8 @@ jobs:
         run: |-
           json="$(jq -nc '$ENV | {
             ACCESS_AUD, ACCESS_TEAM_DOMAIN, CLOUDFLARE_ACCOUNT_ID,
-            FUMI_OWNER_ID, LUSTRET_OWNER_ID, LUSTRET_WORKER_ID, OIDC_ISSUER,
-            OIDC_SIGNING_KEYS
+            FUMI_OWNER_ID, FUMI_WORKER_ID, LUSTRET_OWNER_ID, LUSTRET_WORKER_ID,
+            OIDC_ISSUER, OIDC_SIGNING_KEYS
           } | with_entries(select(.value | length > 0))')"
           echo "json=${json}" >> "${GITHUB_OUTPUT}"
       # The action uploads the version, creates the 100% deployment and then
