@@ -298,6 +298,7 @@ export const PROBLEM_EVENT_FIELDS = {
     laterSteps: "count",
     laterPartial: "count",
     laterMiss: "code",
+    startMiss: "code",
     frame: "flag",
     url: "path",
   },

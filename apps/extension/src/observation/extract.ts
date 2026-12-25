@@ -7,5 +7,5 @@ export { fieldsMissDetail } from "./extract-candidates";
 export { extractAccountListObservation } from "./extract-account-list";
 export { extractEntryObservation } from "./extract-entry";
 export { extractLogoutObservation, extractLocalLogout } from "./extract-logout";
-export { extractPasskeyObservation } from "./extract-passkey";
+export { extractPasskeyObservation, showsPasskeyButton } from "./extract-passkey";
 export { extractSignedInObservation } from "./extract-signed-in";

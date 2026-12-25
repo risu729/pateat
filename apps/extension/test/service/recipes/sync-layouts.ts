@@ -165,7 +165,7 @@ export function registerSyncLayoutCases({
       {
         path: "/login",
         steps: [single.steps[0]],
-        later: [laterReadiness({ step: single.steps[1]! })],
+        later: [laterReadiness({ step: single.steps[1]!, alone: true })],
       },
       { path: "/app/login", steps: [varied.steps[0], varied.alternatives![0]!.steps[0]] },
     ]);
@@ -217,8 +217,31 @@ export function registerSyncLayoutCases({
       {
         path: "/login",
         steps: [first.steps[0], second.steps[0]],
-        later: [first.steps[1], second.steps[1]].map((step) => laterReadiness({ step: step! })),
+        later: [first.steps[1], second.steps[1]].map((step) =>
+          laterReadiness({ step: step!, alone: true }),
+        ),
       },
+    ]);
+    // One that types a password and no identifier is listed apart (ADR 0049), as a step
+    // another route starts with is not.
+    const alone = parseLoginRecipe({
+      ...first,
+      slots: ["password"],
+      steps: [
+        { kind: "fill", path: "/login", fields: [{ slot: "password", target: target("secret") }] },
+        { kind: "click", path: "/login", target: target("go"), purpose: "submit" },
+      ],
+    });
+    const mixed = {
+      ...layered,
+      layouts: [layered.layouts[0]!, toLoginLayout(alone, { key: "2000", createdAt: 2000 })],
+    };
+    const other = setup({
+      stored: { ...stored, recipes: [mixed] },
+      scheduled: { version: 1, startedAt: 0, retryAt: 9e9 },
+    });
+    expect(await other.sync.recipes.starts(SITE)).toMatchObject([
+      { path: "/login", steps: [first.steps[0]], alone: [alone.steps[0]] },
     ]);
     // A later step of either layout lists that layout alone.
     expect(await sync.recipes.later!(SITE, "/password")).toEqual([one]);

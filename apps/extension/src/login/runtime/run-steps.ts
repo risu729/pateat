@@ -9,7 +9,7 @@ import {
   WATCH_PATH_MAX,
   validateLoginOperation,
 } from "@pateat/contracts";
-import { loginReadiness, type AwaitMiss } from "../wire";
+import type { AwaitMiss, LoginReadiness } from "../wire";
 import { timed } from "./spans";
 import { RemoteReadError } from "../vault";
 import { shownAccountUsername } from "./shown-account";
@@ -25,7 +25,7 @@ import {
   publish,
   endFillOnly,
 } from "./attempt";
-import { codeStep, pathNow, selfSubmitStep, inPlaceNext } from "./steps";
+import { codeStep, pathNow, selfSubmitStep, inPlaceNext, stepReadiness } from "./steps";
 import {
   terminal,
   routedHere,
@@ -40,13 +40,13 @@ import { captchaUnsolved, watchPage, reconcileBounded } from "./sign-in";
 import { switchToPasskey, answerRequest } from "./passkey";
 import { askedAfterAll } from "./passkey-unasked";
 import { stopBeforePassword } from "./stop";
-import { pressPasskeyFirst } from "./passkey-first";
+import { orPasskeyFirst, passkeyDeclined, pressPasskeyFirst } from "./passkey-first";
 import { allowed } from "./plan-2";
 import { submittedByPage, codeSubmitted } from "./handlers";
-import { listOf, listReadiness, listUsernames, listButtons } from "./markers";
+import { listOf, listReadiness, listUsernames, listButtons, showsNow } from "./markers";
 import { waitFor } from "./reconcile";
 import { switchLayout, siblingsAt } from "./continuation";
-import { repairMissingStep } from "./repair-run";
+import { repairAsking, repairMissingStep } from "./repair-run";
 import { heldAfterRepair, noteStepWait } from "./repair-guard";
 import { typeIdentifierFirst } from "./identifier-first";
 import { continueBefore, replaceableClick } from "./continue-before";
@@ -265,16 +265,14 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       if (!current(rt, run) || run.metadata.state !== "ready") return;
       let miss: AwaitMiss | undefined;
       noteStepWait(rt, run);
+      const awaited: LoginReadiness = onList
+        ? listReadiness(rt, onList.chooser)
+        : {
+            ...orPasskeyFirst(rt, run, stepReadiness(run.recipe, run.metadata, upcoming)),
+            ...(revealing ? { revealed: true as const } : {}),
+          };
       const waited = await timed(rt, run, "awaitMs", () =>
-        waitFor(
-          rt,
-          run,
-          onList
-            ? listReadiness(rt, onList.chooser)
-            : { ...loginReadiness(upcoming), ...(revealing ? { revealed: true as const } : {}) },
-          undefined,
-          (reason) => (miss = reason),
-        ),
+        waitFor(rt, run, awaited, undefined, (reason) => (miss = reason)),
       );
       if (!current(rt, run) || run.metadata.state !== "ready") return;
       if (waited === "revealed") {
@@ -328,6 +326,12 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
             undefined,
             run.metadata.fillOnly ? undefined : miss,
           );
+          // A form that asks for an identifier this login does not type is not waited for
+          // again (ADR 0049 amendment of 2026-12-25).
+          if (awaited.alone && miss === "identifier" && current(rt, run)) {
+            await change(rt, run, { type: "RETRY", final: true });
+            repairAsking(rt, run);
+          }
           return;
         }
       } else if (waited !== "ready") return;
@@ -343,6 +347,15 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       // (ADR 0036 amendment of 2026-12-25).
       if (await pressPasskeyFirst(rt, run)) continue;
       if (!current(rt, run) || run.metadata.state !== "ready") return;
+      // The step may have been ready for that button alone, while its form asks for an
+      // identifier: nothing is typed there, and it is waited for again as without a button.
+      if (awaited.orPasskey) {
+        passkeyDeclined(run);
+        const { orPasskey: _button, ...alone } = awaited;
+        const asks = !(await showsNow(rt, run.live, alone));
+        if (asks) continue;
+        if (!current(rt, run) || run.metadata.state !== "ready") return;
+      }
     }
     let operation = nextLoginOperation(run.metadata, run.recipe, run.live.document, newId());
     if (!operation) {

@@ -662,7 +662,10 @@ Decision:
    `request-missing`; a login whose passkey the SSO method chooser picked by
    itself goes back to that chooser (ADR 0085). Without either the login ends
    `challenge` after two minutes, and after a restart of the worker during the
-   hold at once, as before.
+   hold at once, as before. A form that asks for an identifier the variant does
+   not type gets nothing: the login ends `challenge` then, and the page goes for
+   repair
+   ([ADR 0049 amendment of 2026-12-25](0049-start-at-a-later-step.md#amendment-2026-12-25-a-password-alone-beside-an-empty-identifier-input)).
 
 6. **A request that comes late.** A modal request in the same document, or one
    left to the browser unread, stops the login before its next step goes to the
@@ -690,7 +693,8 @@ Known limits:
   (`allow="publickey-credentials-get"`) is left as it was.
 - A click of the person that has nothing to do with the sign-in, as one on a
   cookie banner, also leaves the login to them.
-- A passkey button pressed at a later step (ADR 0036) still ends `challenge`.
+- A passkey button pressed at a later step (ADR 0036) still ends `challenge`,
+  and so does a handler's pressed at the first one.
 
 Not chosen: a button in the popup to go on with the password, which the owner
 was offered first; and going on after the two minutes alone, which would leave

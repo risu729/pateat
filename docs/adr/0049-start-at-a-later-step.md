@@ -58,7 +58,11 @@ which rule 6 of the 2026-12-19 amendment did not allow. Amended on 2026-12-25
 (an agent's choice after [#2261](https://github.com/risu729/pateat/issues/2261),
 not confirmed by the owner; local tests only):
 [a start page that shows only a passkey sign-in is reported for that repair](#amendment-2026-12-25-a-passkey-page-that-shows-the-account-in-a-read-only-field),
-also with the account already set in a read-only field.
+also with the account already set in a read-only field. Amended on 2026-12-25
+(an agent's change, not confirmed by the owner;
+[#2342](https://github.com/risu729/pateat/issues/2342); local tests only):
+[no login starts by typing a password alone on a form that also asks for an identifier](#amendment-2026-12-25-a-password-alone-beside-an-empty-identifier-input),
+at a first step as at a later one.
 
 Date: 2026-10-18
 
@@ -722,3 +726,147 @@ Consequences:
 - The learned button may read the same as the login button of the site's
   password page on that path. A handler starts no login while the page shows a
   field to type in, so it is not pressed there.
+
+## Amendment 2026-12-25: a password alone beside an empty identifier input
+
+Status: an agent's change, not confirmed by the owner;
+[#2342](https://github.com/risu729/pateat/issues/2342). Implemented; local tests
+only, not checked on the real site. Extends rule 1 and the
+[amendment of 2026-10-24](#amendment-2026-10-24-a-one-page-form-with-its-password-alone)
+to first steps, and what counts as a stale start page
+([ADR 0041](0041-repair-stale-recipes.md)).
+
+Context: all of JAL's sign-in pages share `/contents/login`, and its recipe held
+three layouts ([ADR 0060](0060-recipe-layouts.md)): a code page that reuses the
+password input's ID, a page that asks for the member number, and one that
+remembered the member and asked for the password alone. On 2026-12-25 the
+ordinary signed-out page showed the number
+(`<input id="LB_input-jmbnumber-1" autocomplete="username">`) and the password
+in one form. The third layout started there, since a first step was ready once
+its own targets were and the layouts are ranked by them too. It typed the
+password, pressed "ログイン", and the site's "the number or the password is
+missing" was recorded as `credential-rejected`. The checks that keep a password
+from starting alone (rule 1, `absent`, `form-input`) covered later steps only.
+Nor was the page repaired: a layout had started, and once refused its found
+password input would have read as `unusable`, a slow page.
+
+Decision:
+
+1. **Which steps.** A `fill` step a login would start at, first or later, whole
+   or with its password alone, when that login types only passwords or one-time
+   codes from there to its end (`fillsNoIdentifier`, readiness `alone`). A code
+   counts too, or JAL's code layout would have started next, with a code in the
+   password input. The checks a later step already had stay as they are.
+2. **What asks for an identifier.** Only visible, writable text inputs before
+   the step's first input count, in its form or, for one in no form, among the
+   inputs outside forms that share its nearest section, landmark or dialog, so a
+   header's newsletter field does not; never a search box or a field with a word
+   of a coupon, order, postal or newsletter field. The form asks when one is an
+   email input or its `autocomplete` names a username or an email. Without one
+   of those it asks when one text input is left, besides a CAPTCHA's, an
+   optional one, one for a shop or a branch, a device's name and a second
+   factor's, that has no other autofill field name and whose words name an
+   identifier, as a page that asks for an identifier alone is read
+   ([ADR 0016](0016-recipe-generation-trigger.md)). The word for signing in
+   alone names none here: "ログインID" does, "ログイン履歴に表示" does not. Two
+   unmarked inputs decide nothing, so such a form starts as before.
+3. **What does not.** An account shown as text or in a read-only or disabled
+   input, and an identifier input that holds a value the site or the browser put
+   there. Unlike rule 1's check of a later step, a filled input does not block a
+   first one, as such logins work today. A value the person types still counts
+   as asked, or the login would start in the middle of their typing. So does the
+   value of an input that took the place of the one they typed in, one with its
+   ID or its name on the same path, as when the page renders its form anew
+   meanwhile, and any value in a document whose edits were not recorded from its
+   start or not told apart by field. Focus decides nothing: a page may put it on
+   the account it filled in itself.
+4. **Where it holds.** For the page's announcement, in the tab's page and in
+   frames; for the choice among layouts, where a refused step no longer counts
+   as shown; for a chooser's `other-shown` form; after a passkey button that led
+   to no request; and once more for the login's own wait at the step it started
+   at, as when the page changed since or a resumed login has typed nothing yet.
+   That wait ends `elements-timeout` with `identifier`, never
+   `credential-rejected`, and the login is then `blocked` `retry-limit` at once,
+   with no second wait, and the page goes for repair as in 6 while that status
+   stays. A `passkey` route's button counts as missing there though it shows,
+   since the login took another route or pressed it in vain. Nothing is sent
+   after a step of the person's own in the document since the login ran there
+   (`person-step`), as the site may be about to take the page away, nor under a
+   CAPTCHA they have not solved (`captcha`), as for a page sent while its login
+   runs ([ADR 0041](0041-repair-stale-recipes.md)). A login on a list of
+   accounts that ends so on the form of its `other` branch sends nothing either
+   (`chooser`): that form is part of the list, and the repair of a start page
+   adds no branch to one. `recipe.repair` logs each as `skipped`. A login under
+   way past that step waits as before, and so does the fill of a verification
+   page ([ADR 0035](0035-page-kinds-per-site.md)), which presses nothing.
+5. **Beside another route's first step.** A page is announced once any route's
+   first step shows, as a passkey button beside such a password. So once the
+   account's plan takes the password route, that route's own first step is
+   checked too. Refused, the login goes to the next layout whose plan passes and
+   whose own first step shows, also one that fits the page less by its elements.
+   When none is left, nothing starts: the answer marks the first steps the
+   account cannot take as `barred`, which the page then neither announces nor
+   reports as found, so it is read as in 6 after the step wait. When instead the
+   account's plan is refused in a layout whose own first step shows, as for an
+   item without a field it types, that refusal stands: the page is not stale.
+   Only a `password` variant's first step counts for that. A layout that shows
+   its passkey button alone, for an item that can take neither the button nor
+   the layout's fields, leaves the page to the other layouts in the same way.
+6. **Repair.** A first step refused so counts as missing: the page's report
+   carries `identifier` with what it missed, and it is stale unless another
+   first step was found. The repair adds a layout that types both, in place of
+   the least recently used of three. That layout starts on this page, and the
+   password-only one still starts on its own page.
+   `login.refused` `first-step-missing` carries `startMiss` `identifier`.
+7. **An account filled in late.** While such a step is watched, `input` and
+   `change` events check the page again as a change of its elements does, for as
+   long as the document watches its first steps, also after the step wait
+   ([ADR 0082](0082-waits-on-signals.md)).
+8. **A passkey button to press instead.** Such a login may press a passkey
+   button before it types anything
+   ([ADR 0036 amendment of 2026-12-25](0036-passkey-after-the-identifier.md#amendment-a-passkey-before-the-password-and-before-a-code-2026-12-25)),
+   so the page is announced beside the empty identifier too once such a button
+   shows (readiness `orPasskey`): one of the recipe's `passkey` handlers there
+   that can be pressed, or, for a layout without one, a button whose words name
+   a passkey, which the login learns first. It starts only when no layout's own
+   first step shows, in the tab's page, for an item with a password and a
+   discoverable passkey; for any other the page is watched on without the button
+   (5). The layout's own `passkey` route needs none of this: its button is a
+   first step of its own. After the look for the button the step waits again for
+   a form that asks for no identifier, so the password is never typed beside an
+   empty one. When the press leads to no passkey request, as
+   [ADR 0034](0034-answer-page-passkey-requests.md#amendment-a-button-that-leads-to-no-request-2026-12-25)
+   reads that, the login ends watched as `challenge`, with `elements-timeout`
+   and `identifier`, and the page goes for repair, for a handler's button as for
+   the route's.
+
+Consequences:
+
+- JAL's form costs one paid repair and signs in from then on. Until it is
+  repaired nothing is typed there.
+- A form shown again after a logout on which only such a layout matches no
+  longer counts as that layout's first step until the repair.
+- A value a script sets without an event changes nothing the page can watch, so
+  a page that shows no other change starts at the end of the step wait (10
+  seconds), or, set later, at the page's next change.
+- Known limit: an identifier input that appears only after the page announced
+  its start fails that login at the end of its step wait, with nothing typed.
+  The repaired layout starts at the next page load, not in the same document.
+- Known limit: a page that shows the next step of a form under the same path,
+  with the number the person typed kept in a writable input of the same ID or
+  name, reads as still being typed in, and starts nothing.
+- Known limit: a page beside whose identifier a passkey button shows that the
+  service does not take for a sign-in is judged once per login, within the
+  judge's limits, before it goes for repair.
+- Known limit: a site that shows an empty, writable identifier input it does not
+  need above the password of a remembered account no longer starts, and is sent
+  for repair, whose layout types the identifier too.
+- Known limit: an identifier input that no words or `autocomplete` name, that
+  stands beside another unmarked one, or that shares neither a form nor a
+  section with the password, is not recognised.
+
+Alternatives: any other text input in the form blocks, as `form-input` does for
+a later step (stops forms with a CAPTCHA or an optional field that start today);
+only ranking the layouts differently (the page has no better layout before the
+repair); not recording a rejection where no identifier was typed (the password
+would still be sent).

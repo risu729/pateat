@@ -10,6 +10,8 @@ type State = {
   /** Inputs edited since Pateat last wrote into them, if it ever did. */
   edited: WeakSet<Element>;
   identities: Set<string>;
+  /** The edited inputs by path and id or name, for one that takes an input's place there. */
+  places: Set<string>;
   opaque: boolean;
   filled: Set<string>;
   /** Inputs Pateat itself wrote a value into in this document, never the value. */
@@ -24,6 +26,12 @@ const aliases = (input: Element): string[] => {
   });
   return [kind, ...names];
 };
+/** An input's id and its name, each with the page's path. */
+const placesOf = (window: Window, input: Element): string[] =>
+  ["id", "name"].flatMap((name) => {
+    const value = input.getAttribute(name);
+    return value ? [JSON.stringify([window.location.pathname, input.localName, name, value])] : [];
+  });
 /** Installed at document_start; never reads a value, label, selection or typed key. */
 export function recordFillEdits(document: Document, window: Window): () => void {
   const holder = window as unknown as Holder;
@@ -36,6 +44,7 @@ export function recordFillEdits(document: Document, window: Window): () => void 
     touched: new WeakSet(),
     edited: new WeakSet(),
     identities: new Set(),
+    places: new Set(),
     opaque: false,
     filled: new Set(),
     wrote: new WeakSet(),
@@ -61,7 +70,8 @@ export function recordFillEdits(document: Document, window: Window): () => void 
     state.touched.add(input);
     state.edited.add(input);
     for (const identity of aliases(input)) state.identities.add(identity);
-    if (state.identities.size > 1024) state.opaque = true;
+    for (const place of placesOf(window, input)) state.places.add(place);
+    if (state.identities.size > 1024 || state.places.size > 1024) state.opaque = true;
   };
   const events = ["beforeinput", "input", "change", "paste", "drop", "compositionstart"];
   const attach = () => {
@@ -96,6 +106,25 @@ export function fillUntouched(window: Window, input: Element): boolean {
     !state.opaque &&
     !state.touched.has(input) &&
     !aliases(input).some((identity) => state.identities.has(identity)),
+  );
+}
+
+/**
+ * Whether the person, or the browser's autofill, may have typed the value of `input`: a trusted
+ * input event reached it, or on the same path one with its id or its name, whose place it took,
+ * as when the page renders its form anew while the person types. Unlike {@link fillUntouched},
+ * one on another path counts as new, as the next page of a single-page form holds what it kept.
+ * Without a record from the document's start, or after an edit it could not tell the field of,
+ * nothing says so, and any input counts as touched. Focus tells nothing: a page often puts it on
+ * a field it filled in itself.
+ */
+export function fillTouched(window: Window, input: Element): boolean {
+  const state = (window as unknown as Holder)[key];
+  return (
+    state?.active !== true ||
+    state.opaque ||
+    state.touched.has(input) ||
+    placesOf(window, input).some((place) => state.places.has(place))
   );
 }
 

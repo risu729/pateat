@@ -4,7 +4,7 @@ import {
   handlerTargets,
   loginStepEffect,
   recipeHasRoute,
-  recipeStartSteps,
+  sameLoginTarget,
   type LoginChooserRecipe,
   type LoginRecipe,
   type LoginRoute,
@@ -17,6 +17,7 @@ import {
   entryCheckResultSchema,
   extractResultSchema,
   loginReadiness,
+  startReadiness,
   observationSchema,
   type AwaitMiss,
   type StartMiss,
@@ -39,6 +40,7 @@ import { vaultMatches, generateEntryFor } from "./entry-press";
 import { signedInElsewhere, tabAttempt } from "./hold";
 import { terminal } from "./attempt-state";
 import { ssoWithoutButton } from "./sso/passkey-refused";
+import { probeMode } from "./constants";
 import { captchaUnsolved, personPressed } from "./sign-in";
 import type { Runtime } from "./state";
 
@@ -223,6 +225,8 @@ export async function repairStale(
     asking: boolean;
     paused: boolean;
   },
+  /** The login that ended on the page, which sends it: its status stays (`sendRepair`). */
+  login?: Execution,
 ): Promise<void> {
   if (!rt.repairs || !rt.generation) return;
   if (!recipe.id.startsWith("gen-")) return;
@@ -235,7 +239,7 @@ export async function repairStale(
   if (rt.documents.get(key) !== live) return;
   const all = layouts?.length ? layouts.map((entry) => entry.recipe) : [recipe];
   const firstSteps = all
-    .flatMap((layout) => recipeStartSteps(layout))
+    .flatMap((layout) => startReadiness(layout))
     .filter((step) => step.path === live.path);
   if (!firstSteps.length) return;
   const log = repairLog(rt, live, recipe);
@@ -274,6 +278,21 @@ export async function repairStale(
     else await sendRepair(rt, live, recipe, { kind: "passkey" });
     return;
   }
+  if (login) {
+    if (await captchaUnsolved(rt, login)) {
+      if (rt.documents.get(key) === live) log("skipped", "captcha");
+      return;
+    }
+    if (rt.documents.get(key) !== live) return;
+    // The site may be about to take the page away: read last. The document's time starts with
+    // the login, or with the document one goes on in.
+    if (personPressed(rt, login, { since: live.timing.since, pressed: false })) {
+      log("skipped", "person-step");
+      return;
+    }
+    await sendRepair(rt, live, recipe, { during: true, account: login.metadata.account });
+    return;
+  }
   const accounts = instead?.accounts;
   // A page that already shows one of the recipe's handlers on this path is the recipe's own
   // later page, or a handler start that did not start (ADR 0049): nothing to learn there.
@@ -308,6 +327,41 @@ export async function repairStale(
     return;
   }
   await sendRepair(rt, live, recipe, accounts ? listPage(instead?.names) : {});
+}
+
+/**
+ * Sends the start page of a login that ended because its form asks for an identifier the login
+ * does not type (ADR 0049 amendment of 2026-12-25), as a page whose first steps never showed:
+ * what each layout's first step misses there is read once now. A `passkey` route's button
+ * counts as missing though it shows: the login took another route or pressed it in vain. Not
+ * for a login on a list of accounts, whose recipe takes no form's layout, nor under a CAPTCHA
+ * the person has not solved or after a step of their own (`repairStale`).
+ */
+export function repairAsking(rt: Runtime, run: Execution): void {
+  const { live, recipe } = run;
+  if (probeMode && live.document.origin === rt.vars.origin) return;
+  if (run.chooser) {
+    if (rt.repairs && rt.generation && recipe.id.startsWith("gen-"))
+      repairLog(rt, live, recipe)("skipped", "chooser");
+    return;
+  }
+  const repair = async () => {
+    const layouts = await rt.recipes.layouts?.(live.document.origin, live.path);
+    const all = layouts?.length ? layouts.map((entry) => entry.recipe) : [recipe];
+    const buttons = all.flatMap((layout) => (layout.passkey ? [layout.passkey.target] : []));
+    const targets = all
+      .flatMap((layout) => startReadiness(layout))
+      .filter((step) => step.path === live.path)
+      .flatMap((step) => step.targets);
+    const shown = await shownTargets(rt, live, targets);
+    const missing = targets.filter(
+      (target) =>
+        shown(target) === false || buttons.some((button) => sameLoginTarget(target, button)),
+    );
+    if (rt.documents.get(frameKey(live.document)) === live)
+      await repairStale(rt, live, recipe, { missing, identifier: true }, undefined, run);
+  };
+  void repair().catch(() => undefined);
 }
 
 /** The page of a repair as a list, by email or by `names` beside a control for another account. */

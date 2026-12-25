@@ -52,6 +52,14 @@ Amended on 2026-12-24 (by an agent, not confirmed by the owner;
 [#2048](https://github.com/risu729/pateat/issues/2048)): a page is judged after
 a write of another layout of its recipe. See
 [the amendment](#amendment-2026-12-24-a-page-is-judged-after-a-write-of-another-layout).
+Amended on 2026-12-25 by
+[ADR 0049](0049-start-at-a-later-step.md#amendment-2026-12-25-a-password-alone-beside-an-empty-identifier-input)
+(an agent's change, not confirmed by the owner;
+[#2342](https://github.com/risu729/pateat/issues/2342)): a layout that types a
+password or code and no identifier does not count as shown on a form that also
+asks for one. A login refused there goes on to the recipe's other layouts, also
+those that fit the page less than the ones first chosen, newest first, and runs
+the first whose plan passes and whose own first step shows.
 
 Date: 2026-10-23
 

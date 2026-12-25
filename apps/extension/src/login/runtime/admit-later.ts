@@ -6,7 +6,7 @@ import {
   routeSteps,
   type LoginRecipe,
 } from "@pateat/contracts";
-import { laterReadiness, loginReadiness } from "../wire";
+import { firstReadiness, laterReadiness, loginReadiness } from "../wire";
 import { probeMode } from "./constants";
 import { type Readiness, type LayoutChoice } from "./types";
 import { showsNow, showsAnyMarker, observedLanguage } from "./markers";
@@ -48,7 +48,7 @@ export async function chooseLaterStep(
       ];
       /* eslint-disable no-await-in-loop */
       for (const variant of layoutsHere.flatMap((layout) => passwordVariants(layout))) {
-        firstShows = await showsNow(rt, ctx.live, loginReadiness(variant.steps[0]!));
+        firstShows = await showsNow(rt, ctx.live, firstReadiness(variant.steps));
         if (firstShows) break;
       }
       const showing: {

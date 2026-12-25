@@ -5,12 +5,13 @@ import {
   passkeyAnswersRequest,
   routeSteps,
 } from "@pateat/contracts";
-import { loginReadiness, responsesReplySchema } from "../wire";
+import { firstReadiness, responsesReplySchema, type LoginReadiness } from "../wire";
 import { change, current, send } from "./attempt";
 import { terminal } from "./attempt-state";
 import { REQUEST_WAIT_MS } from "./constants";
-import { showsNow } from "./markers";
+import { missNow } from "./markers";
 import { fallBack, passkeyAsked } from "./passkey";
+import { repairAsking } from "./repair-run";
 import { readSignInState } from "./sign-in";
 import { chooserPickedPasskey } from "./sso/passkey-refused";
 import { expire } from "./step-values";
@@ -23,22 +24,50 @@ import type { Execution } from "./types";
 
 /**
  * Whether plan step `index` presses the page's passkey button on a login that has a way on
- * without the passkey: its recorded password variant, or the chooser of the item's SSO
- * methods. Only the tab's own page, whose passkey requests the bridge sees.
+ * without the passkey, its recorded password variant or the chooser of the item's SSO methods,
+ * or in place of a step that types no identifier, whose form may ask for one (`asksInstead`).
+ * Only the tab's own page, whose passkey requests the bridge sees.
  */
 export function mayGoUnasked(rt: Runtime, run: Execution, index: number): boolean {
   const { metadata, recipe, live } = run;
   const pressed = attemptPlan(recipe, metadata)?.[index];
+  if (
+    pressed?.step.kind !== "click" ||
+    live.document.frameId !== 0 ||
+    metadata.failureShown === true ||
+    metadata.settled === true
+  )
+    return false;
+  if (pressed.handler !== undefined) return aloneAfterPress(run, index) !== undefined;
   return (
     metadata.route === "passkey" &&
     !passkeyAnswersRequest(recipe) &&
-    pressed?.step.kind === "click" &&
-    pressed.handler === undefined &&
-    live.document.frameId === 0 &&
-    metadata.failureShown !== true &&
-    metadata.settled !== true &&
     (metadata.variant !== undefined || chooserPickedPasskey(rt, run))
   );
+}
+
+/**
+ * What the step the login started at waits for, when it types no identifier (`alone`) and plan
+ * step `index` pressed the page's passkey button instead of it, by a `passkey` handler with the
+ * login's stop right after it (ADR 0036 amendment of 2026-12-25).
+ */
+function aloneAfterPress(run: Execution, index: number): LoginReadiness | undefined {
+  const { metadata, recipe } = run;
+  const plan = attemptPlan(recipe, metadata) ?? [];
+  const { handler } = plan[index] ?? {};
+  if (
+    metadata.route !== "password" ||
+    handler === undefined ||
+    recipe.handlers?.[handler]?.kind !== "passkey" ||
+    index !== (metadata.startStep ?? 0) ||
+    metadata.stopAt !== index + 1
+  )
+    return undefined;
+  const steps = plan
+    .slice(index + 1)
+    .flatMap((entry) => (entry.handler === undefined ? [entry.step] : []));
+  const readiness = steps.length ? firstReadiness(steps) : undefined;
+  return readiness?.alone ? readiness : undefined;
 }
 
 /** The last passkey requests of the page the login runs in. */
@@ -55,19 +84,39 @@ export function openedElsewhere(rt: Runtime, tabId: number): void {
 }
 
 /**
- * Whether the first step the login would go on with shows on the page: the recorded
- * variant's. The chooser of the SSO methods reads the page again itself.
+ * Why the first step the login would go on with, the recorded variant's or the one its press
+ * came before, is no start on the page, or undefined when it is one. The chooser of the SSO
+ * methods reads the page again itself.
  */
-async function nextStepShows(rt: Runtime, run: Execution, path: string): Promise<boolean> {
-  if (chooserPickedPasskey(rt, run)) return true;
-  const { variant } = run.metadata;
-  const [first] =
-    variant === undefined ? [] : routeSteps(run.recipe, { route: "password", variant });
-  return (
-    first !== undefined &&
-    first.path === path &&
-    (await showsNow(rt, run.live, loginReadiness(first)))
+async function nextStepMiss(
+  rt: Runtime,
+  run: Execution,
+  path: string,
+): Promise<Awaited<ReturnType<typeof missNow>>> {
+  if (chooserPickedPasskey(rt, run)) return undefined;
+  const { variant, stepIndex } = run.metadata;
+  const steps = variant === undefined ? [] : routeSteps(run.recipe, { route: "password", variant });
+  const next =
+    aloneAfterPress(run, stepIndex) ?? (steps.length ? firstReadiness(steps) : undefined);
+  return next?.path === path ? missNow(rt, run.live, next) : "path";
+}
+
+/**
+ * Ends a login whose passkey button led to no request on a form that asks for an identifier the
+ * login does not type, as its first step's wait ends there, and sends the page for repair (ADR
+ * 0049 amendment of 2026-12-25). The page stays the person's.
+ */
+async function asksInstead(rt: Runtime, run: Execution): Promise<void> {
+  await change(
+    rt,
+    run,
+    { type: "OBSERVED", result: "challenge", document: run.live.document },
+    undefined,
+    "elements-timeout",
+    undefined,
+    "identifier",
   );
+  if (current(rt, run)) repairAsking(rt, run);
 }
 
 /**
@@ -98,7 +147,10 @@ function unaskedPress(rt: Runtime, run: Execution): number | undefined {
  * after the press, and `REQUEST_WAIT_MS` passed since the last of them; or, `expired`, the
  * hold ran out. Then the page must be the same: the button and the first field of the
  * password's steps show on their path, without a failure, an unsolved CAPTCHA or a dialog
- * that opened since, and the person did nothing there. Returns whether the login went on.
+ * that opened since, and the person did nothing there. A form that asks for an identifier the
+ * password's steps do not type ends the login instead (`asksInstead`), and one that asks for
+ * none after a handler's press, which the password never follows, leaves it held. Returns
+ * whether the login went on or ended.
  */
 export async function wentOnUnasked(
   rt: Runtime,
@@ -123,11 +175,16 @@ export async function wentOnUnasked(
     reading?.decision !== "unknown" ||
     !reading.loaded ||
     reading.captchaUnsolved ||
-    reading.path !== path ||
-    !(await nextStepShows(rt, run, path)) ||
-    !still()
+    reading.path !== path
   )
     return false;
+  const miss = await nextStepMiss(rt, run, path);
+  if (!still()) return false;
+  if (miss === "identifier") {
+    await asksInstead(rt, run);
+    return true;
+  }
+  if (miss !== undefined || run.metadata.route !== "passkey") return false;
   run.unaskedSince = pressedAt;
   await fallBack(rt, run, "request-missing");
   return true;

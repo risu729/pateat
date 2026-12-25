@@ -1,9 +1,12 @@
 import * as v from "valibot";
 import {
   START_HANDLER_KINDS,
+  fillsNoIdentifier,
   isDetailSlot,
   loginTargetSchema,
+  startRoutes,
   type HandlerStart,
+  type LoginRecipe,
   type LoginStep,
   type LoginTarget,
 } from "@pateat/contracts";
@@ -53,6 +56,30 @@ export const loginReadinessSchema = v.strictObject({
    */
   absent: v.optional(v.pipe(v.array(loginTargetSchema), v.minLength(1), v.maxLength(20))),
   /**
+   * A password or one-time-code step a login would start at that types no account
+   * identifier there or later (`fillsNoIdentifier`, ADR 0049 amendment of 2026-12-25): ready
+   * only while its form asks for none before it (`identifierAsked`).
+   */
+  alone: v.optional(v.literal(true)),
+  /**
+   * An `alone` step whose login may press a passkey button before it types anything (ADR 0036
+   * amendment of 2026-12-25): ready also while its form asks for the identifier, once one of
+   * the `known` buttons, those of the recipe's `passkey` handlers, can be pressed, or with
+   * `learn` a button that names a passkey shows. No login types there then.
+   */
+  orPasskey: v.optional(
+    v.strictObject({
+      known: v.pipe(v.array(loginTargetSchema), v.maxLength(20)),
+      learn: v.optional(v.literal(true)),
+    }),
+  ),
+  /**
+   * A first step the page's account cannot take, as a passkey button's for an item without a
+   * passkey, where the login it can take was refused as `alone`: never ready, and counted as
+   * missing (`startMiss`).
+   */
+  barred: v.optional(v.literal(true)),
+  /**
    * A recipe's final `advance` click whose page may be sent to replace it (ADR 0018
    * amendment of 2026-11-03): the wait also ends, as `revealed`, once its one target shows
    * but takes no click while a visible writable password input, no new password or
@@ -73,11 +100,13 @@ export type LoginReadiness = v.InferOutput<typeof loginReadinessSchema>;
 export function laterReadiness(entry: {
   step: LoginStep;
   absent?: LoginTarget[] | undefined;
+  alone?: true | undefined;
 }): LoginReadiness {
   return {
     ...loginReadiness(entry.step),
     later: true,
     ...(entry.absent?.length ? { absent: entry.absent } : {}),
+    ...(entry.alone ? { alone: true as const } : {}),
   };
 }
 /** What a handler a new login may start at waits for (ADR 0049 amendments of 2026-12-19 and 2026-12-24). */
@@ -130,12 +159,43 @@ export function loginReadiness(step: LoginStep): LoginReadiness {
     ...(signIn.length ? { signIn } : {}),
   };
 }
+/** What a login that runs `steps` waits for at the first of them, where it starts. */
+export const firstReadiness = (steps: readonly LoginStep[]): LoginReadiness => ({
+  ...loginReadiness(steps[0]!),
+  ...(fillsNoIdentifier(steps) ? { alone: true as const } : {}),
+});
+/**
+ * The passkey buttons a login of one of `layouts` may press on `at` instead of typing there
+ * (`orPasskey`): those of their `passkey` handlers, and one it may learn for a layout without
+ * any. Undefined when each has its own `passkey` route there, which presses its button itself.
+ */
+export function passkeyInstead(
+  layouts: readonly LoginRecipe[],
+  at: string,
+): LoginReadiness["orPasskey"] {
+  const known = layouts
+    .filter((recipe) => recipe.passkey?.path !== at)
+    .map((recipe) =>
+      (recipe.handlers ?? []).flatMap((handler) =>
+        handler.kind === "passkey" && handler.path === at ? [handler.target] : [],
+      ),
+    );
+  if (!known.length) return undefined;
+  return {
+    known: known.flat().slice(0, 20),
+    ...(known.some((targets) => !targets.length) ? { learn: true as const } : {}),
+  };
+}
+/** What each first step of a recipe waits for: every route's and variant's (`startRoutes`). */
+export const startReadiness = (recipe: LoginRecipe): LoginReadiness[] =>
+  startRoutes(recipe).map(firstReadiness);
 
 /**
  * Why a later step a login may start at did not (ADR 0049), in the order checked:
  * `target`, a target matches no unique usable element; `code-input`, a username or
  * password target matches an input marked `one-time-code` (issue #1413); `identifier`, the page shows
- * another identifier input; for a step started with its password alone, `absent`, a target
+ * another identifier input, or the form of a step whose login types no identifier asks for
+ * one (`alone`), also for a first step; for a step started with its password alone, `absent`, a target
  * it drops shows writable, `form-input`, another text input shares the password's form,
  * or `new-password`, the form is marked for a new password; for a handler a login may start
  * at, `text-input`, the page shows a writable text input other than the handler's own (ADR
@@ -178,6 +238,12 @@ export const startMissSchema = v.strictObject({
    */
   more: v.optional(v.literal(true)),
   found: v.optional(v.literal(true)),
+  /**
+   * A watched first step that types a password or code and no identifier did not start,
+   * though its elements show, since its form asks for an identifier too (`alone`): such a
+   * step counts as missing.
+   */
+  identifier: v.optional(v.literal(true)),
   status: v.optional(v.pipe(v.number(), v.integer(), v.minValue(100), v.maxValue(599))),
 });
 export type StartMiss = v.InferOutput<typeof startMissSchema>;

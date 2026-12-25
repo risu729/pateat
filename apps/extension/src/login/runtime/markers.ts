@@ -24,6 +24,7 @@ import {
   chooseResultSchema,
   type ListMissReport as ListMiss,
   loginReadiness,
+  type AwaitMiss,
   type LoginReadiness,
 } from "../wire";
 import { emailUsername, namesUsername } from "../../page/account-list";
@@ -543,22 +544,33 @@ export function previousPage(
   return oldLive.url;
 }
 
-/** Whether the document shows a step's elements now, without waiting for them. */
-export async function showsNow(
+/**
+ * Why the document does not show a step's elements now, without waiting for them; `unread`
+ * without an answer that says why, and undefined when it does.
+ */
+export async function missNow(
   rt: Runtime,
   live: LiveDocument,
   readiness: LoginReadiness,
-): Promise<boolean> {
+): Promise<AwaitMiss | "unread" | undefined> {
   try {
     const parsed = v.safeParse(
       awaitResultSchema,
       await send(rt, live, { type: "login.await", readiness, timeoutMs: 0 }),
     );
-    return parsed.success && parsed.output.ok;
+    if (!parsed.success) return "unread";
+    return parsed.output.ok ? undefined : (parsed.output.miss ?? "unread");
   } catch {
-    return false;
+    return "unread";
   }
 }
+
+/** Whether the document shows a step's elements now, without waiting for them. */
+export const showsNow = async (
+  rt: Runtime,
+  live: LiveDocument,
+  readiness: LoginReadiness,
+): Promise<boolean> => (await missNow(rt, live, readiness)) === undefined;
 
 /**
  * Whether a chooser login's first step is its click on the list (ADR 0028): not when it

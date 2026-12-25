@@ -988,6 +988,7 @@ describe("a login that starts at a later step its page shows (ADR 0049)", () => 
         require: "writable",
         targets: [target("password")],
         later: true,
+        alone: true,
         signIn: [target("password")],
       },
     ]);

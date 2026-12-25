@@ -24,12 +24,11 @@ import {
   type PasswordStopMiss,
   type LoginStep,
 } from "@pateat/contracts";
-import { loginReadiness } from "../wire";
 import { type Execution } from "./types";
 import { change, current, report } from "./attempt";
 import { enterHandler, type HandlerStop } from "./handlers";
 import { waitFor, observe } from "./reconcile";
-import { inPlaceNext, stepTargets } from "./steps";
+import { inPlaceNext, stepReadiness, stepTargets } from "./steps";
 import { planFor } from "./plan";
 import { probeMode, CONTINUATION_WAIT_MS, CONTINUATION_STABLE_MS } from "./constants";
 import { stopsPastPlan } from "./attempt-state";
@@ -224,7 +223,7 @@ export async function switchLayout(rt: Runtime, run: Execution): Promise<boolean
     if (!inFlight) {
       // As the step would wait for its elements before it runs; a step that needs none
       // shows nothing of the layout.
-      const readiness = loginReadiness(step);
+      const readiness = stepReadiness(sibling, metadata, step);
       if (!readiness.targets.length) continue;
       const waited = await waitFor(rt, run, readiness, 1);
       if (!current(rt, run) || waited === "gone") return false;

@@ -123,6 +123,43 @@ describe("a recipe that starts on another path (ADR 0060 amendment of 2026-11-18
     ]);
   });
 
+  it("names the passkey buttons a layout that types a password alone may press instead", async () => {
+    // ADR 0049 amendment of 2026-12-25 (#2342).
+    const alone = (key: string, more: object = {}) => {
+      const [fill, click] = layout(key).steps;
+      return {
+        ...layout(key),
+        slots: ["password"],
+        steps: [{ ...fill, fields: [{ slot: "password", target: id("Password") }] }, click],
+        ...more,
+      };
+    };
+    const startOf = async (...layouts: object[]) => {
+      const recipe = v.parse(storedLoginRecipeSchema, { ...learned(), layouts });
+      const [start] = await setup([recipe]).starts(SITE);
+      return { steps: start!.steps.length, alone: start!.alone?.length, or: start!.orPasskey };
+    };
+    const button = id("Passkey");
+    const handlers = [{ kind: "passkey", path: LEARNED, target: button }];
+    expect(await startOf(layout("1000"))).toEqual({ steps: 1 });
+    // The button of a layout that types the account decides nothing for the other.
+    expect(await startOf({ ...layout("1000"), handlers }, alone("2000"))).toEqual({
+      steps: 1,
+      alone: 1,
+      or: { known: [], learn: true },
+    });
+    expect(await startOf(alone("1000", { handlers }))).toEqual({
+      steps: 0,
+      alone: 1,
+      or: { known: [button] },
+    });
+    // Its own route's button is a first step of its own.
+    expect(await startOf(alone("1000", { passkey: { path: LEARNED, target: button } }))).toEqual({
+      steps: 1,
+      alone: 1,
+    });
+  });
+
   it("runs its layouts on that path, with the code page's handler on its own", async () => {
     const recipes = setup([learned(["/student"], ["1000", "2000"])]);
     const recipe = await recipes.recipe(SITE, "/student");
