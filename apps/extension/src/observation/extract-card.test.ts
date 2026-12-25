@@ -1,4 +1,8 @@
-import { cardFormRequestSchema, type LoginObservation } from "@pateat/contracts";
+import {
+  cardFormRequestSchema,
+  maskedCardFormRequest,
+  type LoginObservation,
+} from "@pateat/contracts";
 import * as v from "valibot";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { extractCardObservation, radioGroups } from "./extract-card";
@@ -179,6 +183,50 @@ describe("a payment page's description (ADR 0035 amendment of 2026-12-11)", () =
     </form>`;
     const observation = described();
     expect(observation.candidates[0]?.target).toEqual({ by: "label", value: "Name on card" });
+  });
+
+  it("names an input by an id with a long number when nothing else does, as JP BANK CARD's", () => {
+    // ADR 0035 amendment of 2026-12-25: its page's own structure, seen on 2026-12-25.
+    const id = (name: string) => `vp-view-VC8403-001_RS0001_${name}`;
+    const input = (name: string, length: number, as = name) =>
+      `<input type="text" id="${id(name)}" name="${id(as)}" maxlength="${length}">`;
+    document.body.innerHTML = `<form><table><tbody>
+      <tr><th>カードの有効期限 必須</th><td>MONTH/YEAR 〔半角数字〕 ${input("month", 2)} / ${input("year", 2)}</td></tr>
+      <tr><th>セキュリティコード 必須</th><td>（3桁の番号）を入力してください。 ${input("cvv2", 3)}</td></tr>
+      <tr style="display:none"><th>会員番号下4桁 必須</th><td>${input("simo4", 4, "cvv2")}</td></tr>
+      <tr><th>お支払い口座の口座番号下4桁 必須</th><td>${input("debitAcctNo", 4)}</td></tr>
+    </tbody></table></form>`;
+    const observation = described();
+    expect(observation.complete).toBe(true);
+    expect(observation.candidates.map((candidate) => candidate.target)).toEqual(
+      expect.arrayContaining(
+        ["month", "year", "cvv2"].map((name) => ({ by: "id", value: id(name) })),
+      ),
+    );
+    // What leaves the device holds no long number.
+    const sent = maskedCardFormRequest({ version: 1, document: "top", observation });
+    expect(v.is(cardFormRequestSchema, sent)).toBe(true);
+    expect(JSON.stringify(sent.observation.candidates)).not.toMatch(/[0-9]{4}/u);
+    expect(sent.observation.candidates.map((candidate) => candidate.id)).toEqual(
+      observation.candidates.map((candidate) => candidate.id),
+    );
+  });
+
+  it.each(["taro12345@example.com", "taro1234@localhost", "4f9d2c7ab13e4f9d2c7ab13e12345678"])(
+    "leaves out an input whose only name is %s",
+    (id) => {
+      document.body.innerHTML = `<form><p>カード番号 有効期限</p><input id="${id}"></form>`;
+      expect(described().candidates).toEqual([]);
+    },
+  );
+
+  it("leaves out an input that hints at no card and only a numbered id names", () => {
+    document.body.innerHTML = `<form><label>カード番号<input id="number"></label><input id="el-7361-12"></form>`;
+    const observation = described();
+    expect(observation.complete).toBe(true);
+    expect(observation.candidates.map((candidate) => candidate.target)).toEqual([
+      { by: "id", value: "number" },
+    ]);
   });
 });
 

@@ -239,6 +239,34 @@ export const cardFormRequestSchema = v.pipe(
 );
 export type CardFormRequest = v.InferOutput<typeof cardFormRequestSchema>;
 
+/** An attribute value with each run of four or more digits hidden, as a page's text is. */
+export const maskedAttribute = (value: string): string =>
+  value.replaceAll(/[0-9]{4,}/gu, "[number]");
+
+/**
+ * The request as it leaves the device (ADR 0035 amendment of 2026-12-25): a long number in
+ * an input's `id` or `name`, which may be an account's, is hidden as one in the page's text
+ * is. The answer names inputs by their IDs in the description, so the device keeps the
+ * locators it fills by. Two inputs alike once hidden are told apart by their place,
+ * within the 120 characters a locator may have.
+ */
+export function maskedCardFormRequest(request: CardFormRequest): CardFormRequest {
+  const seen = new Set<string>();
+  const candidates = request.observation.candidates.map((candidate) => {
+    const { target } = candidate;
+    if (target.by !== "id" && target.by !== "name") return candidate;
+    const masked = maskedAttribute(target.value);
+    let value = masked;
+    for (let at = 2; seen.has(`${target.by} ${value}`); at++)
+      value = `${masked.slice(0, 110)}.${at}`;
+    seen.add(`${target.by} ${value}`);
+    return value === target.value
+      ? candidate
+      : ({ ...candidate, target: { ...target, value } } as typeof candidate);
+  });
+  return { ...request, observation: { ...request.observation, candidates } };
+}
+
 /**
  * One input the judgement names (the judge's `details` shape): the candidate, the card
  * detail it takes, a card expiry date's `format`, and for a value split over several

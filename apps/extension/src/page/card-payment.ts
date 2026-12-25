@@ -37,9 +37,20 @@ const paymentWords = new RegExp(
 const paymentPhrases =
   /振り?込|振り?替|払い?込|送金|決済|支払|購入|注文|発注|課金|請求|チャージ|(?:キャッシング|ローン)[のをお]*申し?込|(?:(?<![ァ-ヶー])|ショッピング)カート(?![ァ-ヶー])|お会計|会計[にへ]進|レジ[にへ]進|予約[のを]?確定|寄[付附]/u;
 
+/**
+ * The number of the account a card is paid from (お支払い口座の口座番号), which an issuer asks
+ * for beside the card's details: no payment. Only as one run of text, before spaces go, so
+ * that a heading お支払い before 口座番号 stays one.
+ */
+const payingAccountNumber = /支払い?口座の?(?:口座)?番号(?!から|より)/gu;
+
 /** Whether a text says {@link paymentWords}, in half or full width, whatever its spaces. */
 const names = (text: string) => {
-  const words = text.normalize("NFKC").replaceAll(/\s+/gu, " ").trim();
+  const words = text
+    .normalize("NFKC")
+    .replaceAll(/\s+/gu, " ")
+    .replaceAll(payingAccountNumber, "口座番号")
+    .trim();
   return paymentWords.test(words) || paymentPhrases.test(words.replaceAll(" ", ""));
 };
 

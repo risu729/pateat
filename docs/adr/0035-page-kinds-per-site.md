@@ -3481,3 +3481,37 @@ above came from it.
 
 Tested with synthetic pages in Chromium; the mask is the one in the site's
 public stylesheet. Not yet checked on the site's own form.
+
+## Amendment 2026-12-25: a card form whose inputs only numbered ids name
+
+**Problem.** On JP BANK CARD's page that checks the card before a change
+([#2383](https://github.com/risu729/pateat/issues/2383)) Pateat offered no card.
+Its inputs are named only by ids such as `vp-view-VC8403-001_RS0001_month`. A
+payment page's description used no `id` or `name` with four or more digits in a
+row, as an account number may be in one, so the expiry date's and the security
+code's inputs were left out, and the service refused the page as incomplete
+(`incomplete-observation`, 2026-12-25 17:40:45 UTC, build `268d754`). The same
+form asks for 「お支払い口座の口座番号下4桁」, and the local payment check read
+支払 in it, so an automatic fill would have stopped there too.
+
+**Decision** (by an agent, not confirmed by the owner; synthetic pages only).
+
+- Where nothing else names an input that hints at a card, that input and the
+  others nothing else names keep such an `id` or `name` on the device, which
+  fills by it. Never one that holds an address or may be a token. On any other
+  page such an input is left out as before: its number may change with every
+  load, and each would call for a new judgement. A page that renumbers the card
+  input itself on every load does call for one each time, within the limits of
+  the kept judgements (8 per path an hour).
+- Before the request leaves the device, each run of four or more digits in an
+  `id` or `name` is replaced by `[number]` (`maskedCardFormRequest` in
+  `packages/contracts/src/card-form.ts`), also when the device calls the model
+  with its own key. Two inputs alike once hidden get `.2`, `.3` and so on. The
+  answer names inputs by their number in the description, so nothing else
+  changes. The device's kept judgements hold the locators as they are.
+- The number of the account a card is paid from (お支払い口座の口座番号, as one
+  run of text) names no payment. Any other 支払 on the page still does, such as
+  お支払い口座から引き落とします.
+
+Not changed: the other descriptions of a page after a login, whose fields with
+such ids stay left out.
