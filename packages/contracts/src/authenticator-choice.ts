@@ -1,6 +1,6 @@
 import {
   firstCodeField,
-  judgedCodeInput,
+  soleJudgedInput,
   showsCodeField,
   type LoginObservation,
   type SemanticSlot,
@@ -99,10 +99,12 @@ const appOrCodeAnywhere = /\b(?:apps?|codes?)\b|アプリ|コード/iu;
  *   `message`, `verification`, `OTP`, `PIN` or `one-time`, as "Resend code in 58s" and
  *   "We'll send you a code" are. A bare "Send" or "Resend", as a button or the email
  *   service "Resend" ("Log in to Resend"), says nothing.
- * - Japanese, anywhere: 送信, 送付 followed by しま, した, され, させ, される or 済
- *   (送信しました, 送信された, 送信済み), 送り, 送ら or 送っ unless after 見 (お送り
- *   しました, 送られた, 見送り excluded), 再送, 届い, 届き, 届く and ショートメッセージ.
- *   A bare 送信, as a 「送信」 button, and the request 「送信してください」 say nothing.
+ * - Japanese, anywhere: 送信, 送付 followed by しま, した, され, させ, される, 済, いたしま
+ *   or 致しま (送信しました, 送信された, 送信済み), 送り, 送ら or 送っ unless after 見
+ *   (お送りしました, 送られた, 見送り excluded), 再送, 届い, 届き, 届く and
+ *   ショートメッセージ. A bare 送信, as a 「送信」 button, and the request
+ *   「送信してください」 say nothing, and 送信しています only where the same sentence names
+ *   the code ({@link codeSentStatement}), as a page also says 「SSLで暗号化して送信しています」.
  *
  * "Email", "e-mail", "mail", "inbox", "SMS", メール, "phone", "mobile", "device", "code",
  * "app", "message" and a bare "text" stay neutral, as a page's label for the account's
@@ -113,7 +115,122 @@ const appOrCodeAnywhere = /\b(?:apps?|codes?)\b|アプリ|コード/iu;
  * language is added here, never a site.
  */
 const sentWords =
-  /(?<![\p{L}\p{N}])(?:sent|resent|delivered|e\s*mailed|mailed|texted|text\s+messages?|(?:re)?send(?:ing)?\s+(?:(?:a|an|the|new|another|me|you|us|it|your|one|this)\s+){0,3}(?:codes?|again|in|links?|e\s*mails?|sms|text|messages?|verification|otp|pin|one\s*time))(?![\p{L}\p{N}])|(?:送信|送付)(?:しま|した|され|さ[せれ]|済)|(?<!見)送[りらっ]|再送|届[いきく]|ショートメッセージ/iu;
+  /(?<![\p{L}\p{N}])(?:sent|resent|delivered|e\s*mailed|mailed|texted|text\s+messages?|(?:re)?send(?:ing)?\s+(?:(?:a|an|the|new|another|me|you|us|it|your|one|this)\s+){0,3}(?:codes?|again|in|links?|e\s*mails?|sms|text|messages?|verification|otp|pin|one\s*time))(?![\p{L}\p{N}])|(?:送信|送付)(?:しま|した|され|さ[せれ]|済|(?:いた|致)し(?:ま|た))|(?<!見)送[りらっ]|再送|届[いきく]|ショートメッセージ/iu;
+
+/**
+ * What a site calls a code it sends, per language ({@link codeSentStatement}). A PIN is none,
+ * as a bank also mails the account's own, nor is another word's コード, as in 企業コード.
+ */
+const codeName = String.raw`(?:認証|確認|検証|照合|セキュリティ|ワンタイム|パス|ログイン)コード|(?<![\p{Script=Han}\p{Script=Katakana}\p{Script=Latin}ー])コード|ワンタイム(?:パスワード|キー|暗証番号)|(?:認証|確認)番号|認証キー`;
+const codeWords = new RegExp(
+  String.raw`\b(?:(?:pass)?codes?|otp|one\s+time\s+passwords?)\b|${codeName}`,
+  "iu",
+);
+/**
+ * A code or its mail as sent, by the site and as done: "We've just sent", "was emailed",
+ * "Enter the code sent", 送信しました, 送付しています, お送りいたしました, or a code that
+ * 届いた or 送信された and is to be entered. Unlike "Send code", 「送信します」,
+ * "Get a code sent to your phone" or 「送信した後」.
+ */
+const wasSent = new RegExp(
+  [
+    String.raw`\bwe\s+(?:(?:ve|have|just|already)\s+){0,3}(?:re)?(?:sent|e\s*mailed|mailed|texted)\b`,
+    String.raw`\b(?:was|were|been)\s+(?:(?:just|already)\s+)?(?:re)?(?:sent|e\s*mailed|mailed|texted|delivered)\b`,
+    String.raw`^(?:please\s+)?(?:(?:enter|type|input|provide)\s+)?(?:(?:your|a|the|new|verification|security|confirmation|login|one|time|digit|[\p{N}]+)\s+)*(?:(?:pass)?codes?|otp|pin|passwords?)\s+(?:sent|e\s*mailed|mailed|texted)\b`,
+    String.raw`(?:(?:送信|送付|お送り)(?:(?:いた|致)?しました|されました|して(?:います|おります))|(?<!見)送(?:りました|られました))(?!か)`,
+    String.raw`(?:届いた|届いている|送られてきた|お送りした|(?:送信|送付)(?:した|された))\s*(?:[\p{N}]+\s*(?:桁|けた|ケタ)の?\s*)?(?:${codeName})\s*を`,
+  ].join("|"),
+  "iu",
+);
+/** What makes the words up to that point an offer, a condition or a denial. */
+const notStated =
+  /\b(?:if|when|once|unless|until|can|could|may|might|will|would|not|never|cannot|no)\b|n\s+t\b|場合|とき|れば|たら|ません|できま|なかった|入力(?:された|した|いただいた)|暗号/iu;
+/**
+ * Codes that are no one-time code, and what else a sentence that names one may say was sent: a
+ * push notification or an alert beside "or enter a code", a card, or the code to a server.
+ */
+const otherCodes =
+  /\b(?:push|notifications?|alerts?|servers?|cards?|members?|dress|qr|pin|activation|set\s*up|product|licen[cs]e|back\s*up|recovery|coupon|promo(?:tion(?:al)?)?|discount|gift|voucher|referral|invit\w+)\b|通知|サーバ|カード|アクティベーション|有効化|初期設定|設定用|製品|ライセンス|クーポン|バックアップ|リカバリ|復旧|回復|招待|紹介|割引|プロモ|ギフト/iu;
+const namesApp = /\bapps?\b|\bauthenticators?\b|アプリ|認証システム/iu;
+
+/** Whether a text says that a code was sent, in any of {@link codeSourceOf}'s words, and names the code. */
+export const saysThisCodeSent = (text: string): boolean =>
+  codeSourceOf([text]) === "sent" && codeWords.test(words(text.normalize("NFKC")));
+
+/**
+ * Words that name an app as where a code comes from, anywhere on a page: more than
+ * {@link codeSourceOf} takes beside the field, as they only keep a sentence read far from it
+ * from counting: any authenticator but a mailed one, Authy and the like, a two-factor or authentication
+ * app, a code or password from, in or on "your app" or one that shows it, opening "your app",
+ * and the same in Japanese (「アプリに表示された」, 「アプリのワンタイムパスワード」,
+ * 「アプリを開いて」). A bare app, as a footer's "Download on the App Store" or
+ * 「公式アプリのQRコード」, is none.
+ */
+const pageApp = new RegExp(
+  [
+    String.raw`\bauthenticators?\b|\bauthy\b|\bduo\s+mobile\b|\bokta\s+verify\b`,
+    String.raw`\b(?:pass)?codes?\s+from\s+(?:[\p{L}\p{N}]+\s+){0,3}?app(?:s|lications?)?\b(?!\s+store)`,
+    String.raw`\b(?:two\s+(?:factor|step)|[2２]\s*fa|mfa|otp|security|verification|authentication|auth)\s+app(?:s|lications?)?\b`,
+    String.raw`\b(?:(?:pass)?codes?|passwords?|otp|pin|digits|numbers?)\s+(?:(?:is|are|that|which|you|see|appears?|shown|displayed|generated|created|provided|found)\s+){0,4}(?:from|in|by|on)\s+(?:your|the|an?|our|this|that)\s+(?:[\p{L}\p{N}]+\s+){0,3}?app(?:s|lications?)?\b(?!\s+store)`,
+    String.raw`\b(?:open|launch|check)\s+(?:your|the)\s+(?:[\p{L}\p{N}]+\s+){0,3}?app(?:lication)?\b(?!\s+store)`,
+    String.raw`\bapp(?:lication)?\s+(?:will\s+)?(?:shows?|displays?|generates?)\b`,
+    String.raw`(?:段階認証|要素認証)\s*(?:用\s*)?アプリ`,
+    String.raw`アプリを(?:開|起動|ご?確認)|アプリ(?:で|による|の)認証`,
+    String.raw`アプリ(?:画面|内|上)?(?:に|で|が|の|から)\S{0,12}?(?:表示(?:され|中)|生成|発行され|(?<!QR|バー|クーポン)コード|ワンタイム|パスワード|数字|(?:認証|確認)番号)`,
+  ].join("|"),
+  "iu",
+);
+
+/** Whether a page's text names an app as where a code may come from ({@link pageApp}). */
+export function namesCodeApp(text: string): boolean {
+  if (codeSourcesIn([text]).authenticator) return true;
+  return pageApp.test(words(text.normalize("NFKC").replaceAll(emailAuthenticator, " ")));
+}
+
+/** Longest statement given, so that the observation's cut of a text keeps what it says. */
+const maxStatement = 100;
+
+/**
+ * The first sentence of `text` that states that a code was sent to the person, as done by
+ * the site ("We sent a verification code to …",
+ * 「…ワンタイムパスワードを記載したメールを送信しています。」), or undefined (ADR 0027
+ * amendment of 2026-12-25). Stricter than {@link codeSourceOf}, as it is read far from the
+ * code's field: the same sentence names the code, and offers, conditions, questions, denials
+ * ("We can send you a code", 「コードが届かない場合」) and one that names an app are none. A
+ * sentence over {@link maxStatement} characters gives its clauses up to that point.
+ */
+export function codeSentStatement(text: string): string | undefined {
+  for (const part of text.split(/(?<=[。！？]|[.!?](?=\s|$))/u)) {
+    const sentence = part.trim();
+    // No one writes a longer one, and its clauses are joined again for each start.
+    if (sentence.length > 2000) continue;
+    const spaced = words(sentence.normalize("NFKC"));
+    const sent = wasSent.exec(spaced);
+    if (
+      !sent ||
+      !codeWords.test(spaced) ||
+      otherCodes.test(spaced) ||
+      namesApp.test(spaced) ||
+      notStated.test(spaced.slice(0, sent.index + sent[0].length)) ||
+      /[?？]/u.test(sentence)
+    )
+      continue;
+    if (sentence.length <= maxStatement) return sentence;
+    const clauses = sentence.split(/(?<=、|,\s)/u);
+    const states = (clause: string) => wasSent.test(words(clause.normalize("NFKC")));
+    const last = clauses.findIndex((clause) => states(clause));
+    for (let from = 0; from <= last; from += 1) {
+      const short = clauses
+        .slice(from, last + 1)
+        .join("")
+        .trim();
+      if (short.length > maxStatement) continue;
+      if (codeWords.test(words(short.normalize("NFKC")))) return short;
+      break;
+    }
+  }
+  return undefined;
+}
 
 /**
  * Words that ask to type in a code from the person's mail or SMS (ADR 0027 amendment of
@@ -150,6 +267,13 @@ const asksForMailedCode = (text: string) =>
  * both. Shared by the service and the extension; it reads words only, never a site.
  */
 export function codeSourceOf(texts: readonly string[]): CodeSource | undefined {
+  const { authenticator, sent } = codeSourcesIn(texts);
+  if (authenticator && sent) return undefined;
+  return authenticator ? "authenticator" : sent ? "sent" : undefined;
+}
+
+/** Which sources of a code the texts name, as {@link codeSourceOf} reads them. */
+export function codeSourcesIn(texts: readonly string[]): { authenticator: boolean; sent: boolean } {
   let authenticator = false;
   let sent = false;
   let asked = false;
@@ -174,10 +298,9 @@ export function codeSourceOf(texts: readonly string[]): CodeSource | undefined {
       (bareAuthenticator.test(spaced) && appOrCodeAnywhere.test(spaced))
     )
       authenticator = true;
-    if (sentWords.test(spaced)) sent = true;
+    if (sentWords.test(spaced) || codeSentStatement(named) !== undefined) sent = true;
   }
-  if (authenticator && sent) return undefined;
-  return authenticator ? "authenticator" : sent || (asked && !other) ? "sent" : undefined;
+  return { authenticator, sent: sent || (asked && !other && !authenticator) };
 }
 
 /**
@@ -187,9 +310,10 @@ export function codeSourceOf(texts: readonly string[]): CodeSource | undefined {
  * its code was sent, and its "Two-Factor Authentication" page on the same path names an
  * authenticator app. A page without a code field that `isCodeField` takes reads its only
  * input that the judge may name a code field (`judgedCodeInput`), as ImmiAccount's
- * `#authenticationCode` (ADR 0027 amendment of 2026-11-22), without near texts, which the
- * description carries only beside an `isCodeField` input; with none, or several, it has
- * no code field. Empty on a page without a code field, or whose texts say neither or both.
+ * `#authenticationCode` (ADR 0027 amendment of 2026-11-22), where the description carries
+ * only a near text that says a code was sent; with none, or several of which not just one is
+ * named a code's (`soleJudgedInput`), it has no code field. Empty on a page without a code
+ * field, or whose texts say neither or both.
  * A code split into one input per digit reads its first input (`firstCodeField`), as
  * SNAR's six inputs (ADR 0027 amendment of 2026-12-11). The service keys a page's kept
  * judgement by it; the extension sends a watched code page to
@@ -205,8 +329,7 @@ export function judgedCodeSource(observation: LoginObservation): CodeSource | ""
 
 /** The texts at a described page's code field; undefined on a page without one. */
 function codeTexts(observation: LoginObservation): string[] | undefined {
-  const judged = observation.candidates.filter(judgedCodeInput);
-  const code = firstCodeField(observation) ?? (judged.length === 1 ? judged[0] : undefined);
+  const code = firstCodeField(observation) ?? soleJudgedInput(observation);
   return (
     code && [
       ...(observation.nearCode ?? []),

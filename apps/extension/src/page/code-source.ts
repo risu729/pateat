@@ -30,13 +30,13 @@ function codeFieldTexts(field: HTMLElement): string[] {
     field instanceof HTMLInputElement || field instanceof HTMLSelectElement ? field : undefined;
   const label = input && fieldLabel(input);
   const placeholder = field instanceof HTMLInputElement ? field.placeholder : "";
-  return [
-    ...nearCodeTexts(field, (text) => text),
+  const said = [
     ...(description ? [description] : []),
     ...nearCodeHeadings(field),
     ...(label ? [label] : []),
     ...(placeholder ? [placeholder] : []),
   ];
+  return [...nearCodeTexts(field, (text) => text, { said }), ...said];
 }
 
 /**

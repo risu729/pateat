@@ -268,6 +268,11 @@ presses the page's passkey button, a `passkey` handler known or learned there,
 before it types the password or a code, and a page that shows that button again
 after its press gets no other method.
 
+Amended on 2026-12-25 (chosen by an agent, see
+[below](#amendment-2026-12-25-a-sentence-far-from-the-codes-field)): a sentence
+that states that a code was sent is read, and sent to the judge, from farther
+away than the six parents of the code's field.
+
 Date: 2026-10-11
 
 ## Context
@@ -3106,3 +3111,70 @@ The page's words do not say where the code comes from, which the judge answers
 as `unknown`, and a `totp` handler is learned for that as before. The service
 deploys before the extension, since the earlier contract refuses `digits` with
 no `maxLength`.
+
+## Amendment 2026-12-25: a sentence far from the code's field
+
+**Problem.** Two sites say that they mailed the code in a sentence that Pateat
+did not read, so it took no page of theirs as one of a sent code.
+
+- クロネコメンバーズ' `/auth/email_otp`
+  ([#2327](https://github.com/risu729/pateat/issues/2327)):
+  「ご登録のメールアドレスにワンタイムパスワードを記載したメールを送信しています。」
+  stands over the form, seven parents above the input, and three texts nearer to
+  it filled `nearCode`. 送信しています was no sent word either. The judge named
+  the mailed code, and the service dropped the handler (`words-unsent`).
+- 国立国会図書館サーチ's `/login/code`
+  ([#2344](https://github.com/risu729/pateat/issues/2344)): the input is a plain
+  text input labelled 「認証コード」, beside which the description carries no
+  near text. So the judge answered `unknown`, a `totp` handler was learned, and
+  every later login stopped there because the item has no TOTP. The page says
+  「ご登録のメールアドレスに認証コードを送信しました。」 above its form, about
+  eight parents above the input (seen on 2026-12-25).
+
+**Decision** (by an agent):
+
+- When none of the near texts, the headings and the field's label, placeholder
+  and description names a source, neither an authenticator app nor a sent code,
+  the first sentence before the field that states that a code was sent is read
+  too, nearest parent first, at most 12 parents up (`codeSentStatement`). A page
+  whose title, first 20,000 shown characters or textless buttons name an app
+  that a code may come from keeps its reading (`namesCodeApp`): an authenticator
+  app, Authy, a two-factor app, or words such as "the code from your app" and
+  「アプリに表示されたコード」. A bare "app", as in a footer, is none. The other
+  bounds of the near texts hold: no parent with another field to type in, no
+  live region, link or key, and the same 2,000 elements. Headers and navigation
+  give none.
+- The sentence must name the code and say that the site sent it, as done, or ask
+  to enter the code that was sent. An offer, a condition, a question, a denial
+  ("We can send you a code", 「コードが届かない場合」) or one that names an app
+  is none, since an authenticator app's page often has such help.
+- The extension reads it for the code's source (`codeFieldSource`) beside all
+  the near texts. The judge's page carries it in `nearCode`: that sentence
+  alone, redacted, in place of the farthest of three. There are still at most
+  three. A sentence over 100 characters gives its clauses up to that point.
+- Beside the page's only input that the judge alone may name (`judgedCodeInput`)
+  `nearCode` carries that sentence, or a near text that says so in other words
+  and names the code, and nothing else, as the input may be a search box.
+- With several such inputs, the only one whose label or placeholder names a
+  one-time code counts as that input, as 「認証コード」 beside a header's search
+  box does.
+- 送信いたしました counts as a sent word. 送信しています and 送信しております do
+  only in a sentence that names the code, as a page also says
+  「入力された情報はSSLで暗号化して送信しています。」.
+- A QR code, an activation code, an account's PIN, a coupon and the like
+  (`otherCodes`) are no such code.
+- The words are a list, so a page that names its app in others can still be read
+  as `sent`; it then goes to the judge and no authenticator's code is typed.
+
+A `totp` handler learned on such a page before is no longer entered there. The
+page is judged again, as its kept judgement is keyed by the code's source, and a
+`sent-code` handler is learned beside it.
+
+**Limits.** クロネコメンバーズ keeps 「送信する」 disabled until the person
+chooses whether to register the browser. 国立国会図書館サーチ asks once more in
+a dialog when 「次回から省略する」 or the like is not ticked. Both presses stay
+the person's.
+
+Tested with synthetic pages shaped like the two sites; not yet checked on them.
+The service deploys before the extension, since the earlier contract refuses
+`nearCode` beside such a plain input.

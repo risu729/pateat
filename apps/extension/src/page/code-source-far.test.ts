@@ -1,0 +1,199 @@
+import { judgedCodeSource, type LoginObservation } from "@pateat/contracts";
+import { afterEach, describe, expect, it } from "vitest";
+import { extractSignedInObservation } from "../observation/extract";
+import { codeApprovesOther, codeFieldSource } from "./code-source";
+import { targetCheck } from "./target-state";
+
+// The sentence that says a code was sent, away from the code's field (ADR 0027 amendment of
+// 2026-12-25). Runs in Chromium, so layout and computed styles decide what shows. Synthetic
+// pages, shaped like the sites named.
+afterEach(() => {
+  document.body.innerHTML = "";
+});
+
+const observe = (): LoginObservation => {
+  const result = extractSignedInObservation();
+  if (!result.ok) throw new Error(`no observation: ${result.reason}`);
+  return result.observation;
+};
+const field = () => document.querySelector<HTMLInputElement>("#code")!;
+/** What the page's own words say to the extension and, from its description, to the service. */
+const sources = () => [codeFieldSource(field()), judgedCodeSource(observe())];
+
+// クロネコメンバーズ' /auth/email_otp (#2327): the paragraph stands over the form, seven
+// parents above the input, and three texts nearer to it say nothing of the code's source.
+const sentence = "ご登録のメールアドレスにワンタイムパスワードを記載したメールを送信しています。";
+const kuroneko = (over: string) => `<main><h1>ログイン</h1><div>${over}
+  <form><div><dl><div><dt><span>ワンタイムパスワード入力 必須</span></dt>
+    <dd><div><p><input id="code" type="text" inputmode="numeric" maxlength="6"></p></div></dd></div>
+    <div><dt><span>端末（ブラウザ）登録 必須</span></dt>
+    <dd><label><input type="radio" name="trust">登録する</label></dd></div></dl>
+    <p>【２段階認証メールが受信できない場合】</p></div>
+    <button type="submit">送信する</button></form></div></main>`;
+const paragraph = `<p>${sentence}<br><em>【注意】この画面を閉じると、送信したワンタイムパスワードが無効になってしまいます。</em></p>`;
+
+// 国立国会図書館サーチ's /login/code (#2344), as its script builds it on 2026-12-25: a plain text
+// input under its label, eight parents below the text over the form, and the header's search box.
+const library = (
+  over: string,
+) => `<div><header><form><input type="text" id="search" placeholder="キーワード"></form></header>
+  <main><div><h1>認証コード入力</h1><section>${over}</section>
+  <div><form><div><div><div><div><label for="code">認証コード</label>
+  <div><input type="text" id="code" class="base-input"></div></div></div>
+  <label><input type="checkbox" id="rememberMe" name="rememberMe">次回から省略する</label></div>
+  <div><button type="submit" id="loginButton">ログイン</button></div></div></form></div></div>
+  </main></div>`;
+const libraryText = `<p>ご登録のメールアドレスに認証コードを送信しました。</p>
+  <p>この画面を閉じずに、メールに記載された数字6桁の認証コードを入力して「ログイン」ボタンを押してください。</p>
+  <p>認証コードは最新のコードのみ有効です。</p>`;
+
+describe("a sentence away from the code's field that states that the code was sent", () => {
+  it("names the source where three nearer texts say nothing, as on クロネコメンバーズ", () => {
+    document.body.innerHTML = kuroneko("");
+    expect(sources()).toEqual([undefined, ""]);
+    document.body.innerHTML = kuroneko(paragraph);
+    expect(sources()).toEqual(["sent", "sent"]);
+    // It takes the place of one text and brings its own sentence alone.
+    const { nearCode } = observe();
+    expect(nearCode).toHaveLength(3);
+    expect(nearCode![0]).toBe(sentence);
+  });
+
+  it("keeps a kept authenticator handler off 国立国会図書館サーチ's mailed code", () => {
+    document.body.innerHTML = library(libraryText);
+    expect(sources()).toEqual(["sent", "sent"]);
+    expect(targetCheck(document, { by: "id", value: "code" }, "totp-code")).toBe("code-sent");
+    expect(observe().nearCode).toEqual(["ご登録のメールアドレスに認証コードを送信しました。"]);
+  });
+
+  it("sends no other text beside a plain input that only the judge may name", () => {
+    document.body.innerHTML = library("<p>認証アプリの表示をご確認ください。</p>");
+    expect(observe().nearCode).toBeUndefined();
+  });
+
+  it.each([
+    ["an offer", "<p>We can send a code to your email instead.</p>"],
+    ["a condition", "<p>認証コードが届かない場合は、再度お試しください。</p>"],
+    ["other news", "<p>We sent you our terms of service.</p>"],
+    ["the site's header", "<header><p>We sent a code to your email.</p></header>"],
+  ])("reads nothing from %s", (_, over) => {
+    document.body.innerHTML = kuroneko(over);
+    expect(sources()).toEqual([undefined, ""]);
+  });
+
+  it("reads nothing after the field, or past another field to type in", () => {
+    document.body.innerHTML = `${kuroneko("")}<p>We sent a code to your email.</p>`;
+    expect(sources()).toEqual([undefined, ""]);
+    document.body.innerHTML = `<div>${paragraph}<input type="email">${kuroneko("")}</div>`;
+    expect(codeFieldSource(field())).toBeUndefined();
+  });
+
+  it("leaves a page alone that names both an app and a sent code", () => {
+    const both = `<p>認証アプリのコードを入力してください。</p>`;
+    document.body.innerHTML = kuroneko(
+      `<p>バックアップとして確認コードをメールでも送信しました。</p><section><div>${both}</div></section>`,
+    )
+      .replace("ワンタイムパスワード入力 必須", "認証アプリのコード")
+      .replace("【２段階認証メールが受信できない場合】", "確認コードをメールでも送信しました。");
+    expect(sources()).toEqual([undefined, ""]);
+    expect(targetCheck(document, { by: "id", value: "code" }, "totp-code")).toBe("ok");
+    // Beside a plain input too: the judge is told nothing rather than half of it.
+    document.body.innerHTML = library(
+      `<p>メールに確認コードを送信しました。</p><p>または認証アプリに表示されたコードを入力してください。</p>`,
+    );
+    expect(sources()).toEqual([undefined, ""]);
+  });
+
+  it("keeps a nearer text that says the code approves a transfer", () => {
+    document.body.innerHTML = `<main><p>ワンタイムパスワードをメールで送信しました。</p>
+      <div><div><div><div><p>この振込を承認するには、次のコードが必要です。</p>
+      <div><p>有効期限は十分間です</p><p>画面を閉じないでください</p>
+      <div><input id="code" type="text" inputmode="numeric" maxlength="6"></div>
+      </div></div></div></div></div><button>次へ</button></main>`;
+    expect(codeFieldSource(field())).toBe("sent");
+    expect(codeApprovesOther(field(), document.querySelector("button")!)).toBe(true);
+  });
+
+  it("gives a plain input's page a nearer text that says so in other words", () => {
+    document.body.innerHTML = library("").replace(
+      '<label for="code">',
+      '<p>認証コードが届くまでお待ちください。</p><label for="code">',
+    );
+    expect(sources()).toEqual(["sent", "sent"]);
+    expect(observe().nearCode).toEqual(["認証コードが届くまでお待ちください。"]);
+  });
+
+  it.each([
+    [
+      "farther away",
+      "<p>Open your authenticator app and enter the code it shows.</p><p>We sent a code to your email.</p>",
+      "",
+    ],
+    [
+      "in the same paragraph",
+      "<p>Enter the code from your authenticator app. A code was sent to your email too.</p>",
+      "",
+    ],
+    [
+      "after the field",
+      "<p>We sent a code to your email.</p>",
+      "<p>Or enter the code from your authenticator app.</p>",
+    ],
+  ])("keeps typing an authenticator's code on a page that names the app %s", (_, over, after) => {
+    document.body.innerHTML = kuroneko(over) + after;
+    expect(sources()).toEqual([undefined, ""]);
+    expect(targetCheck(document, { by: "id", value: "code" }, "totp-code")).toBe("ok");
+  });
+
+  it("reads it over six single-digit inputs, with a masked number, as on United", () => {
+    const boxes = Array.from(
+      { length: 6 },
+      (_, at) =>
+        `<input type="text" inputmode="numeric" autocomplete="off" maxlength="1" aria-label="Enter digit ${at + 1} of 6"${at ? "" : ' id="code"'}>`,
+    );
+    const page = (over: string) => `<main><h1>Sign in for the best experience</h1>${over}
+      <div><div><div><form><div><div><div><div>${boxes.join("")}</div></div></div></div>
+      <label><input type="checkbox">Skip the code next time</label>
+      <button>Continue</button></form></div></div></div></main>`;
+    document.body.innerHTML = page("");
+    expect(sources()).toEqual([undefined, ""]);
+    document.body.innerHTML = page(
+      "<p>Enter the verification code sent to (***) ***-1234 via text.</p>",
+    );
+    expect(sources()).toEqual(["sent", "sent"]);
+  });
+
+  it.each([
+    "<p>Google Authenticator に表示された6桁の数字を入力してください。</p>",
+    "<p>アプリに表示されたコードを入力してください。</p>",
+    "<p>Or enter the code shown in Authy.</p>",
+    "<p>Or use your two-factor app.</p>",
+    "<p>Or enter the code from your authentication application.</p>",
+    '<input type="button" value="Use authenticator app">',
+    '<button aria-label="Use authenticator app"><svg width="9" height="9"></svg></button>',
+  ])("keeps typing an authenticator's code on a page that also shows %s", (other) => {
+    document.body.innerHTML = library(libraryText).replace("</main>", `${other}</main>`);
+    expect(sources()).toEqual([undefined, ""]);
+    expect(targetCheck(document, { by: "id", value: "code" }, "totp-code")).toBe("ok");
+  });
+
+  it("still reads the sentence on a page whose footer offers the site's app", () => {
+    document.body.innerHTML = `${library(libraryText)}
+      <footer><p>公式アプリのQRコード</p><p>Resend code</p><p>Download on the App Store</p></footer>`;
+    expect(sources()).toEqual(["sent", "sent"]);
+  });
+
+  it("sends nothing that names no code from beside a lone search box", () => {
+    document.body.innerHTML = `<main><h1>Home</h1><div><p>Get groceries delivered to your door today.</p>
+      <input id="code" type="text" placeholder="Search"></div><button>Go</button></main>`;
+    expect(observe().nearCode).toBeUndefined();
+  });
+
+  it("leaves a page alone whose near texts name an authenticator app", () => {
+    document.body.innerHTML = kuroneko(paragraph).replace(
+      "ワンタイムパスワード入力 必須",
+      "認証アプリのコードを入力",
+    );
+    expect(sources()).toEqual(["authenticator", "authenticator"]);
+  });
+});

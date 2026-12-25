@@ -1,3 +1,9 @@
+import {
+  codeSentStatement,
+  codeSourcesIn,
+  namesCodeApp,
+  saysThisCodeSent,
+} from "@pateat/contracts";
 import { splitCodeOf } from "../page/code-submission";
 import { isHtmlElement } from "../page/node-kind";
 import {
@@ -17,6 +23,9 @@ import { idList, liveRegions } from "./extract-labels";
 const nearDepth = 6;
 
 const maxNear = 3;
+
+/** Parents searched for a sentence that states that a code was sent. */
+const sentDepth = 12;
 
 /** Elements examined for text near a code field or a page's buttons. */
 const nearScanLimit = 2000;
@@ -59,18 +68,71 @@ const politeStep = `[aria-live='polite' i]:not(${["alert", "status", "log", "mar
  * drops it; only kept texts count, and each once. Elements matching
  * `notNear`, those inside one and those the field's `aria-errormessage` names are left
  * out, and a field marked `aria-invalid="true"` gets none, as its description does.
+ *
+ * When neither they nor `said`, the page's other words on the code such as the field's
+ * label, name a source at all, the nearest sentence before the field that states that a code
+ * was sent (`codeSentStatement`), at most `sentDepth` parents up, comes first (ADR 0027
+ * amendment of 2026-12-25), as クロネコメンバーズ' paragraph over its form is seven up. The
+ * page's header and navigation give none, and nothing does on a page that names an app a
+ * code may come from (`pageNamesApp`). With `cap` it takes the place of the farthest of
+ * three; without, it is a fourth. With `sentOnly` the only
+ * text given is that sentence, or a nearer text that says so in other words.
  */
 export function nearCodeTexts(
   field: HTMLElement,
   keep: (text: string) => string | undefined,
+  {
+    said = [],
+    cap = false,
+    sentOnly = false,
+  }: { said?: readonly string[]; cap?: boolean; sentOnly?: boolean } = {},
 ): string[] {
   if (field.getAttribute("aria-invalid")?.trim().toLowerCase() === "true") return [];
   const errors = idList(field, "aria-errormessage").flatMap((id) => {
     const element = treeOf(field).getElementById(id);
     return element ? [element] : [];
   });
-  return nearTexts([field], keep, errors);
+  const around = nearTexts([field], keep, errors);
+  const named = codeSourcesIn([...around, ...said]);
+  const near = sentOnly ? [] : around;
+  if (named.authenticator || (named.sent && !sentOnly)) return near;
+  const nearer = sentOnly ? around.find(saysThisCodeSent) : undefined;
+  const [sent] = nearer
+    ? [nearer]
+    : nearTexts(
+        [field],
+        (text) => {
+          const stated = codeSentStatement(text);
+          return stated && keep(stated);
+        },
+        [...errors, ...queryAll(field.ownerDocument, landmarks)],
+        { most: 1, before: true },
+      );
+  if (!sent || pageNamesApp(field.ownerDocument)) return near;
+  if (!cap || near.length < maxNear) return [sent, ...near];
+  return [sent, ...nearTexts([field], keep, errors, { most: maxNear - 1 })];
 }
+
+/** How much of a page is read for an authenticator app's name. */
+const pageScanLimit = 20_000;
+
+/**
+ * Whether the page's title, its shown text up to {@link pageScanLimit} characters or the name of
+ * a button that shows no text of its own names an app that a code may come from (`namesCodeApp`): a sentence read from
+ * farther away than the near texts then tells nothing, as the app's may be farther still, or
+ * after the field ("Or enter the code from your authenticator app").
+ */
+const pageNamesApp = (document: Document): boolean =>
+  namesCodeApp(document.title) ||
+  namesCodeApp(renderedText(document.body, pageScanLimit) ?? "") ||
+  queryAll<HTMLElement>(
+    document,
+    "input[type=button i], input[type=submit i], :is(button, a, [role=button i])[aria-label]",
+  ).some(
+    (button) =>
+      namesCodeApp(button instanceof HTMLInputElement ? button.value : (button.ariaLabel ?? "")) &&
+      shown(button),
+  );
 
 /**
  * Up to three short texts the top page shows around one of its frame elements, for the
@@ -184,7 +246,10 @@ export function nearButtonTexts(
   for (const anchor of anchors)
     for (let region = regionAbove(anchor); region && inBound(region); region = regionAbove(region))
       if (region.matches(politeStep) && !region.matches(notNearElements)) steps.add(region);
-  return nearTexts(anchors, keep, queryAll(document, landmarks), bound, steps);
+  return nearTexts(anchors, keep, queryAll(document, landmarks), {
+    ...(bound ? { within: bound } : {}),
+    read: steps,
+  });
 }
 
 /**
@@ -254,14 +319,20 @@ function textBlock(element: Element, excluded: readonly Element[]): boolean {
  * The texts near `anchors` that `nearCodeTexts` describes, read around each anchor in page
  * order, one parent further out at a time, until three are kept; `excluded` elements and
  * those inside them are left out, with `within`, no parent outside it is read, and
- * `read` live regions leave out none of their text.
+ * `read` live regions leave out none of their text. `most` keeps fewer than three; with
+ * `before`, only elements before the anchor count, up to `sentDepth` parents and none that
+ * holds more elements than one walk reads.
  */
 function nearTexts(
   anchors: readonly HTMLElement[],
   keep: (text: string) => string | undefined,
   excluded: readonly Element[],
-  within?: Element,
-  read: ReadonlySet<Element> = new Set(),
+  {
+    within,
+    read = new Set(),
+    most = maxNear,
+    before = false,
+  }: { within?: Element; read?: ReadonlySet<Element>; most?: number; before?: boolean } = {},
 ): string[] {
   const notNearAbove = (element: Element) => {
     let at = closestAcross(element, notNear);
@@ -279,10 +350,11 @@ function nearTexts(
   // Each anchor's innermost parent read so far; an anchor whose area may not grow is
   // dropped.
   let reached = anchors.map((anchor) => ({ anchor, inner: anchor as Element }));
-  for (let depth = 0; depth < nearDepth && found.length < maxNear; depth += 1) {
+  const deepest = before ? sentDepth : nearDepth;
+  for (let depth = 0; depth < deepest && reached.length > 0 && found.length < most; depth += 1) {
     const next: typeof reached = [];
     for (const { anchor, inner } of reached) {
-      if (found.length >= maxNear || scanned > nearScanLimit) break;
+      if (found.length >= most || scanned > nearScanLimit) break;
       const area = composedParent(inner);
       if (
         !area ||
@@ -292,8 +364,11 @@ function nearTexts(
         otherEntryField(area, anchor)
       )
         continue;
-      for (const element of queryAll(area, "*")) {
-        if (found.length >= maxNear || (scanned += 1) > nearScanLimit) break;
+      const inside = queryAll(area, "*");
+      if (before && inside.length > nearScanLimit) continue;
+      for (const element of inside) {
+        if (found.length >= most || (scanned += 1) > nearScanLimit) break;
+        if (before && composedOrder(element, anchor) > 0) break;
         const block = textBlock(element, excluded);
         if (
           (element.childElementCount > 0 && !block) ||

@@ -1,8 +1,10 @@
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 import {
+  codeSentStatement,
   codeSourceOf,
   judgedCodeSource,
+  namesCodeApp,
   namesAuthenticatorChoice,
   namesOtherThanAuthenticator,
 } from "./authenticator-choice";
@@ -240,6 +242,134 @@ describe("where a code comes from, by the words around its field (ADR 0027 amend
   });
 });
 
+describe("a sentence that states that a code was sent (ADR 0027 amendment of 2026-12-25)", () => {
+  it.each([
+    "ご登録のメールアドレスにワンタイムパスワードを記載したメールを送信しています。",
+    "認証コードを送信いたしました。",
+    "[email] 宛に確認コードをお送りしました",
+    "メールに届いた認証コードを入力してください。",
+    "SMSで送信された6桁の認証コードを入力してください。",
+    "確認コードを送信しましたので、メールが届きましたら入力してください。",
+    "確認コードを送信しました 届かない場合は再送してください。",
+    "We've sent a verification code to [email].",
+    "Your one-time password was emailed to you.",
+    "Enter the 6-digit code sent to [email]",
+    "We just texted you a code so we can verify it's you.",
+  ])("takes %j, which the source reads as sent", (text) => {
+    expect(codeSentStatement(text)).toBe(text);
+    expect(codeSourceOf([text])).toBe("sent");
+  });
+
+  it("gives that sentence alone", () => {
+    expect(codeSentStatement("ようこそ。確認コードを送信しました。お困りですか？")).toBe(
+      "確認コードを送信しました。",
+    );
+    expect(codeSentStatement("Welcome. We sent a code to a@b.example. Need help?")).toBe(
+      "We sent a code to a@b.example.",
+    );
+  });
+
+  it.each([
+    "We can send you a code by email.",
+    "We'll text you a code.",
+    "If we sent you a code, enter it here.",
+    "The code was not sent.",
+    "Was the code sent to you?",
+    "We sent you an email.",
+    "確認コードを送信します。",
+    "コードを送信しましたか？",
+    "確認コードが届かない場合は再送してください。",
+    "コードはまだ送信していません。",
+    "お知らせを送信しました。",
+    "SMSで送信されたコードではなく、お使いのアプリに表示されたコードを入力してください。",
+    "メールで送信していたワンタイムパスワードは廃止しました。",
+    "認証コードを送信した後、この画面を閉じないでください。",
+    "認証コードを入力し、送信していただくとログインが完了します。",
+    "お客様番号と暗証番号は、お送りした契約書に記載されています。",
+    "Get a code sent to your phone instead.",
+    "Beware of anyone asking for codes sent to your phone.",
+    "We sent a code to your authenticator app.",
+    "Your backup codes were emailed to you when you signed up.",
+    "Codes are texted only to US numbers.",
+    "クーポンコードをお送りしました。",
+    "初期設定用のQRコードをメールでお送りしました。",
+    "An activation code was sent to your email.",
+    "Your PIN was mailed to you when you opened your account.",
+    "Your PIN code was mailed to you when you opened your account.",
+    "企業コードはメールでお送りしました。",
+    "We sent a push notification to your phone, or enter a code.",
+    "We've sent a push to Duo Mobile, or enter a passcode",
+    "スマートフォンに通知を送信しました、またはコードを入力してください。",
+    "We sent a security alert to your email Enter your 6-digit code",
+    "ご入力の認証コードはサーバーに送信されました。",
+    "ワンタイムパスワードカードをお送りしました。",
+    "会員証のバーコードをメールでお送りしました。",
+    "入力された認証コードはSSLで暗号化して送信しています。",
+  ])("does not take %j", (text) => {
+    expect(codeSentStatement(text)).toBeUndefined();
+  });
+
+  it("gives a long sentence's clauses up to where it says so", () => {
+    const long = `${"お客さまの大切な情報をお守りするための手続きとして、".repeat(4)}ご登録のメールアドレスに確認コードを送信しましたので、ご確認ください。`;
+    const stated = codeSentStatement(long)!;
+    expect(stated.length).toBeLessThanOrEqual(100);
+    expect(stated.endsWith("ご登録のメールアドレスに確認コードを送信しましたので、")).toBe(true);
+    // What the dropped clauses made of it still counts.
+    expect(codeSentStatement(`届かない場合は、${long}`)).toBeUndefined();
+    const started = performance.now();
+    expect(codeSentStatement(`${"あ、".repeat(50_000)}確認コードを送信しました`)).toBeUndefined();
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
+  it("does not read a denial of 送信している as sent", () => {
+    expect(codeSourceOf(["まだ送信していません"])).toBeUndefined();
+    expect(codeSourceOf(["コードを入力し、送信していただくと完了します"])).toBeUndefined();
+    expect(codeSourceOf(["コードを送信しております"])).toBe("sent");
+  });
+
+  it.each([
+    "入力された情報はSSLで暗号化して送信しています。",
+    "ログインのたびに通知メールを送信しています。",
+    "入力された認証コードはSSLで暗号化して送信しています。",
+  ])("does not read %j, which names no code, as sent", (text) => {
+    expect(codeSourceOf([text])).toBeUndefined();
+  });
+
+  it.each([
+    "Google Authenticator に表示された6桁の数字",
+    "2段階認証アプリのコード",
+    "Enter the code shown in Authy",
+    "Open your two-factor app",
+    "Enter the 6-digit code from the app on your phone",
+    "The app shows a new code every 30 seconds",
+    "Or enter the passcode from your mobile app.",
+    "Or enter the one-time password from your app.",
+    "アプリのワンタイムパスワードを入力",
+    "アプリを開いて、表示された6桁のコードを入力",
+    "アプリ画面に表示されたコード",
+    "Enter code from app",
+    "Enter a passcode from Duo Mobile",
+    "Your app will show a 6-digit code",
+    "アプリで認証する",
+  ])("takes %j as naming an app a code may come from", (text) => {
+    expect(namesCodeApp(text)).toBe(true);
+  });
+
+  it.each([
+    "Get our app",
+    "公式アプリのご案内",
+    "公式アプリ 確認コードを入力",
+    "Resend code Download on the App Store",
+    "公式アプリで送り状番号を読み取り",
+    "公式アプリのQRコード",
+    "アプリで会員証を表示",
+    "An email authenticator helps protect your account",
+    "Enter the code we sent to your phone",
+  ])("does not take %j as naming one", (text) => {
+    expect(namesCodeApp(text)).toBe(false);
+  });
+});
+
 it("reads a page's very long text in time that grows with its length", () => {
   const started = performance.now();
   codeSourceOf([".".repeat(100_000), `enter code from email ${"not ".repeat(50_000)}`]);
@@ -269,8 +399,18 @@ describe("the code source of a judged page (ADR 0029 amendment of 2026-11-17)", 
     // ImmiAccount (ADR 0027 amendment of 2026-11-22).
     const code = plain("authenticationCode", { label: "Authentication code", maxLength: 6 });
     expect(judgedCodeSource(page([code], ["App authentication"]))).toBe("authenticator");
-    // Several such inputs are no code field, nor is a page with none.
-    expect(judgedCodeSource(page([code, plain("name")], ["App authentication"]))).toBe("");
+    // Of several such inputs the only one named a code's is it (amendment of 2026-12-25).
+    for (const label of ["Authentication code", "One-time code", "Security code", "確認番号"])
+      expect(
+        judgedCodeSource(
+          page([plain("q"), plain("code", { label }), plain("name")], ["App authentication"]),
+        ),
+      ).toBe("authenticator");
+    // With none or two so named there is no code field, nor on a page with no input.
+    expect(judgedCodeSource(page([plain("q"), plain("name")], ["App authentication"]))).toBe("");
+    expect(
+      judgedCodeSource(page([code, { ...code, id: "c9" }, plain("q")], ["App authentication"])),
+    ).toBe("");
     expect(judgedCodeSource(page([], ["App authentication"]))).toBe("");
     expect(judgedCodeSource(page([plain("q", { maxLength: 64 })], ["App authentication"]))).toBe(
       "",

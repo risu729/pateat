@@ -5324,23 +5324,27 @@ E2 reads the header the same way (ADR 0029, 2026-10-13). An element the site hid
 at that level for another reason, such as a closed drawer, is read too. That
 page, when it shows a code field, also carries `nearCode`: up to three short
 texts near the first one, such as a sentence naming an authenticator app outside
-the code form, redacted the same way, with live regions, error messages,
+the code form, or a sentence farther away that states that a code was sent
+([amendment of 2026-12-25](adr/0027-per-account-login-routes.md#amendment-2026-12-25-a-sentence-far-from-the-codes-field)),
+redacted the same way, with live regions, error messages,
 controls, labels, links and headings left out
 ([ADR 0027](adr/0027-per-account-login-routes.md#implementation-choices)).
-Without a code field, it carries `nearButtons` instead: up to three such texts
-near its buttons, read inside an open modal that holds one or else the first
-shown main landmark, and never in the header or navigation, so the judge can
-tell that a button labelled only "Verify" starts a security-key check. There, a
-polite live region without a role of its own that holds one of those buttons,
-the modal or main itself or a region inside it, is read as any other part of the
-page; every other live region is still left out. Login pages keep the four-digit
-rule, since hints such as `4 digits` help map fields. When a login page already
-shows a chosen account and offers a button or link to use another one, the
-generation role may name it as the plan's `accountSwitch`; it must be an
-observed button or link that the plan neither fills nor uses as its action. The
-generated recipe keeps the first switch a page names that no step clicks and
-that is not the passkey button, a handler's element, the rejection or a
-signed-in marker. Only links inside the login form are observed, so a switch
+Beside a plain text input that only the judge may name, the page's only one or
+the only one labelled as a code, `nearCode` holds at most a text that says that
+a code was sent. Without a code field, it carries `nearButtons` instead: up to
+three such texts near its buttons, read inside an open modal that holds one or
+else the first shown main landmark, and never in the header or navigation, so
+the judge can tell that a button labelled only "Verify" starts a security-key
+check. There, a polite live region without a role of its own that holds one of
+those buttons, the modal or main itself or a region inside it, is read as any
+other part of the page; every other live region is still left out. Login pages
+keep the four-digit rule, since hints such as `4 digits` help map fields. When a
+login page already shows a chosen account and offers a button or link to use
+another one, the generation role may name it as the plan's `accountSwitch`; it
+must be an observed button or link that the plan neither fills nor uses as its
+action. The generated recipe keeps the first switch a page names that no step
+clicks and that is not the passkey button, a handler's element, the rejection or
+a signed-in marker. Only links inside the login form are observed, so a switch
 link outside it is not named. A button whose text a link elsewhere on the page
 shows too, and a button that would submit a form, are never clicked as a switch;
 the attempt then ends `wrong-account`. Locating links by text means in-form
