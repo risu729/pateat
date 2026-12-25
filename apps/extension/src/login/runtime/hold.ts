@@ -9,6 +9,7 @@ import {
   sharesCookies as tabsShareCookies,
   signedInElsewhere as recordsSignedInElsewhere,
 } from "./hold-policy";
+import type { PickedAccount } from "./session-schemas";
 import type { Runtime } from "./state";
 
 /**
@@ -27,6 +28,24 @@ export function recordFor(
   if (run?.metadata.account.origin === documentOrigin) return run.metadata;
   const stored = rt.persisted.get(recordKey(tabId, documentOrigin));
   return stored?.ssoChild?.released === true ? undefined : stored;
+}
+
+/**
+ * The tab's account pick while it still counts: until its login starts, and then until that
+ * login signed in, failed with an account the page named, or left no record, as after a pause. The tab keeps a pick after
+ * that, for the login's own later pages, but no other login waits for it.
+ */
+export function pickInUse(rt: Runtime, tabId: number): PickedAccount | undefined {
+  const pick = rt.picked.get(tabId);
+  if (pick?.attemptId === undefined) return pick;
+  const flow = rt.sso.flows.get(tabId);
+  if (flow?.id === pick.attemptId && !flow.ended) return pick;
+  const own = [rt.attempts.get(tabId)?.metadata, ...rt.persisted.values()].find(
+    (record) => record?.id === pick.attemptId,
+  );
+  // One the person picked still makes its site ask after it failed (`startsAgain`).
+  const over = pick.site ? own && terminal(own) : own?.state === "authenticated";
+  return own && !over ? pick : undefined;
 }
 
 /**

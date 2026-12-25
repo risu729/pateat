@@ -1050,6 +1050,16 @@ its inputs do not:
   item's index comes back, the item is used for this document and the login it
   starts, `login.start` names it `site-value`, and nothing is saved as the
   default. The address and usernames are never stored, logged or sent.
+- **An automatic login.** The person picked nothing, so the login is none of
+  their picks: the site does not ask every time after it
+  ([ADR 0063](0063-switch-accounts-from-the-popup.md)), it counts for the guard
+  against repeated logins and stops when the site is paused
+  ([ADR 0062](0062-log-in-again-after-a-logout.md)), and one that ended at a
+  challenge starts again once, reading the new page's account
+  ([ADR 0027](0027-per-account-login-routes.md)). Until a fix later the same
+  day, such a login was treated as a pick there, also under the amendment of
+  2026-10-23, so each site asked in the popup after its first one until the
+  browser closed.
 
 Accepted with it: another site can open a page such as Microsoft's with an
 account of its choice named in the link (`login_hint`), and the item of that

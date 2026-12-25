@@ -1,5 +1,6 @@
 import { ssoChild } from "./sso-state";
 import { ssoChildChanged } from "./sso/flow";
+import { personPick } from "./page-permission";
 import {
   attemptPlan,
   parseAttemptMetadata,
@@ -373,7 +374,7 @@ export const noteSignedIn = (
 export async function keepPick(rt: Runtime, signedIn: LoginAttemptMetadata): Promise<void> {
   if (ssoChild(rt.sso, signedIn)) return;
   const { tabId } = signedIn.document;
-  const pick = rt.picked.get(tabId);
+  const pick = personPick(rt, tabId);
   const site = siteOf(signedIn.account.origin);
   const live =
     rt.documents.get(frameKey(signedIn.document)) ??

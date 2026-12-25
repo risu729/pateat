@@ -1,3 +1,4 @@
+import { pickInUse } from "../hold";
 import { holdInterrupted, interruptedAdmit, releaseInterrupted } from "./interrupted";
 import { admitAsksAgain, ssoAsksAgain } from "./asks-again";
 import { ssoDependenciesKept } from "./dependencies";
@@ -236,6 +237,11 @@ export async function beginSso(
     busy: true,
     ended: false,
   };
+  // What an ended login left, picked at another site or named by a page, is no newer pick than
+  // this flow's account. The person's own pick for this site stays, and refuses another account.
+  const left = pickInUse(rt, ctx.document.tabId) ? undefined : rt.picked.get(ctx.document.tabId);
+  if (left && left !== chosen.pick && (left.site || left.origin !== ctx.document.origin))
+    rt.picked.delete(ctx.document.tabId);
   rt.sso.flows.set(ctx.document.tabId, work);
   work.timer = setTimeout(() => cancelSso(rt, ctx.document.tabId, "sso-expired"), SSO_FLOW_MS);
   try {

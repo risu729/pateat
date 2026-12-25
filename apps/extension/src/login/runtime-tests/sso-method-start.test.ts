@@ -395,12 +395,17 @@ async function generationStart(form: "url" | "bracket", label: string) {
         }
       : baseDelivery(tab, message, options),
   );
-  const start = () =>
+  const start = (
+    chosen: Pick<Parameters<typeof beginSso>[3], "saved" | "source" | "pick"> = {
+      saved: false,
+      source: "match",
+    },
+  ) =>
     beginSso(
       h.rt,
       h.ctx,
       h.saved,
-      { connectionId: "rp-vault", itemId: rpItem, saved: false, source: "match" },
+      { connectionId: "rp-vault", itemId: rpItem, ...chosen },
       { kind: "sso", source: h.source, selected: h.selected, label },
       { label, target: { by: "id", value: "selected-entry" } },
     );
@@ -415,6 +420,55 @@ async function generationStart(form: "url" | "bracket", label: string) {
     },
   };
 }
+describe("a tab that still holds an earlier login's pick", () => {
+  const earlier = {
+    tabId: 7,
+    origin: "https://earlier.example.test",
+    documentId: "earlier",
+    attemptId: "earlier-login",
+    connectionId: "rp-vault",
+    itemId: idpItem,
+    makeDefault: false,
+    waitedMs: 0,
+  };
+  const earlierLogin = (state: "authenticated" | "awaiting-result" | "blocked") => ({
+    id: "earlier-login",
+    state,
+    document: { origin: earlier.origin, tabId: 7, frameId: 0, documentId: "earlier" },
+    account: { origin: earlier.origin, connectionId: "rp-vault", itemId: idpItem },
+  });
+  it.each([
+    ["signed in", "authenticated", {}],
+    ["left no record", undefined, {}],
+    ["failed with an account its page named", "blocked", { site: true as const }],
+  ] as const)("starts SSO once that login %s", async (_name, state, by) => {
+    const h = await generationStart("bracket", "Alternative provider");
+    h.rt.picked.set(7, { ...earlier, ...by });
+    if (state) h.rt.persisted.set("7 " + earlier.origin, earlierLogin(state) as never);
+    expect(await h.start()).toEqual({ ok: false, reason: "sso-in-progress" });
+    expect(h.rt.picked.has(7)).toBe(false);
+  });
+  it.each([
+    ["a login that goes on", earlier, true],
+    ["this site by the person", { ...earlier, origin: rp }, false],
+  ] as const)("keeps a pick of %s, which refuses another account", async (_n, pick, goesOn) => {
+    const h = await generationStart("bracket", "Alternative provider");
+    h.rt.picked.set(7, pick);
+    if (goesOn) h.rt.persisted.set("7 " + earlier.origin, earlierLogin("awaiting-result") as never);
+    expect(await h.start()).toEqual({ ok: false, reason: "sso-scope-changed" });
+    expect(h.rt.picked.get(7)).toBe(pick);
+  });
+  it("keeps the pick the flow itself starts with", async () => {
+    const h = await generationStart("bracket", "Alternative provider");
+    const pick = { ...earlier, origin: rp, itemId: rpItem };
+    h.rt.picked.set(7, pick);
+    expect(await h.start({ saved: false, source: "pick", pick })).toEqual({
+      ok: false,
+      reason: "sso-in-progress",
+    });
+    expect(h.rt.picked.get(7)).toMatchObject({ attemptId: h.rt.sso.flows.get(7)!.id });
+  });
+});
 describe("an entry chosen by its label alone (ADR 0085, amended 2026-11-18)", () => {
   it.each([true, false])(
     "marks the flow's pressed entry as labeled: %s, so only a seen IdP completes it",
