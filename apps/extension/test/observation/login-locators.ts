@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { LoginTarget } from "@pateat/contracts";
 import { findTargets } from "../../src/page/targets";
 import { extractLoginObservation } from "../../src/observation/extract";
 import type { ObservationTestContext } from "./context";
@@ -256,6 +257,194 @@ export function registerLoginLocators({
     ]);
   });
 
+  it("locates a field whose name is a hash by its place in the sign-in form (#2349)", () => {
+    // Bic Camera (2026-12-25): both names are new on every load, of 40 or 64 digits, and
+    // only the text beside a field names it.
+    const load = (user: string, password: string) =>
+      page(
+        `<form><p>メールアドレス</p><p><input name="${user}" type="text" maxlength="100"></p>
+          <p>パスワード</p><div><input name="${password}" type="password" autocomplete="off"></div>
+          <button id="TMP-BTN-1">ログインする</button></form>`,
+      );
+    const targets = [
+      {
+        by: "password-form-field",
+        value: "account",
+        button: "ログインする",
+        text: "メールアドレス パスワード",
+      },
+      { by: "password-form-field", value: "password", button: "ログインする", text: "パスワード" },
+      { by: "id", value: "TMP-BTN-1" },
+    ] as const;
+    for (const times of [2.5, 4]) {
+      const hash = (run: string) => run.repeat(4).slice(0, times * 16);
+      load(hash("3916ff4d79dadc05"), hash("4f0ce5ff81b27a63"));
+      expect(observe().complete).toBe(true);
+      expect(observe().candidates.map(({ target }) => target)).toEqual(targets);
+    }
+    expect(targets.map((target) => findTargets(document, target))).toEqual(
+      [...document.querySelectorAll("input, button")].map((element) => [element]),
+    );
+    // Where the form shows a second text field, neither has a place of its own and the hash
+    // is the last resort, whatever its length.
+    for (const value of ["3916ff4d79dadc05".repeat(4), "3916ff4d79dadc05".repeat(3)]) {
+      page(
+        `<form><input name="${value}"><input name="branch"><input name="pw" type="password">
+          <button id="go">ログイン</button></form>`,
+      );
+      expect(observe().complete).toBe(true);
+      expect(observe().candidates[0]!.target).toEqual({ by: "name", value });
+    }
+  });
+
+  it("names no shadow host or field inside one by a hash (ADR 0070)", () => {
+    const hash = "d41d8cd98f00b204e9800998ecf8427e";
+    const inside = (host: string, field: string) => {
+      page(
+        `<form><x-one ${host}></x-one><x-two id="two"></x-two><button id="go">Go</button></form>`,
+      );
+      for (const name of ["x-one", "x-two"])
+        document
+          .querySelector(name)!
+          .attachShadow({ mode: "open" }).innerHTML = `<input type="email" ${field}>`;
+      return observe().candidates.map(({ target }) => target);
+    };
+    // A field two hosts share is named inside its host by lasting values alone.
+    const within = (value: string) => [{ by: "id", value }];
+    expect(inside(`id="one"`, `name="field"`).slice(0, 2)).toEqual([
+      { by: "name", value: "field", within: within("one") },
+      { by: "name", value: "field", within: within("two") },
+    ]);
+    for (const host of [`id="${hash}"`, `data-testid="${hash}"`])
+      expect(inside(host, `name="field"`), host).toEqual([
+        { by: "name", value: "field", within: within("two") },
+        { by: "id", value: "go" },
+      ]);
+    expect(inside(`id="one"`, `name="${hash}"`)).toEqual([{ by: "id", value: "go" }]);
+  });
+
+  it("locates by a name or test ID holding a hash or a UUID only when nothing else does", () => {
+    const uuid = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    const changing = [
+      "d41d8cd98f00b204e9800998ecf8427e",
+      "field_D41D8CD98F00B204E9800998ECF8427E",
+      "da39a3ee5e6b4b0d3255bfef95601890afd80709",
+      "da39a3ee5e6b4b0d3255bfef95601890".repeat(2),
+      // At the boundary, 32 digits with at least one letter.
+      `${"1234567890".repeat(3)}1a`,
+      `fxb.${uuid}.Value`,
+    ];
+    for (const value of changing) {
+      page(
+        `<form><input name="${value}" autocomplete="username"><input data-testid="${value}"
+          aria-label="Branch"><button id="go">Go</button></form>`,
+      );
+      expect(
+        observe().candidates.map(({ target }) => target),
+        value,
+      ).toEqual([
+        { by: "autocomplete", value: "username" },
+        { by: "label", value: "Branch" },
+        { by: "id", value: "go" },
+      ]);
+      // It may be the site's own key for the field, so it is still the last resort.
+      page(`<form><input name="${value}"><button id="go">Go</button></form>`);
+      expect(observe().candidates[0]!.target, value).toEqual({ by: "name", value });
+    }
+    // Stable names, with digits or not, come first as before.
+    const stable = [
+      "password-field-1",
+      "oauth2login",
+      "input2fa",
+      "field-20261225",
+      "12345678",
+      "1234567890".repeat(4),
+      `${"1234567890".repeat(3)}a`,
+      "abcdefabcdef".repeat(3),
+      "ctl00$ContentPlaceHolder1$LoginForm1$txtUserId",
+      "a1b2c3d4e5f6",
+    ];
+    page(
+      `<form>${stable.map((name, at) => `<input name="${name}" aria-label="Field ${"abcdefghij"[at]}">`).join("")}
+        <button id="go">Go</button></form>`,
+    );
+    expect(
+      observe()
+        .candidates.slice(0, stable.length)
+        .map(({ target }) => target),
+    ).toEqual(stable.map((value) => ({ by: "name", value })));
+  });
+
+  it("locates a sign-in form's fields by their place when nothing else names them", () => {
+    const form = (user: string, password: string, more = "") =>
+      `<form><input ${user}><input type="password" ${password}>${more}<button id="go">Go</button></form>`;
+    const targets = () => observe().candidates.map((candidate) => candidate.target);
+    const [account, secret] = (["account", "password"] as const).map((value): LoginTarget => ({
+      by: "password-form-field",
+      value,
+      button: "Go",
+    }));
+    // Without any attribute, or before a hash; a hidden copy does not count.
+    for (const attributes of ["", `id="${"d41d8cd98f00b204".repeat(2)}"`]) {
+      page(`${form(`name="user"`, attributes)}<form hidden><input><input type="password"></form>`);
+      expect(targets()[1], attributes).toEqual(secret);
+      page(form(attributes, `name="pw"`));
+      expect(targets()[0], attributes).toEqual(account);
+    }
+    // Another ID that may change may as well be stable, so it still comes first.
+    for (const id of ["mantine-r5", "x-4p5f7ku4o"]) {
+      page(form(`id="${id}"`, `name="pw"`));
+      expect(targets()[0]).toEqual({ by: "id", value: id });
+    }
+    // Nor where the button that acts is not among the form's: one after the form, or none
+    // but an icon that shows the password.
+    for (const buttons of [
+      `</form><button id="go">Go</button>`,
+      `<button type="button" id="eye" aria-label="Show"><svg></svg></button></form><button id="go">Go</button>`,
+    ]) {
+      page(`<div><form><input name="user"><input type="password">${buttons}</div>`);
+      expect(targets()).not.toContainEqual(expect.objectContaining({ by: "password-form-field" }));
+    }
+    // Any other locator comes first, but a visible name that holds a number is none.
+    for (const [attributes, named] of [
+      [`name="pw"`, { by: "name", value: "pw" }],
+      [`autocomplete="current-password"`, { by: "autocomplete", value: "current-password" }],
+      [`placeholder="パスワード"`, { by: "label", value: "パスワード" }],
+      [`placeholder="半角英数字8文字以上"`, { ...secret, text: "半角英数字8文字以上" }],
+    ] as const) {
+      page(form(`name="user"`, attributes));
+      expect(targets()[1], attributes).toEqual(named);
+    }
+    // Neither a new password's field, one of two, nor one that has no field for the account
+    // beside it on a page a login starts at.
+    for (const [html, only] of [
+      [form(`name="user"`, `autocomplete="new-password"`), secret],
+      [form(`name="user"`, "", `<input type="password">`), secret],
+      [form(`name="user"`, "", `<input type="password" name="confirm">`), secret],
+      [form("", `name="pw"`, "<input>"), account],
+      [form(`name="otp" autocomplete="one-time-code"`, ""), secret],
+      [form(`name="otp" placeholder="認証コード"`, ""), secret],
+      [form(`name="q" placeholder="Search"`, ""), secret],
+      [`<form><input type="password"><button id="go">Go</button></form>`, secret],
+    ] as const) {
+      page(html);
+      expect(extractLoginObservation(document), html).toMatchObject({ gap: "unlocated-field" });
+      expect(targets(), html).not.toContainEqual(only);
+    }
+    // A page a recipe goes on to, after its account page, asks for the password alone.
+    const next = extractLoginObservation(document, [{ by: "name", value: "user" }]);
+    expect(next).toMatchObject({ observation: { complete: true } });
+    expect(next.ok && next.observation.candidates[0]!.target).toEqual({ ...secret, alone: true });
+    // Shown again there, locked, the account's field is left out as the recipe's own.
+    page(form(`value="user@example.com" readonly`, ""));
+    const again = extractLoginObservation(document, [account!]);
+    expect(again).toMatchObject({ observation: { complete: true } });
+    expect(again.ok && again.observation.candidates.map(({ target }) => target)).toEqual([
+      secret,
+      { by: "id", value: "go" },
+    ]);
+  });
+
   it("locates a field that only a per-load ID names by its visible name (ADR 0037)", () => {
     // 外資就活ドットコム (Mantine, 2026-10-13): random IDs, no name, autocomplete or label.
     page(
@@ -382,6 +571,7 @@ export function registerLoginLocators({
     );
     expect(observe().candidates.map(({ target }) => target)).toEqual([
       { by: "autocomplete", value: "username" },
+      { by: "password-form-field", value: "password", button: "Go" },
       { by: "id", value: "go" },
     ]);
     // A button carrying the token makes it ambiguous and is never named by it.
@@ -410,7 +600,7 @@ export function registerLoginLocators({
   });
 
   it("marks the observation incomplete when a field or button cannot be targeted", () => {
-    page(`<form><input id="user"><input type="password"><button id="go">ログイン</button></form>`);
+    page(`<form><input id="user"><input type="email"><button id="go">ログイン</button></form>`);
     expect(observe().complete).toBe(false);
     expect(observe().candidates.map((candidate) => candidate.target.value)).toEqual(["user", "go"]);
     page(`<form><input id="user"><button>ログイン</button><button>ログイン</button></form>`);

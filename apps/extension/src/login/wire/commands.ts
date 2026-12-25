@@ -379,7 +379,9 @@ export const commandSchema = v.variant("type", [
     /**
      * For a login page that continues a recipe (ADR 0018): the fields the recipe already
      * fills on this path. One of them shown read-only or disabled, as an email address shown
-     * again beside the password, is left out rather than making the page incomplete.
+     * again beside the password, is left out rather than making the page incomplete. For a
+     * judged page (`signed-in`), those the recipe locates by its sign-in form, which are
+     * located so there too (ADR 0037 amendment of 2026-12-25).
      */
     known: v.optional(v.pipe(v.array(loginFieldTargetSchema), v.maxLength(24))),
     /**

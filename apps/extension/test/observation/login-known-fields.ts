@@ -226,6 +226,21 @@ export function registerLoginKnownFields({
     ]);
   });
 
+  it("names a keypad by no hash, which may change at each load (ADR 0037)", () => {
+    const hash = "d41d8cd98f00b204e9800998ecf8427e";
+    const keys = [..."0123456789"].map((key) => `<input type="button" value="${key}">`).join("");
+    for (const box of [`id="${hash}"`, `data-testid="k-${hash}"`, `class="${hash}"`]) {
+      page(
+        `<form><input id="pin" type="password" readonly><div ${box}>${keys}</div>
+        <button id="go" type="button">Log in</button></form>`,
+      );
+      expect(observe().candidates[0], box).toMatchObject({
+        target: { by: "id", value: "pin" },
+        keypad: { by: "position" },
+      });
+    }
+  });
+
   it("leaves out a field the continued recipe already fills when it is read-only or disabled", () => {
     // An email address shown again, read-only, beside the password (ADR 0018).
     const email = { by: "id" as const, value: "email" };

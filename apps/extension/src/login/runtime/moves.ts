@@ -21,7 +21,7 @@ import { loginMoveFits } from "@pateat/contracts/site";
 import { type LiveDocument } from "./types";
 import { type LoginReport } from "./report";
 import { report, send, spinning, spend, reportAttempt } from "./attempt";
-import { frameKey, markerProof, branchOf } from "./steps";
+import { frameKey, judgedPage, markerProof, branchOf } from "./steps";
 import { usernameShape, readUsernames, hideUsernames } from "./markers";
 import { judgedReads, judgeSlots } from "./generation-scope";
 import { pageUsernames } from "./field-read";
@@ -144,10 +144,7 @@ export async function judgeMove(
   let observation: LoginObservation | undefined;
   let unsent = "unreachable";
   try {
-    const extracted = v.safeParse(
-      extractResultSchema,
-      await send(rt, live, { type: "login.extract", page: "signed-in" }),
-    );
+    const extracted = v.safeParse(extractResultSchema, await send(rt, live, judgedPage(recipe)));
     const parsed =
       extracted.success && extracted.output.ok
         ? v.safeParse(loginObservationSchema, extracted.output.observation)

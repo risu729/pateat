@@ -187,6 +187,17 @@ export const pageObservationSchema = v.pipe(
       ),
     "Accessible-name and password-form text locators apply only to buttons",
   ),
+  v.check(
+    (observation) =>
+      observation.candidates.every(
+        ({ role, target }) =>
+          target.by !== "password-form-field" ||
+          (target.value === "password"
+            ? role === "password"
+            : role === "text" || role === "email" || role === "tel"),
+      ),
+    "A password-form field locator applies only to a password field, or a text, email or tel one",
+  ),
 );
 
 /**

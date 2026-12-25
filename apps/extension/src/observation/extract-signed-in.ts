@@ -1,6 +1,8 @@
+import type { LoginTarget } from "@pateat/contracts";
 import { boxInput, codeInput, judgedTelInput, shortNumericInput } from "../login/inputs";
 import { authenticatorChoice } from "../page/authenticator-choice";
 import { splitCodeOf } from "../page/code-submission";
+import { passwordFormPlace } from "../page/password-form-field";
 import { autocompleteTokens } from "../page/targets";
 import { closestAcross, composedOrder, queryAll, readingPage } from "../page/shadow";
 import { observedPath } from "./path";
@@ -15,10 +17,11 @@ import type { ObservationGap, ObservationResult, Draft } from "./extract-types";
 import { maxCandidates, fillTypes } from "./extract-controls";
 import { withoutNumbers, headerText, shownWords } from "./extract-text";
 import {
-  changingId,
+  changingValue,
   codeBoxesTarget,
   locatorIndex,
   locate,
+  locators,
   passwordChoiceTarget,
 } from "./extract-locators";
 import {
@@ -93,14 +96,20 @@ function mayBeSignIn(input: HTMLInputElement): boolean {
  * code was sent, hidden as the rest of the page. While a modal dialog is open, the
  * page behind it that the modal's script marked `aria-hidden` or `inert` is read as
  * shown (`readBehindModal`), and the modal's controls rank right after the header's.
+ *
+ * `known` names the fields the login's recipe locates by its sign-in form (ADR 0037 amendment
+ * of 2026-12-25). A field at the same place of such a form that nothing lasting names is
+ * located so here too, so the service still sees that the page shows the sign-in form, after a
+ * failure too; any other field, as a card's code, keeps an ID a handler may name.
  */
 export function extractSignedInObservation(
   document: Document = globalThis.document,
+  known: readonly LoginTarget[] = [],
 ): ObservationResult {
-  return readingPage(() => readBehindModal(document, () => describeSignedIn(document)));
+  return readingPage(() => readBehindModal(document, () => describeSignedIn(document, known)));
 }
 
-function describeSignedIn(document: Document): ObservationResult {
+function describeSignedIn(document: Document, known: readonly LoginTarget[]): ObservationResult {
   const location = document.location;
   if (!location) return { ok: false, reason: "unsupported-page" };
 
@@ -166,6 +175,12 @@ function describeSignedIn(document: Document): ObservationResult {
   const loneTel = tels.length === 1 ? tels[0]!.draft.element : undefined;
   const signInField = (element: Element): element is HTMLInputElement =>
     element instanceof HTMLInputElement && (mayBeSignIn(element) || element === loneTel);
+  // Whatever the form says now: a failed sign-in shows a message in it or renames its button,
+  // and nothing is typed by this description.
+  const recipeField = (element: Element) => {
+    const place = known.length ? passwordFormPlace(element) : undefined;
+    return known.find((field) => field.by === "password-form-field" && field.value === place);
+  };
   const located = (entries: typeof fieldEntries) =>
     entries.flatMap((entry) => {
       const { element } = entry.draft;
@@ -180,6 +195,7 @@ function describeSignedIn(document: Document): ObservationResult {
           isRoleButton(element) &&
           (codePage || authenticatorChoice(element)) &&
           !linkShares(element),
+        formField: () => recipeField(element),
         paths: headerWords,
       });
       return target && !(target.by === "text" && /\p{Number}/u.test(target.value))
@@ -191,8 +207,9 @@ function describeSignedIn(document: Document): ObservationResult {
   // 0027 amendment of 2026-12-25), as Steam's five boxes without any attribute of their own.
   const fieldsLocated = fieldEntries.flatMap((entry) => {
     const [named] = located([entry]);
-    // An ID another load may change names it only when nothing lasting does.
-    if (named && !(named.target.by === "id" && changingId(named.target.value))) return [named];
+    // A value another load may change names it only when nothing lasting does.
+    const attribute = locators.find(([by]) => by === named?.target.by)?.[1];
+    if (named && !(attribute && changingValue(attribute, named.target.value))) return [named];
     const { element } = entry.draft;
     const target = codeBoxesTarget(element);
     // Not with a box locked or left out: the description would miscount the code.

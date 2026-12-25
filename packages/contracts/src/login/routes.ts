@@ -1,7 +1,14 @@
 import * as v from "valibot";
 import { canonicalJson } from "../canonical-json";
 import type { VaultItemMetadata } from "../settings";
-import { type LoginStep, type LoginTarget, sameLoginTarget, loginStepEffect } from "./targets";
+import {
+  fillsLonePassword,
+  isLonePassword,
+  type LoginStep,
+  type LoginTarget,
+  sameLoginTarget,
+  loginStepEffect,
+} from "./targets";
 import {
   type LoginRecipe,
   variantsOf,
@@ -174,8 +181,10 @@ export function fillsNoIdentifier(steps: readonly LoginStep[]): boolean {
  * with an account identifier, first or later, may also start with its password alone
  * (`partial`), as a site that remembers the account shows its sign-in form with the
  * password input alone (Duolingo, 2026-10-24); `absent` lists the targets it drops, which
- * must not show then. `alone` marks a step from which on the variant types no account
- * identifier ({@link fillsNoIdentifier}).
+ * must not show then. A password input located by its form (ADR 0037 amendment of
+ * 2026-12-25) never starts one alone, whole or not: a re-check page may show the same.
+ * `alone` marks a step from which on the variant types no account identifier
+ * ({@link fillsNoIdentifier}).
  */
 export function laterStartSteps(recipe: LoginRecipe): {
   variant: number;
@@ -192,7 +201,9 @@ export function laterStartSteps(recipe: LoginRecipe): {
       const alone = (from: LoginStep) =>
         fillsNoIdentifier([from, ...rest]) ? { alone: true as const } : {};
       const whole =
-        index > 0 && step.fields.some((field) => field.slot !== TOTP_HANDLER_SLOT)
+        index > 0 &&
+        step.fields.some((field) => field.slot !== TOTP_HANDLER_SLOT) &&
+        !fillsLonePassword(step)
           ? [{ variant: variantIndex, index, step, ...alone(step) }]
           : [];
       const partial = passwordOnly(step);
@@ -249,13 +260,15 @@ export function handlerStartSteps(recipe: LoginRecipe): HandlerStart[] {
 /**
  * A `fill` step with only its password fields (ADR 0049), when it also fills an account
  * identifier, such as the username or a branch and account number; otherwise undefined.
- * A TOTP field it fills is dropped too.
+ * A TOTP field it fills is dropped too. Undefined for a password input located by its form
+ * (ADR 0037 amendment of 2026-12-25).
  */
 export function passwordOnly(
   step: Extract<LoginStep, { kind: "fill" }>,
 ): Extract<LoginStep, { kind: "fill" }> | undefined {
   const kept = step.fields.filter((field) => field.slot === "password");
   return kept.length > 0 &&
+    !kept.some((field) => isLonePassword(field.target)) &&
     step.fields.some((field) => field.slot !== "password" && field.slot !== TOTP_HANDLER_SLOT)
     ? { ...step, fields: kept }
     : undefined;

@@ -52,6 +52,7 @@ import {
   ready,
   pagePath,
   matches,
+  stillShown,
   takes,
   type Control,
   stillAsks,
@@ -649,7 +650,7 @@ export function createContentListener(context: ContentSession) {
                   ? extractEntryObservation(document, (url) => onSite.has(url.hostname))
                   : command.page === "logout"
                     ? extractLogoutObservation(document)
-                    : extractSignedInObservation();
+                    : extractSignedInObservation(document, command.known);
         // The description of a sign-in page carries no text near its code field, so whether
         // the page says the code was sent is read here (ADR 0027 amendment of 2026-12-24).
         if (command.page === "login" && (result as { ok: boolean }).ok && saysCodeSent(document))
@@ -782,7 +783,8 @@ export function createContentListener(context: ContentSession) {
         const failed = errorStatus();
         const keyed = new Set<HTMLInputElement>();
         const reshown = command.fields?.flatMap((target) => {
-          const found = matches(target);
+          // A failed sign-in may have changed what the form says.
+          const found = stillShown(target);
           if (found.length !== 1) return [];
           if (writable(found[0])) return [found[0]];
           if (!keyable(found[0]) || !keypadField(found[0], findKeypad(document, found[0])))

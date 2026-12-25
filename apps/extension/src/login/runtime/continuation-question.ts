@@ -5,6 +5,7 @@ import {
   sameLoginTarget,
   type LoginObservation,
 } from "@pateat/contracts";
+import type { Aside } from "../../observation/extract-types";
 import { extractResultSchema } from "../wire";
 import { type Execution, type GenerationScope } from "./types";
 import { change, current, report, send, spinning, spend } from "./attempt";
@@ -68,7 +69,7 @@ export async function askContinuation(
     .flatMap((step) => (step.kind === "fill" ? step.fields.map((field) => field.target) : []))
     .slice(0, 24);
   let observation: LoginObservation | undefined;
-  let aside: readonly string[] = [];
+  let aside: readonly Aside[] = [];
   let codeSent = false;
   let missing = "extract-failed";
   // Why a described page is not sent, for the log (ADR 0019).

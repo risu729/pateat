@@ -105,6 +105,22 @@ describe("observation contract", () => {
     expect(parse({ ...base, candidates: [{ ...candidate, target: formText }, button] })).toBe(
       false,
     );
+    // A field named by its place in the sign-in form has the role of that field (ADR 0037
+    // amendment of 2026-12-25).
+    const placed = (value: string, role: string) => ({
+      ...candidate,
+      role,
+      target: { by: "password-form-field", value, button: "Log in" },
+    });
+    for (const [value, roles] of [
+      ["password", ["password"]],
+      ["account", ["text", "email", "tel"]],
+    ] as const)
+      for (const role of ["password", "text", "email", "tel", "number", "button", "link"])
+        expect(
+          parse({ ...base, candidates: [placed(value, role), { ...button, id: "other" }] }),
+          `${value} ${role}`,
+        ).toBe((roles as readonly string[]).includes(role));
     expect(parse({ ...base, path: "/login?next=/" })).toBe(false);
     expect(parse({ ...base, origin: "https://shop.example.test/login" })).toBe(false);
     expect(parse({ ...base, html: "<form></form>" })).toBe(false);

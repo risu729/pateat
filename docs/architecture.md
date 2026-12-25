@@ -4577,8 +4577,9 @@ A step names its element with an allowlisted locator, never CSS: an `id` or
 `data-test` (`[A-Za-z0-9_.:-]`; `data-test` since
 [ADR 0071](adr/0071-data-test-locators.md)), an `<input>`'s `autocomplete`
 token, a fillable input's visible name
-([ADR 0037](adr/0037-fields-by-visible-name.md), below) or its `name` within the
-sign-in form ([ADR 0072](adr/0072-field-name-in-the-sign-in-form.md), below), a
+([ADR 0037](adr/0037-fields-by-visible-name.md), below), its `name` within the
+sign-in form ([ADR 0072](adr/0072-field-name-in-the-sign-in-form.md), below) or
+its place in that form (`password-form-field`, ADR 0037's amendment, below), a
 `password` handler's or a route click's button's accessible name (ADR 0048's
 amendments, below), a route click's button's text within the sign-in form (ADR
 0072's amendment, below), or, for a click or a state check only, a button's
@@ -4815,6 +4816,17 @@ random-looking one locates no marker, since a marker must match on every later
 visit; only a field that may be a sign-in field still gets it, so the page is
 not reported incomplete.
 
+A value of any of the four attributes that holds a hash is demoted the same way
+(agent change, 2026-12-25,
+[ADR 0037's amendment](adr/0037-fields-by-visible-name.md#amendment-2026-12-25-names-that-hold-a-hash-and-fields-by-their-form),
+[#2349](https://github.com/risu729/pateat/issues/2349)): a UUID, or a run of 32
+or more hexadecimal digits with both digits and letters. It stays the last
+resort whatever its length, as a form builder may key a field by such a value
+for good. Bic Camera's sign-in page gives its two fields new `name`s of 40 or 64
+digits on every load, so each stored recipe worked for one visit. Other `name`s
+and test attributes, such as `oauth2login`, stay as they are: only an `id` is
+demoted for a random-looking run.
+
 A field that no `id`, `name`, `data-testid` or `autocomplete` token names alone
 is located by its visible name before such an `id` (owner, 2026-10-13,
 [ADR 0037](adr/0037-fields-by-visible-name.md)):
@@ -4843,6 +4855,48 @@ not marked `new-password`. Hacker News's sign-in shows a create-account form
 below its login form with the same `name="acct"`, and its account field has no
 other locator. Fill steps and a `totp` handler's code field take it, never a
 button, link, entry or list control.
+
+A sign-in form's password or account input that nothing lasting names is located
+by the form it was learned in (agent change, 2026-12-25,
+[ADR 0037's amendment](adr/0037-fields-by-visible-name.md#amendment-2026-12-25-names-that-hold-a-hash-and-fields-by-their-form)),
+after every other locator, an ID with a random-looking run included, and before
+a value that holds a hash:
+`{ "by": "password-form-field", "value": "account", "button": "ログインする", "text": "メールアドレス" }`.
+`password` is the one shown `<input type="password">` of the whole page, shadow
+trees included, and `account` the one shown text, email or tel input beside it
+in its `<form>`; a second one makes either ambiguous. It is found only while all
+the form's shown buttons, script ones included, say exactly `button` and the
+page says exactly `text` of the field, or nothing when the locator has none: the
+nearest heading before it, the form's text around it up to its other fields and
+its last button (the form's end when a button of it is outside it), and the
+field's labels, placeholder and description. A `password` learned as the form's
+only field to type in says so (`"alone": true`) and is found only so. A button
+or image without a readable text, a text that may echo what was typed (a live
+region with text, an invalid field's description), or more than 120 characters,
+means no locator. Where a text shows a username of a matching vault item, the
+value that holds a hash names the field instead (`Aside`). So a reset, a sign-up
+or another task on the same path does not match, and its repair adds a layout.
+One function reads both texts when a page is learned and when it is filled
+(`apps/extension/src/page/password-form-field.ts`), with no word list. An input
+marked or shaped for a new password, a code or a PIN is never found.
+
+The texts are compared last in the task that types the step's first character.
+While the fill types, each field must only stay the same element at the same
+place in the same form, unmarked and of the same shape, as a page answers typing
+with hints and new button texts.
+
+A route's fill, wait or check takes it, and a marker's `absent` elements; a
+click, Enter included, handlers, the other routes, markers, the rejection, an
+account switch and SSO entries never do, and a plan that fills by it must press
+one of the form's own buttons. A step that fills only a password so located
+never starts a login, whole or partial. A check that the sign-in form is gone
+(`targetState` for anything but a field to fill, a marker's `absent` elements,
+the judge's gate), or shows an alert in the form shown again (`login.state`),
+reads none of the texts, as a failed sign-in changes them, and still counts a
+password input that a "Show" control turned into a text one. A judged page's
+description gives the recipe's own locator (`known`) to the field at its place
+that nothing lasting names, whatever the form says, so the service sees the
+sign-in form there, while a card's code or PIN keeps its `id`.
 
 The first input of a code split into one-character inputs that nothing names is
 located as such, last of all (agent change, 2026-12-25,

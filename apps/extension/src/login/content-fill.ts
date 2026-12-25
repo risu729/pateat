@@ -28,6 +28,8 @@ import {
   accountWaitMs,
   accountReserveMs,
   matches,
+  isOnly,
+  stillNames,
   submitButton,
   shownSubmit,
   accountQuietMs,
@@ -154,13 +156,15 @@ export async function fillStep(native: NativeStep, step: FillStep) {
   const fieldMiss = (index: number): ReturnType<typeof fail> | undefined => {
     const field = step.fields[index]!;
     const input = inputs[index]!;
-    const current = matches(field.target);
     const value = command.values.find((entry) => entry.slot === field.slot)!;
     if (
       nativeCancelled() ||
       pagePath() !== step.path ||
-      current.length !== 1 ||
-      current[0] !== input ||
+      // Every field is looked up once more before the first value goes in; what is typed may
+      // then change what the form says (`stillNames`).
+      !(effects.mutated
+        ? stillNames(field.target, input)
+        : step.fields.every((other, at) => isOnly(matches(other.target), inputs[at]!))) ||
       !usable(input, index) ||
       formOf(input) !== form ||
       !accepts(input, index, value.secret) ||

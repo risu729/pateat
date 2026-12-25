@@ -30,7 +30,7 @@ import { type Execution, type SignInReading } from "./types";
 import { report, send, current, change, spinning, spend } from "./attempt";
 import { judgedReads, usernameReads, judgeSlots } from "./generation-scope";
 import { alignedUsernames, usernameShape, hideUsernames } from "./markers";
-import { branchOf, pairedQuestions } from "./steps";
+import { branchOf, judgedPage, pairedQuestions } from "./steps";
 import { type LoginReport } from "./report";
 import { pauseOf } from "./pause";
 import { effectful, openStop, settledHere, terminal } from "./attempt-state";
@@ -155,7 +155,7 @@ export async function describeForJudge(
   try {
     const extracted = v.safeParse(
       extractResultSchema,
-      await send(rt, run.live, { type: "login.extract", page: "signed-in" }),
+      await send(rt, run.live, judgedPage(run.recipe)),
     );
     const parsed =
       extracted.success && extracted.output.ok

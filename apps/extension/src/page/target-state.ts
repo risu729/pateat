@@ -203,14 +203,32 @@ function destinationCheck(document: Document, target: LoginMarkerTarget): Target
   const page = codeDestination(document, target);
   return page === undefined ? "not-clickable" : "miss" in page ? page.miss : "ok";
 }
-/** {@link findTargets}'s options: a code destination's control may be a link. */
-const withLinks = (
+/** What a field about to be filled must be. */
+const filling: ReadonlySet<TargetRequirement | undefined> = new Set([
+  "writable",
+  "described-writable",
+  "settable",
+] as const);
+/**
+ * The elements a target names for `require`: a code destination's control may be a link. A
+ * field located by its sign-in form needs the form's words only to be filled. Any other check
+ * asks whether the form is still there, and a failed sign-in adds a message beside the field
+ * or renames the button, so it takes whatever the form says; one that counts an input shown
+ * or not (`input`, `input-unless-…`) takes hidden ones too.
+ */
+const lookedUp = (
+  document: Document,
+  target: LoginMarkerTarget,
   require: TargetRequirement | undefined,
   options: { links?: boolean; hidden?: boolean },
 ) =>
-  require === "code-destination" || require === "shown-control"
-    ? { ...options, links: true }
-    : options;
+  findTargets(document, target, {
+    ...options,
+    ...(require === "code-destination" || require === "shown-control" ? { links: true } : {}),
+    ...(target.by === "password-form-field" && !filling.has(require)
+      ? { anyWords: true, hidden: options.hidden === true || require?.startsWith("input") === true }
+      : {}),
+  });
 /** Whether a target names its element by its accessible name, which a fragment link may be. */
 const byName = (target: LoginMarkerTarget) => target.by === "accessible-name";
 /** The input types one does not type text into. */
@@ -309,7 +327,7 @@ export function targetState(
   require?: TargetRequirement,
   options: { links?: boolean; hidden?: boolean } = {},
 ): TargetState {
-  const found = findTargets(document, target, withLinks(require, options));
+  const found = lookedUp(document, target, require, options);
   if (found.length !== 1) return found.length === 0 ? "missing" : "ambiguous";
   const [element] = found;
   const shown = element instanceof HTMLElement && visible(element);
@@ -376,7 +394,7 @@ export function targetCheck(
   require?: TargetRequirement,
   options: { links?: boolean; hidden?: boolean } = {},
 ): TargetCheck {
-  const found = findTargets(document, target, withLinks(require, options));
+  const found = lookedUp(document, target, require, options);
   if (found.length === 0) return "missing";
   if (found.length > 1) return `matches-${Math.min(found.length, 9)}` as TargetCheck;
   if (targetState(document, target, require, options) === "unique") return "ok";

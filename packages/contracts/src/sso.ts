@@ -70,8 +70,10 @@ export function createSsoRoutesSchema(schemas: {
   language: typeof recipeLanguageSchema;
   layouts: number;
 }) {
-  // A split code's boxes are only a code handler's field (ADR 0027 amendment of 2026-12-25).
-  const noBoxes = ({ target }: { target: LoginMarkerTarget }) => target.by !== "code-boxes";
+  // A split code's boxes are only a code handler's field (ADR 0027 amendment of 2026-12-25),
+  // and a field's place in the sign-in form only a route's (ADR 0037 amendment of 2026-12-25).
+  const noField = ({ target }: { target: LoginMarkerTarget }) =>
+    target.by !== "code-boxes" && target.by !== "password-form-field";
   // Several labels may name one element, as two of an item's methods may sign in through
   // one provider's button; one generation answer still names a button of its own per label.
   const entries = v.pipe(
@@ -93,7 +95,10 @@ export function createSsoRoutesSchema(schemas: {
         new Set(values.map((entry) => normalizeSsoLabel(entry.label))).size === values.length,
       "Duplicate SSO labels",
     ),
-    v.check((values) => values.every(noBoxes), "An SSO entry is never a split code's boxes"),
+    v.check(
+      (values) => values.every(noField),
+      "An SSO entry is never a field: a split code's boxes or a sign-in form's",
+    ),
   );
   return v.strictObject({
     path: schemas.path,
@@ -128,8 +133,8 @@ export function createSsoRoutesSchema(schemas: {
                 "Duplicate SSO completion markers",
               ),
               v.check(
-                (markers) => markers.every(noBoxes),
-                "An SSO completion marker is never a split code's boxes",
+                (markers) => markers.every(noField),
+                "An SSO completion marker is never a field: a split code's boxes or a sign-in form's",
               ),
             ),
           ),
