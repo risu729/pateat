@@ -232,6 +232,16 @@ function recipeEvents(
         effects: Math.max(1, effects(steps)),
         document,
       });
+      // Pressed instead of the password (ADR 0036 amendment of 2026-12-25).
+      if (entry.kind === "passkey" && metadata.facts.passkey)
+        events.push({
+          type: "HANDLER",
+          handler,
+          steps: steps.length,
+          effects: Math.max(1, effects(steps)),
+          document,
+          instead: true,
+        });
     }
   }
   const choice: LoginRouteChoice =
@@ -569,6 +579,15 @@ function broken(
     if (to.state === "executing" && to.stepIndex >= to.stopAt) names.push("prepared the stop");
   }
   // A login with a stop never goes back to the password its item lacks (ADR 0036).
+  if (from.stopAt !== undefined && from.route === "password" && to.stopAt === undefined)
+    names.push("lost its stop");
+  if (
+    event.type === "HANDLER" &&
+    event.instead &&
+    to.handlers.length > from.handlers.length &&
+    to.stopAt === undefined
+  )
+    names.push("pressed the passkey instead without a stop");
   if (from.stopAt !== undefined && from.route === "passkey" && to.route === "password")
     names.push("fell back to a missing password");
   // A fill-only login never clicks or submits (ADR 0021 D).

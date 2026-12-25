@@ -32,6 +32,10 @@ layout; there a step button such as "Continue" counts as the passkey button when
 a heading of the page names a passkey sign-in (`headingPasskeyButton`), and the
 passkey-only instructions say so.
 
+Amended on 2026-12-25 by
+[ADR 0036](0036-passkey-after-the-identifier.md#amendment-a-passkey-before-the-password-and-before-a-code-2026-12-25)
+(rule 7): "Windows Security" is a passkey word too.
+
 Date: 2026-10-17 (proposed); accepted 2026-10-19
 
 ## Context

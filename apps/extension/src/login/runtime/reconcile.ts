@@ -25,6 +25,7 @@ import {
   stopsPastPlan,
   answeredAtStop,
   advancingToStop,
+  openStop,
   terminal,
 } from "./attempt-state";
 import { inPlaceNext, stepTargets, markerProof, recordKey, documentKey } from "./steps";
@@ -145,7 +146,8 @@ export const unproven = (
   result: "credential-rejected" | "challenge" | "unknown",
 ) =>
   (result === "credential-rejected" && !failureRejects(rt, run)) ||
-  (run.metadata.stopAt !== undefined && result === "unknown")
+  (openStop(rt, run.metadata, [run.live.document.origin, run.recipe.origin]) !== undefined &&
+    result === "unknown")
     ? "challenge"
     : result;
 
@@ -310,7 +312,7 @@ export async function reconcile(
         undefined,
         undefined,
         undefined,
-        "password-empty",
+        run.metadata.facts.password ? "passkey-button" : "password-empty",
       );
       return undefined;
     }

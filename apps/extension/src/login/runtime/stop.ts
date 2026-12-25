@@ -1,4 +1,9 @@
-import { attemptPlan, transitionLoginAttempt, type LoginAttemptEvent } from "@pateat/contracts";
+import {
+  attemptPlan,
+  signsInWithPasskey,
+  transitionLoginAttempt,
+  type LoginAttemptEvent,
+} from "@pateat/contracts";
 import type { ServiceTiming } from "../../service/transport";
 import { newId } from "@pateat/contracts/ids";
 import { type Execution } from "./types";
@@ -11,7 +16,7 @@ import { type StopCause, type LoginReport } from "./report";
 import { observe } from "./reconcile";
 import { reconcileBounded } from "./sign-in";
 import { stepTargets, branchOf } from "./steps";
-import { enterHandler } from "./handlers";
+import { enterHandler, type HandlerStop } from "./handlers";
 import { describeForJudge } from "./judge";
 import { judgeSlots } from "./generation-scope";
 import { takeOver } from "./continuation";
@@ -68,7 +73,7 @@ export async function stopBeforePassword(rt: Runtime, run: Execution): Promise<v
       undefined,
       cause,
       undefined,
-      run.metadata.passkeyButton
+      run.metadata.passkeyButton || run.metadata.facts.password
         ? "passkey-button"
         : run.stopMiss
           ? `password-empty:${run.stopMiss}`
@@ -206,7 +211,7 @@ export async function pressAtStop(
     )
   )
     return false;
-  return judgeStop(rt, run, page.path, stopped, end);
+  return judgeStop(rt, run, page.path, stopped, { end });
 }
 
 /**
@@ -215,17 +220,23 @@ export async function pressAtStop(
  * judge's limits on the service (ADR 0036, owner 2026-10-13 05:39 UTC). The service keeps
  * only a `passkey` handler from it; the login takes the revision over and enters it
  * before the stop. Any other answer leaves the login to end at its stop. Returns whether
- * the caller leaves the login as it is.
+ * the caller leaves the login as it is. A login without a stop sends a page so too, only one
+ * that shows a button naming a passkey (`named`, amendment of 2026-12-25), and goes on with
+ * its own steps when none is learned; without `stop`, the page is one after an effect step
+ * and its handlers are entered as usual.
  */
 export async function judgeStop(
   rt: Runtime,
   run: Execution,
   path: string,
   stopped: () => boolean,
-  end: () => Promise<void>,
+  stop: HandlerStop | undefined,
+  { named = false }: { named?: boolean } = {},
 ): Promise<boolean> {
   if (!rt.generation) return false;
   const notSent = (reason: string) => {
+    // A page without a stop is one to look at for a passkey button, most often without any.
+    if (named) return false;
     report(rt, run.live.document, {
       type: "judge",
       tabId: run.live.document.tabId,
@@ -249,6 +260,7 @@ export async function judgeStop(
   if (!described) return true;
   if ("unsent" in described) return notSent(described.unsent);
   if (!stopped()) return false;
+  if (named && !described.observation.candidates.some(signsInWithPasskey)) return false;
   const { observation, disabledLeftOut, usernameShape: shape } = described;
   await change(rt, run, judging);
   if (!current(rt, run)) return true;
@@ -320,7 +332,7 @@ export async function judgeStop(
         reported = true;
         reportJudge(verdict, { takenOver: true });
       },
-      { end },
+      stop,
     ));
   if (!reported)
     reportJudge(verdict, {

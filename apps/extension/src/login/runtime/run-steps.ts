@@ -39,6 +39,7 @@ import { DocumentGone } from "./document-gone";
 import { captchaUnsolved, watchPage, reconcileBounded } from "./sign-in";
 import { switchToPasskey, answerRequest } from "./passkey";
 import { stopBeforePassword } from "./stop";
+import { pressPasskeyFirst } from "./passkey-first";
 import { allowed } from "./plan-2";
 import { submittedByPage, codeSubmitted } from "./handlers";
 import { listOf, listReadiness, listUsernames, listButtons } from "./markers";
@@ -317,6 +318,10 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       // A request the page made while the step waited still decides the route before the
       // first submission, as a chooser login's click on its list is (ADR 0034).
       if (!run.metadata.signInFill && (await switchToPasskey(rt, run))) continue;
+      // A passkey button the page shows is pressed instead of typing the password or a code
+      // (ADR 0036 amendment of 2026-12-25).
+      if (await pressPasskeyFirst(rt, run)) continue;
+      if (!current(rt, run) || run.metadata.state !== "ready") return;
     }
     const operation = nextLoginOperation(run.metadata, run.recipe, run.live.document, newId());
     if (!operation) {

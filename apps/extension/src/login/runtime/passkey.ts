@@ -12,7 +12,7 @@ import { newId } from "@pateat/contracts/ids";
 import { loginMoveFits } from "@pateat/contracts/site";
 import { recordFor, tabAttempt } from "./hold";
 import { countSignIn } from "./relogin";
-import { terminal, idle } from "./attempt-state";
+import { terminal, idle, openStop } from "./attempt-state";
 import { type LiveDocument, type ParkedRequest, type Execution } from "./types";
 import { frameKey, recordKey } from "./steps";
 import {
@@ -329,7 +329,7 @@ async function signedInOnMovedPage(
   // A login that stops before its item's missing password is not signed in by the
   // username in the header or navigation (ADR 0036): a quiet page is judged.
   const reading =
-    record.stopAt === undefined
+    openStop(rt, record, [live.document.origin, record.document.origin]) === undefined
       ? await quietMove(rt, live, since, username, true)
       : (await quietMove(rt, live, since)) && ("unproven" as const);
   if (reading !== "unproven" || !stillLive()) return reading === "signed-in";

@@ -19,6 +19,8 @@ import {
   keyable,
   targetCheck,
   targetState,
+  typesText,
+  untyped,
   writable,
 } from "../page/target-state";
 import { chooseOption, optionFor, type WantedOption } from "../page/select-option";
@@ -393,35 +395,6 @@ export function showsSignIn(): boolean {
       writable(input)
     );
   });
-}
-/** The input types one does not type text into. */
-const untyped: ReadonlySet<string> = new Set([
-  "checkbox",
-  "radio",
-  "range",
-  "color",
-  "file",
-  "submit",
-  "button",
-  "reset",
-  "image",
-  "hidden",
-]);
-/**
- * Whether the page shows a visible input to type text in other than `own`, password and
- * code inputs included, or a visible textarea, either writable now.
- */
-export function typesText(own: readonly HTMLInputElement[] = []): boolean {
-  const shown = (element: HTMLElement) => presence(element) === "visible";
-  return (
-    queryAll<HTMLInputElement>(document, "input").some(
-      (input) =>
-        !own.includes(input) && !untyped.has(input.type) && writable(input) && shown(input),
-    ) ||
-    queryAll<HTMLTextAreaElement>(document, "textarea").some(
-      (area) => !area.readOnly && !area.matches(":disabled") && shown(area),
-    )
-  );
 }
 /** Whether the signed-in extractor finds nothing to describe (`no-candidates`). */
 export function describesNothing(): boolean {

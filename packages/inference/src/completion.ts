@@ -283,15 +283,18 @@ export const completionInstructions = [
 export const completionPromptVersion = promptVersionOf(completionInstructions, outputSchemaJson);
 
 /**
- * The judge's instructions for a sign-in page that still shows its password field, sent
- * from a login's stop before it (ADR 0036, owner 2026-10-13 05:39 UTC): only a passkey
- * button is learned there. They name no fact of the account.
+ * The judge's instructions for a page a login may leave to a passkey: one that still shows
+ * its password field, sent from a login's stop before it (ADR 0036, owner 2026-10-13 05:39
+ * UTC), or one that asks for the account, its password or a code beside a button that names a
+ * passkey (amendment of 2026-12-25). Only a passkey button is learned there. They name no
+ * fact of the account.
  */
 export const completionStopInstructions = [
   completionInstructions,
-  "This sign-in page still shows its password field, and Pateat does not fill it here.",
-  "Answer challenge with passkeyButton when the page offers to sign in with a passkey or",
-  "security key instead of the password; otherwise answer unclear.",
+  "This page of the sign-in asks for the account, its password or a code, or how to confirm",
+  "the sign-in, and Pateat uses none of those here. Answer challenge with passkeyButton when",
+  "the page offers to sign in or confirm with a passkey or security key instead, such as a",
+  "button named after Windows Security, Touch ID or Face ID; otherwise answer unclear.",
 ].join(" ");
 
 /**

@@ -11,6 +11,7 @@ import { moveUsername } from "./moves";
 import { credentialSent, notJudged } from "./judge";
 import { passkeyStepAnswered } from "./reconcile";
 import { identify } from "./messages";
+import { openStop } from "./attempt-state";
 import type { Runtime } from "./state";
 
 /** Whether this login pressed a stay-signed-in question, or was about to, in any document. */
@@ -39,7 +40,7 @@ export async function pressStaySignedIn(rt: Runtime, run: Execution): Promise<bo
     live.document.origin !== recipe.origin ||
     metadata.watch !== undefined ||
     metadata.settled === true ||
-    metadata.stopAt !== undefined ||
+    openStop(rt, metadata, [live.document.origin, recipe.origin]) !== undefined ||
     metadata.fillOnly === true ||
     metadata.signInFill === true ||
     ssoChild(rt.sso, metadata) ||
